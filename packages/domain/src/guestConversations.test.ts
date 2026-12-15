@@ -1,14 +1,19 @@
 import type {
+  ConversationRow,
   ConversationSender,
   GuestMessageDelivery,
   HostsAnswer,
   TheirWords,
 } from '@soirely/api-client';
-import { describe, expect, it } from 'vitest';
-import { type Translate } from './eventWords.ts';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  conversationInitials,
   conversationSenders,
   guestConversationSummary,
+  matchEmailHint,
+  moveSenderHint,
+  movedSenderLine,
+  personRowWords,
   withDayLines,
 } from './guestConversations.ts';
 
@@ -20,10 +25,14 @@ const words: Record<string, string> = {
   'eventMessages.onTheirPage': 'On their page',
   'eventMessages.senderNumberNth': 'Phone number {{n}}',
   'eventMessages.matchedByHand': 'matched by hand',
+  'eventMessages.sharedBy': 'shared by {{count}} guests',
+  'eventMessages.guestNoName': 'Guest with no name',
+  'eventMessages.unknownSender': 'Unknown sender',
+  'eventMessages.notMatched': 'Not matched',
   'eventMessages.senderLast': '{{line}} · last message at {{time}}',
 };
 
-const t: Translate = (key: string, values?: Record<string, string | number>) =>
+const t = (key: string, values?: Record<string, string | number>) =>
   (words[key] ?? key).replace(/\{\{(\w+)\}\}/gu, (_, name: string) => String(values?.[name]));
 
 function incoming(id: string, at: string): TheirWords {
@@ -115,5 +124,129 @@ describe('conversationSenders', () => {
       ['Phone number 2', 'SMS · matched by hand · last message at 18:30'],
     ]);
     expect(latestId).toBe('later');
+  });
+});
+
+describe('personRowWords', () => {
+  const sender = {
+    kind: 'sender',
+    key: 'sender',
+    senderId: 'sender',
+    at: '2026-11-04T00:15:00Z',
+    section: 'needsYou',
+    done: null,
+    channel: 'email',
+    firstLine: 'Thanks',
+    tag: 'notMatched',
+  } as const satisfies ConversationRow;
+
+  it.each([
+    {
+      row: { ...sender, address: 'guest@example.com' },
+      title: 'guest@example.com',
+    },
+    { row: sender, title: 'Unknown sender' },
+  ])('shows $title with the Not matched tag', ({ row, title }) => {
+    expect(personRowWords(row, t)).toEqual({ title, line: 'Email · Thanks', tag: 'Not matched' });
+  });
+
+  it('gives a nameless guest a distinct title and omits the tag and empty channel', () => {
+    const row: ConversationRow = {
+      kind: 'guest',
+      key: 'guest',
+      guestId: 'guest',
+      name: null,
+      at: sender.at,
+      section: 'needsYou',
+      done: null,
+      channel: null,
+      firstLine: 'Thanks',
+      tag: null,
+    };
+
+    expect(personRowWords(row, t)).toEqual({
+      title: 'Guest with no name',
+      line: 'Thanks',
+      tag: null,
+    });
+  });
+});
+
+const emailSender: ConversationSender = {
+  senderId: 'email',
+  channel: 'email',
+  matched: 'byHand',
+  sharedBy: 1,
+};
+
+describe('movedSenderLine', () => {
+  it.each([
+    {
+      sender: { ...emailSender, address: 'guest@example.com' },
+      line: 'guest@example.com · matched by hand',
+    },
+    { sender: emailSender, line: 'matched by hand' },
+    { sender: { ...emailSender, matched: 'shared', sharedBy: 3 }, line: 'shared by 3 guests' },
+  ] satisfies { sender: ConversationSender; line: string }[])(
+    'shows $line under the guest name',
+    ({ sender, line }) => {
+      expect(movedSenderLine(sender, t)).toBe(line);
+    },
+  );
+});
+
+describe('moveSenderHint', () => {
+  it.each([
+    {
+      sender: { ...emailSender, address: 'guest@example.com' },
+      key: 'eventMessages.moveSenderHint',
+      details: { address: 'guest@example.com', name: 'Adaeze' },
+    },
+    {
+      sender: emailSender,
+      key: 'eventMessages.moveSenderEmail',
+      details: { name: 'Adaeze' },
+    },
+    {
+      sender: { ...emailSender, channel: 'sms' },
+      key: 'eventMessages.moveSenderNumber',
+      details: { name: 'Adaeze' },
+    },
+  ] satisfies { sender: ConversationSender; key: string; details: object }[])(
+    'uses $key and supplies the visible sender details',
+    ({ sender, key, details }) => {
+      const translate = vi.fn(t);
+
+      expect(moveSenderHint(sender, 'Adaeze', translate)).toBe(key);
+      expect(translate).toHaveBeenCalledExactlyOnceWith(key, details);
+    },
+  );
+});
+
+describe('matchEmailHint', () => {
+  it.each([
+    {
+      address: 'guest@example.com',
+      key: 'eventMessages.matchEmailAddress',
+      details: { address: 'guest@example.com', name: 'Adaeze' },
+    },
+    { address: undefined, key: 'eventMessages.matchEmailHidden', details: { name: 'Adaeze' } },
+    { address: null, key: 'eventMessages.matchEmailHidden', details: { name: 'Adaeze' } },
+  ])('uses $key for address $address', ({ address, key, details }) => {
+    const translate = vi.fn(t);
+
+    expect(matchEmailHint(address, 'Adaeze', translate)).toBe(key);
+    expect(translate).toHaveBeenCalledExactlyOnceWith(key, details);
+  });
+});
+
+describe('conversationInitials', () => {
+  it.each([
+    { name: '  élodie\tdu pré  ', initials: 'ÉD' },
+    { name: 'adaeze', initials: 'A' },
+    { name: '   ', initials: '' },
+    { name: null, initials: '' },
+  ])('derives "$initials" from $name', ({ name, initials }) => {
+    expect(conversationInitials(name)).toBe(initials);
   });
 });

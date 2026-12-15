@@ -2,6 +2,8 @@ import { type ReactNode, type Ref, useEffect, useEffectEvent, useRef, useState }
 import { useTranslation } from 'react-i18next';
 import {
   type HostInstance,
+  Keyboard,
+  Platform,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -465,6 +467,9 @@ export function AssistantBody({
   const cardFoot = useRef<HostInstance>(null);
   const inSight = useRef(0);
   const offersAt = useRef<HostInstance>(null);
+  const talkEnd = useRef<HostInstance>(null);
+  const composerAt = useRef<HostInstance>(null);
+  const keysUp = useRef(false);
   const line = noticeLine(assistant.notice, assistant.offline);
   const input = useRef<TextInputInstance>(null);
   const shared = useDraftMessage();
@@ -567,9 +572,8 @@ export function AssistantBody({
     return true;
   };
 
-  const onOffers = () => {
+  const bringUp = (at: HostInstance | null) => {
     const content = scroll.current?.getInnerViewRef();
-    const at = offersAt.current;
     if (content == null || at == null || inSight.current === 0) return false;
     at.measureLayout(content, (_x, y, _width, height) =>
       scroll.current?.scrollTo({
@@ -579,12 +583,34 @@ export function AssistantBody({
     );
     return true;
   };
+  const onOffers = () => bringUp(offersAt.current);
 
   const toEnd = useEffectEvent(() => {
     if (halfSheet && !noticeWins && onLine()) return;
     if (onOffers()) return;
+    // From 135% the composer scrolls under the conversation: a new turn ends at the sheet's foot, the composer just below it.
+    if (large && bringUp(talkEnd.current)) return;
     scroll.current?.scrollToEnd({ animated: true });
   });
+
+  const toComposer = () => {
+    if (large && keysUp.current) bringUp(composerAt.current);
+  };
+
+  useEffect(() => {
+    const up = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const down = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const shown = Keyboard.addListener(up, () => {
+      keysUp.current = true;
+    });
+    const gone = Keyboard.addListener(down, () => {
+      keysUp.current = false;
+    });
+    return () => {
+      shown.remove();
+      gone.remove();
+    };
+  }, []);
 
   useEffect(() => {
     toEnd();
@@ -621,6 +647,48 @@ export function AssistantBody({
       {seat != null && <SeatOffer seat={seat} />}
     </>
   );
+  const composer = assistant.full ? (
+    <View style={styles.notice} testID="assistant.full">
+      <Text size={14.5} weight="semibold" style={[styles.small, styles.ink]}>
+        {AA.full}
+      </Text>
+      <Pill
+        label={AA.startAgain}
+        kind="secondary"
+        full={false}
+        grows
+        height={tokens.sizeHit}
+        onPress={restart}
+        testID="assistant.full.startAgain"
+      />
+    </View>
+  ) : (
+    <>
+      {!large && offers}
+      <AssistantForm
+        large={large}
+        input={input}
+        value={assistant.typed}
+        onChangeText={assistant.type}
+        label={prompt}
+        action={
+          assistant.pending == null ? (
+            <Pill
+              label={AA.ask}
+              kind={assistant.canSend ? 'primary' : 'off'}
+              full={false}
+              grows
+              height={tokens.sizeHitPhonePrimary}
+              onPress={send}
+              testID="assistant.ask"
+            />
+          ) : (
+            <StopPill label={AA.stop} ref={stopRef} onPress={stop} />
+          )
+        }
+      />
+    </>
+  );
   const head = (
     <AssistantHeader
       fontScale={fontScale}
@@ -645,7 +713,9 @@ export function AssistantBody({
         onLayout={(event) => {
           inSight.current = event.nativeEvent.layout.height;
           if (halfSheet) (noticeWins ? onOffers : onLine)();
+          toComposer();
         }}
+        onContentSizeChange={() => toComposer()}
         contentContainerStyle={styles.talk}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -695,63 +765,30 @@ export function AssistantBody({
             )}
           </View>
         )}
+        <View ref={talkEnd} />
         {large && offering && (
           <View ref={offersAt} style={styles.offers}>
             {offers}
+          </View>
+        )}
+        {large && (
+          <View ref={composerAt} style={styles.composerInTalk} testID="assistant.composerInTalk">
+            {composer}
           </View>
         )}
         {run != null && <RunDemo run={run} />}
         {seat != null && <SeatDemo seat={seat} />}
         {draft == null ? <DemoControls assistant={assistant} /> : <DraftDemo draft={draft} />}
       </ScrollView>
-      {run != null && <RunToast run={run} bottom={footHeight + tokens.spaceMd} />}
-      <View
-        style={styles.foot}
-        onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}
-      >
-        {assistant.full ? (
-          <View style={styles.notice} testID="assistant.full">
-            <Text size={14.5} weight="semibold" style={[styles.small, styles.ink]}>
-              {AA.full}
-            </Text>
-            <Pill
-              label={AA.startAgain}
-              kind="secondary"
-              full={false}
-              grows
-              height={tokens.sizeHit}
-              onPress={restart}
-              testID="assistant.full.startAgain"
-            />
-          </View>
-        ) : (
-          <>
-            {!large && offers}
-            <AssistantForm
-              large={large}
-              input={input}
-              value={assistant.typed}
-              onChangeText={assistant.type}
-              label={prompt}
-              action={
-                assistant.pending == null ? (
-                  <Pill
-                    label={AA.ask}
-                    kind={assistant.canSend ? 'primary' : 'off'}
-                    full={false}
-                    grows
-                    height={tokens.sizeHitPhonePrimary}
-                    onPress={send}
-                    testID="assistant.ask"
-                  />
-                ) : (
-                  <StopPill label={AA.stop} ref={stopRef} onPress={stop} />
-                )
-              }
-            />
-          </>
-        )}
-      </View>
+      {run != null && <RunToast run={run} bottom={(large ? 0 : footHeight) + tokens.spaceMd} />}
+      {!large && (
+        <View
+          style={styles.foot}
+          onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}
+        >
+          {composer}
+        </View>
+      )}
     </View>
   );
 }
@@ -770,6 +807,12 @@ const styles = StyleSheet.create({
     gap: tokens.spaceXl,
   },
   offers: { gap: tokens.spaceXl },
+  composerInTalk: {
+    gap: tokens.spaceMd,
+    paddingTop: tokens.spaceMd,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colorBorder,
+  },
   ai: {
     flexDirection: 'row',
     alignItems: 'flex-start',

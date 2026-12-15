@@ -4221,16 +4221,17 @@ function MessagePane({
   const halt = useMessagesStop();
 
   /** Nothing went: a follow-up or New goes back in the box, and a Send now is Scheduled again with focus on its Send now. */
-  function stopped(one: GuestMessageDetails): void {
+  function stopped(one: GuestMessageDetails, restored?: MessageRead): void {
     if (desk.missed?.id === one.id) desk.miss(null);
     if (one.goes !== 'later') onCancelled(one);
     else {
-      setOver((n) => n + 1);
-      desk.focus(`send-now-${one.id}`);
+      if (restored == null) setOver((n) => n + 1);
+      else onRead(restored);
+      if (restored == null || restored.message.state === 'scheduled')
+        desk.focus(`send-now-${one.id}`);
     }
   }
 
-  /** The countdown holds where it is until Soirely answers, and a stopped Send now until it reads as Scheduled again; it carries on from Soirely's time when the Cancel did not reach it (sc-134137). A Cancel that did not stop it says so with the message (sc-134174), and one whose wait ends with the ten seconds over says it went (sc-151896). */
   function cancel(one: GuestMessageDetails): void {
     if (stopping.current.has(one.id)) return;
     stopping.current.add(one.id);
@@ -4242,9 +4243,9 @@ function MessagePane({
       () => countdownRunOut(one),
     )
       .then(
-        () => {
-          if (one.goes !== 'later') holdCountdown(one, null);
-          stopped(one);
+        (restored) => {
+          if (one.goes !== 'later' || restored != null) holdCountdown(one, null);
+          stopped(one, restored == null ? undefined : { message: restored, at: Date.now() });
         },
         (error: unknown) => {
           const refusal = cancelRefusal(error, countdownRunOut(one));

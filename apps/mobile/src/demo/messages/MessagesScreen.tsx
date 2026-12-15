@@ -390,10 +390,10 @@ export function MessagesScreen({
       cancelledBehind.current = true;
       return;
     }
-    if (phone) dispatch({ type: 'told', words: W.cancelled });
+    if (phone && draft?.failedBeside == null) dispatch({ type: 'told', words: W.cancelled });
     else readOut(W.cancelled);
     setTimeout(() => focusChecked(bodyRef), 350);
-  }, [step, draft?.cancelled, onReached, phone, dispatch]);
+  }, [step, draft?.cancelled, draft?.failedBeside, onReached, phone, dispatch]);
   // dev #174751: answered on its own Who it reached, the words are back in the box but shown on Back, with the banner and focus.
   useEffect(() => {
     if (onReached || !cancelledBehind.current) return;
@@ -421,10 +421,10 @@ export function MessagesScreen({
       cancelledBehind.current = true;
       return;
     }
-    if (phone) dispatch({ type: 'told', words: W.cancelled });
+    if (phone && draft?.failedBeside == null) dispatch({ type: 'told', words: W.cancelled });
     else readOut(W.cancelled);
     setTimeout(() => focusChecked(bodyRef), 350);
-  }, [earlierHeld, draft?.cancelled, onReached, phone, dispatch]);
+  }, [earlierHeld, draft?.cancelled, draft?.failedBeside, onReached, phone, dispatch]);
   useEffect(() => {
     if (step === 'countdown' && seconds != null) {
       const words = spokenAt(seconds, count);

@@ -27,23 +27,27 @@ import './guestSelect.css';
 
 const NEW_GROUP = 'new';
 
-const LINE_GLYPH: Record<Line['kind'], GlyphName> = {
+type LineAppearance = Line['kind'] | 'nothingRemoved';
+
+const LINE_GLYPH: Record<LineAppearance, GlyphName> = {
   marked: 'tick',
   nothing: 'info',
   notLive: 'alert',
   moved: 'tick',
   removed: 'tick',
+  nothingRemoved: 'info',
   undone: 'tick',
   nobody: 'info',
   failed: 'alert',
 };
 
-const LINE_TONE: Record<Line['kind'], 'done' | 'quiet' | 'held'> = {
+const LINE_TONE: Record<LineAppearance, 'done' | 'quiet' | 'held'> = {
   marked: 'done',
   nothing: 'quiet',
   notLive: 'held',
   moved: 'done',
   removed: 'done',
+  nothingRemoved: 'quiet',
   undone: 'done',
   nobody: 'quiet',
   failed: 'held',
@@ -205,9 +209,12 @@ export function ResultLine({
     if (undo && left === 0) end.current();
   }, [undo, left]);
 
+  const appearance =
+    line.kind === 'removed' && line.removed.removal == null ? 'nothingRemoved' : line.kind;
+
   return (
-    <div className={`gm-line is-${LINE_TONE[line.kind]}`}>
-      <Glyph name={LINE_GLYPH[line.kind]} size={18} weight={2.4} />
+    <div className={`gm-line is-${LINE_TONE[appearance]}`}>
+      <Glyph name={LINE_GLYPH[appearance]} size={18} weight={2.4} />
       <p>
         {lineWords(t, line).map((words) => (
           <span key={words}>{words}</span>

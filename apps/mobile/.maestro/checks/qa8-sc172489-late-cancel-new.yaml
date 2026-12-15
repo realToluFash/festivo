@@ -1,0 +1,91 @@
+# sc-172489 (qa8): a follow-up's Cancel answered after the host has moved to New. Requests go through scripts/qa-slow-proxy.mjs on PROXY (mode set here: DELAY ms while the Cancel is out). EV has two sent conversations, FIRST (the one the follow-up is cancelled in) and OTHER; TAG is the follow-up's words, NEWTXT what is typed in New. Waits are proxied /api/health calls, WAITS of them.
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
+---
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=off
+- eraseText: 300
+- inputText: ${TAG}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- evalScript: ${http.get(PROXY + '/__qa/mode/delay%3A' + DELAY)}
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) [${AT}]…'
+    timeout: 40000
+- tapOn:
+    point: ${CANCEL_AT}
+- assertVisible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) [${AT}]…'
+- takeScreenshot: new-cancelHeld-${LAYOUT}-product
+- runFlow:
+    when:
+      visible:
+        id: messages.conversation.back
+    commands:
+      - tapOn:
+          id: messages.conversation.back
+- tapOn: '{{t:eventMessages.writeToGuests}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: ${NEWTXT}
+- assertVisible:
+    id: messages.body
+- takeScreenshot: new-typing-${LAYOUT}-product
+- evalScript: ${(function(){for(var i=0;i<Number(WAITS);i++){http.get(PROXY + '/api/health')}})()}
+- assertVisible:
+    id: messages.body
+- takeScreenshot: new-answered-${LAYOUT}-product
+- assertVisible:
+    id: messages.body
+    text: '.*${NEWTXT}'
+- assertNotVisible: '{{t:eventMessages.cancelledBack}}'
+- assertNotVisible: ${TAG}
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+- runFlow:
+    when:
+      visible:
+        id: messages.new.back
+    commands:
+      - tapOn:
+          id: messages.new.back
+- tapOn:
+    id: messages.row.${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+      text: ${TAG}
+    timeout: 20000
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
+- takeScreenshot: new-reopened-${LAYOUT}-product
+- assertNotVisible: ${NEWTXT}

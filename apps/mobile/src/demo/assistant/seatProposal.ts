@@ -87,6 +87,15 @@ export const LEFT_OUT = {
 
 export type LeftOutReason = keyof typeof LEFT_OUT;
 
+/** The fr words for the closed bar and the card's Why label, as the app's fr.json has them, for the fr states. */
+export const SP_FR = {
+  why: 'Motif :',
+  bar: (n: number) =>
+    n === 1 ? 'L’assistant a un plan pour 1 personne' : `L’assistant a un plan pour ${n} personnes`,
+  barLine: 'Les places en pointillés sont proposées, pas attribuées.',
+  review: 'Examiner',
+} as const;
+
 export const LEFT_OUT_FR = {
   label: 'Hors proposition :',
   outOfReach: 'concerne un élément que vous ne voyez pas ici',
@@ -646,6 +655,8 @@ const SEAT_STATES = {
       open: false,
     }),
   seatLeftOutFr: () => carded('fr: the longest Left out reason, whole', { fr: true }),
+  seatClosedFr: () =>
+    carded('fr: closed with rows pending, the bar in French', { open: false, fr: true }),
 } satisfies Record<string, () => SeatStart>;
 
 export type SeatStateName = keyof typeof SEAT_STATES;

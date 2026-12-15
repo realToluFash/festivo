@@ -157,25 +157,46 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'The countdown holds at 1 until Soirely answers, then cancelled',
   ],
   cancelThenSendFailed: [
-    'cancelled, then the next Send fails',
+    'web only, not reachable in the app: cancelled, then the next Send fails',
     'Its own bubble says Not sent, with Try again; the cancelled words stay in the box',
   ],
   cancelThenScheduleFailed: [
-    'cancelled, then the next Schedule fails',
+    'web only, not reachable in the app: cancelled, then the next Schedule fails',
     'Its own bubble names its time, with Try again; the cancelled words stay in the box',
   ],
   cancelThenSendFailedAgain: [
-    'cancelled, then the next Send and its Try again fail',
+    'web only, not reachable in the app: cancelled, then the next Send and its Try again fail',
     'The line comes back for the second failure; the next Try again counts down',
   ],
   cancelThenScheduleFailedAgain: [
-    'cancelled, then the next Schedule and its Try again fail',
+    'web only, not reachable in the app: cancelled, then the next Schedule and its Try again fail',
     'The line names its time again; the next Try again schedules it',
   ],
   cancelThenNewFailed: [
     'cancelled here, while a New failed elsewhere',
     'The New keeps its own row, Not sent, with its check; this box is untouched',
   ],
+  cancelBesideSendOffline: [
+    'cancelled, after the next Send failed offline',
+    'Both lines over the box: Cancelled first, then Not sent. Check your connection',
+  ],
+  cancelBesideSendRefused: [
+    'cancelled, after the next Send was refused',
+    'Both lines over the box: Cancelled first, then Not sent. Try again in a moment.',
+  ],
+  cancelBesideScheduleOffline: [
+    'cancelled, after the next Schedule failed offline',
+    'Both lines over the box: Cancelled, then Not scheduled for its time',
+  ],
+  cancelBesideScheduleRefused: [
+    'cancelled, after the next Schedule was refused',
+    'Both lines over the box: Cancelled, then Not scheduled, try again in a moment',
+  ],
+  cancelBesideCleared: [
+    'both lines, then Send and Change it',
+    'The cancelled line alone over both messages’ words; the Not sent line is gone',
+  ],
+  cancelBesideNone: ['cancelled, nothing failed', 'The cancelled line alone, as sc-134137'],
   sending: ['sending', 'Reached 38 of 96 so far'],
   sent: ['sent', 'Reached 94 of 96, seen by 3 on their page'],
   failed: ['a failed send', 'No connection: nothing was sent, Try again'],

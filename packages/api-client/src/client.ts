@@ -6104,11 +6104,15 @@ export class ApiClient {
     return body.sendsAt;
   }
 
-  /** Cancel in the ten seconds (sc-3963): nothing goes; 409 once it has. */
-  async stopGuestMessageCountdown(eventId: string, messageId: string): Promise<void> {
-    await this.delete<unknown>(
+  async stopGuestMessageCountdown(
+    eventId: string,
+    messageId: string,
+  ): Promise<GuestMessageDetails | undefined> {
+    const body = await this.delete<{ message: GuestMessageDetails } | undefined>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/countdown`,
     );
+
+    return body?.message;
   }
 
   /** Cancel… on a Scheduled message; 409 with `state` once it has gone, been cancelled or was too late. */
