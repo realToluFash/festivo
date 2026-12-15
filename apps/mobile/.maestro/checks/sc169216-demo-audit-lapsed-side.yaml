@@ -17,5 +17,5 @@ appId: host.exp.Exponent
 - takeScreenshot: demo-audit-lapsed-list
 - openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=detail_override_ended
 - waitForAnimationToEnd: { timeout: 8000 }
-- extendedWaitUntil: { visible: '.*An override for .* ended.*', timeout: 30000 }
+- extendedWaitUntil: { visible: '.*Live events: 4 → 2.*', timeout: 30000 }
 - takeScreenshot: demo-audit-lapsed-detail
