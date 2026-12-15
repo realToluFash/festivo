@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { WhatsAppInvitationPreview } from '../routes/app/events/WhatsAppInvitationPreview.tsx';
 import { currentLocale } from '../i18n/index.ts';
@@ -55,6 +56,7 @@ import { WholeWords } from './WholeWords.tsx';
 import { counterOf, firstTextLine } from './messagesSms.ts';
 import './messagesSms.css';
 import { FILL_MS, PreviewAs, PreviewBones } from './MessagesPreview.tsx';
+import { TextAction } from '../components/SettingsParts.tsx';
 import { PW } from './messagesPreviewWords.ts';
 import { ToPopover } from './MessagesTo.tsx';
 import { WaitBlock } from './MessagesWaits.tsx';
@@ -102,15 +104,31 @@ export function InviteCompose() {
   const { viewed } = event;
   const pill = draft == null ? '' : chipWords(draft.to, event.book, INVITE_WORLD);
   const tight = useToRowTight(toRow, `${pill} ${draft?.step ?? ''}`);
+  const later = useLater();
+  const [listTries, setListTries] = useState(0);
+  const [listChecking, setListChecking] = useState(false);
+  const bones = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const waitingForList = draft?.step === 'preview' && draft.invite?.listFails != null;
 
   useEffect(() => viewed(), [viewed]);
+
+  useEffect(() => {
+    if (!waitingForList) return;
+    bones.current = setTimeout(() => {
+      act({ kind: 'draft', draft: { step: 'write' } });
+      focus('preview');
+    }, FILL_MS);
+
+    return () => clearTimeout(bones.current);
+  }, [waitingForList]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (draft?.invite == null) return null;
 
   const current = draft;
   const invite = draft.invite;
   const groups = event.book.groups;
-  const first = firstOf(draft.to, groups);
+  const listFailed = invite.listFails != null;
+  const first = listFailed ? null : firstOf(draft.to, groups);
 
   function update(next: Partial<InviteDraft>): void {
     act({ kind: 'draft', draft: { invite: { ...invite, ...next } } });
@@ -140,6 +158,26 @@ export function InviteCompose() {
       draft: { step: 'check', invite: { ...invite, wrong: false, pressed: true } },
     });
     focus('check');
+  }
+
+  function loadList(): void {
+    if (listChecking) return;
+    setListChecking(true);
+    later(FILL_MS, () => {
+      setListChecking(false);
+      const fails = invite.listFails ?? 0;
+
+      if (fails > 0) {
+        update({ listFails: fails - 1 });
+        setListTries((tries) => tries + 1);
+        return;
+      }
+      clearTimeout(bones.current);
+      const { listFails: _failed, ...loaded } = invite;
+
+      act({ kind: 'draft', draft: { invite: loaded } });
+      focus('preview');
+    });
   }
 
   function edit(): void {
@@ -224,7 +262,7 @@ export function InviteCompose() {
       {draft.step === 'preview' ? (
         <>
           <div className="mg-compose-body is-top">
-            <InvitePreview draft={draft} invite={invite} />
+            {listFailed ? <ListBones /> : <InvitePreview draft={draft} invite={invite} />}
           </div>
           <PreviewBar onEdit={edit} onSend={send} />
         </>
@@ -246,7 +284,17 @@ export function InviteCompose() {
             invite={invite}
             held={draft.step === 'check'}
             refused={refused}
-            previewOff={first == null ? PW.nobodyToPreview : null}
+            previewOff={listFailed ? null : first == null ? PW.nobodyToPreview : null}
+            listFailed={
+              listFailed ? (
+                <ListFailed
+                  key={listTries}
+                  again={listTries > 0}
+                  checking={listChecking}
+                  onRetry={loadList}
+                />
+              ) : null
+            }
             onNote={update}
             onSend={send}
             onPreview={() => {
@@ -310,6 +358,7 @@ function NoteBox({
   held,
   refused,
   previewOff,
+  listFailed,
   onNote,
   onSend,
   onPreview,
@@ -318,6 +367,7 @@ function NoteBox({
   held: boolean;
   refused: string | null;
   previewOff: string | null;
+  listFailed: ReactNode;
   onNote: (next: Partial<InviteDraft>) => void;
   onSend: () => void;
   onPreview: () => void;
@@ -420,7 +470,51 @@ function NoteBox({
           <span>{previewOff}</span>
         </p>
       )}
+      {!held && listFailed}
     </form>
+  );
+}
+
+/** sc-178811: the guest list did not load, so there is nobody to preview it as yet; Try again asks for the list once more. */
+function ListFailed({
+  again,
+  checking,
+  onRetry,
+}: {
+  again: boolean;
+  checking: boolean;
+  onRetry: () => void;
+}) {
+  const retry = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (again) retry.current?.focus();
+  }, [again]);
+
+  return (
+    <div className="mgi-list-failed" role="alert">
+      <p className="mg-why">
+        <Glyph name="alert" size={16} weight={2.2} />
+        <span>{PW.listFailed}</span>
+      </p>
+      <TextAction ref={retry} label={PW.tryAgain} checking={checking} onClick={onRetry} />
+    </div>
+  );
+}
+
+/** While Preview waits for a guest list that has not loaded: the page and its notices as Sunk shapes, with no guest to name. */
+function ListBones() {
+  return (
+    <div className="mg-preview-bones" aria-hidden="true">
+      <div className="mg-preview-cols">
+        <div className="mg-bone-page">
+          <span className="mg-bone-cover" />
+          <span className="mg-bone-text is-long" />
+          <span className="mg-bone-text" />
+          <span className="mg-bone-text is-short" />
+        </div>
+      </div>
+    </div>
   );
 }
 

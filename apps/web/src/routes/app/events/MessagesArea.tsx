@@ -104,6 +104,7 @@ import {
   tellItemKey,
   sortedGroups,
   untoldKeys,
+  wallDay,
   whatsAppFailed,
   readFewAtATime,
   type Picked,
@@ -5923,14 +5924,25 @@ function ReachedLine({
               : byWhatsApp
                 ? null
                 : providerWords(delivery.state, delivery.code, t));
-  const untimed =
-    emailFailed(delivery) ||
-    morning != null ||
-    (byWhatsApp && (delivery.state === 'bounced' || delivery.state === 'not_sent')) ||
-    delivery.reason === 'stopped_after_24h';
+  const timed = before
+    ? !emailFailed(delivery) &&
+      morning == null &&
+      !(byWhatsApp && (delivery.state === 'bounced' || delivery.state === 'not_sent')) &&
+      delivery.reason !== 'stopped_after_24h'
+    : (delivery.state === 'sent' && !unconfirmed) ||
+      delivery.state === 'delivered' ||
+      delivery.state === 'read' ||
+      delivery.state === 'reported_as_spam';
+  const at = delivery.at;
+  const when =
+    at == null || !timed
+      ? null
+      : before || wallDay(at, timeZone) === wallDay(new Date(now), timeZone)
+        ? timeWords(at, timeZone)
+        : sentWhen(at, timeZone);
   const lines = [
     why,
-    delivery.at == null || untimed ? null : (before ? timeWords : whenWords)(delivery.at, timeZone),
+    when,
     before && 'address' in delivery && !byWhatsApp
       ? (delivery.address ??
         (delivery.reason === 'no_address'

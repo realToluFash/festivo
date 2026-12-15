@@ -1,6 +1,6 @@
 import { ApiError, type HardLimitKey, type Problem } from '@soirely/api-client';
 
-import { formatTimeOfDay, lockLiftsAt } from './datetime.ts';
+import { clockText, formatTimeOfDay, lockLiftsAt } from './datetime.ts';
 import { type Translate } from './eventWords.ts';
 
 /** Where the work met the limit, which picks the safe line and the way back. */
@@ -179,12 +179,15 @@ export function endWords(
     month: 'long',
     timeZone,
   }).format(at);
-  const time = new Intl.DateTimeFormat(dateLocale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone,
-  }).format(at);
+  const time = clockText(
+    new Intl.DateTimeFormat(dateLocale, {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone,
+    }),
+    at,
+  );
 
   return { date, time };
 }

@@ -57,7 +57,7 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
   });
 
   it(
-    'links its sixteen states from the demo home, and Guests’ five, each in its own group',
+    'links its eighteen states from the demo home, and Guests’ five, each in its own group',
     SLOW,
     async () => {
       open('/demo');
@@ -80,9 +80,9 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
       const guests = groups.find((links) => links[0]?.startsWith('/demo/guests'));
 
       expect(groups).toHaveLength(2);
-      expect(messages).toHaveLength(16);
+      expect(messages).toHaveLength(18);
       expect(messages?.[0]).toBe(`${AT}?state=inviteWrite`);
-      expect(messages?.[15]).toBe(`${AT}?state=inviteSent`);
+      expect(messages?.[17]).toBe(`${AT}?state=inviteSent`);
       expect(guests).toEqual(
         [
           'inviteList',

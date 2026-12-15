@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { getFixedT, init, t } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -6,11 +9,15 @@ import en from '../../i18n/locales/en.json';
 import { sampleEvent } from '../events/EventsSample.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
 import { changeToOf, reduce, sectionsOf, startOf } from './MessagesModel.ts';
+import { EVENT } from './MessagesSample.ts';
+import { receiptWordsOf } from './Reach.ts';
 import { W, say } from './MessagesWords.ts';
 import { tellChange } from './TellChange.ts';
 import {
+  NOTE_SENT,
   RUN,
   TELL_KINDS,
+  changeCardOf,
   changeTitle,
   dayStillToCome,
   eventBehind,
@@ -60,6 +67,64 @@ describe('sc-4330: the change row names who it went to, by kind (pm on #178572)'
   it('leads the row in Messages with it', () => {
     const m = startOf('changeRow', false);
     expect(m.changeRow?.to).toBe('To invited guests, except those not coming');
+  });
+});
+
+describe('sc-4330: the opened change takes the guest’s subject (ux on #179093)', () => {
+  it('titles a call-off, an early end and a new link as their email did', () => {
+    expect(startOf('changeSentCallOff', false).changeRow?.subject).toBe(
+      say.calledOffSubject(EVENT),
+    );
+    expect(startOf('changeSentEndNow', false).changeRow?.subject).toBe(say.endedSubject(EVENT));
+    expect(startOf('changeSentLink', false).changeRow?.subject).toBe(say.linkSubject(EVENT));
+    expect(startOf('changeSent', false).changeRow?.subject).toBeUndefined();
+  });
+
+  it('draws the opened card with that subject, a note only when one was sent, and the gone receipt (#7198)', () => {
+    const card = (state: Parameters<typeof startOf>[0]) => changeCardOf(startOf(state, false));
+
+    expect(card('changeSentCallOff')).toEqual({
+      title: say.calledOffSubject(EVENT),
+      note: NOTE_SENT,
+      gone: false,
+    });
+    expect(card('changeSent')).toEqual({
+      title: say.changedSubject(EVENT),
+      note: NOTE_SENT,
+      gone: false,
+    });
+    expect(card('changeSentLink')).toEqual({
+      title: say.linkSubject(EVENT),
+      note: null,
+      gone: false,
+    });
+    expect(card('changeSentGone')).toEqual({
+      title: say.linkSubject(EVENT),
+      note: null,
+      gone: true,
+    });
+    expect(receiptWordsOf(1, 1, null, card('changeSentGone').gone)).toBe(
+      'No recipients remain on the guest list',
+    );
+  });
+
+  it("builds the conversation's change card from those words", () => {
+    const source = readFileSync(join(import.meta.dirname, 'Conversation.tsx'), 'utf8');
+    const change = source.slice(source.indexOf('const card = changeCardOf(m);'));
+    const stream = change.slice(0, change.indexOf('{mark.line}'));
+
+    expect(change.indexOf('const card = changeCardOf(m);')).toBe(0);
+    expect(stream).toContain('title={card.title}');
+    expect(stream).toMatch(/card\.note == null \? null : \(\s*<HostBubble\s+text=\{card\.note\}/u);
+    expect(stream).toContain('gone={card.gone}');
+    expect(stream).not.toMatch(/NOTE_SENT|changedSubject/u);
+  });
+
+  it('says a one-guest change whose guest has gone is to a guest no longer on the guest list (#179094, #179314)', () => {
+    const row = startOf('changeSentGone', false).changeRow;
+
+    expect(row?.to).toBe('To a guest no longer on the guest list');
+    expect(row?.gone).toBe(true);
   });
 });
 

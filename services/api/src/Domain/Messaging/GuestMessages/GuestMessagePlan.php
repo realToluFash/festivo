@@ -37,19 +37,20 @@ final readonly class GuestMessagePlan
         public array $alreadyInvited = [],
         public bool $choice = false,
         public array $rates = [],
+        public int $heldCredits = 0,
     ) {
     }
 
     /** @param list<string> $textable */
     public function withTextable(array $textable): self
     {
-        return new self($this->deliveries, $this->texts, $this->channels, $this->textCredits, $this->creditsAfter, $this->whatsApp, $this->insteadOfTexts, $textable, $this->alreadyInvited, $this->choice, $this->rates);
+        return new self($this->deliveries, $this->texts, $this->channels, $this->textCredits, $this->creditsAfter, $this->whatsApp, $this->insteadOfTexts, $textable, $this->alreadyInvited, $this->choice, $this->rates, $this->heldCredits);
     }
 
     /** @param list<array<string, ?string>> $alreadyInvited */
     public function withInvited(array $alreadyInvited, bool $choice): self
     {
-        return new self($this->deliveries, $this->texts, $this->channels, $this->textCredits, $this->creditsAfter, $this->whatsApp, $this->insteadOfTexts, $this->textable, $alreadyInvited, $choice, $this->rates);
+        return new self($this->deliveries, $this->texts, $this->channels, $this->textCredits, $this->creditsAfter, $this->whatsApp, $this->insteadOfTexts, $this->textable, $alreadyInvited, $choice, $this->rates, $this->heldCredits);
     }
 
     /** Nobody a ticked channel reaches: an invitation is refused then, where a message still goes on their pages. */

@@ -212,6 +212,29 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
     expect(screen.queryByText(/seen by/iu)).toBeNull();
   });
 
+  it.each([
+    ['changeSentCallOff', 'Called off: Adaeze & Tunde’s wedding'],
+    ['changeSentEndNow', 'Ended early: Adaeze & Tunde’s wedding'],
+    ['changeSentLink', 'Your new link: Adaeze & Tunde’s wedding'],
+  ] as const)('titles %s’s opened card with the guest’s subject', SLOW, async (state, subject) => {
+    open(state);
+
+    expect(await screen.findByText(subject, {}, WAIT)).toBeDefined();
+    expect(screen.queryByText('Changed: Adaeze & Tunde’s wedding')).toBeNull();
+  });
+
+  it('says a new link’s guest is no longer on the guest list once removed', SLOW, async () => {
+    open('changeSentGone');
+
+    expect(
+      await screen.findByText('No recipients remain on the guest list', {}, WAIT),
+    ).toBeDefined();
+    expect(screen.getAllByText(/To a guest no longer on the guest list/u).length).toBeGreaterThan(
+      0,
+    );
+    expect(screen.queryByText(/To Kwame Mensah/u)).toBeNull();
+  });
+
   it('opens Tell Kwame Mensah over Guests after Replace link', SLOW, async () => {
     const dialog = await sheet('tellLink', 'Tell Kwame Mensah?');
 

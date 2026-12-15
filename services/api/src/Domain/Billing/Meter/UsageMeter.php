@@ -136,6 +136,7 @@ final readonly class UsageMeter
         $unpriced = [];
         $formulaRates = [];
         $taken = 0;
+        $heldCredits = 0;
         $prices = $this->unitPricer->each($version, $uses);
 
         foreach ($uses as $place => $use) {
@@ -159,6 +160,7 @@ final readonly class UsageMeter
 
             if (UsageKind::Email !== $use->kind && $credits > $free) {
                 $covered[] = false;
+                $heldCredits += $credits;
 
                 continue;
             }
@@ -169,7 +171,7 @@ final readonly class UsageMeter
             $taken += $credits;
         }
 
-        return new UsageForecast($covered, $taken, $account['credit_balance'] - $account['credits_held'] - $taken, $unpriced, $formulaRates);
+        return new UsageForecast($covered, $taken, $account['credit_balance'] - $account['credits_held'] - $taken, $unpriced, $formulaRates, $heldCredits);
     }
 
     /**
