@@ -28,6 +28,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { ledByWords } from '../kit/enquiries.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import { useSignedIn } from '../signedIn.ts';
@@ -355,6 +356,7 @@ export function ConsultationForm({
     consultationDraft(change, enquiry.assignedTo?.membershipId ?? null, deviceZone()),
   );
   const [touched, setTouched] = useState(false);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [pressed, setPressed] = useState(false);
   const [refused, setRefused] = useState<Problems>({});
   const [saving, setSaving] = useState(false);
@@ -410,7 +412,11 @@ export function ConsultationForm({
     if (saving) return;
     setPressed(true);
     setFailed(false);
-    if (Object.keys(consultationProblems(draft, touched, now, chooses)).length > 0) return;
+    const checked = consultationProblems(draft, touched, now, chooses);
+    if (Object.keys(checked).length > 0) {
+      reportRefusal();
+      return;
+    }
     setSaving(true);
     const input = consultationInput(draft, chooses);
     const send =
@@ -433,7 +439,10 @@ export function ConsultationForm({
         setSaving(false);
         const found = violationsOf(error);
         if (found == null) setFailed(true);
-        else setRefused(found);
+        else {
+          setRefused(found);
+          reportRefusal();
+        }
       },
     );
   };
@@ -478,7 +487,11 @@ export function ConsultationForm({
         )}
         <View style={styles.pair}>
           <View style={styles.grow}>
-            <Field label={t('enquiries.consultations.date')} error={problems.date}>
+            <Field
+              label={t('enquiries.consultations.date')}
+              error={problems.date}
+              errorAttempt={errorAttempt}
+            >
               <MomentBox
                 label={t('enquiries.consultations.date')}
                 mode="date"
@@ -492,7 +505,11 @@ export function ConsultationForm({
             </Field>
           </View>
           <View style={styles.grow}>
-            <Field label={t('enquiries.consultations.startTime')} error={problems.time}>
+            <Field
+              label={t('enquiries.consultations.startTime')}
+              error={problems.time}
+              errorAttempt={errorAttempt}
+            >
               <MomentBox
                 label={t('enquiries.consultations.startTime')}
                 mode="time"
@@ -562,6 +579,7 @@ export function ConsultationForm({
             label={t('enquiries.consultations.where')}
             pill={t('enquiries.consultations.optional')}
             error={problems.where}
+            errorAttempt={errorAttempt}
             help={t('enquiries.consultations.count', {
               typed: [...draft.where].length,
               most: CONSULTATION_WHERE_MOST,
@@ -582,6 +600,7 @@ export function ConsultationForm({
             label={t('enquiries.consultations.link')}
             pill={t('enquiries.consultations.optional')}
             error={problems.link}
+            errorAttempt={errorAttempt}
             help={t('enquiries.consultations.linkHint')}
           >
             <TextField
@@ -602,7 +621,11 @@ export function ConsultationForm({
           </Text>
         )}
         {chooses ? (
-          <Field label={t('enquiries.consultations.ledByLabel')} error={problems.ledBy}>
+          <Field
+            label={t('enquiries.consultations.ledByLabel')}
+            error={problems.ledBy}
+            errorAttempt={errorAttempt}
+          >
             <Chips
               items={choices.map((one) => ({
                 key: one.membershipId,

@@ -1191,7 +1191,7 @@ function StartForm({
       </Field>
       <View style={styles.two}>
         <View style={styles.half}>
-          <Field label={t('seating.width')} error={refused.width}>
+          <Field label={t('seating.width')} error={refused.width} errorAttempt={refused}>
             <UnitField
               value={width}
               unit={mUnit}
@@ -1207,7 +1207,7 @@ function StartForm({
           </Field>
         </View>
         <View style={styles.half}>
-          <Field label={t('seating.length')} error={refused.length}>
+          <Field label={t('seating.length')} error={refused.length} errorAttempt={refused}>
             <UnitField
               value={length}
               unit={mUnit}

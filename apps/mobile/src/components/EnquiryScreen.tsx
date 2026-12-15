@@ -37,6 +37,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
+import { fieldRefusal, type FieldRefusal, useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { DESTINATION_HREF } from '../kit/appNav.ts';
 import {
   BEST_WAY_KEYS,
@@ -1086,6 +1087,7 @@ function Notes({
   const { t } = useTranslation();
   const [typed, setTyped] = useState('');
   const [tried, setTried] = useState(false);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const [editing, setEditing] = useState<{
@@ -1093,6 +1095,7 @@ function Notes({
     text: string;
     tried: boolean;
     refused: string | null;
+    attempt?: FieldRefusal<undefined>;
   } | null>(null);
   const words = (problem: 'blank' | 'long' | null) =>
     problem == null
@@ -1113,7 +1116,11 @@ function Notes({
 
   const add = () => {
     setTried(true);
-    if (busy || enquiryNoteProblem(typed) != null) return;
+    if (busy) return;
+    if (enquiryNoteProblem(typed) != null) {
+      reportRefusal();
+      return;
+    }
     setBusy(true);
     onAdd(typed.trim()).then(
       () => {
@@ -1124,6 +1131,7 @@ function Notes({
       },
       (error: unknown) => {
         setRefused(serverSaid(error));
+        reportRefusal();
         setBusy(false);
       },
     );
@@ -1131,7 +1139,7 @@ function Notes({
   const saveEdit = () => {
     if (editing == null || busy) return;
     if (enquiryNoteProblem(editing.text) != null) {
-      setEditing({ ...editing, tried: true });
+      setEditing({ ...editing, tried: true, attempt: fieldRefusal(undefined) });
       return;
     }
     setBusy(true);
@@ -1141,7 +1149,11 @@ function Notes({
         setBusy(false);
       },
       (error: unknown) => {
-        setEditing((before) => (before == null ? null : { ...before, refused: serverSaid(error) }));
+        setEditing((before) =>
+          before == null
+            ? null
+            : { ...before, refused: serverSaid(error), attempt: fieldRefusal(undefined) },
+        );
         setBusy(false);
       },
     );
@@ -1158,6 +1170,7 @@ function Notes({
           <Field
             label={t('enquiries.page.addNote')}
             error={addProblem}
+            errorAttempt={errorAttempt}
             {...(length >= NOTE_COUNTER_FROM
               ? {
                   help: t('enquiries.form.counter', {
@@ -1196,7 +1209,11 @@ function Notes({
       {notes.map((note) =>
         editing?.id === note.id ? (
           <View key={note.id} style={styles.note} testID={`enquiry.note.${note.id}.editing`}>
-            <Field label={t('enquiries.page.notes', { count: notes.length })} error={editProblem}>
+            <Field
+              label={t('enquiries.page.notes', { count: notes.length })}
+              error={editProblem}
+              errorAttempt={editing.attempt}
+            >
               <NoteBox
                 accessibilityLabel={t('enquiries.page.notes', { count: notes.length })}
                 value={editing.text}
@@ -1274,6 +1291,7 @@ function CloseAsLost({
   const [reason, setReason] = useState<EnquiryLostReason | null>(null);
   const [line, setLine] = useState('');
   const [tried, setTried] = useState(false);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const reasonProblem = tried && reason == null ? t('enquiries.refusal.reason') : null;
@@ -1284,14 +1302,20 @@ function CloseAsLost({
       : null);
   const confirm = () => {
     setTried(true);
-    if (busy || reason == null || enquiryLostLineTooLong(line)) return;
+    if (busy) return;
+    if (reason == null || enquiryLostLineTooLong(line)) {
+      reportRefusal();
+      return;
+    }
     setBusy(true);
     onConfirm(reason, enquiryLostLine(line)).then(
       () => setBusy(false),
       (error: unknown) => {
         setBusy(false);
-        if (error instanceof ApiError && error.status === 422)
+        if (error instanceof ApiError && error.status === 422) {
           setRefused(error.fieldErrors().line ?? null);
+          reportRefusal();
+        }
       },
     );
   };
@@ -1321,12 +1345,13 @@ function CloseAsLost({
           onPick={setReason}
           testID="enquiry.close.reason"
         />
-        {reasonProblem != null && <FieldError message={reasonProblem} />}
+        {reasonProblem != null && <FieldError message={reasonProblem} attempt={errorAttempt} />}
       </View>
       <Field
         label={t('enquiries.page.anythingToAdd')}
         pill={t('enquiries.form.optional')}
         error={lineProblem}
+        errorAttempt={errorAttempt}
       >
         <TextField
           accessibilityLabel={t('enquiries.page.anythingToAdd')}

@@ -510,6 +510,7 @@ export function SecurityPage({
         rules={rules}
         opened={opened}
         error={rowError != null && rowError.id === opened ? rowError.message : null}
+        errorAttempt={rowError}
         busy={acting}
         passwordRef={targets.password}
         linkRef={targets.link}
@@ -528,6 +529,7 @@ export function SecurityPage({
           rules={rules}
           opened={opened}
           error={rowError != null && rowError.id === opened ? rowError.message : null}
+          errorAttempt={rowError}
           setupRef={targets.setup}
           turnOffRef={targets.turnOff}
           newCodesRef={targets.newCodes}
@@ -558,6 +560,7 @@ export function SecurityPage({
           devices={devices}
           opened={opened}
           error={rowError != null && rowError.id === opened ? rowError.message : null}
+          errorAttempt={rowError}
           signOutRef={targets.signOut}
           onBlock={onBlock}
           onToggle={toggle}

@@ -186,7 +186,9 @@ export default function ForgotPassword() {
           autoFocus={kept === ''}
           testID="recovery.email"
         />
-        {checks.errors.email != null && <Says words={checks.errors.email} />}
+        {checks.errors.email != null && (
+          <Says words={checks.errors.email} attempt={checks.attempt} />
+        )}
       </View>
     </StepScreen>
   );

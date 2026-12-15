@@ -14,6 +14,7 @@ const held = vi.hoisted(() => ({
   queued: [] as (() => void)[],
   dirty: false,
   said: [] as string[],
+  platform: { OS: 'android' },
 }));
 
 vi.mock('react', async (actual) => {
@@ -51,9 +52,13 @@ vi.mock('react', async (actual) => {
   };
 });
 vi.mock('react-native', () => ({
-  Platform: { OS: 'android' },
+  Platform: held.platform,
   Keyboard: { isVisible: () => false, addListener: () => ({ remove: () => undefined }) },
-  AccessibilityInfo: { announceForAccessibility: (words: string) => held.said.push(words) },
+  AccessibilityInfo: {
+    addEventListener: () => ({ remove: () => undefined }),
+    announceForAccessibility: (words: string) => held.said.push(words),
+    announceForAccessibilityWithOptions: (words: string) => held.said.push(words),
+  },
   StyleSheet: { create: (styles: unknown) => styles },
   Pressable: () => null,
   View: () => null,
@@ -70,7 +75,7 @@ vi.mock('../api.ts', () => ({ api: { answerRunOut: () => Promise.resolve() } }))
 vi.mock('./Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('./Text.tsx', () => ({ Text: () => null }));
 
-const { useAnnounce: announceHook } = await import('./ReadOut.tsx');
+const { useAnnounce: announceHook, useReadOut } = await import('./ReadOut.tsx');
 const { useAnswer: answerHook } = await import('./AskAtTable.tsx');
 
 /** Runs the hook as React would: again only after a state change, with each effect whose dependencies changed. */
@@ -97,6 +102,7 @@ describe('the same words are read out again when they are news again (sc-59426)'
   });
 
   afterEach(() => {
+    held.platform.OS = 'android';
     vi.useRealTimers();
   });
 
@@ -151,5 +157,37 @@ describe('the same words are read out again when they are news again (sc-59426)'
 
     expect(next).toContain('const announce = useAnnounce();');
     expect(next).toContain('if (news.line != null) announce(news.line);');
+  });
+});
+
+describe('a rejected field submit (sc-175197)', () => {
+  it.each(['android', 'ios'])('speaks each result once on %s', (os) => {
+    vi.useFakeTimers();
+    held.platform.OS = os;
+    clock += 3_600_000;
+    vi.setSystemTime(clock);
+    Object.assign(held, { slots: [], at: 0, queued: [], dirty: false, said: [] });
+
+    try {
+      const wrong = 'Wrong password';
+      const blank = 'Enter your password';
+      const attempt = {};
+      const show = (words: string, answer = {}) => {
+        settle(() => useReadOut(words, { answer }));
+        vi.advanceTimersByTime(10_000);
+      };
+
+      show(wrong, attempt);
+      show(wrong, attempt);
+      show(wrong);
+      show(wrong);
+      show(blank);
+      show(blank);
+
+      expect(held.said).toEqual([wrong, wrong, wrong, blank, blank]);
+    } finally {
+      held.platform.OS = 'android';
+      vi.useRealTimers();
+    }
   });
 });

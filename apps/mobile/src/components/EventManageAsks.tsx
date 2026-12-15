@@ -2,6 +2,7 @@ import type { OrganisationEvent } from '@soirely/api-client';
 import { changedWords, cleanThankYou, thankYouOver } from '@soirely/domain';
 import { type RefObject, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
@@ -35,7 +36,7 @@ export function useManageAsks({
   onThanked?: () => void;
 }) {
   const [draft, setDraft] = useState('');
-  const [tried, setTried] = useState(false);
+  const [tried, setTried, errorAttempt] = useFieldRefusal(false);
   const pause = useLifecycleAction<object, PauseRefusal>({
     event,
     onChange,
@@ -66,9 +67,10 @@ export function useManageAsks({
           opener={openers.end}
           draft={draft}
           tried={tried}
+          errorAttempt={errorAttempt}
           onType={(typed) => {
             setDraft(typed);
-            setTried((was) => was && thankYouOver(typed));
+            if (tried && !thankYouOver(typed)) setTried(false);
           }}
           onOver={() => setTried(true)}
         />
@@ -143,6 +145,7 @@ function EndAsk({
   opener,
   draft,
   tried,
+  errorAttempt,
   onType,
   onOver,
 }: {
@@ -151,6 +154,7 @@ function EndAsk({
   opener: Opener;
   draft: string;
   tried: boolean;
+  errorAttempt?: unknown;
   onType: (typed: string) => void;
   onOver: () => void;
 }) {
@@ -216,6 +220,7 @@ function EndAsk({
               <ThankYouField
                 draft={draft}
                 tried={tried}
+                errorAttempt={errorAttempt}
                 help={t('thankYou.hint')}
                 optional
                 autoFocus={false}

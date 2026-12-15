@@ -829,6 +829,7 @@ export function ContactEdit({
   was,
   saving,
   wrong,
+  errorAttempt,
   failed,
   opener,
   onCancel,
@@ -840,6 +841,7 @@ export function ContactEdit({
   was: { address: string; bounced: boolean } | null;
   saving: boolean;
   wrong: boolean;
+  errorAttempt?: unknown;
   failed: boolean;
   opener: RefObject<ScreenReaderTarget | null>;
   onCancel: () => void;
@@ -885,6 +887,7 @@ export function ContactEdit({
       )}
       <EventField
         label={label}
+        errorAttempt={errorAttempt}
         error={
           wrong ? t(phone ? 'eventMessages.who.phoneShape' : 'eventMessages.who.emailShape') : null
         }

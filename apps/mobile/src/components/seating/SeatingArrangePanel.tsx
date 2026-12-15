@@ -262,7 +262,7 @@ function ApplyField({
   label: string;
   value: string;
   unit?: string | undefined;
-  refusal: string | undefined;
+  refusal: { words: string } | undefined;
   off: boolean;
   numeric?: boolean;
   onApply: (text: string) => void;
@@ -276,7 +276,7 @@ function ApplyField({
   };
 
   return (
-    <Field label={label} error={refusal}>
+    <Field label={label} error={refusal?.words} errorAttempt={refusal}>
       <UnitField
         value={draft ?? value}
         unit={unit}
@@ -714,8 +714,8 @@ function ItemFields({
           testID="seating.select.rotation"
         />
       )}
-      {refusal('rotation') != null && <Said words={refusal('rotation')!} />}
-      {refusal('shape') != null && <Said words={refusal('shape')!} />}
+      {refusal('rotation') != null && <Said words={refusal('rotation')!.words} />}
+      {refusal('shape') != null && <Said words={refusal('shape')!.words} />}
       {over != null && <Said words={t('seating.overlaps', { name: over })} tone="amber" />}
       <ItemActions event={event} row={row} arrange={arrange} off={off} />
       <Sheet
@@ -1157,7 +1157,11 @@ function SectionForm({
   return (
     <View style={styles.gap}>
       <BackHead title={editing == null ? t('seating.addASection') : editing.name} onBack={back} />
-      <Field label={t('seating.name')} error={arrange.refusals.section}>
+      <Field
+        label={t('seating.name')}
+        error={arrange.refusals.section?.words}
+        errorAttempt={arrange.refusals.section}
+      >
         <TextField
           value={name}
           editable={!off}

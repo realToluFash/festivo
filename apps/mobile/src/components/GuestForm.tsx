@@ -43,6 +43,7 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { StyleSheet, View, type TextInputInstance, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { api } from '../api.ts';
 import { phoneProblemMessage } from '../phoneProblem.ts';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
@@ -134,6 +135,7 @@ export function GuestForm({
   const [first] = useState(() => valuesOf(editing?.guest ?? null, startCountry));
   const [values, setValues] = useState(first);
   const [tag, setTag] = useState(editing?.tag ?? null);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [problems, setProblems] = useState<Problems>({});
   const [ask, setAsk] = useState<Ask>(null);
   const [refusal, setRefusal] = useState<Refusal>(null);
@@ -145,7 +147,7 @@ export function GuestForm({
   const [choosing, setChoosing] = useState(false);
   const [picking, setPicking] = useState(false);
   const [typedGroup, setTypedGroup] = useState('');
-  const [returned, setReturned] = useState<PickProblem | null>(null);
+  const [returned, setReturned, returnedAttempt] = useFieldRefusal<PickProblem | null>(null);
   const [groupRefusal, setGroupRefusal] = useState<GroupRefusal>(null);
   const [needsProblems, setNeedsProblems] = useState<Record<string, NeedsProblems>>({});
   const [tried, setTried] = useState(false);
@@ -251,6 +253,7 @@ export function GuestForm({
 
   function refuse(found: Problems, needs: Record<string, NeedsProblems>) {
     setProblems(found);
+    reportRefusal();
     setNeedsProblems(needs);
     setOpened((was) => new Set([...was, ...Object.keys(needs)]));
     const count = Object.keys(found).length + needsFailingCount(needs);
@@ -479,6 +482,7 @@ export function GuestForm({
                       pick={values.group}
                       typed={typedGroup}
                       problem={shownProblem(groups, typedGroup, returned)}
+                      errorAttempt={returnedAttempt}
                       onTyped={(text) => {
                         setTypedGroup(text);
                         setReturned(null);
@@ -557,7 +561,7 @@ export function GuestForm({
           paste={{ onText: onPasteText, nothing: nothingToPaste }}
         />
       )}
-      <Field label={t('account.fullName')} error={words('fullName')}>
+      <Field label={t('account.fullName')} error={words('fullName')} errorAttempt={errorAttempt}>
         <TextField
           ref={nameField}
           accessibilityLabel={t('account.fullName')}
@@ -575,6 +579,7 @@ export function GuestForm({
           label={t('guestList.greetAs')}
           pill={t('eventForm.optional')}
           error={words('greetAs')}
+          errorAttempt={errorAttempt}
           help={t('guestList.greetAsHint')}
         >
           <TextField
@@ -608,6 +613,7 @@ export function GuestForm({
                 ? pickProblemLine(t, madeProblem)
                 : groupRefusal.line
         }
+        errorAttempt={groupRefusal}
         onOpen={() => setPicking(true)}
         fieldRef={groupField}
       />
@@ -615,6 +621,7 @@ export function GuestForm({
         label={t('guestList.emailAddress')}
         pill={t('eventForm.optional')}
         error={words('email')}
+        errorAttempt={errorAttempt}
       >
         <TextField
           ref={emailField}
@@ -636,6 +643,7 @@ export function GuestForm({
         country={values.country}
         number={values.number}
         error={words('mobile')}
+        errorAttempt={errorAttempt}
         errorOn={problems.mobile === 'noCountry' ? 'country' : 'number'}
         submitting={sending}
         ref={numberField}
@@ -652,6 +660,7 @@ export function GuestForm({
         onChange={(next) => setNeeds('guest', next)}
         open={opened.has('guest')}
         onToggle={() => toggle('guest')}
+        errorAttempt={errorAttempt}
         problems={needsProblems.guest ?? {}}
         fields={needsRefs('guest')}
         wide={wide}
@@ -685,7 +694,7 @@ export function GuestForm({
 
           return (
             <View key={one.id ?? `new-${at}`} style={styles.companionBlock}>
-              <Field label={label} error={words(`companion-${at}`)}>
+              <Field label={label} error={words(`companion-${at}`)} errorAttempt={errorAttempt}>
                 <View style={styles.companion}>
                   <TextField
                     ref={(node) => {
@@ -753,6 +762,7 @@ export function GuestForm({
                 onChange={(next) => setNeeds(`c${at}`, next)}
                 open={opened.has(`c${at}`)}
                 onToggle={() => toggle(`c${at}`)}
+                errorAttempt={errorAttempt}
                 problems={needsProblems[`c${at}`] ?? {}}
                 fields={needsRefs(`c${at}`)}
                 wide={wide}
