@@ -626,6 +626,8 @@ class Worktrees(unittest.TestCase):
         clone = self.place / ".claude" / "worktrees" / "clone"
         (clone / ".git").mkdir(parents=True)
         (clone / "notes.txt").write_text("its own")
+        store.put_story(self.db, {"id": 10118, "state": "Done", "done": True})
+        self.git("-C", str(self.place), "checkout", "-q", "-b", "feature/sc-10118/gone")
         self.sweep()
         self.assertTrue(clone.exists())
         self.assertEqual(store.get_meta(self.db, "worktrees_left"), [])
