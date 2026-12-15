@@ -14,6 +14,8 @@ import {
   type GroupKey,
   RECEIPTS,
   RECEIPTS_CANT,
+  EVENT,
+  HOSTS,
   INVITATION,
   INVITE_GROUPS,
   INVITE_REACHED,
@@ -1011,6 +1013,16 @@ export function receiptWordsOf(reached: number, of: number, line: string, gone: 
 export function inviteReceiptOf(m: Messages): { gone: boolean; nowInvited: string | null } {
   const gone = m.inviteGone === true;
   return { gone, nowInvited: gone ? null : say.nowInvited(INVITATION.reached) };
+}
+
+/** Soirely's own invitation card: its title alone once nobody it went to is left (sc-174692). */
+export function inviteCardOf(m: Pick<Messages, 'inviteAs' | 'inviteGone'>): {
+  title: string;
+  lines: readonly string[];
+} {
+  return m.inviteAs === 'plain' || m.inviteGone === true
+    ? { title: W.invitation, lines: [] }
+    : { title: say.inviteTitle(EVENT, HOSTS), lines: INVITATION.lines };
 }
 
 /** The invitation's line on the All messages row. */

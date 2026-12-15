@@ -1,7 +1,16 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
-import { plainInvite, startOf } from './MessagesModel.ts';
-import { inviteReceiptOf, inviteRowLineOf, reachViewOf, receiptWordsOf } from './Reach.ts';
+import { startOf } from './MessagesModel.ts';
+import {
+  inviteCardOf,
+  inviteReceiptOf,
+  inviteRowLineOf,
+  reachViewOf,
+  receiptWordsOf,
+} from './Reach.ts';
 import { W } from './MessagesWords.ts';
 
 describe('an invitation whose every guest has since gone (sc-174692)', () => {
@@ -52,8 +61,21 @@ describe('an invitation whose every guest has since gone (sc-174692)', () => {
   });
 
   it("draws Soirely's card as Invitation alone, in the conversation and beside Who it reached", () => {
-    expect(plainInvite(startOf('invitedGone', false))).toBe(true);
-    expect(plainInvite(startOf('invitedGoneReached', true))).toBe(true);
-    expect(plainInvite(startOf('invited', false))).toBe(false);
+    const alone = { title: W.invitation, lines: [] };
+
+    expect(inviteCardOf(startOf('invitedGone', false))).toEqual(alone);
+    expect(inviteCardOf(startOf('invitedGoneReached', true))).toEqual(alone);
+    expect(inviteCardOf(startOf('invited', false)).title).toMatch(/an invitation from/u);
+    expect(inviteCardOf(startOf('invited', false)).lines).not.toHaveLength(0);
+  });
+
+  it("builds the conversation's invitation card from those words, whatever the state", () => {
+    const source = readFileSync(join(import.meta.dirname, 'Conversation.tsx'), 'utf8');
+    const invite = source.slice(source.indexOf("if (key === 'invite')"));
+    const card = invite.slice(invite.indexOf('<SoirelyCard'));
+    const props = card.slice(0, card.indexOf('/>'));
+
+    expect(props).toContain('{...inviteCardOf(m)}');
+    expect(props).not.toMatch(/\b(title|lines)=/u);
   });
 });
