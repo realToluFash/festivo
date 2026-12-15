@@ -1,0 +1,11 @@
+# sc-166076 (qa8): signed in, Your mobile number with the field cleared and ${NUMBER} typed, keyboard down, for a TalkBack double-tap on its send button.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/phone
+- extendedWaitUntil: { visible: { id: 'phone.number' }, timeout: 30000 }
+- tapOn: { id: 'phone.number' }
+- eraseText: 30
+- inputText: ${NUMBER}
+- pressKey: back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'phone.send' }

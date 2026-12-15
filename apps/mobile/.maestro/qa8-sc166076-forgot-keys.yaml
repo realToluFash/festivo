@@ -1,0 +1,14 @@
+# sc-166076 (qa8): signed out, Reset your password opened fresh, ${EMAIL2} typed, keyboard up with focus in the email field, for its Send key.
+appId: host.exp.Exponent
+---
+- runFlow:
+    when: { visible: { id: 'recovery.sendAgain' } }
+    commands:
+      - pressKey: back
+      - waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/forgot-password
+- extendedWaitUntil: { visible: { id: 'recovery.email' }, timeout: 30000 }
+- tapOn: { id: 'recovery.email' }
+- eraseText: 80
+- inputText: ${EMAIL2}
+- waitForAnimationToEnd: { timeout: 3000 }
