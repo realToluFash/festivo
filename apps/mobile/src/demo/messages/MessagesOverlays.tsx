@@ -380,7 +380,7 @@ export function TellGuests({
         </View>
       )}
       {shown && change.held != null && (
-        <WaitLine words={say.held(change.held)} ink={tokens.colorAttentionText} />
+        <WaitLine words={say.held(change.held, figures.sms > 0)} ink={tokens.colorAttentionText} />
       )}
       {shown && waits != null && <WaitLine words={waits} ink={tokens.colorInkSecondary} />}
       {run.line != null &&

@@ -129,6 +129,21 @@ describe('sc-4330: tell guests about a change', () => {
     expect(say.tellCredits(43, true, false)).toBe('Texts use 43 credits.');
   });
 
+  it('the top-up line names the same paid channels as the credits line (sc-171830)', () => {
+    const held = (state: (typeof TELL_KINDS)[number]) => {
+      const change = sheet(state);
+      if (change.held == null || change.figures == null) throw new Error(`${state} holds.`);
+      return say.held(change.held, change.figures.sms > 0);
+    };
+    expect(held('tellHeld')).toBe(
+      '14 texts and WhatsApp messages will wait until you top up. Every email still goes.',
+    );
+    expect(held('tellHeldWhatsApp')).toBe(
+      '2 WhatsApp messages will wait until you top up. Every email still goes.',
+    );
+    expect(sheet('tellHeldWhatsApp').figures?.sms).toBe(0);
+  });
+
   it('the quiet-hours line names the same paid channels as the credits line (sc-171830)', () => {
     expect(quietWords(sheet('tellQuiet'))).toBe(
       'Texts and WhatsApp messages to 3 people wait until 09:00, their time.',
