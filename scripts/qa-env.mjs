@@ -4367,6 +4367,8 @@ async function maestro(args) {
   const file = join(flows, `${flow}.yaml`);
   await clearDriver(onAndroid, device);
   if (onAndroid) warnUnauthorized(androidTools());
+  // An emulator that went offline comes back with only the API port reversed.
+  if (onAndroid) await reversePorts(androidTools());
 
   const ok = await runAsync(
     maestroBin() ?? 'maestro',
@@ -6388,9 +6390,8 @@ async function account(args) {
   }
   const organisation = kind !== 'no-organisation';
   if (!organisation) await leaveNoOrganisation(token);
-  console.log(
-    readyReport({ email, password, secret, accessToken: token, sessionId, organisation, second }),
-  );
+  const made = { email, password, secret, accessToken: token, sessionId, organisation, second };
+  console.log(args.includes('--json') ? readyJson(made) : readyReport(made));
 }
 
 async function leaveNoOrganisation(token) {
@@ -6530,6 +6531,31 @@ export function readyReport({
     `${second ? ` with a second ${kind}` : ''}${secret ? ', two-factor on' : ''}` +
     `\n\n${lines.join('\n')}\n\nbatch <name> <check>… EMAIL=${email} PASSWORD=${password}` +
     `${secret ? ` TOTP_SECRET=${secret}` : ''}\n`
+  );
+}
+
+// The same fields as the text form, for a script to read: secret and second are null when absent.
+export function readyJson({
+  email,
+  password,
+  secret = null,
+  accessToken,
+  sessionId,
+  organisation = true,
+  second = null,
+}) {
+  return JSON.stringify(
+    {
+      email,
+      password,
+      secret,
+      accessToken,
+      sessionId,
+      organisation,
+      second: second ? { email: second.email, password: second.password, role: second.role } : null,
+    },
+    null,
+    2,
   );
 }
 

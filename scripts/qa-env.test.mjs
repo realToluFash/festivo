@@ -107,6 +107,7 @@ import {
   parseVars,
   checkOrientation,
   readyReport,
+  readyJson,
   accountKind,
   inviteAndAccept,
   secondOwner,
@@ -5761,6 +5762,44 @@ describe('the account --ready reports', () => {
     expect(report).toContain('profile complete, in no organisation');
     expect(report).not.toContain('QA Organisation');
     expect(report).toContain('EMAIL=a@qa.test PASSWORD=pw\n');
+  });
+});
+
+describe('the account --ready --json report', () => {
+  const made = { email: 'a@qa.test', password: 'pw', accessToken: 'tok', sessionId: 'sess' };
+
+  it('prints the fields as JSON, with null for what is absent', () => {
+    expect(JSON.parse(readyJson({ ...made, secret: null }))).toEqual({
+      ...made,
+      secret: null,
+      organisation: true,
+      second: null,
+    });
+  });
+
+  it('carries the two-factor secret, the second owner and no organisation', () => {
+    const parsed = JSON.parse(
+      readyJson({
+        ...made,
+        secret: 'S3CR3T',
+        organisation: false,
+        second: { email: 'b@qa.test', password: 'pw2', role: 'admin', accessToken: 'x' },
+      }),
+    );
+
+    expect(parsed.secret).toBe('S3CR3T');
+    expect(parsed.organisation).toBe(false);
+    expect(parsed.second).toEqual({ email: 'b@qa.test', password: 'pw2', role: 'admin' });
+  });
+});
+
+describe('a run-alone maestro flow', () => {
+  it('re-reverses the emulator ports before it drives the device', () => {
+    const source = readFileSync(new URL('./qa-env.mjs', import.meta.url), 'utf8');
+    const body = source.slice(source.indexOf('async function maestro(args) {'));
+    const alone = body.slice(0, body.indexOf("'test',"));
+
+    expect(alone).toMatch(/if \(onAndroid\) await reversePorts\(androidTools\(\)\);/);
   });
 });
 
