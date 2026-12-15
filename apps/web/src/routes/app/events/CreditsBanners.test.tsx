@@ -237,7 +237,17 @@ describe('The credits warning on Messages (sc-163882)', () => {
     await waitFor(() => expect(banners()).toHaveLength(2));
     expect(screen.queryByRole('link', { name: 'Add credits' })).toBeNull();
     const second = banners()[1] ?? expect.fail('no second banner');
-    fireEvent.click(within(second).getByRole('button', { name: 'Ask an owner' }));
+    const ask = within(second).getByRole('button', { name: 'Ask an owner' });
+    fireEvent.click(ask);
+
+    expect(ask.getAttribute('aria-busy')).toBe('true');
+    const ring = ask.nextElementSibling;
+    expect(ring?.matches('.credits-warning-ring[aria-hidden="true"]')).toBe(true);
+    expect(ring?.matches('.cw-ring')).toBe(false);
+    expect(
+      cssRule('.credits-warning-ring', stylesheet(import.meta.dirname, 'creditsBanners.css')),
+    ).toContain('width: 16px;');
+
     fireEvent.click(within(banners()[0] ?? second).getByRole('button', { name: 'Ask an owner' }));
 
     await waitFor(() =>
@@ -334,9 +344,9 @@ describe('The credits warning on Messages (sc-163882)', () => {
             ).toBeNull(),
           { timeout: HUB_READS_APART },
         );
-        const leaving = document.querySelector('.cw-banner.is-leaving');
+        const leaving = document.querySelector('.credits-warning-banner.is-leaving');
         expect(leaving?.getAttribute('aria-hidden')).toBe('true');
-        await waitFor(() => expect(document.querySelector('.cw-banner')).toBeNull());
+        await waitFor(() => expect(document.querySelector('.credits-warning-banner')).toBeNull());
 
         now = [{ ...REMINDERS, id: 'w_3' }, BEFORE_WARNING];
         hub()?.publish();
