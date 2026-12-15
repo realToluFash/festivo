@@ -4049,11 +4049,12 @@ const CHANGE_REACH = {
 /** The change row's audience, by kind: one guest by name, a send for different guests says so (sc-4330, pm on #178572). */
 export function changeToOf(changes: readonly Told[]): string {
   const kinds = [...new Set(changes.map((told) => told.kind ?? 'fields'))];
+  const names = [...new Set(changes.map((told) => told.name))];
   const [kind] = kinds;
-  const [one] = changes;
+  const [name] = names;
 
-  if (kinds.length > 1) return MW.changeToEach;
-  if (one?.name != null) return filled(MW.changeToGuest, { name: one.name });
+  if (kinds.length > 1 || names.length > 1) return MW.changeToEach;
+  if (name != null) return filled(MW.changeToGuest, { name });
 
   switch (kind) {
     case 'callOff':

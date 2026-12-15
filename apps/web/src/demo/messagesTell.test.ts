@@ -268,6 +268,12 @@ describe('the change row names who it went to, by kind (sc-4330, pm on #178572)'
     expect(to(toldOfKind('tables'))).toBe('To coming guests who have a table');
     expect(to(toldOfKind('menu'))).toBe('To guests who need to choose again');
     expect(to(toldOfKind('link', 'Kwame Mensah'))).toBe('To Kwame Mensah');
+    expect(to(toldOfKind('link', 'Kwame Mensah'), toldOfKind('link', 'Kwame Mensah'))).toBe(
+      'To Kwame Mensah',
+    );
+    expect(to(toldOfKind('link', 'Kwame Mensah'), toldOfKind('link', 'Ada Obi'))).toBe(
+      'To the guests affected by each change',
+    );
     expect(to(STARTS_LATER, toldOfKind('menu'))).toBe('To the guests affected by each change');
     expect(to(STARTS_LATER, toldOfKind('callOff'))).not.toMatch(/chosen/u);
   });
