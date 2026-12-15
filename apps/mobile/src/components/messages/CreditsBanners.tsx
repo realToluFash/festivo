@@ -227,7 +227,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusRow,
     backgroundColor: tokens.colorAttentionTint,
   },
-  words: { flex: 1, minWidth: 0, alignItems: 'flex-start', gap: tokens.spaceXs },
+  words: { flex: 1, minWidth: 0, gap: tokens.spaceXs },
   title: { color: tokens.colorAttentionText },
   attention: { color: tokens.colorAttentionText },
   secondary: { color: tokens.colorInkSecondary },
@@ -235,5 +235,5 @@ const styles = StyleSheet.create({
   figures: { fontVariant: ['tabular-nums'] },
   grow: { flex: 1, minWidth: 0 },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
-  ask: { alignItems: 'flex-start', gap: tokens.spaceXxs },
+  ask: { gap: tokens.spaceXxs },
 });

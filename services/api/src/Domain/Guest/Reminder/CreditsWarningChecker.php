@@ -52,6 +52,7 @@ final readonly class CreditsWarningChecker
         private NotificationScheduler $notificationScheduler,
         private RealtimePublisher $realtimePublisher,
         private UnreadCounter $unreadCounter,
+        private NotificationItemSerialiser $notificationItemSerialiser,
         private Connection $connection,
         private EntityManagerInterface $entityManager,
         private MembershipDirectoryInterface $membershipDirectory,
@@ -400,7 +401,7 @@ final readonly class CreditsWarningChecker
 
             $this->entityManager->refresh($item);
             $this->realtimePublisher->publish(RealtimeTopic::UserNotifications, $user->getId()->toRfc4122(), [
-                'updated' => NotificationItemSerialiser::item($item, true),
+                'updated' => $this->notificationItemSerialiser->item($item, true, CreditsWarningNotice::NAME),
                 ...$this->unreadCounter->count($user)->toArray(),
             ]);
         }
