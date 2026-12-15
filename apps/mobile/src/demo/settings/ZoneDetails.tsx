@@ -103,7 +103,7 @@ export function ZoneDetailsScreen({
   );
   const [zoneTyped, setZoneTyped] = useState(zone?.typed ?? '');
   const refusalOf = (country: string) =>
-    refusedChange(saved.countryCode, country) == null ? null : t('forms.countryNotReleased');
+    refusedChange(saved.countryCode, country) ? t('forms.countryNotReleased') : null;
   const countryRefused = pickedCountry == null ? null : refusalOf(pickedCountry);
   const [errors, setErrors] = useState<FieldErrors<OrganisationField>>(() => ({
     ...(opening.contactWrong != null && { contactAddress: t('orgGeneral.contactInvalid') }),
