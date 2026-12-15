@@ -4,9 +4,9 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
 - extendedWaitUntil:
     visible:
-      id: 'messages.tell.title'
+      id: 'messages.tell.send'
     timeout: 30000
 - waitForAnimationToEnd
 - assertVisible:
-    id: 'messages.tell.title'
+    id: 'messages.tell.send'
 - takeScreenshot: demo
