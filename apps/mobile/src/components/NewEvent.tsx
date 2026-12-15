@@ -41,6 +41,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { currentLocale, dateLocale } from '../i18n/index.ts';
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { coverRefusalOf, pickedFile, pickedRefusal } from '../kit/coverUpload.ts';
 import {
   type EventErrors,
@@ -146,6 +147,7 @@ export function NewEventScreen({
   const [typed, setTyped] = useState(from);
   const [endChosen, setEndChosen] = useState(false);
   const [moved, setMoved] = useState<string | null>(null);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [errors, setErrors] = useState<EventErrors>({});
   const [hostErrors, setHostErrors] = useState<HostErrors>({});
   const [hostsChecked, setHostsChecked] = useState(false);
@@ -364,6 +366,7 @@ export function NewEventScreen({
     describeWrong = false,
   ): boolean {
     setErrors(found);
+    reportRefusal();
     setHostErrors(hostFound);
     const first = firstRefusedOf(found, hostFound, hosts);
     if (describeWrong && !aboveCover(first)) {
@@ -783,6 +786,7 @@ export function NewEventScreen({
             <EventField
               label={t('eventForm.name')}
               error={errors.name ?? null}
+              errorAttempt={errorAttempt}
               help={t('eventForm.nameCount', {
                 count: eventNameLength(draft.name),
                 most: EVENT_NAME_MAXIMUM,
@@ -808,6 +812,7 @@ export function NewEventScreen({
             <EventField
               label={t('eventForm.type')}
               error={errors.type ?? null}
+              errorAttempt={errorAttempt}
               linesQuiet={quietAfter === 'type'}
               held={landing === 'type'}
             >
@@ -928,6 +933,7 @@ export function NewEventScreen({
 
         <Part head={t('eventForm.venueHeading')} quiet={quiet('venueName') || landing != null}>
           <VenueFieldsView
+            errorAttempt={errorAttempt}
             name={venue.name}
             address={venue.address}
             onName={(name) => {
@@ -976,6 +982,7 @@ export function NewEventScreen({
             <EventField
               label={t('eventForm.timeZone')}
               error={errors.timeZone ?? null}
+              errorAttempt={errorAttempt}
               linesQuiet={quietAfter === 'timeZone'}
               held={landing === 'zone'}
               help={t('eventForm.timesIn', { zone: timeZone })}
@@ -1001,6 +1008,7 @@ export function NewEventScreen({
             <EventField
               label={t('eventForm.currency')}
               error={errors.currency ?? null}
+              errorAttempt={errorAttempt}
               linesQuiet={quietAfter === 'currency'}
               held={landing === 'currency'}
               help={

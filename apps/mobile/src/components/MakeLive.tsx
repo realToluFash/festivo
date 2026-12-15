@@ -342,6 +342,7 @@ export function useMakeLive({
         alert={liveAlertOf(asking, event, t, onEdit != null)}
         typed={asking?.kind === 'confirm' ? asking.typed : ''}
         hostRef={host}
+        errorAttempt={asking?.kind === 'confirm' ? asking : undefined}
         opener={opener}
         extra={
           asking?.kind === 'offer' ? (

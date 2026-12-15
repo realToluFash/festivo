@@ -439,6 +439,7 @@ export function WhoReachedPane({
           was={fixing.was}
           saving={fixing.saving}
           wrong={fixing.wrong}
+          errorAttempt={fixing}
           failed={fixing.failed}
           opener={opener}
           onCancel={() => setFixOpen(false)}

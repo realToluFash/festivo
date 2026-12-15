@@ -52,6 +52,7 @@ import { rememberOrganisation, signOutHere } from '../src/signedIn.ts';
 import { InsideField } from '../src/steps/InsideField.tsx';
 import { Heading, Plain, Says } from '../src/steps/Lines.tsx';
 import { NavBar, StepScreen } from '../src/steps/StepScreen.tsx';
+import { useFieldRefusal } from '../src/kit/fieldRefusal.ts';
 import { notReleasedLine } from '../src/kit/notReleased.ts';
 import { useTermsInForce } from '../src/termsInForce.ts';
 import { tokens } from '../src/theme/tokens.ts';
@@ -270,6 +271,7 @@ function FoundOrganisation() {
         getLocales().map((locale) => locale.languageTag),
       ) ?? '',
   );
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
   const sendingSaid = useSendingWords(saving ? t('completeProfile.saving') : undefined);
@@ -294,6 +296,7 @@ function FoundOrganisation() {
 
     if (Object.keys(checked).length > 0) {
       setErrors(checked);
+      reportRefusal();
       refused.say();
       if (checked.organisationName != null) focusChecked(nameInput);
       else focusPicker(countryPicker);
@@ -325,6 +328,7 @@ function FoundOrganisation() {
 
       if (error instanceof ApiError && error.is('validation_failed')) {
         const fields = error.fieldErrors();
+        reportRefusal();
         setErrors({
           organisationName: fields.name,
           countryCode: fields.countryCode,
@@ -353,6 +357,7 @@ function FoundOrganisation() {
         <Field
           label={t('completeProfile.organisation')}
           error={errors.organisationName}
+          errorAttempt={errorAttempt}
           help={t('completeProfile.organisationHelp')}
         >
           <TextField
@@ -374,6 +379,7 @@ function FoundOrganisation() {
         <Field
           label={t('completeProfile.country')}
           error={refused.line ?? errors.countryCode ?? errors.timezone}
+          errorAttempt={errorAttempt}
           errorAside={refused.line != null}
         >
           <CountryPicker
@@ -436,6 +442,7 @@ function Details({
   );
   // Not asked twice: only when the sign-up, or Apple, left it blank.
   const [asksName] = useState(() => account.name.trim() === '');
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<object | null>(null);
@@ -531,6 +538,7 @@ function Details({
     if (name.trim() !== '') return true;
 
     setErrors({ name: t('completeProfile.nameBlank') });
+    reportRefusal();
     focusChecked(nameInput);
 
     return false;
@@ -563,6 +571,7 @@ function Details({
 
     if (Object.keys(checked).length > 0) {
       setErrors(checked);
+      reportRefusal();
       if (founds) refused.say();
 
       if (checked.name == null && checked.organisationName == null && checked.countryCode != null) {
@@ -619,6 +628,7 @@ function Details({
 
       if (error instanceof ApiError && error.is('validation_failed')) {
         setErrors(error.fieldErrors() as Errors);
+        reportRefusal();
         return;
       }
 
@@ -743,7 +753,7 @@ function Details({
               onSubmitEditing={() => organisationInput.current?.focus()}
               testID="completeProfile.name"
             />
-            {errors.name != null && <Says words={errors.name} />}
+            {errors.name != null && <Says words={errors.name} attempt={errorAttempt} />}
           </View>
         )}
 
@@ -856,13 +866,16 @@ function Details({
                 autoFocus={!asksName && loaded.invitations.length === 0 && !own}
                 testID="completeProfile.organisation"
               />
-              {errors.organisationName != null && <Says words={errors.organisationName} />}
+              {errors.organisationName != null && (
+                <Says words={errors.organisationName} attempt={errorAttempt} />
+              )}
               <Plain>{t('completeProfile.organisationHelp')}</Plain>
             </View>
 
             <Field
               label={t('completeProfile.country')}
               error={refused.line ?? errors.countryCode ?? errors.timezone}
+              errorAttempt={errorAttempt}
               errorAside={refused.line != null}
             >
               <CountryPicker

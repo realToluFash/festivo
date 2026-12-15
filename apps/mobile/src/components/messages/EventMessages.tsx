@@ -3071,6 +3071,7 @@ export function EventMessages({
           <NewComposer
             written={draft.written}
             refused={followRefused}
+            refusalAttempt={sendRefusals}
             tight={phone && keysUp}
             shrinks={footShrinks}
             busy={draft.step.kind === 'checking'}
@@ -4163,6 +4164,7 @@ function NewPage({
           <NewComposer
             written={written}
             refused={refused}
+            refusalAttempt={refusals}
             tight={phone && keysUp}
             busy={step.kind === 'checking'}
             tools={step.kind !== 'check'}

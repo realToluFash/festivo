@@ -3,6 +3,7 @@ import { PASSWORD_MINIMUM_LENGTH, meetsPasswordLength } from '@soirely/domain';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View } from 'react-native';
+import { useFieldRefusal } from '../src/kit/fieldRefusal.ts';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../src/api.ts';
@@ -41,8 +42,8 @@ export default function ResetPassword() {
   const [status, setStatus] = useState<Status>({ kind: 'checking' });
   const [reads, setReads] = useState(0);
   const [lengthMet, setLengthMet] = useState(false);
-  const [short, setShort] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [short, setShort, shortAttempt] = useFieldRefusal(false);
+  const [refusal, setRefusal, refusalAttempt] = useFieldRefusal<string | null>(null);
   const typed = useRef('');
   const sendingSaid = useSendingWords(
     status.kind === 'saving'
@@ -265,9 +266,13 @@ export default function ResetPassword() {
           testID="recovery.password"
         />
         {refusal != null ? (
-          <Says words={refusal} />
+          <Says words={refusal} attempt={refusalAttempt} />
         ) : (
-          <FieldLine words={rule} tone={lengthMet ? 'met' : short ? 'wrong' : 'unmet'} />
+          <FieldLine
+            words={rule}
+            attempt={shortAttempt}
+            tone={lengthMet ? 'met' : short ? 'wrong' : 'unmet'}
+          />
         )}
       </View>
       <Plain top={tokens.spaceXl}>{t('recovery.signsOut')}</Plain>

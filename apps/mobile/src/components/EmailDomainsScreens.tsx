@@ -1,3 +1,4 @@
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import type { EmailDomain } from '@soirely/api-client';
 import { normaliseDomain } from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
@@ -167,7 +168,7 @@ export function ProveScreen({
   const { t } = useTranslation();
   const typed = useRef('');
   const input = useRef<TextInputInstance>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError, errorAttempt] = useFieldRefusal<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -216,6 +217,7 @@ export function ProveScreen({
       <Field
         label={t('emailDomains.add.field')}
         error={error}
+        errorAttempt={errorAttempt}
         help={t('emailDomains.add.help', { example })}
       >
         <TextField

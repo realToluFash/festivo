@@ -318,7 +318,9 @@ export default function SignIn() {
               autoFocus={carried === ''}
               testID="signIn.email"
             />
-            {checks.errors.email != null && <Says words={checks.errors.email} />}
+            {checks.errors.email != null && (
+              <Says words={checks.errors.email} attempt={checks.attempt} />
+            )}
           </Animated.View>
           {throughProvider != null ? (
             <View style={styles.next}>
@@ -390,11 +392,13 @@ export default function SignIn() {
                     testID="signIn.password"
                   />
                 </Animated.View>
-                {checks.errors.password != null && <Says words={checks.errors.password} />}
+                {checks.errors.password != null && (
+                  <Says words={checks.errors.password} attempt={checks.attempt} />
+                )}
                 {status.kind === 'refused' ? (
                   // The answer brings the reset link into sight too, above a foot docked on the keys.
                   <AnswerInView>
-                    <Says words={t('signIn.refused')} />
+                    <Says words={t('signIn.refused')} attempt={status} />
                     {forgotLink}
                   </AnswerInView>
                 ) : (

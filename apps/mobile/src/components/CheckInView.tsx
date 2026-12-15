@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.ts';
 import { followReadingAgain } from '../followTopic.ts';
 import { currentLocale } from '../i18n/index.ts';
+import { fieldRefusal, type FieldRefusal } from '../kit/fieldRefusal.ts';
 import { beforeOpenTags, clockOf } from '../kit/checkIn.ts';
 import { sidebarCardOf } from '../kit/eventTop.ts';
 import { cardTags } from '../kit/eventsList.ts';
@@ -56,6 +57,7 @@ type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; checkIn
 interface WalkIn {
   name: string;
   checked: boolean;
+  errorAttempt?: FieldRefusal<undefined>;
   same: { id: string; name: string } | null;
   busy: boolean;
   failed: boolean;
@@ -379,7 +381,7 @@ export function CheckInView({
         onAdd={(allowDuplicate) => {
           const problem = walkInProblem(walkIn.name);
           if (problem != null) {
-            setWalkIn({ ...walkIn, checked: true });
+            setWalkIn({ ...walkIn, checked: true, errorAttempt: fieldRefusal(undefined) });
             return;
           }
           const listed = allowDuplicate ? null : listedAs(t, checkIn, walkIn.name, currentLocale());
@@ -680,6 +682,7 @@ function WalkInForm({
     <View style={styles.form}>
       <Field
         label={t('checkIn.fullName')}
+        errorAttempt={form.errorAttempt}
         error={
           problem === 'blank'
             ? t('checkIn.nameBlank')

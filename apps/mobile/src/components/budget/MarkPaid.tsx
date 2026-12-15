@@ -22,6 +22,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useFieldRefusal } from '../../kit/fieldRefusal.ts';
 import { dayOf, dayWords } from '../../kit/budgetView.ts';
 import { differenceWords, markWords } from '../../kit/markPaid.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
@@ -76,6 +77,7 @@ export function useMarkForm(
   const [draft, setDraft] = useState<MarkDraft>(() =>
     draftToMark(payment, language, currency, today),
   );
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [problems, setProblems] = useState<MarkProblems>({});
   const amountRef = useRef<TextInputInstance>(null);
   const referenceRef = useRef<TextInputInstance>(null);
@@ -92,6 +94,7 @@ export function useMarkForm(
   const submit = () => {
     const found = markProblems(markWords(t), draft, at);
     setProblems(found);
+    reportRefusal();
     if (found.amount != null) focusChecked(amountRef);
     else if (found.reference != null) focusChecked(referenceRef);
     else if (found.paidOn == null)
@@ -105,7 +108,7 @@ export function useMarkForm(
       );
   };
 
-  return { draft, problems, set, submit, amountRef, referenceRef, language };
+  return { draft, problems, errorAttempt, set, submit, amountRef, referenceRef, language };
 }
 
 type FormHook = ReturnType<typeof useMarkForm>;
@@ -122,7 +125,7 @@ export function MarkFields({
   const { t } = useTranslation();
   const { payment } = open;
   const { currency, locale, today, eventName } = common;
-  const { draft, problems, set, submit, amountRef, referenceRef, language } = hook;
+  const { draft, problems, errorAttempt, set, submit, amountRef, referenceRef, language } = hook;
   const sending = open.phase === 'sending';
   const difference = differenceWords(
     t,
@@ -156,7 +159,11 @@ export function MarkFields({
       ) : (
         <>
           {open.refusal != null && <AlertBox text={open.refusal} />}
-          <Field label={t('eventBudget.mark.amountPaid')} error={problems.amount ?? null}>
+          <Field
+            label={t('eventBudget.mark.amountPaid')}
+            error={problems.amount ?? null}
+            errorAttempt={errorAttempt}
+          >
             <View>
               <TextField
                 ref={amountRef}
@@ -185,7 +192,11 @@ export function MarkFields({
               {difference}
             </Text>
           )}
-          <Field label={t('eventBudget.mark.datePaid')} error={problems.paidOn ?? null}>
+          <Field
+            label={t('eventBudget.mark.datePaid')}
+            error={problems.paidOn ?? null}
+            errorAttempt={errorAttempt}
+          >
             <DatePaid
               on={draft.paidOn}
               today={today}
@@ -193,7 +204,11 @@ export function MarkFields({
               onPick={(paidOn) => set({ paidOn })}
             />
           </Field>
-          <Field label={t('eventBudget.mark.reference')} error={problems.reference ?? null}>
+          <Field
+            label={t('eventBudget.mark.reference')}
+            error={problems.reference ?? null}
+            errorAttempt={errorAttempt}
+          >
             <TextField
               ref={referenceRef}
               value={draft.reference}

@@ -70,7 +70,7 @@ export function useSeatingArrange({
   if (offline && placing != null) setPlacing(null);
   const [another, setAnother] = useState(false);
   const [shows, setShows] = useState<PanelShows>({ kind: 'room' });
-  const [refusals, setRefusals] = useState<Record<string, string>>({});
+  const [refusals, setRefusals] = useState<Record<string, { words: string }>>({});
   const system = seating?.measurementSystem ?? 'metric';
   const plan = seating?.plan ?? null;
   const snap = useMemo(() => snapper(system, snapOn), [system, snapOn]);
@@ -78,7 +78,7 @@ export function useSeatingArrange({
   const chosenRow = rows.find((row) => row.id === chosen) ?? null;
 
   const refuse = (field: string, words: string) =>
-    setRefusals((was) => ({ ...was, [field]: words }));
+    setRefusals((was) => ({ ...was, [field]: { words } }));
   const clearRefusal = (field: string) =>
     setRefusals((was) => {
       const { [field]: _gone, ...rest } = was;

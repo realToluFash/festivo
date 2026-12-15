@@ -28,6 +28,7 @@ import { Title, useTitleCap } from '../../src/components/Title.tsx';
 import { PageFrame } from '../../src/components/Welcome.tsx';
 import { holdLink } from '../../src/heldLink.ts';
 import { dateLocale } from '../../src/i18n/index.ts';
+import { useFieldRefusal } from '../../src/kit/fieldRefusal.ts';
 import { useFormChecks } from '../../src/kit/formChecks.ts';
 import { Heading, Plain, stepTitle, useStepTitleSize } from '../../src/steps/Lines.tsx';
 import { MessageBox } from '../../src/steps/MessageBox.tsx';
@@ -360,7 +361,7 @@ function Ask({
   const [busy, setBusy] = useState(false);
   const sendingSaid = useSendingWords(busy ? t('requestToJoin.asking') : undefined);
   const [failed, setFailed] = useState<object | null>(null);
-  const [refused, setRefused] = useState<string | null>(null);
+  const [refused, setRefused, refusedAttempt] = useFieldRefusal<string | null>(null);
   const input = useRef<TextInputInstance>(null);
   // Typing past the most is not stopped (WCAG 2.2 SC 3.3.1): a cut-off paste would lose words unsaid.
   const checks = useFormChecks(
@@ -507,6 +508,7 @@ function Ask({
           }}
           onBlur={() => checks.left('message', message)}
           line={error}
+          lineAttempt={checks.errors.message == null ? refusedAttempt : checks.attempt}
           count={t('requestToJoin.messageHelp', {
             count: REQUEST_MESSAGE_MAXIMUM,
             length: requestMessageLength(message),

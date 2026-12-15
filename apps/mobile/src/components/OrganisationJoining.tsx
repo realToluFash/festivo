@@ -1,3 +1,4 @@
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { ApiError, type ApiClient, type CompanyDomains } from '@soirely/api-client';
 import { companyDomainProblem, domainOf, normaliseDomain } from '@soirely/domain';
 import { setStringAsync } from 'expo-clipboard';
@@ -305,7 +306,7 @@ function AddDomainScreen({
   const typed = useRef('');
   const input = useRef<TextInputInstance>(null);
   const [filled, setFilled] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError, errorAttempt] = useFieldRefusal<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const example = domainOf(list.ownAddress) ?? 'example.com';
@@ -368,6 +369,7 @@ function AddDomainScreen({
       <Field
         label={t('companyDomains.field')}
         error={error}
+        errorAttempt={errorAttempt}
         help={
           list.ownAddress == null
             ? t('companyDomains.helpNoAddress', { count: list.most })
