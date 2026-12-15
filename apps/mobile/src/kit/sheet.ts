@@ -19,6 +19,7 @@ export function sheetKeysCover({
 }
 
 export const SHEET_FOOT = 34;
+export const DOCKED_SHEET_WIDTH = 420;
 
 /** A tablet dialog over a focused screen, and any refusal drawn as one (sc-3937). */
 export const LAYER_WIDTH = 540;
