@@ -99,7 +99,7 @@ export function PersonConversation({
   const name = sender
     ? (conversation.address ?? t('eventMessages.unknownSender'))
     : (conversation?.name ?? t('eventMessages.guestNoName'));
-  const moved = conversation?.senders?.[0];
+  const moved = conversation?.senders?.length === 1 ? conversation.senders[0] : undefined;
   const locale = currentLocale();
   const now = new Date();
   const clock = (at: string) => formatEventClock(at, timeZone, locale);

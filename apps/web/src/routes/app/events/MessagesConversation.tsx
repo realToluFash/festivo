@@ -108,7 +108,7 @@ export function ConversationPane({
     }, onChanged);
   }
 
-  const moved = sender ? undefined : conversation.senders?.[0];
+  const moved = conversation.senders?.length === 1 ? conversation.senders[0] : undefined;
   const movedLine = moved == null ? null : movedSenderLine(moved, t);
   const change =
     desk.manage && moved != null ? (
