@@ -14,6 +14,7 @@ import {
   MW,
   PARKING,
   PARKING_OF,
+  parkingLeft,
   PARKING_SEEN,
   READER,
   notSentWords,
@@ -299,6 +300,7 @@ export function StreamItems({ thread }: { thread: ConvoId }) {
           {inbox.resend?.thread !== 'parking' && (
             <Receipt
               reach={reachFrom(PARKING_OF, PARKING_SEEN, inbox.unreached)}
+              gone={parkingLeft(inbox) === 0}
               onWho={() => {
                 act({ kind: 'reached', of: parkingOf(inbox), thread: 'parking' });
                 focus('heading');
