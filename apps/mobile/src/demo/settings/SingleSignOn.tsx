@@ -72,8 +72,23 @@ const READ_MS = 1200;
 type Opened = 'step' | 'switch' | 'required' | 'testAgain' | 'change' | 'remove';
 const JULIEN = 'julien@ire.events';
 
+/** When a test worked, as the server writes it for the page: "Tuesday, Dec 15 at 22:43 GMT+1". */
 function clock(): string {
-  return writtenTime(new Date(), 'en-GB');
+  const at = new Date();
+  const day = new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+  }).format(at);
+  const east = -at.getTimezoneOffset();
+  const hours = Math.floor(Math.abs(east) / 60);
+  const minutes = Math.abs(east) % 60;
+  const zone =
+    east === 0
+      ? 'GMT'
+      : `GMT${east > 0 ? '+' : '-'}${hours}${minutes === 0 ? '' : `:${String(minutes).padStart(2, '0')}`}`;
+
+  return `${day} at ${writtenTime(at, 'en-GB')} ${zone}`;
 }
 
 /** Sign-in rules › Single sign-on (sc-610): an owner connects the identity provider, tests it, then switches it on. */

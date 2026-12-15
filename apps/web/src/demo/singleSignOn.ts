@@ -323,7 +323,7 @@ export function ssoStatus(sso: Sso): Status | null {
       return {
         kind: 'passed',
         word: 'Test worked',
-        lines: [`${name} signed in ${SAMPLE.email} · ${SAMPLE.name} at ${sso.testedAt ?? ''}.`],
+        lines: [`${name} signed in ${SAMPLE.email} · ${SAMPLE.name} on ${sso.testedAt ?? ''}.`],
         step: null,
       };
     case 'failed':
@@ -475,6 +475,24 @@ export function clockOf(at: Date): string {
   const two = (value: number) => String(value).padStart(2, '0');
 
   return `${two(at.getHours())}:${two(at.getMinutes())}`;
+}
+
+/** When a test worked, as the server writes it for the page: "Tuesday, Dec 15 at 22:43 GMT+1". */
+export function testedOf(at: Date): string {
+  const day = new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+  }).format(at);
+  const east = -at.getTimezoneOffset();
+  const hours = Math.floor(Math.abs(east) / 60);
+  const minutes = Math.abs(east) % 60;
+  const zone =
+    east === 0
+      ? 'GMT'
+      : `GMT${east > 0 ? '+' : '-'}${hours}${minutes === 0 ? '' : `:${String(minutes).padStart(2, '0')}`}`;
+
+  return `${day} at ${clockOf(at)} ${zone}`;
 }
 
 export type Standing = 'none' | 'saved' | 'on' | 'required' | 'free';
