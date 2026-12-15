@@ -4,6 +4,7 @@ import { type RefObject, useRef, useState } from 'react';
 import { StyleSheet, TextInput, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { refusalFocusTo, type SignedIn } from '../kit/waysProof.ts';
 import { PROVIDER_NAMES } from '../providerSignIn.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -95,7 +96,8 @@ export function ConfirmScreen({
   const codeField = useRef<TextInputInstance>(null);
   const [says, setSays] = useState<ConfirmSays>({ password: null, code: null, checked: false });
   const [checking, setChecking] = useState(false);
-  const [refusal, setRefusal] = useState<object | null>(null);
+  const [hasRefusal, reportRefusal, attempt] = useFieldRefusal(false);
+  const refusal = !hasRefusal || says.checked ? null : attempt;
   const [codeFromStart] = useState(asks.code);
 
   async function proceed(): Promise<void> {
@@ -116,7 +118,7 @@ export function ConfirmScreen({
 
   function show(next: ConfirmSays): void {
     setSays(next);
-    setRefusal(next.checked ? null : next);
+    reportRefusal(true);
     const field = next.password != null ? passwordField : next.code != null ? codeField : null;
     if (field == null) return;
     if (next.checked) {
@@ -184,11 +186,16 @@ export function ConfirmScreen({
       )}
       {says.other != null && (
         <AnswerInView answer={refusal}>
-          <FieldError message={says.other} answer={says} />
+          <FieldError message={says.other} answer={attempt} />
         </AnswerInView>
       )}
       {asks.password && (
-        <Field label={t('waysCard.yourPassword')} error={says.password} refusal={refusal}>
+        <Field
+          label={t('waysCard.yourPassword')}
+          error={says.password}
+          refusal={refusal}
+          errorAttempt={attempt}
+        >
           <PasswordField
             ref={passwordField}
             wrong={says.password != null}
@@ -215,6 +222,7 @@ export function ConfirmScreen({
             error={says.code}
             help={asks.codeHelp}
             refusal={refusal}
+            errorAttempt={attempt}
           >
             <CodeField
               ref={codeField}
