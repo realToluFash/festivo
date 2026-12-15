@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 
 const native = vi.hoisted(() => ({
@@ -26,7 +27,7 @@ vi.mock('./Screen.tsx', () => ({
   useFocusOnAnswer: () => ({}),
 }));
 vi.mock('./Text.tsx', () => ({
-  Text: ({ children }: { children?: ReactNode }) => children,
+  Text: ({ children }: { children?: ReactNode }) => createElement('span', null, children),
 }));
 vi.mock('../theme/boldText.ts', () => ({}));
 vi.mock('./keyboardWatch.ts', () => ({}));
@@ -67,4 +68,21 @@ it.each(['android', 'ios'])('reads the same field refusal once per failed submit
     vi.useRealTimers();
     vi.unstubAllGlobals();
   }
+});
+
+it.each([
+  { help: '', expected: [] },
+  { help: ['', 'Saved as +2348031112222', ''], expected: ['Saved as +2348031112222'] },
+])('renders only nonempty field help for $help', ({ help, expected }) => {
+  const markup = renderToStaticMarkup(
+    // eslint-disable-next-line react/no-children-prop -- Field requires children in its createElement props.
+    createElement(Field, { label: 'Mobile number', help, children: null }),
+  );
+  const container = document.createElement('div');
+  container.innerHTML = markup;
+
+  expect(Array.from(container.querySelectorAll('span'), (line) => line.textContent)).toEqual([
+    'Mobile number',
+    ...expected,
+  ]);
 });
