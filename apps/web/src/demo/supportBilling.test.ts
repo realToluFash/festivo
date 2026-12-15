@@ -89,3 +89,13 @@ describe('a whole number in the console’s language (sc-169217)', () => {
     expect(wholeIn('4,000', 'es-ES')).toBeNull();
   });
 });
+
+describe('the contract-cancelled sample (sc-174735)', () => {
+  it('credits its period on 2 Nov, when the contract began, and never on a 14th', () => {
+    const ledger = sampleFor('contractCancelled', null)?.ledger ?? [];
+    const renewal = ledger.filter((entry) => entry.kind === 'included' || entry.kind === 'lapsed');
+
+    expect(renewal.map((entry) => entry.at.slice(0, 10))).toEqual(['2026-11-02', '2026-11-02']);
+    expect(ledger.some((entry) => entry.at.startsWith('2026-11-14'))).toBe(false);
+  });
+});

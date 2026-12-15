@@ -299,12 +299,12 @@ const WEDDINGS: SupportBilling = {
   held: [],
 };
 
-/** sc-174735: the card subscription cancelled when the contract's term started on 2 Nov 2026; its renewal of that day failed. */
 const STAFF_CONTRACT = {
   name: 'Ada Okafor',
   reason: 'Yearly Enterprise contract from 2 Nov 2026, ticket 4180',
 };
 
+/** sc-174735: the card subscription cancelled when the contract's term started on 2 Nov 2026; its renewal of that day failed. */
 const CONTRACT_CANCELLED: SupportBilling = {
   ...FILLED,
   source: 'invoice',
@@ -367,6 +367,28 @@ const CONTRACT_CANCELLED: SupportBilling = {
     { id: 'ci3', number: '2026-11-0152', issued: '2026-11-02', total: 249, status: 'cancelled' },
     { id: 'ci2', number: '2026-10-0145', issued: '2026-10-02', total: 249, status: 'failed' },
     { id: 'ci1', number: '2026-09-0140', issued: '2026-09-02', total: 249, status: 'paid' },
+  ],
+  ledger: [
+    {
+      id: 'kc7',
+      at: '2026-12-10T19:20:00Z',
+      credits: -372,
+      kind: 'used',
+      channel: 'sms',
+      units: 3,
+    },
+    {
+      id: 'kc6',
+      at: '2026-12-09T17:02:00Z',
+      credits: -624,
+      kind: 'used',
+      channel: 'whatsapp',
+      units: 312,
+    },
+    { id: 'kc5', at: '2026-12-02T09:30:00Z', credits: 12, kind: 'refunded', of: 'usage' },
+    { id: 'kc4', at: '2026-11-02T09:30:00Z', credits: 3_000, kind: 'included' },
+    { id: 'kc3', at: '2026-11-02T09:30:00Z', credits: -1_180, kind: 'lapsed' },
+    { id: 'kc1', at: '2026-10-20T15:10:00Z', credits: 500, kind: 'granted' },
   ],
 };
 
