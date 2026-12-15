@@ -1,5 +1,10 @@
 # sc-174700: API paused with the invitation's card loading: Invitation alone within 10 s; a late answer changes nothing; reopening fills it.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/events/${EV}?area=messages

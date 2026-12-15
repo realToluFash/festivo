@@ -1,5 +1,10 @@
 # sc-174700: API paused with the card loading, then the stack put offline: the card gives way to Invitation alone as the Offline banner shows.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/events/${EV}?area=messages
