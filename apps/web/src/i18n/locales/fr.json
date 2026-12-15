@@ -10244,7 +10244,8 @@
         "paid": "Payée",
         "due": "À payer",
         "failed": "Échouée",
-        "refunded": "Remboursée"
+        "refunded": "Remboursée",
+        "cancelled": "Cancelled"
       },
       "what": {
         "month": "{{plan}}, mensuel",

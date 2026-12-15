@@ -73,7 +73,7 @@ class Invoice
     #[ORM\Column(type: Types::BIGINT, options: ['default' => 0])]
     private int $refunded = 0;
 
-    /** Null once the provider moves it to a status none of the four is: it is then not listed, and nothing chases it (sc-118532). */
+    /** Null for an unlisted invoice (sc-118532). */
     #[ORM\Column(type: Types::STRING, length: 10, nullable: true, enumType: InvoiceStatus::class)]
     private ?InvoiceStatus $status;
 

@@ -9,7 +9,7 @@ export interface TaxIdRead {
   countries: { code: string; taxName: TaxName }[];
 }
 
-export type InvoiceStatus = 'due' | 'failed' | 'paid' | 'refunded';
+export type InvoiceStatus = 'due' | 'failed' | 'paid' | 'refunded' | 'cancelled';
 
 export type InvoiceFilter = 'all' | 'open' | 'paid';
 
@@ -41,7 +41,7 @@ export interface InvoicePage {
 }
 
 const TAX_NAMES: readonly TaxName[] = ['vat', 'gst', 'iva', 'sales_tax'];
-const STATUSES: readonly InvoiceStatus[] = ['due', 'failed', 'paid', 'refunded'];
+const STATUSES: readonly InvoiceStatus[] = ['due', 'failed', 'paid', 'refunded', 'cancelled'];
 
 const record = (value: unknown): Record<string, unknown> =>
   value != null && typeof value === 'object' ? (value as Record<string, unknown>) : {};
