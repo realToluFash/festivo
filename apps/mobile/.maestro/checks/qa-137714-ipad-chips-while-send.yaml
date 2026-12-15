@@ -1,0 +1,44 @@
+# sc-137714 (#6914, lead's #172306): on an iPad, the To row's chips take no tap while Send is waiting, and take one again once Send has failed.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- runFlow: qa-137714/compose-ipad.yaml
+- assertVisible:
+    id: messages.check.go
+- takeScreenshot: before-send
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- tapOn:
+    id: messages.check.go
+- tapOn:
+    id: messages.channel.email
+    waitToSettleTimeoutMs: 0
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: messages.channel.email
+- takeScreenshot: email-tapped-while-sending
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- extendedWaitUntil:
+    visible:
+      id: messages.check.notSent
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: send-failed
+- tapOn:
+    id: messages.channel.email
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.channel.email
+- takeScreenshot: email-tapped-after-failure

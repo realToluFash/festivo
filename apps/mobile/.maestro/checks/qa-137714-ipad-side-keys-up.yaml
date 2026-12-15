@@ -1,0 +1,8 @@
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- runFlow: qa-137714/compose-ipad.yaml
+- assertVisible:
+    id: messages.check.change
+- takeScreenshot: ipad-side-check-foot-keys-up
