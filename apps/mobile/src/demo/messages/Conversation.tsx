@@ -38,6 +38,7 @@ import {
   tellNowBy,
   tellingBy,
   draftChip,
+  plainInvite,
   toChip,
 } from './MessagesModel.ts';
 import {
@@ -1373,8 +1374,8 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
             <DayRule text={dayWords(DAYS.invite, talk.locale)} />
             {m.inviteAs !== 'note' && <SystemLine text={say.sentWhenLive(READER)} glyph="events" />}
             <SoirelyCard
-              title={m.inviteAs === 'plain' ? W.invitation : say.inviteTitle(EVENT, HOSTS)}
-              lines={m.inviteAs === 'plain' ? [] : INVITATION.lines}
+              title={plainInvite(m) ? W.invitation : say.inviteTitle(EVENT, HOSTS)}
+              lines={plainInvite(m) ? [] : INVITATION.lines}
               bits={[{ word: W.soirelysOwn }]}
               loading={m.inviteAs === 'loading'}
             />

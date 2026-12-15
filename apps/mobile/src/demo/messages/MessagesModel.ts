@@ -1168,6 +1168,10 @@ function cancelledAwayStart(state: CancelledAwayState, wide: boolean): Messages 
   }
 }
 
+export function plainInvite(m: Pick<Messages, 'inviteAs' | 'inviteGone'>): boolean {
+  return m.inviteAs === 'plain' || m.inviteGone === true;
+}
+
 export function startOf(state: MessagesState | null, wide: boolean): Messages {
   if (isToState(state)) return toMessagesStart(state);
   if (isCancelledAwayState(state)) return cancelledAwayStart(state, wide);

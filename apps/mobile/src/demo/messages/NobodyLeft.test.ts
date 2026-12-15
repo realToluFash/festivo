@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { startOf } from './MessagesModel.ts';
+import { plainInvite, startOf } from './MessagesModel.ts';
 import { inviteReceiptOf, inviteRowLineOf, reachViewOf, receiptWordsOf } from './Reach.ts';
 import { W } from './MessagesWords.ts';
 
@@ -49,5 +49,11 @@ describe('an invitation whose every guest has since gone (sc-174692)', () => {
     );
     expect(inviteRowLineOf(startOf('invited', false))).toMatch(/Reached 140 of 142$/u);
     expect(W.noRecipientsLeft).not.toMatch(/\d/u);
+  });
+
+  it("draws Soirely's card as Invitation alone, in the conversation and beside Who it reached", () => {
+    expect(plainInvite(startOf('invitedGone', false))).toBe(true);
+    expect(plainInvite(startOf('invitedGoneReached', true))).toBe(true);
+    expect(plainInvite(startOf('invited', false))).toBe(false);
   });
 });
