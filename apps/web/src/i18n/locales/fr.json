@@ -11431,7 +11431,7 @@
       "empty": "vide",
       "kinds": {
         "noName": "Sans nom",
-        "noCode": "Phone without a country code",
+        "noCode": "Numéro sans indicatif de pays",
         "phoneLength": "Numéro trop court ou trop long",
         "phoneChoices": "Téléphone",
         "twice": "En double dans la liste"
@@ -11439,7 +11439,7 @@
       "phoneChoices_one": "Cette ligne contient {{count, number}} numéro de téléphone. Vous pouvez en garder un par invité.",
       "phoneChoices_many": "Cette ligne contient {{count, number}} de numéros de téléphone. Choisissez celui à garder.",
       "phoneChoices_other": "Cette ligne contient {{count, number}} numéros de téléphone. Choisissez celui à garder.",
-      "noCode": "Il manque l’indicatif du pays. Ajoutez le {{code}} si le numéro correspond au pays de votre organisation ({{country}}).",
+      "noCode": "Il manque l’indicatif du pays. Le pays de l’organisation de l’événement est {{country}}, où les numéros commencent par {{code}}.",
       "noCodeInvalid": "Il manque l’indicatif du pays et le numéro n’est pas valide pour {{country}} ({{code}}).",
       "dropRow": "Écarter cette ligne : {{row}}",
       "fixLine": "Vérifiez les lignes dans l’ordre où vous les avez collées. Vous pouvez les corriger ou les écarter ici. La liste collée reste intacte.",
