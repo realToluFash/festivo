@@ -782,7 +782,10 @@ export function NewEventScreen({
           quiet={landing != null && landing !== 'type'}
           legendQuiet={landing === 'type'}
         >
-          <View importantForAccessibility={landing === 'type' ? 'no-hide-descendants' : 'auto'}>
+          <View
+            style={styles.part}
+            importantForAccessibility={landing === 'type' ? 'no-hide-descendants' : 'auto'}
+          >
             <EventField
               label={t('eventForm.name')}
               error={errors.name ?? null}
@@ -808,7 +811,7 @@ export function NewEventScreen({
             </EventField>
             {assistant?.strip('name')}
           </View>
-          <View ref={fields.type}>
+          <View ref={fields.type} style={styles.part}>
             <EventField
               label={t('eventForm.type')}
               error={errors.type ?? null}
@@ -977,6 +980,7 @@ export function NewEventScreen({
         >
           <View
             ref={fields.timeZone}
+            style={styles.part}
             importantForAccessibility={landing === 'currency' ? 'no-hide-descendants' : 'auto'}
           >
             <EventField
