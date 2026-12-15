@@ -2103,7 +2103,7 @@ describe('seating guests (sc-4013, sc-4016, sc-5030)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Seat just Amaka Eze' }));
       expect(await screen.findByText('Amaka Eze is at Table 4.')).toBeDefined();
       expect(
-        within(panel()).getByRole('button', { name: /^Guest of Amaka Eze(?! \+)/u }),
+        within(panel()).getByRole('button', { name: /^Guest of Amaka Eze \+ 1/u }),
       ).toBeDefined();
     },
   );

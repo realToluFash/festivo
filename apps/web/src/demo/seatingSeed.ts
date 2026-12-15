@@ -28,6 +28,8 @@ import {
   sampleTray,
   CHIEF_HOUSEHOLD,
   restOf,
+  firstOf,
+  splitFirst,
   say,
   tableSizeRefusal,
   seatAt,
@@ -561,8 +563,10 @@ function withChairs(plan: Plan, changes: readonly (readonly [At, Chair])[]): Pla
 export function seatedWords(party: Party, table: string, apart: boolean): string {
   const others = peopleIn(party) - 1;
 
-  if (others === 0) return say(SW.seatedOne, { name: party.name, table });
-  return many(apart ? 'seatedApart' : 'seatedParty', others, { name: party.name, table });
+  const name = firstOf(party);
+
+  if (others === 0) return say(SW.seatedOne, { name, table });
+  return many(apart ? 'seatedApart' : 'seatedParty', others, { name, table });
 }
 
 export function pickWords(party: Party): string {
@@ -1253,6 +1257,19 @@ export function seedOf(state: SeatingState | null): Ui {
         tab: 'seat',
         plan: next.plan,
         tray: [restOf(restOf(CHIEF_HOUSEHOLD)), ...next.tray],
+      };
+    }
+    case 'companionsLeft': {
+      const amaka = ui.tray.find((one) => one.id === 'amaka');
+      if (amaka == null) return { ...ui, tab: 'seat' };
+      const { first, rest } = splitFirst({ ...amaka, behind: false });
+      const next = seated(plan, [first, ...ui.tray.filter((one) => one !== amaka)], first.id, 't9');
+
+      return {
+        ...ui,
+        tab: 'seat',
+        plan: next.plan,
+        tray: [...(rest == null ? [] : [rest]), ...next.tray],
       };
     }
     case 'picked':
