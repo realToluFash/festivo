@@ -942,6 +942,29 @@ describe('Refunds in the support console (sc-147456)', () => {
     return screen.findByRole('dialog', { name: 'Refund invoice 2026-10-0291' });
   }
 
+  it('shows a renewal cancelled for a contract with Download as its only action (sc-174735)', async () => {
+    await payments(
+      only([
+        PAID!,
+        {
+          ...PAID,
+          id: '019a4c2e-1d3f-7a80-b6c4-8e2f0a9d7b34',
+          number: '2026-11-0152',
+          status: 'cancelled',
+        },
+      ]),
+    );
+
+    const list = card('Payments and invoices');
+    const row = within(list)
+      .getAllByRole('listitem')
+      .find((item) => within(item).queryByText('2026-11-0152') != null)!;
+    expect(within(row).getByText('Cancelled').classList.contains('is-cancelled')).toBe(true);
+    expect(within(row).getAllByRole('button')).toEqual([
+      within(row).getByRole('button', { name: 'Download invoice 2026-11-0152' }),
+    ]);
+  });
+
   it('asks Paddle for part of a payment, says so, and reads the card again', async () => {
     const sent: unknown[] = [];
     const asked = await payments({
