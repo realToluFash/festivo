@@ -12,6 +12,7 @@ export const SUPPORT_BILLING_STATES = [
   'empty',
   'sectionFailed',
   'notFound',
+  'contractCancelled',
 ] as const;
 
 export type SupportBillingState = (typeof SUPPORT_BILLING_STATES)[number];
@@ -34,7 +35,8 @@ export type ChangeKind =
   | 'billing_interval'
   | 'scheduled_plan'
   | 'billing_account';
-export type InvoiceStatus = 'due' | 'failed' | 'paid' | 'refunded';
+/** `cancelled`: sc-174735, a card payment for days a contract already covers, so not owed. */
+export type InvoiceStatus = 'due' | 'failed' | 'paid' | 'refunded' | 'cancelled';
 export type MeterKind = 'email' | 'sms' | 'whatsapp' | 'ai_request' | 'storage_bytes';
 export type HeldChannel = 'sms' | 'whatsapp';
 
@@ -297,10 +299,27 @@ const WEDDINGS: SupportBilling = {
   held: [],
 };
 
+/** sc-174735: the card subscription cancelled when the contract's term started on 2 Nov 2026; its renewal of that day failed. */
+const CONTRACT_CANCELLED: SupportBilling = {
+  ...FILLED,
+  source: 'invoice',
+  interval: null,
+  periodStart: '2026-11-02',
+  periodEnd: '2027-11-01',
+  lastPeriodStart: '2026-10-02',
+  invoices: [
+    { id: 'ci4', number: '2026-11-0153', issued: '2026-11-02', total: 2_490, status: 'due' },
+    { id: 'ci3', number: '2026-11-0152', issued: '2026-11-02', total: 249, status: 'cancelled' },
+    { id: 'ci2', number: '2026-10-0145', issued: '2026-10-02', total: 249, status: 'failed' },
+    { id: 'ci1', number: '2026-09-0140', issued: '2026-09-02', total: 249, status: 'paid' },
+  ],
+};
+
 export function sampleFor(state: SupportBillingState, org: string | null): SupportBilling | null {
   if (state === 'notFound') return null;
   if (state === 'free') return FREE;
   if (state === 'empty') return EMPTY;
+  if (state === 'contractCancelled') return CONTRACT_CANCELLED;
   if (org === IRE_WEDDINGS.id) return WEDDINGS;
 
   return FILLED;
@@ -370,6 +389,7 @@ export const INVOICE_NAMES: Readonly<Record<InvoiceStatus, string>> = {
   due: 'Due',
   failed: 'Payment failed',
   refunded: 'Refunded',
+  cancelled: 'Cancelled',
 };
 
 export const CHANGE_NAMES: Readonly<Record<ChangeKind, string>> = {
@@ -541,6 +561,8 @@ const NAMES: Record<SupportBillingState, string> = {
   empty: 'Every section empty, each in one line',
   sectionFailed: 'Usage did not load, with Try again; the rest show',
   notFound: 'Organisation not found, and nothing else',
+  contractCancelled:
+    'A card renewal cancelled for a contract: Cancelled, no Refund, beside Payment failed (sc-174735)',
 };
 
 export const supportBillingAt = (state: SupportBillingState) =>
