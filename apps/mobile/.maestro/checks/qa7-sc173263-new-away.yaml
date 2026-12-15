@@ -134,8 +134,20 @@ onFlowComplete:
     id: messages.body
 - takeScreenshot: typing-${LAYOUT}-product
 - evalScript: ${(function(){for(var i=0;i<Number(WAITS);i++){http.get(PROXY + '/api/health')}})()}
-- assertVisible:
-    id: messages.body
+- runFlow:
+    when:
+      true: ${MODE == 'followup'}
+    commands:
+      - assertVisible:
+          id: messages.body
+          text: '.*${FUTXT}.*'
+- runFlow:
+    when:
+      true: ${MODE == 'new'}
+    commands:
+      - assertVisible:
+          id: messages.subject
+          text: '${NEWSUBJ}'
 - takeScreenshot: answered-${LAYOUT}-product
 - assertNotVisible: '{{t:eventMessages.cancelledBack}}'
 - evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
@@ -168,4 +180,5 @@ onFlowComplete:
 - inputText: X
 - assertVisible:
     id: messages.body
+    text: '.*garden\.X'
 - takeScreenshot: opened-typed-${LAYOUT}-product
