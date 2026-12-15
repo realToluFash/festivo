@@ -905,6 +905,11 @@ export function EventGuests({
           setRound((was) => was + 1);
           setRecording(tagged);
         }}
+        conversation={
+          manages && event.permissions.includes('messages.read') && onMessages != null
+            ? { eventId, guestId: open, onOpen: () => onMessages(`guest:${open}`) }
+            : null
+        }
         onRemind={
           pane.kind === 'guest' &&
           remindOffered(pane.guest, { ...event, phase: phase ?? event.phase }, now)

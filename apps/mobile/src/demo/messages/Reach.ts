@@ -14,6 +14,8 @@ import {
   type GroupKey,
   RECEIPTS,
   RECEIPTS_CANT,
+  EVENT,
+  HOSTS,
   INVITATION,
   INVITE_GROUPS,
   INVITE_REACHED,
@@ -1021,6 +1023,16 @@ export function parkingLeftOf(m: Messages): number {
 /** sc-178356: the count said under a sent message's follow-up composer: Parking's guests still listed, whether or not any have gone. */
 export function followCountOf(m: Messages, key: string): number | undefined {
   return key === 'parking' ? parkingLeftOf(m) : undefined;
+}
+
+/** Soirely's own invitation card: its title alone once nobody it went to is left (sc-174692). */
+export function inviteCardOf(m: Pick<Messages, 'inviteAs' | 'inviteGone'>): {
+  title: string;
+  lines: readonly string[];
+} {
+  return m.inviteAs === 'plain' || m.inviteGone === true
+    ? { title: W.invitation, lines: [] }
+    : { title: say.inviteTitle(EVENT, HOSTS), lines: INVITATION.lines };
 }
 
 /** The invitation's line on the All messages row. */

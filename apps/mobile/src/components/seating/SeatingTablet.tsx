@@ -616,6 +616,7 @@ export function SeatingTablet({
       ) : out ? (
         <ScrollView
           style={styles.grow}
+          contentContainerStyle={{ paddingBottom: barRoom }}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
           testID="seating.pageScroll"

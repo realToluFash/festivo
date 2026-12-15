@@ -190,6 +190,23 @@ describe('select many guests (sc-3776)', () => {
     },
   );
 
+  it(
+    'draws No guests match with the removal line when others stay outside the filter (sc-178168)',
+    SLOW,
+    async () => {
+      await open('removedFiltered');
+      expect(screen.getByRole('heading', { level: 2, name: 'No guests match' })).toBeTruthy();
+      expect(page()).not.toContain('No guests yet');
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+      await waitFor(() => expect(page()).toContain('back on the list, as they were.'));
+      const [, shown = '0', all = '0'] = /(\d+) of (\d+) shown/u.exec(page()) ?? [];
+      expect(Number(shown)).toBeGreaterThan(0);
+      expect(Number(shown)).toBeLessThan(Number(all));
+      expect(screen.queryByRole('heading', { name: 'No guests match' })).toBeNull();
+    },
+  );
+
   it('brings everyone back with Undo, rows and Select all again (sc-50772)', SLOW, async () => {
     await open('removedAll');
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));

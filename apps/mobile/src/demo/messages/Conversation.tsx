@@ -43,6 +43,7 @@ import {
 import {
   type ResendTicks,
   followCountOf,
+  inviteCardOf,
   inviteReceiptOf,
   isPageOnly,
   parkingLeftOf,
@@ -1382,8 +1383,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
             <DayRule text={dayWords(DAYS.invite, talk.locale)} />
             {m.inviteAs !== 'note' && <SystemLine text={say.sentWhenLive(READER)} glyph="events" />}
             <SoirelyCard
-              title={m.inviteAs === 'plain' ? W.invitation : say.inviteTitle(EVENT, HOSTS)}
-              lines={m.inviteAs === 'plain' ? [] : INVITATION.lines}
+              {...inviteCardOf(m)}
               bits={[{ word: W.soirelysOwn }]}
               loading={m.inviteAs === 'loading'}
             />

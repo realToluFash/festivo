@@ -1,0 +1,128 @@
+# sc-175208: no accepted tables: a colleague seats a newcomer at each of the event's four tables (T1-T4), then Accept all is refused, with no table count. Pass EVENT, T1, T2, T3, T4, API, ORIGIN, ACCOUNT, PW, SHOT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 20000
+- runFlow:
+    when: { visible: { id: assistant.startAgain } }
+    commands:
+      - tapOn: { id: assistant.startAgain }
+- tapOn:
+    id: assistant.input
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=off
+- inputText: '!seat'
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    id: assistant.ask
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when:
+      notVisible:
+        id: seat.acceptAll
+    commands:
+      - tapOn:
+          id: assistant.ask
+      - waitForAnimationToEnd:
+          timeout: 3000
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 30000
+- hideKeyboard
+- waitForAnimationToEnd:
+    timeout: 2000
+- scrollUntilVisible:
+    element:
+      id: seat.acceptAll
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: seat.acceptAll
+- takeScreenshot: ${SHOT}-1-proposal
+- runScript:
+    file: qa7-sc147449-api.js
+    env:
+      {
+        API: '${API}',
+        ORIGIN: '${ORIGIN}',
+        EMAIL: '${ACCOUNT}',
+        PASSWORD: '${PW}',
+        EVENT: '${EVENT}',
+        DO: newSeat,
+        TABLE: '${T1}',
+        GUEST: '',
+      }
+- runScript:
+    file: qa7-sc147449-api.js
+    env:
+      {
+        API: '${API}',
+        ORIGIN: '${ORIGIN}',
+        EMAIL: '${ACCOUNT}',
+        PASSWORD: '${PW}',
+        EVENT: '${EVENT}',
+        DO: newSeat,
+        TABLE: '${T2}',
+        GUEST: '',
+      }
+- runScript:
+    file: qa7-sc147449-api.js
+    env:
+      {
+        API: '${API}',
+        ORIGIN: '${ORIGIN}',
+        EMAIL: '${ACCOUNT}',
+        PASSWORD: '${PW}',
+        EVENT: '${EVENT}',
+        DO: newSeat,
+        TABLE: '${T3}',
+        GUEST: '',
+      }
+- runScript:
+    file: qa7-sc147449-api.js
+    env:
+      {
+        API: '${API}',
+        ORIGIN: '${ORIGIN}',
+        EMAIL: '${ACCOUNT}',
+        PASSWORD: '${PW}',
+        EVENT: '${EVENT}',
+        DO: newSeat,
+        TABLE: '${T4}',
+        GUEST: '',
+      }
+- waitForAnimationToEnd:
+    timeout: 4000
+- scrollUntilVisible:
+    element:
+      id: seat.acceptAll
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: seat.acceptAll
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: seat.changed.${T1}
+- assertNotVisible:
+    id: seat.done
+- takeScreenshot: ${SHOT}-2-refused
