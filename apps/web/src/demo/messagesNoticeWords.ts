@@ -27,6 +27,15 @@ export const NW = {
   senderShared: '{{channel}} · shared by {{count, number}} guests',
   moveHint:
     'Messages from {{address}}, and later ones, move to {{name}} in this event. Their own contact details don’t change.',
+  moveHintEmail:
+    'Messages from this email address, and later ones, move to {{name}} in this event. Their own contact details don’t change.',
+  moveHintNumber:
+    'Messages from this phone number, and later ones, move to {{name}} in this event. Their own contact details don’t change.',
+  senderEmail: 'Email address',
+  senderNumber: 'Phone number',
+  matchHintNoAddress:
+    'Later emails from this sender land on {{name}} in this event. Their own contact details don’t change.',
+  matchedLineNoAddress: 'Matched to {{name}} by {{by}}. Later emails from this sender land here.',
   shareNumberLast:
     '{{count, number}} guests share this number. Soirely matched it to {{guest}}, the one it last messaged there.',
   shareNumberNewest:
