@@ -1,7 +1,12 @@
 import { ApiError, type UntoldChange } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
-import { hasLifecycleNotice, tellSendFailed, tellSheetParts } from './tellGuests.ts';
+import {
+  changeAudienceWords,
+  hasLifecycleNotice,
+  tellSendFailed,
+  tellSheetParts,
+} from './tellGuests.ts';
 
 const item = (kind: UntoldChange['kind'], line = kind): UntoldChange => ({ kind, guests: 1, line });
 
@@ -23,9 +28,40 @@ describe('hasLifecycleNotice', () => {
   });
 });
 
+describe('changeAudienceWords', () => {
+  const t = (key: string, options: { name?: string }) => options.name ?? key;
+
+  it.each([
+    ['date', 'toInvited'],
+    ['startTime', 'toInvited'],
+    ['venue', 'toInvited'],
+    ['venueAdded', 'toInvited'],
+    ['venueGone', 'toInvited'],
+    ['venueAddressAdded', 'toInvited'],
+    ['paused', 'toInvited'],
+    ['endedEarly', 'toInvited'],
+    ['calledOff', 'toEveryone'],
+    ['resumed', 'toPaused'],
+    ['tables', 'toTables'],
+    ['menu', 'toMenu'],
+  ] as const)('names the audience for %s', (kind, label) => {
+    expect(changeAudienceWords({ kind, name: null, mixed: false }, t)).toBe(`tellGuests.${label}`);
+  });
+
+  it('uses the guest’s full name or the mixed audience label', () => {
+    expect(changeAudienceWords({ kind: 'link', name: 'Dr. Ada Obi', mixed: false }, t)).toBe(
+      'Dr. Ada Obi',
+    );
+    expect(changeAudienceWords({ kind: 'venue', name: null, mixed: true }, t)).toBe(
+      'tellGuests.toMixed',
+    );
+  });
+});
+
 describe('tellSheetParts', () => {
   it('gives one audience line when every change goes to the same guests', () => {
     expect(tellSheetParts({ items: [item('startTime'), item('venue')], guests: 1 })).toEqual({
+      mixed: false,
       who: 'tellGuests.whoChange',
       parts: [
         { item: 'tellGuests.item.startTime', line: 'startTime', who: null },

@@ -98,14 +98,19 @@ final readonly class UntoldChanges
         $positions = [];
 
         foreach ($byGuest as $lines) {
+            $kindsForGuest = [];
             foreach ($lines as $line) {
-                $counts[$line->kind] = ($counts[$line->kind] ?? 0) + 1;
+                $kindsForGuest[$line->kind] = true;
                 $positions[$line->kind] = Math\minva($positions[$line->kind] ?? $line->position, $line->position);
+            }
+            foreach (Vec\keys($kindsForGuest) as $kind) {
+                $counts[$kind] = ($counts[$kind] ?? 0) + 1;
             }
         }
 
         $kinds = Vec\filter(self::KINDS, static fn (string $kind): bool => isset($counts[$kind]));
-        if (self::mixed($kinds)) {
+        $guests = Iter\count($byGuest);
+        if (self::mixed($kinds) || Iter\any($counts, static fn (int $count): bool => $count < $guests)) {
             $kinds = Vec\sort_by($kinds, static fn (string $kind): int => $positions[$kind]);
         }
 

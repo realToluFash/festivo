@@ -52,6 +52,7 @@ import {
   beforeInsetOf,
   beforeAddressFixesAllowed,
   beforeLineOf,
+  changeAudienceWords,
   beforeLines,
   SUBJECT_MAXIMUM,
   bounceKey,
@@ -219,7 +220,8 @@ import { LaterDialog } from './MessagesLater.tsx';
 import { FailedMessageLine } from './FailedMessageLine.tsx';
 import { type Editing, type Held, EditBox, NotSentLine, Unsent } from './MessagesScheduled.tsx';
 import { InvitationCard, InviteCard, InviteInset, NoteBox } from './MessagesInvite.tsx';
-import { TellSheet, UntoldBanner } from './TellGuests.tsx';
+import { TellMessage, TellSheet, UntoldBanner } from './TellGuests.tsx';
+import { stillHeld } from '../../../layers.ts';
 import { useUntold } from './useUntold.ts';
 import { WholeWords } from './WholeWords.tsx';
 import { INVITE_CHANNELS, type InviteStep, unreachableOf } from './messagesInvite.ts';
@@ -365,6 +367,7 @@ export function MessagesArea({
   const closed = closedOf(event, now);
   const manage = canOn(event, 'messages.manage');
   const addresses = canOn(event, 'guests.manage');
+  const tellButton = useRef<HTMLButtonElement>(null);
   const told = useUntold(event.id, manage);
   const [telling, setTelling] = useState(false);
   const sessionState = useSessionState();
@@ -1061,11 +1064,13 @@ export function MessagesArea({
         <>
           <UntoldBanner
             untold={told.untold}
+            tellRef={tellButton}
             onTell={() => setTelling(true)}
             onDismiss={() =>
               void api.dismissChanges(event.id).then(() => {
                 told.clear();
                 say(t('tellGuests.dismissed'));
+                focus('title');
               })
             }
           />
@@ -1073,11 +1078,15 @@ export function MessagesArea({
             <TellSheet
               eventId={event.id}
               timeZone={event.timeZone}
-              onClose={(said) => {
+              onClose={(said, submitted, sent) => {
+                const opener = tellButton.current;
                 setTelling(false);
-                void told.reload();
+                void told.reload().then((next) => {
+                  if (submitted && !sent && next?.items.length === 0 && stillHeld(opener))
+                    focus('title');
+                });
                 if (said != null) {
-                  say(said);
+                  say(said, sent ? () => focus('title') : undefined);
                   again();
                 }
               }}
@@ -1501,9 +1510,11 @@ function timeWords(at: string, timeZone: string): string {
 }
 
 function audienceWords(
-  message: Pick<GuestMessageSummary, 'audience' | 'conditions'>,
+  message: Pick<GuestMessageSummary, 'audience' | 'conditions'> &
+    Partial<Pick<GuestMessageSummary, 'kind' | 'changeAudience'>>,
   t: TFunction,
 ): string {
+  if (message.kind === 'change') return changeAudienceWords(message.changeAudience, t);
   if (message.audience === 'all') return t('eventMessages.toAll');
 
   if (message.audience !== 'conditions') return t('eventMessages.toChosen');
@@ -1690,7 +1701,9 @@ function Rows({
                 count: message.reached,
                 total: message.deliveries,
               }),
-      ].join(' · ');
+      ]
+        .filter(Boolean)
+        .join(' · ');
     const when = ended?.when ?? rowWhen(message.sentAt, now, currentLocale(), timeZone);
     const tag = ended?.tag ?? null;
     const missed = sectionOf(conversation) === 'done' ? changeNotReached(conversation) : 0;
@@ -4482,9 +4495,7 @@ function MessagePane({
                 <Glyph name="mail" size={16} />
                 <div className="mg-soirely-words">
                   <p className="mg-soirely-title">{message.changePreview.title}</p>
-                  {message.changePreview.lines.map((line, index) => (
-                    <p key={index}>{line}</p>
-                  ))}
+                  <TellMessage figures={message.changePreview} />
                   <p>{message.changePreview.openYourPage}</p>
                 </div>
               </div>
@@ -4643,7 +4654,7 @@ function headWords(message: GuestMessageDetails, t: TFunction): string {
       ? t('eventMessages.headOnTheirPage')
       : t('eventMessages.headToldBy', { channels });
 
-  return `${to} · ${count} · ${page}`;
+  return [to, count, page].filter(Boolean).join(' · ');
 }
 
 function statusWord(message: GuestMessageDetails, t: TFunction): string | null {

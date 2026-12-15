@@ -6,7 +6,7 @@ import {
   type UntoldChanges,
 } from '@soirely/api-client';
 
-const WHO: Record<ChangeKind, string | null> = {
+const WHO: Record<ChangeKind, keyof typeof AUDIENCE | null> = {
   date: 'whoChange',
   startTime: 'whoChange',
   venue: 'whoChange',
@@ -31,6 +31,24 @@ export function tellItemKey(kind: ChangeKind): string {
   return `tellGuests.item.${kind}`;
 }
 
+const AUDIENCE = {
+  whoChange: 'tellGuests.toInvited',
+  whoEveryone: 'tellGuests.toEveryone',
+  whoPaused: 'tellGuests.toPaused',
+  whoTables: 'tellGuests.toTables',
+  whoMenu: 'tellGuests.toMenu',
+} as const;
+
+export function changeAudienceWords(
+  audience: { kind: ChangeKind | null; name: string | null; mixed: boolean } | undefined,
+  t: (key: string, options: { name?: string }) => string,
+): string {
+  if (audience?.name != null) return t('tellGuests.toName', { name: audience.name });
+  if (audience?.mixed === true) return t('tellGuests.toMixed', {});
+  const group = audience?.kind == null ? null : WHO[audience.kind];
+  return group == null ? '' : t(AUDIENCE[group], {});
+}
+
 const LIFECYCLE_CHANGES: Partial<Record<EventStatus, readonly ChangeKind[]>> = {
   paused: ['paused'],
   live: ['resumed'],
@@ -44,11 +62,13 @@ export function hasLifecycleNotice(status: EventStatus, items: readonly UntoldCh
 /** One audience line when every change has the same audience; otherwise each change under its banner item with its own (sc-4330, `tellMixed`). */
 export function tellSheetParts({ items, guests }: Pick<UntoldChanges, 'items' | 'guests'>): {
   who: string | null;
+  mixed: boolean;
   parts: { item: string; line: string; who: string | null }[];
 } {
   const one = items.every((item) => item.guests === guests);
 
   return {
+    mixed: !one,
     who: one ? (items[0] == null ? null : tellWhoKey(items[0].kind)) : null,
     parts: items.map((item) => ({
       item: tellItemKey(item.kind),

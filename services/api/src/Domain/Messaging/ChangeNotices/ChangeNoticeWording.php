@@ -51,28 +51,33 @@ final readonly class ChangeNoticeWording
         return $this->trans('change_notice.subject.' . $key, ['event' => $event->getName()], $locale);
     }
 
-    /** @return array{title: string, lines: list<string>, openYourPage: string} */
-    public function preview(GuestMessage $message, string $locale): array
+    /**
+     * @param list<array{kind: string, guests: int}> $items
+     *
+     * @return array{title: string, openYourPage: string, items: list<array{kind: string, guests: int, line: string}>, guests: int}
+     */
+    public function preview(GuestMessage $message, string $locale, array $items): array
     {
         $event = $message->getEvent();
-        $shared = null;
+        $details = $message->getChangeDetails() ?? [];
+        $first = [];
 
-        foreach (Vec\keys($message->getChangeDetails() ?? []) as $guestId) {
-            $change = ChangeLine::toldBy($message, $guestId);
-            $lines = [] === $change ? [] : $this->lines($event, $change, $locale);
-
-            if (null !== $shared && $shared !== $lines) {
-                $shared = [];
-                break;
+        foreach (Vec\sort(Vec\keys($details)) as $guestId) {
+            foreach (ChangeLine::toldBy($message, $guestId) as $line) {
+                $first[$line->kind] ??= $line;
             }
-
-            $shared = $lines;
         }
+
+        $shown = Vec\map($items, fn (array $item): array => [
+            ...$item,
+            'line' => $this->line($event, $first[$item['kind']], $locale),
+        ]);
 
         return [
             'title' => $this->trans('change_notice.subject.details', ['event' => $event->getName()], $locale),
-            'lines' => $shared ?? [],
             'openYourPage' => $this->trans('change_notice.open_your_page', [], $locale),
+            'items' => $shown,
+            'guests' => Iter\count($details),
         ];
     }
 

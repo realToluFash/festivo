@@ -8,7 +8,7 @@ import {
   tellWhatsAppHold,
   untoldKeys as reasonKeys,
 } from '@soirely/domain';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
@@ -27,8 +27,10 @@ export function UntoldBanner({
   untold,
   onTell,
   onDismiss,
+  tellRef,
 }: {
   untold: UntoldChanges | null;
+  tellRef: RefObject<HTMLButtonElement | null>;
   onTell: () => void;
   onDismiss: () => void;
 }) {
@@ -49,7 +51,7 @@ export function UntoldBanner({
         ))}
       </ul>
       <div className="mg-acts">
-        <button type="button" className="desk-text" onClick={onTell}>
+        <button ref={tellRef} type="button" className="desk-text" onClick={onTell}>
           {t('tellGuests.tellThem')}
         </button>
         <button type="button" className="desk-text is-quiet" onClick={onDismiss}>
@@ -71,7 +73,7 @@ export function TellSheet({
   timeZone: string;
   scope?: ChangeNoticeScope;
   /** What to say once it closes: a Send's line, the all-told line, or null for Not now. */
-  onClose: (said: string | null, submitted?: boolean) => void;
+  onClose: (said: string | null, submitted?: boolean, sent?: boolean) => void;
 }) {
   const { t } = useTranslation();
   const noteId = useId();
@@ -176,6 +178,7 @@ export function TellSheet({
             ? t('tellGuests.sendingToName', { name: shown.name })
             : t('tellGuests.sendingTo', { count: shown.guests }),
         true,
+        !sent.allTold,
       );
     } catch (error) {
       if (halt.learn(error)) stopRefused();
@@ -261,30 +264,7 @@ export function TellSheet({
             </div>
           )
         )}
-        <div className="mg-tell-part">
-          <p className="mg-tell-label">{t('tellGuests.message')}</p>
-          {sheet == null ? (
-            <p className="mg-bone-text" aria-hidden="true" />
-          ) : (
-            sheet.parts.map((part) =>
-              shown?.items.some((item) => item.guests !== shown.guests) === true ? (
-                <div key={part.item} className="mg-tell-change">
-                  <p className="mg-tell-head">{t(part.item)}</p>
-                  <p className="mg-tell-box">{part.line}</p>
-                  {part.who != null && <p className="mg-tell-hint">{t(part.who)}</p>}
-                </div>
-              ) : (
-                <p key={part.item} className="mg-tell-box">
-                  {part.line}
-                </p>
-              ),
-            )
-          )}
-          <p className="mg-tell-hint">{t('tellGuests.eachLanguage')}</p>
-          {shown?.items.some(({ kind }) => kind === 'tables') === true && (
-            <p className="mg-tell-hint">{t('tellGuests.ownTable')}</p>
-          )}
-        </div>
+        <TellMessage figures={shown} />
         <div className="mg-tell-part">
           <label htmlFor={noteId} className="mg-tell-label">
             {t('tellGuests.noteForGuests')}
@@ -355,4 +335,40 @@ function byName<T extends { name: string }>(people: readonly T[]): T[] {
   const order = new Intl.Collator(currentLocale());
 
   return [...people].sort((one, other) => order.compare(one.name, other.name));
+}
+
+export function TellMessage({
+  figures,
+}: {
+  figures: Pick<UntoldChanges, 'items' | 'guests'> | null;
+}) {
+  const { t } = useTranslation();
+  const sheet = figures == null ? null : tellSheetParts(figures);
+
+  return (
+    <div className="mg-tell-part">
+      <p className="mg-tell-label">{t('tellGuests.message')}</p>
+      {sheet == null ? (
+        <p className="mg-bone-text" aria-hidden="true" />
+      ) : (
+        sheet.parts.map((part) =>
+          sheet.mixed ? (
+            <div key={part.item} className="mg-tell-change">
+              <p className="mg-tell-head">{t(part.item)}</p>
+              <p className="mg-tell-box">{part.line}</p>
+              {part.who != null && <p className="mg-tell-hint">{t(part.who)}</p>}
+            </div>
+          ) : (
+            <p key={part.item} className="mg-tell-box">
+              {part.line}
+            </p>
+          ),
+        )
+      )}
+      <p className="mg-tell-hint">{t('tellGuests.eachLanguage')}</p>
+      {figures?.items.some(({ kind }) => kind === 'tables') === true && (
+        <p className="mg-tell-hint">{t('tellGuests.ownTable')}</p>
+      )}
+    </div>
+  );
 }

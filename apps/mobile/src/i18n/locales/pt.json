@@ -7834,6 +7834,13 @@
     "tableProposedCount_other": "{{name}}, {{count, number}} propostos"
   },
   "tellGuests": {
+    "toName": "Para {{name}}",
+    "toInvited": "Para as pessoas convidadas, exceto quem não vai",
+    "toEveryone": "Para todos os convidados",
+    "toPaused": "Para quem recebeu o aviso de pausa",
+    "toTables": "Para os convidados que vão e têm mesa atribuída",
+    "toMenu": "Para os convidados que precisam de escolher novamente",
+    "toMixed": "Para os convidados que cada alteração afeta",
     "bothHeld_one": "{{count, number}} SMS ou mensagem de WhatsApp ficará à espera até carregar créditos. Os e-mails serão enviados na mesma.",
     "bothHeld_other": "{{count, number}} mensagens por SMS e WhatsApp ficarão à espera até carregar créditos. Os e-mails serão enviados na mesma.",
     "bothHeld_many": "{{count, number}} de mensagens por SMS e WhatsApp ficarão à espera até carregar créditos. Os e-mails serão enviados na mesma.",

@@ -120,11 +120,17 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertSame('change', $this->guestMessageKind($ada));
 
         $details = $this->as('GET', '/api/events/' . $this->eventId . '/messages/' . Type\string()->coerce($sent['id'] ?? null));
+        $receipt = Type\dict(Type\string(), Type\mixed())->coerce($details['message'] ?? null);
         self::assertSame([
             'title' => 'Changed: Amara’s wedding',
-            'lines' => ['The start time is now 17:30 (was 16:00).', 'The venue is now Eko Hall.'],
             'openYourPage' => 'Open your page',
-        ], Type\dict(Type\string(), Type\mixed())->coerce($details['message'] ?? null)['changePreview'] ?? null);
+            'items' => [
+                ['kind' => 'startTime', 'guests' => 1, 'line' => 'The start time is now 17:30 (was 16:00).'],
+                ['kind' => 'venueAdded', 'guests' => 1, 'line' => 'The venue is now Eko Hall.'],
+            ],
+            'guests' => 1,
+        ], $receipt['changePreview'] ?? null);
+        self::assertSame(['kind' => 'startTime', 'name' => 'Ada', 'mixed' => false], $receipt['changeAudience'] ?? null);
     }
 
     #[Test]
@@ -201,7 +207,18 @@ final class ChangeNoticesTest extends ApiTestCase
 
         self::assertSame([['kind' => 'link', 'guests' => 1], ['kind' => 'venueAdded', 'guests' => 2]], $this->untold()['items']);
 
-        $this->tell(null);
+        $sent = $this->tell(null);
+        $id = Type\string()->coerce($sent['id'] ?? null);
+        $path = '/api/events/' . $this->eventId . '/messages';
+        $list = $this->as('GET', $path);
+        $rows = Type\vec(Type\shape(['id' => Type\string(), 'changeAudience' => Type\optional(Type\mixed())], true))->coerce($list['messages'] ?? null);
+        $row = Iter\first(Vec\filter($rows, static fn (array $item): bool => $item['id'] === $id));
+        self::assertSame(['kind' => 'link', 'name' => null, 'mixed' => true], $row['changeAudience'] ?? null);
+        $details = $this->as('GET', $path . '/' . $id);
+        $receipt = Type\dict(Type\string(), Type\mixed())->coerce($details['message'] ?? null);
+        $preview = Type\shape(['items' => Type\vec(Type\shape(['kind' => Type\string(), 'guests' => Type\int()], true))], true)->coerce($receipt['changePreview'] ?? null);
+        self::assertSame(['link', 'venueAdded'], Vec\map($preview['items'], static fn (array $item): string => $item['kind']));
+        self::assertSame([1, 2], Vec\map($preview['items'], static fn (array $item): int => $item['guests']));
         $this->work();
 
         $ada = self::to($this->emails(), 'ada@example.test')->body;

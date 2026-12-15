@@ -192,7 +192,9 @@ import { EventThumb } from '../EventThumb.tsx';
 import { focusChecked } from '../Field.tsx';
 import { KeysClear } from '../KeysClear.tsx';
 import { keyboardTopNow, putKeysAway, useKeysUp, watchKeyboardTop } from '../keyboardWatch.ts';
+import { Glyph } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
+import { TellMessage } from '../TellGuests.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
 import { readOut, ReadsAloud } from '../ReadOut.tsx';
 import { Screen, useWindowOrigin } from '../Screen.tsx';
@@ -2307,7 +2309,10 @@ export function EventMessages({
   const locale = currentLocale();
   // A conversation's row: its first message's title and audience, where its newest stands.
   const messageItem = (row: GuestMessageRow, first: GuestMessageRow, followUp: boolean) => {
-    const missed = bulkStates.get(`message:${first.id}`)?.notReached ?? 0;
+    const missed =
+      row.kind === 'change' && !row.sending
+        ? Math.max(0, row.deliveries - row.reached)
+        : (bulkStates.get(`message:${first.id}`)?.notReached ?? 0);
     const audience = toWords(t, first);
     const busy = followUp ? `${t('eventMessages.followUp')} · ` : '';
     const goes = row.goesAt == null ? '' : formatEventMoment(row.goesAt, zone, locale);
@@ -2471,6 +2476,8 @@ export function EventMessages({
     if (one.row.state === 'scheduled') return 'scheduled';
 
     if (one.row.state === 'countdown' || one.row.sending) return 'sending';
+    if (one.row.kind === 'change')
+      return one.row.reached < one.row.deliveries ? 'needsYou' : 'done';
     return bulkStates.get(`message:${one.first.id}`)?.section === 'needsYou' ? 'needsYou' : 'done';
   };
   const itemOf = (one: (typeof listed)[number]) =>
@@ -2817,6 +2824,7 @@ export function EventMessages({
     <>
       <HostMessage
         id={pendingNew.id}
+        key={pendingNew.id}
         subject={pendingNew.written.subject}
         message={pendingNew.written.message}
         line={
@@ -3472,14 +3480,31 @@ export function EventMessages({
         </>
       ) : open.kind === 'message' ? (
         <>
-          <HostMessage
-            id={shown.id}
-            subject={shown.subject}
-            message={shown.message}
-            {...linesOf(shown)}
-          >
-            {shownProgress}
-          </HostMessage>
+          {shown.changePreview != null && (
+            <View style={styles.changePreview}>
+              <Glyph name="mail" size={16} ink={tokens.colorInkSecondary} />
+              <View style={styles.changeWords}>
+                <Text size={15} weight="semibold">
+                  {shown.changePreview.title}
+                </Text>
+                <TellMessage figures={shown.changePreview} />
+                <Text size={14}>{shown.changePreview.openYourPage}</Text>
+              </View>
+            </View>
+          )}
+          {shown.kind === 'change' && shown.message.trim() === '' ? (
+            shownProgress
+          ) : (
+            <HostMessage
+              id={shown.id}
+              key={shown.id}
+              subject={shown.subject}
+              message={shown.message}
+              {...linesOf(shown)}
+            >
+              {shownProgress}
+            </HostMessage>
+          )}
           {!countingDown(shown) && followStream}
           {stopLine}
         </>
@@ -4583,6 +4608,19 @@ function NewPage({
 }
 
 const styles = StyleSheet.create({
+  changePreview: {
+    alignSelf: 'flex-end',
+    flexDirection: 'row',
+    gap: tokens.spaceMd,
+    paddingVertical: tokens.spaceLg,
+    paddingHorizontal: tokens.spaceXl,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: tokens.colorBorder,
+    backgroundColor: tokens.colorCard,
+    maxWidth: '86%',
+  },
+  changeWords: { flexShrink: 1, minWidth: 0, gap: 3 },
   topToast: {
     position: 'absolute',
     left: tokens.spaceXl,
