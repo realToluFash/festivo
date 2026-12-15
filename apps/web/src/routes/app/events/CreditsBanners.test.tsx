@@ -180,12 +180,13 @@ describe('The credits warning on Messages (sc-163882)', () => {
       '/app/settings/plan-and-billing',
     );
     expect(within(banner).queryByRole('button')).toBeNull();
-    const stack = banner.closest('.cw-top');
-    expect(stack?.matches('.ev-msgs > .cw-top')).toBe(true);
+    const stack = banner.closest('.messages-credits-banners');
+    expect(stack?.matches('.ev-msgs > .messages-credits-banners')).toBe(true);
+    expect(stack?.matches('.cw-top')).toBe(false);
     expect(stack?.nextElementSibling?.matches('.mg')).toBe(true);
     expect(
       cssRule(
-        '.ev-msgs:has(> :is(.mg-moved, .cw-top))',
+        '.ev-msgs:has(> :is(.mg-moved, .messages-credits-banners))',
         stylesheet(import.meta.dirname, 'messages.css'),
       ),
     ).toContain('flex-direction: column;');

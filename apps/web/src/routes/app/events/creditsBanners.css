@@ -1,6 +1,6 @@
 /* sc-163882 · Messages-CreditsWarning (page 36 · Messaging): the attention tint, a triangle and an h2 title, never the colour alone. */
 
-.cw-top {
+.messages-credits-banners {
   display: flex;
   flex: none;
   flex-direction: column;

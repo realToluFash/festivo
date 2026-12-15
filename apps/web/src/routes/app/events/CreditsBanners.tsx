@@ -68,7 +68,7 @@ export function CreditsBanners({
   };
 
   return (
-    <div className="cw-top">
+    <div className="messages-credits-banners">
       {shown.map(({ warning, leaving }) => (
         <Banner
           key={warning.id}
