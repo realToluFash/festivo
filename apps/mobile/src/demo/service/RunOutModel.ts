@@ -343,6 +343,16 @@ function gate(r: RunOut, can: Can, what: 'choose' | 'ask' | 'available'): RunOut
   return null;
 }
 
+/** The demo's connection switch: a refusal clears either way, and back online the details arrive, so the panel fills in place. */
+export function switchOnline(r: RunOut, online: boolean): RunOut {
+  return online ? { ...r, refused: '', unloaded: false } : { ...r, refused: '' };
+}
+
+/** What the panel's body shows, top to bottom. */
+export function panelParts(r: RunOut): ('unloaded' | 'loaded' | 'available' | 'answer')[] {
+  return r.unloaded === true ? ['unloaded', 'available'] : ['loaded', 'available', 'answer'];
+}
+
 export function openPanel(r: RunOut, can: Can): RunOut {
   if (!can.manage) return refused(r, NO_MANAGE_LINE);
   return { ...copy(r), panel: r.runOut, refused: '', say: '' };

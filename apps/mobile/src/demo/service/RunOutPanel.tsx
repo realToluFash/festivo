@@ -57,6 +57,7 @@ import {
   options,
   pick,
   pressBulk,
+  panelParts,
   waiting,
   where,
 } from './RunOutModel.ts';
@@ -224,6 +225,7 @@ type Parts = {
 
 function Body({ r, can, onChange, remember, phone }: Parts) {
   const list = waiting(r);
+  const parts = panelParts(r);
   return (
     <>
       <View style={styles.status}>
@@ -237,9 +239,8 @@ function Body({ r, can, onChange, remember, phone }: Parts) {
         </Text>
       </View>
       <Refusal words={r.refused} offline={!can.online} />
-      {r.unloaded === true ? (
-        <Unloaded count={list.length} />
-      ) : (
+      {parts.includes('unloaded') && <Unloaded count={list.length} />}
+      {parts.includes('loaded') && (
         <Loaded r={r} can={can} onChange={onChange} remember={remember} phone={phone} />
       )}
       <View style={[styles.part, shared.sep, styles.foot]}>
@@ -251,7 +252,7 @@ function Body({ r, can, onChange, remember, phone }: Parts) {
           testID="runOut.available"
         />
       </View>
-      {r.unloaded !== true && <AnswerSwitch r={r} onChange={onChange} />}
+      {parts.includes('answer') && <AnswerSwitch r={r} onChange={onChange} />}
     </>
   );
 }

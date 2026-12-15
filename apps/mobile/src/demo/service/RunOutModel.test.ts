@@ -40,9 +40,11 @@ import {
   openChoose,
   openPanel,
   options,
+  panelParts,
   pick,
   pressBulk,
   runOutSeed,
+  switchOnline,
   startDishing,
   sum,
   waiting,
@@ -231,6 +233,15 @@ describe('marking it available again, and the refusals', () => {
       refused: 'Needs a connection to mark Chicken available again. Nothing is kept to send later.',
     });
     expect(waiting(r)).toHaveLength(9);
+    expect(panelParts(r)).toEqual(['unloaded', 'available']);
+  });
+
+  it('fills the unloaded panel in place on reconnect, and keeps it filled going offline again', () => {
+    const back = switchOnline(runOutSeed('runOutOfflineUnloaded'), true);
+    expect(back).toMatchObject({ panel: true, unloaded: false, refused: '' });
+    expect(panelParts(back)).toEqual(['loaded', 'available', 'answer']);
+    expect(waiting(back)).toHaveLength(9);
+    expect(panelParts(switchOnline(back, false))).toEqual(['loaded', 'available', 'answer']);
   });
 
   it('seeds every state', () => {

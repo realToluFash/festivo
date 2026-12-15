@@ -450,6 +450,15 @@ describe('/demo/how-its-going with guests asked at the table (sc-59426)', () => 
     expect(within(p).getByRole('button', { name: 'Mark available again' })).toBeTruthy();
   });
 
+  it('fills the unloaded panel in place on Back online', async () => {
+    await open('runOutOfflineUnloaded');
+    fireEvent.click(screen.getByRole('button', { name: 'Back online' }));
+    const p = panel();
+    expect(within(p).queryByText(/hasn’t loaded/)).toBeNull();
+    expect(within(p).getByRole('heading', { name: 'Waiting for a choice · 9' })).toBeTruthy();
+    expect(within(p).getAllByRole('button', { name: /Choose for/ }).length).toBeGreaterThan(0);
+  });
+
   it('ends every ask on Mark available again', async () => {
     await open('runOutAskAnswered');
     fireEvent.click(within(panel()).getByRole('button', { name: 'Mark available again' }));
