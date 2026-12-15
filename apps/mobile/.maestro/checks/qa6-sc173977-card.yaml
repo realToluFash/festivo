@@ -1,0 +1,25 @@
+# sc-173977: the Audit log's card entry and its detail, in any language. Needs that entry in the signed-in owner's organisation.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- waitForAnimationToEnd: { timeout: 8000 }
+- scrollUntilVisible:
+    {
+      element: '.*(Cancelled the card|Canceló la suscripción|A résilié|Cancelou a subscrição).*',
+      timeout: 30000,
+      centerElement: true,
+    }
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    {
+      visible: '.*(Cancelled the card|Canceló la suscripción|A résilié|Cancelou a subscrição).*',
+      timeout: 5000,
+    }
+- takeScreenshot: card-list
+- tapOn: '.*(Cancelled the card|Canceló la suscripción|A résilié|Cancelou a subscrição).*'
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*card_cancelled.*', timeout: 15000 }
+- takeScreenshot: card-detail
+- scrollUntilVisible: { element: '.*card_cancelled.*', timeout: 5000 }
+- extendedWaitUntil: { visible: '.*card_cancelled.*', timeout: 5000 }
+- takeScreenshot: card-detail-foot

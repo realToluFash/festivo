@@ -1,0 +1,25 @@
+# sc-173977: the Audit log's added entry and its detail, in any language. Needs that entry in the signed-in owner's organisation.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- waitForAnimationToEnd: { timeout: 8000 }
+- scrollUntilVisible:
+    {
+      element: '.*(Added an override|Añadió una excepción|A ajouté une dérogation|Adicionou uma exceção).*',
+      timeout: 30000,
+      centerElement: true,
+    }
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    {
+      visible: '.*(Added an override|Añadió una excepción|A ajouté une dérogation|Adicionou uma exceção).*',
+      timeout: 5000,
+    }
+- takeScreenshot: added-list
+- tapOn: '.*(Added an override|Añadió una excepción|A ajouté une dérogation|Adicionou uma exceção).*'
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*override_added.*', timeout: 15000 }
+- takeScreenshot: added-detail
+- scrollUntilVisible: { element: '.*override_added.*', timeout: 5000 }
+- extendedWaitUntil: { visible: '.*override_added.*', timeout: 5000 }
+- takeScreenshot: added-detail-foot

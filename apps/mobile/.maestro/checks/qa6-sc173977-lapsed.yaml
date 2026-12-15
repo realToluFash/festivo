@@ -1,0 +1,25 @@
+# sc-173977: the Audit log's lapsed entry and its detail, in any language. Needs that entry in the signed-in owner's organisation.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- waitForAnimationToEnd: { timeout: 8000 }
+- scrollUntilVisible:
+    {
+      element: '.*(An override for .* ended|Ha terminado una excepción|Une dérogation .* a pris fin|Uma exceção .* terminou).*',
+      timeout: 30000,
+      centerElement: true,
+    }
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    {
+      visible: '.*(An override for .* ended|Ha terminado una excepción|Une dérogation .* a pris fin|Uma exceção .* terminou).*',
+      timeout: 5000,
+    }
+- takeScreenshot: lapsed-list
+- tapOn: '.*(An override for .* ended|Ha terminado una excepción|Une dérogation .* a pris fin|Uma exceção .* terminou).*'
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*override_lapsed.*', timeout: 15000 }
+- takeScreenshot: lapsed-detail
+- scrollUntilVisible: { element: '.*override_lapsed.*', timeout: 5000 }
+- extendedWaitUntil: { visible: '.*override_lapsed.*', timeout: 5000 }
+- takeScreenshot: lapsed-detail-foot
