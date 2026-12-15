@@ -1,9 +1,9 @@
 import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 
+import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Switch } from '../components/GeneralParts.tsx';
-import { Ask } from '../components/SettingsParts.tsx';
 import { NotFound } from '../routes/public/NotFound.tsx';
 import { AssistantAside, AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
 import { panelStateOf, startOf } from './assistantPanel.ts';
@@ -155,17 +155,24 @@ function CostsAt({
             {!allowed ? (
               <NotFound />
             ) : first.system === 'cannotReach' && !retried ? (
-              <div className="desk-card mc-refusal" role="alert">
-                <h1 className="gs-title">{CSW.cannotReach}</h1>
-                <p className="mn-quiet">{CSW.cannotReachBody}</p>
-                <button
-                  type="button"
-                  className="gs-pill is-secondary"
-                  onClick={() => setRetried(true)}
-                >
-                  {CSW.tryAgain}
-                </button>
-              </div>
+              <>
+                <header className="gs-top">
+                  <div className="mn-head">
+                    <h1 className="gs-title">{CSW.title}</h1>
+                  </div>
+                </header>
+                <div className="desk-card mc-refusal" role="alert">
+                  <h2>{CSW.cannotReach}</h2>
+                  <p className="mn-quiet">{CSW.cannotReachBody}</p>
+                  <button
+                    type="button"
+                    className="gs-pill is-secondary"
+                    onClick={() => setRetried(true)}
+                  >
+                    {CSW.tryAgain}
+                  </button>
+                </div>
+              </>
             ) : first.system === 'loading' ? (
               <Loading />
             ) : (
@@ -468,18 +475,22 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
         </div>
       )}
       {(leaving || away.blocked) && (
-        <Ask
+        <ConfirmDialog
+          id="mcost-leave"
           title={CSW.leaveTitle}
-          line={CSW.leaveBody}
           keep={CSW.keepEditing}
           go={CSW.leave}
+          pending={false}
+          opensPage
           onKeep={() => {
             setLeaving(false);
             away.stay();
             focusAfter.current = 'mcost-back';
           }}
           onGo={leave}
-        />
+        >
+          <p>{CSW.leaveBody}</p>
+        </ConfirmDialog>
       )}
     </form>
   );
