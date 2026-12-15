@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArrivalNoteField, CoverPhotoFields } from '../../components/EventEdits.tsx';
 import { EventNotice } from '../../components/EventNotice.tsx';
-import { focusChecked } from '../../components/Field.tsx';
+import { focusChecked, focusRefused } from '../../components/Field.tsx';
 import { DoneLine, Legend, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { BoxField, type Picking, PickerLayer, pick } from '../../components/MomentPick.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
@@ -168,12 +168,12 @@ export function NewEventScreen({
   useReadOut(said);
 
   const focusField = (field: AssistField) => {
-    if (field === 'name') return focusChecked(nameRef);
-    if (field === 'venueName') return focusChecked(venueNameRef);
+    if (field === 'name') return focusRefused(nameRef);
+    if (field === 'venueName') return focusRefused(venueNameRef);
     if (field === 'host') {
       const first = typed.hosts[0];
       const input = first == null ? undefined : hostRefs.current.get(first.key);
-      if (input != null) focusChecked({ current: input });
+      if (input != null) focusRefused({ current: input });
       return;
     }
     const picker = { type: typeRef, start: startRef, end: endRef, timeZone: zoneRef }[field];

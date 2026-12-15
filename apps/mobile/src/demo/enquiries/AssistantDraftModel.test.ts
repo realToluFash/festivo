@@ -151,6 +151,12 @@ describe('the form at each state', () => {
     );
   });
 
+  it('reads the mark and its source as one stop that names its field', () => {
+    expect(AD.proposedFor('Time zone', 'From the enquiry')).toBe(
+      'Proposed for Time zone. From the enquiry',
+    );
+  });
+
   it('puts a dismissed field back to sc-31232’s value and leaves three to decide', () => {
     const { assist, values, asking } = openingOf('accepted-dismissed', ADA, 'Ada Okafor');
 
