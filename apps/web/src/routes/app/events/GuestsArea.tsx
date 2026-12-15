@@ -132,7 +132,7 @@ import {
   SelectBar,
   SelectedSaid,
 } from './GuestSelect.tsx';
-import { useGuestDockFocus } from './guestDockFocus.ts';
+import { useGuestDockFocus, useRevealAfterRemoval } from './guestDockFocus.ts';
 import { SeatChooser, SeatResultLine, SeatSection, SeatTools } from './GuestSeating.tsx';
 import {
   type SeatedResult,
@@ -877,6 +877,7 @@ export function GuestsArea({
   const undoing = line?.kind === 'removed' && removal != null;
   const bar = manages && picked.size > 0 && (line == null || line.kind === 'undone');
   useGuestDockFocus(page, dock, bar || line != null || assigned != null);
+  useRevealAfterRemoval(page, dock, line?.kind === 'removed' ? line.removed : null);
   // sc-50772: a removal that took everyone off reads as the empty event, its line above the card until Undo or its end.
   const showsList = guests.length > 0 || (line != null && !emptied);
 

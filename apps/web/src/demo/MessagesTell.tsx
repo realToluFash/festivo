@@ -217,8 +217,12 @@ export function TellDialog({
             of.credits > 0 && (
               <p className="mg-tell-credits">
                 {creditsWords(of)}
-                <br />
-                {many('balanceAfter', after)}
+                {held == null && (
+                  <>
+                    <br />
+                    {many('balanceAfter', after)}
+                  </>
+                )}
               </p>
             )
           )}

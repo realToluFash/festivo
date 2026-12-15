@@ -140,6 +140,18 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
     }
   });
 
+  it.each([
+    ['tellHeld', 'Tell 130 guests?', false],
+    ['tellDates', 'Tell 130 guests?', true],
+  ])(
+    'in %s shows the balance after sending only while nothing waits',
+    async (state, title, shows) => {
+      const dialog = await sheet(state, title);
+
+      expect(within(dialog).queryByText(/Balance after sending/) != null).toBe(shows);
+    },
+  );
+
   it('opens See who in place, in alphabetical order, and closes it again', SLOW, async () => {
     const dialog = await sheet('tellSeeWho');
     const who = within(dialog).getByRole('button', { name: 'See who' });

@@ -4985,6 +4985,149 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     );
   }
 
+  async function confirmRemoval(selection: string, count: number): Promise<HTMLElement> {
+    fireEvent.click(box(selection));
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
+
+    return within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: `Remove ${count}`,
+    });
+  }
+
+  function removalLayout(target: string, content: { top: number; height: number }, docked = true) {
+    const dockTop = 256 - 10 - 128;
+    let scroll = 0;
+    const computedStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) =>
+      element.matches('.gm-dock') && docked
+        ? { ...computedStyle(element, pseudo), position: 'fixed' }
+        : computedStyle(element, pseudo),
+    );
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation((_x, y) => {
+      scroll += y ?? 0;
+    });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const top = content.top - scroll;
+      if (this.matches('.gm-dock')) return new DOMRect(10, dockTop, 300, 128);
+      if (this.matches('.gs-card-inner > :first-child')) return new DOMRect(10, top + 18, 200, 28);
+      if (this.matches('.gs-card-inner .desk-step')) return new DOMRect(10, top + 86, 110, 44);
+      if (this.matches(target)) return new DOMRect(10, top, 300, content.height);
+
+      return new DOMRect();
+    });
+
+    return { dockTop, scrollBy };
+  }
+
+  it.each([
+    { everyone: true, docked: true, contentTop: -196, moves: true },
+    { everyone: false, docked: true, contentTop: -120, moves: true },
+    { everyone: false, docked: true, contentTop: -20, moves: false },
+    { everyone: false, docked: false, contentTop: -120, moves: false },
+  ])(
+    'reveals removed list content only past its end (everyone: $everyone, docked: $docked, top: $contentTop)',
+    async ({ everyone, docked, contentTop, moves }) => {
+      await selecting({
+        'POST /api/events/ev_1/guests/removals': () =>
+          json({
+            removal: 'rm_1',
+            guests: everyone ? 3 : 1,
+            companions: everyone ? 3 : 0,
+            gone: 0,
+          }),
+      });
+      const confirm = await confirmRemoval(
+        everyone ? 'Select all 3 shown' : 'Select Kemi Bello',
+        everyone ? 3 : 1,
+      );
+      const { dockTop, scrollBy } = removalLayout(
+        everyone ? '.gs-card.is-page' : '.gs-list .gs-row',
+        { top: contentTop, height: everyone ? 150 : 52 },
+        docked,
+      );
+
+      fireEvent.click(confirm);
+      const undo = await screen.findByRole('button', { name: 'Undo' });
+      await waitFor(() => expect(document.activeElement).toBe(undo.closest('.gm-said')));
+
+      const target = everyone
+        ? screen.getByText('No guests yet').closest<HTMLElement>('.gs-card')!
+        : [...document.querySelectorAll<HTMLElement>('.gs-list .gs-row')].at(-1)!;
+      if (everyone) {
+        const add = within(target).getByRole('button', { name: 'Add guest' });
+        expect(add.getBoundingClientRect().bottom).toBeLessThanOrEqual(dockTop);
+        expect(add.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+      }
+      if (moves) expect(scrollBy).toHaveBeenCalledTimes(1);
+      else expect(scrollBy).not.toHaveBeenCalled();
+      if (docked) {
+        expect(target.getBoundingClientRect().bottom).toBeGreaterThan(0);
+        expect(target.getBoundingClientRect().top).toBeLessThan(dockTop);
+      }
+    },
+  );
+
+  it('brings back a guest with Undo without scrolling again after a docked removal', async () => {
+    let listed = grouped();
+    await selecting({
+      'GET /api/events/ev_1/guests': () => json(listed),
+      'POST /api/events/ev_1/guests/removals': () => {
+        listed = { ...listOf([NGOZI, AMAKA]), groups: [BRIDE] };
+
+        return json({ removal: 'rm_1', guests: 1, companions: 0, gone: 0 });
+      },
+      'DELETE /api/events/ev_1/guests/removals/rm_1': () => {
+        listed = grouped();
+
+        return json({ guests: 1 });
+      },
+    });
+    const confirm = await confirmRemoval('Select Kemi Bello', 1);
+    const content = { top: -120, height: 52 };
+    const { scrollBy } = removalLayout('.gs-list .gs-row', content);
+
+    fireEvent.click(confirm);
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    expect(screen.queryByText('Kemi Bello')).toBeNull();
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+
+    // Scroll past the remaining rows again while Undo is available.
+    content.top -= 120;
+    fireEvent.click(undo);
+    expect(await screen.findByText('Kemi Bello')).toBeDefined();
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+  });
+
+  it('reveals the top of No guests match above the dock after removing the last group match', async () => {
+    const groupedKemi = { ...KEMI, group: { id: BRIDE.id, name: BRIDE.name } };
+    let listed = { ...listOf([NGOZI, AMAKA, groupedKemi]), groups: [BRIDE] };
+    await selecting({
+      'GET /api/events/ev_1/guests': () => json(listed),
+      'POST /api/events/ev_1/guests/removals': () => {
+        listed = { ...listOf([NGOZI, AMAKA]), groups: [BRIDE] };
+
+        return json({ removal: 'rm_1', guests: 1, companions: 0, gone: 0 });
+      },
+    });
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Groups' })).getByRole('button', {
+        name: BRIDE.name,
+      }),
+    );
+    const confirm = await confirmRemoval('Select the 1 shown', 1);
+    const { dockTop, scrollBy } = removalLayout('.gs-none', { top: -196, height: 52 });
+
+    fireEvent.click(confirm);
+    const heading = await screen.findByRole('heading', { name: 'No guests match' });
+    const panel = heading.closest('.gs-none')!;
+    const { top } = panel.getBoundingClientRect();
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(top).toBeLessThan(dockTop);
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+  });
+
   it('gives each guest’s row a box, none to a companion’s, and counts only those shown in Select all', async () => {
     await selecting();
 
