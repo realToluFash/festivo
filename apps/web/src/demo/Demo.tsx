@@ -142,6 +142,7 @@ import { SERVICE_STATES, SERVICE_STATE_WHAT } from './howItsGoing.ts';
 import { ServiceRoomPage } from './ServiceRoom.tsx';
 import { ROOM_STATES, ROOM_STATE_WHAT } from './serviceRoom.ts';
 import { ServiceFirePage } from './ServiceFire.tsx';
+import { ServiceInEventPage } from './ServiceInEvent.tsx';
 import { AutomaticMessagesPage } from './AutomaticMessages.tsx';
 import { AUTO_STATES, AUTO_STATE_WHAT } from './automaticMessages.ts';
 import { BeforeYouCome } from './BeforeYouCome.tsx';
@@ -399,6 +400,7 @@ export default function Demo() {
       <Route path="events/:id/staff/roster" element={<RosterPage />} />
       <Route path="events/:id/staff/jobs" element={<JobsShiftsPage />} />
       <Route path="events/:id/staff/hours" element={<StaffHoursPage />} />
+      <Route path="events/:id/service" element={<ServiceInEventPage />} />
       <Route path="events/:id/schedule" element={<SchedulePage />} />
       <Route path="events/:id/schedule/cues/:who" element={<CuePreviewRoute />} />
       <Route path="events/:id/run" element={<RunViewPage />} />
