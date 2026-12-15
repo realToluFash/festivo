@@ -1,4 +1,4 @@
-import { init } from 'i18next';
+import { getFixedT, init, t } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../../i18n/locales/en.json';
@@ -131,11 +131,7 @@ describe('sc-4330: tell guests about a change', () => {
   });
 
   it('the top-up line names the same paid channels as the credits line (sc-171830)', () => {
-    const held = (state: (typeof TELL_KINDS)[number]) => {
-      const change = sheet(state);
-      if (change.held == null || change.figures == null) throw new Error(`${state} holds.`);
-      return say.held(change.held, change.figures.sms > 0, change.figures.email > 0);
-    };
+    const held = (state: (typeof TELL_KINDS)[number]) => heldWords(sheet(state), t);
     expect(held('tellHeld')).toBe(
       '14 texts and WhatsApp messages will wait until you top up. Every email still goes.',
     );
@@ -145,13 +141,23 @@ describe('sc-4330: tell guests about a change', () => {
     expect(sheet('tellHeldWhatsApp').figures?.sms).toBe(0);
     expect(held('tellHeldWhatsAppNoEmail')).toBe('2 WhatsApp messages will wait until you top up.');
     expect(sheet('tellHeldWhatsAppNoEmail').figures?.email).toBe(0);
-    expect(say.held(1, true, false)).toBe('1 text or WhatsApp message will wait until you top up.');
+    expect(heldWords({ ...sheet('tellHeldWhatsAppNoEmail'), held: 1 }, t)).toBe(
+      '1 WhatsApp message will wait until you top up.',
+    );
+  });
+
+  it.each([
+    ['tellHeld', 'bothHeld'],
+    ['tellHeldWhatsApp', 'whatsAppHeld'],
+    ['tellHeldWhatsAppNoEmail', 'whatsAppHeldNoEmail'],
+  ] as const)('reads the production family for %s', (state, key) => {
+    expect(heldWords(sheet(state), getFixedT('cimode'))).toBe(`tellGuests.${key}`);
   });
 
   it('shows no top-up line when nothing is held (sc-175678, #175887)', () => {
-    expect(heldWords({ ...sheet('tellHeldWhatsAppNoEmail'), held: 0 })).toBeNull();
-    expect(heldWords({ ...sheet('tellHeld'), held: 0 })).toBeNull();
-    expect(heldWords(sheet('tellHeldWhatsAppNoEmail'))).toBe(
+    expect(heldWords({ ...sheet('tellHeldWhatsAppNoEmail'), held: 0 }, t)).toBeNull();
+    expect(heldWords({ ...sheet('tellHeld'), held: 0 }, t)).toBeNull();
+    expect(heldWords(sheet('tellHeldWhatsAppNoEmail'), t)).toBe(
       '2 WhatsApp messages will wait until you top up.',
     );
   });
