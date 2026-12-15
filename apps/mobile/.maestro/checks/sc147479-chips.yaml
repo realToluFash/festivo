@@ -1,0 +1,43 @@
+# sc-147479: Overview's two question chips in the product: empty, asked, Looked at, Start again; L names the layout; needs ${EV}.
+appId: host.exp.Exponent
+---
+- runFlow: _sc147479-open.yaml
+- assertVisible:
+    id: assistant.chip.whatsLate
+- takeScreenshot: prod-${L}-empty
+- tapOn:
+    id: assistant.chip.summarise
+- extendedWaitUntil:
+    visible:
+      id: assistant.lookedAt
+    timeout: 20000
+- assertNotVisible:
+    id: assistant.chip.summarise
+- assertNotVisible:
+    id: assistant.chip.whatsLate
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.lookedAt
+- takeScreenshot: prod-${L}-summarise
+- tapOn:
+    id: assistant.lookedAt
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.lookedAt
+- takeScreenshot: prod-${L}-lookedAt
+- tapOn:
+    id: assistant.startAgain
+- extendedWaitUntil:
+    visible:
+      id: assistant.chip.summarise
+    timeout: 10000
+- tapOn:
+    id: assistant.chip.whatsLate
+- extendedWaitUntil:
+    visible:
+      id: assistant.lookedAt
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.lookedAt
+- takeScreenshot: prod-${L}-whatsLate

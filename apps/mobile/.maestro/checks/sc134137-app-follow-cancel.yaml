@@ -1,0 +1,55 @@
+# sc-134137: in the app, a follow-up's Send to {{count}} people with every request held 2 s (start ios with QA_API_URL naming `scripts/qa-slow-proxy.mjs --method '*' --path . --delay 2000`): the first countdown, Cancel pressed at "Sending in 1…", the held countdown, then the cancelled line. EV is an event with a sent message FIRST; TAG is the follow-up's words. Screenshots named <state>-${LAYOUT}-product.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 40000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 40000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: ${TAG}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: followUp-check-${LAYOUT}-product
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 20000
+- takeScreenshot: followUp-countdown-first-${LAYOUT}-product
+- extendedWaitUntil:
+    visible: '.*Sending in 1….*'
+    timeout: 15000
+- tapOn:
+    id: messages.countdown.cancel
+- assertVisible: '.*Sending in 1….*'
+- takeScreenshot: followUp-cancelHeld-${LAYOUT}-product
+- tapOn:
+    id: messages.countdown.cancel
+    optional: true
+- assertNotVisible: 'Sending…'
+- takeScreenshot: followUp-cancelHeld-2-${LAYOUT}-product
+- extendedWaitUntil:
+    visible: 'Cancelled\. Nothing was sent.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: followUp-cancelled-${LAYOUT}-product

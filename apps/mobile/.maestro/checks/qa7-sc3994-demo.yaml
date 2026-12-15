@@ -1,0 +1,69 @@
+# sc-3994 (qa7): the app's Design demo /demo/assistant?draft=<state>, one screenshot each, prefixed ${P}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/assistant?draft=chipsReminder
+- waitForAnimationToEnd: { timeout: 8000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: '.*', timeout: 8000 }
+- takeScreenshot: ${P}-chipsReminder
+- openLink: ${METRO_URL}/--/demo/assistant?draft=chipsReminderCredits
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: ${P}-chipsReminderCredits
+- openLink: ${METRO_URL}/--/demo/assistant?draft=chipsThanks
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: ${P}-chipsThanks
+- openLink: ${METRO_URL}/--/demo/assistant?draft=chipsThanksCredits
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: ${P}-chipsThanksCredits
+- openLink: ${METRO_URL}/--/demo/assistant?draft=questionsOnly
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: ${P}-questionsOnly
+- openLink: ${METRO_URL}/--/demo/assistant?draft=explainsOnly
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: ${P}-explainsOnly
+- openLink: ${METRO_URL}/--/demo/assistant?draft=working
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: ${P}-working
+- openLink: ${METRO_URL}/--/demo/assistant?draft=card
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: ${P}-card
+- openLink: ${METRO_URL}/--/demo/assistant?draft=leftOutIncomplete
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: ${P}-leftOutIncomplete
+- openLink: ${METRO_URL}/--/demo/assistant?draft=leftOutOutOfReach
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: ${P}-leftOutOutOfReach
+- openLink: ${METRO_URL}/--/demo/assistant?draft=discarded
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: ${P}-discarded
+- openLink: ${METRO_URL}/--/demo/assistant?draft=used
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: ${P}-used
+- openLink: ${METRO_URL}/--/demo/assistant?draft=beside
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: ${P}-beside
+- openLink: ${METRO_URL}/--/demo/assistant?draft=undo
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: ${P}-undo
+- openLink: ${METRO_URL}/--/demo/assistant?draft=kept
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: ${P}-kept
+- openLink: ${METRO_URL}/--/demo/assistant?draft=overview
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: ${P}-overview

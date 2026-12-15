@@ -1,0 +1,7 @@
+# sc-131078 (qa7): sc131078-hosts with the renamed host, Oluwaseunfunmilayo-Adeyemiokonkwo.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc131078-hosts.yaml
+    env:
+      HOST: Oluwaseunfunmilayo-Adeyemiokonkwo

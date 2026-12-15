@@ -1,0 +1,86 @@
+# sc-149666: the walk from Today's switcher on the iPhone upright, keys up, with a wait for the keys to settle before each tap: step 2, a letter in the search, Ready to create it? and Back, then Create organisation and Now working in.
+appId: host.exp.Exponent
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow: qa6-sc149666-to-step1.yaml
+- tapOn:
+    id: 'createWalk.name'
+- waitForAnimationToEnd:
+    timeout: 4000
+- inputText: Phoned
+- waitForAnimationToEnd:
+    timeout: 4000
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: 'createWalk.primary'
+- takeScreenshot: step1
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.search'
+    timeout: 8000
+- assertNotVisible:
+    id: 'createWalk.discard'
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: 'createWalk.back'
+- assertVisible:
+    id: 'createWalk.primary'
+- takeScreenshot: step2
+- tapOn:
+    id: 'createWalk.search'
+- waitForAnimationToEnd:
+    timeout: 4000
+- inputText: N
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: 'createWalk.countries'
+- takeScreenshot: search-typed
+- eraseText: 5
+- waitForAnimationToEnd:
+    timeout: 4000
+- hideKeyboard
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: 'createWalk.primary'
+- takeScreenshot: search-cleared
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible: '{{t:createOrganisation.readyTitle}}'
+    timeout: 8000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: step3
+- tapOn:
+    id: 'createWalk.back'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.search'
+    timeout: 8000
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible: '{{t:createOrganisation.whereTitle}}'
+- takeScreenshot: step2-back
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible: '{{t:createOrganisation.readyTitle}}'
+    timeout: 8000
+- waitForAnimationToEnd:
+    timeout: 4000
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible: 'Now working in Phoned\.'
+    timeout: 15000
+- takeScreenshot: created
+- assertNotVisible:
+    id: 'createWalk'

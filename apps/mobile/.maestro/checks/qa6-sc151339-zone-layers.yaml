@@ -1,0 +1,36 @@
+# sc-151339 (qa6), Android: from Enquiries, Book a consultation with Time zone open: Back closes only the list (Where kept), the next Back closes the sheet as Cancel, the next leaves the page for Enquiries.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 30000 }
+- tapOn: 'Cara Back.*'
+- extendedWaitUntil: { visible: { id: 'enquiry.createEvent' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'consultations.book' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'consultations.book' }
+- extendedWaitUntil: { visible: { id: 'consultations.form.close' }, timeout: 10000 }
+- scrollUntilVisible:
+    { element: { id: 'consultations.form.where' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'consultations.form.where' }
+- inputText: 'Zone kept'
+- hideKeyboard
+- scrollUntilVisible: { element: { id: 'consultations.form.zone' }, direction: UP, timeout: 10000 }
+- tapOn: { id: 'consultations.form.zone' }
+- extendedWaitUntil: { visible: 'Zurich.*', timeout: 10000 }
+- takeScreenshot: zone-open
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'consultations.form.close' }
+- assertNotVisible: 'Zurich.*'
+- scrollUntilVisible:
+    { element: { id: 'consultations.form.where' }, direction: DOWN, timeout: 10000 }
+- assertVisible: 'Zone kept'
+- takeScreenshot: zone-after-first-back
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'consultations.form.close' }
+- assertVisible: { id: 'consultations.book' }
+- takeScreenshot: zone-after-second-back
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 10000 }
+- takeScreenshot: zone-after-third-back
