@@ -1,4 +1,5 @@
 import {
+  type LayoutChangeEvent,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -6,6 +7,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
@@ -319,6 +321,11 @@ export function SeatingPhone({
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const guest = m.guest != null;
   const barRoom = useSeatBarRoom();
+  const [undoHeight, setUndoHeight] = useState(0);
+  const undoRoom =
+    m.bar == null || guest ? 0 : Math.max(SEAT_BAR_ROOM, undoHeight + tokens.spaceSm);
+  const undoMeasured = (event: LayoutChangeEvent) =>
+    setUndoHeight(Math.ceil(event.nativeEvent.layout.height));
   const refresh = (
     <RefreshControl
       refreshing={m.refreshing}
@@ -342,12 +349,15 @@ export function SeatingPhone({
           <Overlays m={m} go={go} />
           {!guest && (
             <SeatBar
-              bottom={foot + PHONE_TAB_BAR + tokens.spaceSm + (m.bar == null ? 0 : SEAT_BAR_ROOM)}
+              bottom={foot + PHONE_TAB_BAR + tokens.spaceSm + undoRoom}
               side={tokens.spaceXxl}
             />
           )}
           {m.bar != null && !guest && (
-            <View style={[styles.pinned, { bottom: foot + PHONE_TAB_BAR + tokens.spaceSm }]}>
+            <View
+              style={[styles.pinned, { bottom: foot + PHONE_TAB_BAR + tokens.spaceSm }]}
+              onLayout={undoMeasured}
+            >
               <MessageBar
                 bar={m.bar}
                 onUndo={() => go({ type: 'undo' })}
@@ -364,7 +374,10 @@ export function SeatingPhone({
       <ScrollView
         contentContainerStyle={[
           styles.scroll,
-          { paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl * 2 + barRoom },
+          {
+            paddingBottom:
+              foot + PHONE_TAB_BAR + tokens.space6xl * 2 + barRoom + (barRoom > 0 ? undoRoom : 0),
+          },
         ]}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets

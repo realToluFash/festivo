@@ -366,6 +366,13 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
       );
   });
 
+  it('lifts the bar over Seating’s Undo bar by the Undo bar’s drawn height on a phone', () => {
+    const phone = readFileSync(join('src', 'demo', 'seating', 'SeatingPhone.tsx'), 'utf8');
+    expect(phone).toContain('onLayout={undoMeasured}');
+    expect(phone).toContain('bottom={foot + PHONE_TAB_BAR + tokens.spaceSm + undoRoom}');
+    expect(phone).toContain('barRoom + (barRoom > 0 ? undoRoom : 0)');
+  });
+
   it('puts a label on its own line over its reason from the accessibility sizes', () => {
     const labelled = demo.slice(demo.indexOf('function Labelled('), demo.indexOf('function Line('));
     expect(labelled).toContain('const stacked = atAccessibilitySizes(fontScale);');
