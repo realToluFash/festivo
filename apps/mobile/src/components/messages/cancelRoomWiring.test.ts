@@ -33,7 +33,9 @@ describe('a Cancel at Sending in 1… on a long conversation, in the app (qa4 #1
 
   it('sends the countdown’s start and its Cancel through the same gate’s write, so the reads out make way (qa4 #151533)', () => {
     expect(countdown).toContain("import { gate } from './messagesGate.ts';");
-    expect(countdown).toContain('gate.write(() => api.startGuestMessageCountdown(eventId, id))');
+    expect(countdown).toMatch(
+      /gate\s*\.write\(\(\) => api\.startGuestMessageCountdown\(eventId, id\)\)/,
+    );
     expect(page).toContain(
       'gate.write(() => api.stopGuestMessageCountdown(event.id, id)),\n      () => countdownRunOut(counting),',
     );

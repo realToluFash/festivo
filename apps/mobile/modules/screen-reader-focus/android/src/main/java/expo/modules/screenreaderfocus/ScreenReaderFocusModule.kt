@@ -8,7 +8,9 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewTreeObserver
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inspector.WindowInspector
+import android.widget.EditText
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -107,9 +109,22 @@ class ScreenReaderFocusModule : Module() {
       keeper.restoreSoon(appContext.currentActivity)
     }
 
+    AsyncFunction("focus") { viewTag: Int ->
+      val view = appContext.findView<View>(viewTag) ?: return@AsyncFunction false
+      if (!view.hasWindowFocus() || !view.isShown) return@AsyncFunction false
+      FocusKeeper.focusedIn(view) != null ||
+        view.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+    }.runOnQueue(Queues.MAIN)
+
     AsyncFunction("holds") { viewTag: Int ->
       val view = appContext.findView<View>(viewTag) ?: return@AsyncFunction false
       FocusKeeper.focusedIn(view) != null
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("setInputNextFocusForward") { viewTag: Int, nextTag: Int ->
+      val input = appContext.findView<View>(viewTag) as? EditText ?: return@AsyncFunction false
+      input.nextFocusForwardId = nextTag
+      true
     }.runOnQueue(Queues.MAIN)
   }
 }

@@ -88,6 +88,44 @@ class Inbox(unittest.TestCase):
         self.assertEqual([i["comments"] for i in items if i["roles"] == ["ux"]], [[2]])
 
 
+class HandOffs(unittest.TestCase):
+    BACK = ("[dev] (from lead)\nReview of PR #7 at abc1234: 2 blocking. https://x/7\n"
+            "Answer each finding in its thread, fix, push, and hand it back to In Review.")
+
+    def test_a_failed_review_s_note_leaves_the_developer_to_its_queue(self):
+        failed = story(state="Failed Code Review", labels=["dev2"],
+                       comments=[comment(1, self.BACK)])
+        self.assertEqual(work.inbox_items([failed]), [])
+        self.assertEqual([c["id"] for c in work.open_for("dev2", failed)], [1])
+
+    def test_a_question_after_the_note_still_wakes_the_developer(self):
+        failed = story(state="Failed Code Review", labels=["dev2"],
+                       comments=[comment(1, self.BACK),
+                                 comment(2, "[dev] (from lead)\nWhy is the guard gone?")])
+        self.assertEqual([(i["roles"], i["comments"]) for i in work.inbox_items([failed])],
+                         [(["dev2"], [2])])
+
+    def test_the_pass_and_merge_notes_wake_no_tester(self):
+        for state in ("Passed Code Review", "Ready For QA", "In QA"):
+            told = story(state=state, labels=["dev2"], comments=[
+                comment(1, "[qa] (from lead)\nPR #7 passed review at abc1234: https://x/7\n\n"
+                           "Look hard at the totals."),
+                comment(2, "[qa] (from dev2)\nPR #7 merged as " + HEAD + ". Test what landed.")])
+            self.assertEqual(work.inbox_items([told]), [], state)
+
+    def test_a_comment_to_the_testers_waits_for_the_pick_in_ready_for_qa(self):
+        asked = [comment(1, "[qa] (from dev2)\nPlease also check the iPad layout.")]
+        self.assertEqual(work.inbox_items([story(state="Ready For QA", comments=asked)]), [])
+        self.assertEqual([i["roles"] for i in
+                          work.inbox_items([story(state="In QA", comments=asked)])], [["qa"]])
+
+    def test_a_comment_to_another_role_in_ready_for_qa_still_wakes_it(self):
+        asked = [comment(1, "[pm] (from qa)\nIs AC 3 the old wording?")]
+        self.assertEqual([i["roles"] for i in
+                          work.inbox_items([story(state="Ready For QA", comments=asked)])],
+                         [["pm"]])
+
+
 class Review(unittest.TestCase):
     def test_a_push_after_the_pass_needs_another_review(self):
         items = work.review_items([story()], [pr(lead=[verdict("pass", OLD[:7])])])
@@ -241,6 +279,21 @@ class Threads(unittest.TestCase):
             items = work.review_items([story(state=state)], [pr(
                 lead=self.passed, threads=[thread("should: x", "Kept as is. (from dev)")])])
             self.assertEqual([(i["kind"], i["roles"]) for i in items], [("threads", ["lead"])])
+
+    def test_replies_wait_for_the_review_while_the_story_is_still_coming_back(self):
+        answered = [thread("blocking: x", "Fixed in abc. (from dev)")]
+        for state in ("Failed Code Review", "In Progress", "In Review"):
+            for lead in ([verdict("back", HEAD[:7])], [verdict("pass", OLD[:7])]):
+                self.assertEqual(work.review_items(
+                    [story(state=state)], [pr(lead=lead, checks="pending", threads=answered)]),
+                    [], (state, lead[0]["verdict"]))
+
+    def test_replies_on_a_design_pr_still_wake_the_lead_while_its_story_is_built(self):
+        design = dict(pr(lead=[verdict("back", HEAD[:7])], checks="pending",
+                         threads=[thread("blocking: x", "Fixed. (from ux)")]),
+                      branch="ux/sc-1/demo")
+        self.assertEqual([i["kind"] for i in work.review_items(
+            [story(state="Failed Code Review")], [design])], ["threads"])
 
     def test_a_finding_with_no_reply_or_the_lead_last_waits(self):
         for t in (thread("nit: x"), thread("nit: x", "Fixed. (from dev)", "Not yet. (from lead)"),
@@ -1758,3 +1811,35 @@ class DemoNotMerged(unittest.TestCase):
     def test_rework_is_offered_whatever_its_demo_line_says(self):
         stories = [self.drawn("**Demo:** PR #40", state="Failed QA")]
         self.assertEqual(self.offered(stories, [pr(40, state="open")]), [1])
+
+
+class MergedBySq(unittest.TestCase):
+    def merges(self, state="Passed Code Review", labels=("dev2",), branch="feature/sc-1/x",
+               tasks=(), others=()):
+        built = dict(story(state=state, labels=labels), tasks=list(tasks))
+        mine = dict(pr(), branch=branch)
+        return work.merged_by_sq(built, mine, [mine, *others])
+
+    def test_a_storys_only_pull_request_with_nothing_left_is_sqs_to_merge(self):
+        self.assertTrue(self.merges())
+        self.assertTrue(self.merges(tasks=[{"id": 1, "done": True}]))
+        self.assertTrue(self.merges(others=[dict(pr(number=8), branch="ux/sc-1-demo")]))
+
+    def test_a_story_built_in_steps_or_split_is_left_to_its_developer(self):
+        self.assertFalse(self.merges(tasks=[{"id": 1, "done": True}, {"id": 2, "done": False}]))
+        self.assertFalse(self.merges(others=[pr(number=8)]))
+        self.assertTrue(self.merges(others=[pr(number=8, state="merged")]))
+
+    def test_only_a_story_in_passed_code_review_moves_by_sqs_merge(self):
+        self.assertFalse(self.merges(state="In Review"))
+
+    def test_a_merge_that_leaves_its_story_where_it_is_is_sqs(self):
+        self.assertTrue(self.merges(state="In Progress", branch="ux/sc-1-demo"))
+        self.assertTrue(self.merges(state="In QA", branch="ops/sc-1-checks"))
+        self.assertTrue(self.merges(state="Ready For QA"))
+
+    def test_a_translation_ticket_and_a_demo_only_design_stay_with_their_role(self):
+        self.assertFalse(self.merges(state="In Progress", labels=("translation",),
+                                     branch="fix/sc-1/wording"))
+        self.assertFalse(self.merges(state="Needs Design", labels=("demo only",),
+                                     branch="ux/sc-1-demo"))

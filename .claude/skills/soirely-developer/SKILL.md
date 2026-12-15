@@ -183,7 +183,8 @@ report's own order and say, per finding, which of these it was:
 | It is outside this story                    | Its own commit if it is one line and in the way; otherwise its own story. Never folded into a feature commit, where it disappears. |
 | The test harness was wrong, not the product | Say so with the evidence. A failing flow is not a failing product until the screenshot says so, and QA's own skill says the same.  |
 
-**Reply to the report in the story** (`sq dev comment sc-N --reply-to <comment id>`), one
+**Reply to the report in the story** (`sq dev comment sc-N --reply-to <comment id>`, with
+`--to <asker>` or `--untagged` as `role-comments` says), one
 line per finding, before you hand it back. A `[pm]` or `[ux]` question is `sq dev comment
 sc-N --to pm` (or `ux`). A
 second QA pass that has to diff two reports to find out what you changed is a pass wasted.
@@ -306,7 +307,7 @@ polls them: one that does not end holds the run until its time limit.
    lead's pass (section 9) is meant to be the last step before the merge.
 3. **Reply to every review comment and every QA finding**, in its thread: what you changed
    and the commit, or why you did not: `sq dev pr-reply <n> <comment id>` on the pull
-   request, `sq dev comment sc-N --reply-to <comment id>` on the story. **Do not resolve
+   request, `sq dev comment sc-N --reply-to <comment id>` (`--to` or `--untagged`) on the story. **Do not resolve
    the lead's threads.** The lead resolves each one after checking the fix (section 9).
 4. **Move the story to `In Review`** (`sq dev move sc-N "In Review"`) as soon as the pull
    request is open, without waiting for its checks. That is the handover to `/soirely-tech-lead`, who
@@ -360,6 +361,12 @@ merely behind `main` merges as it is; a red `main` afterwards is fixed where it 
 branch that conflicts with `main` is refused: merge `origin/main` into the branch and push,
 never rebase, and merge again once its checks are green. A clean merge carries the pass; a
 conflict resolution does not, so that story goes back to `In Review` for the lead.
+
+**sq merges a plain pass itself**: a story's only open pull request, in Passed Code Review,
+with no task left to tick. You get the `merge` item only when sq could not merge it (a
+conflict, a red check, a thread opened since the pass, GitHub not answering), or when the
+story is built in steps or split over pull requests, where the task and the hand-over are
+your call.
 
 **Once it has merged, it is ready for QA, and handing it over is yours.** `sq dev merge`
 does it: it moves the story to `Ready For QA` and tells `[qa]` the merge commit, so QA

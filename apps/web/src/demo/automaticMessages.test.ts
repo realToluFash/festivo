@@ -289,6 +289,16 @@ describe('Before you come (sc-4329)', () => {
     expect(off.on.before).toBe(false);
     expect(press(seed('alreadyGone'), 'before').confirm).toBeNull();
   });
+
+  it('counts a Try SMS instead text still waiting after its send, and cancels it on Turn off (sc-172092)', () => {
+    const asked = press(seed('alreadyGoneRecovery'), 'before');
+    expect(asked.confirm).toBe('before');
+    expect(confirmWords(asked)?.body).toBe(AW.beforeBody_one);
+    const off = confirmOff(asked);
+    expect(off.on.before).toBe(false);
+    expect(off.recovering).toBe(0);
+    expect(press(off, 'before').on.before).toBe(true);
+  });
 });
 
 describe('Reminders to answer’s own figure (sc-5937)', () => {

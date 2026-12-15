@@ -441,7 +441,7 @@ export const ENTRIES: readonly Entry[] = [
     what: `An override for ${ORG} ended`,
     who: SYSTEM,
     type: 'Organisation',
-    action: 'organisation.override_ended',
+    action: 'organisation.override_lapsed',
     reference: '5c7d2e90-8a1b-4f36-b0e4-2d9f6c1a7b58',
     changes: 'Live events: 4 → 2',
   },

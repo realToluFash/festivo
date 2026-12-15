@@ -35,7 +35,7 @@ import {
   zonedAt,
   changedRows,
   readerZoneOf,
-  type PickedPerson,
+  type PastedGuestReview,
 } from '@soirely/domain';
 import { router } from 'expo-router';
 import {
@@ -88,7 +88,8 @@ import { AgreeWhatsApp } from './GuestWhatsApp.tsx';
 import { GuestForm, type GuestFormMode } from './GuestForm.tsx';
 import {
   ChoosePeople,
-  ContactsReview,
+  GuestBatchReview,
+  type GuestReviewInput,
   contactsPickable,
   pickContacts,
 } from './GuestsFromContacts.tsx';
@@ -273,6 +274,9 @@ export function EventGuests({
   const [done, setDone] = useState<Done>(null);
   const [contacts, setContacts] = useState<Contacts>(null);
   const [contactsRefused, setContactsRefused] = useState(false);
+  const reviewPaste = useCallback((list: PastedGuestReview) => {
+    setContacts({ step: 'review', input: { source: 'pasted', list } });
+  }, []);
   const [notice, setNotice] = useState<GuestNotice>(null);
   const [marking, setMarking] = useState<{ round: number; sending: boolean; refusal: MarkRefusal }>(
     { round: 0, sending: false, refusal: null },
@@ -1093,11 +1097,15 @@ export function EventGuests({
                       if (outcome.kind !== 'choose') setContactsRefused(outcome.refused);
                       if (outcome.kind === 'choose') setContacts({ step: 'choose' });
                       if (outcome.kind === 'picked')
-                        setContacts({ step: 'review', people: outcome.people });
+                        setContacts({
+                          step: 'review',
+                          input: { source: 'contacts', people: outcome.people },
+                        });
                     }),
                 }
               : null
           }
+          onPasted={reviewPaste}
           onClose={() => setForm(null)}
           onSaved={({ guest, tagged }) => {
             setForm(null);
@@ -1118,13 +1126,15 @@ export function EventGuests({
           open
           opener={opener}
           onClose={() => setContacts(null)}
-          onReview={(people) => setContacts({ step: 'review', people })}
+          onReview={(people) =>
+            setContacts({ step: 'review', input: { source: 'contacts', people } })
+          }
         />
       )}
       {form != null && contacts?.step === 'review' && load.kind === 'loaded' && (
-        <ContactsReview
+        <GuestBatchReview
           open
-          people={contacts.people}
+          input={contacts.input}
           eventId={eventId}
           eventName={event.name}
           organisationCountry={account?.organisationCountry ?? ''}
@@ -1618,7 +1628,7 @@ function PhaseLine({
 type Done = { kind: 'added'; name: string } | { kind: 'recorded' } | null;
 
 /** sc-7579: the people picked from contacts, Android's Choose people first when it lists them. */
-type Contacts = { step: 'choose' } | { step: 'review'; people: PickedPerson[] } | null;
+type Contacts = { step: 'choose' } | { step: 'review'; input: GuestReviewInput } | null;
 
 function DoneLine({ words, testID = 'guests.added' }: { words: string; testID?: string }) {
   useReadOut(words);

@@ -231,6 +231,23 @@ final class SupportOverrideTest extends ApiTestCase
     }
 
     #[Test]
+    public function aValueGroupedAsTheConsoleWritesItIsRead(): void
+    {
+        $row = $this->as($this->staff, 'POST', $this->path(), $this->form(['value' => '4,000']));
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(4000, $row['value']);
+    }
+
+    #[Test]
+    public function aValueGroupedInSpanishIsReadInSpanish(): void
+    {
+        self::assertSame(['value'], Vec\keys($this->violations($this->as($this->staff, 'POST', $this->path(), $this->form(['value' => '4,000']), 'es'))));
+        $row = $this->as($this->staff, 'POST', $this->path(), $this->form(['value' => '4.000']), 'es');
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(4000, $row['value']);
+    }
+
+    #[Test]
     public function aSecondOverrideForTheSameThingIsRefusedUntilTheFirstEnds(): void
     {
         $this->as($this->staff, 'POST', $this->path(), $this->form([]));
@@ -249,7 +266,9 @@ final class SupportOverrideTest extends ApiTestCase
         self::assertSame(['what' => 'Pick what to override.', 'endsOn' => 'Enter the date it ends.', 'reason' => 'Enter the reason.'], $this->violations($blank));
 
         self::assertSame(['value' => 'Enter the new value.'], $this->violations($this->as($this->staff, 'POST', $this->path(), $this->form(['value' => '']))));
-        self::assertSame(['value' => 'Enter a whole number.'], $this->violations($this->as($this->staff, 'POST', $this->path(), $this->form(['value' => '12.5']))));
+        foreach (['12.5', '4.000', '4,000 000', '-4000', '4k'] as $typed) {
+            self::assertSame(['value' => 'Enter a whole number.'], $this->violations($this->as($this->staff, 'POST', $this->path(), $this->form(['value' => $typed]))), $typed);
+        }
         self::assertSame(['value' => 'Enter more than the plan’s ' . $plan . '.'], $this->violations($this->as($this->staff, 'POST', $this->path(), $this->form(['value' => (string) $plan]))), 'equal is not a lift');
         self::assertSame(['value' => 'Enter more than the plan’s ' . $plan . '.'], $this->violations($this->as($this->staff, 'POST', $this->path(), $this->form(['value' => '0']))));
         self::assertSame(['endsOn' => 'Pick a date from tomorrow, 12 Dec 2026.'], $this->violations($this->as($this->staff, 'POST', $this->path(), $this->form(['endsOn' => '2026-12-11']))));
@@ -455,12 +474,12 @@ final class SupportOverrideTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function as(User $user, string $method, string $path, mixed $body = null): array
+    private function as(User $user, string $method, string $path, mixed $body = null, string $language = 'en'): array
     {
         $who = self::em()->find(User::class, $user->getId()) ?? self::fail('no user');
         $this->client->request($method, $path, server: [
             'CONTENT_TYPE' => 'application/json',
-            'HTTP_ACCEPT_LANGUAGE' => 'en',
+            'HTTP_ACCEPT_LANGUAGE' => $language,
             'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
         ], content: null === $body ? null : Json\encode($body));
         $content = $this->client->getResponse()->getContent();

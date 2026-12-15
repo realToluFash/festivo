@@ -163,6 +163,7 @@ const TEXT =
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -220,28 +221,42 @@ describe('The credits warning on Messages (sc-163882)', () => {
     ]);
   });
 
-  it('shows Not sent under the pressed banner alone, keeping every button', async () => {
-    at(
-      MESSAGES,
-      {
-        [CARD_PATH]: () => json(card([REMINDERS, BEFORE_WARNING])),
-        [ASK_PATH]: () => json({ owners: 0 }),
+  it.each([
+    { answer: () => json({ owners: 0 }), line: 'Not sent. Try again in a moment.' },
+    {
+      answer: () => {
+        const response = json({ type: 'about:blank', title: 'Too many', status: 429 }, 429);
+        response.headers.set('Retry-After', '1140');
+        return response;
       },
-      ADMIN,
-    );
+      line: 'Not sent. Try again at 10:27.',
+    },
+  ])(
+    'shows "$line" under the pressed banner alone, keeping every button',
+    async ({ answer, line }) => {
+      vi.setSystemTime(new Date(2026, 11, 14, 10, 7, 42));
+      at(
+        MESSAGES,
+        {
+          [CARD_PATH]: () => json(card([REMINDERS, BEFORE_WARNING])),
+          [ASK_PATH]: answer,
+        },
+        ADMIN,
+      );
 
-    await waitFor(() => expect(banners()).toHaveLength(2));
-    fireEvent.click(
-      within(banners()[1] ?? expect.fail('no banner')).getByRole('button', {
-        name: 'Ask an owner',
-      }),
-    );
+      await waitFor(() => expect(banners()).toHaveLength(2));
+      fireEvent.click(
+        within(banners()[1] ?? expect.fail('no banner')).getByRole('button', {
+          name: 'Ask an owner',
+        }),
+      );
 
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe('Not sent. Try again in a moment.');
-    expect(alert.closest('section')).toBe(banners()[1]);
-    expect(screen.getAllByRole('button', { name: 'Ask an owner' })).toHaveLength(2);
-  });
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe(line);
+      expect(alert.closest('section')).toBe(banners()[1]);
+      expect(screen.getAllByRole('button', { name: 'Ask an owner' })).toHaveLength(2);
+    },
+  );
 
   it('marks the warned row in Automatic messages with no link, read with its switch', async () => {
     at(`${MESSAGES}/automatic`);

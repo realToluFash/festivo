@@ -59,6 +59,8 @@ export const WEB_STATES = [
   'removed_last_expired',
   'undo_refused_currency',
   'undo_refused_expired',
+  'removed_emptying',
+  'removed_filling',
   'add_cost',
   'add_cost_blank',
   'add_cost_fixed',
@@ -255,6 +257,8 @@ export function linesOf(state: string): CostLine[] {
   if (state === 'removed_priced') return lines.filter((one) => one.id !== 'dj');
   if (state === 'removed_not_priced') return lines.filter((one) => one.id !== 'arch');
   if (state === 'removed_nothing_yet') return lines.filter((one) => one.id !== 'centre');
+  if (state === REMOVED_EMPTYING) return lines.filter((one) => one.id === 'drinks');
+  if (state === REMOVED_FILLING) return [];
   if (
     state === 'first_time' ||
     state === 'nothing_to_start' ||
@@ -446,6 +450,11 @@ export function categoryCeilingsLine(ceilings: Partial<Record<CeilingKey, number
   } than the event’s ceiling.`;
 }
 
+/** sc-173259: Dinner removed with Undo focused, then another session empties or fills Costs. */
+export const REMOVED_EMPTYING = 'removed_emptying';
+export const REMOVED_FILLING = 'removed_filling';
+export const REMOVED_LIVE: readonly string[] = [REMOVED_EMPTYING, REMOVED_FILLING];
+
 /** The states where the event's only cost, Dinner, has just been removed. */
 export const LAST_REMOVED: readonly string[] = [
   'removed_last',
@@ -548,6 +557,14 @@ export const BUDGET_PAGES: readonly DemoGroup[] = [
       },
       { to: at('undo_refused_currency'), name: 'Undo refused: the currency has changed' },
       { to: at('undo_refused_expired'), name: 'Undo refused: removed more than a day ago' },
+      {
+        to: at(REMOVED_EMPTYING),
+        name: 'One of two costs removed, the other removed in another tab: Costs empties, Undo keeps focus',
+      },
+      {
+        to: at(REMOVED_FILLING),
+        name: 'The only cost removed, a cost added in another tab: Costs fills, Undo keeps focus',
+      },
     ],
   },
   {

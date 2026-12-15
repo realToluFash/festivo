@@ -60,6 +60,22 @@
     white-space: nowrap;
   }
 
+  /* Its invitations line keeps to one line too, cut short where Assistant leaves it no room (qa2, #174292); the button's label carries it whole. */
+  .dp-bar .today-side .sw-opener-waiting,
+  .dp-fit .today-side .sw-opener-waiting {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dp-bar .today-side .sw-opener-waiting > .sw-ring,
+  .dp-fit .today-side .sw-opener-waiting > .sw-ring {
+    display: inline-block;
+    margin-inline-end: var(--spaceXs);
+    vertical-align: -1px;
+  }
+
   .dp-bar .dp-menu,
   .dp-fit .dp-menu {
     display: flex;

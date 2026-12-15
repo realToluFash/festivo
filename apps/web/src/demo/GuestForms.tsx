@@ -16,11 +16,14 @@ import {
   type Seated,
   THEIRS,
   type Values,
+  companionName,
   dayOf,
   greetAsLength,
   linesOf,
   phoneShown,
+  placeName,
   placesTo,
+  removePlaceName,
   sameName,
   seatedOf,
   startTicks,
@@ -263,7 +266,13 @@ function CompanionFields({
     onChange({ companions: step.companions });
   }
   const placeholder = (at: number) =>
-    host === '' ? '' : at === 0 ? GW.guestOf(host) : GW.guestOfNth(host, at + 1);
+    host === ''
+      ? ''
+      : placeName(
+          host,
+          values.companions.map((one) => one.name),
+          at,
+        );
   const shownAt = (at: number) => {
     const name = values.companions[at]?.name.trim() ?? '';
 
@@ -430,13 +439,12 @@ function CompanionFields({
                   className="desk-text gs-remove"
                   data-focus={`remove-${at}`}
                   aria-describedby={removeRefused ? householdError : undefined}
-                  aria-label={
-                    companion.name.trim() !== '' || host === ''
-                      ? GW.removeNamed(shown)
-                      : at === 0
-                        ? GW.removeCompanionOf(host)
-                        : GW.removeCompanionOfNth(host, at + 1)
-                  }
+                  aria-label={removePlaceName(
+                    host,
+                    values.companions.map((one) => one.name),
+                    at,
+                    shown,
+                  )}
                   onClick={() => {
                     const after = removeCompanion(values, at);
 
@@ -728,7 +736,7 @@ export function EditForm({
           onChange={(needs) => change({ needs })}
         />
         <CompanionFields
-          host={values.name.trim() === '' ? guest.name : values.name.trim()}
+          host={values.name.trim()}
           values={values}
           said={said}
           onChange={change}
@@ -961,11 +969,9 @@ export function RecordForm({
           )}
           {[
             ...(household ? [{ id: guest.id, name: guest.name, holder: true }] : []),
-            ...guest.companions.map((companion, at) => ({
+            ...guest.companions.map((companion) => ({
               id: companion.id,
-              name:
-                companion.name ??
-                (at === 0 ? GW.guestOf(guest.name) : GW.guestOfNth(guest.name, at + 1)),
+              name: companionName(guest, companion),
               holder: false,
             })),
           ].map((row) => (

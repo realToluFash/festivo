@@ -66,6 +66,7 @@ export const W = {
   notCancelledWent: 'Not cancelled. It went before your Cancel reached Soirely.',
   sending: 'Sending…',
   whoItReached: 'Who it reached',
+  noRecipientsLeft: 'No recipients remain on the guest list',
   failed: 'Nothing was sent. There is no connection; your message is still here.',
   nothingWasSent: 'Nothing was sent',
   tryAgain: 'Try again',
@@ -422,6 +423,10 @@ export const say = {
     `At least 5 minutes from now, and before the event ends on ${day} at ${time}.`,
   scheduleFor: (day: string, time: string) => `Schedule for ${day}, ${time}`,
   scheduledSaid: (day: string, time: string) => `Scheduled for ${day} at ${time}.`,
+  notScheduledOffline: (day: string, time: string) =>
+    `Not scheduled for ${day} at ${time}. Check your connection and try again.`,
+  notScheduledRefused: (day: string, time: string) =>
+    `Not scheduled for ${day} at ${time}. Try again in a moment.`,
   editing: (day: string, time: string) =>
     `Editing. It still goes ${day} at ${time} unless you change when.`,
   instead: (day: string, time: string) =>

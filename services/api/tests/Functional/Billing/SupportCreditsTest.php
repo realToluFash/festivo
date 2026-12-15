@@ -113,6 +113,8 @@ final class SupportCreditsTest extends ApiTestCase
             [['credits' => '0', 'reason' => 'x'], 'credits', 'Enter a whole number from 1.'],
             [['credits' => '-5', 'reason' => 'x'], 'credits', 'Enter a whole number from 1.'],
             [['credits' => '2.5', 'reason' => 'x'], 'credits', 'Enter a whole number from 1.'],
+            [['credits' => '4.000', 'reason' => 'x'], 'credits', 'Enter a whole number from 1.'],
+            [['credits' => '1,00', 'reason' => 'x'], 'credits', 'Enter a whole number from 1.'],
             [['credits' => '525', 'reason' => 'x'], 'credits', 'Enter 524 or less: that is what is left on this line.'],
             [['credits' => '10', 'reason' => '  '], 'reason', 'Enter the reason.'],
         ] as [$sent, $field, $words]) {
@@ -179,6 +181,20 @@ final class SupportCreditsTest extends ApiTestCase
             Vec\map(self::em()->getConnection()->fetchFirstColumn("SELECT organisation_id FROM audit_entries WHERE action = 'organisation.credits_grant_approved'"), static fn (mixed $organisation): string => Type\string()->coerce($organisation)),
             'not in the Audit log of an organisation that no longer pays from the account',
         );
+    }
+
+    #[Test]
+    public function aGroupedAmountIsReadInTheConsolesLanguageAndWaitsAboveTenThousandAsThePlainOneDoes(): void
+    {
+        $this->signIn($this->ana);
+        $this->post('/grants', ['credits' => '10,000', 'reason' => 'Exactly the line']);
+        self::assertSame(['applied', 10_096], $this->outcome($this->body()));
+        self::assertSame(['awaiting', 10_096], $this->outcome($this->post('/grants', ['credits' => '12,000', 'reason' => 'Goodwill'])));
+
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', 'es');
+        self::assertSame(['awaiting', 10_096], $this->outcome($this->post('/grants', ['credits' => '12.000', 'reason' => 'Goodwill'])));
+        $this->post('/grants', ['credits' => '4,5', 'reason' => 'x']);
+        self::assertResponseStatusCodeSame(422);
     }
 
     #[Test]
@@ -310,6 +326,39 @@ final class SupportCreditsTest extends ApiTestCase
         $this->post('/credit-backs', ['line' => 'used:whatsapp:2026-12-07', 'credits' => '1', 'reason' => 'Nothing left']);
         self::assertResponseStatusCodeSame(422);
         self::assertStringContainsString('No credits are left on this line.', (string) $this->client->getResponse()->getContent());
+    }
+
+    #[Test]
+    public function overlappingCreditBacksCannotShowMoreReturnedThanTheLineUsed(): void
+    {
+        $lagos = $this->londonAndLagos();
+        $this->signIn($this->ana);
+
+        $this->client->request('POST', $this->pathOf($lagos) . '/credit-backs', content: Json\encode(['line' => 'used:whatsapp:2026-12-07', 'credits' => '60', 'reason' => 'All of Lagos\'s 7 Dec']));
+        self::assertResponseIsSuccessful();
+        $this->post('/credit-backs', ['line' => 'used:whatsapp:2026-12-06', 'credits' => '30', 'reason' => 'The rest of London\'s 6 Dec']);
+        self::assertResponseIsSuccessful();
+
+        self::assertSame(['used' => 60, 'returned' => 60, 'left' => 0], $this->lineOf($this->read($this->pathOf($lagos)), 'used:whatsapp:2026-12-07')['creditBack']);
+        self::assertSame(['used' => 50, 'returned' => 50, 'left' => 0], $this->lineOf($this->credits(), 'used:whatsapp:2026-12-06')['creditBack']);
+    }
+
+    #[Test]
+    public function twoCreditBacksOnTheSameDayInTheSameTimeZoneCountOnBothOrganisationsLines(): void
+    {
+        $lagos = $this->secondOrganisationOnTheAccount();
+        $this->used('whatsapp', 25, 50, '2026-12-06T10:00:00Z');
+        $this->signIn($this->ana);
+        $line = 'used:whatsapp:2026-12-06';
+
+        $this->post('/credit-backs', ['line' => $line, 'credits' => '20', 'reason' => 'From Ìrè Events']);
+        self::assertResponseIsSuccessful();
+        $this->client->request('POST', $this->pathOf($lagos) . '/credit-backs', content: Json\encode(['line' => $line, 'credits' => '10', 'reason' => 'From Ìrè Lagos']));
+        self::assertResponseIsSuccessful();
+
+        $expected = ['used' => 50, 'returned' => 30, 'left' => 20];
+        self::assertSame($expected, $this->lineOf($this->credits(), $line)['creditBack']);
+        self::assertSame($expected, $this->lineOf($this->read($this->pathOf($lagos)), $line)['creditBack']);
     }
 
     #[Test]

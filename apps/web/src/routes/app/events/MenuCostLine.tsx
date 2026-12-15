@@ -19,6 +19,7 @@ import {
   leftOutSentence,
   menuPath,
 } from './menuCostLine.ts';
+import { MenuTableMoney } from './MenuTableMoney.tsx';
 import { Amount } from './QuoteParts.tsx';
 import './menuCostLine.css';
 
@@ -174,10 +175,12 @@ function CourseTable({
       {priced && one.subtotal != null ? (
         <>
           <td>
-            {money(course.average ?? '0')}
+            <MenuTableMoney value={money(course.average ?? '0')} />
             <span className="mcl-under">{t('budgetMenu.theAverage')}</span>
           </td>
-          <td>{money(one.subtotal)}</td>
+          <td>
+            <MenuTableMoney value={money(one.subtotal)} />
+          </td>
         </>
       ) : (
         <td colSpan={2} className="mcl-quiet">
@@ -226,7 +229,7 @@ function CourseTable({
               <td>{count(row.guests)}</td>
               {row.cost == null || row.subtotal == null ? (
                 <td colSpan={2} className="mcl-quiet">
-                  {t('budgetMenu.noCostYet')}
+                  {t('budgetMenu.noCostYet')}{' '}
                   {canSet && (
                     <Link
                       className="desk-text bt-named-action"
@@ -242,8 +245,12 @@ function CourseTable({
                 </td>
               ) : (
                 <>
-                  <td>{money(row.cost)}</td>
-                  <td>{money(row.subtotal)}</td>
+                  <td>
+                    <MenuTableMoney value={money(row.cost)} />
+                  </td>
+                  <td>
+                    <MenuTableMoney value={money(row.subtotal)} />
+                  </td>
                 </>
               )}
             </tr>
@@ -273,7 +280,9 @@ function CourseTable({
           <th scope="row">{t('budgetMenu.subtotalFor', { course: course.name })}</th>
           <td>{count(courseGuests(course))}</td>
           <td />
-          <td>{money(course.subtotal)}</td>
+          <td>
+            <MenuTableMoney value={money(course.subtotal)} />
+          </td>
         </tr>
       </tfoot>
     </table>

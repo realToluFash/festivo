@@ -39,6 +39,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
@@ -94,14 +95,16 @@ final class HardLimitsTest extends ApiTestCase
     }
 
     #[Test]
-    public function aPickFromContactsPastTheFreePlansPeopleIsRefusedWholeAndTheRoomSaysWhatIsLeft(): void
+    #[TestWith(['from-contacts'])]
+    #[TestWith(['from-paste'])]
+    public function aBatchPastTheFreePlansPeopleIsRefusedWholeAndTheRoomSaysWhatIsLeft(string $source): void
     {
         $event = $this->event();
         $this->seed($event, 96);
 
-        self::assertSame(['plan' => 'free', 'allowed' => 100, 'people' => 96, 'organisationId' => $this->organisation->getId()->toRfc4122(), 'onContract' => false], $this->as('GET', '/api/events/' . $event . '/guests/room'));
+        self::assertSame(['plan' => 'free', 'allowed' => 100, 'people' => 96, 'raised' => null, 'organisationId' => $this->organisation->getId()->toRfc4122(), 'onContract' => false], $this->as('GET', '/api/events/' . $event . '/guests/room'));
 
-        $this->as('POST', '/api/events/' . $event . '/guests/from-contacts', ['guests' => [
+        $this->as('POST', '/api/events/' . $event . '/guests/' . $source, ['guests' => [
             ['fullName' => 'Bisi Okoro', 'companions' => 2],
             ['fullName' => 'Kofi Mensah'],
             ['fullName' => 'Ama Owusu'],
@@ -112,7 +115,7 @@ final class HardLimitsTest extends ApiTestCase
         self::assertSame(['limit' => 'guests_per_event', 'used' => 96, 'allowed' => 100, 'adding' => 5], $this->members('limit', 'used', 'allowed', 'adding'));
         self::assertSame(96, $this->people($event));
 
-        $this->as('POST', '/api/events/' . $event . '/guests/from-contacts', ['guests' => [
+        $this->as('POST', '/api/events/' . $event . '/guests/' . $source, ['guests' => [
             ['fullName' => 'Bisi Okoro', 'companions' => 1],
             ['fullName' => 'Kofi Mensah'],
         ]]);

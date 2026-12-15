@@ -546,6 +546,7 @@ function CardView({
               label={SP.acceptAll(guests)}
               kind={off ? 'off' : 'primary'}
               full={!wide}
+              grows
               height={wide ? tokens.sizeHit : 48}
               onPress={() => seat.accept(null)}
               testID="seat.acceptAll"
@@ -555,6 +556,7 @@ function CardView({
             label={SP.discard}
             kind={off ? 'off' : 'secondary'}
             full={!wide}
+            grows
             height={wide ? tokens.sizeHit : 48}
             onPress={() => seat.discard(null)}
             testID="seat.discardAll"

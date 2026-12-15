@@ -610,6 +610,29 @@ class Worktrees(unittest.TestCase):
         reason = next(f["reason"] for f in found if f["key"] == "worktrees-left")
         self.assertIn("does not know", reason)
 
+    def test_a_plain_folder_beside_the_worktrees_is_left_alone_and_not_named(self):
+        scratch = self.place / ".claude" / "worktrees" / "board"
+        scratch.mkdir(parents=True)
+        (scratch / "canvas.json").write_text("{}")
+        store.put_story(self.db, {"id": 10118, "state": "Done", "done": True})
+        self.git("-C", str(self.place), "checkout", "-q", "-b", "feature/sc-10118/gone")
+        (self.place / "notes.txt").write_text("the checkout's own")
+        self.sweep()
+        self.assertTrue(scratch.exists())
+        self.assertEqual(store.get_meta(self.db, "worktrees_left"), [])
+        self.assertEqual(store.get_meta(self.db, "worktrees_unknown"), [])
+
+    def test_a_folder_with_its_own_git_directory_is_left_alone_and_not_named(self):
+        clone = self.place / ".claude" / "worktrees" / "clone"
+        (clone / ".git").mkdir(parents=True)
+        (clone / "notes.txt").write_text("its own")
+        store.put_story(self.db, {"id": 10118, "state": "Done", "done": True})
+        self.git("-C", str(self.place), "checkout", "-q", "-b", "feature/sc-10118/gone")
+        self.sweep()
+        self.assertTrue(clone.exists())
+        self.assertEqual(store.get_meta(self.db, "worktrees_left"), [])
+        self.assertEqual(store.get_meta(self.db, "worktrees_unknown"), [])
+
     def test_a_story_in_review_keeps_it(self):
         path, _ = self.tree("box", 10118, "In Review")
         self.sweep()

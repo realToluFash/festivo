@@ -15,7 +15,7 @@ import time
 
 from . import (background, checkout, desktop, drawing, harness, leftovers, local, machine, permissions,
                review,
-               roles, runlog, runtimes, sessions, shared, store, sync, update)
+               roles, runlog, runtimes, sessions, shared, store, sync, update, work)
 from .runtimes import codex
 
 VERSION_EVERY_SECONDS = 10 * 60
@@ -145,10 +145,57 @@ def any_active(platform, config, role):
     return any(platform.worker_active(name) for name in machine.worker_names(role, count))
 
 
+MERGE_TRIES = 3
+
+
+def merge_passed(db, home, mine, now, say):
+    """Merges a pull request the lead passed with nothing left open, as `sq <role> merge` would,
+    rather than starting a worker only to run that command. A refusal (a conflict, a red
+    check, a thread opened since the pass) leaves the item to the role, and so does any merge
+    `work.merged_by_sq` keeps for it: a story in steps or split over pull requests, a
+    translation ticket, a demo-only story's design."""
+    import argparse
+
+    from . import actions
+    tried = store.get_meta(db, "merge_tried") or {}
+    rows = db.execute("select * from work where kind = 'merge' and status = 'open'").fetchall()
+    prs = store.prs(db)
+    tried = {key: count for key, count in tried.items() if key in {str(r["id"]) for r in rows}}
+    for row in rows:
+        role = row["roles"].split(",")[0]
+        pr = store.pr(db, row["pr"]) if row["pr"] else None
+        story = store.story(db, row["story_id"]) if row["story_id"] else None
+        if role not in mine or role in roles.LINGUISTS or not pr or not story \
+                or tried.get(str(row["id"]), 0) >= MERGE_TRIES \
+                or not work.merged_by_sq(story, pr, prs):
+            continue
+        taken = db.execute("update work set status = 'claimed', claimed_by = ?, worker = 'sq', "
+                           "lease_until = ? where id = ? and status = 'open'",
+                           (role, now + store.LEASE_MINUTES * 60, row["id"])).rowcount
+        if not taken:
+            continue
+        try:
+            said = actions.merge(actions.Context(db, role, home / "cache"),
+                                 argparse.Namespace(pr=row["pr"], text=None))
+        except Exception as error:  # noqa: BLE001 — Refused, or GitHub or Shortcut failing
+            store.release(db, row["id"])
+            # "Try again in a minute" while GitHub works out whether it merges; anything else
+            # is the role's to act on.
+            again = "try again" in str(error)
+            tried[str(row["id"])] = tried.get(str(row["id"]), 0) + 1 if again else MERGE_TRIES
+            if not again or tried[str(row["id"])] >= MERGE_TRIES:
+                say(f"{role}: PR #{row['pr']} left to {role} to merge: {str(error)[:200]}")
+            continue
+        store.finish(db, row["id"], note=f"merged by sq: {said}")
+        say(f"{role}: {said}")
+    store.set_meta(db, "merge_tried", tried)
+
+
 def agree(db, config, platform, now, say, remote, ready):
     """Settles with the other machines. Returns `(view, mine, elsewhere)`, or None when
     GitHub cannot be reached: then another machine may be taking this one's roles over, so
     nothing shared starts here, and only this machine's own ops work runs."""
+    held_before = (store.get_meta(db, "shared_view") or {}).get("mine")
     try:
         agreed = shared.reconcile(remote, db, config, started(db) & ready,
                                   lambda role: any_active(platform, config, role),
@@ -159,7 +206,25 @@ def agree(db, config, platform, now, say, remote, ready):
             "this machine's own ops work until it can")
         return None
     store.set_meta(db, "shared_unreachable", None)
+    if held_before is not None:
+        take_over_inbox(db, agreed[1] - set(held_before), now, say)
     return agreed
+
+
+def take_over_inbox(db, roles_, now, say):
+    """A role this machine has just taken from another starts from the comments of the last
+    hour: what is older, the machine that held it has read."""
+    if not roles_:
+        return
+    read = work.read_before_takeover(store.stories(db), sorted(roles_), store.handled(db),
+                                     machine.manual_testers(), now - work.TAKEN_OVER_GRACE)
+    for role in sorted(roles_):
+        store.mark_handled(db, role, read.get(role, []))
+        say(f"{role}: taken over here; {len(read.get(role, []))} comments older than an hour "
+            "count as read by the machine that held it")
+    if read:
+        from .cli import refresh_work
+        refresh_work(db, now)
 
 
 class Phases:
@@ -249,6 +314,12 @@ def tick(db, home, platform, sq, python, now, dry_run, say, remote, config, read
     phases.mark("sync")
     if errors and not store.get_meta(db, "synced_ok_at"):
         return say(f"error: {'; '.join(errors)}")
+    if not dry_run:
+        try:
+            sync.rerun_red(db, now, say)
+        except Exception as error:  # noqa: BLE001 — a rerun is a saving, never a reason to stop
+            say(f"warning: could not rerun red checks ({str(error)[:160]})")
+        phases.mark("reruns")
     from .cli import refresh_work
     local.checks(db, config, now, dry_run=dry_run)
     if not dry_run:
@@ -282,6 +353,8 @@ def tick(db, home, platform, sq, python, now, dry_run, say, remote, config, read
     if not dry_run:
         desktop.wake_docker(db, now, say)
     phases.mark("update and lease")
+    if not dry_run and not held:
+        merge_passed(db, home, mine, now, say)
     minute = int(now // 60)
     # A dry run previews every ready role, started or not, whatever the minute.
     for role in sorted(set(ready) if dry_run else set(ready) & started(db)):
@@ -700,21 +773,33 @@ def in_codex(db, home, name, entry, values, folder, text, cwd, ids, scratch, run
                               filter(None, [home, git_folder(cwd)]))
     env.update(leftovers.run_env(scratch))
     codex.install_rules(folder, home / "sq" / "sq")
+    def begun(session):
+        entry["session"] = session
+        sessions.begin(db, name, entry)
+
     entry["session"] = None
     sessions.begin(db, name, entry)
     code, stdout, stderr, ended = run_codex(argv, text, cwd, env,
-                                            lambda: settled(db, ids, name))
+                                            lambda: settled(db, ids, name), begun)
     try:
         last = codex.last_message(scratch).read_text()
     except OSError:
         last = None
     result = codex.summary(stdout, stderr, last, values["model"])
-    entry["session"] = result.pop("session")
+    entry["session"] = result.pop("session") or entry["session"]
     return result, code if code or not result["is_error"] else 1, ended
 
 
-def run_codex_until_done(argv, input, cwd, env, finished):
-    return run_until_done(argv, input, cwd, env, finished, wrote_answer=codex.answered)
+def run_codex_until_done(argv, input, cwd, env, finished, begun):
+    """`begun` is told the session's id as soon as Codex writes it, so `sq web` can show the
+    run while it works rather than once it has ended."""
+    def answered(fresh):
+        session = codex.thread(codex.events("".join(fresh)))
+        if session:
+            begun(session)
+        return codex.answered(fresh)
+
+    return run_until_done(argv, input, cwd, env, finished, wrote_answer=answered)
 
 
 def worker(db, home, platform, name, item_id, run_claude=run_until_done, load=machine.load,

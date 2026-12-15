@@ -43,12 +43,14 @@ import {
   ScrollView,
   type StyleProp,
   StyleSheet,
+  type TextInputInstance,
   View,
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
 import Svg, { Circle, Defs, Text as SvgText } from 'react-native-svg';
 
+import { screenReaderFocusModule } from '../../modules/screen-reader-focus/index.ts';
 import { dateLocale } from '../i18n/index.ts';
 import {
   type RequestLine,
@@ -95,15 +97,17 @@ import {
 } from '../kit/serviceUpright.ts';
 import {
   NO_PANEL,
+  STRAY_MS,
   type OpenedFocus,
   type RoomPanel,
   closedPanel,
   focusAfterTurn,
   focusOnOpen,
-  keysToClose,
   keysLeft,
   keysOn,
+  movePanelKeys,
   openedPanel,
+  panelHadKeysAtTurn,
 } from '../kit/roomPanel.ts';
 import { wordsIn } from '../layout/textSize.ts';
 import { type RequestClosing, type RequestTaken, useFloor } from '../kit/useFloor.ts';
@@ -127,7 +131,12 @@ import { Glyph, type GlyphName } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { StatusChip } from './StatusChip.tsx';
-import { moveKeys, moveKeysBack, moveScreenReaderFocus } from './screenReaderFocus.ts';
+import {
+  moveKeys,
+  moveKeysBack,
+  moveScreenReaderFocus,
+  takeScreenReaderFocus,
+} from './screenReaderFocus.ts';
 import { screenReaderNow } from './screenReaderNow.ts';
 import { Text } from './Text.tsx';
 import { MeasuredWords } from './Title.tsx';
@@ -413,10 +422,13 @@ function Room({
   const [refusedInCard, setRefusedInCard] = useState(false);
   const [say, setSay] = useState<string | null>(null);
   const [said, setSaid] = useState(0);
-  const tiles = useRef(new Map<string, ViewInstance | null>());
+  const tiles = useRef(new Map<string, FocusStop | null>());
   const [panelButtons, setPanelButtons] = useState<readonly string[]>([]);
   const heading = useRef<ViewInstance | null>(null);
   const focusTo = useRef<OpenedFocus | string | null>(null);
+  const focusedPanelStop = useRef<string | null>(null);
+  const panelLeft = useRef<{ stop: string; at: number } | null>(null);
+  const focusedStop = useRef<string | null>(null);
   const heard = useRef<Set<string> | null>(null);
   const kept = useRef(tablePanel);
   const cardBack = useRef<ViewInstance | null>(null);
@@ -455,19 +467,14 @@ function Room({
     const to = focusTo.current;
     if (to == null) return;
     focusTo.current = null;
+    clearTimeout(panelFocus.current);
     if (to !== 'panel' && to !== 'panelKeys') {
       moveKeysBack(tiles.current.get(to) ?? null);
       return;
     }
     const keys = to === 'panelKeys';
-    if (column) {
-      focusPanel(keys);
-      return;
-    }
-    keysToPanel(keys);
-    // TalkBack drops a move to a docked panel drawn in this same commit (sc-9950), so it waits for the room to settle.
-    clearTimeout(panelFocus.current);
-    panelFocus.current = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
+    if (column) panelFocus.current = setTimeout(() => focusPanel(keys, true), SETTLED_MS);
+    else focusPanel(keys);
   });
 
   useEffect(() => {
@@ -477,18 +484,28 @@ function Room({
   const openKey = open?.key ?? null;
   const shapeBefore = useRef(shape);
   const turnedAt = useRef(0);
-  // The card and a panel moved by a turn of the tablet are drawn once the window settles, so the heading takes focus after it.
+  // A turn can replace the native window, so wait to move focus until the new one is ready.
   useEffect(() => {
     const turned = shapeBefore.current !== shape;
     shapeBefore.current = shape;
-    if (turned) turnedAt.current = Date.now();
+    if (turned) {
+      turnedAt.current = Date.now();
+      clearTimeout(panelFocus.current);
+    }
     if (openKey != null) cardBack.current = null;
-    if (openKey != null && shape !== 'column' && !turned) return;
-    if (openKey == null && !turned) return;
-    // A turn draws the room anew and Android hands the keys to the page's first view, so they go back to the stop they were on, or to the Close of the panel that went with it.
+    if (!turned) return;
     const to = focusAfterTurn(kept.current);
+    const panelHadKeys = panelHadKeysAtTurn(
+      focusedPanelStop.current,
+      focusedStop.current,
+      panelLeft.current,
+      turnedAt.current,
+    );
+    const keys = movePanelKeys(screenReaderNow(), panelHadKeys);
+    panelLeft.current = null;
+    focusedPanelStop.current = null;
     const focus = setTimeout(() => {
-      if (to === 'panel') focusPanel(true);
+      if (to === 'panel') focusPanel(keys, true);
       else if (to != null) moveKeysBack(tiles.current.get(to) ?? null);
     }, SETTLED_MS);
 
@@ -507,13 +524,22 @@ function Room({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alertIds]);
 
-  function focusPanel(keys: boolean): void {
-    moveScreenReaderFocus(heading.current);
-    keysToPanel(keys);
-  }
-
-  function keysToPanel(keys: boolean): void {
-    if (keys && keysToClose(screenReaderNow())) moveKeys(tiles.current.get(PANEL_CLOSE) ?? null);
+  function focusPanel(keys: boolean, settled = false): void {
+    if (keys) moveKeys(tiles.current.get(PANEL_CLOSE) ?? null);
+    const title = heading.current;
+    const focusHeading = () => {
+      if (Platform.OS !== 'android') {
+        moveScreenReaderFocus(title);
+        return;
+      }
+      if (screenReaderNow() === false) return;
+      void takeScreenReaderFocus(title).then((focused) => {
+        if (!focused && heading.current === title) moveScreenReaderFocus(title);
+      });
+    };
+    // TalkBack follows Android's keyboard focus event and drops moves issued before its tree catches up (sc-9950).
+    if (settled && (!keys || Platform.OS !== 'android')) focusHeading();
+    else panelFocus.current = setTimeout(focusHeading, SETTLED_MS);
   }
 
   function announce(words: string): void {
@@ -524,15 +550,19 @@ function Room({
   function openPanel(
     key: string,
     top: string | null = null,
-    focus: OpenedFocus = 'panel',
     from: string = key,
+    byAlert = false,
   ): void {
     setPanel(openedPanel(key, top, from));
     setRefusedInCard(false);
-    focusTo.current = focus;
+    const keys = movePanelKeys(screenReaderNow(), focusedStop.current === from);
+    focusTo.current = focusOnOpen(keys, column || byAlert);
   }
 
   function closePanel(): void {
+    clearTimeout(panelFocus.current);
+    panelLeft.current = null;
+    focusedPanelStop.current = null;
     const closed = closedPanel(tablePanel, column);
     setPanel(closed);
     setRefusedInCard(false);
@@ -568,7 +598,7 @@ function Room({
     else if (answer !== 'blank') lineFor(request.id, answer);
   }
 
-  const tileRef = (key: string) => (node: ViewInstance | null) => {
+  const tileRef = (key: string) => (node: FocusStop | null) => {
     tiles.current.set(key, node);
   };
   const order = planOrder(sections);
@@ -609,7 +639,6 @@ function Room({
     [],
   );
   const drawnStops = () => stops.filter((stop) => stopNode(stop)?.isConnected === true);
-  const focusedStop = useRef<string | null>(null);
   // Docking a panel takes Alerts out of the run under a table that keeps focus, so its plan end opens without a focus event (qa6, #164156).
   const runKey = stops.join(' ');
   useEffect(() => {
@@ -634,6 +663,7 @@ function Room({
 
   function tileFocused(key: string): void {
     clearTimeout(keysGoing.current ?? undefined);
+    panelLeft.current = null;
     focusedStop.current = key;
     gate(PLAN_END, planEndOpen(drawnStops(), key));
     keysAt(key);
@@ -678,8 +708,6 @@ function Room({
     if (to != null) moveKeysBack(stopNode(to));
   }
   const drawnPanel = () => panelRun.filter((stop) => stopNode(stop)?.isConnected === true);
-  const panelLeft = useRef<{ stop: string; at: number } | null>(null);
-  const focusedPanelStop = useRef<string | null>(null);
   // A request closed under the focused button makes it last without a focus event, so the panel end opens on the run changing (lead, PR #6810).
   const panelKey = panelRun.join(' ');
   useEffect(() => {
@@ -840,14 +868,10 @@ function Room({
       tileRef={tileRef}
       onFocus={tileFocused}
       onBlur={tileBlurred}
-      onGo={(alert) =>
-        openPanel(
-          alert.table,
-          alert.kind === 'request' ? alert.request : null,
-          focusOnOpen(true, column),
-          `go.${alert.id}`,
-        )
-      }
+      onGo={(alert) => {
+        const from = `go.${alert.id}`;
+        openPanel(alert.table, alert.kind === 'request' ? alert.request : null, from, true);
+      }}
       onGive={(alert) => {
         setGiveFirst(alert.id);
         choose('going');
@@ -912,15 +936,20 @@ function Room({
       beforeClose={panelBack}
       closeHeard={{
         onFocus: () => {
+          if (Platform.OS === 'android') {
+            // Leaving the preference set lets Fabric take back a fast Tab away from Close.
+            tiles.current.get(PANEL_CLOSE)?.setNativeProps({ hasTVPreferredFocus: false });
+          }
           gate(PANEL_BACK, true);
           closeAtEnd.onFocus();
         },
         onBlur: () => {
+          clearTimeout(panelFocus.current);
           shutSoon(PANEL_BACK);
           closeAtEnd.onBlur();
         },
       }}
-      stops={docked ? { ref: tileRef, heard: panelHeard, onRun: setPanelButtons } : undefined}
+      stops={{ ref: tileRef, heard: panelHeard, onRun: setPanelButtons }}
       cardLine={offlineAt.card && <OfflineLine said testID="room.card.offline" />}
       table={openTable}
       top={open?.top ?? null}
@@ -1111,22 +1140,25 @@ function Extras({ table, request }: { table: FloorTable; request: boolean }) {
 }
 
 const NO_ID = -1;
-/** A blur and the focus that follows it arrive together; one further apart was not a single Tab. */
-const STRAY_MS = 500;
 
 const tileId = (key: string) => `room.plan.${key}`;
+
+type FocusStop = ViewInstance | TextInputInstance;
 
 /** Android's Tab goes by where views sit on screen, so each stop names the next by its native tag (sc-146603). */
 function useFocusChain(
   runs: readonly (readonly string[])[],
-  nodeOf: (stop: string) => ViewInstance | null,
+  nodeOf: (stop: string) => FocusStop | null,
 ): void {
-  const named = useRef(new Map<ViewInstance, number>());
+  const named = useRef(new Map<FocusStop, number>());
+  const unconfirmed = useRef(new Set<FocusStop>());
 
   // A turn of the tablet draws the tiles again under new tags, so the chain is checked after every render.
   useEffect(() => {
     if (Platform.OS !== 'android') return;
-    const drawn = new Map<string, ViewInstance>();
+    const links = named.current;
+    const unconfirmedInputs = unconfirmed.current;
+    const drawn = new Map<string, FocusStop>();
     const tags = new Map<string, number>();
     for (const stop of runs.flat()) {
       const node = nodeOf(stop);
@@ -1136,13 +1168,48 @@ function useFocusChain(
       tags.set(stop, tag);
     }
     const chain = new Map(runs.flatMap((run) => [...focusChain(run, tags)]));
-    const now = new Map<ViewInstance, number>();
+    const now = new Map<FocusStop, number>();
     for (const [stop, node] of drawn) now.set(node, chain.get(stop) ?? NO_ID);
-    for (const [node] of named.current)
-      if (!now.has(node) && node.isConnected) now.set(node, NO_ID);
-    for (const [node, to] of now)
-      if ((named.current.get(node) ?? NO_ID) !== to) node.setNativeProps({ nextFocusForward: to });
-    named.current = new Map([...now].filter(([, to]) => to !== NO_ID));
+    for (const node of new Set([...links.keys(), ...unconfirmedInputs])) {
+      if (!node.isConnected) {
+        links.delete(node);
+        unconfirmedInputs.delete(node);
+      } else if (!now.has(node)) now.set(node, NO_ID);
+    }
+
+    let current = true;
+    const recordLink = (node: FocusStop, to: number) => {
+      if (to === NO_ID) links.delete(node);
+      else links.set(node, to);
+    };
+    for (const [node, to] of now) {
+      if (!unconfirmedInputs.has(node) && (links.get(node) ?? NO_ID) === to) continue;
+      if ('isFocused' in node) {
+        // React Native's Android TextInput manager does not expose nextFocusForward.
+        const tag = findNodeHandle(node);
+        const nativeFocus = screenReaderFocusModule;
+        if (tag == null || !nativeFocus?.setInputNextFocusForward) continue;
+        unconfirmedInputs.add(node);
+        const installLink = async (retry: boolean) => {
+          if (!current || !node.isConnected) return;
+          const installed = await nativeFocus
+            .setInputNextFocusForward?.(tag, to)
+            .catch(() => false);
+          if (!current || !node.isConnected) return;
+          if (installed === true) {
+            recordLink(node, to);
+            unconfirmedInputs.delete(node);
+          } else if (retry) requestAnimationFrame(() => void installLink(false));
+        };
+        void installLink(true);
+      } else {
+        node.setNativeProps({ nextFocusForward: to });
+        recordLink(node, to);
+      }
+    }
+    return () => {
+      current = false;
+    };
   });
 }
 

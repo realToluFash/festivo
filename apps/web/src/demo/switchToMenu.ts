@@ -14,6 +14,8 @@ export const SWM = {
     currency: () => 'Not put back. The event’s currency has changed since.',
     failed: () => 'Not put back. Check your connection and try again.',
   },
+  guard:
+    'Demo only: a viewer without budget.manage. No role on main reaches this today, so it is a guard: the lines keep no action if a role ever holds budget.read alone.',
 } as const;
 
 /** A rate as the locale writes it, with no minor unit when it has none (CLDR). */
@@ -53,11 +55,18 @@ export const SWITCH_OPENED: Readonly<Record<string, string>> = {
   switch_per_table: 'centre',
 };
 
+/** sc-173259: Catering is the only cost; another session removes it while Undo has focus. */
+export const SWITCH_EMPTYING = 'switch_emptying';
+export const SWITCH_EMPTIED = 'switch_emptied';
+export const EMPTIED_AFTER_MS = 2500;
+
 export const SWITCH_DONE: Readonly<Record<string, SwitchRefusal | null>> = {
   switch_done: null,
   switch_undo_gone: 'gone',
   switch_undo_currency: 'currency',
   switch_undo_failed: 'failed',
+  [SWITCH_EMPTYING]: null,
+  [SWITCH_EMPTIED]: null,
 };
 
 export const SWITCH_STATES: readonly string[] = [
@@ -68,6 +77,8 @@ export const SWITCH_STATES: readonly string[] = [
 export const isSwitchState = (state: string): boolean => SWITCH_STATES.includes(state);
 
 export function switchLinesOf(state: string, lines: readonly CostLine[]): CostLine[] {
+  if (state === SWITCH_EMPTIED) return [];
+  if (state === SWITCH_EMPTYING) return [switchedOf(SWITCH_LINE)];
   const own = lines.map((one) => (one.id === SWITCH_LINE.id ? { ...SWITCH_LINE } : one));
   if (state === 'switch_second_menu') return [...own, menuLineOf('average', 'Dinner')];
   if (state === 'switch_undo_gone') return own.filter((one) => one.id !== SWITCH_LINE.id);
@@ -92,6 +103,14 @@ export const SWITCH_PAGES: DemoGroup = {
       name: 'Switched, then removed in another tab: press Undo, refused',
     },
     {
+      to: at(SWITCH_EMPTYING),
+      name: 'Switched the only cost, then removed in another tab: Costs empties, Undo keeps focus',
+    },
+    {
+      to: at(SWITCH_EMPTIED),
+      name: 'Switched the only cost, removed in another tab: the bar above the first card, Undo focused',
+    },
+    {
       to: at('switch_undo_currency'),
       name: 'Switched, then the event’s currency changed: press Undo, refused',
     },
@@ -104,7 +123,10 @@ export const SWITCH_PAGES: DemoGroup = {
       name: 'Dinner already from the menu: press the action, refused',
     },
     { to: at('switch_per_table'), name: 'An opened Per table line: no action' },
-    { to: at('switch_read_only'), name: 'Without budget.manage: the opened line has no action' },
+    {
+      to: at('switch_read_only'),
+      name: 'Without budget.manage (a guard no role reaches): the opened line has no action, no plan line',
+    },
     {
       to: at('add_cost_menu_one'),
       name: 'Add a cost: one Per head Catering line, the action under the hint',

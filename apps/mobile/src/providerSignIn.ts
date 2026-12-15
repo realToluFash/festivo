@@ -19,14 +19,13 @@ import {
   signInAsync as appleSignInAsync,
 } from 'expo-apple-authentication';
 import { CryptoDigestAlgorithm, digest, getRandomBytes } from 'expo-crypto';
-import { openAuthSessionAsync } from 'expo-web-browser';
 import { Platform } from 'react-native';
 
 import { googleCredential } from '../modules/google-credential/index.ts';
 import { api } from './api.ts';
 import { appleSheetClosed } from './appleSheet.ts';
 import { config } from './config.ts';
-import { awaitReturn } from './providerReturn.ts';
+import { openReturning } from './openReturning.ts';
 
 export const PROVIDER_NAMES: Record<Provider, string> = { google: 'Google', apple: 'Apple' };
 
@@ -74,7 +73,7 @@ async function inBrowser(provider: Provider, reauthenticate = false): Promise<Ra
   const nonce = random();
   const codeVerifier = random();
 
-  const result = await openAuthSessionAsync(
+  const result = await openReturning(
     authorizationUrl(config[provider], {
       redirectUri,
       state,
@@ -146,13 +145,7 @@ async function throughTheApi(
     ...ask,
   });
 
-  const release = awaitReturn(appLink);
-  let result;
-  try {
-    result = await openAuthSessionAsync(url, appLink);
-  } finally {
-    release();
-  }
+  const result = await openReturning(url, appLink);
 
   if (result.type !== 'success') throw new ProviderCancelled();
 

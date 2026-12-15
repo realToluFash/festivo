@@ -9,6 +9,7 @@ export function answerBits(answer: Answer, toldBy: Channel, reader = READER): Bi
   };
 
   if (answer.stage === 'sending') return [...base, { words: MW.sending, mark: 'sending' }];
+  if (answer.untold === true) return base;
   if (answer.refused != null)
     return [
       ...base,
@@ -31,7 +32,8 @@ export function answerBits(answer: Answer, toldBy: Channel, reader = READER): Bi
 /** What the status region says of an answer, once as it goes and once at its outcome: the stream is not live (sc-144027). */
 export function answerSaid(answer: Answer, name: string, toldBy: Channel): string {
   if (answer.stage === 'sending') return filled(MW.answerSendingSaid, { name });
-  const outcome = answerBits(answer, toldBy).find((bit) => bit.mark != null)?.words ?? '';
+  const outcome =
+    answerBits(answer, toldBy).find((bit) => bit.mark != null)?.words ?? MW.onTheirPage;
 
   return filled(MW.answerSaid, { name, outcome: outcome.replace(/\.$/u, '') });
 }

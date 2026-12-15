@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Credits;
 
-use App\Enum\NotificationDeliveryStatus;
-use App\Enum\NotificationHold;
-use Doctrine\DBAL\ArrayParameterType;
+use App\Domain\Messaging\Credits\ReleaseHeldForCredits;
 use Doctrine\DBAL\Connection;
 use Psl\Type;
 use Symfony\Component\Uid\Uuid;
@@ -16,6 +14,7 @@ final readonly class HeldForCredits
 {
     public function __construct(
         private Connection $connection,
+        private ReleaseHeldForCredits $releaseHeldForCredits,
     ) {
     }
 
@@ -27,19 +26,6 @@ final readonly class HeldForCredits
             return;
         }
 
-        // Due from when each was added, so the worker's order by due time still tries them in the order they were held.
-        $this->connection->executeStatement(
-            <<<'SQL'
-                UPDATE notification_deliveries d
-                SET next_attempt_at = LEAST(d.next_attempt_at, d.created_at)
-                FROM scheduled_notifications s
-                LEFT JOIN events e ON e.id = s.event_id
-                WHERE s.id = d.scheduled_notification_id
-                  AND d.held = :credits AND d.status = :pending
-                  AND COALESCE(s.organisation_id, e.organisation_id) IN (:organisations)
-                SQL,
-            ['credits' => NotificationHold::Credits->value, 'pending' => NotificationDeliveryStatus::Pending->value, 'organisations' => $organisations],
-            ['organisations' => ArrayParameterType::STRING],
-        );
+        $this->releaseHeldForCredits->releaseForOrganisations($organisations);
     }
 }

@@ -13,19 +13,20 @@ function width(element: HTMLElement, key: 'offsetWidth' | 'offsetHeight' | 'clie
   const steps = Number(document.querySelector('[data-steps]')?.getAttribute('data-steps'));
   const tight = steps >= 1;
   const menuIcon = steps >= 2;
-  const name = bare + (tight ? word : 0) + (menuIcon ? 42 : 0) + (steps >= 3 ? 27 : 0);
+  const assistantWord = tight && document.querySelector('.ap-button') != null ? word : 0;
+  const name = bare + assistantWord + (menuIcon ? 42 : 0) + (steps >= 3 ? 27 : 0);
   const sizes: Record<string, Partial<Record<typeof key, number>>> = {
     'org-switcher': { offsetWidth: name + 60 },
     'sw-opener-name': { clientWidth: name },
     'ap-button': { offsetWidth: tight ? 44 : 44 + word, offsetHeight: 44 },
-    'shell-menu-button': { offsetWidth: menuIcon ? 44 : 86 },
+    'shell-menu-button': { offsetWidth: menuIcon ? 44 : 86, offsetHeight: 44 },
   };
 
   // A browser rounds these, and on a scaled screen the widths under them are fractions.
   return Math.round(sizes[element.classList[0] ?? '']?.[key] ?? 0);
 }
 
-function Bar({ name }: { name: string }) {
+function Bar({ name, assistant = true }: { name: string; assistant?: boolean }) {
   const sidebar = useRef<HTMLDivElement>(null);
   const band = useRef<HTMLDivElement>(null);
   const shown = useBandSteps(sidebar, band, name);
@@ -43,9 +44,11 @@ function Bar({ name }: { name: string }) {
         </div>
       </div>
       <div ref={band} data-steps={shown}>
-        <button type="button" className="ap-button">
-          <span className="ap-button-word">Assistant</span>
-        </button>
+        {assistant && (
+          <button type="button" className="ap-button">
+            <span className="ap-button-word">Assistant</span>
+          </button>
+        )}
       </div>
     </>
   );
@@ -119,6 +122,34 @@ describe('useBandSteps over the switcher’s pill (sc-169519)', () => {
     expect(shown()).toBe('1');
     resize();
     expect(shown()).toBe('1');
+  });
+
+  it('takes Menu’s word and then the mark when the bar has no Assistant', () => {
+    mockWidths();
+    bare = 100;
+    render(<Bar name="Ire Events" assistant={false} />);
+    const seen: string[] = [];
+
+    for (const at of [100, 60, 5, 5, 60, 100]) {
+      bare = at;
+      resize();
+      seen.push(shown() ?? '');
+    }
+
+    expect(seen).toEqual(['1', '2', '3', '3', '2', '1']);
+  });
+
+  it('measures again when Assistant is added or removed from the same bar', async () => {
+    mockWidths();
+    bare = 60;
+    const { rerender } = render(<Bar name="Ire Events" assistant={false} />);
+    expect(shown()).toBe('2');
+
+    await act(async () => rerender(<Bar name="Ire Events" />));
+    expect(shown()).toBe('1');
+
+    await act(async () => rerender(<Bar name="Ire Events" assistant={false} />));
+    expect(shown()).toBe('2');
   });
 
   it('gives a step back once the fonts arrive and its word is narrower', async () => {

@@ -10,7 +10,6 @@ import {
   confirmBulk,
   lateArrival,
   markAvailable,
-  offlineLine,
   openChoose,
   openPanel,
   runOutSample,
@@ -606,7 +605,7 @@ export const SERVICE_STATE_WHAT: Record<ServiceStateName, string> = {
   runOutPlan: 'Run out: Plan and List, tables 9, 12, 14 and 3 read Waiting for a choice',
   runOutNoManage:
     'Run out without service.manage: no alert, no panel, Plan, a choice by link refused (403)',
-  runOutOffline: 'Run out with no connection: Choose pressed, refused, nothing kept',
+  runOutOffline: 'Run out with no connection: the panel opens, Serve Beef refused, nothing kept',
   runOutEarlier:
     'Run out: Starter · Small chops run out at the Fryer too, its line after the Fryer’s Plantain',
   runOutAskConfirm:
@@ -713,7 +712,7 @@ function runOutSeed(name: ServiceStateName): RunOut | null {
     case 'runOutAvailable':
       return settle(markAvailable(serveBeef(open(base)), LEAD_ACCESS));
     case 'runOutOffline':
-      return { ...base, refused: offlineLine('choose') };
+      return askBulk(open(base), { kind: 'serve', item: 'Beef' }, { online: false, manage: true });
     case 'runOutAskConfirm':
       return askBulk(open(base), ASK, LEAD_ACCESS);
     case 'runOutAsking':

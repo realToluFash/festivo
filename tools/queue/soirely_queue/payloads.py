@@ -88,7 +88,10 @@ def inbox(p, db, row, story):
             V.pr_status(p, pr, compact=True)
     p.add("", f"The story's sections: {'; '.join(h for h, _, _ in T.sections(story['description']))}"
               f" (`{SQ} {p.role} story sc-{story['id']} --section <name>`)")
-    next_lines(p, f"{SQ} {p.role} comment sc-{story['id']} --reply-to <id> --text \"…\"",
+    next_lines(p, f"{SQ} {p.role} comment sc-{story['id']} --reply-to <id> --to <asker> "
+                  "--text \"…\"   (an answer, a question, a change for them to check)",
+               f"{SQ} {p.role} comment sc-{story['id']} --reply-to <id> --untagged "
+                  "--text \"…\"   (only confirms: wakes nobody)",
                f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
 
 
@@ -166,6 +169,10 @@ def checks_red(p, pr, story, row):
         log = github.failed_log(check["link"], tail=40)
         if log:
             p.add(*["    " + line for line in log.splitlines()])
+    entry = (store.get_meta(p.db, "reran_red") or {}).get(str(pr["number"])) or {}
+    if entry.get("head") == pr["head_sha"] and entry.get("state") == "reran":
+        p.add("", "sq already reran these jobs once at this head, and they failed again: read "
+                  "the failure before rerunning it.")
     next_lines(p, f"fix it in your checkout, push; or `{SQ} {p.role} rerun {pr['number']}` "
                   "for a flaky job",
                f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")

@@ -63,3 +63,93 @@ describe('a Cancel that stops a follow-up shows it was cancelled, as New’s doe
     expect(stopped.match(/cancelled: !phone/g)).toHaveLength(2);
   });
 });
+
+describe('a Cancel into a follow-up box already holding words keeps both (Decided, 14 Dec, on lead’s #172096 on sc-134137)', () => {
+  it('puts the cancelled words first, then what this conversation’s box held, read when the Cancel lands', () => {
+    expect(followUp).toContain('const was =');
+    expect(followUp).toContain('currentDraft.current');
+    expect(followUp).toMatch(
+      /message: backInTheBox\(\s*written\.message,\s*was != null && !waits\(was\.step\) && !was\.scheduling \? was\.written\.message : '',/,
+    );
+  });
+
+  it('keeps the restored draft when the outstanding send starts its countdown', () => {
+    const send = between('const send = (written:', 'const stopCountdown =');
+    expect(stopped).toContain('cancelledChecks.current.set(follows,');
+    expect(send).toContain("const beforeSend = cancelledChecks.current.get(follows ?? '') ?? 0;");
+    expect(send).toMatch(
+      /cancelledChecks\.current\.get\(follows\) \?\? 0\) === beforeSend &&\s*currentDraft\.current\?\.request === requestKey/,
+    );
+  });
+
+  it('keeps the restored composer open after Schedule and preserves a newer retry key', () => {
+    const schedule = between('const scheduleNew =', 'const editWrite =');
+    expect(schedule).toContain('scheduling: true');
+    expect(schedule).toMatch(
+      /cancelledChecks\.current\.get\(follows \?\? ''\) \?\? 0\) === beforeSend &&\s*currentDraft\.current\?\.request === requestKey/,
+    );
+    for (const handler of [schedule, between('const send = (written:', 'const stopCountdown =')]) {
+      expect(handler).toContain('const requestKey = key.current;');
+      expect(handler).toContain('if (key.current === requestKey) key.current = null;');
+    }
+  });
+});
+
+describe('a follow-up Cancel answered away from its conversation (sc-172489)', () => {
+  it('leaves New and another conversation’s draft and focus alone, and announces once', () => {
+    expect(followUp).toContain("const here = active?.kind === 'message' && active.id === follows;");
+    expect(followUp).toMatch(
+      /restored\.current\.set\(follows, \{ draft: returned, awaitingOpen: !here \}\);\s*setCancelledFollowUps[^;]+;\s*if \(!here\) \{\s*readOut\(t\('eventMessages\.cancelledSaid'\)\);\s*return;\s*\}\s*if \(currentDraft/,
+    );
+    const beforeReturn = followUp.slice(0, followUp.indexOf('if (!here)'));
+    expect(beforeReturn).not.toMatch(/setDraft\(|setParked\(|setOpen\(|tell\(|focusField\(/);
+  });
+
+  it('takes the held words from the same conversation and puts the latest answer first', () => {
+    expect(followUp).toMatch(
+      /const saved = restored\.current\.get\(follows\);\s*const was =\s*!saved\?\.awaitingOpen && currentDraft\.current\?\.follows\?\.id === follows\s*\? currentDraft\.current\s*: saved\?\.draft;/,
+    );
+    expect(followUp).toContain('message: backInTheBox(\n            written.message,');
+  });
+
+  it('can open a previously read sent conversation while Cancel holds its read', () => {
+    const openRow = between('const cached =', '\n              },');
+    expect(openRow).toMatch(
+      /first\.state === 'sent' && stopping\.current\.size > 0\s*\? sentDetails\.current\.get\(first\.id\)/,
+    );
+    expect(openRow).toContain('if (cached != null) setDetail(cached);');
+  });
+
+  it('opens the restored box from its own row and shows the banner there on a phone', () => {
+    const openRow = between('const back = restored.current.get(first.id);', '\n              },');
+    expect(openRow).toContain('back.awaitingOpen || draft?.follows?.id !== first.id');
+    expect(openRow).toContain('restored.current.set(first.id, { ...back, awaitingOpen: false });');
+    expect(openRow).toContain('setDraft(back.draft);');
+    expect(openRow).toContain("if (phone) tell(t('eventMessages.cancelledBack'));");
+    expect(openRow).toContain("setOpen({ kind: 'message', id: first.id });");
+    expect(page).toContain('list.rows.filter((row) => !cancelledFollowUps.has(row.id))');
+    expect(page).toContain('followed?.messages.filter((one) => !cancelledFollowUps.has(one.id))');
+  });
+});
+
+describe('a follow-up refused after Cancel replaced its check (sc-134137)', () => {
+  it('keeps the failed Send with the request from the replaced check', () => {
+    const send = between('const send = (written:', 'const stopCountdown =');
+    expect(send).toMatch(
+      /if \(follows != null && \(cancelledChecks\.current\.get\(follows\) \?\? 0\) !== beforeSend\) \{\s*keepFailed\(request, written, error\);\s*return;/,
+    );
+  });
+
+  it('keeps the failed Schedule with the request from the replaced check', () => {
+    const schedule = between('const scheduleNew =', 'const editWrite =');
+    expect(schedule).toMatch(
+      /if \(\(cancelledChecks\.current\.get\(follows \?\? ''\) \?\? 0\) !== beforeSend\) \{\s*if \(follows != null\) keepFailed\(request, written, error\);\s*return;/,
+    );
+  });
+
+  it('retries the saved request even when a newer draft has changed the composer key', () => {
+    const retry = between('const retryFollowUp =', 'const send = (written:');
+    expect(retry).toContain('answeredWithin(failed.attempt(),');
+    expect(retry).not.toMatch(/key\.current/);
+  });
+});

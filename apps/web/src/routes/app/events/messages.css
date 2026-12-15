@@ -2093,6 +2093,10 @@ textarea.mg-field::placeholder {
   padding: var(--spaceMd) 14px;
 }
 
+.mg-wa-bubble p + p {
+  padding-top: 0;
+}
+
 .mg-wa-bubble span {
   display: flex;
   align-items: center;
@@ -2395,6 +2399,11 @@ textarea.mg-field::placeholder {
   align-items: flex-start;
 }
 
+.mg-waits-ask .desk-error {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .mg-waits-asked {
   display: flex;
   align-items: flex-start;
@@ -2628,4 +2637,8 @@ textarea.mg-field::placeholder {
 .mg .mg-resend {
   flex: none;
   width: 100%;
+}
+
+.mg-new-pane {
+  display: contents;
 }

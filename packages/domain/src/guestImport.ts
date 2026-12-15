@@ -17,6 +17,7 @@ import { emailProblem } from './forms.ts';
 import { COMPANIONS_MAXIMUM, GUEST_NAME_MAXIMUM, nameLength } from './guestForm.ts';
 import { foldedName, groupNameLength } from './guestGroups.ts';
 import { IMPORT_ROWS_MOST, importRowProblems } from './guestImportRows.ts';
+import type { PastedGuestRow } from './pastedGuestList.ts';
 import { upToVisible } from './visibleText.ts';
 
 export const IMPORT_BYTES_MOST = 5 * 1024 * 1024;
@@ -244,6 +245,8 @@ export type ProblemKind =
   | 'email'
   | 'noCode'
   | 'phoneLength'
+  | 'phoneChoices'
+  | 'rowDrop'
   | 'companions'
   | 'dietary'
   | 'group'
@@ -676,13 +679,40 @@ export function shownName(name: string): string {
     : name;
 }
 
+const PASTE_COLUMNS = (['name', 'phone', 'email', 'companions'] as const).map(
+  (meaning): ImportColumn => ({ meaning, heading: '', firsts: [], how: null }),
+);
+
+export function analysePastedImport(
+  rows: readonly PastedGuestRow[],
+  decisions: Decisions,
+  context: ImportContext,
+  refused: Refusals,
+): Analysis {
+  const sheet = rows.map((row) => ({
+    row: row.row,
+    cells: [row.name ?? '', row.numbers[0] ?? '', row.email ?? '', String(row.companions)],
+  }));
+  const analysis = analyse(sheet, PASTE_COLUMNS, context, { rows, decisions });
+
+  return withRefusals(analysis, refused, sheet, PASTE_COLUMNS);
+}
+
+function pastedMobile(typed: string, country: CountryCode | null): Draft['mobile'] {
+  const phone = readPhone(typed);
+  if (phone.kind === 'ok') return phone.mobile;
+  return phone.kind === 'noCode' && country != null ? withCountry(typed, country) : null;
+}
+
 export function analyse(
   rows: readonly SheetRow[],
   columns: readonly ImportColumn[],
   context: ImportContext,
+  pasted?: { rows: readonly PastedGuestRow[]; decisions: Decisions },
 ): Analysis {
   const phones = rows.map((row) => readPhone(cellsOf(row, columns, 'phone')[0] ?? ''));
-  const common = mostCommonCountry(phones) ?? phoneCountry(context.homeCountry);
+  const home = phoneCountry(context.homeCountry);
+  const common = (pasted == null ? mostCommonCountry(phones) : null) ?? home;
   const goneIds = new Set(context.gone?.values());
   const guests = context.guests.filter((guest) => !goneIds.has(guest.id));
   const byEmail = new Map<string, number>();
@@ -694,12 +724,44 @@ export function analyse(
     const found: Omit<ImportProblem, 'id' | 'row' | 'name'>[] = [];
     const nameCell = cellsOf(row, columns, 'name')[0] ?? '';
     const emailCell = cellsOf(row, columns, 'email')[0] ?? '';
-    const phone = phones[index] ?? { kind: 'none' };
+    const numbers = pasted?.rows[index]?.numbers ?? [];
+    const picked = pasted?.decisions[`${row.row}:phoneChoices`];
+    const choices =
+      numbers.length > 1
+        ? numbers.flatMap((typed) => {
+            const mobile = pastedMobile(typed, home);
+            const value =
+              mobile == null
+                ? null
+                : parsePhoneNumberFromString(mobile.number)?.formatInternational();
+            if (mobile == null || value == null) return [];
+            return [
+              {
+                typed,
+                fix: { key: 'useNumber', value, outcome: 'create' as const, patch: { mobile } },
+              },
+            ];
+          })
+        : [];
+    const chosen = choices.find(({ fix }) => fixId(fix) === picked);
+    const firstPhone = phones[index] ?? { kind: 'none' };
+    const phone: PhoneRead =
+      numbers.length > 1 && choices.length === 0 && firstPhone.kind === 'noCode'
+        ? {
+            kind: 'length',
+            typed: firstPhone.typed,
+            too:
+              home != null && validatePhoneNumberLength(firstPhone.typed, home) === 'TOO_LONG'
+                ? 'long'
+                : 'short',
+            country: home,
+          }
+        : firstPhone;
     const draft: Draft = {
       row: row.row,
       fullName: nameCell,
       email: null,
-      mobile: phone.kind === 'ok' ? phone.mobile : null,
+      mobile: phone.kind === 'ok' && choices.length === 0 ? phone.mobile : null,
       companions: 0,
       allergies: [],
       diet: [],
@@ -709,7 +771,7 @@ export function analyse(
     };
 
     if (emailCell !== '') {
-      const suggestion = emailSuggestion(emailCell);
+      const suggestion = pasted == null ? emailSuggestion(emailCell) : null;
       const shaped = emailProblem(emailCell) == null;
       if (shaped && suggestion == null) draft.email = emailCell;
       else
@@ -736,11 +798,21 @@ export function analyse(
         });
     }
 
-    if (phone.kind === 'noCode') {
+    if (choices.length > 0) {
+      found.push({
+        kind: 'phoneChoices',
+        detail: { count: numbers.length },
+        inFile: numbers.join(' / '),
+        fixes: choices.map(({ fix }) => fix),
+      });
+    } else if (phone.kind === 'noCode') {
       const added = common == null ? null : withCountry(phone.typed, common);
       found.push({
         kind: 'noCode',
-        detail: { code: common == null ? '' : callingCodeOf(common) },
+        detail: {
+          code: common == null ? '' : callingCodeOf(common),
+          ...(pasted == null ? {} : { country: home }),
+        },
         inFile: phone.typed,
         fixes: [
           ...(added == null || common == null
@@ -767,11 +839,16 @@ export function analyse(
       });
     }
 
+    if (pasted != null && found[0]?.kind === 'email' && found.length > 1)
+      found.push(...found.splice(0, 1));
+
     if (nameCell === '') {
       const usable =
         draft.email ?? (emailCell !== '' && emailProblem(emailCell) == null ? emailCell : null);
       const phoneText =
-        phone.kind === 'ok' ? phone.mobile.number : phone.kind === 'none' ? null : phone.typed;
+        chosen?.typed ??
+        numbers[0] ??
+        (phone.kind === 'ok' ? phone.mobile.number : phone.kind === 'none' ? null : phone.typed);
       found.unshift({
         kind: 'noName',
         detail: {},
@@ -908,19 +985,33 @@ export function analyse(
 
     const phoneCell = (cellsOf(row, columns, 'phone')[0] ?? '').trim();
     const email = (draft.email ?? '').toLowerCase();
-    const mobile = draft.mobile?.number ?? '';
-    const listed = guests.find(
-      (guest) =>
-        (email !== '' && guest.email != null && guest.email.toLowerCase() === email) ||
-        (mobile !== '' && guest.mobile === mobile),
-    );
+    const phoneDecision = pasted?.decisions[`${row.row}:noCode`];
+    const possibleMobile =
+      numbers.length === 1 && phoneDecision !== 'phoneEmpty'
+        ? pastedMobile(numbers[0] ?? '', home)
+        : null;
+    const mobile =
+      pasted == null
+        ? (draft.mobile?.number ?? '')
+        : (chosen?.fix.patch.mobile.number ?? possibleMobile?.number ?? '');
+    const dropped = pasted?.decisions[`${row.row}:rowDrop`] === 'drop';
+
+    const listed = dropped
+      ? undefined
+      : guests.find(
+          (guest) =>
+            (email !== '' && guest.email != null && guest.email.toLowerCase() === email) ||
+            (mobile !== '' && guest.mobile === mobile),
+        );
     const firstByEmail = email === '' ? undefined : byEmail.get(email);
     const firstByMobile = mobile === '' ? undefined : byMobile.get(mobile);
     const fileDetail = {
       ...(groupCell.trim() === '' ? {} : { group: groupCell.trim() }),
       ...(dietaryCell === '' ? {} : { typed: dietaryCell }),
     };
-    if (listed != null) {
+    if (dropped) {
+      found.push({ kind: 'rowDrop', detail: {}, inFile: '', fixes: [] });
+    } else if (listed != null) {
       const same = email !== '' && listed.email?.toLowerCase() === email ? 'email' : 'mobile';
       found.push({
         kind: 'onList',
@@ -947,14 +1038,19 @@ export function analyse(
         fixes: [{ key: 'keepOne', value: first, outcome: 'merge' }],
       });
     }
-    if (email !== '' && !byEmail.has(email)) byEmail.set(email, row.row);
-    if (mobile !== '' && !byMobile.has(mobile)) byMobile.set(mobile, row.row);
+    if (!dropped && !(listed != null && pasted?.decisions[`${row.row}:onList`] === 'skip')) {
+      if (email !== '' && !byEmail.has(email)) byEmail.set(email, row.row);
+      if (mobile !== '' && !byMobile.has(mobile)) byMobile.set(mobile, row.row);
+    }
 
     drafts.push(draft);
     for (const one of found)
       problems.push({
         ...one,
-        id: `${row.row}:${one.kind}`,
+        id:
+          pasted != null && one.kind === 'twice'
+            ? `${row.row}:twice:${String(one.detail.first)}`
+            : `${row.row}:${one.kind}`,
         row: row.row,
         name: nameCell === '' ? null : shownName(nameCell),
       });
@@ -969,6 +1065,8 @@ const FIELD_OF_KIND: Readonly<Record<ProblemKind, string | null>> = {
   email: 'email',
   noCode: 'mobile',
   phoneLength: 'mobile',
+  phoneChoices: 'mobile',
+  rowDrop: null,
   companions: 'companions',
   dietary: 'needs',
   group: 'group',
@@ -1104,7 +1202,9 @@ export type Decisions = Readonly<Record<string, string>>;
 
 /** What a decision records: the fix's key, and its number where one problem offers several, as companions do. */
 export function fixId(fix: ImportFix): string {
-  return fix.key === 'companions' ? `companions:${String(fix.value)}` : fix.key;
+  return fix.key === 'companions' || fix.key === 'useNumber'
+    ? `${fix.key}:${String(fix.value)}`
+    : fix.key;
 }
 
 export function fixesOf(problem: ImportProblem): readonly ImportFix[] {
@@ -1315,7 +1415,7 @@ export interface ImportPlan {
   people: number;
 }
 
-export function planOf(analysis: Analysis, decisions: Decisions): ImportPlan {
+export function planOf(analysis: Analysis, decisions: Decisions, pasted = false): ImportPlan {
   const byRow = new Map<number, ImportProblem[]>();
   for (const problem of analysis.problems)
     byRow.set(problem.row, [...(byRow.get(problem.row) ?? []), problem]);
@@ -1326,7 +1426,7 @@ export function planOf(analysis: Analysis, decisions: Decisions): ImportPlan {
 
   for (const draft of analysis.drafts) {
     const own = byRow.get(draft.row) ?? [];
-    const fixes = own.map((problem) => decidedFix(problem, analysis.problems, decisions));
+    const fixes = own.map((problem) => decidedFix(problem, own, decisions));
     let next: Draft = { ...draft };
     let fate: RowFate = 'create';
 
@@ -1346,7 +1446,17 @@ export function planOf(analysis: Analysis, decisions: Decisions): ImportPlan {
     finals.set(draft.row, next);
   }
 
+  if (pasted) {
+    for (const { row, into } of merges) {
+      if (fates.get(into) === 'open') {
+        fates.set(row, 'open');
+        fixed -= 1;
+      }
+    }
+    merges.reverse();
+  }
   for (const merge of merges) {
+    if (pasted && fates.get(merge.row) === 'open') continue;
     const into = finals.get(merge.into);
     const from = finals.get(merge.row);
     if (into == null || from == null) continue;

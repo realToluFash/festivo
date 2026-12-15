@@ -7253,6 +7253,42 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     expect(within(offer).queryByText(/Credits after sending/u)).toBeNull();
   });
 
+  it.each([
+    [
+      { toldByWhatsApp: 2 },
+      'Texts and WhatsApp messages use 146 credits. Credits after sending: 104.',
+    ],
+    [
+      { toldByTexts: 0, toldByWhatsApp: 2 },
+      'WhatsApp messages use 146 credits. Credits after sending: 104.',
+    ],
+  ])(
+    'counts WhatsApp in the credits line by what the offer holds (sc-45251)',
+    async (told, line) => {
+      signedIn();
+      await madeLive(json(figures(told)));
+
+      const offer = await screen.findByRole('alertdialog', {
+        name: 'Send invitations to 11 guests now?',
+      });
+      expect(within(offer).getByText(line)).toBeDefined();
+    },
+  );
+
+  it('puts WhatsApp’s wait line first when the balance cannot cover the WhatsApp invitations (sc-45251)', async () => {
+    signedIn();
+    await madeLive(
+      json(figures({ toldByWhatsApp: 2, whatsAppHeld: 2, credits: { used: 0, after: 0 } })),
+    );
+
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+    expect(within(offer).getByText('Email goes either way.')).toBeDefined();
+    expect(within(offer).getByText('2 WhatsApp messages will wait for credits.')).toBeDefined();
+    expect(within(offer).queryByText(/SMS message/u)).toBeNull();
+  });
+
   it('says what Reminders to answer would then take, as the credit lines’ last (sc-5937)', async () => {
     signedIn();
     await madeLive(json(figures({ reminders: 12 })));

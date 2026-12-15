@@ -2,7 +2,6 @@ import { type ReactNode, type Ref, useEffect, useEffectEvent, useRef, useState }
 import { useTranslation } from 'react-i18next';
 import {
   type HostInstance,
-  Pressable,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -12,7 +11,6 @@ import {
   useWindowDimensions,
 } from 'react-native';
 
-import { TextField } from '../../components/Field.tsx';
 import { DoneLine } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { ReadOut } from '../../components/ReadOut.tsx';
@@ -29,6 +27,13 @@ import { tokens } from '../../theme/tokens.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { WW, say } from '../messages/MessagesWords.ts';
+import {
+  AssistantForm,
+  AssistantHeader,
+  HEAD_SCROLLS_FROM,
+  StopPill,
+  StopSquare,
+} from '../../components/assistant/AssistantControls.tsx';
 import { type Assistant, useAssistantOpener, useOwnerSentRef } from './AssistantState.tsx';
 import { DraftChips, DraftDemo, DraftTurn } from './DraftParts.tsx';
 import { useDraftMessage } from './DraftState.tsx';
@@ -57,8 +62,6 @@ import { SeatDemo, SeatOffer, SeatTalk, seatDrafts, useSeatAssist } from './Seat
 const LOCALE = 'en-GB';
 const BODY = 16;
 const LINE = Math.ceil(BODY * 1.45);
-/** From here the header scrolls with the conversation, so at the largest sizes nothing is cut off above the keys. */
-const HEAD_SCROLLS_FROM = 1.35;
 export const FOCUS_AFTER_MS = 250;
 /** How often the screen reader's focus is read while Stop shows, so a turn that ends by itself knows whether Stop held it. */
 const HOLDS_EVERY_MS = 250;
@@ -266,30 +269,6 @@ function CostChips({ assistant }: { assistant: Assistant }) {
   );
 }
 
-/** sc-3988: Stop's square, filled on the button and an outline on a Stopped turn, so the mark never reads as a control. */
-function StopSquare({ filled }: { filled: boolean }) {
-  return <View style={filled ? styles.squareFilled : styles.squareOutline} />;
-}
-
-/** In Ask's place while a turn is in progress: secondary, never red and never primary, since it ends only the answer; Ask's height, so the row does not jump. */
-function StopPill({ onPress, ref }: { onPress: () => void; ref: Ref<ViewInstance> }) {
-  return (
-    <Pressable
-      ref={ref}
-      onPress={onPress}
-      style={({ pressed }) => [styles.stop, pressed && styles.pressed]}
-      accessibilityRole="button"
-      accessibilityLabel={AA.stop}
-      testID="assistant.stop"
-    >
-      <StopSquare filled />
-      <Text size={16} weight="semibold" accessible={false} style={styles.ink}>
-        {AA.stop}
-      </Text>
-    </Pressable>
-  );
-}
-
 function TurnView({
   turn,
   areas,
@@ -328,6 +307,7 @@ function TurnView({
                 label={AA.tryAgain}
                 kind={again.held ? 'off' : 'secondary'}
                 full={false}
+                grows
                 height={tokens.sizeHitPhonePrimary}
                 onPress={again.onPress}
                 accessibilityLabel={again.held ? `${AA.tryAgain}. ${AA.offline}` : AA.tryAgain}
@@ -367,6 +347,7 @@ function Notice({ assistant, line, area }: { assistant: Assistant; line: string;
           label={AA.tryAgain}
           kind={assistant.retryFor > 0 ? 'off' : 'secondary'}
           full={false}
+          grows
           height={tokens.sizeHit}
           onPress={() => assistant.retry(area)}
           testID="assistant.tryAgain"
@@ -412,6 +393,7 @@ function QuestionsOnly({ assistant }: { assistant: Assistant }) {
             label={WW.askOwner}
             kind="secondary"
             full={false}
+            grows
             height={tokens.sizeHit}
             busy={only.ask === 'asking'}
             onPress={assistant.askOwner}
@@ -480,6 +462,7 @@ export function AssistantBody({
   const cardLine = useRef<HostInstance>(null);
   const cardFoot = useRef<HostInstance>(null);
   const inSight = useRef(0);
+  const offersAt = useRef<HostInstance>(null);
   const line = noticeLine(assistant.notice, assistant.offline);
   const input = useRef<TextInputInstance>(null);
   const shared = useDraftMessage();
@@ -555,6 +538,9 @@ export function AssistantBody({
       ? null
       : workingLine(assistant.elapsed, LOCALE);
 
+  const large = fontScale >= HEAD_SCROLLS_FROM;
+  const noticeWins = large && line != null;
+
   const onLine = () => {
     const content = scroll.current?.getInnerViewRef();
     const at = cardLine.current;
@@ -579,8 +565,22 @@ export function AssistantBody({
     return true;
   };
 
+  const onOffers = () => {
+    const content = scroll.current?.getInnerViewRef();
+    const at = offersAt.current;
+    if (content == null || at == null || inSight.current === 0) return false;
+    at.measureLayout(content, (_x, y, _width, height) =>
+      scroll.current?.scrollTo({
+        y: Math.max(0, y + height + tokens.spaceLg - inSight.current),
+        animated: true,
+      }),
+    );
+    return true;
+  };
+
   const toEnd = useEffectEvent(() => {
-    if (halfSheet && onLine()) return;
+    if (halfSheet && !noticeWins && onLine()) return;
+    if (onOffers()) return;
     scroll.current?.scrollToEnd({ animated: true });
   });
 
@@ -597,59 +597,58 @@ export function AssistantBody({
     seat?.said,
   ]);
 
-  const head = (
-    <View style={styles.head}>
-      {grabber}
-      <View style={styles.headRow}>
-        <View style={styles.mark}>
-          <Glyph name="sparkle" size={20} ink={tokens.colorAccentText} weight={2} />
-        </View>
-        <View style={styles.titles}>
-          <Text
-            ref={title}
-            size={18}
-            weight="bold"
-            accessibilityRole="header"
-            style={[styles.title, styles.ink]}
-          >
-            {AA.assistant}
-          </Text>
-          <Text size={14} weight="medium" style={[styles.small, styles.secondary]}>
-            {AA.knows(eventName, AREA_WORDS[area])}
-          </Text>
-        </View>
-        {restartable && (
-          <TextAction label={AA.startAgain} onPress={restart} testID="assistant.startAgain" />
-        )}
-        <Pressable
-          onPress={onClose}
-          style={({ pressed }) => [styles.close, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={AA.close}
-          testID="assistant.close"
-        >
-          <Glyph name="x" size={20} ink={tokens.colorInk} weight={2.2} />
-        </Pressable>
-      </View>
-    </View>
+  const offering =
+    !assistant.full &&
+    (draft != null ||
+      line != null ||
+      (assistant.costChips && area === 'budget') ||
+      run != null ||
+      seat != null);
+  const offers = !assistant.full && (
+    <>
+      {draft != null && (
+        <DraftChips
+          draft={draft}
+          talked={assistant.turns.length > 0 || assistant.pending != null}
+          offline={assistant.offline}
+        />
+      )}
+      {line != null && <Notice assistant={assistant} line={line} area={area} />}
+      {assistant.costChips && area === 'budget' && <CostChips assistant={assistant} />}
+      {run != null && <RunChips run={run} />}
+      {seat != null && <SeatOffer seat={seat} />}
+    </>
   );
-  const headScrolls = fontScale >= HEAD_SCROLLS_FROM;
+  const head = (
+    <AssistantHeader
+      fontScale={fontScale}
+      grabber={grabber}
+      title={title}
+      titleLabel={AA.assistant}
+      knows={AA.knows(eventName, AREA_WORDS[area])}
+      closeLabel={AA.close}
+      restartLabel={AA.startAgain}
+      restartable={restartable}
+      onClose={onClose}
+      restart={restart}
+    />
+  );
 
   return (
     <View style={styles.body}>
-      {!headScrolls && head}
+      {!large && head}
       <ScrollView
         ref={scroll}
         style={styles.grow}
         onLayout={(event) => {
           inSight.current = event.nativeEvent.layout.height;
-          if (halfSheet) onLine();
+          if (halfSheet) (noticeWins ? onOffers : onLine)();
         }}
         contentContainerStyle={styles.talk}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
-        {headScrolls && head}
+        {large && head}
         <View style={styles.ai} testID="assistant.aiLine">
           <Glyph name="info" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
           <Text size={14.5} weight="semibold" style={[styles.small, styles.ink, styles.grow]}>
@@ -694,6 +693,11 @@ export function AssistantBody({
             )}
           </View>
         )}
+        {large && offering && (
+          <View ref={offersAt} style={styles.offers}>
+            {offers}
+          </View>
+        )}
         {run != null && <RunDemo run={run} />}
         {seat != null && <SeatDemo seat={seat} />}
         {draft == null ? <DemoControls assistant={assistant} /> : <DraftDemo draft={draft} />}
@@ -712,6 +716,7 @@ export function AssistantBody({
               label={AA.startAgain}
               kind="secondary"
               full={false}
+              grows
               height={tokens.sizeHit}
               onPress={restart}
               testID="assistant.full.startAgain"
@@ -719,41 +724,29 @@ export function AssistantBody({
           </View>
         ) : (
           <>
-            {draft != null && (
-              <DraftChips
-                draft={draft}
-                talked={assistant.turns.length > 0 || assistant.pending != null}
-                offline={assistant.offline}
-              />
-            )}
-            {line != null && <Notice assistant={assistant} line={line} area={area} />}
-            {assistant.costChips && area === 'budget' && <CostChips assistant={assistant} />}
-            {run != null && <RunChips run={run} />}
-            {seat != null && <SeatOffer seat={seat} />}
-            <View style={styles.form}>
-              <TextField
-                ref={input}
-                value={assistant.typed}
-                onChangeText={assistant.type}
-                placeholder={AA.input}
-                accessibilityLabel={AA.input}
-                grows={4}
-                style={styles.input}
-                testID="assistant.input"
-              />
-              {assistant.pending == null ? (
-                <Pill
-                  label={AA.ask}
-                  kind={assistant.canSend ? 'primary' : 'off'}
-                  full={false}
-                  height={tokens.sizeHitPhonePrimary}
-                  onPress={send}
-                  testID="assistant.ask"
-                />
-              ) : (
-                <StopPill ref={stopRef} onPress={stop} />
-              )}
-            </View>
+            {!large && offers}
+            <AssistantForm
+              large={large}
+              input={input}
+              value={assistant.typed}
+              onChangeText={assistant.type}
+              label={AA.input}
+              action={
+                assistant.pending == null ? (
+                  <Pill
+                    label={AA.ask}
+                    kind={assistant.canSend ? 'primary' : 'off'}
+                    full={false}
+                    grows
+                    height={tokens.sizeHitPhonePrimary}
+                    onPress={send}
+                    testID="assistant.ask"
+                  />
+                ) : (
+                  <StopPill label={AA.stop} ref={stopRef} onPress={stop} />
+                )
+              }
+            />
           </>
         )}
       </View>
@@ -768,38 +761,13 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   line: { lineHeight: LINE },
   small: { lineHeight: 14.5 * 1.4 },
-  pressed: { opacity: tokens.opacityPressed },
-  head: {
-    paddingHorizontal: tokens.spaceXxl,
-    paddingBottom: tokens.spaceLg,
-    borderBottomWidth: 1,
-    borderBottomColor: tokens.colorBorder,
-  },
-  headRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
-  mark: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: tokens.colorAccentTint,
-  },
-  titles: { flex: 1, minWidth: 0, gap: tokens.spaceHair },
-  title: { lineHeight: 18 * 1.25 },
-  close: {
-    width: tokens.sizeHit,
-    height: tokens.sizeHit,
-    borderRadius: tokens.sizeHit / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: tokens.colorInset,
-  },
   talk: {
     paddingHorizontal: tokens.spaceXxl,
     paddingTop: tokens.spaceXl,
     paddingBottom: tokens.space3xl,
     gap: tokens.spaceXl,
   },
+  offers: { gap: tokens.spaceXl },
   ai: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -847,26 +815,6 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorAttentionBorder,
     backgroundColor: tokens.colorAttentionTint,
   },
-  stop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceSm,
-    height: tokens.sizeHitPhonePrimary,
-    borderRadius: tokens.sizeHitPhonePrimary / 2,
-    paddingLeft: 14,
-    paddingRight: 18,
-    borderWidth: 1.5,
-    borderColor: tokens.colorBorder,
-    backgroundColor: tokens.colorCard,
-  },
-  squareFilled: { width: 10, height: 10, borderRadius: 2, backgroundColor: tokens.colorInk },
-  squareOutline: {
-    width: 9,
-    height: 9,
-    borderRadius: 2,
-    borderWidth: 1.5,
-    borderColor: tokens.colorInkSecondary,
-  },
   foot: {
     gap: tokens.spaceMd,
     paddingHorizontal: tokens.spaceXxl,
@@ -878,8 +826,6 @@ const styles = StyleSheet.create({
   },
   notice: { gap: tokens.spaceSm, alignItems: 'flex-start' },
   noticeLine: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
-  form: { flexDirection: 'row', alignItems: 'flex-end', gap: tokens.spaceSm },
-  input: { flex: 1, minWidth: 0 },
   card: {
     gap: tokens.spaceSm,
     padding: tokens.spaceLg,

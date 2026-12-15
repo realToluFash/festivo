@@ -138,8 +138,15 @@ describe('Who it reached for Before you come (sc-4329)', () => {
     const boards = MESSAGES_BOARDS.filter((board) =>
       BEFORE_SENT_STATES.some((state) => board.state === state),
     );
-    expect(boards).toHaveLength(4);
+    expect(boards).toHaveLength(6);
     for (const board of boards) expect(board.what.length).toBeGreaterThan(0);
+  });
+
+  it('draws Held in the legend with the amber bars its rows and inset draw', () => {
+    expect(viewOf('beforeSentHeld').parts).toEqual([
+      { mark: 'delivered', word: 'Reached', count: 9 },
+      { mark: 'sending', word: 'Held', count: 3, held: true },
+    ]);
   });
 
   it('holds the SMS and WhatsApp with no credits left', () => {

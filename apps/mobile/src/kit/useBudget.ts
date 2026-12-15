@@ -53,12 +53,14 @@ export function useBudget({
   const [seen, setSeen] = useState<BudgetSeen>({ kind: 'loading' });
   const asked = useRef(0);
   const changes = useRef(0);
+  const connectionLosses = useRef(0);
   /** Not live since the last figures arrived: the line dropped, the app went to the background, or a fetch failed. The line's first opening is no gap. */
   const lost = useRef(false);
 
   const fetchAll = useCallback(
     (news = false) => {
       const mine = ++asked.current;
+      const lossesAtStart = connectionLosses.current;
 
       Promise.all([
         api.budget(eventId),
@@ -68,6 +70,10 @@ export function useBudget({
       ]).then(
         ([budget, plan, quotes, payers]) => {
           if (mine !== asked.current) return;
+          if (lossesAtStart !== connectionLosses.current) {
+            setSeen((was) => (was.kind === 'loading' ? { kind: 'never' } : was));
+            return;
+          }
           const figures = { budget, plan, quotes, payers, at: new Date().toISOString() };
           void keepFigures(eventId, organisationId, figures);
           const back = lost.current;
@@ -96,7 +102,7 @@ export function useBudget({
             return;
           }
           lost.current = true;
-          const never = neverReached(error);
+          const never = neverReached(error) || lossesAtStart !== connectionLosses.current;
           setSeen((was) =>
             was.kind === 'shown'
               ? { ...was, live: false, getting: false, failed: !never }
@@ -150,7 +156,12 @@ export function useBudget({
     const offline = followConnection(connection, {
       lost: () => {
         lost.current = true;
-        setSeen((was) => (was.kind === 'shown' && was.live ? { ...was, live: false } : was));
+        connectionLosses.current += 1;
+        setSeen((was) =>
+          was.kind === 'shown' && (was.live || was.getting || was.failed)
+            ? { ...was, live: false, getting: false, failed: false }
+            : was,
+        );
       },
       back: () => read(),
     });

@@ -120,48 +120,14 @@ final readonly class GuestsController
     #[InEvent(Permission::GuestsManage)]
     public function addFromContacts(Request $request, string $eventId): JsonResponse
     {
-        $event = $this->event($eventId);
-        $body = Input::body($request, Type\shape([
-            'guests' => Type\vec(Type\shape([
-                'fullName' => Type\string(),
-                'email' => Type\optional(Type\nullable(Type\string())),
-                'mobile' => Type\optional(Type\nullable(Type\shape([
-                    'countryCode' => Type\string(),
-                    'number' => Type\string(),
-                ]))),
-                'companions' => Type\optional(Type\int()),
-            ])),
-        ]));
-        $rows = $body['guests'];
+        return $this->addReviewedGuests($request, $eventId, GuestSource::Contacts);
+    }
 
-        if ([] === $rows || Iter\count($rows) > self::FROM_CONTACTS_MOST) {
-            throw ApiException::validation([$this->guestRules->violation('guests', [] === $rows ? 'validation.guests_from_contacts_none' : 'validation.guests_from_contacts_too_many')]);
-        }
-
-        $news = [];
-        $violations = [];
-
-        foreach ($rows as $index => $row) {
-            try {
-                $news[] = $this->guestRules->guest($row['fullName'], $row['email'] ?? null, $row['mobile'] ?? null, Vec\fill(Type\uint()->coerce(Math\clamp($row['companions'] ?? 0, 0, Guest::COMPANIONS_MAXIMUM + 1)), null));
-            } catch (ApiException $refused) {
-                if (ErrorCode::ValidationFailed !== $refused->errorCode) {
-                    throw $refused;
-                }
-
-                foreach ($refused->violations as $violation) {
-                    $violations[] = [...$violation, 'propertyPath' => "guests[{$index}].{$violation['propertyPath']}"];
-                }
-            }
-        }
-
-        if ([] !== $violations || [] === $news) {
-            throw ApiException::validation($violations);
-        }
-
-        $added = $this->guestAdder->addAll($event, $news, $this->user(), GuestSource::Contacts);
-
-        return new JsonResponse(['added' => Iter\count($added)], Response::HTTP_CREATED);
+    #[Route('/api/events/{eventId}/guests/from-paste', name: 'guests_add_from_paste', methods: ['POST'])]
+    #[InEvent(Permission::GuestsManage)]
+    public function addFromPaste(Request $request, string $eventId): JsonResponse
+    {
+        return $this->addReviewedGuests($request, $eventId, GuestSource::Pasted);
     }
 
     /** The plan's people per event beside the people on the list, for the review list's room line before it adds (sc-7579). */
@@ -289,6 +255,52 @@ final readonly class GuestsController
             'token' => $issued->token,
             'expiresAt' => $issued->expiresAt->format(\DATE_ATOM),
         ]);
+    }
+
+    private function addReviewedGuests(Request $request, string $eventId, GuestSource $source): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $body = Input::body($request, Type\shape([
+            'guests' => Type\vec(Type\shape([
+                'fullName' => Type\string(),
+                'email' => Type\optional(Type\nullable(Type\string())),
+                'mobile' => Type\optional(Type\nullable(Type\shape([
+                    'countryCode' => Type\string(),
+                    'number' => Type\string(),
+                ]))),
+                'companions' => Type\optional(Type\int()),
+            ])),
+        ]));
+        $rows = $body['guests'];
+
+        if ([] === $rows || Iter\count($rows) > self::FROM_CONTACTS_MOST) {
+            throw ApiException::validation([$this->guestRules->violation('guests', [] === $rows ? 'validation.guests_from_contacts_none' : 'validation.guests_from_contacts_too_many')]);
+        }
+
+        $news = [];
+        $violations = [];
+
+        foreach ($rows as $index => $row) {
+            try {
+                $news[] = $this->guestRules->guest($row['fullName'], $row['email'] ?? null, $row['mobile'] ?? null, Vec\fill(Type\uint()->coerce(Math\clamp($row['companions'] ?? 0, 0, Guest::COMPANIONS_MAXIMUM + 1)), null));
+            } catch (ApiException $refused) {
+                if (ErrorCode::ValidationFailed !== $refused->errorCode) {
+                    throw $refused;
+                }
+
+                foreach ($refused->violations as $violation) {
+                    $violations[] = [...$violation, 'propertyPath' => "guests[{$index}].{$violation['propertyPath']}"];
+                }
+            }
+        }
+
+        if ([] !== $violations || [] === $news) {
+            throw ApiException::validation($violations);
+        }
+
+        $added = $this->guestAdder->addAll($event, $news, $this->user(), $source);
+
+        return new JsonResponse(['added' => Iter\count($added)], Response::HTTP_CREATED);
     }
 
     /** @return Type\TypeInterface<array{id?: ?string, name?: ?string, create?: bool}> */

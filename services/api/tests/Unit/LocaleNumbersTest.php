@@ -40,4 +40,53 @@ final class LocaleNumbersTest extends TestCase
     {
         self::assertSame("2\u{202F}000", new LocaleNumbers(new Translator('en'))->decimal(2000, locale: 'fr'));
     }
+
+    /** @return iterable<string, array{string, string, ?int}> */
+    public static function typed(): iterable
+    {
+        foreach (['en', 'es', 'pt', 'fr', 'de'] as $locale) {
+            yield $locale . ' plain' => [$locale, '4000', 4000];
+            yield $locale . ' space' => [$locale, '4 000', 4000];
+            yield $locale . ' no-break space' => [$locale, "4\u{A0}000", 4000];
+            yield $locale . ' narrow no-break space' => [$locale, "4\u{202F}000", 4000];
+            yield $locale . ' a leading zero' => [$locale, '0400', 400];
+            yield $locale . ' padded' => [$locale, " 4000\u{A0}", 4000];
+            yield $locale . ' two kinds of space' => [$locale, "4 000\u{A0}000", null];
+            yield $locale . ' a sign' => [$locale, '-4000', null];
+            yield $locale . ' a letter' => [$locale, '4000a', null];
+            yield $locale . ' a suffix' => [$locale, '4k', null];
+        }
+
+        foreach (['en', 'de'] as $locale) {
+            yield $locale . ' comma' => [$locale, '4,000', 4000];
+            yield $locale . ' a leading zero grouped' => [$locale, '0,400', 400];
+            yield $locale . ' millions' => [$locale, '1,234,567', 1_234_567];
+            yield $locale . ' decimal' => [$locale, '4.5', null];
+            yield $locale . ' the other separator' => [$locale, '4.000', null];
+            yield $locale . ' two groups short' => [$locale, '40,00', null];
+            yield $locale . ' a group too long' => [$locale, '4,0000', null];
+            yield $locale . ' nothing before' => [$locale, ',400', null];
+            yield $locale . ' doubled' => [$locale, '4,,000', null];
+            yield $locale . ' a comma and a space' => [$locale, '4,000 000', null];
+        }
+
+        foreach (['es', 'pt'] as $locale) {
+            yield $locale . ' point' => [$locale, '4.000', 4000];
+            yield $locale . ' decimal' => [$locale, '4,5', null];
+            yield $locale . ' the other separator' => [$locale, '4,000', null];
+            yield $locale . ' two groups short' => [$locale, '40.00', null];
+        }
+
+        yield 'fr decimal' => ['fr', '4,5', null];
+        yield 'fr comma' => ['fr', '4,000', null];
+        yield 'fr point' => ['fr', '4.000', null];
+        yield 'fr millions' => ['fr', "1\u{202F}234\u{202F}567", 1_234_567];
+    }
+
+    #[Test]
+    #[DataProvider('typed')]
+    public function aWholeNumberIsReadAsTheConsoleWritesIt(string $locale, string $typed, ?int $expected): void
+    {
+        self::assertSame($expected, LocaleNumbers::whole($typed, $locale));
+    }
 }

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
+import { NO_ANSWER_MS } from '@soirely/domain';
 
 import { meshFor } from '../../../mesh.ts';
 import { cssRule, stylesheet } from '../../../test-styles.ts';
@@ -86,13 +87,24 @@ function onMessages(
   answers: Record<string, Answer> = {},
   event: Record<string, unknown> = {},
   arriving: unknown = null,
-): { line: string; body: unknown; ifMatch: string | null }[] {
-  const sent: { line: string; body: unknown; ifMatch: string | null }[] = [];
+) {
+  const sent: {
+    line: string;
+    body: unknown;
+    ifMatch: string | null;
+    idempotencyKey: string | null;
+  }[] = [];
   signedIn();
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
     const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
-    sent.push({ line, body, ifMatch: new Headers(init?.headers).get('If-Match') });
+    const headers = new Headers(init?.headers);
+    sent.push({
+      line,
+      body,
+      ifMatch: headers.get('If-Match'),
+      idempotencyKey: headers.get('Idempotency-Key'),
+    });
     const answer = answers[line];
     if (answer != null) return answer(body);
     if (line === 'GET /api/events/ev_1') return json({ event: { ...EVENT, ...event } });
@@ -117,6 +129,7 @@ function onMessages(
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -193,22 +206,24 @@ function checks(sent: { line: string; body: unknown }[]) {
 }
 
 describe('The invitation in New message (sc-3971)', () => {
-  it('opens from Send invitations on Not yet invited, with Soirely’s words for the first guest and Email and SMS alone', async () => {
+  it('opens from Send invitations on Not yet invited, with Soirely’s words for the first guest and WhatsApp offered unticked (sc-45251)', async () => {
     inviting();
 
     expect(await screen.findByRole('button', { name: 'Not yet invited · 2' })).toBeTruthy();
     expect(await screen.findByText('Dear Ada Obi,')).toBeTruthy();
     expect(screen.getByText('Each guest gets this in their own language.')).toBeTruthy();
     expect(
-      screen.getByText('Shown on each guest’s page, in Messages. Never sent by email or text.'),
+      screen.getByText(
+        'Shown on each guest’s page, in Messages. Never sent by email, text or WhatsApp.',
+      ),
     ).toBeTruthy();
     const by = screen.getByRole('group', { name: 'Let them know by' });
     expect(
       within(by)
         .getAllByRole('checkbox')
-        .map((one) => one.textContent),
-    ).toEqual(['Email', 'SMS']);
-    expect(screen.queryByRole('checkbox', { name: 'WhatsApp' })).toBeNull();
+        .map((one) => `${one.textContent} ${one.getAttribute('aria-checked')}`),
+    ).toEqual(['Email true', 'SMS true', 'WhatsApp false']);
+    expect(screen.queryByTestId('whatsapp-reach')).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Insert' })).toBeNull();
     expect(
@@ -248,7 +263,10 @@ describe('The invitation in New message (sc-3971)', () => {
 
     const check = await screen.findByRole('alertdialog');
     expect(within(check).queryByRole('button', { name: 'Later…' })).toBeNull();
-    expect(within(check).queryByRole('checkbox', { name: 'WhatsApp' })).toBeNull();
+    expect(
+      within(check).getByRole('checkbox', { name: 'WhatsApp' }).getAttribute('aria-checked'),
+    ).toBe('false');
+    expect(within(check).getByText('Texts use 4 credits. Credits after sending: 96.')).toBeTruthy();
     expect(checks(sent)[0]?.body).toEqual({
       audience: 'conditions',
       conditions: [{ type: 'notInvited' }],
@@ -272,6 +290,117 @@ describe('The invitation in New message (sc-3971)', () => {
         again: false,
       }),
     );
+  });
+
+  it('reuses the invitation key on retry and replaces it after the note changes', async () => {
+    const invitationPost = 'POST /api/events/ev_1/messages';
+    const sent = inviting({ [invitationPost]: () => json({}, 500) });
+
+    async function attempt() {
+      fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+      fireEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', {
+          name: 'Send to 2 people',
+        }),
+      );
+      await screen.findByText('Not sent. Try again in a moment.');
+    }
+
+    fireEvent.change(await screen.findByRole('textbox', { name: /^Note for your guests/u }), {
+      target: { value: 'Wear sunset colours.' },
+    });
+    await attempt();
+    await attempt();
+    fireEvent.change(note(), { target: { value: 'Wear ocean colours.' } });
+    await attempt();
+
+    const posts = sent.filter(({ line }) => line === invitationPost);
+    const firstKey = posts[0]?.idempotencyKey;
+    const changedKey = posts[2]?.idempotencyKey;
+    expect(posts).toHaveLength(3);
+    expect(firstKey).toEqual(expect.any(String));
+    expect(posts[1]?.idempotencyKey).toBe(firstKey);
+    expect(changedKey).toEqual(expect.any(String));
+    expect(changedKey).not.toBe(firstKey);
+    expect(posts[2]?.body).toMatchObject({ note: 'Wear ocean colours.' });
+  });
+
+  it('with WhatsApp ticked, says whom it reaches, US numbers left out, and checks and counts it as other sends do (sc-45251)', async () => {
+    const WHATSAPP = {
+      ...CHECK,
+      toldByTexts: 0,
+      toldByWhatsApp: 1,
+      insteadOfTexts: 1,
+      cantBeToldByWhatsApp: [{ guestId: 'g_ada', name: 'Ada Obi', reason: 'us_number' }],
+    };
+    const sent = inviting({ 'POST /api/events/ev_1/messages/check': () => json(WHATSAPP) });
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'WhatsApp' }));
+
+    expect((await screen.findByTestId('whatsapp-reach')).textContent).toBe(
+      'WhatsApp reaches 1 of 2 · 1 has a US number',
+    );
+    expect(screen.getByTestId('instead-of-sms').textContent).toBe('1 by WhatsApp instead of SMS');
+    expect(checks(sent)[0]?.body).toMatchObject({
+      channels: ['email', 'sms', 'whatsapp'],
+      kind: 'invitation',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(within(check).getByText('WhatsApp · 1')).toBeTruthy();
+    expect(screen.getAllByTestId('whatsapp-reach')).toHaveLength(1);
+    expect(screen.getAllByTestId('instead-of-sms')).toHaveLength(1);
+    expect(within(check).getByTestId('whatsapp-reach').textContent).toBe(
+      'WhatsApp reaches 1 of 2 · 1 has a US number',
+    );
+    expect(
+      within(check).getByText('WhatsApp messages use 4 credits. Credits after sending: 96.'),
+    ).toBeTruthy();
+  });
+
+  it('shows the WhatsApp invitation, line by line with its button, and no text, for a guest WhatsApp reaches (sc-45251)', async () => {
+    inviting({
+      'GET /api/events/ev_1/messages/preview/g_ada': () =>
+        json({
+          ...PREVIEW,
+          notices: [
+            ...PREVIEW.notices,
+            {
+              channel: 'sms',
+              subject: null,
+              text: 'Ìrè Events: Ada Obi, you are invited.',
+              parts: 1,
+              unicode: true,
+              characters: 38,
+              firstText: false,
+            },
+            {
+              channel: 'whatsapp',
+              subject: null,
+              text: [
+                'Dear Ada Obi,',
+                'This is your invitation from Ìrè Events to Adaeze and Tunde on Friday, 15 November 2030.',
+                'Please reply when you can.',
+              ].join('\n'),
+              button: 'Reply on your page',
+            },
+          ],
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'WhatsApp' }));
+    const preview = screen.getByRole('button', { name: 'Preview' });
+    await waitFor(() => expect(preview.getAttribute('aria-disabled')).toBe('false'));
+    fireEvent.click(preview);
+
+    expect((await screen.findByTestId('whatsapp-head')).textContent).toBe(
+      'WhatsApp · the approved template',
+    );
+    expect(screen.getByText('Please reply when you can.').tagName).toBe('P');
+    expect(screen.getByText('Reply on your page')).toBeTruthy();
+    expect(screen.queryByTestId('sms-head')).toBeNull();
   });
 
   it('counts down on the invitation’s row while the list’s own read of it waits (lead on #6741)', async () => {
@@ -315,6 +444,121 @@ describe('The invitation in New message (sc-3971)', () => {
       ).toContainEqual(expect.stringMatching(/^Sending in (10|9)…$/u)),
     );
     expect(screen.queryByText('No messages yet')).toBeNull();
+  });
+
+  it('shows the invitation’s countdown and reports it from the send’s answer, with no read of it in between (lead’s #171958 on sc-134137)', async () => {
+    const sendsAt = new Date(Date.now() + 20_000).toISOString();
+    const message = {
+      ...INVITED,
+      id: 'm_9',
+      sentAt: new Date().toISOString(),
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt,
+      countdownShownAt: null,
+      wentAt: null,
+      reached: 0,
+      deliveries: [],
+    };
+    const sent = inviting({
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_9', goesAt: sendsAt, queued: {}, notSent: {}, message }, 202),
+      'GET /api/events/ev_1/messages/m_9': () => new Promise<Response>(() => undefined),
+      'POST /api/events/ev_1/messages/m_9/countdown': () => json({ sendsAt }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Send to 2 people',
+      }),
+    );
+
+    expect(await screen.findByRole('button', { name: 'Cancel' })).toBeTruthy();
+    await waitFor(() =>
+      expect(sent.map(({ line }) => line)).toContain(
+        'POST /api/events/ev_1/messages/m_9/countdown',
+      ),
+    );
+  });
+
+  it('keeps a restored follow-up open when an earlier invitation send answers', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    const sendsAt = new Date(Date.now() + 20_000).toISOString();
+    const original = {
+      ...INVITED,
+      id: 'm_1',
+      kind: 'message',
+      firstLine: 'Dinner starts at seven',
+      message: 'Dinner starts at seven',
+    };
+    const followUp = {
+      ...original,
+      id: 'm_2',
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      follows: original.id,
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt,
+      countdownShownAt: new Date().toISOString(),
+      reached: 0,
+      deliveries: [],
+    };
+    const invitation = { ...INVITED, state: 'countdown', goes: 'countdown', sendsAt };
+    let answerSend: ((response: Response) => void) | undefined;
+    inviting({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [
+            { ...followUp, deliveries: 0 },
+            { ...original, deliveries: 2 },
+          ],
+        }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: original }),
+      'GET /api/events/ev_1/messages/m_2': () => json({ message: followUp }),
+      'GET /api/events/ev_1/messages/m_inv': () => json({ message: invitation }),
+      'POST /api/events/ev_1/messages/m_2/countdown': () => json({ sendsAt }),
+      'POST /api/events/ev_1/messages/m_inv/countdown': () => json({ sendsAt }),
+      'DELETE /api/events/ev_1/messages/m_2/countdown': () => new Response(null, { status: 204 }),
+      'POST /api/events/ev_1/messages': () =>
+        new Promise<Response>((resolve) => {
+          answerSend = resolve;
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Send to 2 people',
+      }),
+    );
+    await waitFor(() => expect(answerSend).toBeDefined());
+
+    fireEvent.click(screen.getByRole('button', { name: /Dinner starts at seven/ }));
+    await act(() => vi.advanceTimersByTimeAsync(NO_ANSWER_MS));
+    const conversation = await screen.findByRole('log', { name: 'Dinner starts at seven' });
+    fireEvent.click(await within(conversation).findByRole('button', { name: 'Cancel' }));
+    const cancelled = 'Cancelled. Nothing was sent; your message is back in the box.';
+    await screen.findByText(cancelled);
+
+    await act(async () => {
+      answerSend?.(
+        json(
+          {
+            id: 'm_inv',
+            goesAt: sendsAt,
+            queued: {},
+            notSent: {},
+            message: invitation,
+          },
+          202,
+        ),
+      );
+    });
+
+    expect(screen.getByText(cancelled)).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe('Gates open at six');
   });
 
   it('says under the credit lines what Reminders to answer would then take (sc-5937)', async () => {

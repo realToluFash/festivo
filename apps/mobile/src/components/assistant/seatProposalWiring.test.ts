@@ -41,6 +41,11 @@ describe('the assistant’s seating proposal around Seating (sc-147449)', () => 
     );
   });
 
+  it('insets the closed Assistant bar by 20 points on each side on a phone', () => {
+    const phoneBar = /<SeatBar\b[\s\S]*?\/>/u.exec(seating)?.[0];
+    expect(phoneBar).toContain('side={tokens.spaceXxl}');
+  });
+
   it('opens the sheet on Review and scrolls it to the card', () => {
     expect(state).toMatch(/review: \(\) => \{\s*setToCard\(true\);\s*setOpen\(true\);/u);
     expect(block(parts, 'AssistantBody')).toMatch(

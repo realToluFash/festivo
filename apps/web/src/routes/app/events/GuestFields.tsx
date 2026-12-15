@@ -21,22 +21,22 @@ import { codeChoice } from '../../../phoneProblem.ts';
 export function CompanionField({
   at,
   name,
-  host,
   label,
   placeholder,
+  removeLabel,
   error,
-  arrived = false,
+  staysName,
   refusal,
   onChange,
   onRemove,
 }: {
   at: number;
   name: string;
-  host: string;
   label: string;
   placeholder: string;
+  removeLabel: string;
   error: string | undefined;
-  arrived?: boolean;
+  staysName?: string | undefined;
   /** sc-5223's refusal of this Remove, shown under it. */
   refusal?: string | undefined;
   onChange: (name: string) => void;
@@ -44,15 +44,7 @@ export function CompanionField({
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const remove =
-    name.trim() !== ''
-      ? t('guestList.removeNamed', { name: name.trim() })
-      : host === ''
-        ? t('guestList.removeNamed', { name: label })
-        : at === 0
-          ? t('guestList.removeCompanionOf', { host })
-          : t('guestList.removeCompanionOfNth', { host, nth: at + 1 });
-  const told = [arrived ? `${id}-stays` : null, error == null ? null : `${id}-error`]
+  const told = [staysName != null ? `${id}-stays` : null, error == null ? null : `${id}-error`]
     .filter((one) => one != null)
     .join(' ');
 
@@ -73,11 +65,11 @@ export function CompanionField({
             onChange={(event) => onChange(event.target.value)}
           />
         </div>
-        {!arrived && (
+        {staysName == null && (
           <button
             type="button"
             className="desk-text gs-remove"
-            aria-label={remove}
+            aria-label={removeLabel}
             data-focus={`remove-${at}`}
             aria-describedby={refusal == null ? undefined : `${id}-refusal`}
             onClick={onRemove}
@@ -86,10 +78,10 @@ export function CompanionField({
           </button>
         )}
       </div>
-      {arrived && (
+      {staysName != null && (
         <p id={`${id}-stays`} className="gs-stays">
           <Glyph name="tick" size={16} weight={2.6} />
-          {t('guestList.companionStays', { name: name.trim() === '' ? placeholder : name.trim() })}
+          {t('guestList.companionStays', { name: staysName })}
         </p>
       )}
       {error != null && <FieldWrong id={`${id}-error`}>{error}</FieldWrong>}

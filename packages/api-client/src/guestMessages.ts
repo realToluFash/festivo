@@ -51,6 +51,7 @@ export type NotSentReason =
   | 'unsubscribed'
   | 'opted_out'
   | 'no_whatsapp_consent'
+  | 'us_number'
   | 'provider_blocked'
   | 'failed'
   | 'too_late'
@@ -117,6 +118,7 @@ export interface GuestMessageRow extends GuestMessageSummary {
 }
 
 export interface GuestMessageDelivery {
+  recovery?: boolean;
   guestId: string;
   name: string | null;
   channel: 'email' | 'sms' | 'whatsapp';
@@ -184,6 +186,10 @@ export interface AutomaticSendDetails extends Omit<AutomaticSendRow, 'deliveries
   noEmail?: number;
   /** Those guests, who have a mobile number: Who it reached's No email address group (sc-159881). */
   noEmailGuests?: string[];
+  recoveryGuests?: string[];
+  told?: GuestMessageDetails['told'];
+  textable?: string[];
+  updated?: GuestMessageDetails['updated'];
 }
 
 /** All messages: the host's own, and each day's automatic send beside them. */
@@ -349,6 +355,8 @@ export interface GuestMessageSent {
   notSent: { email?: number; sms?: number; whatsapp?: number };
   /** What waits for credits, and the guests it waits for, each counted once (sc-3932). */
   held?: { sms: number; whatsapp: number; guests: number };
+  /** A message in its ten seconds as a read of it gives it, so its countdown shows from this answer (sc-134137). */
+  message?: GuestMessageDetails;
 }
 
 /** One row of Waiting for credits (sc-3932): a host's message by its id, or an automatic send by its name. */

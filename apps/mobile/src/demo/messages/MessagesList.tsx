@@ -39,7 +39,8 @@ import {
   type Messages,
   type RowId,
   draftLine,
-  draftRowTime,
+  isAway,
+  ownRowTime,
   draftTitle,
   isScheduled,
   justNow,
@@ -53,14 +54,13 @@ import {
   READER,
   SAMPLE_EVENT_ID,
   DAYS,
-  INVITATION,
   RECEIPTS,
   AUTO_SENT,
 } from './MessagesSample.ts';
 import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
 import { parkingReachOf } from './ReasonsSample.ts';
 import { STW } from './SoirelyStop.ts';
-import { caseFor, guestOf, readsOnly } from './NoticeStates.ts';
+import { caseFor, guestOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
 import { tapRowOf } from './TapStates.ts';
 import { AW } from './AutomaticModel.ts';
@@ -68,7 +68,7 @@ import { AUTO_SENT_TITLE, AutoTile } from './AutomaticSent.tsx';
 import { HW } from './Held.ts';
 import { autoSentLine } from './AutoSentBoth.ts';
 import { beforeSentOf } from './BeforeSent.ts';
-import { reachViewOf } from './Reach.ts';
+import { inviteRowLineOf, reachViewOf } from './Reach.ts';
 
 export type { RowId };
 
@@ -176,25 +176,33 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
   if (id.kind === 'draft') {
     const own = ownThreads(m).find((one) => one.id === id.id);
     const draft = own?.draft;
+    const away = isAway(m, id.id);
     const tag: RowTag | undefined =
       draft == null
         ? undefined
-        : draft.step === 'failed'
-          ? { kind: 'notyet', word: W.notSent }
-          : draft.caught === true
-            ? { kind: 'ended', word: STW.rowStatus }
-            : draft.step === 'cancelled'
-              ? { kind: 'ended', word: W.cancelledTag }
-              : draft.outcome === 'tooLate'
-                ? { kind: 'ended', word: W.tooLate }
-                : isScheduled(draft)
-                  ? { kind: 'notyet', word: W.scheduled }
-                  : undefined;
+        : away
+          ? { kind: 'ended', word: W.cancelledTag }
+          : draft.step === 'failed' || draft.going === 'offline' || draft.going === 'refused'
+            ? { kind: 'notyet', word: W.notSent }
+            : draft.caught === true
+              ? { kind: 'ended', word: STW.rowStatus }
+              : draft.step === 'cancelled'
+                ? { kind: 'ended', word: W.cancelledTag }
+                : draft.outcome === 'tooLate'
+                  ? { kind: 'ended', word: W.tooLate }
+                  : isScheduled(draft)
+                    ? { kind: 'notyet', word: W.scheduled }
+                    : undefined;
     return {
-      title: own == null ? W.newMessage : draftTitle(own.draft, own.thread),
+      title:
+        own == null
+          ? W.newMessage
+          : away
+            ? own.draft.subject.trim() || W.newMessage
+            : draftTitle(own.draft, own.thread),
       titleLines: 1,
       line: own == null ? '' : draftLine(own.draft, own.thread, locale),
-      time: draftRowTime(draft, locale),
+      time: ownRowTime(m, id.id, draft, locale),
       lead: <GroupTile />,
       tag,
     };
@@ -245,7 +253,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
       };
     return {
       title: W.invitation,
-      line: `${W.toAllGuests} · ${say.reached(INVITATION.reached, INVITATION.of)}`,
+      line: inviteRowLineOf(m),
       time: rowDay(DAYS.invite, '', locale),
       lead: <GroupTile />,
     };
@@ -269,7 +277,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
       ? m.matched
       : unmatched && readsOnly(m)
         ? NW.unknownSender
-        : guest.name;
+        : nameOf(guest);
   const initials =
     id.key === 'unknown' && m.matched != null
       ? m.matched
@@ -292,7 +300,14 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
         : id.key === 'lucia' && m.arrived
           ? justNow(locale)
           : rowDay(guest.asked.day, guest.asked.time, locale)),
-    lead: <Avatar initials={initials} side={40} tone={done ? 4 : 0} />,
+    lead: (
+      <Avatar
+        initials={initials}
+        side={40}
+        tone={done ? 4 : 0}
+        glyph={initials === '' ? 'person' : undefined}
+      />
+    ),
     tag: unmatched ? { kind: 'notyet', word: W.notMatched } : undefined,
   };
 }

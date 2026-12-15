@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -126,8 +127,9 @@ beforeEach(() => {
   atWideWidth();
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks();
+  await i18next.changeLanguage('en');
 });
 
 describe('Billing in the support console (sc-3952)', () => {
@@ -537,6 +539,74 @@ describe('Credits in the support console (sc-147455)', () => {
 
     expect(within(dialog).getByText('Enter a whole number from 1.')).toBeTruthy();
     expect(within(dialog).getByText('Enter the reason.')).toBeTruthy();
+    expect(sent).toEqual([]);
+  });
+
+  async function grant(
+    amount: string,
+    names: { open: string; amount: string; reason: string; verb: string },
+  ) {
+    const sent: unknown[] = [];
+    signedIn();
+    answering({
+      ...ENTERPRISE,
+      'credits/grants': (body: unknown) => {
+        sent.push(body);
+
+        return json({ id: 'c1', status: 'applied', credits: 12000, balance: 12096 });
+      },
+    });
+    open();
+    const opener = await screen.findByRole('button', { name: names.open });
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(names.amount), { target: { value: amount } });
+    fireEvent.change(within(dialog).getByLabelText(names.reason), {
+      target: { value: 'Goodwill, ticket 4244' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: names.verb }));
+
+    return { sent, dialog };
+  }
+
+  const EN = {
+    open: 'Grant credits…',
+    amount: 'Amount, in credits',
+    reason: 'Reason',
+    verb: 'Grant',
+  };
+  const ES = {
+    open: 'Conceder créditos…',
+    amount: 'Cantidad, en créditos',
+    reason: 'Motivo',
+    verb: 'Conceder',
+  };
+
+  it('sends a grant typed with en grouping as a plain number (sc-169217)', async () => {
+    const { sent } = await grant('12,000', EN);
+    await waitFor(() =>
+      expect(sent).toEqual([{ credits: '12000', reason: 'Goodwill, ticket 4244' }]),
+    );
+  });
+
+  it('refuses a grant typed with es grouping in en (sc-169217)', async () => {
+    const { sent, dialog } = await grant('4.000', EN);
+    expect(within(dialog).getByText('Enter a whole number from 1.')).toBeTruthy();
+    expect(sent).toEqual([]);
+  });
+
+  it('sends a grant typed with es grouping in es (sc-169217)', async () => {
+    await i18next.changeLanguage('es');
+    const { sent } = await grant('4.000', ES);
+    await waitFor(() =>
+      expect(sent).toEqual([{ credits: '4000', reason: 'Goodwill, ticket 4244' }]),
+    );
+  });
+
+  it('refuses a grant typed with en grouping in es (sc-169217)', async () => {
+    await i18next.changeLanguage('es');
+    const { sent, dialog } = await grant('4,000', ES);
+    expect(within(dialog).getByText('Escriba un número entero desde 1.')).toBeTruthy();
     expect(sent).toEqual([]);
   });
 

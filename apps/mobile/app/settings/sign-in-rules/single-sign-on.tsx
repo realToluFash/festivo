@@ -1,7 +1,6 @@
 import type { Membership, SingleSignOnPage } from '@soirely/api-client';
 import { ssoLiveOf, ssoProviderLine } from '@soirely/domain';
 import { Redirect, router } from 'expo-router';
-import { openAuthSessionAsync } from 'expo-web-browser';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -35,9 +34,8 @@ import { ssoStatus } from '../../../src/kit/singleSignOn.ts';
 import { settingsListBeside, useLayout } from '../../../src/layout/useLayout.ts';
 import { useOffline } from '../../../src/offline.ts';
 import { useSignedIn } from '../../../src/signedIn.ts';
+import { openSingleSignOnSession } from '../../../src/ssoSignIn.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
-
-const RETURN = 'soirely://sign-in/sso';
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; page: SingleSignOnPage };
 type Asked = 'required' | 'change' | 'remove';
@@ -119,7 +117,7 @@ function SingleSignOn({ organisation }: { organisation: Membership }) {
 
     try {
       const { authorizationUrl } = await api.testSingleSignOn(organisation.id, true);
-      await openAuthSessionAsync(authorizationUrl, RETURN);
+      await openSingleSignOnSession(authorizationUrl);
     } catch {
       setToast(t('sso.failed'));
     } finally {

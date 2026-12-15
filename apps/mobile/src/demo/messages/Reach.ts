@@ -8,6 +8,7 @@ import {
   reachedOf,
   reduce,
   resultOf,
+  sendsOff,
 } from './MessagesModel.ts';
 import {
   type GroupKey,
@@ -218,7 +219,7 @@ function shownPerson(m: Messages, of: ReachedOf, person: NotReached): ReachPerso
   const at = personAt(of, person.key);
   const sentAt = m.again[at];
   if (sentAt == null) {
-    const waiting = m.waiting.includes(at);
+    const waiting = m.waiting.includes(at) || sendsOff(m, of);
 
     return {
       ...person,
@@ -297,6 +298,8 @@ export interface ReachView {
   /** The line a filter left with nobody shows, its own for each. */
   empty: string | null;
   resend: number;
+  /** sc-174692: everyone it went to has since been removed or erased; the title is the one line, and nothing else shows. */
+  gone: boolean;
 }
 
 interface Base {
@@ -444,6 +447,7 @@ function withActions(
   if (readsOnly(m)) return { ...person, fixes: [], offer: false };
   const trySms =
     !person.offer &&
+    !sendsOff(m, of) &&
     offersTrySms({ group, told: false, mobile: person.mobile, lines: person.lines });
   const open = trySms && m.trying === personAt(of, person.key) ? person.mobile : undefined;
 
@@ -554,12 +558,12 @@ function counted(m: Messages, of: ReachedOf): Counted {
   };
 }
 
-/** Resend leaves out whoever is already on their way: in progress, or held for credits. */
-const ON_THEIR_WAY: readonly GroupKey[] = ['inProgress', 'held'];
+/** Resend leaves out whoever is already on their way, in progress or held for credits, and Before you come's too late, which is never sent once the event has started. */
+const NOT_RESENT: readonly GroupKey[] = ['inProgress', 'held', 'tooLate'];
 
 function resendCount(c: Counted): number {
   return c.notReached
-    .filter((group) => !ON_THEIR_WAY.includes(group.key))
+    .filter((group) => !NOT_RESENT.includes(group.key))
     .reduce((sum, group) => sum + group.count, 0);
 }
 
@@ -621,6 +625,7 @@ const COUNT_WORDS: Partial<Record<GroupKey, (count: number) => string>> = {
 };
 
 export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
+  if (of === 'invite' && m.inviteGone === true) return goneView(of);
   const c = counted(m, of);
   const notReached = c.base.of - c.reachedCount;
   const filterOn =
@@ -675,7 +680,12 @@ export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
     line,
     parts: [
       { mark: 'delivered', word: W.reachedWord, count: c.reachedCount },
-      ...c.notReached.map((group) => ({ mark: group.mark, word: group.word, count: group.count })),
+      ...c.notReached.map((group) => ({
+        mark: group.mark,
+        word: group.word,
+        count: group.count,
+        ...(group.key === 'held' ? { held: true } : {}),
+      })),
     ],
     status: saidName == null ? null : say.sentTo(saidName),
     head:
@@ -687,7 +697,26 @@ export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
     options,
     groups,
     empty: groups.length === 0 ? (EMPTY_LINE[filterOn] ?? null) : null,
-    resend: of === 'receipts' || reading ? 0 : resendCount(c),
+    resend: of === 'receipts' || reading || sendsOff(m, of) ? 0 : resendCount(c),
+    gone: false,
+  };
+}
+
+function goneView(of: ReachedOf): ReachView {
+  return {
+    of,
+    title: W.noRecipientsLeft,
+    line: '',
+    parts: [],
+    status: null,
+    head: '',
+    filter: false,
+    filterOn: 'everyone',
+    options: [],
+    groups: [],
+    empty: null,
+    resend: 0,
+    gone: true,
   };
 }
 
@@ -798,7 +827,7 @@ interface ResendOne {
 
 function resendBy(m: Messages, c: Counted, ticks: ResendTicks): readonly ResendOne[] {
   return c.notReached
-    .filter((group) => !ON_THEIR_WAY.includes(group.key))
+    .filter((group) => !NOT_RESENT.includes(group.key))
     .flatMap((group) =>
       group.people.map((person) => ({
         person,
@@ -967,8 +996,26 @@ export function reduceReach(m: Messages, action: Action): Messages {
   const after = reduce(m, action);
 
   return keptFilter(
-    action.type === 'resent' && action.ticks != null
+    action.type === 'resent' && action.ticks != null && !sendsOff(m, reachedOf(m))
       ? resentPageOnly(m, after, action.ticks)
       : after,
   );
+}
+
+/** The words under a sent message: the count and the seen line, or the one line once nobody it went to is left (sc-174692). */
+export function receiptWordsOf(reached: number, of: number, line: string, gone: boolean): string {
+  return gone ? W.noRecipientsLeft : `${say.reached(reached, of)} · ${line}`;
+}
+
+/** Whether the conversation's invitation receipt reads as gone, and the now Invited line under it, if any. */
+export function inviteReceiptOf(m: Messages): { gone: boolean; nowInvited: string | null } {
+  const gone = m.inviteGone === true;
+  return { gone, nowInvited: gone ? null : say.nowInvited(INVITATION.reached) };
+}
+
+/** The invitation's line on the All messages row. */
+export function inviteRowLineOf(m: Messages): string {
+  return `${W.toAllGuests} · ${
+    m.inviteGone === true ? W.noRecipientsLeft : say.reached(INVITATION.reached, INVITATION.of)
+  }`;
 }

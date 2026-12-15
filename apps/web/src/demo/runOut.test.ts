@@ -204,6 +204,9 @@ describe('Choose for {name}', () => {
     expect(markAvailable(ro, { online: false, manage: true }).refused).toBe(
       'Needs a connection to mark Chicken available again. Nothing is kept to send later.',
     );
+    const read = openPanel(ro, 'choose', { online: false, manage: true });
+    expect(read.panel).toBe(true);
+    expect(read.refused).toBe('');
     expect(openPanel(ro, 'choose', { online: true, manage: false }).refused).toBe(
       'Only the floor lead chooses what guests get instead. Nothing changed.',
     );

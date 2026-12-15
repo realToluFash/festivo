@@ -52,6 +52,7 @@ import { type Anchor, useAnchorFollowsTurn } from '../../components/Summary.tsx'
 import { MiniComposer } from './Composers.tsx';
 import { KeysClear } from './KeysClear.tsx';
 import { Resend, type Talk, partsOf } from './Conversation.tsx';
+import { parkingWentOn } from './ReasonsSample.ts';
 import { MessagesList, rowName } from './MessagesList.tsx';
 import { onConfirmPress, onSendPress } from './SoirelyStop.ts';
 import {
@@ -63,6 +64,7 @@ import {
   type ReachedOf,
   type RowId,
   anyOnItsWay,
+  holding,
   badgeShown,
   blankDraft,
   channelsWords,
@@ -74,7 +76,10 @@ import {
   isRich,
   matchesNobody,
   overOf,
+  resendRefusedOff,
   resultOf,
+  awaySaidAtOpen,
+  isAway,
   sectionsOf,
   spokenAt,
   toChip,
@@ -94,7 +99,7 @@ import {
   INVITE_TIME,
   PARKING_TIME,
 } from './MessagesSample.ts';
-import { CHANNEL_WORD, type ChannelKey, W, say, sayStop } from './MessagesWords.ts';
+import { CHANNEL_WORD, W, say, sayStop } from './MessagesWords.ts';
 import { waitsCheckOf } from './CheckWaits.ts';
 import { SW, refusalLine } from './ScheduledSave.ts';
 import { outsideToken, tokenText } from './TokenText.ts';
@@ -114,7 +119,7 @@ import {
   settled,
   stoppingOf,
 } from './StopWriting.ts';
-import { SHARED_NUMBER, readsOnly } from './NoticeStates.ts';
+import { SHARED_NUMBER, guestOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NoManageCard } from './NoticeParts.tsx';
 import { StopActions, StopAsk } from './StopWritingParts.tsx';
 import { HoldTop } from './HoldTop.tsx';
@@ -136,25 +141,26 @@ import {
   seed as autoSeed,
 } from './AutomaticModel.ts';
 
-const SAMPLE_CHANNELS: readonly ChannelKey[] = ['email', 'sms'];
-
 /** The confirm opens once the actions' window has gone, since iOS shows one window at a time. */
 const ASK_AFTER_MS = 800;
 
 const MENU_AFTER_MS = 300;
 
 function reachedLine(m: Messages, of: ReachedOf, locale: string): string {
-  const told = channelsWords(m.sample === 'reasons' ? ['email'] : SAMPLE_CHANNELS, locale);
   if (of === 'parking' || of === 'receipts')
     return [
       W.allGuests,
-      say.onPageTold(of === 'receipts' ? channelsWords(['email', 'wa'], locale) : told),
+      say.onPageTold(
+        channelsWords(of === 'receipts' ? ['email', 'wa'] : parkingWentOn(m.sample), locale),
+      ),
       say.dayTime(dayWords(DAYS.parking, locale), PARKING_TIME),
     ].join(' · ');
   if (of === 'invite')
-    return [W.toAllGuests, told, say.dayTime(dayWords(DAYS.invite, locale), INVITE_TIME)].join(
-      ' · ',
-    );
+    return [
+      W.toAllGuests,
+      channelsWords(['email', 'sms'], locale),
+      say.dayTime(dayWords(DAYS.invite, locale), INVITE_TIME),
+    ].join(' · ');
   const draft = m.draft ?? blankDraft();
   const ticked = (['email', 'sms', 'wa'] as const).filter((key) => draft.channels[key]);
 
@@ -377,15 +383,53 @@ export function MessagesScreen({
     return () => clearInterval(tick);
   }, [ticking, dispatch]);
   // sc-134137: the cancelled line only once Soirely has answered the Cancel, never at the press.
+  const onReached = m.open?.kind === 'reached' && m.open.of === 'draft';
+  const cancelledBehind = useRef(false);
   const wasStep = useRef(step);
   useEffect(() => {
     const was = wasStep.current;
     wasStep.current = step;
     if (was !== 'countdown' || step !== 'write' || draft?.cancelled !== true) return;
+    if (onReached) {
+      readOut(W.cancelledSaid);
+      cancelledBehind.current = true;
+      return;
+    }
     if (phone) dispatch({ type: 'told', words: W.cancelled });
     else readOut(W.cancelled);
     setTimeout(() => focusChecked(bodyRef), 350);
-  }, [step, draft?.cancelled, phone, dispatch]);
+  }, [step, draft?.cancelled, onReached, phone, dispatch]);
+  // dev #174751: answered on its own Who it reached, the words are back in the box but shown on Back, with the banner and focus.
+  useEffect(() => {
+    if (onReached || !cancelledBehind.current) return;
+    cancelledBehind.current = false;
+    if (m.open?.kind !== 'draft' || draft?.cancelled !== true) return;
+    if (phone) dispatch({ type: 'told', words: W.cancelled });
+    setTimeout(() => focusChecked(bodyRef), 350);
+  }, [onReached, m.open?.kind, draft?.cancelled, phone, dispatch]);
+  // ux #172989: a New message's Cancel answered while the host is elsewhere is said once; focus stays in their box.
+  const awayCount = m.kept.filter((one) => one.away === true).length;
+  const awaySaid = useRef(awaySaidAtOpen(m));
+  useEffect(() => {
+    if (awayCount > awaySaid.current) readOut(W.cancelledSaid);
+    awaySaid.current = awayCount;
+  }, [awayCount]);
+  // sc-134137: an earlier message's Cancel, once Soirely answers it, is said and leaves focus in the box, as the box's own does.
+  const earlierHeld = (m.thread?.earlier ?? []).filter(holding).length;
+  const wasHeld = useRef(earlierHeld);
+  useEffect(() => {
+    const was = wasHeld.current;
+    wasHeld.current = earlierHeld;
+    if (earlierHeld >= was || draft?.cancelled !== true) return;
+    if (onReached) {
+      readOut(W.cancelledSaid);
+      cancelledBehind.current = true;
+      return;
+    }
+    if (phone) dispatch({ type: 'told', words: W.cancelled });
+    else readOut(W.cancelled);
+    setTimeout(() => focusChecked(bodyRef), 350);
+  }, [earlierHeld, draft?.cancelled, onReached, phone, dispatch]);
   useEffect(() => {
     if (step === 'countdown' && seconds != null) {
       const words = spokenAt(seconds, count);
@@ -508,8 +552,11 @@ export function MessagesScreen({
       ownDesign(W.notMatched);
       return;
     }
-    if (id.kind === 'draft') dispatch({ type: 'openThread', id: id.id });
-    else dispatch({ type: 'open', open: id });
+    if (id.kind === 'draft') {
+      const away = isAway(m, id.id);
+      dispatch({ type: 'openThread', id: id.id });
+      if (away && phone) dispatch({ type: 'told', words: W.cancelled });
+    } else dispatch({ type: 'open', open: id });
   };
   const onNew = (picking: boolean) => {
     if (m.closed != null || reading) return;
@@ -526,7 +573,7 @@ export function MessagesScreen({
     setTimeout(() => moveScreenReaderFocus(node ?? null), 300);
   };
   const stopKey = m.open?.kind === 'guest' && m.open.key !== 'unknown' ? m.open.key : null;
-  const stopName = stopKey == null ? '' : GUESTS[stopKey].name;
+  const stopName = stopKey == null ? '' : nameOf(guestOf(m, stopKey));
   const changeStop = (change: (now: Stopping) => Stopping) =>
     dispatch({ type: 'stopping', change });
   const save = (key: GuestKey, what: StopSave) => {
@@ -537,7 +584,7 @@ export function MessagesScreen({
       if (what === 'stop') afterAsk.current = 'inset';
       changeStop((now) => settled(now, key, true));
       if (what === 'stop') return;
-      dispatch({ type: 'told', words: sayStop.writesAgain(GUESTS[key].name) });
+      dispatch({ type: 'told', words: sayStop.writesAgain(nameOf(guestOf(m, key))) });
       setTimeout(() => moveScreenReaderFocus(moreRef.current), 350);
     }, STOP_MS);
   };
@@ -671,8 +718,9 @@ export function MessagesScreen({
       }
     },
     onResent: (sent, ticks) => {
+      const refusedOff = resendRefusedOff(m);
       dispatch({ type: 'resent', ticks });
-      if (onConfirmPress(m.soirelyStop) === 'refuse') return;
+      if (refusedOff || onConfirmPress(m.soirelyStop) === 'refuse') return;
       dispatch({ type: 'told', words: say.queued(sent) });
     },
     ownDesign,

@@ -165,6 +165,7 @@ function Choosing({
     },
     onEnter: () => void save(),
     onEscape: onCancel,
+    optionIdPrefix: 'tz-opt-',
   });
 
   function pick(zone: TimeZoneOption): void {

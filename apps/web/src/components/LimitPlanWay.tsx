@@ -1,9 +1,10 @@
 import type { BillingPlan, Membership } from '@soirely/api-client';
-import { ownerAskPress, type OwnerAsk, type PlanWay } from '@soirely/domain';
+import { askNotSentLine, ownerAskPress, type OwnerAsk, type PlanWay } from '@soirely/domain';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
+import { dateLocale } from '../i18n/index.ts';
 import { offButton } from '../offButton.ts';
 import { PlanChangeLayers, usePlanChange } from '../routes/app/settings/PlanChangeSteps.tsx';
 
@@ -91,7 +92,7 @@ export function AskOwnerWay({
         {ask.now === 'notSent' && (
           <p className="desk-error">
             <Glyph name="clear" size={15} weight={2.6} />
-            {t('limitReached.askNotSent')}
+            {askNotSentLine(ask, t, 'limitReached', dateLocale())}
           </p>
         )}
       </div>

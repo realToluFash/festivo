@@ -1,8 +1,10 @@
+import { FailedMessageLine } from '../routes/app/events/FailedMessageLine.tsx';
 import { Fragment } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import {
   type ConvoId,
+  type NotSentOut,
   type Out,
   type Reach,
   EVENT_NAME,
@@ -15,6 +17,7 @@ import {
   PARKING_OF,
   PARKING_SEEN,
   READER,
+  dayWords,
   earlierReachLine,
   filled,
   many,
@@ -87,16 +90,21 @@ export function Receipt({
   reach,
   line = filled(MW.seenBy, { count: reach.seen }),
   onWho,
+  gone = false,
 }: {
   reach: Reach;
   line?: string;
   onWho: () => void;
+  /** sc-174692: everyone it went to has since been removed or erased; one line in place of the count and the bar. */
+  gone?: boolean;
 }) {
   return (
     <div className="mg-receipt">
-      <ReachBar reach={reach} />
+      {!gone && <ReachBar reach={reach} />}
       <p className="mg-receipt-words">
-        {filled(MW.reached, { count: reach.reached, total: reach.of })} · {line}
+        {gone
+          ? MW.noRecipientsLeft
+          : `${filled(MW.reached, { count: reach.reached, total: reach.of })} · ${line}`}
       </p>
       <button type="button" className="desk-text mg-who" onClick={onWho}>
         {MW.whoItReached}
@@ -126,6 +134,18 @@ function useOwnWords(): Bit {
   const words = useFooterWords();
 
   return { words: words.soirelysOwn, lang: words.lang, prose: true };
+}
+
+/** sc-134137: a Send or Schedule that failed after a Cancel closed its check, said with the check's own words; a Schedule names its time. */
+function notSentWords(notSent: NotSentOut): string {
+  const offline = notSent.why === 'offline';
+
+  if (notSent.at == null) return offline ? MW.failOffline : MW.failRefused;
+
+  return filled(offline ? MW.notScheduledOffline : MW.notScheduledRefused, {
+    date: dayWords(notSent.at.day),
+    time: notSent.at.time,
+  });
 }
 
 /** A message to many as it goes: ten seconds, Sending…, who it reached, or why nothing went; an earlier one keeps its reach in its line. */
@@ -170,7 +190,10 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
         bare={bare}
       >
         {out.stage === 'countdown' && (
-          <Countdown left={out.left} onCancel={() => act({ kind: 'hold' })} />
+          <Countdown
+            left={out.left}
+            onCancel={() => act({ kind: 'hold', at: inbox.outs.indexOf(out) })}
+          />
         )}
         {out.stage === 'sending' && (
           <p className="mg-sending">
@@ -200,21 +223,15 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
           />
         )}
         {out.stage === 'failed' && (
-          <div className="mg-failed" role="alert">
-            <p>
-              <Glyph name="alert" size={15} weight={2.2} />
-              {MW.failed}
-            </p>
-            <button
-              type="button"
-              className="desk-text"
-              data-focus="try"
-              onClick={() => act({ kind: 'stage', from: 'failed', to: 'sending' })}
-            >
-              <Glyph name="refresh" size={17} weight={2.2} />
-              {MW.tryAgain}
-            </button>
-          </div>
+          <FailedMessageLine
+            text={out.notSent == null ? MW.failed : notSentWords(out.notSent)}
+            label={MW.tryAgain}
+            waiting={out.notSent?.waiting === true}
+            onRetry={() => {
+              if (out.notSent == null) act({ kind: 'stage', from: 'failed', to: 'sending' });
+              else act({ kind: 'tryAgain' });
+            }}
+          />
         )}
       </HostBubble>
       {out.stage === 'sending' && !compact && (
@@ -333,13 +350,16 @@ export function StreamItems({ thread }: { thread: ConvoId }) {
         <li className="mg-said is-host">
           <Receipt
             reach={reach}
+            gone={inbox.inviteGone === true}
             onWho={() => {
               act({ kind: 'reached', of: 'invite', thread: 'invite' });
               focus('heading');
             }}
           />
         </li>
-        <SystemLine glyph="tick">{many('nowInvited', INVITE_REACH.reached)}</SystemLine>
+        {inbox.inviteGone !== true && (
+          <SystemLine glyph="tick">{many('nowInvited', INVITE_REACH.reached)}</SystemLine>
+        )}
         {outsIn(inbox, thread).length > 0 && <DayRule>Today</DayRule>}
         <Outs thread={thread} follows />
       </>

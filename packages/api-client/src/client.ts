@@ -95,7 +95,7 @@ import {
   type ContactGuest,
   type ImportCounts,
   type ImportedGuests,
-  type ImportedFile,
+  type ImportOrigin,
   type ImportReversed,
   type ImportRow,
   type ImportRun,
@@ -629,12 +629,12 @@ export interface NotificationArrival extends UnreadCount {
 export type GuestChangeKind = 'replied' | 'changed' | 'needs' | 'flagged';
 const GUEST_CHANGE_KINDS: readonly GuestChangeKind[] = ['replied', 'changed', 'needs', 'flagged'];
 
-/** Make live's offer: Soirely's invitation to the guests Not yet invited, by email and SMS, never by WhatsApp until sc-45251. */
+/** Make live's offer: Soirely's invitation to the guests Not yet invited, by email, SMS and WhatsApp (sc-45251). */
 const INVITATION_OFFER = {
   kind: 'invitation',
   audience: 'conditions',
   conditions: [{ type: 'notInvited' }],
-  channels: ['email', 'sms'],
+  channels: ['email', 'sms', 'whatsapp'],
 } as const;
 
 export interface GuestChange {
@@ -1123,6 +1123,7 @@ export type EventStatus = EventState;
 export interface OrganisationEvent {
   id: string;
   organisationId: string;
+  organisationCountry?: string;
   name: string;
   type: EventType;
   status: EventStatus;
@@ -6003,7 +6004,7 @@ export class ApiClient {
     return this.post<void>(`${this.noticesPath(eventId)}/dismiss`);
   }
 
-  /** Make live's offer (sc-3971): Soirely's invitation to every guest Not yet invited, by email and SMS. 422 `invitation_unreachable` with `count` when no channel reaches anybody. */
+  /** Make live's offer (sc-3971): Soirely's invitation to every guest Not yet invited, by email, SMS and WhatsApp. 422 `invitation_unreachable` with `count` when no channel reaches anybody. */
   invitationOfferCheck(eventId: string): Promise<GuestMessageCheck> {
     return this.post<GuestMessageCheck>(`${this.messagesPath(eventId)}/check`, INVITATION_OFFER);
   }
@@ -6111,15 +6112,15 @@ export class ApiClient {
     );
   }
 
-  /** Send now on a Scheduled message: into its ten seconds, which start when its countdown shows, and it goes by the time answered all the same. */
+  /** Send now on a Scheduled message: into its ten seconds, which start when its countdown shows, and it goes by the time answered all the same. It answers the message as a read gives it, so its countdown shows from the answer. */
   /** `without` is a Send without on its check (sc-114844): ticked paid channels left out, put back if the ten seconds are cancelled. */
   async sendGuestMessageNow(
     eventId: string,
     messageId: string,
     without: GuestMessageChannel[] = [],
     rates: string | null = null,
-  ): Promise<string> {
-    const body = await this.post<{ sendsAt: string }>(
+  ): Promise<{ sendsAt: string; message: GuestMessageDetails }> {
+    return this.post<{ sendsAt: string; message: GuestMessageDetails }>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/send-now`,
       {
         ...(without.length > 0 ? { without } : {}),
@@ -6127,8 +6128,6 @@ export class ApiClient {
         pressedAt: this.pressedAt(),
       },
     );
-
-    return body.sendsAt;
   }
 
   /** Now on Soirely's clock, as this page reads it. */
@@ -7494,7 +7493,19 @@ export class ApiClient {
 
   /** Every row or none (sc-7579): `validation_failed` on `guests[i].…`, and 403 `plan_limit_reached` for the whole pick. */
   async addGuestsFromContacts(eventId: string, guests: readonly ContactGuest[]): Promise<number> {
-    const body = await this.post<{ added?: unknown }>(`${this.guestsPath(eventId)}/from-contacts`, {
+    return this.addReviewedGuests(eventId, 'from-contacts', guests);
+  }
+
+  async addGuestsFromPaste(eventId: string, guests: readonly ContactGuest[]): Promise<number> {
+    return this.addReviewedGuests(eventId, 'from-paste', guests);
+  }
+
+  private async addReviewedGuests(
+    eventId: string,
+    route: 'from-contacts' | 'from-paste',
+    guests: readonly ContactGuest[],
+  ): Promise<number> {
+    const body = await this.post<{ added?: unknown }>(`${this.guestsPath(eventId)}/${route}`, {
       guests,
     });
 
@@ -7506,7 +7517,7 @@ export class ApiClient {
     eventId: string,
     rows: readonly ImportRow[],
     counts: ImportCounts,
-    from: ImportedFile,
+    from: ImportOrigin,
     key: string,
   ): Promise<ImportedGuests> {
     const body = await this.post<Partial<ImportedGuests>>(
@@ -7557,8 +7568,15 @@ export class ApiClient {
 
   async guestRoom(eventId: string): Promise<GuestRoom> {
     const body = await this.get<Partial<GuestRoom>>(`${this.guestsPath(eventId)}/room`);
+    const raised = body?.raised;
 
     return {
+      raised:
+        typeof raised?.planAllowed === 'number' &&
+        typeof raised.endsAt === 'string' &&
+        typeof raised.until === 'string'
+          ? raised
+          : null,
       plan: typeof body?.plan === 'string' ? body.plan : '',
       allowed: typeof body?.allowed === 'number' ? body.allowed : null,
       people: typeof body?.people === 'number' ? body.people : 0,
@@ -10503,6 +10521,9 @@ function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
   return {
     id: candidate.id as string,
     organisationId: candidate.organisationId as string,
+    ...(typeof candidate.organisationCountry === 'string'
+      ? { organisationCountry: candidate.organisationCountry }
+      : {}),
     name: candidate.name as string,
     type,
     status,

@@ -158,6 +158,40 @@ def follow_up(story):
     return finished(story) or story["state"] in R.FOLLOWING_UP and not story.get("archived")
 
 
+# The notes `review` and `to-qa` post as they move a story: the move queues the role told,
+# whose run on the story reads the note, so the note itself wakes nobody.
+HANDOFF = re.compile(r"PR #\d+ passed review at \w+:|Review of PR #\d+ at \w+: \d+ blocking\.|"
+                     r"PR #\d+ merged as \w+\.")
+
+
+def wakes(role, comment, story):
+    """Whether a comment open for the role is a reason to run it now. A story in Ready For QA
+    waits there until a tester picks it, and the pick shows every comment to the testers."""
+    body = (comment["text"] or "").partition("\n")[2]
+    if HANDOFF.match(body):
+        return False
+    return not (role in R.TESTERS and story["state"] == "Ready For QA")
+
+
+TAKEN_OVER_GRACE = 60 * 60
+
+
+def read_before_takeover(stories, roles, handled, testers, before):
+    """Comments still open for roles this machine has just taken from another, posted before
+    `before`. The machine that held the role read them, and only its own queue knows which it
+    settled without a reply, so they would all wake the role here at once."""
+    found = {}
+    for story in stories:
+        if story.get("archived"):
+            continue
+        for role in roles:
+            for comment in open_for(role, story, handled, testers):
+                at = T.epoch(comment.get("at"))
+                if at is not None and at < before:
+                    found.setdefault(role, []).append(comment["id"])
+    return found
+
+
 def inbox_items(stories, handled=frozenset(), testers=None):
     """A comment on a Done story wakes as on any other, if it came after the story was done:
     what was left open before then was settled by finishing it."""
@@ -166,7 +200,8 @@ def inbox_items(stories, handled=frozenset(), testers=None):
         if story.get("archived"):
             continue
         for role in R.ROLES:
-            waiting = open_for(role, story, handled, testers)
+            waiting = [c for c in open_for(role, story, handled, testers)
+                       if wakes(role, c, story)]
             if finished(story):
                 waiting = [c for c in waiting if (c["at"] or "") > (story["moved_at"] or "")]
             if waiting:
@@ -485,6 +520,7 @@ def plan_items(stories, testers, here):
 # A push after the pass leaves the story in Passed Code Review, but the pass no longer
 # covers its head, so the lead looks again.
 REVIEWED = ("In Review", "Passed Code Review")
+REVIEW_COMING = ("In Progress", "Failed Code Review", "In Review")
 
 
 def review_items(stories, prs):
@@ -539,13 +575,21 @@ def review_items(stories, prs):
                                f"PR #{pr['number']} at {sha[:7]}: {why}",
                                REVIEW, story, pr))
     # A review item already shows every open thread; otherwise a reply in an open thread
-    # is work of its own, whatever state the story is in.
+    # is work of its own. Not while the story's own pull request has no pass at its head and
+    # is still its builder's or waiting for green checks: the builder answers every thread
+    # and hands it back, and the review that follows reads the replies.
     reviewing = {item["pr"] for item in items}
     by_id = {story["id"]: story for story in stories}
     for pr in prs:
         story = by_id.get(pr["story_id"])
         if pr["state"] != "open" or pr["number"] in reviewing or not story \
                 or story.get("archived"):
+            continue
+        verdict = latest_verdict(pr)
+        passed = verdict and verdict["verdict"] == "pass" \
+            and covers(verdict, pr["head_sha"], pr.get("carried"))
+        if story["state"] in REVIEW_COMING and not passed \
+                and not (design_pr(pr) or side_pr(story, pr) or follow_up(story)):
             continue
         answered = answered_threads(pr)
         if answered:
@@ -570,6 +614,25 @@ def ops_pr(story, pr):
     tester's check put in the repository. The lead reviews it and ops answers its threads
     and merges it, while the story keeps its state."""
     return R.is_ops_branch(pr.get("branch")) and R.builder_of(story["labels"]) != "ops"
+
+
+def merged_by_sq(story, pr, prs):
+    """A passed pull request sq merges itself, since nothing around its merge is a judgment:
+    one whose story stays where it is (a design pull request, ops's on another role's story,
+    a follow-up's), or a story's only open one in Passed Code Review with no task left to
+    tick. A story built in steps or split over pull requests, a translation ticket, and a
+    demo-only story's design are left to their role, who ticks the task or moves the story."""
+    if linguists(story) or side_pr(story, pr) and not ops_pr(story, pr):
+        return False
+    if design_pr(pr):
+        return not (R.DEMO_ONLY in story["labels"] and story["state"] == "Needs Design")
+    if ops_pr(story, pr) or follow_up(story):
+        return True
+    others = [other for other in prs if other.get("story_id") == story["id"]
+              and other["state"] == "open" and other["number"] != pr["number"]
+              and not design_pr(other)]
+    return story["state"] == "Passed Code Review" and not others \
+        and not any(not task["done"] for task in story.get("tasks") or [])
 
 
 def design_pr(pr):

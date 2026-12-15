@@ -6,7 +6,7 @@ import { numberFormat } from './locales.ts';
 
 /** The new work a read-only organisation refuses (sc-3937); the app makes only the first four. */
 export type ReadOnlyMetAt =
-  'makeLive' | 'createEvent' | 'guestNotLive' | 'import' | 'invite' | 'message';
+  'makeLive' | 'createEvent' | 'guestNotLive' | 'import' | 'importPaste' | 'invite' | 'message';
 
 /** sc-3930's refusal in its order: what happened, what is safe, the way past, and the one way back. */
 export interface ReadOnlyRefusal {
@@ -23,6 +23,7 @@ const SAFE: Record<ReadOnlyMetAt, string> = {
   createEvent: 'readOnly.safe.form',
   guestNotLive: 'readOnly.safe.form',
   import: 'readOnly.safe.import',
+  importPaste: 'readOnly.safe.importPaste',
   invite: 'readOnly.safe.form',
   message: 'readOnly.safe.message',
 };
@@ -32,6 +33,7 @@ const BACK: Record<ReadOnlyMetAt, string> = {
   createEvent: 'readOnly.back.form',
   guestNotLive: 'readOnly.back.form',
   import: 'readOnly.back.import',
+  importPaste: 'readOnly.back.import',
   invite: 'readOnly.back.invitation',
   message: 'readOnly.back.message',
 };

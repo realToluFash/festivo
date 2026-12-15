@@ -34,6 +34,7 @@ import {
   rowLine,
   sendFailed,
   sendKey,
+  messageRequest,
   sendProblem,
   answering,
   WAITING,
@@ -919,4 +920,55 @@ describe('a list To could not read (sc-31556, #148975)', () => {
     expect(unloadedOf({ saved: true, guests: true }, { saved: book, guests: [] })).toEqual([]);
     expect(unloadedOf(none, { saved: null, guests: null })).toEqual([]);
   });
+});
+
+describe('retrying a follow-up after Cancel replaced its check', () => {
+  it.each(['countdown', 'later'] as const)(
+    'retries %s with the original request after a newer press',
+    async (goes) => {
+      const sendGuestMessage = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue({ id: 'message' });
+      const client = { sendGuestMessage };
+      const at = goes === 'later' ? '2026-12-20T19:00:00Z' : null;
+      const written = {
+        ...BLANK,
+        message: 'Parking is round the back',
+        channels: ['sms', 'email'] as const,
+      };
+      const key = sendKey(null, written, () => 'parking', at, 'first', ['sms']);
+      const input = {
+        ...inputOf(written, 'first'),
+        goes,
+        ...(at == null ? {} : { at }),
+        rates: 'quote-1',
+        without: ['sms' as const],
+      };
+      const parking = messageRequest(client, 'event', input, key.key);
+      await expect(parking.attempt()).rejects.toThrow('offline');
+
+      const newer = { ...written, message: 'Gates open at six' };
+      const newerKey = sendKey(key, newer, () => 'gates', null, 'first');
+      await messageRequest(
+        client,
+        'event',
+        { ...inputOf(newer, 'first'), goes: 'countdown' },
+        newerKey.key,
+      ).attempt();
+
+      await parking.attempt();
+      expect(sendGuestMessage).toHaveBeenNthCalledWith(1, 'event', input, 'parking');
+      expect(sendGuestMessage).toHaveBeenNthCalledWith(
+        2,
+        'event',
+        expect.objectContaining({ message: newer.message }),
+        'gates',
+      );
+      expect(sendGuestMessage).toHaveBeenNthCalledWith(3, 'event', input, 'parking');
+      expect(sendKey(key, written, () => 'changed delivery', at, 'first').key).toBe(
+        'changed delivery',
+      );
+    },
+  );
 });

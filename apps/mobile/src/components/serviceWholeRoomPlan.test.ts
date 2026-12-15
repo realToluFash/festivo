@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { URL } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
@@ -7,6 +8,13 @@ const requests = readFileSync(new URL('./FloorRequests.tsx', import.meta.url), '
 const tab = readFileSync(new URL('./ServiceTab.tsx', import.meta.url), 'utf8');
 const sheet = readFileSync(new URL('./Sheet.tsx', import.meta.url), 'utf8');
 const tabs = readFileSync(new URL('./ServiceTabs.tsx', import.meta.url), 'utf8');
+const androidFocus = readFileSync(
+  new URL(
+    '../../modules/screen-reader-focus/android/src/main/java/expo/modules/screenreaderfocus/ScreenReaderFocusModule.kt',
+    import.meta.url,
+  ),
+  'utf8',
+);
 
 describe("Service's whole room on the tablet (sc-4026)", () => {
   it('lays the plan out in the sorted sections, never in the order the read arrived in', () => {
@@ -62,6 +70,18 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
       /ref=\{tileRef\(table\.key\)\}\s*onPress=\{\(\) => onOpen\(table\.key\)\}\s*onFocus=\{\(\) => onFocus\(table\.key\)\}/u,
     );
     expect(list.match(/<Pressable\b/gu)).toHaveLength(2);
+  });
+
+  it('installs the reason field’s outgoing Tab link on Android’s EditText (sc-169348)', () => {
+    expect(source).toMatch(
+      /if \('isFocused' in node\) \{[\s\S]*?nativeFocus\s*\.setInputNextFocusForward\?\.\(tag, to\)/u,
+    );
+    expect(androidFocus).toMatch(
+      /AsyncFunction\("setInputNextFocusForward"\) \{ viewTag: Int, nextTag: Int ->\s*val input = appContext\.findView<View>\(viewTag\) as\? EditText \?: return@AsyncFunction false\s*input\.nextFocusForwardId = nextTag\s*true/u,
+    );
+    expect(source).toMatch(
+      /if \(installed === true\) \{\s*recordLink\(node, to\);\s*unconfirmedInputs\.delete\(node\);\s*\} else if \(retry\) requestAnimationFrame\(\(\) => void installLink\(false\)\);/u,
+    );
   });
 
   it('runs Tab on through Alerts’ buttons to the service tab bar’s first tab, or to the docked panel’s Close, through a stop at the page’s end that hands focus on (sc-146603)', () => {
@@ -148,9 +168,10 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(source).toMatch(
       /const to = lastPlanStop\(drawnStops\(\)\);\s*if \(to != null\) moveKeysBack\(stopNode\(to\)\);/u,
     );
-    expect(source).toMatch(
-      /beforeClose=\{panelBack\}\s*closeHeard=\{\{\s*onFocus: \(\) => \{\s*gate\(PANEL_BACK, true\);[\s\S]{0,80}?\},\s*onBlur: \(\) => \{\s*shutSoon\(PANEL_BACK\);/u,
-    );
+    const beforeClose = source.indexOf('beforeClose={panelBack}');
+    const closeHandlers = source.slice(beforeClose, source.indexOf('}}', beforeClose));
+    expect(closeHandlers).toMatch(/onFocus: \(\) => \{[\s\S]*?gate\(PANEL_BACK, true\);/u);
+    expect(closeHandlers).toMatch(/onBlur: \(\) => \{[\s\S]*?shutSoon\(PANEL_BACK\);/u);
     expect(panel).toMatch(
       /\{beforeClose\}\s*<SecondaryButton\s*ref=\{closeRef\}[\s\S]*?\{\.\.\.closeHeard\}/u,
     );
@@ -164,7 +185,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
 
   it('on its side, names the docked panel’s request buttons in the chain after Close, so Android does not sort them round it (qa7, #169074)', () => {
     expect(source).toMatch(
-      /stops=\{docked \? \{ ref: tileRef, heard: panelHeard, onRun: setPanelButtons \} : undefined\}/u,
+      /stops=\{\{ ref: tileRef, heard: panelHeard, onRun: setPanelButtons \}\}/u,
     );
     expect(source).toMatch(/onRefused=\{onRefused\}\s*stops=\{stops\}/u);
     expect(requests).toMatch(

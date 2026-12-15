@@ -1,4 +1,5 @@
 import {
+  type ApiClient,
   ApiError,
   type ChangeKind,
   type DeliveryState,
@@ -185,10 +186,20 @@ export function sendKey(
   mint: () => string,
   at: string | null = null,
   follows: string | null = null,
+  without: readonly GuestMessageChannel[] = [],
 ): SendKey {
-  const of = JSON.stringify({ ...inputOf(written, follows), at });
+  const of = JSON.stringify({ ...inputOf(written, follows), at, without });
 
   return was?.of === of ? was : { of, key: mint() };
+}
+
+export function messageRequest(
+  api: Pick<ApiClient, 'sendGuestMessage'>,
+  eventId: string,
+  input: GuestMessageInput,
+  key: string,
+) {
+  return { input, key, attempt: () => api.sendGuestMessage(eventId, input, key) };
 }
 
 export type SendProblem =
@@ -454,11 +465,6 @@ function noPhone(delivery: GuestMessageDelivery): boolean {
   );
 }
 
-/** Cancelled by Soirely's stop (sc-156159): never tried, so never Failed, and never counted as reached. */
-function caughtByStop(delivery: GuestMessageDelivery): boolean {
-  return delivery.state === 'not_sent' && delivery.reason === 'messages_stopped';
-}
-
 const MORNING = Date.UTC(2000, 0, 1, 9, 0);
 
 /** 09:00, when a text or WhatsApp message waiting out the guest's night goes. */
@@ -490,7 +496,7 @@ export interface ReadAt {
 }
 
 function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
-  if (caughtByStop(delivery)) return t('messagesStop.caughtState');
+  if (receiptGroupOf(delivery) === 'stopped') return t('eventMessages.receipt.stopped');
   if (delivery.state === 'queued' && delivery.held === 'credits')
     return t('eventMessages.heldForCredits');
   if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
@@ -522,7 +528,7 @@ export const MARKS: Record<DeliveryState, MarkKey> = {
 
 /** The mark beside a line follows its words: a failed text is the bounced cross, a stopped one the optout slash, as the demo draws them. */
 function markOf(delivery: GuestMessageDelivery, now: number | undefined): MarkKey {
-  if (caughtByStop(delivery)) return 'notsent';
+  if (receiptGroupOf(delivery) === 'stopped') return 'notsent';
   if (unconfirmed(delivery, now)) return 'unconfirmed';
   if (noPhone(delivery)) return 'none';
   if (smsFailed(delivery) || whatsAppFailed(delivery)) return 'bounced';
@@ -532,7 +538,6 @@ function markOf(delivery: GuestMessageDelivery, now: number | undefined): MarkKe
 }
 
 function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
-  if (caughtByStop(delivery)) return null;
   if (
     delivery.state === 'not_sent' &&
     (delivery.reason === 'too_late' || delivery.reason === 'stopped_after_24h')
@@ -568,6 +573,8 @@ export function deliveryLines(
   when: (at: string) => string,
   { now, locale }: ReadAt,
 ): string[] {
+  if (receiptGroupOf(delivery) === 'stopped') return [];
+
   const waits = waitsForMorning(delivery);
   const notConfirmed = unconfirmed(delivery, now);
 

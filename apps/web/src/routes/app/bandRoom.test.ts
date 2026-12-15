@@ -27,6 +27,20 @@ describe('nextSteps (sc-169519)', () => {
     expect(nextSteps(1, room(71 + 70), [70])).toBe(0);
   });
 
+  it('starts at Menu’s word when the bar has no Assistant', () => {
+    expect(nextSteps(1, room(90, 42), [], 1)).toBe(1);
+    expect(nextSteps(1, room(30, 42), [], 1)).toBe(2);
+  });
+
+  it('gives back the mark and Menu’s word without going below the floor', () => {
+    const withMark = nextSteps(3, room(150), [0, 42, 25], 1);
+    expect(withMark).toBe(2);
+
+    const withMenuWord = nextSteps(withMark, room(125, 25), [0, 42], 1);
+    expect(withMenuWord).toBe(1);
+    expect(nextSteps(withMenuWord, room(83, 42), [], 1)).toBe(1);
+  });
+
   it('keeps a step whose put-back reads 1 px roomier than where it was taken, as rounding on a 2x screen gives', () => {
     expect(nextSteps(0, room(68, 42), [])).toBe(1);
     expect(nextSteps(1, room(111, 0), [42])).toBe(1);

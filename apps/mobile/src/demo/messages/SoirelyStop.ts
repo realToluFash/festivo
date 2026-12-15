@@ -13,9 +13,8 @@ export function isSoirelyStopState(state: string | null): state is SoirelyStopSt
   return SOIRELY_STOP_STATES.some((one) => one === state);
 }
 
-/** The demo's today is Tue, Nov 3 at 09:41 and Parking went at 18:20 the day before, so the stop runs that evening, while its texts wait for 09:00. */
+/** The demo's today is Tue, Nov 3 at 09:41 and Parking went at 18:20 the day before, so the stop runs that evening, while some of its texts still wait. */
 export const STOP_AT = { date: '2026-11-02', time: '20:40' } as const;
-export const QUIET_ENDS = '09:00';
 
 /** `seen` is false while the page still shows what it loaded before the stop ran. */
 export interface SoirelyStop {
@@ -58,8 +57,6 @@ export const STW = {
   creditsBack: 'The credits set aside for it are back in your balance.',
   group: 'Not sent: messages stopped',
   groupCount: (count: number) => `${count} not sent: messages stopped`,
-  caughtText: (time: string) =>
-    `Text waited until ${time}, their time, and was cancelled when messages were stopped.`,
 };
 
 function wallDay(date: string, locale: string, options: Intl.DateTimeFormatOptions): string {

@@ -6,6 +6,7 @@ import {
   type SupportCreditRequest,
   type SupportCredits,
 } from '@soirely/api-client';
+import { moneyLanguage, readWhole } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -79,13 +80,18 @@ function atLine(iso: string, locale: string, t: TFunction): string {
 }
 
 /** What the client can say before sending; the API says the same again. */
-function checkCredits(form: CreditForm, left: number | null, t: TFunction): CreditErrors {
+function checkCredits(
+  form: CreditForm,
+  left: number | null,
+  locale: string,
+  t: TFunction,
+): CreditErrors {
   const errors: CreditErrors = {};
-  const amount = form.amount.trim();
-  if (amount === '') errors.amount = t(k('amountBlank'));
-  else if (!/^\d+$/u.test(amount) || Number(amount) < 1) errors.amount = t(k('amountWhole'));
+  const amount = readWhole(form.amount, moneyLanguage(locale));
+  if (form.amount.trim() === '') errors.amount = t(k('amountBlank'));
+  else if (amount == null || amount < 1) errors.amount = t(k('amountWhole'));
   else if (left === 0) errors.amount = t(k('noneLeft'));
-  else if (left != null && Number(amount) > left) errors.amount = t(k('amountLeft'), { left });
+  else if (left != null && amount > left) errors.amount = t(k('amountLeft'), { left });
   if (form.reason.trim() === '') errors.reason = t(k('reasonBlank'));
 
   return errors;
@@ -401,7 +407,7 @@ function CreditDialog({
   const change = (next: CreditForm) => {
     setForm(next);
     if (!pressed) return;
-    const now = checkCredits(next, left, t);
+    const now = checkCredits(next, left, locale, t);
     setErrors((shown) => {
       const kept: CreditErrors = {};
       for (const key of Object.keys(now) as (keyof CreditForm)[]) {
@@ -415,7 +421,7 @@ function CreditDialog({
 
   const save = () => {
     if (sending) return;
-    const found = checkCredits(form, left, t);
+    const found = checkCredits(form, left, locale, t);
     setPressed(true);
     setErrors(found);
     setFailed(false);
@@ -424,7 +430,7 @@ function CreditDialog({
       return;
     }
     setSending(true);
-    const amount = form.amount.trim();
+    const amount = String(readWhole(form.amount, moneyLanguage(locale)));
     const reason = form.reason.trim();
     const sent =
       action.kind === 'grant'

@@ -239,10 +239,13 @@ export function NewComposer({
   onSend,
   editing,
   held = false,
+  shrinks = false,
 }: {
   written: Written;
   refused: FieldWords;
   tight: boolean;
+  /** The box gives up height, down to a line, before the composer runs past what holds it (sc-172033). */
+  shrinks?: boolean;
   busy: boolean;
   /** Read in full ink, nothing typed taken, while Soirely answers the check's Send (sc-134695). */
   held?: boolean;
@@ -278,7 +281,7 @@ export function NewComposer({
   };
 
   return (
-    <View style={[styles.composer, focused > 0 && styles.composerOn]}>
+    <View style={[styles.composer, focused > 0 && styles.composerOn, shrinks && styles.shrink]}>
       <View style={styles.subjectRow}>
         <TextField
           {...focus}
@@ -314,7 +317,7 @@ export function NewComposer({
         multiline
         autoFocus={autoFocus}
         autoCapitalize="sentences"
-        style={[styles.bare, styles.body, tight && styles.bodyTight]}
+        style={[styles.bare, styles.body, tight && styles.bodyTight, shrinks && styles.shrink]}
         label={t('eventMessages.message')}
         testID="messages.body"
       />
