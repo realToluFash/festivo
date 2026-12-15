@@ -3584,15 +3584,9 @@ export function EventMessages({
       </View>
     ) : null;
   const pushed = pushedOpen ? (
-    open?.kind === 'person' ? (
-      <Pushed key={open.key} drag={swipe.taking ? swipe.shift : undefined}>
-        {page}
-      </Pushed>
-    ) : (
-      <Pushed key={openId} drag={swipe.taking ? swipe.shift : undefined}>
-        {page}
-      </Pushed>
-    )
+    <Pushed key={openId} drag={swipe.taking ? swipe.shift : undefined}>
+      {page}
+    </Pushed>
   ) : null;
 
   if (phone)

@@ -75,7 +75,15 @@ export function ReplyComposer({
         if (remaining.length === 0) return;
         try {
           const other = await api.answerCheck(eventId, guestId, remaining);
-          if (active) setAlternatives(remaining.filter((channel) => other[REACHED[channel]] > 0));
+          if (active)
+            setAlternatives(
+              remaining.filter(
+                (channel) =>
+                  other[REACHED[channel]] > 0 &&
+                  (channel !== 'sms' || other.textsWaiting + other.textsHeld === 0) &&
+                  (channel !== 'whatsapp' || other.whatsAppWaiting + other.whatsAppHeld === 0),
+              ),
+            );
         } catch {
           if (active) setAlternatives([]);
         }
@@ -214,6 +222,15 @@ export function ReplyComposer({
           {channel == null && (
             <Text size={13.5} style={styles.secondary}>
               {t('eventMessages.noNoticeChannel')}
+            </Text>
+          )}
+          {closed == null && check?.smsNotice != null && (
+            <Text size={13.5} style={styles.secondary}>
+              {[
+                t('eventMessages.sms'),
+                t('eventMessages.smsParts', { count: check.smsNotice.parts }),
+                t(check.smsNotice.unicode ? 'eventMessages.smsUnicode' : 'eventMessages.smsGsm'),
+              ].join(' · ')}
             </Text>
           )}
           {closed == null && held == null && check?.credits != null && check.credits.used > 0 && (

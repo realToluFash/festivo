@@ -888,7 +888,7 @@ final readonly class GuestMessageSender
                 continue;
             }
             $locale = GuestLanguage::forMessage($guest);
-            $preview = $before ? $this->beforeYouComeNotice->smsPreview($event, $guest, $locale) : $this->guestMessageNotice->smsPreview($event, $guest, $locale, $invitation);
+            $preview = $before ? $this->beforeYouComeNotice->smsPreview($event, $guest, $locale) : $this->guestMessageNotice->smsPreview($event, $guest, $locale, $invitation, $text->address);
             $use = null === $preview ? null : SmsMeteredUse::of($text->address, $preview->count->parts, checkedRates: $rates);
 
             if (null !== $use) {

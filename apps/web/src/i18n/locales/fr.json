@@ -8469,6 +8469,8 @@
     "textsAndWhatsAppUse_many": "Les SMS et messages WhatsApp utilisent {{count, number}} de crédits.",
     "creditsAfter": "Crédits après l’envoi : {{count, number}}.",
     "emailNoCredits": "L’e-mail n’utilise aucun crédit.",
+    "smsGsm": "GSM-7",
+    "smsUnicode": "Unicode",
     "smsParts_one": "{{count, number}} segment",
     "smsParts_many": "{{count, number}} de segments",
     "smsParts_other": "{{count, number}} segments",

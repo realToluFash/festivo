@@ -477,7 +477,14 @@ function AnswerBox({
         api.answerCheck(eventId, guestId, remaining).then(
           (other) => {
             if (current)
-              setAlternatives(remaining.filter((channel) => other[TOLD_COUNT[channel]] > 0));
+              setAlternatives(
+                remaining.filter(
+                  (channel) =>
+                    other[TOLD_COUNT[channel]] > 0 &&
+                    (channel !== 'sms' || other.textsWaiting + other.textsHeld === 0) &&
+                    (channel !== 'whatsapp' || other.whatsAppWaiting + other.whatsAppHeld === 0),
+                ),
+              );
           },
           () => {},
         );
@@ -547,6 +554,7 @@ function AnswerBox({
   }
 
   function tellBy(channel: GuestMessageChannel): void {
+    setWindowClosed(false);
     setCheck({ kind: 'checking' });
     setAlternatives(null);
     setChosen([channel]);
@@ -596,7 +604,9 @@ function AnswerBox({
                     : 'notsent'
                 }
               />
-              {t(`eventMessages.${notSentOnKey(reason.channel, reason.reason)}`)}
+              {t(`eventMessages.${notSentOnKey(reason.channel, reason.reason)}`, {
+                language: t(`languageNamesInSentence.${language ?? 'en'}`),
+              })}
             </p>
           ))}
           {alternatives != null &&
@@ -625,6 +635,15 @@ function AnswerBox({
         <p className="mg-answer-line">
           <Glyph name="page" size={15} />
           {answerLine(by)}
+        </p>
+      )}
+      {!off && checked?.smsNotice != null && (
+        <p className="mg-answer-cost">
+          {[
+            t('eventMessages.sms'),
+            t('eventMessages.smsParts', { count: checked.smsNotice.parts }),
+            t(checked.smsNotice.unicode ? 'eventMessages.smsUnicode' : 'eventMessages.smsGsm'),
+          ].join(' · ')}
         </p>
       )}
       {!off && checked?.credits != null && checked.credits.used > 0 && (

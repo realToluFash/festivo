@@ -15,7 +15,13 @@ import {
 } from '@soirely/domain';
 import { Fragment, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
@@ -25,13 +31,14 @@ import { SearchField } from '../EventsSearch.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { DeliveryMark, MessageGlyph } from '../MessageMarks.tsx';
 import { RadioMark } from '../RadioMark.tsx';
-import { Avatar, Back, Pill } from '../SettingsParts.tsx';
+import { Avatar, Pill } from '../SettingsParts.tsx';
 import { Sheet, SheetScrollView } from '../Sheet.tsx';
 import { FocusedScreen } from '../SummaryOverlays.tsx';
 import { Row, TextAction } from '../SummaryRows.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { SheetHead } from '../budget/MarkPaid.tsx';
 import { OnlySendCard } from './Composer.tsx';
+import { PhoneBar } from './PhoneBar.tsx';
 import { ReplyComposer } from './ReplyComposer.tsx';
 
 export function PersonConversation({
@@ -68,7 +75,7 @@ export function PersonConversation({
   const [picking, setPicking] = useState<{ id: string; address: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const pickerOpener = useRef<ViewInstance>(null);
-  const stream = useRef<ScrollView>(null);
+  const stream = useRef<ScrollViewInstance>(null);
   const firstLayout = useRef(true);
   const { id: eventId, timeZone } = event;
 
@@ -128,9 +135,25 @@ export function PersonConversation({
   };
 
   return (
-    <View style={[styles.fill, phone && { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View
+      style={[
+        styles.fill,
+        phone && {
+          paddingHorizontal: tokens.spaceXxl,
+          paddingTop: insets.top,
+          paddingBottom: Math.max(insets.bottom, tokens.spaceLg),
+        },
+      ]}
+    >
       {phone && (
-        <Back label={t('eventNav.messages')} onPress={onBack} testID="messages.conversation.back" />
+        <PhoneBar
+          title={conversation == null ? '' : name}
+          onBack={onBack}
+          backLabel={t('eventNav.messages')}
+          headRef={headRef}
+          headFirst
+          testID="messages.conversation.back"
+        />
       )}
       {conversation == null ? (
         <Text size={15} style={styles.secondary}>
@@ -139,21 +162,25 @@ export function PersonConversation({
       ) : (
         <>
           <View style={styles.header}>
-            <Avatar
-              initials={sender ? '?' : conversationInitials(conversation.name ?? null)}
-              side={44}
-              tone={0}
-            />
+            {!phone && (
+              <Avatar
+                initials={sender ? '?' : conversationInitials(conversation.name ?? null)}
+                side={44}
+                tone={0}
+              />
+            )}
             <View style={styles.grow}>
-              <Text
-                ref={headRef}
-                size={18}
-                weight="bold"
-                accessibilityRole="header"
-                numberOfLines={1}
-              >
-                {name}
-              </Text>
+              {!phone && (
+                <Text
+                  ref={headRef}
+                  size={18}
+                  weight="bold"
+                  accessibilityRole="header"
+                  numberOfLines={1}
+                >
+                  {name}
+                </Text>
+              )}
               {(conversation.address != null || sender || moved != null) && (
                 <Text size={13.5} style={styles.secondary}>
                   {sender

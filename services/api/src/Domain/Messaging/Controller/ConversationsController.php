@@ -10,6 +10,7 @@ use App\Domain\Messaging\Conversations\ConversationList;
 use App\Domain\Messaging\Conversations\ConversationReader;
 use App\Domain\Messaging\GuestMessages\GuestMessageChannels;
 use App\Domain\Messaging\GuestMessages\GuestMessageCheckSerialiser;
+use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestMessageSender;
 use App\Domain\Messaging\GuestMessages\GuestReach;
@@ -26,6 +27,7 @@ use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Policy\InEvent;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
+use App\Locale\GuestLanguage;
 use App\Repository\EventRepository;
 use App\Repository\GuestRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -50,6 +52,7 @@ final readonly class ConversationsController
         private ConversationReader $conversationReader,
         private ConversationEditor $conversationEditor,
         private GuestMessageSender $guestMessageSender,
+        private GuestMessageNotice $guestMessageNotice,
         private GuestReach $guestReach,
         private GuestMessageCheckSerialiser $guestMessageCheckSerialiser,
         private GuestMessageChannels $guestMessageChannels,
@@ -149,10 +152,16 @@ final readonly class ConversationsController
         $channels = null === ($body['channels'] ?? null) ? $own : $this->guestMessageChannels->read($body['channels']);
         $plan = $this->guestMessageSender->check($event, GuestMessage::CHOSEN, [$guestId], channels: $channels, kind: GuestMessageKind::Answer);
 
+        $text = $plan->texts()[0] ?? null;
+        $preview = null !== $text && $text->isQueued()
+            ? $this->guestMessageNotice->smsPreview($event, $guest, GuestLanguage::forMessage($guest), number: $text->address)
+            : null;
+
         return new JsonResponse([
             ...$this->guestMessageCheckSerialiser->of($event, $plan, GuestMessageKind::Answer),
             'channels' => Vec\map($channels, static fn (GuestChannel $channel): string => $channel->value),
             'ownChannels' => Vec\map($own, static fn (GuestChannel $channel): string => $channel->value),
+            'smsNotice' => null === $preview ? null : ['parts' => $preview->count->parts, 'unicode' => $preview->count->unicode],
             'whatsAppSessionOpen' => Iter\contains($channels, GuestChannel::WhatsApp) && $this->guestReach->answerSessionOpen($event, $guest),
         ]);
     }

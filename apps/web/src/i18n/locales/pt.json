@@ -8469,6 +8469,8 @@
     "textsAndWhatsAppUse_many": "Os SMS e as mensagens de WhatsApp usam {{count, number}} de créditos.",
     "creditsAfter": "Créditos após o envio: {{count, number}}.",
     "emailNoCredits": "O e-mail não usa créditos.",
+    "smsGsm": "GSM-7",
+    "smsUnicode": "Unicode",
     "smsParts_one": "{{count, number}} parte",
     "smsParts_many": "{{count, number}} de partes",
     "smsParts_other": "{{count, number}} partes",

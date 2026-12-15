@@ -5578,6 +5578,8 @@
       "backToWho": "Back to Who it reached",
       "closeFilter": "Close Filter"
     },
+    "smsGsm": "GSM-7",
+    "smsUnicode": "Unicode",
     "smsParts_one": "{{count, number}} part",
     "smsParts_other": "{{count, number}} parts",
     "smsCharacters_one": "{{count, number}} character",

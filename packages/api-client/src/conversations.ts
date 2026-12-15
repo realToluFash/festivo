@@ -111,6 +111,7 @@ export interface Conversation {
 /** The send check for an answer's notice, with the channels it was worked out on and the conversation's own. */
 export interface AnswerCheck extends GuestMessageCheck {
   whatsAppSessionOpen?: boolean;
+  smsNotice?: { parts: number; unicode: boolean } | null;
   channels: GuestMessageChannel[];
   ownChannels: GuestMessageChannel[];
 }

@@ -124,8 +124,8 @@ describe('Who it reached on a phone (sc-3966, ux #131070)', () => {
   );
 
   it('is laid over the whole frame as an opened message is', () => {
-    expect(messages).toContain(
-      "phone && page != null && (open?.kind === 'message' || open?.kind === 'reached');",
+    expect(messages).toMatch(
+      /const pushedOpen =\s*phone &&\s*page != null &&\s*\(open\?\.kind === 'message' \|\| open\?\.kind === 'reached' \|\| open\?\.kind === 'person'\)/,
     );
   });
 

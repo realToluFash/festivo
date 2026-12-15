@@ -5932,6 +5932,8 @@
       "backToWho": "Revenir à « Qui l’a reçu »",
       "closeFilter": "Fermer le filtre"
     },
+    "smsGsm": "GSM-7",
+    "smsUnicode": "Unicode",
     "smsParts_one": "{{count, number}} segment",
     "smsParts_other": "{{count, number}} segments",
     "smsParts_many": "{{count, number}} de segments",

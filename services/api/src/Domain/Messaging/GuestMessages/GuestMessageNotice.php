@@ -278,9 +278,9 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
     }
 
     /** The text one guest with a mobile number would get, as the preview shows it: the guest's own links stop at their path, and the count is of the text as it would be sent (sc-3946). */
-    public function smsPreview(Event $event, Guest $guest, string $locale, bool $invitation = false): ?SmsPreview
+    public function smsPreview(Event $event, Guest $guest, string $locale, bool $invitation = false, ?string $number = null): ?SmsPreview
     {
-        $number = $guest->getMobile();
+        $number ??= $guest->getMobile();
 
         if (null === $number || '' === $number) {
             return null;
