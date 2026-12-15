@@ -7479,7 +7479,7 @@ describe('Send invitations and Send invitation (sc-3971)', () => {
     await openNgozi();
 
     const row = within(column()).getByRole('button', { name: /^Send invitation/u });
-    expect(row.textContent).toContain('Soirely sends it to them by email or text.');
+    expect(within(row).getByText(i18next.t('guestList.sendInvitationLine'))).toBeTruthy();
     const rows = within(column()).getAllByRole('button', {
       name: /^(Send invitation|Copy invitation link)/u,
     });

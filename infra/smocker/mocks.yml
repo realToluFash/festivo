@@ -99,7 +99,7 @@
   dynamic_response:
     engine: go_template_yaml
     script: |
-      {{ $name := index .Request.Query.name 0 }}
+      {{ $name := index .Request.QueryParams.name 0 }}
       {{ $category := "MARKETING" }}
       {{ if eq $name "soirely_change_notice" }}{{ $category = "UTILITY" }}{{ end }}
       status: 200

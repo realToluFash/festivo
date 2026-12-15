@@ -490,6 +490,43 @@ describe('The invitation in New message (sc-3971)', () => {
     ).toBeTruthy();
   });
 
+  it('offers billing and sends without held WhatsApp invitations when credits run out', async () => {
+    const sent = inviting({
+      'POST /api/events/ev_1/messages/check': () =>
+        json({
+          ...CHECK,
+          toldByTexts: 0,
+          toldByWhatsApp: 1,
+          whatsAppHeld: 1,
+          credits: { used: 0, after: 0 },
+          rates: 'checked',
+        }),
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_9', goesAt: null, queued: {}, notSent: {} }, 202),
+    });
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'WhatsApp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = within(await screen.findByRole('alertdialog'));
+    expect(check.getByRole('link', { name: 'Add credits' }).getAttribute('href')).toBe(
+      '/app/settings/plan-and-billing',
+    );
+    fireEvent.click(check.getByRole('button', { name: 'Send without WhatsApp' }));
+
+    await waitFor(() =>
+      expect(
+        sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')?.body,
+      ).toMatchObject({
+        kind: 'invitation',
+        channels: ['email', 'whatsapp'],
+        without: ['whatsapp'],
+        rates: 'checked',
+      }),
+    );
+  });
+
   it('shows the WhatsApp invitation, line by line with its button, and no text, for a guest WhatsApp reaches (sc-45251)', async () => {
     inviting({
       'GET /api/events/ev_1/messages/preview/g_ada': () =>
@@ -528,8 +565,11 @@ describe('The invitation in New message (sc-3971)', () => {
     expect((await screen.findByTestId('whatsapp-head')).textContent).toBe(
       'WhatsApp · the approved template',
     );
-    expect(screen.getByText('Please reply when you can.').tagName).toBe('P');
-    expect(screen.getByText('Reply on your page')).toBeTruthy();
+    const bubble = screen.getByTestId('whatsapp-head').nextElementSibling;
+    expect(bubble?.matches('.mg-notice-bubble.is-wa')).toBe(true);
+    expect(bubble?.parentElement?.className).toBe('mg-notice');
+    expect(within(bubble as HTMLElement).getByText('Please reply when you can.').tagName).toBe('P');
+    expect(within(bubble as HTMLElement).getByText('Reply on your page')).toBeTruthy();
     expect(screen.queryByTestId('sms-head')).toBeNull();
   });
 
