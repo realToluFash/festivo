@@ -4,7 +4,7 @@ import { Brand } from '../components/Brand.tsx';
 import { AREAS, type Area, type Card, type SampleEvent, cardOf } from './events.ts';
 import { EventSideCard } from '../components/EventSideCard.tsx';
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
-import { type NavArea, SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
+import { NAV_AREAS, type NavArea, SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
 import { AREA_NAMES, AW } from './assistantPanel.ts';
 import { AssistantButton } from './AssistantPanel.tsx';
 import { areaPath } from './handoff.ts';
@@ -32,6 +32,29 @@ const OWNER: Reader = { name: SAMPLE.name, initials: 'FA', role: 'Owner' };
 
 function whenOf(card: Card): string {
   return card.tags.map((tag) => tag.word).join(' · ');
+}
+
+interface Listed {
+  area: NavArea;
+  name: string;
+  to: string;
+  glyph: GlyphName;
+}
+
+/** The event's areas in the product's order (NAV_AREAS), Service between Menu and Seating, opening inside the event (sc-174312). */
+function eventAreas(eventId: string, without: readonly Area[]): readonly Listed[] {
+  return NAV_AREAS.flatMap((area): Listed[] => {
+    if (area === 'service')
+      return [
+        { area, name: AREA_NAMES.service, to: `/demo/events/${eventId}/service`, glyph: 'flame' },
+      ];
+    if (without.includes(area)) return [];
+    const one = AREAS.find((each) => each.area === area);
+
+    return one == null
+      ? []
+      : [{ area, name: one.name, to: areaPath(eventId, area), glyph: SIDE_AREA_GLYPHS[area] }];
+  });
 }
 
 /** ‹ Events and the event's card, at the sidebar's head and under Menu's sheet's Soirely, as the product's EventNav draws both. */
@@ -72,7 +95,7 @@ export function EventSidebar({
   places = null,
 }: {
   event: SampleEvent;
-  area: Area;
+  area: NavArea;
   now: Date;
   tell: Tell;
   inert: boolean;
@@ -86,7 +109,7 @@ export function EventSidebar({
 }) {
   const bar = usePhoneBar();
   const words = useToRowWords().assistant ?? AW;
-  const listed: readonly { area: NavArea; name: string; to: string; glyph: GlyphName }[] =
+  const listed: readonly Listed[] =
     places != null
       ? places.areas.map((one) => ({
           area: one,
@@ -94,12 +117,7 @@ export function EventSidebar({
           to: places.pathOf(one),
           glyph: one === 'service' ? 'flame' : SIDE_AREA_GLYPHS[one],
         }))
-      : AREAS.filter((one) => !without.includes(one.area)).map((one) => ({
-          area: one.area,
-          name: one.name,
-          to: areaPath(event.id, one.area),
-          glyph: SIDE_AREA_GLYPHS[one.area],
-        }));
+      : eventAreas(event.id, without);
   const on = places?.on ?? area;
 
   return (
@@ -151,7 +169,7 @@ export function EventSidebar({
             </li>
           ))}
         {places == null &&
-          AREAS.filter((one) => !without.includes(one.area)).map((one) => {
+          listed.map((one) => {
             const sub =
               one.area === 'messages'
                 ? (waiting?.line ?? null)
@@ -169,11 +187,11 @@ export function EventSidebar({
                   ]
                     .filter(Boolean)
                     .join(' ')}
-                  to={areaPath(event.id, one.area)}
+                  to={one.to}
                   aria-current={one.area === area ? 'page' : undefined}
                   aria-label={one.area === 'messages' && waiting != null ? waiting.name : undefined}
                 >
-                  <Glyph name={SIDE_AREA_GLYPHS[one.area]} />
+                  <Glyph name={one.glyph} />
                   {sub != null ? (
                     <span className="ev-side-two">
                       <span>{one.name}</span>
