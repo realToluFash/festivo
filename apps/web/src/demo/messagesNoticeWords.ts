@@ -33,6 +33,9 @@ export const NW = {
     'Messages from this phone number, and later ones, move to {{name}} in this event. Their own contact details don’t change.',
   senderEmail: 'Email address',
   senderNumber: 'Phone number',
+  senderEmailNth: 'Email address {{n, number}}',
+  senderNumberNth: 'Phone number {{n, number}}',
+  senderLast: '{{line}} · last message {{time}}',
   matchHintNoAddress:
     'Later emails from this sender land on {{name}} in this event. Their own contact details don’t change.',
   matchedLineNoAddress: 'Matched to {{name}} by {{by}}. Later emails from this sender land here.',

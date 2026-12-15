@@ -1646,7 +1646,7 @@ describe('Messages at a desk (sc-3942)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Who it reached/ }));
     const kwame = (await screen.findByText('Kwame Mensah')).closest('li');
-    expect(kwame?.textContent).toContain('Not sent · No email address');
+    expect(kwame?.textContent).toContain('Email · No email address');
     expect(screen.getByText('Bisi Ade').closest('li')?.textContent).toContain(
       'Bounced · This address doesn’t exist (5.1.1)',
     );
@@ -5292,7 +5292,7 @@ describe('Messages by SMS (sc-3946)', () => {
       'SMS · Failed · No reason given (21610)',
     ],
     ['stopped texts', 'not_sent', 'opted_out', null, 'SMS · Not sent · Stopped texts'],
-    ['no number', 'not_sent', 'no_address', null, 'SMS · Not sent · No phone number'],
+    ['no number', 'not_sent', 'no_address', null, 'SMS · No phone number'],
   ])('words a text’s line in Who it reached: %s', async (_case, state, reason, code, line) => {
     const texts = {
       ...SENT,
@@ -5813,7 +5813,7 @@ describe('Messages by SMS (sc-3946)', () => {
         /WhatsApp · Not sent · Has not agreed to WhatsApp$/,
       );
       expect(await row('Usa Uche')).toMatch(/WhatsApp · Not sent · Has a US number$/);
-      expect(await row('Phoneless Pat')).toMatch(/WhatsApp · Not sent · No phone number$/);
+      expect(await row('Phoneless Pat')).toMatch(/WhatsApp · No phone number$/);
       expect(await row('Lapsed Lola')).toMatch(/WhatsApp · Not sent: too late$/);
       expect(await row('Tried Tunde')).toMatch(/WhatsApp · Failed$/);
       expect(await row('Bare Bisi')).toMatch(/WhatsApp · Failed$/);
@@ -7601,6 +7601,48 @@ describe('Who it reached, per person (sc-3966)', () => {
     expect(screen.getByText('Nobody is marked as told yet.')).toBeTruthy();
   });
 
+  it('names the failed email channel, keeps addresses off the row, and shows the reach legend', async () => {
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({
+          message: {
+            ...sentWith({}),
+            deliveries: [
+              line('g_ada', 'Ada Obi', 'delivered'),
+              {
+                ...line('g_chidi', 'Chidi Okeke', 'not_sent', 'failed'),
+                address: 'chidi@example.test',
+              },
+              {
+                ...line('g_rafael', 'Rafael Costa', 'not_sent', 'provider_blocked'),
+                address: 'rafael@example.test',
+              },
+              { ...line('g_joaquin', 'Joaquín Ruiz', 'not_sent', 'no_address'), lackedPhone: true },
+            ],
+          },
+        }),
+    });
+
+    for (const [name, reason] of [
+      ['Chidi Okeke', 'We could not send this email'],
+      ['Rafael Costa', 'Soirely cannot email this address'],
+    ] as const) {
+      const row = screen.getByText(name).closest('li') as HTMLElement;
+
+      expect(row.textContent).toContain(`Email · Failed · ${reason}`);
+      expect(row.textContent).not.toContain('@example.test');
+    }
+
+    const joaquin = screen.getByText('Joaquín Ruiz').closest('li') as HTMLElement;
+    expect(within(joaquin).getByText('No email address')).toBeTruthy();
+    expect(within(joaquin).getByText('No phone number')).toBeTruthy();
+    expect(within(joaquin).getByRole('button', { name: 'Add an email address' })).toBeTruthy();
+    expect(within(joaquin).getByRole('button', { name: 'Add a phone number' })).toBeTruthy();
+    expect(screen.getByText('Failed', { selector: '.mg-legend-item' }).textContent).toBe(
+      '2 Failed',
+    );
+  });
+
   it('says Delivery not confirmed under a text or WhatsApp Sent a day ago, and Waiting until 09:00 under one waiting for their morning', async () => {
     const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
     const by = (
@@ -7640,9 +7682,7 @@ describe('Who it reached, per person (sc-3966)', () => {
         ?.querySelector('.mg-person-lines > li') as HTMLElement;
 
     const amaka = lineOf('Not confirmed · 2', 'Amaka Eze');
-    expect(amaka.textContent).toMatch(
-      /^SMS · Sent · Delivery not confirmed · .+ · \+447700900123$/u,
-    );
+    expect(amaka.textContent).toMatch(/^SMS · Sent · Delivery not confirmed · .+$/u);
     expect(amaka.querySelector('.mg-mark.is-unconfirmed')).not.toBeNull();
     const priya = lineOf('Not confirmed · 2', 'Priyanka Nair');
     expect(priya.textContent).toMatch(/^WhatsApp · Sent · Delivery not confirmed · /u);
@@ -7653,7 +7693,7 @@ describe('Who it reached, per person (sc-3966)', () => {
     expect(ben.querySelector('.mg-mark.is-unconfirmed')).toBeNull();
 
     const vale = lineOf('In progress · 3', 'Valentina Restrepo');
-    expect(vale.textContent).toBe('SMS · Waiting until 09:00, their time · +447700900123');
+    expect(vale.textContent).toBe('SMS · Waiting until 09:00, their time');
     expect(vale.querySelector('.mg-mark.is-held svg')).not.toBeNull();
     const rafa = lineOf('In progress · 3', 'Rafael Costa');
     expect(rafa.textContent).toBe('WhatsApp · Waiting until 09:00, their time');

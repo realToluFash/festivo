@@ -32,6 +32,7 @@ export const NOTICE_STATES = [
   { key: 'sharedNumber', name: 'A number two guests share' },
   { key: 'severalSenders', name: 'Two senders Change guest can move' },
   { key: 'severalSendersNoAddresses', name: 'Two senders, without guests.manage' },
+  { key: 'severalSendersAlike', name: 'Two alike senders, without guests.manage' },
   { key: 'readOnly', name: 'Read-only member' },
   { key: 'noChannel', name: 'A guest no channel can tell' },
   { key: 'unnamedGuest', name: 'A guest with no name' },
@@ -65,9 +66,21 @@ export type Extra =
 export type Asking = 'ready' | 'sent' | 'failed' | 'limited';
 
 /** Without guests.manage the API leaves `address` out (AC 27), so the sender is named by its channel. */
-export type Sender = { id: string; address?: string; channel: Channel } & (
-  { why: 'byHand' } | { why: 'shared'; count: number }
-);
+export type Sender = {
+  id: string;
+  address?: string;
+  channel: Channel;
+  /** The time of this sender's latest message in the conversation, which tells alike senders apart (dev5, #175588). */
+  last?: string;
+} & ({ why: 'byHand' } | { why: 'shared'; count: number });
+
+/** The picker starts on the sender that last wrote, which is the one that prompted the move; senders stay listed in the conversation's order. */
+export function latestSenderOf(senders: readonly Sender[]): number {
+  return senders.reduce(
+    (latest, one, index) => ((one.last ?? '') > (senders[latest]?.last ?? '') ? index : latest),
+    0,
+  );
+}
 
 export interface NoticeCase {
   id: GuestId | 'unknown';
@@ -90,12 +103,18 @@ export interface NoticeCase {
   noChannel?: boolean;
 }
 
+/** Change guest moves this conversation's senders: a number guests share, or more than one sender. */
+export function movesSenders(kase: NoticeCase | null | undefined): kase is NoticeCase {
+  return kase?.shared != null || (kase?.senders?.length ?? 0) > 1;
+}
+
 export const TEXTED_STOP_AT = '2026-11-02T21:40:00Z';
 export const ZONE = 'Europe/London';
 export const QUIET_UNTIL = '09:00';
 export const SHARED_NUMBER = '+44 7700 900412';
 export const HAND_ADDRESS = 'kwame.mensah@outlook.com';
 export const HAND_TEXT = 'Is there parking for two cars? My brother is driving too.';
+export const ALIKE_TEXT = 'Sorry, writing from my work email. Can my brother bring his son too?';
 const HAND_BY = 'Folake Adeyemi';
 
 const LANGUAGES: Partial<Record<GuestId, string>> = {
@@ -225,6 +244,22 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         ],
         noAddresses: true,
       };
+    case 'severalSendersAlike':
+      return {
+        id: 'kwame',
+        extras: [
+          { kind: 'day', day: NW.today },
+          { kind: 'byHand', by: HAND_BY },
+          { kind: 'later', text: HAND_TEXT, at: '08:52', attachments: 0 },
+          { kind: 'byHand', by: HAND_BY },
+          { kind: 'later', text: ALIKE_TEXT, at: '09:14', attachments: 0 },
+        ],
+        senders: [
+          { id: 'sender-1', channel: 'email', why: 'byHand', last: '08:52' },
+          { id: 'sender-2', channel: 'email', why: 'byHand', last: '09:14' },
+        ],
+        noAddresses: true,
+      };
     case 'readOnly':
       return { id: 'ines', hidden: true };
     case 'noChannel':
@@ -281,6 +316,7 @@ export function readerOf(state: string | null): Reader | undefined {
     case 'readOnly':
       return { name: 'Kofi Mensah', initials: 'KM', role: 'Read-only' };
     case 'severalSendersNoAddresses':
+    case 'severalSendersAlike':
       return { name: 'Tunde Bakare', initials: 'TB', role: 'Messages' };
     default:
       return undefined;

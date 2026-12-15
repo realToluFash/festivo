@@ -91,7 +91,7 @@ final readonly class GuestEditor
 
             $guest->setFullName($new->fullName, $new->nameKey);
             $guest->setEmail($new->email);
-            $guest->setMobile($new->mobile);
+            $guest->setMobile($new->mobile, $this->clock->now());
             $guest->setLanguage($new->language);
             $guest->setGreetAs($new->greetAs);
             $guest->setGroup($group);

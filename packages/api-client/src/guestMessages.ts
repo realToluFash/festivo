@@ -126,6 +126,7 @@ export interface GuestMessageDelivery {
   channel: 'email' | 'sms' | 'whatsapp';
   state: DeliveryState;
   reason: NotSentReason | null;
+  lackedPhone?: boolean;
   /** Why a queued text or WhatsApp message waits: its credits do not cover it yet (sc-3946). On one too late, that it waited for credits (sc-4329). */
   held?: 'credits' | null;
   /** A queued text or WhatsApp message the credits cover, waiting for 09:00 the guest's time (sc-112821). */

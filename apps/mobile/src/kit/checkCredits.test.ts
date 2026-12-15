@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { creditLines, remindersFigure } from './checkCredits.ts';
+import { creditLines, remindersFigure, tellCreditLines } from './checkCredits.ts';
 
 const check = (used: number, after: number, textsHeld = 0, whatsAppHeld = 0) => ({
   credits: { used, after },
@@ -83,5 +83,72 @@ describe('what Reminders to answer would then take (sc-5937)', () => {
     expect(
       remindersFigure({ reminders: 12 }, creditLines(check(0, 40), ['email', 'sms'])),
     ).toBeNull();
+  });
+});
+
+describe('Tell guests credits', () => {
+  it.each([
+    {
+      channels: ['email', 'sms', 'whatsapp'],
+      texts: 12,
+      email: 4,
+      key: 'bothHeld',
+      use: 'textsAndWhatsAppUse',
+    },
+    {
+      channels: ['sms', 'whatsapp'],
+      texts: 12,
+      email: 0,
+      key: 'bothHeldNoEmail',
+      use: 'textsAndWhatsAppUse',
+    },
+    {
+      channels: ['email', 'whatsapp'],
+      texts: 0,
+      email: 4,
+      key: 'whatsAppHeld',
+      use: 'whatsAppUse',
+    },
+    { channels: ['whatsapp'], texts: 0, email: 0, key: 'whatsAppHeldNoEmail', use: 'whatsAppUse' },
+  ] as const)('shows one hold line for $channels', ({ channels, texts, email, key, use }) => {
+    expect(
+      tellCreditLines(
+        {
+          ...check(10, 0, texts, 2),
+          toldByTexts: texts,
+          toldByEmail: email,
+        },
+        channels,
+      ),
+    ).toEqual([
+      { kind: 'uses', key: use, count: 10, after: null },
+      { kind: 'tellWaits', key, count: texts + 2 },
+    ]);
+  });
+
+  it('keeps the SMS and email lines for an SMS-only hold', () => {
+    expect(
+      tellCreditLines(
+        {
+          ...check(0, 0, 2),
+          toldByWhatsApp: 0,
+          toldByEmail: 1,
+        },
+        ['email', 'sms'],
+      ),
+    ).toEqual([{ kind: 'emailEitherWay' }, { kind: 'waits', key: 'smsHeld', count: 2 }]);
+  });
+
+  it('shows the remaining balance and no wait line when nothing is held', () => {
+    expect(
+      tellCreditLines(
+        {
+          ...check(10, 7),
+          toldByTexts: 0,
+          toldByEmail: 0,
+        },
+        ['whatsapp'],
+      ),
+    ).toEqual([{ kind: 'uses', key: 'whatsAppUse', count: 10, after: 7 }]);
   });
 });

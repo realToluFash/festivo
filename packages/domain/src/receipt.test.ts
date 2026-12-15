@@ -293,6 +293,17 @@ describe('whoItReached', () => {
     expect([who.reached, who.of]).toEqual([2, 5]);
   });
 
+  it('keeps a delivered guest in Marked as told until the mark is undone', () => {
+    const mark = { ada: { by: 'Funmi', at: '' } };
+    const marked = whoItReached(deliveries, { now, told: mark });
+    const undone = whoItReached(deliveries, { now });
+
+    expect(marked.groups.find(({ group }) => group === 'told')?.guests[0]?.guestId).toBe('ada');
+    expect(undone.groups.find(({ group }) => group === 'reached')?.guests[0]?.guestId).toBe('ada');
+    expect([marked.reached, undone.reached]).toEqual([1, 1]);
+    expect([marked.of, undone.of]).toEqual([5, 5]);
+  });
+
   it('counts a person reached when an earlier round arrived, whatever the latest one on that channel reads', () => {
     const who = whoItReached(
       [

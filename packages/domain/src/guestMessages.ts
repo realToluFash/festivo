@@ -125,6 +125,18 @@ export function untoldKeys(one: {
   return [...new Set([...keys, ...(one.smsOff ? ['smsIsOff' as const] : [])])];
 }
 
+export function emailFailed(delivery: {
+  channel: GuestMessageChannel;
+  state: DeliveryState;
+  reason: NotSentReason | null;
+}): boolean {
+  return (
+    delivery.channel === 'email' &&
+    delivery.state === 'not_sent' &&
+    (delivery.reason === 'failed' || delivery.reason === 'provider_blocked')
+  );
+}
+
 /** On a text, Not sent is only Soirely's choice not to send: stopped texts, no number, too late, or stopped after 24 hours. Any other unsent text was tried and failed, and reads Failed (sc-3946, sc-105367). */
 export function smsFailed(delivery: {
   channel: GuestMessageChannel;

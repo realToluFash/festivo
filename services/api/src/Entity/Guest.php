@@ -63,6 +63,9 @@ class Guest
     #[ORM\Column(type: Types::STRING, length: 20, nullable: true)]
     private ?string $mobile;
 
+    #[ORM\Column(type: 'datetime_ms_immutable', nullable: true)]
+    private ?DateTimeImmutable $mobileAddedAt = null;
+
     /** A hard bounce on an email to this address (sc-3942): later messages skip it until the address is changed. */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $emailBouncingAt = null;
@@ -508,8 +511,12 @@ class Guest
         $this->emailBouncingAt = $at;
     }
 
-    public function setMobile(?string $mobile): void
+    public function setMobile(?string $mobile, ?DateTimeImmutable $at = null): void
     {
+        if (null === $mobile || null === $this->mobile) {
+            $this->mobileAddedAt = null === $mobile ? null : $at;
+        }
+
         $this->mobile = $mobile;
     }
 

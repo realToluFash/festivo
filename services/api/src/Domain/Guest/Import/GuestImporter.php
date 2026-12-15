@@ -40,6 +40,7 @@ use Psl\Iter;
 use Psl\Math;
 use Psl\Str;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -66,6 +67,7 @@ final readonly class GuestImporter
         private GuestImports $guestImports,
         private BulkInserter $bulkInserter,
         private CountOnLargeAdd $countOnLargeAdd,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -306,7 +308,7 @@ final readonly class GuestImporter
         }
 
         if (null === $guest->getMobile() && null !== $new->mobile) {
-            $guest->setMobile($new->mobile);
+            $guest->setMobile($new->mobile, $this->clock->now());
             $fields[] = 'mobile';
         }
 
