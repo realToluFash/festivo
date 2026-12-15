@@ -50,6 +50,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **15 dic. 2026. Aviso de espera en Avisar a los invitados** (sc-175678, `web|mobile:tellGuests`). Para los dos canales de pago, «SMS o mensaje de WhatsApp» en singular y «mensajes por SMS y WhatsApp» en plural. La frase «Los correos se enviarán de todos modos.» aparece si el envío incluye correo.
+
 - **15 dic. 2026. El límite del asistente de presupuesto** (sc-174823,
   `web|mobile:budgetAssist.overLimit`). La misma frase en la web y en la
   aplicación, con «100.000», como en las demás cantidades en es-ES.
