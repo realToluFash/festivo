@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { weight } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AlertLine } from './AlertLine.tsx';
@@ -29,6 +30,7 @@ type Opener = RefObject<ScreenReaderTarget | null>;
 export function ThankYouField({
   draft,
   tried,
+  errorAttempt,
   help,
   optional,
   autoFocus,
@@ -39,6 +41,7 @@ export function ThankYouField({
 }: {
   draft: string;
   tried: boolean;
+  errorAttempt?: unknown;
   help: string;
   optional: boolean;
   autoFocus: boolean;
@@ -93,7 +96,10 @@ export function ThankYouField({
           testID={testID}
         />
         {tried ? (
-          <FieldError message={t('thankYou.tooLong', { max: THANK_YOU_MOST })} />
+          <FieldError
+            message={t('thankYou.tooLong', { max: THANK_YOU_MOST })}
+            attempt={errorAttempt}
+          />
         ) : (
           <Text size={13.5} weight="medium" style={[styles.secondary, styles.hint]}>
             {help}
@@ -185,7 +191,7 @@ export function ThankYouScreen({
   const [draft, setDraft] = useState(line);
   const [opened, setOpened] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [tried, setTried] = useState(false);
+  const [tried, setTried, errorAttempt] = useFieldRefusal(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [discarding, setDiscarding] = useState(false);
 
@@ -272,12 +278,13 @@ export function ThankYouScreen({
       <ThankYouField
         draft={draft}
         tried={tried}
+        errorAttempt={errorAttempt}
         help={t(line === '' ? 'thankYou.hint' : 'thankYou.remove')}
         optional={false}
         autoFocus
         onType={(text) => {
           setDraft(text);
-          setTried(tried && thankYouOver(text));
+          if (tried && !thankYouOver(text)) setTried(false);
         }}
         testID="event.thankYou.field"
       />

@@ -242,7 +242,7 @@ export function RequestScreen({
       </Section>
       {failed?.on === 'approve' && (
         <View accessibilityRole="alert">
-          <FieldError message={failed.words} />
+          <FieldError message={failed.words} attempt={failed} />
         </View>
       )}
       <TextAction

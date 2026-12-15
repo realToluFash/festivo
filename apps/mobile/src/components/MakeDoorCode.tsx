@@ -4,6 +4,7 @@ import { type RefObject, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import {
@@ -65,6 +66,7 @@ export function MakeDoorCode({
   const { t } = useTranslation();
   const locale = dateLocale();
   const [form, setForm] = useState(start);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [lines, setLines] = useState(NO_LINES);
   const [failed, setFailed] = useState<string | null>(null);
   const [refused, setRefused] = useState(false);
@@ -81,6 +83,7 @@ export function MakeDoorCode({
     if (going.current) return;
     const found = makeLines(form, clock, t);
     setLines(found);
+    reportRefusal();
     const first = firstLine(found);
     if (first === 'cap') {
       focusChecked(capField);
@@ -383,6 +386,7 @@ export function MakeDoorCode({
       <Field
         label={t('doorCodes.howMany')}
         error={lines.cap}
+        errorAttempt={errorAttempt}
         help={lines.cap == null ? t('doorCodes.howManyHelp') : undefined}
       >
         <TextField

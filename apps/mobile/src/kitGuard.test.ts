@@ -2116,7 +2116,7 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
 
   // Each note with the `answer` that brings it in again at the next tap: null where it unmounts between taps.
   it.each<[string, Record<string, string | null>]>([
-    ['src/components/Field.tsx', { '<FieldError message={errorUnder}': 'refusal' }],
+    ['src/components/Field.tsx', { 'message={errorUnder}': 'refusal' }],
     [
       'src/components/AccountVerify.tsx',
       { '<FieldError message={note.words}': 'note.answer', '<Line text={line} />': null },

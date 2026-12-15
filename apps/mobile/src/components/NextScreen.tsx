@@ -1,3 +1,4 @@
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import type { ServiceTapStep } from '@soirely/api-client';
 import { ApiError } from '@soirely/api-client';
 import {
@@ -1190,7 +1191,7 @@ function RequestCard({
   const { t } = useTranslation();
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState('');
-  const [wrong, setWrong] = useState(false);
+  const [wrong, setWrong, wrongAttempt] = useFieldRefusal(false);
   const table = read.courses[0]?.tables.find((one) => one.key === request.table);
   const tableName = table == null ? request.table : blockName(t, table);
   const where =
@@ -1232,6 +1233,7 @@ function RequestCard({
           <Field
             label={t('service.floor.requests.reason')}
             error={wrong ? t('service.floor.requests.sayWhy') : null}
+            errorAttempt={wrongAttempt}
           >
             <TextField
               accessibilityLabel={t('service.floor.requests.reason')}

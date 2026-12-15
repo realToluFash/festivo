@@ -1,3 +1,4 @@
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import {
   ApiError,
   type Membership,
@@ -59,7 +60,7 @@ export function RoleScreen({
   const [proving, setProving] = useState<Proving | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed, failedAttempt] = useFieldRefusal<string | null>(null);
   const role = offered.find((one) => one.id === picked);
   const changed = picked !== current && role != null;
   const leaves = useLeaveAsk(
@@ -197,7 +198,7 @@ export function RoleScreen({
       </View>
       {failed != null && (
         <View accessibilityRole="alert">
-          <FieldError message={failed} />
+          <FieldError message={failed} attempt={failedAttempt} />
         </View>
       )}
       <Line

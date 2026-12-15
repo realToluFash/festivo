@@ -1094,3 +1094,6 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - En el menú, use «coste por comensal» para el evento y «último precio» para la biblioteca. «Sin coste indicado» también sirve cuando todavía se desconoce el importe. (sc-173979)
 
 - **14 dic. 2026. Avisos al entrar en vigor el contrato y registro de auditoría** (sc-173977). En los avisos, «suscripción con pago por tarjeta». El registro de auditoría identifica la referencia como **Suscripción de Paddle**. Si Paddle no efectuó el reembolso, el aviso indica cómo hacerlo desde **Facturación** en la consola de asistencia.
+
+- **Facturas anuladas** (sc-175107, `web:planAndBilling.taxInvoices.statuses.cancelled`). Use
+  «Anulada» en las dos tablas de facturación. La etiqueta concuerda con «factura».

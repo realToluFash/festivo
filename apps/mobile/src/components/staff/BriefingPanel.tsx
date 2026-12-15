@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
+import { useFieldRefusal } from '../../kit/fieldRefusal.ts';
 import { headingOf, weekdayOf } from '../../kit/myNight.ts';
 import {
   keysUpScroll,
@@ -275,6 +276,7 @@ function Rules({
   const [cut, setCut] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [wrong, setWrong] = useState<string | null>(null);
   const [boxTop, setBoxTop] = useState(0);
   const was = useRef(editing);
@@ -347,6 +349,7 @@ function Rules({
           ? error.fieldErrors().rules
           : undefined;
       setWrong(field ?? t('briefing.notSaved'));
+      reportRefusal();
     } finally {
       setSaving(false);
     }
@@ -446,7 +449,12 @@ function Rules({
         style={sideways && styles.grow}
         onLayout={({ nativeEvent: { layout } }) => measured('box', layout.y + layout.height)}
       >
-        <Field label={t('briefing.rules')} error={wrong} errorAside={sideways}>
+        <Field
+          label={t('briefing.rules')}
+          error={wrong}
+          errorAttempt={errorAttempt}
+          errorAside={sideways}
+        >
           {box}
         </Field>
       </View>
@@ -461,7 +469,7 @@ function Rules({
       >
         {wrongAside != null && (
           <View testID="briefing.rules.notSaved">
-            <FieldError message={wrongAside} />
+            <FieldError message={wrongAside} attempt={errorAttempt} />
           </View>
         )}
         {countShown != null && (

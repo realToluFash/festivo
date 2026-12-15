@@ -272,6 +272,7 @@ function AddedAddress({ alternative }: { alternative: string }) {
           status={status}
           cooldown={cooldown}
           error={checks.errors.code ?? (status.kind === 'wrong' ? t('verifyEmail.wrong') : null)}
+          errorAttempt={checks.errors.code != null ? checks.attempt : undefined}
           onTyped={(code) => checks.edited('code', code)}
           onLeft={(code) => checks.left('code', code)}
           inputRef={codeInput}

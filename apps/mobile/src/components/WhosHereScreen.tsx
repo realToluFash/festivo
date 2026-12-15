@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api.ts';
 import { followReadingAgain } from '../followTopic.ts';
 import { currentLocale, dateLocale } from '../i18n/index.ts';
+import { fieldRefusal, type FieldRefusal } from '../kit/fieldRefusal.ts';
 import { clockAt } from '../kit/myNight.ts';
 import {
   type DoorDraft,
@@ -47,7 +48,7 @@ import { CountryPicker } from './CountryPicker.tsx';
 import { Field, focusChecked, TextField } from './Field.tsx';
 import { Notice } from './Notice.tsx';
 import { noteSheetSucceeded } from '../openSheets.ts';
-import { readOut, useSendingWords } from './ReadOut.tsx';
+import { readOut, useReadOut, useSendingWords } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { Sheet, SheetActions, SheetScrollView } from './Sheet.tsx';
 import { Skeleton } from './Skeleton.tsx';
@@ -72,6 +73,7 @@ interface DoorSheet {
   kind: 'door';
   draft: DoorDraft;
   tried: boolean;
+  errorAttempt?: FieldRefusal<undefined>;
   busy: boolean;
   failed: boolean;
   refused: boolean;
@@ -85,6 +87,7 @@ interface MobileSheet {
   country: string;
   number: string;
   tried: boolean;
+  errorAttempt?: FieldRefusal<undefined>;
   busy: boolean;
   refusal: string | null;
   failed: boolean;
@@ -97,6 +100,7 @@ type Open =
       absent: string;
       chosen: string | null;
       tried: boolean;
+      errorAttempt?: FieldRefusal<undefined>;
       busy: boolean;
       failed: boolean;
     }
@@ -843,7 +847,7 @@ function DoorForm({
     if (open.busy) return;
     const first = firstProblem(problems);
     if (first != null) {
-      set({ ...open, tried: true });
+      set({ ...open, tried: true, errorAttempt: fieldRefusal(undefined) });
       if (first === 'name') focusChecked(nameField);
       else if (first === 'number') focusChecked(numberField);
       else moveScreenReaderFocus((first === 'job' ? firstJob : firstStation).current);
@@ -900,6 +904,7 @@ function DoorForm({
             set({
               ...pressed,
               busy: false,
+              errorAttempt: fieldRefusal(undefined),
               refusedFields: {
                 name: named.fullName,
                 number: named.mobile ?? named['mobile.number'],
@@ -916,7 +921,7 @@ function DoorForm({
 
   return (
     <View style={styles.form}>
-      <Field label={t('whosHere.name')} error={shownProblems.name}>
+      <Field label={t('whosHere.name')} error={shownProblems.name} errorAttempt={open.errorAttempt}>
         <TextField
           ref={nameField}
           value={draft.name}
@@ -942,6 +947,7 @@ function DoorForm({
         label={t('whosHere.mobile')}
         pill={t('whosHere.optional')}
         error={shownProblems.number}
+        errorAttempt={open.errorAttempt}
       >
         <TextField
           ref={numberField}
@@ -971,7 +977,9 @@ function DoorForm({
             />
           ))}
         </View>
-        {shownProblems.job != null && <Wrong words={shownProblems.job} />}
+        {shownProblems.job != null && (
+          <Wrong words={shownProblems.job} attempt={open.errorAttempt} />
+        )}
         {chosenJob != null && !refused && (
           <Text size={14} style={styles.secondary} testID="whosHere.door.jobLine">
             {jobLine(t, chosenJob, locale)}
@@ -998,7 +1006,9 @@ function DoorForm({
             ))}
           </View>
         )}
-        {shownProblems.station != null && <Wrong words={shownProblems.station} />}
+        {shownProblems.station != null && (
+          <Wrong words={shownProblems.station} attempt={open.errorAttempt} />
+        )}
       </View>
       {open.failed && !refused && (
         <Notice
@@ -1036,9 +1046,17 @@ function DoorForm({
   );
 }
 
-function Wrong({ words }: { words: string }) {
+function Wrong({
+  words,
+  attempt,
+}: {
+  words: string;
+  attempt: FieldRefusal<undefined> | undefined;
+}) {
+  useReadOut(words, { answer: attempt });
+
   return (
-    <Text size={14} weight="semibold" style={styles.broken} accessibilityRole="alert">
+    <Text size={14} weight="semibold" style={styles.broken}>
       {words}
     </Text>
   );
@@ -1060,7 +1078,13 @@ function MobileForm({
   function send(): void {
     if (open.busy) return;
     if (problem != null) {
-      set({ ...open, tried: true, refusal: null, failed: false });
+      set({
+        ...open,
+        tried: true,
+        refusal: null,
+        failed: false,
+        errorAttempt: fieldRefusal(undefined),
+      });
       focusChecked(numberField);
       return;
     }
@@ -1094,7 +1118,13 @@ function MobileForm({
           const named =
             error instanceof ApiError && error.is('validation_failed') ? error.fieldErrors() : {};
           const refusal = named.mobile ?? named['mobile.number'] ?? null;
-          set({ ...pressed, busy: false, refusal, failed: refusal == null });
+          set({
+            ...pressed,
+            busy: false,
+            refusal,
+            failed: refusal == null,
+            errorAttempt: fieldRefusal(undefined),
+          });
           if (refusal != null) focusChecked(numberField);
         },
       );
@@ -1115,7 +1145,7 @@ function MobileForm({
           testID="whosHere.mobile.country"
         />
       </Field>
-      <Field label={t('whosHere.mobile')} error={said}>
+      <Field label={t('whosHere.mobile')} error={said} errorAttempt={open.errorAttempt}>
         <TextField
           ref={numberField}
           value={open.number}
@@ -1169,7 +1199,7 @@ function CoverForm({
   function move(): void {
     if (open.busy || station == null) return;
     if (chosen == null) {
-      set({ ...open, tried: true });
+      set({ ...open, tried: true, errorAttempt: fieldRefusal(undefined) });
       moveScreenReaderFocus(firstRef.current);
       return;
     }
@@ -1253,7 +1283,10 @@ function CoverForm({
             })}
           </View>
           {open.tried && chosen == null && (
-            <Wrong words={t('whosHere.choose', { station: station.name })} />
+            <Wrong
+              words={t('whosHere.choose', { station: station.name })}
+              attempt={open.errorAttempt}
+            />
           )}
           {open.failed && chosen != null && (
             <Notice

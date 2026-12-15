@@ -11,6 +11,7 @@ export function EventField({
   label,
   optional,
   error = null,
+  errorAttempt,
   help,
   linesQuiet = false,
   held = false,
@@ -20,6 +21,7 @@ export function EventField({
   /** The word Optional, for a field that may be left empty. */
   optional?: string | undefined;
   error?: string | null;
+  errorAttempt?: unknown;
   help?: string | undefined;
   /** The error and help lines are out of TalkBack's reach while focus moves to the field (sc-43907). */
   linesQuiet?: boolean;
@@ -53,7 +55,7 @@ export function EventField({
       {children}
       <View importantForAccessibility={linesQuiet || held ? 'no-hide-descendants' : 'auto'}>
         {error != null ? (
-          <FieldError message={error} />
+          <FieldError message={error} attempt={errorAttempt} />
         ) : (
           help != null && (
             <Text size={13.5} weight="medium" style={[styles.secondary, styles.hint]}>

@@ -119,6 +119,7 @@ export function Field({
   errorActions,
   errorAnswer,
   refusal = null,
+  errorAttempt = refusal,
   errorAside = false,
   help,
   helpAnswer,
@@ -136,6 +137,9 @@ export function Field({
   errorAnswer?: unknown;
   /** The server's refusal the error says: each new one brings the error wholly into sight above the keys (sc-149434). */
   refusal?: object | null | undefined;
+  /** A fresh useFieldRefusal result or useFormChecks attempt reads the line again.
+   * Use refusal to bring the line into sight above the keys. */
+  errorAttempt?: unknown;
   /** The caller draws the error's line elsewhere, as a `FieldError`; the control is still refused by it and says it (sc-138190). */
   errorAside?: boolean;
   help?: string | readonly string[] | undefined;
@@ -196,7 +200,12 @@ export function Field({
         >
           {errorUnder != null && (
             <AnswerInView answer={refusal}>
-              <FieldError message={errorUnder} actions={errorActions} answer={errorAnswer} />
+              <FieldError
+                message={errorUnder}
+                actions={errorActions}
+                answer={errorAnswer}
+                attempt={errorAttempt}
+              />
             </AnswerInView>
           )}
           {helpLines.map((line, index) => (
@@ -231,15 +240,18 @@ export function FieldError({
   message,
   actions = [],
   answer,
+  attempt,
 }: {
   message: string;
   actions?: readonly FieldAction[] | undefined;
   /** The error answers a tap whose button went, so it takes focus in place of being read out. */
   answer?: unknown;
+  attempt?: unknown;
 }) {
   const markSide = useMarkSide(tokens.sizeMark);
   useReadOut(answer === undefined ? message : null, {
     quietAtMount: useContext(LinesInSummary),
+    answer: attempt,
   });
   const { shown, read } = useFocusOnAnswer<TextHandle>(answer);
 

@@ -251,6 +251,19 @@ describe('The invitation in New message (sc-3971)', () => {
     expect(within(page).getByText('Dress code: sunset.')).toBeTruthy();
   });
 
+  it('keeps the open invitation and its note when the host presses New', async () => {
+    inviting();
+
+    const recipients = await screen.findByRole('button', { name: 'Not yet invited · 2' });
+    const invitationNote = note();
+    fireEvent.change(invitationNote, { target: { value: 'Dress code: sunset.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'New' }));
+
+    expect(note()).toBe(invitationNote);
+    expect(note().value).toBe('Dress code: sunset.');
+    expect(screen.getByRole('button', { name: 'Not yet invited · 2' })).toBe(recipients);
+  });
+
   it('checks with no Later…, then sends the invitation with its note into the ten seconds', async () => {
     const sent = inviting({
       'POST /api/events/ev_1/messages': () =>

@@ -1,3 +1,4 @@
+import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import type { Invoice } from './supportBilling.ts';
@@ -114,17 +115,18 @@ describe('refunds in the support console (sc-147456)', () => {
   });
 
   it('names each status with its amount, nothing refunded until the webhook says so', () => {
-    expect(statusWords(paid())).toBe('Paid');
-    expect(statusWords(paid({ open: { look: 'requested', cents: 6_000 } }))).toBe(
+    const words = (payment: Payment) => statusWords(payment, i18next.t);
+    expect(words(paid())).toBe('Paid');
+    expect(words(paid({ open: { look: 'requested', cents: 6_000 } }))).toBe(
       'Refund requested · $60',
     );
     expect(lookOf(paid({ open: { look: 'requested', cents: 24_900 } }))).toBe('requested');
-    expect(statusWords(paid({ refunded: 6_000 }))).toBe('Partly refunded · $60');
-    expect(statusWords(paid({ refunded: 24_900 }))).toBe('Refunded');
-    expect(statusWords(paid({ open: { look: 'declined', cents: 6_050 } }))).toBe(
+    expect(words(paid({ refunded: 6_000 }))).toBe('Partly refunded · $60');
+    expect(words(paid({ refunded: 24_900 }))).toBe('Refunded');
+    expect(words(paid({ open: { look: 'declined', cents: 6_050 } }))).toBe(
       'Refund declined · $60.50',
     );
-    expect(statusWords(paid({ open: { look: 'awaiting', cents: 24_900 } }))).toBe(
+    expect(words(paid({ open: { look: 'awaiting', cents: 24_900 } }))).toBe(
       'Awaiting approval · $249',
     );
   });

@@ -19,6 +19,7 @@ export function CodeForm({
   status,
   cooldown,
   error,
+  errorAttempt,
   onTyped,
   onLeft,
   onVerify,
@@ -34,6 +35,7 @@ export function CodeForm({
   status: CodeStatus;
   cooldown: number;
   error: string | null;
+  errorAttempt?: unknown;
   onTyped: (code: string) => void;
   onLeft: (code: string) => void;
   onVerify: (code: string, sendingSaid: () => Promise<void>) => void;
@@ -129,6 +131,7 @@ export function CodeForm({
           <Field
             label={codeLabel ?? t(`${copy}.codeLabel`)}
             error={error}
+            errorAttempt={errorAttempt ?? (status.kind === 'wrong' ? status : null)}
             refusal={status.kind === 'wrong' ? status : null}
           >
             <CodeField

@@ -5,6 +5,7 @@ import { StyleSheet, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { deleteEvent, refusedVerb } from '../kit/eventDelete.ts';
 import { useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -189,6 +190,7 @@ function NamedDelete({
   const input = useRef<TextInputInstance>(null);
   const [typed, setTyped] = useState('');
   const [left, setLeft] = useState(false);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [refused, setRefused] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const matches = typedNameMatches(typed, name);
@@ -224,6 +226,7 @@ function NamedDelete({
     if (answered.current != null) setName(answered.current);
     setLeft(true);
     setRefused(sends);
+    reportRefusal();
     if (sends) focusRefused(input);
     else focusChecked(input);
   }
@@ -273,6 +276,7 @@ function NamedDelete({
       <Field
         label={t('eventDelete.type', { event: name })}
         error={mismatch ? t('eventDelete.mismatch', { event: name }) : null}
+        errorAttempt={errorAttempt}
         help={mismatch ? undefined : t('eventDelete.typeHint')}
       >
         <BoxField

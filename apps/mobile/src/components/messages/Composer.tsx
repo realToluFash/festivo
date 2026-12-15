@@ -223,6 +223,7 @@ export type FieldWords = Partial<Record<'subject' | 'message', string>>;
 export function NewComposer({
   written,
   refused,
+  refusalAttempt,
   tight,
   busy,
   tools,
@@ -243,6 +244,7 @@ export function NewComposer({
 }: {
   written: Written;
   refused: FieldWords;
+  refusalAttempt?: unknown;
   tight: boolean;
   /** The box gives up height, down to a line, before the composer runs past what holds it (sc-172033). */
   shrinks?: boolean;
@@ -300,7 +302,7 @@ export function NewComposer({
         />
         {refused.subject != null && (
           <View style={styles.under}>
-            <FieldError message={refused.subject} />
+            <FieldError message={refused.subject} attempt={refusalAttempt} />
           </View>
         )}
       </View>
@@ -323,7 +325,7 @@ export function NewComposer({
       />
       {refused.message != null && (
         <View style={styles.under}>
-          <FieldError message={refused.message} />
+          <FieldError message={refused.message} attempt={refusalAttempt} />
         </View>
       )}
       {braces && (

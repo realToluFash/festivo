@@ -561,6 +561,7 @@ export function VenueFieldsView({
   onSuggestion,
   down,
   offer = null,
+  errorAttempt,
   nameError = null,
   addressError = null,
   nameRef,
@@ -579,6 +580,7 @@ export function VenueFieldsView({
   down: boolean;
   /** A venue chosen in another zone: Use it or Keep the event's. */
   offer?: { zone: string; keep: string; onUse: () => void; onKeep: () => void } | null;
+  errorAttempt?: unknown;
   nameError?: string | null;
   addressError?: string | null;
   nameRef?: RefObject<TextInputInstance | null>;
@@ -612,7 +614,12 @@ export function VenueFieldsView({
 
   return (
     <>
-      <EventField label={t('eventForm.venueName')} optional error={nameError}>
+      <EventField
+        label={t('eventForm.venueName')}
+        optional
+        error={nameError}
+        errorAttempt={errorAttempt}
+      >
         <BoxField
           ref={nameRef}
           value={name}
@@ -630,6 +637,7 @@ export function VenueFieldsView({
         label={t('eventForm.venueAddress')}
         optional
         error={addressError}
+        errorAttempt={errorAttempt}
         help={down || below != null || offer != null ? undefined : t('eventForm.venueAddressHint')}
       >
         <BoxField
@@ -720,6 +728,7 @@ function AddressCredit({ testID }: { testID: string }) {
 export function ArrivalNoteField({
   note,
   onNote,
+  errorAttempt,
   error = null,
   autoFocus = false,
   noteRef,
@@ -728,6 +737,7 @@ export function ArrivalNoteField({
 }: {
   note: string;
   onNote: (note: string) => void;
+  errorAttempt?: unknown;
   error?: string | null;
   autoFocus?: boolean;
   noteRef?: RefObject<TextInputInstance | null>;
@@ -741,6 +751,7 @@ export function ArrivalNoteField({
       label={t('eventForm.arrivalNote')}
       optional
       error={error}
+      errorAttempt={errorAttempt}
       help={t('eventForm.arrivalNoteHint')}
     >
       <NoteBox
@@ -1059,12 +1070,14 @@ export function CurrencyView({
 export function NameView({
   name,
   error,
+  errorAttempt,
   count,
   most,
   onName,
   nameRef,
 }: {
   name: string;
+  errorAttempt?: unknown;
   error: string | null;
   count: number;
   most: number;
@@ -1077,6 +1090,7 @@ export function NameView({
     <EventField
       label={t('eventForm.name')}
       error={error}
+      errorAttempt={errorAttempt}
       help={t('eventForm.nameCount', { count, most })}
     >
       <BoxField
@@ -1158,6 +1172,7 @@ export function CoverPhotoFields({
   count,
   most,
   describeError = null,
+  describeAttempt,
   describeRef,
   onChange,
   onRemove,
@@ -1170,6 +1185,7 @@ export function CoverPhotoFields({
   count: number;
   most: number;
   describeError?: string | null;
+  describeAttempt?: unknown;
   describeRef?: RefObject<TextInputInstance | null>;
   onChange: () => void;
   onRemove: () => void;
@@ -1191,6 +1207,7 @@ export function CoverPhotoFields({
         label={t('eventCover.describe')}
         optional
         error={describeError}
+        errorAttempt={describeAttempt}
         help={t('eventCover.describeHint')}
       >
         <BoxField
