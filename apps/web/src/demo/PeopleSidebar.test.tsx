@@ -98,6 +98,25 @@ describe('People’s event sidebar opens each area, as the event’s sidebar doe
   });
 });
 
+describe('People’s sidebar on the door code’s event (sc-178429)', () => {
+  beforeEach(() => atDeskWidth());
+
+  it('keeps the stand-in rather than sending an area to the Events list', SLOW, async () => {
+    const router = open('/demo/people?state=code');
+    const side = await sideOf();
+
+    expect(within(side).queryAllByRole('link', { name: 'Overview' })).toHaveLength(0);
+    fireEvent.click(within(side).getByRole('button', { name: 'Overview' }));
+
+    expect(router.state.location.pathname).toBe('/demo/people');
+    expect(router.state.location.search).toBe('?state=code');
+    expect(await screen.findByText('Overview has its own design.')).toBeTruthy();
+    expect(within(side).getByRole('button', { name: 'People' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
+  });
+});
+
 describe('People’s Menu sheet at a phone’s width opens each area (sc-178429)', () => {
   beforeEach(() => atPhoneWidth());
 
