@@ -258,6 +258,7 @@ type Draft = {
   channels?: GuestMessageChannel[];
   /** Back in the box after Cancel in its ten seconds, with nothing sent. */
   cancelled?: boolean;
+  failure?: string | null;
   /** Soirely's invitation, `body` being the hosts' note (sc-3971). */
   invite?: boolean;
   /** Opened from the selection bar (sc-166734): one chosen guest reads "Choose guests · 1" with their chip, as Send reminder's composer does. */
@@ -270,7 +271,7 @@ type Draft = {
 };
 
 /** What was in the box when Send was pressed, which Cancel in the ten seconds puts back. */
-type Sent = Omit<Draft, 'openTo' | 'cancelled'> & {
+type Sent = Omit<Draft, 'openTo' | 'cancelled' | 'failure'> & {
   id: string;
   /** On an invitation, the guest whose words the composer showed, kept for its card in the ten seconds. */
   greets?: string | null;
@@ -292,6 +293,7 @@ type ComposerWords = Composed & {
   sending: boolean;
   channels: GuestMessageChannel[];
   cancelled: boolean;
+  failure: string | null;
 };
 type NewPane = Extract<Pane, { kind: 'compose' }>;
 
@@ -666,9 +668,10 @@ export function MessagesArea({
 
   const [words, setWords] = useState<ComposerWords | null>(null);
   const inTheBox = useRef<ComposerWords | null>(null);
-  useEffect(() => {
+  const rememberWords = useCallback((words: ComposerWords | null) => {
     inTheBox.current = words?.sending ? null : words;
-  }, [words]);
+    setWords(words);
+  }, []);
   const seed = useRef(0);
   const [waitingNews, setWaitingNews] = useState<readonly WaitingNewMessage<NewPane>[]>([]);
   const nextRow = useRef(0);
@@ -807,6 +810,7 @@ export function MessagesArea({
       body: current.message,
       channels: current.channels,
       cancelled: current.cancelled,
+      failure: null,
       openTo: false,
     };
     if (follows != null) {
@@ -942,6 +946,7 @@ export function MessagesArea({
     first: Extract<Pane, { kind: 'compose' }>,
     end?: HTMLElement | null,
     onCover?: (covered: boolean) => void,
+    cancelHeld?: () => boolean,
   ): ReactNode {
     const follows = first.follows?.id;
     const isOpen = () => visible.current === first;
@@ -951,7 +956,8 @@ export function MessagesArea({
         key={`compose${first.seed ?? ''}`}
         desk={desk}
         first={first}
-        onWords={first === pane && !automatic ? setWords : undefined}
+        onWords={first === pane && !automatic ? rememberWords : undefined}
+        cancelHeld={cancelHeld}
         end={end}
         onCover={onCover}
         onWho={first === activeNew ? setDraftTo : undefined}
@@ -1280,12 +1286,14 @@ export function MessagesArea({
                       : current?.kind === 'message' && current.id === message.id;
                 const openWords = inTheBox.current;
                 let held = '';
+                let failure: string | null = null;
                 if (follows != null) {
                   held = returnToBox
                     ? openWords?.follows === follows.id
                       ? openWords.message
                       : ''
                     : (restored.current.get(follows.id)?.body ?? '');
+                  if (returnToBox && openWords?.follows === follows.id) failure = openWords.failure;
                 }
                 if (sent.current?.id === message.id) sent.current = null;
                 setLastFollowUp((was) => (was?.id === message.id ? null : was));
@@ -1300,6 +1308,7 @@ export function MessagesArea({
                   channels: draft?.channels ?? message.channels,
                   follows,
                   cancelled: true,
+                  failure,
                   invite,
                   ...(!invite && follows == null ? { rowId: message.id } : {}),
                   ...(draft?.listed === true ? { listed: true } : {}),
@@ -1322,6 +1331,7 @@ export function MessagesArea({
                     sending: false,
                     channels: returned.channels ?? [],
                     cancelled: true,
+                    failure,
                   };
                   setPane(returned);
                   focus('body');
@@ -1348,7 +1358,9 @@ export function MessagesArea({
                 focus('body');
               }}
               follow={
-                pane.kind === 'compose' ? (end, onCover) => composer(pane, end, onCover) : undefined
+                pane.kind === 'compose'
+                  ? (end, onCover, cancelHeld) => composer(pane, end, onCover, cancelHeld)
+                  : undefined
               }
               resend={
                 pane.kind === 'message' && pane.resend != null ? (
@@ -2005,6 +2017,20 @@ function failureWords(error: unknown, t: TFunction): string {
   return t('eventMessages.failRefused');
 }
 
+function followUpFailureWords(
+  offline: boolean,
+  at: string | null | undefined,
+  event: Pick<OrganisationEvent, 'timeZone'>,
+  t: TFunction,
+): string {
+  if (at == null) return t(offline ? 'eventMessages.failOffline' : 'eventMessages.failRefused');
+
+  return t(offline ? 'eventMessages.scheduleOffline' : 'eventMessages.scheduleRefused', {
+    date: formatEventDate(at, event.timeZone, currentLocale(), false),
+    time: formatEventClock(at, event.timeZone, currentLocale()),
+  });
+}
+
 function useMessageRequestKey() {
   const lastRequest = useRef<{ input: string; key: string } | null>(null);
 
@@ -2037,6 +2063,7 @@ function ComposePane({
   onWords,
   onRequest,
   onFailure,
+  cancelHeld,
 }: {
   desk: Desk;
   first: Draft;
@@ -2050,6 +2077,7 @@ function ComposePane({
   onFailure: (input: GuestMessageInput, key: string, version: number, error: unknown) => boolean;
   onScheduled: (id: string, at: string, known: MessageRead | undefined) => void;
   onWords?: ((words: ComposerWords | null) => void) | undefined;
+  cancelHeld?: (() => boolean) | undefined;
 }) {
   const { t } = useTranslation();
   const readOnly = useReadOnlyRefusal('message', () => desk.focus('send'));
@@ -2064,6 +2092,7 @@ function ComposePane({
   const [step, setStep] = useState<Step>({ kind: 'write' });
   const [channels, setChannels] = useState<GuestMessageChannel[]>(first.channels ?? ['email']);
   const [cancelled, setCancelled] = useState(first.cancelled === true);
+  const [failure, setFailure] = useState(first.failure ?? null);
   const [later, setLater] = useState<{ refused: string | null; busy: boolean } | null>(null);
   const halt = useMessagesStop();
   const [stopRefusals, setStopRefusals] = useState(0);
@@ -2090,10 +2119,10 @@ function ComposePane({
   const sending = step.kind === 'sending' || later?.busy === true;
   const followsId = first.follows?.id ?? null;
 
-  useEffect(() => {
-    onWords?.({ who, subject, message, follows: followsId, sending, channels, cancelled });
-  }, [onWords, who, subject, message, followsId, sending, channels, cancelled]);
-  useEffect(() => () => onWords?.(null), [onWords]);
+  useLayoutEffect(() => {
+    onWords?.({ who, subject, message, follows: followsId, sending, channels, cancelled, failure });
+  }, [onWords, who, subject, message, followsId, sending, channels, cancelled, failure]);
+  useLayoutEffect(() => () => onWords?.(null), [onWords]);
 
   useEffect(() => {
     let current = true;
@@ -2160,6 +2189,7 @@ function ComposePane({
 
   function send(): void {
     if (off) return;
+    setFailure(null);
 
     const refusals = refusalsOf(who, subject, message);
     const why = audienceRefusal(
@@ -2183,7 +2213,7 @@ function ComposePane({
       return;
     }
     setStopRefusals(0);
-    setCancelled(false);
+    if (first.follows == null) setCancelled(false);
     setStep({ kind: 'checking' });
     desk.focus('check');
     count(channels, () => desk.focus('check'));
@@ -2210,6 +2240,7 @@ function ComposePane({
 
   /** Send, or a Send without that leaves `without` out and moves nobody to another channel (sc-114844). */
   function go(check: GuestMessageCheck, without: GuestMessageChannel[] = []): void {
+    setFailure(null);
     setStep({ kind: 'sending', check });
     const at = Date.now();
     const input: GuestMessageInput = {
@@ -2257,7 +2288,24 @@ function ComposePane({
       fromApi(error);
       return;
     }
-    setStep({ kind: 'check', check, seeAll: false, notSent: failureWords(error, t) });
+    showNotSent(check, failureWords(error, t));
+  }
+
+  function showNotSent(check: GuestMessageCheck, line: string): void {
+    if (cancelHeld?.()) {
+      setFailure(line);
+      onWords?.({
+        who,
+        subject,
+        message,
+        follows: followsId,
+        sending: false,
+        channels,
+        cancelled,
+        failure: line,
+      });
+    }
+    setStep({ kind: 'check', check, seeAll: false, notSent: line });
   }
 
   function schedule(at: string): void {
@@ -2292,6 +2340,19 @@ function ComposePane({
           return;
         }
         setLater(null);
+        if (
+          cancelHeld?.() &&
+          step.kind === 'check' &&
+          stoppedAtOf(error) == null &&
+          audienceRefusalOf(error) == null &&
+          (!(error instanceof ApiError) || error.status >= 500)
+        ) {
+          showNotSent(
+            step.check,
+            followUpFailureWords(!(error instanceof ApiError), at, desk.event, t),
+          );
+          return;
+        }
         fromApi(error);
       });
   }
@@ -2407,12 +2468,20 @@ function ComposePane({
         words={stoppedRefusalWords('message', halt.stop.organisation, t)}
       />
     ) : (
-      cancelled && (
-        <p className="mg-status" role="status">
-          <Glyph name="info" size={15} weight={2.2} />
-          {t('eventMessages.cancelledBack')}
-        </p>
-      )
+      <>
+        {cancelled && (
+          <p className="mg-status" role="status">
+            <Glyph name="info" size={15} weight={2.2} />
+            {t('eventMessages.cancelledBack')}
+          </p>
+        )}
+        {cancelled && failure != null && (
+          <p className="mg-status is-not-sent">
+            <Glyph name="alert" size={15} weight={2.2} />
+            {failure}
+          </p>
+        )}
+      </>
     );
   const check = step.kind !== 'write' && (
     <CheckCard
@@ -2422,7 +2491,12 @@ function ComposePane({
         desk.focus(seeAll ? 'see-all' : 'see-all-open');
       }}
       onGo={go}
-      onLater={() => setLater({ refused: null, busy: false })}
+      onLater={() => {
+        setFailure(null);
+        if (step.kind === 'check' && step.notSent != null)
+          setStep({ kind: 'check', check: step.check, seeAll: step.seeAll });
+        setLater({ refused: null, busy: false });
+      }}
       onChange={back}
       channels={channels}
       onChannels={tick}
@@ -2621,6 +2695,7 @@ function ComposePane({
             const wire = messageWire(segments);
 
             setMessage(wire);
+            if (!hasMessageWords('', wire)) setFailure(null);
             fixed('message', { message: wire });
           }}
           onKeyDown={(key) => commandEnter(key, send)}
@@ -4230,7 +4305,12 @@ function MessagePane({
   onFollow: (who: Who, body: string, count: number) => void;
   /** The follow-up being written, at the foot in place of Write a follow-up, its check at the end of the conversation (sc-131925). */
   follow?:
-    ((end: HTMLElement | null, onCover: (covered: boolean) => void) => ReactNode) | undefined;
+    | ((
+        end: HTMLElement | null,
+        onCover: (covered: boolean) => void,
+        cancelHeld: () => boolean,
+      ) => ReactNode)
+    | undefined;
   resend?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -4578,28 +4658,12 @@ function MessagePane({
                 </p>
               </div>
               <FailedMessageLine
-                text={
-                  one.input.goes === 'later' && one.input.at != null
-                    ? t(
-                        one.offline
-                          ? 'eventMessages.scheduleOffline'
-                          : 'eventMessages.scheduleRefused',
-                        {
-                          date: formatEventDate(
-                            one.input.at,
-                            desk.event.timeZone,
-                            currentLocale(),
-                            false,
-                          ),
-                          time: formatEventClock(
-                            one.input.at,
-                            desk.event.timeZone,
-                            currentLocale(),
-                          ),
-                        },
-                      )
-                    : t(one.offline ? 'eventMessages.failOffline' : 'eventMessages.failRefused')
-                }
+                text={followUpFailureWords(
+                  one.offline,
+                  one.input.goes === 'later' ? one.input.at : null,
+                  desk.event,
+                  t,
+                )}
                 label={t('eventMessages.tryAgain')}
                 waiting={one.waiting}
                 onRetry={() => onRetry(one)}
@@ -4627,7 +4691,12 @@ function MessagePane({
           onSaved={(version) => setEditing({ ...editing, version })}
         />
       )}
-      {follow?.(end, setCover)}
+      {follow?.(end, setCover, () =>
+        rest.some(
+          (one) =>
+            one != null && one !== 'failed' && one.goes !== 'later' && stopping.current.has(one.id),
+        ),
+      )}
       {resend}
       {follow == null && resend == null && !unsent(message.state) && (
         <MiniComposer
