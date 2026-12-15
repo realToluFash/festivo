@@ -6,10 +6,14 @@ import { isAwaitedReturn } from './providerReturn.ts';
 
 const startSingleSignOn = vi.fn();
 const signInWithSingleSignOn = vi.fn();
+const testSingleSignOn = vi.fn();
+const singleSignOn = vi.fn();
 const openAuthSessionAsync = vi.fn();
 const platform = { OS: 'android' };
 
-vi.mock('./api.ts', () => ({ api: { startSingleSignOn, signInWithSingleSignOn } }));
+vi.mock('./api.ts', () => ({
+  api: { startSingleSignOn, signInWithSingleSignOn, testSingleSignOn, singleSignOn },
+}));
 vi.mock('expo-web-browser', () => ({ openAuthSessionAsync }));
 vi.mock('react-native', () => ({ Platform: platform }));
 vi.mock('expo-crypto', () => ({
@@ -19,7 +23,8 @@ vi.mock('expo-crypto', () => ({
   getRandomBytes: (size: number) => crypto.getRandomValues(new Uint8Array(size)),
 }));
 
-const { openSingleSignOnSession, signInThroughSingleSignOn } = await import('./ssoSignIn.ts');
+const { openSingleSignOnSession, runSingleSignOnTest, signInThroughSingleSignOn } =
+  await import('./ssoSignIn.ts');
 const callback = 'soirely://sign-in/sso?handle=h1';
 
 describe('single sign-on in the system browser (sc-610)', () => {
@@ -93,5 +98,67 @@ describe('single sign-on in the system browser (sc-610)', () => {
       type: 'success',
       url: callback,
     });
+  });
+});
+
+describe('reading the result of a single sign-on test (sc-177136)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    testSingleSignOn.mockResolvedValue({ authorizationUrl: 'https://idp.test/authorize' });
+  });
+
+  it.each([
+    ['android', 'dismiss'],
+    ['ios', 'cancel'],
+  ])('leaves the current result in place when the browser is closed on %s', async (os, type) => {
+    platform.OS = os;
+    openAuthSessionAsync.mockResolvedValue({ type });
+    const readResult = vi.fn();
+
+    await runSingleSignOnTest('org', readResult);
+
+    expect(testSingleSignOn).toHaveBeenCalledWith('org', true);
+    expect(singleSignOn).not.toHaveBeenCalled();
+    expect(readResult).not.toHaveBeenCalled();
+  });
+
+  it.each(['android', 'ios'])(
+    'reads the recorded result after the browser returns on %s',
+    async (os) => {
+      platform.OS = os;
+      openAuthSessionAsync.mockResolvedValue({ type: 'success', url: 'soirely://sign-in/sso' });
+      const page = { test: 'failed' };
+      singleSignOn.mockResolvedValue(page);
+      const readResult = vi.fn(async (result: Promise<unknown>) => {
+        expect(await result).toBe(page);
+      });
+
+      await runSingleSignOnTest('org', readResult);
+
+      expect(readResult).toHaveBeenCalledTimes(1);
+      expect(singleSignOn).toHaveBeenCalledWith('org', { signal: expect.any(AbortSignal) });
+    },
+  );
+
+  it('rejects the read and aborts the GET at 20 seconds', async () => {
+    vi.useFakeTimers();
+    try {
+      openAuthSessionAsync.mockResolvedValue({ type: 'success', url: 'soirely://sign-in/sso' });
+      singleSignOn.mockImplementation(() => new Promise(() => {}));
+      const readResult = vi.fn(async (result: Promise<unknown>) => {
+        await expect(result).rejects.toMatchObject({ name: 'NotReached' });
+      });
+
+      const test = runSingleSignOnTest('org', readResult);
+      await vi.advanceTimersByTimeAsync(19_999);
+      const signal = singleSignOn.mock.calls[0]?.[1].signal as AbortSignal;
+      expect(signal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+
+      await test;
+      expect(signal.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
