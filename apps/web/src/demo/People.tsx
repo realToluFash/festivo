@@ -72,6 +72,7 @@ const AREAS: readonly (readonly [string, GlyphName])[] = [
   ['Overview', 'overview'],
   ['Guests', 'users'],
   ['Menu', 'menu'],
+  ['Service', 'flame'],
   ['Seating', 'seating'],
   ['Messages', 'messages'],
   ['Schedule', 'clock'],

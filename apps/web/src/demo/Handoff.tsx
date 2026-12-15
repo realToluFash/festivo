@@ -4,10 +4,11 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { DeskSidebar } from '../components/DeskSidebar.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Toast } from '../components/Toast.tsx';
-import { SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
+import { NAV_AREAS, SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
 import { PHONE_WIDTH, usePhoneWidth } from '../phoneWidth.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { NotFound } from '../routes/public/NotFound.tsx';
+import { AREA_NAMES } from './assistantPanel.ts';
 import { AREAS } from './events.ts';
 import {
   type Handoff,
@@ -164,7 +165,22 @@ function HandoffMenu({
             {HW.events}
           </Link>
           <ul className="today-places">
-            {AREAS.map((one) => {
+            {NAV_AREAS.map((area) => {
+              if (area === 'service')
+                return (
+                  <li key={area}>
+                    <Link
+                      className="today-place"
+                      to={`/demo/events/${handoff.eventId}/service`}
+                      onClick={onClose}
+                    >
+                      <Glyph name="flame" />
+                      {AREA_NAMES.service}
+                    </Link>
+                  </li>
+                );
+              const one = AREAS.find((each) => each.area === area);
+              if (one == null) return null;
               const current = one.area === handoff.area;
 
               return (
