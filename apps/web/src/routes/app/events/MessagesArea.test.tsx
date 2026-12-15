@@ -24,6 +24,16 @@ vi.mock('./useHubTopics.ts', () => ({
   },
 }));
 
+function hubMessage(topic: string) {
+  const listeners = [...hub.heard].filter(([topics]) => topics.split(' ').includes(topic));
+
+  return listeners.length === 0
+    ? undefined
+    : (data: unknown) => {
+        for (const [, onMessage] of listeners) onMessage(data);
+      };
+}
+
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 let signedInTo = IRE;
 
@@ -2497,7 +2507,8 @@ describe('Messages at a desk (sc-3942)', () => {
       const shown: string[] = [];
       const drawnUnsaid: string[] = [];
       new MutationObserver(() => {
-        const said = document.querySelector('p.desk-unseen[role="status"]')?.textContent ?? '';
+        const said =
+          document.querySelector('p.desk-unseen[role="status"]:not(.mg-keys *)')?.textContent ?? '';
         if (said !== '' && heard.at(-1) !== said) heard.push(said);
         const line = document.querySelector('.mg-stream li.mg-status')?.textContent;
         if (line != null && !heard.includes(line)) drawnUnsaid.push(line);
@@ -3381,7 +3392,7 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
     const reads = () => sent.filter(({ line }) => line === 'GET /api/events/ev_1/messages').length;
     await screen.findByRole('button', { name: 'New' });
     await waitFor(() => expect(reads()).toBe(1));
-    const message = hub.heard.get(realtimeTopic('EventMessages', 'ev_1'));
+    const message = hubMessage(realtimeTopic('EventMessages', 'ev_1'));
     expect(message).toBeDefined();
 
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
@@ -7492,7 +7503,7 @@ describe('The answer line for a guest with or without a name (sc-3976)', () => {
       fireEvent.change(screen.getByRole('textbox', { name: 'Your answer' }), {
         target: { value: 'There is space for one car.' },
       });
-      fireEvent.click(screen.getByRole('button', { name: 'Send', exact: true }));
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
       const conversation = within(screen.getByRole('log', { name: 'Unnamed guest' }));
       const sent = (await conversation.findByText('There is space for one car.')).closest('li')!;
       expect(within(sent).getByText('On their page')).toBeTruthy();
@@ -8054,7 +8065,7 @@ describe('Who it reached, per person (sc-3966)', () => {
     expect(screen.getByRole('button', { name: 'Resend to the 2 not reached' })).toBeTruthy();
 
     deliveries = [line('g_kwame', 'Kwame Mensah', 'queued')];
-    act(() => hub.heard.get(realtimeTopic('EventMessages', 'ev_1'))?.({ type: 'delivery' }));
+    act(() => hubMessage(realtimeTopic('EventMessages', 'ev_1'))?.({ type: 'delivery' }));
 
     expect(await screen.findByRole('region', { name: 'In progress · 1' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'On their page only · 1' })).toBeTruthy();
@@ -8074,7 +8085,7 @@ describe('Who it reached, per person (sc-3966)', () => {
     await within(olu()).findByRole('button', { name: 'Send by SMS' });
 
     marked = { g_olu: { by: 'Folake Adeyemi', at: '2026-10-26T16:00:00+00:00' } };
-    act(() => hub.heard.get(realtimeTopic('EventMessages', 'ev_1'))?.({ type: 'told' }));
+    act(() => hubMessage(realtimeTopic('EventMessages', 'ev_1'))?.({ type: 'told' }));
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
     fireEvent.click(await screen.findByRole('menuitemradio', { name: /^Marked as told/ }));
 

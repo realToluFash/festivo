@@ -245,6 +245,7 @@ import { ToRow } from './MessagesToRow.tsx';
 import { ConversationPane } from './MessagesConversation.tsx';
 import {
   initialsOf,
+  isPersonKey,
   notReachedOf,
   personRowWords,
   personRows,
@@ -995,6 +996,22 @@ export function MessagesArea({
     if (toHeading) focus('heading');
   }
 
+  function openMessage(id: string, toHeading = true): void {
+    leaveWriting();
+    remember(`row:${id}`);
+    leaveCard();
+    setPane(restored.current.get(id) ?? { kind: 'message', id });
+    if (toHeading) focus('heading');
+  }
+
+  function openAutomaticSend(row: AutomaticSendRow, toHeading = true): void {
+    leaveWriting();
+    remember(`row:${sentKey(row)}`);
+    leaveCard();
+    setPane({ kind: 'sent', row });
+    if (toHeading) focus('heading');
+  }
+
   /** Mark as done, then on to the next conversation in Needs you, or the list's title with none left. */
   function markDone(key: string): void {
     const needs = personList.filter((one) => one.section === 'needsYou').map((one) => one.key);
@@ -1007,10 +1024,6 @@ export function MessagesArea({
       again();
       focus(next == null ? 'title' : `row:${next}`);
     }, again);
-  }
-
-  function markMessageDone(id: string, done: boolean): void {
-    api.markConversationDone(event.id, `message:${id}`, done).then(again, again);
   }
 
   const onKey = useEffectEvent((key: globalThis.KeyboardEvent) => {
@@ -1036,11 +1049,12 @@ export function MessagesArea({
       const next = stepRow(order, here, asked);
 
       if (next == null) return;
-      if (next.includes(':') && !next.startsWith('automatic:')) openPerson(next, false);
-      else if (!next.startsWith('automatic:')) {
-        remember(`row:${next}`);
-        leaveCard();
-        setPane({ kind: 'message', id: next });
+      if (isPersonKey(next)) openPerson(next, false);
+      else if (next.startsWith('automatic:')) {
+        const row = list.kind === 'loaded' && list.automatic.find((one) => sentKey(one) === next);
+        if (row) openAutomaticSend(row, false);
+      } else {
+        openMessage(next, false);
       }
       focus(`row:${next}`);
     } else if (asked === 'done' && (inList || inMessages)) {
@@ -1051,12 +1065,6 @@ export function MessagesArea({
         if (row?.done != null)
           api.markConversationDone(event.id, pane.key, false).then(again, again);
         else markDone(pane.key);
-      } else if (pane.kind === 'message') {
-        const row = people?.conversations.find((one) => one.key === `message:${pane.id}`);
-
-        if (row == null) return;
-        key.preventDefault();
-        markMessageDone(pane.id, row.done == null);
       }
     } else if (asked === 'reply' && closed == null && pane.kind === 'conversation') {
       if (pane.key.startsWith('sender:')) return;
@@ -1297,20 +1305,8 @@ export function MessagesArea({
                 }
               }}
               lit={lit}
-              onOpen={(id) => {
-                leaveWriting();
-                remember(`row:${id}`);
-                leaveCard();
-                setPane(restored.current.get(id) ?? { kind: 'message', id });
-                focus('heading');
-              }}
-              onSent={(row) => {
-                leaveWriting();
-                remember(`row:${sentKey(row)}`);
-                leaveCard();
-                setPane({ kind: 'sent', row });
-                focus('heading');
-              }}
+              onOpen={openMessage}
+              onSent={openAutomaticSend}
             />
           )}
         </>
@@ -1758,7 +1754,7 @@ function rowOrder(
   ]);
   const scheduled = conversations
     .filter((one) => sectionOf(one) === 'scheduled')
-    .sort((one, other) => (latest(one)?.goesAt ?? '').localeCompare(latest(other)?.goesAt ?? ''))
+    .sort((one, other) => (latest(other)?.goesAt ?? '').localeCompare(latest(one)?.goesAt ?? ''))
     .map((one) => one.id);
   const done = byTime([
     ...newestFirst(
@@ -1966,7 +1962,7 @@ function Rows({
   );
   const scheduled = conversations
     .filter((one) => sectionOf(one) === 'scheduled')
-    .sort((one, other) => (latest(one)?.goesAt ?? '').localeCompare(latest(other)?.goesAt ?? ''));
+    .sort((one, other) => (latest(other)?.goesAt ?? '').localeCompare(latest(one)?.goesAt ?? ''));
   const done = newestFirst(
     conversations.filter((one) => sectionOf(one) === 'done'),
     automatic.filter((one) => !one.sending),

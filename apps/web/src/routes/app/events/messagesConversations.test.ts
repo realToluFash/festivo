@@ -93,7 +93,7 @@ describe('the guest record conversation summary', () => {
       },
       'Europe/London',
       'en',
-      (key, words) => {
+      (...[key, words]) => {
         if (key === 'eventMessages.senderEmailNth') return `Email address ${words?.n}`;
         if (key === 'eventMessages.senderLast')
           return `${words?.line} · last message ${words?.time}`;

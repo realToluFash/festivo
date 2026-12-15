@@ -2,11 +2,14 @@ import { type ConversationCounts, realtimeTopic } from '@soirely/api-client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { api } from '../../../api.ts';
+import { gate } from './messagesGate.ts';
 import { useHubTopics } from './useHubTopics.ts';
 
 /** The Messages count in the event's navigation (sc-3976), read again as replies and messages arrive; null without messages.read. */
 export function useMessagesCount(eventId: string, sees: boolean): ConversationCounts | null {
-  const [counts, setCounts] = useState<ConversationCounts | null>(null);
+  const [counted, setCounted] = useState<{ eventId: string; counts: ConversationCounts } | null>(
+    null,
+  );
   const [ask, setAsk] = useState(0);
   const again = useCallback(() => setAsk((n) => n + 1), []);
   const topics = useMemo(
@@ -17,14 +20,22 @@ export function useMessagesCount(eventId: string, sees: boolean): ConversationCo
 
   useEffect(() => {
     if (!sees) return;
-    const read = new AbortController();
+    let current = true;
 
-    api.conversationCounts(eventId, { signal: read.signal }).then(setCounts, () => undefined);
+    gate(
+      (signal) => api.conversationCounts(eventId, { signal }),
+      () => !current,
+    ).then(
+      (counts) => current && setCounted({ eventId, counts }),
+      () => undefined,
+    );
 
-    return () => read.abort();
+    return () => {
+      current = false;
+    };
   }, [eventId, sees, ask]);
 
   useHubTopics(topics, () => api.guestMessagesSubscription(eventId), again, again);
 
-  return sees ? counts : null;
+  return sees && counted?.eventId === eventId ? counted.counts : null;
 }
