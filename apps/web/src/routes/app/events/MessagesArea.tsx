@@ -4259,7 +4259,8 @@ function MessagePane({
     if (desk.missed?.id === one.id) desk.miss(null);
     holdCountdown(one, countdownReads(one));
     const stop = () => api.stopGuestMessageCountdown(desk.event.id, one.id);
-    const answer = one.follows != null && one.goes !== 'later' ? stop() : gate.write(stop);
+    const cancelOutsideGate = one.kind === 'message' && one.goes !== 'later';
+    const answer = cancelOutsideGate ? stop() : gate.write(stop);
     cancelAnswered(answer, () => countdownRunOut(one))
       .then(
         (restored) => {

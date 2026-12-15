@@ -1024,6 +1024,7 @@ describe('Messages at a desk (sc-3942)', () => {
       const counting = (id: string, message: string, seconds: number) => ({
         ...first,
         id,
+        kind: 'message',
         firstLine: message,
         message,
         state: 'countdown',
@@ -8897,6 +8898,7 @@ describe('New messages cancelled elsewhere (sc-173263)', () => {
     };
     const counts = [first, second].map((draft) => ({
       ...draft,
+      kind: 'message',
       firstLine: draft.message,
       state: 'countdown',
       goes: 'countdown',
@@ -8965,10 +8967,6 @@ describe('New messages cancelled elsewhere (sc-173263)', () => {
     'keeps focus and words in %s and opens the returned draft only from its row',
     async (where) => {
       const { cancel } = deferredCancels();
-      if (where === 'a follow-up') {
-        fireEvent.click(await dinner());
-        await screen.findByRole('textbox', { name: 'Write a follow-up' });
-      }
       const answer = await cancel('m_band', /Band call at five/);
       if (where === 'a follow-up') {
         fireEvent.click(await dinner());
