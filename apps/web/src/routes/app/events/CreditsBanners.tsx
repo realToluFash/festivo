@@ -3,6 +3,7 @@ import {
   type OwnerAsk,
   askNotSentLine,
   askPress,
+  compareCreditsWarnings,
   formatEventClock,
   formatEventWeekday,
 } from '@soirely/domain';
@@ -109,7 +110,7 @@ function useLeaving(
   return [
     ...warnings.map((warning) => ({ warning, leaving: false })),
     ...gone.map((warning) => ({ warning, leaving: true })),
-  ].sort((a, b) => Date.parse(a.warning.sendsAt) - Date.parse(b.warning.sendsAt));
+  ].sort((a, b) => compareCreditsWarnings(a.warning, b.warning));
 }
 
 function Banner({

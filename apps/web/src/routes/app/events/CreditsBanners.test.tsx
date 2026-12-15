@@ -201,6 +201,27 @@ describe('The credits warning on Messages (sc-163882)', () => {
     expect(banners()[1]?.textContent).toContain('This send needs about 1 credit.');
   });
 
+  it.each([
+    {
+      sendsAt: '2030-11-10T10:00:00+01:00',
+      order: ['reminders', 'beforeYouCome'],
+    },
+    {
+      sendsAt: '2030-11-10T08:59:00+00:00',
+      order: ['beforeYouCome', 'reminders'],
+    },
+  ])(
+    'orders warnings by send time then Automatic messages row order ($sendsAt)',
+    async ({ sendsAt, order }) => {
+      at(MESSAGES, {
+        [CARD_PATH]: () => json(card([{ ...BEFORE_WARNING, sendsAt }, REMINDERS])),
+      });
+
+      await waitFor(() => expect(banners()).toHaveLength(2));
+      expect(banners().map((banner) => banner.getAttribute('data-cw'))).toEqual(order);
+    },
+  );
+
   it('sends one ask from the second banner for both, confirming on each and focusing the pressed', async () => {
     const { sent } = at(
       MESSAGES,
