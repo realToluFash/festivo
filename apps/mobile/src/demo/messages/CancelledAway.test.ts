@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { AWAY, CANCELLED_AWAY_STATES, FOLLOW_UP_ON_REACHED } from './CancelledAway.ts';
@@ -164,5 +167,16 @@ describe('a follow-up’s Cancel answered on its own Who it reached (dev #174751
     const back = reduce(answered, { type: 'back' });
     expect(back.open).toEqual({ kind: 'draft' });
     expect(back.draft).toMatchObject({ step: 'write', body: GATES, cancelled: true });
+  });
+
+  it('says Cancelled. on Who it reached with no banner, and holds the banner and focus for Back', () => {
+    const screen = readFileSync(join('src', 'demo', 'messages', 'MessagesScreen.tsx'), 'utf8');
+    const heldOnReached =
+      /if \(onReached\) \{\s*readOut\(W\.cancelledSaid\);\s*cancelledBehind\.current = true;\s*return;\s*\}/gu;
+
+    expect(screen.match(heldOnReached)).toHaveLength(2);
+    expect(screen).toMatch(
+      /if \(onReached \|\| !cancelledBehind\.current\) return;\s*cancelledBehind\.current = false;\s*if \(m\.open\?\.kind !== 'draft' \|\| draft\?\.cancelled !== true\) return;\s*if \(phone\) dispatch\(\{ type: 'told', words: W\.cancelled \}\);\s*setTimeout\(\(\) => focusChecked\(bodyRef\), 350\);/u,
+    );
   });
 });

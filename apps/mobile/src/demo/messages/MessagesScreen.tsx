@@ -401,12 +401,12 @@ export function MessagesScreen({
   }, [step, draft?.cancelled, onReached, phone, dispatch]);
   // dev #174751: answered on its own Who it reached, the words are back in the box but shown on Back, with the banner and focus.
   useEffect(() => {
-    if (m.open?.kind !== 'draft' || !cancelledBehind.current) return;
+    if (onReached || !cancelledBehind.current) return;
     cancelledBehind.current = false;
-    if (draft?.cancelled !== true) return;
+    if (m.open?.kind !== 'draft' || draft?.cancelled !== true) return;
     if (phone) dispatch({ type: 'told', words: W.cancelled });
     setTimeout(() => focusChecked(bodyRef), 350);
-  }, [m.open?.kind, draft?.cancelled, phone, dispatch]);
+  }, [onReached, m.open?.kind, draft?.cancelled, phone, dispatch]);
   // ux #172989: a New message's Cancel answered while the host is elsewhere is said once; focus stays in their box.
   const awayCount = m.kept.filter((one) => one.away === true).length;
   const awaySaid = useRef(awaySaidAtOpen(m));
