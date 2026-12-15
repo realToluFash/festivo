@@ -383,15 +383,30 @@ export function MessagesScreen({
     return () => clearInterval(tick);
   }, [ticking, dispatch]);
   // sc-134137: the cancelled line only once Soirely has answered the Cancel, never at the press.
+  const onReached = m.open?.kind === 'reached' && m.open.of === 'draft';
+  const cancelledBehind = useRef(false);
   const wasStep = useRef(step);
   useEffect(() => {
     const was = wasStep.current;
     wasStep.current = step;
     if (was !== 'countdown' || step !== 'write' || draft?.cancelled !== true) return;
+    if (onReached) {
+      readOut(W.cancelledSaid);
+      cancelledBehind.current = true;
+      return;
+    }
     if (phone) dispatch({ type: 'told', words: W.cancelled });
     else readOut(W.cancelled);
     setTimeout(() => focusChecked(bodyRef), 350);
-  }, [step, draft?.cancelled, phone, dispatch]);
+  }, [step, draft?.cancelled, onReached, phone, dispatch]);
+  // dev #174751: answered on its own Who it reached, the words are back in the box but shown on Back, with the banner and focus.
+  useEffect(() => {
+    if (onReached || !cancelledBehind.current) return;
+    cancelledBehind.current = false;
+    if (m.open?.kind !== 'draft' || draft?.cancelled !== true) return;
+    if (phone) dispatch({ type: 'told', words: W.cancelled });
+    setTimeout(() => focusChecked(bodyRef), 350);
+  }, [onReached, m.open?.kind, draft?.cancelled, phone, dispatch]);
   // ux #172989: a New message's Cancel answered while the host is elsewhere is said once; focus stays in their box.
   const awayCount = m.kept.filter((one) => one.away === true).length;
   const awaySaid = useRef(awaySaidAtOpen(m));
@@ -406,10 +421,15 @@ export function MessagesScreen({
     const was = wasHeld.current;
     wasHeld.current = earlierHeld;
     if (earlierHeld >= was || draft?.cancelled !== true) return;
+    if (onReached) {
+      readOut(W.cancelledSaid);
+      cancelledBehind.current = true;
+      return;
+    }
     if (phone) dispatch({ type: 'told', words: W.cancelled });
     else readOut(W.cancelled);
     setTimeout(() => focusChecked(bodyRef), 350);
-  }, [earlierHeld, draft?.cancelled, phone, dispatch]);
+  }, [earlierHeld, draft?.cancelled, onReached, phone, dispatch]);
   useEffect(() => {
     if (step === 'countdown' && seconds != null) {
       const words = spokenAt(seconds, count);

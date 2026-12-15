@@ -360,7 +360,7 @@ describe('the audit log’s states (sc-611)', () => {
       Who: 'System',
       What: 'An override for Ire Events ended',
       Changes: 'Live events: 4 → 2',
-      'Type and action': 'Organisation · organisation.override_ended',
+      'Type and action': 'Organisation · organisation.override_lapsed',
     });
     for (const entry of ENTRIES.filter(({ type }) => type === 'Guests'))
       expect(entry.what).not.toMatch(/Emeka|Nwosu/u);

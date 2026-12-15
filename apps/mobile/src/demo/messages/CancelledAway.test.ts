@@ -1,8 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
-import { AWAY, CANCELLED_AWAY_STATES } from './CancelledAway.ts';
+import { AWAY, CANCELLED_AWAY_STATES, FOLLOW_UP_ON_REACHED } from './CancelledAway.ts';
 import {
   ANSWER_SECONDS,
+  GATES,
   awaySaidAtOpen,
   type Messages,
   MESSAGES_STATES,
@@ -141,5 +145,38 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
 
     expect(cancelled?.draft.step).toBe('write');
     expect(ownRowTime(answered, cancelled?.id ?? '', cancelled?.draft)).toBe('09:33');
+  });
+});
+
+describe('a follow-up’s Cancel answered on its own Who it reached (dev #174751 on sc-172489)', () => {
+  it('follows the five New states on the demo home', () => {
+    const at = MESSAGES_STATES.indexOf('checkNoTicks') + 1 + CANCELLED_AWAY_STATES.length;
+
+    expect(MESSAGES_STATES[at]).toBe(FOLLOW_UP_ON_REACHED);
+  });
+
+  it('leaves Who it reached open with no banner, and Back finds the words in the box', () => {
+    const start = startOf(FOLLOW_UP_ON_REACHED, false);
+    expect(start.open).toEqual({ kind: 'reached', of: 'draft' });
+
+    const answered = tickTo(start, ANSWER_SECONDS);
+    expect(answered.open).toEqual({ kind: 'reached', of: 'draft' });
+    expect(answered.draft).toMatchObject({ step: 'write', body: GATES, cancelled: true });
+    expect(answered.told).toBeNull();
+
+    const back = reduce(answered, { type: 'back' });
+    expect(back.open).toEqual({ kind: 'draft' });
+    expect(back.draft).toMatchObject({ step: 'write', body: GATES, cancelled: true });
+  });
+
+  it('says Cancelled. on Who it reached with no banner, and holds the banner and focus for Back', () => {
+    const screen = readFileSync(join('src', 'demo', 'messages', 'MessagesScreen.tsx'), 'utf8');
+    const heldOnReached =
+      /if \(onReached\) \{\s*readOut\(W\.cancelledSaid\);\s*cancelledBehind\.current = true;\s*return;\s*\}/gu;
+
+    expect(screen.match(heldOnReached)).toHaveLength(2);
+    expect(screen).toMatch(
+      /if \(onReached \|\| !cancelledBehind\.current\) return;\s*cancelledBehind\.current = false;\s*if \(m\.open\?\.kind !== 'draft' \|\| draft\?\.cancelled !== true\) return;\s*if \(phone\) dispatch\(\{ type: 'told', words: W\.cancelled \}\);\s*setTimeout\(\(\) => focusChecked\(bodyRef\), 350\);/u,
+    );
   });
 });
