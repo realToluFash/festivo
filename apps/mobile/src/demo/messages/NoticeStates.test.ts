@@ -63,6 +63,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'kwame',
       'kwame',
       'kwame',
+      'kwame',
       'ines',
       'marta',
       'valentina',
@@ -357,6 +358,22 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'Messages from this phone number, and later ones, move to Kwame Mensah in this event. Their own contact details don’t change.',
     );
     expect(JSON.stringify([feed, email, number])).not.toMatch(/@|\+44/u);
+  });
+
+  it('tells alike senders apart by number and last message, without addresses', () => {
+    const m = startOf('severalSendersAlike', false);
+    const feed = matchFeedOf({ ...m, open: { kind: 'guest', key: 'kwame' } });
+    const words = matchWords(feed, 1, 'Kwame Mensah');
+
+    expect(feed.moves).toBe(true);
+    expect(words.senders.map((one) => [one.title, one.line])).toEqual([
+      ['Email address 1', 'Email · matched by hand · last message 08:52'],
+      ['Email address 2', 'Email · matched by hand · last message 09:14'],
+    ]);
+    expect(words.hint).toBe(
+      'Messages from this email address, and later ones, move to Kwame Mensah in this event. Their own contact details don’t change.',
+    );
+    expect(JSON.stringify([feed, words])).not.toMatch(/@/u);
   });
 
   it('matches the unknown sender without an address, without guests.manage', () => {

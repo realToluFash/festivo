@@ -695,7 +695,7 @@ export function MatchPicker({
               accessibilityRole="radio"
               accessibilityState={{ checked: index === sender }}
               accessibilityLabel={`${one.title}, ${one.line}`}
-              testID={`messages.match.sender.${one.channel}`}
+              testID={`messages.match.sender.${one.id}`}
             />
           ))}
         </View>
