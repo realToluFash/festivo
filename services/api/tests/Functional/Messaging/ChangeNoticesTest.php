@@ -48,6 +48,7 @@ use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Math;
 use Psl\SecureRandom;
@@ -56,6 +57,7 @@ use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Uid\Uuid;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** sc-4330: a change guests rely on is offered to the guests it affects, never sent by itself, and nobody is told the same change twice. */
 final class ChangeNoticesTest extends ApiTestCase
@@ -508,6 +510,64 @@ final class ChangeNoticesTest extends ApiTestCase
                 "SELECT status FROM notification_deliveries WHERE source_id = :id AND channel = 'whatsapp'",
                 ['id' => $sent['id']],
             ));
+    }
+
+    #[Test]
+    public function aPauseAndResumeUseEachGuestsLanguageAndCanSendWhileTheEventIsPaused(): void
+    {
+        $languages = [
+            '+447700900123' => 'en',
+            '+447700900124' => 'es',
+            '+447700900125' => 'fr',
+            '+447700900126' => 'pt',
+        ];
+        foreach ($languages as $number => $language) {
+            $this->agreeToWhatsApp($this->invited($language, $language . '@example.test', $number), $language);
+        }
+        $sender = self::service(RecordingWhatsAppSender::class);
+        $translator = self::service(TranslatorInterface::class);
+        foreach (['pause' => 'paused', 'resume' => 'resumed'] as $action => $line) {
+            $this->act($action);
+            $start = Iter\count($sender->templates);
+            $this->tell(null);
+            $this->work();
+
+            $sent = Vec\drop($sender->templates, $start);
+            self::assertCount(4, $sent);
+            foreach ($sent as $delivery) {
+                $language = $languages[$delivery['to']];
+                self::assertSame($language, $delivery['message']->language);
+                self::assertSame(
+                    $translator->trans('change_notice.line.' . $line, ['event' => 'Amara’s wedding'], 'messages', $language),
+                    $delivery['message']->body[2],
+                );
+            }
+        }
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    #[Test]
+    public function aLateChangeAndEndNowSkipQuietHoursOnWhatsApp(): void
+    {
+        $this->edit(['endsAt' => '2026-12-14T00:00']);
+        $this->agreeToWhatsApp($this->invited('Ada', 'ada@example.test', '+447700900123'));
+        self::mockTime(new DateTimeImmutable('2026-12-11T23:30:00+00:00'));
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+        self::assertSame(0, $this->check()['whatsAppWaiting']);
+        $this->tell(null);
+        $this->work();
+
+        self::mockTime(new DateTimeImmutable('2026-12-12T21:00:00+00:00'));
+        $this->act('end');
+        self::assertSame(0, $this->check()['whatsAppWaiting']);
+        $this->tell(null);
+        $this->deleteEvent();
+        $this->work();
+
+        $templates = self::service(RecordingWhatsAppSender::class)->templates;
+        self::assertCount(2, $templates);
+        self::assertSame('The start time is now 17:30 (was 16:00).', $templates[0]['message']->body[2]);
+        self::assertStringContainsString('has ended early.', $templates[1]['message']->body[2]);
     }
 
     #[Test]
