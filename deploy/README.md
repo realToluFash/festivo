@@ -198,7 +198,17 @@ notice's "Server logs" row says this and nothing else; change both together.
 
 To prove it on a stack, with a line older than 30 days written into a container's log file:
 `docker compose -p soirely run --rm --no-deps -e SWEEP_ONCE=true log-sweep`, then the old
-line is gone from `docker compose logs <service>` and a newer one stays.
+line is gone from `docker compose logs <service>` and a newer one stays. The script itself is
+checked in CI by `scripts/log-sweep.test.mjs`, with lines in Docker's real shape.
+
+The sweep shifts the live file in place while Docker appends to it. It skips a file Docker
+rotated mid-sweep and moves lines appended mid-copy up behind the rest; a line written in the
+microseconds between its last size check and the truncate is lost. That window is accepted.
+
+`log-sweep` mounts `/var/lib/docker/containers` **writable** and runs as root, for as long as
+the stack is up: it can change every container's `config.v2.json` and `hostconfig.json`,
+environments and secrets included, as well as `log-shipper` reading them. Keep this in mind
+when reviewing secrets handling.
 
 ### The whole log, to Axiom
 
