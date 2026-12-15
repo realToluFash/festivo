@@ -1134,6 +1134,29 @@ describe('the From the menu line (sc-163895)', () => {
     expect(screen.queryByRole('link', { name: 'Set its cost' })).toBeNull();
   });
 
+  it('separates the children-only caption from its Open the menu link', async () => {
+    signedIn();
+    const menu = {
+      ...MENU,
+      courses: MENU.courses.map((course) => ({
+        ...course,
+        name: 'Desserts',
+        average: null,
+        noneForEveryone: true,
+      })),
+    };
+    serve({
+      'GET /api/events/ev_1/budget': () => json(budget({ lines: [MENU_LINE], menu })),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'How it is costed' }));
+
+    const table = screen.getByRole('table', { name: /Desserts/u });
+    const link = within(table).getByRole('link', { name: 'Open the menu' });
+    expect(link.parentElement?.textContent).toBe(
+      'No average yet: no dish on Desserts is for everyone. Open the menu',
+    );
+  });
+
   it('turns From the menu off in Add a cost once the budget has one', async () => {
     signedIn();
     serve({
