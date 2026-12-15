@@ -4771,25 +4771,23 @@ describe('Past too few credits (sc-114844)', () => {
     expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
   });
 
-  it('keeps a Send now held, never Sending, when its Cancel is answered after the ten seconds (sc-134137)', async () => {
+  it('holds Send now at one second and restores Scheduled from the Cancel answer while reads wait (sc-134137)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     signedInTo = MEMBER;
     const scheduled = { ...SCHEDULED, channels: ['email', 'sms', 'whatsapp'] };
     let now: Record<string, unknown> = scheduled;
     let answer: (() => void) | undefined;
-    onMessages({
+    const sent = onMessages({
       'GET /api/events/ev_1/messages': () =>
         json({ messages: [{ ...scheduled, message: undefined, deliveries: 0, follows: null }] }),
       'GET /api/events/ev_1/messages/m_1': () => {
         const read = json({ message: { ...now, deliveries: [], follows: null } });
 
-        return now === scheduled && answer != null
-          ? new Promise<Response>((resolve) => setTimeout(() => resolve(read), 1_000))
-          : read;
+        return now === scheduled && answer != null ? new Promise<Response>(() => undefined) : read;
       },
       'POST /api/events/ev_1/messages/m_1/check': () => json({ ...SHORT, whatsAppHeld: 30 }),
       'POST /api/events/ev_1/messages/m_1/send-now': () => {
-        const sendsAt = new Date(Date.now() + 1_500).toISOString();
+        const sendsAt = new Date(Date.now() + 20_000).toISOString();
         now = { ...scheduled, channels: ['email', 'sms'], state: 'countdown', sendsAt };
 
         return json({ sendsAt, message: now });
@@ -4798,7 +4796,7 @@ describe('Past too few credits (sc-114844)', () => {
         new Promise<Response>((resolve) => {
           answer = () => {
             now = scheduled;
-            resolve(new Response(null, { status: 204 }));
+            resolve(json({ message: { ...scheduled, deliveries: [], follows: null } }));
           };
         }),
     });
@@ -4808,20 +4806,31 @@ describe('Past too few credits (sc-114844)', () => {
     const check = await screen.findByRole('alertdialog', { name: 'Check it before it goes' });
     await within(check).findAllByText(/will wait for credits/);
     fireEvent.click(within(check).getByRole('button', { name: 'Send without WhatsApp' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    await act(() => vi.advanceTimersByTimeAsync(9_000));
+    expect(screen.getAllByText('Sending in 1…')).toHaveLength(2);
+    fireEvent.click(cancel);
     await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(screen.getAllByText('Sending in 1…')).toHaveLength(2);
+    fireEvent.click(cancel);
+    expect(
+      sent.filter(({ line }) => line === 'DELETE /api/events/ev_1/messages/m_1/countdown'),
+    ).toHaveLength(1);
 
-    let sending = false;
-    const watch = new MutationObserver(() => {
-      sending ||= document.querySelector('.mg-sending') != null;
+    await act(async () => {
+      answer?.();
     });
-    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
-    act(() => answer?.());
 
-    const sendNow = await screen.findByRole('button', { name: 'Send now' });
-    await waitFor(() => expect(document.activeElement).toBe(sendNow));
-    watch.disconnect();
-    expect(sending).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(screen.queryByText('Sending…')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Send now' }));
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancel…' })).toBeTruthy();
+    expect(
+      within(screen.getByRole('region', { name: 'Scheduled' })).getByRole('button', {
+        name: /Dinner starts at seven/,
+      }),
+    ).toBeTruthy();
   });
 
   describe('with another Scheduled message in the conversation', () => {
