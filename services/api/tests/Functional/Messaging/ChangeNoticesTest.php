@@ -13,6 +13,7 @@ use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Messaging\Sms\PlainPunctuation;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Webhook\MailWebhook;
+use App\Domain\Messaging\Webhook\WhatsAppStatusWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
@@ -46,6 +47,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
 use Psl\Json;
 use Psl\Math;
 use Psl\SecureRandom;
@@ -374,6 +376,67 @@ final class ChangeNoticesTest extends ApiTestCase
         $this->work();
         self::assertCount(2, self::service(RecordingWhatsAppSender::class)->templates);
         self::assertSame([], $this->textsTo('+447700900123'));
+    }
+
+    #[Test]
+    public function aChangeListsItsWhatsAppReceiptsAndChargesWhatMetaBilled(): void
+    {
+        $ada = $this->invited('Ada', 'ada@example.test', '+2348035550142');
+        $bisi = $this->invited('Bisi', 'bisi@example.test', '+447700900456');
+        $this->invited('Chi', 'chi@example.test', '+447700900789');
+        $this->agreeToWhatsApp($ada);
+        $this->agreeToWhatsApp($bisi);
+        (self::em()->find(Guest::class, $bisi) ?? self::fail('no guest'))->setEmail(null);
+        self::em()->flush();
+        self::em()->clear();
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+
+        $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
+        $this->work();
+        $before = $this->creditBalance();
+        $templates = Dict\from_entries(Vec\map(
+            self::service(RecordingWhatsAppSender::class)->templates,
+            static fn (array $sent): array => [$sent['to'], $sent['id']],
+        ));
+        self::assertCount(2, $templates);
+        $path = '/api/events/' . $this->eventId . '/messages';
+        $receiptStates = function () use ($path, $id): array {
+            $details = Type\dict(Type\string(), Type\mixed())->coerce($this->as('GET', $path . '/' . $id)['message'] ?? null);
+            self::assertSame(['email', 'sms', 'whatsapp'], $details['channels']);
+            $rows = Type\vec(Type\shape(['channel' => Type\string(), 'name' => Type\string(), 'state' => Type\string()], true))->coerce($details['deliveries']);
+
+            return Dict\from_entries(Vec\map(
+                Vec\filter($rows, static fn (array $row): bool => 'whatsapp' === $row['channel']),
+                static fn (array $row): array => [$row['name'], $row['state']],
+            ));
+        };
+
+        self::assertSame(['Ada' => 'sent', 'Bisi' => 'sent'], $receiptStates());
+        $webhook = self::service(WhatsAppStatusWebhook::class);
+        $webhook->receive($templates['+2348035550142'], 'delivered', 'marketing', null);
+        $webhook->receive($templates['+447700900456'], 'failed', null, '131026');
+        self::assertSame(['Ada' => 'delivered', 'Bisi' => 'bounced'], $receiptStates());
+        $webhook->receive($templates['+2348035550142'], 'read', 'marketing', null);
+        self::assertSame(['Ada' => 'read', 'Bisi' => 'bounced'], $receiptStates());
+
+        foreach ($this->emails() as $email) {
+            if ('chi@example.test' === $email['recipient']->emailAddress) {
+                self::service(MailWebhook::class)->receive([
+                    'RecordType' => 'Delivery',
+                    'Recipient' => 'chi@example.test',
+                    'Metadata' => ['delivery' => $email['delivery']],
+                ]);
+            }
+        }
+        $list = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as('GET', $path)['messages'] ?? null);
+        self::assertCount(1, $list);
+        self::assertSame(['email', 'sms', 'whatsapp'], $list[0]['channels']);
+        self::assertSame([2, 3], [$list[0]['reached'], $list[0]['deliveries']]);
+        self::assertSame(2, $before - $this->creditBalance());
+        self::assertSame(['marketing'], self::service(Connection::class)->fetchFirstColumn(
+            "SELECT whats_app_category FROM usage_records WHERE kind = 'whatsapp' AND organisation_id = :organisation",
+            ['organisation' => $this->organisation->getId()->toRfc4122()],
+        ));
     }
 
     #[Test]
