@@ -1,0 +1,5 @@
+# Turns the device to ${ORIENTATION} in the release build.
+appId: com.soirely.app
+---
+- setOrientation: ${ORIENTATION}
+- waitForAnimationToEnd

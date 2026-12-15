@@ -1,0 +1,50 @@
+# sc-150266: the app's design demo, Seating A, the drag label's states (${ORIENT}): drag, dragRight, dragBottom, dragCorner, resize, resizeRight, one screenshot each. Vars: METRO_URL, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT == 'PORTRAIT'}
+    commands:
+      - runScript: { file: ../batch/helper.js, env: { ASK: /portrait } }
+      - waitForAnimationToEnd: { timeout: 3000 }
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript: { file: ../batch/helper.js, env: { ASK: /landscape } }
+      - waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=drag
+- extendedWaitUntil: { visible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: demo-drag
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4
+- extendedWaitUntil: { notVisible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=dragRight
+- extendedWaitUntil: { visible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: demo-dragRight
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4
+- extendedWaitUntil: { notVisible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=dragBottom
+- extendedWaitUntil: { visible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: demo-dragBottom
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4
+- extendedWaitUntil: { notVisible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=dragCorner
+- extendedWaitUntil: { visible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: demo-dragCorner
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4
+- extendedWaitUntil: { notVisible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=resize
+- extendedWaitUntil: { visible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: demo-resize
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4
+- extendedWaitUntil: { notVisible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=resizeRight
+- extendedWaitUntil: { visible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: demo-resizeRight

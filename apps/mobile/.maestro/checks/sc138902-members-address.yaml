@@ -1,0 +1,11 @@
+# sc-138902: Settings › Members, Become the owner refused because the administrator's address is not at the organisation's domain (owner_claim_address): the refusal shows and no Reference line does. Needs an administrator of an organisation with no active owner whose listed domain is not their address's.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/settings/members
+- extendedWaitUntil: { visible: '{{t:ownerClaim.become}}', timeout: 30000 }
+- tapOn: '{{t:ownerClaim.become}}'
+- extendedWaitUntil: { visible: { id: 'ownerClaim.refused' }, timeout: 30000 }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'ownerClaim.reference' }
+- takeScreenshot: members-address

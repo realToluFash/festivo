@@ -1,0 +1,19 @@
+# sc-98651: Events' card and rows name the venue with its city, beside the app demo's Events tab; the long name with its city is scrolled to. Takes PLACE (a venue with its city on the signed-in organisation's first events) and ROW (a row further down).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: 'Search events', timeout: 60000 }
+- extendedWaitUntil: { visible: '.*${PLACE}.*', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: events-top-product
+- scroll
+- scroll
+- extendedWaitUntil: { visible: '.*${ROW}.*', timeout: 20000 }
+- takeScreenshot: events-rows-product
+- openLink: ${METRO_URL}/--/demo/events
+- extendedWaitUntil: { visible: '.*The Landmark, London.*', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: events-top-demo
+- scroll
+- extendedWaitUntil: { visible: '.*Madrid.*', timeout: 20000 }
+- takeScreenshot: events-rows-demo

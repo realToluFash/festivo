@@ -1,0 +1,16 @@
+# sc-3974: the Messages demo at ${LIST} and the Automatic messages card demo at ${CARD}, at ${ORIENT}, for the pairs with the product.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd:
+    timeout: 5000
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${LIST}
+- waitForAnimationToEnd:
+    timeout: 6000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- takeScreenshot: messages-${TAG}-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=${CARD}${AUTO}
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: automatic-${TAG}-demo

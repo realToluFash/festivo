@@ -1,0 +1,32 @@
+# sc-80918: ${EVENT_ID}'s Venue on its side, "Ek" typed, keyboard up: the address suggestions and their credit as they stand (short).
+appId: host.exp.Exponent
+---
+- evalScript: "${http.get(HELPER_URL + '/landscape').body}"
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}
+- extendedWaitUntil:
+    visible:
+      id: 'events.page'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'events.details.venue'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'events.details.venue'
+- extendedWaitUntil:
+    visible:
+      id: 'event.edit.venue.address'
+    timeout: 20000
+- tapOn:
+    id: 'event.edit.venue.address'
+- inputText: 'Ek'
+- extendedWaitUntil:
+    visible:
+      id: 'event.edit.venue.credit'
+    timeout: 6000
+    optional: true
+- takeScreenshot: product-keyboard
+- assertNotVisible:
+    id: 'event.edit.venue.credit'

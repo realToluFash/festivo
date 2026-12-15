@@ -1,0 +1,15 @@
+# Needs ${METRO_URL}, ${EV}, ${SECC}, ${L}; as a service.manage member on a phone or tablet, service started; SECC has one table.
+# sc-36033: a one-table section's queue shows the table with no Bring forward, Move up, Move down or Build the queue.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: service.tab.service }, timeout: 30000 }
+- tapOn: { id: service.tab.service }
+- extendedWaitUntil: { visible: { id: going.sections }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'going.select.${SECC}' }, timeout: 15000, centerElement: true }
+- tapOn: { id: 'going.select.${SECC}' }
+- extendedWaitUntil: { visible: { id: queue.panel }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: queue.build }
+- takeScreenshot: lead-${L}-oneTable
