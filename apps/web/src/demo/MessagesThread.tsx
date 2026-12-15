@@ -58,6 +58,7 @@ import { type Group, type World, MESSAGES_WORLD, isSentTo } from './messagesTo.t
 import { TW } from './messagesToWords.ts';
 import { type Bit, useInbox, whereBits } from './messagesContext.ts';
 import { answerBits, answerSaid } from './messagesAnswer.ts';
+import { failLine, useFailOnce } from './messagesFailed.ts';
 import { LaterDialog, MatchPicker } from './MessagesDialogs.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
 import { STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
@@ -343,6 +344,15 @@ function GuestThread({
   const toldBy = guest?.toldBy ?? 'email';
   const stop = useStopWriting(id, state);
   const moving = movesSenders(kase);
+  const doneFail = useFailOnce(state, 'done');
+  const waitFail = useFailOnce(state, 'waiting');
+  const pickFail = useFailOnce(state, match == null ? 'choose' : 'change');
+  const sorted = doneFail.failed ?? waitFail.failed;
+  const sortLine =
+    sorted == null ? null : failLine(doneFail.failed == null ? 'waiting' : 'done', sorted);
+  const markDone = () => {
+    if (!doneFail.fails()) onDone(id);
+  };
   const change = (
     <button type="button" className="desk-text" onClick={() => setPicking(true)}>
       {MW.changeGuest}
@@ -358,7 +368,7 @@ function GuestThread({
           type="button"
           className="desk-text"
           aria-keyshortcuts={keys ? 'E' : undefined}
-          onClick={() => onDone(id)}
+          onClick={markDone}
         >
           <Glyph name="tick" size={17} weight={2.3} />
           {MW.markAsDone}
@@ -370,6 +380,7 @@ function GuestThread({
         className="desk-text"
         aria-keyshortcuts={keys ? 'E' : undefined}
         onClick={() => {
+          if (waitFail.fails()) return;
           act({ kind: 'waiting', id });
           focus('heading');
         }}
@@ -381,7 +392,7 @@ function GuestThread({
         type="button"
         className="desk-text"
         aria-keyshortcuts={keys ? 'E' : undefined}
-        onClick={() => onDone(id)}
+        onClick={markDone}
       >
         <Glyph name="tick" size={17} weight={2.3} />
         {MW.markAsDone}
@@ -426,6 +437,12 @@ function GuestThread({
           </>
         }
       />
+      {sortLine != null && (
+        <p className="desk-error mg-sort-failed" role="alert">
+          <Glyph name="alert" size={15} weight={2.2} />
+          {sortLine}
+        </p>
+      )}
       {stop.inset}
       <ol className="mg-stream" role="log" aria-live="off" ref={newestInView} aria-label={name}>
         {id === 'ines' && (
@@ -557,6 +574,7 @@ function GuestThread({
           canAlso={guest?.canAlso ?? []}
           typed={typedOf(state, id)}
           kase={kase}
+          state={state}
         />
       )}
       {guest == null && match == null && hidden && <NoManage />}
@@ -573,11 +591,21 @@ function GuestThread({
                 hinted: false,
                 senders: kase?.senders ?? [],
               })}
+          failed={
+            pickFail.failed == null
+              ? null
+              : failLine(match == null ? 'choose' : 'change', pickFail.failed, {
+                  name,
+                  address: name,
+                })
+          }
           onCancel={() => {
+            pickFail.clear();
             setPicking(false);
             focus(match == null ? 'choose' : 'heading');
           }}
           onMatch={(picked) => {
+            if (pickFail.fails()) return;
             setPicking(false);
             if (!moving) act({ kind: 'match', name: picked });
             say(filled(MW.matchedSaid, { name: picked }));
@@ -619,6 +647,7 @@ function AnswerBox({
   canAlso,
   typed,
   kase,
+  state,
 }: {
   id: GuestId | 'unknown';
   name: string;
@@ -626,12 +655,14 @@ function AnswerBox({
   canAlso: readonly Channel[];
   typed: string;
   kase: NoticeCase | null;
+  state: MessagesState | null;
 }) {
   const { inbox, act, keys, tell, say, focus, whyOff, to } = useInbox();
   const [text, setText] = useState(typed);
   const [by, setBy] = useState<Channel>(toldBy);
   const [closed, setClosed] = useState(kase?.windowClosed === true);
   const stop = useSendingStopped('composer', `answer:${id}`);
+  const fail = useFailOnce(state, 'answer');
 
   if (!to.manage) return <NoManage />;
 
@@ -658,6 +689,7 @@ function AnswerBox({
       focus(STOPPED_FOCUS);
       return;
     }
+    if (fail.fails()) return;
     const outcome = {
       ...(kase?.noChannel === true ? { untold: true } : {}),
       ...(block == null
@@ -772,6 +804,12 @@ function AnswerBox({
         </div>
       )}
       <StoppedSlot stop={stop} />
+      {fail.failed != null && (
+        <p className="desk-error mg-answer-failed" role="alert">
+          <Glyph name="alert" size={15} weight={2.2} />
+          {failLine('answer', fail.failed)}
+        </p>
+      )}
       <div className="mg-answer-row">
         <textarea
           className="mg-answer-field"
