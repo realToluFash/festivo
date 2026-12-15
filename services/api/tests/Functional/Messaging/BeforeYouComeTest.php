@@ -12,6 +12,7 @@ use App\Domain\Guest\Reminder\AnswerReminderDates;
 use App\Domain\Guest\Reminder\BeforeYouCome;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\Channel\EmailSender;
+use App\Domain\Messaging\EmailSuppressions;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Mail\MemberEmailHtml;
 use App\Domain\Messaging\Model\Recipient;
@@ -32,6 +33,7 @@ use App\Enum\AnswerDue;
 use App\Enum\ErrorCode;
 use App\Enum\GuestReply;
 use App\Enum\GuestReplySource;
+use App\Enum\MailProviderReport;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
@@ -153,6 +155,20 @@ final class BeforeYouComeTest extends ApiTestCase
         self::assertSame(['date' => '2026-12-18', 'count' => 1], $this->row()['sent']);
         self::assertNull($this->row()['next']);
         self::assertTrue($this->row()['on']);
+    }
+
+    #[Test]
+    public function beforeYouComeRecordsAStoppedEmailWithoutHandingItOver(): void
+    {
+        $this->publish();
+        $ada = $this->add('Ada Obi', 'ada@example.test', null, GuestReply::Coming);
+        $this->add('Bisi Bello', 'bisi@example.test', null, GuestReply::Coming);
+        self::service(EmailSuppressions::class)->suppress('ada@example.test', MailProviderReport::Bounced);
+
+        $this->sendAt(self::DUE);
+
+        self::assertSame(['bisi@example.test'], $this->emailed());
+        self::assertSame([['email', 'failed', 'bouncing']], $this->deliveriesOf($ada));
     }
 
     #[Test]
