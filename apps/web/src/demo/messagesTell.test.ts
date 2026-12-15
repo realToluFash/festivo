@@ -103,6 +103,16 @@ describe('Tell guests, every kind (sc-4330)', () => {
     expect(heldWords(STANDARD)).toBeNull();
   });
 
+  it('says every email still goes only when email is in the audience (sc-171830, #175688)', () => {
+    const noEmail = tellSeedOf('tellHeldWhatsAppNoEmail')?.figures;
+
+    expect(noEmail && heldWords(noEmail)).toBe('2 WhatsApp messages will wait until you top up.');
+    expect(noEmail?.pills.map((pill) => pill.channel)).toEqual(['whatsApp']);
+    expect(heldWords({ ...STANDARD, pills: [{ channel: 'sms', count: 1 }], held: 1 })).toBe(
+      '1 text or WhatsApp message will wait until you top up.',
+    );
+  });
+
   it('puts changes for different guests each under its item, counting each guest once', () => {
     const sheet = sheetOf([NEW_PLACE, toldOfKind('tables')]);
 
@@ -184,7 +194,7 @@ describe('Tell guests, every kind (sc-4330)', () => {
   it('seeds every state that opens a sheet with its changes', () => {
     const keys = TELL_STATES.map((one) => one.key);
 
-    expect(keys).toHaveLength(40);
+    expect(keys).toHaveLength(41);
     expect(tellSeedOf('tellHeld')?.figures?.held).toBe(14);
     expect(tellSeedOf('sendOffline')?.note).toBe('Dinner is still at 20:00.');
     expect(tellSeedOf('untoldEvent')?.changes).toBeNull();

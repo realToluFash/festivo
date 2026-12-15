@@ -24,6 +24,7 @@ export const TELL_KINDS = [
   'tellSeeWho',
   'tellHeld',
   'tellHeldWhatsApp',
+  'tellHeldWhatsAppNoEmail',
   'tellQuiet',
   'tellMerged',
   'tellMixed',
@@ -85,6 +86,7 @@ const FIGURES = {
   one: { count: 1, email: 1, sms: 0, wa: 1, cannot: 0, credits: 4, balance: BALANCE },
   held: { ...STANDARD, credits: 20, balance: 20 },
   heldWhatsApp: { ...STANDARD, email: 128, sms: 0, wa: 4, credits: 10, balance: 10 },
+  heldWhatsAppNoEmail: { count: 4, email: 0, sms: 0, wa: 4, cannot: 0, credits: 10, balance: 10 },
 } satisfies Record<string, TellFigures>;
 
 /** See who's people, A to Z, each with the email's reason then the phone's (pm, 13 Nov, #45227). */
@@ -148,6 +150,7 @@ const STARTS_LATER: readonly string[] = [
   'tellSeeWho',
   'tellHeld',
   'tellHeldWhatsApp',
+  'tellHeldWhatsAppNoEmail',
   'tellQuiet',
   'untoldEvent',
   'changeSending',
@@ -237,6 +240,8 @@ export function sheetOf(state: TellKind, fields: TellChange | null): TellChange 
       return { ...field, figures: FIGURES.held, held: 14 };
     case 'tellHeldWhatsApp':
       return { ...field, figures: FIGURES.heldWhatsApp, held: 2 };
+    case 'tellHeldWhatsAppNoEmail':
+      return { ...field, figures: FIGURES.heldWhatsAppNoEmail, held: 2 };
     case 'tellQuiet':
       return { ...field, quiet: { count: 3, time: '09:00' } };
     case 'tellMixed':
