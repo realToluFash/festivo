@@ -665,6 +665,8 @@ function TellCost({ figures }: { figures: Figures }) {
   ];
   const lines =
     figures.toldByTexts > 0 || figures.toldByWhatsApp > 0 ? creditLines(figures, channels) : [];
+  const waitsForCredits = figures.textsHeld + figures.whatsAppHeld;
+  const bothHeld = figures.toldByTexts > 0 && figures.toldByWhatsApp > 0 && waitsForCredits > 0;
   const wait = morningWait(figures, channels, t, dateLocale());
 
   if (lines.length === 0 && wait == null) return null;
@@ -678,7 +680,7 @@ function TellCost({ figures }: { figures: Figures }) {
               ? t(`eventMessages.${one.key}`, { count: one.count })
               : `${t(`eventMessages.${one.key}`, { count: one.count })} ${t('eventMessages.creditsAfter', { count: one.after })}`}
           </Text>
-        ) : one.kind === 'emailEitherWay' ? (
+        ) : one.kind === 'emailEitherWay' && !bothHeld ? (
           <View key={one.kind} style={styles.info}>
             <View style={styles.markTop}>
               <Glyph name="mail" size={15} ink={tokens.colorInkSecondary} weight={2} />
@@ -687,7 +689,7 @@ function TellCost({ figures }: { figures: Figures }) {
               {t('eventMessages.emailEitherWay')}
             </Text>
           </View>
-        ) : one.kind === 'waits' ? (
+        ) : one.kind === 'waits' && !bothHeld ? (
           <View key={one.key} style={styles.info} testID="messages.tell.held">
             <View style={styles.markTop}>
               <DeliveryMark mark="sending" side={15} />
@@ -697,6 +699,16 @@ function TellCost({ figures }: { figures: Figures }) {
             </Text>
           </View>
         ) : null,
+      )}
+      {bothHeld && (
+        <View style={styles.info} testID="messages.tell.held">
+          <View style={styles.markTop}>
+            <DeliveryMark mark="sending" side={15} />
+          </View>
+          <Text size={14} weight="semibold" style={[styles.grow, styles.line14, styles.held]}>
+            {t('tellGuests.bothHeld', { count: waitsForCredits })}
+          </Text>
+        </View>
       )}
       {wait != null && (
         <View style={styles.info} testID="messages.tell.quiet">

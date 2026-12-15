@@ -2326,7 +2326,7 @@ export function EventMessages({
               : {
                   line: `${busy}${
                     counting == null
-                      ? rowLine(t, row, first)
+                      ? rowLine(t, row, first, locale)
                       : counting.sending
                         ? `${audience} · ${t('eventMessages.sending')}`
                         : t('eventMessages.sendingIn', { count: counting.count })

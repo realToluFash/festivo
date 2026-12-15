@@ -12702,6 +12702,9 @@
     }
   },
   "tellGuests": {
+    "bothHeld_one": "{{count, number}} text or WhatsApp message will wait until you top up. Every email still goes.",
+    "bothHeld_other": "{{count, number}} texts and WhatsApp messages will wait until you top up. Every email still goes.",
+    "bothHeld_many": "{{count, number}} texts and WhatsApp messages will wait until you top up. Every email still goes.",
     "tellGuests": "Tell guests?",
     "tellTitle_one": "Tell {{count, number}} guest?",
     "tellTitle_other": "Tell {{count, number}} guests?",

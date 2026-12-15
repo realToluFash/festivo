@@ -309,6 +309,15 @@ export function TellSheet({
               email={shown.toldByEmail > 0}
               sms={shown.toldByTexts > 0}
               whatsApp={shown.toldByWhatsApp > 0}
+              heldLine={
+                shown.toldByTexts > 0 &&
+                shown.toldByWhatsApp > 0 &&
+                shown.textsHeld + shown.whatsAppHeld > 0 ? (
+                  <p className="mg-tell-hint">
+                    {t('tellGuests.bothHeld', { count: shown.textsHeld + shown.whatsAppHeld })}
+                  </p>
+                ) : undefined
+              }
               wait={
                 <SmsWait
                   check={shown}

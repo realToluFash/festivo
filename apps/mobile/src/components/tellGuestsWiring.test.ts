@@ -50,10 +50,11 @@ describe('Tell guests? in the app (sc-4330)', () => {
     expect(sheet).toMatch(/if \(stop != null\) \{\s*setLine\(null\);\s*setStopPress/);
   });
 
-  it('names only email and SMS under Sent by (Decided, 14 Dec)', () => {
+  it('names WhatsApp under Sent by when the check reaches a phone by WhatsApp', () => {
     expect(sheet).toContain("t('tellGuests.chipEmail'");
     expect(sheet).toContain("t('tellGuests.chipSms'");
-    expect(sheet).not.toMatch(/whatsApp|toldByWhatsApp/i);
+    expect(sheet).toContain('shown.toldByWhatsApp > 0');
+    expect(sheet).toContain("t('tellGuests.chipWhatsApp'");
   });
 
   it('opens See who in place, its state announced', () => {

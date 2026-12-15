@@ -218,3 +218,49 @@ describe('Tell guests while Soirely has stopped the organisation’s messages (s
     expect(screen.getByRole('note').textContent).toContain('Messages are stopped');
   });
 });
+
+describe('Tell guests by WhatsApp', () => {
+  it('shows one top-up line and names both paid channels in the morning wait', async () => {
+    sheet(false, undefined, () =>
+      json({
+        ...FIGURES,
+        toldByWhatsApp: 1,
+        whatsAppHeld: 1,
+        whatsAppWaiting: 1,
+        peopleWaiting: 1,
+      }),
+    );
+
+    expect(await screen.findByText('WhatsApp · 1')).toBeDefined();
+    expect(screen.getByText('SMS · 1')).toBeDefined();
+    expect(screen.getByText('Texts and WhatsApp messages use 1 credit.')).toBeDefined();
+    expect(
+      screen.getByText('Messages to 1 person by text or WhatsApp wait until 09:00, their time.'),
+    ).toBeDefined();
+    expect(
+      screen.getByText(
+        '1 text or WhatsApp message will wait until you top up. Every email still goes.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('names WhatsApp alone when there are no texts', async () => {
+    sheet(false, undefined, () =>
+      json({
+        ...FIGURES,
+        toldByTexts: 0,
+        toldByWhatsApp: 1,
+        whatsAppWaiting: 1,
+        peopleWaiting: 1,
+        credits: { used: 5, after: 95 },
+      }),
+    );
+
+    expect(await screen.findByText('WhatsApp · 1')).toBeDefined();
+    expect(screen.queryByText(/SMS ·/u)).toBeNull();
+    expect(screen.getByText(/^WhatsApp messages use 5 credits\./u)).toBeDefined();
+    expect(
+      screen.getByText('The WhatsApp message to 1 person waits until 09:00, their time.'),
+    ).toBeDefined();
+  });
+});
