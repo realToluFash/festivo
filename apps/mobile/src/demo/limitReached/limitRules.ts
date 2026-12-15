@@ -7,11 +7,9 @@ import { writtenTime } from '../clock.ts';
 export const LIMITS = [
   'liveEvents',
   'guestAdded',
-  'guestImport',
   'seatInvite',
   'seatAccept',
   'ceilingGuest',
-  'ceilingImport',
 ] as const;
 
 export type Limit = (typeof LIMITS)[number];
@@ -41,16 +39,13 @@ export const SAMPLE = {
   live: { used: 2, allowed: 2 },
   firstToEnd: { name: 'Summer gala', endsAt: '2026-12-12T23:00:00Z', timeZone: 'Europe/London' },
   guestAdded: { on: 100, allowed: 100 },
-  guestImport: { on: 62, allowed: 100, inFile: 50 },
   seats: { used: 3, allowed: 3 },
   ceilingGuest: { on: CEILING },
-  ceilingImport: { on: 9_820, inFile: 420 },
 } as const;
 
 export const RAISED = {
   live: { used: 4, allowed: 4 },
   guestAdded: { on: 150, allowed: 150 },
-  guestImport: { on: 112, allowed: 150, inFile: 50 },
   seats: { used: 5, allowed: 5 },
   /** The moment the override ends; the refusal names its last minute in the reader's zone, as the start email does. */
   endsAt: '2026-12-19T00:00:00Z',
@@ -165,20 +160,13 @@ export const LW = {
     `${figure(used)} of ${figure(allowed)} live events · ${source}`,
   peopleFigure: (on: number, allowed: number, source: string) =>
     `${figure(on)} of ${figure(allowed)} people · companions count as people · ${source}`,
-  importFigure: (on: number, allowed: number, source: string) =>
-    `${figure(on)} of ${figure(allowed)} people · companions in the file count as people · ${source}`,
   seatsFigure: (used: number, allowed: number, source: string) =>
     `${figure(used)} of ${figure(allowed)} team seats · ${source}`,
   ceilingFigure: (on: number, ceiling: number) =>
     `${figure(on)} of ${figure(ceiling)} people · companions count as people`,
-  ceilingImportFigure: (on: number, ceiling: number) =>
-    `${figure(on)} of ${figure(ceiling)} people · companions in the file count as people`,
   guestFull: (on: number) => `This event already has ${figure(on)} people.`,
-  importOver: (inFile: number, room: number) =>
-    `Nothing was imported. The file has ${figure(inFile)} people, and this event has room for ${figure(room)} more.`,
   liveKept: 'Kept as a draft, with everything you entered.',
   formKept: 'The form is kept as you left it.',
-  fileKept: 'The file is kept as it was. Nothing is lost.',
   inviteKept: 'The invitation is kept as you wrote it.',
   acceptKept: 'Your invitation stays open. Nothing is lost.',
   goLive: (event: string, date: string, time: string) =>
@@ -205,11 +193,9 @@ export const LW = {
   back: {
     liveEvents: 'Back to the draft',
     guestAdded: 'Back to the form',
-    guestImport: 'Back to the import',
     seatInvite: 'Back to the invitation',
     seatAccept: 'Not now',
     ceilingGuest: 'Back to the form',
-    ceilingImport: 'Back to the import',
   } satisfies Record<Limit, string>,
 } as const;
 
@@ -244,7 +230,6 @@ export function refusalOf(
   };
   const firstToEnd = goLiveOf(first, live.used, override);
   const guestAdded = raised ? RAISED.guestAdded : SAMPLE.guestAdded;
-  const guestImport = raised ? RAISED.guestImport : SAMPLE.guestImport;
   const seats = raised ? RAISED.seats : SAMPLE.seats;
   const until = (planAllows: number) =>
     raised ? LW.raisedUntil(untilOf(RAISED.endsAt, RAISED.timeZone), PLAN, planAllows) : null;
@@ -277,21 +262,6 @@ export function refusalOf(
         plan: { enterprise: LW.enterprisePeople },
         asksAlways: false,
         back: LW.back.guestAdded,
-      };
-    case 'guestImport':
-      return {
-        title: raised
-          ? LW.raisedPeopleTitle(guestImport.allowed)
-          : LW.peopleTitle(guestImport.allowed),
-        line: LW.importOver(guestImport.inFile, guestImport.allowed - guestImport.on),
-        raised: until(SAMPLE.guestImport.allowed),
-        figure: LW.importFigure(guestImport.on, guestImport.allowed, tail),
-        firstToEnd: null,
-        safe: LW.fileKept,
-        ways: ['removeGuest'],
-        plan: { enterprise: LW.enterprisePeople },
-        asksAlways: false,
-        back: LW.back.guestImport,
       };
     case 'seatInvite':
       return {
@@ -331,19 +301,6 @@ export function refusalOf(
         plan: null,
         asksAlways: false,
         back: LW.back.ceilingGuest,
-      };
-    case 'ceilingImport':
-      return {
-        title: LW.ceilingTitle(CEILING),
-        line: LW.importOver(SAMPLE.ceilingImport.inFile, CEILING - SAMPLE.ceilingImport.on),
-        raised: null,
-        figure: LW.ceilingImportFigure(SAMPLE.ceilingImport.on, CEILING),
-        firstToEnd: null,
-        safe: LW.fileKept,
-        ways: ['removeGuest'],
-        plan: null,
-        asksAlways: false,
-        back: LW.back.ceilingImport,
       };
   }
 }
@@ -388,9 +345,6 @@ export function refusedOn(limit: Limit): string {
     case 'guestAdded':
     case 'ceilingGuest':
       return 'Guests · Add guest';
-    case 'guestImport':
-    case 'ceilingImport':
-      return 'Guests · Import';
     case 'seatInvite':
       return 'Members · Invite';
     case 'seatAccept':
@@ -422,12 +376,9 @@ const STATES = {
   liveLimited: { limit: 'liveEvents', role: 'other', ask: { now: 'notSent' }, limited: true },
   guestManage: { limit: 'guestAdded', role: 'manage', ask: { now: 'ready' } },
   guestOther: { limit: 'guestAdded', role: 'other', ask: { now: 'ready' } },
-  importManage: { limit: 'guestImport', role: 'manage', ask: { now: 'ready' } },
-  importOther: { limit: 'guestImport', role: 'other', ask: { now: 'ready' } },
   accept: { limit: 'seatAccept', role: 'other', ask: { now: 'ready' } },
   acceptSent: { limit: 'seatAccept', role: 'other', ask: { now: 'sent', owners: 'several' } },
   ceilingGuest: { limit: 'ceilingGuest', role: 'manage', ask: { now: 'ready' } },
-  ceilingImport: { limit: 'ceilingImport', role: 'other', ask: { now: 'ready' } },
   liveRaised: { limit: 'liveEvents', role: 'manage', ask: { now: 'ready' }, override: 'raised' },
   liveRaisedOutlasts: {
     limit: 'liveEvents',
