@@ -1,4 +1,4 @@
-import { type EventCover as Cover, type Membership } from '@soirely/api-client';
+import { ApiError, type EventCover as Cover, type Membership } from '@soirely/api-client';
 import {
   COVER_DESCRIPTION_MAXIMUM,
   EVENT_NAME_MAXIMUM,
@@ -14,6 +14,7 @@ import {
   coverTypeOf,
   currencyChoices,
   endMovedLine,
+  enquiryEventRefusalOf,
   eventFormErrors,
   eventNameLength,
   aboveCover,
@@ -62,7 +63,7 @@ import {
   sendOutcome,
 } from '../kit/eventForm.ts';
 import { markCoverRefused } from '../kit/eventSaved.ts';
-import { type FilledFromEnquiry, createFrom, createRefusalOf } from '../kit/enquiryEvent.ts';
+import { type FilledFromEnquiry, createFrom } from '../kit/enquiryEvent.ts';
 import { pickedBytes } from '../kit/pickedBytes.ts';
 import { tokens } from '../theme/tokens.ts';
 import { ReadOnlyRefusalLayer } from './ReadOnlyRefusal.tsx';
@@ -557,7 +558,8 @@ export function NewEventScreen({
         return;
       }
 
-      const enquiryRefused = filled == null ? null : createRefusalOf(error);
+      const enquiryRefused =
+        filled != null && error instanceof ApiError ? enquiryEventRefusalOf(error) : null;
 
       if (enquiryRefused === 'notOpen') {
         await sendingSaid();

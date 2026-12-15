@@ -13,6 +13,7 @@ import {
   arrivalNoteSent,
   arrivalNoteTooLong,
   coverTypeOf,
+  enquiryEventRefusalOf,
   eventFormErrors,
   eventNameLength,
   eventNameOf,
@@ -514,13 +515,16 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
         return;
       }
 
-      if (from != null && error instanceof ApiError && error.is('enquiry_not_open')) {
+      const enquiryRefused =
+        from != null && error instanceof ApiError ? enquiryEventRefusalOf(error) : null;
+
+      if (from != null && enquiryRefused === 'notOpen') {
         leave.release();
         void navigate(enquiryPath(from.id), { replace: true, state: { refused: 'notOpen' } });
         return;
       }
 
-      setForbidden(from != null && error instanceof ApiError && error.status === 403);
+      setForbidden(enquiryRefused === 'forbidden');
 
       const refused = error instanceof ApiError && error.status === 422 ? error.fieldErrors() : {};
       const fromServer: Errors = {};

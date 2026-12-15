@@ -52,3 +52,15 @@ export function eventFromEnquiry(
     lead: enquiry.proposedLead,
   };
 }
+
+export function enquiryEventRefusalOf(error: {
+  status: number;
+  code: string;
+}): 'notOpen' | 'forbidden' | null {
+  if (error.code === 'enquiry_not_open') return 'notOpen';
+  if (error.status === 403 || (error.status === 404 && error.code === 'not_found')) {
+    return 'forbidden';
+  }
+
+  return null;
+}
