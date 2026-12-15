@@ -45,7 +45,7 @@ export function NotAvailableLine({
 }
 
 const styles = StyleSheet.create({
-  line: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
+  line: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   mark: { paddingTop: tokens.spaceHair },
   words: { flex: 1, minWidth: 0, color: tokens.colorBroken },
 });
