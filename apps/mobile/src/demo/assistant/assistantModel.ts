@@ -449,6 +449,7 @@ export const ASSISTANT_STATES = [
   'titleSeating',
   'titleBudget',
   'promptFr',
+  'knowsLongWord',
   'budget',
   'onComputer',
   'costAnswered',
@@ -467,6 +468,8 @@ export function assistantStateOf(value: string | undefined | null): AssistantSta
 }
 
 export const KEPT_QUESTION = Q_NO_REPLY;
+/** sc-178918, #178945: an event name with one word wider than the header's stacked column on a 360dp phone, as a wedding hashtag can be. */
+export const LONG_WORD_EVENT = 'Wedding of #AdaezeAndOluwatobiForeverAndAlways2027';
 export const KEPT_QUESTION_2 = 'Which of them are bringing a guest?';
 
 export type Notice = 'busy' | 'busy429' | 'refused' | 'failed' | 'unavailable';
@@ -492,6 +495,8 @@ export interface Start {
   titleIn: 'en' | 'pt';
   /** sc-3983, #176827: the input's prompt in French, the longest of the four, for the empty field at the largest text. */
   promptIn: 'en' | 'fr';
+  /** sc-178918, #178945: the event's name in the knows line, where the demo shows one longer than the event's own. */
+  eventName: string | null;
 }
 
 const CLOSED: Start = {
@@ -512,6 +517,7 @@ const CLOSED: Start = {
   overview: null,
   titleIn: 'en',
   promptIn: 'en',
+  eventName: null,
 };
 
 export function turnOf(question: string, reply: BudgetReply): Turn {
@@ -609,6 +615,8 @@ export function startOf(state: AssistantState): Start {
       return inBudget(LINES, null);
     case 'promptFr':
       return { ...open, promptIn: 'fr' };
+    case 'knowsLongWord':
+      return { ...one(ANSWERED), area: 'overview', eventName: LONG_WORD_EVENT };
     case 'budget':
       return inBudget(LINES, null);
     case 'onComputer':

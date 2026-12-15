@@ -695,7 +695,7 @@ export function AssistantBody({
       grabber={grabber}
       title={title}
       titleLabel={AA.assistant}
-      knows={AA.knows(eventName, AREA_WORDS[area])}
+      knows={AA.knows(assistant.eventName ?? eventName, AREA_WORDS[area])}
       closeLabel={AA.close}
       restartLabel={AA.startAgain}
       restartable={restartable}
