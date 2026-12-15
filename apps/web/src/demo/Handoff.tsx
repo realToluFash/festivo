@@ -4,11 +4,11 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { DeskSidebar } from '../components/DeskSidebar.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Toast } from '../components/Toast.tsx';
-import { SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
+import { NAV_AREAS, SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
 import { PHONE_WIDTH, usePhoneWidth } from '../phoneWidth.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { NotFound } from '../routes/public/NotFound.tsx';
-import { AREAS } from './events.ts';
+import { AREA_NAMES } from './assistantPanel.ts';
 import {
   type Handoff,
   HW,
@@ -164,19 +164,19 @@ function HandoffMenu({
             {HW.events}
           </Link>
           <ul className="today-places">
-            {AREAS.map((one) => {
-              const current = one.area === handoff.area;
+            {NAV_AREAS.map((area) => {
+              const current = area === handoff.area;
 
               return (
-                <li key={one.area}>
+                <li key={area}>
                   <Link
                     className={current ? 'today-place is-on' : 'today-place'}
-                    to={handoffAt(handoff, one.area, params)}
+                    to={handoffAt(handoff, area, params)}
                     aria-current={current ? 'page' : undefined}
                     onClick={onClose}
                   >
-                    <Glyph name={SIDE_AREA_GLYPHS[one.area]} />
-                    {one.name}
+                    <Glyph name={area === 'service' ? 'flame' : SIDE_AREA_GLYPHS[area]} />
+                    {AREA_NAMES[area]}
                   </Link>
                 </li>
               );

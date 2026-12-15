@@ -90,6 +90,30 @@ describe('an event’s page in a phone browser (sc-55397)', () => {
   });
 
   it(
+    'lists Service between Menu and Seating, opening Service’s handoff as the product does (sc-160238)',
+    SLOW,
+    async () => {
+      atPhoneWidth();
+      const router = await open('/demo/handoff?state=area&area=seating');
+
+      fireEvent.click(screen.getByRole('button', { name: HW.menu }));
+      const sheet = screen.getByRole('dialog', { name: HW.menu });
+      const names = within(sheet)
+        .getAllByRole('link')
+        .map((link) => link.textContent);
+      expect(names.slice(names.indexOf('Menu'), names.indexOf('Menu') + 3)).toEqual([
+        'Menu',
+        'Service',
+        'Seating',
+      ]);
+      fireEvent.click(within(sheet).getByRole('link', { name: 'Service' }));
+
+      expect(router.state.location.search).toBe('?area=service');
+      expect(await screen.findByText('Service', { selector: '.ho-area' })).toBeTruthy();
+    },
+  );
+
+  it(
     'heads Menu with ‹ Events and no event card, as the product’s handoff (sc-168606)',
     SLOW,
     async () => {
