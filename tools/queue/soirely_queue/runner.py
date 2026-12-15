@@ -216,8 +216,8 @@ TICK_SECONDS = 300
 STALLED_SECONDS = 180
 
 
-class TickTooLong(RuntimeError):
-    pass
+class TickTooLong(BaseException):
+    """A BaseException, like KeyboardInterrupt, so no `except Exception` in a step swallows it."""
 
 
 @contextlib.contextmanager

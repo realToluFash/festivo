@@ -104,8 +104,8 @@ def snapshot(db, platform, now, home, load=machine.load):
     if ticked_at and view["manager"] and now - ticked_at > runner.STALLED_SECONDS:
         view["errors"].append(
             f"the manager is stalled: its last whole tick ended {int((now - ticked_at) // 60)} "
-            "minutes ago, so no role is being woken. A tick may be stuck on a dead connection; "
-            "find it with `systemctl --user status soirely-routine.service`")
+            "minutes ago, so no role is being woken. Check its journal with "
+            "`systemctl --user status soirely-routine.service`")
     try:
         config = load()
     except machine.ConfigError as error:

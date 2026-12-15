@@ -1033,6 +1033,8 @@ def admin(argv):
                 runner.run(db, home(), platform, sq_path, sys.executable, dry_run=a.dry_run)
             if not a.dry_run:
                 tell_peers(db, platform)
+        except runner.TickTooLong as stopped:
+            sys.exit(f"error: {stopped}")
         finally:
             platform.after_run()
     elif a.command == "worker":

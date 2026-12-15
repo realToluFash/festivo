@@ -647,6 +647,17 @@ class Run(unittest.TestCase):
             with runner.time_limit(1):
                 time.sleep(5)
 
+    def test_a_step_that_catches_exception_cannot_swallow_the_stop(self):
+        def step():
+            try:
+                time.sleep(5)
+            except Exception:
+                pass
+        with self.assertRaises(runner.TickTooLong):
+            with runner.time_limit(1):
+                step()
+                time.sleep(5)
+
     def test_status_says_the_manager_is_stalled_when_the_last_tick_is_old(self):
         from soirely_queue import dashboard
         self.platform.timer_active = lambda: True
