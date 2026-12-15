@@ -64,6 +64,7 @@ import {
   type NoticeCase,
   NW,
   SHARED_NUMBER,
+  addressesHidden,
   languageOf,
   markOf,
   noticeCaseOf,
@@ -317,7 +318,8 @@ function GuestThread({
   const guest = id === 'unknown' ? null : guestOf(inbox, id);
   const kase = inbox.notice?.id === id ? inbox.notice : null;
   const hidden = inbox.notice?.hidden === true;
-  const name = guest?.name ?? match?.name ?? (hidden ? NW.unknownSender : UNKNOWN.address);
+  const unaddressed = addressesHidden(inbox.notice);
+  const name = guest?.name ?? match?.name ?? (unaddressed ? NW.unknownSender : UNKNOWN.address);
   const reader = readerOf(state)?.name ?? READER;
   const answers = inbox.answers[id] ?? [];
   const doneAt = inbox.doneAt[id];
@@ -393,9 +395,9 @@ function GuestThread({
               : `${UNKNOWN.address} · ${MW.matchedByHand}`
             : (kase?.senders?.length ?? 0) > 1
               ? filled(NW.sendersToMove, { count: kase?.senders?.length ?? 0 })
-              : kase?.shared != null
-                ? filled(NW.sharedBy, kase.shared)
-                : hidden
+              : kase?.shared?.number != null
+                ? filled(NW.sharedBy, { number: kase.shared.number, count: kase.shared.count })
+                : unaddressed
                   ? ''
                   : guest.contact
         }
@@ -444,7 +446,7 @@ function GuestThread({
             {match == null ? (
               <li className="mg-match">
                 <p>
-                  {hidden
+                  {unaddressed
                     ? NW.couldNotMatch
                     : filled(to.manage ? MW.couldntMatch : TW.notMatchedYet, {
                         address: UNKNOWN.address,
@@ -540,7 +542,7 @@ function GuestThread({
           {...(kase?.shared == null
             ? {}
             : {
-                picks: SHARERS,
+                picks: unaddressed ? SHARERS.map(({ name }) => ({ name, line: '' })) : SHARERS,
                 first: { query: 'Mensah', picked: name },
                 hinted: false,
                 senders: kase.senders ?? [],

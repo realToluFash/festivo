@@ -305,6 +305,37 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     ).toBeDefined();
   });
 
+  it('names the senders by channel when the member lacks guests.manage', SLOW, async () => {
+    await messages('severalSendersNoAddresses');
+
+    expect(screen.getByText('2 senders matched by hand or shared')).toBeDefined();
+    expect(
+      screen.getByText(
+        'Matched to Kwame Mensah by Folake Adeyemi. Later emails from this sender land here.',
+      ),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Change guest' }));
+    const picker = screen.getByRole('dialog', { name: 'Who is this?' });
+    const which = within(picker).getByRole('group', { name: 'Which sender?' });
+
+    expect(
+      (within(which).getByRole('radio', { name: /Email address/ }) as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(
+      within(picker).getByText(
+        'Messages from this email address, and later ones, move to Kwame Mensah in this event. Their own contact details don’t change.',
+      ),
+    ).toBeDefined();
+    fireEvent.click(within(which).getByRole('radio', { name: /Phone number/ }));
+
+    expect(
+      within(picker).getByText(
+        'Messages from this phone number, and later ones, move to Kwame Mensah in this event. Their own contact details don’t change.',
+      ),
+    ).toBeDefined();
+    expect(document.body.textContent).not.toMatch(/kwame\.mensah@outlook\.com|\+44 7700 900412/);
+  });
+
   it('gives a Read-only member no answer box, no addresses and no New', SLOW, async () => {
     await messages('readOnly');
 
