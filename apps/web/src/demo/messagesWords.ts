@@ -420,18 +420,6 @@ export const MW = {
   itemMenu: 'Menu choices to make again',
   itemLink: 'New link for {{name}}',
   tableAdded: 'Each guest’s own table is added under your message.',
-  held_one:
-    '{{count, number}} text or WhatsApp message will wait until you top up. Every email still goes.',
-  held_other:
-    '{{count, number}} texts and WhatsApp messages will wait until you top up. Every email still goes.',
-  heldWhatsApp_one:
-    '{{count, number}} WhatsApp message will wait until you top up. Every email still goes.',
-  heldWhatsApp_other:
-    '{{count, number}} WhatsApp messages will wait until you top up. Every email still goes.',
-  heldNoEmail_one: '{{count, number}} text or WhatsApp message will wait until you top up.',
-  heldNoEmail_other: '{{count, number}} texts and WhatsApp messages will wait until you top up.',
-  heldWhatsAppNoEmail_one: '{{count, number}} WhatsApp message will wait until you top up.',
-  heldWhatsAppNoEmail_other: '{{count, number}} WhatsApp messages will wait until you top up.',
   sendingTo_one: 'Sending to {{count, number}} guest.',
   sendingTo_other: 'Sending to {{count, number}} guests.',
   sendingToName: 'Sending to {{name}}.',

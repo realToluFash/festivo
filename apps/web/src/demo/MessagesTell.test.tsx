@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -122,6 +123,21 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
 
     expect(within(dialog).getByRole('heading', { name: 'Tell 130 guests?' })).toBeDefined();
     expect(within(dialog).queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    ['tellHeld', 'Tell 130 guests?', 'bothHeld'],
+    ['tellHeldWhatsApp', 'Tell 130 guests?', 'whatsAppHeld'],
+    ['tellHeldWhatsAppNoEmail', 'Tell 4 guests?', 'whatsAppHeldNoEmail'],
+  ])('uses the production hold family in %s', async (state, title, key) => {
+    const dialog = await sheet(state, title);
+
+    try {
+      await act(() => i18next.changeLanguage('cimode'));
+      expect(within(dialog).getByText(`tellGuests.${key}`)).toBeDefined();
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
   });
 
   it('opens See who in place, in alphabetical order, and closes it again', SLOW, async () => {

@@ -388,22 +388,6 @@ export const say = {
   newLinkSent: (event: string) =>
     `Your hosts have sent you a new link for ${event}. Your old link no longer works.`,
   newLinkFor: (name: string) => `New link for ${name}`,
-  held: (count: number, texts = true, email = true) =>
-    email
-      ? texts
-        ? count === 1
-          ? '1 text or WhatsApp message will wait until you top up. Every email still goes.'
-          : `${count} texts and WhatsApp messages will wait until you top up. Every email still goes.`
-        : count === 1
-          ? '1 WhatsApp message will wait until you top up. Every email still goes.'
-          : `${count} WhatsApp messages will wait until you top up. Every email still goes.`
-      : texts
-        ? count === 1
-          ? '1 text or WhatsApp message will wait until you top up.'
-          : `${count} texts and WhatsApp messages will wait until you top up.`
-        : count === 1
-          ? '1 WhatsApp message will wait until you top up.'
-          : `${count} WhatsApp messages will wait until you top up.`,
   quietWait: (count: number, time: string) =>
     count === 1
       ? `The text to 1 person waits until ${time}, their time.`
