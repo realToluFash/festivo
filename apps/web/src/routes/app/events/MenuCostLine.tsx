@@ -198,10 +198,13 @@ function CourseTable({
           <span className="mcl-why">
             {why}
             {course.noneForEveryone && (
-              <Link className="desk-text bt-named-action" to={menuPath(eventId)}>
-                {t('budgetMenu.openMenu')}
-                <Glyph name="chevron" size={16} weight={2.4} />
-              </Link>
+              <>
+                {' '}
+                <Link className="desk-text bt-named-action" to={menuPath(eventId)}>
+                  {t('budgetMenu.openMenu')}
+                  <Glyph name="chevron" size={16} weight={2.4} />
+                </Link>
+              </>
             )}
           </span>
         )}
