@@ -1,4 +1,4 @@
-# sc-170311 (card, then Accept all): Seating's assistant proposes chairs held for companions (!seat on the scripted stack): the card, the bar, the List row and its chairs, the Tables card. Pass EVENT, TABLE, SHOT.
+# sc-170311 (card, then Accept all): Seating's assistant proposes chairs held for companions (!seat on the scripted stack): the card's top, then Accept all and the read-out. Pass EVENT, SHOT.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
