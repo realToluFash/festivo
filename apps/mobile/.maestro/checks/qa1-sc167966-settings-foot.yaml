@@ -1,0 +1,19 @@
+# sc-167966: Settings scrolled as far as it goes, so the Terms · Privacy line under Sign out sits clear of the tab bar.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-settings.yaml
+- scrollUntilVisible:
+    element:
+      id: 'legal.privacy'
+    direction: DOWN
+    timeout: 30000
+- swipe:
+    direction: UP
+- swipe:
+    direction: UP
+- swipe:
+    direction: UP
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'legal.terms'
+- takeScreenshot: settings-foot
