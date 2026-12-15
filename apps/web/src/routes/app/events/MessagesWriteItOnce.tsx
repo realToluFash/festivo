@@ -38,6 +38,7 @@ import { useSession } from '../../../session.ts';
 import { languageName, languageNameInSentence } from '../settings/organisationDetails.ts';
 import { tokenName, tokenWord } from './messageWords.ts';
 import { insertOpensUnder, shownBox } from './insertPlacement.ts';
+import { WhatsAppInvitationPreview } from './WhatsAppInvitationPreview.tsx';
 import './messagesPreview.css';
 
 /** A message's words with each token as its chip, for a bubble and the field alike. */
@@ -605,6 +606,14 @@ function Filled({
                     )}
                   </div>
                 </div>
+              ) : notice.channel === 'whatsapp' && invitation != null ? (
+                <WhatsAppInvitationPreview
+                  key="whatsapp"
+                  label={t('eventMessages.whatsAppTemplate')}
+                  lines={notice.text.split('\n')}
+                  lang={lang}
+                  reply={<span>{notice.button}</span>}
+                />
               ) : notice.channel === 'whatsapp' ? (
                 <div key="whatsapp" className="mg-email mg-sms">
                   <p className="mg-notice-head" data-testid="whatsapp-head">

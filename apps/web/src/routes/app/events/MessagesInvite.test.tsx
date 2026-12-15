@@ -565,8 +565,11 @@ describe('The invitation in New message (sc-3971)', () => {
     expect((await screen.findByTestId('whatsapp-head')).textContent).toBe(
       'WhatsApp · the approved template',
     );
-    expect(screen.getByText('Please reply when you can.').tagName).toBe('P');
-    expect(screen.getByText('Reply on your page')).toBeTruthy();
+    const bubble = screen.getByTestId('whatsapp-head').nextElementSibling;
+    expect(bubble?.matches('.mg-notice-bubble.is-wa')).toBe(true);
+    expect(bubble?.parentElement?.className).toBe('mg-notice');
+    expect(within(bubble as HTMLElement).getByText('Please reply when you can.').tagName).toBe('P');
+    expect(within(bubble as HTMLElement).getByText('Reply on your page')).toBeTruthy();
     expect(screen.queryByTestId('sms-head')).toBeNull();
   });
 
