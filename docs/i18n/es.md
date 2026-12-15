@@ -50,6 +50,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **14 dic. 2026. El recordatorio para fichar la salida** (sc-173978 para sc-12923, `messagesCounts:staff.clock_out_reminder.*` y `staff.shift_text.clock_out`). En la pantalla bloqueada, «Salida sin fichar» va antes del nombre del evento. En el SMS, «falta fichar la salida» indica qué queda por hacer y «Fiche al salir» dice cuándo. El texto fijo del SMS cabe en GSM-7.
+
 - **14 dic. 2026. Importar una lista pegada** (sc-172642 para sc-171854). La fuente es la **lista pegada**. La **lista de invitados** es la del evento. El límite de la lista pegada se expresa en filas y el aforo del evento, en personas, incluidos los acompañantes.
 
 - **14 dic. 2026. La línea de la nota del borrador y las excepciones del personal de Soirely** (sc-164136, QA #172181, `enquiryDraft.fromNote`, `web:support.billing.overrides.*`, `audit.what.organisation.override_*`, `audit.field.override.*`). `{{date}}` llega ya como tiempo relativo («hace 7 minutos», «ayer»), así que la línea dice «De la nota escrita {{date}}», nunca «de» ante la fecha. Override es **excepción** (femenino): «Añadir excepción», «Terminar ahora», «Terminada por»; las funciones concuerdan («Activada», «Desactivada»). Las excepciones se **terminan** (no «finalizan»). Los nombres de los límites y las funciones son los de Comparar planes.

@@ -187,6 +187,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'Soirely’s card keeps its mail mark and its place, quiet bars and no text',
   ],
   invitedReached: ['who it reached, an invitation', 'Reached 140 of 142; the two not reached'],
+  invitedGone: [
+    'invitations sent, nobody left',
+    'Everyone it went to since removed: No recipients remain on the guest list',
+  ],
+  invitedGoneReached: [
+    'who it reached, nobody left',
+    'The same line, with no filter, no rows and no Resend',
+  ],
   sentReached: ['who it reached, just sent', 'Reached 38 of 96 so far, filling in'],
   notMatched: ['a sender not matched', 'm.dubois@orange.fr, and Choose the guest'],
   matchPicker: ['who is this?', 'Camille Dubois picked, This is Camille Dubois'],

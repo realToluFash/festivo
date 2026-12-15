@@ -614,7 +614,12 @@ function InvoicesPart({
   );
 }
 
-const STATUS_GLYPH = { due: 'clock', failed: 'warn', refunded: 'undo' } as const;
+const STATUS_GLYPH = {
+  due: 'clock',
+  failed: 'warn',
+  refunded: 'undo',
+  cancelled: 'slash',
+} as const;
 
 function StatusWord({ status, lang }: { status: Status; lang: Lang }) {
   return (

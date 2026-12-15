@@ -298,6 +298,8 @@ export interface ReachView {
   /** The line a filter left with nobody shows, its own for each. */
   empty: string | null;
   resend: number;
+  /** sc-174692: everyone it went to has since been removed or erased; the title is the one line, and nothing else shows. */
+  gone: boolean;
 }
 
 interface Base {
@@ -623,6 +625,7 @@ const COUNT_WORDS: Partial<Record<GroupKey, (count: number) => string>> = {
 };
 
 export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
+  if (of === 'invite' && m.inviteGone === true) return goneView(of);
   const c = counted(m, of);
   const notReached = c.base.of - c.reachedCount;
   const filterOn =
@@ -695,6 +698,25 @@ export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
     groups,
     empty: groups.length === 0 ? (EMPTY_LINE[filterOn] ?? null) : null,
     resend: of === 'receipts' || reading || sendsOff(m, of) ? 0 : resendCount(c),
+    gone: false,
+  };
+}
+
+function goneView(of: ReachedOf): ReachView {
+  return {
+    of,
+    title: W.noRecipientsLeft,
+    line: '',
+    parts: [],
+    status: null,
+    head: '',
+    filter: false,
+    filterOn: 'everyone',
+    options: [],
+    groups: [],
+    empty: null,
+    resend: 0,
+    gone: true,
   };
 }
 
@@ -978,4 +1000,22 @@ export function reduceReach(m: Messages, action: Action): Messages {
       ? resentPageOnly(m, after, action.ticks)
       : after,
   );
+}
+
+/** The words under a sent message: the count and the seen line, or the one line once nobody it went to is left (sc-174692). */
+export function receiptWordsOf(reached: number, of: number, line: string, gone: boolean): string {
+  return gone ? W.noRecipientsLeft : `${say.reached(reached, of)} · ${line}`;
+}
+
+/** Whether the conversation's invitation receipt reads as gone, and the now Invited line under it, if any. */
+export function inviteReceiptOf(m: Messages): { gone: boolean; nowInvited: string | null } {
+  const gone = m.inviteGone === true;
+  return { gone, nowInvited: gone ? null : say.nowInvited(INVITATION.reached) };
+}
+
+/** The invitation's line on the All messages row. */
+export function inviteRowLineOf(m: Messages): string {
+  return `${W.toAllGuests} · ${
+    m.inviteGone === true ? W.noRecipientsLeft : say.reached(INVITATION.reached, INVITATION.of)
+  }`;
 }

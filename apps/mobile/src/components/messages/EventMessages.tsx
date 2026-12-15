@@ -497,7 +497,10 @@ export function EventMessages({
   if (moved != null && showing !== landedOn && !movedOn) setMovedOn(true);
   const notice = moved == null || movedOn ? null : <SwitchedNotice said={moved} />;
   const cancelledChecks = useRef(new Map<string, number>());
-  const restored = useRef(new Map<string, Draft>());
+  const restored = useRef(new Map<string, { draft: Draft; awaitingOpen: boolean }>());
+  const [cancelledFollowUps, setCancelledFollowUps] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [failedFollowUps, setFailedFollowUps] = useState<FailedFollowUp[]>([]);
   const retrying = useRef(new Set<string>());
   const visible = useRef(open);
@@ -521,6 +524,7 @@ export function EventMessages({
   }
   const [tallies, setCounts] = useState<Counts>(NO_COUNTS);
   const [detail, setDetail] = useState<GuestMessageDetails | null>(null);
+  const sentDetails = useRef(new Map<string, GuestMessageDetails>());
   // Counted so a second Cancel in the same words draws the banner afresh and is read out again (sc-161764).
   const [told, setTold] = useState<{ words: string; n: number } | null>(null);
   const tell = (words: string) => setTold((was) => ({ words, n: (was?.n ?? 0) + 1 }));
@@ -726,7 +730,11 @@ export function EventMessages({
     };
   }, [event.id, reads, ask, replyBy]);
 
-  const rows = useMemo(() => (list.kind === 'loaded' ? list.rows : []), [list]);
+  const rows = useMemo(
+    () =>
+      list.kind === 'loaded' ? list.rows.filter((row) => !cancelledFollowUps.has(row.id)) : [],
+    [list, cancelledFollowUps],
+  );
   const conversations = useMemo(() => conversationsOf(rows), [rows]);
   // A follow-up opens its conversation, at the first message.
   const openId =
@@ -789,6 +797,7 @@ export function EventMessages({
       (found) => {
         if (!current) return;
         failing.answered('open');
+        if (found.state === 'sent' && !found.sending) sentDetails.current.set(openId, found);
         setDetail(found);
         setFailedId(null);
       },
@@ -838,7 +847,11 @@ export function EventMessages({
     };
   }, [event.id, openId, followIds, ask, failing]);
 
-  const followUps = followIds !== '' && followed?.of === openId ? followed.messages : [];
+  const visibleFollowUps = useMemo(
+    () => followed?.messages.filter((one) => !cancelledFollowUps.has(one.id)) ?? [],
+    [followed, cancelledFollowUps],
+  );
+  const followUps = followIds !== '' && followed?.of === openId ? visibleFollowUps : [];
   const newestFollow =
     openConversation != null && openConversation.messages.length > 1
       ? openConversation.newest
@@ -1475,10 +1488,11 @@ export function EventMessages({
     } else if (follows != null) {
       const active = visible.current;
       const here = active?.kind === 'message' && active.id === follows;
+      const saved = restored.current.get(follows);
       const was =
-        currentDraft.current?.follows?.id === follows
+        !saved?.awaitingOpen && currentDraft.current?.follows?.id === follows
           ? currentDraft.current
-          : restored.current.get(follows);
+          : saved?.draft;
       const returned: Draft = {
         ...NEW_DRAFT,
         written: {
@@ -1492,11 +1506,16 @@ export function EventMessages({
         cancelled: !phone,
       };
       cancelledChecks.current.set(follows, (cancelledChecks.current.get(follows) ?? 0) + 1);
-      restored.current.set(follows, returned);
-      if (!here) return;
+      restored.current.set(follows, { draft: returned, awaitingOpen: !here });
+      setCancelledFollowUps((was) => new Set(was).add(id));
+      if (!here) {
+        readOut(t('eventMessages.cancelledSaid'));
+        return;
+      }
       if (currentDraft.current != null && currentDraft.current.follows == null)
         setParked(currentDraft.current);
       setLater((was) => (was?.for === 'new' ? null : was));
+      currentDraft.current = returned;
       setDraft(returned);
       setTimeout(() => focusField(bodyRef.current), SETTLED_MS);
       if (phone) tell(t('eventMessages.cancelledBack'));
@@ -2226,10 +2245,17 @@ export function EventMessages({
               ref,
               selected,
               onPress: () => {
+                const cached =
+                  first.state === 'sent' && stopping.current.size > 0
+                    ? sentDetails.current.get(first.id)
+                    : null;
+                if (cached != null) setDetail(cached);
                 const back = restored.current.get(first.id);
-                if (back != null && draft?.follows?.id !== first.id) {
+                if (back != null && (back.awaitingOpen || draft?.follows?.id !== first.id)) {
                   park();
-                  setDraft(back);
+                  restored.current.set(first.id, { ...back, awaitingOpen: false });
+                  setDraft(back.draft);
+                  if (phone) tell(t('eventMessages.cancelledBack'));
                 }
                 setOpen({ kind: 'message', id: first.id });
               },

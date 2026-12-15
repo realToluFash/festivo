@@ -175,6 +175,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **14 déc. 2026. Le rappel pour pointer le départ** (sc-173978 pour sc-12923, `messagesCounts:staff.clock_out_reminder.*` et `staff.shift_text.clock_out`). « Départ non pointé » précède le nom de l’événement sur l’écran verrouillé. « Pointez en partant » donne le moment d’agir dans le SMS. Le texte fixe du SMS reste en GSM-7, avec des espaces simples avant les deux-points.
+
 - **14 déc. 2026. Importer une liste collée** (sc-172642 pour sc-171854). La **liste collée** désigne la source. La **liste d’invités** désigne celle de l’événement. Le plafond de la liste collée se compte en lignes. Les limites de l’événement se comptent en personnes, accompagnants compris.
 
 - **13 déc. 2026. L’essai Enterprise donné par l’équipe Soirely et sa prolongation** (sc-163879 pour sc-147457, `web:support.billing.trial.*|planAndBilling.trial.*|planAndBilling.status.trial`, `emails+intl-icu:trial.*`, `emails:planEnquiry.trialEnds`, `audit.what.organisation.trial_*`, `billing.trial_*`, `validation.trial_*` de l’API). Trial est **essai** (masculin) : « l’essai Enterprise », le statut « En essai » ; étendre est **prolonger**. Vouvoiement. Gratuit et Enterprise sont des noms de forfait, sans article (« le forfait Gratuit », y compris « repasse au forfait Gratuit » ; jamais « repasse à Gratuit », trop sec) ; le statut reste « En essai », comme « Lecture seule » et « Paiement en retard », des états ; la console garde « Offre » pour le forfait. `extendedLine_many` se dit « de jours ». Le journal d’audit affiche « Assistance Soirely », le nom de la console.
