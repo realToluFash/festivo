@@ -309,8 +309,13 @@ describe('Import guests from a spreadsheet (sc-3781)', () => {
     await screen.findByRole('heading', { name: '2 of 3 rows need a look' });
 
     expect(screen.getByText('mystery@mail.com · +44 7400 100014')).toBeTruthy();
-    fireEvent.click(within(rowOf('Bisi Adeyemi')).getByRole('button', { name: 'Add +44' }));
-    expect(within(rowOf('Bisi Adeyemi')).getByText('Phone: +44 7700 900456')).toBeTruthy();
+    const bisi = within(rowOf('Bisi Adeyemi'));
+    expect(bisi.getByText('Phone', { selector: '.gi-kind' })).toBeTruthy();
+    expect(
+      bisi.getByText('This number has no country code. Most numbers in this file start +44.'),
+    ).toBeTruthy();
+    fireEvent.click(bisi.getByRole('button', { name: 'Add +44' }));
+    expect(bisi.getByText('Phone: +44 7700 900456')).toBeTruthy();
   });
 
   it('with rows still open, sends nothing and puts focus on the first open row', async () => {
@@ -1885,14 +1890,15 @@ describe('Import guests from a pasted list (sc-171854)', () => {
     fireEvent.click(
       within(rowOf('Good morning 🙏🏾')).getByRole('button', { name: /Drop this row/u }),
     );
-    fireEvent.click(
-      within(rowOf('Chief Mrs Adaeze Okonkwo')).getByRole('button', { name: 'Add +234' }),
-    );
-    fireEvent.click(
-      within(rowOf('Chief Mrs Adaeze Okonkwo')).getByRole('button', {
-        name: /Apply to 1 similar row/u,
-      }),
-    );
+    const adaeze = within(rowOf('Chief Mrs Adaeze Okonkwo'));
+    expect(adaeze.getByText('Phone without a country code', { selector: '.gi-kind' })).toBeTruthy();
+    expect(
+      adaeze.getByText(
+        'This number has no country code. The event’s organisation is in Nigeria, where numbers start +234.',
+      ),
+    ).toBeTruthy();
+    fireEvent.click(adaeze.getByRole('button', { name: 'Add +234' }));
+    fireEvent.click(adaeze.getByRole('button', { name: /Apply to 1 similar row/u }));
     await screen.findByRole('heading', { name: 'All 3 rows decided' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
