@@ -10,6 +10,7 @@ import {
 import { createInstance } from 'i18next';
 import { beforeAll, expect, it } from 'vitest';
 
+import { placeOccupancySaid } from '../kit/seatingWords.ts';
 import en from './locales/en.json';
 import es from './locales/es.json';
 import fr from './locales/fr.json';
@@ -100,6 +101,31 @@ it.each([
     i18n.t('service.run.fireAt', { lng, course: 'mains', count: 0 }),
     i18n.t('service.run.fireAt', { lng, course: 'mains', count: 1 }),
   ]).toEqual([none, one]);
+});
+
+it.each([
+  ['en', 'Table 2', ['0 of 10 seats taken', '1 of 10 seats taken', '2 of 10 seats taken']],
+  [
+    'es',
+    'Mesa 2',
+    ['0 de 10 asientos ocupados', '1 asiento ocupado de 10', '2 de 10 asientos ocupados'],
+  ],
+  [
+    'fr',
+    'Table 2',
+    ['0 place occupée sur 10', '1 place occupée sur 10', '2 places occupées sur 10'],
+  ],
+  [
+    'pt',
+    'Mesa 2',
+    ['0 de 10 lugares ocupados', '1 lugar ocupado de 10', '2 de 10 lugares ocupados'],
+  ],
+] as const)('announces occupancy for 0, 1 and 2 occupied seats in %s', (lng, name, expected) => {
+  const t = i18n.getFixedT(lng);
+
+  expect([0, 1, 2].map((taken) => placeOccupancySaid(t, name, { taken, seats: 10 }))).toEqual(
+    expected.map((line) => `${name}, ${line}`),
+  );
 });
 
 const messages = (node: unknown, path = ''): [string, string][] =>

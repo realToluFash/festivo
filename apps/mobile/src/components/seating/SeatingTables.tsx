@@ -26,7 +26,7 @@ import {
 import { CHAIRS_FROM_SCALE, chairPoints } from '../../kit/seatingRoom.ts';
 import { chairTarget } from '../../kit/seatingTap.ts';
 import { proposedChairSaid, proposedSeatsAt } from '../../kit/seatingProposed.ts';
-import { placeName, sectionWords } from '../../kit/seatingWords.ts';
+import { placeName, placeOccupancySaid, sectionWords } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
 import { ProposedLine, SECTION_INK, presenceInk } from './SeatingMarks.tsx';
@@ -183,7 +183,7 @@ function TableCard({
   const section = plan.sections.find((one) => one.id === row.item.one.sectionId);
   const count = t('seating.listCount', { taken: row.taken, seats: row.seats });
   const said = [
-    t('seating.placeSaid', { name, taken: row.taken, seats: row.seats }),
+    placeOccupancySaid(t, name, row),
     ...proposedSeats.map((seat) => proposedChairSaid(t, proposed, row.id, seat, name)),
   ].join('. ');
   const [drawnAt, setDrawnAt] = useState<{ x: number; y: number } | null>(null);

@@ -17,6 +17,14 @@ export function placeName(t: TFunction, row: ListRow): string {
     : row.item.one.name;
 }
 
+export function placeOccupancySaid(
+  t: TFunction,
+  name: string,
+  { taken, seats }: Pick<ListRow, 'taken' | 'seats'>,
+): string {
+  return t('seating.placeSaid', { name, count: taken, seats });
+}
+
 /** Where `seating_seat_taken` says a colleague has seated the guest (sc-145506). */
 export function nowAtName(t: TFunction, at: SeatNowAt | undefined): string | undefined {
   if (at == null) return undefined;

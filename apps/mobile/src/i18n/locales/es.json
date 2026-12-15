@@ -6837,7 +6837,9 @@
     "placesCount_one": "{{count, number}} plaza de pie",
     "placesCount_other": "{{count, number}} plazas de pie",
     "placesCount_many": "{{count, number}} places",
-    "placeSaid": "{{name}}, {{taken, number}} de {{seats, number}} asientos ocupados",
+    "placeSaid_one": "{{name}}, {{count, number}} asiento ocupado de {{seats, number}}",
+    "placeSaid_other": "{{name}}, {{count, number}} de {{seats, number}} asientos ocupados",
+    "placeSaid_many": "{{name}}, {{count, number}} de asientos ocupados de un total de {{seats, number}}",
     "placesRange": "Indique un número de plazas de pie entre {{min, number}} y {{max, number}}.",
     "placingTap": {
       "round": "Toque el plano para colocar una mesa redonda. Se ajusta a la cuadrícula.",

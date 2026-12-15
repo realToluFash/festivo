@@ -54,7 +54,7 @@ import {
   proposedPlaceSaid,
   proposedSeatsAt,
 } from '../../kit/seatingProposed.ts';
-import { placeName } from '../../kit/seatingWords.ts';
+import { placeName, placeOccupancySaid } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
 import { presenceInk } from './SeatingMarks.tsx';
@@ -755,11 +755,11 @@ export function SeatingRoomSurface({
             style={[styles.hit, at]}
             accessibilityRole="button"
             accessibilityState={{ selected: chosen === row.id || lit.includes(row.id) }}
-            accessibilityLabel={t('seating.placeSaid', {
-              name: chosenBy(sayChosen(t), locale, name, rings[row.id] ?? NO_RING),
-              taken: row.taken,
-              seats: row.seats,
-            })}
+            accessibilityLabel={placeOccupancySaid(
+              t,
+              chosenBy(sayChosen(t), locale, name, rings[row.id] ?? NO_RING),
+              row,
+            )}
             accessibilityHint={picking ? t('seating.seatHere') : undefined}
             testID={`seating.item.${row.id}`}
           />
