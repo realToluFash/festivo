@@ -59,6 +59,7 @@ import { type Currencies, freshWalk } from '../kit/createWalk.ts';
 import { phonePillAlone } from '../kit/frameBand.ts';
 import { type Named, openerLabel, pillNames } from '../kit/pillNames.ts';
 import { EDGE_SWIPE_WIDTH, headerDrawsBack, stackSwipes } from '../kit/systemBack.ts';
+import type { ConversationBadge } from './messages/useConversationBadge.ts';
 import { type EventPlace, MORE_PLACES } from '../kit/eventNav.ts';
 import { AssistantBeside } from './assistant/AssistantFrame.tsx';
 import { AssistantButton, AssistantUnavailableLine } from './assistant/AssistantParts.tsx';
@@ -247,6 +248,7 @@ export function useHeaderWithoutBack(hidden: boolean): void {
 
 /** Inside an event the navigation is the event's areas, in each layout's own form (sc-22103, #24878). */
 export interface InsideEvent {
+  messageBadge?: ConversationBadge | null;
   area: EventPlace;
   onArea: (area: EventPlace) => void;
   /** The event as the landscape sidebar's card on every page under it, its event null while it loads (sc-30413). */
@@ -262,6 +264,7 @@ export interface InsideEvent {
 }
 
 interface NavEntry {
+  badge?: ConversationBadge | null | undefined;
   key: string;
   label: string;
   glyph: GlyphName;
@@ -286,6 +289,7 @@ function openDoor(eventId: string): void {
 function areaEntry(t: (key: string) => string, inside: InsideEvent, area: EventPlace): NavEntry {
   return {
     key: area,
+    badge: area === 'messages' ? inside.messageBadge : null,
     label: t(`eventNav.${area}`),
     glyph: AREA_GLYPH[area],
     on: area === inside.area,
@@ -1891,6 +1895,7 @@ function TabBar({ inEvent }: { inEvent: InsideEvent }) {
         at={at}
         say={(tab) => t(`eventNav.${tab}`)}
         ids={PHONE_EVENT_IDS}
+        badge={inEvent.messageBadge && { tab: 'messages', ...inEvent.messageBadge }}
         refs={{ more: moreTab }}
         onTab={(tab) => (tab === 'more' ? setMore(true) : inEvent.onArea(tab))}
         stepsBelowDefault
@@ -2179,6 +2184,7 @@ function Pills({ entries, scrolls }: { entries: readonly NavEntry[]; scrolls: bo
       onPress={entry.onPress}
       accessibilityRole="tab"
       accessibilityState={{ selected: entry.on }}
+      accessibilityLabel={entry.badge?.name}
       testID={entry.testID}
     >
       <Glyph
@@ -2189,6 +2195,14 @@ function Pills({ entries, scrolls }: { entries: readonly NavEntry[]; scrolls: bo
       <Text size={15} weight="semibold" style={entry.on ? styles.accentInk : styles.secondaryInk}>
         {entry.label}
       </Text>
+      {entry.badge && (
+        <Text
+          size={15}
+          weight="medium"
+          accessible={false}
+          style={styles.secondaryInk}
+        >{`· ${entry.badge.words}`}</Text>
+      )}
     </Pressable>
   ));
 
@@ -2283,6 +2297,7 @@ function FrameSidebar({
         <SidebarPlace
           key={entry.key}
           label={entry.label}
+          badge={entry.badge}
           glyph={entry.glyph}
           on={entry.on}
           onPress={entry.onPress}

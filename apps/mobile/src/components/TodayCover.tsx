@@ -1329,6 +1329,7 @@ interface TabBarProps<T extends string> {
   refs?: Partial<Record<T, Ref<ViewInstance>>>;
   /** Its labels step down below the default size, as far as 10, where that keeps every word whole: the event's bar alone (sc-71148). */
   stepsBelowDefault?: boolean;
+  badge?: { tab: T; count: number; name: string } | null | undefined;
 }
 
 /** Each tab word's width at its start, kept past the bar that measured it, so the next bar draws fitted from its first frame (sc-99214). */
@@ -1344,6 +1345,7 @@ export function TabBar<T extends string>({
   ids,
   refs,
   stepsBelowDefault,
+  badge,
 }: TabBarProps<T>) {
   const insets = useSafeAreaInsets();
   // The frame arrives with the insets; the window's width can follow a turn seconds later (sc-99214).
@@ -1362,6 +1364,7 @@ export function TabBar<T extends string>({
     <View style={[styles.tabBar, tabBarFit(width, insets), { bottom }]} accessibilityRole="tablist">
       {measure}
       {tabs.map(([label, glyph]) => {
+        const count = badge?.tab === label ? badge : null;
         const on = label === at;
         const ink = on ? tokens.colorAccent : tokens.colorInkSecondary;
 
@@ -1373,7 +1376,7 @@ export function TabBar<T extends string>({
             style={[styles.tab, on && styles.tabOn]}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
-            accessibilityLabel={say(label, glyph)}
+            accessibilityLabel={count?.name ?? say(label, glyph)}
             testID={ids?.[label] ?? `tab-${label.toLowerCase()}`}
           >
             <Glyph name={glyph} size={22} ink={ink} />
@@ -1387,6 +1390,22 @@ export function TabBar<T extends string>({
             >
               {say(label, glyph)}
             </Text>
+            {count && (
+              <View
+                style={styles.tabBadge}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              >
+                <Text
+                  size={12}
+                  weight="bold"
+                  accessible={false}
+                  style={[styles.white, styles.figures]}
+                >
+                  {count.count}
+                </Text>
+              </View>
+            )}
           </Pressable>
         );
       })}
@@ -1525,6 +1544,21 @@ const styles = StyleSheet.create({
   white: { color: tokens.colorInkOnDark },
   accent: { color: tokens.colorAccent },
   soft: { opacity: 0.84 },
+  tabBadge: {
+    position: 'absolute',
+    left: '50%',
+    top: tokens.spaceXxs,
+    marginLeft: 3,
+    minWidth: 20,
+    minHeight: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: tokens.spaceXs,
+    borderRadius: tokens.spaceMd,
+    borderWidth: 2,
+    borderColor: tokens.colorCard,
+    backgroundColor: tokens.colorAccent,
+  },
   figures: { fontVariant: ['tabular-nums'] },
   tight: { marginLeft: 1 },
   pressed: { opacity: 0.8 },
