@@ -64,15 +64,8 @@ export function MatchPicker({
                   checked={index === sender}
                   onChange={() => setSender(index)}
                 />
-                <span className="mg-pick-name">{senderTitle(one)}</span>
-                <span className="mg-pick-line">
-                  {one.why === 'byHand'
-                    ? filled(NW.senderByHand, { channel: channelWord(one.channel) })
-                    : filled(NW.senderShared, {
-                        channel: channelWord(one.channel),
-                        count: one.count,
-                      })}
-                </span>
+                <span className="mg-pick-name">{senderTitle(one, senders)}</span>
+                <span className="mg-pick-line">{senderLine(one)}</span>
               </label>
             ))}
           </fieldset>
@@ -118,11 +111,26 @@ export function MatchPicker({
   );
 }
 
-/** Without guests.manage the sender has no address to show (AC 27), so its channel names it. */
-function senderTitle(sender: Sender): string {
+/** Without guests.manage the sender has no address to show (AC 27), so its channel names it, numbered in the conversation's order when another sender would read the same (#175588). */
+function senderTitle(sender: Sender, senders: readonly Sender[]): string {
   if (sender.address != null) return sender.address;
 
-  return sender.channel === 'email' ? NW.senderEmail : NW.senderNumber;
+  const email = sender.channel === 'email';
+  const alike = senders.filter(
+    (one) => one.address == null && one.channel === sender.channel && one.why === sender.why,
+  );
+  if (alike.length < 2) return email ? NW.senderEmail : NW.senderNumber;
+
+  return filled(email ? NW.senderEmailNth : NW.senderNumberNth, { n: alike.indexOf(sender) + 1 });
+}
+
+function senderLine(sender: Sender): string {
+  const line =
+    sender.why === 'byHand'
+      ? filled(NW.senderByHand, { channel: channelWord(sender.channel) })
+      : filled(NW.senderShared, { channel: channelWord(sender.channel), count: sender.count });
+
+  return sender.last == null ? line : filled(NW.senderLast, { line, time: sender.last });
 }
 
 function moveHintOf(sender: Sender, name: string): string {

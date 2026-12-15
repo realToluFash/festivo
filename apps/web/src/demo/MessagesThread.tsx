@@ -325,6 +325,7 @@ function GuestThread({
   const doneAt = inbox.doneAt[id];
   const toldBy = guest?.toldBy ?? 'email';
   const stop = useStopWriting(id, state);
+  const moving = kase?.shared != null || (kase?.senders?.length ?? 0) > 1;
   const change = (
     <button type="button" className="desk-text" onClick={() => setPicking(true)}>
       {MW.changeGuest}
@@ -333,7 +334,7 @@ function GuestThread({
   const action =
     to.manage && id === 'unknown' && match != null ? (
       change
-    ) : to.manage && kase?.shared != null && !done ? (
+    ) : to.manage && moving && !done ? (
       <>
         {change}
         <button
@@ -545,7 +546,7 @@ function GuestThread({
       {stop.ask}
       {picking && (
         <MatchPicker
-          {...(kase?.shared == null
+          {...(!moving
             ? unaddressed
               ? { picks: MATCHES.map(({ name }) => ({ name, line: '' })), addressed: false }
               : {}
@@ -553,7 +554,7 @@ function GuestThread({
                 picks: unaddressed ? SHARERS.map(({ name }) => ({ name, line: '' })) : SHARERS,
                 first: { query: 'Mensah', picked: name },
                 hinted: false,
-                senders: kase.senders ?? [],
+                senders: kase?.senders ?? [],
               })}
           onCancel={() => {
             setPicking(false);
@@ -561,7 +562,7 @@ function GuestThread({
           }}
           onMatch={(picked) => {
             setPicking(false);
-            if (kase?.shared == null) act({ kind: 'match', name: picked });
+            if (!moving) act({ kind: 'match', name: picked });
             say(filled(MW.matchedSaid, { name: picked }));
             focus('heading');
           }}

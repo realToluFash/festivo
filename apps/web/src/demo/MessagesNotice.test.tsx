@@ -336,6 +336,20 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     expect(document.body.textContent).not.toMatch(/kwame\.mensah@outlook\.com|\+44 7700 900412/);
   });
 
+  it('tells alike senders apart by number and last message, without addresses', SLOW, async () => {
+    await messages('severalSendersAlike');
+    fireEvent.click(screen.getByRole('button', { name: 'Change guest' }));
+    const which = within(screen.getByRole('dialog', { name: 'Who is this?' })).getByRole('group', {
+      name: 'Which sender?',
+    });
+
+    expect(within(which).getByText('Email address 1')).toBeDefined();
+    expect(within(which).getByText('Email · matched by hand · last message 08:52')).toBeDefined();
+    expect(within(which).getByText('Email address 2')).toBeDefined();
+    expect(within(which).getByText('Email · matched by hand · last message 09:14')).toBeDefined();
+    expect(document.body.textContent).not.toMatch(/kwame\.mensah@outlook\.com/);
+  });
+
   it(
     'matches the unknown sender without showing an address to a member without guests.manage',
     SLOW,
