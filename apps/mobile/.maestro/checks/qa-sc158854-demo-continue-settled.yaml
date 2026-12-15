@@ -1,0 +1,10 @@
+# sc-158854: the app demo's walk after Continue on Cuba, shot once the keyboard has settled. Needs ${METRO_URL} and ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/today?create=country-not-available-continue
+- extendedWaitUntil:
+    visible: '{{t:createOrganisation.whereTitle}}'
+    timeout: 30000
+- waitForAnimationToEnd
+- waitForAnimationToEnd
+- takeScreenshot: walk-${LAYOUT}-continue-demo-settled
