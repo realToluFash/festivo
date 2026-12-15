@@ -907,7 +907,7 @@
     "invitation.sms_no_date": "{hosts} : {greeting}, une invitation vous attend : {event}, le {date}. Merci de répondre sur {link}",
     "invitation.whatsapp.ask": "Merci de répondre au plus tard le {replyBy}. Le bouton ci-dessous ouvre votre page personnelle, où vous pouvez répondre. Cette page n’est qu’à vous, merci donc de ne pas transférer ce message.",
     "invitation.whatsapp.ask_no_date": "Merci de répondre dès que vous le pourrez. Le bouton ci-dessous ouvre votre page personnelle, où vous pouvez répondre. Cette page n’est qu’à vous, merci donc de ne pas transférer ce message.",
-    "invitation.whatsapp.body": "Voici votre invitation de la part de {hosts} pour {event}, le {date}.",
+    "invitation.whatsapp.body": "Voici votre invitation, envoyée par {hosts}, pour {event}, le {date}.",
     "invitation.whatsapp.button": "Répondre sur votre page",
     "invitation.whatsapp.dear": "Bonjour {greeting},",
     "guest_message.invitation_unreachable": "{count, plural, one {Cette personne est injoignable. Ajoutez dans Invités son adresse e-mail ou son numéro de portable.} many {Les {count, number, ::group-auto} d’invités sont tous injoignables. Ajoutez dans Invités une adresse e-mail ou un numéro de portable pour chacun.} other {Les {count, number, ::group-auto} invités sont tous injoignables. Ajoutez dans Invités une adresse e-mail ou un numéro de portable pour chacun.}}",
