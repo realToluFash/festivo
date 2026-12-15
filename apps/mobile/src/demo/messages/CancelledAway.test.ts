@@ -103,6 +103,21 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
     expect(dinner?.earlier[0]?.subject).toBe(AWAY.dinner.subject);
   });
 
+  it.each([false, true])(
+    'keeps the edited Message without a cancelled notice on reopening (wide=%s)',
+    (wide) => {
+      const opened = startOf('newCancelledOpened', wide);
+      const dismissed = reduce(opened, { type: 'told', words: null });
+      const edited = reduce(dismissed, { type: 'body', text: 'The band plays indoors.' });
+      const elsewhere = reduce(edited, { type: 'openThread', id: 'new-1' });
+      const reopened = reduce(elsewhere, { type: 'openThread', id: 'new-2' });
+
+      expect(reopened.draft).toMatchObject({ body: 'The band plays indoors.', cancelled: false });
+      expect(isAway(reopened, 'new-2')).toBe(false);
+      expect(reopened.told).toBeNull();
+    },
+  );
+
   it('sets a second New aside as its own row, with no tag', () => {
     const m = startOf('newCancelledAside', true);
     const aside = ownThreads(m).find((one) => one.id === 'new-3');

@@ -8783,3 +8783,199 @@ describe('Who it reached, per person (sc-3966)', () => {
     ).toBe('false');
   });
 });
+
+describe('New messages cancelled elsewhere (sc-173263)', () => {
+  const restoredLine = 'Cancelled. Nothing was sent; your message is back in the box.';
+  const subject = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Subject' });
+  const message = () => screen.getByRole('textbox', { name: 'Message' });
+  const newButton = () => screen.getByRole('button', { name: 'New' });
+  const dinner = () => screen.findByRole('button', { name: /Dinner starts at seven/ });
+  const tagged = () => screen.getAllByRole('button', { name: /not sent yet.*Cancelled/ });
+
+  function deferredCancels() {
+    const dinnerMessage = { ...SENT, state: 'sent', follows: null };
+    const first = {
+      ...SENT,
+      id: 'm_band',
+      subject: 'Band call at five',
+      message: 'The band plays from 17:00 in the garden.',
+      sentAt: '2030-11-10T09:36:00+01:00',
+    };
+    const second = {
+      ...SENT,
+      id: 'm_reply',
+      subject: null,
+      message: 'Please let us know by Friday.',
+      sentAt: '2030-11-10T09:38:00+01:00',
+    };
+    const counts = [first, second].map((draft) => ({
+      ...draft,
+      firstLine: draft.message,
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt: new Date(Date.now() + 15_000).toISOString(),
+      countdownShownAt: new Date().toISOString(),
+      reached: 0,
+      deliveries: [],
+      follows: null,
+    }));
+    const answers = new Map<string, (response: Response) => void>();
+    const routes: Record<string, Answer> = {};
+    for (const one of counts) {
+      routes[`GET /api/events/ev_1/messages/${one.id}`] = () => json({ message: one });
+      routes[`POST /api/events/ev_1/messages/${one.id}/countdown`] = () =>
+        json({ sendsAt: one.sendsAt });
+      routes[`DELETE /api/events/ev_1/messages/${one.id}/countdown`] = () =>
+        new Promise<Response>((resolve) => answers.set(one.id, resolve));
+    }
+    const sent = onMessages({
+      ...routes,
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: dinnerMessage }),
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [dinnerMessage, ...counts].map(({ message: _body, deliveries, ...row }) => ({
+            ...row,
+            deliveries: deliveries.length,
+          })),
+        }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ people: 4, toldByEmail: 4, cantBeTold: [], rates: 'sealed' }),
+      'POST /api/events/ev_1/messages': () => {
+        const sentAt = new Date().toISOString();
+        const sendsAt = new Date(Date.now() + 10_000).toISOString();
+        return json(
+          {
+            id: 'm_sent',
+            sentAt,
+            goesAt: sendsAt,
+            message: {
+              ...counts[0],
+              id: 'm_sent',
+              sentAt,
+              sendsAt,
+            },
+          },
+          201,
+        );
+      },
+    });
+    const openCounting = async (name: RegExp) => {
+      fireEvent.click(await screen.findByRole('button', { name }));
+      return screen.findByRole('button', { name: 'Cancel' });
+    };
+    return {
+      sent,
+      openCounting,
+      async cancel(id: string, name: RegExp) {
+        fireEvent.click(await openCounting(name));
+        await waitFor(() => expect(answers.has(id)).toBe(true));
+        return () => answers.get(id)?.(new Response(null, { status: 204 }));
+      },
+    };
+  }
+
+  it.each(['a follow-up', 'another New'] as const)(
+    'keeps focus and words in %s and opens the returned draft only from its row',
+    async (where) => {
+      const { cancel } = deferredCancels();
+      if (where === 'a follow-up') {
+        fireEvent.click(await dinner());
+        await screen.findByRole('textbox', { name: 'Write a follow-up' });
+      }
+      const answer = await cancel('m_band', /Band call at five/);
+      if (where === 'a follow-up') {
+        fireEvent.click(await dinner());
+        fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+          target: { value: 'P' },
+        });
+      } else {
+        fireEvent.click(newButton());
+        fireEvent.change(await screen.findByRole('textbox', { name: 'Subject' }), {
+          target: { value: 'Reply by Friday' },
+        });
+      }
+      const box = await screen.findByRole('textbox', { name: 'Message' });
+      writeMessage(box, 'Parking is round the back');
+      box.focus();
+      const selection = window.getSelection();
+      selection?.collapse(box.firstChild, 4);
+      answer();
+      const row = await screen.findByRole('button', {
+        name: /Band call at five.*not sent yet.*09:36.*Cancelled/,
+      });
+      expect((await screen.findByText('Cancelled.')).getAttribute('role')).toBe('status');
+      expect(screen.queryByText(restoredLine)).toBeNull();
+      expect(message()).toBe(box);
+      expect(document.activeElement).toBe(box);
+      expect(box.textContent).toBe('Parking is round the back');
+      expect(selection?.anchorOffset).toBe(4);
+      if (where === 'another New') expect(subject().value).toBe('Reply by Friday');
+      else expect(screen.getByRole('log', { name: 'Dinner starts at seven' })).toBeTruthy();
+
+      fireEvent.click(row);
+      expect(await screen.findByText(restoredLine)).toBeTruthy();
+      expect(subject().value).toBe('Band call at five');
+      expect(message().textContent).toBe('The band plays from 17:00 in the garden.');
+      await waitFor(() => expect(document.activeElement).toBe(message()));
+      expect(screen.queryByRole('button', { name: /not sent yet.*Cancelled/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Who it reached' })).toBeNull();
+      if (where === 'another New') {
+        const waiting = screen
+          .getAllByRole('button', { name: /^New message,.*not sent yet/ })
+          .find((one) => one.getAttribute('aria-current') == null);
+        expect(waiting).toBeDefined();
+        fireEvent.click(waiting!);
+        expect(subject().value).toBe('Reply by Friday');
+        expect(message().textContent).toBe('Parking is round the back');
+      } else {
+        fireEvent.click(await dinner());
+        expect((await screen.findByRole('textbox', { name: 'Message' })).textContent).toBe(
+          'Parking is round the back',
+        );
+      }
+    },
+  );
+
+  it('orders both by send time and removes only the draft that was sent', async () => {
+    const { cancel, openCounting, sent } = deferredCancels();
+    await openCounting(/Please let us know by Friday/);
+    const band = await cancel('m_band', /Band call at five/);
+    const reply = await cancel('m_reply', /Please let us know by Friday/);
+    fireEvent.click(await dinner());
+    reply();
+    band();
+    await waitFor(() => expect(tagged()).toHaveLength(2));
+    expect(tagged().map((row) => row.getAttribute('aria-label'))).toEqual([
+      'New message, To all guests · not sent yet, 09:38, Cancelled',
+      'Band call at five, To all guests · not sent yet, 09:36, Cancelled',
+    ]);
+    fireEvent.click(newButton());
+    expect(subject().value).toBe('');
+    fireEvent.click(tagged()[1]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Send to .* people/ }));
+    await screen.findByRole('button', { name: 'Cancel' });
+    expect(tagged()).toHaveLength(1);
+    expect(tagged()[0]?.getAttribute('aria-label')).toContain('09:38');
+    expect(sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')?.body).toMatchObject({
+      subject: 'Band call at five',
+      audience: 'all',
+      goes: 'countdown',
+    });
+  });
+
+  it('opens the latest ordinary draft with New and drops it after both fields are emptied', async () => {
+    deferredCancels();
+    fireEvent.click(await dinner());
+    fireEvent.click(newButton());
+    fireEvent.change(subject(), { target: { value: 'Reply by Friday' } });
+    fireEvent.click(await dinner());
+    expect(screen.getByRole('button', { name: /^New message,.*not sent yet/ })).toBeTruthy();
+    fireEvent.click(newButton());
+    expect(subject().value).toBe('Reply by Friday');
+    await waitFor(() => expect(document.activeElement).toBe(message()));
+    fireEvent.change(subject(), { target: { value: ' ' } });
+    fireEvent.click(await dinner());
+    expect(screen.queryByRole('button', { name: /^New message,.*not sent yet/ })).toBeNull();
+  });
+});

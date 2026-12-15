@@ -15,7 +15,7 @@ const stopped = between(
   'const stopped = (message: GuestMessageDetails | null, id: string) => {',
   'const overAfterMissed',
 );
-const followUp = between('} else if (follows != null) {', '} else {');
+const followUp = between('} else if (snapshot.follows != null) {', '} else {');
 
 describe('a Cancel that stops a follow-up shows it was cancelled, as New’s does (sc-161764)', () => {
   it('shows the banner on a phone and the line above the field on a tablet', () => {
@@ -42,9 +42,7 @@ describe('a Cancel that stops a follow-up shows it was cancelled, as New’s doe
   });
 
   it('draws one banner afresh for a second Cancel while the first is up, so it is heard once more, for a follow-up and for New', () => {
-    expect(page).toContain(
-      'const tell = (words: string) => setTold((was) => ({ words, n: (was?.n ?? 0) + 1 }));',
-    );
+    expect(page).toContain('setTold((was) => ({ words, n: (was?.n ?? 0) + 1 }))');
     expect(page).toContain('<Toast key={told.n} words={told.words}');
     expect(page.match(/<Toast /g)).toHaveLength(1);
     const newBranch = stopped.slice(
@@ -60,7 +58,7 @@ describe('a Cancel that stops a follow-up shows it was cancelled, as New’s doe
     );
     const later = between("if (message?.goes === 'later') {", '} else if');
     expect(later).not.toMatch(/tell\(|setTold|cancelled:/);
-    expect(stopped.match(/cancelled: !phone/g)).toHaveLength(2);
+    expect(stopped.match(/cancelled: !phone/g)).toHaveLength(1);
   });
 });
 
@@ -99,7 +97,7 @@ describe('a follow-up Cancel answered away from its conversation (sc-172489)', (
   it('leaves New and another conversation’s draft and focus alone, and announces once', () => {
     expect(followUp).toContain("const here = active?.kind === 'message' && active.id === follows;");
     expect(followUp).toMatch(
-      /restored\.current\.set\(follows, \{ draft: returned, awaitingOpen: !here \}\);\s*setCancelledFollowUps[^;]+;\s*if \(!here\) \{\s*readOut\(t\('eventMessages\.cancelledSaid'\)\);\s*return;\s*\}\s*if \(currentDraft/,
+      /restored\.current\.set\(follows, \{ draft: returned, awaitingOpen: !here, cancelled: true \}\);\s*setCancelledMessages[^;]+;\s*if \(!here\) \{\s*readOut\(t\('eventMessages\.cancelledSaid'\)\);\s*return;\s*\}\s*setLater/,
     );
     const beforeReturn = followUp.slice(0, followUp.indexOf('if (!here)'));
     expect(beforeReturn).not.toMatch(/setDraft\(|setParked\(|setOpen\(|tell\(|focusField\(/);
@@ -113,7 +111,7 @@ describe('a follow-up Cancel answered away from its conversation (sc-172489)', (
   });
 
   it('can open a previously read sent conversation while Cancel holds its read', () => {
-    const openRow = between('const cached =', '\n              },');
+    const openRow = between('const cached =', "setOpen({ kind: 'message', id: first.id });");
     expect(openRow).toMatch(
       /first\.state === 'sent' && stopping\.current\.size > 0\s*\? sentDetails\.current\.get\(first\.id\)/,
     );
@@ -121,14 +119,16 @@ describe('a follow-up Cancel answered away from its conversation (sc-172489)', (
   });
 
   it('opens the restored box from its own row and shows the banner there on a phone', () => {
-    const openRow = between('const back = restored.current.get(first.id);', '\n              },');
+    const openRow = between('const back = restored.current.get(first.id);', '</CountedRow>');
     expect(openRow).toContain('back.awaitingOpen || draft?.follows?.id !== first.id');
     expect(openRow).toContain('restored.current.set(first.id, { ...back, awaitingOpen: false });');
     expect(openRow).toContain('setDraft(back.draft);');
-    expect(openRow).toContain("if (phone) tell(t('eventMessages.cancelledBack'));");
+    expect(openRow).toContain(
+      "if (phone && back.cancelled) tell(t('eventMessages.cancelledBack'));",
+    );
     expect(openRow).toContain("setOpen({ kind: 'message', id: first.id });");
-    expect(page).toContain('list.rows.filter((row) => !cancelledFollowUps.has(row.id))');
-    expect(page).toContain('followed?.messages.filter((one) => !cancelledFollowUps.has(one.id))');
+    expect(page).toContain('list.rows.filter((row) => !cancelledMessages.has(row.id))');
+    expect(page).toContain('followed?.messages.filter((one) => !cancelledMessages.has(one.id))');
   });
 });
 
