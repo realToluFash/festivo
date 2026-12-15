@@ -221,10 +221,17 @@ function dayOf(event: OrganisationEvent): string {
   }).format(new Date(event.startsAt));
 }
 
+type SaveFailure = 'kept' | { message: string };
+type Status = string | { removalNotice: string | null; failure: SaveFailure | null };
+
+function withSaveFailure(status: Status, failure: SaveFailure): Status {
+  return { removalNotice: typeof status === 'string' ? null : status.removalNotice, failure };
+}
+
 interface Page {
   typed: Typed;
   refused: Record<string, Refusal | 'wrong'>;
-  status: string;
+  status: Status;
   /** The event's currency changed after the page opened: the line above the list, until a save in it. */
   stale: string | null;
   currency: string;
@@ -263,6 +270,17 @@ function Costs({
   const before = useRef(rows);
   const changed = changedKeys(rows, page.typed, language, page.currency);
   const dirty = changed.length > 0;
+  let status = page.status;
+  if (typeof status !== 'string') {
+    const { removalNotice, failure } = status;
+    const message =
+      failure === 'kept'
+        ? removalNotice == null || dirty
+          ? t('menuCosts.kept')
+          : null
+        : failure?.message;
+    status = [removalNotice, message].filter(Boolean).join(' ');
+  }
   const guard = useLeaveGuard({ dirty, busy, body: t('menuCosts.leaveBody') });
   const hasBar = rows.length > 0;
 
@@ -276,7 +294,17 @@ function Costs({
 
       return said == null && Object.keys(arrived.typed).length === Object.keys(now.typed).length
         ? now
-        : { ...now, typed: arrived.typed, status: said ?? now.status };
+        : {
+            ...now,
+            typed: arrived.typed,
+            status:
+              said == null
+                ? now.status
+                : {
+                    removalNotice: said,
+                    failure: typeof now.status === 'string' ? null : now.status.failure,
+                  },
+          };
     });
   }, [rows, language, t]);
 
@@ -334,6 +362,7 @@ function Costs({
       return;
     }
     const sent = page.typed;
+    setPage((now) => ({ ...now, status }));
     setBusy(true);
     api.changeMenuCosts(event.id, plan.costs).then(
       ({ menu: saved }) => {
@@ -355,7 +384,8 @@ function Costs({
         setBusy(false);
         if (!(error instanceof ApiError) || error.status !== 422) {
           const refused = menuRefusedLine(t, event, error);
-          setPage((now) => ({ ...now, status: refused ?? t('menuCosts.offline') }));
+          const message = refused ?? t('menuCosts.offline');
+          setPage((now) => ({ ...now, status: withSaveFailure(now.status, { message }) }));
 
           return;
         }
@@ -367,7 +397,7 @@ function Costs({
             currency: code,
             stale: code,
             refused: {},
-            status: t('menuCosts.kept'),
+            status: withSaveFailure(now.status, 'kept'),
           }));
 
           return;
@@ -375,7 +405,11 @@ function Costs({
         const refused = refusedRows(plan.keys, error.problem.violations ?? []);
         const first = plan.keys.find((key) => key in refused);
         focusAfter.current = first == null ? null : fieldId(first);
-        setPage((now) => ({ ...now, refused, status: t('menuCosts.kept') }));
+        setPage((now) => ({
+          ...now,
+          refused,
+          status: withSaveFailure(now.status, 'kept'),
+        }));
       },
     );
   }
@@ -512,7 +546,7 @@ function Costs({
       {hasBar && (
         <div ref={bar} className="mcost-bar">
           <p className="mcost-said" role="status" aria-live="polite">
-            {page.status}
+            {status}
           </p>
           <button
             type="submit"

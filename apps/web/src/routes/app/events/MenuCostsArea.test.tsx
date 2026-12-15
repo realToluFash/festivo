@@ -581,6 +581,114 @@ describe('Costs (sc-164045)', () => {
     expect(screen.queryByRole('alertdialog', { name: 'Leave without saving?' })).toBeNull();
   });
 
+  it.each([
+    { order: 'before', costLeft: false },
+    { order: 'after', costLeft: false },
+    { order: 'before', costLeft: true },
+    { order: 'after', costLeft: true },
+  ])(
+    'keeps the removal notice when the live update arrives $order the refusal (cost left: $costLeft)',
+    async ({ order, costLeft }) => {
+      let answer: () => void = () => undefined;
+      const answered = new Promise<void>((done) => {
+        answer = done;
+      });
+      let menu: unknown = MENU;
+      open({
+        'GET /api/events/ev_1/menu': () => json({ menu }),
+        'PUT /api/events/ev_1/menu/costs': async () => {
+          await answered;
+
+          return problem(422, {
+            currency: 'NGN',
+            violations: [0, 1].map((index) => ({
+              propertyPath: `costs.${index}.cost`,
+              message: 'gone',
+              code: 'not_found',
+            })),
+          });
+        },
+      });
+      await screen.findByText('2 of 4 not priced yet');
+      fireEvent.change(field('Pepper soup'), { target: { value: '10000' } });
+      fireEvent.change(field('Asun'), { target: { value: '40' } });
+      if (costLeft) fireEvent.change(field('Jollof rice, Fish'), { target: { value: '50' } });
+      const save = screen.getByRole('button', { name: 'Save costs' });
+      fireEvent.click(save);
+      expect(save.getAttribute('aria-disabled')).toBe('true');
+      const notice = '2 costs you typed were for dishes or variants taken off the menu meanwhile.';
+      const kept = 'Nothing saved. What you typed is still here.';
+
+      if (order === 'after') {
+        answer();
+        await screen.findByText(kept);
+      }
+      menu = { courses: [course('c2', 'Main', [RICE])] };
+      menuChangedElsewhere();
+      await screen.findByText(notice, { exact: false });
+      if (order === 'before') answer();
+      await waitFor(() => expect(save.getAttribute('aria-disabled')).toBeNull());
+
+      expect(screen.getByText(costLeft ? `${notice} ${kept}` : notice)).toBeTruthy();
+      expect(names()).toEqual(['Jollof rice, Fish', 'Jollof rice, Children’s portion']);
+      if (costLeft) {
+        expect(field('Jollof rice, Fish').value).toBe('50');
+      } else {
+        fireEvent.click(save);
+        expect(await screen.findByText('No costs changed.')).toBeTruthy();
+      }
+    },
+  );
+
+  it.each([
+    { failure: 'offline', order: 'before' },
+    { failure: 'offline', order: 'after' },
+    { failure: 'currency', order: 'before' },
+    { failure: 'currency', order: 'after' },
+  ])(
+    'keeps the removal notice when the live update arrives $order a $failure save failure',
+    async ({ failure, order }) => {
+      let answer: () => void = () => undefined;
+      const answered = new Promise<void>((done) => {
+        answer = done;
+      });
+      let menu: unknown = MENU;
+      open({
+        'GET /api/events/ev_1/menu': () => json({ menu }),
+        'PUT /api/events/ev_1/menu/costs': async () => {
+          await answered;
+          if (failure === 'offline') throw new TypeError('Failed to fetch');
+
+          return problem(422, { currency: 'GBP' });
+        },
+      });
+      await screen.findByText('2 of 4 not priced yet');
+      fireEvent.change(field('Pepper soup'), { target: { value: '10000' } });
+      fireEvent.change(field('Asun'), { target: { value: '40' } });
+      const save = screen.getByRole('button', { name: 'Save costs' });
+      fireEvent.click(save);
+      expect(save.getAttribute('aria-disabled')).toBe('true');
+      const notice = 'Asun was taken off the menu meanwhile, with the cost you typed for it.';
+      const message =
+        failure === 'offline'
+          ? 'Nothing was saved. Check your connection, then press Save costs again.'
+          : 'Nothing saved. What you typed is still here.';
+
+      if (order === 'after') {
+        answer();
+        await screen.findByText(message);
+      }
+      menu = { courses: [MENU.courses[0], course('c2', 'Main', [RICE])] };
+      menuChangedElsewhere();
+      await screen.findByText(notice, { exact: false });
+      if (order === 'before') answer();
+
+      expect(await screen.findByText(`${notice} ${message}`)).toBeTruthy();
+      expect(screen.queryByRole('textbox', { name: 'Asun' })).toBeNull();
+      expect(field('Pepper soup').value).toBe('10000');
+    },
+  );
+
   it('asks before leaving with a changed field, and not when nothing changed', async () => {
     open({});
     await screen.findByText('2 of 4 not priced yet');
