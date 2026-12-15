@@ -1,4 +1,4 @@
-# sc-165308 (iPad side, Send pressed again when the first press only puts the keys away): a follow-up, sent with the release worker stopped: Sending… alone past 0, then the queued line. Needs EV, FIRST, TAG, ORIENT, LAYOUT; run beside holdwatch.
+# sc-165308 (iPad side, Send pressed again when the first press only puts the keys away): a follow-up, sent with the release worker stopped: Sending… alone past 0, then the queued line. Needs EV, FIRST, TAG, ORIENT, LAYOUT; run with the release worker stopped: `docker compose stop notification-worker` on the QA stack before the flow, `docker compose start notification-worker` after.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
