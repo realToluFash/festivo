@@ -1492,7 +1492,7 @@ it.each(['Add guest', 'Edit'])(
     expect(placeholders()).toEqual(['', '', '']);
     expect(removeNames()).toEqual([
       'Remove Companion’s full name, 1 of 3',
-      'Remove Companion’s full name, 2 of 3',
+      'Remove Ada Eze',
       'Remove Companion’s full name, 3 of 3',
     ]);
 
