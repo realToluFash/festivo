@@ -133,6 +133,16 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
     expect(ids(seedOf('newCancelledAside')).slice(0, 2)).toEqual(['new2', 'new3']);
   });
 
+  it('keeps the open New first once Send is pressed, and a New opened from its row first', () => {
+    const ids = (inbox: Inbox) => top(inbox).map((row) => row.id);
+    const sent = changed(seedOf('newCancelledInNew'), { kind: 'draft', draft: { step: 'check' } });
+    const back = changed(seedOf('newCancelledAside'), { kind: 'open', id: 'new3' });
+
+    expect(sent.draft?.step).toBe('check');
+    expect(ids(sent).slice(0, 2)).toEqual(['new3', 'new2']);
+    expect(ids(back)[0]).toBe('new3');
+  });
+
   it('keeps two cancelled New messages as two rows, never merged, the latest sent first', () => {
     const inbox = seedOf('newCancelledTwo');
     const rows = top(inbox).filter((row) => row.tag?.word === MW.cancelledTag);
