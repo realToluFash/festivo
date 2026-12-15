@@ -3,6 +3,7 @@ import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import pt from '../../i18n/locales/pt.json';
 import { routes } from '../index.tsx';
 
 const TOKEN = 'goJP8j72G8dKsdGysCtB7qA4o2SdVzDrjFodz60tDDc';
@@ -531,11 +532,7 @@ describe('where a household coming without its named guest sits (sc-166645)', ()
       `Vous nous manquerez, ${ADAEZE}.`,
       'Ce code fait entrer votre foyer. Une capture d’écran convient aussi.',
     ],
-    [
-      'pt',
-      `Vamos sentir a sua falta, ${ADAEZE}.`,
-      'Este código dá entrada ao seu agregado. Uma captura de ecrã também serve.',
-    ],
+    ['pt', `Vamos sentir a sua falta, ${ADAEZE}.`, pt.guest.doorLineHousehold],
   ])(
     'greets the named guest and admits their household in %s before and after tables are shared',
     async (chosen, greeting, door) => {
