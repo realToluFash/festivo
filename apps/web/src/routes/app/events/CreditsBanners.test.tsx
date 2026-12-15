@@ -6,6 +6,7 @@ import { realtimeTopic } from '@soirely/api-client';
 import { __setConfig, config } from '../../../config.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
+import { cssRule, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
@@ -178,7 +179,15 @@ describe('The credits warning on Messages (sc-163882)', () => {
       '/app/settings/plan-and-billing',
     );
     expect(within(banner).queryByRole('button')).toBeNull();
-    expect(banner.closest('.mg')).toBeNull();
+    const stack = banner.closest('.cw-top');
+    expect(stack?.matches('.ev-msgs > .cw-top')).toBe(true);
+    expect(stack?.nextElementSibling?.matches('.mg')).toBe(true);
+    expect(
+      cssRule(
+        '.ev-msgs:has(> :is(.mg-moved, .cw-top))',
+        stylesheet(import.meta.dirname, 'messages.css'),
+      ),
+    ).toContain('flex-direction: column;');
   });
 
   it('stacks two banners in send order, one credit read as one', async () => {
