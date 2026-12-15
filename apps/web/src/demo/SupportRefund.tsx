@@ -62,6 +62,7 @@ const LOOK_GLYPHS: Readonly<Record<Look, GlyphName | null>> = {
   paid: 'tick',
   due: null,
   failed: 'alert',
+  cancelled: 'slash',
   refunded: 'undo',
   partly: 'undo',
   requested: 'clock',

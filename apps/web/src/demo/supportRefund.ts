@@ -119,10 +119,14 @@ export function canRefund(payment: Payment): boolean {
   return leftOf(payment) > 0;
 }
 
-export type Look = 'paid' | 'due' | 'failed' | 'refunded' | 'partly' | Open;
+export type Look = 'paid' | 'due' | 'failed' | 'cancelled' | 'refunded' | 'partly' | Open;
 
 export function lookOf(payment: Payment): Look {
-  if (payment.invoice.status === 'due' || payment.invoice.status === 'failed')
+  if (
+    payment.invoice.status === 'due' ||
+    payment.invoice.status === 'failed' ||
+    payment.invoice.status === 'cancelled'
+  )
     return payment.invoice.status;
   if (payment.open != null) return payment.open.look;
   if (payment.refunded >= payment.taken) return 'refunded';
@@ -135,6 +139,7 @@ const LOOK_NAMES: Readonly<Record<Look, string>> = {
   paid: 'Paid',
   due: 'Due',
   failed: 'Payment failed',
+  cancelled: 'Cancelled',
   refunded: 'Refunded',
   partly: 'Partly refunded',
   requested: 'Refund requested',
