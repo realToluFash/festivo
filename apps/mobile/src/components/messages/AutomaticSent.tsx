@@ -46,6 +46,7 @@ const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
   skipped: 'notsent',
   noEmail: 'none',
   cant: 'none',
+  cantBeTold: 'none',
   pageOnly: 'none',
   reached: 'delivered',
 };

@@ -85,6 +85,7 @@ const MARK: Record<WhoGroup, MarkKey> = {
   skipped: 'notsent',
   noEmail: 'none',
   cant: 'none',
+  cantBeTold: 'none',
   pageOnly: 'none',
   told: 'delivered',
   reached: 'delivered',
