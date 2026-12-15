@@ -384,6 +384,8 @@ describe('The invitation in New message (sc-3971)', () => {
     const sent = inviting({
       'POST /api/events/ev_1/messages': () =>
         json({ id: 'm_9', goesAt: null, queued: {}, notSent: {} }, 202),
+      'GET /api/events/ev_1/messages/m_9': () =>
+        json({ message: { ...COUNTING_INVITATION, note: 'Dress code: {colours} of the sunset.' } }),
     });
 
     fireEvent.change(await screen.findByRole('textbox', { name: /^Note for your guests/u }), {
@@ -503,6 +505,8 @@ describe('The invitation in New message (sc-3971)', () => {
         }),
       'POST /api/events/ev_1/messages': () =>
         json({ id: 'm_9', goesAt: null, queued: {}, notSent: {} }, 202),
+      'GET /api/events/ev_1/messages/m_9': () =>
+        json({ message: { ...COUNTING_INVITATION, channels: ['email'] } }),
     });
 
     fireEvent.click(await screen.findByRole('checkbox', { name: 'SMS' }));
@@ -585,15 +589,9 @@ describe('The invitation in New message (sc-3971)', () => {
           ? new Promise<Response>(() => undefined)
           : json({
               message: {
-                ...INVITED,
-                id: 'm_9',
+                ...COUNTING_INVITATION,
                 sentAt: new Date().toISOString(),
-                state: 'countdown',
-                goes: 'countdown',
                 sendsAt,
-                wentAt: null,
-                reached: 0,
-                deliveries: [],
               },
             }),
       'GET /api/events/ev_1/messages': () =>
@@ -1052,6 +1050,18 @@ const INVITED = {
       at: null,
     },
   ],
+};
+
+const COUNTING_INVITATION = {
+  ...INVITED,
+  id: 'm_9',
+  audience: 'conditions',
+  conditions: [{ type: 'notInvited' }],
+  state: 'countdown',
+  goes: 'countdown',
+  wentAt: null,
+  reached: 0,
+  deliveries: [],
 };
 
 function openInvitation(message: Record<string, unknown>) {
