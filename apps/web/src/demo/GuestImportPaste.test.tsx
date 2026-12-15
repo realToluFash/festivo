@@ -50,7 +50,7 @@ describe('Or paste a list, on Import in the web’s demo (sc-171854)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Read the list' }));
     const said = screen.getByRole('alert');
 
-    expect(said.textContent).toContain('Nothing to read. Paste the list, one guest a line.');
+    expect(said.textContent).toContain('Nothing to read. Paste one guest per line.');
     expect(box().getAttribute('aria-describedby')).toContain(said.id);
     expect(box().getAttribute('aria-invalid')).toBe('true');
     expect(document.activeElement).toBe(box());
