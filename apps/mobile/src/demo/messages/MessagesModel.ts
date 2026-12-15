@@ -1020,7 +1020,7 @@ function cancelBesideStart(
     ...sampleDraft('write'),
     subject: '',
     body: `${FOLLOW_UP}\n\n${GATES}`,
-    cancelled: state !== 'cancelBesideCleared',
+    cancelled: true,
     ...(failedBeside == null ? {} : { failedBeside }),
   };
 
@@ -1028,7 +1028,7 @@ function cancelBesideStart(
     ...BASE,
     open: { kind: 'draft' },
     thread: { ...NEW_THREAD, earlier: [{ ...sampleDraft('sent'), seen: 41 }] },
-    draft: state === 'cancelBesideCleared' ? { ...draft, step: 'check' } : draft,
+    draft,
   };
 }
 

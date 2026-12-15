@@ -193,8 +193,8 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'Both lines over the box: Cancelled, then Not scheduled, try again in a moment',
   ],
   cancelBesideCleared: [
-    'both lines, then Send pressed',
-    'The check opens with both messages’ words; the Not sent line is gone',
+    'both lines, then Send and Change it',
+    'The cancelled line alone over both messages’ words; the Not sent line is gone',
   ],
   cancelBesideNone: ['cancelled, nothing failed', 'The cancelled line alone, as sc-134137'],
   sending: ['sending', 'Reached 38 of 96 so far'],

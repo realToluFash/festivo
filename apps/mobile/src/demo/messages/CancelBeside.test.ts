@@ -91,6 +91,22 @@ describe('A follow-up that fails while a Cancel is held keeps its line (sc-17807
     expect(reduce(m, { type: 'body', text: '' }).draft?.failedBeside).toBeUndefined();
   });
 
+  it('Send then Change it leaves the cancelled line alone, as the cleared state seeds it', () => {
+    const back = run(
+      startOf('cancelBesideSendOffline', false),
+      { type: 'send' },
+      { type: 'changeIt' },
+    );
+
+    expect(back.draft).toMatchObject({ step: 'write', cancelled: true });
+    expect(back.draft?.failedBeside).toBeUndefined();
+    expect(startOf('cancelBesideCleared', false).draft).toMatchObject({
+      step: 'write',
+      cancelled: true,
+      body: back.draft?.body,
+    });
+  });
+
   it('keeps the cancelled line alone with no failure, as sc-134137', () => {
     const m = startOf('cancelBesideNone', false);
 

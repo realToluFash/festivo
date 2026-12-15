@@ -251,7 +251,7 @@ export const CANCEL_BESIDE_STATES = [
   },
   {
     key: 'cancelBesideCleared',
-    name: 'Both lines, then Send pressed: the check opens and the Not sent line is gone',
+    name: 'Both lines, then Send and Change it: the cancelled line alone',
   },
   { key: 'cancelBesideNone', name: 'Cancel answered with no failure: the cancelled line alone' },
 ] as const;
@@ -5525,7 +5525,7 @@ function cancelledBeside(base: Inbox, state: (typeof CANCEL_BESIDE_STATES)[numbe
     pane: { kind: 'compose' },
     cancelled: true,
     failedBeside,
-    draft: state === 'cancelBesideCleared' ? { ...draft, step: 'check' } : draft,
+    draft,
     outs: [outOf('sent', { seen: 41 })],
   };
 }

@@ -89,6 +89,14 @@ describe('A follow-up that fails while a Cancel is held keeps its line (sc-17807
     },
   );
 
+  it('opens on the cancelled line alone after Send and Change it', SLOW, async () => {
+    await messages('cancelBesideCleared');
+
+    expect(box().textContent).toContain(GATES);
+    expect(screen.getByText(CANCELLED)).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('keeps the cancelled line alone with no failure (as sc-134137)', SLOW, async () => {
     await messages('cancelBesideNone');
 
