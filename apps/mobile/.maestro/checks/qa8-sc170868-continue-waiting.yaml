@@ -1,0 +1,22 @@
+# sc-170868: Confirm it's you (from Make primary on the second address two.…), the password typed and Continue pressed with the proof request held by a slow proxy: what Continue shows while it checks, then the result. Vars: METRO_URL, PASSWORD.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-settings.yaml
+- tapOn: { id: 'settings.account' }
+- extendedWaitUntil: { visible: '{{t:account.title}}', timeout: 30000 }
+- scrollUntilVisible: { element: 'two\..*', direction: DOWN, centerElement: true }
+- tapOn: 'two\..*'
+- extendedWaitUntil: { visible: { id: '.*\.primary' }, timeout: 10000 }
+- tapOn: { id: '.*\.primary' }
+- extendedWaitUntil: { visible: { id: 'account.promote.confirm' }, timeout: 10000 }
+- tapOn: { id: 'account.promote.confirm' }
+- extendedWaitUntil: { visible: { id: 'account.confirm.password' }, timeout: 10000 }
+- tapOn: { id: 'account.confirm.password' }
+- inputText: ${PASSWORD}
+- extendedWaitUntil: { visible: { id: 'account.confirm.continue' }, timeout: 5000 }
+- takeScreenshot: continue-idle
+- tapOn: { id: 'account.confirm.continue' }
+- assertVisible: { id: 'account.confirm.continue' }
+- takeScreenshot: continue-waiting
+- extendedWaitUntil: { notVisible: { id: 'account.confirm.password' }, timeout: 20000 }
+- takeScreenshot: continue-after
