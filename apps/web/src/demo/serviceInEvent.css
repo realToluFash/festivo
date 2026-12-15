@@ -2,3 +2,18 @@
   padding: var(--spaceMd) var(--space3xl) 0;
   background: var(--colorCard);
 }
+
+@media (width <= 40rem) {
+  .sie-top .ev-crumb-row {
+    flex-wrap: wrap;
+  }
+
+  .sie-top .ev-crumb ol {
+    flex-wrap: wrap;
+  }
+
+  .sie-top .ev-crumb-name {
+    overflow: visible;
+    white-space: normal;
+  }
+}
