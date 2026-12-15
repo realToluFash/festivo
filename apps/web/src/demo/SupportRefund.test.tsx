@@ -430,4 +430,21 @@ describe('A payment cancelled for a contract, on Billing in the support console 
       row('2026-09-0140').getByRole('button', { name: 'Refund invoice 2026-09-0140…' }),
     ).toBeDefined();
   });
+
+  it('reads in its history the card period moved onto the contract on 2 Nov, by the staff who set it up', async () => {
+    await open('contractCancelled');
+
+    const history = screen.getByRole('heading', { level: 3, name: 'History' }).nextElementSibling;
+    if (!(history instanceof HTMLElement)) throw new Error('no History list');
+    const rows = within(history)
+      .getAllByRole('listitem')
+      .map((one) => one.textContent);
+
+    expect(rows).toHaveLength(6);
+    expect(rows[0]).toContain('Billing interval');
+    expect(rows[0]).toContain('Monthly →  to None');
+    expect(rows[2]).toContain('2 Nov 2026 →  to 1 Nov 2027');
+    expect(rows[0]).toContain('By Ada Okafor');
+    expect(rows.join(' ')).not.toContain('14 Dec 2026');
+  });
 });

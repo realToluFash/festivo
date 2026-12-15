@@ -300,6 +300,11 @@ const WEDDINGS: SupportBilling = {
 };
 
 /** sc-174735: the card subscription cancelled when the contract's term started on 2 Nov 2026; its renewal of that day failed. */
+const STAFF_CONTRACT = {
+  name: 'Ada Okafor',
+  reason: 'Yearly Enterprise contract from 2 Nov 2026, ticket 4180',
+};
+
 const CONTRACT_CANCELLED: SupportBilling = {
   ...FILLED,
   source: 'invoice',
@@ -307,6 +312,56 @@ const CONTRACT_CANCELLED: SupportBilling = {
   periodStart: '2026-11-02',
   periodEnd: '2027-11-01',
   lastPeriodStart: '2026-10-02',
+  history: [
+    {
+      id: 'k6',
+      at: '2026-11-02T09:30:00Z',
+      kind: 'billing_interval',
+      from: 'month',
+      to: null,
+      agent: STAFF_CONTRACT,
+    },
+    {
+      id: 'k5',
+      at: '2026-11-02T09:30:00Z',
+      kind: 'status',
+      from: 'past_due',
+      to: 'active',
+      agent: STAFF_CONTRACT,
+    },
+    {
+      id: 'k4',
+      at: '2026-11-02T09:30:00Z',
+      kind: 'period_end',
+      from: '2026-11-02',
+      to: '2027-11-01',
+      agent: STAFF_CONTRACT,
+    },
+    {
+      id: 'k3',
+      at: '2026-11-02T09:30:00Z',
+      kind: 'period_start',
+      from: '2026-10-02',
+      to: '2026-11-02',
+      agent: STAFF_CONTRACT,
+    },
+    {
+      id: 'k2',
+      at: '2026-10-02T06:00:00Z',
+      kind: 'status',
+      from: 'active',
+      to: 'past_due',
+      agent: null,
+    },
+    {
+      id: 'k1',
+      at: '2026-09-02T10:20:00Z',
+      kind: 'plan',
+      from: 'free',
+      to: 'enterprise',
+      agent: null,
+    },
+  ],
   invoices: [
     { id: 'ci4', number: '2026-11-0153', issued: '2026-11-02', total: 2_490, status: 'due' },
     { id: 'ci3', number: '2026-11-0152', issued: '2026-11-02', total: 249, status: 'cancelled' },
