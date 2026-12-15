@@ -120,8 +120,13 @@ production, and `deploy/preflight.sh` refuses any other value. A QA deploy:
   (`MAIL_WEBHOOK_SECRET`, `MAIL_WEBHOOK_ALLOWED_RANGES`), storage, SMS, WhatsApp, Google
   sign-in, Apple sign-in, the assistant and billing (the four `PADDLE_` keys; the
   all-or-none rule is production's, and QA may hold sandbox values). The pre-flight names each one it found off.
-  It still refuses every other empty key, `APP_HOST`, `API_HOST`, `ACME_EMAIL`,
-  `MAILER_DSN` and the generated secrets among them.
+  It also may leave `ADDRESS_API_KEY` (no address suggestions) and
+  `SOIRELY_OWN_ORGANISATIONS` (nobody left out of the launch counts) empty. It still
+  refuses every other empty key, `APP_HOST`, `API_HOST`, `ACME_EMAIL`, `MAILER_DSN`,
+  `SENTRY_DSN` and the generated secrets among them.
+- **may run without a backup**: it holds test data only, so with no `deploy/backup.env`
+  the pre-flight says the backup is off and `deploy.sh` starts no backup container (the
+  `backup` profile). With one, it is checked and run as on production, which always needs it.
 - **catches every email in Mailpit** on the server, which relays nothing. Set
   `MAILER_DSN=smtp://mailpit:1025`. The inbox is at `https://$INBOX_HOST`, which for
   `qa.soirely.com` is `https://inbox.qa.soirely.com` (its DNS record points at the

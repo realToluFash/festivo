@@ -168,8 +168,11 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
       'OAUTH_GOOGLE_WEB_CLIENT_ID',
       'OAUTH_APPLE_WEB_PRIVATE_KEY',
     ];
-    const qa = (extra = '') =>
-      preflight(`DEPLOY_KIND=qa\nINBOX_HOST=inbox.example.com\nINBOX_PASSWORD=pw\n${extra}`);
+    const qa = (extra = '', backupEnv) =>
+      preflight(
+        `DEPLOY_KIND=qa\nINBOX_HOST=inbox.example.com\nINBOX_PASSWORD=pw\n${extra}`,
+        backupEnv,
+      );
     const empty = channelKeys.map((key) => `${key}=\n`).join('');
 
     it('refuses a kind that is neither qa nor empty, naming the key and the value', () => {
@@ -206,6 +209,48 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
     it('does not say a channel is off while one of its keys is set', () => {
       expect(qa('SMS_CODES_AUTH_TOKEN=\nSMS_EVENTS_FROM=+15550001111\n')).not.toContain(
         'ok    SMS is off (QA)',
+      );
+    });
+
+    it.each(['ADDRESS_API_KEY', 'SOIRELY_OWN_ORGANISATIONS'])(
+      'passes %s empty under qa, and refuses it in production',
+      (key) => {
+        expect(qa(`${key}=\n`)).not.toContain(`FAIL  ${key} is not empty`);
+        expect(preflight(`${key}=\n`)).toContain(`FAIL  ${key} is not empty`);
+      },
+    );
+
+    it('runs a QA deploy with no backup.env without its backup, and production never', () => {
+      expect(qa()).toContain('ok    the backup is off (QA): there is no deploy/backup.env');
+      expect(qa()).not.toContain('FAIL  deploy/backup.env exists (copy deploy/backup.env.example)');
+      expect(preflight('')).toContain(
+        'FAIL  deploy/backup.env exists (copy deploy/backup.env.example)',
+      );
+    });
+
+    it('tells deploy.sh the backup is off only on a QA deploy with no backup.env', () => {
+      const dir = mkdtempSync(join(tmpdir(), 'deploy-preflight-'));
+      const backup = (env, withBackupEnv) => {
+        writeFileSync(join(dir, '.env'), env, { mode: 0o600 });
+        const backupEnvFile = join(dir, withBackupEnv ? 'backup.env' : 'none.env');
+        if (withBackupEnv) writeFileSync(backupEnvFile, '', { mode: 0o600 });
+        return spawnSync('bash', ['deploy/preflight.sh', '--backup'], {
+          env: {
+            PATH: process.env.PATH,
+            DEPLOY_ENV_FILE: join(dir, '.env'),
+            BACKUP_ENV_FILE: backupEnvFile,
+          },
+          encoding: 'utf8',
+        }).stdout.trim();
+      };
+      expect(backup('DEPLOY_KIND=qa\n', false)).toBe('off');
+      expect(backup('DEPLOY_KIND=qa\n', true)).toBe('on');
+      expect(backup('DEPLOY_KIND=\n', false)).toBe('on');
+    });
+
+    it("checks a QA deploy's backup.env as production's when it has one", () => {
+      expect(qa('', 'BACKUP_RECIPIENT=nope\n')).toContain(
+        'FAIL  BACKUP_RECIPIENT is not an age public key (age1…): the identity never goes on the server',
       );
     });
 

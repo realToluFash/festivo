@@ -247,6 +247,8 @@ services:
   # The nightly backup and its 06:00 check (deploy/backup/crontab). Its own env file
   # holds the bucket's write-only credentials, which no other container is given.
   backup:
+    # The "backup" profile, which deploy.sh turns on unless a QA deploy has no backup.env.
+    profiles: [backup]
     build:
       context: ./backup
     image: soirely-backup:${DEPLOY_SHA:?}
