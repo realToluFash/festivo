@@ -154,6 +154,7 @@ import {
 import {
   AWAY,
   CANCELLED_AWAY_STATES,
+  FOLLOW_UP_ON_REACHED,
   type CancelledAwayState,
   isCancelledAwayState,
   latestFirst,
@@ -288,6 +289,7 @@ export const MESSAGES_STATES = [
   ...BEFORE_SENT_STATES,
   'checkNoTicks',
   ...CANCELLED_AWAY_STATES,
+  FOLLOW_UP_ON_REACHED,
   ...SOIRELY_STOP_STATES,
   'checkWaiting',
   'checkOffline',
@@ -1345,6 +1347,20 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return cancelThenFailedStart(state === 'cancelThenScheduleFailedAgain', true);
     case 'cancelThenNewFailed':
       return cancelThenNewFailedStart();
+    case FOLLOW_UP_ON_REACHED:
+      return {
+        ...BASE,
+        open: { kind: 'reached', of: 'draft' },
+        thread: { ...NEW_THREAD, earlier: [{ ...sampleDraft('sent'), seen: 41 }] },
+        draft: {
+          ...sampleDraft('countdown'),
+          subject: '',
+          body: GATES,
+          time: '10:05',
+          seconds: 1,
+          answerIn: ANSWER_SECONDS,
+        },
+      };
     case 'tell':
       return { ...BASE, telling: true };
     case 'tellPlace':
