@@ -144,8 +144,8 @@ final readonly class GuestMessagesController
         ];
     }
 
-    /** @return array<string, mixed> a message in its ten seconds as a read of it would answer, so its countdown shows from the answer, with no read in between (sc-134137) */
-    private function counting(Event $event, ?GuestMessage $message): array
+    /** @return array<string, mixed> */
+    private function asRead(Event $event, ?GuestMessage $message): array
     {
         if (null === $message) {
             return [];
@@ -419,7 +419,7 @@ final readonly class GuestMessagesController
             'goesAt' => $sent->goesAt?->format(\DATE_ATOM),
             'sentAt' => $sent->sentAt?->format(\DATE_ATOM),
             'held' => $sent->held,
-            ...$this->counting($event, GuestMessage::COUNTDOWN === ($body['goes'] ?? GuestMessage::NOW) ? $this->guestMessageRepository->findOneOn($event, $sent->id->toRfc4122()) : null),
+            ...$this->asRead($event, GuestMessage::COUNTDOWN === ($body['goes'] ?? GuestMessage::NOW) ? $this->guestMessageRepository->findOneOn($event, $sent->id->toRfc4122()) : null),
         ], Response::HTTP_ACCEPTED);
     }
 
@@ -527,7 +527,7 @@ final readonly class GuestMessagesController
         return new JsonResponse(['sendsAt' => $at->format(\DATE_ATOM)]);
     }
 
-    /** Cancel in the ten seconds (sc-3963): nothing is sent, and a Scheduled message's Send now waits for its time again. 409 once it has gone. */
+    /** Reply with the restored Scheduled message so the card can return at the end of the hold (sc-134137). */
     #[Route('/api/events/{eventId}/messages/{messageId}/countdown', name: 'guest_messages_countdown_stop', methods: ['DELETE'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
     #[InEvent(Permission::MessagesManage)]
     public function stopCountdown(string $eventId, string $messageId): Response
@@ -536,7 +536,9 @@ final readonly class GuestMessagesController
         $this->scheduledGuestMessages->stopCountdown($event, $message);
         $this->guestMessagesChanged->onEvent($eventId);
 
-        return new Response(null, Response::HTTP_NO_CONTENT);
+        return GuestMessage::LATER === $message->getGoes()
+            ? new JsonResponse($this->asRead($event, $message))
+            : new Response(null, Response::HTTP_NO_CONTENT);
     }
 
     /** Cancel… on a Scheduled message: never sent, and kept reading who cancelled it and when. 409 saying why once it has gone, been cancelled or was too late. */
@@ -566,7 +568,7 @@ final readonly class GuestMessagesController
         $at = $this->scheduledGuestMessages->sendNow($event, $message, $this->guestMessageChannels->dropped($body['without'] ?? [], $ticked), self::instant($body['pressedAt'] ?? null), $this->checkedRateSealer->open($event->getId(), $body['rates'] ?? null));
         $this->guestMessagesChanged->onEvent($eventId);
 
-        return new JsonResponse(['sendsAt' => $at->format(\DATE_ATOM), ...$this->counting($event, $message)]);
+        return new JsonResponse(['sendsAt' => $at->format(\DATE_ATOM), ...$this->asRead($event, $message)]);
     }
 
     /** Edit on a Scheduled message, until it goes. Needs If-Match with its `version` as an ETag, `"3"`: a colleague's save since is 412 with who in `changedBy`; a save after it went, was cancelled or was too late is 409 with `state`. */

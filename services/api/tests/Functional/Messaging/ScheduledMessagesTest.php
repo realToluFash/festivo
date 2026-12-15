@@ -559,8 +559,9 @@ final class ScheduledMessagesTest extends ApiTestCase
         self::assertSame('2026-11-21T13:20:10+00:00', $this->startCountdown($this->id($sent)));
         self::assertSame('countdown', $this->shown($this->id($sent))['state']);
 
-        $this->as($this->owner, 'DELETE', $this->messages() . '/' . $this->id($sent) . '/countdown');
-        self::assertSame(204, $this->statusCode());
+        $restored = $this->as($this->owner, 'DELETE', $this->messages() . '/' . $this->id($sent) . '/countdown');
+        self::assertSame(200, $this->statusCode());
+        self::assertEquals($this->shown($this->id($sent)), $restored['message'] ?? null);
         $this->at('2026-11-21T13:20:30+00:00');
 
         self::assertSame(['scheduled', self::LATER], [$this->shown($this->id($sent))['state'], $this->shown($this->id($sent))['goesAt']]);
@@ -579,7 +580,8 @@ final class ScheduledMessagesTest extends ApiTestCase
 
         $again = $this->as($this->owner, 'DELETE', $path . '/countdown');
 
-        self::assertSame(204, $this->statusCode(), Json\encode($again));
+        self::assertSame(200, $this->statusCode(), Json\encode($again));
+        self::assertEquals($this->shown($this->id($sent)), $again['message'] ?? null);
         self::assertSame(['scheduled', self::LATER], [$this->shown($this->id($sent))['state'], $this->shown($this->id($sent))['goesAt']]);
         self::assertSame(0, $this->deliveryCount());
     }
@@ -598,8 +600,10 @@ final class ScheduledMessagesTest extends ApiTestCase
         $this->as($this->owner, 'POST', $path . '/send-now', ['without' => ['sms']]);
         self::assertSame(['countdown', ['email']], [$this->shown($this->id($sent))['state'], $this->shown($this->id($sent))['channels']]);
 
-        $this->as($this->owner, 'DELETE', $path . '/countdown');
-        self::assertSame(['scheduled', ['email', 'sms']], [$this->shown($this->id($sent))['state'], $this->shown($this->id($sent))['channels']]);
+        $restored = $this->as($this->owner, 'DELETE', $path . '/countdown');
+        $shown = $this->shown($this->id($sent));
+        self::assertSame(['scheduled', ['email', 'sms']], [$shown['state'], $shown['channels']]);
+        self::assertEquals($shown, $restored['message'] ?? null);
     }
 
     #[Test]
