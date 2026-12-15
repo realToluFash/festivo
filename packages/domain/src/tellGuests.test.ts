@@ -56,6 +56,12 @@ describe('changeAudienceWords', () => {
       'tellGuests.toMixed',
     );
   });
+
+  it.each(['link', 'venue'] as const)('labels a removed sole recipient for %s', (kind) => {
+    expect(changeAudienceWords({ kind, name: null, mixed: false, gone: true }, t)).toBe(
+      'tellGuests.toGone',
+    );
+  });
 });
 
 describe('tellSheetParts', () => {

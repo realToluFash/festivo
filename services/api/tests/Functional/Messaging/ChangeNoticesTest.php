@@ -255,6 +255,48 @@ final class ChangeNoticesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aSingleGuestChangeKeepsItsAudienceThroughRemovalRestorationAndErasure(): void
+    {
+        $name = 'Dr. Ada Obi';
+        $guest = $this->invited($name, 'ada@example.test');
+        $guestPath = '/api/events/' . $this->eventId . '/guests/' . $guest;
+        $this->as('POST', $guestPath . '/link/replace');
+        self::assertSame(204, $this->statusCode());
+        $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
+        $this->work();
+
+        $messages = '/api/events/' . $this->eventId . '/messages';
+        $row = function () use ($messages, $id): array {
+            $rows = Type\vec(Type\shape(['id' => Type\string(), 'changeAudience' => Type\optional(Type\mixed())], true))->coerce($this->as('GET', $messages)['messages'] ?? null);
+
+            return Iter\first(Vec\filter($rows, static fn (array $message): bool => $message['id'] === $id)) ?? self::fail('No sent change row');
+        };
+        $named = ['kind' => 'link', 'name' => $name, 'mixed' => false];
+        $gone = ['kind' => 'link', 'name' => null, 'mixed' => false, 'gone' => true];
+        self::assertSame($named, $row()['changeAudience'] ?? null);
+
+        $this->as('DELETE', $guestPath);
+        self::assertSame(204, $this->statusCode());
+        self::assertSame($gone, $row()['changeAudience'] ?? null);
+
+        $this->as('DELETE', $guestPath . '/removal');
+        self::assertSame(200, $this->statusCode());
+        self::assertSame($named, $row()['changeAudience'] ?? null);
+
+        $this->as('DELETE', $guestPath);
+        self::assertSame(204, $this->statusCode());
+        $this->as('POST', $guestPath . '/erasure');
+        self::assertSame(204, $this->statusCode());
+        self::assertSame($gone, $row()['changeAudience'] ?? null);
+        $receipt = $this->as('GET', $messages . '/' . $id)['message'] ?? null;
+        self::assertSame($gone, $receipt['changeAudience'] ?? null);
+        self::assertTrue($receipt['noRecipientsLeft'] ?? false);
+        $title = $receipt['changePreview']['title'] ?? null;
+        self::assertSame('Your new link: Amara’s wedding', $title);
+        self::assertSame(self::to($this->emails(), 'ada@example.test')->subject, $title);
+    }
+
+    #[Test]
     public function aCallOffKeepsItsQuietHoursExemptionWhenToldWithAnUntoldField(): void
     {
         self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));

@@ -522,7 +522,7 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
-     * @param array<string, string>                                         $names      current names for notices sent to one guest
+     * @param array<string, ?string>                                        $names      current names for notices sent to one guest
      * @param array<mixed>                                                  $conditions as shown
      * @param list<string>                                                  $channels   the channels it went by; none yet for one still to go
      * @param ?array{type: string, dueAt: DateTimeImmutable, held: ?string} $due
@@ -568,9 +568,9 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
-     * @param array<string, string> $names
+     * @param array<string, ?string> $names
      *
-     * @return array{kind: ?string, name: ?string, mixed: bool}
+     * @return array{kind: ?string, name: ?string, mixed: bool, gone?: true}
      */
     private function changeAudience(GuestMessage $message, array $names): array
     {
@@ -582,13 +582,14 @@ final readonly class GuestMessageSerialiser
             'kind' => $items[0]['kind'] ?? null,
             'name' => 1 === $guests ? ($names[$recipients[0]] ?? null) : null,
             'mixed' => Iter\any($items, static fn (array $item): bool => $item['guests'] !== $guests || (ChangeLine::LINK === $item['kind'] && 1 < $item['guests'])),
+            ...(1 === $guests && !Iter\contains_key($names, $recipients[0]) ? ['gone' => true] : []),
         ];
     }
 
     /**
      * @param list<GuestMessage> $messages
      *
-     * @return array<string, string>
+     * @return array<string, ?string>
      */
     private function changeRecipientNames(array $messages): array
     {
@@ -604,8 +605,8 @@ final readonly class GuestMessageSerialiser
             return [];
         }
 
-        return Type\dict(Type\string(), Type\string())->coerce($this->connection->fetchAllKeyValue(
-            'SELECT id::text, full_name FROM guests WHERE id IN (:ids) AND removed_at IS NULL AND erased_at IS NULL AND full_name IS NOT NULL',
+        return Type\dict(Type\string(), Type\nullable(Type\string()))->coerce($this->connection->fetchAllKeyValue(
+            'SELECT id::text, full_name FROM guests WHERE id IN (:ids) AND removed_at IS NULL AND erased_at IS NULL',
             ['ids' => Vec\unique($ids)],
             ['ids' => ArrayParameterType::STRING],
         ));
