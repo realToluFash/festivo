@@ -89,6 +89,14 @@ final class CreditsWarningTest extends ApiTestCase
 
         self::assertSame($this->owner->getId()->toRfc4122(), self::connection()->fetchOne('SELECT made_live_by_id FROM events WHERE id = ?', [$event]), 'the Owner made it live');
         self::assertSame(1, $this->bellItems(), 'one bell item for the Owner, who also made the event live');
+        $feed = $this->as('GET', '/api/notifications');
+        self::assertSame(200, $this->statusCode());
+        $items = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($feed['items'] ?? null);
+        $warnings = Vec\filter($items, static fn (array $item): bool => NotificationCategory::Messages->value === $item['category']);
+        self::assertCount(1, $warnings);
+        self::assertTrue($warnings[0]['hideCreatedAt']);
+        self::assertSame(["Amara and Tobi's wedding · sends on Saturday 5 Dec at 10:00"], $warnings[0]['lines']);
+        self::assertSame('/app/events/' . $event . '/messages', $warnings[0]['place']);
         self::assertCount(1, $this->emails(), 'and one email');
         $email = $this->emails()[0] ?? self::fail('no email');
         self::assertSame("Not enough credits for Reminders to answer: Amara and Tobi's wedding", $email->subject);

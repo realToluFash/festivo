@@ -1,4 +1,5 @@
 import type {
+  CreditsWarning,
   DeliveryState,
   GuestMessageChannel,
   GuestMessageSummary,
@@ -13,6 +14,19 @@ import { visibleLength } from './visibleText.ts';
 export const SUBJECT_MAXIMUM = 150;
 export const MESSAGE_MAXIMUM = 10_000;
 const AFTER_END_DAYS = 30;
+
+const AUTOMATIC_MESSAGE_ROW_ORDER = {
+  reminders: 0,
+  beforeYouCome: 1,
+} satisfies Record<CreditsWarning['message'], number>;
+
+export function compareCreditsWarnings(a: CreditsWarning, b: CreditsWarning): number {
+  const bySendTime = Date.parse(a.sendsAt) - Date.parse(b.sendsAt);
+
+  return (
+    bySendTime || AUTOMATIC_MESSAGE_ROW_ORDER[a.message] - AUTOMATIC_MESSAGE_ROW_ORDER[b.message]
+  );
+}
 
 export type Closed = 'closedDraft' | 'closedEnded';
 
