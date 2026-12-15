@@ -385,7 +385,7 @@ function RosterView({
     if (held?.id === id) setHeld(null);
     const issue = () =>
       new Promise<string>((resolve, reject) =>
-        window.setTimeout(
+        later(
           () => (first.copy === 'notIssued' ? reject(new Error('503')) : resolve(SAMPLE_LINK)),
           ISSUE_MS,
         ),

@@ -222,6 +222,7 @@ describe('the result after Text links to {n}', () => {
     await open('smsOn');
     press('Text the link: Tolu Bello');
     const dialog = await screen.findByRole('dialog');
+    vi.useFakeTimers();
     const started: number[] = [];
     const start = window.setTimeout.bind(window);
     const begun = vi
@@ -238,7 +239,10 @@ describe('the result after Text links to {n}', () => {
     expect(started.length).toBeGreaterThan(0);
     for (const id of started) expect(cleared).toHaveBeenCalledWith(id);
     cleared.mockRestore();
-    await wait(ISSUE_MS + SENT_MS * 2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ISSUE_MS + SENT_MS * 2);
+    });
+    vi.useRealTimers();
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
   });
