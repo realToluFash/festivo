@@ -9418,6 +9418,7 @@
         "earlierLine": "{{course}} · {{item}} · {{station}} · Épuisé",
         "waiting_one": "{{count, number}} en attente d’un choix",
         "waiting_other": "{{count, number}} en attente d’un choix",
+        "unloaded": "Who’s waiting and what they can have instead hasn’t loaded. It shows here once the connection is back.",
         "waiting_many": "{{count, number}} en attente d’un choix",
         "marked": "Marqué par {{name}} ({{station}}) à {{time}}",
         "markedAt": "Marqué à {{time}}",

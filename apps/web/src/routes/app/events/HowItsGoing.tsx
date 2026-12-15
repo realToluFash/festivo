@@ -135,14 +135,6 @@ export function HowItsGoing({
     return true;
   }
 
-  function refuseRunOut(): boolean {
-    if (online) return false;
-    setRefused({ line: t('service.needsConnection.replace'), offline: true });
-    setSay(t('service.needsConnection.replace'));
-
-    return true;
-  }
-
   function refuse(error: unknown): void {
     const line = givenLine(t, error);
     setRefused({ line: line ?? t('service.going.failed'), offline: false });
@@ -204,14 +196,7 @@ export function HowItsGoing({
           </ul>
         </section>
         {queue != null && <div className="hg-queue">{queue.panel}</div>}
-        <Kitchen
-          items={going.kitchen}
-          course={going.course.id}
-          onChoose={(target, opener) => {
-            if (refuseRunOut()) return;
-            onChoose(target, opener);
-          }}
-        />
+        <Kitchen items={going.kitchen} course={going.course.id} onChoose={onChoose} />
         <section className="hg-card hg-alerts" aria-labelledby="hg-alerts-heading">
           <h2 id="hg-alerts-heading" className="hg-card-title">
             {t('service.room.alerts.title')}
@@ -232,10 +217,7 @@ export function HowItsGoing({
                   }}
                   onGo={onGoToTable}
                   onTeam={onTeam}
-                  onChoose={(target, opener) => {
-                    if (refuseRunOut()) return;
-                    onChoose(target, opener);
-                  }}
+                  onChoose={onChoose}
                 />
               ))}
             </ul>
@@ -596,7 +578,12 @@ function RunOutKitchenRow({
   onChoose: (target: RunOutTarget, opener: string) => void;
 }) {
   const { t } = useTranslation();
-  const target = { course: item.course?.id ?? course, item: item.key, name: item.name };
+  const target = {
+    course: item.course?.id ?? course,
+    item: item.key,
+    name: item.name,
+    waiting: item.waiting,
+  };
   const line = {
     item: itemName(t, item.name),
     station: item.station?.name ?? t('service.going.noStation'),
@@ -704,7 +691,12 @@ export function ChooseButton({
   onChoose: (target: RunOutTarget, opener: string) => void;
 }) {
   const { t } = useTranslation();
-  const target = { course: alert.course.id, item: alert.item.key, name: alert.item.name };
+  const target = {
+    course: alert.course.id,
+    item: alert.item.key,
+    name: alert.item.name,
+    waiting: alert.waiting,
+  };
 
   return (
     <button
