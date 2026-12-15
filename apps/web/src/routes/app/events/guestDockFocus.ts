@@ -1,4 +1,5 @@
-import { type RefObject, useEffect } from 'react';
+import { type RefObject, useEffect, useLayoutEffect } from 'react';
+import type { RemovedTogether } from '@soirely/api-client';
 
 export function useGuestDockFocus(
   page: RefObject<HTMLDivElement | null>,
@@ -58,9 +59,62 @@ export function useGuestDockFocus(
   }, [page, dockRef, dockShown]);
 }
 
-function revealAboveDock(target: HTMLElement, dock: HTMLElement): void {
+export function useRevealAfterRemoval(
+  page: RefObject<HTMLDivElement | null>,
+  dockRef: RefObject<HTMLDivElement | null>,
+  removal: RemovedTogether | null,
+): void {
+  useLayoutEffect(() => {
+    const area = page.current;
+    const dock = dockRef.current;
+    if (
+      !removal?.guests ||
+      area == null ||
+      dock == null ||
+      getComputedStyle(dock).position !== 'fixed'
+    ) {
+      return;
+    }
+
+    const listContent = area.querySelectorAll<HTMLElement>('.gs-list :is(.gs-row, .gs-none)');
+    const target =
+      listContent[listContent.length - 1] ?? area.querySelector<HTMLElement>('.gs-card.is-page');
+    if (target == null) return;
+
+    const scroller = scrollContainer(target);
+    const top = scroller?.getBoundingClientRect().top ?? 0;
+    const dockTop = dock.getBoundingClientRect().top;
+    const bounds = target.getBoundingClientRect();
+    if (dockTop <= top || bounds.bottom > top || bounds.height <= 0) return;
+
+    const firstWord = target.querySelector('.gs-card-inner > :first-child');
+    const firstStep = target.querySelector('.gs-card-inner .desk-step');
+    const start = bounds.top - top;
+    const end =
+      firstWord != null && firstStep != null
+        ? Math.min(
+            firstStep.getBoundingClientRect().bottom - dockTop,
+            firstWord.getBoundingClientRect().top - top,
+          )
+        : bounds.bottom - dockTop;
+
+    scrollBy(scroller, Math.max(start, end));
+  }, [page, dockRef, removal]);
+}
+
+function scrollContainer(target: HTMLElement): HTMLElement | null {
   const card = target.closest<HTMLElement>('.shell-content.is-card');
-  const scroller = card != null && getComputedStyle(card).overflowY === 'auto' ? card : null;
+
+  return card != null && getComputedStyle(card).overflowY === 'auto' ? card : null;
+}
+
+function scrollBy(scroller: HTMLElement | null, distance: number): void {
+  if (scroller == null) window.scrollBy(0, distance);
+  else scroller.scrollTop += distance;
+}
+
+function revealAboveDock(target: HTMLElement, dock: HTMLElement): void {
+  const scroller = scrollContainer(target);
   const top = scroller?.getBoundingClientRect().top ?? 0;
   const dockTop = dock.getBoundingClientRect().top;
   const room = dockTop - top;
@@ -73,6 +127,5 @@ function revealAboveDock(target: HTMLElement, dock: HTMLElement): void {
   const covered = Math.ceil(bounds.top - ring + height - dockTop);
   if (covered <= 0) return;
 
-  if (scroller == null) window.scrollBy(0, covered);
-  else scroller.scrollTop += covered;
+  scrollBy(scroller, covered);
 }
