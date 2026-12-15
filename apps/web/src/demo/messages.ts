@@ -230,6 +230,12 @@ const NOBODY_LEFT_STATES = [
   { key: 'invitedGoneReached', name: 'Who it reached, nobody left' },
 ] as const;
 
+/** sc-3976: a message to many marked done, and back to waiting. */
+const MANY_DONE_STATES = [
+  { key: 'manyNeedsYou', name: 'A message to many in Needs you, Mark as done' },
+  { key: 'manyDone', name: 'A message to many marked done, Mark as waiting' },
+] as const;
+
 export const MESSAGE_STATES = [
   { key: 'first', name: 'Messages, first time' },
   { key: 'loading', name: 'Loading' },
@@ -312,8 +318,6 @@ export const MESSAGE_STATES = [
   { key: 'renamed', name: 'Renamed, accents only' },
   { key: 'deleteAsk', name: 'Delete…, asked' },
   { key: 'deletedPicked', name: 'Deleted, the picked one' },
-  { key: 'manyNeedsYou', name: 'A message to many in Needs you, Mark as done' },
-  { key: 'manyDone', name: 'A message to many marked done, Mark as waiting' },
   { key: 'noManage', name: 'Without messages.manage' },
   { key: 'resolvedRow', name: 'Sent to conditions' },
   { key: 'nobodyDue', name: 'Nobody matched when it was due' },
@@ -384,6 +388,7 @@ export const MESSAGE_STATES = [
   ...CANCELLED_AWAY_STATES,
   ...BEFORE_OFF_STATES,
   ...NOBODY_LEFT_STATES,
+  ...MANY_DONE_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -444,7 +449,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !PAGE_ONLY_STATES.some((page) => page.key === one.key) &&
         !TO_ROW_STATES.some((row) => row.key === one.key) &&
         !BEFORE_OFF_STATES.some((off) => off.key === one.key) &&
-        !NOBODY_LEFT_STATES.some((gone) => gone.key === one.key),
+        !NOBODY_LEFT_STATES.some((gone) => gone.key === one.key) &&
+        !MANY_DONE_STATES.some((many) => many.key === one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -594,6 +600,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'An invitation with nobody left on the list (sc-174692)',
     states: NOBODY_LEFT_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: 'A message to many marked done (sc-3976)',
+    states: MANY_DONE_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
