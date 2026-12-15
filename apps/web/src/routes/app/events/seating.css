@@ -1491,6 +1491,7 @@
   border-radius: var(--spaceLg);
   background: var(--stSurface);
   box-shadow: 0 0 0 1px var(--colorBorder);
+  pointer-events: none;
 }
 
 /* When even the folded bar meets the zoom, the zoom steps up one line at the floor's right, and whatever stood on that line steps up with it (sc-55937, the demo's is-zoom-up). */
