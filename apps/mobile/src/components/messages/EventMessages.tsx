@@ -54,7 +54,6 @@ import { randomUUID } from 'expo-crypto';
 import {
   Fragment,
   type ReactNode,
-  type Ref,
   type RefObject,
   createRef,
   useCallback,
@@ -223,6 +222,7 @@ import {
 import { CreditsBanners } from './CreditsBanners.tsx';
 import { useCreditsBanners } from './useCreditsBanners.ts';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
+import { MessageListRow } from './MessageListRow.tsx';
 import { ToAudience } from './ToAudience.tsx';
 import { chipWords, refusalLine } from '../../kit/whoWords.ts';
 import { toldAtSend } from '../../kit/toldAtSend.ts';
@@ -354,55 +354,6 @@ const NEW_DRAFT: Draft = {
   refused: {},
   line: null,
 };
-
-interface ItemShown {
-  id: string;
-  title: string;
-  line: string;
-  /** What TalkBack hears in place of the line, when the two differ. */
-  heardLine?: string | undefined;
-  when: string | undefined;
-  tag: RowTag | undefined;
-  selected: boolean;
-  onPress: () => void;
-  automatic?: boolean;
-  ref?: Ref<ViewInstance> | undefined;
-}
-
-function MessageListRow({
-  eventId,
-  id,
-  title,
-  line,
-  heardLine = line,
-  when,
-  tag,
-  selected,
-  onPress,
-  automatic = false,
-  ref,
-}: ItemShown & { eventId: string }) {
-  return (
-    <Row
-      ref={ref}
-      title={title}
-      titleLines={automatic ? 2 : 1}
-      line={line}
-      lead={
-        automatic ? <AutomaticTile eventId={eventId} /> : <GroupLead eventId={eventId} side={40} />
-      }
-      value={when}
-      tag={tag == null ? undefined : { ...tag, wraps: true }}
-      selected={selected}
-      gutter={10}
-      onPress={onPress}
-      accessibilityRole="link"
-      accessibilityLabel={[title, heardLine, when, tag?.word].filter(Boolean).join(', ')}
-      accessibilityState={{ selected }}
-      testID={`messages.row.${id}`}
-    />
-  );
-}
 
 /** The check greyed while Soirely answers its Send to {count} people. */
 const waits = (step: Step) => step.kind === 'check' && answering(step.going);
@@ -2188,7 +2139,7 @@ export function EventMessages({
       selected: false,
       row: (
         <MessageListRow
-          eventId={event.id}
+          lead={<GroupLead eventId={event.id} side={40} />}
           id={row.id}
           title={
             (row.cancelledAt != null && row.draft.written.subject.trim()) ||
@@ -2218,7 +2169,7 @@ export function EventMessages({
       selected: !phone,
       row: (
         <MessageListRow
-          eventId={event.id}
+          lead={<GroupLead eventId={event.id} side={40} />}
           id={id}
           title={t('eventMessages.newMessage')}
           line={draftLine(t, chip(draft.written.to))}
@@ -2250,7 +2201,7 @@ export function EventMessages({
       selected,
       row: (
         <MessageListRow
-          eventId={event.id}
+          lead={<AutomaticTile eventId={event.id} />}
           id={id}
           title={sentTitle(t, row.name)}
           line={line}
@@ -2261,7 +2212,7 @@ export function EventMessages({
             leaveWriting();
             setOpen({ kind: 'sent', row });
           }}
-          automatic
+          titleLines={2}
         />
       ),
     };
@@ -2353,7 +2304,7 @@ export function EventMessages({
         <CountedRow message={row} beside={selected && open?.kind === 'message'}>
           {(counting, heard, ref) => (
             <MessageListRow
-              eventId={event.id}
+              lead={<GroupLead eventId={event.id} side={40} />}
               {...{
                 id: first.id,
                 title: messageTitle(t, first),
