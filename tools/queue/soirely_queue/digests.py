@@ -285,8 +285,8 @@ def pushed_branches(story_id):
     """The story's branches on origin, as last fetched: `ops/sc-N-slug` as well as
     `feature/sc-N/slug`."""
     try:
-        out = subprocess.run(["git", "branch", "-r", "--list", f"origin/*sc-{story_id}-*",
-                              f"origin/*sc-{story_id}/*"],
+        out = subprocess.run(["git", "branch", "-r", "--list", f"origin/ops/sc-{story_id}-*",
+                              f"origin/feature/sc-{story_id}/*"],
                              capture_output=True, text=True, timeout=10).stdout.split()
     except (OSError, subprocess.SubprocessError):
         return []
@@ -301,7 +301,9 @@ def ops_pick(p, db, stories):
     for story in stories:
         open_ = [f"PR #{pr['number']}" for pr in prs
                  if pr.get("story_id") == story["id"] and pr["state"] == "open"]
-        branches = pushed_branches(story["id"])
+        merged = {pr.get("branch") for pr in prs
+                  if pr.get("story_id") == story["id"] and pr["state"] == "merged"}
+        branches = [b for b in pushed_branches(story["id"]) if b not in merged]
         p.add(line(story, ", ".join(open_) or (f"pushed, no PR: {', '.join(branches)}"
                                               if branches else "nothing pushed")))
     p.add("", "This is a pick, not a sweep: move the first story above on, one story this run. "

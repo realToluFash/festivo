@@ -1,3 +1,4 @@
+import subprocess
 import unittest
 from unittest import mock
 
@@ -276,11 +277,13 @@ class OpsPick(unittest.TestCase):
                                                (3, ["ops"], "Failed QA", "t3"),
                                                (4, [], "Ready For Dev", "t0"),
                                                (5, ["ops"], "In QA", "t0")]]
-    PRS = [{"number": 70, "story_id": 1, "state": "open", "draft": False}]
+    PRS = [{"number": 70, "story_id": 1, "state": "open", "draft": False},
+           {"number": 71, "story_id": 3, "state": "merged", "draft": False,
+            "branch": "ops/sc-3-landed"}]
 
     def render(self, kind):
         p = Digest("ops")
-        branches = {2: ["ops/sc-2-gh-timeouts"]}
+        branches = {2: ["ops/sc-2-gh-timeouts"], 3: ["ops/sc-3-landed"]}
         with mock.patch.object(digests, "open_stories", return_value=self.STORIES), \
                 mock.patch.object(digests, "pushed_branches",
                                   side_effect=lambda n: branches.get(n, [])), \
@@ -302,6 +305,24 @@ class OpsPick(unittest.TestCase):
         lines = self.render("sweep")
         self.assertEqual(lines[0], "main, newest first:")
         self.assertNotIn("This is a pick", " ".join(lines))
+
+
+class PushedBranches(unittest.TestCase):
+    def listed(self, **kw):
+        with mock.patch.object(digests.subprocess, "run", **kw) as run:
+            return digests.pushed_branches(110350), run
+
+    def test_the_patterns_are_anchored_to_the_ops_and_feature_prefixes(self):
+        _, run = self.listed(return_value=mock.Mock(stdout="  origin/ops/sc-110350-x\n"))
+        args = run.call_args.args[0]
+        self.assertIn("origin/ops/sc-110350-*", args)
+        self.assertIn("origin/feature/sc-110350/*", args)
+        self.assertFalse(any(a.startswith("origin/*") for a in args))
+
+    def test_a_missing_git_or_a_timeout_lists_nothing(self):
+        for error in (FileNotFoundError(), subprocess.TimeoutExpired("git", 10)):
+            with self.subTest(error=type(error).__name__):
+                self.assertEqual(self.listed(side_effect=error)[0], [])
 
 
 class Ideas(unittest.TestCase):
