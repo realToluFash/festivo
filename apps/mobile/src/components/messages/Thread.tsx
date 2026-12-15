@@ -3,20 +3,20 @@ import type {
   GuestMessageCheck,
   GuestMessageDetails,
 } from '@soirely/api-client';
-import {
-  byGuest,
-  dayLineWords,
-  eventFormat,
-  heldCountsOf,
-  messageDayAt,
-  numberFormat,
-} from '@soirely/domain';
+import { byGuest, dayLineWords, heldCountsOf, messageDayAt, numberFormat } from '@soirely/domain';
 import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
-import { answering, cantBeTold, type Going, plainWords } from '../../kit/guestMessages.ts';
+import {
+  answering,
+  cantBeTold,
+  type Going,
+  messageDateTime,
+  plainWords,
+  sentMessageTime,
+} from '../../kit/guestMessages.ts';
 import { morningWait, toldWords } from '../../kit/channelLines.ts';
 import { creditLines } from '../../kit/checkCredits.ts';
 import { focusSettled, takesFocus, watchFocusAtZero } from '../../kit/focusAtZero.ts';
@@ -47,14 +47,7 @@ const CANT_SHOWN = 2;
 
 /** A sent message's day and time in the event's zone, as the day line above it is (sc-125897). */
 export function whenWords(at: string, timeZone: string): string {
-  return eventFormat(currentLocale(), {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone,
-  }).format(new Date(at));
+  return messageDateTime(at, timeZone, currentLocale());
 }
 
 /** The day line above a day's first message in a conversation (sc-124596): Today, or the day, in the event's zone; the rules are drawn, the words are read. */
@@ -376,8 +369,8 @@ export function QueuedLine({
 }
 
 /** The line under a sent message's words: who sent it, and when. */
-export function sentLine(message: GuestMessageDetails, timeZone: string): string {
-  return `${message.sentBy} · ${whenWords(message.sentAt, timeZone)}`;
+export function sentLine(message: GuestMessageDetails, now: Date, timeZone: string): string {
+  return `${message.sentBy} · ${sentMessageTime(message, now, timeZone, currentLocale())}`;
 }
 
 /** A message the host wrote, its bubble one view from the countdown to sent, so focus the screen reader put on it stays without being moved again (sc-147622). */

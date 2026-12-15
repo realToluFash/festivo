@@ -2998,7 +2998,7 @@ export function EventMessages({
     const linesOf = (one: GuestMessageDetails) =>
       countingDown(one)
         ? { line: laterParts(one.sentAt, event.timeZone).time }
-        : { line: sentLine(one, event.timeZone), onPage: true };
+        : { line: sentLine(one, now, event.timeZone), onPage: true };
     const followStream = (
       <>
         {[
