@@ -1,4 +1,5 @@
 import type {
+  CreditsWarning,
   DeliveryState,
   GuestMessageChannel,
   GuestMessageSummary,
@@ -13,6 +14,19 @@ import { visibleLength } from './visibleText.ts';
 export const SUBJECT_MAXIMUM = 150;
 export const MESSAGE_MAXIMUM = 10_000;
 const AFTER_END_DAYS = 30;
+
+const AUTOMATIC_MESSAGE_ROW_ORDER = {
+  reminders: 0,
+  beforeYouCome: 1,
+} satisfies Record<CreditsWarning['message'], number>;
+
+export function compareCreditsWarnings(a: CreditsWarning, b: CreditsWarning): number {
+  const bySendTime = Date.parse(a.sendsAt) - Date.parse(b.sendsAt);
+
+  return (
+    bySendTime || AUTOMATIC_MESSAGE_ROW_ORDER[a.message] - AUTOMATIC_MESSAGE_ROW_ORDER[b.message]
+  );
+}
 
 export type Closed = 'closedDraft' | 'closedEnded';
 
@@ -111,6 +125,18 @@ export function untoldKeys(one: {
   const keys = one.reasons.map((why) => notSentOnKey(why.channel, why.reason));
 
   return [...new Set([...keys, ...(one.smsOff ? ['smsIsOff' as const] : [])])];
+}
+
+export function emailFailed(delivery: {
+  channel: GuestMessageChannel;
+  state: DeliveryState;
+  reason: NotSentReason | null;
+}): boolean {
+  return (
+    delivery.channel === 'email' &&
+    delivery.state === 'not_sent' &&
+    (delivery.reason === 'failed' || delivery.reason === 'provider_blocked')
+  );
 }
 
 /** On a text, Not sent is only Soirely's choice not to send: stopped texts, no number, too late, or stopped after 24 hours. Any other unsent text was tried and failed, and reads Failed (sc-3946, sc-105367). */

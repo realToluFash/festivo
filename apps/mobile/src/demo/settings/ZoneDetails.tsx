@@ -102,8 +102,9 @@ export function ZoneDetailsScreen({
     zone == null ? opening.picking : 'timezone',
   );
   const [zoneTyped, setZoneTyped] = useState(zone?.typed ?? '');
-  const countryRefused =
-    pickedCountry == null ? null : refusedChange(saved.countryCode, pickedCountry);
+  const refusalOf = (country: string) =>
+    refusedChange(saved.countryCode, country) ? t('forms.countryNotReleased') : null;
+  const countryRefused = pickedCountry == null ? null : refusalOf(pickedCountry);
   const [errors, setErrors] = useState<FieldErrors<OrganisationField>>(() => ({
     ...(opening.contactWrong != null && { contactAddress: t('orgGeneral.contactInvalid') }),
     ...(opening.currencyBlank && { currency: t('orgGeneral.currencyBlank') }),
@@ -157,7 +158,7 @@ export function ZoneDetailsScreen({
   }, [refused]);
 
   function problem(field: OrganisationField, value: string): string | null {
-    if (field === 'countryCode') return refusedChange(saved.countryCode, value);
+    if (field === 'countryCode') return refusalOf(value);
     const found = organisationProblem(field, value);
 
     return found == null ? null : t(`orgGeneral.${found}`);

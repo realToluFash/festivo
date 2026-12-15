@@ -79,14 +79,14 @@ beforeAll(() =>
 const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
-  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 21, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, its two sent on their page only and its resend that left some out, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s nine, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends and sc-172092’s two switched off, sc-31556’s 28, sc-152467’s three invitations, sc-156159’s four stops, sc-163882’s fifteen warnings, sc-171229’s five past the hourly limit and ux #172989’s five New messages cancelled elsewhere, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(311);
+  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 23, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, its two sent on their page only and its resend that left some out, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s nine, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends and sc-172092’s two switched off, sc-31556’s 28, sc-152467’s three invitations, sc-174692’s two with nobody left, sc-156159’s four stops, sc-163882’s fifteen warnings, sc-171229’s five past the hourly limit ux #172989’s five New messages cancelled elsewhere, sc-172489’s follow-up cancelled on Who it reached and sc-171830’s two WhatsApp-only waits, by both demos’ names', () => {
+    expect(MESSAGES_STATES).toHaveLength(319);
     expect(MESSAGES_STATES.slice(-17)).toEqual([...CREDITS_STATES]);
-    expect(MESSAGES_STATES.slice(-67, -63)).toEqual([...SOIRELY_STOP_STATES]);
-    expect(MESSAGES_STATES.slice(-HELD_STATES.length - 23, -23)).toEqual([...HELD_STATES]);
-    expect(MESSAGES_STATES.slice(-51, -39)).toEqual([...BELL_STATES]);
-    expect(MESSAGES_STATES.slice(-54, -51)).toEqual(['titleFr', 'titleFrDraft', 'titleFrEnded']);
-    expect(MESSAGES_STATES.slice(-63, -54)).toEqual([
+    expect(MESSAGES_STATES.slice(-69, -65)).toEqual([...SOIRELY_STOP_STATES]);
+    expect(MESSAGES_STATES.slice(-HELD_STATES.length - 25, -25)).toEqual([...HELD_STATES]);
+    expect(MESSAGES_STATES.slice(-53, -41)).toEqual([...BELL_STATES]);
+    expect(MESSAGES_STATES.slice(-56, -53)).toEqual(['titleFr', 'titleFrDraft', 'titleFrEnded']);
+    expect(MESSAGES_STATES.slice(-65, -56)).toEqual([
       'checkWaiting',
       'checkOffline',
       'checkRefused',
@@ -99,10 +99,10 @@ describe('the states', () => {
     ]);
     const reasonsAt = MESSAGES_STATES.indexOf('reasons');
     expect(MESSAGES_STATES.slice(reasonsAt, reasonsAt + 9)).toEqual([...REASON_STATES]);
-    expect(MESSAGES_STATES.slice(MESSAGES_STATES.indexOf('sendWithout') + 1).slice(0, 22)).toEqual([
+    expect(MESSAGES_STATES.slice(MESSAGES_STATES.indexOf('sendWithout') + 1).slice(0, 25)).toEqual([
       ...NOTICE_STATES,
     ]);
-    expect(MESSAGES_STATES.slice(134, 141)).toEqual([...SMS_STATES]);
+    expect(MESSAGES_STATES.slice(137, 144)).toEqual([...SMS_STATES]);
     expect(MESSAGES_STATES.slice(80, 83)).toEqual([
       'whatsAppLine',
       'checkWhatsApp',
@@ -180,10 +180,12 @@ describe('the states', () => {
     expect(startOf('tell', false).telling).toBe(true);
     expect(startOf('untold', false).untold).toBe(true);
     expect(startOf('invited', false).open).toEqual({ kind: 'many', key: 'invite' });
-    expect(MESSAGES_STATES.slice(-20, -17)).toEqual([
+    expect(MESSAGES_STATES.slice(-22, -17)).toEqual([
       'invitedNote',
       'invitedPlain',
       'invitedLoading',
+      'invitedGone',
+      'invitedGoneReached',
     ]);
     expect(startOf('invitedNote', true)).toMatchObject({
       open: { kind: 'many', key: 'invite' },
@@ -196,6 +198,14 @@ describe('the states', () => {
     expect(startOf('invitedLoading', true)).toMatchObject({
       open: { kind: 'many', key: 'invite' },
       inviteAs: 'loading',
+    });
+    expect(startOf('invitedGone', false)).toMatchObject({
+      open: { kind: 'many', key: 'invite' },
+      inviteGone: true,
+    });
+    expect(startOf('invitedGoneReached', true)).toMatchObject({
+      open: { kind: 'reached', of: 'invite' },
+      inviteGone: true,
     });
     expect(startOf('invited', false).inviteAs).toBeUndefined();
     expect(startOf('scheduled', false)).toMatchObject({
@@ -766,7 +776,7 @@ describe('Write a follow-up', () => {
     expect(next.draft).toMatchObject({ step: 'write', to: 'all' });
   });
 
-  it('keeps a sent conversation when a new message starts, and opens it again', () => {
+  it('keeps a sent conversation when a new message starts, and drops the blank New on opening it again', () => {
     const sent = startOf('sent', false);
     const fresh = reduce(sent, { type: 'newMessage' });
 
@@ -777,7 +787,7 @@ describe('Write a follow-up', () => {
     const back = reduce(fresh, { type: 'openThread', id: 'new-1' });
     expect(back.thread?.id).toBe('new-1');
     expect(back.draft?.step).toBe('sent');
-    expect(back.kept.map((kept) => kept.id)).toEqual(['new-2', 'sched']);
+    expect(back.kept.map((kept) => kept.id)).toEqual(['sched']);
   });
 
   it('opens the message still on its way rather than a new one', () => {

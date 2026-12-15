@@ -154,6 +154,7 @@ import {
 import {
   AWAY,
   CANCELLED_AWAY_STATES,
+  FOLLOW_UP_ON_REACHED,
   type CancelledAwayState,
   isCancelledAwayState,
   latestFirst,
@@ -288,6 +289,7 @@ export const MESSAGES_STATES = [
   ...BEFORE_SENT_STATES,
   'checkNoTicks',
   ...CANCELLED_AWAY_STATES,
+  FOLLOW_UP_ON_REACHED,
   ...SOIRELY_STOP_STATES,
   'checkWaiting',
   'checkOffline',
@@ -305,6 +307,8 @@ export const MESSAGES_STATES = [
   'invitedNote',
   'invitedPlain',
   'invitedLoading',
+  'invitedGone',
+  'invitedGoneReached',
   ...CREDITS_STATES,
 ] as const;
 
@@ -587,6 +591,8 @@ export interface Messages {
   autoBoth?: boolean;
   /** sc-152467: the invitation sent from the web's composer with the hosts' note, with no words to fill it in, or while its words load. */
   inviteAs?: 'note' | 'plain' | 'loading';
+  /** sc-174692: every guest the invitation went to has since been removed or erased, so it counts nobody. */
+  inviteGone?: boolean;
   /** sc-4329: the day's Before you come in its place, and how its SMS and WhatsApp went. */
   autoBefore?: BeforeCase;
   /** sc-172092: Before you come switched off after its send and before the start, so its Who it reached sends nothing. */
@@ -1341,6 +1347,20 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return cancelThenFailedStart(state === 'cancelThenScheduleFailedAgain', true);
     case 'cancelThenNewFailed':
       return cancelThenNewFailedStart();
+    case FOLLOW_UP_ON_REACHED:
+      return {
+        ...BASE,
+        open: { kind: 'reached', of: 'draft' },
+        thread: { ...NEW_THREAD, earlier: [{ ...sampleDraft('sent'), seen: 41 }] },
+        draft: {
+          ...sampleDraft('countdown'),
+          subject: '',
+          body: GATES,
+          time: '10:05',
+          seconds: 1,
+          answerIn: ANSWER_SECONDS,
+        },
+      };
     case 'tell':
       return { ...BASE, telling: true };
     case 'tellPlace':
@@ -1363,6 +1383,10 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return { ...BASE, open: { kind: 'many', key: 'invite' }, inviteAs: 'plain' };
     case 'invitedLoading':
       return { ...BASE, open: { kind: 'many', key: 'invite' }, inviteAs: 'loading' };
+    case 'invitedGone':
+      return { ...BASE, open: { kind: 'many', key: 'invite' }, inviteGone: true };
+    case 'invitedGoneReached':
+      return { ...BASE, open: { kind: 'reached', of: 'invite' }, inviteGone: true };
     case 'bell':
     case 'bellPush':
     case 'bellLoading':
@@ -1458,7 +1482,7 @@ export type Action =
   | { type: 'open'; open: Open }
   | { type: 'back' }
   | { type: 'loadAgain' }
-  | { type: 'newMessage'; leaveOnItsWay?: boolean }
+  | { type: 'newMessage'; leaveOnItsWay?: boolean; latestWaiting?: boolean }
   | { type: 'remind'; name: string }
   | { type: 'followUp'; base: ManyKey | null }
   | { type: 'openThread'; id: string }
@@ -1719,8 +1743,30 @@ function backFromEarlier(m: Messages): Messages {
   };
 }
 
+/** sc-173263: New opens the latest New set aside with words, never a Cancelled one. */
+export function latestWaitingNew(m: Pick<Messages, 'kept'>): Kept | null {
+  return (
+    m.kept.find(
+      (kept) =>
+        kept.base == null &&
+        kept.earlier.length === 0 &&
+        kept.away !== true &&
+        kept.draft.at == null &&
+        writing(kept.draft) &&
+        hasWords(kept.draft),
+    ) ?? null
+  );
+}
+
+function hasWords(draft: Draft): boolean {
+  return draft.subject.trim() !== '' || draft.body.trim() !== '';
+}
+
 function park(m: Messages): Messages {
   if (m.thread == null || m.draft == null) return { ...anotherDraft(m), thread: null, draft: null };
+  if (m.thread.base == null && m.thread.earlier.length === 0 && !hasWords(m.draft)) {
+    return { ...anotherDraft(m), thread: null, draft: null };
+  }
   const kept = { ...m.thread, draft: m.draft, marks: marksOf(m) };
 
   return { ...anotherDraft(m), thread: null, draft: null, kept: [kept, ...m.kept] };
@@ -1947,7 +1993,12 @@ export function reduce(m: Messages, action: Action): Messages {
         draft.at == null &&
         (writing(draft) || onItsWay(draft)) &&
         !(action.leaveOnItsWay === true && onItsWay(draft));
-      const next = keep ? m : fresh(m, null, 'all');
+      const waiting = keep || action.latestWaiting !== true ? null : latestWaitingNew(m);
+      const next = keep
+        ? m
+        : waiting == null
+          ? fresh(m, null, 'all')
+          : activate(m, (kept) => kept === waiting);
 
       return unrefused({ ...next, open: { kind: 'draft' }, picking: false });
     }

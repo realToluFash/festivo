@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Pressable,
   ScrollView,
@@ -47,12 +48,15 @@ import {
   type TellRun,
   UNREACHABLE,
   figuresArrive,
+  heldWords,
   quietWords,
   tellTitle,
 } from './TellKinds.ts';
 import type { FilterOption } from './Reach.ts';
-import { formatCount, EVENT_ENDS, MATCHES } from './MessagesSample.ts';
+import { formatCount, EVENT_ENDS } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
+import { type MatchFeed, latestSenderOf, matchWords } from './NoticeStates.ts';
+import { sayNotice } from './NoticeWords.ts';
 import { type SoirelyStop, refusalOf } from './SoirelyStop.ts';
 import { StopNotice, StopRefusalLine } from './SoirelyStopParts.tsx';
 
@@ -202,6 +206,7 @@ export function TellGuests({
   onNotNow: () => void;
   onRun: (run: TellRun) => void;
 }) {
+  const { t } = useTranslation();
   const [note, setNote] = useState(run.note);
   const scroll = useRef<ScrollViewInstance>(null);
   const refusedPress = stop.refused ? (stop.stop?.refused ?? 0) : 0;
@@ -214,6 +219,7 @@ export function TellGuests({
   const figures = change.figures ?? STANDARD;
   const shown = run.figures === 'shown';
   const waits = quietWords(change);
+  const held = heldWords(change, t);
   const title = tellTitle(change, run);
   const who = change.parts != null ? null : change.who === undefined ? W.tellWho : change.who;
   useEffect(() => {
@@ -377,9 +383,7 @@ export function TellGuests({
           <View style={[styles.shapeLine, styles.shapeShort]} />
         </View>
       )}
-      {shown && change.held != null && (
-        <WaitLine words={say.held(change.held)} ink={tokens.colorAttentionText} />
-      )}
+      {shown && held != null && <WaitLine words={held} ink={tokens.colorAttentionText} />}
       {shown && waits != null && <WaitLine words={waits} ink={tokens.colorInkSecondary} />}
       {run.line != null &&
         (run.line.alert ? (
@@ -646,24 +650,20 @@ const styles = StyleSheet.create({
 export function MatchPicker({
   open,
   phone,
-  address,
+  feed,
   opener,
   onMatch,
   onClose,
-  picks = MATCHES,
-  first = { search: 'Dubois', picked: MATCHES[0]?.name ?? '' },
-  hinted = true,
 }: {
   open: boolean;
   phone: boolean;
-  address: string;
+  feed: MatchFeed;
   opener: Opener;
   onMatch: (name: string) => void;
   onClose: () => void;
-  picks?: readonly { name: string; line: string }[];
-  first?: { search: string; picked: string };
-  hinted?: boolean;
 }) {
+  const { picks, first } = feed;
+  const [sender, setSender] = useState(() => latestSenderOf(feed.senders));
   const [search, setSearch] = useState(first.search);
   const [picked, setPicked] = useState(first.picked);
   const searchRef = useRef<TextInputInstance>(null);
@@ -677,8 +677,31 @@ export function MatchPicker({
     return () => clearTimeout(later);
   }, [open, laidOut]);
   const shown = picks.filter((one) => one.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const words = matchWords(feed, sender, picked);
   const body = (
     <>
+      {words.senders.length > 0 && (
+        <View accessibilityRole="radiogroup">
+          <Text size={13.5} weight="semibold" style={[styles.secondary, styles.line135]}>
+            {sayNotice.whichSender}
+          </Text>
+          {words.senders.map((one, index) => (
+            <Row
+              key={one.id}
+              title={one.title}
+              line={one.line}
+              lead={<RadioMark on={index === sender} />}
+              accent={index === sender}
+              pad={tokens.spaceSm}
+              onPress={() => setSender(index)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: index === sender }}
+              accessibilityLabel={`${one.title}, ${one.line}`}
+              testID={`messages.match.sender.${one.id}`}
+            />
+          ))}
+        </View>
+      )}
       <SearchField
         ref={searchRef}
         typed={search}
@@ -699,21 +722,21 @@ export function MatchPicker({
           <Row
             key={one.name}
             title={one.name}
-            line={one.line}
+            {...(one.line === '' ? {} : { line: one.line })}
             lead={<RadioMark on={one.name === picked} />}
             accent={one.name === picked}
             pad={tokens.spaceSm}
             onPress={() => setPicked(one.name)}
             accessibilityRole="radio"
             accessibilityState={{ checked: one.name === picked }}
-            accessibilityLabel={`${one.name}, ${one.line}`}
+            accessibilityLabel={one.line === '' ? one.name : `${one.name}, ${one.line}`}
             testID={`messages.match.${one.name}`}
           />
         ))}
       </View>
-      {hinted && (
+      {words.hint != null && (
         <Text size={13.5} weight="medium" style={[styles.secondary, styles.line135]}>
-          {say.matchHint(address, picked)}
+          {words.hint}
         </Text>
       )}
     </>

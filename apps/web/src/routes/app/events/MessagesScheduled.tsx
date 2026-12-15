@@ -45,6 +45,8 @@ import type { MessageRead } from './messagesArea.ts';
 import { gate } from './messagesGate.ts';
 import { zoneWords } from './messagesLater.ts';
 
+import './scheduledEditFooter.css';
+
 /** What a Scheduled message's row needs from its pane: the event's zone, whether the reader may act, and how to say and show a change. */
 export interface Held {
   eventId: string;
@@ -804,7 +806,7 @@ export function EditBox({
             {wrong}
           </p>
         )}
-        <div className="mg-tools">
+        <div className="mg-tools is-editing">
           <InsertMenu onPick={(token) => field.current?.insert(token)} />
           <button
             type="button"
@@ -817,18 +819,20 @@ export function EditBox({
             <Glyph name="eye" size={17} weight={2.2} />
             {t('eventMessages.preview')}
           </button>
-          <button
-            type="button"
-            className="desk-text mg-change-when"
-            data-focus="change-when"
-            onClick={() => setLater({ refused: null, busy: false })}
-          >
-            <Glyph name="clock" size={17} weight={2.2} />
-            {t('eventMessages.changeWhen')}
-          </button>
-          <button type="submit" className="button button-primary mg-save" data-focus="save">
-            {t('eventMessages.save')}
-          </button>
+          <span className="mg-edit-ends">
+            <button
+              type="button"
+              className="desk-text mg-change-when"
+              data-focus="change-when"
+              onClick={() => setLater({ refused: null, busy: false })}
+            >
+              <Glyph name="clock" size={17} weight={2.2} />
+              {t('eventMessages.changeWhen')}
+            </button>
+            <button type="submit" className="button button-primary mg-save" data-focus="save">
+              {t('eventMessages.save')}
+            </button>
+          </span>
         </div>
         {previewOff != null && guests != null && (
           <p id={`${ids}-preview-off`} className="mg-why">

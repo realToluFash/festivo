@@ -108,6 +108,7 @@ function onMessages(
     const answer = answers[line];
     if (answer != null) return answer(body);
     if (line === 'GET /api/events/ev_1') return json({ event: { ...EVENT, ...event } });
+    if (line === 'GET /api/events/ev_1/notices') return json({ items: [], guests: 0, name: null });
     if (line === 'GET /api/events/ev_1/messages') return json({ messages: [] });
     if (line === 'GET /api/events/ev_1/messages/guests') return json({ guests: GUESTS });
     if (line === 'GET /api/events/ev_1/messages/audiences') return json(BOOK);
@@ -205,6 +206,122 @@ function checks(sent: { line: string; body: unknown }[]) {
   return sent.filter(({ line }) => line === 'POST /api/events/ev_1/messages/check');
 }
 
+describe('Invitation Preview before the guest list arrives (sc-175658)', () => {
+  const guestsPath = 'GET /api/events/ev_1/messages/guests';
+  const previewPath = 'GET /api/events/ev_1/messages/preview/';
+
+  function delayedGuests(answers: Record<string, Answer> = {}) {
+    let arrive!: (response: Response) => void;
+    const guests = new Promise<Response>((resolve) => {
+      arrive = resolve;
+    });
+    const sent = inviting({ [guestsPath]: () => guests, ...answers });
+
+    return {
+      arrive,
+      requests: () =>
+        sent.filter(({ line }) => line.startsWith(previewPath)).map(({ line }) => line),
+    };
+  }
+
+  it.each(['en', 'fr'])(
+    'fills in for the first eligible guest after a quick press in %s',
+    async (locale) => {
+      await act(() => i18next.changeLanguage(locale));
+
+      try {
+        const { arrive, requests } = delayedGuests();
+        fireEvent.click(
+          await screen.findByRole('button', { name: i18next.t('eventMessages.preview') }),
+        );
+
+        expect(document.querySelector('.mg-preview-bones')).not.toBeNull();
+        expect(requests()).toEqual([]);
+        await act(() => arrive(json({ guests: GUESTS })));
+
+        expect(await screen.findByText('Dear Ada Obi,')).toBeTruthy();
+        const pick = screen.getByRole('button', {
+          name: new RegExp(`^${i18next.t('eventMessages.previewAs')} Ada Obi`, 'u'),
+        });
+        fireEvent.click(pick);
+        const options = within(screen.getByRole('listbox')).getAllByRole('option');
+        expect(options.map((option) => option.textContent)).toEqual([
+          expect.stringContaining('Ada Obi'),
+          expect.stringContaining('Kwame Mensah'),
+        ]);
+        expect(options[0]?.getAttribute('aria-selected')).toBe('true');
+        expect(requests()).toEqual([`${previewPath}g_ada`]);
+      } finally {
+        await act(() => i18next.changeLanguage('en'));
+      }
+    },
+  );
+
+  it('shows the nobody-to-preview line if the list arrives empty', async () => {
+    const { arrive, requests } = delayedGuests();
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview' }));
+
+    await act(() => arrive(json({ guests: [] })));
+
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
+    expect(
+      screen.getByText('No guests chosen yet, so there is nobody to preview it as.'),
+    ).toBeTruthy();
+    expect(document.querySelector('.mg-preview-bones')).toBeNull();
+    expect(requests()).toEqual([]);
+  });
+
+  it('returns to the same note if the guest list fails', async () => {
+    const { arrive, requests } = delayedGuests();
+    const preview = await screen.findByRole('button', { name: 'Preview' });
+    fireEvent.change(note(), { target: { value: 'Dress code: sunset.' } });
+    fireEvent.click(preview);
+
+    await act(() => arrive(json({}, 500)));
+
+    expect(
+      (
+        (await screen.findByRole('textbox', {
+          name: /^Note for your guests/u,
+        })) as HTMLTextAreaElement
+      ).value,
+    ).toBe('Dress code: sunset.');
+    expect(document.querySelector('.mg-preview-bones')).toBeNull();
+    expect(requests()).toEqual([]);
+  });
+
+  it('moves past a removed guest and retries a failed fill for the next guest', async () => {
+    const ada = vi
+      .fn<Answer>()
+      .mockImplementationOnce(() => json(PREVIEW))
+      .mockImplementationOnce(() => json({}, 500))
+      .mockImplementation(() => json(PREVIEW));
+    const { arrive, requests } = delayedGuests({
+      [`${previewPath}g_ada`]: ada,
+      [`${previewPath}g_kwame`]: () => json({}, 404),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview' }));
+    await act(() => arrive(json({ guests: GUESTS })));
+
+    fireEvent.click(await screen.findByRole('button', { name: /Preview as Ada Obi/u }));
+    fireEvent.click(screen.getByRole('option', { name: /Kwame Mensah/u }));
+    expect(
+      await screen.findByText(
+        'Kwame Mensah is no longer a guest, so it is filled in for Ada Obi instead.',
+      ),
+    ).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('Dear Ada Obi,')).toBeTruthy();
+    expect(requests()).toEqual([
+      `${previewPath}g_ada`,
+      `${previewPath}g_kwame`,
+      `${previewPath}g_ada`,
+      `${previewPath}g_ada`,
+    ]);
+  });
+});
+
 describe('The invitation in New message (sc-3971)', () => {
   it('opens from Send invitations on Not yet invited, with Soirely’s words for the first guest and WhatsApp offered unticked (sc-45251)', async () => {
     inviting();
@@ -248,6 +365,19 @@ describe('The invitation in New message (sc-3971)', () => {
     expect(cover?.className).toBe(`mg-page-cover today-cover is-${meshFor('ev_1')}`);
     expect(cover?.querySelectorAll('.desk-piece[aria-hidden="true"]')).toHaveLength(3);
     expect(within(page).getByText('Dress code: sunset.')).toBeTruthy();
+  });
+
+  it('keeps the open invitation and its note when the host presses New', async () => {
+    inviting();
+
+    const recipients = await screen.findByRole('button', { name: 'Not yet invited · 2' });
+    const invitationNote = note();
+    fireEvent.change(invitationNote, { target: { value: 'Dress code: sunset.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'New' }));
+
+    expect(note()).toBe(invitationNote);
+    expect(note().value).toBe('Dress code: sunset.');
+    expect(screen.getByRole('button', { name: 'Not yet invited · 2' })).toBe(recipients);
   });
 
   it('checks with no Later…, then sends the invitation with its note into the ten seconds', async () => {
@@ -360,6 +490,43 @@ describe('The invitation in New message (sc-3971)', () => {
     ).toBeTruthy();
   });
 
+  it('offers billing and sends without held WhatsApp invitations when credits run out', async () => {
+    const sent = inviting({
+      'POST /api/events/ev_1/messages/check': () =>
+        json({
+          ...CHECK,
+          toldByTexts: 0,
+          toldByWhatsApp: 1,
+          whatsAppHeld: 1,
+          credits: { used: 0, after: 0 },
+          rates: 'checked',
+        }),
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_9', goesAt: null, queued: {}, notSent: {} }, 202),
+    });
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'SMS' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'WhatsApp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = within(await screen.findByRole('alertdialog'));
+    expect(check.getByRole('link', { name: 'Add credits' }).getAttribute('href')).toBe(
+      '/app/settings/plan-and-billing',
+    );
+    fireEvent.click(check.getByRole('button', { name: 'Send without WhatsApp' }));
+
+    await waitFor(() =>
+      expect(
+        sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')?.body,
+      ).toMatchObject({
+        kind: 'invitation',
+        channels: ['email', 'whatsapp'],
+        without: ['whatsapp'],
+        rates: 'checked',
+      }),
+    );
+  });
+
   it('shows the WhatsApp invitation, line by line with its button, and no text, for a guest WhatsApp reaches (sc-45251)', async () => {
     inviting({
       'GET /api/events/ev_1/messages/preview/g_ada': () =>
@@ -398,8 +565,11 @@ describe('The invitation in New message (sc-3971)', () => {
     expect((await screen.findByTestId('whatsapp-head')).textContent).toBe(
       'WhatsApp · the approved template',
     );
-    expect(screen.getByText('Please reply when you can.').tagName).toBe('P');
-    expect(screen.getByText('Reply on your page')).toBeTruthy();
+    const bubble = screen.getByTestId('whatsapp-head').nextElementSibling;
+    expect(bubble?.matches('.mg-notice-bubble.is-wa')).toBe(true);
+    expect(bubble?.parentElement?.className).toBe('mg-notice');
+    expect(within(bubble as HTMLElement).getByText('Please reply when you can.').tagName).toBe('P');
+    expect(within(bubble as HTMLElement).getByText('Reply on your page')).toBeTruthy();
     expect(screen.queryByTestId('sms-head')).toBeNull();
   });
 
@@ -888,7 +1058,11 @@ function openInvitation(message: Record<string, unknown>) {
   return onMessages(
     {
       'GET /api/events/ev_1/messages': () =>
-        json({ messages: [{ ...INVITED, ...message, deliveries: 2 }] }),
+        json({
+          messages: [
+            { ...INVITED, ...message, deliveries: message.noRecipientsLeft === true ? 0 : 2 },
+          ],
+        }),
       'GET /api/events/ev_1/messages/m_inv': () => json({ message: { ...INVITED, ...message } }),
       'GET /api/events/ev_1/messages/preview/g_ada': () => json(PREVIEW),
     },
@@ -990,6 +1164,25 @@ describe('The Invitation conversation (sc-3971)', () => {
       ),
     ).toBeTruthy();
     expect(within(log).queryByText(/now Invited/u)).toBeNull();
+  });
+
+  it('shows the empty recipient state in the row, invitation receipt and reached heading', async () => {
+    openInvitation({ reached: 0, noRecipientsLeft: true, deliveries: [], untold: [] });
+    const words = 'No recipients remain on the guest list';
+    const log = await screen.findByRole('log', { name: 'Invitation' });
+
+    expect(
+      await screen.findByRole('button', { name: new RegExp(`Invitation.*${words}`, 'u') }),
+    ).toBeTruthy();
+    expect(within(log).getByText(words)).toBeTruthy();
+    expect(within(log).queryByText(/now Invited/u)).toBeNull();
+    expect(screen.queryByText(/Reached 0 of 0/u)).toBeNull();
+
+    fireEvent.click(within(log).getByRole('button', { name: 'Who it reached' }));
+    const heading = await screen.findByRole('heading', { name: words });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(screen.queryByRole('button', { name: /Filter|Resend to/u })).toBeNull();
+    expect(screen.queryByText(/Reached 0 of 0/u)).toBeNull();
   });
 
   it('greets a guest it reached, not one no channel did who comes first', async () => {

@@ -278,6 +278,114 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     expect(screen.getByRole('dialog', { name: 'Who is this?' })).toBeDefined();
   });
 
+  it('asks which sender Change guest moves when two can be moved', SLOW, async () => {
+    await messages('severalSenders');
+
+    expect(screen.getByText('2 senders matched by hand or shared')).toBeDefined();
+    expect(
+      screen.getByText(
+        'Matched to Kwame Mensah by Folake Adeyemi. Later emails from kwame.mensah@outlook.com land here.',
+      ),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Change guest' }));
+    const picker = screen.getByRole('dialog', { name: 'Who is this?' });
+
+    const which = within(picker).getByRole('group', { name: 'Which sender?' });
+
+    expect(
+      (within(which).getByRole('radio', { name: /kwame\.mensah@outlook\.com/ }) as HTMLInputElement)
+        .checked,
+    ).toBe(true);
+    fireEvent.click(within(which).getByRole('radio', { name: /\+44 7700 900412/ }));
+
+    expect(
+      within(picker).getByText(
+        'Messages from +44 7700 900412, and later ones, move to Kwame Mensah in this event. Their own contact details don’t change.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('names the senders by channel when the member lacks guests.manage', SLOW, async () => {
+    await messages('severalSendersNoAddresses');
+
+    expect(screen.getByText('2 senders matched by hand or shared')).toBeDefined();
+    expect(
+      screen.getByText(
+        'Matched to Kwame Mensah by Folake Adeyemi. Later emails from this sender land here.',
+      ),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Change guest' }));
+    const picker = screen.getByRole('dialog', { name: 'Who is this?' });
+    const which = within(picker).getByRole('group', { name: 'Which sender?' });
+
+    expect(
+      (within(which).getByRole('radio', { name: /Email address/ }) as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(
+      within(picker).getByText(
+        'Messages from this email address, and later ones, move to Kwame Mensah in this event. Their own contact details don’t change.',
+      ),
+    ).toBeDefined();
+    fireEvent.click(within(which).getByRole('radio', { name: /Phone number/ }));
+
+    expect(
+      within(picker).getByText(
+        'Messages from this phone number, and later ones, move to Kwame Mensah in this event. Their own contact details don’t change.',
+      ),
+    ).toBeDefined();
+    expect(document.body.textContent).not.toMatch(/kwame\.mensah@outlook\.com|\+44 7700 900412/);
+  });
+
+  it('tells alike senders apart by number and last message, without addresses', SLOW, async () => {
+    await messages('severalSendersAlike');
+    fireEvent.click(screen.getByRole('button', { name: 'Change guest' }));
+    const which = within(screen.getByRole('dialog', { name: 'Who is this?' })).getByRole('group', {
+      name: 'Which sender?',
+    });
+
+    const radios = within(which).getAllByRole('radio');
+
+    expect(within(which).getByText('Email address 1')).toBeDefined();
+    expect(within(which).getByText('Email · matched by hand · last message 08:52')).toBeDefined();
+    expect(within(which).getByText('Email address 2')).toBeDefined();
+    expect(within(which).getByText('Email · matched by hand · last message 09:14')).toBeDefined();
+    expect(radios.map((one) => (one as HTMLInputElement).checked)).toEqual([false, true]);
+    expect(document.body.textContent).not.toMatch(/kwame\.mensah@outlook\.com/);
+  });
+
+  it(
+    'matches the unknown sender without showing an address to a member without guests.manage',
+    SLOW,
+    async () => {
+      await messages('severalSendersNoAddresses');
+      fireEvent.click(within(list()).getByRole('link', { name: /^Unknown sender/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Choose the guest' }));
+      const picker = await screen.findByRole('dialog', { name: 'Who is this?' });
+
+      expect(within(picker).getAllByRole('radio')).toHaveLength(3);
+      expect(
+        within(picker).getByText(
+          'Later emails from this sender land on Camille Dubois in this event. Their own contact details don’t change.',
+        ),
+      ).toBeDefined();
+      expect(picker.textContent).not.toMatch(/@|\+234|No email/u);
+      fireEvent.click(within(picker).getByRole('button', { name: 'This is Camille Dubois' }));
+
+      expect(
+        await screen.findByRole('heading', { level: 2, name: 'Camille Dubois' }),
+      ).toBeDefined();
+      expect(screen.getByText('Email · matched by hand')).toBeDefined();
+      expect(
+        screen.getByText(
+          'Matched to Camille Dubois by Tunde Bakare. Later emails from this sender land here.',
+        ),
+      ).toBeDefined();
+      expect(document.body.textContent).not.toMatch(
+        /m\.dubois@orange\.fr|camille\.dubois@orange\.fr|\+234 802 555 0199/u,
+      );
+    },
+  );
+
   it('gives a Read-only member no answer box, no addresses and no New', SLOW, async () => {
     await messages('readOnly');
 

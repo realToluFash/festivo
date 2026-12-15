@@ -12,6 +12,8 @@ const between = (from: string, to: string) => {
   return page.slice(start, end);
 };
 const check = between('const check = () => {', 'const asked = asks.ask();');
+const leave = between('const leaveWriting = () => {', 'const focusDraftBody =');
+const write = between('const write = (', 'const refuseSend =');
 const takesDown = "setTold((was) => toldAtSend(was, t('eventMessages.cancelledBack')));";
 
 describe('on a phone, Send takes a Cancel’s banner down (sc-170623)', () => {
@@ -36,8 +38,10 @@ describe('on a phone, Send takes a Cancel’s banner down (sc-170623)', () => {
     expect(check.slice(guard, check.indexOf(takesDown))).toMatch(/\)\s*return;\s*$/);
   });
 
-  it('leaves it up while the host types: only Send, its close button and a Cancel change it', () => {
-    expect(page.match(/setTold\(/g)).toHaveLength(3);
+  it('leaves it up while the host types and clears it when they leave either composer', () => {
+    expect(write).not.toMatch(/setTold\(|tell\(/);
+    expect(leave.split(takesDown)).toHaveLength(3);
+    expect(page.match(/setTold\(/g)).toHaveLength(5);
     expect(page).toContain('onClose={() => setTold(null)}');
   });
 
@@ -47,6 +51,6 @@ describe('on a phone, Send takes a Cancel’s banner down (sc-170623)', () => {
 
     expect(end).toBeGreaterThan(start);
     expect(check.slice(start, end).trim()).toBe(takesDown);
-    expect(page.match(/toldAtSend\(/g)).toHaveLength(1);
+    expect(check.split(takesDown)).toHaveLength(2);
   });
 });

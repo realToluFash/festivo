@@ -269,6 +269,41 @@ class LinguistPick(unittest.TestCase):
         self.assertNotIn("This is a pick", " ".join(lines))
 
 
+class OpsPick(unittest.TestCase):
+    STORIES = [{**ready(n), "labels": labels, "state": state, "moved_at": moved}
+               for n, labels, state, moved in [(1, ["ops"], "Ready For Dev", "t2"),
+                                               (2, ["ops"], "Ready For Dev", "t1"),
+                                               (3, ["ops"], "Failed QA", "t3"),
+                                               (4, [], "Ready For Dev", "t0"),
+                                               (5, ["ops"], "In QA", "t0")]]
+    PRS = [{"number": 70, "story_id": 1, "state": "open", "draft": False}]
+
+    def render(self, kind):
+        p = Digest("ops")
+        branches = {2: ["ops/sc-2-gh-timeouts"]}
+        with mock.patch.object(digests, "open_stories", return_value=self.STORIES), \
+                mock.patch.object(digests, "pushed_branches",
+                                  side_effect=lambda n: branches.get(n, [])), \
+                mock.patch.object(digests.store, "prs", return_value=self.PRS), \
+                mock.patch.object(digests.store, "get_meta", return_value=None):
+            digests.render(p, None, {"id": 9, "kind": kind})
+        return p.lines
+
+    def test_a_pick_lists_ops_stories_failed_first_with_their_branch_or_pr(self):
+        lines = self.render("pick")
+        offered = [entry for entry in lines if entry.startswith("  sc-")]
+        self.assertEqual([entry.split()[0] for entry in offered], ["sc-3", "sc-2", "sc-1"])
+        self.assertTrue(offered[0].endswith("nothing pushed"))
+        self.assertTrue(offered[1].endswith("pushed, no PR: ops/sc-2-gh-timeouts"))
+        self.assertTrue(offered[2].endswith("PR #70"))
+        self.assertIn("This is a pick, not a sweep", " ".join(lines))
+
+    def test_a_sweep_is_the_ops_sweep_it_was(self):
+        lines = self.render("sweep")
+        self.assertEqual(lines[0], "main, newest first:")
+        self.assertNotIn("This is a pick", " ".join(lines))
+
+
 class Ideas(unittest.TestCase):
     STORIES = [{**ready(n), "labels": ["idea"], "state": state, "description": "", "links": []}
                for n, state in enumerate(["Backlog", "To Do", "Waiting On Owner",

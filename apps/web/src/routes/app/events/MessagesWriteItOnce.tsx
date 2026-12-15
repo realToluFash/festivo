@@ -38,6 +38,7 @@ import { useSession } from '../../../session.ts';
 import { languageName, languageNameInSentence } from '../settings/organisationDetails.ts';
 import { tokenName, tokenWord } from './messageWords.ts';
 import { insertOpensUnder, shownBox } from './insertPlacement.ts';
+import { WhatsAppInvitationPreview } from './WhatsAppInvitationPreview.tsx';
 import './messagesPreview.css';
 
 /** A message's words with each token as its chip, for a bubble and the field alike. */
@@ -354,6 +355,7 @@ export function MessagePreview({
   now,
   onGone,
   invitation = null,
+  waitingForGuests = false,
 }: {
   event: OrganisationEvent;
   people: readonly { id: string; name: string; language: string }[];
@@ -365,18 +367,20 @@ export function MessagePreview({
   onGone: (id: string, asked: string) => void;
   /** Soirely's invitation with the hosts' note (sc-3971): their page only when there is a note, and the invitation's own email and text. */
   invitation?: { note: string } | null;
+  waitingForGuests?: boolean;
 }) {
   const { t } = useTranslation();
-  const [who, setWho] = useState(people[0]?.id ?? '');
+  const [picked, setPicked] = useState(people[0]?.id ?? null);
   const [tries, setTries] = useState(0);
   const [got, setGot] = useState<Load>({ kind: 'loading' });
   const [said, setSaid] = useState<string | null>(null);
   const [askedFor, setAskedFor] = useState<string | null>(null);
-  const load: Load =
-    got.kind !== 'loading' && got.id === who && got.tries === tries ? got : { kind: 'loading' };
   const sendsId = useId();
   const inviting = invitation != null;
-  const person = people.find((one) => one.id === who) ?? people[0];
+  const person = people.find((one) => one.id === picked) ?? people[0];
+  const who = person?.id;
+  const load: Load =
+    got.kind !== 'loading' && got.id === who && got.tries === tries ? got : { kind: 'loading' };
   const gone = useEffectEvent((id: string) => {
     const left = people.filter((one) => one.id !== id);
     const them = people.find((one) => one.id === id);
@@ -387,10 +391,11 @@ export function MessagePreview({
     if (left[0] == null) return;
     setAskedFor(asked);
     setSaid(t('eventMessages.noLongerGuest', { name: asked, next: left[0].name }));
-    setWho(left[0].id);
+    setPicked(left[0].id);
   });
 
   useEffect(() => {
+    if (!who) return;
     let current = true;
 
     api.guestMessagePreview(event.id, who, inviting ? 'invitation' : 'message').then(
@@ -407,32 +412,34 @@ export function MessagePreview({
     };
   }, [event.id, who, tries, inviting]);
 
-  if (person == null) return null;
+  if (person == null && !waitingForGuests) return null;
 
   const segments = messageSegments(wire);
 
   return (
     <div className="mg-preview">
-      <div className="mg-preview-top">
-        <h3 className="mg-preview-heading" tabIndex={-1} data-focus="preview-heading">
-          {t('eventMessages.previewHeading', { name: person.name })}
-        </h3>
-        <PreviewAs
-          who={who}
-          options={people.map((one) => ({
-            id: one.id,
-            words: t('eventMessages.previewOption', {
-              name: one.name,
-              language: languageName(t, one.language),
-            }),
-          }))}
-          onPick={(id) => {
-            setSaid(null);
-            setAskedFor(null);
-            setWho(id);
-          }}
-        />
-      </div>
+      {person != null && (
+        <div className="mg-preview-top">
+          <h3 className="mg-preview-heading" tabIndex={-1} data-focus="preview-heading">
+            {t('eventMessages.previewHeading', { name: person.name })}
+          </h3>
+          <PreviewAs
+            who={person.id}
+            options={people.map((one) => ({
+              id: one.id,
+              words: t('eventMessages.previewOption', {
+                name: one.name,
+                language: languageName(t, one.language),
+              }),
+            }))}
+            onPick={(id) => {
+              setSaid(null);
+              setAskedFor(null);
+              setPicked(id);
+            }}
+          />
+        </div>
+      )}
       <div role="status">
         {said != null && (
           <p className="mg-preview-gone">
@@ -442,9 +449,13 @@ export function MessagePreview({
         )}
       </div>
       <p className="desk-unseen" role="status">
-        {load.kind === 'loading' ? t('eventMessages.filling', { name: person.name }) : ''}
+        {load.kind === 'loading' && person != null
+          ? t('eventMessages.filling', { name: person.name })
+          : ''}
       </p>
-      {load.kind === 'failed' ? (
+      {person == null ? (
+        <PreviewBones />
+      ) : load.kind === 'failed' ? (
         <div className="mg-preview-failed" role="alert">
           <p className="mg-preview-failed-words">
             <Glyph name="alert" size={18} weight={2.2} />
@@ -595,6 +606,14 @@ function Filled({
                     )}
                   </div>
                 </div>
+              ) : notice.channel === 'whatsapp' && invitation != null ? (
+                <WhatsAppInvitationPreview
+                  key="whatsapp"
+                  label={t('eventMessages.whatsAppTemplate')}
+                  lines={notice.text.split('\n')}
+                  lang={lang}
+                  reply={<span>{notice.button}</span>}
+                />
               ) : notice.channel === 'whatsapp' ? (
                 <div key="whatsapp" className="mg-email mg-sms">
                   <p className="mg-notice-head" data-testid="whatsapp-head">
@@ -680,12 +699,12 @@ function InvitationEmail({ text }: { text: string }) {
   );
 }
 
-function PreviewBones({ name }: { name: string }) {
+function PreviewBones({ name }: { name?: string }) {
   const { t } = useTranslation();
 
   return (
     <div className="mg-preview-bones" aria-hidden="true">
-      <p className="mg-preview-filling">{t('eventMessages.filling', { name })}</p>
+      {name != null && <p className="mg-preview-filling">{t('eventMessages.filling', { name })}</p>}
       <div className="mg-preview-cols">
         <div className="mg-bone-page">
           <span className="mg-bone-cover" />

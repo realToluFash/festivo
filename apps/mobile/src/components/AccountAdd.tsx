@@ -1,3 +1,4 @@
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { phoneLengthProblem, refusedPhoneField } from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
 import type { TextInputInstance, ViewInstance } from 'react-native';
@@ -45,7 +46,7 @@ export function AddScreen({
   const field = useRef<TextInputInstance>(null);
   const picker = useRef<ViewInstance>(null);
   const [country, setCountry] = useState(startCountry);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError, errorAttempt] = useFieldRefusal<string | null>(null);
   const [errorOn, setErrorOn] = useState<'country' | 'number'>('number');
   const [discarding, setDiscarding] = useState(false);
   const [sending, setSending] = useState(false);
@@ -121,7 +122,7 @@ export function AddScreen({
       testID={`account.${kind}.add.screen`}
     >
       {email ? (
-        <Field label={t(keys.label)} error={error} help={t(keys.help)}>
+        <Field label={t(keys.label)} error={error} errorAttempt={errorAttempt} help={t(keys.help)}>
           <TextField
             ref={field}
             wrong={error != null}
@@ -149,6 +150,7 @@ export function AddScreen({
           country={country}
           number={typed}
           error={error}
+          errorAttempt={errorAttempt}
           errorOn={errorOn}
           submitting={sending}
           opensFocused

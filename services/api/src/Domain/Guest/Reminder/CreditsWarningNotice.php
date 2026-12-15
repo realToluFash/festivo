@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Guest\Reminder;
 
-use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
+use App\Domain\Messaging\Interfaces\ReplacesBellContextInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
@@ -25,7 +25,7 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** Not enough credits for an automatic message (sc-163882): a Messages item in the bell, with push and email as the member's Messages switches have them, to whoever manages billing and to the member who made the event live. */
-final readonly class CreditsWarningNotice implements NotificationTypeInterface
+final readonly class CreditsWarningNotice implements ReplacesBellContextInterface
 {
     public const string NAME = 'messages.credits_warning';
 

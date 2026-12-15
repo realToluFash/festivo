@@ -66,6 +66,14 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **15 Dec 2026. Event change notices** (sc-152062 for sc-4330). The host chooses
+  **Tell guests?** before Soirely sends a notice. Use **Ended early** when the rest
+  of a multi-day event is cancelled. Use **The dates are now…** when the new
+  dates span more than one day and **The date is now…** when the new date is one
+  day. **Venue address added** means the venue name stayed the same. The separate
+  confirmation after sending a replacement link says the old link no longer works.
+
+- **14 Dec 2026. Clock-out reminders for staff** (sc-173978 for sc-12923, `messagesCounts:staff.clock_out_reminder.*` and `staff.shift_text.clock_out`). The lock-screen title leads with “You are still clocked in” before the event name, so the reason stays visible if the title is clipped. Both channels say “Clock out when you leave” so staff who are still working know when to act. In the text, the clock-out link follows that instruction.
 - **14 Dec 2026. Table counts and companion seats in assistant proposals** (sc-173976). A cost card shows the table change as “2 → 1 table”, with the unit agreeing with the new count. The seating card uses “2 guests of {{name}}” when their named guest is no longer in that row. A proposed chair for an unnamed companion reads “Proposed: held for a companion”, using the same wording as an accepted chair after the prefix.
 - **14 Dec 2026. Importing a pasted guest list** (sc-172642 for sc-171854). Use **pasted list** for the source and **guest list** for the event’s guests. The row limit counts lines in the paste. The event limit and ceiling count people, including companions.
 
@@ -1173,3 +1181,6 @@ startedToday|calledOffOn|showMore|moreShown|moreFailed`, `eventsScreen.*` the sa
 - For menu pricing, use “cost per cover” for the event and “last price” for the dish library. A blank cost is unknown. Zero means the dish is free. (sc-173979)
 
 - **14 Dec 2026. Contract handover alerts and the audit log** (sc-173977). The alert names the card subscription, and its audit detail labels the reference **Paddle subscription**. The refund alert says Paddle did not issue the refund, which covers a refusal and a request Paddle never received. **Billing** is the page in the support console.
+
+- **Cancelled invoices** (sc-175107, `web:planAndBilling.taxInvoices.statuses.cancelled`). Use
+  “Cancelled” for the invoice in both Invoices and payments and Support Billing.

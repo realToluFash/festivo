@@ -44,11 +44,6 @@ internal class FocusKeeper {
     target.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
   }
 
-  private fun talkBackOn(context: Context): Boolean {
-    val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
-    return manager?.isTouchExplorationEnabled == true
-  }
-
   /** A recycled view can be attached as another item, and one beneath a covering screen is hidden from TalkBack. */
   private fun stillKept(view: View) =
     view.isAttachedToWindow && view.isShown && view.isImportantForAccessibility &&
@@ -85,6 +80,11 @@ internal class FocusKeeper {
   }
 
   companion object {
+    fun talkBackOn(context: Context): Boolean {
+      val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+      return manager?.isTouchExplorationEnabled == true
+    }
+
     fun focusedIn(view: View): View? {
       if (view.createAccessibilityNodeInfo().isAccessibilityFocused) return view
       if (view !is ViewGroup) return null

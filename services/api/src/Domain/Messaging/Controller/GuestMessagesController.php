@@ -7,6 +7,8 @@ namespace App\Domain\Messaging\Controller;
 use App\Domain\Billing\Meter\CheckedRateSealer;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\Audience\GuestConditions;
+use App\Domain\Messaging\ChangeNotices\ChangeLine;
+use App\Domain\Messaging\ChangeNotices\ChangeNotices;
 use App\Domain\Messaging\Credits\WaitingForCredits;
 use App\Domain\Messaging\GuestMessages\GuestMessageChannels;
 use App\Domain\Messaging\GuestMessages\GuestMessageCheckSerialiser;
@@ -22,7 +24,6 @@ use App\Domain\Messaging\GuestMessages\ScheduledGuestMessages;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
 use App\Domain\Messaging\Interfaces\BeforeYouComeNoticeInterface;
-use App\Domain\Messaging\Interfaces\InvitationRemindersInterface;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -80,7 +81,7 @@ final readonly class GuestMessagesController
         private CheckedRateSealer $checkedRateSealer,
         private GuestMessageTolds $guestMessageTolds,
         private NotReached $notReached,
-        private InvitationRemindersInterface $invitationReminders,
+        private ChangeNotices $changeNotices,
         private EntityManagerInterface $entityManager,
         private GuestMessageCheckSerialiser $guestMessageCheckSerialiser,
     ) {
@@ -239,7 +240,7 @@ final readonly class GuestMessagesController
         $language = GuestLanguage::forMessage($guest);
         $invitation = GuestMessageKind::Invitation->value === $request->query->get('kind');
         $email = $invitation ? $this->guestMessageNotice->invitationPreview($event, $guest, $language) : $this->guestMessageNotice->notice($event, $guest, $guest->getFullName() ?? '', $language, preview: true);
-        $sms = $this->guestMessageNotice->smsPreview($event, $guest, $language, $invitation);
+        $sms = $this->guestMessageNotice->smsPreview($event, $guest, $language, $invitation ? GuestMessageKind::Invitation : GuestMessageKind::Message);
         $whatsApp = match (true) {
             null === WhatsAppConsents::number($guest) => null,
             $invitation => $this->guestMessageSender->invitationWhatsAppReaches($event, $guest) ? $this->guestMessageNotice->invitationWhatsApp($event, $guest, $language, preview: true) : null,
@@ -337,7 +338,7 @@ final readonly class GuestMessagesController
         [$event, $message] = $this->recoveryMessage($eventId, $messageId);
         $this->notReached->assertTextable($message, $guestId);
         $guest = $this->guestOn($event, $guestId);
-        $sms = $message instanceof Event ? $this->beforeYouComeNotice->smsPreview($event, $guest, GuestLanguage::forMessage($guest)) : $this->guestMessageNotice->smsPreview($event, $guest, GuestLanguage::forMessage($guest), GuestMessageKind::Invitation === $message->getKind());
+        $sms = $message instanceof Event ? $this->beforeYouComeNotice->smsPreview($event, $guest, GuestLanguage::forMessage($guest)) : $this->guestMessageNotice->smsPreview($event, $guest, GuestLanguage::forMessage($guest), $message->getKind(), $message);
 
         return new JsonResponse([
             ...$this->guestMessageCheckSerialiser->of($event, $this->guestMessageSender->recoveryCheck($message, [$guestId], [GuestChannel::Texts]), null),
@@ -419,6 +420,98 @@ final readonly class GuestMessagesController
             'held' => $sent->held,
             ...$this->counting($event, GuestMessage::COUNTDOWN === ($body['goes'] ?? GuestMessage::NOW) ? $this->guestMessageRepository->findOneOn($event, $sent->id->toRfc4122()) : null),
         ], Response::HTTP_ACCEPTED);
+    }
+
+    /** What guests have not been told (sc-4330): the banner's items, each with how many guests it goes to, and how many guests that is in all. */
+    #[Route('/api/events/{eventId}/notices', name: 'change_notices_untold', methods: ['GET'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function untold(Request $request, string $eventId): JsonResponse
+    {
+        $scope = Input::query($request, Type\shape([
+            'kind' => Type\optional(self::noticeKind()),
+            'guestId' => Type\optional(Type\string()),
+            'noticeId' => Type\optional(Type\string()),
+        ]));
+
+        return new JsonResponse($this->changeNotices->untold($this->event($eventId), $request->getLocale(), $scope['kind'] ?? null, $scope['guestId'] ?? null, $scope['noticeId'] ?? null));
+    }
+
+    /** Tell {n} guests? (sc-4330). Unconfirmed, the check's figures with the banner's items, or `allTold` when there is nothing left to tell. With `confirm: true` and an `Idempotency-Key`, Send: 202 as New message's, or 200 with `allTold` when every change had been told, so nothing went again. The hosts' `note` goes on each guest's page only. */
+    #[Route('/api/events/{eventId}/notices', name: 'change_notices_send', methods: ['POST'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function notice(Request $request, string $eventId): JsonResponse
+    {
+        $body = Input::body($request, Type\shape([
+            'kind' => Type\optional(self::noticeKind()),
+            'guestId' => Type\optional(Type\string()),
+            'noticeId' => Type\optional(Type\string()),
+            'confirm' => Type\optional(Type\bool()),
+            'note' => Type\optional(Type\nullable(Type\string())),
+            'rates' => Type\optional(Type\nullable(Type\string())),
+        ], true));
+        $event = $this->event($eventId);
+        $kind = $body['kind'] ?? null;
+        $guestId = $body['guestId'] ?? null;
+        $noticeId = $body['noticeId'] ?? null;
+
+        if (true !== ($body['confirm'] ?? false)) {
+            $plan = $this->changeNotices->check($event, $kind, $guestId, $noticeId);
+
+            return new JsonResponse(null === $plan ? ['allTold' => true] : [...$this->guestMessageCheckSerialiser->of($event, $plan, GuestMessageKind::Change), ...$this->changeNotices->untold($event, $request->getLocale(), $kind, $guestId, $noticeId), 'allTold' => false]);
+        }
+
+        $key = $request->headers->get('Idempotency-Key');
+        $key = null === $key ? null : Str\trim($key);
+
+        if (null === $key || '' === $key || Str\length($key) > GuestMessage::IDEMPOTENCY_KEY_MAXIMUM) {
+            throw new ApiException(ErrorCode::IdempotencyKeyRequired, 'guest_message.idempotency_key_invalid');
+        }
+
+        $sent = $this->changeNotices->send($event, $this->user(), $body['note'] ?? '', $key, $this->checkedRateSealer->open($event->getId(), $body['rates'] ?? null), $kind, $guestId, $noticeId);
+
+        if (null === $sent) {
+            return new JsonResponse(['allTold' => true]);
+        }
+
+        $this->guestMessagesChanged->onEvent($eventId);
+
+        return new JsonResponse([
+            'id' => $sent->id->toRfc4122(),
+            'queued' => (object) $sent->queued,
+            'notSent' => (object) $sent->notSent,
+            'held' => $sent->held,
+            'allTold' => false,
+        ], Response::HTTP_ACCEPTED);
+    }
+
+    /** @return Type\TypeInterface<string> */
+    private static function noticeKind(): Type\TypeInterface
+    {
+        return Type\union(
+            Type\literal_scalar(ChangeLine::DATE),
+            Type\literal_scalar(ChangeLine::START_TIME),
+            Type\literal_scalar(ChangeLine::VENUE),
+            Type\literal_scalar(ChangeLine::VENUE_ADDED),
+            Type\literal_scalar(ChangeLine::VENUE_GONE),
+            Type\literal_scalar(ChangeLine::VENUE_ADDRESS_ADDED),
+            Type\literal_scalar(ChangeLine::PAUSED),
+            Type\literal_scalar(ChangeLine::RESUMED),
+            Type\literal_scalar(ChangeLine::CALLED_OFF),
+            Type\literal_scalar(ChangeLine::ENDED_EARLY),
+            Type\literal_scalar(ChangeLine::TABLES),
+            Type\literal_scalar(ChangeLine::MENU),
+            Type\literal_scalar(ChangeLine::LINK),
+        );
+    }
+
+    /** Dismiss (sc-4330): nothing is sent, and the banner comes back only for a later change. */
+    #[Route('/api/events/{eventId}/notices/dismiss', name: 'change_notices_dismiss', methods: ['POST'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function dismiss(string $eventId): Response
+    {
+        $this->changeNotices->dismiss($this->event($eventId));
+
+        return new Response(null, Response::HTTP_NO_CONTENT);
     }
 
     /** The countdown is on the host's screen (sc-134137): its ten seconds end ten seconds after the first time Soirely hears so, and the message goes three seconds later for a Cancel on its way; a report again answers that same end. 409 once it has gone, and 404 once it has been cancelled. Until a page shows it, it goes twenty seconds after the press, so a page that never shows it still sends it. */

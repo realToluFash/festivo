@@ -1,5 +1,7 @@
 {
   "es": [
+    "web:tellGuests.chipSms",
+    "mobile:tellGuests.chipSms",
     "web:support.billing.refund.currency.EUR",
     "web:staffRates.hoursMinutes",
     "web:app.name",
@@ -166,6 +168,10 @@
     "web:budgetMenu.subtotal"
   ],
   "fr": [
+    "web:tellGuests.chipSms",
+    "web:tellGuests.message",
+    "mobile:tellGuests.chipSms",
+    "mobile:tellGuests.message",
     "mobile:budgetAssist.counted.tables_one",
     "mobile:budgetAssist.counted.tables_other",
     "web:budgetAssist.counted.tables_one",
@@ -514,6 +520,8 @@
     "messagesCounts:how_service_went.column.table",
     "web:seatAssist.tables_one",
     "web:seatAssist.tables_other",
+    "mobile:seatAssist.tables_one",
+    "mobile:seatAssist.tables_other",
     "mobile:runningOrder.minutes_one",
     "mobile:runningOrder.minutes_other",
     "web:support.billing.source.paddle",
@@ -554,6 +562,8 @@
     "web:menuCosts.menu"
   ],
   "pt": [
+    "web:tellGuests.chipSms",
+    "mobile:tellGuests.chipSms",
     "web:support.billing.refund.currency.EUR",
     "messagesCounts:invitation.email.from",
     "web:staffRates.hoursMinutes",

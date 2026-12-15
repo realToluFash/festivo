@@ -16,6 +16,10 @@ const SHEET = stylesheet(import.meta.dirname, 'deskReflow.css');
 const AT_320 = mediaBlock('(width <= 40rem)', SHEET);
 const DESK = '.today.desk:not(.dp-fit)';
 const MESSAGES = stylesheet(import.meta.dirname, 'messages.css');
+const SCHEDULED_EDIT_FOOTER = stylesheet(
+  import.meta.dirname,
+  '../routes/app/events/scheduledEditFooter.css',
+);
 const COMPOSER_NARROW = MESSAGES.slice(MESSAGES.indexOf('@container mg-composer (width < 28rem)'));
 
 async function shellOf(path: string): Promise<HTMLElement> {
@@ -85,6 +89,34 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
       expect(within(shell).getByRole('button', { name: 'Prévisualiser' })).toBeDefined();
       expect(within(shell).getByRole('button', { name: /Insérer/u })).toBeDefined();
       expect(within(shell).getByRole('button', { name: 'Envoyer' }).className).toBe('mg-send');
+    },
+  );
+
+  it.each([
+    ['scheduledEdit', 'pt', 'Alterar data e hora', 'Guardar'],
+    ['scheduledPausedEdit', 'fr', 'Changer la date et l’heure', 'Enregistrer'],
+  ])(
+    '%s in %s: the edit footer wraps only between buttons, words whole, Save at the right edge (sc-175598)',
+    SLOW,
+    async (state, locale, changeWhen, save) => {
+      expect(cssRule('.mg-tools.is-editing', SCHEDULED_EDIT_FOOTER)).toContain('flex-wrap: wrap;');
+      expect(cssRule('.mg-edit-ends', SCHEDULED_EDIT_FOOTER)).toMatch(
+        /flex-wrap: wrap;\s+justify-content: flex-end;[\s\S]*margin-left: auto;/u,
+      );
+      expect(cssRule('.mg-edit-ends > .desk-text', SCHEDULED_EDIT_FOOTER)).toMatch(
+        /max-width: 100%;\s+overflow-wrap: normal;\s+text-align: start;\s+white-space: normal;/u,
+      );
+
+      const shell = await shellOf(
+        `/demo/events/evt-wed-4/messages?state=${state}&locale=${locale}`,
+      );
+      const saveButton = await within(shell).findByRole('button', { name: save }, WAIT);
+      const ends = saveButton.parentElement;
+
+      expect(ends?.className).toBe('mg-edit-ends');
+      expect(ends?.lastElementChild).toBe(saveButton);
+      expect(ends?.closest('.mg-tools')?.getAttribute('lang')).toBe(locale);
+      expect(within(shell).getByRole('button', { name: changeWhen }).parentElement).toBe(ends);
     },
   );
 

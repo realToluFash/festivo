@@ -1,3 +1,5 @@
+import { type Translate, tellWhatsAppHold } from '@soirely/domain';
+
 import { type SampleEvent, CLOCKS, sampleEvent } from './events.ts';
 import {
   type ConvoId,
@@ -151,6 +153,25 @@ const MENU_ONE: Figures = {
   balance: BALANCE,
 };
 
+/** An audience whose only paid channel is WhatsApp: four guests by WhatsApp, none by text (sc-171830, #175622). */
+const WHATSAPP_ONLY: Figures = {
+  ...STANDARD,
+  pills: [
+    { channel: 'email', count: 128 },
+    { channel: 'whatsApp', count: 4 },
+  ],
+  credits: 20,
+};
+
+/** Four guests reached by WhatsApp alone: no email, no texts (sc-171830, #175688). */
+const WHATSAPP_NO_EMAIL: Figures = {
+  count: 4,
+  pills: [{ channel: 'whatsApp', count: 4 }],
+  unreachable: [],
+  credits: 10,
+  balance: 10,
+};
+
 const WHO: Record<TellKind, string | null> = {
   fields: MW.tellWho,
   pause: MW.tellWho,
@@ -253,6 +274,27 @@ export function creditsWords(figures: Figures): string {
     figures.pills.some((pill) => pill.channel === channel && pill.count > 0);
 
   return many(usesKey(reaches('sms'), reaches('whatsApp')), figures.credits);
+}
+
+export function heldWords(figures: Figures, t: Translate): string | null {
+  const count = figures.held ?? 0;
+  if (count <= 0) return null;
+
+  const reached = (channel: Pill['channel']) =>
+    figures.pills.find((pill) => pill.channel === channel)?.count ?? 0;
+  const toldByWhatsApp = reached('whatsApp');
+  const toldByTexts = reached('sms');
+  const hold = tellWhatsAppHold({
+    toldByEmail: reached('email'),
+    toldByTexts,
+    toldByWhatsApp,
+    textsHeld: 0,
+    whatsAppHeld: count,
+  });
+
+  if (hold != null) return t(`tellGuests.${hold.key}`, { count: hold.count });
+
+  return toldByTexts > 0 ? t('eventMessages.smsHeld', { count }) : null;
 }
 
 /** The quiet-hours line names exactly the paid channels in the audience, as the credits line does (sc-171830). */
@@ -394,6 +436,16 @@ const SEEDS: Partial<Record<TellState, TellSeed>> = {
     page: 'moved',
     changes: [START],
     figures: { ...STANDARD, balance: 20, credits: 20, held: 14 },
+  },
+  tellHeldWhatsApp: {
+    page: 'moved',
+    changes: [START],
+    figures: { ...WHATSAPP_ONLY, balance: 10, credits: 10, held: 2 },
+  },
+  tellHeldWhatsAppNoEmail: {
+    page: 'moved',
+    changes: [START],
+    figures: { ...WHATSAPP_NO_EMAIL, held: 2 },
   },
   tellQuiet: {
     page: 'moved',

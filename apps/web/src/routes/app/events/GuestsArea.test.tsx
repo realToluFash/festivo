@@ -6,7 +6,7 @@ import i18next from 'i18next';
 import { __setConfig, config } from '../../../config.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
-import { cssRule, stylesheet } from '../../../test-styles.ts';
+import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
 
 const NONE = {
@@ -2357,7 +2357,7 @@ describe('A guest’s opt-outs in their details (sc-3969)', () => {
       'Unsubscribed from email on Nov 1Only the guest can change this.',
     );
     expect(shown.filter((one) => one.includes('Only the guest'))).toHaveLength(1);
-    expect(shown.some((one) => one.includes('WhatsApp'))).toBe(false);
+    expect(within(column()).queryByText(/^Unsubscribed from WhatsApp on /)).toBeNull();
   });
 
   it('says texts under Mobile number, then the WhatsApp row closing the row once, when both are stopped', async () => {
@@ -2382,7 +2382,7 @@ describe('A guest’s opt-outs in their details (sc-3969)', () => {
     });
 
     expect(lines()).toContain('Unsubscribed from texts on Nov 1Only the guest can change this.');
-    expect(lines().some((one) => one.includes('WhatsApp'))).toBe(false);
+    expect(within(column()).queryByText(/^Unsubscribed from WhatsApp on /)).toBeNull();
   });
 
   it('has no line under a row that reads None', async () => {
@@ -5334,7 +5334,7 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     );
   });
 
-  it('erases the removal once its Undo runs out', async () => {
+  it('holds Undo while the result itself has focus and erases the removal after focus leaves', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const sent = await selecting({
@@ -5349,12 +5349,61 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
         within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove 1' }),
       );
       await waitFor(() => expect(said()[0]).toBe('1 guest removed.'));
-      (document.activeElement as HTMLElement | null)?.blur();
+      const result = screen.getByRole('button', { name: 'Undo' }).closest<HTMLElement>('.gm-said')!;
+      await waitFor(() => expect(document.activeElement).toBe(result));
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(11_000);
+      });
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
+      result.blur();
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(11_000);
       });
 
+      expect(
+        sent.some((one) => one.line === 'POST /api/events/ev_1/guests/removals/rm_1/erasure'),
+      ).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('holds Undo while the pointer is over the result and erases the removal after it leaves', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const sent = await selecting({
+        'POST /api/events/ev_1/guests/removals': () =>
+          json({ removal: 'rm_1', guests: 1, companions: 0, gone: 0 }),
+        'POST /api/events/ev_1/guests/removals/rm_1/erasure': () =>
+          new Response(null, { status: 204 }),
+      });
+      fireEvent.click(box('Select Kemi Bello'));
+      fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
+      fireEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove 1' }),
+      );
+      const undo = await screen.findByRole('button', { name: 'Undo' });
+      const result = undo.closest<HTMLElement>('.gm-said')!;
+      await waitFor(() => expect(document.activeElement).toBe(result));
+      result.blur();
+
+      const matches = vi
+        .spyOn(result, 'matches')
+        .mockImplementation((selectors) =>
+          selectors.split(',').some((one) => one.trim() === ':hover'),
+        );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(11_000);
+      });
+      expect(screen.getByRole('button', { name: 'Undo' })).toBe(undo);
+
+      matches.mockRestore();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(11_000);
+      });
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
       expect(
         sent.some((one) => one.line === 'POST /api/events/ev_1/guests/removals/rm_1/erasure'),
       ).toBe(true);
@@ -5411,7 +5460,15 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
   });
 });
 
-describe('Keyboard focus above the Guests selection dock (sc-173279)', () => {
+describe('Keyboard focus above the Guests dock (sc-173279, sc-173674)', () => {
+  it('makes the focusable result region scroll at the same half-window cap as the selection bar', () => {
+    const narrow = mediaBlock('(width <= 720px)', SELECT_CSS);
+    const scroll = cssRule('.gm-bar,\n  .gm-dock > .gm-said', narrow);
+
+    expect(scroll).toContain('max-height: 50dvh;');
+    expect(scroll).toContain('overflow-y: auto;');
+  });
+
   async function guests() {
     signedIn();
     await onGuests({
@@ -5433,6 +5490,37 @@ describe('Keyboard focus above the Guests selection dock (sc-173279)', () => {
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   }
 
+  async function expectRevealed(
+    dock: HTMLElement,
+    height: number,
+    shiftKey: boolean,
+    targets: readonly (readonly [HTMLElement, number])[],
+  ): Promise<void> {
+    const dockTop = 256 - 10 - height;
+    dock.style.position = 'fixed';
+    vi.spyOn(dock, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, dockTop, 300, height));
+
+    let scroll = 0;
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation((_x, y) => {
+      scroll += y ?? 0;
+    });
+    for (const [target, pageTop] of targets) {
+      target.style.outlineWidth = '2px';
+      target.style.outlineOffset = '2px';
+      vi.spyOn(target, 'getBoundingClientRect').mockImplementation(
+        () => new DOMRect(10, pageTop - scroll, 300, 44),
+      );
+      scroll = pageTop - dockTop - 8;
+
+      await tabTo(target, shiftKey);
+
+      expect(document.activeElement).toBe(target);
+      expect(target.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+      expect(target.getBoundingClientRect().bottom + 4).toBeLessThanOrEqual(dockTop);
+    }
+    expect(scrollBy).toHaveBeenCalledTimes(targets.length);
+  }
+
   it.each([
     { height: 128, shiftKey: false },
     { height: 128, shiftKey: true },
@@ -5445,36 +5533,71 @@ describe('Keyboard focus above the Guests selection dock (sc-173279)', () => {
       fireEvent.click(select);
 
       const dock = screen.getByRole('region', { name: 'Selected guests' }).parentElement!;
-      const dockTop = 256 - 10 - height;
-      dock.style.position = 'fixed';
-      vi.spyOn(dock, 'getBoundingClientRect').mockReturnValue(
-        new DOMRect(10, dockTop, 300, height),
-      );
-
-      let scroll = 0;
-      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation((_x, y) => {
-        scroll += y ?? 0;
-      });
-      for (const [target, pageTop] of [
+      await expectRevealed(dock, height, shiftKey, [
         [top, 380],
         [row, 940],
-      ] as const) {
-        target.style.outlineWidth = '2px';
-        target.style.outlineOffset = '2px';
-        vi.spyOn(target, 'getBoundingClientRect').mockImplementation(
-          () => new DOMRect(10, pageTop - scroll, 300, 44),
-        );
-        scroll = pageTop - dockTop - 8;
-
-        await tabTo(target, shiftKey);
-
-        expect(document.activeElement).toBe(target);
-        expect(target.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
-        expect(target.getBoundingClientRect().bottom + 4).toBeLessThanOrEqual(dockTop);
-      }
-      expect(scrollBy).toHaveBeenCalledTimes(2);
+      ]);
     },
   );
+
+  it.each([false, true])(
+    'reveals the top control and last row above the removal result alone (Shift+Tab: %s)',
+    async (shiftKey) => {
+      let listed = listOf([NGOZI, AMAKA]);
+      signedIn();
+      await onGuests({
+        'GET /api/events/ev_1/guests': () => json(listed),
+        'POST /api/events/ev_1/guests/removals': () => {
+          listed = listOf([AMAKA]);
+
+          return json({ removal: 'rm_1', guests: 1, companions: 3, gone: 0 });
+        },
+      });
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Ngozi Eze' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove from the list' }));
+      const prompt = await screen.findByRole('alertdialog');
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Remove 1' }));
+
+      const undo = await screen.findByRole('button', { name: 'Undo' });
+      expect(screen.queryByRole('region', { name: 'Selected guests' })).toBeNull();
+      const dock = undo.closest<HTMLElement>('.gm-dock')!;
+      const top = screen.getByRole('button', { name: 'Groups' });
+      const row = screen.getByRole('link', { name: /Chief Amaka Obi/u });
+      const topTarget = [top, 380] as const;
+      const rowTarget = [row, 940] as const;
+      undo.focus();
+      await expectRevealed(
+        dock,
+        96,
+        shiftKey,
+        shiftKey ? [rowTarget, topTarget] : [topTarget, rowTarget],
+      );
+    },
+  );
+
+  it('reveals Add guest above the removal result on an empty event', async () => {
+    let listed = listOf([AMAKA]);
+    signedIn();
+    await onGuests({
+      'GET /api/events/ev_1/guests': () => json(listed),
+      'POST /api/events/ev_1/guests/removals': () => {
+        listed = listOf([]);
+
+        return json({ removal: 'rm_1', guests: 1, companions: 0, gone: 0 });
+      },
+    });
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Chief Amaka Obi' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from the list' }));
+    const prompt = await screen.findByRole('alertdialog');
+    fireEvent.click(within(prompt).getByRole('button', { name: 'Remove 1' }));
+
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    expect(screen.getByText('No guests yet')).toBeDefined();
+    const dock = undo.closest<HTMLElement>('.gm-dock')!;
+    const add = screen.getByRole('button', { name: 'Add guest' });
+    undo.focus();
+    await expectRevealed(dock, 96, false, [[add, 520]]);
+  });
 
   it('leaves pointer focus, focus inside the dock, and the undocked page to the browser', async () => {
     const { row, top, select } = await guests();
@@ -7356,7 +7479,7 @@ describe('Send invitations and Send invitation (sc-3971)', () => {
     await openNgozi();
 
     const row = within(column()).getByRole('button', { name: /^Send invitation/u });
-    expect(row.textContent).toContain('Soirely sends it to them by email or text.');
+    expect(within(row).getByText(i18next.t('guestList.sendInvitationLine'))).toBeTruthy();
     const rows = within(column()).getAllByRole('button', {
       name: /^(Send invitation|Copy invitation link)/u,
     });

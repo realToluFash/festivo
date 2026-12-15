@@ -281,6 +281,7 @@ export function AccountPage({
         rows={rows}
         opened={opened}
         error={rowError != null && rowError.id === opened ? rowError.message : null}
+        errorAttempt={rowError}
         addRef={targets[adding]}
         sendRef={targets.send}
         promoteRef={targets.promote}

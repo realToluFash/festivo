@@ -380,8 +380,7 @@ function guard(ro: RunOut, a: Access, what: Doing): RunOut | null {
 }
 
 export function openPanel(ro: RunOut, from: 'choose' | 'kitchen', a: Access): RunOut {
-  const no = guard(ro, a, 'choose');
-  if (no != null) return no;
+  if (!a.manage) return refused(ro, NO_MANAGE_LINE);
   return { ...copy(ro), panel: true, openedFrom: from, refused: '', say: '' };
 }
 

@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
+import { useFieldRefusal } from '../../kit/fieldRefusal.ts';
 import { headingOf, weekdayOf } from '../../kit/myNight.ts';
 import {
   keysUpScroll,
@@ -111,7 +112,7 @@ export function BriefingPanel({
   const body = (
     <>
       {side.kind === 'copy' && (
-        <CopyList people={people} acts={acts} state={copying} onClose={onClose} />
+        <CopyList people={people} acts={acts} state={copying} onClose={onClose} phone={phone} />
       )}
       {side.kind === 'rules' && (
         <Rules
@@ -167,11 +168,13 @@ function CopyList({
   acts,
   state,
   onClose,
+  phone,
 }: {
   people: readonly StaffEntry[];
   acts: boolean;
   state: BriefingCopy;
   onClose: () => void;
+  phone: boolean;
 }) {
   const { t } = useTranslation();
   const listed = withShifts(people);
@@ -209,7 +212,11 @@ function CopyList({
           .join(' · ');
 
         return (
-          <View key={one.id} style={styles.copyRow} testID={`briefing.copy.row.${one.id}`}>
+          <View
+            key={one.id}
+            style={[styles.copyRow, phone ? styles.copyRowPhone : styles.copyRowTablet]}
+            testID={`briefing.copy.row.${one.id}`}
+          >
             <View style={styles.shrink}>
               <Text size={17} weight="semibold">
                 {one.fullName}
@@ -275,6 +282,7 @@ function Rules({
   const [cut, setCut] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [wrong, setWrong] = useState<string | null>(null);
   const [boxTop, setBoxTop] = useState(0);
   const was = useRef(editing);
@@ -347,6 +355,7 @@ function Rules({
           ? error.fieldErrors().rules
           : undefined;
       setWrong(field ?? t('briefing.notSaved'));
+      reportRefusal();
     } finally {
       setSaving(false);
     }
@@ -446,7 +455,12 @@ function Rules({
         style={sideways && styles.grow}
         onLayout={({ nativeEvent: { layout } }) => measured('box', layout.y + layout.height)}
       >
-        <Field label={t('briefing.rules')} error={wrong} errorAside={sideways}>
+        <Field
+          label={t('briefing.rules')}
+          error={wrong}
+          errorAttempt={errorAttempt}
+          errorAside={sideways}
+        >
           {box}
         </Field>
       </View>
@@ -461,7 +475,7 @@ function Rules({
       >
         {wrongAside != null && (
           <View testID="briefing.rules.notSaved">
-            <FieldError message={wrongAside} />
+            <FieldError message={wrongAside} attempt={errorAttempt} />
           </View>
         )}
         {countShown != null && (
@@ -630,11 +644,11 @@ const styles = StyleSheet.create({
   sidewaysActs: { flexBasis: 280, flexShrink: 1, gap: tokens.spaceSm },
   grow: { flex: 1, minWidth: 0 },
   empty: { gap: tokens.spaceMd, alignItems: 'flex-start' },
-  copyRow: {
-    gap: tokens.spaceMd,
+  copyRow: { gap: tokens.spaceMd, borderColor: tokens.colorBorder },
+  copyRowPhone: { paddingTop: tokens.spaceMd, borderTopWidth: 1 },
+  copyRowTablet: {
     paddingBottom: tokens.spaceMd,
     borderBottomWidth: 1,
-    borderBottomColor: tokens.colorBorder,
   },
   acts: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm, alignItems: 'center' },
   missed: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },

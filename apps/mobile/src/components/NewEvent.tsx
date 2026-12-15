@@ -28,7 +28,15 @@ import {
   visibleLength,
 } from '@soirely/domain';
 import { launchImageLibraryAsync } from 'expo-image-picker';
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Platform,
   StyleSheet,
@@ -41,6 +49,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { currentLocale, dateLocale } from '../i18n/index.ts';
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { coverRefusalOf, pickedFile, pickedRefusal } from '../kit/coverUpload.ts';
 import {
   type EventErrors,
@@ -86,11 +95,13 @@ import {
 } from './EventEdits.tsx';
 import { useEnquiryDraft } from './EnquiryDraft.tsx';
 import { EventNotice } from './EventNotice.tsx';
-import { focusChecked } from './Field.tsx';
+import { focusChecked, focusRefused } from './Field.tsx';
 import { useFromEnquiry } from './FromEnquiryParts.tsx';
 import { DoneLine, Legend, SheetBody, SheetLayer } from './FormLayers.tsx';
 import { BoxField, type Picking, pick } from './MomentPick.tsx';
 import { ReadOut, useReadOut, useSendingWords } from './ReadOut.tsx';
+import { ScreenScroll } from './Screen.tsx';
+import { checkedIntoView } from './intoView.ts';
 import { endLandingSoon, landingAfter } from './landing.ts';
 import { type FormSection, keysGoDownFor, sectionQuiet, typedIn } from './refusedField.ts';
 import {
@@ -101,6 +112,8 @@ import {
 import { usePickerFocusBack } from './pickerFocusBack.ts';
 import { Pill } from './SettingsParts.tsx';
 import { ASK_WIDTH, type AskProps, FocusedBodyScroll, FocusedScreen } from './Summary.tsx';
+
+type DraftFocus = { target: ScreenReaderTarget; focus: () => void };
 
 type Status = 'editing' | 'sending' | 'failed' | 'created';
 
@@ -146,6 +159,7 @@ export function NewEventScreen({
   const [typed, setTyped] = useState(from);
   const [endChosen, setEndChosen] = useState(false);
   const [moved, setMoved] = useState<string | null>(null);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [errors, setErrors] = useState<EventErrors>({});
   const [hostErrors, setHostErrors] = useState<HostErrors>({});
   const [hostsChecked, setHostsChecked] = useState(false);
@@ -190,6 +204,7 @@ export function NewEventScreen({
   const noteInput = useRef<TextInputInstance>(null);
   const describeInput = useRef<TextInputInstance>(null);
   const hostInputs = useRef(new Map<number, TextInputInstance>());
+  const [draftFocus, setDraftFocus] = useState<DraftFocus | null>(null);
   const pickers = {
     type: useRef<ViewInstance>(null),
     startsAt: useRef<ViewInstance>(null),
@@ -364,6 +379,7 @@ export function NewEventScreen({
     describeWrong = false,
   ): boolean {
     setErrors(found);
+    reportRefusal();
     setHostErrors(hostFound);
     const first = firstRefusedOf(found, hostFound, hosts);
     if (describeWrong && !aboveCover(first)) {
@@ -439,12 +455,17 @@ export function NewEventScreen({
   }
 
   function focusDrafted(field: DraftField): void {
-    if (field === 'name') return focusChecked(nameInput);
-    if (field === 'venueName') return focusChecked(venueNameInput);
-    if (field === 'host') {
-      const first = hosts[0];
-      const input = first == null ? undefined : hostInputs.current.get(first.key);
-      if (input != null) focusChecked({ current: input });
+    const firstHost = hosts[0];
+    const textFields = {
+      name: nameInput,
+      venueName: venueNameInput,
+      host: { current: firstHost == null ? null : (hostInputs.current.get(firstHost.key) ?? null) },
+    };
+    if (field === 'name' || field === 'venueName' || field === 'host') {
+      const input = textFields[field];
+      if (input.current != null) {
+        setDraftFocus({ target: input.current, focus: () => focusRefused(input) });
+      }
       return;
     }
     const picker = {
@@ -453,7 +474,9 @@ export function NewEventScreen({
       end: pickers.endsAt,
       timeZone: pickers.timeZone,
     }[field];
-    moveScreenReaderFocus(picker.current);
+    if (picker.current != null) {
+      setDraftFocus({ target: picker.current, focus: () => moveScreenReaderFocus(picker.current) });
+    }
   }
 
   /** `confirmed` once the person has chosen Create event over proposals still left (sc-31233). */
@@ -772,6 +795,7 @@ export function NewEventScreen({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        <DraftFieldFocus request={draftFocus} />
         {enquiry.notice}
         {assistant?.panel}
         <Part
@@ -779,10 +803,15 @@ export function NewEventScreen({
           quiet={landing != null && landing !== 'type'}
           legendQuiet={landing === 'type'}
         >
-          <View importantForAccessibility={landing === 'type' ? 'no-hide-descendants' : 'auto'}>
+          <View
+            style={styles.part}
+            importantForAccessibility={landing === 'type' ? 'no-hide-descendants' : 'auto'}
+          >
             <EventField
               label={t('eventForm.name')}
+              afterField={assistant?.strip('name')}
               error={errors.name ?? null}
+              errorAttempt={errorAttempt}
               help={t('eventForm.nameCount', {
                 count: eventNameLength(draft.name),
                 most: EVENT_NAME_MAXIMUM,
@@ -802,12 +831,13 @@ export function NewEventScreen({
                 testID="eventForm.name"
               />
             </EventField>
-            {assistant?.strip('name')}
           </View>
-          <View ref={fields.type}>
+          <View ref={fields.type} style={styles.part}>
             <EventField
               label={t('eventForm.type')}
+              afterField={assistant?.strip('type')}
               error={errors.type ?? null}
+              errorAttempt={errorAttempt}
               linesQuiet={quietAfter === 'type'}
               held={landing === 'type'}
             >
@@ -822,7 +852,6 @@ export function NewEventScreen({
                 testID="eventForm.type"
               />
             </EventField>
-            {assistant?.strip('type')}
           </View>
         </Part>
 
@@ -838,9 +867,9 @@ export function NewEventScreen({
             refs={hostInputs}
             off={busy}
             onSaid={setSaid}
+            afterFirstName={assistant?.strip('host')}
             testID="eventForm.hosts"
           />
-          {assistant?.strip('host')}
         </Part>
         {enquiry.lead}
 
@@ -893,12 +922,15 @@ export function NewEventScreen({
               firstRef={pickers.startsAt}
               onPick={(mode) => !busy && pickStart(mode)}
               testID="eventForm.start"
+              proposal={assistant?.strip('start')}
+              linesQuiet={quietAfter === 'startsAt'}
             >
-              <Lines quiet={quietAfter === 'startsAt'}>
-                {errors.startsAt != null && <AlertLine text={errors.startsAt} />}
-                {skipped != null && <Hint words={skipped} said />}
-                {assistant?.strip('start')}
-              </Lines>
+              {(errors.startsAt != null || skipped != null) && (
+                <Lines quiet={quietAfter === 'startsAt'}>
+                  {errors.startsAt != null && <AlertLine text={errors.startsAt} />}
+                  {skipped != null && <Hint words={skipped} said />}
+                </Lines>
+              )}
             </DatePair>
           </View>
           <View ref={fields.endsAt} style={styles.part}>
@@ -911,6 +943,8 @@ export function NewEventScreen({
               firstRef={pickers.endsAt}
               onPick={(mode) => !busy && pickEnd(mode)}
               testID="eventForm.end"
+              proposal={assistant?.strip('end')}
+              linesQuiet={quiet('endsAt') || quietAfter === 'endsAt'}
             >
               <Lines quiet={quiet('endsAt') || quietAfter === 'endsAt'}>
                 {errors.endsAt != null ? (
@@ -920,7 +954,6 @@ export function NewEventScreen({
                 ) : (
                   <Hint words={t('eventForm.endsHint')} />
                 )}
-                {assistant?.strip('end')}
               </Lines>
             </DatePair>
           </View>
@@ -928,6 +961,7 @@ export function NewEventScreen({
 
         <Part head={t('eventForm.venueHeading')} quiet={quiet('venueName') || landing != null}>
           <VenueFieldsView
+            errorAttempt={errorAttempt}
             name={venue.name}
             address={venue.address}
             onName={(name) => {
@@ -950,10 +984,10 @@ export function NewEventScreen({
             nameRef={venueNameInput}
             addressRef={venueAddressInput}
             off={busy}
+            afterName={assistant?.strip('venueName')}
             listInSight
             testID="eventForm.venue"
           />
-          {assistant?.strip('venueName')}
           <ArrivalNoteField
             note={venue.note}
             onNote={(note) => changeVenue({ note })}
@@ -971,11 +1005,14 @@ export function NewEventScreen({
         >
           <View
             ref={fields.timeZone}
+            style={styles.part}
             importantForAccessibility={landing === 'currency' ? 'no-hide-descendants' : 'auto'}
           >
             <EventField
               label={t('eventForm.timeZone')}
+              afterField={assistant?.strip('timeZone')}
               error={errors.timeZone ?? null}
+              errorAttempt={errorAttempt}
               linesQuiet={quietAfter === 'timeZone'}
               held={landing === 'zone'}
               help={t('eventForm.timesIn', { zone: timeZone })}
@@ -990,7 +1027,6 @@ export function NewEventScreen({
                 testID="eventForm.timeZone"
               />
             </EventField>
-            {assistant?.strip('timeZone')}
           </View>
           <View
             ref={fields.currency}
@@ -1001,6 +1037,7 @@ export function NewEventScreen({
             <EventField
               label={t('eventForm.currency')}
               error={errors.currency ?? null}
+              errorAttempt={errorAttempt}
               linesQuiet={quietAfter === 'currency'}
               held={landing === 'currency'}
               help={
@@ -1056,6 +1093,16 @@ function useLanding(list: ListOpen | null): ListOpen | null {
   );
 
   return landing;
+}
+
+function DraftFieldFocus({ request }: { request: DraftFocus | null }) {
+  const scroll = useContext(ScreenScroll);
+  useEffect(() => {
+    if (request == null || scroll == null) return;
+    return checkedIntoView(scroll, request.target, request.focus, Platform.OS === 'android');
+  }, [request, scroll]);
+
+  return null;
 }
 
 function Part({

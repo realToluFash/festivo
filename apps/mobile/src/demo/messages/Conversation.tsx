@@ -40,7 +40,14 @@ import {
   draftChip,
   toChip,
 } from './MessagesModel.ts';
-import { type ResendTicks, isPageOnly, reachViewOf, resendOf, resendTicksOf } from './Reach.ts';
+import {
+  type ResendTicks,
+  inviteReceiptOf,
+  isPageOnly,
+  reachViewOf,
+  resendOf,
+  resendTicksOf,
+} from './Reach.ts';
 import { parkingReachOf, parkingWentOn } from './ReasonsSample.ts';
 import {
   GUESTS,
@@ -88,14 +95,16 @@ import {
   guestOf,
   headLineOf,
   languageOf,
+  movesSenders,
   nameOf,
   noticeLineOf,
   quietLine,
+  addressesHidden,
   readsOnly,
   tellsOfAnswer,
   refusalOf as noticeRefusal,
 } from './NoticeStates.ts';
-import { NW } from './NoticeWords.ts';
+import { NW, sayNotice } from './NoticeWords.ts';
 import { tapParts } from './TapParts.tsx';
 import { tapFor, tapItemsOf } from './TapStates.ts';
 import { MoreActions, StoppedInset } from './StopWritingParts.tsx';
@@ -223,7 +232,7 @@ function unknownParts(talk: Talk): Parts {
   const matched = m.matched;
   const answer = m.answers.unknown;
   const kase = caseFor(m, 'unknown');
-  const hidden = readsOnly(m);
+  const hidden = addressesHidden(m);
   const reader = m.reader ?? READER;
   const doneOrWaiting = m.done.includes('unknown') ? (
     <TextAction
@@ -245,7 +254,7 @@ function unknownParts(talk: Talk): Parts {
     line:
       matched == null
         ? say.where(CHANNEL_WORD.email, W.notMatched)
-        : say.where(guest.head, W.matchedByHand),
+        : say.where(hidden ? CHANNEL_WORD.email : guest.head, W.matchedByHand),
     right:
       headOf(talk.stop, 'unknown') === 'none' ? undefined : matched == null ? (
         doneOrWaiting
@@ -274,7 +283,14 @@ function unknownParts(talk: Talk): Parts {
             )}
           </View>
         ) : (
-          <SystemLine text={say.matchedLine(matched, READER, guest.head)} glyph="tick" />
+          <SystemLine
+            text={
+              hidden
+                ? sayNotice.matchedLineNoAddress(matched, reader)
+                : say.matchedLine(matched, READER, guest.head)
+            }
+            glyph="tick"
+          />
         )}
         {matched != null && kase?.extras != null && noticeExtras(kase.extras, matched)}
         {answer != null && (
@@ -467,7 +483,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
   const { stop } = talk;
   const stopped = stop.stopped[key];
   const head = headOf(stop, key);
-  const change = kase?.shared != null && (
+  const change = movesSenders(kase) && (
     <TextAction label={W.changeGuest} onPress={talk.onMatch} testID="messages.changeGuest" />
   );
   const right =
@@ -1282,7 +1298,8 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       foot: readsOnly(m) ? <NoManageCard /> : followUp(W.writeToThem),
     };
   }
-  if (key === 'invite')
+  if (key === 'invite') {
+    const invite = inviteReceiptOf(m);
     return {
       title: W.invitation,
       line:
@@ -1320,9 +1337,10 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
                 of={INVITATION.of}
                 seen={INVITATION.seen}
                 onWho={talk.onWhoInvited}
+                gone={invite.gone}
               />
             )}
-            <SystemLine text={say.nowInvited(INVITATION.reached)} glyph="tick" />
+            {invite.nowInvited != null && <SystemLine text={invite.nowInvited} glyph="tick" />}
             {today}
             {own?.stream}
           </>
@@ -1330,6 +1348,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       align: own?.align ?? 'end',
       foot: m.resending ? undefined : readsOnly(m) ? <NoManageCard /> : followUp(W.writeToThem),
     };
+  }
   return { title: W.invitation, stream: null, align: 'end' };
 }
 

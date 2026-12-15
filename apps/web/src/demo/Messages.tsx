@@ -46,6 +46,7 @@ import {
   cancelledFocus,
   dayWords,
   draftOf,
+  latestWaitingNew,
   filled,
   guestOf,
   isGuest,
@@ -691,11 +692,21 @@ function Messages({
     if (closed != null || !to.manage) return;
     remember('new');
     leaveCard(null);
-    if (inbox.pane.kind !== 'compose')
-      act({
-        kind: 'compose',
-        draft: draftOf({ kind: 'all' }, 'write', false, freshId(inbox)),
-      });
+    if (inbox.pane.kind === 'compose') {
+      focus('subject');
+      return;
+    }
+    const waiting = latestWaitingNew(inbox);
+
+    if (waiting != null) {
+      act({ kind: 'open', id: waiting });
+      focus('body');
+      return;
+    }
+    act({
+      kind: 'compose',
+      draft: draftOf({ kind: 'all' }, 'write', false, freshId(inbox)),
+    });
     focus('subject');
   }
 

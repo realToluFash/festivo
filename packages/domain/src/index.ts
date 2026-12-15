@@ -147,5 +147,6 @@ export * from './whoGetsIt.ts';
 export * from './howServiceWent.ts';
 export * from './notSold.ts';
 export * from './seatProposal.ts';
-
 export * from './guestConversations.ts';
+export * from './tellGuests.ts';
+export * from './waitingNewMessages.ts';

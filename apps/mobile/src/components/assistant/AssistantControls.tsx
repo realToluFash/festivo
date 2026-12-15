@@ -130,7 +130,7 @@ export function AssistantForm({
         onChangeText={onChangeText}
         placeholder={label}
         accessibilityLabel={label}
-        grows={large ? INPUT_LINES_LARGE : INPUT_LINES}
+        grows={value === '' ? true : large ? INPUT_LINES_LARGE : INPUT_LINES}
         style={large ? styles.inputLarge : styles.input}
         testID="assistant.input"
       />

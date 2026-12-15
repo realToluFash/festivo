@@ -448,6 +448,7 @@ export const ASSISTANT_STATES = [
   'titleMessagesLinked',
   'titleSeating',
   'titleBudget',
+  'promptFr',
   'budget',
   'onComputer',
   'costAnswered',
@@ -489,6 +490,8 @@ export interface Start {
   overview: null | Overview;
   /** sc-3983, Decided 13 Dec: the language of the title row the demo compares, Assistant's word with it. */
   titleIn: 'en' | 'pt';
+  /** sc-3983, #176827: the input's prompt in French, the longest of the four, for the empty field at the largest text. */
+  promptIn: 'en' | 'fr';
 }
 
 const CLOSED: Start = {
@@ -508,6 +511,7 @@ const CLOSED: Start = {
   budget: null,
   overview: null,
   titleIn: 'en',
+  promptIn: 'en',
 };
 
 export function turnOf(question: string, reply: BudgetReply): Turn {
@@ -603,6 +607,8 @@ export function startOf(state: AssistantState): Start {
       return { ...open, area: 'seating' };
     case 'titleBudget':
       return inBudget(LINES, null);
+    case 'promptFr':
+      return { ...open, promptIn: 'fr' };
     case 'budget':
       return inBudget(LINES, null);
     case 'onComputer':

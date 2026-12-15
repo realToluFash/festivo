@@ -3,6 +3,7 @@ import { type RefObject, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import type { CodeError } from '../kit/accountPage.ts';
 import { tokens } from '../theme/tokens.ts';
 import {
@@ -95,6 +96,7 @@ export function VerifyScreen({
   const code = useRef(prefill);
   const field = useRef<TextInputInstance>(null);
   const [pasted, setPasted] = useState<{ code: string; count: number } | null>(null);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const paste = usePasteCode((found) => {
     code.current = found;
     setError(null);
@@ -120,6 +122,7 @@ export function VerifyScreen({
 
   function show(says: CodeSays): void {
     setError(says.error);
+    reportRefusal();
     setRefusal(says.checked ? null : says);
     if (says.checked) focusChecked(field);
     else focusRefused(field);
@@ -155,7 +158,12 @@ export function VerifyScreen({
         <CodeExpired title={spent.title} line={spent.line} />
       ) : (
         <View style={styles.field}>
-          <Field label={codeLabel} error={error && errors[error]} refusal={refusal}>
+          <Field
+            label={codeLabel}
+            error={error && errors[error]}
+            refusal={refusal}
+            errorAttempt={errorAttempt}
+          >
             <CodeField
               key={`${sent}.${pasted?.count ?? 0}`}
               ref={field}
@@ -201,7 +209,7 @@ export function VerifyScreen({
       )}
       {note != null && (
         <AnswerInView answer={note.answer}>
-          <FieldError message={note.words} />
+          <FieldError message={note.words} attempt={note.answer} />
         </AnswerInView>
       )}
     </FocusedScreen>

@@ -32,6 +32,7 @@ import {
 } from 'react-native';
 
 import { dateLocale } from '../i18n/index.ts';
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { flagWords } from '../kit/flagWords.ts';
 import { type RequestPart, requestStop, requestStops } from '../kit/planFocus.ts';
 import {
@@ -130,7 +131,7 @@ export function RequestsPart({
   const [headRoom, setHeadRoom] = useState(0);
   const [declining, setDeclining] = useState<string | null>(null);
   const [reason, setReason] = useState('');
-  const [reasonWrong, setReasonWrong] = useState(false);
+  const [reasonWrong, setReasonWrong, reasonWrongAttempt] = useFieldRefusal(false);
   const reasonRef = useRef<TextInputInstance | null>(null);
   const declineRefs = useRef(new Map<string, ViewInstance | null>());
   const buttonRefs = useRef(new Map<string, ViewInstance | null>());
@@ -410,6 +411,7 @@ export function RequestsPart({
                   <Field
                     label={t('service.floor.requests.reason')}
                     error={reasonWrong ? t('service.floor.requests.sayWhy') : null}
+                    errorAttempt={reasonWrongAttempt}
                   >
                     <TextField
                       accessibilityLabel={t('service.floor.requests.reason')}
@@ -725,6 +727,7 @@ export function AddRequestForm({
   quick: QuickWords;
 }) {
   const { t, i18n } = useTranslation();
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [wrong, setWrong] = useState<RequestField[]>([]);
   const [failed, setFailed] = useState(false);
   const [dishes, setDishes] = useState<PlateDishesState>(() => dishesOnOpen(form.kind));
@@ -811,6 +814,7 @@ export function AddRequestForm({
     });
     if (missing.length > 0) {
       setWrong(missing);
+      reportRefusal();
       if (missing[0] === 'kind') moveScreenReaderFocus(kindRef.current);
       if (missing[0] === 'seat') moveScreenReaderFocus(seatRef.current);
       if (missing[0] === 'dish') moveScreenReaderFocus(dishRef.current ?? seatRef.current);
@@ -840,6 +844,7 @@ export function AddRequestForm({
       <Field
         label={t('service.floor.requests.kind')}
         error={hasError('kind') ? t('service.floor.requests.chooseKind') : null}
+        errorAttempt={errorAttempt}
       >
         <View style={styles.choices} accessibilityRole="radiogroup">
           {REQUEST_KINDS.map((kind, at) => (
@@ -868,6 +873,7 @@ export function AddRequestForm({
       <Field
         label={t(plate ? 'service.floor.requests.plate.whose' : 'service.floor.requests.who')}
         error={hasError('seat') ? t('service.floor.requests.plate.chooseSeat') : null}
+        errorAttempt={errorAttempt}
         help={whys}
         ref={seatRef}
       >
@@ -889,6 +895,7 @@ export function AddRequestForm({
         <Field
           label={t('service.floor.requests.plate.newDish')}
           error={hasError('dish') ? t('service.floor.requests.plate.unreadDish') : null}
+          errorAttempt={errorAttempt}
           ref={dishRef}
         >
           <View style={styles.unread} testID="floor.requests.dish.unread">
@@ -907,6 +914,7 @@ export function AddRequestForm({
         <Field
           label={t('service.floor.requests.plate.newDish')}
           error={hasError('dish') ? t('service.floor.requests.plate.chooseDish') : null}
+          errorAttempt={errorAttempt}
           ref={dishRef}
         >
           <DishChoices seat={chosen} on={form.dish} onPick={(dish) => set({ dish })} />
@@ -915,6 +923,7 @@ export function AddRequestForm({
       <Field
         label={t('service.floor.requests.words')}
         error={hasError('words') ? t('service.floor.requests.sayWhat') : null}
+        errorAttempt={errorAttempt}
         help={t('service.floor.requests.wordsCount', {
           count: visibleLength(form.words),
           max: REQUEST_WORDS_MAX,

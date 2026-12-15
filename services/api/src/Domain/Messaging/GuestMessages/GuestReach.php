@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\GuestMessages;
 
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
+use App\Domain\Messaging\EmailAddressHash;
+use App\Domain\Messaging\EmailSuppressions;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Domain\Messaging\Sms\SmsQuietHours;
@@ -49,6 +51,7 @@ final readonly class GuestReach
         private GuestRepository $guestRepository,
         private InboundMessageRepository $inboundMessages,
         private GuestSuppressions $guestSuppressions,
+        private EmailSuppressions $emailSuppressions,
         private WhatsAppConsents $whatsAppConsents,
         private WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
         private EventRepository $eventRepository,
@@ -92,9 +95,11 @@ final readonly class GuestReach
             Type\vec(Type\instance_of(Guest::class))->coerce($this->guestRepository->findBy(['id' => $ids])),
             static fn (Guest $guest): array => [$guest->getId()->toRfc4122(), $guest],
         ));
-        $stopped = $this->guestSuppressions->among($organisation, GuestChannel::Email, Vec\filter_nulls(Vec\map(Vec\values($guests), static fn (Guest $guest): ?string => $replyAddresses[$guest->getId()->toRfc4122()] ?? $guest->getEmail())));
+        $addresses = Vec\filter_nulls(Vec\map(Vec\values($guests), static fn (Guest $guest): ?string => $replyAddresses[$guest->getId()->toRfc4122()] ?? $guest->getEmail()));
+        $stopped = $this->guestSuppressions->among($organisation, GuestChannel::Email, $addresses);
+        $suppressed = $this->emailSuppressions->reasonsAmong($addresses);
 
-        return Vec\filter_nulls(Vec\map($ids, static function (Uuid $id) use ($guests, $stopped, $replyAddresses): ?PlannedDelivery {
+        return Vec\filter_nulls(Vec\map($ids, static function (Uuid $id) use ($guests, $stopped, $suppressed, $replyAddresses): ?PlannedDelivery {
             $guest = $guests[$id->toRfc4122()] ?? null;
 
             if (null === $guest || $guest->isErased()) {
@@ -102,9 +107,11 @@ final readonly class GuestReach
             }
 
             $address = $replyAddresses[$id->toRfc4122()] ?? $guest->getEmail();
+            $report = null === $address ? null : ($suppressed[EmailAddressHash::normalised($address)] ?? null);
             $reason = match (true) {
                 null === $address || '' === $address => DeliveryNotSentReason::NoAddress,
-                $guest->isEmailBouncing() && Str\lowercase($address) === Str\lowercase($guest->getEmail() ?? '') => DeliveryNotSentReason::Bouncing,
+                MailProviderReport::Complained === $report => DeliveryNotSentReason::Complained,
+                MailProviderReport::Bounced === $report || ($guest->isEmailBouncing() && Str\lowercase($address) === Str\lowercase($guest->getEmail() ?? '')) => DeliveryNotSentReason::Bouncing,
                 isset($stopped[$address]) => $stopped[$address]->notSent(),
                 default => null,
             };
@@ -197,16 +204,17 @@ final readonly class GuestReach
     }
 
     /**
-     * @param array<string, string> $replyNumbers
      * @param list<PlannedDelivery> $emails       the guests the message is for, from plan()
+     * @param array<string, string> $replyNumbers
+     * @param list<string>          $atOnce       the guests whose text goes whatever the hour, as a change that is a call-off does (sc-4330)
      *
      * @return list<PlannedDelivery> one text per guest, in the same order: queued to their mobile, or Not sent with why (no mobile, stopped texts)
      */
-    public function texts(Event $event, array $emails, array $replyNumbers = []): array
+    public function texts(Event $event, array $emails, array $atOnce = [], array $replyNumbers = []): array
     {
         $numbers = $replyNumbers + $this->mobiles($emails);
         $stopped = $this->guestSuppressions->among($event->getOrganisation()->getId(), GuestChannel::Texts, Vec\values(Vec\filter_nulls($numbers)));
-        $quiet = $this->quietHours($event);
+        $quiet = $this->quietHoursBut($event, $atOnce);
 
         return Vec\map($emails, static function (PlannedDelivery $delivery) use ($numbers, $stopped, $quiet): PlannedDelivery {
             $number = $numbers[$delivery->recipientId->toRfc4122()] ?? null;
@@ -216,26 +224,27 @@ final readonly class GuestReach
                 default => null,
             };
 
-            return new PlannedDelivery($delivery->recipientId, $delivery->name, $number, $reason, null === $reason && null !== $number ? $quiet($number) : null);
+            return new PlannedDelivery($delivery->recipientId, $delivery->name, $number, $reason, null === $reason && null !== $number ? $quiet($delivery->recipientId, $number) : null);
         });
     }
 
     /**
      * Each guest counted once, in this order: no mobile, stopped WhatsApp (by STOP or the switch), not agreed (sc-110578).
      *
-     * @param array<string, string> $replyNumbers
      * @param list<PlannedDelivery> $emails       the guests the message is for, from plan()
+     * @param array<string, string> $replyNumbers
+     * @param list<string>          $atOnce       the guests whose message goes whatever the hour
      *
      * @return list<PlannedDelivery> one WhatsApp message per guest, in the same order: queued to their mobile, or Not sent with why
      */
-    public function whatsApp(Event $event, array $emails, array $replyNumbers = [], bool $answer = false): array
+    public function whatsApp(Event $event, array $emails, array $atOnce = [], array $replyNumbers = [], bool $answer = false): array
     {
         $organisation = $event->getOrganisation()->getId();
         $numbers = $replyNumbers + $this->mobiles($emails);
         $known = Vec\values(Vec\filter_nulls($numbers));
         $stopped = $this->guestSuppressions->among($organisation, GuestChannel::WhatsApp, $known);
         $agreed = $this->whatsAppConsents->recordedAmong($organisation, $known);
-        $quiet = $this->quietHours($event);
+        $quiet = $this->quietHoursBut($event, $atOnce);
 
         return Vec\map($emails, function (PlannedDelivery $delivery) use ($event, $numbers, $stopped, $agreed, $quiet, $answer): PlannedDelivery {
             $number = $numbers[$delivery->recipientId->toRfc4122()] ?? null;
@@ -248,7 +257,7 @@ final readonly class GuestReach
                 default => null,
             };
 
-            return new PlannedDelivery($delivery->recipientId, $delivery->name, $number, $reason, null === $reason && null !== $number ? $quiet($number) : null);
+            return new PlannedDelivery($delivery->recipientId, $delivery->name, $number, $reason, null === $reason && null !== $number ? $quiet($delivery->recipientId, $number) : null);
         });
     }
 
@@ -286,11 +295,11 @@ final readonly class GuestReach
     }
 
     /** Quiet hours as they stand at the hand-over: a hold for credits, or a retry, can come due at night (sc-3946). */
-    public function releaseAt(Uuid $event, string $number): ?DateTimeImmutable
+    public function releaseAt(Uuid $event, string $number, bool $atOnce = false): ?DateTimeImmutable
     {
         $found = $this->eventRepository->find($event);
 
-        return null === $found ? null : $this->quietHours($found)($number);
+        return null === $found || $atOnce ? null : $this->quietHours($found)($number);
     }
 
     /**
@@ -359,6 +368,19 @@ final readonly class GuestReach
         $guests = Type\vec(Type\instance_of(Guest::class))->coerce($this->guestRepository->findBy(['id' => Vec\map($emails, static fn (PlannedDelivery $delivery): Uuid => $delivery->recipientId)]));
 
         return Dict\from_entries(Vec\map($guests, static fn (Guest $guest): array => [$guest->getId()->toRfc4122(), WhatsAppConsents::number($guest)]));
+    }
+
+    /**
+     * @param list<string> $atOnce
+     *
+     * @return Closure(Uuid, string): ?DateTimeImmutable quietHours(), for every guest but those
+     */
+    private function quietHoursBut(Event $event, array $atOnce): Closure
+    {
+        $quiet = $this->quietHours($event);
+        $exempt = Dict\from_keys($atOnce, static fn (): bool => true);
+
+        return static fn (Uuid $guest, string $number): ?DateTimeImmutable => isset($exempt[$guest->toRfc4122()]) ? null : $quiet($number);
     }
 
     /** @return Closure(string): ?DateTimeImmutable when a text or a WhatsApp message to the number may go: 09:00 their time when it is night there, at once otherwise and while the event is Happening now, when it is about tonight */

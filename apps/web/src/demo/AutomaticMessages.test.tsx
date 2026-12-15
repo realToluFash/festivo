@@ -494,9 +494,9 @@ describe('A day’s Before you come, sent (sc-4329)', () => {
   it('never sends them once the event has started: 3 not sent, not charged, no action', async () => {
     await sent('beforeSentTooLate');
     expect(
-      screen.getByRole('heading', { level: 3, name: 'Reached 9 of 12 · 3 not sent' }),
+      screen.getByRole('heading', { level: 3, name: 'Reached 9 of 12 · 3 not sent: too late' }),
     ).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Not sent · 3' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Not sent: too late · 3' })).toBeTruthy();
     expect(linesOf('Mei Lin Chen')).toEqual([`SMS · Not sent: too late${LATE}`]);
     expect(linesOf('Kwame Mensah')[1]).toBe(`SMS · Not sent: too late${LATE}`);
     const inset = body().querySelector('.am-sent-held') as HTMLElement;

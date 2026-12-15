@@ -29,6 +29,7 @@ type Look =
   | 'paid'
   | 'due'
   | 'failed'
+  | 'cancelled'
   | 'refunded'
   | 'partly'
   | 'requested'
@@ -61,6 +62,7 @@ const LOOK_GLYPHS: Readonly<Record<Look, GlyphName | null>> = {
   paid: 'tick',
   due: null,
   failed: 'alert',
+  cancelled: 'slash',
   refunded: 'undo',
   partly: 'undo',
   requested: 'clock',
@@ -81,7 +83,8 @@ function leftOf(invoice: SupportInvoice): number {
 }
 
 function lookOf(invoice: SupportInvoice): Look {
-  if (invoice.status === 'due' || invoice.status === 'failed') return invoice.status;
+  if (invoice.status === 'due' || invoice.status === 'failed' || invoice.status === 'cancelled')
+    return invoice.status;
   if (invoice.status == null) return 'due';
   switch (invoice.refund?.status) {
     case 'requested':
@@ -426,7 +429,10 @@ function PaymentRow({
   const glyph = LOOK_GLYPHS[look];
   const currency = invoice.total.currency;
   const number = invoice.number;
-  const name = t(`support.billing.invoice.${look}`);
+  const name =
+    look === 'cancelled'
+      ? t('planAndBilling.taxInvoices.statuses.cancelled')
+      : t(`support.billing.invoice.${look}`);
   const shown =
     look === 'partly'
       ? money(invoice.refunded, currency, locale)

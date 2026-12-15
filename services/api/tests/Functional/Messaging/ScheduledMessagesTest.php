@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Messaging;
 
+use App\Domain\Messaging\EmailSuppressions;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
@@ -12,6 +13,7 @@ use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\EventRole;
+use App\Enum\MailProviderReport;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Tests\ApiTestCase;
@@ -427,6 +429,25 @@ final class ScheduledMessagesTest extends ApiTestCase
         $this->at(self::LATER);
         self::assertSame(1, $this->deliveryCount());
         self::assertSame('sent', $this->shown($this->id($sent))['state']);
+    }
+
+    #[Test]
+    public function laterUsesTheSameStopListAsTheCheck(): void
+    {
+        $this->add('Ada Bello', 'ada@example.test');
+        $this->add('Kemi Ade', 'kemi@example.test');
+        self::service(EmailSuppressions::class)->suppress('ada@example.test', MailProviderReport::Bounced);
+        $check = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all']);
+        self::assertSame([2, 1], [$check['people'], $check['toldByEmail']]);
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'See you soon', 'goes' => 'later', 'at' => self::LATER]);
+        $this->at(self::LATER);
+
+        $rows = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->shown($this->id($sent))['deliveries']);
+        self::assertSame(
+            [['Ada Bello', 'not_sent', 'bouncing'], ['Kemi Ade', 'sent', null]],
+            Vec\sort(Vec\map($rows, static fn (array $row): array => [$row['name'], $row['state'], $row['reason']])),
+        );
     }
 
     #[Test]

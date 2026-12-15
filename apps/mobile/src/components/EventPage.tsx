@@ -97,6 +97,7 @@ export function EventPage({
   opensEndNow = false,
   onEndNowOpened,
   notice,
+  untold = null,
   moved = null,
   watched,
 }: {
@@ -137,6 +138,8 @@ export function EventPage({
   onEndNowOpened?: () => void;
   /** A notice about the event as it was saved, first under its card. */
   notice?: ReactNode;
+  /** Guests have not been told yet (sc-4330): under the cover card, above Details. */
+  untold?: ReactNode;
   /** Now working in, at the head of the body, once the event's link has moved the account into its organisation (sc-80863). */
   moved?: { words: string } | null;
 }) {
@@ -423,6 +426,7 @@ export function EventPage({
         card={<BellRow>{card}</BellRow>}
         left={
           <>
+            {untold}
             {notice}
             {thankYou}
             {details}
@@ -442,6 +446,7 @@ export function EventPage({
         }
         stacked={
           <>
+            {untold}
             {notice}
             {thankYou}
             {yourNight}

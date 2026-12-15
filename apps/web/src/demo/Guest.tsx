@@ -834,7 +834,7 @@ function Shown({
             words={words}
             actions={kitchen}
             box={<WhatsAppBox visit={visit} words={words} busy={view.busy} onTick={onTick} />}
-            party={
+            answer={
               asksWho(visit.party) ? (
                 <HouseholdCheckRow
                   visit={visit}
@@ -842,7 +842,10 @@ function Shown({
                   busy={view.busy}
                   onChange={party.edit}
                 />
-              ) : (
+              ) : undefined
+            }
+            party={
+              asksWho(visit.party) ? undefined : (
                 <PartyCheckRow visit={visit} words={words} busy={view.busy} onChange={party.edit} />
               )
             }

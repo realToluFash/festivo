@@ -22,8 +22,8 @@ describe('Send and Later in the app (sc-3963)', () => {
   });
 
   it('keeps one key for a Schedule retried after a lost answer, never a fresh one per press', () => {
-    expect(page).toContain(
-      'key.current = sendKey(draft.request ?? key.current, written, randomUUID, at, follows);',
+    expect(page).toMatch(
+      /key\.current = sendKey\(\s*draft\.request \?\? \(follows == null \? null : key\.current\),\s*written,\s*randomUUID,\s*at,\s*follows,/,
     );
     expect(page).toMatch(
       /goes: 'later', at \};\s*const request = messageRequest\(api, event\.id, input, requestKey\.key\)/,
@@ -96,7 +96,10 @@ describe('the ten seconds on the message (qa4, #129149)', () => {
   });
 
   it('says it under the box on an iPad, and drops it once Check, Send or Later moves on (#5438)', () => {
-    expect(page).toContain('setDraft({ ...NEW_DRAFT, written, cancelled: !phone });');
+    expect(page).toContain('cancelled: true, rowId: id');
+    expect(page).toMatch(
+      /!phone &&\s*draft\.cancelled === true &&\s*step\.kind === 'write' && \(\s*<StatusLine words=\{t\('eventMessages\.cancelledBack'\)\} \/>/,
+    );
     expect(page).toMatch(
       /step: \{ kind: 'checking' \},\s*refused: \{\},\s*line: null,\s*cancelled: false,/,
     );
@@ -220,7 +223,7 @@ describe('the list of messages (qa4, #130209)', () => {
     expect(page).toContain(
       "const doneItems = listed.filter((one) => sectionOf(one) === 'done').map(itemOf);",
     );
-    expect(page).toContain("...listed.filter((one) => sectionOf(one) === 'sending').map(itemOf),");
+    expect(page).toContain("...listed.filter((one) => sectionOf(one) === 'sending').map(itemOf)");
     expect(page).toMatch(
       /\{doneItems\.length > 0 && \(\s*<>\s*<SectionTitle word=\{t\('eventMessages\.doneHeading'\)\} \/>/,
     );
@@ -234,7 +237,7 @@ describe('a Scheduled follow-up in the app (pm, 7 Dec, on qa3’s #135881)', () 
   );
 
   it('draws under its follow line as a first message does, with its own lines and actions', () => {
-    expect(page).toContain('...followUps.map(asShown).map((one, index) => (');
+    expect(page).toContain('...shownFollowUps.map((one, index) => (');
     expect(page).toMatch(
       /<FollowLine count=\{one\.people \?\? followPeople\} \/>[\s\S]*?unsent\(one\.state\) \? \(\s*<UnsentHere message=\{one\} kit=\{unsentKit\} \/>/,
     );

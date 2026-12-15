@@ -10,6 +10,7 @@ import { getLocales } from 'expo-localization';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
+import { useFieldRefusal } from '../src/kit/fieldRefusal.ts';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../src/api.ts';
@@ -110,7 +111,7 @@ function MobileStep({ initialCountry, short }: { initialCountry: string; short: 
   const { t } = useTranslation();
   const [country, setCountry] = useState(initialCountry);
   const [number, setNumber] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError, errorAttempt] = useFieldRefusal<string | null>(null);
   const [sending, setSending] = useState(false);
   const numberInput = useRef<TextInputInstance>(null);
   const countryPicker = useRef<ViewInstance>(null);
@@ -190,7 +191,7 @@ function MobileStep({ initialCountry, short }: { initialCountry: string; short: 
             />
           </View>
         </View>
-        {error != null && <Says words={error} />}
+        {error != null && <Says words={error} attempt={errorAttempt} />}
       </AboveKeyboardView>
       <Plain>{t('steps.mobileLine')}</Plain>
     </StepScreen>
@@ -266,7 +267,7 @@ function NumberForm({
   const { t } = useTranslation();
   const [country, setCountry] = useState(initialCountry);
   const [number, setNumber] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError, errorAttempt] = useFieldRefusal<string | null>(null);
   const [sending, setSending] = useState(false);
   const numberInput = useRef<TextInputInstance>(null);
   const countryPicker = useRef<ViewInstance>(null);
@@ -290,6 +291,7 @@ function NumberForm({
         country={country}
         number={number}
         error={error}
+        errorAttempt={errorAttempt}
         errorOn={errorOn}
         submitting={sending}
         onCountry={(code) => {

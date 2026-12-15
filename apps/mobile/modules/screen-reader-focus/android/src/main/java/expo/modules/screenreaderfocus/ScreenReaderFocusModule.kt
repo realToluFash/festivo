@@ -11,14 +11,22 @@ import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inspector.WindowInspector
 import android.widget.EditText
+import com.facebook.react.bridge.ReactContext
+import com.facebook.react.bridge.UIManager
+import com.facebook.react.common.annotations.UnstableReactNativeAPI
+import com.facebook.react.uimanager.UIManagerHelper
+import com.facebook.react.uimanager.common.UIManagerType
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.lang.ref.WeakReference
 
 /** React Native moves TalkBack's focus but never reads where it is. */
+@OptIn(UnstableReactNativeAPI::class)
 class ScreenReaderFocusModule : Module() {
   private val keeper = FocusKeeper()
+  private val listFocus = ListFocusHandoff()
+  private var uiManager: UIManager? = null
   private var application: Context? = null
   private var fontScale = Float.NaN
   private var paused = false
@@ -93,6 +101,8 @@ class ScreenReaderFocusModule : Module() {
       application = null
       unwatchWindow()
       keeper.stop()
+      uiManager?.removeUIManagerEventListener(listFocus)
+      uiManager = null
     }
 
     OnActivityEntersBackground {
@@ -119,6 +129,20 @@ class ScreenReaderFocusModule : Module() {
     AsyncFunction("holds") { viewTag: Int ->
       val view = appContext.findView<View>(viewTag) ?: return@AsyncFunction false
       FocusKeeper.focusedIn(view) != null
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("watchListFocus") { tag: Int, sourceId: String, destinationId: String ->
+      if (uiManager == null) {
+        val context = appContext.reactContext as? ReactContext ?: return@AsyncFunction
+        val manager = UIManagerHelper.getUIManager(context, UIManagerType.FABRIC) ?: return@AsyncFunction
+        manager.addUIManagerEventListener(listFocus)
+        uiManager = manager
+      }
+      listFocus.watch(tag, sourceId, destinationId)
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("unwatchListFocus") { tag: Int ->
+      listFocus.unwatch(tag)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("setInputNextFocusForward") { viewTag: Int, nextTag: Int ->

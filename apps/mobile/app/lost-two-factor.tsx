@@ -37,6 +37,7 @@ import { SupportReference } from '../src/components/SupportReference.tsx';
 import { Text, type TextHandle } from '../src/components/Text.tsx';
 import { dropRecovery, heldRecovery, holdRecovery } from '../src/heldRecovery.ts';
 import { currentLocale } from '../src/i18n/index.ts';
+import { useFieldRefusal } from '../src/kit/fieldRefusal.ts';
 import { retryAfter } from '../src/kit/code.ts';
 import {
   type RecoveryField,
@@ -700,6 +701,7 @@ function Codes({
     emailCode: useRef<CodeBoxesHandle>(null),
     phoneCode: useRef<CodeBoxesHandle>(null),
   };
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [errors, setErrors] = useState<Partial<Record<RecoveryField, string>>>({});
   // The first wrong code's line, new with each refusal: with the keys up its AboveKeyboardView brings it, and that moves nothing with them down.
   const [refused, setRefused] = useState<{ field: RecoveryField } | null>(null);
@@ -785,6 +787,7 @@ function Codes({
     const first = fields.find((field) => found[field] != null);
 
     if (first != null) {
+      reportRefusal();
       boxes[first].current?.focusChecked();
       return;
     }
@@ -823,6 +826,7 @@ function Codes({
       const marked = wrongRecoveryCodes(refusal, fields);
 
       if (marked != null) {
+        reportRefusal();
         setErrors(Object.fromEntries(marked.map((field) => [field, wrong[field]])));
         answering.current = false;
         for (const field of marked) boxes[field].current?.refuse();
@@ -1007,7 +1011,7 @@ function Codes({
                   />
                   {errors[field] != null && (
                     <AnswerInView answer={refused?.field === field ? refused : null}>
-                      <Says words={errors[field]} />
+                      <Says words={errors[field]} attempt={errorAttempt} />
                     </AnswerInView>
                   )}
                   <SentLine

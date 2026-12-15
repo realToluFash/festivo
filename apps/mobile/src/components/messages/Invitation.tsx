@@ -1,46 +1,19 @@
 import type { GuestMessageDetails } from '@soirely/api-client';
 import { hostsLine, invitationGuest } from '@soirely/domain';
-import { type ReactNode, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
-import { api } from '../../api.ts';
 import { currentLocale } from '../../i18n/index.ts';
-import {
-  type InvitationWords,
-  invitationAround,
-  invitationCardOf,
-} from '../../kit/invitationCard.ts';
+import { type InvitationWords, invitationAround } from '../../kit/invitationCard.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
 import { Text } from '../Text.tsx';
 import { HostMessage } from './Thread.tsx';
 import { SystemLine } from './Unsent.tsx';
+import { useInvitationWords } from './useInvitationWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
-
-/** The invitation's email as Soirely writes it for one guest, in their language; fetched each time the conversation opens. */
-export function useInvitationWords(eventId: string, guestId: string | null): InvitationWords {
-  const [got, setGot] = useState<{ id: string; words: InvitationWords } | null>(null);
-
-  useEffect(() => {
-    if (guestId == null) return undefined;
-    let current = true;
-
-    api.guestMessagePreview(eventId, guestId, 'invitation').then(
-      (preview) => current && setGot({ id: guestId, words: invitationCardOf(preview) }),
-      () => current && setGot({ id: guestId, words: { kind: 'plain' } }),
-    );
-
-    return () => {
-      current = false;
-    };
-  }, [eventId, guestId]);
-
-  if (guestId == null) return { kind: 'plain' };
-
-  return got?.id === guestId ? got.words : { kind: 'loading' };
-}
 
 /** Soirely's invitation, outlined and never Violet, so it never reads as the hosts' words (Messaging, `invited`, `invitedPlain`, `invitedLoading`). */
 export function InvitationCard({ words }: { words: InvitationWords }) {
@@ -104,22 +77,38 @@ export function InvitationCard({ words }: { words: InvitationWords }) {
   );
 }
 
+function InvitationPreview({
+  eventId,
+  guestId,
+  offline,
+}: {
+  eventId: string;
+  guestId: string | null;
+  offline: boolean;
+}) {
+  const words = useInvitationWords(eventId, guestId, offline);
+
+  return <InvitationCard words={words} />;
+}
+
 /** Soirely's invitation in its conversation: Make live's send under the line saying so, the card, the hosts' note as their own bubble when there is one, how far it has got (`children`), then who is now Invited. */
 export function InvitationSaid({
   message,
   eventId,
+  offline,
   hosts,
   line,
   children,
 }: {
   message: GuestMessageDetails;
   eventId: string;
+  offline: boolean;
   hosts: readonly string[];
   line: { line?: string; onPage?: boolean };
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const words = useInvitationWords(eventId, invitationGuest(message));
+  const guestId = invitationGuest(message);
   const around = invitationAround(message);
 
   return (
@@ -131,7 +120,12 @@ export function InvitationSaid({
           testID="messages.invitation.live"
         />
       )}
-      <InvitationCard words={words} />
+      <InvitationPreview
+        key={JSON.stringify([eventId, guestId])}
+        eventId={eventId}
+        guestId={guestId}
+        offline={offline}
+      />
       {around.note == null ? (
         <View style={styles.stream}>{children}</View>
       ) : (

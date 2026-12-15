@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
 import { Notice } from '../components/Notice.tsx';
@@ -62,6 +63,7 @@ const LOOK_GLYPHS: Readonly<Record<Look, GlyphName | null>> = {
   paid: 'tick',
   due: null,
   failed: 'alert',
+  cancelled: 'slash',
   refunded: 'undo',
   partly: 'undo',
   requested: 'clock',
@@ -366,6 +368,7 @@ function PaymentRow({
   onRefund: () => void;
   onDownload: () => void;
 }) {
+  const { t } = useTranslation();
   const look = lookOf(payment);
   const glyph = LOOK_GLYPHS[look];
   const before = beforeLine(payment);
@@ -383,7 +386,7 @@ function PaymentRow({
           ) : (
             <Glyph name={glyph} size={15} weight={2.6} />
           )}
-          {statusWords(payment)}
+          {statusWords(payment, t)}
         </span>
         {before != null && <span className="sr-before">{before}</span>}
       </span>

@@ -176,6 +176,7 @@ export function SendCredits({
   sms,
   whatsApp,
   wait,
+  heldLine,
 }: {
   check: Pick<
     GuestMessageCheck,
@@ -186,6 +187,7 @@ export function SendCredits({
   whatsApp: boolean;
   /** Who waits for the morning, which reads under the credits and above who waits for credits. */
   wait?: ReactNode;
+  heldLine?: ReactNode;
 }) {
   const { t } = useTranslation();
 
@@ -210,23 +212,27 @@ export function SendCredits({
         </p>
       )}
       {wait}
-      {email && textsHeld + whatsAppHeld > 0 && (
-        <p className="mg-sms-wait mg-either-way">
-          <Glyph name="mail" size={15} weight={2} />
-          {t('eventMessages.emailEitherWay')}
-        </p>
-      )}
-      {whatsAppHeld > 0 && (
-        <p className="mg-sms-wait mg-waits-line">
-          <Glyph name="clock" size={15} weight={2.2} />
-          {t('eventMessages.whatsAppHeld', { count: whatsAppHeld })}
-        </p>
-      )}
-      {textsHeld > 0 && (
-        <p className="mg-sms-wait mg-waits-line">
-          <Glyph name="clock" size={15} weight={2.2} />
-          {t('eventMessages.smsHeld', { count: textsHeld })}
-        </p>
+      {heldLine ?? (
+        <>
+          {email && textsHeld + whatsAppHeld > 0 && (
+            <p className="mg-sms-wait mg-either-way">
+              <Glyph name="mail" size={15} weight={2} />
+              {t('eventMessages.emailEitherWay')}
+            </p>
+          )}
+          {whatsAppHeld > 0 && (
+            <p className="mg-sms-wait mg-waits-line">
+              <Glyph name="clock" size={15} weight={2.2} />
+              {t('eventMessages.whatsAppHeld', { count: whatsAppHeld })}
+            </p>
+          )}
+          {textsHeld > 0 && (
+            <p className="mg-sms-wait mg-waits-line">
+              <Glyph name="clock" size={15} weight={2.2} />
+              {t('eventMessages.smsHeld', { count: textsHeld })}
+            </p>
+          )}
+        </>
       )}
     </>
   );

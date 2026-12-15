@@ -1,5 +1,5 @@
 import { Glyph } from '../components/Glyph.tsx';
-import { type Channel, channelWord, filled, whereWord } from './messages.ts';
+import { type Channel, MW, channelWord, filled, whereWord } from './messages.ts';
 import { type Extra, type Refusal, NW, attachmentsWords } from './messagesNotice.ts';
 import { DeliveryMark } from './DeliveryMark.tsx';
 import { DayRule, GuestBubble, SystemLine } from './MessagesParts.tsx';
@@ -29,6 +29,14 @@ export function NoticeExtras({ extras, name }: { extras: readonly Extra[]; name:
             {filled(NW.shareNumberLast, { count: extra.count, guest: name })}
           </SystemLine>
         );
+      case 'byHand':
+        return (
+          <SystemLine key={index} glyph="tick">
+            {extra.address == null
+              ? filled(NW.matchedLineNoAddress, { name, by: extra.by })
+              : filled(MW.matchedLine, { name, by: extra.by, address: extra.address })}
+          </SystemLine>
+        );
       default:
         return (
           <GuestBubble
@@ -37,7 +45,9 @@ export function NoticeExtras({ extras, name }: { extras: readonly Extra[]; name:
             bits={[
               { words: whereWord('email'), where: 'email' },
               { words: extra.at },
-              { words: attachmentsWords(extra.attachments), clip: true },
+              ...(extra.attachments === 0
+                ? []
+                : [{ words: attachmentsWords(extra.attachments), clip: true }]),
             ]}
           />
         );

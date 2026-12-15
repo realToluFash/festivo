@@ -78,19 +78,21 @@ describe("the phone's Staff area (sc-138190)", () => {
   });
 
   it("draws a failed save's line above Save changes on its side with the keys up, never under the box the keys hide", () => {
-    expect(panel).toContain(
-      "<Field label={t('briefing.rules')} error={wrong} errorAside={sideways}>",
+    expect(panel).toMatch(
+      /<Field\s+label=\{t\('briefing.rules'\)\}\s+error=\{wrong\}\s+errorAttempt=\{errorAttempt\}\s+errorAside=\{sideways\}\s*>/u,
     );
     expect(field).toContain('const errorUnder = errorAside ? null : error;');
-    expect(field.match(/<FieldError message=\{[^}]*\}/g)).toEqual([
-      '<FieldError message={errorUnder}',
-    ]);
+    expect(
+      field.match(/<FieldError\s+message=\{[^}]*\}/g)?.map((line) => line.replace(/\s+/g, ' ')),
+    ).toEqual(['<FieldError message={errorUnder}']);
     expect(panel).toContain('const wrongAside = sideways ? wrong : null;');
     const beside = panel.slice(panel.indexOf('sideways && styles.sidewaysActs'));
-    expect(beside.indexOf('<FieldError message={wrongAside} />')).toBeGreaterThan(0);
-    expect(beside.indexOf('<FieldError message={wrongAside} />')).toBeLessThan(
-      beside.indexOf('<SheetActions>'),
-    );
+    expect(
+      beside.indexOf('<FieldError message={wrongAside} attempt={errorAttempt} />'),
+    ).toBeGreaterThan(0);
+    expect(
+      beside.indexOf('<FieldError message={wrongAside} attempt={errorAttempt} />'),
+    ).toBeLessThan(beside.indexOf('<SheetActions>'));
   });
 
   it('holds one line in that place: the failed save, else the cut line, else the count', () => {

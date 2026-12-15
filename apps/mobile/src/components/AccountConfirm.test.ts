@@ -39,7 +39,7 @@ vi.mock('react', () => {
   return {
     useRef: (value: unknown) => slot(() => ({ current: value })),
     useState: (first: unknown) => {
-      const state = slot(() => ({ value: first }));
+      const state = slot(() => ({ value: typeof first === 'function' ? first() : first }));
       return [state.value, (next: unknown) => (state.value = next)];
     },
   };
@@ -60,26 +60,35 @@ const passwordField = () => hook.slots[2] as { current: unknown };
 const codeField = () => hook.slots[3] as { current: unknown };
 
 type Verb = { onPress: () => void; busyHeard?: string };
+type PasswordLine = ReactElement<{
+  error: string | null;
+  errorAttempt: unknown;
+  children: ReactElement<{ onSubmitEditing: () => void }>;
+}>;
 
 function confirm(
   onContinue: () => Promise<ConfirmSays | null>,
   verb?: string,
   blankFirst?: () => boolean,
-): Verb {
+  proof: ProofAsks = asks,
+): Verb & { password: PasswordLine } {
   hook.at = 0;
   const screen = ConfirmScreen({
     open: true,
-    asks,
+    asks: proof,
     verb,
     ...(blankFirst && { blankFirst }),
     opener: { current: null },
     onClose: () => undefined,
     onContinue,
-  }) as ReactElement<{ verb: Verb }>;
+  }) as ReactElement<{ verb: Verb; children: PasswordLine[] }>;
   passwordField().current = { name: 'Your password' };
   codeField().current = { name: 'Code' };
 
-  return screen.props.verb;
+  const password = screen.props.children.find((child) => child?.type === 'Field');
+  if (password == null) throw new Error('Expected a password field');
+
+  return { ...screen.props.verb, password };
 }
 
 // The password and the code are the first two refs.
@@ -182,5 +191,59 @@ describe('Confirm it’s you, turning only for what it sends (sc-170868)', () =>
   it('says Checking… for Continue, and leaves a caller’s own verb to One moment…', () => {
     expect(confirm(() => Promise.resolve(null)).busyHeard).toBe('waysCard.checking');
     expect(confirm(() => Promise.resolve(null), 'Make an owner').busyHeard).toBeUndefined();
+  });
+});
+
+describe('Confirm it’s you, each failed attempt (sc-175197)', () => {
+  beforeEach(() => {
+    hook.slots = [];
+    Object.assign(device, { focused: null, refused: [], checked: [] });
+  });
+
+  it.each(['Continue', 'Done'])(
+    'gives each password refusal its own answer from %s',
+    async (from) => {
+      const refused = { password: 'Wrong password', code: null, checked: false };
+      const onContinue = vi.fn(() => Promise.resolve(refused));
+      const render = () => confirm(onContinue, undefined, undefined, { ...asks, code: false });
+      const attempts = new Set();
+
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        const button = render();
+        typed('wrong', '');
+        if (from === 'Continue') button.onPress();
+        else button.password.props.children.props.onSubmitEditing();
+        await Promise.resolve();
+
+        const line = render().password.props;
+        expect(line.error).toBe('Wrong password');
+        attempts.add(line.errorAttempt);
+        expect(attempts.size).toBe(attempt);
+        expect(render().password.props.errorAttempt).toBe(line.errorAttempt);
+      }
+    },
+  );
+
+  it('gives consecutive blank refusals their own answers after a wrong password', async () => {
+    const onContinue = vi.fn(() =>
+      Promise.resolve({ password: 'Wrong password', code: null, checked: false }),
+    );
+    const render = () => confirm(onContinue, undefined, undefined, { ...asks, code: false });
+    const button = render();
+    typed('wrong', '');
+    button.onPress();
+    await Promise.resolve();
+    const wrong = render().password.props.errorAttempt;
+
+    typed('', '');
+    render().onPress();
+    const first = render().password.props;
+    expect(first.error).toBe('waysCard.passwordBlank');
+    expect(first.errorAttempt).not.toBe(wrong);
+    render().onPress();
+    const second = render().password.props;
+    expect(second.error).toBe(first.error);
+    expect(second.errorAttempt).not.toBe(first.errorAttempt);
+    expect(onContinue).toHaveBeenCalledTimes(1);
   });
 });

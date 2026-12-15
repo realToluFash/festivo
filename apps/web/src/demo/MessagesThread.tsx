@@ -64,8 +64,10 @@ import {
   type NoticeCase,
   NW,
   SHARED_NUMBER,
+  addressesHidden,
   languageOf,
   markOf,
+  movesSenders,
   noticeCaseOf,
   notSentWhy,
   quietLine,
@@ -317,12 +319,14 @@ function GuestThread({
   const guest = id === 'unknown' ? null : guestOf(inbox, id);
   const kase = inbox.notice?.id === id ? inbox.notice : null;
   const hidden = inbox.notice?.hidden === true;
-  const name = guest?.name ?? match?.name ?? (hidden ? NW.unknownSender : UNKNOWN.address);
+  const unaddressed = addressesHidden(inbox.notice);
+  const name = guest?.name ?? match?.name ?? (unaddressed ? NW.unknownSender : UNKNOWN.address);
   const reader = readerOf(state)?.name ?? READER;
   const answers = inbox.answers[id] ?? [];
   const doneAt = inbox.doneAt[id];
   const toldBy = guest?.toldBy ?? 'email';
   const stop = useStopWriting(id, state);
+  const moving = movesSenders(kase);
   const change = (
     <button type="button" className="desk-text" onClick={() => setPicking(true)}>
       {MW.changeGuest}
@@ -331,7 +335,7 @@ function GuestThread({
   const action =
     to.manage && id === 'unknown' && match != null ? (
       change
-    ) : to.manage && kase?.shared != null && !done ? (
+    ) : to.manage && moving && !done ? (
       <>
         {change}
         <button
@@ -390,12 +394,14 @@ function GuestThread({
           guest == null
             ? match == null
               ? `${MW.email} · ${MW.notMatched}`
-              : `${UNKNOWN.address} · ${MW.matchedByHand}`
-            : kase?.shared != null
-              ? filled(NW.sharedBy, kase.shared)
-              : hidden
-                ? ''
-                : guest.contact
+              : `${unaddressed ? MW.email : UNKNOWN.address} · ${MW.matchedByHand}`
+            : (kase?.senders?.length ?? 0) > 1
+              ? filled(NW.sendersToMove, { count: kase?.senders?.length ?? 0 })
+              : kase?.shared?.number != null
+                ? filled(NW.sharedBy, { number: kase.shared.number, count: kase.shared.count })
+                : unaddressed
+                  ? ''
+                  : guest.contact
         }
         action={
           <>
@@ -442,7 +448,7 @@ function GuestThread({
             {match == null ? (
               <li className="mg-match">
                 <p>
-                  {hidden
+                  {unaddressed
                     ? NW.couldNotMatch
                     : filled(to.manage ? MW.couldntMatch : TW.notMatchedYet, {
                         address: UNKNOWN.address,
@@ -461,7 +467,13 @@ function GuestThread({
               </li>
             ) : (
               <SystemLine glyph="tick">
-                {filled(MW.matchedLine, { name: match.name, by: READER, address: UNKNOWN.address })}
+                {unaddressed
+                  ? filled(NW.matchedLineNoAddress, { name: match.name, by: reader })
+                  : filled(MW.matchedLine, {
+                      name: match.name,
+                      by: READER,
+                      address: UNKNOWN.address,
+                    })}
               </SystemLine>
             )}
           </>
@@ -535,12 +547,15 @@ function GuestThread({
       {stop.ask}
       {picking && (
         <MatchPicker
-          {...(kase?.shared == null
-            ? {}
+          {...(!moving
+            ? unaddressed
+              ? { picks: MATCHES.map(({ name }) => ({ name, line: '' })), addressed: false }
+              : {}
             : {
-                picks: SHARERS,
+                picks: unaddressed ? SHARERS.map(({ name }) => ({ name, line: '' })) : SHARERS,
                 first: { query: 'Mensah', picked: name },
                 hinted: false,
+                senders: kase?.senders ?? [],
               })}
           onCancel={() => {
             setPicking(false);
@@ -548,7 +563,7 @@ function GuestThread({
           }}
           onMatch={(picked) => {
             setPicking(false);
-            if (kase?.shared == null) act({ kind: 'match', name: picked });
+            if (!moving) act({ kind: 'match', name: picked });
             say(filled(MW.matchedSaid, { name: picked }));
             focus('heading');
           }}

@@ -204,7 +204,7 @@ export const CW = {
   costSection: 'Cost',
   costPerCover: 'Cost per cover',
   noCostYet: 'No cost yet',
-  costBlank: 'Blank means no cost yet, not 0. A typed 0 is a real cost of nothing.',
+  costBlank: 'Leave blank if the cost is unknown. Enter 0 if the dish is free.',
   costFilled: 'Filled from the library’s last price. Change it if this caterer quoted differently.',
   pricedInTyped: (code: string) => `Last priced in ${code}. Nothing is converted.`,
   costLock: 'Only people who can see budgets see costs. Guests never do.',

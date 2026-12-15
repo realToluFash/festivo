@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 
 import { PrimaryButton, SecondaryButton } from '../../../src/components/Buttons.tsx';
@@ -22,7 +23,7 @@ import { NotAvailableLine } from '../../../src/demo/countryNotAvailable/NotAvail
 import {
   detailsFocus,
   detailsStart,
-  notAvailableLine,
+  notAvailable,
 } from '../../../src/demo/countryNotAvailable/rules.ts';
 import {
   FOUNDED_LANDING,
@@ -107,6 +108,7 @@ function WaitingToJoin({ onWithdrawn }: { onWithdrawn: () => void }) {
 
 /** After withdrawing, laid out as the product's `FoundOrganisation`: labels over the fields, and Save and continue in the content under Country with sc-150522's line over it, naming no organisation (pm, #153042), unless ?terms=unpublished; a save refused for the Terms (sc-158263) keeps every field, its words over the line. */
 function FoundOrganisation() {
+  const { t } = useTranslation();
   const params = useLocalSearchParams<{ region?: string; terms?: string; country?: string }>();
   const { region, terms } = params;
   const [ask, setAsk] = useState(() => termsAskOf(termsModeOf(terms)));
@@ -119,7 +121,7 @@ function FoundOrganisation() {
   const [country, setCountry] = useState(() => opening.code ?? startCountry(region)?.code ?? '');
   const [announce, setAnnounce] = useState(opening.announce);
   const [answer, setAnswer] = useState<object | undefined>(undefined);
-  const refused = notAvailableLine(country);
+  const refused = notAvailable(country) ? t('forms.countryNotReleased') : null;
   const [blank, setBlank] = useState(false);
   const [noCountry, setNoCountry] = useState(false);
   const [press, setPress] = useState<{ refusal: TermsAsk | null } | null>(null);
@@ -223,6 +225,7 @@ function FoundOrganisation() {
 
 /** The organisation on its own step: its name, and its country set from the phone's region; Continue founds it, so sc-150522's Terms line sits over it, naming no organisation (pm, #153042), unless ?terms=unpublished; a Continue refused for the Terms (sc-158263) stays on the step, its words over the line. */
 function OwnOrganisation() {
+  const { t } = useTranslation();
   const params = useLocalSearchParams<{
     via?: string;
     region?: string;
@@ -241,7 +244,7 @@ function OwnOrganisation() {
   const [country, setCountry] = useState(() => opening.code ?? startCountry(region)?.code ?? '');
   const [announce, setAnnounce] = useState(opening.announce);
   const [answer, setAnswer] = useState<object | undefined>(undefined);
-  const refused = notAvailableLine(country);
+  const refused = notAvailable(country) ? t('forms.countryNotReleased') : null;
   const [blank, setBlank] = useState(false);
   const [noCountry, setNoCountry] = useState(false);
   const field = useRef<TextInputInstance>(null);

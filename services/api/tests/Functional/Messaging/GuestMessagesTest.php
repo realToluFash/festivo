@@ -11,6 +11,7 @@ use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Backoff;
 use App\Domain\Messaging\Channel\EmailSender;
+use App\Domain\Messaging\EmailSuppressions;
 use App\Domain\Messaging\GuestMessages\GuestMessageCounts;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\Mail\MemberEmailHtml;
@@ -21,7 +22,9 @@ use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
+use App\Domain\User\Verification\VerificationCodeIssuer;
 use App\Entity\CreditPackPurchase;
+use App\Entity\EmailAddress;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\Membership;
@@ -33,6 +36,7 @@ use App\Enum\ErrorCode;
 use App\Enum\EventRole;
 use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
+use App\Enum\MailProviderReport;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\SeededRole;
@@ -688,6 +692,98 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function theCheckAndSendLeaveStoppedAddressesInTheAudienceWithoutEmailingThem(): void
+    {
+        $bounced = $this->add('Ada Bello', 'ada@example.test');
+        $complained = $this->add('Bisi Eze', 'bisi@example.test');
+        $reachable = $this->add('Kemi Ade', 'kemi@example.test');
+        $suppressions = self::service(EmailSuppressions::class);
+        $suppressions->suppress('ada@example.test', MailProviderReport::Bounced);
+        self::service(Connection::class)->executeStatement('UPDATE guests SET email = :email WHERE id = :id', ['email' => '  ADA@example.test ', 'id' => $bounced]);
+        self::em()->clear();
+        $suppressions->suppress('bisi@example.test', MailProviderReport::Complained);
+        $suppressions->suppress('bisi@example.test', MailProviderReport::Bounced);
+        $credits = $this->creditsFree();
+
+        $check = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all']);
+
+        self::assertSame([3, 1], [$check['people'], $check['toldByEmail']]);
+        $leftOut = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($check['cantBeTold']);
+        self::assertSame(
+            [['Ada Bello', 'bouncing'], ['Bisi Eze', 'complained']],
+            Vec\sort(Vec\map($leftOut, static fn (array $row): array => [$row['name'], $row['reason']])),
+        );
+        self::assertSame(['used' => 0, 'after' => $credits], $check['credits']);
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'See you soon']);
+        self::assertSame(['email' => $check['toldByEmail']], $sent['queued']);
+        $id = Type\string()->coerce($sent['id']);
+        self::assertSame(
+            [['Ada Bello', 'not_sent', 'bouncing'], ['Bisi Eze', 'not_sent', 'complained'], ['Kemi Ade', 'queued', null]],
+            Vec\sort($this->states($id)),
+        );
+        $audience = Type\string()->coerce(self::service(Connection::class)->fetchOne('SELECT went_to FROM guest_messages WHERE id = :id', ['id' => $id]));
+        self::assertEqualsCanonicalizing([$bounced, $complained, $reachable], Json\decode($audience));
+
+        $this->work();
+
+        self::assertSame(['kemi@example.test'], Vec\map($this->toGuests(), static fn (array $sent): ?string => $sent['recipient']->emailAddress));
+        self::assertSame($credits, $this->creditsFree());
+    }
+
+    #[Test]
+    public function choosingGuestsShowsBothReasonsFromTheEmailStopList(): void
+    {
+        $this->add('Ada Bello', 'ada@example.test');
+        $this->add('Bisi Eze', 'bisi@example.test');
+        $suppressions = self::service(EmailSuppressions::class);
+        $suppressions->suppress('ada@example.test', MailProviderReport::Bounced);
+        $suppressions->suppress('bisi@example.test', MailProviderReport::Complained);
+
+        $guests = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages() . '/guests')['guests']);
+
+        self::assertSame(
+            [['Ada Bello', 'bouncing'], ['Bisi Eze', 'complained']],
+            Vec\map($guests, static fn (array $guest): array => [$guest['name'], $guest['flag']]),
+        );
+    }
+
+    #[Test]
+    public function aGuestAddressIsCountedAgainOnceItsOwnerVerifiesItByCode(): void
+    {
+        $this->add('Ada Bello', 'ada@example.test');
+        self::service(EmailSuppressions::class)->suppress('ada@example.test', MailProviderReport::Complained);
+        $path = $this->messages() . '/check';
+        self::assertSame(0, $this->as($this->owner, 'POST', $path, ['audience' => 'all'])['toldByEmail']);
+
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        $contact = new EmailAddress($owner, 'ada@example.test');
+        self::em()->persist($contact);
+        $code = self::service(VerificationCodeIssuer::class)->issueFor($contact)->code;
+        self::em()->flush();
+        $this->as($this->owner, 'POST', '/api/auth/verify/email', ['address' => $contact->getId()->toRfc4122(), 'code' => $code]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        self::assertSame(1, $this->as($this->owner, 'POST', $path, ['audience' => 'all'])['toldByEmail']);
+    }
+
+    #[Test]
+    public function changingAStoppedGuestAddressLetsTheNextSendEmailTheNewAddress(): void
+    {
+        $guest = $this->add('Ada Bello', 'ada@example.test');
+        $suppressions = self::service(EmailSuppressions::class);
+        $suppressions->suppress('ada@example.test', MailProviderReport::Bounced);
+        $this->changeEmail($guest, 'new@example.test');
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'See you soon']);
+        self::assertSame(['email' => 1], $sent['queued']);
+        $this->work();
+
+        self::assertSame(['new@example.test'], Vec\map($this->toGuests(), static fn (array $sent): ?string => $sent['recipient']->emailAddress));
+        self::assertTrue($suppressions->isSuppressed('ada@example.test'));
+    }
+
+    #[Test]
     public function theEmailIsSoirelysNoticeWithTheGuestsLinkAndNeverTheirWords(): void
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
@@ -1037,6 +1133,62 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function resendExcludesAddressesOnTheGlobalSuppressionList(): void
+    {
+        $this->add('Tomás Ferreira', 'tomas@example.test');
+        $this->add('Diego Herrera', 'diego@example.test');
+        $this->add('Joaquín Ruiz', null);
+        $this->add('Kemi Bello', 'kemi@example.test');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => []])['id']);
+
+        $suppressions = self::service(EmailSuppressions::class);
+        $suppressions->suppress('TOMAS@example.test', MailProviderReport::Bounced);
+        $suppressions->suppress('diego@example.test', MailProviderReport::Complained);
+
+        $path = $this->messages() . '/' . $id . '/resend';
+        $email = $this->as($this->owner, 'POST', $path . '/check', ['channels' => ['email']]);
+        self::assertSame([200, 1, 1], [$this->statusCode(), $email['people'], $email['toldByEmail']]);
+        $both = $this->as($this->owner, 'POST', $path . '/check', ['channels' => ['email', 'sms']]);
+        self::assertSame([200, 1, 1], [$this->statusCode(), $both['people'], $both['toldByEmail']]);
+
+        $reasons = static fn (array $check): array => Dict\from_entries(Vec\map(
+            Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($check['cantBeTold']),
+            static fn (array $guest): array => [Type\string()->coerce($guest['name']), $guest['reasons']],
+        ));
+        self::assertSame([['channel' => 'email', 'reason' => 'bouncing']], $reasons($email)['Tomás Ferreira']);
+        self::assertSame([
+            ['channel' => 'email', 'reason' => 'bouncing'],
+            ['channel' => 'sms', 'reason' => 'no_address'],
+        ], $reasons($both)['Tomás Ferreira']);
+        self::assertSame([['channel' => 'email', 'reason' => 'complained']], $reasons($email)['Diego Herrera']);
+        self::assertSame([['channel' => 'email', 'reason' => 'no_address']], $reasons($email)['Joaquín Ruiz']);
+
+        $sent = $this->as($this->owner, 'POST', $path, ['channels' => ['email']]);
+        self::assertSame([202, ['email' => 1]], [$this->statusCode(), $sent['queued']]);
+    }
+
+    #[Test]
+    public function anEmailOnlyMessageRemembersThatTheGuestHadNoPhone(): void
+    {
+        $guest = $this->add('Joaquín Ruiz', null);
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
+        self::assertTrue($this->deliveries($id)[0]['lackedPhone']);
+
+        $now = new DateTimeImmutable('2026-11-21T13:21:00+00:00');
+        self::mockTime($now);
+        self::em()->clear();
+        (self::em()->find(Guest::class, $guest) ?? self::fail('No guest'))->setMobile('+447700900123', $now);
+        self::em()->flush();
+
+        self::assertTrue($this->deliveries($id)[0]['lackedPhone']);
+        self::assertSame(['phoneAdded'], Type\dict(Type\string(), Type\mixed())->coerce($this->shown($id)['updated'])[$guest]);
+
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend', ['channels' => ['sms']]);
+        self::assertSame(202, $this->statusCode());
+        self::assertSame([], $this->shown($id)['updated']);
+    }
+
+    #[Test]
     public function theNotConfirmedLineCountsOnlyThoseATickedChannelTells(): void
     {
         $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
@@ -1106,8 +1258,8 @@ final class GuestMessagesTest extends ApiTestCase
     #[Test]
     public function aGuestRemovedAfterAMessageSentWithNoChannelTickedIsNeitherNamedNorResentTo(): void
     {
-        $this->add('Emeka Nwosu', 'emeka@example.test');
-        $this->add('Kemi Bello', 'kemi@example.test');
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $kemi = $this->add('Kemi Bello', 'kemi@example.test');
         $tunde = $this->add('Tunde Ade', 'tunde@example.test');
         $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => []])['id']);
         self::service(Connection::class)->executeStatement('UPDATE guests SET removed_at = NOW() WHERE id = :id', ['id' => $tunde]);
@@ -1117,6 +1269,31 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertSame([200, 2, 2], [$this->statusCode(), $check['people'], $check['of']], Json\encode($check));
         $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email'], 'guestId' => $tunde]);
         self::assertSame(409, $this->statusCode());
+        self::assertFalse($this->shown($id)['noRecipientsLeft']);
+        self::assertFalse($this->listed()['noRecipientsLeft']);
+
+        self::service(Connection::class)->executeStatement('UPDATE guests SET removed_at = NOW() WHERE id = :id', ['id' => $emeka]);
+        $guest = '/api/events/' . $this->eventId . '/guests/' . $kemi;
+        $this->as($this->owner, 'DELETE', $guest);
+        $this->as($this->owner, 'POST', $guest . '/erasure');
+        self::assertSame(204, $this->statusCode());
+        $shown = $this->shown($id);
+        $row = $this->listed();
+        self::assertSame([true, [], []], [$shown['noRecipientsLeft'], $shown['deliveries'], $shown['untold']]);
+        self::assertSame([true, 0], [$row['noRecipientsLeft'], $row['deliveries']]);
+    }
+
+    #[Test]
+    public function anOlderMessageSentWithNoChannelTickedDoesNotClaimItsRecipientsAreGone(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => []])['id']);
+        self::service(Connection::class)->executeStatement('UPDATE guest_messages SET went_to = NULL WHERE id = :id', ['id' => $id]);
+
+        $shown = $this->shown($id);
+        self::assertSame([1, [], []], [$shown['people'], $shown['channels'], $shown['deliveries']]);
+        self::assertFalse($shown['noRecipientsLeft']);
+        self::assertFalse($this->listed()['noRecipientsLeft']);
     }
 
     #[Test]
@@ -1148,6 +1325,12 @@ final class GuestMessagesTest extends ApiTestCase
 
         $connection->executeStatement('UPDATE guests SET removed_at = NOW() WHERE id = :id', ['id' => $kemi]);
         self::assertSame([[], 0, 0], [$this->states($id), $this->shown($id)['reached'], $this->listed()['deliveries']]);
+        self::assertTrue($this->shown($id)['noRecipientsLeft']);
+        self::assertTrue($this->listed()['noRecipientsLeft']);
+
+        $connection->executeStatement('UPDATE guest_messages SET went_to = NULL, went_check = NULL WHERE id = :id', ['id' => $id]);
+        self::assertTrue($this->shown($id)['noRecipientsLeft']);
+        self::assertTrue($this->listed()['noRecipientsLeft']);
         $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email']]);
         self::assertSame(409, $this->statusCode(), 'Nobody left to send to, not a refused choice.');
     }

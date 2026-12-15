@@ -66,6 +66,7 @@ export const W = {
   notCancelledWent: 'Not cancelled. It went before your Cancel reached Soirely.',
   sending: 'Sending…',
   whoItReached: 'Who it reached',
+  noRecipientsLeft: 'No recipients remain on the guest list',
   failed: 'Nothing was sent. There is no connection; your message is still here.',
   nothingWasSent: 'Nothing was sent',
   tryAgain: 'Try again',
@@ -387,10 +388,6 @@ export const say = {
   newLinkSent: (event: string) =>
     `Your hosts have sent you a new link for ${event}. Your old link no longer works.`,
   newLinkFor: (name: string) => `New link for ${name}`,
-  held: (count: number) =>
-    count === 1
-      ? '1 text or WhatsApp message will wait until you top up. Every email still goes.'
-      : `${count} texts and WhatsApp messages will wait until you top up. Every email still goes.`,
   quietWait: (count: number, time: string) =>
     count === 1
       ? `The text to 1 person waits until ${time}, their time.`

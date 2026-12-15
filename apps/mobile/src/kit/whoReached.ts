@@ -13,6 +13,7 @@ import {
   type WhoItReached,
   type WhoRow,
   addressFixesOf,
+  onlyEmailLackedPhone,
   beforeAddressFixesAllowed,
   beforeLineOf,
   beforeLines,
@@ -154,7 +155,7 @@ export function whoView(
     untold: message.untold,
   });
   const show = showOf(who, picked ?? (before ? 'everyone' : null));
-  const named = namesChannels(message.deliveries);
+  const named = !before || namesChannels(message.deliveries);
   const personOf = (
     group: WhoGroup,
     { guestId, name, lines }: WhoRow<GuestMessageDelivery>,
@@ -163,7 +164,24 @@ export function whoView(
     const email = lines.find((line) => line.channel === 'email');
 
     const shown = before ? beforeLines(lines) : lines;
-    const deliveryLines = reachLinesOf(t, shown, when, named, { now, locale });
+    const deliveryLines: ReachLine[] = onlyEmailLackedPhone(lines)
+      ? [
+          {
+            channel: 'email',
+            mark: 'none',
+            held: false,
+            word: t('eventMessages.noEmail'),
+            details: [],
+          },
+          {
+            channel: 'sms',
+            mark: 'none',
+            held: false,
+            word: t('eventMessages.noPhone'),
+            details: [],
+          },
+        ]
+      : reachLinesOf(t, shown, when, named, { now, locale, showAddress: before });
     const actions = actionsOf(
       message,
       group,

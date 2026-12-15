@@ -1,0 +1,28 @@
+# sc-170306, the tablet on its side: a course edit's audit entry lists its Served at and Choose by lines, one each, after Name. Needs the signed-in owner's log to hold the entries ${TWO} (served-at and choose-by changed) and ${THREE} (name, served-at and choose-by changed).
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape # the harness turns it (sc-50565)
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'audit.filter.type' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'audit.entry.${TWO}' }, timeout: 30000 }
+- tapOn: { id: 'audit.entry.${TWO}' }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*19:30 → 20:30.*', timeout: 15000 }
+- assertVisible: '.*Choose by: .* → .*'
+- takeScreenshot: course-entry-two
+- tapOn: { id: 'audit.entry.done', optional: true } # the tablet's sheet
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- waitForAnimationToEnd: { timeout: 8000 }
+- scrollUntilVisible: { element: { id: 'audit.entry.${THREE}' }, timeout: 30000 }
+- tapOn: { id: 'audit.entry.${THREE}' }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*20:00 → 21:00.*', timeout: 15000 }
+- assertVisible: '.*Name: .* → .*'
+- assertVisible: '.*Choose by: .* → .*'
+- takeScreenshot: course-entry-three

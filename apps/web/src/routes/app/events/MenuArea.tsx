@@ -60,11 +60,12 @@ import {
   variantProblems,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { TellSheet } from './TellGuests.tsx';
 import { DietarySection, DietaryTop } from './DietaryNeeds.tsx';
 import { useMenuNeeds } from './dietaryNeeds.ts';
 import { KitchenSheetLink, MenuPicksProvider, PicksSummary, useEventPicks } from './menuPicks.tsx';
@@ -79,6 +80,7 @@ import { useFiredWords } from '../../../components/firedWords.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
+import { entersVerb } from '../../../entersVerb.ts';
 import { keepsWhatLoaded, useOffline } from '../../../offline.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { dateLocale } from '../../../i18n/index.ts';
@@ -386,7 +388,7 @@ interface Asked {
 interface Changing extends ChangeAsks {
   done: string;
   courseId: string | null;
-  go: () => Promise<void>;
+  go: (noticeId: string) => Promise<void>;
   refused: string | null;
   busy: boolean;
 }
@@ -435,6 +437,10 @@ function Courses({
   const [choiceAsk, setChoiceAsk] = useState<ChoiceAsk | null>(null);
   const [choiceRefused, setChoiceRefused] = useState<ChoiceHandlers['addRefused']>(null);
   const [changing, setChanging] = useState<Changing | null>(null);
+  const [telling, setTelling] = useState<{
+    back: string;
+    scope: { kind: 'menu'; noticeId: string };
+  } | null>(null);
   const prices = canOn(event, 'budget.read');
   const focusAfter = useRef<string | null>(backFromPreview ? 'mc-preview' : null);
   const counts = menuCounts(courses);
@@ -571,7 +577,7 @@ function Courses({
   function asksFirst(
     error: unknown,
     words: (asked: Asked) => ChangeAsks & { done: string },
-    go: () => Promise<void>,
+    go: (noticeId: string) => Promise<void>,
   ): boolean {
     if (!(error instanceof ApiError) || !error.is('menu_change_asks')) return false;
     const { count = 0, course, allergens = [], whom = 'picked' } = error.problem;
@@ -592,10 +598,20 @@ function Courses({
     setChanging({ ...now, busy: true });
 
     try {
-      await now.go();
+      const noticeId = crypto.randomUUID();
+      await now.go(noticeId);
       setChanging(null);
       setSaid({ words: now.done });
-      focusAfter.current = now.courseId == null ? 'mc-said' : `mc-c-${now.courseId}`;
+      const back = now.courseId == null ? 'mc-said' : `mc-c-${now.courseId}`;
+      focusAfter.current = back;
+      if (canOn(event, 'messages.manage')) {
+        void api.untoldChanges(event.id, { kind: 'menu', noticeId }).then(
+          (pending) => {
+            if (pending.guests > 0) setTelling({ back, scope: { kind: 'menu', noticeId } });
+          },
+          () => undefined,
+        );
+      }
     } catch (error) {
       if (gone(error)) {
         setChanging(null);
@@ -861,8 +877,46 @@ function Courses({
 
   const day = (date: string): string => dayWords(date, dateLocale());
 
-  async function saveCourse(confirmMove = false) {
-    if (open == null || (open.kind !== 'addCourse' && open.kind !== 'editCourse') || open.busy)
+  function savePanel(fromField: boolean) {
+    if (open == null) return;
+    if (open.kind === 'addCourse' || open.kind === 'editCourse') void saveCourse(false, fromField);
+    else if (open.kind === 'addDish') void saveNewDish(false, fromField);
+    else if (open.kind === 'variant') void saveVariants(fromField);
+    else if (open.kind === 'choice') void saveChoice(fromField);
+    else void saveDish(fromField);
+  }
+
+  function enterPanel(event: KeyboardEvent<HTMLElement>) {
+    const field = event.target;
+    if (
+      !(field instanceof HTMLInputElement) ||
+      !event.currentTarget.contains(field) ||
+      (field.type !== 'text' && field.type !== 'number') ||
+      field.readOnly ||
+      !entersVerb(event)
+    )
+      return;
+
+    event.preventDefault();
+    if (
+      event.repeat ||
+      open == null ||
+      open.busy ||
+      (open.kind === 'addDish' && (open.tab !== 'new' || open.asking != null)) ||
+      (open.kind === 'editCourse' && open.move != null)
+    )
+      return;
+
+    savePanel(true);
+  }
+
+  async function saveCourse(confirmMove: boolean, fromField = false) {
+    if (
+      open == null ||
+      (open.kind !== 'addCourse' && open.kind !== 'editCourse') ||
+      open.busy ||
+      (open.kind === 'addCourse' && open.full)
+    )
       return;
     const pairCourse = open.kind === 'editCourse' ? openCourse : null;
     const pairErrors =
@@ -948,7 +1002,7 @@ function Courses({
       }
       if (error instanceof ApiError && error.is('menu_course_limit')) {
         setOpen((now) => (now == null ? now : { ...now, busy: false, full: true }));
-        focusAfter.current = 'mc-form-full';
+        if (!fromField) focusAfter.current = 'mc-form-full';
         return;
       }
       setOpen((now) =>
@@ -963,7 +1017,7 @@ function Courses({
               ),
             },
       );
-      focusAfter.current = 'mc-failed';
+      if (!fromField) focusAfter.current = 'mc-failed';
     }
   }
 
@@ -1022,9 +1076,9 @@ function Courses({
     } catch (error) {
       if (gone(error)) return;
       if (
-        asksFirst(error, firstDishAsks(dish.name), async () => {
+        asksFirst(error, firstDishAsks(dish.name), async (noticeId) => {
           onMenu(
-            (await api.addMenuDish(event.id, course.id, { libraryDishId: dish.id }, true)).menu,
+            (await api.addMenuDish(event.id, course.id, { libraryDishId: dish.id }, noticeId)).menu,
           );
           setOpen(null);
         })
@@ -1046,7 +1100,7 @@ function Courses({
     }
   }
 
-  async function saveNewDish(anyway = false) {
+  async function saveNewDish(anyway: boolean, fromField = false) {
     if (open?.kind !== 'addDish' || openCourse == null || open.busy) return;
     const course = openCourse;
     const prices = library?.prices === true && !open.onlyEvent;
@@ -1099,14 +1153,14 @@ function Courses({
     } catch (error) {
       if (gone(error)) return;
       if (
-        asksFirst(error, firstDishAsks(details.name), async () => {
+        asksFirst(error, firstDishAsks(details.name), async (noticeId) => {
           onMenu(
             (
               await api.addMenuDish(
                 event.id,
                 course.id,
                 { ...details, onlyForEvent: onlyEvent },
-                true,
+                noticeId,
               )
             ).menu,
           );
@@ -1138,7 +1192,7 @@ function Courses({
           ? { ...then, busy: false, failed: failedLine(error, t('eventMenu.addDish')) }
           : then,
       );
-      focusAfter.current = 'mc-failed';
+      if (!fromField) focusAfter.current = 'mc-failed';
     }
   }
 
@@ -1149,7 +1203,7 @@ function Courses({
     return ways > 0 ? { ...found, contains: null, clashes: [] } : found;
   }
 
-  async function saveDish() {
+  async function saveDish(fromField: boolean) {
     if (open?.kind !== 'editDish' || openCourse == null || open.busy) return;
     const editing = openCourse.dishes.find((one) => one.id === open.dishId);
     const problem =
@@ -1205,8 +1259,8 @@ function Courses({
       const had = editing?.allergens ?? [];
       const added = (sent.allergens ?? []).filter((code) => !had.includes(code));
       if (
-        asksFirst(error, allergenAsks(details.name, added), async () => {
-          onMenu((await api.changeMenuDish(event.id, dishId, sent, true)).menu);
+        asksFirst(error, allergenAsks(details.name, added), async (noticeId) => {
+          onMenu((await api.changeMenuDish(event.id, dishId, sent, noticeId)).menu);
           setOpen(null);
         })
       ) {
@@ -1218,7 +1272,7 @@ function Courses({
           ? { ...then, busy: false, failed: failedLine(error, t('eventMenu.saveChanges')) }
           : then,
       );
-      focusAfter.current = 'mc-failed';
+      if (!fromField) focusAfter.current = 'mc-failed';
     }
   }
 
@@ -1287,8 +1341,8 @@ function Courses({
         }),
       });
       if (
-        asksFirst(error, removeAsks, async () => {
-          onMenu((await api.removeMenuDish(event.id, dish.id, true)).menu);
+        asksFirst(error, removeAsks, async (noticeId) => {
+          onMenu((await api.removeMenuDish(event.id, dish.id, noticeId)).menu);
           if (open?.kind === 'editDish' && open.dishId === dish.id) setOpen(null);
         })
       ) {
@@ -1355,7 +1409,7 @@ function Courses({
     return dish.variants.filter((one) => one.id !== variantId);
   }
 
-  async function saveVariants() {
+  async function saveVariants(fromField: boolean) {
     if (open?.kind !== 'variant' || openCourse == null || open.busy) return;
     const dish = openCourse.dishes.find((one) => one.id === open.dishId) ?? null;
     const problems = variantProblems(
@@ -1437,8 +1491,8 @@ function Courses({
         edited != null &&
         error instanceof ApiError &&
         error.problem.whom === 'allergen' &&
-        asksFirst(error, allergenAsks(dish?.name ?? '', []), async () => {
-          onMenu((await api.changeMenuVariant(event.id, variantId, edited, true)).menu);
+        asksFirst(error, allergenAsks(dish?.name ?? '', []), async (noticeId) => {
+          onMenu((await api.changeMenuVariant(event.id, variantId, edited, noticeId)).menu);
           setOpen(null);
         })
       ) {
@@ -1456,8 +1510,8 @@ function Courses({
             added,
             openCourse.answer === 'same',
           ),
-          async () => {
-            onMenu((await api.addMenuVariants(event.id, open.dishId, details, true)).menu);
+          async (noticeId) => {
+            onMenu((await api.addMenuVariants(event.id, open.dishId, details, noticeId)).menu);
             setOpen(null);
           },
         )
@@ -1486,7 +1540,7 @@ function Courses({
           ? { ...then, busy: false, failed: failedLine(error, button) }
           : then,
       );
-      focusAfter.current = 'mc-failed';
+      if (!fromField) focusAfter.current = 'mc-failed';
     }
   }
 
@@ -1554,8 +1608,8 @@ function Courses({
         }),
       });
       if (
-        asksFirst(error, removeAsks, async () => {
-          onMenu((await api.removeMenuVariant(event.id, variant.id, true)).menu);
+        asksFirst(error, removeAsks, async (noticeId) => {
+          onMenu((await api.removeMenuVariant(event.id, variant.id, noticeId)).menu);
           if (folding) dropOpenRow(dish.id, null);
           if (open?.kind === 'variant' && open.dishId === dish.id) setOpen(null);
         })
@@ -1681,7 +1735,7 @@ function Courses({
     focusAfter.current = `ch-${added.key}-name`;
   }
 
-  async function saveChoice() {
+  async function saveChoice(fromField: boolean) {
     if (open?.kind !== 'choice' || openDish == null || open.busy) return;
     const was = openChoice;
     const problems = askingProblems(open.form, was);
@@ -1741,8 +1795,8 @@ function Courses({
         choiceId != null &&
         error instanceof ApiError &&
         error.problem.whom === 'allergen' &&
-        asksFirst(error, allergenAsks(dish.name, []), async () => {
-          onMenu((await api.changeMenuChoice(event.id, choiceId, details, true)).menu);
+        asksFirst(error, allergenAsks(dish.name, []), async (noticeId) => {
+          onMenu((await api.changeMenuChoice(event.id, choiceId, details, noticeId)).menu);
           setOpen(null);
         })
       ) {
@@ -1756,11 +1810,11 @@ function Courses({
           choiceId == null || was == null
             ? addChoiceAsks(dish.name, details.question, same)
             : changeChoiceAsks(was, details),
-          async () => {
+          async (noticeId) => {
             onMenu(
               (choiceId == null
-                ? await api.addMenuChoice(event.id, dish.id, details, true)
-                : await api.changeMenuChoice(event.id, choiceId, details, true)
+                ? await api.addMenuChoice(event.id, dish.id, details, noticeId)
+                : await api.changeMenuChoice(event.id, choiceId, details, noticeId)
               ).menu,
             );
             setOpen(null);
@@ -1778,7 +1832,7 @@ function Courses({
       if (error instanceof ApiError && (error.status === 409 || error.status === 422)) {
         api.menu(event.id).then(onMenu, () => undefined);
         setOpen((then) => (then?.kind === 'choice' ? { ...then, busy: false } : then));
-        focusAfter.current = 'mc-panel-title';
+        if (!fromField) focusAfter.current = 'mc-panel-title';
         return;
       }
       setOpen((then) =>
@@ -1786,7 +1840,7 @@ function Courses({
           ? { ...then, busy: false, failed: failedLine(error, button) }
           : then,
       );
-      focusAfter.current = 'mc-failed';
+      if (!fromField) focusAfter.current = 'mc-failed';
     }
   }
 
@@ -1807,8 +1861,8 @@ function Courses({
       tellDone(t('dishChoices.removed', { question: choice.question, dish: dish.name }));
     } catch (error) {
       if (
-        asksFirst(error, removeChoiceAsks(dish.name, choice.question), async () => {
-          onMenu((await api.removeMenuChoice(event.id, choice.id, true)).menu);
+        asksFirst(error, removeChoiceAsks(dish.name, choice.question), async (noticeId) => {
+          onMenu((await api.removeMenuChoice(event.id, choice.id, noticeId)).menu);
           dropOpenRow(dish.id, choice.id);
           if (open?.kind === 'choice' && open.choiceId === choice.id) setOpen(null);
         })
@@ -2101,7 +2155,12 @@ function Courses({
           />
         )}
         {open != null && (
-          <aside className="mn-panel mc-panel" aria-labelledby="mc-panel-title">
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the keys come up from the fields inside
+          <aside
+            className="mn-panel mc-panel"
+            aria-labelledby="mc-panel-title"
+            onKeyDown={enterPanel}
+          >
             <button type="button" className="desk-text mc-back" onClick={close}>
               <Glyph name="back" size={16} weight={2.4} />
               {t('eventMenu.backToMenu')}
@@ -2380,14 +2439,7 @@ function Courses({
                       className="gs-pill is-primary"
                       aria-busy={open.busy || undefined}
                       aria-describedby={open.kind === 'addCourse' ? 'mc-form-full' : undefined}
-                      onClick={() => {
-                        if (open.kind === 'addCourse' || open.kind === 'editCourse')
-                          void saveCourse();
-                        else if (open.kind === 'addDish') void saveNewDish();
-                        else if (open.kind === 'variant') void saveVariants();
-                        else if (open.kind === 'choice') void saveChoice();
-                        else void saveDish();
-                      }}
+                      onClick={() => savePanel(false)}
                     >
                       {open.kind === 'choice'
                         ? choiceSaveLabel(
@@ -2411,6 +2463,18 @@ function Courses({
           </aside>
         )}
       </div>
+      {telling != null && (
+        <TellSheet
+          eventId={event.id}
+          timeZone={event.timeZone}
+          scope={telling.scope}
+          onClose={(words) => {
+            focusAfter.current = telling.back;
+            setTelling(null);
+            if (words != null) setSaid({ words });
+          }}
+        />
+      )}
       {changing != null && (
         <MenuChangeDialog
           asks={changing}

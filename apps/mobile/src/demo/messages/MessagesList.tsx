@@ -54,14 +54,13 @@ import {
   READER,
   SAMPLE_EVENT_ID,
   DAYS,
-  INVITATION,
   RECEIPTS,
   AUTO_SENT,
 } from './MessagesSample.ts';
 import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
 import { parkingReachOf } from './ReasonsSample.ts';
 import { STW } from './SoirelyStop.ts';
-import { caseFor, guestOf, nameOf, readsOnly } from './NoticeStates.ts';
+import { addressesHidden, caseFor, guestOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
 import { tapRowOf } from './TapStates.ts';
 import { AW } from './AutomaticModel.ts';
@@ -69,7 +68,7 @@ import { AUTO_SENT_TITLE, AutoTile } from './AutomaticSent.tsx';
 import { HW } from './Held.ts';
 import { autoSentLine } from './AutoSentBoth.ts';
 import { beforeSentOf } from './BeforeSent.ts';
-import { reachViewOf } from './Reach.ts';
+import { inviteRowLineOf, reachViewOf } from './Reach.ts';
 
 export type { RowId };
 
@@ -254,7 +253,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
       };
     return {
       title: W.invitation,
-      line: `${W.toAllGuests} · ${say.reached(INVITATION.reached, INVITATION.of)}`,
+      line: inviteRowLineOf(m),
       time: rowDay(DAYS.invite, '', locale),
       lead: <GroupTile />,
     };
@@ -276,7 +275,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
   const name =
     id.key === 'unknown' && m.matched != null
       ? m.matched
-      : unmatched && readsOnly(m)
+      : unmatched && addressesHidden(m)
         ? NW.unknownSender
         : nameOf(guest);
   const initials =

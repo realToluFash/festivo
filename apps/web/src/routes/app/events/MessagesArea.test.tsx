@@ -292,6 +292,7 @@ function onMessages(
     const answer = answers[line];
     if (answer != null) return answer(body);
     if (line === 'GET /api/events/ev_1') return json({ event: { ...EVENT, ...event } });
+    if (line === 'GET /api/events/ev_1/notices') return json({ items: [], guests: 0, name: null });
     if (line === 'GET /api/events/ev_1/messages') return json({ messages: [] });
     if (line === 'GET /api/events/ev_1/conversations')
       return json({ waiting: 0, notMatched: 0, conversations: [] });
@@ -942,70 +943,167 @@ describe('Messages at a desk (sc-3942)', () => {
   );
 
   it.each([
-    ['words in the same follow-up', 'Parking', 'Gates open at six\n\nParking', false],
-    ['only spaces and blank lines', '  \n\n ', 'Gates open at six', false],
-    ['words in New', 'Band call at five', 'Gates open at six', true],
-  ])(
-    'restores a cancelled follow-up when the box holds %s',
-    async (_what, typed, box, newDraft) => {
-      let answerCancel: ((response: Response) => void) | undefined;
-      const SECOND = {
-        ...SENT,
-        id: 'm_2',
-        firstLine: 'Gates open at six',
-        message: 'Gates open at six',
+    ['words in the same follow-up', 'Parking', 'Gates open at six\n\nParking'],
+    ['only spaces and blank lines', '  \n\n ', 'Gates open at six'],
+  ])('restores a cancelled follow-up when the box holds %s', async (_what, typed, box) => {
+    let answerCancel: ((response: Response) => void) | undefined;
+    const SECOND = {
+      ...SENT,
+      id: 'm_2',
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt: new Date(Date.now() + 9_000).toISOString(),
+      countdownShownAt: new Date().toISOString(),
+      reached: 0,
+      deliveries: [],
+      follows: 'm_1',
+    };
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    const { message: _m, deliveries: _d, ...second } = SECOND;
+    const sent = onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [
+            { ...second, deliveries: 0 },
+            { ...summary, deliveries: deliveries.length },
+          ],
+        }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      'GET /api/events/ev_1/messages/m_2': () => json({ message: SECOND }),
+      'POST /api/events/ev_1/messages/m_2/countdown': () => json({ sendsAt: SECOND.sendsAt }),
+      'DELETE /api/events/ev_1/messages/m_2/countdown': () =>
+        new Promise<Response>((resolve) => {
+          answerCancel = resolve;
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    const conversation = await screen.findByRole('log', { name: 'Dinner starts at seven' });
+    const cancel = await within(conversation).findByRole('button', { name: 'Cancel' });
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+      target: { value: 'P' },
+    });
+    writeMessage(await screen.findByRole('textbox', { name: 'Message' }), typed);
+    fireEvent.click(cancel);
+
+    await waitFor(() =>
+      expect(sent.map(({ line }) => line)).toContain(
+        'DELETE /api/events/ev_1/messages/m_2/countdown',
+      ),
+    );
+    answerCancel?.(new Response(null, { status: 204 }));
+    await screen.findByText('Cancelled. Nothing was sent; your message is back in the box.');
+    expect(screen.getByRole('log', { name: 'Dinner starts at seven' })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(box);
+  });
+
+  it.each(['New', 'another follow-up', 'New with two Cancels'] as const)(
+    'keeps the box in %s while a follow-up Cancel is answered (sc-172489)',
+    async (where) => {
+      const another = where === 'another follow-up';
+      const two = where === 'New with two Cancels';
+      const first = { ...SENT, follows: null };
+      const other = { ...first, id: 'm_other', state: 'sent', subject: 'The guest entrance' };
+      const counting = (id: string, message: string, seconds: number) => ({
+        ...first,
+        id,
+        firstLine: message,
+        message,
         state: 'countdown',
         goes: 'countdown',
-        sendsAt: new Date(Date.now() + 9_000).toISOString(),
+        sendsAt: new Date(Date.now() + seconds * 1000).toISOString(),
         countdownShownAt: new Date().toISOString(),
         reached: 0,
         deliveries: [],
-        follows: 'm_1',
-      };
-      const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
-      const { message: _m, deliveries: _d, ...second } = SECOND;
-      const sent = onMessages({
-        'GET /api/events/ev_1/messages': () =>
-          json({
-            messages: [
-              { ...second, deliveries: 0 },
-              { ...summary, deliveries: deliveries.length },
-            ],
-          }),
-        'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
-        'GET /api/events/ev_1/messages/m_2': () => json({ message: SECOND }),
-        'POST /api/events/ev_1/messages/m_2/countdown': () => json({ sendsAt: SECOND.sendsAt }),
-        'DELETE /api/events/ev_1/messages/m_2/countdown': () =>
-          new Promise<Response>((resolve) => {
-            answerCancel = resolve;
-          }),
+        follows: first.id,
+      });
+      const gates = counting('m_2', 'Gates open at six', 8);
+      const music = counting('m_3', 'Music starts at seven', 9);
+      const answers = new Map<string, (response: Response) => void>();
+      const hold = (id: string) => () =>
+        new Promise<Response>((resolve) => answers.set(id, resolve));
+      const summaries = [...(two ? [music] : []), gates, other, first].map(
+        ({ message: _body, deliveries, ...row }) => ({ ...row, deliveries: deliveries.length }),
+      );
+      onMessages({
+        'GET /api/events/ev_1/messages': () => json({ messages: summaries }),
+        'GET /api/events/ev_1/messages/m_1': () => json({ message: first }),
+        'GET /api/events/ev_1/messages/m_other': () => json({ message: other }),
+        'GET /api/events/ev_1/messages/m_2': () => json({ message: gates }),
+        'GET /api/events/ev_1/messages/m_3': () => json({ message: music }),
+        'POST /api/events/ev_1/messages/m_2/countdown': () => json({ sendsAt: gates.sendsAt }),
+        'POST /api/events/ev_1/messages/m_3/countdown': () => json({ sendsAt: music.sendsAt }),
+        'DELETE /api/events/ev_1/messages/m_2/countdown': hold(gates.id),
+        'DELETE /api/events/ev_1/messages/m_3/countdown': hold(music.id),
       });
 
-      fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
-      const conversation = await screen.findByRole('log', { name: 'Dinner starts at seven' });
-      const cancel = await within(conversation).findByRole('button', { name: 'Cancel' });
-      if (newDraft) {
+      const dinnerRow = () => screen.getByRole('button', { name: /Dinner starts at seven/ });
+      const otherRow = () => screen.getByRole('button', { name: /The guest entrance/ });
+      if (another) {
+        fireEvent.click(await screen.findByRole('button', { name: /The guest entrance/ }));
+        await screen.findByRole('textbox', { name: 'Write a follow-up' });
+      }
+      await waitFor(() => expect(dinnerRow().textContent).toContain('Follow-up ·'));
+      fireEvent.click(dinnerRow());
+      const dinner = await screen.findByRole('log', { name: 'Dinner starts at seven' });
+      await waitFor(() =>
+        expect(within(dinner).getAllByRole('button', { name: 'Cancel' })).toHaveLength(two ? 2 : 1),
+      );
+      for (const cancel of within(dinner).getAllByRole('button', { name: 'Cancel' }))
         fireEvent.click(cancel);
-        await waitFor(() => expect(answerCancel).toBeDefined());
-        fireEvent.click(screen.getByRole('button', { name: 'New' }));
-      } else {
+      await waitFor(() => expect(answers.size).toBe(two ? 2 : 1));
+
+      const typed = another ? 'Parking is round the back' : 'Band call at five';
+      if (another) {
+        fireEvent.click(otherRow());
         fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
           target: { value: 'P' },
         });
+      } else {
+        fireEvent.click(screen.getByRole('button', { name: 'New' }));
+        fireEvent.change(await screen.findByRole('textbox', { name: 'Subject' }), {
+          target: { value: 'Music' },
+        });
       }
-      writeMessage(await screen.findByRole('textbox', { name: 'Message' }), typed);
+      const box = await screen.findByRole('textbox', { name: 'Message' });
+      writeMessage(box, typed);
+      box.focus();
+      const selection = window.getSelection();
+      selection?.collapse(box.firstChild, 4);
 
-      if (!newDraft) fireEvent.click(cancel);
+      if (two) {
+        answers.get(music.id)?.(new Response(null, { status: 204 }));
+        await screen.findByText('Cancelled.');
+      }
+      answers.get(gates.id)?.(new Response(null, { status: 204 }));
+      await waitFor(() => expect(dinnerRow().textContent).not.toContain('Follow-up ·'));
+      if (!two) await screen.findByText('Cancelled.');
+      expect(screen.getByRole('textbox', { name: 'Message' })).toBe(box);
+      expect(box.textContent).toBe(typed);
+      expect(document.activeElement).toBe(box);
+      expect(selection?.anchorNode).toBe(box.firstChild);
+      expect(selection?.anchorOffset).toBe(4);
+      const line = 'Cancelled. Nothing was sent; your message is back in the box.';
+      expect(screen.queryByText(line)).toBeNull();
+      if (another) expect(screen.getByRole('log', { name: 'The guest entrance' })).toBeTruthy();
+      else
+        expect((screen.getByRole('textbox', { name: 'Subject' }) as HTMLInputElement).value).toBe(
+          'Music',
+        );
 
-      await waitFor(() =>
-        expect(sent.map(({ line }) => line)).toContain(
-          'DELETE /api/events/ev_1/messages/m_2/countdown',
-        ),
-      );
-      answerCancel?.(new Response(null, { status: 204 }));
-      await screen.findByText('Cancelled. Nothing was sent; your message is back in the box.');
+      fireEvent.click(dinnerRow());
+      await screen.findByText(line);
       expect(screen.getByRole('log', { name: 'Dinner starts at seven' })).toBeTruthy();
-      expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(box);
+      expect(
+        screen.getByText(
+          'A follow-up goes to the same 4 guests, under the first message on their page.',
+        ),
+      ).toBeTruthy();
+      expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(
+        two ? 'Gates open at six\n\nMusic starts at seven' : 'Gates open at six',
+      );
     },
   );
 
@@ -1186,7 +1284,7 @@ describe('Messages at a desk (sc-3942)', () => {
         action === 'send' ? 1 : 0,
       );
       if (!(fails && action === 'schedule'))
-        expect(within(open).getByText('Parking is round the back')).toBeTruthy();
+        expect(await within(open).findByText('Parking is round the back')).toBeTruthy();
       expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(
         'Gates open at six',
       );
@@ -1552,7 +1650,7 @@ describe('Messages at a desk (sc-3942)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Who it reached/ }));
     const kwame = (await screen.findByText('Kwame Mensah')).closest('li');
-    expect(kwame?.textContent).toContain('Not sent · No email address');
+    expect(kwame?.textContent).toContain('Email · No email address');
     expect(screen.getByText('Bisi Ade').closest('li')?.textContent).toContain(
       'Bounced · This address doesn’t exist (5.1.1)',
     );
@@ -2891,8 +2989,14 @@ describe('Messages at a desk (sc-3942)', () => {
       screen.getByText(/^Editing\. It still goes .+ at 20:00 unless you change when\.$/u),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
+    const save = screen.getByRole('button', { name: 'Save' });
+    const changeWhen = screen.getByRole('button', { name: 'Change when' });
+    expect(save.parentElement?.className).toBe('mg-edit-ends');
+    expect(save.parentElement).toBe(changeWhen.parentElement);
+    expect(save.closest('.mg-tools')?.classList.contains('is-editing')).toBe(true);
+
     writeMessage(screen.getByRole('textbox', { name: 'Message' }), 'Dinner starts at eight');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(save);
 
     await waitFor(() =>
       expect(sent.find(({ line }) => line === 'PUT /api/events/ev_1/messages/m_1')).toEqual({
@@ -5198,7 +5302,7 @@ describe('Messages by SMS (sc-3946)', () => {
       'SMS · Failed · No reason given (21610)',
     ],
     ['stopped texts', 'not_sent', 'opted_out', null, 'SMS · Not sent · Stopped texts'],
-    ['no number', 'not_sent', 'no_address', null, 'SMS · Not sent · No phone number'],
+    ['no number', 'not_sent', 'no_address', null, 'SMS · No phone number'],
   ])('words a text’s line in Who it reached: %s', async (_case, state, reason, code, line) => {
     const texts = {
       ...SENT,
@@ -5719,7 +5823,7 @@ describe('Messages by SMS (sc-3946)', () => {
         /WhatsApp · Not sent · Has not agreed to WhatsApp$/,
       );
       expect(await row('Usa Uche')).toMatch(/WhatsApp · Not sent · Has a US number$/);
-      expect(await row('Phoneless Pat')).toMatch(/WhatsApp · Not sent · No phone number$/);
+      expect(await row('Phoneless Pat')).toMatch(/WhatsApp · No phone number$/);
       expect(await row('Lapsed Lola')).toMatch(/WhatsApp · Not sent: too late$/);
       expect(await row('Tried Tunde')).toMatch(/WhatsApp · Failed$/);
       expect(await row('Bare Bisi')).toMatch(/WhatsApp · Failed$/);
@@ -5984,6 +6088,13 @@ describe('An automatic send in Messages (sc-3974)', () => {
       'WhatsApp · HeldNo credits left. It goes once you add credits, if that is before the event starts.',
     ]);
     expect(linesOf('Nana Owusu')).toEqual(['Not reached · No email address']);
+    expect(
+      screen.getByRole('heading', {
+        level: 3,
+        name: 'Reached 1 of 3 · 1 held · 1 no email or phone',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Held · 1' })).toBeTruthy();
     const inset = document.querySelector('.am-sent-held');
     expect(inset?.querySelector('strong')?.textContent).toBe('Held');
     expect(within(inset as HTMLElement).getByRole('link', { name: 'Add credits' })).toBeTruthy();
@@ -5992,8 +6103,17 @@ describe('An automatic send in Messages (sc-3974)', () => {
     await open([
       line('g_ada', 'Ada Obi', 'email', 'delivered'),
       line('g_ada', 'Ada Obi', 'sms', 'not_sent', 'too_late', { held: 'credits' }),
+      line('g_kofi', 'Kofi Asante', 'whatsapp', 'not_sent', 'too_late', { held: 'credits' }),
+      line('g_nana', 'Nana Owusu', 'email', 'not_sent', 'no_address'),
     ]);
 
+    expect(
+      screen.getByRole('heading', {
+        level: 3,
+        name: 'Reached 1 of 3 · 1 not sent: too late · 1 no email or phone',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Not sent: too late · 1' })).toBeTruthy();
     expect(linesOf('Ada Obi')[1]).toBe(
       'SMS · Not sent: too lateNo credits left when the event started. It was not charged.',
     );
@@ -6078,7 +6198,7 @@ describe('An automatic send in Messages (sc-3974)', () => {
     expect(
       await screen.findByRole('heading', {
         level: 3,
-        name: 'Reached 1 of 4 · 2 with no email address',
+        name: 'Reached 1 of 4 · 2 with no email address · 1 no email or phone',
       }),
     ).toBeTruthy();
     const groups = [...document.querySelectorAll('.mg-group-of')].map((one) =>
@@ -7615,6 +7735,48 @@ describe('Who it reached, per person (sc-3966)', () => {
     expect(screen.getByText('Nobody is marked as told yet.')).toBeTruthy();
   });
 
+  it('names the failed email channel, keeps addresses off the row, and shows the reach legend', async () => {
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({
+          message: {
+            ...sentWith({}),
+            deliveries: [
+              line('g_ada', 'Ada Obi', 'delivered'),
+              {
+                ...line('g_chidi', 'Chidi Okeke', 'not_sent', 'failed'),
+                address: 'chidi@example.test',
+              },
+              {
+                ...line('g_rafael', 'Rafael Costa', 'not_sent', 'provider_blocked'),
+                address: 'rafael@example.test',
+              },
+              { ...line('g_joaquin', 'Joaquín Ruiz', 'not_sent', 'no_address'), lackedPhone: true },
+            ],
+          },
+        }),
+    });
+
+    for (const [name, reason] of [
+      ['Chidi Okeke', 'We could not send this email'],
+      ['Rafael Costa', 'Soirely cannot email this address'],
+    ] as const) {
+      const row = screen.getByText(name).closest('li') as HTMLElement;
+
+      expect(row.textContent).toContain(`Email · Failed · ${reason}`);
+      expect(row.textContent).not.toContain('@example.test');
+    }
+
+    const joaquin = screen.getByText('Joaquín Ruiz').closest('li') as HTMLElement;
+    expect(within(joaquin).getByText('No email address')).toBeTruthy();
+    expect(within(joaquin).getByText('No phone number')).toBeTruthy();
+    expect(within(joaquin).getByRole('button', { name: 'Add an email address' })).toBeTruthy();
+    expect(within(joaquin).getByRole('button', { name: 'Add a phone number' })).toBeTruthy();
+    expect(screen.getByText('Failed', { selector: '.mg-legend-item' }).textContent).toBe(
+      '2 Failed',
+    );
+  });
+
   it('says Delivery not confirmed under a text or WhatsApp Sent a day ago, and Waiting until 09:00 under one waiting for their morning', async () => {
     const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
     const by = (
@@ -7654,9 +7816,7 @@ describe('Who it reached, per person (sc-3966)', () => {
         ?.querySelector('.mg-person-lines > li') as HTMLElement;
 
     const amaka = lineOf('Not confirmed · 2', 'Amaka Eze');
-    expect(amaka.textContent).toMatch(
-      /^SMS · Sent · Delivery not confirmed · .+ · \+447700900123$/u,
-    );
+    expect(amaka.textContent).toMatch(/^SMS · Sent · Delivery not confirmed · .+$/u);
     expect(amaka.querySelector('.mg-mark.is-unconfirmed')).not.toBeNull();
     const priya = lineOf('Not confirmed · 2', 'Priyanka Nair');
     expect(priya.textContent).toMatch(/^WhatsApp · Sent · Delivery not confirmed · /u);
@@ -7667,7 +7827,7 @@ describe('Who it reached, per person (sc-3966)', () => {
     expect(ben.querySelector('.mg-mark.is-unconfirmed')).toBeNull();
 
     const vale = lineOf('In progress · 3', 'Valentina Restrepo');
-    expect(vale.textContent).toBe('SMS · Waiting until 09:00, their time · +447700900123');
+    expect(vale.textContent).toBe('SMS · Waiting until 09:00, their time');
     expect(vale.querySelector('.mg-mark.is-held svg')).not.toBeNull();
     const rafa = lineOf('In progress · 3', 'Rafael Costa');
     expect(rafa.textContent).toBe('WhatsApp · Waiting until 09:00, their time');
@@ -8812,5 +8972,201 @@ describe('Who it reached, per person (sc-3966)', () => {
         .getByRole('button', { name: 'Mark as told in person' })
         .getAttribute('aria-disabled'),
     ).toBe('false');
+  });
+});
+
+describe('New messages cancelled elsewhere (sc-173263)', () => {
+  const restoredLine = 'Cancelled. Nothing was sent; your message is back in the box.';
+  const subject = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Subject' });
+  const message = () => screen.getByRole('textbox', { name: 'Message' });
+  const newButton = () => screen.getByRole('button', { name: 'New' });
+  const dinner = () => screen.findByRole('button', { name: /Dinner starts at seven/ });
+  const tagged = () => screen.getAllByRole('button', { name: /not sent yet.*Cancelled/ });
+
+  function deferredCancels() {
+    const dinnerMessage = { ...SENT, state: 'sent', follows: null };
+    const first = {
+      ...SENT,
+      id: 'm_band',
+      subject: 'Band call at five',
+      message: 'The band plays from 17:00 in the garden.',
+      sentAt: '2030-11-10T09:36:00+01:00',
+    };
+    const second = {
+      ...SENT,
+      id: 'm_reply',
+      subject: null,
+      message: 'Please let us know by Friday.',
+      sentAt: '2030-11-10T09:38:00+01:00',
+    };
+    const counts = [first, second].map((draft) => ({
+      ...draft,
+      firstLine: draft.message,
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt: new Date(Date.now() + 15_000).toISOString(),
+      countdownShownAt: new Date().toISOString(),
+      reached: 0,
+      deliveries: [],
+      follows: null,
+    }));
+    const answers = new Map<string, (response: Response) => void>();
+    const routes: Record<string, Answer> = {};
+    for (const one of counts) {
+      routes[`GET /api/events/ev_1/messages/${one.id}`] = () => json({ message: one });
+      routes[`POST /api/events/ev_1/messages/${one.id}/countdown`] = () =>
+        json({ sendsAt: one.sendsAt });
+      routes[`DELETE /api/events/ev_1/messages/${one.id}/countdown`] = () =>
+        new Promise<Response>((resolve) => answers.set(one.id, resolve));
+    }
+    const sent = onMessages({
+      ...routes,
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: dinnerMessage }),
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [dinnerMessage, ...counts].map(({ message: _body, deliveries, ...row }) => ({
+            ...row,
+            deliveries: deliveries.length,
+          })),
+        }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ people: 4, toldByEmail: 4, cantBeTold: [], rates: 'sealed' }),
+      'POST /api/events/ev_1/messages': () => {
+        const sentAt = new Date().toISOString();
+        const sendsAt = new Date(Date.now() + 10_000).toISOString();
+        return json(
+          {
+            id: 'm_sent',
+            sentAt,
+            goesAt: sendsAt,
+            message: {
+              ...counts[0],
+              id: 'm_sent',
+              sentAt,
+              sendsAt,
+            },
+          },
+          201,
+        );
+      },
+    });
+    const openCounting = async (name: RegExp) => {
+      fireEvent.click(await screen.findByRole('button', { name }));
+      return screen.findByRole('button', { name: 'Cancel' });
+    };
+    return {
+      sent,
+      openCounting,
+      async cancel(id: string, name: RegExp) {
+        fireEvent.click(await openCounting(name));
+        await waitFor(() => expect(answers.has(id)).toBe(true));
+        return () => answers.get(id)?.(new Response(null, { status: 204 }));
+      },
+    };
+  }
+
+  it.each(['a follow-up', 'another New'] as const)(
+    'keeps focus and words in %s and opens the returned draft only from its row',
+    async (where) => {
+      const { cancel } = deferredCancels();
+      if (where === 'a follow-up') {
+        fireEvent.click(await dinner());
+        await screen.findByRole('textbox', { name: 'Write a follow-up' });
+      }
+      const answer = await cancel('m_band', /Band call at five/);
+      if (where === 'a follow-up') {
+        fireEvent.click(await dinner());
+        fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+          target: { value: 'P' },
+        });
+      } else {
+        fireEvent.click(newButton());
+        fireEvent.change(await screen.findByRole('textbox', { name: 'Subject' }), {
+          target: { value: 'Reply by Friday' },
+        });
+      }
+      const box = await screen.findByRole('textbox', { name: 'Message' });
+      writeMessage(box, 'Parking is round the back');
+      box.focus();
+      const selection = window.getSelection();
+      selection?.collapse(box.firstChild, 4);
+      answer();
+      const row = await screen.findByRole('button', {
+        name: /Band call at five.*not sent yet.*09:36.*Cancelled/,
+      });
+      expect((await screen.findByText('Cancelled.')).getAttribute('role')).toBe('status');
+      expect(screen.queryByText(restoredLine)).toBeNull();
+      expect(message()).toBe(box);
+      expect(document.activeElement).toBe(box);
+      expect(box.textContent).toBe('Parking is round the back');
+      expect(selection?.anchorOffset).toBe(4);
+      if (where === 'another New') expect(subject().value).toBe('Reply by Friday');
+      else expect(screen.getByRole('log', { name: 'Dinner starts at seven' })).toBeTruthy();
+
+      fireEvent.click(row);
+      expect(await screen.findByText(restoredLine)).toBeTruthy();
+      expect(subject().value).toBe('Band call at five');
+      expect(message().textContent).toBe('The band plays from 17:00 in the garden.');
+      await waitFor(() => expect(document.activeElement).toBe(message()));
+      expect(screen.queryByRole('button', { name: /not sent yet.*Cancelled/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Who it reached' })).toBeNull();
+      if (where === 'another New') {
+        const waiting = screen
+          .getAllByRole('button', { name: /^New message,.*not sent yet/ })
+          .find((one) => one.getAttribute('aria-current') == null);
+        expect(waiting).toBeDefined();
+        fireEvent.click(waiting!);
+        expect(subject().value).toBe('Reply by Friday');
+        expect(message().textContent).toBe('Parking is round the back');
+      } else {
+        fireEvent.click(await dinner());
+        expect((await screen.findByRole('textbox', { name: 'Message' })).textContent).toBe(
+          'Parking is round the back',
+        );
+      }
+    },
+  );
+
+  it('orders both by send time and removes only the draft that was sent', async () => {
+    const { cancel, openCounting, sent } = deferredCancels();
+    await openCounting(/Please let us know by Friday/);
+    const band = await cancel('m_band', /Band call at five/);
+    const reply = await cancel('m_reply', /Please let us know by Friday/);
+    fireEvent.click(await dinner());
+    reply();
+    band();
+    await waitFor(() => expect(tagged()).toHaveLength(2));
+    expect(tagged().map((row) => row.getAttribute('aria-label'))).toEqual([
+      'New message, To all guests · not sent yet, 09:38, Cancelled',
+      'Band call at five, To all guests · not sent yet, 09:36, Cancelled',
+    ]);
+    fireEvent.click(newButton());
+    expect(subject().value).toBe('');
+    fireEvent.click(tagged()[1]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Send to .* people/ }));
+    await screen.findByRole('button', { name: 'Cancel' });
+    expect(tagged()).toHaveLength(1);
+    expect(tagged()[0]?.getAttribute('aria-label')).toContain('09:38');
+    expect(sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')?.body).toMatchObject({
+      subject: 'Band call at five',
+      audience: 'all',
+      goes: 'countdown',
+    });
+  });
+
+  it('opens the latest ordinary draft with New and drops it after both fields are emptied', async () => {
+    deferredCancels();
+    fireEvent.click(await dinner());
+    fireEvent.click(newButton());
+    fireEvent.change(subject(), { target: { value: 'Reply by Friday' } });
+    fireEvent.click(await dinner());
+    expect(screen.getByRole('button', { name: /^New message,.*not sent yet/ })).toBeTruthy();
+    fireEvent.click(newButton());
+    expect(subject().value).toBe('Reply by Friday');
+    await waitFor(() => expect(document.activeElement).toBe(message()));
+    fireEvent.change(subject(), { target: { value: ' ' } });
+    fireEvent.click(await dinner());
+    expect(screen.queryByRole('button', { name: /^New message,.*not sent yet/ })).toBeNull();
   });
 });

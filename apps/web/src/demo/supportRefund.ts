@@ -1,4 +1,5 @@
 import { numberFormat } from '@soirely/domain';
+import type { TFunction } from 'i18next';
 
 import { type Currency, money } from './billing.ts';
 import type { DemoLink } from './settings.ts';
@@ -119,10 +120,14 @@ export function canRefund(payment: Payment): boolean {
   return leftOf(payment) > 0;
 }
 
-export type Look = 'paid' | 'due' | 'failed' | 'refunded' | 'partly' | Open;
+export type Look = 'paid' | 'due' | 'failed' | 'cancelled' | 'refunded' | 'partly' | Open;
 
 export function lookOf(payment: Payment): Look {
-  if (payment.invoice.status === 'due' || payment.invoice.status === 'failed')
+  if (
+    payment.invoice.status === 'due' ||
+    payment.invoice.status === 'failed' ||
+    payment.invoice.status === 'cancelled'
+  )
     return payment.invoice.status;
   if (payment.open != null) return payment.open.look;
   if (payment.refunded >= payment.taken) return 'refunded';
@@ -131,7 +136,7 @@ export function lookOf(payment: Payment): Look {
   return 'paid';
 }
 
-const LOOK_NAMES: Readonly<Record<Look, string>> = {
+const LOOK_NAMES: Readonly<Record<Exclude<Look, 'cancelled'>, string>> = {
   paid: 'Paid',
   due: 'Due',
   failed: 'Payment failed',
@@ -143,8 +148,9 @@ const LOOK_NAMES: Readonly<Record<Look, string>> = {
   unmade: 'Refund not made',
 };
 
-export function statusWords(payment: Payment): string {
+export function statusWords(payment: Payment, t: TFunction): string {
   const look = lookOf(payment);
+  if (look === 'cancelled') return t('planAndBilling.taxInvoices.statuses.cancelled');
   const name = LOOK_NAMES[look];
   if (look === 'partly') return `${name} · ${cash(payment.refunded, payment.currency)}`;
   if (

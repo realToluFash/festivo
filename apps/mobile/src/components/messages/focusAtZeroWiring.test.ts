@@ -35,13 +35,13 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
   it('puts the keys and the screen reader’s focus in the field with the words when a Cancel stops a follow-up', () => {
     const followUp = page
       .split('const stopped =')[1]
-      ?.split('} else if (follows != null) {')[1]
+      ?.split('} else if (snapshot.follows != null) {')[1]
       ?.split('} else {')[0];
     expect(followUp).toMatch(
       /const returned: Draft = \{[^;]*message: backInTheBox\([^;]*follows: \{ id: follows,[^;]*\};/,
     );
     expect(followUp).toMatch(
-      /if \(!here\) return;[\s\S]*?setDraft\(returned\);\s*setTimeout\(\(\) => focusField\(bodyRef\.current\), SETTLED_MS\);/,
+      /if \(!here\) \{[^}]*return;\s*\}[\s\S]*?setDraft\(returned\);\s*setTimeout\(\(\) => focusField\(bodyRef\.current\), SETTLED_MS\);/,
     );
   });
 
@@ -63,7 +63,7 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
       /<View style=\{onPage \? styles\.stream : styles\.counting\}>\s*<Bubble[^>]*focusId=\{id\}[^>]*\/>\s*\{children\}/,
     );
     expect(page).not.toContain('<Bubble');
-    for (const id of ['sent', 'shown', 'one', 'pendingFollow']) {
+    for (const id of ['pendingNew', 'shown', 'one', 'pendingFollow']) {
       expect(page.match(new RegExp(`<HostMessage\\s+id=\\{${id}\\.id\\}`, 'g'))).toHaveLength(1);
     }
     expect(
@@ -74,16 +74,16 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
   });
 
   it('puts the message waiting on the list in the place the list’s will take, so its bubble stays', () => {
-    expect(page).toMatch(/open\?\.kind === 'message' \? \(\s*<>\s*<HostMessage\s+id=\{sent\.id\}/);
+    expect(page).toMatch(/pendingNew != null \? \(\s*<>\s*<HostMessage\s+id=\{pendingNew\.id\}/);
     expect(page).toMatch(/open\.kind === 'message' \? \(\s*<>\s*<HostMessage\s+id=\{shown\.id\}/);
   });
 
   it('keys the follow-up waiting on the list as the list’s will be, in the same list, so its bubble stays', () => {
     expect(page).toMatch(
-      /\{\[\s*\.\.\.followUps\.map\(asShown\)\.map\(\(one, index\) => \(\s*<Fragment key=\{one\.id\}>/,
+      /\{\[\s*\.\.\.shownFollowUps\.map\(\(one, index\) => \(\s*<Fragment key=\{one\.id\}>/,
     );
     expect(page).toMatch(
-      /pendingFollow != null && \(\s*<Fragment key=\{pendingFollow\.id\}>[\s\S]*?\{null\}\s*<FollowLine count=\{followPeople\} \/>\s*<HostMessage/,
+      /pendingFollow != null && \(\s*<Fragment key=\{pendingFollow\.id\}>\s*\{dayRuleBefore[^}]+\}\s*<FollowLine count=\{followPeople\} \/>\s*<HostMessage/,
     );
   });
 

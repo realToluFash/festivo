@@ -71,6 +71,8 @@ import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
 import { RESEND_AT, STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import { waitsCheckOf, waitsOf } from './messagesWaits.ts';
 
+import '../routes/app/events/scheduledEditFooter.css';
+
 function commandEnter(event: KeyboardEvent, then: () => void): void {
   if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
 
@@ -615,7 +617,7 @@ export function Composer({
         </p>
       )}
       {tools && (
-        <div className="mg-tools" lang={words.lang}>
+        <div className={editing == null ? 'mg-tools' : 'mg-tools is-editing'} lang={words.lang}>
           <InsertMenu
             first={draft.opens === 'insert'}
             onFirst={() => onDraft({ opens: undefined })}
@@ -649,19 +651,20 @@ export function Composer({
               </button>
             </>
           ) : (
-            <>
+            <span className="mg-edit-ends">
               <button
                 type="button"
                 className="desk-text mg-change-when"
+                data-focus="change-when"
                 onClick={editing.onChangeWhen}
               >
                 <Glyph name="clock" size={17} weight={2.2} />
-                {MW.changeWhen}
+                {words.changeWhen}
               </button>
               <button type="submit" className="button button-primary mg-save" data-focus="save">
-                {MW.save}
+                {words.save}
               </button>
-            </>
+            </span>
           )}
         </div>
       )}

@@ -3,7 +3,7 @@ import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
 import { BELL_BOARDS } from './BellStates.ts';
 import { BEFORE_SENT_BOARDS } from './BeforeSent.ts';
 import { CREDITS_BOARDS } from './CreditsWarning.ts';
-import { CANCELLED_AWAY_BOARDS } from './CancelledAway.ts';
+import { CANCELLED_AWAY_BOARDS, FOLLOW_UP_ON_REACHED_BOARD } from './CancelledAway.ts';
 
 /** The demo home's Messages group: each state's board as spec §7 names it, deep-linked into the wedding. */
 const BOARDS: Record<MessagesState, readonly [string, string]> = {
@@ -11,6 +11,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ...BEFORE_SENT_BOARDS,
   ...CREDITS_BOARDS,
   ...CANCELLED_AWAY_BOARDS,
+  ...FOLLOW_UP_ON_REACHED_BOARD,
   first: ['first time', 'No conversations; the composer waits'],
   messagesStopped: [
     'stopped by Soirely',
@@ -187,6 +188,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'Soirely’s card keeps its mail mark and its place, quiet bars and no text',
   ],
   invitedReached: ['who it reached, an invitation', 'Reached 140 of 142; the two not reached'],
+  invitedGone: [
+    'invitations sent, nobody left',
+    'Everyone it went to since removed: No recipients remain on the guest list',
+  ],
+  invitedGoneReached: [
+    'who it reached, nobody left',
+    'The same line, with no filter, no rows and no Resend',
+  ],
   sentReached: ['who it reached, just sent', 'Reached 38 of 96 so far, filling in'],
   notMatched: ['a sender not matched', 'm.dubois@orange.fr, and Choose the guest'],
   matchPicker: ['who is this?', 'Camille Dubois picked, This is Camille Dubois'],
@@ -393,6 +402,18 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'Camille Dubois: a later email · 2 attachments not kept',
   ],
   sharedNumber: ['a number two guests share', '+44 7700 900412 · shared by 2 guests; Change guest'],
+  severalSenders: [
+    'two senders Change guest can move',
+    'Change guest asks Which sender? first: kwame.mensah@outlook.com or +44 7700 900412',
+  ],
+  severalSendersNoAddresses: [
+    'two senders, without guests.manage',
+    'Tunde Bakare, messages.manage without guests.manage: Which sender? names Email address or Phone number, never the address',
+  ],
+  severalSendersAlike: [
+    'two alike senders, without guests.manage',
+    'Tunde Bakare: Which sender? reads Email address 1 or Email address 2, each with the time of its last message',
+  ],
   readOnly: [
     'a Read-only member',
     'Kofi Mensah, Read-only: Only someone who can change Messages can send; Who it reached without actions',
@@ -566,6 +587,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   tellHeld: [
     'tell guests, too few credits',
     '14 texts and WhatsApp messages will wait; Send still sends',
+  ],
+  tellHeldWhatsApp: [
+    'tell guests, too few credits, WhatsApp only',
+    '2 WhatsApp messages will wait; no texts in the audience',
+  ],
+  tellHeldWhatsAppNoEmail: [
+    'tell guests, too few credits, WhatsApp only, no email',
+    '4 guests by WhatsApp alone; 2 wait, and no email line',
   ],
   tellQuiet: ['tell guests, quiet hours', 'Texts to 3 people wait until 09:00, their time'],
   tellMerged: [

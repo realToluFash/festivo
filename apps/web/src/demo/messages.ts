@@ -107,6 +107,7 @@ import {
   type NoticeCase,
   NOTICE_STATES,
   QUIET_UNTIL,
+  addressesHidden,
   noticeCaseOf,
   noticeCredits,
   noticeIn,
@@ -221,6 +222,12 @@ const PAGE_ONLY_STATES = [
 const TO_ROW_STATES = [
   { key: 'toRowAll', name: 'The To row: All guests, Assistant and the bell (sc-162660)' },
   { key: 'toRowSaved', name: 'The To row: a saved audience named in 60 characters (sc-162660)' },
+] as const;
+
+/** sc-174692: the invitation after everyone it went to was removed from the guest list or erased. */
+const NOBODY_LEFT_STATES = [
+  { key: 'invitedGone', name: 'Invitations sent, nobody left' },
+  { key: 'invitedGoneReached', name: 'Who it reached, nobody left' },
 ] as const;
 
 export const MESSAGE_STATES = [
@@ -374,6 +381,7 @@ export const MESSAGE_STATES = [
   ...PAGE_ONLY_STATES,
   ...CANCELLED_AWAY_STATES,
   ...BEFORE_OFF_STATES,
+  ...NOBODY_LEFT_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -433,7 +441,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         one.key !== 'resendShortAsk' &&
         !PAGE_ONLY_STATES.some((page) => page.key === one.key) &&
         !TO_ROW_STATES.some((row) => row.key === one.key) &&
-        !BEFORE_OFF_STATES.some((off) => off.key === one.key),
+        !BEFORE_OFF_STATES.some((off) => off.key === one.key) &&
+        !NOBODY_LEFT_STATES.some((gone) => gone.key === one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -576,6 +585,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'Before you come, switched off after its send (sc-172092)',
     states: BEFORE_OFF_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: 'An invitation with nobody left on the list (sc-174692)',
+    states: NOBODY_LEFT_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -3479,6 +3495,8 @@ export interface Draft {
   leftOut?: LeftOut & { to: Audience };
   /** ux #172989 on sc-172489: a New whose Cancel was answered while the host was elsewhere; its row reads Cancelled until it is opened. */
   cancelled?: { at: string } | undefined;
+  /** sc-173263: a Cancelled row the host opened and left waits untagged, and still opens with the cancelled line. */
+  wasCancelled?: boolean;
 }
 
 export interface Sched {
@@ -3596,6 +3614,8 @@ export interface Inbox {
   /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
   autoBoth?: boolean;
   autoBefore?: BeforeSentKey;
+  /** sc-174692: every guest the invitation went to has since been removed or erased, so it counts nobody. */
+  inviteGone?: boolean;
   /** sc-156159: whether the organisation's messages are stopped and the page knows, held here so every pane reads it. */
   halt?: Halt;
   /** sc-156159: where Send was last refused for the stop, and how many times, so each press reads out again. */
@@ -4386,6 +4406,14 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return { ...base, pane: open('invite') };
     case 'invitedReached':
       return { ...base, pane: { kind: 'reached', of: 'invite', thread: 'invite' } };
+    case 'invitedGone':
+      return { ...base, pane: open('invite'), inviteGone: true };
+    case 'invitedGoneReached':
+      return {
+        ...base,
+        pane: { kind: 'reached', of: 'invite', thread: 'invite' },
+        inviteGone: true,
+      };
     case 'notMatched':
     case 'matchPicker':
       return { ...base, pane: open('unknown') };
@@ -4669,7 +4697,7 @@ function unknownRow(inbox: Inbox): Row {
 
   return {
     id: 'unknown',
-    title: match?.name ?? (inbox.notice?.hidden === true ? NW.unknownSender : UNKNOWN.address),
+    title: match?.name ?? (addressesHidden(inbox.notice) ? NW.unknownSender : UNKNOWN.address),
     line: `${MW.email} · ${said}`,
     when: answer?.at ?? later?.at ?? UNKNOWN.row,
     lead:
@@ -4916,7 +4944,9 @@ function ownRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row | null
         { kind: 'all' },
         groups,
         channelsOf(INVITE_TICKS).map(channelWord),
-        filled(MW.reached, { count: INVITE_REACH.reached, total: INVITE_REACH.of }),
+        inbox.inviteGone === true
+          ? MW.noRecipientsLeft
+          : filled(MW.reached, { count: INVITE_REACH.reached, total: INVITE_REACH.of }),
       ),
       last == null ? INVITE.row : last.at,
       null,
@@ -5447,12 +5477,45 @@ function setsAside(inbox: Inbox): boolean {
   );
 }
 
+/** A New with words the host leaves for a conversation waits as its own untagged row (sc-173263). */
+function leavesWords(inbox: Inbox): boolean {
+  const draft = inbox.draft;
+
+  return (
+    inbox.pane.kind === 'compose' &&
+    draft != null &&
+    draft.going == null &&
+    draft.invite == null &&
+    isNew(draft.thread) &&
+    outsIn(inbox, draft.thread).length === 0 &&
+    asideOf(inbox, draft.thread) == null &&
+    hasWords(draft)
+  );
+}
+
 function leftFor(inbox: Inbox, pane: Pane): Inbox {
   const left = { ...inbox, pane };
 
-  return setsAside(inbox) && inbox.draft != null
+  return (setsAside(inbox) || leavesWords(inbox)) && inbox.draft != null
     ? { ...left, draft: null, asides: [...asidesOf(inbox), inbox.draft] }
     : left;
+}
+
+/** New opens the latest New waiting untagged, never a Cancelled or failed one (sc-173263). */
+export function latestWaitingNew(inbox: Pick<Inbox, 'asides'>): ConvoId | null {
+  const waiting = asidesOf(inbox).filter((one) => one.cancelled == null && one.going == null);
+
+  return waiting.at(-1)?.thread ?? null;
+}
+
+function asideOfCancelled(inbox: Inbox, id: ConvoId): boolean {
+  const aside = asideOf(inbox, id);
+
+  return aside != null && openedCancelled(aside);
+}
+
+function openedCancelled(aside: Draft): boolean {
+  return aside.cancelled != null || (aside.wasCancelled === true && aside.going == null);
 }
 
 /** A row set aside opens with its words; the box it displaces keeps them, a New as its own row and a follow-up in its own conversation (sc-172489). */
@@ -5465,8 +5528,13 @@ function opened(inbox: Inbox, id: ConvoId): Inbox {
     ...inbox,
     ...displaced(inbox, id),
     pane: { kind: 'compose' },
-    draft: { ...aside, cancelled: undefined, seed: (inbox.draft?.seed ?? 0) + 1 },
-    cancelled: aside.cancelled != null,
+    draft: {
+      ...aside,
+      cancelled: undefined,
+      wasCancelled: openedCancelled(aside),
+      seed: (inbox.draft?.seed ?? 0) + 1,
+    },
+    cancelled: openedCancelled(aside),
     refused: undefined,
   };
 }
@@ -5716,7 +5784,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
 
       return {
         ...opened(inbox, change.id),
-        cancelled: asideOf(inbox, change.id)?.cancelled != null,
+        cancelled: asideOfCancelled(inbox, change.id),
         refused: undefined,
         resend: inbox.resend?.thread === change.id ? inbox.resend : null,
       };

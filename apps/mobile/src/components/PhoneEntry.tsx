@@ -17,6 +17,7 @@ export function PhoneEntry({
   country,
   number,
   error,
+  errorAttempt,
   errorOn = 'number',
   submitting,
   opensFocused = false,
@@ -33,6 +34,7 @@ export function PhoneEntry({
   country: string;
   number: string;
   error: string | null | undefined;
+  errorAttempt?: unknown;
   /** The control the line names takes the red edge: "Choose a country." is about the code (sc-30447). */
   errorOn?: 'country' | 'number';
   /** A submit runs: the picker is off and the number held. */
@@ -59,7 +61,7 @@ export function PhoneEntry({
   }, [focus]);
 
   return (
-    <Field label={label} pill={pill} error={error} help={help}>
+    <Field label={label} pill={pill} error={error} errorAttempt={errorAttempt} help={help}>
       <PhoneCountryRow
         country={country}
         atAccessibilitySizes={atAccessibilitySizes}

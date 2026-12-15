@@ -275,6 +275,28 @@ describe('Costs (sc-164045)', () => {
     expect(sent.some((one) => one.line.startsWith('PUT'))).toBe(false);
   });
 
+  it('uses the taller Save costs bar before scrolling the refused field and its error into view', async () => {
+    open({});
+    await screen.findByText('2 of 4 not priced yet');
+    const save = screen.getByRole('button', { name: 'Save costs' });
+    const bar = save.closest('.mcost-bar') as HTMLElement;
+    const form = save.closest('form') as HTMLFormElement;
+    const refused = field('Asun').closest('.mcost-field') as HTMLElement;
+    Object.defineProperty(bar, 'offsetHeight', {
+      get: () => (bar.textContent?.includes('Nothing saved.') ? 97 : 77),
+    });
+    form.style.setProperty('--mcostBar', '77px');
+    const clearance = vi.fn(() => form.style.getPropertyValue('--mcostBar'));
+    refused.scrollIntoView = clearance;
+
+    fireEvent.change(field('Asun'), { target: { value: '4 naira' } });
+    fireEvent.click(save);
+
+    expect(await screen.findByText('Enter the cost as a number, like 12.50.')).toBeTruthy();
+    expect(clearance).toHaveBeenCalledWith({ block: 'nearest' });
+    expect(clearance.mock.results[0]?.value).toBe('97px');
+  });
+
   it('keeps every field as typed when the API refuses one, with its own line under it', async () => {
     open({
       'PUT /api/events/ev_1/menu/costs': () =>

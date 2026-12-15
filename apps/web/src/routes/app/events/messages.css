@@ -1224,11 +1224,11 @@ textarea.mg-field::placeholder {
   align-self: center;
 }
 
-/* sc-133431: Now working in, above both panes, its edges on the Messages title and the reading pane's content, as the demo's .mg-linked-said; the panes keep their own top. */
-.ev-msgs:has(> .mg-moved) {
+.ev-msgs:has(> :is(.mg-moved, .cw-top)) {
   flex-direction: column;
 }
 
+/* sc-133431: Now working in, above both panes, its edges on the Messages title and the reading pane's content, as the demo's .mg-linked-said; the panes keep their own top. */
 .mg-moved {
   flex: none;
   padding: 22px var(--spaceXxl) 0;

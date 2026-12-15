@@ -40,6 +40,7 @@ import { contactPicker } from '../../modules/contact-picker/index.ts';
 import { api } from '../api.ts';
 import { contactNumberLabel } from '../contactNumberLabel.ts';
 import { currentLocale } from '../i18n/index.ts';
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { matches } from '../kit/orgSwitcher.ts';
 import { sendingName } from '../kit/readOut.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -436,6 +437,7 @@ export function GuestBatchReview({
   const [rows, setRows] = useState<ReviewRow[]>(first.rows);
   const [room, setRoom] = useState<GuestRoom | null>(null);
   const [pressed, setPressed] = useState(false);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [adding, setAdding] = useState(false);
   const [failed, setFailed] = useState<Failure>(null);
   const [refused, setRefused] = useState(false);
@@ -513,6 +515,7 @@ export function GuestBatchReview({
   async function add() {
     if (addStarted.current) return;
     if (problems.fix > 0) {
+      reportRefusal();
       setPressed(true);
       fixSaid.current();
       if (readerOn)
@@ -897,7 +900,7 @@ export function GuestBatchReview({
                     testID={`guests.review.${index}.remove`}
                   />
                 </View>
-                <Field label={t('account.fullName')} error={nameError}>
+                <Field label={t('account.fullName')} error={nameError} errorAttempt={errorAttempt}>
                   <TextField
                     ref={(node) => {
                       if (node == null) names.current.delete(row.key);
@@ -921,6 +924,7 @@ export function GuestBatchReview({
                   country={row.country}
                   number={row.number}
                   error={numberError}
+                  errorAttempt={errorAttempt}
                   submitting={adding}
                   ref={(node: TextInputInstance | null) => {
                     if (node == null) numbers.current.delete(row.key);
@@ -958,6 +962,7 @@ export function GuestBatchReview({
                   label={t('guestList.emailAddress')}
                   pill={t('eventForm.optional')}
                   error={emailError}
+                  errorAttempt={errorAttempt}
                 >
                   <TextField
                     ref={(node) => {

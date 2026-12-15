@@ -24,11 +24,11 @@ import {
   byGuest,
   closedOf,
   conversationsOf,
-  dayLineWords,
   followUpBusy,
   conversationInitials,
   personRowWords,
   messageDayAt,
+  opensDay,
   formatEventClock,
   formatEventDate,
   formatEventMoment,
@@ -45,6 +45,10 @@ import {
   type Who,
   audienceRefusal,
   backInTheBox,
+  hasMessageWords,
+  keepWaitingNew,
+  latestWaitingNew,
+  type WaitingNewMessage,
   deletedGroups,
   groupsOf,
   rowWhen,
@@ -53,7 +57,6 @@ import { randomUUID } from 'expo-crypto';
 import {
   Fragment,
   type ReactNode,
-  type Ref,
   type RefObject,
   createRef,
   useCallback,
@@ -188,7 +191,7 @@ import { MessageGlyph } from '../MessageMarks.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
 import { readOut, ReadsAloud } from '../ReadOut.tsx';
 import { Screen, useWindowOrigin } from '../Screen.tsx';
-import { focusField, moveScreenReaderFocus } from '../screenReaderFocus.ts';
+import { focusField, moveScreenReaderFocus, watchListFocus } from '../screenReaderFocus.ts';
 import { Avatar, Back, Pill } from '../SettingsParts.tsx';
 import {
   type Anchor,
@@ -223,6 +226,7 @@ import {
 import { CreditsBanners } from './CreditsBanners.tsx';
 import { useCreditsBanners } from './useCreditsBanners.ts';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
+import { MessageListRow } from './MessageListRow.tsx';
 import { ToAudience } from './ToAudience.tsx';
 import { chipWords, refusalLine } from '../../kit/whoWords.ts';
 import { toldAtSend } from '../../kit/toldAtSend.ts';
@@ -335,8 +339,8 @@ interface Draft {
   over: readonly ('subject' | 'message')[];
   refused: FieldWords;
   line: string | null;
-  /** Back in the box after Cancel in the ten seconds, until its words change. */
   cancelled?: boolean;
+  rowId?: string;
   scheduling?: boolean;
   request?: SendKey | undefined;
 }
@@ -356,24 +360,16 @@ const NEW_DRAFT: Draft = {
   line: null,
 };
 
-interface ItemShown {
-  id: string;
-  title: string;
-  line: string;
-  /** What TalkBack hears in place of the line, when the two differ. */
-  heardLine?: string | undefined;
-  when: string | undefined;
-  tag: RowTag | undefined;
-  selected: boolean;
-  onPress: () => void;
-  automatic?: boolean;
-  ref?: Ref<ViewInstance> | undefined;
-}
-
 /** The check greyed while Soirely answers its Send to {count} people. */
 const waits = (step: Step) => step.kind === 'check' && answering(step.going);
 
 const NO_COUNTS: Counts = {};
+const SENDING_ROWS_ID = 'messages.sendingRows';
+const DONE_ROWS_ID = 'messages.doneRows';
+
+function watchMessageListFocus(view: ViewInstance | null) {
+  return watchListFocus(view, SENDING_ROWS_ID, DONE_ROWS_ID);
+}
 
 /** The countdown on a message, Sending… once it is over after a Cancel that failed, and that Cancel's line under it (sc-134174). */
 function CountingOn({
@@ -432,8 +428,14 @@ export function EventMessages({
   onLeaveReminder,
   offline = null,
   moved = null,
+  untold = null,
+  toldSends = 0,
 }: {
   event: OrganisationEvent;
+  /** Guests have not been told yet (sc-4330), at the head of the list. */
+  untold?: ReactNode;
+  /** Each Send from Tell guests? reads the list again, for its Change row. */
+  toldSends?: number;
   kind: LayoutKind;
   titleRef: RefObject<TextHandle | null>;
   onBack: (back: PageBack | null) => void;
@@ -507,7 +509,10 @@ export function EventMessages({
   if (moved != null && showing !== landedOn && !movedOn) setMovedOn(true);
   const notice = moved == null || movedOn ? null : <SwitchedNotice said={moved} />;
   const cancelledChecks = useRef(new Map<string, number>());
-  const restored = useRef(new Map<string, Draft>());
+  const restored = useRef(
+    new Map<string, { draft: Draft; awaitingOpen: boolean; cancelled: boolean }>(),
+  );
+  const [cancelledMessages, setCancelledMessages] = useState<ReadonlySet<string>>(() => new Set());
   const [failedFollowUps, setFailedFollowUps] = useState<FailedFollowUp[]>([]);
   const retrying = useRef(new Set<string>());
   const visible = useRef(open);
@@ -531,6 +536,7 @@ export function EventMessages({
   }
   const [tallies, setCounts] = useState<Counts>(NO_COUNTS);
   const [detail, setDetail] = useState<GuestMessageDetails | null>(null);
+  const sentDetails = useRef(new Map<string, GuestMessageDetails>());
   // Counted so a second Cancel in the same words draws the banner afresh and is read out again (sc-161764).
   const [told, setTold] = useState<{ words: string; n: number } | null>(null);
   const tell = (words: string) => setTold((was) => ({ words, n: (was?.n ?? 0) + 1 }));
@@ -558,8 +564,8 @@ export function EventMessages({
   useEffect(() => forgetFocusAtZero, []);
   useEffect(() => forgetQueued, []);
 
-  /** A New message begun before a follow-up was opened, back in the box once New is. */
-  const [parked, setParked] = useState<Draft | null>(null);
+  const [waitingNews, setWaitingNews] = useState<readonly WaitingNewMessage<Draft>[]>([]);
+  const nextRow = useRef(0);
   const [sendNow, setSendNow] = useState<{
     id: string;
     check: GuestMessageCheck | null;
@@ -706,7 +712,7 @@ export function EventMessages({
     return () => {
       current = false;
     };
-  }, [event.id, reads, ask, failing]);
+  }, [event.id, reads, ask, failing, toldSends]);
 
   const replyBy = event.replyBy ?? null;
 
@@ -747,7 +753,10 @@ export function EventMessages({
     };
   }, [event.id, reads, ask, replyBy]);
 
-  const rows = useMemo(() => (list.kind === 'loaded' ? list.rows : []), [list]);
+  const rows = useMemo(
+    () => (list.kind === 'loaded' ? list.rows.filter((row) => !cancelledMessages.has(row.id)) : []),
+    [list, cancelledMessages],
+  );
   const conversations = useMemo(() => conversationsOf(rows), [rows]);
   // A follow-up opens its conversation, at the first message.
   const openId =
@@ -811,6 +820,7 @@ export function EventMessages({
       (found) => {
         if (!current) return;
         failing.answered('open');
+        if (found.state === 'sent' && !found.sending) sentDetails.current.set(openId, found);
         setDetail(found);
         setFailedId(null);
       },
@@ -860,7 +870,11 @@ export function EventMessages({
     };
   }, [event.id, openId, followIds, ask, failing]);
 
-  const followUps = followIds !== '' && followed?.of === openId ? followed.messages : [];
+  const visibleFollowUps = useMemo(
+    () => followed?.messages.filter((one) => !cancelledMessages.has(one.id)) ?? [],
+    [followed, cancelledMessages],
+  );
+  const followUps = followIds !== '' && followed?.of === openId ? visibleFollowUps : [];
   const newestFollow =
     openConversation != null && openConversation.messages.length > 1
       ? openConversation.newest
@@ -981,6 +995,45 @@ export function EventMessages({
     previewedLast.current = previewing;
     setPreviewing(null);
   };
+  const leaveWriting = () => {
+    if (draft == null) return;
+    if (open?.kind === 'new' && draft.follows == null) {
+      if (hasMessageWords(draft.written.subject, draft.written.message)) {
+        const id = draft.rowId ?? `new:${++nextRow.current}`;
+        setWaitingNews((was) => keepWaitingNew(was, { id, draft }));
+      }
+      setLater((was) => (was?.for === 'new' ? null : was));
+      setTold((was) => toldAtSend(was, t('eventMessages.cancelledBack')));
+      setDraft(null);
+    } else if (open?.kind === 'message' && draft.follows != null && draft.follows.id === openId) {
+      const { id } = draft.follows;
+      if (hasMessageWords('', draft.written.message) && !waits(draft.step) && !draft.scheduling)
+        restored.current.set(id, {
+          draft,
+          awaitingOpen: false,
+          cancelled: restored.current.get(id)?.cancelled ?? false,
+        });
+      else if (!waits(draft.step) && !draft.scheduling) restored.current.delete(id);
+      setTold((was) => toldAtSend(was, t('eventMessages.cancelledBack')));
+      setDraft(null);
+    }
+  };
+
+  const focusDraftBody = () => focusField(bodyRef.current);
+  const openWaitingNew = (row: WaitingNewMessage<Draft>) => {
+    leaveWriting();
+    setWaitingNews((was) => was.filter((one) => one.id !== row.id));
+    setPicks(false);
+    setPreviewing(null);
+    setDraft({ ...row.draft, rowId: row.id });
+    if (row.draft.cancelled && phone) tell(t('eventMessages.cancelledBack'));
+    if (row.draft.step.kind === 'write') {
+      if (open?.kind === 'new') setTimeout(focusDraftBody, SETTLED_MS);
+      else focusBody.current = true;
+    }
+    setOpen({ kind: 'new' });
+  };
+
   const leavesReminder = leavesToGuest(reminder, open, openId);
   const back =
     open == null
@@ -1005,7 +1058,10 @@ export function EventMessages({
                   }
                 : leavesReminder
                   ? onLeaveReminder
-                  : () => setOpen(null);
+                  : () => {
+                      leaveWriting();
+                      setOpen(null);
+                    };
   // A reminder goes back to its guest from the iPad's panes upright too; on its side the sidebar's Guests does (sc-155983).
   const goesBack = pushes || (kind === 'tabletPortrait' && leavesReminder);
   const backLabel = t(
@@ -1098,16 +1154,6 @@ export function EventMessages({
     return () => clearTimeout(later);
   }, [countingId, countingSendsAt, countingShownAt, again]);
 
-  const park = () => {
-    if (draft != null && draft.follows == null) setParked(draft);
-  };
-
-  const unpark = (): Draft | null => {
-    setParked(null);
-
-    return parked;
-  };
-
   const opened = detail?.id === openId ? detail : null;
   const followPeople = opened == null ? 0 : (opened.people ?? byGuest(opened.deliveries).length);
 
@@ -1127,12 +1173,13 @@ export function EventMessages({
 
       return {
         follows: was.follows,
+        ...(was.rowId == null ? {} : { rowId: was.rowId }),
         written,
         step: { kind: 'write' },
         over: was.over.filter((field) => still[field] != null),
         refused,
         line: null,
-        cancelled: next.message == null && was.cancelled === true,
+        cancelled: was.cancelled === true && next.message == null,
       };
     });
   };
@@ -1357,7 +1404,7 @@ export function EventMessages({
 
     const beforeSend = cancelledChecks.current.get(follows ?? '') ?? 0;
     key.current = sendKey(
-      draft.request ?? key.current,
+      draft.request ?? (follows == null ? null : key.current),
       written,
       randomUUID,
       null,
@@ -1392,7 +1439,7 @@ export function EventMessages({
         setSent({ id: answer.id, written, sentAt: answer.sentAt, sendsAt: answer.goesAt, follows });
         if (follows == null) setReminder((was) => reminderWent(was, answer.id));
         if (follows == null) {
-          setParked((was) => (was?.request === requestKey ? null : was));
+          setWaitingNews((was) => was.filter((one) => one.draft.request !== requestKey));
           setDraft((was) => (was?.request === requestKey ? null : was));
           if (visible.current?.kind === 'new' && currentDraft.current?.request === requestKey) {
             setOpen({ kind: 'message', id: answer.id });
@@ -1430,7 +1477,12 @@ export function EventMessages({
                   },
                 }
               : was;
-          setParked(failed);
+          setWaitingNews((was) =>
+            was.map((row) => {
+              const updated = failed(row.draft);
+              return updated == null || updated === row.draft ? row : { ...row, draft: updated };
+            }),
+          );
           setDraft(failed);
           return;
         }
@@ -1486,24 +1538,30 @@ export function EventMessages({
   };
 
   const stopped = (message: GuestMessageDetails | null, id: string) => {
-    const written = sent?.id === id ? sent.written : message == null ? null : writtenOf(message);
-    const follows = sent?.id === id ? sent.follows : (message?.follows ?? null);
+    const snapshot =
+      sent?.id === id
+        ? sent
+        : message == null
+          ? null
+          : { written: writtenOf(message), follows: message.follows, sentAt: message.sentAt };
 
     setSent((one) => (one?.id === id ? null : one));
     setMissed((one) => (one?.id === id ? null : one));
     if (message?.goes === 'later') {
       readOut(t('eventMessages.cancelledSaid'));
       setNowFocus(id);
-    } else if (written == null) {
+    } else if (snapshot == null) {
       readOut(t('eventMessages.cancelledSaid'));
       setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
-    } else if (follows != null) {
+    } else if (snapshot.follows != null) {
+      const { follows, written } = snapshot;
       const active = visible.current;
       const here = active?.kind === 'message' && active.id === follows;
+      const saved = restored.current.get(follows);
       const was =
-        currentDraft.current?.follows?.id === follows
+        !saved?.awaitingOpen && currentDraft.current?.follows?.id === follows
           ? currentDraft.current
-          : restored.current.get(follows);
+          : saved?.draft;
       const returned: Draft = {
         ...NEW_DRAFT,
         written: {
@@ -1517,18 +1575,32 @@ export function EventMessages({
         cancelled: !phone,
       };
       cancelledChecks.current.set(follows, (cancelledChecks.current.get(follows) ?? 0) + 1);
-      restored.current.set(follows, returned);
-      if (!here) return;
-      if (currentDraft.current != null && currentDraft.current.follows == null)
-        setParked(currentDraft.current);
+      restored.current.set(follows, { draft: returned, awaitingOpen: !here, cancelled: true });
+      setCancelledMessages((was) => new Set(was).add(id));
+      if (!here) {
+        readOut(t('eventMessages.cancelledSaid'));
+        return;
+      }
       setLater((was) => (was?.for === 'new' ? null : was));
+      currentDraft.current = returned;
       setDraft(returned);
       setTimeout(() => focusField(bodyRef.current), SETTLED_MS);
       if (phone) tell(t('eventMessages.cancelledBack'));
       else readOut(t('eventMessages.cancelledBack'));
     } else {
-      cancelledChecks.current.set('', (cancelledChecks.current.get('') ?? 0) + 1);
-      setDraft({ ...NEW_DRAFT, written, cancelled: !phone });
+      const active = visible.current;
+      const returned = { ...NEW_DRAFT, written: snapshot.written, cancelled: true, rowId: id };
+      if (message?.kind !== 'invitation') {
+        setCancelledMessages((was) => new Set(was).add(id));
+        if (active?.kind !== 'message' || active.id !== id) {
+          setWaitingNews((was) =>
+            keepWaitingNew(was, { id, draft: returned, cancelledAt: snapshot.sentAt }),
+          );
+          readOut(t('eventMessages.cancelledSaid'));
+          return;
+        }
+      }
+      setDraft(returned);
       setReminder((was) => reminderCancelled(was, id));
       focusBody.current = true;
       setOpen({ kind: 'new' });
@@ -1712,7 +1784,13 @@ export function EventMessages({
       return;
     }
     const beforeSend = cancelledChecks.current.get(follows ?? '') ?? 0;
-    key.current = sendKey(draft.request ?? key.current, written, randomUUID, at, follows);
+    key.current = sendKey(
+      draft.request ?? (follows == null ? null : key.current),
+      written,
+      randomUUID,
+      at,
+      follows,
+    );
     const requestKey = key.current;
     const input: GuestMessageInput = { ...inputOf(written, follows), goes: 'later', at };
     const request = messageRequest(api, event.id, input, requestKey.key);
@@ -1723,7 +1801,8 @@ export function EventMessages({
       (answer) => {
         if (key.current === requestKey) key.current = null;
         if (follows == null) setReminder((was) => reminderWent(was, answer.id));
-        if (follows == null) setParked((was) => (was?.request === requestKey ? null : was));
+        if (follows == null)
+          setWaitingNews((was) => was.filter((one) => one.draft.request !== requestKey));
         if (
           (cancelledChecks.current.get(follows ?? '') ?? 0) === beforeSend &&
           currentDraft.current?.request === requestKey
@@ -1853,12 +1932,17 @@ export function EventMessages({
   };
 
   const startNew = (choosing = false) => {
-    if (!writes) return;
-    const begun = draft?.follows == null ? draft : unpark();
+    if (!writes || open?.kind === 'new') return;
+    const waiting = latestWaitingNew(waitingNews);
+    if (waiting != null) {
+      openWaitingNew(waiting);
+      return;
+    }
 
+    leaveWriting();
     setPicks(choosing);
-    setDraft(begun ?? NEW_DRAFT);
-    focusBody.current = !choosing && (begun == null || begun.step.kind === 'write');
+    setDraft(NEW_DRAFT);
+    if (!choosing) toSubject();
     setOpen({ kind: 'new' });
   };
 
@@ -1879,7 +1963,7 @@ export function EventMessages({
   /** The assistant's draft in New message (sc-3994): its To, Subject and Message, the rest as New message had it. */
   const fill = (filled: Composed, keep: Draft | null) => {
     if (!writes) return;
-    park();
+    if (keep == null) leaveWriting();
     setPicks(false);
     setDraft({
       ...NEW_DRAFT,
@@ -1943,7 +2027,6 @@ export function EventMessages({
   const startFollow = () => {
     if (!writes || openId == null) return;
     if (draft?.follows?.id !== openId) {
-      park();
       setDraft({ ...NEW_DRAFT, follows: { id: openId, people: followPeople } });
     }
     setTimeout(() => bodyRef.current?.focus(), SETTLED_MS);
@@ -2074,90 +2157,97 @@ export function EventMessages({
   };
 
   const lit = open?.kind === 'reached' ? open.of : openId;
-  const lead = <GroupLead eventId={event.id} side={40} />;
-  const itemRow = ({
-    id,
-    title,
-    line,
-    heardLine = line,
-    when,
-    tag,
-    selected,
-    onPress,
-    automatic = false,
-    ref,
-  }: ItemShown) => (
-    <Row
-      ref={ref}
-      title={title}
-      titleLines={automatic ? 2 : 1}
-      line={line}
-      lead={automatic ? <AutomaticTile eventId={event.id} /> : lead}
-      value={when}
-      tag={tag == null ? undefined : { ...tag, wraps: true }}
-      selected={selected}
-      gutter={10}
-      onPress={onPress}
-      accessibilityRole="link"
-      accessibilityLabel={[title, heardLine, when, tag?.word].filter(Boolean).join(', ')}
-      accessibilityState={{ selected }}
-      testID={`messages.row.${id}`}
-    />
-  );
-  const item = (shown: ItemShown) => ({
-    key: shown.id,
-    inset: 52,
-    selected: shown.selected,
-    row: itemRow(shown),
+  const draftRows = waitingNews.map((row) => {
+    const tag: RowTag | undefined =
+      row.cancelledAt != null
+        ? { kind: 'ended', word: t('eventMessages.cancelledTag') }
+        : row.draft.step.kind === 'check' && row.draft.step.going?.notSent != null
+          ? { kind: 'notyet', word: t('eventMessages.stateNotSent') }
+          : undefined;
+    return {
+      key: row.id,
+      inset: 52,
+      selected: false,
+      row: (
+        <MessageListRow
+          lead={<GroupLead eventId={event.id} side={40} />}
+          id={row.id}
+          title={
+            (row.cancelledAt != null && row.draft.written.subject.trim()) ||
+            t('eventMessages.newMessage')
+          }
+          line={draftLine(t, chip(row.draft.written.to))}
+          when={
+            row.cancelledAt == null ? undefined : laterParts(row.cancelledAt, event.timeZone).time
+          }
+          tag={tag}
+          selected={false}
+          onPress={() => openWaitingNew(row)}
+        />
+      ),
+    };
   });
-  // A follow-up being written sits in its conversation; a New message parked under it keeps its row.
-  const newDraft = draft != null && draft.follows == null ? draft : parked;
-  const begun =
-    newDraft != null &&
-    (newDraft.step.kind !== 'write' ||
-      `${newDraft.written.subject}${newDraft.written.message}`.trim() !== '' ||
-      (!phone && open?.kind === 'new'));
-  const draftItem =
-    newDraft == null || !begun
-      ? null
-      : item({
-          id: 'draft',
-          title:
-            open?.kind === 'new' || newDraft.request == null
-              ? t('eventMessages.newMessage')
-              : messageTitle(t, {
-                  subject: newDraft.written.subject,
-                  firstLine: newDraft.written.message,
-                }),
-          line: draftLine(t, chip(newDraft.written.to)),
-          when: undefined,
-          tag:
-            newDraft.step.kind === 'check' && newDraft.step.going?.notSent != null
+  if (
+    newOpen &&
+    (!phone ||
+      draft.step.kind !== 'write' ||
+      hasMessageWords(draft.written.subject, draft.written.message))
+  ) {
+    const id = draft.rowId ?? 'draft';
+    draftRows.unshift({
+      key: id,
+      inset: 52,
+      selected: !phone,
+      row: (
+        <MessageListRow
+          lead={<GroupLead eventId={event.id} side={40} />}
+          id={id}
+          title={t('eventMessages.newMessage')}
+          line={draftLine(t, chip(draft.written.to))}
+          when={undefined}
+          tag={
+            draft.step.kind === 'check' && draft.step.going?.notSent != null
               ? { kind: 'notyet', word: t('eventMessages.stateNotSent') }
-              : undefined,
-          selected: !phone && open?.kind === 'new',
-          onPress: () => {
-            if (draft == null || draft.follows != null) setDraft(unpark());
-            setOpen({ kind: 'new' });
-          },
-        });
-  const automatic = list.kind === 'loaded' ? list.automatic : [];
-  const sentItem = (row: AutomaticSendRow) =>
-    item({
-      id: `automatic.${row.id}`,
-      title: sentTitle(t, row.name),
-      line: [
-        sentChannels(t, row.channels),
-        row.sending
-          ? t('eventMessages.reachedSoFar', { count: row.reached, total: row.deliveries })
-          : t('eventMessages.reached', { count: row.reached, total: row.deliveries }),
-      ].join(' · '),
-      when: rowWhen(row.sentAt, now, currentLocale(), event.timeZone),
-      tag: undefined,
-      selected: !phone && sentDay === row.id,
-      onPress: () => setOpen({ kind: 'sent', row }),
-      automatic: true,
+              : undefined
+          }
+          selected={!phone}
+          onPress={focusDraftBody}
+        />
+      ),
     });
+  }
+  const automatic = list.kind === 'loaded' ? list.automatic : [];
+  const sentItem = (row: AutomaticSendRow) => {
+    const id = `automatic.${row.id}`;
+    const selected = !phone && sentDay === row.id;
+    const line = [
+      sentChannels(t, row.channels),
+      row.sending
+        ? t('eventMessages.reachedSoFar', { count: row.reached, total: row.deliveries })
+        : t('eventMessages.reached', { count: row.reached, total: row.deliveries }),
+    ].join(' · ');
+    return {
+      key: id,
+      inset: 52,
+      selected,
+      row: (
+        <MessageListRow
+          lead={<AutomaticTile eventId={event.id} />}
+          id={id}
+          title={sentTitle(t, row.name)}
+          line={line}
+          when={rowWhen(row.sentAt, now, currentLocale(), event.timeZone)}
+          tag={undefined}
+          selected={selected}
+          onPress={() => {
+            leaveWriting();
+            setOpen({ kind: 'sent', row });
+          }}
+          titleLines={2}
+        />
+      ),
+    };
+  };
   const listed = [
     ...conversations.map((conversation) => ({
       kind: 'message' as const,
@@ -2218,7 +2308,7 @@ export function EventMessages({
               : {
                   line: `${busy}${
                     counting == null
-                      ? rowLine(t, row, first)
+                      ? rowLine(t, row, first, locale)
                       : counting.sending
                         ? `${audience} · ${t('eventMessages.sending')}`
                         : t('eventMessages.sendingIn', { count: counting.count })
@@ -2243,23 +2333,33 @@ export function EventMessages({
       selected,
       row: (
         <CountedRow message={row} beside={selected && open?.kind === 'message'}>
-          {(counting, heard, ref) =>
-            itemRow({
-              id: first.id,
-              title: messageTitle(t, first),
-              ...shownAt(counting, heard),
-              ref,
-              selected,
-              onPress: () => {
-                const back = restored.current.get(first.id);
-                if (back != null && draft?.follows?.id !== first.id) {
-                  park();
-                  setDraft(back);
-                }
-                setOpen({ kind: 'message', id: first.id });
-              },
-            })
-          }
+          {(counting, heard, ref) => (
+            <MessageListRow
+              lead={<GroupLead eventId={event.id} side={40} />}
+              {...{
+                id: first.id,
+                title: messageTitle(t, first),
+                ...shownAt(counting, heard),
+                ref,
+                selected,
+                onPress: () => {
+                  const cached =
+                    first.state === 'sent' && stopping.current.size > 0
+                      ? sentDetails.current.get(first.id)
+                      : null;
+                  if (cached != null) setDetail(cached);
+                  if (open?.kind !== 'message' || openId !== first.id) leaveWriting();
+                  const back = restored.current.get(first.id);
+                  if (back != null && (back.awaitingOpen || draft?.follows?.id !== first.id)) {
+                    restored.current.set(first.id, { ...back, awaitingOpen: false });
+                    setDraft(back.draft);
+                    if (phone && back.cancelled) tell(t('eventMessages.cancelledBack'));
+                  }
+                  setOpen({ kind: 'message', id: first.id });
+                },
+              }}
+            />
+          )}
         </CountedRow>
       ),
     };
@@ -2333,10 +2433,7 @@ export function EventMessages({
     .filter((one) => sectionOf(one) === 'scheduled')
     .sort((one, other) => Date.parse(other.at) - Date.parse(one.at))
     .map(itemOf);
-  const items = [
-    ...(draftItem == null ? [] : [draftItem]),
-    ...listed.filter((one) => sectionOf(one) === 'sending').map(itemOf),
-  ];
+  const items = [...draftRows, ...listed.filter((one) => sectionOf(one) === 'sending').map(itemOf)];
   const sectionItems = (section: 'needsYou' | 'done') =>
     [
       ...listed
@@ -2355,7 +2452,7 @@ export function EventMessages({
     conversations.length === 0 &&
     personRows.length === 0 &&
     automatic.length === 0 &&
-    draftItem == null;
+    draftRows.length === 0;
   const autoLine = entryLineOf(t, auto);
   const autoLit = kind === 'tabletLandscape' && open?.kind === 'automatic';
   const heldLit = kind === 'tabletLandscape' && open?.kind === 'held';
@@ -2483,7 +2580,11 @@ export function EventMessages({
       </View>
     );
   const listColumn = (
-    <View style={styles.list}>
+    <View
+      ref={Platform.OS === 'android' ? watchMessageListFocus : undefined}
+      collapsable={Platform.OS !== 'android'}
+      style={styles.list}
+    >
       {besideBell ? (
         <View style={styles.bellBeside}>
           <View style={styles.besideBell}>
@@ -2498,6 +2599,7 @@ export function EventMessages({
       {!bannersAcross && creditsBanners}
       {!phone && manages && closedWords != null && <WhyNot words={closedWords} />}
       {phone && notice}
+      {untold}
       <View style={styles.bleed}>
         <RowList
           gutter={10}
@@ -2514,7 +2616,10 @@ export function EventMessages({
                   lead={<AutomaticTile eventId={event.id} />}
                   selected={autoLit}
                   gutter={10}
-                  onPress={() => setOpen({ kind: 'automatic' })}
+                  onPress={() => {
+                    leaveWriting();
+                    setOpen({ kind: 'automatic' });
+                  }}
                   accessibilityRole="link"
                   accessibilityLabel={[t('eventMessages.automatic.heading'), autoLine]
                     .filter(Boolean)
@@ -2539,7 +2644,10 @@ export function EventMessages({
                         lead={<AutomaticTile eventId={event.id} />}
                         selected={heldLit}
                         gutter={10}
-                        onPress={() => setOpen({ kind: 'held' })}
+                        onPress={() => {
+                          leaveWriting();
+                          setOpen({ kind: 'held' });
+                        }}
                         accessibilityRole="link"
                         accessibilityLabel={`${t('eventMessages.held.waitingForCredits')}, ${heldLine}`}
                         accessibilityState={{ selected: heldLit }}
@@ -2577,7 +2685,10 @@ export function EventMessages({
       ) : (
         <>
           {items.length > 0 && (
-            <View style={styles.bleed}>
+            <View
+              nativeID={Platform.OS === 'android' ? SENDING_ROWS_ID : undefined}
+              style={styles.bleed}
+            >
               <RowList items={items} gutter={10} />
             </View>
           )}
@@ -2600,7 +2711,10 @@ export function EventMessages({
           {doneItems.length > 0 && (
             <>
               <SectionTitle word={t('eventMessages.doneHeading')} />
-              <View style={styles.bleed}>
+              <View
+                nativeID={Platform.OS === 'android' ? DONE_ROWS_ID : undefined}
+                style={styles.bleed}
+              >
                 <RowList items={doneItems} gutter={10} />
               </View>
             </>
@@ -2638,6 +2752,7 @@ export function EventMessages({
       </Screen>
     );
 
+  const pendingNew = sent != null && sent.id === openId && open?.kind === 'message' ? sent : null;
   const waiting = messageFailed ? (
     <Failed
       onRetry={() => {
@@ -2645,25 +2760,29 @@ export function EventMessages({
         again();
       }}
     />
-  ) : sent != null && sent.id === openId && open?.kind === 'message' ? (
+  ) : pendingNew != null ? (
     <>
       <HostMessage
-        id={sent.id}
-        subject={sent.written.subject}
-        message={sent.written.message}
-        line={sent.sendsAt == null ? undefined : laterParts(sent.sentAt, event.timeZone).time}
+        id={pendingNew.id}
+        subject={pendingNew.written.subject}
+        message={pendingNew.written.message}
+        line={
+          pendingNew.sendsAt == null
+            ? undefined
+            : laterParts(pendingNew.sentAt, event.timeZone).time
+        }
       >
-        {sent.sendsAt == null ? (
+        {pendingNew.sendsAt == null ? (
           <SendingLine words={t('eventMessages.sending')} />
         ) : (
           <CountingOn
-            message={sent}
+            message={pendingNew}
             missed={missed}
-            cancelOut={cancelOut.has(sent.id)}
+            cancelOut={cancelOut.has(pendingNew.id)}
             eventId={event.id}
-            cancelRef={cancelRefOf(sent.id)}
-            onCancel={() => stopCountdown(null, sent)}
-            onOver={() => overAfterMissed(null, sent.id)}
+            cancelRef={cancelRefOf(pendingNew.id)}
+            onCancel={() => stopCountdown(null, pendingNew)}
+            onOver={() => overAfterMissed(null, pendingNew.id)}
           />
         )}
       </HostMessage>
@@ -2838,6 +2957,7 @@ export function EventMessages({
   } else if (open?.kind === 'new' && draft != null)
     page = (
       <NewPage
+        key={draft.rowId}
         phone={phone}
         offline={offline}
         onBack={() => latestBack.current?.()}
@@ -2977,8 +3097,34 @@ export function EventMessages({
       );
     const resendOf = (one: GuestMessageDetails) =>
       resending?.id === one.id && !one.sending ? resendCard : null;
-    const dayOf = (one: GuestMessageDetails) =>
-      dayLineWords(messageDayAt(one), now, currentLocale(), event.timeZone) ?? '';
+    const withAcceptedSendTime = (one: GuestMessageDetails) =>
+      one.state === 'countdown' && sent?.id === one.id ? { ...one, sentAt: sent.sentAt } : one;
+    const first = shown == null ? null : withAcceptedSendTime(shown);
+    const firstDayAt = first == null ? pendingNew?.sentAt : messageDayAt(first);
+    const shownFollowUps = followUps.map(asShown);
+    const datedFollowUps = [
+      ...shownFollowUps.map(withAcceptedSendTime),
+      ...(pendingFollow == null
+        ? []
+        : [
+            {
+              state: 'countdown' as const,
+              sentAt: pendingFollow.sentAt,
+              goesAt: null,
+              wentAt: null,
+            },
+          ]),
+    ];
+    const dayOpeners = opensDay(
+      first == null ? datedFollowUps : [first, ...datedFollowUps],
+      event.timeZone,
+    ).slice(first == null ? 0 : 1);
+    const dayRuleBefore = (index: number) => {
+      const one = datedFollowUps[index];
+      return one != null && dayOpeners[index] === true ? (
+        <DayRule at={messageDayAt(one)} now={now} timeZone={event.timeZone} />
+      ) : null;
+    };
     const unsentKit: UnsentKit = {
       held: {
         eventId: event.id,
@@ -3006,15 +3152,13 @@ export function EventMessages({
     const linesOf = (one: GuestMessageDetails) =>
       countingDown(one)
         ? { line: laterParts(one.sentAt, event.timeZone).time }
-        : { line: sentLine(one, event.timeZone), onPage: true };
+        : { line: sentLine(one, now, event.timeZone), onPage: true };
     const followStream = (
       <>
         {[
-          ...followUps.map(asShown).map((one, index) => (
+          ...shownFollowUps.map((one, index) => (
             <Fragment key={one.id}>
-              {dayOf(one) !== dayOf(followUps[index - 1] ?? shown ?? one) && (
-                <DayRule message={one} now={now} timeZone={event.timeZone} />
-              )}
+              {dayRuleBefore(index)}
               <FollowLine count={one.people ?? followPeople} />
               {unsent(one.state) ? (
                 <UnsentHere message={one} kit={unsentKit} />
@@ -3059,8 +3203,7 @@ export function EventMessages({
           ),
           pendingFollow != null && (
             <Fragment key={pendingFollow.id}>
-              {/* The day rule's slot, so the bubble is the same view once the follow-ups read has it (sc-147622). */}
-              {null}
+              {dayRuleBefore(shownFollowUps.length)}
               <FollowLine count={followPeople} />
               <HostMessage
                 id={pendingFollow.id}
@@ -3168,6 +3311,7 @@ export function EventMessages({
           <NewComposer
             written={draft.written}
             refused={followRefused}
+            refusalAttempt={sendRefusals}
             tight={phone && keysUp}
             shrinks={footShrinks}
             busy={draft.step.kind === 'checking'}
@@ -3257,8 +3401,10 @@ export function EventMessages({
       ) : open.kind === 'message' && shown.kind === 'invitation' ? (
         <>
           <InvitationSaid
+            key={shown.id}
             message={shown}
             eventId={event.id}
+            offline={offline != null}
             hosts={event.hosts}
             line={linesOf(shown)}
           >
@@ -3282,6 +3428,7 @@ export function EventMessages({
         </>
       ) : null;
 
+    const noRecipientsLeft = shown?.noRecipientsLeft === true;
     const reachedHead = phone ? (
       <View>
         <View style={styles.reachedTop}>
@@ -3292,7 +3439,12 @@ export function EventMessages({
           />
         </View>
         <View style={styles.reachedTitle}>
-          <Text ref={headRef} size={26} weight="bold" accessibilityRole="header">
+          <Text
+            ref={noRecipientsLeft ? undefined : headRef}
+            size={26}
+            weight="bold"
+            accessibilityRole="header"
+          >
             {title}
           </Text>
           {line != null && (
@@ -3335,7 +3487,7 @@ export function EventMessages({
               billing={organisation != null && roleHolds(organisation, 'billing.manage')}
               closed={closedWords}
               head={reachedHead}
-              headRef={phone ? undefined : headRef}
+              headRef={phone && !noRecipientsLeft ? undefined : headRef}
               bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : tokens.spaceLg}
               gutter={phone ? tokens.spaceXxl : 0}
               onChanged={again}
@@ -3357,7 +3509,7 @@ export function EventMessages({
           }
           going={draft?.step.kind === 'check' ? draft.step.going : undefined}
         >
-          {shown != null && <DayRule message={shown} now={now} timeZone={event.timeZone} />}
+          {firstDayAt != null && <DayRule at={firstDayAt} now={now} timeZone={event.timeZone} />}
           <ConversationOnScreen key={openId ?? ''}>{conversation}</ConversationOnScreen>
         </FootStream>
       );
@@ -4213,7 +4365,7 @@ function NewPage({
           settle();
         }}
       >
-        {draft.cancelled === true && step.kind === 'write' && (
+        {!phone && draft.cancelled === true && step.kind === 'write' && (
           <StatusLine words={t('eventMessages.cancelledBack')} />
         )}
         {step.kind === 'check' && (
@@ -4262,6 +4414,7 @@ function NewPage({
           <NewComposer
             written={written}
             refused={refused}
+            refusalAttempt={refusals}
             tight={phone && keysUp}
             busy={step.kind === 'checking'}
             tools={step.kind !== 'check'}

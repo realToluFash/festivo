@@ -18,6 +18,7 @@ use App\Entity\Guest;
 use App\Enum\GuestChannel;
 use App\Enum\GuestReply;
 use App\Enum\WhatsAppCategory;
+use App\Locale\SupportedLocales;
 use DateTimeImmutable;
 use DateTimeZone;
 use IntlDateFormatter;
@@ -131,12 +132,14 @@ final readonly class InvitationWording
      */
     public function whatsApp(Event $event, Guest $guest, string $locale, string $template, ?WhatsAppCategory $category, bool $preview = false): RenderedNotification
     {
-        $replyBy = $this->replyBy($event, $locale, 'EEEEdMMMMy');
+        $dateLocale = SupportedLocales::dates($locale);
+        $datePattern = 'en_GB' === $dateLocale ? 'EEEE d MMMM y' : null;
+        $replyBy = $this->replyBy($event, $dateLocale, 'EEEEdMMMMy', $datePattern);
         $words = Dict\map([
             'greeting' => $guest->greeting(),
             'hosts' => $this->hostsOf($event, $locale),
             'event' => $event->getName(),
-            'date' => $this->day($event->getStartsAt(), $event, $locale, 'EEEEdMMMMy'),
+            'date' => $this->day($event->getStartsAt(), $event, $dateLocale, 'EEEEdMMMMy', $datePattern),
             ...null === $replyBy ? [] : ['replyBy' => $replyBy],
         ], WhatsAppParameter::of(...));
         $token = $preview ? '…' : ($guest->getLinkToken() ?? throw new LogicException('An invitation needs the guest\'s page.'));
@@ -167,16 +170,16 @@ final readonly class InvitationWording
         return [] === $event->getHosts() ? $event->getOrganisation()->getName() : $this->guestReplyWording->names(Vec\values($event->getHosts()), $locale);
     }
 
-    private function replyBy(Event $event, string $locale, string $skeleton): ?string
+    private function replyBy(Event $event, string $locale, string $skeleton, ?string $pattern = null): ?string
     {
         $replyBy = $event->getReplyBy();
 
-        return null === $replyBy ? null : $this->day(new DateTimeImmutable($replyBy->format('Y-m-d'), new DateTimeZone($event->getTimeZone())), $event, $locale, $skeleton);
+        return null === $replyBy ? null : $this->day(new DateTimeImmutable($replyBy->format('Y-m-d'), new DateTimeZone($event->getTimeZone())), $event, $locale, $skeleton, $pattern);
     }
 
-    private function day(DateTimeImmutable $at, Event $event, string $locale, string $skeleton): string
+    private function day(DateTimeImmutable $at, Event $event, string $locale, string $skeleton, ?string $pattern = null): string
     {
-        $pattern = IntlDatePatternGenerator::create($locale)?->getBestPattern($skeleton) ?: 'd MMMM y';
+        $pattern ??= IntlDatePatternGenerator::create($locale)?->getBestPattern($skeleton) ?: 'd MMMM y';
         $formatter = IntlDateFormatter::create($locale, IntlDateFormatter::NONE, IntlDateFormatter::NONE, new DateTimeZone($event->getTimeZone()), null, $pattern);
 
         return $formatter?->format($at) ?: $at->format('j F Y');

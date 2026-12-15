@@ -88,7 +88,14 @@ export function WhoReachedPane({
   event: OrganisationEvent;
   message: Pick<
     GuestMessageDetails,
-    'id' | 'channels' | 'deliveries' | 'told' | 'updated' | 'textable' | 'untold'
+    | 'id'
+    | 'channels'
+    | 'deliveries'
+    | 'told'
+    | 'updated'
+    | 'textable'
+    | 'untold'
+    | 'noRecipientsLeft'
   > &
     Pick<AutomaticSendDetails, 'noEmailGuests' | 'recoveryGuests'>;
   phone: boolean;
@@ -387,6 +394,7 @@ export function WhoReachedPane({
     <>
       <WhoReached
         view={view}
+        noRecipientsLeft={message.noRecipientsLeft === true}
         head={head}
         headRef={listHead}
         filterRef={filterRef}
@@ -417,7 +425,7 @@ export function WhoReachedPane({
         gutter={gutter}
       />
       <FilterPicker
-        open={filtering}
+        open={filtering && !message.noRecipientsLeft}
         items={view.items}
         on={view.show}
         phone={phone}
@@ -430,7 +438,7 @@ export function WhoReachedPane({
         }}
         onClose={() => setFiltering(false)}
       />
-      {fixing != null && (
+      {fixing != null && !message.noRecipientsLeft && (
         <ContactEdit
           key={`${fixing.guestId}:${fixing.fix}:${String(fixOpen)}`}
           open={fixOpen}
@@ -439,6 +447,7 @@ export function WhoReachedPane({
           was={fixing.was}
           saving={fixing.saving}
           wrong={fixing.wrong}
+          errorAttempt={fixing}
           failed={fixing.failed}
           opener={opener}
           onCancel={() => setFixOpen(false)}

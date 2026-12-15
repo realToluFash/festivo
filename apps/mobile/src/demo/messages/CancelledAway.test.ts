@@ -1,8 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
-import { AWAY, CANCELLED_AWAY_STATES } from './CancelledAway.ts';
+import { AWAY, CANCELLED_AWAY_STATES, FOLLOW_UP_ON_REACHED } from './CancelledAway.ts';
 import {
   ANSWER_SECONDS,
+  GATES,
   awaySaidAtOpen,
   type Messages,
   MESSAGES_STATES,
@@ -99,6 +103,21 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
     expect(dinner?.earlier[0]?.subject).toBe(AWAY.dinner.subject);
   });
 
+  it.each([false, true])(
+    'keeps the edited Message without a cancelled notice on reopening (wide=%s)',
+    (wide) => {
+      const opened = startOf('newCancelledOpened', wide);
+      const dismissed = reduce(opened, { type: 'told', words: null });
+      const edited = reduce(dismissed, { type: 'body', text: 'The band plays indoors.' });
+      const elsewhere = reduce(edited, { type: 'openThread', id: 'new-1' });
+      const reopened = reduce(elsewhere, { type: 'openThread', id: 'new-2' });
+
+      expect(reopened.draft).toMatchObject({ body: 'The band plays indoors.', cancelled: false });
+      expect(isAway(reopened, 'new-2')).toBe(false);
+      expect(reopened.told).toBeNull();
+    },
+  );
+
   it('sets a second New aside as its own row, with no tag', () => {
     const m = startOf('newCancelledAside', true);
     const aside = ownThreads(m).find((one) => one.id === 'new-3');
@@ -141,5 +160,96 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
 
     expect(cancelled?.draft.step).toBe('write');
     expect(ownRowTime(answered, cancelled?.id ?? '', cancelled?.draft)).toBe('09:33');
+  });
+
+  it('has New open the latest New set aside with words, never a Cancelled row (sc-173263)', () => {
+    const left = reduce(startOf('newCancelledAside', true), { type: 'openThread', id: 'new-1' });
+    const fromNew = reduce(left, { type: 'newMessage', latestWaiting: true });
+
+    expect(fromNew.thread?.id).toBe('new-2');
+    expect(fromNew.draft?.subject).toBe(AWAY.band.subject);
+    expect(ownThreads(fromNew).some((one) => one.id === 'new-3')).toBe(true);
+
+    const twice = reduce(reduce(fromNew, { type: 'openThread', id: 'new-1' }), {
+      type: 'newMessage',
+      latestWaiting: true,
+    });
+
+    expect(twice.thread?.id).toBe('new-2');
+
+    const cancelledOnly = reduce(startOf('newCancelledTwo', true), {
+      type: 'newMessage',
+      latestWaiting: true,
+    });
+
+    expect(['new-2', 'new-3']).not.toContain(cancelledOnly.thread?.id);
+    expect(cancelledOnly.draft?.subject).toBe('');
+    expect(isAway(cancelledOnly, 'new-2') && isAway(cancelledOnly, 'new-3')).toBe(true);
+  });
+
+  it('does not keep a New with no words the host leaves (sc-173263)', () => {
+    const left = reduce(startOf('newCancelledAside', true), { type: 'openThread', id: 'new-1' });
+    const blank = reduce(left, { type: 'newMessage' });
+    const before = ownThreads(left).map((one) => one.id);
+    const away = reduce(blank, { type: 'openThread', id: 'new-1' });
+
+    expect(blank.draft?.subject).toBe('');
+    expect(
+      ownThreads(away)
+        .map((one) => one.id)
+        .sort(),
+    ).toEqual(before.sort());
+    expect(ownThreads(away).some((one) => one.draft.subject === '' && one.draft.body === '')).toBe(
+      false,
+    );
+  });
+
+  it('has Write to them start a blank New, leaving a waiting New and its To alone (sc-173263)', () => {
+    const left = reduce(startOf('newCancelledAside', true), { type: 'openThread', id: 'new-1' });
+    const waitingTo = ownThreads(left).find((one) => one.id === 'new-2')?.draft.to;
+    const written = reduce(reduce(left, { type: 'newMessage' }), {
+      type: 'chooseTo',
+      to: 'notReplied',
+    });
+
+    expect(written.thread?.id).not.toBe('new-2');
+    expect(written.draft?.subject).toBe('');
+    expect(ownThreads(written).find((one) => one.id === 'new-2')?.draft).toMatchObject({
+      subject: AWAY.band.subject,
+      to: waitingTo,
+    });
+  });
+});
+
+describe('a follow-up’s Cancel answered on its own Who it reached (dev #174751 on sc-172489)', () => {
+  it('follows the five New states on the demo home', () => {
+    const at = MESSAGES_STATES.indexOf('checkNoTicks') + 1 + CANCELLED_AWAY_STATES.length;
+
+    expect(MESSAGES_STATES[at]).toBe(FOLLOW_UP_ON_REACHED);
+  });
+
+  it('leaves Who it reached open with no banner, and Back finds the words in the box', () => {
+    const start = startOf(FOLLOW_UP_ON_REACHED, false);
+    expect(start.open).toEqual({ kind: 'reached', of: 'draft' });
+
+    const answered = tickTo(start, ANSWER_SECONDS);
+    expect(answered.open).toEqual({ kind: 'reached', of: 'draft' });
+    expect(answered.draft).toMatchObject({ step: 'write', body: GATES, cancelled: true });
+    expect(answered.told).toBeNull();
+
+    const back = reduce(answered, { type: 'back' });
+    expect(back.open).toEqual({ kind: 'draft' });
+    expect(back.draft).toMatchObject({ step: 'write', body: GATES, cancelled: true });
+  });
+
+  it('says Cancelled. on Who it reached with no banner, and holds the banner and focus for Back', () => {
+    const screen = readFileSync(join('src', 'demo', 'messages', 'MessagesScreen.tsx'), 'utf8');
+    const heldOnReached =
+      /if \(onReached\) \{\s*readOut\(W\.cancelledSaid\);\s*cancelledBehind\.current = true;\s*return;\s*\}/gu;
+
+    expect(screen.match(heldOnReached)).toHaveLength(2);
+    expect(screen).toMatch(
+      /if \(onReached \|\| !cancelledBehind\.current\) return;\s*cancelledBehind\.current = false;\s*if \(m\.open\?\.kind !== 'draft' \|\| draft\?\.cancelled !== true\) return;\s*if \(phone\) dispatch\(\{ type: 'told', words: W\.cancelled \}\);\s*setTimeout\(\(\) => focusChecked\(bodyRef\), 350\);/u,
+    );
   });
 });

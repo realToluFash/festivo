@@ -74,9 +74,6 @@ describe('receiptGroups', () => {
     expect(guestGroupOf([{ state: 'not_sent', reason: 'failed' }])).toBe('failed');
     expect(guestGroupOf([{ channel: 'sms', state: 'bounced', reason: null }])).toBe('failed');
     expect(guestGroupOf([{ channel: 'whatsapp', state: 'bounced', reason: null }])).toBe('failed');
-    expect(guestGroupOf([{ channel: 'whatsapp', state: 'not_sent', reason: 'us_number' }])).toBe(
-      'optedOut',
-    );
     expect(guestGroupOf([{ state: 'not_sent', reason: 'too_late' }])).toBe('tooLate');
   });
 
@@ -201,7 +198,7 @@ describe('Who it reached (sc-3966)', () => {
       );
   });
 
-  it('reads each reason into its group: provider_blocked Failed, the two skips Skipped, Has not agreed to WhatsApp opted out', () => {
+  it('reads each reason into its group: provider_blocked Failed, the two skips Skipped, WhatsApp ineligibility Can’t be told', () => {
     const notSent = (reason: NotSentReason) => receiptGroupOf({ state: 'not_sent', reason });
 
     expect(
@@ -214,6 +211,7 @@ describe('Who it reached (sc-3966)', () => {
           'unsubscribed',
           'opted_out',
           'no_whatsapp_consent',
+          'us_number',
           'too_late',
           'messages_stopped',
           'no_address',
@@ -226,7 +224,8 @@ describe('Who it reached (sc-3966)', () => {
       'skipped',
       'optedOut',
       'optedOut',
-      'optedOut',
+      'cant',
+      'cant',
       'tooLate',
       'stopped',
       'cant',
@@ -291,6 +290,17 @@ describe('whoItReached', () => {
       1,
     );
     expect([who.reached, who.of]).toEqual([2, 5]);
+  });
+
+  it('keeps a delivered guest in Marked as told until the mark is undone', () => {
+    const mark = { ada: { by: 'Funmi', at: '' } };
+    const marked = whoItReached(deliveries, { now, told: mark });
+    const undone = whoItReached(deliveries, { now });
+
+    expect(marked.groups.find(({ group }) => group === 'told')?.guests[0]?.guestId).toBe('ada');
+    expect(undone.groups.find(({ group }) => group === 'reached')?.guests[0]?.guestId).toBe('ada');
+    expect([marked.reached, undone.reached]).toEqual([1, 1]);
+    expect([marked.of, undone.of]).toEqual([5, 5]);
   });
 
   it('counts a person reached when an earlier round arrived, whatever the latest one on that channel reads', () => {

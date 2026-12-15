@@ -756,21 +756,28 @@ def in_background(db, platform, name, entry, values, folder, text, cwd, ids, all
     return result, code, None
 
 
-def git_folder(cwd):
-    """The repository a worktree commits into, which lies outside the worktree, or None."""
-    try:
-        out = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                             cwd=cwd, capture_output=True, text=True, timeout=30)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    return out.stdout.strip() or None if out.returncode == 0 else None
+def git_folders(cwd):
+    """The repository a worktree commits into, and the worktree's own folder inside it, which
+    both lie outside the worktree. Codex holds a worktree's own git folder read-only even under
+    a writable repository, so it is named by itself: without it no index.lock, FETCH_HEAD or
+    switch can be written there."""
+    found = []
+    for asked in ("--git-common-dir", "--absolute-git-dir"):
+        try:
+            out = subprocess.run(["git", "rev-parse", "--path-format=absolute", asked],
+                                 cwd=cwd, capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if out.returncode == 0 and out.stdout.strip():
+            found.append(out.stdout.strip())
+    return list(dict.fromkeys(found))
 
 
 def in_codex(db, home, name, entry, values, folder, text, cwd, ids, scratch, run_codex):
     """The worker's item as `codex exec`. Returns what `claude -p` would have:
     `(result, exit status, the commands that were ended)`."""
     argv, env = codex.command(values, folder, cwd, scratch,
-                              filter(None, [home, git_folder(cwd)]))
+                              [home, *git_folders(cwd)])
     env.update(leftovers.run_env(scratch))
     codex.install_rules(folder, home / "sq" / "sq")
     def begun(session):
