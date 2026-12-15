@@ -26,9 +26,11 @@ use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\LoadsRateCards;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Json;
 use Psl\SecureRandom;
 use Psl\Str;
@@ -166,6 +168,36 @@ final class InvitationByWhatsAppTest extends ApiTestCase
         $message = self::service(RecordingWhatsAppSender::class)->templates[0]['message'];
         self::assertSame(['soirely_invitation_no_date', 'pt'], [$message->name, $message->language]);
         self::assertCount(4, $message->body);
+    }
+
+    #[Test]
+    #[TestWith(['2027-03-05', 'soirely_invitation', 'Friday 5 March 2027'])]
+    #[TestWith([null, 'soirely_invitation_no_date', null])]
+    public function englishDatesUseTheEventTimeZoneAndBritishDateOrder(?string $replyBy, string $template, ?string $formattedReplyBy): void
+    {
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        $zone = new DateTimeZone($event->getTimeZone());
+        $event->setTimes(new DateTimeImmutable('2027-03-14 00:30', $zone), new DateTimeImmutable('2027-03-14 03:00', $zone));
+        self::em()->flush();
+        if (null !== $replyBy) {
+            $this->replyBy($replyBy);
+        }
+        $emeka = $this->agreed($this->add('Emeka Nwosu', self::NIGERIAN));
+
+        $preview = $this->as('GET', $this->messages() . '/preview/' . $emeka . '?kind=invitation');
+        self::assertSame(200, $this->statusCode(), Json\encode($preview));
+        $whatsApp = Vec\filter(self::rows($preview['notices'] ?? null), static fn (array $notice): bool => 'whatsapp' === $notice['channel']);
+        self::assertCount(1, $whatsApp);
+        $lines = Str\split(Type\string()->coerce($whatsApp[0]['text']), "\n");
+        self::assertStringEndsWith('on Sunday 14 March 2027.', $lines[1]);
+        self::assertStringStartsWith(null === $formattedReplyBy ? 'Please reply when you can.' : 'Please reply by ' . $formattedReplyBy . '.', $lines[2]);
+
+        $this->send(['whatsapp']);
+        $this->work();
+
+        $message = self::service(RecordingWhatsAppSender::class)->templates[0]['message'];
+        self::assertSame([$template, 'en'], [$message->name, $message->language]);
+        self::assertSame(['Sunday 14 March 2027', ...null === $formattedReplyBy ? [] : [$formattedReplyBy]], Vec\drop($message->body, 3));
     }
 
     #[Test]
