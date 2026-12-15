@@ -660,18 +660,23 @@ export function MiniComposer({
   off = false,
   reason,
   locked = false,
+  follow,
   onOpen,
 }: {
   to: string;
   placeholder: string;
   off?: boolean;
+  /** sc-178356: the first message's guests still on the guest list, said under a follow-up's composer; none turns it off. */
+  follow?: number | undefined;
   /** Why nothing can be sent from this event, shown over the composer it turns off. */
   reason?: string | null | undefined;
   /** Write a follow-up under a sent message: To is the first message's audience and does not open. */
   locked?: boolean;
   onOpen: (picking: boolean) => void;
 }) {
+  const nobody = follow === 0;
   const closed = reason != null;
+  const shut = off || closed || nobody;
 
   return (
     <View style={styles.mini}>
@@ -688,12 +693,13 @@ export function MiniComposer({
       </View>
       <View style={styles.miniRow}>
         <Pressable
-          onPress={off || closed ? undefined : () => onOpen(false)}
-          disabled={off || closed}
+          onPress={shut ? undefined : () => onOpen(false)}
+          disabled={shut}
           style={({ pressed }) => [styles.miniField, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel={closed ? `${placeholder}, ${reason}` : placeholder}
-          accessibilityState={{ disabled: off || closed }}
+          accessibilityHint={nobody ? W.noRecipientsLeft : undefined}
+          accessibilityState={{ disabled: shut }}
           testID="messages.mini"
         >
           <Text size={16} weight="medium" accessible={false} style={styles.placeholder}>
@@ -702,6 +708,14 @@ export function MiniComposer({
         </Pressable>
         <SendButton on={false} testID="messages.mini.send" />
       </View>
+      {follow != null && (
+        <View style={styles.miniFollow} testID="messages.mini.follow">
+          <MessageGlyph name="group" size={15} ink={INK2} weight={2.1} />
+          <Text size={13.5} weight="medium" style={[styles.secondary, styles.miniFollowWords]}>
+            {nobody ? W.noRecipientsLeft : say.followUpLine(follow)}
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -889,6 +903,8 @@ const styles = StyleSheet.create({
   miniTo: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   miniRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   miniField: { flex: 1, minHeight: tokens.sizeHit, justifyContent: 'center' },
+  miniFollow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
+  miniFollowWords: { flex: 1 },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
