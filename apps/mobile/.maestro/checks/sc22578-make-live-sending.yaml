@@ -1,0 +1,22 @@
+# sc-22578: Make live shows its sending word while the API is held. Needs ${METRO_URL}, ${EV} (a draft with a host).
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { visible: { id: 'events\.page' }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'events\.card\.step' }, direction: UP, centerElement: true, timeout: 30000 }
+- tapOn: { id: 'events\.card\.step' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '{{t:eventLive.notYet}}', timeout: 15000 }
+- takeScreenshot: make-live-sheet
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=paused' } }
+- tapOn: '{{t:eventLive.makeLive}}'
+- evalScript: ${(function(){var t=Date.now()+2500;while(Date.now()<t){}return 0})()}
+- assertVisible: '{{t:eventLive.notYet}}'
+- takeScreenshot: making-live
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }

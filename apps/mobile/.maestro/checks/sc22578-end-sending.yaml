@@ -1,0 +1,21 @@
+# sc-22578: End now shows its sending word while the API is held. Needs ${METRO_URL}, ${EV} (a live event under way).
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { visible: { id: 'events\.page' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'events\.end' }, centerElement: true, timeout: 30000 }
+- tapOn: { id: 'events\.end' }
+- extendedWaitUntil: { visible: { id: 'events\.endYes' }, timeout: 15000 }
+- waitForAnimationToEnd
+- hideKeyboard
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=paused' } }
+- tapOn: { id: 'events\.endYes' }
+- evalScript: ${(function(){var t=Date.now()+2500;while(Date.now()<t){}return 0})()}
+- assertVisible: { id: 'events\.endYes' }
+- takeScreenshot: ending
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }

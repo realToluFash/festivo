@@ -1,0 +1,20 @@
+# sc-22578: Pause shows its sending word while the API is held. Needs ${METRO_URL}, ${EV} (a live event).
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { visible: { id: 'events\.page' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'events\.pause' }, centerElement: true, timeout: 30000 }
+- tapOn: { id: 'events\.pause' }
+- extendedWaitUntil: { visible: { id: 'events\.pauseYes' }, timeout: 15000 }
+- waitForAnimationToEnd
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=paused' } }
+- tapOn: { id: 'events\.pauseYes' }
+- evalScript: ${(function(){var t=Date.now()+2500;while(Date.now()<t){}return 0})()}
+- assertVisible: { id: 'events\.pauseYes' }
+- takeScreenshot: pausing
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }

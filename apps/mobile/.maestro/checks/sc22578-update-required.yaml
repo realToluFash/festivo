@@ -1,0 +1,6 @@
+# sc-22578: An app below the API's minimum version shows the update screen. Needs ${METRO_URL}, ${EV}, and the API started with MINIMUM_APP_VERSION_IOS above the app's version.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { visible: '{{t:updateRequired.title}}', timeout: 45000 }
+- takeScreenshot: update-required

@@ -1,0 +1,20 @@
+# sc-22578: Delete event shows its sending word while the API is held. Needs ${METRO_URL}, ${EV} (a draft with no guests).
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { visible: { id: 'events\.page' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'events\.delete' }, centerElement: true, timeout: 30000 }
+- tapOn: { id: 'events\.delete' }
+- extendedWaitUntil: { visible: { id: 'events\.deleteGo' }, timeout: 15000 }
+- waitForAnimationToEnd
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=paused' } }
+- tapOn: { id: 'events\.deleteGo' }
+- evalScript: ${(function(){var t=Date.now()+2500;while(Date.now()<t){}return 0})()}
+- assertVisible: { id: 'events\.deleteGo' }
+- takeScreenshot: deleting
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }

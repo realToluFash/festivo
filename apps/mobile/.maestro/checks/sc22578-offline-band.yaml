@@ -1,0 +1,17 @@
+# sc-22578: The offline band on an event's page once the API stops, beside Try again. Needs ${METRO_URL}, ${EV}.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { visible: { id: 'events\.page' }, timeout: 30000 }
+- waitForAnimationToEnd
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=offline' } }
+- scroll
+- swipe: { direction: DOWN }
+- extendedWaitUntil: { visible: { id: 'offline\.band' }, timeout: 60000 }
+- takeScreenshot: offline-band
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
