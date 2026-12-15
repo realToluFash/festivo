@@ -23,7 +23,6 @@ import { inflateSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  composeServices,
   servicesAfterMigrations,
   deliveredReport,
   talkbackConsoleRotation,
@@ -413,9 +412,20 @@ describe('the QA .env against compose.yaml', () => {
   });
 
   it('backs off the waiting workers: a doubling sleep from 15 s, capped at 120 s', () => {
-    const services = composeServices(fileURLToPath(new URL('..', import.meta.url)));
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    const config = spawnSync(
+      'docker',
+      ['compose', '--profile', 'scheduler', 'config', '--format', 'json'],
+      {
+        cwd: root,
+        encoding: 'utf8',
+      },
+    );
+    expect(config.status, config.stderr).toBe(0);
+    const services = JSON.parse(config.stdout).services;
     const waiting = servicesAfterMigrations(services);
-    expect(waiting.length).toBeGreaterThan(0);
+    expect(waiting).toContain('scheduler');
+    expect(waiting.length).toBeGreaterThan(2);
     for (const name of waiting) {
       const script = services[name].command.join(' ');
       expect(script, name).toContain('wait=15;');
