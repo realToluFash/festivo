@@ -73,8 +73,11 @@ describe('the check while Soirely answers Send to {count} people (sc-134695)', (
 
   it('sends a press repeated after a failure with nothing changed under the same key, so it goes once', () => {
     expect(send).toMatch(
-      /sendKey\(\s*draft\.request \?\? key\.current,\s*written,\s*randomUUID,\s*null,\s*follows,\s*without,/,
+      /key\.current = sendKey\(\s*draft\.request \?\? \(follows == null \? null : key\.current\),\s*written,\s*randomUUID,\s*null,\s*follows,\s*without,/,
     );
+    expect(send).toContain('const requestKey = key.current;');
+    expect(send).toContain('request: requestKey,');
+    expect(send).toContain('messageRequest(api, event.id, input, requestKey.key)');
   });
 
   it('clears the line on Change it, on Keep it scheduled and on a new check', () => {

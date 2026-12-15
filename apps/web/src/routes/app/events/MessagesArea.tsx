@@ -218,7 +218,13 @@ import { InvitationCard, InviteCard, InviteInset, NoteBox } from './MessagesInvi
 import { WholeWords } from './WholeWords.tsx';
 import { INVITE_CHANNELS, type InviteStep, unreachableOf } from './messagesInvite.ts';
 import type { Composed } from '@soirely/api-client';
-import { backInTheBox } from '@soirely/domain';
+import {
+  backInTheBox,
+  hasMessageWords,
+  keepWaitingNew,
+  latestWaitingNew,
+  type WaitingNewMessage,
+} from '@soirely/domain';
 import {
   shareComposer,
   takeWaiting,
@@ -251,6 +257,7 @@ type Draft = {
   leftOut?: LeftOut & { ids: readonly string[] };
   /** A new New message each time the assistant's draft fills it or Undo puts it back (sc-3994). */
   seed?: number;
+  rowId?: string;
 };
 
 /** What was in the box when Send was pressed, which Cancel in the ten seconds puts back. */
@@ -271,7 +278,13 @@ type FailedFollowUp = {
 
 type KeptNew = { pane: Extract<Pane, { kind: 'compose' }>; key: string; who: Who; failed: boolean };
 
-type ComposerWords = Composed & { follows: string | null; sending: boolean };
+type ComposerWords = Composed & {
+  follows: string | null;
+  sending: boolean;
+  channels: GuestMessageChannel[];
+  cancelled: boolean;
+};
+type NewPane = Extract<Pane, { kind: 'compose' }>;
 
 type Pane =
   | { kind: 'idle' }
@@ -421,6 +434,8 @@ export function MessagesArea({
   const [asking, setAsking] = useState<Asking | null>(null);
   const switching = useRef(false);
   const sent = useRef<Sent | null>(null);
+  const [lastFollowUp, setLastFollowUp] = useState<Sent | null>(null);
+  const sentNew = useRef(new Map<string, Sent>());
   const onePane = useOnePane();
   const open = automatic || pane.kind !== 'idle';
   const showing = automatic ? 'automatic' : pane.kind;
@@ -558,6 +573,7 @@ export function MessagesArea({
   }
 
   function backToList(): void {
+    leaveWriting();
     setAsking(null);
     setPane({ kind: 'idle' });
     if (automatic) {
@@ -641,7 +657,9 @@ export function MessagesArea({
     inTheBox.current = words?.sending ? null : words;
   }, [words]);
   const seed = useRef(0);
-  const [keptNew, setKeptNew] = useState<KeptNew | null>(null);
+  const [waitingNews, setWaitingNews] = useState<readonly WaitingNewMessage<NewPane>[]>([]);
+  const nextRow = useRef(0);
+  const [keptNews, setKeptNews] = useState<readonly KeptNew[]>([]);
   const [failedFollowUps, setFailedFollowUps] = useState<FailedFollowUp[]>([]);
   const [retriedFollowUps, setRetriedFollowUps] = useState<ReadonlyMap<string, string>>(
     () => new Map(),
@@ -757,22 +775,75 @@ export function MessagesArea({
     if (filled != null) fillFrom(filled, before.current);
   }, [event.id, waiting]);
 
+  function leaveWriting(): void {
+    if (
+      automatic ||
+      pane.kind !== 'compose' ||
+      pane.invite === true ||
+      keptNews.some((one) => one.pane === pane)
+    )
+      return;
+    const current = inTheBox.current;
+    const follows = pane.follows?.id ?? null;
+    if (current == null || current.follows !== follows) return;
+
+    const saved = {
+      ...pane,
+      who: current.who,
+      subject: current.subject,
+      body: current.message,
+      channels: current.channels,
+      cancelled: current.cancelled,
+      openTo: false,
+    };
+    if (follows != null) {
+      if (hasMessageWords('', saved.body)) restored.current.set(follows, saved);
+      else restored.current.delete(follows);
+    } else if (hasMessageWords(current.subject, current.message)) {
+      const id = pane.rowId ?? `new:${++nextRow.current}`;
+      setWaitingNews((was) => keepWaitingNew(was, { id, draft: saved }));
+    }
+  }
+
+  function openWaitingNew(row: WaitingNewMessage<NewPane>): void {
+    leaveWriting();
+    remember(`draft:${row.id}`);
+    leaveCard();
+    setWaitingNews((was) => was.filter((one) => one.id !== row.id));
+    setPane({ ...row.draft, rowId: row.id, seed: ++seed.current });
+    focus('body');
+  }
+
   function startNew(): void {
     if (closed != null || !manage) return;
-    remember('new');
-    leaveCard();
-    if (keptNew != null) {
-      openKeptNew();
+    if (!automatic && pane.kind === 'compose' && pane.follows == null) return;
+    const waiting = latestWaitingNew(waitingNews);
+    if (waiting != null) {
+      openWaitingNew(waiting);
       return;
     }
-    if (pane.kind !== 'compose' || pane.follows != null)
-      setPane({ kind: 'compose', who: { kind: 'all' }, openTo: false, body: '', follows: null });
+    const pending = keptNews[0];
+    if (pending != null) {
+      openKeptNew(pending);
+      return;
+    }
+    leaveWriting();
+    remember('new');
+    leaveCard();
+    setPane({
+      kind: 'compose',
+      who: { kind: 'all' },
+      openTo: false,
+      body: '',
+      follows: null,
+      seed: ++seed.current,
+    });
     focus('subject');
   }
 
-  function openKeptNew(): void {
-    if (keptNew == null || keptNew.pane.kind !== 'compose') return;
-    remember('draft');
+  function openKeptNew(keptNew: KeptNew): void {
+    leaveWriting();
+    remember(`pending:${keptNew.key}`);
     leaveCard();
     setPane(keptNew.pane);
     focus(keptNew.failed ? 'check-not-sent' : 'check');
@@ -798,27 +869,60 @@ export function MessagesArea({
   const conversations = conversationsOf(rows);
   const nothing = list.kind === 'loaded' && rows.length === 0 && list.automatic.length === 0;
   const activeNew = pane.kind === 'compose' && pane.follows == null && !automatic ? pane : null;
-  const newPane =
-    activeNew?.invite !== true ? (activeNew ?? keptNew?.pane ?? null) : (keptNew?.pane ?? null);
-  const draftToShown = activeNew == null && keptNew != null ? keptNew.who : draftTo;
-  const draft =
-    activeNew != null || keptNew != null
-      ? {
-          title: activeNew?.invite
-            ? t('eventMessages.invite.title')
-            : t('eventMessages.newMessage'),
-          active: activeNew != null,
-          failed: keptNew?.failed === true && (activeNew == null || activeNew === keptNew.pane),
-          line: `${
-            draftToShown.kind === 'conditions'
-              ? t('eventMessages.toAudience', {
-                  audience: `${t('eventMessages.guestsWho')} ${conditionsWords(draftToShown.conditions, groupsOf(draftBook, []), t)}`,
-                })
-              : audienceWords({ audience: draftToShown.kind, conditions: null }, t)
-          } · ${t('eventMessages.notSentYet')}`,
-          when: rowWhen(now.toISOString(), now, currentLocale(), event.timeZone),
-        }
-      : null;
+  const newPanes = [
+    ...new Set([activeNew?.invite === true ? null : activeNew, ...keptNews.map((one) => one.pane)]),
+  ].filter((one): one is NewPane => one != null);
+  const draftLine = (who: Who) =>
+    `${
+      who.kind === 'conditions'
+        ? t('eventMessages.toAudience', {
+            audience: `${t('eventMessages.guestsWho')} ${conditionsWords(who.conditions, groupsOf(draftBook, []), t)}`,
+          })
+        : audienceWords({ audience: who.kind, conditions: null }, t)
+    } · ${t('eventMessages.notSentYet')}`;
+  const drafts: DraftRow[] = [];
+  if (activeNew != null) {
+    const pending = keptNews.find((one) => one.pane === activeNew);
+    drafts.push({
+      id:
+        pending != null
+          ? `pending:${pending.key}`
+          : activeNew.rowId == null
+            ? 'draft'
+            : `draft:${activeNew.rowId}`,
+      title: activeNew.invite ? t('eventMessages.invite.title') : t('eventMessages.newMessage'),
+      active: true,
+      line: draftLine(draftTo),
+      when: rowWhen(now.toISOString(), now, currentLocale(), event.timeZone),
+      tag:
+        pending?.failed === true ? { kind: 'ended', word: t('eventMessages.stateNotSent') } : null,
+    });
+  }
+  for (const keptNew of keptNews) {
+    if (activeNew === keptNew.pane) continue;
+    drafts.push({
+      id: `pending:${keptNew.key}`,
+      title: t('eventMessages.newMessage'),
+      active: false,
+      line: draftLine(keptNew.who),
+      when: rowWhen(now.toISOString(), now, currentLocale(), event.timeZone),
+      tag: keptNew.failed ? { kind: 'ended', word: t('eventMessages.stateNotSent') } : null,
+    });
+  }
+  for (const row of waitingNews) {
+    const tagged = row.cancelledAt != null;
+    drafts.push({
+      id: `draft:${row.id}`,
+      title: (tagged && row.draft.subject?.trim()) || t('eventMessages.newMessage'),
+      active: false,
+      line: draftLine(row.draft.who),
+      when:
+        row.cancelledAt == null
+          ? rowWhen(now.toISOString(), now, currentLocale(), event.timeZone)
+          : timeWords(row.cancelledAt, event.timeZone),
+      tag: tagged ? { kind: 'ended', word: t('eventMessages.cancelledTag') } : null,
+    });
+  }
   const composerSeed = seed.current;
 
   function composer(
@@ -837,17 +941,22 @@ export function MessagesArea({
         onWords={first === pane && !automatic ? setWords : undefined}
         end={end}
         onCover={onCover}
-        onWho={setDraftTo}
-        onBook={setDraftBook}
+        onWho={first === activeNew ? setDraftTo : undefined}
+        onBook={first === activeNew ? setDraftBook : undefined}
         onRequest={(input, key, who) => {
           if (follows == null && input.goes === 'countdown') {
-            setKeptNew({ pane: first, key, who, failed: false });
+            setKeptNews((was) => [
+              { pane: first, key, who, failed: false },
+              ...was.filter((one) => one.pane !== first),
+            ]);
           }
           return cancelledChecks.current.get(follows ?? '') ?? 0;
         }}
         onFailure={(input, key, version, error) => {
           if (follows == null && input.goes === 'countdown') {
-            setKeptNew((was) => (was?.key === key ? { ...was, failed: true } : was));
+            setKeptNews((was) =>
+              was.map((one) => (one.key === key ? { ...one, failed: true } : one)),
+            );
             return false;
           }
           if (follows != null && (cancelledChecks.current.get(follows) ?? 0) !== version) {
@@ -865,8 +974,12 @@ export function MessagesArea({
           return !isOpen();
         }}
         onSent={(draft, key) => {
-          if (follows == null) setKeptNew((was) => (was?.key === key ? null : was));
-          sent.current = draft;
+          if (follows == null) setKeptNews((was) => was.filter((one) => one.key !== key));
+          if (follows == null) sentNew.current.set(draft.id, draft);
+          else {
+            sent.current = draft;
+            setLastFollowUp(draft);
+          }
           say(t('eventMessages.sendingIn', { count: 10 }));
           heard(draft.known);
           if (isOpen()) {
@@ -881,7 +994,7 @@ export function MessagesArea({
           again();
         }}
         onScheduled={(id, at, known) => {
-          if (follows == null) setKeptNew((was) => (was?.pane === first ? null : was));
+          if (follows == null) setKeptNews((was) => was.filter((one) => one.pane !== first));
           setMissed(null);
           say(
             t('eventMessages.scheduledSaid', {
@@ -943,6 +1056,8 @@ export function MessagesArea({
             line={automaticLine(card, t)}
             on={automatic}
             onOpen={() => {
+              leaveWriting();
+              setPane({ kind: 'idle' });
               remember('row:automatic');
               setAsking(null);
               focus('automatic');
@@ -954,6 +1069,7 @@ export function MessagesArea({
               held={held}
               on={lit === 'held'}
               onOpen={() => {
+                leaveWriting();
                 remember('row:held');
                 leaveCard();
                 setPane({ kind: 'held' });
@@ -970,7 +1086,7 @@ export function MessagesArea({
                 {t('eventMessages.tryAgain')}
               </button>
             </div>
-          ) : nothing && draft == null ? (
+          ) : nothing && drafts.length === 0 ? (
             <div className="mg-empty">
               <h2>{t('eventMessages.noneYet')}</h2>
               <p>{t('eventMessages.noneLine')}</p>
@@ -981,16 +1097,29 @@ export function MessagesArea({
               timeZone={event.timeZone}
               conversations={conversations}
               automatic={list.automatic}
-              draft={draft}
-              onDraft={() => (keptNew != null ? openKeptNew() : focus('body'))}
+              drafts={drafts}
+              onDraft={(id) => {
+                if (drafts.find((row) => row.id === id)?.active) {
+                  focus('body');
+                  return;
+                }
+                const pending = keptNews.find((one) => `pending:${one.key}` === id);
+                if (pending != null) openKeptNew(pending);
+                else {
+                  const waiting = waitingNews.find((one) => `draft:${one.id}` === id);
+                  if (waiting != null) openWaitingNew(waiting);
+                }
+              }}
               lit={lit}
               onOpen={(id) => {
+                leaveWriting();
                 remember(`row:${id}`);
                 leaveCard();
                 setPane(restored.current.get(id) ?? { kind: 'message', id });
                 focus('heading');
               }}
               onSent={(row) => {
+                leaveWriting();
                 remember(`row:${sentKey(row)}`);
                 leaveCard();
                 setPane({ kind: 'sent', row });
@@ -1002,14 +1131,15 @@ export function MessagesArea({
       }
       pane={
         <>
-          {newPane != null && (
+          {newPanes.map((first) => (
             <div
-              hidden={newPane !== activeNew}
-              className={newPane === activeNew ? 'mg-new-pane' : undefined}
+              key={first.seed ?? 0}
+              hidden={first !== activeNew}
+              className={first === activeNew ? 'mg-new-pane' : undefined}
             >
-              {composer(newPane)}
+              {composer(first)}
             </div>
-          )}
+          ))}
           {automatic ? (
             <AutomaticCard
               eventId={event.id}
@@ -1056,8 +1186,8 @@ export function MessagesArea({
                   ?.messages.map((one) => one.id) ?? [conversation],
                 pane.kind === 'message'
                   ? pane.sent
-                  : sent.current?.follows?.id === conversation
-                    ? sent.current.id
+                  : lastFollowUp?.follows?.id === conversation
+                    ? lastFollowUp.id
                     : undefined,
                 [...retriedFollowUps].flatMap(([id, follows]) =>
                   follows === conversation && !gone.has(id) ? [id] : [],
@@ -1074,7 +1204,9 @@ export function MessagesArea({
                 focus('heading');
               }}
               onCancelled={(message) => {
-                const draft = sent.current?.id === message.id ? sent.current : null;
+                const draft =
+                  sent.current?.id === message.id ? sent.current : sentNew.current.get(message.id);
+                const invite = draft?.invite ?? message.kind === 'invitation';
                 const follows =
                   draft?.follows ??
                   (message.follows == null
@@ -1090,8 +1222,12 @@ export function MessagesArea({
                 const returnToBox =
                   follows != null
                     ? openConversation === follows.id
-                    : openConversation === conversation ||
-                      (current?.kind === 'compose' && current.follows == null && keptNew == null);
+                    : invite
+                      ? openConversation === conversation ||
+                        (current?.kind === 'compose' &&
+                          current.follows == null &&
+                          keptNews.length === 0)
+                      : current?.kind === 'message' && current.id === message.id;
                 const openWords = inTheBox.current;
                 let held = '';
                 if (follows != null) {
@@ -1101,7 +1237,9 @@ export function MessagesArea({
                       : ''
                     : (restored.current.get(follows.id)?.body ?? '');
                 }
-                if (draft != null) sent.current = null;
+                if (sent.current?.id === message.id) sent.current = null;
+                setLastFollowUp((was) => (was?.id === message.id ? null : was));
+                sentNew.current.delete(message.id);
                 setGone((was) => new Set(was).add(message.id));
                 const returned: Extract<Pane, { kind: 'compose' }> = {
                   kind: 'compose',
@@ -1112,7 +1250,8 @@ export function MessagesArea({
                   channels: draft?.channels ?? message.channels,
                   follows,
                   cancelled: true,
-                  invite: draft?.invite ?? message.kind === 'invitation',
+                  invite,
+                  ...(!invite && follows == null ? { rowId: message.id } : {}),
                   ...(draft?.listed === true ? { listed: true } : {}),
                   ...(returnToBox ? { seed: ++seed.current } : {}),
                 };
@@ -1131,9 +1270,20 @@ export function MessagesArea({
                     subject: returned.subject ?? '',
                     follows: follows?.id ?? null,
                     sending: false,
+                    channels: returned.channels ?? [],
+                    cancelled: true,
                   };
                   setPane(returned);
                   focus('body');
+                } else if (!invite && follows == null) {
+                  setWaitingNews((was) =>
+                    keepWaitingNew(was, {
+                      id: message.id,
+                      draft: returned,
+                      cancelledAt: message.sentAt,
+                    }),
+                  );
+                  say(t('eventMessages.cancelledSaid'));
                 } else if (follows != null) say(t('eventMessages.cancelledSaid'));
                 again();
               }}
@@ -1222,7 +1372,14 @@ export function MessagesArea({
               desk={desk}
               empty={nothing}
               onWrite={(openTo, body) => {
-                setPane({ kind: 'compose', who: { kind: 'all' }, openTo, body, follows: null });
+                setPane({
+                  kind: 'compose',
+                  who: { kind: 'all' },
+                  openTo,
+                  body,
+                  follows: null,
+                  seed: ++seed.current,
+                });
                 if (!openTo) focus('body');
               }}
             />
@@ -1411,14 +1568,21 @@ function RowTag({ tag }: { tag: EndedTag }) {
 }
 
 /** The new message being written, at the top of the list and lit, as the demo has it until it is sent. */
-type DraftRow = { title: string; line: string; when: string; active: boolean; failed: boolean };
+type DraftRow = {
+  id: string;
+  title: string;
+  line: string;
+  when: string;
+  active: boolean;
+  tag: EndedTag | null;
+};
 
 function Rows({
   eventId,
   timeZone,
   conversations,
   automatic,
-  draft,
+  drafts,
   onDraft,
   lit,
   onOpen,
@@ -1428,8 +1592,8 @@ function Rows({
   timeZone: string;
   conversations: readonly Conversation[];
   automatic: readonly AutomaticSendRow[];
-  draft: DraftRow | null;
-  onDraft: () => void;
+  drafts: readonly DraftRow[];
+  onDraft: (id: string) => void;
   lit: string | null;
   onOpen: (id: string) => void;
   onSent: (row: AutomaticSendRow) => void;
@@ -1546,35 +1710,32 @@ function Rows({
 
   return (
     <>
-      {draft != null && (
+      {drafts.length > 0 && (
         <ul className="mg-rows">
-          <li>
-            <button
-              type="button"
-              className={draft.active ? 'mg-row is-on' : 'mg-row'}
-              aria-label={[
-                draft.title,
-                draft.line,
-                draft.when,
-                ...(draft.failed ? [t('eventMessages.stateNotSent')] : []),
-              ].join(', ')}
-              aria-current={draft.active ? 'true' : undefined}
-              data-focus="draft"
-              onClick={onDraft}
-            >
-              <GroupMark />
-              <span className="desk-row-words">
-                <span className="desk-row-title">
-                  <span className="desk-row-name">{draft.title}</span>
-                  {draft.failed && (
-                    <RowTag tag={{ kind: 'ended', word: t('eventMessages.stateNotSent') }} />
-                  )}
+          {drafts.map((draft) => (
+            <li key={draft.id}>
+              <button
+                type="button"
+                className={draft.active ? 'mg-row is-on' : 'mg-row'}
+                aria-label={[draft.title, draft.line, draft.when, draft.tag?.word]
+                  .filter(Boolean)
+                  .join(', ')}
+                aria-current={draft.active ? 'true' : undefined}
+                data-focus={draft.id}
+                onClick={() => onDraft(draft.id)}
+              >
+                <GroupMark />
+                <span className="desk-row-words">
+                  <span className="desk-row-title">
+                    <span className="desk-row-name">{draft.title}</span>
+                    {draft.tag != null && <RowTag tag={draft.tag} />}
+                  </span>
+                  <span className="desk-row-line">{draft.line}</span>
                 </span>
-                <span className="desk-row-line">{draft.line}</span>
-              </span>
-              <span className="mg-when">{draft.when}</span>
-            </button>
-          </li>
+                <span className="mg-when">{draft.when}</span>
+              </button>
+            </li>
+          ))}
         </ul>
       )}
       {sending.length > 0 && (
@@ -1798,8 +1959,8 @@ function ComposePane({
   /** A follow-up's place at the end of its conversation, where its check goes (sc-131925). */
   end?: HTMLElement | null | undefined;
   onCover?: ((covered: boolean) => void) | undefined;
-  onWho: (who: Who) => void;
-  onBook: (book: AudienceBook) => void;
+  onWho?: ((who: Who) => void) | undefined;
+  onBook?: ((book: AudienceBook) => void) | undefined;
   onSent: (sent: Sent, key: string) => void;
   onRequest: (input: GuestMessageInput, key: string, who: Who) => number;
   onFailure: (input: GuestMessageInput, key: string, version: number, error: unknown) => boolean;
@@ -1809,7 +1970,7 @@ function ComposePane({
   const { t } = useTranslation();
   const readOnly = useReadOnlyRefusal('message', () => desk.focus('send'));
   const [who, setWho] = useState<Who>(first.who);
-  useEffect(() => onWho(who), [who, onWho]);
+  useEffect(() => onWho?.(who), [who, onWho]);
   const [subject, setSubject] = useState(first.subject ?? '');
   const [message, setMessage] = useState(first.body);
   const [toOpen, setToOpen] = useState(first.openTo);
@@ -1826,7 +1987,7 @@ function ComposePane({
   const { requestKey, clearRequest } = useMessageRequestKey();
   const guests = desk.guests;
   const [book, setBook] = useState<AudienceBook>(NO_BOOK);
-  useEffect(() => onBook(book), [book, onBook]);
+  useEffect(() => onBook?.(book), [book, onBook]);
   const counted = useAudienceMatch(
     desk.event.id,
     who.kind === 'conditions' ? who.conditions : null,
@@ -1846,8 +2007,8 @@ function ComposePane({
   const followsId = first.follows?.id ?? null;
 
   useEffect(() => {
-    onWords?.({ who, subject, message, follows: followsId, sending });
-  }, [onWords, who, subject, message, followsId, sending]);
+    onWords?.({ who, subject, message, follows: followsId, sending, channels, cancelled });
+  }, [onWords, who, subject, message, followsId, sending, channels, cancelled]);
   useEffect(() => () => onWords?.(null), [onWords]);
 
   useEffect(() => {
