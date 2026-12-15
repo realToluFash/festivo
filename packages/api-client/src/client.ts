@@ -595,6 +595,7 @@ export interface NotificationItem {
   place: string | null;
   read: boolean;
   createdAt: string;
+  hideCreatedAt?: true;
 }
 
 /** The bell's count, and the order the server worked it out in: the higher version is the newer count (sc-21805). */
@@ -11733,6 +11734,7 @@ export function asNotificationItem(raw: unknown): NotificationItem | null {
     place: optionalString(candidate.place),
     read: candidate.read === true,
     createdAt: candidate.createdAt,
+    ...(candidate.hideCreatedAt === true ? { hideCreatedAt: true } : {}),
   };
 }
 
