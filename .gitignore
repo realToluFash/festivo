@@ -8,6 +8,7 @@ build/
 *.tsbuildinfo
 # SwiftPM's cache stub; it left merged worktrees looking dirty to the daily sweep.
 .build/
+!services/api/.build/
 .expo/
 ios/
 android/
