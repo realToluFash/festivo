@@ -103,6 +103,11 @@ export interface NoticeCase {
   noChannel?: boolean;
 }
 
+/** Change guest moves this conversation's senders: a number guests share, or more than one sender. */
+export function movesSenders(kase: NoticeCase | null | undefined): kase is NoticeCase {
+  return kase?.shared != null || (kase?.senders?.length ?? 0) > 1;
+}
+
 export const TEXTED_STOP_AT = '2026-11-02T21:40:00Z';
 export const ZONE = 'Europe/London';
 export const QUIET_UNTIL = '09:00';

@@ -67,6 +67,7 @@ import {
   addressesHidden,
   languageOf,
   markOf,
+  movesSenders,
   noticeCaseOf,
   notSentWhy,
   quietLine,
@@ -325,7 +326,7 @@ function GuestThread({
   const doneAt = inbox.doneAt[id];
   const toldBy = guest?.toldBy ?? 'email';
   const stop = useStopWriting(id, state);
-  const moving = kase?.shared != null || (kase?.senders?.length ?? 0) > 1;
+  const moving = movesSenders(kase);
   const change = (
     <button type="button" className="desk-text" onClick={() => setPicking(true)}>
       {MW.changeGuest}
