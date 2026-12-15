@@ -225,6 +225,25 @@ function household(m: Seating, placeLeft: boolean): Seating {
   return { ...seated, trayOpen: m.trayOpen, tray: [CHIEF_PLACE_LEFT, ...seated.tray] };
 }
 
+/** sc-177723: Amaka Eze (added to the day's tray on the phone) seated with Seat just, her two unnamed companions waiting first in Without a seat as one party. */
+function companionsLeft(m: Seating): Seating {
+  const table = m.items.find((it) => it.kind !== 'row' && it.kind !== 'single' && free(it) >= 1);
+  if (table == null) return m;
+  const amaka = sampleTray(false).find((p) => p.id === 'amaka');
+  const tray = m.tray.some((p) => p.id === 'amaka') || amaka == null ? m.tray : [amaka, ...m.tray];
+  const picked = run({ ...m, tray, picked: null }, { type: 'pick', id: 'amaka' });
+  const just = settled(
+    run({ ...picked, pop: { kind: 'short', id: table.id } }, { type: 'seatJust' }),
+  );
+  const left = just.tray.filter((p) => p.lead === 'Guest of Amaka Eze');
+
+  return {
+    ...just,
+    trayOpen: m.trayOpen,
+    tray: [...left, ...just.tray.filter((p) => !left.includes(p))],
+  };
+}
+
 function withNobodyComing(m: Seating): Seating {
   return {
     ...m,
@@ -720,6 +739,8 @@ function tablet(state: SeatingState, b: Seating): Seating {
     case 'householdWithout':
     case 'householdPlaceLeft':
       return household(seat, state === 'householdPlaceLeft');
+    case 'companionsLeft':
+      return companionsLeft(seat);
     case 'picked':
       return kwame;
     case 'seated':
@@ -975,6 +996,8 @@ function phone(state: SeatingState, b: Seating): Seating {
     case 'householdWithout':
     case 'householdPlaceLeft':
       return household(open, state === 'householdPlaceLeft');
+    case 'companionsLeft':
+      return companionsLeft(open);
     case 'picked':
       return picked;
     case 'seated':

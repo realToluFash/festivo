@@ -156,6 +156,10 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
     'its unnamed place left',
     'Guest of Chief Okonkwo-Williams, Ifeoma and Kamsi seated',
   ],
+  companionsLeft: [
+    'a lead seated alone, two unnamed companions left',
+    'Guest of Amaka Eze + 1, Amaka Eze seated with Seat just',
+  ],
   picked: ['a party picked', 'Now pick a table for Kwame Mensah and 1 guest'],
   seated: ['seated', 'With Undo'],
   apart: ['not side by side', 'Inês Duarte and 1 guest at Table 9'],

@@ -2103,8 +2103,31 @@ describe('seating guests (sc-4013, sc-4016, sc-5030)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Seat just Amaka Eze' }));
       expect(await screen.findByText('Amaka Eze is at Table 4.')).toBeDefined();
       expect(
-        within(panel()).getByRole('button', { name: /^Guest of Amaka Eze(?! \+)/u }),
+        within(panel()).getByRole('button', { name: /^Guest of Amaka Eze \+ 1/u }),
       ).toBeDefined();
+    },
+  );
+
+  it(
+    'seats a seated lead’s companions one short table at a time, until their row is gone (sc-177723)',
+    SLOW,
+    async () => {
+      await seating('companionsLeft');
+      const row = (name: RegExp) => within(panel()).queryByRole('button', { name });
+      const both = /^Guest of Amaka Eze \+ 1/u;
+      const one = /^Guest of Amaka Eze(?! \+)/u;
+
+      fireEvent.click(row(both)!);
+      press(item(/^Table 3,/u));
+      fireEvent.click(await screen.findByRole('button', { name: 'Seat just Guest of Amaka Eze' }));
+      expect(await screen.findByText('Guest of Amaka Eze is at Table 3.')).toBeDefined();
+      expect(row(both)).toBeNull();
+
+      fireEvent.click(row(one)!);
+      press(item(/^Table 6,/u));
+      expect(await screen.findByText(/^Guest of Amaka Eze is at Table 6\.$/u)).toBeDefined();
+      expect(row(one)).toBeNull();
+      expect(row(both)).toBeNull();
     },
   );
 

@@ -162,6 +162,7 @@ export const SEATING_STATES = [
   'seat',
   'householdWithout',
   'householdPlaceLeft',
+  'companionsLeft',
   'picked',
   'seated',
   'apart',

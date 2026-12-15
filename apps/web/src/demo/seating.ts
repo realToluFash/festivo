@@ -497,6 +497,32 @@ export function unsureLeft(tray: readonly Party[]): number {
 
 export const GROUP_ORDER: readonly string[] = [FAMILY, 'Friends', 'Work'];
 
+/** Who a party's Seat just seats: its lead, or the first of a seated lead's companions (sc-177723). */
+export function firstOf(party: Party): string {
+  return party.behind === true ? (party.companions[0] ?? party.name) : party.name;
+}
+
+/** The one Seat just seats, and who still waits after them; null when nobody does. */
+export function splitFirst(party: Party): { first: Party; rest: Party | null } {
+  if (party.behind !== true) return { first: { ...party, companions: [] }, rest: restOf(party) };
+  const { unnamed: _unnamed, ...plain } = party;
+  const [one, ...others] = party.companions;
+  const unnamed = party.unnamed ?? 0;
+  const left = Math.min(unnamed, others.length);
+
+  return {
+    first: {
+      ...plain,
+      companions: one == null ? [] : [one],
+      ...(unnamed >= party.companions.length && { unnamed: 1 }),
+    },
+    rest:
+      others.length === 0
+        ? null
+        : { ...plain, companions: others, ...(left > 0 && { unnamed: left }) },
+  };
+}
+
 export function peopleIn(party: Party): number {
   return (party.behind === true ? 0 : 1) + party.companions.length;
 }
@@ -522,7 +548,13 @@ export function planSummary(
 }
 
 export function partyTitle(party: Party): string {
-  if (party.behind === true) return say(SW.guestOf, { name: party.name });
+  if (party.behind === true) {
+    const guestOf = say(SW.guestOf, { name: party.name });
+
+    return party.companions.length > 1
+      ? say(SW.party, { name: guestOf, n: party.companions.length - 1 })
+      : guestOf;
+  }
   return party.companions.length > 0
     ? say(SW.party, { name: party.name, n: party.companions.length })
     : party.name;
@@ -1995,6 +2027,11 @@ export const SEATING_STATES = [
   {
     key: 'householdPlaceLeft',
     name: 'That household with only its unnamed place waiting: Guest of Chief Okonkwo-Williams',
+    group: 'Seating guests',
+  },
+  {
+    key: 'companionsLeft',
+    name: 'A lead seated with Seat just, two unnamed companions waiting: Guest of Amaka Eze + 1 (sc-177723)',
     group: 'Seating guests',
   },
   { key: 'picked', name: 'A party picked, every table free or Full', group: 'Seating guests' },

@@ -67,7 +67,8 @@ import {
   newItem,
   overlap,
   peopleIn,
-  restOf,
+  splitFirst,
+  firstOf,
   percentOf,
   percentWritten,
   planSummary,
@@ -972,8 +973,7 @@ function Seating({
         const item = now.plan.items.find((one) => one.id === tableId);
 
         if (party == null || item == null) return now;
-        const lead: Party = { ...party, companions: [] };
-        const rest = restOf(party);
+        const { first: lead, rest } = splitFirst(party);
 
         return {
           ...now,
@@ -983,14 +983,16 @@ function Seating({
               one.id === tableId ? seatChairs(one, lead, firstFree(one, 1)) : one,
             ),
           },
-          tray: now.tray.map((one) => (one.id === partyId ? rest : one)),
+          tray: now.tray.flatMap((one) =>
+            one.id !== partyId ? [one] : rest == null ? [] : [rest],
+          ),
           picked: null,
           pop: null,
           save: 'saving',
           undo: { plan: now.plan, tray: now.tray },
           bar: {
             kind: 'undo',
-            words: say(SW.seatedOne, { name: party.name, table: item.name }),
+            words: say(SW.seatedOne, { name: firstOf(party), table: item.name }),
             does: 'undo',
           },
         };
@@ -3233,7 +3235,7 @@ function PopOver({
           {say(SW.short, {
             table: item.name,
             n: free(item),
-            name: party?.name ?? '',
+            name: party == null ? '' : firstOf(party),
             m: party == null ? 0 : peopleIn(party),
           })}
         </p>
@@ -3246,7 +3248,7 @@ function PopOver({
             className="button button-primary"
             onClick={() => then(() => seatJust(pop.party, pop.table))}
           >
-            {say(SW.seatJust, { name: party?.name ?? '' })}
+            {say(SW.seatJust, { name: party == null ? '' : firstOf(party) })}
           </button>
         </div>
       </>

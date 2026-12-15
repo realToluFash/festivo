@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CHIEF_HOUSEHOLD,
+  firstOf,
+  splitFirst,
   partyTitle,
   restOf,
   chairMarksOf,
@@ -74,7 +76,7 @@ import {
   endsLine,
   isTable,
 } from './seating.ts';
-import { seedOf } from './seatingSeed.ts';
+import { seatedWords, seedOf } from './seatingSeed.ts';
 
 function byId(id: string): Item {
   return sampleItems().find((item) => item.id === id)!;
@@ -772,5 +774,41 @@ describe('a household coming without its named guest in Without a seat (sc-5223)
         .flatMap((item) => item.chairs)
         .filter((chair) => chair.who?.includes('Okonkwo')),
     ).toHaveLength(2);
+  });
+});
+
+describe('a seated lead’s unnamed companions in Without a seat (sc-177723)', () => {
+  const ui = seedOf('companionsLeft');
+  const row = ui.tray[0]!;
+  const amakas = (tray: readonly { name: string }[]) =>
+    tray.filter((one) => one.name === 'Amaka Eze');
+
+  it('wait as one row of 2, Amaka Eze seated and counted once', () => {
+    expect(partyTitle(row)).toBe('Guest of Amaka Eze + 1');
+    expect(peopleIn(row)).toBe(2);
+    expect(amakas(ui.tray)).toHaveLength(1);
+    expect(
+      ui.plan.items.flatMap((item) => item.chairs).filter((chair) => chair.who === 'Amaka Eze'),
+    ).toHaveLength(1);
+  });
+
+  it('seat as a party, said as the companions, not as their lead', () => {
+    expect(firstOf(row)).toBe('Guest of Amaka Eze');
+    expect(seatedWords(row, 'Table 4', false)).toBe(
+      'Guest of Amaka Eze and 1 guest are at Table 4.',
+    );
+  });
+
+  it('at a short table, Seat just seats one and leaves Guest of Amaka Eze, then nobody', () => {
+    const { first, rest } = splitFirst(row);
+    expect(first.companions).toEqual(['Guest of Amaka Eze']);
+    expect(peopleIn(first)).toBe(1);
+    expect(partyTitle(rest!)).toBe('Guest of Amaka Eze');
+    expect(peopleIn(rest!)).toBe(1);
+    expect(splitFirst(rest!).rest).toBeNull();
+  });
+
+  it('leaves the household without its named guest as it reads today (sc-5223)', () => {
+    expect(partyTitle(restOf(restOf(CHIEF_HOUSEHOLD)))).toBe('Guest of Chief Okonkwo-Williams');
   });
 });
