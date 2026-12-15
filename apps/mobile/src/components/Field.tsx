@@ -160,7 +160,9 @@ export function Field({
   const { t } = useTranslation();
   const { read: helpRead } = useFocusOnAnswer<TextHandle>(helpAnswer);
   const errorUnder = errorAside ? null : error;
-  const helpLines = typeof help === 'string' ? [help] : (help ?? []);
+  const helpLines = (typeof help === 'string' ? [help] : (help ?? [])).filter(
+    (line) => line !== '',
+  );
   const watch = useFocusedFieldWatch(field);
 
   return (
