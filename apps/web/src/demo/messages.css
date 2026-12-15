@@ -2232,6 +2232,12 @@
   align-self: center;
 }
 
+.mg-pick-legend {
+  padding: 0;
+  color: var(--colorInkSecondary);
+  font: 600 13.5px/1.35 var(--fontFamily);
+}
+
 .mg-pick-name {
   display: block;
   font: 600 16px/1.3 var(--fontFamily);

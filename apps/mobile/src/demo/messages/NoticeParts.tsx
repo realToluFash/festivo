@@ -42,6 +42,14 @@ export function noticeExtras(extras: readonly Extra[], name: string) {
         return (
           <SystemLine key={key} mark="group" text={sayNotice.shareNumberLast(extra.count, name)} />
         );
+      case 'byHand':
+        return (
+          <SystemLine
+            key={key}
+            glyph="tick"
+            text={say.matchedLine(name, extra.by, extra.address)}
+          />
+        );
       default:
         return (
           <GuestBubble
@@ -49,7 +57,11 @@ export function noticeExtras(extras: readonly Extra[], name: string) {
             text={extra.text}
             where="email"
             when={extra.time}
-            more={[{ word: sayNotice.attachmentsNotKept(extra.attachments), clip: true }]}
+            more={
+              extra.attachments === 0
+                ? []
+                : [{ word: sayNotice.attachmentsNotKept(extra.attachments), clip: true }]
+            }
           />
         );
     }
