@@ -317,6 +317,40 @@ afterEach(() => {
   signedInTo = IRE;
 });
 
+it('keeps an unreached change in Needs you and opens the prepared notice above the hosts’ note', async () => {
+  const change = {
+    ...SENT,
+    state: 'sent',
+    kind: 'change',
+    changes: ['startTime'],
+    message: 'Bring an umbrella.',
+    changePreview: {
+      title: 'Changed: Amara’s wedding',
+      lines: ['The start time is now 17:30 (was 16:00).'],
+      openYourPage: 'Open your page',
+    },
+  };
+  const reached = { ...change, id: 'm_2', reached: 4 };
+  onMessages({
+    'GET /api/events/ev_1/messages': () =>
+      json({ messages: [change, reached].map((row) => ({ ...row, deliveries: 4 })) }),
+    'GET /api/events/ev_1/messages/m_1': () => json({ message: change }),
+  });
+
+  const needsYou = await screen.findByRole('region', { name: 'Needs you' });
+  const row = within(needsYou).getByRole('button', { name: /Change · New start time/ });
+  expect(within(row).getByText('Not reached · 3')).toBeTruthy();
+  const done = screen.getByRole('region', { name: 'Done' });
+  expect(within(done).getByRole('button', { name: /Reached 4 of 4/ })).toBeTruthy();
+  expect(within(done).queryByText(/Not reached/)).toBeNull();
+
+  fireEvent.click(row);
+  expect(await screen.findByText('Changed: Amara’s wedding')).toBeTruthy();
+  expect(screen.getByText('The start time is now 17:30 (was 16:00).')).toBeTruthy();
+  expect(screen.getByText('Open your page')).toBeTruthy();
+  expect(screen.getByText('Bring an umbrella.')).toBeTruthy();
+});
+
 describe('Messages at a desk (sc-3942)', () => {
   it('says why Send refuses, every field at once, before asking the API', async () => {
     const sent = onMessages();

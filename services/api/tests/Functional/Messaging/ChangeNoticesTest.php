@@ -118,6 +118,13 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertStringNotContainsString('umbrella', $text);
         self::assertSame([], $this->untold()['items'], 'told, the banner is gone');
         self::assertSame('change', $this->guestMessageKind($ada));
+
+        $details = $this->as('GET', '/api/events/' . $this->eventId . '/messages/' . Type\string()->coerce($sent['id'] ?? null));
+        self::assertSame([
+            'title' => 'Changed: Amara’s wedding',
+            'lines' => ['The start time is now 17:30 (was 16:00).', 'The venue is now Eko Hall.'],
+            'openYourPage' => 'Open your page',
+        ], Type\dict(Type\string(), Type\mixed())->coerce($details['message'] ?? null)['changePreview'] ?? null);
     }
 
     #[Test]
@@ -1092,6 +1099,28 @@ final class ChangeNoticesTest extends ApiTestCase
 
         $this->edit(['endsAt' => '2026-12-21T19:00']);
         self::assertSame([['kind' => 'date', 'guests' => 1]], $this->untold()['items']);
+    }
+
+    #[Test]
+    public function aStartMoveThatCarriesTheEndPastMidnightTellsTheDateAndStartTogether(): void
+    {
+        $this->edit(['endsAt' => '2026-12-12T23:00']);
+        $this->invited('Ada', 'ada@example.test', '+447700900123');
+
+        $this->edit(['startsAt' => '2026-12-12T17:30', 'endsAt' => '2026-12-13T00:30']);
+
+        $date = 'The dates are now Sat 12 – Sun 13 Dec (was Sat 12 Dec).';
+        $start = 'The start time is now 17:30 (was 16:00).';
+        $items = Type\vec(Type\shape(['kind' => Type\string(), 'line' => Type\string()], true))->coerce($this->check()['items'] ?? null);
+        self::assertSame(['date' => $date, 'startTime' => $start], Dict\from_entries(Vec\map($items, static fn (array $item): array => [$item['kind'], $item['line']])));
+        self::assertSame([], $this->emails());
+
+        $this->tell(null);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+
+        self::assertStringContainsString($date . "\n" . $start, self::to($this->emails(), 'ada@example.test')->body);
+        self::assertStringContainsString("The dates are now 12 - 13 Dec (was 12 Dec).\n" . $start, $this->textTo('+447700900123'));
     }
 
     #[Test]

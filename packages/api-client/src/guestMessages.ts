@@ -141,6 +141,7 @@ export interface GuestMessageDelivery {
 
 export interface GuestMessageDetails extends GuestMessageSummary {
   message: string;
+  changePreview?: { title: string; lines: string[]; openYourPage: string };
   /** The guests it was written to, when `audience` is `chosen`; kept from the moment it was written, so a Scheduled message has them before it goes. */
   guestIds: string[];
   deliveries: GuestMessageDelivery[];

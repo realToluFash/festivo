@@ -106,6 +106,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('shows each channel’s glyph and the balance on its own line', async () => {
+  sheet(false);
+  const email = await screen.findByText('Email · 2');
+  const sms = screen.getByText('SMS · 1');
+
+  expect(email.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+  expect(sms.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+  const credits = screen.getByText(/Texts use 1 credit/);
+  expect(credits.textContent).toContain('Balance after sending: 99 credits.');
+  expect(credits.querySelector('br')).toBeTruthy();
+});
+
 describe('Tell guests before the figures are ready (sc-4330)', () => {
   it('loads a failed check again only when Send is pressed, and leaves the note and focus in place', async () => {
     const check = vi.fn(() => json(FIGURES)).mockReturnValueOnce(json({}, 500));

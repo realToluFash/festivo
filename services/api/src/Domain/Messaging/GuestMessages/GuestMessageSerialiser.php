@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\GuestMessages;
 
 use App\Domain\Messaging\Audience\GuestConditions;
 use App\Domain\Messaging\ChangeNotices\ChangeLine;
+use App\Domain\Messaging\ChangeNotices\ChangeNoticeWording;
 use App\Entity\Event;
 use App\Entity\GuestMessage;
 use App\Enum\DeliveryNotSentReason;
@@ -30,6 +31,7 @@ use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use stdClass;
+use Symfony\Component\Translation\LocaleSwitcher;
 
 /** A message as the host reads it (sc-3942): each delivery's state in one word, Sent, Delivered, Read, Reported as spam, Bounced or Not sent with its reason; addresses only for those who manage guests. */
 final readonly class GuestMessageSerialiser
@@ -60,6 +62,8 @@ final readonly class GuestMessageSerialiser
         private ClockInterface $clock,
         private GuestMessageSender $guestMessageSender,
         private GuestMessageTolds $guestMessageTolds,
+        private ChangeNoticeWording $changeNoticeWording,
+        private LocaleSwitcher $locale,
     ) {
     }
 
@@ -125,6 +129,7 @@ final readonly class GuestMessageSerialiser
                 default => null,
             },
             'message' => $message->getBody(),
+            ...($message->isChange() ? ['changePreview' => $this->changeNoticeWording->preview($message, $this->locale->getLocale())] : []),
             'guestIds' => $message->getChosenGuestIds(),
             'reached' => self::reached($deliveries, Vec\keys($told)),
             'deliveries' => $deliveries,

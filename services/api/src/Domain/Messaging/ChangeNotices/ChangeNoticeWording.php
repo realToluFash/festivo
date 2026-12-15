@@ -15,6 +15,7 @@ use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\WhatsApp\WhatsAppParameter;
 use App\Entity\Event;
 use App\Entity\Guest;
+use App\Entity\GuestMessage;
 use App\Enum\GuestChannel;
 use App\Locale\SupportedLocales;
 use DateTimeImmutable;
@@ -48,6 +49,31 @@ final readonly class ChangeNoticeWording
         $key = 1 === Iter\count($kinds) && 'details' !== $kinds[0] ? $kinds[0] : 'details';
 
         return $this->trans('change_notice.subject.' . $key, ['event' => $event->getName()], $locale);
+    }
+
+    /** @return array{title: string, lines: list<string>, openYourPage: string} */
+    public function preview(GuestMessage $message, string $locale): array
+    {
+        $event = $message->getEvent();
+        $shared = null;
+
+        foreach (Vec\keys($message->getChangeDetails() ?? []) as $guestId) {
+            $change = ChangeLine::toldBy($message, $guestId);
+            $lines = [] === $change ? [] : $this->lines($event, $change, $locale);
+
+            if (null !== $shared && $shared !== $lines) {
+                $shared = [];
+                break;
+            }
+
+            $shared = $lines;
+        }
+
+        return [
+            'title' => $this->trans('change_notice.subject.details', ['event' => $event->getName()], $locale),
+            'lines' => $shared ?? [],
+            'openYourPage' => $this->trans('change_notice.open_your_page', [], $locale),
+        ];
     }
 
     /**

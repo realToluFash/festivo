@@ -1644,6 +1644,8 @@ function Rows({
   const now = useServerNow();
   const latest = (one: Conversation) => one.messages[one.messages.length - 1] ?? one.messages[0];
   const sectionOf = (one: Conversation) => listSection(latest(one));
+  const changeNotReached = ({ messages: [first] }: Conversation) =>
+    first?.kind === 'change' && first.state === 'sent' ? first.deliveries - first.reached : 0;
   useNow(conversations.some((one) => latest(one)?.state === 'countdown'));
   const sending = newestFirst(
     conversations.filter((one) => sectionOf(one) === 'sending'),
@@ -1652,8 +1654,11 @@ function Rows({
   const scheduled = conversations
     .filter((one) => sectionOf(one) === 'scheduled')
     .sort((one, other) => (latest(one)?.goesAt ?? '').localeCompare(latest(other)?.goesAt ?? ''));
+  const needsYou = conversations.filter(
+    (one) => sectionOf(one) === 'done' && changeNotReached(one) > 0,
+  );
   const done = newestFirst(
-    conversations.filter((one) => sectionOf(one) === 'done'),
+    conversations.filter((one) => sectionOf(one) === 'done' && changeNotReached(one) <= 0),
     automatic.filter((one) => !one.sending),
   );
 
@@ -1688,13 +1693,15 @@ function Rows({
       ].join(' · ');
     const when = ended?.when ?? rowWhen(message.sentAt, now, currentLocale(), timeZone);
     const tag = ended?.tag ?? null;
+    const missed = sectionOf(conversation) === 'done' ? changeNotReached(conversation) : 0;
+    const reachTag = missed > 0 ? t('eventMessages.who.notReached', { count: missed }) : null;
 
     return (
       <li key={conversation.id}>
         <button
           type="button"
           className={on ? 'mg-row is-on' : 'mg-row'}
-          aria-label={[title, line, when, tag?.word]
+          aria-label={[title, line, when, tag?.word, reachTag]
             .filter((part) => part != null && part !== '')
             .join(', ')}
           aria-current={on ? 'true' : undefined}
@@ -1706,6 +1713,7 @@ function Rows({
             <span className="desk-row-title">
               <span className="desk-row-name">{title}</span>
               {tag != null && <RowTag tag={tag} />}
+              {reachTag != null && <Tag kind="waiting" word={reachTag} />}
             </span>
             <span className="desk-row-line">{line}</span>
           </span>
@@ -1797,6 +1805,12 @@ function Rows({
             </span>
           </h2>
           <ul className="mg-rows">{scheduled.map(row)}</ul>
+        </section>
+      )}
+      {needsYou.length > 0 && (
+        <section className="mg-section" aria-label={t('today.needsYou')}>
+          <h2 className="mg-section-head">{t('today.needsYou')}</h2>
+          <ul className="mg-rows">{needsYou.map(row)}</ul>
         </section>
       )}
       {done.length > 0 && (
@@ -4462,6 +4476,23 @@ function MessagePane({
           ref={newestMarkedInView}
         >
           {dayRule(message)}
+          {message.changePreview != null && (
+            <li className="mg-said is-host">
+              <div className="mg-soirely">
+                <Glyph name="mail" size={16} />
+                <div className="mg-soirely-words">
+                  <p className="mg-soirely-title">{message.changePreview.title}</p>
+                  {message.changePreview.lines.map((line, index) => (
+                    <p key={index}>{line}</p>
+                  ))}
+                  <p>{message.changePreview.openYourPage}</p>
+                </div>
+              </div>
+              <p className="mg-meta is-end">
+                <span className="mg-bit is-prose">{t('eventMessages.invite.soirelysOwn')}</span>
+              </p>
+            </li>
+          )}
           {message.kind === 'invitation' ? (
             <InvitationSaid
               message={message}
@@ -4851,6 +4882,7 @@ function Said({
 }) {
   const { t } = useTranslation();
   const { of } = reachedOf(message);
+  const hasNote = message.kind !== 'change' || message.message.trim() !== '';
 
   if (unsent(message.state)) return <Unsent message={message} held={held} />;
 
@@ -4880,19 +4912,27 @@ function Said({
   return (
     <>
       <li className="mg-said is-host">
-        <div className="mg-bubble is-host is-sent" tabIndex={-1} data-focus={saidKey(message.id)}>
-          {message.subject != null && message.subject.trim() !== '' && (
-            <p className="mg-subject-line">{message.subject}</p>
-          )}
-          <p>
-            <MessageWords wire={message.message} />
-          </p>
-        </div>
-        <p className="mg-meta is-end">
-          <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
-          <span aria-hidden="true">·</span>
-          <span className="mg-bit">{`${message.sentBy} · ${whenWords(message.sentAt, held.timeZone)}`}</span>
-        </p>
+        {hasNote && (
+          <>
+            <div
+              className="mg-bubble is-host is-sent"
+              tabIndex={-1}
+              data-focus={saidKey(message.id)}
+            >
+              {message.subject != null && message.subject.trim() !== '' && (
+                <p className="mg-subject-line">{message.subject}</p>
+              )}
+              <p>
+                <MessageWords wire={message.message} />
+              </p>
+            </div>
+            <p className="mg-meta is-end">
+              <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
+              <span aria-hidden="true">·</span>
+              <span className="mg-bit">{`${message.sentBy} · ${whenWords(message.sentAt, held.timeZone)}`}</span>
+            </p>
+          </>
+        )}
         {message.audience === 'conditions' && !message.sending && (
           <p className="mg-goes">
             {t('eventMessages.workedOut', {
