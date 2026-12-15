@@ -14,7 +14,7 @@ import { Text } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { SEAT_BAR_ROOM, SeatBar, useSeatBar } from '../assistant/SeatProposal.tsx';
+import { SEAT_BAR_ROOM, SeatBar, useSeatBarRoom } from '../assistant/SeatProposal.tsx';
 import { EventFrame } from '../events/EventFrame.tsx';
 import type { Shown as EventShown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
@@ -318,7 +318,7 @@ export function SeatingPhone({
   const insets = useSafeAreaInsets();
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const guest = m.guest != null;
-  const barRoom = useSeatBar() ? SEAT_BAR_ROOM : 0;
+  const barRoom = useSeatBarRoom();
   const refresh = (
     <RefreshControl
       refreshing={m.refreshing}

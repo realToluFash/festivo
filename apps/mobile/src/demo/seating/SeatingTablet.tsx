@@ -36,7 +36,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EventFrame, PaneBell } from '../events/EventFrame.tsx';
 import { PaneTitleRow } from '../events/PaneTitleRow.tsx';
 import { useAssistant } from '../assistant/AssistantState.tsx';
-import { SEAT_BAR_ROOM, SeatBanner, SeatBar, useSeatBar } from '../assistant/SeatProposal.tsx';
+import { SeatBanner, SeatBar, useSeatBarRoom } from '../assistant/SeatProposal.tsx';
 import type { Shown as EventShown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { Bell } from '../settings/Frame.tsx';
@@ -948,7 +948,7 @@ export function SeatingTablet({
 }) {
   const { layout } = useShell();
   const insets = useSafeAreaInsets();
-  const barRoom = useSeatBar() ? SEAT_BAR_ROOM : 0;
+  const barRoom = useSeatBarRoom();
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
   const assistant = useAssistant();
   const [held, setHeld] = useState(false);

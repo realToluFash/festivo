@@ -11,6 +11,7 @@ import {
   type Plan,
   SEAT_STATE_NAMES,
   SP,
+  SP_FR,
   accept,
   acceptable,
   chipWords,
@@ -316,7 +317,7 @@ describe('the card', () => {
 
 describe('the demo’s states', () => {
   it('opens every state, and an unknown one on the chips', () => {
-    expect(SEAT_STATE_NAMES).toHaveLength(21);
+    expect(SEAT_STATE_NAMES).toHaveLength(22);
     for (const state of SEAT_STATE_NAMES) expect(seatStart(state).name).not.toBe('');
     expect(seatStateOf('nonsense')).toBe('seatEmpty');
   });
@@ -325,6 +326,51 @@ describe('the demo’s states', () => {
     const phone = planningOf('plan', 'phone');
     expect(phone.tray.map((party) => party.id)).toEqual(sampleTray(false).map((p) => p.id));
     expect(planningOf('everyoneSeated', 'phone').tray).toEqual([]);
+  });
+});
+
+describe('the closed bar and the Why line at the largest text (sc-147449, QA #178116)', () => {
+  const fr = JSON.parse(readFileSync(join('src', 'i18n', 'locales', 'fr.json'), 'utf8')) as {
+    seatAssist: Record<string, string>;
+  };
+  const demo = readFileSync(join('src', 'demo', 'assistant', 'SeatProposal.tsx'), 'utf8');
+  const bar = demo.slice(
+    demo.indexOf('export function SeatBar('),
+    demo.indexOf('export function useSeatBarRoom('),
+  );
+
+  it('has a closed state in French, in the app’s own fr words', () => {
+    expect(seatStart('seatClosedFr')).toMatchObject({ open: false, fr: true });
+    const words = fr.seatAssist;
+    expect(SP_FR.why).toBe(words['why']);
+    expect(SP_FR.barLine).toBe(words['barLine']);
+    expect(SP_FR.review).toBe(words['review']);
+    expect(SP_FR.bar(12)).toBe(words['bar_other']?.replace('{{count, number}}', '12'));
+    expect(SP_FR.bar(1)).toBe(words['bar_one']?.replace('{{count, number}}', '1'));
+  });
+
+  it('stacks the bar from the accessibility sizes, Review full width, its words capped at twice', () => {
+    expect(bar).toContain('const stacked = atAccessibilitySizes(fontScale);');
+    expect(bar).toContain('full={stacked}');
+    expect(bar).toMatch(
+      /maxFontSizeMultiplier=\{BAR_TEXT_CAP\}[\s\S]*maxFontSizeMultiplier=\{BAR_TEXT_CAP\}/u,
+    );
+    expect(demo).toContain('const BAR_TEXT_CAP = 2;');
+  });
+
+  it('gives Seating room for the bar as tall as it is drawn', () => {
+    expect(bar).toContain('onLayout={measured}');
+    for (const file of ['SeatingPhone.tsx', 'SeatingTablet.tsx'])
+      expect(readFileSync(join('src', 'demo', 'seating', file), 'utf8')).toContain(
+        'const barRoom = useSeatBarRoom();',
+      );
+  });
+
+  it('puts a label on its own line over its reason from the accessibility sizes', () => {
+    const labelled = demo.slice(demo.indexOf('function Labelled('), demo.indexOf('function Line('));
+    expect(labelled).toContain('const stacked = atAccessibilitySizes(fontScale);');
+    expect(labelled).toContain('stacked && styles.labelledStacked');
+    expect(demo).toContain("labelledStacked: { flexDirection: 'column' },");
   });
 });
 
