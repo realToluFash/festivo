@@ -69,6 +69,23 @@ export async function takeScreenReaderFocus(
   }
 }
 
+export function watchListFocus(
+  view: ViewInstance | null,
+  sourceId: string,
+  destinationId: string,
+): (() => void) | undefined {
+  const module = screenReaderFocusModule;
+  if (Platform.OS !== 'android' || view == null || module?.watchListFocus == null) return;
+
+  const tag = findNodeHandle(view);
+  if (tag == null) return;
+
+  void module.watchListFocus(tag, sourceId, destinationId).catch(() => undefined);
+  return () => {
+    void module.unwatchListFocus?.(tag).catch(() => undefined);
+  };
+}
+
 /** Hands focus back to `view` once what covered it has gone. On Android a keyboard's focus goes to the window's first view when the focused one unmounts, so it is moved as well as TalkBack's. */
 export function moveFocusBack(view: ScreenReaderTarget | null): void {
   moveScreenReaderFocus(view);

@@ -5,10 +5,16 @@ const native = vi.hoisted(() => ({
   sendAccessibilityEvent: vi.fn(),
   setAccessibilityFocus: vi.fn(),
   holds: vi.fn(),
+  watchListFocus: vi.fn(async () => undefined),
+  unwatchListFocus: vi.fn(async () => undefined),
 }));
 
 vi.mock('../../modules/screen-reader-focus/index.ts', () => ({
-  screenReaderFocusModule: { holds: native.holds },
+  screenReaderFocusModule: {
+    holds: native.holds,
+    watchListFocus: native.watchListFocus,
+    unwatchListFocus: native.unwatchListFocus,
+  },
 }));
 
 vi.mock('react-native', () => ({
@@ -29,11 +35,39 @@ const {
   moveKeysBack,
   moveScreenReaderFocus,
   screenReaderHolds,
+  watchListFocus,
 } = await import('./screenReaderFocus.ts');
 
 type Target = Parameters<typeof moveScreenReaderFocus>[0];
 const view = (isConnected: boolean, focus = vi.fn(), setNativeProps = vi.fn()) =>
   ({ isConnected, focus, setNativeProps }) as unknown as Target;
+
+describe('watching focus as a row changes lists', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('watches the Android list until its ref is detached', () => {
+    native.platform.OS = 'android';
+
+    const stop = watchListFocus(
+      view(true) as Parameters<typeof watchListFocus>[0],
+      'sending',
+      'done',
+    );
+    expect(native.watchListFocus).toHaveBeenCalledExactlyOnceWith(7, 'sending', 'done');
+
+    stop?.();
+    expect(native.unwatchListFocus).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
+  it('leaves iOS alone', () => {
+    native.platform.OS = 'ios';
+
+    expect(
+      watchListFocus(view(true) as Parameters<typeof watchListFocus>[0], 'sending', 'done'),
+    ).toBeUndefined();
+    expect(native.watchListFocus).not.toHaveBeenCalled();
+  });
+});
 
 describe('a focus move on a view that has gone does nothing (sc-87242)', () => {
   beforeEach(() => vi.clearAllMocks());

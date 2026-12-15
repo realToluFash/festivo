@@ -187,7 +187,7 @@ import { MessageGlyph } from '../MessageMarks.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
 import { readOut, ReadsAloud } from '../ReadOut.tsx';
 import { Screen, useWindowOrigin } from '../Screen.tsx';
-import { focusField, moveScreenReaderFocus } from '../screenReaderFocus.ts';
+import { focusField, moveScreenReaderFocus, watchListFocus } from '../screenReaderFocus.ts';
 import { Back, Pill } from '../SettingsParts.tsx';
 import {
   type Anchor,
@@ -359,6 +359,12 @@ const NEW_DRAFT: Draft = {
 const waits = (step: Step) => step.kind === 'check' && answering(step.going);
 
 const NO_COUNTS: Counts = {};
+const SENDING_ROWS_ID = 'messages.sendingRows';
+const DONE_ROWS_ID = 'messages.doneRows';
+
+function watchMessageListFocus(view: ViewInstance | null) {
+  return watchListFocus(view, SENDING_ROWS_ID, DONE_ROWS_ID);
+}
 
 /** The countdown on a message, Sending… once it is over after a Cancel that failed, and that Cancel's line under it (sc-134174). */
 function CountingOn({
@@ -2480,7 +2486,11 @@ export function EventMessages({
       </View>
     );
   const listColumn = (
-    <View style={styles.list}>
+    <View
+      ref={Platform.OS === 'android' ? watchMessageListFocus : undefined}
+      collapsable={Platform.OS !== 'android'}
+      style={styles.list}
+    >
       {besideBell ? (
         <View style={styles.bellBeside}>
           <View style={styles.besideBell}>
@@ -2581,7 +2591,10 @@ export function EventMessages({
       ) : (
         <>
           {items.length > 0 && (
-            <View style={styles.bleed}>
+            <View
+              nativeID={Platform.OS === 'android' ? SENDING_ROWS_ID : undefined}
+              style={styles.bleed}
+            >
               <RowList items={items} gutter={10} />
             </View>
           )}
@@ -2596,7 +2609,10 @@ export function EventMessages({
           {doneItems.length > 0 && (
             <>
               <SectionTitle word={t('eventMessages.doneHeading')} />
-              <View style={styles.bleed}>
+              <View
+                nativeID={Platform.OS === 'android' ? DONE_ROWS_ID : undefined}
+                style={styles.bleed}
+              >
                 <RowList items={doneItems} gutter={10} />
               </View>
             </>
