@@ -209,6 +209,7 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
     expect(screen.getByText('130 guests · Email, SMS and WhatsApp')).toBeDefined();
     expect(screen.getByText('Changed: Adaeze & Tunde’s wedding')).toBeDefined();
     expect(screen.getAllByText(/Reached 128 of 130/u).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/seen by/iu)).toBeNull();
   });
 
   it('opens Tell Kwame Mensah over Guests after Replace link', SLOW, async () => {

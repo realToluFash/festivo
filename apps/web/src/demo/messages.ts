@@ -4831,12 +4831,12 @@ export function outReach(
   };
 }
 
-/** An earlier message keeps its reach in its line; one sent on no channel has no seen by, since a look on the page is sc-3978's. */
+/** An earlier message keeps its reach in its line; one sent on no channel, or a change's notice, has no seen by (sc-3978; sc-4330, #178523). */
 export function earlierReachLine(out: Out, groups: readonly Group[]): string {
   const reach = outReach(out, groups);
   const reached = filled(MW.reached, { count: reach.reached, total: reach.count });
 
-  return channelsOf(out.ticks).length === 0
+  return channelsOf(out.ticks).length === 0 || out.change != null
     ? reached
     : `${reached} · ${filled(MW.seenBy, { count: reach.seen })}`;
 }
