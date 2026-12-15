@@ -78,6 +78,21 @@ describe('Who’s coming? for a household (sc-5223)', { timeout: 20000 }, () => 
     expect(within(check).getByText('Not coming: Maria Fernanda Albuquerque Santos')).toBeDefined();
   });
 
+  it.each(['householdCheckChief', 'householdRefused', 'householdReloadFailed'])(
+    'answers with the household’s lines on %s, never the one guest’s I’m coming, and Change reopens Who’s coming?',
+    async (state) => {
+      await guest(state);
+
+      const check = screen.getByRole('heading', { name: 'Check and send' }).closest('section')!;
+      expect(within(check).queryByText('Your answer')).toBeNull();
+      const rows = check.querySelectorAll('.gk-row');
+      expect(rows[0]!.textContent).toContain('Who’s coming');
+      expect(rows[0]!.textContent).toContain('Not coming: Maria Fernanda Albuquerque Santos');
+      fireEvent.click(within(check).getByRole('button', { name: 'Change who is coming' }));
+      expect(screen.getByRole('heading', { name: 'Who’s coming?' })).toBeDefined();
+    },
+  );
+
   it('skips the kitchen with nobody coming, and sends Not coming', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await guest('householdNobody');
