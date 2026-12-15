@@ -119,7 +119,7 @@ function CostsAt({
     >
       {(tell) => (
         <div className="desk-page ev-page gs mn mc mcost">
-          <div className="ev-wide mn-page">
+          <div className="ev-wide mn-page mn-top">
             <DemoOffline on={first.system === 'offline'} />
             <div className="ev-crumb-row">
               <nav className="ev-crumb" aria-label={CW.crumb}>
