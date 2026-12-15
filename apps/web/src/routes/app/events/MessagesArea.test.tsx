@@ -343,6 +343,7 @@ it('keeps an unreached change in Needs you and opens the prepared notice above t
   });
 
   const needsYou = await screen.findByRole('region', { name: 'Needs you' });
+  expect(within(needsYou).getByRole('heading', { name: 'Needs you · 1' })).toBeTruthy();
   const row = within(needsYou).getByRole('button', { name: /Change · 2 changes/ });
   expect(within(row).getByText('Not reached · 3')).toBeTruthy();
   expect(row.textContent).toContain('To the guests affected by each change');

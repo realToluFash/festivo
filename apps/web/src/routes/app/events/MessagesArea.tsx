@@ -1822,7 +1822,13 @@ function Rows({
       )}
       {needsYou.length > 0 && (
         <section className="mg-section" aria-label={t('today.needsYou')}>
-          <h2 className="mg-section-head">{t('today.needsYou')}</h2>
+          <h2 className="mg-section-head">
+            {t('today.needsYou')}
+            <span className="mg-section-count">
+              {' '}
+              · {numberFormat(currentLocale()).format(needsYou.length)}
+            </span>
+          </h2>
           <ul className="mg-rows">{needsYou.map(row)}</ul>
         </section>
       )}
