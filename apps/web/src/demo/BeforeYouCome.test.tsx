@@ -29,7 +29,7 @@ const LINK = ' Your details and check-in code: https://soirely.com/g/k3Vq9TzX2mL
 const TAP = ' Tap My page for your details and check-in code.';
 
 describe('/demo/before-you-come (sc-4329)', () => {
-  it('opens on the full email: table, places and the programme, with the invitation’s footer', async () => {
+  it('opens on the full email: table, places and the programme, with the product’s footer', async () => {
     await open();
     const email = mail();
     expect(
@@ -54,6 +54,11 @@ describe('/demo/before-you-come (sc-4329)', () => {
     expect(within(email).getByText('My page')).toBeTruthy();
     expect(
       within(email).getByText('These links are yours alone, so please do not forward this email.'),
+    ).toBeTruthy();
+    expect(
+      within(email).getByText(
+        'To answer Adaeze and Tobi, reply on your page. This email cannot take replies.',
+      ),
     ).toBeTruthy();
     expect(within(email).getByText('Stop emails from Ire Events')).toBeTruthy();
     expect(screen.getByRole('link', { name: BYC_FULL }).getAttribute('aria-current')).toBe('page');

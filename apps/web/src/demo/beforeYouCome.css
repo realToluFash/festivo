@@ -296,3 +296,9 @@
     padding: var(--spaceLg);
   }
 }
+
+/* The email's own face, as sc-3971 and sc-160229 send it: a mail client loads no web font. Last, so it wins over each part's type token. */
+.byc-mail-column,
+.byc-mail-column * {
+  font-family: Arial, Helvetica, sans-serif;
+}
