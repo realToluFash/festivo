@@ -223,13 +223,15 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
     expect(screen.queryByText('Changed: Adaeze & Tunde’s wedding')).toBeNull();
   });
 
-  it('says a new link’s guest is no longer on the list once removed', SLOW, async () => {
+  it('says a new link’s guest is no longer on the guest list once removed', SLOW, async () => {
     open('changeSentGone');
 
     expect(
       await screen.findByText('No recipients remain on the guest list', {}, WAIT),
     ).toBeDefined();
-    expect(screen.getAllByText(/To a guest no longer on the list/u).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/To a guest no longer on the guest list/u).length).toBeGreaterThan(
+      0,
+    );
     expect(screen.queryByText(/To Kwame Mensah/u)).toBeNull();
   });
 

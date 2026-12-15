@@ -35,7 +35,7 @@ export const MW = {
   changeToTables: 'To coming guests who have a table',
   changeToMenu: 'To guests who need to choose again',
   changeToEach: 'To the guests affected by each change',
-  changeToGone: 'To a guest no longer on the list',
+  changeToGone: 'To a guest no longer on the guest list',
   toldByChannels: 'told by {{channels}}',
   you: 'You: {{text}}',
   doneBy: 'Done by {{name}} at {{time}}. It comes back to Needs you if they write again.',

@@ -664,7 +664,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   changeSentLink: ['a new link, opened', 'Your new link: for Kwame Mensah'],
   changeSentGone: [
     'a new link, its guest since gone',
-    'To a guest no longer on the list, no recipients remain',
+    'To a guest no longer on the guest list, no recipients remain',
   ],
   changeMerged: ['a change, several sent', 'Change · 2 changes'],
   changeDone: ['a change, everyone reached', 'Change · Menu choices to make again, in Done'],

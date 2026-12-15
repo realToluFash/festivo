@@ -120,10 +120,10 @@ describe('sc-4330: the opened change takes the guest’s subject (ux on #179093)
     expect(stream).not.toMatch(/NOTE_SENT|changedSubject/u);
   });
 
-  it('says a one-guest change whose guest has gone is to a guest no longer on the list (#179094)', () => {
+  it('says a one-guest change whose guest has gone is to a guest no longer on the guest list (#179094, #179314)', () => {
     const row = startOf('changeSentGone', false).changeRow;
 
-    expect(row?.to).toBe('To a guest no longer on the list');
+    expect(row?.to).toBe('To a guest no longer on the guest list');
     expect(row?.gone).toBe(true);
   });
 });
