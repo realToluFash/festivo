@@ -48,7 +48,7 @@ import { TellClient } from './TellClient.tsx';
 import { TELL_PAGES } from './tellClient.ts';
 import { CALENDAR_PAGES } from './calendar.ts';
 import { CREATE_PAGES } from './createOrg.ts';
-import { TERMS_AT_FOUNDING_PAGES } from './termsAtFounding.ts';
+import { TERMS_AT_FOUNDING_PAGES, TERMS_REFUSED_PAGES } from './termsAtFounding.ts';
 import { DOOR_PAGES } from './doorCode.ts';
 import { NO_ORG_PAGE } from './noOrg.ts';
 import { OUTSIDE_MEMBER_PAGE, OUTSIDE_PAGE } from './outsideEvents.ts';
@@ -93,6 +93,7 @@ import { GUEST_PAGES } from './guest.ts';
 import { LINK_CARD_PAGES } from './linkCard.ts';
 import { GUEST_KITCHEN_PAGES } from './guestKitchen.ts';
 import { GUEST_PARTY_PAGES } from './guestCompanions.ts';
+import { GUEST_HOUSEHOLD_PAGES } from './guestHouseholdAnswer.ts';
 import { GUEST_ASK_PAGES } from './guestAskStates.ts';
 import { GUEST_DAY_PAGES } from './guestDay.ts';
 import { GUEST_PROGRAMME_PAGES } from './guestProgramme.ts';
@@ -116,6 +117,8 @@ import { SHEET_PAGES, STATION_PAGES } from './kitchenSheet.ts';
 import { MenuPage } from './MenuServed.tsx';
 import { MENU_PAGES } from './menuServed.ts';
 import { COURSES_PAGES } from './menuCourses.ts';
+import { MENU_COSTS_PAGES } from './menuCosts.ts';
+import { CostsPage } from './MenuCosts.tsx';
 import { PICKS_PAGES } from './seePicks.ts';
 import { PARTY_PAGES } from './mealParty.ts';
 import { MEAL_PAGES } from './mealStep.ts';
@@ -124,7 +127,9 @@ import { LIBRARY_PAGES } from './menuLibrary.ts';
 import { CHANGES_PAGES, KITCHEN_PAGES, SHEET_A_PAGES } from './kitchen.ts';
 import { LegalPage } from './Legal.tsx';
 import { LEGAL_PAGES } from './legal.ts';
+import { FrontPage } from './FrontPage.tsx';
 import { FrontPricing } from './FrontPricing.tsx';
+import { FRONT_PAGES } from './frontPage.ts';
 import { PricingPage } from './Pricing.tsx';
 import { PRICING_PAGES } from './pricing.ts';
 import { NewAccountBoard } from './NewAccount.tsx';
@@ -137,9 +142,12 @@ import { SERVICE_STATES, SERVICE_STATE_WHAT } from './howItsGoing.ts';
 import { ServiceRoomPage } from './ServiceRoom.tsx';
 import { ROOM_STATES, ROOM_STATE_WHAT } from './serviceRoom.ts';
 import { ServiceFirePage } from './ServiceFire.tsx';
+import { ServiceInEventPage } from './ServiceInEvent.tsx';
 import { AutomaticMessagesPage } from './AutomaticMessages.tsx';
 import { AUTO_STATES, AUTO_STATE_WHAT } from './automaticMessages.ts';
 import { BeforeYouCome } from './BeforeYouCome.tsx';
+import { ReplyReceipt } from './ReplyReceipt.tsx';
+import { RR_AT, RR_STATES, RR_STATE_WHAT } from './replyReceipt.ts';
 import { BYC_AT, BYC_PREVIEWS, BYC_PREVIEW_WHAT } from './beforeYouCome.ts';
 import { FIRE_STATES, FIRE_STATE_WHAT } from './serviceFire.ts';
 import { HowServiceWentPage } from './HowServiceWent.tsx';
@@ -212,9 +220,11 @@ import { DECIDE_PAGES } from './decide.ts';
 import { PAYERS_PAGES } from './payers.ts';
 import { PAYMENTS_PAGES } from './payments.ts';
 import { PLAN_PAGES } from './plan.ts';
+import { COSTS_PAGES } from './whatItCosts.ts';
 import { SHARE_PAGES } from './share.ts';
 import { ShareRecipient } from './ShareRecipient.tsx';
 import { STAFF_RATES_PAGES } from './staffRates.ts';
+import { TEMPLATE_LIST_PAGES } from './templateList.ts';
 import { TEMPLATES_PAGES } from './templates.ts';
 import { Today } from './Today.tsx';
 import { SEARCH_PAGES, searchStart, searchStateOf } from './search.ts';
@@ -222,6 +232,8 @@ import { TwoFactorBoard } from './TwoFactor.tsx';
 import { LinkCard } from './LinkCard.tsx';
 import { Unsubscribe } from './Unsubscribe.tsx';
 import { UNSUBSCRIBE_PAGES } from './unsubscribe.ts';
+import { StartFailed } from './StartFailed.tsx';
+import { START_FAILED_PAGES } from './startFailed.ts';
 import { VendorsMoved } from './Vendors.tsx';
 import { VENDORS_PAGES } from './vendors.ts';
 import { WaysInBoard } from './WaysIn.tsx';
@@ -361,6 +373,7 @@ export default function Demo() {
       <Route path="privacy" element={<LegalPage doc="privacy" />} />
       <Route path="pricing" element={<PricingPage />} />
       <Route path="front-pricing" element={<FrontPricing />} />
+      <Route path="front-page" element={<FrontPage />} />
       {/* Kept so a link to /demo/signed-in opens Today rather than the not-found page. */}
       <Route path="signed-in" element={<Navigate to="/demo/today" replace />} />
       <Route path="today" element={<Today />} />
@@ -381,11 +394,13 @@ export default function Demo() {
       <Route path="events/:id/kitchen" element={<KitchenPage />} />
       <Route path="events/:id/kitchen/sheet" element={<KitchenSheetPage />} />
       <Route path="events/:id/menu" element={<MenuPage />} />
+      <Route path="events/:id/menu/costs" element={<CostsPage />} />
       <Route path="events/:id/staff" element={<Navigate to="roster" replace />} />
       <Route path="events/:id/staff/stations" element={<StationsPage />} />
       <Route path="events/:id/staff/roster" element={<RosterPage />} />
       <Route path="events/:id/staff/jobs" element={<JobsShiftsPage />} />
       <Route path="events/:id/staff/hours" element={<StaffHoursPage />} />
+      <Route path="events/:id/service" element={<ServiceInEventPage />} />
       <Route path="events/:id/schedule" element={<SchedulePage />} />
       <Route path="events/:id/schedule/cues/:who" element={<CuePreviewRoute />} />
       <Route path="events/:id/run" element={<RunViewPage />} />
@@ -459,6 +474,7 @@ export default function Demo() {
       <Route path="vendors" element={<VendorsMoved />} />
       <Route path="share/:scope" element={<ShareRecipient />} />
       <Route path="unsubscribe" element={<Unsubscribe />} />
+      <Route path="start-failed" element={<StartFailed />} />
       <Route path="link-card" element={<LinkCard />} />
       <Route path="guest" element={<GuestPage />} />
       <Route path="wallet-pass" element={<WalletPassPage />} />
@@ -476,6 +492,7 @@ export default function Demo() {
       <Route path="how-service-went" element={<HowServiceWentPage />} />
       <Route path="automatic-messages" element={<AutomaticMessagesPage />} />
       <Route path="before-you-come" element={<BeforeYouCome />} />
+      <Route path="reply-receipt" element={<ReplyReceipt />} />
       <Route path="service-room" element={<ServiceRoomPage />} />
       <Route path="later" element={<Later />} />
       <Route path="*" element={<NotFound />} />
@@ -559,6 +576,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
         <DemoPage id="26" title="26 · Foundation">
           <h3>Search in A · Command palette (sc-39534) · desktop</h3>
           <BoardPages pages={SEARCH_PAGES} />
+          <h3>
+            When the web cannot start: Soirely could not open, and Try again (sc-162066) · desktop,
+            phone and 320 px
+          </h3>
+          <BoardPages pages={START_FAILED_PAGES} />
         </DemoPage>
 
         <DemoPage id="31221" title="31221 · Enquiries">
@@ -604,6 +626,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={CREATE_PAGES} />
           <h3>Founding accepts Soirely’s Terms · sc-150522 · desktop and 320 px</h3>
           <BoardPages pages={TERMS_AT_FOUNDING_PAGES} />
+          <h3>
+            A press that did not accept the Terms founds nothing, and asks again · sc-158263 ·
+            desktop and 320 px
+          </h3>
+          <BoardPages pages={TERMS_REFUSED_PAGES} />
           <h3>Guest’s page in A · The cover card · phone, tablet and desk</h3>
           <BoardPages pages={GUEST_PAGES} />
           <h3>The kitchen step on the guest’s page · sc-3778 · phone, tablet and desk</h3>
@@ -614,6 +641,10 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={GUEST_CHANGE_PAGES} />
           <h3>Who’s coming with you, on the guest’s page · sc-3779 · phone, tablet and desk</h3>
           <BoardPages pages={GUEST_PARTY_PAGES} />
+          <h3>
+            A household answers together, on the guest’s page · sc-5223 · phone, tablet and desk
+          </h3>
+          <BoardPages pages={GUEST_HOUSEHOLD_PAGES} />
           <h3>
             An answer link from the invitation, on the guest’s page · sc-1291 · phone, tablet and
             desk
@@ -663,8 +694,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           </h3>
           <BoardPages pages={SHEET_A_PAGES} />
           <h3>
-            Import guests from a spreadsheet: File, Columns, Fix rows, Create · sc-3781 · desktop,
-            and a web window down to 320 px
+            Import guests from a spreadsheet or a pasted list: File, Columns, Fix rows, Create ·
+            sc-3781, sc-171854 · desktop, and a web window down to 320 px
           </h3>
           <BoardPages pages={IMPORT_PAGES} />
         </DemoPage>
@@ -675,6 +706,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             320 px (tweaks: &amp;format=fr or pt for the allergen names, &amp;budget=no)
           </h3>
           <BoardPages pages={COURSES_PAGES} />
+          <h3>
+            Costs, the whole menu priced in one sitting · sc-164045 · desktop, and a web window down
+            to 320 px
+          </h3>
+          <BoardPages pages={MENU_COSTS_PAGES} />
           <h3>
             See picks, Choose for them and Choose who gets it · sc-3909 · desktop, and a web window
             down to 320 px
@@ -783,6 +819,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={TEAM_PAGES} />
           <h3>Service · How it’s going (sc-34107) · desktop</h3>
           <BoardPages pages={HOW_ITS_GOING_PAGES} />
+          <h3>Service · the Show switch in a narrow desk window (sc-159873) · desktop</h3>
+          <BoardPages pages={SHOW_PAGES} />
           <h3>Service · the whole room as a plan or a list (sc-4026) · desktop</h3>
           <BoardPages pages={ROOM_PAGES} />
           <h3>Service · starting service and firing each course (sc-4009) · desktop</h3>
@@ -810,8 +848,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={PAYERS_PAGES} />
           <h3>Against plan · desktop and A4</h3>
           <BoardPages pages={PLAN_PAGES} />
+          <h3>What it costs, on the event’s Reports (sc-106) · desktop</h3>
+          <BoardPages pages={COSTS_PAGES} />
           <h3>Templates and calibration · desktop</h3>
           <BoardPages pages={TEMPLATES_PAGES} />
+          <BoardPages pages={TEMPLATE_LIST_PAGES} />
           <h3>Staff rates · desktop</h3>
           <BoardPages pages={STAFF_RATES_PAGES} />
           <h3>What a decision costs, in Add guest · desktop</h3>
@@ -1016,6 +1057,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
         <DemoPage id="41" title="41 · Marketing site">
           <h3>Pricing · desktop and a phone’s width (sc-131639)</h3>
           <BoardPages pages={PRICING_PAGES} />
+          <h3>The front page · desktop and a phone’s width (sc-166422)</h3>
+          <BoardPages pages={FRONT_PAGES} />
         </DemoPage>
       </HomeContext>
     </main>
@@ -1109,6 +1152,23 @@ const HOW_ITS_GOING_PAGES = [
   },
 ];
 
+const SHOW_PAGES = [
+  {
+    name: 'The Show switch in a narrow desk window: widen from 641 px, words whole',
+    states: [
+      {
+        to: '/demo/how-its-going?state=populated',
+        name: 'After Start service: the four, in English',
+      },
+      { to: '/demo/how-its-going?state=notStarted', name: 'Before Start service: the same four' },
+      { to: '/demo/how-its-going?state=populated&lang=fr', name: 'In French, the longest row' },
+      { to: '/demo/how-its-going?state=populated&lang=pt', name: 'In Portuguese' },
+      { to: '/demo/how-its-going?state=populated&lang=es', name: 'In Spanish' },
+      { to: '/demo/how-its-going?state=noManage', name: 'Without service.manage: Plan and List' },
+    ],
+  },
+];
+
 const AUTO_PAGES = [
   {
     name: 'The host switches automatic messages on and off',
@@ -1122,6 +1182,13 @@ const AUTO_PAGES = [
     states: BYC_PREVIEWS.map((state) => ({
       to: `${BYC_AT}?state=${state}`,
       name: BYC_PREVIEW_WHAT[state],
+    })),
+  },
+  {
+    name: 'The email a guest gets after replying (sc-4328)',
+    states: RR_STATES.map((state) => ({
+      to: `${RR_AT}?state=${state}`,
+      name: RR_STATE_WHAT[state],
     })),
   },
 ];

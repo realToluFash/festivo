@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import type { DeleteAsking } from '../kit/enquiries.ts';
+import { sendingName } from '../kit/readOut.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SheetLayer } from './FormLayers.tsx';
 import { Glyph } from './Glyph.tsx';
 import { useShellLayout } from './settingsShell.ts';
+import { useSendingWords } from './ReadOut.tsx';
 import { Pair, Pill } from './SettingsParts.tsx';
 import { TextAction, TurningMark } from './Summary.tsx';
 import { Text } from './Text.tsx';
@@ -111,13 +113,14 @@ export function DeleteSheet({
   body: string;
   won: ReactNode;
   onKeep: () => void;
-  onDelete: () => void;
+  onDelete: (sendingSaid: () => Promise<void>) => void;
   onCloseRace: () => void;
 }) {
   const { t } = useTranslation();
   const phone = useShellLayout() === 'phone';
   const busy = asking === 'deleting';
   const race = asking === 'race';
+  const sendingSaid = useSendingWords(busy ? t('eventDelete.deleting') : undefined);
   const refused =
     asking === 'failed'
       ? t('enquiries.delete.notDeleted')
@@ -168,9 +171,20 @@ export function DeleteSheet({
             dismiss={keep}
             confirm={
               busy ? (
-                <View style={[styles.busy, phone && styles.busyFull]} testID="enquiry.delete.busy">
+                <View
+                  style={[styles.busy, phone && styles.busyFull]}
+                  accessible
+                  accessibilityRole="button"
+                  accessibilityState={{ busy: true, disabled: true }}
+                  accessibilityLabel={sendingName(
+                    Platform.OS,
+                    t('eventDelete.delete'),
+                    t('eventDelete.deleting'),
+                  )}
+                  testID="enquiry.delete.busy"
+                >
                   <TurningMark side={14} />
-                  <Text size={16} weight="semibold" style={styles.secondary}>
+                  <Text size={16} weight="semibold" accessible={false} style={styles.secondary}>
                     {t('eventDelete.deleting')}
                   </Text>
                 </View>
@@ -180,7 +194,7 @@ export function DeleteSheet({
                   kind="dangerQuiet"
                   full={phone}
                   height={tokens.sizeHitPhonePrimary}
-                  onPress={onDelete}
+                  onPress={() => onDelete(sendingSaid)}
                   testID="enquiry.delete.confirm"
                 />
               )

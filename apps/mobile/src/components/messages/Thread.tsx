@@ -3,15 +3,7 @@ import type {
   GuestMessageCheck,
   GuestMessageDetails,
 } from '@soirely/api-client';
-import {
-  byGuest,
-  dayLineWords,
-  eventFormat,
-  heldCountsOf,
-  initials,
-  messageDayAt,
-  numberFormat,
-} from '@soirely/domain';
+import { byGuest, dayLineWords, heldCountsOf, messageDayAt, numberFormat } from '@soirely/domain';
 import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -21,22 +13,29 @@ import {
   answering,
   cantBeTold,
   type Going,
+  messageDateTime,
   plainWords,
-  reachPeople,
-  type ReachLine,
-  type ReachPerson,
+  sentMessageTime,
 } from '../../kit/guestMessages.ts';
 import { morningWait, toldWords } from '../../kit/channelLines.ts';
 import { creditLines } from '../../kit/checkCredits.ts';
 import { focusSettled, takesFocus, watchFocusAtZero } from '../../kit/focusAtZero.ts';
 import type { NotCancelled } from '../../kit/notCancelled.ts';
+import {
+  forgetQueued,
+  heldAsSending,
+  queuedHere,
+  queuedSaid,
+  readsAsSending,
+  releaseOnceSaid,
+  sayQueued,
+} from '../../kit/queuedAtZero.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { ReadOutAlertLine } from '../AlertLine.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { DeliveryMark, type MarkKey, MessageGlyph } from '../MessageMarks.tsx';
-import { readOut } from '../ReadOut.tsx';
+import { ReadOut, readOut } from '../ReadOut.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
-import { Avatar } from '../SettingsParts.tsx';
 import { TextAction, TurningMark } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { ChannelTicks, ReachLines } from './LetThemKnowBy.tsx';
@@ -48,14 +47,7 @@ const CANT_SHOWN = 2;
 
 /** A sent message's day and time in the event's zone, as the day line above it is (sc-125897). */
 export function whenWords(at: string, timeZone: string): string {
-  return eventFormat(currentLocale(), {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone,
-  }).format(new Date(at));
+  return messageDateTime(at, timeZone, currentLocale());
 }
 
 /** The day line above a day's first message in a conversation (sc-124596): Today, or the day, in the event's zone; the rules are drawn, the words are read. */
@@ -82,6 +74,43 @@ export function DayRule({
   );
 }
 
+export function FailedMessageLine({
+  onRetry,
+  retryRef,
+  text,
+  label,
+  waiting = false,
+}: {
+  onRetry: () => void;
+  retryRef?: Ref<ViewInstance> | undefined;
+  text: string;
+  label: string;
+  waiting?: boolean;
+}) {
+  return (
+    <View style={styles.right}>
+      {!waiting && (
+        <ReadOut words={text} interrupts accessibilityRole="alert" style={styles.failedMessage}>
+          <View style={styles.markTop}>
+            <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.2} />
+          </View>
+          <Text size={14} weight="medium" style={[styles.failedMessageText]}>
+            {text}
+          </Text>
+        </ReadOut>
+      )}
+      <TextAction
+        ref={retryRef}
+        label={label}
+        glyph="refresh"
+        onPress={onRetry}
+        off={waiting}
+        testID="messages.retry"
+      />
+    </View>
+  );
+}
+
 /** The words as they are on the guest's page; a token shows as its word. */
 export function Bubble({
   subject,
@@ -99,11 +128,16 @@ export function Bubble({
   /** Sent: the line opens with the page mark and On their page, as the demo's sent message. */
   onPage?: boolean;
   /** Dashed until a Scheduled message goes, dimmed while it is open in the box; greyed once it ended without going (sc-3963). */
-  look?: 'sent' | 'dashed' | 'dashedDim' | 'greyed';
+  look?: 'sent' | 'dashed' | 'dashedDim' | 'greyed' | 'faded';
 }) {
   const { t } = useTranslation();
   const heading = plainWords(t, subject?.trim() ?? '');
-  const ink = look === 'sent' ? styles.onAccent : look === 'greyed' ? styles.secondary : styles.ink;
+  const ink =
+    look === 'sent' || look === 'faded'
+      ? styles.onAccent
+      : look === 'greyed'
+        ? styles.secondary
+        : styles.ink;
   const bubble = useRef<ViewInstance>(null);
 
   useEffect(() => {
@@ -123,8 +157,8 @@ export function Bubble({
         accessible
         style={[
           styles.host,
-          look !== 'sent' && look !== 'greyed' && styles.dashed,
-          look === 'dashedDim' && styles.dim,
+          (look === 'dashed' || look === 'dashedDim') && styles.dashed,
+          (look === 'dashedDim' || look === 'faded') && styles.dim,
           look === 'greyed' && styles.greyed,
         ]}
       >
@@ -164,7 +198,7 @@ export function Bubble({
   );
 }
 
-type ReachPart = { key: string; mark: MarkKey; count: number };
+export type ReachPart = { key: string; mark: MarkKey; count: number };
 
 const BAR: Record<MarkKey, string> = {
   delivered: tokens.marks.done.fill,
@@ -177,23 +211,29 @@ const BAR: Record<MarkKey, string> = {
   none: tokens.colorControlBorder,
 };
 
-/** One bar in parts, a part per group of guests, on a track for the rest of `of`. */
+/** One bar in parts, a part per group of guests, on a track for the rest of `of`; read as its `label` where it has one, else hidden beside the words that say it. */
 export function ReachBar({
   parts,
   of,
   height = 8,
+  label,
 }: {
   parts: readonly ReachPart[];
   of: number;
   height?: number;
+  label?: string | undefined;
 }) {
   const rest = of - parts.reduce((sum, part) => sum + part.count, 0);
 
   return (
     <View
       style={[styles.bar, { height, borderRadius: height / 2 }]}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
+      {...(label == null
+        ? {
+            accessibilityElementsHidden: true,
+            importantForAccessibility: 'no-hide-descendants' as const,
+          }
+        : { accessible: true, accessibilityRole: 'image' as const, accessibilityLabel: label })}
     >
       {parts
         .filter((part) => part.count > 0)
@@ -286,9 +326,51 @@ export function NotCancelledLine({
   );
 }
 
+/** A conversation's messages on the screen: once they leave it, whatever replaced them, none of them claims its queued line (sc-165308). */
+export function ConversationOnScreen({ children }: { children: ReactNode }) {
+  useEffect(() => forgetQueued, []);
+
+  return children;
+}
+
+/** Message queued, under a message Soirely is sending (sc-161763), drawn as it is said, once (sc-165308). */
+export function QueuedLine({
+  id,
+  count,
+  onSaid,
+}: {
+  id: string;
+  count: number;
+  onSaid?: () => void;
+}) {
+  const { t } = useTranslation();
+  const words = t('eventMessages.queued', { count });
+  const [shown, setShown] = useState(() => queuedSaid(id));
+  const said = useRef(onSaid);
+
+  useEffect(() => {
+    said.current = onSaid;
+  });
+
+  useEffect(() => {
+    if (shown) return undefined;
+
+    return readOut(words, {
+      ...(takesFocus(id) ? { afterMs: AFTER_THE_MESSAGE_MS } : {}),
+      onSaid: () => {
+        sayQueued(id);
+        setShown(true);
+        said.current?.();
+      },
+    });
+  }, [id, words, shown]);
+
+  return shown ? <StatusLine words={words} /> : null;
+}
+
 /** The line under a sent message's words: who sent it, and when. */
-export function sentLine(message: GuestMessageDetails, timeZone: string): string {
-  return `${message.sentBy} · ${whenWords(message.sentAt, timeZone)}`;
+export function sentLine(message: GuestMessageDetails, now: Date, timeZone: string): string {
+  return `${message.sentBy} · ${sentMessageTime(message, now, timeZone, currentLocale())}`;
 }
 
 /** A message the host wrote, its bubble one view from the countdown to sent, so focus the screen reader put on it stays without being moved again (sc-147622). */
@@ -298,6 +380,7 @@ export function HostMessage({
   message,
   line,
   onPage = false,
+  faded = false,
   children,
 }: {
   id: string;
@@ -306,17 +389,25 @@ export function HostMessage({
   line?: string | undefined;
   /** Sent: the line opens with the page mark, and how far it has got follows. */
   onPage?: boolean;
+  faded?: boolean;
   children: ReactNode;
 }) {
   return (
     <View style={onPage ? styles.stream : styles.counting}>
-      <Bubble subject={subject} message={message} line={line} focusId={id} onPage={onPage} />
+      <Bubble
+        subject={subject}
+        message={message}
+        line={line}
+        focusId={id}
+        onPage={onPage}
+        look={faded ? 'faded' : 'sent'}
+      />
       {children}
     </View>
   );
 }
 
-/** Under a sent message's words: how far it has got, a Cancel that did not stop it, and Who it reached. */
+/** Under a sent message's words: how far it has got, that it is queued, a Cancel that did not stop it, and once it reads as sent its receipt with Who it reached. */
 export function SentMessage({
   message,
   notCancelled = null,
@@ -327,8 +418,21 @@ export function SentMessage({
   onWho: () => void;
 }) {
   const { t } = useTranslation();
-  const counts = { count: message.reached, total: byGuest(message.deliveries).length };
-  const { id, sending } = message;
+  const counts = {
+    count: message.reached,
+    total: byGuest(message.deliveries).length + (message.untold?.length ?? 0),
+  };
+  const { id } = message;
+  // One already done as it reads as sent reads as sending, its queued line drawn, while that line is said (sc-165308).
+  const [telling, setTelling] = useState(() => heldAsSending(id));
+  const [told, setTold] = useState(false);
+  const sending = readsAsSending(id, message.sending, telling);
+
+  useEffect(() => {
+    if (!told) return undefined;
+
+    return releaseOnceSaid(() => setTelling(false));
+  }, [told]);
 
   useEffect(() => {
     if (!sending) focusSettled(id);
@@ -336,7 +440,7 @@ export function SentMessage({
 
   return (
     <>
-      {message.sending ? (
+      {sending ? (
         <SendingLine
           words={
             message.reached === 0
@@ -347,28 +451,30 @@ export function SentMessage({
       ) : (
         notCancelled
       )}
-      {message.sending ? (
+      {sending && queuedHere(id) && (
+        <QueuedLine id={id} count={message.people ?? counts.total} onSaid={() => setTold(true)} />
+      )}
+      {sending ? (
         notCancelled
       ) : (
         <View style={styles.right}>
-          <View style={styles.receipt}>
-            <ReachBar
-              parts={[{ key: 'delivered', mark: 'delivered', count: counts.count }]}
-              of={counts.total}
-            />
-          </View>
+          {!message.noRecipientsLeft && (
+            <View style={styles.receipt}>
+              <ReachBar
+                parts={[{ key: 'delivered', mark: 'delivered', count: counts.count }]}
+                of={counts.total}
+              />
+            </View>
+          )}
           <Text size={14} weight="semibold" style={[styles.figures, styles.end]}>
-            {t('eventMessages.reached', counts)}
+            {message.noRecipientsLeft
+              ? t('eventMessages.noRecipientsLeft')
+              : t('eventMessages.reached', counts)}
           </Text>
           <WhoItReached onWho={onWho} />
         </View>
       )}
-      {message.sending && (
-        <View style={styles.right}>
-          <WhoItReached onWho={onWho} />
-        </View>
-      )}
-      {!message.sending && <HeldSentLine counts={heldCountsOf(message.deliveries)} />}
+      {!sending && <HeldSentLine counts={heldCountsOf(message.deliveries)} />}
     </>
   );
 }
@@ -389,6 +495,15 @@ function WhoItReached({ onWho }: { onWho: () => void }) {
   );
 }
 
+/** The check's card, for a check whose words are its own. */
+export function CheckFrame({ children, testID }: { children: ReactNode; testID: string }) {
+  return (
+    <View style={styles.card} testID={testID}>
+      {children}
+    </View>
+  );
+}
+
 /** Check it before it goes: a card in the conversation, never a dialog over it. */
 export function CheckCard({
   check,
@@ -405,6 +520,8 @@ export function CheckCard({
   busy = false,
   going,
   waysPast,
+  resend,
+  tickRef,
 }: {
   check: GuestMessageCheck;
   /** What it goes by: what is ticked, or the channels a Scheduled message was written with. */
@@ -427,12 +544,16 @@ export function CheckCard({
   /** Later…, between Send and Change it, on a message not yet scheduled (sc-3963). */
   onLater?: (() => void) | undefined;
   laterRef?: Ref<ViewInstance> | undefined;
+  /** Resend to the {n} not reached's check (sc-3966): ticks without counts, who still can't be told, and those whose delivery was not confirmed. */
+  resend?: { inProgress: number; held: number; notConfirmed: number } | undefined;
+  /** Each chip, as `ChannelTicks` takes it. */
+  tickRef?: ((channel: GuestMessageChannel) => Ref<ViewInstance>) | undefined;
   /** The ways past too few credits, under the wait lines (sc-114844). */
   waysPast?:
     | {
         event: { id: string; organisationId: string };
         billing: boolean;
-        onWithout: (without: GuestMessageChannel[]) => void;
+        onWithout?: (without: GuestMessageChannel[]) => void;
       }
     | undefined;
 }) {
@@ -459,10 +580,22 @@ export function CheckCard({
         {instead ?? `${t('eventMessages.goesOnPage')} ${toldWords(channels, t, currentLocale())}`}
       </Text>
       {onChannels != null && (
-        <ChannelTicks channels={ticked} onChange={onChannels} at="check" off={waiting} />
+        <ChannelTicks
+          channels={ticked}
+          onChange={onChannels}
+          at="check"
+          off={waiting}
+          tickRef={tickRef}
+        />
+      )}
+      {resend != null && <LeftOut inProgress={resend.inProgress} held={resend.held} />}
+      {resend != null && resend.notConfirmed > 0 && (
+        <Text size={14} weight="medium" style={styles.figures}>
+          {t('eventMessages.who.notConfirmedIncluded', { count: resend.notConfirmed })}
+        </Text>
       )}
       <View style={styles.pills}>
-        {channels.includes('email') && check.toldByEmail > 0 && (
+        {resend == null && channels.includes('email') && check.toldByEmail > 0 && (
           <View style={styles.pill}>
             <Glyph name="mail" size={15} ink={tokens.colorInk} weight={2.2} />
             <Text size={13.5} weight="semibold" style={styles.figures}>
@@ -470,7 +603,7 @@ export function CheckCard({
             </Text>
           </View>
         )}
-        {channels.includes('sms') && check.toldByTexts > 0 && (
+        {resend == null && channels.includes('sms') && check.toldByTexts > 0 && (
           <View style={styles.pill}>
             <MessageGlyph name="sms" size={15} ink={tokens.colorInk} weight={2.2} />
             <Text size={13.5} weight="semibold" style={styles.figures}>
@@ -478,7 +611,7 @@ export function CheckCard({
             </Text>
           </View>
         )}
-        {channels.includes('whatsapp') && check.toldByWhatsApp > 0 && (
+        {resend == null && channels.includes('whatsapp') && check.toldByWhatsApp > 0 && (
           <View style={styles.pill}>
             <MessageGlyph name="wa" size={15} ink={tokens.colorInk} weight={2.2} />
             <Text size={13.5} weight="semibold" style={styles.figures}>
@@ -487,8 +620,8 @@ export function CheckCard({
           </View>
         )}
       </View>
-      {onChannels != null && <ReachLines check={check} channels={channels} />}
-      {smsOff > 0 && (
+      {onChannels != null && resend == null && <ReachLines check={check} channels={channels} />}
+      {resend == null && smsOff > 0 && (
         <Text size={14} weight="semibold" style={styles.figures}>
           {t('eventMessages.smsOff', { count: smsOff })}
         </Text>
@@ -496,7 +629,9 @@ export function CheckCard({
       {names.length > 0 && (
         <View style={styles.cant}>
           <Text size={14} weight="semibold" style={styles.figures}>
-            {t('eventMessages.cantBeTold', { count: names.length })}
+            {resend == null
+              ? t('eventMessages.cantBeTold', { count: names.length })
+              : t('eventMessages.who.stillCant', { count: names.length })}
           </Text>
           {(all ? names : names.slice(0, CANT_SHOWN)).map((name, at) => (
             <Text key={at} size={13.5} weight="medium" style={styles.secondary}>
@@ -606,76 +741,34 @@ export function CheckCard({
   );
 }
 
-function Line({ line }: { line: ReachLine }) {
-  return (
-    <View style={styles.state}>
-      <View style={styles.markAt}>
-        <DeliveryMark mark={line.mark} side={15} />
-      </View>
-      <View style={styles.stateWords}>
-        <Text size={14} weight="semibold" accessible={false}>
-          {line.word}
-        </Text>
-        {line.details.length > 0 && (
-          <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
-            {`· ${line.details.join(' · ')}`}
-          </Text>
-        )}
-      </View>
-    </View>
-  );
-}
-
-function Person({ person }: { person: ReachPerson }) {
-  const label = [person.name, ...person.lines.flatMap((line) => [line.word, ...line.details])];
-  const letters = initials(person.name);
-
-  return (
-    <View style={styles.person} accessible accessibilityLabel={label.join(', ')}>
-      <Avatar initials={letters} side={40} tone={4} />
-      <View style={styles.grow}>
-        <Text size={16} weight="semibold" accessible={false}>
-          {person.name}
-        </Text>
-        {person.lines.map((line) => (
-          <Line key={line.channel} line={line} />
-        ))}
-      </View>
-    </View>
-  );
-}
-
-/** Who it reached: the count, then each person with a line to each way they were told: its state, why and when. */
-export function Reached({
-  message,
-  timeZone,
-  headRef,
-}: {
-  message: GuestMessageDetails;
-  timeZone: string;
-  headRef: Ref<TextHandle>;
-}) {
+/** The resend check's lines for whoever it leaves out, in progress or held, each only when there are some. */
+export function LeftOut({ inProgress, held }: { inProgress: number; held: number }) {
   const { t } = useTranslation();
 
   return (
-    <View testID="messages.reached">
-      <Text ref={headRef} size={22} weight="bold" accessibilityRole="header" style={styles.figures}>
-        {t('eventMessages.reached', {
-          count: message.reached,
-          total: byGuest(message.deliveries).length,
-        })}
-      </Text>
-      {reachPeople(t, message.deliveries, (at) => whenWords(at, timeZone)).map((person, at) => (
-        <View key={person.guestId}>
-          {at > 0 && <View style={styles.hairline} />}
-          <Person person={person} />
-        </View>
-      ))}
-    </View>
+    <>
+      {inProgress > 0 && (
+        <Text size={14} weight="medium" style={styles.figures}>
+          {t('eventMessages.who.leftOutInProgress', { count: inProgress })}
+        </Text>
+      )}
+      {held > 0 && (
+        <Text size={14} weight="medium" style={styles.figures}>
+          {t('eventMessages.who.leftOutHeld', { count: held })}
+        </Text>
+      )}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  failedMessage: {
+    maxWidth: '86%',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceXs,
+  },
+  failedMessageText: { color: tokens.colorBroken, lineHeight: 14 * 1.45, textAlign: 'right' },
   grow: { flex: 1, minWidth: 0 },
   status: {
     flexDirection: 'row',
@@ -783,14 +876,4 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorAccent,
   },
   bigOff: { backgroundColor: tokens.colorInsetBorder },
-  person: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: tokens.spaceLg,
-    paddingVertical: tokens.spaceLg,
-  },
-  state: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, marginTop: tokens.spaceXs },
-  markAt: { paddingTop: tokens.spaceHair },
-  stateWords: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXxs },
-  hairline: { height: 1, marginLeft: 52, backgroundColor: tokens.colorBorder },
 });

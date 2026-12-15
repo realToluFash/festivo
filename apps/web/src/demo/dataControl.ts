@@ -1,3 +1,5 @@
+import { countryChoices } from '@soirely/domain';
+
 import { AS_ADMIN, instantWords, type ReaderZone, runAfter, zoneFor } from './dataSettings.ts';
 import { type WriteSwitch, writePressed, writeSettled } from './guestsWrite.ts';
 import { SAMPLE } from './rules.ts';
@@ -116,7 +118,8 @@ export const ASSISTANT_WORDS = {
   failedOff: 'Not saved, so the assistant is still off. Check your connection and try again.',
 } as const;
 
-export type HubPlan = 'enterprise' | 'free' | 'left';
+/** `free` is never on Enterprise before sc-150569; `fixed` the same organisation under its 365-day rule. */
+export type HubPlan = 'enterprise' | 'free' | 'fixed' | 'left';
 export type HubSetup = 'live' | 'quiet' | 'new';
 export type Exported = 'ready' | 'used' | 'none';
 
@@ -141,6 +144,8 @@ export const HUB_STATES = [
   'new',
   'locked',
   'locked_ready',
+  'fixed',
+  'fixed_run',
   'downgraded',
   'run_empty',
   'loading',
@@ -152,10 +157,61 @@ export const HUB_STATES = [
   'assistant_free',
   'assistant_save_failed',
   'assistant_save_refused',
+  'assistant_not_offered',
+  'assistant_admin_not_offered',
+  'assistant_not_offered_hk',
+  'assistant_not_offered_es',
+  'assistant_not_offered_fr',
+  'assistant_not_offered_pt',
 ];
 
 const ASSISTANT_OFF: ReadonlySet<string> = new Set(['assistant_off', 'assistant_admin_off']);
-export const ASSISTANT_AS_ADMIN: readonly string[] = ['assistant_admin_on', 'assistant_admin_off'];
+export const ASSISTANT_AS_ADMIN: readonly string[] = [
+  'assistant_admin_on',
+  'assistant_admin_off',
+  'assistant_admin_not_offered',
+];
+
+export type NotOfferedLang = 'en' | 'es' | 'fr' | 'pt';
+
+/** sc-159250's line, proposed for [en]; es, fr and pt are the demo's proposals for [l10n]. fr and pt name the country in brackets, as en or a preposition would have to agree with it. */
+const NOT_OFFERED_LINES: Record<NotOfferedLang, (country: string) => string> = {
+  en: (country) =>
+    `The assistant isn’t offered to organisations in ${country}, because Anthropic, the AI provider it runs on, doesn’t serve it there.`,
+  es: (country) =>
+    `El asistente no se ofrece a organizaciones en ${country}, porque Anthropic, el proveedor de IA con el que funciona, no da servicio allí.`,
+  fr: (country) =>
+    `L’assistant n’est pas proposé aux organisations de ce pays (${country}), car Anthropic, le fournisseur d’IA sur lequel il repose, n’y est pas disponible.`,
+  pt: (country) =>
+    `O assistente não é oferecido a organizações deste país (${country}), porque a Anthropic, o fornecedor de IA em que funciona, não presta serviço lá.`,
+};
+
+export interface NotOffered {
+  country: string;
+  lang: NotOfferedLang;
+}
+
+/** The organisation's country is not on Anthropic's list (sc-159250): CN in the sample, HK in one state, the line in the reader's language in three. */
+export function assistantNotOffered(state: string): NotOffered | null {
+  const lang = (['es', 'fr', 'pt'] as const).find(
+    (one) => state === `assistant_not_offered_${one}`,
+  );
+  const known =
+    lang != null ||
+    ['assistant_not_offered', 'assistant_admin_not_offered', 'assistant_not_offered_hk'].includes(
+      state,
+    );
+  if (!known) return null;
+
+  return { country: state === 'assistant_not_offered_hk' ? 'HK' : 'CN', lang: lang ?? 'en' };
+}
+
+/** The country named as Settings › General names it, in the reader's language (CLDR). */
+export function notOfferedLine({ country, lang }: NotOffered): string {
+  const name = countryChoices(lang).find((one) => one.code === country)?.name ?? country;
+
+  return NOT_OFFERED_LINES[lang](name);
+}
 
 export const ASSISTANT_SAVE_MS = 600;
 
@@ -234,6 +290,17 @@ export function hubStart(state: string): { load: 'loaded' | 'loading' | 'failed'
       return { load: 'loaded', view: { ...live, plan: 'free', setup: 'new', exported: 'none' } };
     case 'locked_ready':
       return { load: 'loaded', view: { ...live, plan: 'free', setup: 'new', exported: 'ready' } };
+    case 'fixed':
+    case 'fixed_run':
+      return {
+        load: 'loaded',
+        view: {
+          plan: 'fixed',
+          setup: 'new',
+          exported: 'none',
+          runEvents: state === 'fixed' ? 0 : RUN_COUNT,
+        },
+      };
     case 'downgraded':
       return { load: 'loaded', view: { ...live, plan: 'left', exported: 'none' } };
     case 'run_empty':
@@ -254,6 +321,10 @@ interface Ask {
   at: string;
   mayAct: (viewer: Pick<Viewer, 'key' | 'manages'>) => boolean;
   card: (locale: string, zone: ReaderZone) => HubCard;
+}
+
+function runs(view: HubView): boolean {
+  return view.plan === 'fixed' || (view.plan === 'enterprise' && view.setup === 'live');
 }
 
 /** What asks something of somebody now, each at the instant it stops waiting. */
@@ -289,7 +360,7 @@ export function asksOf(view: HubView): Ask[] {
   return [
     ...(view.exported === 'ready' ? [download] : []),
     ...(view.plan === 'enterprise' && view.setup === 'live' ? [record] : []),
-    ...(view.plan === 'enterprise' && view.setup === 'live' && view.runEvents > 0 ? [run] : []),
+    ...(runs(view) && view.runEvents > 0 ? [run] : []),
   ];
 }
 
@@ -317,6 +388,12 @@ export function hubCard(
     return {
       says: 'These come with Enterprise',
       line: 'Email domains, the audit log and deleting guest data after an event. Export all data, a guest’s request and the assistant are on every plan.',
+      step: 'contact',
+    };
+  if (view.plan === 'fixed')
+    return {
+      says: 'Email domains and the audit log come with Enterprise',
+      line: 'Email domains and the audit log. Guests’ details are erased 365 days after an event, and on Enterprise an owner chooses how long. Export all data, a guest’s request and the assistant are on every plan.',
       step: 'contact',
     };
   if (view.plan === 'left')
@@ -352,6 +429,7 @@ const LOCKABLE: ReadonlySet<HubRow['page']> = new Set([
   'auditLog',
   'deleteGuestData',
 ]);
+const FIXED_LOCKABLE: ReadonlySet<HubRow['page']> = new Set(['emailDomains', 'auditLog']);
 
 function exportRow(view: HubView, viewer: Pick<Viewer, 'key' | 'owns'>, locale: string) {
   const asker = viewer.key === ASKER.key;
@@ -381,6 +459,7 @@ export function hubRows(
   locale: string,
 ): { control: HubRow[]; data: HubRow[] } {
   const locked = view.plan !== 'enterprise';
+  const lockable = view.plan === 'fixed' ? FIXED_LOCKABLE : LOCKABLE;
   const left = view.plan === 'left';
   const quiet = view.setup !== 'live';
   const row = (
@@ -393,7 +472,7 @@ export function hubRows(
     title: HUB_WORDS[page],
     line,
     state,
-    tag: locked && LOCKABLE.has(page) ? 'locked' : tag,
+    tag: locked && lockable.has(page) ? 'locked' : tag,
   });
   const exported = exportRow(view, viewer, locale);
   const domains = left
@@ -413,23 +492,28 @@ export function hubRows(
               `${PROVED_DOMAIN} proved · ${WAITING_DOMAIN} waiting for the record`,
               undefined,
             );
+  const next = when(RUN_AT, locale, zoneFor(viewer));
   const guestData = left
     ? row('deleteGuestData', '90 days and 1 held event, kept as they were', 'rt_downgraded')
-    : locked
-      ? row('deleteGuestData', 'Erase guests’ details on time after each event', 'rt_locked')
-      : quiet
-        ? row('deleteGuestData', 'Off', 'rt_off')
-        : view.runEvents === 0
-          ? row(
-              'deleteGuestData',
-              `After 90 days · next run ${when(RUN_AT, locale, zoneFor(viewer))}, no events`,
-              'rt_on_empty',
-            )
-          : row(
-              'deleteGuestData',
-              `After 90 days · next run ${when(RUN_AT, locale, zoneFor(viewer))}, ${view.runEvents} events`,
-              'rt_held',
-            );
+    : view.plan === 'fixed'
+      ? view.runEvents === 0
+        ? row('deleteGuestData', `After 365 days · next run ${next}, no events`, 'rt_fixed_empty')
+        : row(
+            'deleteGuestData',
+            `After 365 days · next run ${next}, ${view.runEvents} events`,
+            'rt_fixed',
+          )
+      : locked
+        ? row('deleteGuestData', 'Erase guests’ details on time after each event', 'rt_locked')
+        : quiet
+          ? row('deleteGuestData', 'Off', 'rt_off')
+          : view.runEvents === 0
+            ? row('deleteGuestData', `After 90 days · next run ${next}, no events`, 'rt_on_empty')
+            : row(
+                'deleteGuestData',
+                `After 90 days · next run ${next}, ${view.runEvents} events`,
+                'rt_held',
+              );
 
   return {
     control: [

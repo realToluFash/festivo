@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Guest\Assistant\AssistantGuest;
+use App\Domain\Guest\Assistant\GuestRows;
 use App\Domain\Guest\Link\InvitationLinks;
 use App\Domain\Guest\Reply\GuestAnswers;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\Membership;
 use App\Entity\Organisation;
@@ -46,6 +49,12 @@ final class GuestAnswersTest extends ApiTestCase
     private const string PASSWORD = 'a decent passphrase';
 
     private const string ADAEZE = 'Chief Mrs Adaeze Okonkwo-Williams';
+
+    private const string IFEOMA = 'Ifeoma Okonkwo-Williams';
+
+    private const string KAMSI = 'Kamsi Okonkwo-Williams';
+
+    private const string HOUSEHOLD_REFUSAL = "Chief Mrs Adaeze Okonkwo-Williams's household is coming without them. Change the reply first.";
 
     private const array NO_NEEDS = ['allergies' => [], 'diet' => [], 'access' => [], 'otherAllergy' => null, 'otherDiet' => null, 'otherAccess' => null, 'changed' => null];
 
@@ -87,6 +96,8 @@ final class GuestAnswersTest extends ApiTestCase
             'reply' => null,
             'needs' => self::NO_NEEDS,
             'places' => 1,
+            'household' => false,
+            'coming' => true,
             'companions' => [['id' => $obi, 'fullName' => 'Obi Okonkwo', 'coming' => true, 'namedByGuest' => false, 'needs' => self::NO_NEEDS]],
             'unnamed' => [],
         ], $page['guest'] ?? null);
@@ -839,6 +850,404 @@ final class GuestAnswersTest extends ApiTestCase
         yield 'Can check guests in' => [EventRole::CanCheckIn];
     }
 
+    /** @return iterable<string, array{?bool, bool, bool, string, array{string, list<string>, array<string, int>}}> */
+    public static function households(): iterable
+    {
+        yield 'Everyone Coming' => [true, true, true, 'coming', ['coming', ['coming', 'coming'], ['accepted' => 3, 'maybe' => 0, 'held' => 0, 'declined' => 0]]];
+        yield 'The named guest Not coming, the rest Coming' => [false, true, true, 'coming', ['coming', ['coming', 'coming'], ['accepted' => 2, 'maybe' => 0, 'held' => 0, 'declined' => 1]]];
+        yield 'Only the named guest Coming' => [true, false, false, 'coming', ['coming', ['notComing', 'notComing'], ['accepted' => 1, 'maybe' => 0, 'held' => 0, 'declined' => 2]]];
+        yield 'Only the unnamed place Coming' => [false, false, true, 'coming', ['coming', ['notComing', 'coming'], ['accepted' => 1, 'maybe' => 0, 'held' => 0, 'declined' => 2]]];
+        yield 'Nobody Coming' => [false, false, false, 'coming', ['notComing', ['notComing', 'notComing'], ['accepted' => 0, 'maybe' => 0, 'held' => 0, 'declined' => 3]]];
+        yield 'Not coming' => [false, true, true, 'notComing', ['notComing', ['notComing', 'notComing'], ['accepted' => 0, 'maybe' => 0, 'held' => 0, 'declined' => 3]]];
+        yield 'Not sure yet' => [null, true, true, 'maybe', ['maybe', ['held', 'held'], ['accepted' => 0, 'maybe' => 1, 'held' => 2, 'declined' => 0]]];
+    }
+
+    /** @param array{string, list<string>, array<string, int>} $expected */
+    #[Test]
+    #[DataProvider('households')]
+    public function aHouseholdIsComingWhileAnybodyInItIsAndEachPersonCountsByTheirOwnToggle(?bool $own, bool $named, bool $unnamed, string $answer, array $expected): void
+    {
+        [$reply, $states, $headcount] = $expected;
+        $guest = $this->add(self::ADAEZE, [self::IFEOMA, null], household: true);
+        $token = $this->token($guest);
+
+        $this->send($token, $answer, $own, $named, $unnamed);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $row = $this->row($guest);
+        self::assertSame($reply, $row['reply'] ?? null);
+        self::assertSame($states, $this->states($guest));
+        self::assertSame($headcount, $this->headcount());
+    }
+
+    /** @return iterable<string, array{bool, bool, array{string, list<string>, array<string, int>}}> */
+    public static function plainGuests(): iterable
+    {
+        yield 'Coming, the companion Coming' => [true, true, ['coming', ['coming', 'coming'], ['accepted' => 3, 'maybe' => 0, 'held' => 0, 'declined' => 0]]];
+        yield 'Coming, the companions Not coming' => [false, false, ['coming', ['notComing', 'notComing'], ['accepted' => 1, 'maybe' => 0, 'held' => 0, 'declined' => 2]]];
+        yield 'Not coming' => [true, true, ['notComing', ['held', 'held'], ['accepted' => 0, 'maybe' => 0, 'held' => 2, 'declined' => 1]]];
+        yield 'Not sure yet' => [true, true, ['maybe', ['held', 'held'], ['accepted' => 0, 'maybe' => 1, 'held' => 2, 'declined' => 0]]];
+    }
+
+    /** @param array{string, list<string>, array<string, int>} $expected */
+    #[Test]
+    #[DataProvider('plainGuests')]
+    public function aGuestWhoIsNotAHouseholdAnswersAsSc3779Says(bool $named, bool $unnamed, array $expected): void
+    {
+        [$answer, $states, $headcount] = $expected;
+        $guest = $this->add(self::ADAEZE, [self::IFEOMA, null]);
+
+        $this->send($this->token($guest), $answer, null, $named, $unnamed);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame($answer, $this->row($guest)['reply'] ?? null);
+        self::assertSame($states, $this->states($guest));
+        self::assertSame($headcount, $this->headcount());
+    }
+
+    #[Test]
+    public function theNamedGuestsNotComingFromAGuestWhoIsNotAHouseholdIsRefused422AndNothingIsSaved(): void
+    {
+        $guest = $this->add(self::ADAEZE, [self::IFEOMA, null]);
+        $token = $this->token($guest);
+        $before = $this->row($guest);
+
+        $body = $this->send($token, 'coming', false, true, true);
+
+        self::assertSame(422, $this->statusCode());
+        self::assertSame(ErrorCode::GuestNotHousehold->type(), $body['type'] ?? null);
+        self::assertSame($before, $this->row($guest));
+    }
+
+    #[Test]
+    public function thePageAndTheListSayWhoInTheHouseholdIsComing(): void
+    {
+        $guest = $this->chief();
+        $token = $this->token($guest);
+
+        $page = Type\dict(Type\string(), Type\mixed())->coerce($this->open($token)['guest'] ?? null);
+        self::assertSame([true, false, 3], [$page['household'] ?? null, $page['coming'] ?? null, $page['places'] ?? null]);
+        $row = $this->row($guest);
+        self::assertSame(['coming', true, false], [$row['reply'] ?? null, $row['invitedAsHousehold'] ?? null, $row['coming'] ?? null]);
+        self::assertSame(['accepted' => 3, 'maybe' => 0, 'held' => 0, 'declined' => 1], $this->headcount());
+    }
+
+    #[Test]
+    public function theSwitchIsOffByDefaultAndCannotBeOnWithoutAPlace(): void
+    {
+        self::assertFalse($this->row($this->add('Bisi Adewale', [self::IFEOMA]))['invitedAsHousehold'] ?? null);
+        self::assertFalse($this->row($this->add('Femi Adewale', [], household: true))['invitedAsHousehold'] ?? null);
+    }
+
+    #[Test]
+    public function turningItOnOverNotComingMakesEveryoneNotComingAndNobodyHeld(): void
+    {
+        $guest = $this->add(self::ADAEZE, [self::IFEOMA, null]);
+        $this->send($this->token($guest), 'notComing', null, true, true);
+        self::assertSame(['accepted' => 0, 'maybe' => 0, 'held' => 2, 'declined' => 1], $this->headcount());
+
+        $this->edit($guest, [self::IFEOMA, null], household: true);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(['notComing', 'notComing'], $this->states($guest));
+        self::assertSame(['accepted' => 0, 'maybe' => 0, 'held' => 0, 'declined' => 3], $this->headcount());
+
+        $this->edit($guest, [self::IFEOMA, null], household: false);
+
+        self::assertSame(['held', 'held'], $this->states($guest));
+        self::assertSame(['accepted' => 0, 'maybe' => 0, 'held' => 2, 'declined' => 1], $this->headcount());
+    }
+
+    #[Test]
+    public function turningItOnOverComingKeepsEachToggleAndOffKeepsTheReply(): void
+    {
+        $guest = $this->add(self::ADAEZE, [self::IFEOMA, null]);
+        $this->send($this->token($guest), 'coming', null, false, true);
+
+        $this->edit($guest, [self::IFEOMA, null], household: true);
+        self::assertSame(['coming', true, true], [$this->row($guest)['reply'] ?? null, $this->row($guest)['invitedAsHousehold'] ?? null, $this->row($guest)['coming'] ?? null]);
+        self::assertSame(['notComing', 'coming'], $this->states($guest));
+
+        $this->edit($guest, [self::IFEOMA, null], household: false);
+        self::assertSame(['coming', false], [$this->row($guest)['reply'] ?? null, $this->row($guest)['invitedAsHousehold'] ?? null]);
+        self::assertSame(['accepted' => 2, 'maybe' => 0, 'held' => 0, 'declined' => 1], $this->headcount());
+    }
+
+    /** @return iterable<string, array{?string}> */
+    public static function unsettledReplies(): iterable
+    {
+        yield 'Not sure yet' => ['maybe'];
+        yield 'No reply' => [null];
+    }
+
+    #[Test]
+    #[DataProvider('unsettledReplies')]
+    public function turningItOnAndOffOverAnUnsettledReplyKeepsTheReplyAndTheCompanionsHeld(?string $answer): void
+    {
+        $guest = $this->add(self::ADAEZE, [self::IFEOMA, null]);
+        $this->as($this->owner, 'PUT', $this->guests() . '/' . $guest . '/invitation', ['how' => 'inPerson']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        if (null !== $answer) {
+            $this->send($this->token($guest), $answer, null, true, true);
+        }
+        $headcount = $this->headcount();
+
+        $this->edit($guest, [self::IFEOMA, null], household: true);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([$answer ?? 'noReply', true], [$this->row($guest)['reply'] ?? null, $this->row($guest)['invitedAsHousehold'] ?? null]);
+        self::assertSame(['held', 'held'], $this->states($guest));
+        self::assertSame($headcount, $this->headcount());
+
+        $this->edit($guest, [self::IFEOMA, null], household: false);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([$answer ?? 'noReply', false], [$this->row($guest)['reply'] ?? null, $this->row($guest)['invitedAsHousehold'] ?? null]);
+        self::assertSame(['held', 'held'], $this->states($guest));
+        self::assertSame($headcount, $this->headcount());
+    }
+
+    /** @return iterable<string, array{list<?string>, ?bool, string, bool}> */
+    public static function refusals(): iterable
+    {
+        yield 'the switch off' => [[self::IFEOMA, self::KAMSI, null], false, 'invitedAsHousehold', false];
+        yield 'places to 0' => [[], true, 'companions', false];
+        yield 'places to 0, from a save without the switch' => [[], null, 'companions', false];
+        yield 'fewer places, taking the unnamed place that is the last on Coming' => [[self::IFEOMA, self::KAMSI], true, 'companions', true];
+        yield 'fewer places, taking the last on Coming, from a save without the switch' => [[self::IFEOMA, self::KAMSI], null, 'companions', true];
+        yield 'Remove on the last companion on Coming' => [[self::KAMSI, null], true, 'companions', false];
+        yield 'Remove on the last companion on Coming, from a save without the switch' => [[self::KAMSI, null], null, 'companions', false];
+    }
+
+    /** @param list<?string> $companions */
+    #[Test]
+    #[DataProvider('refusals')]
+    public function inTheChiefCaseAChangeThatWouldLeaveNobodyComingIsRefused422AndNothingIsSaved(array $companions, ?bool $household, string $path, bool $onlyUnnamed): void
+    {
+        $guest = $this->chief(everyoneElse: false, onlyUnnamed: $onlyUnnamed);
+        $before = $this->row($guest);
+
+        $this->edit($guest, $companions, $household);
+        $body = $this->last();
+
+        self::assertSame(422, $this->statusCode(), Json\encode($body));
+        self::assertSame([['propertyPath' => $path, 'message' => self::HOUSEHOLD_REFUSAL]], Vec\map(
+            Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($body['violations'] ?? null),
+            static fn (array $one): array => ['propertyPath' => $one['propertyPath'] ?? null, 'message' => $one['message'] ?? null],
+        ));
+        self::assertSame($before, $this->row($guest));
+    }
+
+    #[Test]
+    public function inTheChiefCaseAChangeThatLeavesSomebodyComingWorks(): void
+    {
+        $guest = $this->chief();
+
+        $this->edit($guest, [self::IFEOMA, self::KAMSI], household: null);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(['coming', 'coming'], $this->states($guest));
+        self::assertSame(['accepted' => 2, 'maybe' => 0, 'held' => 0, 'declined' => 1], $this->headcount());
+    }
+
+    #[Test]
+    public function recordingComingOnAHouseholdRecordsTheNamedGuestComingAndClearsTheChiefCase(): void
+    {
+        $guest = $this->chief();
+        $ids = Vec\map($this->companionsOf($guest), static fn (array $one): mixed => $one['id']);
+
+        $this->record($guest, ['answer' => 'coming', 'how' => 'phone', 'replace' => true, 'companions' => Vec\map($ids, static fn (mixed $id): array => ['id' => $id, 'coming' => true])]);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(['coming', true], [$this->row($guest)['reply'] ?? null, $this->row($guest)['coming'] ?? null]);
+        self::assertSame(['accepted' => 4, 'maybe' => 0, 'held' => 0, 'declined' => 0], $this->headcount());
+
+        $this->edit($guest, [self::IFEOMA, self::KAMSI, null], household: false);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    /** @return iterable<string, array{bool, bool, array<string, int>}> */
+    public static function householdTicks(): iterable
+    {
+        yield 'everybody' => [true, true, ['accepted' => 4, 'maybe' => 0, 'held' => 0, 'declined' => 0]];
+        yield 'the Chief case' => [false, true, ['accepted' => 3, 'maybe' => 0, 'held' => 0, 'declined' => 1]];
+        yield 'only the named guest' => [true, false, ['accepted' => 1, 'maybe' => 0, 'held' => 0, 'declined' => 3]];
+    }
+
+    /** @param array<string, int> $headcount */
+    #[Test]
+    #[DataProvider('householdTicks')]
+    public function recordingComingOnAHouseholdRecordsEachPersonByTheirToggle(bool $own, bool $others, array $headcount): void
+    {
+        $guest = $this->add(self::ADAEZE, [self::IFEOMA, self::KAMSI, null], household: true);
+        $ids = Vec\map($this->companionsOf($guest), static fn (array $one): mixed => $one['id']);
+
+        $this->record($guest, ['answer' => 'coming', 'how' => 'phone', 'coming' => $own, 'companions' => Vec\map($ids, static fn (mixed $id): array => ['id' => $id, 'coming' => $others])]);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(['coming', $own], [$this->row($guest)['reply'] ?? null, $this->row($guest)['coming'] ?? null]);
+        self::assertSame($headcount, $this->headcount());
+    }
+
+    #[Test]
+    public function recordingComingWithNobodyInAHouseholdTickedIsRefused(): void
+    {
+        $guest = $this->chief();
+        $ids = Vec\map($this->companionsOf($guest), static fn (array $one): mixed => $one['id']);
+
+        $this->record($guest, ['answer' => 'coming', 'how' => 'phone', 'replace' => true, 'coming' => false, 'companions' => Vec\map($ids, static fn (mixed $id): array => ['id' => $id, 'coming' => false])]);
+
+        self::assertSame(422, $this->statusCode());
+        self::assertSame('companions', $this->last()['violations'][0]['propertyPath'] ?? null);
+        self::assertSame('Tick who is coming, or choose Not coming.', $this->last()['violations'][0]['message'] ?? null);
+        self::assertSame(['coming', false], [$this->row($guest)['reply'] ?? null, $this->row($guest)['coming'] ?? null]);
+        self::assertSame(['accepted' => 3, 'maybe' => 0, 'held' => 0, 'declined' => 1], $this->headcount());
+    }
+
+    #[Test]
+    public function recordingTheNamedGuestsToggleOnAGuestWhoIsNotAHouseholdIsRefused(): void
+    {
+        $guest = $this->add(self::ADAEZE, [self::IFEOMA]);
+
+        $this->record($guest, ['answer' => 'coming', 'how' => 'phone', 'coming' => false]);
+
+        self::assertSame(422, $this->statusCode());
+        self::assertSame('noReply', $this->row($guest)['reply'] ?? null);
+    }
+
+    /** @return iterable<string, array{string, array<string, int>}> */
+    public static function recorded(): iterable
+    {
+        yield 'Not coming' => ['notComing', ['accepted' => 0, 'maybe' => 0, 'held' => 0, 'declined' => 4]];
+        yield 'Not sure yet' => ['maybe', ['accepted' => 0, 'maybe' => 1, 'held' => 3, 'declined' => 0]];
+    }
+
+    /** @param array<string, int> $headcount */
+    #[Test]
+    #[DataProvider('recorded')]
+    public function recordingNotComingOrNotSureYetRecordsTheHouseholdsReply(string $answer, array $headcount): void
+    {
+        $guest = $this->chief();
+
+        $this->record($guest, ['answer' => $answer, 'how' => 'phone', 'replace' => true]);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame($answer, $this->row($guest)['reply'] ?? null);
+        self::assertSame($headcount, $this->headcount());
+    }
+
+    #[Test]
+    #[DataProvider('rolesThatCannotManage')]
+    public function withoutGuestsManageTheSwitchIsNotChanged(EventRole $role): void
+    {
+        $guest = $this->add(self::ADAEZE, [self::IFEOMA]);
+        $viewer = $this->member('ada@ire.events', SeededRole::Member, $role);
+        $this->as($this->owner, 'GET', $this->guests() . '/' . $guest);
+        $etag = (string) $this->client->getResponse()->headers->get('ETag');
+
+        $this->as($viewer, 'PUT', $this->guests() . '/' . $guest, ['fullName' => self::ADAEZE, 'companions' => [['id' => $this->companionsOf($guest)[0]['id'] ?? null, 'fullName' => self::IFEOMA]], 'invitedAsHousehold' => true], $etag);
+
+        self::assertSame(403, $this->statusCode());
+        self::assertFalse($this->row($guest)['invitedAsHousehold'] ?? null);
+    }
+
+    #[Test]
+    public function inTheChiefCaseTheExportReadsTheNamedGuestNotComing(): void
+    {
+        $guest = $this->chief();
+
+        $this->as($this->owner, 'POST', $this->guests() . '/export', ['format' => 'csv', 'scope' => 'all', 'people' => [$guest]]);
+        $csv = (string) $this->client->getResponse()->getContent();
+        self::assertSame(200, $this->statusCode(), $csv);
+        $adaeze = Iter\search(Str\split($csv, "\n"), static fn (string $line): bool => Str\starts_with(Str\trim_left($line, "\u{FEFF}\""), self::ADAEZE));
+        self::assertStringContainsString('Not coming', $adaeze ?? self::fail($csv));
+    }
+
+    #[Test]
+    public function inTheChiefCaseTheAssistantReadsTheNamedGuestNotComingAndTheHouseholdComing(): void
+    {
+        $guest = $this->chief();
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+
+        $replies = Vec\map(self::service(GuestRows::class)->of($event, false, false), static fn (AssistantGuest $row): array => [$row->id->toRfc4122(), $row->reply]);
+
+        self::assertSame([
+            [$guest, GuestReply::NotComing],
+            ...Vec\map($this->companionsOf($guest), static fn (array $one): array => [$one['id'] ?? null, GuestReply::Coming]),
+        ], $replies);
+    }
+
+    /** @param bool $onlyUnnamed with $everyoneElse off, the unnamed place is the one left on Coming rather than Ifeoma */
+    private function chief(bool $everyoneElse = true, bool $onlyUnnamed = false): string
+    {
+        $guest = $this->add(self::ADAEZE, [self::IFEOMA, self::KAMSI, null], household: true);
+        $token = $this->token($guest);
+
+        $this->anonymous('/api/guest-links/reply', [
+            'token' => $token,
+            'answer' => 'coming',
+            'coming' => false,
+            'companions' => Vec\map($this->companionsOn($token), static fn (array $one): array => ['id' => $one['id'] ?? null, 'fullName' => $one['fullName'] ?? null, 'coming' => $everyoneElse || !$onlyUnnamed && self::IFEOMA === $one['fullName']]),
+            'unnamed' => Vec\map($this->unnamedOn($token), static fn (array $one): array => ['id' => $one['id'] ?? null, 'coming' => $everyoneElse || $onlyUnnamed]),
+        ]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        return $guest;
+    }
+
+    /** @return array<string, mixed> */
+    private function send(#[SensitiveParameter] string $token, string $answer, ?bool $own, bool $named, bool $unnamed): array
+    {
+        $companions = $this->companionsOn($token);
+        $places = $this->unnamedOn($token);
+
+        return $this->anonymous('/api/guest-links/reply', [
+            'token' => $token,
+            'answer' => $answer,
+            ...null === $own ? [] : ['coming' => $own],
+            ...'maybe' === $answer ? [] : [
+                'companions' => Vec\map($companions, static fn (array $one): array => ['id' => $one['id'] ?? null, 'fullName' => $one['fullName'] ?? null, 'coming' => $named]),
+                'unnamed' => Vec\map($places, static fn (array $one): array => ['id' => $one['id'] ?? null, 'coming' => $unnamed]),
+            ],
+        ]);
+    }
+
+    /** @param list<?string> $companions */
+    private function edit(string $guest, array $companions, ?bool $household): void
+    {
+        $this->as($this->owner, 'GET', $this->guests() . '/' . $guest);
+        $etag = (string) $this->client->getResponse()->headers->get('ETag');
+        $existing = $this->companionsOf($guest);
+        $unnamed = Vec\values(Vec\filter($existing, static fn (array $one): bool => null === ($one['fullName'] ?? null)));
+        $used = 0;
+
+        $body = Vec\map($companions, static function (?string $name) use ($existing, $unnamed, &$used): array {
+            $was = null === $name ? $unnamed[$used++] ?? null : Iter\search($existing, static fn (array $one): bool => $name === ($one['fullName'] ?? null));
+
+            return null === $was ? ['fullName' => $name] : ['id' => $was['id'] ?? null, 'fullName' => $name];
+        });
+
+        $this->as($this->owner, 'PUT', $this->guests() . '/' . $guest, [
+            'fullName' => self::ADAEZE,
+            'companions' => $body,
+            ...null === $household ? [] : ['invitedAsHousehold' => $household],
+        ], $etag);
+    }
+
+    /** @return array<string, int> */
+    private function headcount(): array
+    {
+        $counts = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'GET', '/api/events/' . $this->eventId . '/headcount')['headcount']['counts'] ?? null);
+
+        return Type\dict(Type\string(), Type\int())->coerce(Dict\select_keys($counts, ['accepted', 'maybe', 'held', 'declined']));
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function companionsOf(string $guest): array
+    {
+        return Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->row($guest)['companions'] ?? null);
+    }
+
     /**
      * @param array<string, mixed> $body
      *
@@ -892,11 +1301,12 @@ final class GuestAnswersTest extends ApiTestCase
     }
 
     /** @param list<?string> $companions */
-    private function add(string $name, array $companions = []): string
+    private function add(string $name, array $companions = [], bool $household = false): string
     {
         $body = $this->as($this->owner, 'POST', $this->guests(), [
             'fullName' => $name,
             'companions' => Vec\map($companions, static fn (?string $companion): array => ['fullName' => $companion]),
+            ...$household ? ['invitedAsHousehold' => true] : [],
         ]);
         self::assertSame(201, $this->statusCode(), Json\encode($body));
 
@@ -1023,7 +1433,7 @@ final class GuestAnswersTest extends ApiTestCase
     {
         $raw = (string) $this->client->getResponse()->getContent();
 
-        return '' === $raw ? [] : Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($raw));
+        return '' === $raw || !Str\starts_with($raw, '{') ? [] : Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($raw));
     }
 
     private function statusCode(): int

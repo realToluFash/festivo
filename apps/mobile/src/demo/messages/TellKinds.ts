@@ -3,6 +3,8 @@ import type { SampleEvent } from '../events/EventsSample.ts';
 import type { TellChange } from './MessagesModel.ts';
 import { BALANCE, EVENT, PLACE, TELL } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
+import { quietBy } from './Sms.ts';
+import { saySms } from './SmsWords.ts';
 
 /** sc-4330's states beyond `tell`, `untold` and `tellPlace`, as Messaging-B-Tell-Notes numbers them, each a `?state=` in both demos. */
 export const TELL_KINDS = [
@@ -21,6 +23,8 @@ export const TELL_KINDS = [
   'tellLink',
   'tellSeeWho',
   'tellHeld',
+  'tellHeldWhatsApp',
+  'tellHeldWhatsAppNoEmail',
   'tellQuiet',
   'tellMerged',
   'tellMixed',
@@ -81,6 +85,8 @@ const FIGURES = {
   link: { count: 1, email: 1, sms: 0, wa: 1, cannot: 0, credits: 5, balance: BALANCE },
   one: { count: 1, email: 1, sms: 0, wa: 1, cannot: 0, credits: 4, balance: BALANCE },
   held: { ...STANDARD, credits: 20, balance: 20 },
+  heldWhatsApp: { ...STANDARD, email: 128, sms: 0, wa: 4, credits: 10, balance: 10 },
+  heldWhatsAppNoEmail: { count: 4, email: 0, sms: 0, wa: 4, cannot: 0, credits: 10, balance: 10 },
 } satisfies Record<string, TellFigures>;
 
 /** See who's people, A to Z, each with the email's reason then the phone's (pm, 13 Nov, #45227). */
@@ -143,6 +149,8 @@ export function fieldEvents(
 const STARTS_LATER: readonly string[] = [
   'tellSeeWho',
   'tellHeld',
+  'tellHeldWhatsApp',
+  'tellHeldWhatsAppNoEmail',
   'tellQuiet',
   'untoldEvent',
   'changeSending',
@@ -178,6 +186,16 @@ export function dayStillToCome(event: SampleEvent, now: Date): boolean {
 }
 
 const one = (line: string, item: string): TellChange => ({ lines: [line], what: [item] });
+
+/** sc-1526: confirming Replace link offers to tell that guest alone. */
+export function linkChange(name: string): TellChange {
+  return {
+    ...one(say.newLinkSent(EVENT), say.newLinkFor(name)),
+    who: null,
+    name,
+    figures: FIGURES.link,
+  };
+}
 
 export function sheetOf(state: TellKind, fields: TellChange | null): TellChange {
   const field = fields ?? { lines: [], what: [] };
@@ -217,14 +235,13 @@ export function sheetOf(state: TellKind, fields: TellChange | null): TellChange 
         figures: FIGURES.one,
       };
     case 'tellLink':
-      return {
-        ...one(say.newLinkSent(EVENT), say.newLinkFor('Kwame Mensah')),
-        who: null,
-        name: 'Kwame Mensah',
-        figures: FIGURES.link,
-      };
+      return linkChange('Kwame Mensah');
     case 'tellHeld':
       return { ...field, figures: FIGURES.held, held: 14 };
+    case 'tellHeldWhatsApp':
+      return { ...field, figures: FIGURES.heldWhatsApp, held: 2 };
+    case 'tellHeldWhatsAppNoEmail':
+      return { ...field, figures: FIGURES.heldWhatsAppNoEmail, held: 2 };
     case 'tellQuiet':
       return { ...field, quiet: { count: 3, time: '09:00' } };
     case 'tellMixed':
@@ -346,6 +363,26 @@ export function sendingWords(change: TellChange): string {
   return change.name != null
     ? say.sendingToName(change.name)
     : say.sendingTo((change.figures ?? STANDARD).count);
+}
+
+/** The top-up line names the paid channels the audience gets, and only says every email still goes when email is in it; with nothing held there is no line (sc-171830, sc-175678). */
+export function heldWords(change: TellChange): string | null {
+  if (change.held == null || change.held <= 0) return null;
+  const figures = change.figures ?? STANDARD;
+
+  return say.held(change.held, figures.sms > 0, figures.email > 0);
+}
+
+/** The quiet-hours line names exactly the paid channels in the audience (sc-171830). */
+export function quietWords(change: TellChange): string | null {
+  if (change.quiet == null) return null;
+  const figures = change.figures ?? STANDARD;
+
+  return saySms.waits(
+    quietBy(figures.sms > 0, figures.wa > 0),
+    change.quiet.count,
+    change.quiet.time,
+  );
 }
 
 export function changeTitle(what: readonly string[]): string {

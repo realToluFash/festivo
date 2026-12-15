@@ -56,7 +56,8 @@ export function CreateOrganisation({
             terms={terms}
             create={(walk) =>
               createNewOrganisation(
-                (made) => api.createOrganisation({ ...made, termsAccepted: terms }),
+                (made) =>
+                  api.createOrganisation({ ...made, termsAccepted: walk.termsNamed ?? terms }),
                 walk,
               )
             }

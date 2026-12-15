@@ -8,6 +8,9 @@ import {
   ownLanguageName,
   replyDate,
   shownReply,
+  answeredAsHousehold,
+  householdCount,
+  householdRows,
 } from '@soirely/domain';
 import { type ReactNode, type Ref, useContext, useEffect } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
@@ -17,6 +20,7 @@ import { dateLocale } from '../i18n/index.ts';
 import { type GuestReplies, guestRepliedLine, guestReplyBy } from '../kit/replyBy.ts';
 import type { Shown } from '../kit/eventsList.ts';
 import { markOf } from '../kit/guestRows.ts';
+import { receiptLinesOf } from '../kit/receiptLines.ts';
 import {
   type WhatsAppRowWords,
   whatsAppReadingOf,
@@ -29,6 +33,7 @@ import { Glyph } from './Glyph.tsx';
 import { ChoseNote } from './GuestLanguage.tsx';
 import { GuestCover } from './GuestsCard.tsx';
 import { NeedsRows } from './GuestNeeds.tsx';
+import { receiptItems } from './GuestReceipts.tsx';
 import {
   type InvitationOffer,
   InvitationBlock,
@@ -171,6 +176,7 @@ export function GuestDetails({
   const shown = shownReply(guest);
   const word = t(REPLY_KEY[shown]);
   const names = guest.companions.map((one) => one.fullName);
+  const household = answeredAsHousehold(guest);
   const language = ownLanguageName(guest.language);
   const organisationLanguage = guest.organisationLanguage ?? 'en';
   const fallback = t(`languageNamesInSentence.${organisationLanguage}`, {
@@ -311,7 +317,7 @@ export function GuestDetails({
           },
         ]
       : []),
-    ...guest.companions.map((one, at) => ({
+    ...(household ? [] : guest.companions).map((one, at) => ({
       key: one.id,
       inset: 40,
       row: (
@@ -422,25 +428,51 @@ export function GuestDetails({
       {guest.repliedAt != null && (
         <View>
           <BlockHead title={t('guestList.replyHeading')} />
-          <Row
-            title={word}
-            line={
-              recordedBy != null
-                ? t('guestList.recordedOn', {
-                    name: recordedBy.by,
-                    how: t(`guestList.toldInLine.${recordedBy.how}`),
-                    date: replyDate(guest.repliedAt, timeZone, locale),
-                  })
-                : (after.asked ??
-                  t(
-                    guest.fromEmailLink === true
-                      ? 'guestList.repliedOnFromEmailLink'
-                      : 'guestList.repliedOn',
-                    { date: replyDate(guest.repliedAt, timeZone, locale) },
-                  ))
-            }
-            lead={<MarkSlot kind={markOf(shown)} />}
-            testID="guest.reply"
+          <RowList
+            items={[
+              {
+                key: 'reply',
+                inset: 40,
+                row: (
+                  <Row
+                    title={word}
+                    line={
+                      recordedBy != null
+                        ? t('guestList.recordedOn', {
+                            name: recordedBy.by,
+                            how: t(`guestList.toldInLine.${recordedBy.how}`),
+                            date: replyDate(guest.repliedAt, timeZone, locale),
+                          })
+                        : (after.asked ??
+                          t(
+                            guest.fromEmailLink === true
+                              ? 'guestList.repliedOnFromEmailLink'
+                              : 'guestList.repliedOn',
+                            { date: replyDate(guest.repliedAt, timeZone, locale) },
+                          ))
+                    }
+                    lead={<MarkSlot kind={markOf(shown)} />}
+                    testID="guest.reply"
+                  />
+                ),
+              },
+              ...(household
+                ? [
+                    {
+                      key: 'household',
+                      inset: 40,
+                      row: (
+                        <Row
+                          title={t('guestList.answeredAsHousehold')}
+                          lead={<LineIcon name="house" />}
+                          testID="guest.answeredAsHousehold"
+                        />
+                      ),
+                    },
+                  ]
+                : []),
+              ...receiptItems(receiptLinesOf(guest.replyReceipts, manages, timeZone, locale, t), t),
+            ]}
           />
           {records && (
             <TextAction
@@ -452,6 +484,7 @@ export function GuestDetails({
           )}
         </View>
       )}
+      {household && <HouseholdBlock guest={guest} />}
       <View>
         <BlockHead
           title={t('guestList.details')}
@@ -559,6 +592,48 @@ function SavedLine({ words }: { words?: string }) {
       <Text size={15} weight="semibold" style={styles.savedWords}>
         {said}
       </Text>
+    </View>
+  );
+}
+
+/** Companions as Household (sc-164526): the named guest first, each person's state as its mark and word. */
+function HouseholdBlock({ guest }: { guest: Details }) {
+  const { t } = useTranslation();
+  const { coming, people } = householdCount(guest);
+  const names = guest.companions.map((one) => one.fullName);
+
+  return (
+    <View testID="guest.household">
+      <BlockHead
+        title={t('guestList.householdTitle')}
+        right={
+          <Text size={15} weight="semibold" style={[styles.secondary, styles.figures]}>
+            {t('guestList.householdComing', { count: coming, people })}
+          </Text>
+        }
+      />
+      <RowList
+        items={householdRows(guest).map((person, at) => ({
+          key: `h${at}`,
+          inset: 40,
+          row: (
+            <Row
+              title={
+                person.holder ? guest.fullName : companionShown(t, guest.fullName, names, at - 1)
+              }
+              line={
+                person.holder
+                  ? t('guestList.invitationHolderLine', { reply: t(REPLY_KEY[person.state]) })
+                  : person.state === 'held'
+                    ? t('guestList.heldCompanion')
+                    : t('guestList.companionLine', { reply: t(REPLY_KEY[person.state]) })
+              }
+              lead={<MarkSlot kind={markOf(person.state)} />}
+              testID={`guest.household.${at}`}
+            />
+          ),
+        }))}
+      />
     </View>
   );
 }
@@ -703,6 +778,7 @@ function GuestLoading() {
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
+  figures: { fontVariant: ['tabular-nums'] },
   lines: { lineHeight: 15 * 1.45 },
   wrongPerson: {
     gap: tokens.spaceSm,

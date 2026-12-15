@@ -51,8 +51,10 @@ import { Back } from '../../components/SettingsParts.tsx';
 import { type Anchor, useAnchorFollowsTurn } from '../../components/Summary.tsx';
 import { MiniComposer } from './Composers.tsx';
 import { KeysClear } from './KeysClear.tsx';
-import { type Talk, partsOf } from './Conversation.tsx';
+import { Resend, type Talk, partsOf } from './Conversation.tsx';
+import { parkingWentOn } from './ReasonsSample.ts';
 import { MessagesList, rowName } from './MessagesList.tsx';
+import { onConfirmPress, onSendPress } from './SoirelyStop.ts';
 import {
   type Action,
   type Closed,
@@ -62,6 +64,7 @@ import {
   type ReachedOf,
   type RowId,
   anyOnItsWay,
+  holding,
   badgeShown,
   blankDraft,
   channelsWords,
@@ -73,8 +76,10 @@ import {
   isRich,
   matchesNobody,
   overOf,
-  reachedOf,
+  resendRefusedOff,
   resultOf,
+  awaySaidAtOpen,
+  isAway,
   sectionsOf,
   spokenAt,
   toChip,
@@ -85,7 +90,6 @@ import { LIST_VIEW, refusalOf as toRefusalOf } from './ToAudience.ts';
 import { bandTried } from './PreviewModel.ts';
 import {
   FIXED_ADDRESS,
-  GUESTS,
   type GuestKey,
   NOT_REACHED,
   PARKING,
@@ -94,11 +98,11 @@ import {
   INVITE_TIME,
   PARKING_TIME,
 } from './MessagesSample.ts';
-import { CHANNEL_WORD, type ChannelKey, W, say, sayStop } from './MessagesWords.ts';
+import { CHANNEL_WORD, W, say, sayStop } from './MessagesWords.ts';
 import { waitsCheckOf } from './CheckWaits.ts';
 import { SW, refusalLine } from './ScheduledSave.ts';
 import { outsideToken, tokenText } from './TokenText.ts';
-import { type ReachPerson, emailBounced, fixKindOf, reachViewOf, resendOf } from './Reach.ts';
+import { type ReachPerson, emailBounced, fixKindOf, reachViewOf } from './Reach.ts';
 import { ContactEdit, type RowActions, WhoReached } from './WhoReached.tsx';
 import { InsertMenu } from './WriteItOnce.tsx';
 import {
@@ -114,17 +118,20 @@ import {
   settled,
   stoppingOf,
 } from './StopWriting.ts';
-import { SHARED_NUMBER, readsOnly } from './NoticeStates.ts';
+import { guestOf, matchFeedOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NoManageCard } from './NoticeParts.tsx';
 import { StopActions, StopAsk } from './StopWritingParts.tsx';
 import { HoldTop } from './HoldTop.tsx';
+import { useCreditsBanners } from './CreditsBanners.tsx';
+import { CreditsMarks } from './CreditsWarning.ts';
 import { markLooked } from '../guests/ChangedSince.ts';
 import { measuredUnder } from '../measuredUnder.ts';
 import { openOnceSettled, useSheetSettles } from '../menuSettles.ts';
 import { AutomaticCard } from './AutomaticScreen.tsx';
 import { heldCounts, heldOf, heldOpens } from './Held.ts';
 import { HeldPage } from './HeldPage.tsx';
-import { AutoSentPage } from './AutomaticSent.tsx';
+import { AutoSentPage, BeforeSentHead } from './AutomaticSent.tsx';
+import { beforeSentOf } from './BeforeSent.ts';
 import {
   AW,
   type AutoState,
@@ -133,25 +140,26 @@ import {
   seed as autoSeed,
 } from './AutomaticModel.ts';
 
-const SAMPLE_CHANNELS: readonly ChannelKey[] = ['email', 'sms'];
-
 /** The confirm opens once the actions' window has gone, since iOS shows one window at a time. */
 const ASK_AFTER_MS = 800;
 
 const MENU_AFTER_MS = 300;
 
 function reachedLine(m: Messages, of: ReachedOf, locale: string): string {
-  const told = channelsWords(m.sample === 'reasons' ? ['email'] : SAMPLE_CHANNELS, locale);
   if (of === 'parking' || of === 'receipts')
     return [
       W.allGuests,
-      say.onPageTold(of === 'receipts' ? channelsWords(['email', 'wa'], locale) : told),
+      say.onPageTold(
+        channelsWords(of === 'receipts' ? ['email', 'wa'] : parkingWentOn(m.sample), locale),
+      ),
       say.dayTime(dayWords(DAYS.parking, locale), PARKING_TIME),
     ].join(' · ');
   if (of === 'invite')
-    return [W.toAllGuests, told, say.dayTime(dayWords(DAYS.invite, locale), INVITE_TIME)].join(
-      ' · ',
-    );
+    return [
+      W.toAllGuests,
+      channelsWords(['email', 'sms'], locale),
+      say.dayTime(dayWords(DAYS.invite, locale), INVITE_TIME),
+    ].join(' · ');
   const draft = m.draft ?? blankDraft();
   const ticked = (['email', 'sms', 'wa'] as const).filter((key) => draft.channels[key]);
 
@@ -163,6 +171,7 @@ function reachedLine(m: Messages, of: ReachedOf, locale: string): string {
 }
 
 function reachedTitle(m: Messages, of: ReachedOf): string {
+  if (of === 'before') return beforeSentOf(m.autoBefore ?? 'emailOnly').title;
   if (of === 'parking' || of === 'receipts') return PARKING;
   if (of === 'invite') return W.invitation;
 
@@ -177,11 +186,6 @@ const CLOSED_WORDS: Record<Closed, string> = {
 export function badgeFor(m: Messages): AreaBadge | null {
   return badgeShown(m);
 }
-
-const SHARERS = [
-  { name: 'Kwame Mensah', line: SHARED_NUMBER },
-  { name: 'Abena Mensah', line: SHARED_NUMBER },
-] as const;
 
 /** Messages B in the event: the list and a conversation pushed over it on the phone, the two side by side on the iPad. */
 export function MessagesScreen({
@@ -314,6 +318,8 @@ export function MessagesScreen({
     setTimeout(() => moveScreenReaderFocus(refs.current['row.automatic'] ?? null), 350);
   };
   const heldList = heldOf(m.held);
+  const credits = useCreditsBanners(m.credits);
+  const banners = credits?.banners ?? null;
   const [heldOpen, setHeldOpen] = useState(() => auto == null && heldOpens(m.held));
   const [movedOn, setMovedOn] = useState(false);
   if (linked && !movedOn && (m.open != null || autoOpen || heldOpen)) setMovedOn(true);
@@ -371,15 +377,53 @@ export function MessagesScreen({
     return () => clearInterval(tick);
   }, [ticking, dispatch]);
   // sc-134137: the cancelled line only once Soirely has answered the Cancel, never at the press.
+  const onReached = m.open?.kind === 'reached' && m.open.of === 'draft';
+  const cancelledBehind = useRef(false);
   const wasStep = useRef(step);
   useEffect(() => {
     const was = wasStep.current;
     wasStep.current = step;
     if (was !== 'countdown' || step !== 'write' || draft?.cancelled !== true) return;
+    if (onReached) {
+      readOut(W.cancelledSaid);
+      cancelledBehind.current = true;
+      return;
+    }
     if (phone) dispatch({ type: 'told', words: W.cancelled });
     else readOut(W.cancelled);
     setTimeout(() => focusChecked(bodyRef), 350);
-  }, [step, draft?.cancelled, phone, dispatch]);
+  }, [step, draft?.cancelled, onReached, phone, dispatch]);
+  // dev #174751: answered on its own Who it reached, the words are back in the box but shown on Back, with the banner and focus.
+  useEffect(() => {
+    if (onReached || !cancelledBehind.current) return;
+    cancelledBehind.current = false;
+    if (m.open?.kind !== 'draft' || draft?.cancelled !== true) return;
+    if (phone) dispatch({ type: 'told', words: W.cancelled });
+    setTimeout(() => focusChecked(bodyRef), 350);
+  }, [onReached, m.open?.kind, draft?.cancelled, phone, dispatch]);
+  // ux #172989: a New message's Cancel answered while the host is elsewhere is said once; focus stays in their box.
+  const awayCount = m.kept.filter((one) => one.away === true).length;
+  const awaySaid = useRef(awaySaidAtOpen(m));
+  useEffect(() => {
+    if (awayCount > awaySaid.current) readOut(W.cancelledSaid);
+    awaySaid.current = awayCount;
+  }, [awayCount]);
+  // sc-134137: an earlier message's Cancel, once Soirely answers it, is said and leaves focus in the box, as the box's own does.
+  const earlierHeld = (m.thread?.earlier ?? []).filter(holding).length;
+  const wasHeld = useRef(earlierHeld);
+  useEffect(() => {
+    const was = wasHeld.current;
+    wasHeld.current = earlierHeld;
+    if (earlierHeld >= was || draft?.cancelled !== true) return;
+    if (onReached) {
+      readOut(W.cancelledSaid);
+      cancelledBehind.current = true;
+      return;
+    }
+    if (phone) dispatch({ type: 'told', words: W.cancelled });
+    else readOut(W.cancelled);
+    setTimeout(() => focusChecked(bodyRef), 350);
+  }, [earlierHeld, draft?.cancelled, onReached, phone, dispatch]);
   useEffect(() => {
     if (step === 'countdown' && seconds != null) {
       const words = spokenAt(seconds, count);
@@ -416,13 +460,16 @@ export function MessagesScreen({
     return () => clearTimeout(later);
   }, [asking]);
 
+  const wasResending = useRef(m.resending);
+  const resendingBefore = m.open?.kind === 'reached' && m.open.of === 'before';
   useEffect(() => {
-    if (m.resending) {
-      const later = setTimeout(() => moveScreenReaderFocus(checkRef.current), 350);
-      return () => clearTimeout(later);
-    }
-    return undefined;
-  }, [m.resending]);
+    const closed = wasResending.current && !m.resending;
+    wasResending.current = m.resending;
+    const to = m.resending ? checkRef : closed && resendingBefore ? reachedHeadRef : null;
+    if (to == null) return undefined;
+    const later = setTimeout(() => moveScreenReaderFocus(to.current), 350);
+    return () => clearTimeout(later);
+  }, [m.resending, resendingBefore]);
 
   const openKey = m.open == null ? null : JSON.stringify(m.open);
   const subjectPending = toSubject?.pending;
@@ -499,12 +546,15 @@ export function MessagesScreen({
       ownDesign(W.notMatched);
       return;
     }
-    if (id.kind === 'draft') dispatch({ type: 'openThread', id: id.id });
-    else dispatch({ type: 'open', open: id });
+    if (id.kind === 'draft') {
+      const away = isAway(m, id.id);
+      dispatch({ type: 'openThread', id: id.id });
+      if (away && phone) dispatch({ type: 'told', words: W.cancelled });
+    } else dispatch({ type: 'open', open: id });
   };
   const onNew = (picking: boolean) => {
     if (m.closed != null || reading) return;
-    dispatch({ type: 'newMessage' });
+    dispatch({ type: 'newMessage', latestWaiting: true });
     focusBody.current = !picking;
     if (picking) dispatch({ type: 'picking', open: true });
   };
@@ -517,7 +567,7 @@ export function MessagesScreen({
     setTimeout(() => moveScreenReaderFocus(node ?? null), 300);
   };
   const stopKey = m.open?.kind === 'guest' && m.open.key !== 'unknown' ? m.open.key : null;
-  const stopName = stopKey == null ? '' : GUESTS[stopKey].name;
+  const stopName = stopKey == null ? '' : nameOf(guestOf(m, stopKey));
   const changeStop = (change: (now: Stopping) => Stopping) =>
     dispatch({ type: 'stopping', change });
   const save = (key: GuestKey, what: StopSave) => {
@@ -528,7 +578,7 @@ export function MessagesScreen({
       if (what === 'stop') afterAsk.current = 'inset';
       changeStop((now) => settled(now, key, true));
       if (what === 'stop') return;
-      dispatch({ type: 'told', words: sayStop.writesAgain(GUESTS[key].name) });
+      dispatch({ type: 'told', words: sayStop.writesAgain(nameOf(guestOf(m, key))) });
       setTimeout(() => moveScreenReaderFocus(moreRef.current), 350);
     }, STOP_MS);
   };
@@ -570,6 +620,7 @@ export function MessagesScreen({
       const text = (typed[key] ?? '').trim();
       if (text === '') return;
       dispatch({ type: 'answer', key, text });
+      if (onConfirmPress(m.soirelyStop) === 'refuse') return;
       setTyped((now) => ({ ...now, [key]: '' }));
     },
     onDone,
@@ -632,7 +683,12 @@ export function MessagesScreen({
     },
     onSend: () => {
       if (draft == null) return;
+      if (onSendPress(m.soirelyStop) === 'refuse') {
+        dispatch({ type: 'send' });
+        return;
+      }
       if (matchesNobody(draft)) {
+        dispatch({ type: 'send' });
         toHeadRef.current?.();
         readOut(W.nobodyMatches);
         moveScreenReaderFocus(refs.current.to ?? null);
@@ -655,9 +711,10 @@ export function MessagesScreen({
         setTimeout(() => focusChecked(field), 50);
       }
     },
-    onResent: () => {
-      const sent = resendOf(m, reachedOf(m)).count;
-      dispatch({ type: 'resent' });
+    onResent: (sent, ticks) => {
+      const refusedOff = resendRefusedOff(m);
+      dispatch({ type: 'resent', ticks });
+      if (refusedOff || onConfirmPress(m.soirelyStop) === 'refuse') return;
       dispatch({ type: 'told', words: say.queued(sent) });
     },
     ownDesign,
@@ -726,7 +783,16 @@ export function MessagesScreen({
             }
       }
       onLoadAgain={() => dispatch({ type: 'loadAgain' })}
-      said={shell.layout === 'portrait' ? null : notice}
+      said={
+        shell.layout === 'portrait' ? null : phone && banners != null ? (
+          <View style={styles.under}>
+            {notice}
+            {banners}
+          </View>
+        ) : (
+          notice
+        )
+      }
     />
   );
   const autoSentOpen = m.open?.kind === 'many' && m.open.key === 'auto';
@@ -735,7 +801,6 @@ export function MessagesScreen({
       phone={phone}
       loading={m.autoSentLoading === true}
       both={m.autoBoth === true}
-      before={m.autoBefore}
       headRef={headRef}
     />
   );
@@ -745,14 +810,16 @@ export function MessagesScreen({
   const pushedPage =
     heldPage ||
     (autoOpen && shell.layout !== 'landscape' && (
-      <AutomaticCard
-        s={automatic}
-        onChange={setAutomatic}
-        manage={!reading}
-        wide={false}
-        pushed
-        headRef={headRef}
-      />
+      <CreditsMarks value={credits?.marks ?? {}}>
+        <AutomaticCard
+          s={automatic}
+          onChange={setAutomatic}
+          manage={!reading}
+          wide={false}
+          pushed
+          headRef={headRef}
+        />
+      </CreditsMarks>
     ));
   const messagesBack = heldOpen
     ? { label: AW.title, onPress: closeHeld }
@@ -763,6 +830,7 @@ export function MessagesScreen({
     setTimeout(() => moveScreenReaderFocus(refs.current[`person.${person.key}`] ?? null), 350);
   const sendAgain = (person: ReachPerson) => {
     dispatch({ type: 'sendAgain', key: person.key });
+    if (onConfirmPress(m.soirelyStop) === 'refuse') return;
     setTimeout(() => moveScreenReaderFocus(reachedHeadRef.current), 350);
   };
   const notNow = (person: ReachPerson) => {
@@ -781,6 +849,7 @@ export function MessagesScreen({
     },
     onSendBySms: (person) => {
       dispatch({ type: 'sendBySms', key: person.key });
+      if (onConfirmPress(m.soirelyStop) === 'refuse') return;
       setTimeout(() => moveScreenReaderFocus(reachedHeadRef.current), 350);
     },
     onCancelSms: (person) => {
@@ -816,6 +885,10 @@ export function MessagesScreen({
     dispatch({ type: 'filtering', open: true });
   };
   const resendFrom = (of: ReachedOf) => {
+    if (onSendPress(m.soirelyStop) === 'refuse' || of === 'before') {
+      dispatch({ type: 'resending', open: true });
+      return;
+    }
     dispatch({
       type: 'open',
       open: of === 'draft' ? { kind: 'draft' } : { kind: 'many', key: of },
@@ -823,25 +896,41 @@ export function MessagesScreen({
     dispatch({ type: 'resending', open: true });
   };
   const view = m.open?.kind === 'reached' ? reachViewOf(m, m.open.of) : null;
-  const reached = (of: ReachedOf, back: ReactNode, title: ReactNode, bottom: number) => (
-    <WhoReached
-      view={reachViewOf(m, of)}
-      headRef={reachedHeadRef}
-      actions={rowActions}
-      closed={closed}
-      head={
-        <>
-          {back}
-          {title}
-        </>
-      }
-      refFor={refFor}
-      bottom={bottom}
-      onFilter={openFilter}
-      onShowNotReached={() => dispatch({ type: 'filter', filter: 'notReached' })}
-      onResend={() => resendFrom(of)}
-    />
+  const beforeHead = (
+    <BeforeSentHead before={m.autoBefore ?? 'emailOnly'} phone={phone} headRef={headRef} />
   );
+  const reached = (of: ReachedOf, back: ReactNode, title: ReactNode, bottom: number) =>
+    of === 'before' && m.resending ? (
+      <ScrollView
+        style={styles.fill}
+        contentContainerStyle={[styles.beforeResend, { paddingBottom: bottom }]}
+        testID="messages.beforeSent.resend"
+      >
+        {back}
+        {beforeHead}
+        <Resend talk={talk} of="before" />
+      </ScrollView>
+    ) : (
+      <WhoReached
+        view={reachViewOf(m, of)}
+        headRef={reachedHeadRef}
+        actions={rowActions}
+        closed={closed}
+        head={
+          <>
+            {back}
+            {of === 'before' ? beforeHead : title}
+          </>
+        }
+        refFor={refFor}
+        bottom={bottom}
+        onFilter={openFilter}
+        onShowNotReached={() => dispatch({ type: 'filter', filter: 'notReached' })}
+        onResend={() => resendFrom(of)}
+        stop={{ stop: m.soirelyStop, refusedIn: m.stopRefusedIn }}
+        waits={m.waits}
+      />
+    );
   const overlays = (
     <>
       <AudiencePicker
@@ -918,9 +1007,12 @@ export function MessagesScreen({
         }}
         onClose={() => dispatch({ type: 'bell', open: false })}
         onSettings={() => shell.openSection('notifications')}
+        warned={credits?.warned ?? []}
         onItem={(key) => {
           dispatch({ type: 'bell', open: false });
-          if (key === 'missed')
+          if (key.startsWith('credits.')) {
+            if (phone) dispatch({ type: 'open', open: null });
+          } else if (key === 'missed')
             dispatch({ type: 'open', open: { kind: 'reached', of: 'parking' } });
           else if (key === 'security') shell.openSection('security');
           else if (key !== 'replies') onArea('overview');
@@ -932,19 +1024,12 @@ export function MessagesScreen({
         key={`match:${String(m.matching)}`}
         open={m.matching}
         phone={phone}
-        address={GUESTS.unknown.head}
+        feed={matchFeedOf(m)}
         opener={openerRef}
-        {...(m.notice?.shared == null
-          ? {}
-          : {
-              picks: SHARERS,
-              first: { search: 'Mensah', picked: GUESTS[m.notice.key].name },
-              hinted: false,
-            })}
         onClose={() => dispatch({ type: 'matching', open: false })}
         onMatch={(name) => {
           dispatch(
-            m.notice?.shared == null ? { type: 'match', name } : { type: 'matching', open: false },
+            matchFeedOf(m).moves ? { type: 'matching', open: false } : { type: 'match', name },
           );
           readOut(say.matchedSaid(name));
           setTimeout(() => moveScreenReaderFocus(headRef.current), 500);
@@ -961,6 +1046,7 @@ export function MessagesScreen({
         onNow={() => dispatch({ type: 'when', open: false })}
         onSchedule={(at) => {
           dispatch({ type: 'schedule', at });
+          if (draft?.step === 'check' && onConfirmPress(m.soirelyStop) === 'refuse') return;
           readOut(say.scheduledSaid(dayWords(at.date, locale), at.time));
           setTimeout(() => moveScreenReaderFocus(headRef.current), 500);
         }}
@@ -1074,7 +1160,11 @@ export function MessagesScreen({
   else if (heldOpen && landscape)
     pane = <HeldPage list={heldList} state={m.held} phone={false} headRef={headRef} />;
   else if (autoOpen && landscape)
-    pane = <AutomaticCard s={automatic} onChange={setAutomatic} manage={!reading} wide />;
+    pane = (
+      <CreditsMarks value={credits?.marks ?? {}}>
+        <AutomaticCard s={automatic} onChange={setAutomatic} manage={!reading} wide />
+      </CreditsMarks>
+    );
   else if (m.open == null)
     pane = (
       <View style={styles.fill}>
@@ -1102,7 +1192,9 @@ export function MessagesScreen({
   else if (m.open.kind === 'reached')
     pane = reached(
       m.open.of,
-      <Back label={reachedTitle(m, m.open.of)} onPress={() => dispatch({ type: 'back' })} />,
+      m.open.of === 'before' ? null : (
+        <Back label={reachedTitle(m, m.open.of)} onPress={() => dispatch({ type: 'back' })} />
+      ),
       null,
       0,
     );
@@ -1145,6 +1237,7 @@ export function MessagesScreen({
         <>
           {band}
           {!landscape && notice != null && <View style={styles.across}>{notice}</View>}
+          {banners != null && <View style={styles.across}>{banners}</View>}
           <View style={[styles.panes, !landscape && styles.panesUp]}>
             <ScrollView
               style={[styles.listPane, { width: landscape ? 330 : 320 }]}
@@ -1683,9 +1776,11 @@ const styles = StyleSheet.create({
   },
   footFloat: { paddingHorizontal: 14, paddingTop: tokens.spaceXs },
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
+  beforeResend: { gap: tokens.spaceXl },
   reachedTitle: { gap: tokens.spaceXxs },
   panes: { flex: 1, flexDirection: 'row' },
   across: { paddingHorizontal: tokens.spaceXxl, paddingTop: tokens.spaceLg },
+  under: { gap: tokens.spaceMd },
   panesUp: { borderTopWidth: 1, borderTopColor: tokens.colorBorder, marginTop: tokens.spaceSm },
   listPane: { flexGrow: 0, borderRightWidth: 1, borderRightColor: tokens.colorBorder },
   listBody: { paddingTop: 22, paddingHorizontal: tokens.spaceXxl, paddingBottom: 14 },

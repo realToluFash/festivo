@@ -51,10 +51,19 @@ import {
   sameName,
   sectionOf,
 } from './SeatingModel.ts';
+import { type Mark, markedOn, seatedOn, unseatedOn } from '../assistant/seatProposal.ts';
+import { type LayoutAction, layoutAct } from './SeatingLayouts.ts';
 import type { Chair, ColourName, Item, Kind, Party } from './SeatingSample.ts';
 import { W, say } from './SeatingWords.ts';
 
+/** sc-147449: the assistant's proposal, held with the conversation above the areas, drawn on the plan and seated from the card. */
+export type AssistAction =
+  | { type: 'assistMarks'; marks: readonly Mark[] }
+  | { type: 'assistSeat'; marks: readonly Mark[] }
+  | { type: 'assistUnseat'; marks: readonly Mark[]; parties: readonly Party[] };
+
 export type Action =
+  | AssistAction
   | { type: 'laid'; w: number; h: number; pad: Pad }
   | { type: 'view'; view: View }
   | { type: 'fit' }
@@ -94,6 +103,7 @@ export type Action =
   | { type: 'openStart' }
   | { type: 'startDraft'; key: 'name' | 'width' | 'length'; text: string }
   | { type: 'startPlan' }
+  | LayoutAction
   | { type: 'pick'; id: string }
   | { type: 'cancelPick' }
   | { type: 'seatAt'; id: string; chair?: number }
@@ -172,6 +182,9 @@ const WRITES = new Set<Action['type']>([
   'openStart',
   'startDraft',
   'startPlan',
+  'openLayouts',
+  'useLayout',
+  'layoutsRetry',
   'apply',
   'choose',
   'startPlacing',
@@ -184,8 +197,23 @@ const planMoved = (m: Seating, next: Seating): boolean =>
   next.room !== m.room ||
   next.sections !== m.sections;
 
+/** The card's Accept and Undo reach the plan as a colleague's seat does, so they land offline only if the card let them, which it does not (sc-147449). */
+function assisted(m: Seating, a: AssistAction): Seating {
+  if (a.type === 'assistMarks') {
+    const items = markedOn(m.items, a.marks);
+    return items.every((it, at) => it === m.items[at]) ? m : { ...m, items };
+  }
+  const plan =
+    a.type === 'assistSeat'
+      ? seatedOn({ items: m.items, tray: m.tray }, a.marks)
+      : unseatedOn({ items: m.items, tray: m.tray }, a.marks, a.parties);
+  return { ...m, items: plan.items, tray: plan.tray };
+}
+
 /** A deep link holds its moment (Saving…, Preparing…) until the first thing the person does; Undo lasts until the next thing they do. */
 export function reduce(m: Seating, a: Action): Seating {
+  if (a.type === 'assistMarks' || a.type === 'assistSeat' || a.type === 'assistUnseat')
+    return assisted(m, a);
   if (m.offline && WRITES.has(a.type)) return m;
   const next = stillListed(m, act(TIMERS.has(a.type) ? m : { ...m, held: false }, a));
   if (m.offline && planMoved(m, next)) return m;
@@ -958,7 +986,7 @@ function mark(m: Seating, id: string, chair: number): Seating {
   });
 }
 
-function act(m: Seating, a: Action): Seating {
+function act(m: Seating, a: Exclude<Action, AssistAction>): Seating {
   switch (a.type) {
     case 'laid': {
       if (m.size?.w === a.w && m.size.h === a.h && m.size.pad === a.pad && m.shown != null)
@@ -1131,6 +1159,12 @@ function act(m: Seating, a: Action): Seating {
       };
     case 'startPlan':
       return startPlan(m);
+    case 'openLayouts':
+    case 'chooseLayout':
+    case 'useLayout':
+    case 'layoutsRetry':
+    case 'closeLayouts':
+      return layoutAct(m, a);
     case 'pick': {
       if (m.picked === a.id) return { ...m, picked: null, bar: null, lit: [] };
       const party = partyOf(m, a.id);

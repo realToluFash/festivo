@@ -33,6 +33,7 @@ import { usePhoneWidth, useWideWidth } from '../../phoneWidth.ts';
 import { useServerNow } from '../../serverNow.ts';
 import {
   Filled,
+  Mark,
   Notice,
   TextAction,
   WhatsAppBox,
@@ -57,16 +58,22 @@ import {
 import { openIn, saveAgain, useGuestLanguage } from './guestLanguage.ts';
 import {
   type Party,
-  type PartyPerson,
+  asksWho,
   choices,
   comingWith,
   hasStep,
-  labelOf,
+  householdReply,
   partyOf,
-  renamed,
-  renaming,
-  toggled,
 } from './party.ts';
+import {
+  HouseholdChanged,
+  HouseholdCheck,
+  HouseholdLines,
+  HouseholdNobody,
+  PartyRow,
+  label,
+  WhoComing,
+} from './Household.tsx';
 import {
   type Kitchen,
   type Person,
@@ -154,6 +161,10 @@ type View =
       failed: boolean;
       refused?: boolean;
       unsaved?: boolean;
+      /** sc-5223: a household's answer refused (422) because the hosts changed the invitation meanwhile. */
+      changed?: boolean;
+      /** sc-5223: Reload the invitation, after that 422, didn't load. */
+      reloadFailed?: boolean;
       from: StepFrom;
     }
   | { kind: 'recorded'; same: boolean; downAs?: true }
@@ -223,7 +234,6 @@ const ALREADY = {
   notComing: 'guest.alreadyNotComing',
   maybe: 'guest.alreadyNotSure',
 } as const;
-const KEBAB = { coming: 'coming', notComing: 'not-coming', maybe: 'not-sure' } as const;
 
 const PIECES = [1, 2, 3, 4, 5, 6, 7];
 const ROWS = [1, 2, 3];
@@ -232,6 +242,18 @@ const ROWS = [1, 2, 3];
 const REFRESH_MS = 30_000;
 
 const REFUSED = ['event_paused', 'event_concluded'] as const;
+
+const PLACE_ID = /^(companions|unnamed)\[\d+\]\.id$/;
+
+/** sc-5223: the named guest's Not coming from a guest no longer a household, or a place no longer theirs: the hosts changed the invitation while they answered. */
+function invitationChanged(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (error.is('guest_not_household') ||
+      (error.status === 422 &&
+        (error.problem.violations ?? []).some((one) => PLACE_ID.test(one.propertyPath))))
+  );
+}
 
 function ended(phase: GuestPagePhase): boolean {
   return phase === 'calledOff' || phase === 'finished';
@@ -250,6 +272,7 @@ function sentNeeds(kitchen: Kitchen, page: GuestPage): string {
 
 function sameParty(was: GuestPage, now: GuestPage): boolean {
   return (
+    was.guest.coming === now.guest.coming &&
     JSON.stringify(was.guest.companions) === JSON.stringify(now.guest.companions) &&
     JSON.stringify(was.guest.unnamed) === JSON.stringify(now.guest.unnamed) &&
     JSON.stringify(was.guest.needs) === JSON.stringify(now.guest.needs)
@@ -585,8 +608,12 @@ export function Card({
   ): void {
     sends.current += 1;
     const coming = answer === 'coming';
+    const household = asksWho(party);
+    const nobody = household && answer === 'notComing';
     const { companions, unnamed } =
-      coming && hasStep(party) ? sentParty(party, kitchen) : { companions: [], unnamed: [] };
+      (coming || nobody) && hasStep(party)
+        ? sentParty(party, coming ? kitchen : null)
+        : { companions: [], unnamed: [] };
     const me =
       coming && kitchen?.left === false ? kitchen.people.find((one) => one.key === YOU) : undefined;
     api
@@ -598,6 +625,7 @@ export function Card({
         unnamed,
         link,
         whatsApp,
+        household && answer !== 'maybe' ? coming && party.own : null,
       )
       .then(
         (next) => {
@@ -631,9 +659,64 @@ export function Card({
             setView({ kind: 'closed' });
             focus('closedHead');
           } else if (error instanceof ApiError && error.status === 404) setGone(true);
-          else onFail(error instanceof ApiError && error.status === 422);
+          else if (household && view.kind === 'check' && invitationChanged(error)) {
+            setView({ ...view, busy: false, failed: false, changed: true });
+            focus('reload');
+          } else onFail(error instanceof ApiError && error.status === 422);
         },
       );
+  }
+
+  /** Reload the invitation, after the 422: Who's coming? again, as the hosts left it. */
+  function reload(): void {
+    api.guestPage(token).then(
+      (next) => {
+        seen.current = standing(next);
+        const now = partyOf(next);
+        setPage(next);
+        setParty(now);
+        setKitchen(null);
+        setMeal(savedMeal(next));
+        if (!next.answersOpen) {
+          setView(opening(next, token));
+          return;
+        }
+        const first = next.guest.reply == null;
+        setView(
+          first
+            ? { kind: 'answer', busy: null, note: null }
+            : { kind: 'changing', busy: null, failed: false },
+        );
+        focus(asksWho(now) ? 'whoHead' : first ? 'row-coming' : 'newHead');
+      },
+      (error: unknown) => {
+        if (error instanceof ApiError && error.status === 404) setGone(true);
+        else if (view.kind === 'check') setView({ ...view, reloadFailed: true });
+      },
+    );
+  }
+
+  /** Who's coming?'s Continue: the kitchen step for those coming, or Check and send when nobody is (sc-5223). */
+  function whoNext(): void {
+    if (view.kind !== 'answer' && view.kind !== 'changing') return;
+    if (view.busy != null) return;
+    const from = view.kind;
+    if (from === 'answer') markStarted(token);
+    if (householdReply(party) === 'coming') {
+      toKitchen(from);
+      return;
+    }
+    setKitchen(null);
+    toCheck(from);
+  }
+
+  function sendNobody(): void {
+    if (view.kind !== 'check' || view.busy) return;
+    setView({ ...view, busy: true, failed: false });
+    send('notComing', () => {
+      setView({ ...view, busy: false, failed: true });
+      focus('send');
+    });
   }
 
   /** Paused or over while sending: Check and send stays with what was chosen; a one-tap answer gives way to the page as it now stands. */
@@ -699,7 +782,10 @@ export function Card({
     if (view.kind !== 'link' || view.busy) return;
     if (answer === 'coming') {
       markStarted(token);
-      if (hasStep(party)) {
+      if (asksWho(party)) {
+        setView({ kind: 'answer', busy: null, note: null });
+        focus('whoHead');
+      } else if (hasStep(party)) {
         setView({ kind: 'withYou', from: 'link' });
         focus('withYouHead');
       } else toKitchen('link');
@@ -748,7 +834,7 @@ export function Card({
     }
     setView({ ...view, busy: true, failed: false });
     send(
-      'coming',
+      asksWho(party) ? householdReply(party) : 'coming',
       (refused) => {
         setView({ ...view, busy: false, failed: !refused, unsaved: refused });
         focus(refused ? 'kitchenRow' : 'send');
@@ -765,6 +851,10 @@ export function Card({
 
   function withYou(): void {
     if (view.kind !== 'check' && view.kind !== 'kitchen') return;
+    if (asksWho(party)) {
+      back();
+      return;
+    }
     setView({ kind: 'withYou', from: view.from });
     focus('withYouHead');
   }
@@ -1180,7 +1270,7 @@ export function Card({
 
   function kitchenBack(): void {
     if (view.kind === 'kitchen' && view.returns != null) kitchenReturn(view.returns, view.from);
-    else if (hasStep(party)) withYou();
+    else if (hasStep(party) && !asksWho(party)) withYou();
     else back();
   }
 
@@ -1286,7 +1376,7 @@ export function Card({
         ? { kind: 'changing', busy: null, failed: false }
         : { kind: 'answer', busy: null, note: null },
     );
-    focus('row-coming');
+    focus(asksWho(party) ? 'whoHead' : 'row-coming');
   }
 
   function tellThem(): void {
@@ -1479,7 +1569,7 @@ export function Card({
       {dayOrder && (
         <div className="gp-under is-day">
           {page.checkInCode != null && (
-            <YourCode qrSvg={page.checkInCode.qrSvg} withCompanions={companionsComing(page)} />
+            <YourCode qrSvg={page.checkInCode.qrSvg} line={t(doorLine(page))} />
           )}
           <WhereBlock page={page} when={when} />
           <YourTable page={page} onTheDay />
@@ -1545,14 +1635,18 @@ export function Card({
               }
               onChoose={choose}
               onChooseOther={chooseOther}
+              onWhoNext={whoNext}
+              onSendNobody={sendNobody}
+              onReload={reload}
               onSend={sendComing}
               onBack={back}
               onChange={() => {
                 setView({ kind: 'changing', busy: null, failed: false });
-                focus('newHead');
+                focus(asksWho(party) ? 'whoHead' : 'newHead');
               }}
               onKeep={() => {
                 setKitchen(null);
+                setParty(partyOf(page));
                 setView({ kind: 'recorded', same: false });
                 focus('change');
               }}
@@ -1562,7 +1656,7 @@ export function Card({
             <YourTable page={page} />
           )}
           {tell.kind === 'card' && forTheDay(page, view) && page.checkInCode != null && (
-            <DoorCode qrSvg={page.checkInCode.qrSvg} withCompanions={companionsComing(page)} />
+            <DoorCode qrSvg={page.checkInCode.qrSvg} line={t(doorLine(page))} />
           )}
           {tell.kind === 'card' && forTheDay(page, view) && page.calendar != null && (
             <AddToCalendar calendar={page.calendar} />
@@ -1684,9 +1778,13 @@ function DayAnswer({
       {view.kind === 'recorded' && view.same && (
         <p className="gp-sub is-ink">{t('guest.same', { answer: t(WORD[reply.answer]) })}</p>
       )}
-      {view.kind === 'recorded' && hasStep(party) && (
-        <p className="gp-sub">{partyLine(partyOf(page), t)}</p>
-      )}
+      {view.kind === 'recorded' &&
+        hasStep(party) &&
+        (asksWho(party) ? (
+          <HouseholdLines party={partyOf(page)} fullName={page.guest.fullName} />
+        ) : (
+          <p className="gp-sub">{partyLine(partyOf(page), t)}</p>
+        ))}
       {closed && kitchenSaved && !page.started && <KitchenSaved />}
       {closed && (
         <p className="gp-sub">
@@ -1726,13 +1824,19 @@ function DayAnswer({
   );
 }
 
-/** A companion counts as coming unless the guest said they are not (sc-3779), named or not. */
-function companionsComing(page: GuestPage): boolean {
-  return [...page.guest.companions, ...page.guest.unnamed].some((one) => one.coming);
+function comingWithoutHolder({ guest }: GuestPage): boolean {
+  return guest.reply?.answer === 'coming' && guest.household && guest.places > 0 && !guest.coming;
+}
+
+function doorLine(page: GuestPage) {
+  if (comingWithoutHolder(page)) return 'guest.doorLineHousehold';
+  const companions = [...page.guest.companions, ...page.guest.unnamed];
+
+  return companions.some((one) => one.coming) ? 'guest.doorLine' : 'guest.doorLineAlone';
 }
 
 /** sc-1301: the code the door scans, black on white whatever the page's theme, with the instruction in words beside it. */
-function DoorCode({ qrSvg, withCompanions }: { qrSvg: string; withCompanions: boolean }) {
+function DoorCode({ qrSvg, line }: { qrSvg: string; line: string }) {
   const { t } = useTranslation();
 
   return (
@@ -1740,7 +1844,7 @@ function DoorCode({ qrSvg, withCompanions }: { qrSvg: string; withCompanions: bo
       <h2 id="gp-door" className="gp-h2 is-19">
         {t('guest.doorTitle')}
       </h2>
-      <p className="gp-sub">{t(withCompanions ? 'guest.doorLine' : 'guest.doorLineAlone')}</p>
+      <p className="gp-sub">{line}</p>
       <div className="gp-code">
         <img
           src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSvg)}`}
@@ -1828,6 +1932,9 @@ function Shown({
   askAgain,
   onChoose,
   onChooseOther,
+  onWhoNext,
+  onSendNobody,
+  onReload,
   onSend,
   onBack,
   onChange,
@@ -1859,6 +1966,9 @@ function Shown({
   askAgain: ReactNode;
   onChoose: (answer: GuestAnswer) => void;
   onChooseOther: () => void;
+  onWhoNext: () => void;
+  onSendNobody: () => void;
+  onReload: () => void;
   onSend: () => void;
   onBack: () => void;
   onChange: () => void;
@@ -1869,6 +1979,9 @@ function Shown({
   const { reply, fullName } = page.guest;
   const day = reply == null ? '' : dayOf(reply.at, page.event.timeZone);
   const places = hasStep(party);
+  const household = asksWho(party);
+  const hosts = hostsLine(page.event.hosts, currentLocale());
+  const oneHost = page.event.hosts.length <= 1;
   const answerBy =
     page.answersClosedOn == null &&
     page.event.replyBy != null &&
@@ -1878,6 +1991,22 @@ function Shown({
 
   switch (view.kind) {
     case 'answer':
+      if (household)
+        return (
+          <WhoComing
+            party={party}
+            fullName={fullName}
+            hosts={hosts}
+            oneHost={oneHost}
+            replyBy={answerBy == null ? null : wallDayOf(answerBy)}
+            busy={view.busy != null}
+            failed={view.note === 'notSentTap'}
+            onChange={onParty}
+            onNext={onWhoNext}
+            onNotSure={() => onChoose('maybe')}
+          />
+        );
+
       return (
         <section className="gp-ask" aria-labelledby="gp-answer-h">
           <h2 id="gp-answer-h" className="gp-h2">
@@ -1949,6 +2078,21 @@ function Shown({
         />
       );
     case 'check':
+      if (household && householdReply(party) === 'notComing' && view.refused !== true)
+        return (
+          <HouseholdCheck
+            party={party}
+            fullName={fullName}
+            hosts={hosts}
+            busy={view.busy}
+            failed={view.failed}
+            changed={view.changed === true}
+            reloadFailed={view.reloadFailed === true}
+            onBack={onBack}
+            onSend={onSendNobody}
+            onReload={onReload}
+          />
+        );
       if (kitchen != null && view.refused !== true) {
         return (
           <KitchenCheck
@@ -1961,7 +2105,17 @@ function Shown({
                   ? t('guest.notSent')
                   : null
             }
-            party={places ? { line: partyLine(party, t) } : null}
+            party={places && !household ? { line: partyLine(party, t) } : null}
+            household={household ? <HouseholdLines party={party} fullName={fullName} /> : undefined}
+            changed={
+              view.changed === true ? (
+                <HouseholdChanged
+                  hosts={hosts}
+                  failed={view.reloadFailed === true}
+                  onReload={onReload}
+                />
+              ) : undefined
+            }
             onBack={onCheckBack}
             onAnswer={onBack}
             onParty={onPartyChange}
@@ -1991,18 +2145,36 @@ function Shown({
           <h2 id="gp-check-h" className="gp-h2 is-24" tabIndex={-1} data-focus="checkHead">
             {t('guest.check')}
           </h2>
-          <div className="gp-row gp-check-row">
-            <span className="gp-lead">
-              <Mark answer="coming" />
-            </span>
-            <span className="gp-answer-words">
-              {t('guest.answerLine', { answer: t(WORD.coming) })}
-            </span>
-            {view.refused !== true && (
-              <TextAction onClick={onBack}>{t('guest.changeShort')}</TextAction>
-            )}
-          </div>
-          {places && (
+          {household && householdReply(party) === 'notComing' && <HouseholdNobody />}
+          {household ? (
+            <div className="gk-rows">
+              <div className="gk-row">
+                <div className="gk-row-words">
+                  <p className="gk-label">{t('guestHousehold.row')}</p>
+                  <HouseholdLines party={party} fullName={fullName} />
+                </div>
+                {view.refused !== true && (
+                  <TextAction off={view.busy} onClick={onBack}>
+                    <span className="visually-hidden">{t('guestHousehold.change')}</span>
+                    <span aria-hidden="true">{t('guest.changeShort')}</span>
+                  </TextAction>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="gp-row gp-check-row">
+              <span className="gp-lead">
+                <Mark answer="coming" />
+              </span>
+              <span className="gp-answer-words">
+                {t('guest.answerLine', { answer: t(WORD.coming) })}
+              </span>
+              {view.refused !== true && (
+                <TextAction onClick={onBack}>{t('guest.changeShort')}</TextAction>
+              )}
+            </div>
+          )}
+          {places && !household && (
             <div className="gp-party-row">
               <div className="gp-party-words">
                 <p className="gp-party-label">{t('guest.withYouRow')}</p>
@@ -2028,19 +2200,23 @@ function Shown({
           )}
         </section>
       );
-    case 'recorded':
+    case 'recorded': {
       if (reply == null) return null;
+      const greeting =
+        view.downAs !== true && reply.recordedBy == null && comingWithoutHolder(page)
+          ? 'notComing'
+          : reply.answer;
 
       return (
         <>
           <section className="gp-recorded" aria-labelledby="gp-greeting">
             <div className="gp-greet">
-              <Mark answer={reply.answer} />
+              <Mark answer={greeting} />
               <h2 id="gp-greeting" className="gp-h2" tabIndex={-1} data-focus="greeting">
                 {view.downAs === true
                   ? t(DOWN_AS[reply.answer])
                   : reply.recordedBy == null
-                    ? t(GREETING[reply.answer], { name: fullName })
+                    ? t(GREETING[greeting], { name: fullName })
                     : t(ANSWER_IS[reply.answer])}
               </h2>
             </div>
@@ -2057,10 +2233,13 @@ function Shown({
                   {t('guest.same', { answer: t(WORD[reply.answer]) })}
                 </p>
               )}
-              {places && reply.answer === 'coming' && (
+              {household && reply.answer !== 'maybe' && (
+                <HouseholdLines party={partyOf(page)} fullName={fullName} />
+              )}
+              {places && !household && reply.answer === 'coming' && (
                 <p className="gp-sub">{partyLine(partyOf(page), t)}</p>
               )}
-              {places && reply.answer === 'notComing' && (
+              {places && !household && reply.answer === 'notComing' && (
                 <p className="gp-sub">{t('guest.companionsNotComing')}</p>
               )}
               {places && reply.answer === 'maybe' && (
@@ -2075,7 +2254,25 @@ function Shown({
           {reply.answer === 'maybe' && askAgain}
         </>
       );
+    }
     case 'changing':
+      if (household)
+        return (
+          <WhoComing
+            party={party}
+            fullName={fullName}
+            hosts={hosts}
+            oneHost={oneHost}
+            replyBy={answerBy == null ? null : wallDayOf(answerBy)}
+            busy={view.busy != null}
+            failed={view.failed}
+            onChange={onParty}
+            onNext={onWhoNext}
+            onNotSure={() => onChoose('maybe')}
+            onKeep={onKeep}
+          />
+        );
+
       return (
         <section className="gp-changing" aria-labelledby="gp-new-h">
           {reply != null && (
@@ -2316,17 +2513,6 @@ function AnswerRows({
 
 type Translate = ReturnType<typeof useTranslation>['t'];
 
-function placeWords(t: Translate) {
-  return {
-    yourGuest: t('guestKitchen.yourGuest'),
-    yourGuestN: (n: number) => t('guestKitchen.yourGuestN', { n }),
-  };
-}
-
-function label(party: Party, one: PartyPerson, t: Translate): string {
-  return labelOf(party, one, placeWords(t));
-}
-
 /** "You, Obi Okonkwo and Your guest 2 · 3 people": the guest and each place left Coming, named or not (sc-48740). */
 function partyLine(party: Party, t: Translate): string {
   const names = [t('guest.withYouYou'), ...comingWith(party).map((one) => label(party, one, t))];
@@ -2380,75 +2566,9 @@ function WithYou({
           </span>
           <span className="gp-with-tag">{t('guest.withYouSelfComing')}</span>
         </li>
-        {party.people.map((one) => {
-          const called = label(party, one, t);
-
-          return (
-            <li key={one.id} className={one.coming ? 'gp-with-row is-on' : 'gp-with-row'}>
-              <span className="gp-with-words">
-                {party.renaming === one.id ? (
-                  <span className="gp-with-edit">
-                    <label htmlFor={`${id}-rename`} className="gp-with-label">
-                      {t('guest.withYouTheirName')}
-                    </label>
-                    <input
-                      id={`${id}-rename`}
-                      className="gp-with-input"
-                      type="text"
-                      value={party.draft}
-                      autoComplete="off"
-                      data-focus="renameField"
-                      aria-invalid={party.tried}
-                      onChange={(event) => {
-                        const draft = event.target.value;
-                        onChange((was) => ({ ...was, draft, tried: false }));
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="gp-outlined"
-                      onClick={() => onChange(renamed, `rename-${one.id}`)}
-                    >
-                      {party.tried ? t('guest.withYouTypeTheirName') : t('guest.withYouDone')}
-                    </button>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    className="gp-with-name is-button"
-                    aria-label={
-                      one.name == null
-                        ? t('guest.withYouAddName', { label: called })
-                        : t('guest.withYouRename', { name: called })
-                    }
-                    data-focus={`rename-${one.id}`}
-                    onClick={() => onChange((was) => renaming(was, one.id), 'renameField')}
-                  >
-                    <span>{called}</span>
-                    <Pencil />
-                  </button>
-                )}
-                <span className="gp-with-sub">
-                  {one.name == null
-                    ? t('guest.withYouNoName')
-                    : one.byGuest
-                      ? t('guest.withYouByYou')
-                      : t('guest.withYouByInvitation')}
-                </span>
-              </span>
-              <button
-                type="button"
-                className={one.coming ? 'gp-with-toggle is-on' : 'gp-with-toggle'}
-                aria-pressed={one.coming}
-                aria-label={t('guest.withYouIsComing', { name: called })}
-                onClick={() => onChange((was) => toggled(was, one.id))}
-              >
-                {one.coming && <Glyph name="tick" size={16} weight={2.6} />}
-                <span>{one.coming ? t('guest.withYouComing') : t('guest.withYouNotComing')}</span>
-              </button>
-            </li>
-          );
-        })}
+        {party.people.map((one) => (
+          <PartyRow key={one.id} party={party} one={one} onChange={onChange} />
+        ))}
       </ul>
       <p className="visually-hidden" role="status">
         {party.tried ? t('guest.withYouTypeTheirName') : null}
@@ -2457,44 +2577,6 @@ function WithYou({
         {t('guest.withYouNext')}
       </Filled>
     </section>
-  );
-}
-
-function Pencil() {
-  return (
-    <svg
-      className="gp-line"
-      width={15}
-      height={15}
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      focusable="false"
-      strokeWidth={2.2}
-    >
-      <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
-    </svg>
-  );
-}
-
-/** The answer's mark (replyStates): a tick on a disc, a bar on a grey disc, a question in a ring; beside its words, so hidden. */
-function Mark({
-  answer,
-  size = 28,
-  cover = false,
-}: {
-  answer: GuestAnswer;
-  size?: 20 | 28;
-  cover?: boolean;
-}) {
-  return (
-    <span
-      className={`gp-mark is-${KEBAB[answer]} is-${size}${cover ? ' on-cover' : ''}`}
-      aria-hidden="true"
-    >
-      {answer === 'coming' && <Glyph name="tick" size={Math.round(size * 0.6)} weight={3} />}
-      {answer === 'notComing' && <span className="gp-bar" />}
-      {answer === 'maybe' && '?'}
-    </span>
   );
 }
 

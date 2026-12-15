@@ -171,6 +171,18 @@ describe('one person on a desk and a tablet (sc-60716)', () => {
     expect(gone.spoken).toBe('leftPlan Kemi Adeyemi');
   });
 
+  it('keeps the choice of one the hub leaves out, for when they are shown again, and drops it when they arrive afresh (sc-157931)', () => {
+    const choosing = chose(listed(NOBODY_ELSE, [SELF, KEMI], 0), {
+      userId: 'u_kemi',
+      chosen: { kind: 'table', id: 't1', chair: null },
+    });
+    const leftOut = listed(choosing, [SELF], 1);
+
+    expect(ringsOf(leftOut, ME, 'en')).toEqual({});
+    expect(Object.keys(ringsOf(listed(leftOut, [SELF, KEMI], 2), ME, 'en'))).toEqual(['t1']);
+    expect(ringsOf(changed(leftOut, KEMI, ME, say, 2), ME, 'en')).toEqual({});
+  });
+
   it('never lists you among your colleagues, though you are on two devices', () => {
     const state = listed(NOBODY_ELSE, [SELF, tab('m2', ME, 'Ngozi Eze'), KEMI], 0);
 

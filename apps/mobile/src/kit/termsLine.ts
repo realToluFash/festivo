@@ -51,8 +51,3 @@ export function termsUnits(pieces: readonly TermsPiece[]): TermsUnit[] {
 
   return units;
 }
-
-/** The web's /terms in the app's language (sc-29938, "Decided, 8 Nov 2026"). */
-export function termsAddress(webBase: string, language: string): string {
-  return `${webBase}/terms?lang=${encodeURIComponent(language)}`;
-}

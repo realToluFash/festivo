@@ -1303,6 +1303,7 @@ export type LifeState =
   | 'duplicateNotCreated'
   | 'duplicateOverPlan'
   | 'duplicateOverPlanAsk'
+  | 'duplicateOverPlanRaised'
   | 'duplicateOverCeiling'
   | 'duplicateNoStart'
   | 'muted'
@@ -1407,6 +1408,7 @@ export const EVENT_STATES: Record<EventStateName, string> = {
   duplicateNotCreated: 'evt-draft-4',
   duplicateOverPlan: 'evt-wed-4',
   duplicateOverPlanAsk: 'evt-wed-4',
+  duplicateOverPlanRaised: 'evt-wed-4',
   duplicateOverCeiling: 'evt-wed-4',
   duplicateNoStart: 'evt-wed-4',
   muted: 'evt-wed-4',
@@ -1892,6 +1894,7 @@ export const EVENTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
       on('duplicateNotCreated', 'Duplicate, not created'),
       on('duplicateOverPlan', 'Duplicate, the copy over the plan'),
       on('duplicateOverPlanAsk', 'Duplicate, the copy over the plan, Ask an owner'),
+      on('duplicateOverPlanRaised', 'Duplicate, the copy over a limit Soirely support raised'),
       on('duplicateOverCeiling', 'Duplicate, the copy over the ceiling'),
       on('duplicateNoStart', 'Duplicate, Starts left empty'),
       on('muted', 'Muted'),

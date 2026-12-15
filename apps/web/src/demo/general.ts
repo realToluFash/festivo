@@ -412,10 +412,10 @@ export function generalStart(
       return {
         ...page,
         dialog: 'details',
-        country: { chosen: 'NG', pressed: name === 'countryNotAvailableSaved' },
+        country: { chosen: 'CU', pressed: name === 'countryNotAvailableSaved' },
       };
     case 'countryKept':
-      return { ...page, dialog: 'details', savedCountry: 'NG' };
+      return { ...page, dialog: 'details', savedCountry: 'CU' };
     case 'saved':
       return { ...page, said: { kind: 'saved', words: DETAILS_WORDS.saved } };
     case 'addDomain':
@@ -780,9 +780,12 @@ export const GENERAL_PAGES: readonly { name: string; states: readonly DemoLink[]
       general('currency', 'The currency list'),
       general('language', 'The language list'),
       general('saved', 'Saved'),
-      general('countryNotAvailable', 'The country changed to Nigeria: not available (sc-150613)'),
-      general('countryNotAvailableSaved', 'Nigeria, Save pressed: nothing sent'),
-      general('countryKept', 'Already in Nigeria: no line, saves'),
+      general(
+        'countryNotAvailable',
+        'The country changed to Cuba: not available (sc-150613, sc-158854)',
+      ),
+      general('countryNotAvailableSaved', 'Cuba, Save pressed: nothing sent'),
+      general('countryKept', 'Already in Cuba: no line, saves'),
     ],
   },
   {

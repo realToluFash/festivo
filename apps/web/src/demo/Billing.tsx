@@ -245,7 +245,12 @@ function BillingPage({
   const [now, setNow] = useState(() => Date.now());
   const [dropped, setDropped] = useState<string | null>(null);
   const [rates, setRates] = useState(start.rates);
-  const ratesButton = useRef<HTMLButtonElement>(null);
+  const ratesButton = useRef<HTMLButtonElement | null>(null);
+  const packsRates = useRef<HTMLButtonElement>(null);
+  const openRates = (event: { currentTarget: HTMLButtonElement }) => {
+    ratesButton.current = event.currentTarget;
+    setRates(true);
+  };
   const nextId = useRef(3);
   const live = useRef({ waits, balance });
   const addCredits = useRef<HTMLButtonElement>(null);
@@ -439,6 +444,11 @@ function BillingPage({
                     {creditsIn(balance, lang, locale)}
                   </p>
                   <p className="desk-line">{cw.included50}</p>
+                  <div className="mr-on-card">
+                    <button type="button" className="desk-text" onClick={openRates}>
+                      {RATES_WORDS[lang].open}
+                    </button>
+                  </div>
                   {refused && (
                     <div className="bl-inset is-refused" role="alert">
                       <Glyph name="alert" size={18} weight={2.2} />
@@ -508,10 +518,10 @@ function BillingPage({
                             {W.packsNote} {RATES_WORDS.en.packsCountry}
                           </p>
                           <button
-                            ref={ratesButton}
+                            ref={packsRates}
                             type="button"
                             className="desk-text"
-                            onClick={() => setRates(true)}
+                            onClick={openRates}
                           >
                             {RATES_WORDS.en.open}
                           </button>
@@ -567,7 +577,7 @@ function BillingPage({
           locale={locale}
           onClose={() => {
             setRates(false);
-            focusLater(() => ratesButton.current);
+            focusLater(() => ratesButton.current ?? packsRates.current);
           }}
         />
       )}

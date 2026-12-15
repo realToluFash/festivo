@@ -1,0 +1,86 @@
+# Needs METRO_URL, EVENT (EVENT is an event today with check-in open), E1 (E1 is an open enquiry whose client is Adaeze Okafor, with an email and no consultation), E2 (E2 is Tunde Bakare's open enquiry, with consultation C2 booked in person).
+# sc-164969 regression: tablet upright or phone, Back over Add walk-in and each enquiry sheet closes it and stays, as on main (sc-151339)
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}/check-in
+- extendedWaitUntil: { visible: { id: 'checkIn.search' }, timeout: 30000 }
+- tapOn: { id: 'checkIn.search' }
+- eraseText: 40
+- inputText: 'Lola'
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'checkIn.walkIn' }, timeout: 5000 }
+- tapOn: { id: 'checkIn.walkIn' }
+- extendedWaitUntil: { visible: { id: 'checkIn.walkIn.name' }, timeout: 5000 }
+- hideKeyboard
+- assertVisible: { id: 'checkIn.walkIn.name' }
+- takeScreenshot: up-1-walkin-open
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'checkIn.walkIn.name' }
+- assertVisible: { id: 'checkIn.search' }
+- takeScreenshot: up-2-walkin-after-back
+- openLink: ${METRO_URL}/--/enquiries/${E1}
+- extendedWaitUntil: { visible: { id: 'enquiry.reach' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'enquiry.closeAsLost' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'enquiry.closeAsLost' }
+- extendedWaitUntil: { visible: { id: 'enquiry.close' }, timeout: 5000 }
+- takeScreenshot: up-3-lost-open
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'enquiry.close' }
+- assertVisible: { id: 'enquiry.closeAsLost' }
+- takeScreenshot: up-4-lost-after-back
+- scrollUntilVisible: { element: { id: 'consultations.book' }, direction: UP, timeout: 15000 }
+- tapOn: { id: 'consultations.book' }
+- extendedWaitUntil: { visible: { id: 'consultations.form.date' }, timeout: 5000 }
+- takeScreenshot: up-5-book-open
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'consultations.form.date' }
+- assertVisible: { id: 'consultations.book' }
+- takeScreenshot: up-6-book-after-back
+- scrollUntilVisible:
+    { element: { id: 'enquiry.assignedTo.select' }, direction: UP, timeout: 15000 }
+- tapOn: { id: 'enquiry.assignedTo.select' }
+- extendedWaitUntil: { visible: { id: 'enquiry.assigned.close' }, timeout: 5000 }
+- takeScreenshot: up-6b-assigned-open
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'enquiry.assigned.close' }
+- assertVisible: { id: 'enquiry.assignedTo.select' }
+- takeScreenshot: up-6c-assigned-after-back
+- scrollUntilVisible: { element: { id: 'enquiry.delete' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'enquiry.delete' }
+- extendedWaitUntil: { visible: { id: 'enquiry.delete.ask' }, timeout: 5000 }
+- takeScreenshot: up-7-delete-open
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'enquiry.delete.ask' }
+- assertVisible: { id: 'enquiry.delete' }
+- takeScreenshot: up-8-after-back
+- openLink: ${METRO_URL}/--/enquiries/${E2}
+- extendedWaitUntil: { visible: { id: 'enquiry.reach' }, timeout: 30000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'consultations.change.*' },
+      direction: DOWN,
+      timeout: 15000,
+      centerElement: true,
+    }
+- tapOn: { id: 'consultations.change.*' }
+- extendedWaitUntil: { visible: { id: 'consultations.form.date' }, timeout: 5000 }
+- takeScreenshot: up-8b-change-open
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'consultations.form.date' }
+- takeScreenshot: up-8c-change-after-back
+- scrollUntilVisible:
+    { element: { id: 'tell.open.*' }, direction: DOWN, timeout: 15000, centerElement: true }
+- tapOn: { id: 'tell.open.*' }
+- extendedWaitUntil: { visible: { id: 'tell.panel.close' }, timeout: 8000 }
+- takeScreenshot: up-9-tell-open
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'tell.panel.close' }
+- assertVisible: { id: 'tell.open.*' }
+- takeScreenshot: up-10-tell-after-back

@@ -130,6 +130,12 @@ final readonly class OrganisationController
             'locale' => Type\optional(Type\string()),
         ]), ['countryCode' => 'validation.country_invalid']);
 
+        $notSold = $this->organisationRules->notSold($body['countryCode'] ?? '', $organisation->getCountryCode());
+
+        if (null !== $notSold) {
+            throw ApiException::validation([$notSold]);
+        }
+
         $fields = $this->organisationRules->check([
             'name' => $body['name'] ?? $organisation->getName(),
             'countryCode' => $body['countryCode'] ?? $organisation->getCountryCode(),

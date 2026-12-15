@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { type RefObject, createRef, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { choseServiceTab, lastServiceTab } from '../kit/lastServiceTab.ts';
@@ -57,6 +57,13 @@ export function ServiceTabs({
   const [opens, setOpens] = useState<{ key: string; at: number } | null>(null);
   const [teamOn, setTeamOn] = useState<{ place: string; at: number } | null>(null);
   const { t } = useTranslation();
+  const [tabRefs] = useState(
+    () =>
+      Object.fromEntries(
+        Object.keys(TAB_WORD).map((one) => [one, createRef<ViewInstance | null>()]),
+      ) as Record<ServiceTabId, RefObject<ViewInstance | null>>,
+  );
+  const barRefs = tabs.map((one) => tabRefs[one]);
 
   useEffect(() => {
     void lastServiceTab(eventId).then((was) => setLast({ tab: was }));
@@ -93,6 +100,7 @@ export function ServiceTabs({
       current={chosen}
       onPick={pick}
       bottom={Math.max(insets.bottom, tokens.spaceSm)}
+      tabRefs={barRefs}
     />
   );
 
@@ -140,6 +148,7 @@ export function ServiceTabs({
                       }
                     : undefined
                 }
+                barRefs={chosen === 'service' ? barRefs : undefined}
               />
             </View>
           )}
@@ -172,11 +181,13 @@ function TabBar({
   current,
   onPick,
   bottom,
+  tabRefs,
 }: {
   tabs: readonly ServiceTabId[];
   current: ServiceTabId;
   onPick: (tab: ServiceTabId) => void;
   bottom: number;
+  tabRefs: readonly RefObject<ViewInstance | null>[];
 }) {
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
@@ -194,6 +205,7 @@ function TabBar({
       {tabs.map((tab, at) => (
         <Pressable
           key={tab}
+          ref={tabRefs[at]}
           onPress={() => onPick(tab)}
           accessibilityRole="tab"
           accessibilityState={{ selected: current === tab }}

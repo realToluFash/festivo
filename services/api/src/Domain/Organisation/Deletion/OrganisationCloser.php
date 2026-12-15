@@ -4,17 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation\Deletion;
 
-use App\Entity\Event;
 use App\Entity\Organisation;
-use App\Enum\EventPhase;
-use App\Repository\EventRepository;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
-use Psl\Iter;
 use Psl\Str;
-use Psl\Vec;
-use Psr\Clock\ClockInterface;
 use RuntimeException;
 use Symfony\Component\Uid\Uuid;
 
@@ -23,9 +17,8 @@ final readonly class OrganisationCloser
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
-        private EventRepository $eventRepository,
+        private HappeningNow $happeningNow,
         private OrganisationDeleter $organisationDeleter,
-        private ClockInterface $clock,
     ) {
     }
 
@@ -50,7 +43,7 @@ final readonly class OrganisationCloser
             throw new RuntimeException(Str\format('It was already deleted on %s.', self::inUtc($deletedAt)));
         }
 
-        $happening = $duringEvent ? null : $this->happeningNowIn($organisation);
+        $happening = $duringEvent ? null : $this->happeningNow->lastIn($organisation);
 
         if (null !== $happening) {
             throw new RuntimeException(Str\format('%s is happening now, until %s. Add --during-event only for a risk that cannot wait.', $happening->getName(), self::inUtc($happening->getEndsAt())));
@@ -71,20 +64,6 @@ final readonly class OrganisationCloser
         } finally {
             $filters->enable('soft_delete');
         }
-    }
-
-    /** The last of them to end, so the time given is when none is left. */
-    private function happeningNowIn(Organisation $organisation): ?Event
-    {
-        $now = $this->clock->now();
-
-        return Iter\last(Vec\sort(
-            Vec\filter(
-                $this->eventRepository->findUnderwayIn($organisation->getId(), $now),
-                static fn (Event $event): bool => EventPhase::HappeningNow === EventPhase::of($event->getStatus(), $event->getStartsAt(), $event->getEndsAt(), $now),
-            ),
-            static fn (Event $a, Event $b): int => $a->getEndsAt() <=> $b->getEndsAt(),
-        ));
     }
 
     private static function inUtc(DateTimeImmutable $at): string

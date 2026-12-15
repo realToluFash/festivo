@@ -8,7 +8,7 @@ import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { type Change, type MoveStep, type Place, MW, placeWords } from './runMove.ts';
 
-/** sc-3894's Move in the night's sheet, dialog or docked panel: the lead line and the places with Leave it (under the amber line once a change took the chosen place away), then the changed times, or No times change., with Move and Cancel · Esc, or the refusal with Cancel · Esc only. */
+/** sc-3894's Move in the night's sheet, dialog or docked panel: the lead line and the places with Leave it (under the amber line once a change took the chosen place away), then the changed times, or No times change., with Move and Cancel, or the refusal with Cancel only. */
 export function MoveSheet({
   title,
   places,

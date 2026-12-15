@@ -1,3 +1,5 @@
+import type { SoirelyStop } from '../messages/SoirelyStop.ts';
+
 export type LinkStatus = 'none' | 'shared' | 'copied' | 'sent' | 'opened';
 
 export interface Who {
@@ -105,6 +107,7 @@ export interface LinkState {
   clipFails: boolean;
   toast: string;
   say: string;
+  soirelyStop?: SoirelyStop;
 }
 
 export function trailLine(status: LinkStatus, trail: Trail | null): string | null {

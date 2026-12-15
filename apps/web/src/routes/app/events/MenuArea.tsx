@@ -51,6 +51,7 @@ import {
   sameNamedDish,
   savesAsDraft,
   sentItems,
+  typedAmount,
   variantDetailsOf,
   type VariantForm,
   variantFormOf,
@@ -64,6 +65,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { TellSheet } from './TellGuests.tsx';
 import { DietarySection, DietaryTop } from './DietaryNeeds.tsx';
 import { useMenuNeeds } from './dietaryNeeds.ts';
 import { KitchenSheetLink, MenuPicksProvider, PicksSummary, useEventPicks } from './menuPicks.tsx';
@@ -100,6 +102,7 @@ import { type ChangeAsks, MenuChangeDialog } from './MenuChangeDialog.tsx';
 import { choiceName } from './choiceWords.ts';
 import { firstItemProblem, ownRowsOf, rowsOf, useOrList, withoutRow } from './menuItems.ts';
 import { useShowMenuReady } from './EventNav.tsx';
+import { costSavedWords, offersLibrary } from './dishCost.ts';
 import {
   AddDishPanel,
   type ChoiceHandlers,
@@ -112,6 +115,7 @@ import {
   type VariantHandlers,
 } from './MenuParts.tsx';
 import { type ShownVariant, type VariantAsk, VariantFields } from '../menu/VariantParts.tsx';
+import { shownVariants } from '../menu/variants.ts';
 import { useHubTopics } from './useHubTopics.ts';
 import {
   type DefaultDates,
@@ -134,6 +138,7 @@ import {
 } from './courseDefault.ts';
 import { DefaultFields, MoveDialog } from './MenuDefault.tsx';
 import { MovedHere } from './MovedHere.tsx';
+import { menuRefusedLine, pastDateLine } from './menuRefusal.ts';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -169,6 +174,8 @@ type Open =
       failed: string | null;
       asking: string | null;
       added: string;
+      /** sc-100: the copy just added unpriced, its library priced in another currency. */
+      costDish: string | null;
       busy: boolean;
     }
   | {
@@ -177,6 +184,10 @@ type Open =
       dishId: string;
       form: DishForm;
       items: ItemRow[];
+      /** sc-100: Also make this the library’s last price. */
+      toLibrary: boolean;
+      /** sc-100: the event's currency now, once the Cost was refused for the one the form was opened in. */
+      stale: string | null;
       pressed: boolean;
       failed: string | null;
       busy: boolean;
@@ -188,6 +199,7 @@ type Open =
       dishId: string;
       variantId: string | null;
       forms: VariantForm[];
+      stale: string | null;
       pressed: boolean;
       failed: string | null;
       busy: boolean;
@@ -375,7 +387,7 @@ interface Asked {
 interface Changing extends ChangeAsks {
   done: string;
   courseId: string | null;
-  go: () => Promise<void>;
+  go: (noticeId: string) => Promise<void>;
   refused: string | null;
   busy: boolean;
 }
@@ -409,6 +421,9 @@ function Courses({
   const location = useLocation();
   const navigate = useNavigate();
   const backFromPreview = (location.state as { told?: string } | null)?.told === 'preview';
+  const costState = location.state as { costOf?: string; variantOf?: string } | null;
+  const costOf = costState?.costOf ?? null;
+  const variantOf = costState?.variantOf ?? null;
   const [said, setSaid] = useState<Told | null>(() =>
     backFromPreview ? { words: t('eventMenu.previewNothingSaved'), more: null } : null,
   );
@@ -421,6 +436,10 @@ function Courses({
   const [choiceAsk, setChoiceAsk] = useState<ChoiceAsk | null>(null);
   const [choiceRefused, setChoiceRefused] = useState<ChoiceHandlers['addRefused']>(null);
   const [changing, setChanging] = useState<Changing | null>(null);
+  const [telling, setTelling] = useState<{
+    back: string;
+    scope: { kind: 'menu'; noticeId: string };
+  } | null>(null);
   const prices = canOn(event, 'budget.read');
   const focusAfter = useRef<string | null>(backFromPreview ? 'mc-preview' : null);
   const counts = menuCounts(courses);
@@ -512,9 +531,7 @@ function Courses({
 
   /** A refusal shows on the item's own Remove? line, or on the page's note when that line is not open. */
   function keepAsking(id: string, error: unknown, words: string) {
-    const failed =
-      pastDate(error) ??
-      (error instanceof ApiError && error.status === 403 ? t('eventMenu.forbidden') : words);
+    const failed = menuRefusedLine(t, event, error) ?? words;
     if (asking?.id !== id) {
       tellFailed(failed);
       return;
@@ -523,21 +540,27 @@ function Courses({
     focusAfter.current = `mc-ask-failed-${id}`;
   }
 
-  /** sc-3913: once the event's date has passed, every menu edit is refused with this line. */
-  function pastDate(error: unknown): string | null {
-    return error instanceof ApiError && error.is('menu_event_over')
-      ? t('menuChange.pastDate', { event: event.name, day: closeWords(event.startsAt) })
-      : null;
-  }
+  const pastDate = (error: unknown): string | null => pastDateLine(t, event, error);
 
   function failedLine(error: unknown, button: string): string {
     const over = pastDate(error);
     if (over != null) return over;
     if (error instanceof ApiError && error.is('menu_change_asks')) return error.problem.title;
 
-    return error instanceof ApiError && error.status === 403
-      ? t('eventMenu.forbidden')
-      : t('eventMenu.failedSave', { button });
+    return menuRefusedLine(t, event, error) ?? t('eventMenu.failedSave', { button });
+  }
+
+  /** sc-100: a Cost refused because the event's currency changed after the form opened; the event's currency now, or null. */
+  function staleCurrency(
+    error: unknown,
+    onCost: (path: string) => boolean,
+    sent: string,
+  ): string | null {
+    if (!(error instanceof ApiError) || error.status !== 422) return null;
+    const now = error.problem.currency;
+    const onField = (error.problem.violations ?? []).some((one) => onCost(one.propertyPath));
+
+    return onField && typeof now === 'string' && now !== sent ? now : null;
   }
 
   /** A course or dish another page removed: the menu as it now stands, and the panel closed. */
@@ -553,7 +576,7 @@ function Courses({
   function asksFirst(
     error: unknown,
     words: (asked: Asked) => ChangeAsks & { done: string },
-    go: () => Promise<void>,
+    go: (noticeId: string) => Promise<void>,
   ): boolean {
     if (!(error instanceof ApiError) || !error.is('menu_change_asks')) return false;
     const { count = 0, course, allergens = [], whom = 'picked' } = error.problem;
@@ -574,10 +597,20 @@ function Courses({
     setChanging({ ...now, busy: true });
 
     try {
-      await now.go();
+      const noticeId = crypto.randomUUID();
+      await now.go(noticeId);
       setChanging(null);
       setSaid({ words: now.done });
-      focusAfter.current = now.courseId == null ? 'mc-said' : `mc-c-${now.courseId}`;
+      const back = now.courseId == null ? 'mc-said' : `mc-c-${now.courseId}`;
+      focusAfter.current = back;
+      if (canOn(event, 'messages.manage')) {
+        void api.untoldChanges(event.id, { kind: 'menu', noticeId }).then(
+          (pending) => {
+            if (pending.guests > 0) setTelling({ back, scope: { kind: 'menu', noticeId } });
+          },
+          () => undefined,
+        );
+      }
     } catch (error) {
       if (gone(error)) {
         setChanging(null);
@@ -783,10 +816,24 @@ function Courses({
       failed: null,
       asking: null,
       added: '',
+      costDish: null,
       busy: false,
     });
     focusAfter.current = 'mc-panel-title';
   }
+
+  // Budget's Set its cost (sc-163895) arrives with the dish or variant whose cost is missing, and opens it once.
+  const costOpened = useRef(false);
+  useEffect(() => {
+    if (costOf == null || costOpened.current) return;
+    const course = courses.find((one) => one.dishes.some((dish) => dish.id === costOf));
+    const dish = course?.dishes.find((one) => one.id === costOf);
+    if (course == null || dish == null) return;
+    costOpened.current = true;
+    const variant = shownVariants(dish).find((one) => one.id === variantOf);
+    if (variant == null) openEditDish(course, dish);
+    else openVariant(course, dish, 'edit', variant);
+  });
 
   function openEditDish(course: MenuCourse, dish: MenuDish) {
     settle();
@@ -801,10 +848,13 @@ function Courses({
         allergens: dish.allergens ?? [],
         none: dish.allergens != null && dish.allergens.length === 0,
         diets: dish.diets,
-        amount: '',
-        currency,
+        amount:
+          dish.cost == null ? '' : typedAmount(dish.cost.amount, language, dish.cost.currency),
+        currency: dish.cost?.currency ?? event.currency,
       },
       items: rowsOf(dish.items),
+      toLibrary: false,
+      stale: null,
       pressed: false,
       failed: null,
       busy: false,
@@ -967,19 +1017,29 @@ function Courses({
       onMenu(changed.menu);
       const now = changed.menu.courses.find((one) => one.id === course.id);
       const words = `${t('eventMenu.addedTo', { dish: dish.name, course: course.name })} ${t('dishItems.noItems')}`;
+      const copy = now?.dishes.find((one) => one.libraryDishId === dish.id) ?? null;
+      const pricedIn = prices ? (copy?.pricedIn ?? null) : null;
+      const other = pricedIn == null ? '' : ` ${t('dishVariants.pricedIn', { code: pricedIn })}`;
       const also =
         was === 'same' && now?.answer === 'choose'
           ? ` ${t('eventMenu.nowChoose', { course: course.name, count: now.dishes.length })}`
           : '';
       setOpen((then) =>
-        then?.kind === 'addDish' ? { ...then, busy: false, added: `${words}${also}` } : then,
+        then?.kind === 'addDish'
+          ? {
+              ...then,
+              busy: false,
+              added: `${words}${other}${also}`,
+              costDish: pricedIn == null ? null : (copy?.id ?? null),
+            }
+          : then,
       );
     } catch (error) {
       if (gone(error)) return;
       if (
-        asksFirst(error, firstDishAsks(dish.name), async () => {
+        asksFirst(error, firstDishAsks(dish.name), async (noticeId) => {
           onMenu(
-            (await api.addMenuDish(event.id, course.id, { libraryDishId: dish.id }, true)).menu,
+            (await api.addMenuDish(event.id, course.id, { libraryDishId: dish.id }, noticeId)).menu,
           );
           setOpen(null);
         })
@@ -1054,14 +1114,14 @@ function Courses({
     } catch (error) {
       if (gone(error)) return;
       if (
-        asksFirst(error, firstDishAsks(details.name), async () => {
+        asksFirst(error, firstDishAsks(details.name), async (noticeId) => {
           onMenu(
             (
               await api.addMenuDish(
                 event.id,
                 course.id,
                 { ...details, onlyForEvent: onlyEvent },
-                true,
+                noticeId,
               )
             ).menu,
           );
@@ -1098,8 +1158,8 @@ function Courses({
   }
 
   function editProblems(form: DishForm, dishId: string) {
-    const found = dishProblems(form, language, false);
     const ways = openCourse?.dishes.find((one) => one.id === dishId)?.variants.length ?? 0;
+    const found = dishProblems(form, language, prices && ways === 0);
 
     return ways > 0 ? { ...found, contains: null, clashes: [] } : found;
   }
@@ -1117,23 +1177,51 @@ function Courses({
       focusAfter.current = problem;
       return;
     }
-    const { lastPrice: _price, ...details } = dishDetailsOf(open.form, language, false, false);
-    const sent = { ...details, items: sentItems(open.items) };
+    const priced = prices && editing != null && editing.variants.length === 0;
+    const { lastPrice: cost, ...details } = dishDetailsOf(open.form, language, priced, false);
+    const toLibrary =
+      priced && editing != null && open.toLibrary && offersLibrary(cost ?? null, editing);
+    const sent = {
+      ...details,
+      items: sentItems(open.items),
+      ...(priced ? { cost: cost ?? null, ...(toLibrary ? { toLibrary } : {}) } : {}),
+    };
     setOpen({ ...open, pressed: true, busy: true, failed: null });
 
     try {
       const changed: MenuChange = await api.changeMenuDish(event.id, open.dishId, sent);
       onMenu(changed.menu);
       setOpen(null);
-      tellDone(t('eventMenu.saved', { name: details.name }));
+      const costWords =
+        priced && editing != null
+          ? costSavedWords(
+              t,
+              details.name,
+              editing.cost ?? null,
+              cost ?? null,
+              { toLibrary, library: editing.library ?? null },
+              language,
+            )
+          : null;
+      tellDone(costWords ?? t('eventMenu.saved', { name: details.name }));
     } catch (error) {
       if (gone(error)) return;
+      const now = staleCurrency(error, (path) => path === 'cost', open.form.currency);
+      if (now != null) {
+        setOpen((then) =>
+          then?.kind === 'editDish'
+            ? { ...then, busy: false, form: { ...then.form, currency: now }, stale: now }
+            : then,
+        );
+        focusAfter.current = 'lib-amount';
+        return;
+      }
       const dishId = open.dishId;
       const had = editing?.allergens ?? [];
       const added = (sent.allergens ?? []).filter((code) => !had.includes(code));
       if (
-        asksFirst(error, allergenAsks(details.name, added), async () => {
-          onMenu((await api.changeMenuDish(event.id, dishId, sent, true)).menu);
+        asksFirst(error, allergenAsks(details.name, added), async (noticeId) => {
+          onMenu((await api.changeMenuDish(event.id, dishId, sent, noticeId)).menu);
           setOpen(null);
         })
       ) {
@@ -1214,8 +1302,8 @@ function Courses({
         }),
       });
       if (
-        asksFirst(error, removeAsks, async () => {
-          onMenu((await api.removeMenuDish(event.id, dish.id, true)).menu);
+        asksFirst(error, removeAsks, async (noticeId) => {
+          onMenu((await api.removeMenuDish(event.id, dish.id, noticeId)).menu);
           if (open?.kind === 'editDish' && open.dishId === dish.id) setOpen(null);
         })
       ) {
@@ -1257,6 +1345,7 @@ function Courses({
           : mode === 'addFirst'
             ? [blank, blank]
             : [blank],
+      stale: null,
       pressed: false,
       failed: null,
       busy: false,
@@ -1336,6 +1425,26 @@ function Courses({
       else if (first != null) tellDone(t('dishVariants.saved', { variant: first.name }));
     } catch (error) {
       if (gone(error)) return;
+      const now = staleCurrency(
+        error,
+        (path) => /^variants\.\d+\.cost$/u.test(path),
+        open.forms[0]?.currency ?? event.currency,
+      );
+      if (now != null) {
+        const at = open.forms.findIndex((form) => form.amount.trim() !== '');
+        setOpen((then) =>
+          then?.kind === 'variant'
+            ? {
+                ...then,
+                busy: false,
+                forms: then.forms.map((form) => ({ ...form, currency: now })),
+                stale: now,
+              }
+            : then,
+        );
+        focusAfter.current = `${variantPrefix(Math.max(at, 0))}amount`;
+        return;
+      }
       const [edited] = details;
       const variantId = open.variantId;
       if (
@@ -1343,8 +1452,8 @@ function Courses({
         edited != null &&
         error instanceof ApiError &&
         error.problem.whom === 'allergen' &&
-        asksFirst(error, allergenAsks(dish?.name ?? '', []), async () => {
-          onMenu((await api.changeMenuVariant(event.id, variantId, edited, true)).menu);
+        asksFirst(error, allergenAsks(dish?.name ?? '', []), async (noticeId) => {
+          onMenu((await api.changeMenuVariant(event.id, variantId, edited, noticeId)).menu);
           setOpen(null);
         })
       ) {
@@ -1362,8 +1471,8 @@ function Courses({
             added,
             openCourse.answer === 'same',
           ),
-          async () => {
-            onMenu((await api.addMenuVariants(event.id, open.dishId, details, true)).menu);
+          async (noticeId) => {
+            onMenu((await api.addMenuVariants(event.id, open.dishId, details, noticeId)).menu);
             setOpen(null);
           },
         )
@@ -1460,8 +1569,8 @@ function Courses({
         }),
       });
       if (
-        asksFirst(error, removeAsks, async () => {
-          onMenu((await api.removeMenuVariant(event.id, variant.id, true)).menu);
+        asksFirst(error, removeAsks, async (noticeId) => {
+          onMenu((await api.removeMenuVariant(event.id, variant.id, noticeId)).menu);
           if (folding) dropOpenRow(dish.id, null);
           if (open?.kind === 'variant' && open.dishId === dish.id) setOpen(null);
         })
@@ -1647,8 +1756,8 @@ function Courses({
         choiceId != null &&
         error instanceof ApiError &&
         error.problem.whom === 'allergen' &&
-        asksFirst(error, allergenAsks(dish.name, []), async () => {
-          onMenu((await api.changeMenuChoice(event.id, choiceId, details, true)).menu);
+        asksFirst(error, allergenAsks(dish.name, []), async (noticeId) => {
+          onMenu((await api.changeMenuChoice(event.id, choiceId, details, noticeId)).menu);
           setOpen(null);
         })
       ) {
@@ -1662,11 +1771,11 @@ function Courses({
           choiceId == null || was == null
             ? addChoiceAsks(dish.name, details.question, same)
             : changeChoiceAsks(was, details),
-          async () => {
+          async (noticeId) => {
             onMenu(
               (choiceId == null
-                ? await api.addMenuChoice(event.id, dish.id, details, true)
-                : await api.changeMenuChoice(event.id, choiceId, details, true)
+                ? await api.addMenuChoice(event.id, dish.id, details, noticeId)
+                : await api.changeMenuChoice(event.id, choiceId, details, noticeId)
               ).menu,
             );
             setOpen(null);
@@ -1713,8 +1822,8 @@ function Courses({
       tellDone(t('dishChoices.removed', { question: choice.question, dish: dish.name }));
     } catch (error) {
       if (
-        asksFirst(error, removeChoiceAsks(dish.name, choice.question), async () => {
-          onMenu((await api.removeMenuChoice(event.id, choice.id, true)).menu);
+        asksFirst(error, removeChoiceAsks(dish.name, choice.question), async (noticeId) => {
+          onMenu((await api.removeMenuChoice(event.id, choice.id, noticeId)).menu);
           dropOpenRow(dish.id, choice.id);
           if (open?.kind === 'choice' && open.choiceId === choice.id) setOpen(null);
         })
@@ -1837,6 +1946,16 @@ function Courses({
           </Link>
         )}
         <KitchenSheetLink />
+        {manage && prices && courses.some((one) => one.dishes.length > 0) && (
+          <Link
+            id="mc-price"
+            className="gs-pill is-secondary mc-preview"
+            to={`/app/events/${encodeURIComponent(event.id)}/menu/costs`}
+          >
+            <Glyph name="wallet" size={16} weight={2.4} />
+            {t('menuCosts.priceTheMenu')}
+          </Link>
+        )}
         {manage && courses.length > 0 && (
           <div className="mc-add-wrap">
             <button
@@ -2107,8 +2226,21 @@ function Courses({
                   }
                   onFind={(query) => setOpen({ ...open, query })}
                   onAdd={(dish) => void addFromLibrary(openCourse, dish)}
+                  costDish={open.costDish}
+                  onSetCost={() => {
+                    const dish = openCourse.dishes.find((one) => one.id === open.costDish);
+                    if (dish == null) return;
+                    openEditDish(openCourse, dish);
+                    focusAfter.current = 'lib-amount';
+                  }}
                   onStartNew={(name) => {
-                    setOpen({ ...open, tab: 'new', form: { ...open.form, name }, added: '' });
+                    setOpen({
+                      ...open,
+                      tab: 'new',
+                      form: { ...open.form, name },
+                      added: '',
+                      costDish: null,
+                    });
                     focusAfter.current = 'lib-name';
                   }}
                   onPatch={(next) =>
@@ -2194,6 +2326,15 @@ function Courses({
                       : null
                   }
                   firedLock={firedLock}
+                  cost={
+                    prices
+                      ? {
+                          toLibrary: open.toLibrary,
+                          stale: open.stale,
+                          onToLibrary: (toLibrary) => setOpen({ ...open, toLibrary }),
+                        }
+                      : null
+                  }
                   onItems={(items) => setOpen({ ...open, items })}
                   onPatch={(next) => setOpen({ ...open, form: { ...open.form, ...next } })}
                 />
@@ -2285,6 +2426,18 @@ function Courses({
           </aside>
         )}
       </div>
+      {telling != null && (
+        <TellSheet
+          eventId={event.id}
+          timeZone={event.timeZone}
+          scope={telling.scope}
+          onClose={(words) => {
+            focusAfter.current = telling.back;
+            setTelling(null);
+            if (words != null) setSaid({ words });
+          }}
+        />
+      )}
       {changing != null && (
         <MenuChangeDialog
           asks={changing}
@@ -2402,6 +2555,7 @@ function VariantPanel({
       language={language}
       eventCurrency={currency}
       pricedIn={variant?.pricedIn ?? null}
+      stale={open.stale}
       nameLock={isItem(dish, null) ? firedLock : null}
       after={
         dish.libraryDishId != null && <p className="lib-own-copy">{t('eventMenu.copyOnly')}</p>

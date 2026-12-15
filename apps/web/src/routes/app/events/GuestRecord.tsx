@@ -7,7 +7,15 @@ import {
   type TaggedGuest,
   repliedThemselves,
 } from '@soirely/api-client';
-import { REPLY_KEY, companionShown, replyDate, startTicks } from '@soirely/domain';
+import {
+  REPLY_KEY,
+  companionShown,
+  holderStartsComing,
+  isHousehold,
+  nobodyTicked,
+  replyDate,
+  startTicks,
+} from '@soirely/domain';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -46,7 +54,13 @@ export function RecordForm({
   const [replace, setReplace] = useState<'asked' | 'confirmed' | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [ticked, setTicked] = useState(() => startTicks(guest));
+  const household = isHousehold(guest);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(() =>
+    household && holderStartsComing(guest)
+      ? new Set([guest.id, ...startTicks(guest)])
+      : startTicks(guest),
+  );
+  const [noneTicked, setNoneTicked] = useState(false);
   const dirty = answer != null || how != null;
   const noAnswer = tried && answer == null;
   const noHow = tried && how == null;
@@ -69,6 +83,7 @@ export function RecordForm({
                   coming: ticked.has(companion.id),
                 }))
               : [],
+          ...(household && chosen === 'coming' ? { coming: ticked.has(guest.id) } : {}),
           replace: confirmed,
         }),
       );
@@ -82,6 +97,13 @@ export function RecordForm({
         } catch {
           setFailed(true);
         }
+      } else if (
+        error instanceof ApiError &&
+        error.status === 422 &&
+        (error.problem.violations ?? []).some((one) => one.propertyPath === 'companions')
+      ) {
+        setNoneTicked(true);
+        focus(`tick-${guest.id}`);
       } else setFailed(true);
     } finally {
       setBusy(false);
@@ -93,6 +115,11 @@ export function RecordForm({
     if (answer == null || how == null) {
       setTried(true);
       focus(answer == null ? `answer-${GUEST_ANSWERS[0]}` : `how-${GUEST_REPLY_HOWS[0]}`);
+      return;
+    }
+    if (household && nobodyTicked(answer, ticked.size)) {
+      setNoneTicked(true);
+      focus(`tick-${guest.id}`);
       return;
     }
     if (repliedThemselves(guest) && replace !== 'confirmed') {
@@ -182,7 +209,10 @@ export function RecordForm({
                 name={`${id}-answer`}
                 checked={answer === one}
                 data-focus={`answer-${one}`}
-                onChange={() => setAnswer(one)}
+                onChange={() => {
+                  setAnswer(one);
+                  setNoneTicked(false);
+                }}
               />
             </label>
           ))}
@@ -225,29 +255,65 @@ export function RecordForm({
         )}
       </fieldset>
       {answer === 'coming' && guest.companions.length > 0 && (
-        <fieldset className="gs-fieldset">
-          <legend className="gs-legend">{t('guestList.whoComing')}</legend>
+        <fieldset
+          className="gs-fieldset"
+          aria-describedby={noneTicked ? `${id}-ticks-error` : undefined}
+        >
+          <legend className="gs-legend">
+            {household ? t('guestList.householdWhoComing') : t('guestList.whoComing')}
+          </legend>
           <p className="desk-note">
-            {t('guestList.recordPlaces', { count: guest.companions.length, coming: ticked.size })}
+            {household
+              ? t('guestList.householdPeople', {
+                  count: guest.companions.length + 1,
+                  coming: ticked.size,
+                })
+              : t('guestList.recordPlaces', {
+                  count: guest.companions.length,
+                  coming: ticked.size,
+                })}
           </p>
-          {guest.companions.map((companion, at) => (
-            <label key={companion.id} className="gs-tick">
+          {noneTicked && (
+            <p id={`${id}-ticks-error`} className="desk-error">
+              <Glyph name="alert" size={15} weight={2.2} />
+              {t('guestList.tickWhoComing')}
+            </p>
+          )}
+          {[
+            ...(household ? [{ id: guest.id, name: guest.fullName, holder: true }] : []),
+            ...guest.companions.map((companion, at) => ({
+              id: companion.id,
+              name: companionShown(t, guest.fullName, names, at),
+              holder: false,
+            })),
+          ].map((row) => (
+            <label key={row.id} className="gs-tick">
               <input
                 type="checkbox"
                 className="gs-box"
-                checked={ticked.has(companion.id)}
-                onChange={() =>
+                checked={ticked.has(row.id)}
+                data-focus={`tick-${row.id}`}
+                aria-invalid={noneTicked || undefined}
+                aria-describedby={noneTicked ? `${id}-ticks-error` : undefined}
+                onChange={() => {
+                  setNoneTicked(false);
                   setTicked((was) => {
                     const next = new Set(was);
 
-                    if (next.has(companion.id)) next.delete(companion.id);
-                    else next.add(companion.id);
+                    if (next.has(row.id)) next.delete(row.id);
+                    else next.add(row.id);
 
                     return next;
-                  })
-                }
+                  });
+                }}
               />
-              {companionShown(t, guest.fullName, names, at)}
+              {row.name}
+              {row.holder && (
+                <>
+                  {' '}
+                  <span className="gs-named-by">{t('guestList.invitationHolder')}</span>
+                </>
+              )}
             </label>
           ))}
         </fieldset>

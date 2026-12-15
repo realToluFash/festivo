@@ -10,7 +10,6 @@ import type { Action } from './SeatingActs.ts';
 import { free } from './SeatingGeometry.ts';
 import {
   type Seating,
-  editable,
   hexOf,
   isPickedChair,
   itemOf,
@@ -38,13 +37,14 @@ export function tile(m: Seating, it: Item) {
 
 function ChairActions({ m, go, it, chair }: { m: Seating; go: Go; it: Item; chair: number }) {
   const state = it.chairs[chair]?.state;
-  if (!editable(m) || state == null) return null;
+  if (!seatable(m) || state == null) return null;
   return (
     <View style={styles.actions}>
       {state === 'taken' && (
         <TextAction
           label={W.unseat}
           onPress={() => go({ type: 'unseat', id: it.id, chair })}
+          off={m.offline}
           testID="seating.sheet.unseat"
         />
       )}
@@ -52,12 +52,14 @@ function ChairActions({ m, go, it, chair }: { m: Seating; go: Go; it: Item; chai
         <TextAction
           label={W.moveTo}
           onPress={() => go({ type: 'sheet', sheet: { kind: 'move', id: it.id, chair } })}
+          off={m.offline}
           testID="seating.sheet.moveTo"
         />
       )}
       <TextAction
         label={state === 'unusable' ? W.markUsable : W.markUnusable}
         onPress={() => go({ type: 'mark', id: it.id, chair })}
+        off={m.offline}
         testID="seating.sheet.mark"
       />
     </View>
@@ -71,10 +73,13 @@ function TableSheet({ m, go, close }: { m: Seating; go: Go; close: () => void })
   return (
     <ScrollView contentContainerStyle={styles.sheet}>
       <SheetTitle title={it.name} onClose={close} />
+      {m.offline && <Notice words={W.changesNeedConnection} tone="note" />}
       <Text size={14} weight="medium" style={styles.secondary}>
         {`${sectionName(m, it)} · ${shapeWord(it)} · ${ofWords(it)}`}
       </Text>
-      {party != null && <Notice words={say.pick(partyWho(party), party.plus)} tone="note" />}
+      {party != null && !m.offline && (
+        <Notice words={say.pick(partyWho(party), party.plus)} tone="note" />
+      )}
       {it.chairs.map((chair, i) => (
         <View key={i}>
           <ChairRow

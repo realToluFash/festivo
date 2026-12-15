@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Menu\Pick;
 
 use App\Domain\Guest\GuestNeedsRecord;
+use App\Domain\Menu\MenuPublisher;
 use App\Entity\Guest;
 use App\Entity\MealAnswer;
 use App\Enum\ErrorCode;
@@ -39,6 +40,7 @@ final readonly class MealPicks
         private GuestRepository $guestRepository,
         private EntityManagerInterface $entityManager,
         private TranslatorInterface $translator,
+        private MenuPublisher $menuPublisher,
     ) {
     }
 
@@ -64,7 +66,7 @@ final readonly class MealPicks
 
         $event = $guest->getEvent();
         $people = Dict\from_entries(Vec\map(
-            [$guest, ...Vec\filter($this->guestRepository->findCompanionsOf($guest), static fn (Guest $companion): bool => null !== $companion->getFullName() && !$companion->isNotComingByGuest())],
+            [...$guest->isComingWithoutHolder() ? [] : [$guest], ...Vec\filter($this->guestRepository->findCompanionsOf($guest), static fn (Guest $companion): bool => null !== $companion->getFullName() && !$companion->isNotComingByGuest())],
             static fn (Guest $person): array => [$person->getId()->toRfc4122(), $person],
         ));
         $needs = $this->guestNeedsRecord->of(Vec\values($people));
@@ -129,6 +131,7 @@ final readonly class MealPicks
         }
 
         $this->entityManager->flush();
+        $this->menuPublisher->published($guest->getEvent());
 
         if ([] !== $closed) {
             throw new ApiException(ErrorCode::MealPicksClosed, 'menu.picks_closed', members: ['courses' => Vec\unique($closed)]);

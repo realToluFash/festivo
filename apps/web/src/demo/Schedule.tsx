@@ -459,7 +459,10 @@ function ScheduleView({
   function cancelMove() {
     const was = moving;
     setMoving(null);
-    if (was != null) focusAfter.current = was.gone?.back ?? `ro-grip-${was.id}`;
+    if (was == null) return;
+    const grip = `ro-grip-${was.id}`;
+    focusAfter.current =
+      was.gone?.back ?? (document.getElementById(grip) == null ? `ro-open-${was.id}` : grip);
   }
 
   /** A 412, a 409 or a live update: the list again while its place is still offered, else the places, both under the amber line. */

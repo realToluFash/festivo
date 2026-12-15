@@ -10,6 +10,7 @@ use App\Enum\ErrorCode;
 use App\Enum\GuestConditionType;
 use App\Http\Exception\ApiException;
 use App\Repository\GuestGroupRepository;
+use Doctrine\DBAL\Connection;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Str;
@@ -22,7 +23,44 @@ final readonly class GuestConditions
 {
     public function __construct(
         private GuestGroupRepository $guestGroupRepository,
+        private Connection $connection,
     ) {
+    }
+
+    /**
+     * @param ?list<Condition> $conditions null for all guests
+     *
+     * @return list<array<string, mixed>> each guest on the list, never a companion, who matches now: id, full_name, email and mobile
+     */
+    public function matching(Event $event, ?array $conditions): array
+    {
+        [$matching, $parameters] = null === $conditions ? ['TRUE', []] : self::where($conditions);
+
+        return $this->connection->fetchAllAssociative(
+            <<<'SQL'
+                SELECT g.id, g.full_name, g.email, g.mobile FROM guests g
+                WHERE g.event_id = :event
+                  AND g.host_id IS NULL
+                  AND g.removed_at IS NULL
+                  AND
+                SQL . ' ' . $matching,
+            [...$parameters, 'event' => $event->getId()->toRfc4122()],
+        );
+    }
+
+    /** @param list<string> $groupIds each a live group of this event: none deleted, none another event's */
+    public function groupsLiveIn(Event $event, array $groupIds): bool
+    {
+        if (!Iter\all($groupIds, Uuid::isValid(...))) {
+            return false;
+        }
+
+        $found = Vec\map(
+            Vec\filter($this->guestGroupRepository->findEverIn($event, Vec\unique($groupIds)), static fn (GuestGroup $group): bool => !$group->isDeleted()),
+            static fn (GuestGroup $group): string => $group->getId()->toRfc4122(),
+        );
+
+        return Iter\all($groupIds, static fn (string $id): bool => Iter\contains($found, Uuid::fromString($id)->toRfc4122()));
     }
 
     /** @return list<Condition> */

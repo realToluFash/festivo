@@ -23,7 +23,13 @@ describe('Write a follow-up in the app (sc-129290)', () => {
 
   it('opens a follow-up’s row at its conversation', () => {
     expect(page).toContain('(rows.find((row) => row.id === open.id)?.follows ?? open.id)');
-    expect(page).toContain("onPress: () => setOpen({ kind: 'message', id: first.id })");
+    const messageRow = page.slice(
+      page.indexOf('const messageItem ='),
+      page.indexOf('const sectionOf ='),
+    );
+    expect(messageRow).toMatch(
+      /onPress: \(\) => \{[\s\S]*?const back = restored\.current\.get\(first\.id\);[\s\S]*?setOpen\(\{ kind: 'message', id: first\.id \}\);\s*\},/,
+    );
   });
 
   it('starts a row with Follow-up by the rule the web uses', () => {
@@ -51,7 +57,9 @@ describe('Write a follow-up in the app (sc-129290)', () => {
     expect(page).toMatch(/failing\.answered\('list'\);\s*setList\(\{ kind: 'loaded'/);
     expect(page).toMatch(/failing\.answered\('list'\);\s*setList\(\{ kind: 'forbidden' \}\);/);
     expect(page).toMatch(/failing\.failed\('open'\);\s*setFailedId\(openId\);/);
-    expect(page).toMatch(/failing\.answered\('open'\);\s*setDetail\(found\);/);
+    expect(page).toMatch(
+      /failing\.answered\('open'\);\s*if \(found\.state === 'sent' && !found\.sending\) sentDetails\.current\.set\(openId, found\);\s*setDetail\(found\);\s*setFailedId\(null\);/,
+    );
   });
 
   it('says a closed event’s 409 over the follow-up being written, in the API’s words', () => {

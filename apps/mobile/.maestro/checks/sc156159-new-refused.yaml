@@ -1,0 +1,44 @@
+# sc-156159: a stopped organisation's New message, the notice and Send refused, in ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: '.*Scheduled for Send now race.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: messages-${LAYOUT}-list-product
+- tapOn:
+    id: 'messages.new'
+    optional: true
+- tapOn:
+    id: 'messages.mini'
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'messages.body'
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.stop.notice'
+- takeScreenshot: messages-${LAYOUT}-stopped-product
+- tapOn:
+    id: 'messages.body'
+- inputText: 'Dinner starts at seven.'
+- tapOn:
+    id: 'messages.send'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.stop.refused'
+    timeout: 10000
+- assertNotVisible:
+    id: 'messages.check.go'
+- assertVisible: 'Dinner starts at seven.'
+- takeScreenshot: messages-${LAYOUT}-refused-product
+- tapOn:
+    id: 'messages.send'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.stop.refused'
+- takeScreenshot: messages-${LAYOUT}-refusedAgain-product

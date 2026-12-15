@@ -21,10 +21,14 @@ use App\Tests\Double\Messaging\RecordingHub;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
 use Lcobucci\JWT\Encoding\JoseEncoder;
 use Lcobucci\JWT\Token\Parser;
 use Lcobucci\JWT\UnencryptedToken;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
@@ -218,6 +222,32 @@ final class GuestsTest extends ApiTestCase
     }
 
     #[Test]
+    public function pastedRowsAreValidatedTogetherAndAuditedWithoutTheCopiedText(): void
+    {
+        $path = $this->guests() . '/from-paste';
+        $rows = [
+            ['fullName' => 'Kofi Mensah', 'companions' => 1],
+            ['fullName' => '', 'mobile' => ['countryCode' => 'NG', 'number' => '0803 123 4567']],
+        ];
+        $this->as($this->owner, 'POST', $path, ['guests' => $rows]);
+        self::assertSame(422, $this->statusCode());
+        self::assertSame(['guests[1].fullName'], Vec\keys($this->violations()));
+        self::assertSame(0, $this->people());
+
+        $rows[1]['fullName'] = self::ADAEZE;
+        $body = $this->as($this->owner, 'POST', $path, ['guests' => $rows]);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        self::assertSame(['added' => 2], $body);
+        self::assertSame(3, $this->people());
+
+        $entries = self::em()->getRepository(AuditEntry::class)->findBy(['action' => GuestAdder::ADDED]);
+        self::assertCount(3, $entries);
+        foreach ($entries as $entry) {
+            self::assertSame(['source' => [null, 'pasted']], $entry->getChanges());
+        }
+    }
+
+    #[Test]
     public function aPickWithOneRowToFixAddsNobodyAndNamesTheRow(): void
     {
         $this->as($this->owner, 'POST', $this->guests() . '/from-contacts', ['guests' => [
@@ -245,11 +275,33 @@ final class GuestsTest extends ApiTestCase
     }
 
     #[Test]
-    public function addingFromContactsAndReadingTheRoomNeedGuestsManage(): void
+    public function fortyNineNigerianContactsStartNoCountAndFiftyMoreCountThemAfterTheAnswer(): void
+    {
+        $records = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($records);
+        self::service(Connection::class)
+            ->executeStatement(
+                "INSERT INTO guests (id, event_id, full_name, name_key, mobile, position, created_at, updated_at, link_token, check_in_code) SELECT gen_random_uuid(), :event, 'Seeded ' || n, 'seeded ' || n, '+234803' || LPAD(n::text, 7, '0'), 0, NOW(), NOW(), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43) FROM generate_series(1, 150) AS n",
+                ['event' => $this->eventId],
+            );
+
+        $this->as($this->owner, 'POST', $this->guests() . '/from-contacts', ['guests' => $this->nigerianContacts(151, 49)]);
+        self::assertSame(201, $this->statusCode());
+        self::assertSame([], $this->nigeriaAlerts($records));
+
+        $this->as($this->owner, 'POST', $this->guests() . '/from-contacts', ['guests' => $this->nigerianContacts(200, 50)]);
+        self::assertSame(201, $this->statusCode());
+        self::assertSame(['People in Nigeria on guest lists are at 249; at 200 Soirely Ltd is of major importance to the NDPC (sc-127912).'], $this->nigeriaAlerts($records));
+    }
+
+    #[Test]
+    public function addingReviewedGuestsAndReadingTheRoomNeedGuestsManage(): void
     {
         $viewer = $this->member('viewer@ire.events', SeededRole::Member, EventRole::CanView);
 
         $this->as($viewer, 'POST', $this->guests() . '/from-contacts', ['guests' => [['fullName' => 'Kofi Mensah']]]);
+        self::assertSame(403, $this->statusCode());
+        $this->as($viewer, 'POST', $this->guests() . '/from-paste', ['guests' => [['fullName' => 'Kofi Mensah']]]);
         self::assertSame(403, $this->statusCode());
         $this->as($viewer, 'GET', $this->guests() . '/room');
         self::assertSame(403, $this->statusCode());
@@ -578,6 +630,24 @@ final class GuestsTest extends ApiTestCase
         self::assertSame(201, $this->statusCode(), Json\encode($body));
 
         return Type\dict(Type\string(), Type\mixed())->coerce($body['guest'] ?? null);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function nigerianContacts(int $from, int $count): array
+    {
+        return Vec\map(Vec\range($from, $from + $count - 1), static fn (int $n): array => [
+            'fullName' => 'Picked ' . $n,
+            'mobile' => ['countryCode' => 'NG', 'number' => Str\format('+234803%07d', $n)],
+        ]);
+    }
+
+    /** @return list<string> */
+    private function nigeriaAlerts(TestHandler $records): array
+    {
+        return Vec\map(
+            Vec\filter($records->getRecords(), static fn (LogRecord $record): bool => 'people_in_nigeria' === ($record->context['symptom'] ?? null)),
+            static fn (LogRecord $record): string => $record->message,
+        );
     }
 
     private function people(): int

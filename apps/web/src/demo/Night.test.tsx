@@ -173,6 +173,14 @@ describe('Move on the night at a desk (sc-3894)', () => {
     expect(screen.getByRole('button', { name: 'Leave it' })).toBeDefined();
   });
 
+  it('leaves no place left for the item’s title, its Move being gone', SLOW, async () => {
+    await open('move_none_left');
+    fireEvent.click(screen.getByRole('button', { name: 'Leave it' }));
+    const title = screen.getByRole('heading', { level: 2, name: 'Cake cutting' });
+    await waitFor(() => expect(document.activeElement).toBe(title));
+    expect(screen.queryByRole('button', { name: 'Move: Cake cutting' })).toBeNull();
+  });
+
   it(
     'keeps Move open with the amber line when its item was deleted, and leaves to the next row',
     SLOW,

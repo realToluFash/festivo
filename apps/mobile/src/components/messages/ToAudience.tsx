@@ -35,6 +35,7 @@ import {
 
 import { api } from '../../api.ts';
 import { currentLocale } from '../../i18n/index.ts';
+import { useFieldRefusal } from '../../kit/fieldRefusal.ts';
 import { type Counts, type Unloaded, quickWho } from '../../kit/guestMessages.ts';
 import {
   conditionWords,
@@ -279,12 +280,15 @@ export function ToAudience({
       ? t('eventMessages.notSavedOffline')
       : t('eventMessages.failRefused');
   };
-  const refuseName = (wrong: string) =>
+  const [, reportNameRefusal, nameAttempt] = useFieldRefusal<void>(undefined);
+  const refuseName = (wrong: string) => {
+    reportNameRefusal();
     setView((now) =>
       now.panel.kind === 'save' || now.panel.kind === 'rename'
         ? { ...now, panel: { ...now.panel, wrong }, first: 'name' }
         : now,
     );
+  };
 
   const askSave = () => {
     if (conditions.length === 0) {
@@ -445,6 +449,7 @@ export function ToAudience({
           }
           name={panel.name}
           wrong={panel.wrong}
+          errorAttempt={nameAttempt}
           about={
             panel.kind === 'save'
               ? [

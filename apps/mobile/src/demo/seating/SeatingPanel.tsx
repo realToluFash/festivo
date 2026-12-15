@@ -36,7 +36,7 @@ import {
   trayCount,
   trayShown,
 } from './SeatingModel.ts';
-import { FieldBox, Notice, SelectBox, StateMark, Swatch } from './SeatingParts.tsx';
+import { FieldBox, Notice, SelectBox, StateMark, Swatch, markOf } from './SeatingParts.tsx';
 import {
   COLOURS,
   type ChairState,
@@ -105,7 +105,7 @@ function FoldHead({
   );
 }
 
-function BackHead({
+export function BackHead({
   title,
   line,
   onClose,
@@ -702,7 +702,7 @@ function SeatStrip({ m, go, it }: { m: Seating; go: Go; it: Item }) {
           accessibilityLabel={say.chairName(i + 1, chairWord(it, i))}
           testID={`seating.strip.${i}`}
         >
-          <StateMark state={chair.state} side={26} />
+          <StateMark state={markOf(chair)} side={26} />
           <Text
             size={12}
             weight="semibold"
@@ -841,7 +841,7 @@ function ChairPanel({ m, go, it, chair }: { m: Seating; go: Go; it: Item; chair:
         line={`${shapeWord(it)} · ${sectionName(m, it)}`}
       />
       <View style={styles.stateRow}>
-        <StateMark state={state} />
+        <StateMark state={markOf(it.chairs[chair])} />
         <Text size={16} weight="semibold" style={styles.grow}>
           {chairWord(it, chair)}
         </Text>
@@ -903,7 +903,7 @@ export function ChairRow({
     <Row
       title={say.seatNumber(index + 1)}
       line={chairWord(it, index)}
-      lead={<StateMark state={chair?.state ?? 'empty'} />}
+      lead={<StateMark state={markOf(chair)} />}
       selected={selected}
       trail={trail}
       pad={6}

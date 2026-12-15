@@ -348,7 +348,7 @@ describe('Who gets it: To with its conditions, at a desk (sc-3957)', () => {
 
       expect(
         within(list).getByRole('link', {
-          name: /^Parking and the dress code, To Guests who… Is in group: Bride’s family · Hasn’t replied · 2 people didn’t get it/,
+          name: /^Parking and the dress code, To Guests who… Is in group: Bride’s family · Hasn’t replied · Folake Adeyemi · Email and SMS · Reached 4 of 6, 09:41, Not reached · 2/,
         }),
       ).toBeDefined();
       expect(within(list).queryByRole('link', { name: /Is in group: Family/ })).toBeNull();
@@ -752,7 +752,7 @@ describe('Who gets it: To with its conditions, at a desk (sc-3957)', () => {
       await messages('resolvedRow');
       const list = screen.getByRole('region', { name: 'Messages' });
       const row = within(list).getByRole('link', {
-        name: 'Please reply by Friday, To Guests who… Hasn’t replied · Is in group: Family · Reached 6 of 6, Oct 29',
+        name: 'Please reply by Friday, To Guests who… Hasn’t replied · Is in group: Family · Folake Adeyemi · Email and SMS · Reached 6 of 6, Oct 29',
       });
 
       expect(row.getAttribute('aria-current')).toBe('true');

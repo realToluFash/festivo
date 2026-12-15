@@ -32,6 +32,22 @@ final class WhatsAppRateCardRepository extends ServiceEntityRepository
             ->getOneOrNullResult();
     }
 
+    /**
+     * Cards loaded to apply after `$at`, in the order they will start to apply.
+     *
+     * @return list<WhatsAppRateCard>
+     */
+    public function findApplyingAfter(DateTimeImmutable $at): array
+    {
+        return $this->createQueryBuilder('c')
+            ->where('c.appliesFrom > :at')
+            ->setParameter('at', $at->setTimezone(new DateTimeZone('UTC')), Types::DATETIME_IMMUTABLE)
+            ->orderBy('c.appliesFrom', 'ASC')
+            ->addOrderBy('c.effectiveOn', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
     public function findOneEffectiveOn(DateTimeImmutable $date): ?WhatsAppRateCard
     {
         return $this->createQueryBuilder('c')

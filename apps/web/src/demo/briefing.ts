@@ -426,6 +426,8 @@ export interface BriefingStart {
   open: string | null;
   /** Contact details removed after the event: every Link cell says so (sc-75033). */
   erased: boolean;
+  /** sc-156159: Soirely stopped the organisation's messages, so every send here is refused. */
+  messagesStopped: boolean;
 }
 
 /** The reminder card and the S2 lines (sc-4333), on its own states only. */
@@ -444,6 +446,8 @@ export interface NoticesStart {
   /** A page opened before End now: its sends are refused, and it reloads Finished. */
   stale: boolean;
   alreadyOver: boolean;
+  /** sc-12923: the event's clock in minutes from Saturday's midnight, or null before the day. */
+  now: number | null;
 }
 
 function start(o: Partial<BriefingStart> & Pick<BriefingStart, 'name' | 'note'>): BriefingStart {
@@ -474,6 +478,7 @@ function start(o: Partial<BriefingStart> & Pick<BriefingStart, 'name' | 'note'>)
     notices: null,
     open: null,
     erased: false,
+    messagesStopped: false,
     ...o,
   };
 }
@@ -663,9 +668,13 @@ function notices(o: Partial<NoticesStart> = {}): NoticesStart {
     removing: null,
     stale: false,
     alreadyOver: false,
+    now: null,
     ...o,
   };
 }
+
+/** Sunday 00:20: Kelechi's and Chidi's end-of-shift reminders went at 23:15 and Yusuf's at 00:15; the event runs to 01:00, so it is not yet Finished. */
+const AFTER_THE_LAST_REMINDER = 24 * 60 + 20;
 
 function noticed(
   o: Partial<BriefingStart> & Pick<BriefingStart, 'name' | 'note'>,
@@ -1043,6 +1052,12 @@ const STATES = {
       quiet: true,
       result: { lines: resultLines(0, 1, 0, 1, 2), held: [] },
     }),
+  stopped: () =>
+    start({
+      name: 'The staff briefing: the notice, and Send the briefing refused',
+      note: 'Soirely stopped Ire Events’ messages at 09:20. Press Send the briefing to 3, Send to 2 changed or a row’s Send again: no check, nothing queued, no credits move, and the refusal on the card. Copy link still copies.',
+      messagesStopped: true,
+    }),
   sendFailed: () =>
     start({
       name: 'The send failed outright',
@@ -1053,7 +1068,7 @@ const STATES = {
   noticesList: () =>
     noticed({
       name: 'The reminder card, and the lines under Briefing',
-      note: 'Next on Friday, Oct 16, to 5 people, the credits line, who is left out. Grace waits, Kelechi is held for quiet hours, Tope was told by push, Yusuf was not delivered, Amina can’t be reached. Turn the switch off and on.',
+      note: 'Next on Friday, Oct 16, to 5 people, the credits line, Up to 3 reminders at the end of shifts (Kelechi, Chidi and Yusuf have no app; Chidi counts though not briefed), who is left out. Grace waits, Kelechi is held for quiet hours, Tope was told by push, Yusuf was not delivered, Amina can’t be reached. Turn the switch off and on.',
     }),
   noticesSeveralShifts: () =>
     noticed({
@@ -1065,16 +1080,31 @@ const STATES = {
     noticed(
       {
         name: 'The reminder has gone (the eve)',
-        note: 'Sent on Friday, Oct 16, to 5 people, and nothing else: no cost line and no left-out lines. The roster still names who was not sent. Kelechi was told by WhatsApp.',
+        note: 'Sent on Friday, Oct 16, to 5 people, then Up to 3 reminders at the end of shifts: no cost line and no left-out lines. The roster still names who was not sent. Kelechi was told by WhatsApp.',
         people: eve(),
       },
       { sent: SENT_FRIDAY },
     ),
+  noticesEvePassed: () =>
+    noticed(
+      {
+        name: 'Sent, and every end-of-shift reminder time passed',
+        note: 'Sunday 00:20, the event running to 01:00: Kelechi’s and Chidi’s reminder times (23:15) and Yusuf’s (00:15) have passed, so the Sent line stands alone, with no ceiling line.',
+        people: eve(),
+      },
+      { sent: SENT_FRIDAY, now: AFTER_THE_LAST_REMINDER },
+    ),
+  noticesAllPush: () =>
+    noticed({
+      name: 'Everyone on push',
+      note: 'All seven signed in to the app with notifications allowed: no cost line and no ceiling line, as push is never counted. Chidi and Amina are not briefed.',
+      people: noticePeople().map((one) => ({ ...one, app: true })),
+    }),
   noticesReminderOff: () =>
     noticed(
       {
         name: 'The reminder switched off',
-        note: 'Nothing under what it does while it is off. Turn it on.',
+        note: 'Both sentences of what it does, and nothing under them while it is off: no ceiling line. Turn it on.',
       },
       { on: false },
     ),
@@ -1098,7 +1128,7 @@ const STATES = {
   noticesNoneBriefed: () =>
     noticed({
       name: 'Nobody briefed yet',
-      note: 'Nobody to remind yet, with 6 not briefed and 1 who can’t be reached.',
+      note: 'Nobody to remind yet, then Up to 3 reminders at the end of shifts (the end-of-shift reminder needs no briefing), with 6 not briefed and 1 who can’t be reached.',
       people: noticePeople().map((one) => ({ ...one, brief: 'none', link: 'none', notice: null })),
     }),
   noticesReadOnly: () =>
@@ -1275,6 +1305,7 @@ export function briefingRosterStart(raw: string | null): RosterStart | null {
         })
       : null,
     briefing: b,
+    messagesStopped: b.messagesStopped,
   });
 }
 
@@ -1378,6 +1409,7 @@ export const BRIEFING_PAGES: readonly { name: string; states: readonly DemoLink[
         'resultHeld',
         'resultHeldRefused',
         'sendFailed',
+        'stopped',
       ] as const
     ).map(link),
   },
@@ -1408,6 +1440,23 @@ export const NOTICE_PAGES: readonly { name: string; states: readonly DemoLink[] 
         'noticesCostShortAsked',
         'noticesCostShortAskedOne',
         'noticesCostShortAskFailed',
+      ] as const
+    ).map(link),
+  },
+  {
+    name: 'The end-of-shift reminder’s sentence and ceiling line (sc-12923)',
+    states: (
+      [
+        'noticesList',
+        'noticesCostCredits',
+        'noticesCostShort',
+        'noticesCostShortReadOnly',
+        'noticesEve',
+        'noticesEvePassed',
+        'noticesNoneBriefed',
+        'noticesAllPush',
+        'noticesReminderOff',
+        'noticesFinishedSent',
       ] as const
     ).map(link),
   },

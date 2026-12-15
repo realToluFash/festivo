@@ -17,6 +17,9 @@ import {
 import {
   ABOVE_FOUR,
   ANA,
+  CHIEF_HOUSEHOLD,
+  CHIEF_NAMED,
+  CHIEF_PLACE_LEFT,
   COLOURS,
   FOLAKE,
   type Item,
@@ -35,6 +38,7 @@ import {
   sampleItems,
   sampleTray,
 } from './SeatingSample.ts';
+import { type Meanwhile, layoutPick, withLongName } from './SeatingLayouts.ts';
 import { W, say } from './SeatingWords.ts';
 
 const BOTH = [PRIYA, SADE];
@@ -98,6 +102,7 @@ export function blank(layout: Layout): Seating {
     sheet: null,
     fields: NO_FIELDS,
     start: { name: '', width: '', length: '', errors: {} },
+    layouts: layoutPick(),
     roomDraft: { name: ROOM.name, width: '24', length: '18', error: null },
     outside: [],
     wallAt: null,
@@ -203,6 +208,23 @@ function seatEveryone(m: Seating): Seating {
   }, m);
 }
 
+/** sc-5223: the household coming without its named guest, first in Without a seat; or, with its named companions seated, only its unnamed place. */
+function household(m: Seating, placeLeft: boolean): Seating {
+  if (!placeLeft) return { ...m, tray: [CHIEF_HOUSEHOLD, ...m.tray] };
+  const withNamed = { ...m, tray: [CHIEF_NAMED, ...m.tray] };
+  const table = withNamed.items.find(
+    (it) => it.kind !== 'row' && it.kind !== 'single' && free(it) >= partySize(CHIEF_NAMED),
+  );
+  const seated =
+    table == null
+      ? withNamed
+      : settled(
+          run(withNamed, { type: 'pick', id: CHIEF_NAMED.id }, { type: 'seatAt', id: table.id }),
+        );
+
+  return { ...seated, trayOpen: m.trayOpen, tray: [CHIEF_PLACE_LEFT, ...seated.tray] };
+}
+
 function withNobodyComing(m: Seating): Seating {
   return {
     ...m,
@@ -286,6 +308,22 @@ function tablet(state: SeatingState, b: Seating): Seating {
       });
     case 'offlineRoom':
       return offline({ ...room, roomDraft: { ...room.roomDraft, width: '26' } });
+    case 'layCard':
+    case 'layCardNone':
+    case 'layFrom':
+    case 'layFromChosen':
+    case 'layFromNothing':
+    case 'layFromNone':
+    case 'layFromDeleted':
+    case 'layFromFailed':
+    case 'layUseFailed':
+    case 'layFromOffline':
+    case 'layFromDrops':
+    case 'layFromFeet':
+    case 'layFromLong':
+    case 'layConflict':
+    case 'layUsed':
+      return fromLayouts(state, b);
     case 'offlineSectionDrops':
       return { ...windowSi(b), goingOff: true };
     case 'offlineSectionBack':
@@ -679,6 +717,9 @@ function tablet(state: SeatingState, b: Seating): Seating {
       return chosen(b, 't4', { zoom: at(0.375, 1590, 820) });
     case 'seat':
       return seat;
+    case 'householdWithout':
+    case 'householdPlaceLeft':
+      return household(seat, state === 'householdPlaceLeft');
     case 'picked':
       return kwame;
     case 'seated':
@@ -845,6 +886,57 @@ function fromDetails(state: SeatingState, seated: Seating): Seating {
   }
 }
 
+/** Start from a layout on the tablet (sc-158852): the card, the list and each refusal, each the moment after the press. */
+function fromLayouts(state: SeatingState, b: Seating): Seating {
+  const card = { ...b, load: 'noPlan' as const, people: [] };
+  const open = run(card, { type: 'openLayouts' });
+  const chosen = run(open, { type: 'chooseLayout', id: 'lay-garden' });
+  const meanwhile = (m: Seating, change: Partial<Meanwhile>): Seating => ({
+    ...m,
+    layouts: { ...m.layouts, meanwhile: { ...m.layouts.meanwhile, ...change } },
+  });
+  const theirs = { room: b.room, items: b.items, sections: b.sections };
+  switch (state) {
+    case 'layCardNone':
+      return { ...card, layouts: layoutPick([]) };
+    case 'layFrom':
+      return open;
+    case 'layFromChosen':
+      return chosen;
+    case 'layFromNothing':
+      return run(open, { type: 'useLayout' });
+    case 'layFromNone':
+      return run({ ...card, layouts: layoutPick([]) }, { type: 'openLayouts' });
+    case 'layFromDeleted':
+      return run(meanwhile(chosen, { gone: 'lay-garden' }), { type: 'useLayout' });
+    case 'layFromFailed':
+      return { ...open, layouts: { ...open.layouts, listed: 'failed' } };
+    case 'layUseFailed':
+      return run(meanwhile(chosen, { fails: true }), { type: 'useLayout' });
+    case 'layFromOffline':
+      return offline(chosen);
+    case 'layFromDrops':
+      return { ...chosen, goingOff: true };
+    case 'layFromFeet':
+      return { ...chosen, units: 'us', country: 'US', paper: sheetPaper('US') };
+    case 'layFromLong':
+      return run(
+        { ...card, layouts: layoutPick(withLongName()) },
+        { type: 'openLayouts' },
+        {
+          type: 'chooseLayout',
+          id: 'lay-long',
+        },
+      );
+    case 'layConflict':
+      return run(meanwhile(chosen, { plan: theirs }), { type: 'useLayout' });
+    case 'layUsed':
+      return run(chosen, { type: 'useLayout' });
+    default:
+      return card;
+  }
+}
+
 function phone(state: SeatingState, b: Seating): Seating {
   const open = { ...b, trayOpen: true };
   const picked = run(open, { type: 'pick', id: 'joaquin' });
@@ -857,6 +949,22 @@ function phone(state: SeatingState, b: Seating): Seating {
       return { ...b, load: state };
     case 'offlineNoPlan':
       return { ...b, load: 'noPlan', offline: true };
+    case 'layCard':
+    case 'layCardNone':
+    case 'layFrom':
+    case 'layFromChosen':
+    case 'layFromNothing':
+    case 'layFromNone':
+    case 'layFromDeleted':
+    case 'layFromFailed':
+    case 'layUseFailed':
+    case 'layFromOffline':
+    case 'layFromDrops':
+    case 'layFromFeet':
+    case 'layFromLong':
+    case 'layConflict':
+    case 'layUsed':
+      return { ...b, load: 'noPlan' };
     case 'readOnly':
       return { ...b, readOnly: true };
     case 'offline':
@@ -864,6 +972,9 @@ function phone(state: SeatingState, b: Seating): Seating {
       return { ...b, offline: true, comingBack: state === 'backOnline' };
     case 'seat':
       return open;
+    case 'householdWithout':
+    case 'householdPlaceLeft':
+      return household(open, state === 'householdPlaceLeft');
     case 'picked':
       return picked;
     case 'seated':
@@ -911,6 +1022,13 @@ function phone(state: SeatingState, b: Seating): Seating {
     default:
       return common(state, b);
   }
+}
+
+/** The planning sample on every layout, the phone's too, under the assistant's proposal (sc-147449): the web's chairs, so both demos propose the same seats. */
+export function planningOf(state: SeatingState | null, layout: Layout): Seating {
+  const b = { ...blank(layout), day: false, items: sampleItems(false), tray: sampleTray(false) };
+  if (state == null || state === 'plan') return b;
+  return { ...(layout === 'phone' ? phone(state, b) : tablet(state, b)), held: true };
 }
 
 /** The model a deep link opens on: the iPad's planning sample, or the iPhone's on the day (seating-a-spec §6). */

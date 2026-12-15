@@ -1,0 +1,7 @@
+{
+    "source": "The organiser context's primary overloaded and its fallback answering (sc-3987)",
+    "byModel": {
+        "claude-haiku-5-5": "overloaded_later",
+        "claude-sonnet-5-5": "text"
+    }
+}

@@ -49,6 +49,10 @@ export interface StepBar {
   tone: 'undo' | 'amber' | 'pick';
   words: string;
   undo?: () => unknown;
+  /** The Undo is the room history's latest step (sc-5029), not a seating's own. */
+  room?: boolean;
+  /** A feature's add Undo, which the next room step takes down so the keys undo that step first (sc-5029). */
+  givesWay?: boolean;
   /** Choices said beside the words, such as Seat just {name} and Cancel (sc-4013). */
   acts?: { label: string; run: () => void }[];
   /** The place the step seated, lit on Tables while its message stands. */

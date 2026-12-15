@@ -22,6 +22,7 @@ import {
   refusalOf,
 } from './messages.ts';
 import { BellRow, MessagesBell } from './MessagesBell.tsx';
+import { ChosenChips } from './MessagesChoose.tsx';
 import { useInbox } from './messagesContext.ts';
 import {
   type InviteDraft,
@@ -46,12 +47,18 @@ import type { OneGuest } from './messagesTo.ts';
 import { chipWords } from './messagesTo.ts';
 import { OnEscape, TickChip } from './MessagesCompose.tsx';
 import { WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
+import { PreviewBar } from './MessagesPreviewBar.tsx';
+import { useFooterWords } from './useFooterWords.ts';
+import { useToRowTight } from './toRowRoom.ts';
+import { WholeWords } from './WholeWords.tsx';
 import { counterOf, firstTextLine } from './messagesSms.ts';
 import './messagesSms.css';
 import { FILL_MS, PreviewAs, PreviewBones } from './MessagesPreview.tsx';
 import { PW } from './messagesPreviewWords.ts';
 import { ToPopover } from './MessagesTo.tsx';
 import { WaitBlock } from './MessagesWaits.tsx';
+import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
+import { STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import { WaAnswers } from './MessagesTap.tsx';
 import { demoWords } from './demoWords.ts';
 import './messagesInvite.css';
@@ -85,10 +92,15 @@ export function InviteCompose() {
   const { inbox, act, focus, to: event } = useInbox();
   const draft = inbox.draft;
   const [toOpen, setToOpen] = useState(draft?.openTo === true);
+  const [toChoosing, setToChoosing] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  const stop = useSendingStopped('invitations', 'invite');
   const chip = useRef<HTMLButtonElement>(null);
+  const toRow = useRef<HTMLDivElement>(null);
   const byId = useId();
   const { viewed } = event;
+  const pill = draft == null ? '' : chipWords(draft.to, event.book, INVITE_WORLD);
+  const tight = useToRowTight(toRow, `${pill} ${draft?.step ?? ''}`);
 
   useEffect(() => viewed(), [viewed]);
 
@@ -117,6 +129,11 @@ export function InviteCompose() {
       focus('body');
       return;
     }
+    if (stop.press()) {
+      if (current.step === 'preview') act({ kind: 'draft', draft: { step: 'write' } });
+      focus(STOPPED_FOCUS);
+      return;
+    }
     act({
       kind: 'draft',
       draft: { step: 'check', invite: { ...invite, wrong: false, pressed: true } },
@@ -129,13 +146,25 @@ export function InviteCompose() {
     focus('body');
   }
 
+  function go(): void {
+    if (!stop.confirm()) {
+      act({ kind: 'go' });
+      focus('cancel');
+      return;
+    }
+    const { seeAll: _open, ...shut } = invite;
+
+    act({ kind: 'draft', draft: { step: 'write', invite: shut } });
+    focus(STOPPED_FOCUS);
+  }
+
   return (
     <div className="mg-in is-compose">
       <h2 className="desk-unseen">{MW.invitation}</h2>
       {draft.step === 'preview' && <BellRow />}
       {draft.step !== 'preview' && (
         <header className="mg-to-head">
-          <div className="mg-to-row">
+          <div ref={toRow} className={tight ? 'mg-to-row is-tight' : 'mg-to-row'}>
             <span className="mg-to-label">{MW.to}</span>
             <div className="mg-to-at">
               <button
@@ -145,9 +174,12 @@ export function InviteCompose() {
                 aria-haspopup="dialog"
                 aria-expanded={toOpen}
                 data-focus="to-chip"
-                onClick={() => setToOpen((open) => !open)}
+                onClick={() => {
+                  setToChoosing(false);
+                  setToOpen((open) => !open);
+                }}
               >
-                {chipWords(draft.to, event.book, INVITE_WORLD)}
+                <span className="mg-to-words">{pill}</span>
                 <Glyph name="chevdown" size={14} weight={2.6} />
               </button>
               {toOpen && (
@@ -163,11 +195,20 @@ export function InviteCompose() {
                     setToOpen(false);
                     if (back) focus('to-chip');
                   }}
+                  choosingFirst={toChoosing}
                 />
               )}
             </div>
             <MessagesBell />
           </div>
+          <ChosenChips
+            to={draft.to}
+            onPick={(to) => act({ kind: 'draft', draft: { to } })}
+            onMore={() => {
+              setToChoosing(true);
+              setToOpen(true);
+            }}
+          />
           <div className="mg-by-row" role="group" aria-labelledby={byId}>
             <span id={byId} className="mg-by-label">
               {MW.letThemKnowBy}
@@ -184,26 +225,14 @@ export function InviteCompose() {
           <div className="mg-compose-body is-top">
             <InvitePreview draft={draft} invite={invite} />
           </div>
-          <div className="mg-preview-bar">
-            <button type="button" className="desk-text" data-focus="preview-edit" onClick={edit}>
-              <Glyph name="pen" size={17} weight={2.2} />
-              {MW.edit}
-            </button>
-            <button type="button" className="desk-text" aria-pressed="true" onClick={edit}>
-              <Glyph name="eye" size={17} weight={2.2} />
-              {MW.previewOn}
-            </button>
-            <span className="today-grow" />
-            <button type="button" className="mg-send" aria-label={MW.send} onClick={send}>
-              <Glyph name="send" size={20} weight={2.4} />
-            </button>
-          </div>
+          <PreviewBar onEdit={edit} onSend={send} />
         </>
       ) : (
         <>
           <div className="mg-compose-body">
             {first != null && <Inset guest={first} />}
-            {draft.step === 'check' && <InviteCard draft={draft} invite={invite} />}
+            {draft.step === 'check' && <InviteCard draft={draft} invite={invite} onGo={go} />}
+            {draft.step === 'write' && <StoppedSlot stop={stop} />}
             {draft.step === 'write' && inbox.cancelled && (
               <p className="mg-status" role="status">
                 <Glyph name="info" size={15} weight={2.2} />
@@ -211,6 +240,7 @@ export function InviteCompose() {
               </p>
             )}
           </div>
+          <StoppedAbove stop={stop} />
           <NoteBox
             invite={invite}
             held={draft.step === 'check'}
@@ -291,6 +321,7 @@ function NoteBox({
   onSend: () => void;
   onPreview: () => void;
 }) {
+  const words = useFooterWords();
   const noteId = useId();
   const hintId = useId();
   const wrongId = useId();
@@ -310,9 +341,9 @@ function NoteBox({
         onSend();
       }}
     >
-      <label htmlFor={noteId} className="mg-tell-label">
-        {MW.noteForGuests}
-        <span className="mg-optional">{MW.optional}</span>
+      <label htmlFor={noteId} className="mg-tell-label" lang={words.lang}>
+        {words.noteForGuests}
+        <span className="mg-optional">{words.optional}</span>
       </label>
       <textarea
         id={noteId}
@@ -352,10 +383,10 @@ function NoteBox({
       )}
       {held ? (
         <p id={hintId} className="mg-tell-hint">
-          {invite.wa == null ? IW.noteHint : MW.noteHint}
+          {invite.wa == null ? words.noteHint : MW.noteHint}
         </p>
       ) : (
-        <div className="mg-tools">
+        <div className="mg-tools" lang={words.lang}>
           <button
             type="button"
             className="desk-text mg-preview-tool"
@@ -365,15 +396,15 @@ function NoteBox({
             onClick={onPreview}
           >
             <Glyph name="eye" size={17} weight={2.2} />
-            {MW.preview}
+            {words.preview}
           </button>
           <span id={hintId} className="mg-goes-page">
-            {invite.wa == null ? IW.noteHint : MW.noteHint}
+            <WholeWords text={invite.wa == null ? words.noteHint : MW.noteHint} />
           </span>
           <button
             type="submit"
             className="mg-send"
-            aria-label={MW.send}
+            aria-label={words.send}
             aria-keyshortcuts="Meta+Enter Control+Enter"
             aria-describedby={refused == null ? undefined : refusedId}
             data-focus="send"
@@ -452,7 +483,15 @@ function InviteSeeAll({
 }
 
 /** The invitation's check, or why it cannot go (sc-3971): a card in the stream, Escape and Change it give the note back. */
-function InviteCard({ draft, invite }: { draft: Draft; invite: InviteDraft }) {
+function InviteCard({
+  draft,
+  invite,
+  onGo,
+}: {
+  draft: Draft;
+  invite: InviteDraft;
+  onGo: () => void;
+}) {
   const { inbox, act, focus, to } = useInbox();
   const result = inviteCheck(draft, inbox.balance, to.book.groups);
   const sentenceId = useId();
@@ -589,7 +628,8 @@ function InviteCard({ draft, invite }: { draft: Draft; invite: InviteDraft }) {
           )}
           <ReachLines whatsApp={result.whatsApp} instead={result.instead} />
           {result.credits != null && <p className="mg-credits">{result.credits}</p>}
-          {result.waits != null && <WaitBlock waits={result.waits} />}
+          {result.waits != null && <WaitBlock waits={result.waits} onGo={onGo} />}
+          {result.reminders != null && <p className="mg-credits">{result.reminders}</p>}
         </>
       )}
       <div className="mg-check-acts">
@@ -597,10 +637,7 @@ function InviteCard({ draft, invite }: { draft: Draft; invite: InviteDraft }) {
           type="button"
           className="button button-primary mg-go"
           data-focus="go"
-          onClick={() => {
-            act({ kind: 'go' });
-            focus('cancel');
-          }}
+          onClick={onGo}
         >
           {many('sendTo', result.count)}
         </button>

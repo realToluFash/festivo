@@ -14,10 +14,18 @@ export const MAKE_LIVE_STATES = [
   { key: 'makeLiveOfferPart', name: 'The offer, credits for some texts' },
   { key: 'makeLiveOfferWhatsApp', name: 'The offer, texts and WhatsApp at marketing (sc-45251)' },
   { key: 'makeLiveOfferWhatsAppOnly', name: 'The offer, WhatsApp only, at utility (sc-45251)' },
+  {
+    key: 'makeLiveOfferWhatsAppWaits',
+    name: 'The offer, too few credits: WhatsApp and texts wait (sc-45251)',
+  },
   { key: 'makeLiveOfferSending', name: 'Sending…' },
   { key: 'makeLiveOfferSent', name: 'After Send them: the toast and Messages' },
   { key: 'makeLiveOfferNotYet', name: 'After Not yet: Live, no toast' },
   { key: 'makeLiveOfferNotSent', name: 'Not sent' },
+  {
+    key: 'makeLiveOfferStopped',
+    name: 'Messages stopped by Soirely: Send them refused (sc-156159)',
+  },
   { key: 'makeLiveOfferNobody', name: 'Nobody can be reached: no offer' },
   { key: 'makeLiveOfferRefused', name: 'Refused after Send them' },
   { key: 'makeLiveOfferForbidden', name: 'The role no longer sends (403)' },

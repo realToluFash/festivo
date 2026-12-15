@@ -13,7 +13,7 @@ import {
 } from '@soirely/api-client';
 
 import { needsLength } from '@soirely/domain';
-import { type Party, comingWith, placeOf } from './party.ts';
+import { type Party, comingWith, holderComing, placeOf } from './party.ts';
 
 export type Field = 'other' | 'words' | 'access';
 export const FIELDS: readonly Field[] = ['other', 'words', 'access'];
@@ -96,10 +96,10 @@ interface Coming {
   place: number | null;
 }
 
-/** The guest, then each place left Coming on Who's coming with you?, in its order (sc-48740). */
+/** The guest, then each place left Coming on Who's coming with you?, in its order (sc-48740); a household's named guest on Not coming has no card (sc-5223). */
 function comingPeople(party: Party): Coming[] {
   return [
-    { key: YOU, name: null, place: null },
+    ...(holderComing(party) ? [{ key: YOU, name: null, place: null }] : []),
     ...comingWith(party).map((one) => ({
       key: one.id,
       name: one.name,

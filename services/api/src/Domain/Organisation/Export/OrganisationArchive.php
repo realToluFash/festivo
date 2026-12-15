@@ -201,6 +201,13 @@ final readonly class OrganisationArchive
                AND g.full_name <> '' AND o.full_name <> ''
              ORDER BY ev.starts_at_utc, n.event_id, n.id
             SQL,
+        'seating_layouts' => <<<'SQL'
+            SELECT l.id, l.name, l.room::text AS room, l.tables, l.seats, u.name AS saved_by, l.created_at
+              FROM seating_layouts l
+              LEFT JOIN users u ON u.id = l.saved_by_id
+             WHERE l.organisation_id = :organisation
+             ORDER BY l.name_key, l.id
+            SQL,
         'menu_courses' => <<<'SQL'
             SELECT c.id, c.event_id, c.position, c.name, c.served_at AS served_time, c.guests_choose, c.skippable
               FROM menu_courses c

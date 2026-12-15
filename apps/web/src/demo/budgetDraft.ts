@@ -23,7 +23,7 @@ export const BD = {
   draftIntro: (n: number) =>
     n === 1 ? 'Here is 1 cost to start from.' : `Here are ${n} costs to start from.`,
   noTotal:
-    'No total is given: these are rates. Once accepted, the budget counts each from your guests, tables and shifts.',
+    'No total is given: these are rates. Once accepted, the budget counts each from your guests, tables and days.',
   guess: 'A guess',
   accept: 'Accept',
   discard: 'Discard',
@@ -77,6 +77,7 @@ export const BASIS_NAMES: Record<Basis, string> = {
   perStaffHour: 'Per staff hour',
   perDay: 'Per day',
   fixed: 'Fixed',
+  fromMenu: 'From the menu',
 };
 
 export const BASIS_UNITS: Record<Basis, string> = {
@@ -85,6 +86,7 @@ export const BASIS_UNITS: Record<Basis, string> = {
   perStaffHour: 'an hour',
   perDay: 'a day',
   fixed: '',
+  fromMenu: '',
 };
 
 const TYPE_PLURALS: Partial<Record<EventType, string>> = {
@@ -187,13 +189,14 @@ export interface LeftOut {
 export const REASONS = {
   inBudget: 'it is already in the budget',
   incomplete: 'it was incomplete',
+  staffHours: 'staff hours are costed from Staff rates',
 } as const;
 
 function whole(rate: number): boolean {
   return Number.isInteger(rate) && rate > 0;
 }
 
-/** What the server keeps of the model's answer: duplicates and incomplete rates left out with their reasons, and every rate history knows set from history. */
+/** What the server keeps of the model's answer: staff hours, duplicates and incomplete rates left out with their reasons, and every rate history knows set from history. */
 export function proposalsOf(
   raws: readonly Raw[],
   budget: readonly Costed[],
@@ -206,6 +209,10 @@ export function proposalsOf(
   const leftOut: LeftOut[] = [];
 
   raws.forEach((raw, at) => {
+    if (raw.basis === 'perStaffHour') {
+      leftOut.push({ name: raw.name.trim(), reason: REASONS.staffHours });
+      return;
+    }
     if (budget.some((one) => sameCost(one, raw))) {
       leftOut.push({ name: raw.name.trim(), reason: REASONS.inBudget });
       return;
@@ -391,7 +398,6 @@ export const PAST: readonly PastEvent[] = [
     costs: [
       { name: 'Main course', category: 'catering', basis: 'perHead', actual: 4800 },
       { name: 'Canapés', category: 'catering', basis: 'perHead', actual: 1400 },
-      { name: 'Service staff', category: 'staffing', basis: 'perStaffHour', actual: 1500 },
     ],
   },
   {
@@ -405,7 +411,6 @@ export const PAST: readonly PastEvent[] = [
     costs: [
       { name: 'Main Course', category: 'catering', basis: 'perHead', actual: 5500 },
       { name: 'Canapés', category: 'catering', basis: 'perHead', actual: 1800 },
-      { name: 'Service staff', category: 'staffing', basis: 'perStaffHour', actual: 1800 },
     ],
   },
   {
@@ -419,7 +424,6 @@ export const PAST: readonly PastEvent[] = [
     costs: [
       { name: 'Main course', category: 'catering', basis: 'perHead', actual: 5100 },
       { name: 'Canapés', category: 'catering', basis: 'perHead', actual: 1500 },
-      { name: 'Service staff', category: 'staffing', basis: 'perStaffHour', actual: 1650 },
     ],
   },
   {
@@ -457,12 +461,13 @@ export const PAST: readonly PastEvent[] = [
 export const RAW_MIXED: readonly Raw[] = [
   { name: 'Main course', category: 'catering', basis: 'perHead', rate: 4500 },
   { name: 'Canapés', category: 'catering', basis: 'perHead', rate: 900 },
-  { name: 'Service staff', category: 'staffing', basis: 'perStaffHour', rate: 1600 },
+  { name: 'Security', category: 'staffing', basis: 'fixed', rate: 45000 },
   { name: 'Centrepieces', category: 'flowers', basis: 'perTable', rate: 3500 },
   { name: 'Marquee hire', category: 'hire', basis: 'perDay', rate: 120000 },
   { name: 'DJ', category: 'music', basis: 'fixed', rate: 80000 },
   { name: 'Photographer', category: 'photography', basis: 'fixed', rate: 250000 },
   { name: 'Late-night snacks', category: 'catering', basis: 'perHead', rate: 750.5 },
+  { name: 'Bar staff', category: 'staffing', basis: 'perStaffHour', rate: 1600 },
 ];
 
 export const RAW_COLD: readonly Raw[] = [
@@ -470,7 +475,7 @@ export const RAW_COLD: readonly Raw[] = [
   { name: 'Room hire', category: 'venue', basis: 'perDay', rate: 180000 },
   { name: 'Centrepieces', category: 'flowers', basis: 'perTable', rate: 3500 },
   { name: 'Photographer', category: 'photography', basis: 'fixed', rate: 200000 },
-  { name: 'Service staff', category: 'staffing', basis: 'perStaffHour', rate: 1600 },
+  { name: 'Security', category: 'staffing', basis: 'fixed', rate: 45000 },
 ];
 
 export const RAW_NOTHING: readonly Raw[] = [

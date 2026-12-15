@@ -178,6 +178,7 @@ final readonly class EnquiryEditor
     {
         $this->mayEdit($enquiry, $viewer);
         $line = $this->enquiryRules->lostLine($typedLine);
+        self::notWon($enquiry);
 
         if (EnquiryStatus::Open !== $enquiry->getStatus()) {
             throw ApiException::conflict('enquiries.not_open');
@@ -187,6 +188,7 @@ final readonly class EnquiryEditor
         $enquiry->setStatus(EnquiryStatus::Lost);
         $enquiry->setLost($reason, $line);
         $enquiry->setClosedAt($now);
+        $enquiry->setEventDeletedAt(null);
         $this->consultationEditor->cancelAhead($enquiry, $viewer);
         $enquiry->setChangedAt($now);
         $this->recordChange(self::CLOSED_AS_LOST, $enquiry, $viewer, [
@@ -199,6 +201,7 @@ final readonly class EnquiryEditor
     public function reopen(Enquiry $enquiry, EnquiryViewer $viewer): void
     {
         $this->mayEdit($enquiry, $viewer);
+        self::notWon($enquiry);
 
         if (EnquiryStatus::Lost !== $enquiry->getStatus()) {
             throw ApiException::conflict('enquiries.not_lost');
@@ -228,11 +231,21 @@ final readonly class EnquiryEditor
         }
 
         $now = $this->clock->now();
-        $this->recordChange(self::DELETED, $enquiry, $viewer, occurredAt: $now);
-        $this->deletionRecorder->deleted(RecordedDeletionKind::Enquiry, [$enquiry->getId()], $now, $viewer->user->getId());
-        $this->consultationEditor->deleteWith($enquiry);
-        $this->entityManager->remove($enquiry);
-        $this->entityManager->flush();
+        $this->entityManager->wrapInTransaction(function () use ($enquiry, $viewer, $now): void {
+            $this->recordChange(self::DELETED, $enquiry, $viewer, occurredAt: $now);
+            $this->deletionRecorder->deleted(RecordedDeletionKind::Enquiry, [$enquiry->getId()], $now, $viewer->user->getId());
+            $this->consultationEditor->deleteWith($enquiry);
+            $this->entityManager->remove($enquiry);
+            $this->entityManager->flush();
+        });
+    }
+
+    /** Reopen and Close as lost from a page that has not seen it become an event (sc-31232). */
+    private static function notWon(Enquiry $enquiry): void
+    {
+        if (EnquiryStatus::Won === $enquiry->getStatus()) {
+            throw new ApiException(ErrorCode::EnquiryHasEvent, 'enquiries.became_event');
+        }
     }
 
     private function mayEdit(Enquiry $enquiry, EnquiryViewer $viewer): void

@@ -11,6 +11,7 @@ import {
   SAMPLE_DETAILS,
   TRANSFERRED_TO,
   UK_DETAILS,
+  startingDetails,
 } from './OrganisationModel.ts';
 
 const spaced = (words: string) => words.replace(/\s/gu, ' ');
@@ -72,10 +73,10 @@ describe('a state link', () => {
     expect(organisationStart('leave', 'Member').ask).toBe('leave');
   });
 
-  it('opens Nigeria picked for an organisation in the UK, or an organisation already in Nigeria', () => {
+  it('opens Cuba picked for an organisation in the UK, or an organisation already in Cuba (sc-158854)', () => {
     expect(organisationStart('countryNotAvailable', 'Owner')).toMatchObject({
       screen: 'details',
-      country: { saved: 'GB', picked: 'NG' },
+      country: { saved: 'GB', picked: 'CU' },
     });
     expect(organisationStart('countryChange', 'Owner').country).toEqual({
       saved: 'GB',
@@ -83,8 +84,11 @@ describe('a state link', () => {
     });
     expect(organisationStart('countryKept', 'Owner')).toMatchObject({
       screen: 'details',
-      country: null,
+      country: { saved: 'CU', picked: null },
     });
+    expect(startingDetails({ saved: 'CU' })).toMatchObject({ countryCode: 'CU', currency: 'USD' });
+    expect(startingDetails({ saved: 'GB' })).toBe(UK_DETAILS);
+    expect(startingDetails(null)).toBe(SAMPLE_DETAILS);
     expect(SAMPLE_DETAILS.countryCode).toBe('NG');
     expect(UK_DETAILS).toMatchObject({ countryCode: 'GB', currency: 'GBP' });
   });

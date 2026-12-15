@@ -615,6 +615,9 @@ describe('Move on a row (sc-3894)', () => {
         .getAllByRole('button')
         .map((one) => one.textContent),
     ).toEqual(['Cancel · Esc']);
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel · Esc' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement?.id).toBe('ro-open-dinner');
   });
 
   it(

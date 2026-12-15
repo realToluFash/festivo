@@ -160,10 +160,13 @@ export function ReminderCard({
                 </Text>
               </ReadOut>
             )}
-            <Text size={15} style={styles.secondary}>
-              {t('notices.does', { time: card.time })}
+            <Text size={15} style={styles.secondary} testID="reminder.does">
+              {t('notices.does', { time: card.time })} {t('notices.doesAtEnd')}
             </Text>
-            {(lines.top != null || lines.short > 0 || lines.left.length > 0) && (
+            {(lines.top != null ||
+              lines.short > 0 ||
+              lines.ceiling != null ||
+              lines.left.length > 0) && (
               <View style={styles.box} testID="reminder.lines">
                 {lines.top != null && (
                   <Text size={15} weight="semibold" testID="reminder.next">
@@ -202,6 +205,11 @@ export function ReminderCard({
                       </View>
                     )}
                   </View>
+                )}
+                {lines.ceiling != null && (
+                  <Text size={13} style={styles.secondary} testID="reminder.ceiling">
+                    {lines.ceiling}
+                  </Text>
                 )}
                 {lines.left.map((line) => (
                   <Text key={line} size={13} style={styles.secondary}>

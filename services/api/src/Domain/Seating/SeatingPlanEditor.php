@@ -7,6 +7,7 @@ namespace App\Domain\Seating;
 use App\Audit\Auditor;
 use App\Domain\Seating\Http\SeatingSerialiser;
 use App\Domain\Seating\Interfaces\SectionsFollowerInterface;
+use App\Domain\Seating\Model\Room;
 use App\Domain\Seating\Numbers\SeatingNumbersPublisher;
 use App\Entity\Event;
 use App\Entity\SeatAssignment;
@@ -104,6 +105,7 @@ final readonly class SeatingPlanEditor
         private SeatingFeatureRepository $seatingFeatureRepository,
         private ClockInterface $clock,
         private SectionsFollowerInterface $sectionsFollower,
+        private SeatingPlanCopier $seatingPlanCopier,
     ) {
     }
 
@@ -120,6 +122,28 @@ final readonly class SeatingPlanEditor
 
             $plan = new SeatingPlan($event, $room['roomName'], $room['widthCm'], $room['lengthCm'], $by);
             $this->entityManager->persist($plan);
+            $this->auditor->record(self::STARTED, 'SeatingPlan', $plan->getId(), Actor::User, $by->getId(), $by->getName(), Auditor::diff([], self::recorded($plan)));
+            $this->entityManager->flush();
+
+            return $plan;
+        });
+
+        $this->published($event, $plan);
+
+        return $plan;
+    }
+
+    /** A copy of a saved room, with nobody seated (sc-4718). Only an event with no plan starts from one. */
+    public function startFrom(Event $event, User $by, Room $room): SeatingPlan
+    {
+        $plan = $this->entityManager->wrapInTransaction(function () use ($event, $by, $room): SeatingPlan {
+            $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
+
+            if (null !== $this->seatingPlanRepository->findOneForEvent($event)) {
+                throw new ApiException(ErrorCode::SeatingPlanExists, 'seating.layout_plan_exists');
+            }
+
+            $plan = $this->seatingPlanCopier->build($event, $room, $by);
             $this->auditor->record(self::STARTED, 'SeatingPlan', $plan->getId(), Actor::User, $by->getId(), $by->getName(), Auditor::diff([], self::recorded($plan)));
             $this->entityManager->flush();
 

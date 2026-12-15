@@ -89,7 +89,7 @@ export function CodeStep({
           />
           {status.kind === 'wrong' && code === '' && (
             <AnswerInView answer={status}>
-              <Says words={wrong} />
+              <Says words={wrong} attempt={status} />
             </AnswerInView>
           )}
           {status.kind === 'failed' && (

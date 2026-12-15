@@ -253,6 +253,10 @@
   font-weight: 600;
 }
 
+:is(.mc-picks-head, .mc-close-pill, .mc-said-line) svg {
+  flex: none;
+}
+
 .mc-close {
   display: flex;
   flex-wrap: wrap;
@@ -482,6 +486,10 @@
   display: none;
 }
 
+.mc-set-cost {
+  align-self: flex-start;
+}
+
 .mc-no-match {
   display: flex;
   flex-direction: column;
@@ -630,6 +638,10 @@
 
   .mc-top {
     flex-wrap: wrap;
+  }
+
+  .mc-top > .mn-head {
+    flex-basis: 100%;
   }
 
   .mc-add-wrap,

@@ -20,7 +20,7 @@ use LogicException;
 use Psl\Str;
 use Psl\Vec;
 
-/** The step sc-57's details screen calls: a new organisation, its seeded roles, its founder as Owner and billing contact, its Free subscription (sc-3927), and the founder's acceptance of the Terms in force for it (sc-150522). */
+/** The step sc-57's details screen calls: a new organisation, its seeded roles, its founder as Owner and billing contact, its Free subscription (sc-3927), and the founder's acceptance of the Terms in force for it (sc-150522), without which it founds nothing (sc-158263). */
 final readonly class OrganisationFounder
 {
     public function __construct(
@@ -57,6 +57,7 @@ final readonly class OrganisationFounder
             'contactAddress' => $contact,
             'locale' => $this->accountLanguage->of($owner),
         ]);
+        $termsInForce = $this->termsAcceptanceRecorder->accepted($termsAccepted);
 
         $organisation = new Organisation(
             $fields['name'],
@@ -67,7 +68,11 @@ final readonly class OrganisationFounder
             $fields['locale'],
         );
         $this->entityManager->persist($organisation);
-        $this->termsAcceptanceRecorder->record($organisation, $owner, $acceptedAs ?? $owner->getName(), $termsAccepted);
+
+        if (null !== $termsInForce) {
+            $this->termsAcceptanceRecorder->record($organisation, $owner, $acceptedAs ?? $owner->getName(), $termsInForce);
+        }
+
         $roles = Vec\map(SeededRole::cases(), static fn (SeededRole $seeded): Role => new Role($organisation, $seeded));
 
         foreach ($roles as $role) {

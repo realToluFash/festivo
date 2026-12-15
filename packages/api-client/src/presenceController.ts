@@ -10,10 +10,13 @@ import {
   chose,
   departed,
   listed,
+  lostLine,
   quieted,
+  unlisted,
   woke,
 } from './planPresence.ts';
 import {
+  type PlanSubscriber,
   asColleagueChoice,
   asPlanBeat,
   asPlanSubscriber,
@@ -95,7 +98,7 @@ function sinceIn(answer: unknown): string | null {
 }
 
 export function presenceController(wiring: PresenceWiring): PresenceController {
-  const { me, editor, say, timers, update } = wiring;
+  const { me, editor, say, timers } = wiring;
   const now = wiring.now ?? Date.now;
   const topic = realtimeTopic('EventSeating', wiring.eventId);
   let mine: OwnChoice | null = wiring.chosen ?? null;
@@ -108,6 +111,15 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
   let heardAt = now();
   let watchedAt = now();
   let stopListing = (): void => {};
+  let state: PresenceState = NOBODY_ELSE;
+  /** Arrivals and departures heard while a listing is out, or null with none out. */
+  let meanwhile: PlanSubscriber[] | null = null;
+  let listedAt = Number.NEGATIVE_INFINITY;
+  const update = (change: (was: PresenceState) => PresenceState): void => {
+    state = change(state);
+    const shown = state;
+    wiring.update(() => shown);
+  };
   let stops: (() => void)[] = [];
 
   const send = (chosen: OwnChoice | null, again: boolean): void => {
@@ -133,24 +145,30 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
   const sayHere = (): void => {
     if (line != null) wiring.sayHere().catch(() => undefined);
   };
-  const markLost = (): void =>
-    update((was) => (was.connection === 'lost' ? was : { ...was, connection: 'lost' }));
+  const markLost = (): void => update(lostLine);
 
-  const list = (): void => {
+  const list = (retell: boolean): void => {
     stopListing();
     const on = line;
     const at = opening;
     if (on == null) return;
+    const heardMeanwhile: PlanSubscriber[] = [];
+    meanwhile = heardMeanwhile;
+    listedAt = now();
     on.list().then(
       (body) => {
         if (!running || at !== opening) return;
-        update((was) => listed(was, asPlanSubscribers(body, topic), now()));
-        tellAgain();
+        meanwhile = null;
+        update((was) =>
+          listed(was, asPlanSubscribers(body, topic), now(), heardMeanwhile, me, say),
+        );
+        if (retell) tellAgain();
       },
       () => {
         if (!running || at !== opening) return;
+        meanwhile = null;
         markLost();
-        stopListing = timers.after(LIST_RETRY_MS, list);
+        stopListing = timers.after(LIST_RETRY_MS, () => list(retell));
       },
     );
   };
@@ -180,6 +198,7 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
     opening += 1;
     line = null;
     reconnect = null;
+    meanwhile = null;
     stopListing();
     stops.forEach((each) => each());
     stops = [];
@@ -212,21 +231,23 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
       reconnect = opened.reconnect;
       heardAt = now();
       sayHere();
-      list();
+      list(true);
     },
     lost: () => {
       if (!running) return;
       opening += 1;
       line = null;
       reconnect = null;
+      meanwhile = null;
       stopListing();
-      update((was) => ({ ...was, connection: 'lost', chosen: [] }));
+      update((was) => ({ ...lostLine(was), chosen: [] }));
     },
     heard: (raw) => {
       heardAt = now();
       const tab = asPlanSubscriber(raw, topic);
       if (!running) return tab != null || asPlanBeat(raw) != null || asColleagueChoice(raw) != null;
       if (tab != null) {
+        meanwhile?.push(tab);
         update((was) => changed(was, tab, me, say, now()));
         if (!tab.active) {
           const hold = timers.after(LEAVING_HOLD_MS, () => {
@@ -241,6 +262,8 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
       const here = asPlanBeat(raw);
       if (here != null) {
         if (here !== me) update((was) => beat(was, here, now(), say));
+        if (meanwhile == null && now() - listedAt >= BEAT_MS && unlisted(state, here, me))
+          list(false);
         return true;
       }
       const choice = asColleagueChoice(raw);

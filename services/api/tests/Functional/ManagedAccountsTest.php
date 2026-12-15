@@ -211,7 +211,7 @@ final class ManagedAccountsTest extends ApiTestCase
         $this->signIn($ada);
 
         foreach (['Ada Okeke', ' '] as $name) {
-            $named = $this->send('PATCH', '/api/auth/complete-profile', ['name' => $name, 'organisationName' => 'Ada Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos']);
+            $named = $this->send('PATCH', '/api/auth/complete-profile', ['name' => $name, 'organisationName' => 'Ada Events', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos']);
 
             self::assertResponseStatusCodeSame(409);
             self::assertSame(ErrorCode::DomainManaged->type(), $named['type']);
@@ -488,7 +488,7 @@ final class ManagedAccountsTest extends ApiTestCase
     {
         $this->signIn($user);
 
-        return $this->send('POST', '/api/orgs', ['name' => 'Side Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos']);
+        return $this->send('POST', '/api/orgs', ['name' => 'Side Events', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos']);
     }
 
     private function expectRefusal(callable $path): void

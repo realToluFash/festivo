@@ -846,7 +846,7 @@ export const NIGHT_STATES = {
     move: 'places',
   },
   move_changes: {
-    name: 'Cake cutting After Speeches: the changed times, Move and Cancel · Esc',
+    name: 'Cake cutting After Speeches: the changed times, Move and Cancel',
     clock: '20:02',
     hall: SPEAKING,
     chosen: 'cake',
@@ -869,7 +869,7 @@ export const NIGHT_STATES = {
     stale: 'shown',
   },
   move_outside: {
-    name: 'Sunrise set To the start: Breakfast rolls would start past 05:00, Cancel · Esc only',
+    name: 'Sunrise set To the start: Breakfast rolls would start past 05:00, Cancel only',
     clock: '20:02',
     hall: SPEAKING,
     chosen: 'sunrise',
@@ -938,7 +938,7 @@ export const NIGHT_STATES = {
     next: 'offline',
   },
   move_offline: {
-    name: 'Not moved: check your connection, Move and Cancel · Esc stay',
+    name: 'Not moved: check your connection, Move and Cancel stay',
     clock: '20:02',
     hall: SPEAKING,
     chosen: 'cake',
@@ -954,7 +954,7 @@ export const NIGHT_STATES = {
     fixed: ['dance'],
   },
   move_no_times: {
-    name: 'Lights down After Sparklers out: No times change, Move and Cancel · Esc',
+    name: 'Lights down After Sparklers out: No times change, Move and Cancel',
     clock: '20:02',
     hall: SPEAKING,
     chosen: 'lights',

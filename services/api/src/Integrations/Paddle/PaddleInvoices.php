@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Integrations\Paddle;
 
+use App\Domain\Billing\Contract\ContractCardInvoices;
 use App\Entity\BillingAccount;
 use App\Entity\Invoice;
 use App\Entity\Organisation;
@@ -14,11 +15,12 @@ use App\Repository\InvoiceRepository;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
+use Psl\Math;
 use Psl\Str;
 use Psl\Type;
+use Psl\Vec;
 use Psr\Log\LoggerInterface;
 
-/** A Paddle transaction as Tax and invoices lists it (sc-3940): only once Paddle has issued it, under one of four statuses, and never under a guessed one. */
 final readonly class PaddleInvoices
 {
     /** Not issued yet, or cancelled with nothing due (sc-121133): expected, and never listed. */
@@ -26,6 +28,7 @@ final readonly class PaddleInvoices
 
     public function __construct(
         private InvoiceRepository $invoiceRepository,
+        private ContractCardInvoices $contractCardInvoices,
         private EntityManagerInterface $entityManager,
         private LoggerInterface $logger,
     ) {
@@ -57,6 +60,9 @@ final readonly class PaddleInvoices
             'billed_at' => Type\optional(Type\nullable(Type\string())),
             'updated_at' => Type\optional(Type\string()),
             'currency_code' => Type\optional(Type\string()),
+            'subscription_id' => Type\optional(Type\nullable(Type\string())),
+            'origin' => Type\optional(Type\nullable(Type\string())),
+            'billing_period' => Type\optional(Type\nullable(Type\shape(['starts_at' => Type\string(), 'ends_at' => Type\string()], true))),
             'custom_data' => Type\optional(Type\nullable(Type\dict(Type\string(), Type\mixed()))),
             'items' => Type\optional(Type\vec(Type\shape([
                 'price' => Type\optional(Type\nullable(Type\shape([
@@ -70,6 +76,9 @@ final readonly class PaddleInvoices
                 'totals' => Type\shape(['grand_total' => Type\numeric_string()], true),
                 'line_items' => Type\optional(Type\vec(Type\shape([
                     'product' => Type\optional(Type\nullable(Type\dict(Type\string(), Type\mixed()))),
+                    'proration' => Type\optional(Type\nullable(Type\shape([
+                        'billing_period' => Type\optional(Type\nullable(Type\shape(['starts_at' => Type\string(), 'ends_at' => Type\string()], true))),
+                    ], true))),
                 ], true))),
                 'adjusted_totals' => Type\optional(Type\nullable(Type\shape([
                     'grand_total' => Type\optional(Type\numeric_string()),
@@ -90,22 +99,52 @@ final readonly class PaddleInvoices
         $this->entityManager->getConnection()->executeQuery('SELECT pg_advisory_xact_lock(hashtext(:ref))', ['ref' => $transaction['id']]);
         $invoice = $this->invoiceRepository->findOneBy(['providerRef' => $transaction['id']]);
 
-        if (null !== $invoice && $invoice->getProviderUpdatedAt() > $updatedAt) {
-            return false;
-        }
-
         $total = (int) $details['totals']['grand_total'];
         $adjusted = $details['adjusted_totals']['grand_total'] ?? null;
         $contract = null !== ($transaction['custom_data']['contract_id'] ?? null);
-        $status = $this->statusOf($transaction['status'], $total, null === $adjusted ? null : (int) $adjusted, $transaction['id']);
+        $providerStatus = $transaction['status'];
+        $incoming = $this->statusOf($providerStatus, $total, null === $adjusted ? null : (int) $adjusted);
+        $was = $invoice?->getStatus();
+
+        $number = $transaction['invoice_number'] ?? null;
+        $billedAt = $transaction['billed_at'] ?? null;
+        $subscriptionRef = $transaction['subscription_id'] ?? null;
+        $knownSubscriptionRef = $subscriptionRef ?? $invoice?->getSubscriptionRef();
+        // A prorated charge, such as an upgrade's, may carry its stretch only on its line (sc-170199).
+        $period = $transaction['billing_period'] ?? Iter\first(Vec\filter_nulls(Vec\map($details['line_items'] ?? [], static fn (array $line): ?array => $line['proration']['billing_period'] ?? null)));
+        $periodStartsAt = static fn (): ?DateTimeImmutable => self::periodStartsAt($period['starts_at'] ?? null, $billedAt, $transaction['origin'] ?? null);
+
+        $status = $this->contractCardInvoices->statusFor(
+            $was,
+            $incoming,
+            null !== $invoice && $invoice->getProviderUpdatedAt() > $updatedAt,
+            fn (): bool => !$contract && null !== $knownSubscriptionRef
+                && Iter\contains(['billed', 'past_due', 'canceled'], $providerStatus)
+                && $this->contractCardInvoices->covers($knownSubscriptionRef, $periodStartsAt() ?? $invoice?->getPeriodStartsAt()),
+        );
+
+        if (false === $status) {
+            return false;
+        }
+
+        if (null === $incoming && !Iter\contains(self::UNLISTED, $providerStatus)) {
+            $this->logger->warning('A Paddle transaction has a status the invoice list has no place for, so it is not listed.', [
+                'status' => $providerStatus,
+                'transaction' => $transaction['id'],
+            ]);
+        }
 
         // A contract's invoice is paid by bank transfer, so no payment of it has failed (sc-613).
         if ($contract && InvoiceStatus::Failed === $status) {
             $status = InvoiceStatus::Due;
         }
 
-        $number = $transaction['invoice_number'] ?? null;
-        $billedAt = $transaction['billed_at'] ?? null;
+        if (null !== $invoice && InvoiceStatus::Cancelled === $status) {
+            $invoice->setStatus(InvoiceStatus::Cancelled);
+            $invoice->setProviderUpdatedAt($updatedAt);
+
+            return true;
+        }
 
         // Kept unlisted rather than removed, so an older event arriving after it lists nothing again.
         if (null === $status || null === $number || null === $billedAt) {
@@ -128,11 +167,35 @@ final readonly class PaddleInvoices
         $invoice->setIssuedAt(new DateTimeImmutable($billedAt));
         $invoice->setTotal($total);
         $invoice->setCurrency($currency);
+        $invoice->setRefunded(null === $adjusted ? 0 : Math\maxva(0, $total - (int) $adjusted));
         $invoice->setStatus($status);
+        $startsAt = $periodStartsAt();
+        $endsAt = null === $period ? null : new DateTimeImmutable($period['ends_at']);
+        if (InvoiceStatus::Cancelled === $was) {
+            $subscriptionRef = $knownSubscriptionRef;
+            $startsAt ??= $invoice->getPeriodStartsAt();
+            $endsAt ??= $invoice->getPeriodEndsAt();
+        }
+        $invoice->paysFor($subscriptionRef, $startsAt, $endsAt);
         $this->name($invoice, $contract, $transaction['items'] ?? [], $details['line_items'] ?? []);
-        $invoice->setProviderUpdatedAt($updatedAt);
+        if ($invoice->getProviderUpdatedAt() < $updatedAt) {
+            $invoice->setProviderUpdatedAt($updatedAt);
+        }
 
         return true;
+    }
+
+    private static function periodStartsAt(?string $start, ?string $billedAt, ?string $origin): ?DateTimeImmutable
+    {
+        $startsAt = null === $start ? null : new DateTimeImmutable($start);
+
+        // An upgrade pays only from the day it was made, whichever start Paddle sends; a renewal can be billed after its period starts.
+        if (null !== $startsAt && null !== $billedAt && 'subscription_update' === $origin) {
+            $upgradedAt = new DateTimeImmutable($billedAt);
+            $startsAt = $upgradedAt > $startsAt ? $upgradedAt : $startsAt;
+        }
+
+        return $startsAt;
     }
 
     /**
@@ -172,25 +235,13 @@ final readonly class PaddleInvoices
     }
 
     /** Paddle's own statuses (Transactions, `status`); a refund shows as what is left to pay, nothing once the whole amount is back. */
-    private function statusOf(string $status, int $total, ?int $adjusted, string $reference): ?InvoiceStatus
+    private function statusOf(string $status, int $total, ?int $adjusted): ?InvoiceStatus
     {
         return match ($status) {
             'billed' => InvoiceStatus::Due,
             'past_due' => InvoiceStatus::Failed,
             'paid', 'completed' => $total > 0 && 0 === $adjusted ? InvoiceStatus::Refunded : InvoiceStatus::Paid,
-            default => $this->unlisted($status, $reference),
+            default => null,
         };
-    }
-
-    private function unlisted(string $status, string $reference): null
-    {
-        if (!Iter\contains(self::UNLISTED, $status)) {
-            $this->logger->warning('A Paddle transaction has a status the invoice list has no place for, so it is not listed.', [
-                'status' => $status,
-                'transaction' => $reference,
-            ]);
-        }
-
-        return null;
     }
 }

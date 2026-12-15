@@ -57,7 +57,8 @@ export interface Milestone {
   at: string;
   title: string;
   area: DateArea;
-  mark: 'overdue' | 'nextUp' | 'passed' | null;
+  standing: 'passed' | 'overdue' | 'upcoming';
+  nextUp: boolean;
 }
 
 /** One event's six resources as the API gives them to the model: counts and totals, never a row, a name, a note, a message's text or a budget line. */
@@ -115,19 +116,33 @@ export const WEDDING_FIXTURE: Fixture = {
   },
   seating: { reason: null, seats: 80, free: 12, coming: 96, seated: 68, withoutSeat: 28 },
   dates: [
-    { at: '2026-11-02T23:59:00Z', title: 'Agree the toasts', area: 'seating', mark: 'overdue' },
-    { at: '2026-11-03T09:00:00Z', title: 'Confirm the cake', area: 'vendors', mark: 'overdue' },
+    {
+      at: '2026-11-02T23:59:00Z',
+      title: 'Agree the toasts',
+      area: 'seating',
+      standing: 'overdue',
+      nextUp: true,
+    },
+    {
+      at: '2026-11-03T09:00:00Z',
+      title: 'Confirm the cake',
+      area: 'vendors',
+      standing: 'overdue',
+      nextUp: false,
+    },
     {
       at: '2026-11-05T18:00:00Z',
       title: 'Adaeze & Tunde’s wedding starts',
       area: 'events',
-      mark: 'nextUp',
+      standing: 'upcoming',
+      nextUp: false,
     },
     {
       at: '2026-11-07T15:00:00Z',
       title: 'Adaeze & Tunde’s wedding ends',
       area: 'events',
-      mark: null,
+      standing: 'upcoming',
+      nextUp: false,
     },
   ],
   messages: { scheduled: 2, nextAt: '2026-11-04T10:00:00Z', bounced: 3, notSent: 1, held: 5 },
@@ -136,7 +151,9 @@ export const WEDDING_FIXTURE: Fixture = {
 
 export const NOTHING_LATE: Fixture = {
   ...WEDDING_FIXTURE,
-  dates: WEDDING_FIXTURE.dates.filter((one) => one.mark !== 'overdue'),
+  dates: WEDDING_FIXTURE.dates
+    .filter((one) => one.standing !== 'overdue')
+    .map((one, at) => ({ ...one, nextUp: at === 0 })),
 };
 
 export const NOTHING_YET: Fixture = {
@@ -165,10 +182,7 @@ export const NO_BUDGET_ACCESS: Access = { ...OWNER_ACCESS, budget: false };
 
 export type Target = Area | 'dates';
 
-export type Bit =
-  | { kind: 'text'; text: string }
-  | { kind: 'label'; text: string }
-  | { kind: 'link'; to: Target; text: string };
+export type Bit = { kind: 'text'; text: string } | { kind: 'link'; to: Target; text: string };
 
 export type Block =
   | { kind: 'status'; bits: readonly Bit[] }
@@ -222,23 +236,20 @@ function needsWords(needs: Fixture['guests']['needs']): string {
   return needs.map((one) => `${count(one.count)} ${NEED_WORDS[one.code](one.count)}`).join(', ');
 }
 
-const notShown = (subject: Subject): Bit[] => [
-  { kind: 'label', text: `${OA.subjects[subject]}:` },
-  text(` ${OA.notShown}`),
-];
+const notShown = (subject: Subject): Bit[] => [text(`${OA.subjects[subject]}: ${OA.notShown}`)];
 
 function line(subject: Subject, bits: readonly Bit[]): Bit[] {
-  return [{ kind: 'label', text: `${OA.subjects[subject]}:` }, text(' '), ...bits];
+  return [text(`${OA.subjects[subject]}: `), ...bits];
 }
 
 function overdueOf(fixture: Fixture): Milestone[] {
   return fixture.dates
-    .filter((one) => one.mark === 'overdue')
+    .filter((one) => one.standing === 'overdue')
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
 function nextUpOf(fixture: Fixture): Milestone | null {
-  return fixture.dates.find((one) => one.mark === 'nextUp') ?? null;
+  return fixture.dates.find((one) => one.nextUp) ?? null;
 }
 
 function datesLine(fixture: Fixture): Bit[] {
@@ -246,13 +257,15 @@ function datesLine(fixture: Fixture): Bit[] {
   const late = overdueOf(fixture);
   const next = nextUpOf(fixture);
   if (fixture.dates.length === 0) return line('dates', inArea('no dates yet', 'dates'));
-  const first =
-    late.length === 0
-      ? 'nothing overdue'
-      : `${count(late.length)} overdue, ${listWords(late.map((one) => one.title))}`;
-  const then = next == null ? '' : `. Next up: ${next.title}, ${whenWords(next.at, zone)}`;
+  if (late.length > 0)
+    return line(
+      'dates',
+      inArea(`${count(late.length)} overdue, ${listWords(late.map((one) => one.title))}`, 'dates'),
+    );
+  const words =
+    next == null ? 'nothing overdue' : `Next up: ${next.title}, ${whenWords(next.at, zone)}`;
 
-  return line('dates', inArea(first + then, 'dates'));
+  return line('dates', inArea(words, 'dates'));
 }
 
 function messagesLine(fixture: Fixture): Bit[] {

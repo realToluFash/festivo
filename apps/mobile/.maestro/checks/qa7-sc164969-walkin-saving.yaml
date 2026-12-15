@@ -1,0 +1,71 @@
+# Needs METRO_URL, EVENT (EVENT is an event today with check-in open) without Bisi or Dayo: this adds both, and on a second run the search finds Bisi and Add walk-in is never offered.
+# sc-164969 tablet on its side: Back while Add walk-in is saving does what its Close does at that moment
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EVENT}/check-in
+- extendedWaitUntil: { visible: { id: 'checkIn.search' }, timeout: 30000 }
+- tapOn: { id: 'checkIn.search' }
+- inputText: 'Bisi'
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'checkIn.walkIn' }, timeout: 5000 }
+- tapOn: { id: 'checkIn.walkIn' }
+- extendedWaitUntil: { visible: { id: 'checkIn.walkIn.name' }, timeout: 5000 }
+- hideKeyboard
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- tapOn: { id: 'checkIn.walkIn.add' }
+- waitForAnimationToEnd: { timeout: 1000 }
+- assertVisible: { id: 'checkIn.walkIn.name' }
+- takeScreenshot: saving-1-busy
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'checkIn.search' }
+- assertNotVisible: { id: 'checkIn.walkIn.name' }
+- takeScreenshot: saving-2-after-back
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertVisible: { id: 'checkIn.search' }
+- takeScreenshot: saving-3-api-back
+- tapOn: { id: 'checkIn.search' }
+- eraseText: 30
+- inputText: 'Dayo'
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'checkIn.walkIn' }, timeout: 5000 }
+- tapOn: { id: 'checkIn.walkIn' }
+- extendedWaitUntil: { visible: { id: 'checkIn.walkIn.name' }, timeout: 5000 }
+- hideKeyboard
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- tapOn: { id: 'checkIn.walkIn.add' }
+- waitForAnimationToEnd: { timeout: 1000 }
+- assertVisible: { id: 'checkIn.walkIn.close' }
+- takeScreenshot: saving-4-busy-again
+- tapOn: { id: 'checkIn.walkIn.close' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'checkIn.search' }
+- assertNotVisible: { id: 'checkIn.walkIn.name' }
+- takeScreenshot: saving-5-after-close
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertVisible: { id: 'checkIn.search' }
+- takeScreenshot: saving-6-api-back

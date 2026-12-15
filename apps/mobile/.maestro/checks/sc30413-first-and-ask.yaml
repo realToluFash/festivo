@@ -3,10 +3,10 @@ appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events
 - extendedWaitUntil: { visible: 'Search events', timeout: 30000 }
-- tapOn: 'Today'
+- tapOn: '{{t:todayScreen.tab.today}}'
 - extendedWaitUntil: { visible: { id: 'home.switchOrganisation' }, timeout: 30000 }
 - takeScreenshot: today-member
-- tapOn: 'Events'
+- tapOn: '{{t:todayScreen.tab.events}}'
 - extendedWaitUntil: { visible: 'Drafts.*', timeout: 30000 }
 - tapOn: 'Drafts.*'
 - waitForAnimationToEnd: { timeout: 4000 }
@@ -24,7 +24,7 @@ appId: host.exp.Exponent
 - takeScreenshot: events-first-demo
 - openLink: ${METRO_URL}/--/events
 - extendedWaitUntil: { visible: 'Search events', timeout: 30000 }
-- tapOn: 'Today'
+- tapOn: '{{t:todayScreen.tab.today}}'
 - extendedWaitUntil: { visible: 'Set up your first event', timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: today-first-product
@@ -33,7 +33,7 @@ appId: host.exp.Exponent
 - takeScreenshot: today-first-demo
 - openLink: ${METRO_URL}/--/events
 - extendedWaitUntil: { visible: 'Search events', timeout: 30000 }
-- tapOn: 'Today'
+- tapOn: '{{t:todayScreen.tab.today}}'
 - runFlow: ../open-switcher.yaml
 - tapOn: 'QA Organisation'
 - waitForAnimationToEnd: { timeout: 6000 }

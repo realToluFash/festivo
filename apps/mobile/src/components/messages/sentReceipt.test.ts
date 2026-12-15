@@ -19,14 +19,14 @@ const who = thread.slice(
 
 describe('a sent message’s receipt, as the demo draws it (qa6’s #142083 on sc-3932)', () => {
   it('opens the line under the words with the page mark and On their page', () => {
-    expect(host).toMatch(/<Bubble[^>]*onPage=\{onPage\} \/>/);
+    expect(host).toMatch(/<Bubble[^>]*onPage=\{onPage\}[^>]*\/>/);
     expect(thread).toContain('<MessageGlyph name="page" size={14} ink={INK2} />');
     expect(thread).toContain("{`${t('eventMessages.onTheirPage')} · ${line}`}");
   });
 
-  it('puts Who it reached under the count, in the same right-aligned block', () => {
+  it('puts Who it reached under either receipt label in the same right-aligned block', () => {
     expect(sent).toMatch(
-      /\{t\('eventMessages\.reached', counts\)\}\s*<\/Text>\s*<WhoItReached onWho=\{onWho\} \/>\s*<\/View>/,
+      /<View style=\{styles\.right\}>[\s\S]*?\{message\.noRecipientsLeft\s*\? t\('eventMessages\.noRecipientsLeft'\)\s*: t\('eventMessages\.reached', counts\)\}\s*<\/Text>\s*<WhoItReached onWho=\{onWho\} \/>\s*<\/View>/,
     );
   });
 

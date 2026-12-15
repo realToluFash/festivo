@@ -10,7 +10,6 @@ import {
   confirmBulk,
   lateArrival,
   markAvailable,
-  offlineLine,
   openChoose,
   openPanel,
   runOutSample,
@@ -131,7 +130,8 @@ export const RIVAL = 'Tobi Adeyemi';
 export const EVENT = 'Adaeze & Tunde’s wedding';
 export const NOW = '20:24';
 export const AS_OF = '20:22';
-export const OFFLINE_LINE = 'Pausing a tray and Give to… need a connection.';
+export const OFFLINE_LINE =
+  'Pausing a tray and Give to… need a connection. Nothing is kept to send later.';
 
 const SECTIONS: readonly Section[] = [
   {
@@ -580,7 +580,8 @@ export const SERVICE_STATE_WHAT: Record<ServiceStateName, string> = {
   given: 'Given to Bisi Lawal: Funmi has No tray, the alert has left',
   giveNobody: 'Give to… on Kunle’s paused tray: nobody else is on Section A, Team one press away',
   giveTaken: 'Give to… after another lead gave the tray first: refused, naming who has it',
-  offline: 'No connection · as of 20:22: the figures as last read, Pause and Give to… refused',
+  offline:
+    'No connection · as of 20:22: the figures as last read, Pause and Give to… refused when pressed',
   notStarted: 'Before service starts: sc-4009’s not-started state and nothing else',
   firstCourse:
     'The first course under way: no course has finished, so Earlier courses is not drawn',
@@ -604,13 +605,13 @@ export const SERVICE_STATE_WHAT: Record<ServiceStateName, string> = {
   runOutPlan: 'Run out: Plan and List, tables 9, 12, 14 and 3 read Waiting for a choice',
   runOutNoManage:
     'Run out without service.manage: no alert, no panel, Plan, a choice by link refused (403)',
-  runOutOffline: 'Run out with no connection: Choose pressed, refused, nothing kept',
+  runOutOffline: 'Run out with no connection: the panel opens, Serve Beef refused, nothing kept',
   runOutEarlier:
     'Run out: Starter · Small chops run out at the Fryer too, its line after the Fryer’s Plantain',
   runOutAskConfirm:
     'Asked at the table (sc-59426): Ask each guest pressed, “Ask 9 guests at their tables?”',
   runOutAsking:
-    'Asked at the table: 9 rows read Asking at the table, “0 of 9 guests have chosen at the table”',
+    'Asked at the table: 9 rows read Asking at the table, “Choices at the table: 0 of 9”',
   runOutAskAnswered:
     'Asked at the table: Tunde Bakare answered Beef, 1 of 9 chosen, he is in Already changed',
   runOutAskStands:
@@ -711,7 +712,7 @@ function runOutSeed(name: ServiceStateName): RunOut | null {
     case 'runOutAvailable':
       return settle(markAvailable(serveBeef(open(base)), LEAD_ACCESS));
     case 'runOutOffline':
-      return { ...base, refused: offlineLine('choose') };
+      return askBulk(open(base), { kind: 'serve', item: 'Beef' }, { online: false, manage: true });
     case 'runOutAskConfirm':
       return askBulk(open(base), ASK, LEAD_ACCESS);
     case 'runOutAsking':
@@ -757,7 +758,7 @@ export function seed(name: ServiceStateName): ServiceState {
     case 'giveTaken':
       return settle(giveTo(openGive(s, 'paused:Table 9'), 'Grace Udo', 'Bisi Lawal'));
     case 'offline':
-      return { ...s, online: false, refused: OFFLINE_LINE };
+      return { ...s, online: false };
     case 'notStarted':
     case 'queueNotStarted':
       return { ...s, started: false };

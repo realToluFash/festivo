@@ -84,6 +84,7 @@ export function MakeLiveAlert({
   alert,
   typed,
   hostRef,
+  errorAttempt,
   opener,
   extra,
   onTyped,
@@ -94,6 +95,7 @@ export function MakeLiveAlert({
   alert: LiveAlert | null;
   /** What is in Host 1. */
   typed: string;
+  errorAttempt?: unknown;
   hostRef?: Ref<TextInputInstance> | undefined;
   opener: RefObject<ScreenReaderTarget | null>;
   /** Anything more the alert says, under its later line. */
@@ -130,7 +132,13 @@ export function MakeLiveAlert({
       </View>
     ),
     host != null && (
-      <EventField key="host" label={host.label} error={host.error} help={host.help}>
+      <EventField
+        key="host"
+        label={host.label}
+        error={host.error}
+        errorAttempt={errorAttempt}
+        help={host.help}
+      >
         <BoxField
           ref={hostRef}
           value={typed}

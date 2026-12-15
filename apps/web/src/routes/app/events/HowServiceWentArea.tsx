@@ -247,7 +247,7 @@ function Row({
           {at === 0 && notFired ? (
             <span className="went-not-fired">
               <span className="went-ring" aria-hidden="true" />
-              {cell}
+              <span className="went-not-fired-word">{cell}</span>
             </span>
           ) : typeof cell === 'string' ? (
             cell

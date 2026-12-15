@@ -15,6 +15,8 @@ import { SHARE_STATES } from './share.ts';
 import { SharePage } from './Share.tsx';
 import { STAFF_RATES_STATES } from './staffRates.ts';
 import { StaffRatesPage } from './StaffRates.tsx';
+import { TEMPLATE_LIST_STATES } from './templateList.ts';
+import { TemplateListPage } from './TemplateList.tsx';
 import { TEMPLATES_STATES } from './templates.ts';
 import { TemplatesPage } from './Templates.tsx';
 
@@ -35,6 +37,8 @@ export function BudgetEntry({ event }: { event: SampleEvent }) {
     return <PlanningPage key={key} event={event} state={state} />;
   if (STAFF_RATES_STATES.includes(state))
     return <StaffRatesPage key={key} event={event} state={state} />;
+  if (TEMPLATE_LIST_STATES.includes(state))
+    return <TemplateListPage key={key} event={event} state={state} />;
   if (TEMPLATES_STATES.includes(state))
     return <TemplatesPage key={key} event={event} state={state} />;
   return <BudgetArea event={event} />;

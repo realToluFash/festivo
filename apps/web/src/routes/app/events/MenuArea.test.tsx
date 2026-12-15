@@ -6,7 +6,7 @@ import type { OutsideEvent } from '@soirely/api-client';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
-import { cssRule, stylesheet } from '../../../test-styles.ts';
+import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 
 const MENU_CSS = stylesheet(import.meta.dirname, 'menu.css');
 
@@ -94,6 +94,17 @@ const asksFirst =
 
 type Answer = (body: unknown, search: string) => Response | Promise<Response>;
 
+function confirmedChange(sent: { line: string; body: unknown }[], route: string) {
+  for (const { line, body } of sent) {
+    const [path, search] = line.split('?');
+    if (path !== route) continue;
+    const params = new URLSearchParams(search);
+    const noticeId = params.get('noticeId');
+    if (params.get('askAgain') === '1' && noticeId) return { body, noticeId };
+  }
+  return undefined;
+}
+
 /** A dish and a course exactly as MenuSerialiser writes them (sc-3902). */
 function dish(id: string, name: string, more: Record<string, unknown> = {}) {
   return {
@@ -141,10 +152,12 @@ async function onMenu(
     organisation = IRE,
     roleOnEvent = null,
     outsideEvents,
+    state = null,
   }: {
     organisation?: typeof IRE | null;
     roleOnEvent?: string | null;
     outsideEvents?: OutsideEvent[];
+    state?: unknown;
   } = {},
 ): Promise<{ line: string; body: unknown }[]> {
   const sent: { line: string; body: unknown }[] = [];
@@ -169,7 +182,9 @@ async function onMenu(
   });
   render(
     <RouterProvider
-      router={createMemoryRouter(routes, { initialEntries: ['/app/events/ev_1/menu'] })}
+      router={createMemoryRouter(routes, {
+        initialEntries: [{ pathname: '/app/events/ev_1/menu', state }],
+      })}
     />,
   );
 
@@ -350,8 +365,12 @@ describe('The event’s Menu (sc-3902)', () => {
       ),
     ).toBeDefined();
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(sent.map((one) => one.line)).toContain(
-      'DELETE /api/events/ev_1/menu/dishes/d_jollof?askAgain=1',
+    const confirmed = confirmedChange(sent, 'DELETE /api/events/ev_1/menu/dishes/d_jollof');
+    expect(confirmed).toBeDefined();
+    await waitFor(() =>
+      expect(sent.map((one) => one.line)).toContain(
+        `GET /api/events/ev_1/notices?kind=menu&noticeId=${confirmed?.noticeId}`,
+      ),
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Asun…' }));
@@ -648,9 +667,9 @@ describe('The event’s Menu (sc-3902)', () => {
     expect(
       await screen.findByText('Jollof rice saved. 4 guests will be asked to pick again.'),
     ).toBeDefined();
-    expect(
-      sent.find((one) => one.line === 'PUT /api/events/ev_1/menu/dishes/d_jollof?askAgain=1')?.body,
-    ).toEqual(expect.objectContaining({ allergens: ['celery', 'sesame'], containsNone: false }));
+    expect(confirmedChange(sent, 'PUT /api/events/ev_1/menu/dishes/d_jollof')?.body).toEqual(
+      expect.objectContaining({ allergens: ['celery', 'sesame'], containsNone: false }),
+    );
   });
 
   it('joins the added allergens with "and" in the title and "or" in the count line', async () => {
@@ -793,6 +812,25 @@ describe('The event’s Menu (sc-3902)', () => {
       expect(card.textContent).toContain('Set by the event’s start. Closed at 16:00, Lagos time.');
       expect(card.textContent).toContain('Guests can no longer change their Main pick.');
     });
+
+    it('at 320 keeps the clock at 15 px and gives the close the header’s full width (sc-157468)', async () => {
+      await onMenu({
+        'GET /api/events/ev_1/menu': menuOf({ ...MAIN, picksClose: byReplyBy }),
+      });
+
+      const close = await screen.findByText('picks close Monday, Oct 19');
+      expect(close.closest('.mc-picks-head')?.querySelector('svg')?.getAttribute('width')).toBe(
+        '15',
+      );
+      expect(close.closest('.mc-top > .mn-head')).not.toBeNull();
+      expect(cssRule(':is(.mc-picks-head, .mc-close-pill, .mc-said-line) svg', MENU_CSS)).toContain(
+        'flex: none;',
+      );
+      expect(document.querySelector('.mc-close-pill svg')).not.toBeNull();
+      expect(cssRule('.mc-top > .mn-head', mediaBlock('(width <= 40rem)', MENU_CSS))).toContain(
+        'flex-basis: 100%;',
+      );
+    });
   });
 
   describe('variants of a dish (sc-3903)', () => {
@@ -905,9 +943,9 @@ describe('The event’s Menu (sc-3902)', () => {
           'Jollof rice now comes 2 ways. 10 guests will be asked to pick again.',
         ),
       ).toBeDefined();
-      expect(sent.map((one) => one.line)).toContain(
-        'POST /api/events/ev_1/menu/dishes/d_jollof/variants?askAgain=1',
-      );
+      expect(
+        confirmedChange(sent, 'POST /api/events/ev_1/menu/dishes/d_jollof/variants'),
+      ).toBeDefined();
     });
 
     it('asks everyone coming when a variant makes an Everyone gets the same course ask', async () => {
@@ -1180,9 +1218,7 @@ describe('The event’s Menu (sc-3902)', () => {
         '74 guests answered this choice. They’ll be asked to pick again for Main.',
         '“And a side?” removed from Asun. 74 guests will be asked to pick again.',
       );
-      expect(sent.map((one) => one.line)).toContain(
-        'DELETE /api/events/ev_1/menu/choices/ch_side?askAgain=1',
-      );
+      expect(confirmedChange(sent, 'DELETE /api/events/ev_1/menu/choices/ch_side')).toBeDefined();
     });
 
     it('asks first to add a choice to a dish guests picked', async () => {
@@ -1213,9 +1249,9 @@ describe('The event’s Menu (sc-3902)', () => {
         '74 guests picked this dish. They’ll be asked to pick again for Main.',
         '“And a sauce?” added to Asun. 74 guests will be asked to pick again.',
       );
-      expect(sent.map((one) => one.line)).toContain(
-        'POST /api/events/ev_1/menu/dishes/d_asun/choices?askAgain=1',
-      );
+      expect(
+        confirmedChange(sent, 'POST /api/events/ev_1/menu/dishes/d_asun/choices'),
+      ).toBeDefined();
     });
 
     it('asks first to change how many guests pick on an answered choice', async () => {
@@ -1306,9 +1342,7 @@ describe('The event’s Menu (sc-3902)', () => {
         '12 guests picked this option. They’ll be asked to pick again for Main.',
         '“And a side?” saved. 12 guests will be asked to pick again.',
       );
-      expect(sent.map((one) => one.line)).toContain(
-        'PUT /api/events/ev_1/menu/choices/ch_side?askAgain=1',
-      );
+      expect(confirmedChange(sent, 'PUT /api/events/ev_1/menu/choices/ch_side')).toBeDefined();
     });
 
     it('asks first to add an allergen to an option guests picked', async () => {
@@ -2060,5 +2094,268 @@ describe('a course fired during service (sc-4009)', () => {
     const name = within(panel).getByLabelText('Name') as HTMLInputElement;
     expect(name.readOnly).toBe(true);
     expect(within(panel).getByText(LINE)).toBeDefined();
+  });
+});
+
+describe('A dish’s cost (sc-100)', () => {
+  const SUYA = dish('d_suya', 'Beef suya skewers', {
+    libraryDishId: 'l_suya',
+    cost: { amount: '14000.00', currency: 'NGN' },
+    pricedIn: null,
+    costFilled: true,
+    library: { lastPrice: { amount: '14000.00', currency: 'NGN' } },
+  });
+  const RICE = dish('d_rice', 'Coconut rice', {
+    libraryDishId: 'l_rice',
+    cost: null,
+    pricedIn: 'GBP',
+    costFilled: false,
+    library: { lastPrice: { amount: '18.50', currency: 'GBP' } },
+  });
+  const SOUP = dish('d_soup', 'Pepper soup', {
+    cost: null,
+    pricedIn: null,
+    costFilled: false,
+    library: null,
+  });
+  const PRICED = course('c_main', 'Main', [SUYA, RICE, SOUP]);
+
+  async function editing(name: string, answers: Record<string, Answer> = {}) {
+    const sent = await onMenu({ 'GET /api/events/ev_1/menu': menuOf(PRICED), ...answers });
+    fireEvent.click(await screen.findByRole('button', { name: `Edit ${name}` }));
+    const panel = await screen.findByRole('complementary', { name: 'Edit dish' });
+
+    return { sent, panel };
+  }
+
+  it('shows a cost filled from the library in the event’s currency, with no checkbox until it changes', async () => {
+    const { panel } = await editing('Beef suya skewers');
+    const field = within(panel).getByLabelText(/Cost per cover/u);
+
+    expect((field as HTMLInputElement).value).toBe('14,000.00');
+    expect(within(panel).getByText('NGN')).toBeDefined();
+    expect(
+      within(panel).getByText(
+        'Filled from the library’s last price. Change it if this caterer quoted differently.',
+      ),
+    ).toBeDefined();
+    expect(within(panel).queryByLabelText('Also make this the library’s last price')).toBeNull();
+
+    fireEvent.change(field, { target: { value: '16000' } });
+    expect(within(panel).getByLabelText('Also make this the library’s last price')).toBeDefined();
+    expect(
+      within(panel).getByText(
+        'Replaces NGN 14,000.00. Events already using this dish keep their own cost.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('leaves a dish last priced in another currency blank and says so', async () => {
+    const { panel } = await editing('Coconut rice');
+    const field = within(panel).getByLabelText(/Cost per cover/u) as HTMLInputElement;
+
+    expect(field.value).toBe('');
+    expect(field.placeholder).toBe('No cost yet');
+    expect(within(panel).getByText('Last priced in GBP. Set this event’s cost.')).toBeDefined();
+    fireEvent.change(field, { target: { value: '9000' } });
+    expect(within(panel).getByText('Last priced in GBP. Nothing is converted.')).toBeDefined();
+  });
+
+  it('saves the cost with its currency, and the library’s last price only when ticked', async () => {
+    const { sent, panel } = await editing('Beef suya skewers', {
+      'PUT /api/events/ev_1/menu/dishes/d_suya': () => json({ menu: { courses: [PRICED] } }),
+    });
+    fireEvent.change(within(panel).getByLabelText(/Cost per cover/u), {
+      target: { value: '16000' },
+    });
+    fireEvent.click(within(panel).getByLabelText('Also make this the library’s last price'));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save changes' }));
+
+    expect(
+      await screen.findByText(
+        'Beef suya skewers now costs NGN 16,000.00 a cover at this event, and that is its last price in the library.',
+      ),
+    ).toBeDefined();
+    const put = sent.find((one) => one.line === 'PUT /api/events/ev_1/menu/dishes/d_suya');
+    expect(put?.body).toEqual(
+      expect.objectContaining({
+        cost: { amount: '16000.00', currency: 'NGN' },
+        toLibrary: true,
+      }),
+    );
+  });
+
+  it('says the library changed when only the checkbox was ticked', async () => {
+    const QUOTED = dish('d_suya', 'Beef suya skewers', {
+      libraryDishId: 'l_suya',
+      cost: { amount: '16000.00', currency: 'NGN' },
+      pricedIn: null,
+      costFilled: false,
+      library: { lastPrice: { amount: '14000.00', currency: 'NGN' } },
+    });
+    const sent = await onMenu({
+      'GET /api/events/ev_1/menu': menuOf(course('c_main', 'Main', [QUOTED])),
+      'PUT /api/events/ev_1/menu/dishes/d_suya': () => json({ menu: { courses: [PRICED] } }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Beef suya skewers' }));
+    const panel = await screen.findByRole('complementary', { name: 'Edit dish' });
+    fireEvent.click(within(panel).getByLabelText('Also make this the library’s last price'));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save changes' }));
+
+    expect(
+      await screen.findByText(
+        'Beef suya skewers now costs NGN 16,000.00 a cover at this event, and that is its last price in the library.',
+      ),
+    ).toBeDefined();
+    const put = sent.find((one) => one.line === 'PUT /api/events/ev_1/menu/dishes/d_suya');
+    expect(put?.body).toEqual(expect.objectContaining({ toLibrary: true }));
+  });
+
+  it('sends a cleared cost as none, never as 0, and leaves the library alone unticked', async () => {
+    const { sent, panel } = await editing('Beef suya skewers', {
+      'PUT /api/events/ev_1/menu/dishes/d_suya': () => json({ menu: { courses: [PRICED] } }),
+    });
+    fireEvent.change(within(panel).getByLabelText(/Cost per cover/u), { target: { value: '' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save changes' }));
+
+    expect(
+      await screen.findByText('Beef suya skewers has no cost at this event now.'),
+    ).toBeDefined();
+    const put = sent.find((one) => one.line === 'PUT /api/events/ev_1/menu/dishes/d_suya');
+    expect(put?.body).toEqual(expect.objectContaining({ cost: null }));
+    expect(put?.body).not.toHaveProperty('toLibrary');
+  });
+
+  it('refuses a cost that is not a number under its field, with focus on it, and sends nothing', async () => {
+    const { sent, panel } = await editing('Pepper soup');
+    const field = within(panel).getByLabelText(/Cost per cover/u);
+    fireEvent.change(field, { target: { value: '16,5O' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save changes' }));
+
+    expect(await within(panel).findByText('Enter the cost as a number, like 12.50.')).toBeDefined();
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect(sent.some((one) => one.line.startsWith('PUT '))).toBe(false);
+  });
+
+  it('keeps the number when the event’s currency changed meanwhile, shows the new prefix and says so', async () => {
+    const { panel } = await editing('Pepper soup', {
+      'PUT /api/events/ev_1/menu/dishes/d_soup': () =>
+        problem('validation_failed', 422, {
+          currency: 'GBP',
+          violations: [{ propertyPath: 'cost', message: 'x', code: 'validation_failed' }],
+        }),
+    });
+    const field = within(panel).getByLabelText(/Cost per cover/u) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: '16.00' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save changes' }));
+
+    expect(
+      await within(panel).findByText(
+        'This event’s currency is now GBP. Check the cost and save again.',
+      ),
+    ).toBeDefined();
+    expect(field.value).toBe('16.00');
+    expect(within(panel).getByText('GBP')).toBeDefined();
+    await waitFor(() => expect(document.activeElement).toBe(field));
+  });
+
+  it('keeps a variant’s number when the event’s currency changed meanwhile, shows the new prefix and says so', async () => {
+    const WAYS = dish('d_ways', 'Jollof rice', {
+      variants: [
+        {
+          id: 'v_chicken',
+          name: 'Chicken',
+          for: 'everyone',
+          allergens: ['celery'],
+          diets: [],
+          picked: false,
+          cost: null,
+          pricedIn: null,
+        },
+      ],
+    });
+    await onMenu({
+      'GET /api/events/ev_1/menu': menuOf(course('c_main', 'Main', [WAYS])),
+      'PUT /api/events/ev_1/menu/variants/v_chicken': () =>
+        problem('validation_failed', 422, {
+          currency: 'GBP',
+          violations: [
+            { propertyPath: 'variants.0.cost', message: 'x', code: 'validation_failed' },
+          ],
+        }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Chicken' }));
+    const panel = await screen.findByRole('complementary', { name: 'Edit Chicken' });
+    const field = within(panel).getByLabelText(/^Cost/u) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: '9.00' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save variant' }));
+
+    expect(
+      await within(panel).findByText(
+        'This event’s currency is now GBP. Check the cost and save again.',
+      ),
+    ).toBeDefined();
+    expect(field.value).toBe('9.00');
+    expect(within(panel).getByText('GBP')).toBeDefined();
+    await waitFor(() => expect(document.activeElement).toBe(field));
+  });
+
+  describe('arriving from the budget’s Set its cost (sc-163895)', () => {
+    const LARGE = {
+      id: 'v_large',
+      name: 'Large',
+      for: 'everyone',
+      allergens: [],
+      diets: [],
+      picked: false,
+      cost: null,
+      pricedIn: null,
+    };
+    const STEW = dish('d_stew', 'Rice and stew', {
+      variants: [{ ...LARGE, id: 'v_plate', name: 'Plate' }, LARGE],
+    });
+    const arrive = (state: unknown) =>
+      onMenu(
+        { 'GET /api/events/ev_1/menu': menuOf(course('c_main', 'Main', [SOUP, STEW])) },
+        OWNER_PERMISSIONS,
+        {
+          state,
+        },
+      );
+
+    it('opens the dish with its cost field', async () => {
+      await arrive({ costOf: 'd_soup' });
+      const panel = await screen.findByRole('complementary', { name: 'Edit dish' });
+
+      expect(within(panel).getByLabelText(/Cost per cover/u)).toBeDefined();
+    });
+
+    it('opens the variant with no cost, not its dish, with its cost field', async () => {
+      await arrive({ costOf: 'd_stew', variantOf: 'v_large' });
+      const panel = await screen.findByRole('complementary', { name: 'Edit Large' });
+
+      expect(within(panel).getByLabelText(/^Cost/u)).toBeDefined();
+      expect(screen.queryByRole('complementary', { name: 'Edit dish' })).toBeNull();
+    });
+  });
+
+  it('has no Cost section without budget.read, and sends no cost', async () => {
+    const sent = await onMenu(
+      {
+        'GET /api/events/ev_1/menu': menuOf(
+          course('c_main', 'Main', [dish('d_soup', 'Pepper soup')]),
+        ),
+        'PUT /api/events/ev_1/menu/dishes/d_soup': () => json({ menu: { courses: [PRICED] } }),
+      },
+      OWNER_PERMISSIONS.filter((one) => one !== 'budget.read'),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Pepper soup' }));
+    const panel = await screen.findByRole('complementary', { name: 'Edit dish' });
+
+    expect(within(panel).queryByLabelText(/Cost per cover/u)).toBeNull();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Pepper soup saved.')).toBeDefined();
+    const put = sent.find((one) => one.line === 'PUT /api/events/ev_1/menu/dishes/d_soup');
+    expect(put?.body).not.toHaveProperty('cost');
   });
 });

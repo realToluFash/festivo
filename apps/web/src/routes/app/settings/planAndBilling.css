@@ -74,6 +74,10 @@
   color: var(--colorAttention);
 }
 
+.pb-status.is-trial svg {
+  color: var(--colorInkSecondary);
+}
+
 .pb-over {
   background: var(--colorAttentionTint);
   color: var(--colorAttentionText);
@@ -339,6 +343,16 @@
 
 .pb-chevron.is-open {
   transform: rotate(180deg);
+}
+
+.pb-waits,
+.pb-not-added {
+  display: contents;
+}
+
+.pb-waits > .pb-inset,
+.pb-not-added > .pb-inset {
+  margin-top: 0;
 }
 
 .pb-packs {

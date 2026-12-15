@@ -8,14 +8,21 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { Brand } from '../components/Brand.tsx';
 import { SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
 import { Avatar, Chevron, RowWords, type Tell } from '../components/SettingsParts.tsx';
 import { Toast } from '../components/Toast.tsx';
-import { DOOR_EVENT, DOOR_PLACE } from './doorCode.ts';
+import {
+  AssistantAside,
+  AssistantButton,
+  AssistantProvider,
+  useAssistantShared,
+} from './AssistantPanel.tsx';
+import { AREA_NAMES, panelStateOf, startOf } from './assistantPanel.ts';
+import { DOOR_EVENT, DOOR_EVENT_ID, DOOR_PLACE } from './doorCode.ts';
 import {
   JOINED,
   NO_ORG,
@@ -113,6 +120,7 @@ export function NoOrgEvent({ state }: { state: NoOrgState }) {
 
   return (
     <Shell
+      assistant={{ eventId: DOOR_EVENT_ID, eventName: DOOR_EVENT }}
       card={{ name: DOOR_EVENT, when: DOOR_PLACE.when, cover: 'wed' }}
       areas={start.areas}
       current="overview"
@@ -229,6 +237,7 @@ export function OutsideEventPage({
 
   return (
     <Shell
+      assistant={way == null ? { eventId: event.id, eventName: event.name } : null}
       card={{ name: event.name, when: shortWhen(event), cover: coverOf(event) }}
       areas={areasAt(event.role)}
       current={gone ? null : 'overview'}
@@ -339,7 +348,14 @@ export function OutsideSide({
   );
 }
 
+/** sc-3982: the event an outside holder's Overview asks the assistant about; none on a not-found. */
+interface Asked {
+  eventId: string;
+  eventName: string;
+}
+
 function Shell({
+  assistant,
   card,
   areas,
   current,
@@ -361,25 +377,40 @@ function Shell({
   told: string | null;
   onToastClose: () => void;
   children: ReactNode;
+  assistant: Asked | null;
 }) {
+  const [params] = useSearchParams();
+  const [start] = useState(() => startOf(panelStateOf(params.get('assistant'))));
+
   return (
-    <div className="today desk">
-      <OutsideSide
-        card={card}
-        areas={areas}
-        current={current}
-        person={person}
-        opening={opening}
-        groups={groups}
-        tell={tell}
-      />
-      <main id="content" className="desk-main">
-        <div className="desk-page">
-          <div className="desk-column">{children}</div>
-        </div>
-      </main>
-      {told != null && <Toast key={told} words={told} onClose={onToastClose} />}
-    </div>
+    <AssistantProvider start={start}>
+      <div className="today desk">
+        <OutsideSide
+          card={card}
+          areas={areas}
+          current={current}
+          person={person}
+          opening={opening}
+          groups={groups}
+          tell={tell}
+        />
+        <main id="content" className="desk-main">
+          <div className="desk-page">
+            <div className="desk-column">{children}</div>
+          </div>
+        </main>
+        {assistant != null && (
+          <AssistantAside
+            start={start}
+            eventId={assistant.eventId}
+            eventName={assistant.eventName}
+            areaName={AREA_NAMES.overview}
+            tell={tell}
+          />
+        )}
+        {told != null && <Toast key={told} words={told} onClose={onToastClose} />}
+      </div>
+    </AssistantProvider>
   );
 }
 
@@ -402,8 +433,14 @@ function EventMain({
   onEvent: number;
   tell: Tell;
 }) {
+  const assistant = useAssistantShared();
   return (
     <>
+      {assistant != null && !assistant.off && (
+        <div className="ev-crumb-row">
+          <AssistantButton />
+        </div>
+      )}
       <section className={`ev-card today-cover is-${cover}`} aria-labelledby="no-org-event">
         {PIECES.map((piece) => (
           <span key={piece} className={`desk-piece p${piece}`} aria-hidden="true" />
