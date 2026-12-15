@@ -756,6 +756,22 @@ class Heartbeat(unittest.TestCase):
         self.assertEqual(l10n(tickets, None), ["sweep"])
         self.assertEqual(l10n([], now - 40 * 60), [])
 
+    def test_ops_picks_from_its_queue_between_sweeps(self):
+        now = 10_000_000
+        left = [story(state="Ready For Dev", labels=["ops"])]
+        quiet = {"ops": now - 121 * 60}
+
+        def ops(stories, swept):
+            return [i["kind"] for i in work.heartbeat_items(stories, quiet, set(), now,
+                                                            last_sweeps={"ops": swept})
+                    if i["roles"] == ["ops"]]
+        self.assertEqual(ops(left, now - 200 * 60), ["pick"])
+        self.assertEqual(ops(left, now - 361 * 60), ["sweep"])
+        self.assertEqual(ops([], now - 200 * 60), [])
+        self.assertEqual([i for i in work.heartbeat_items(
+            left, {"ops": now - 60 * 60}, set(), now, last_sweeps={"ops": now - 200 * 60})
+            if i["roles"] == ["ops"]], [])
+
     def test_other_sweeping_roles_sweep_whatever_their_last_sweep(self):
         now = 10_000_000
         items = work.heartbeat_items([story(state="To Do")], {"pm": now - 121 * 60}, set(), now,
