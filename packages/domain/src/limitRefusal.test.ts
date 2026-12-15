@@ -69,6 +69,49 @@ describe('limitRefusalOf (sc-3930)', () => {
     });
   });
 
+  it.each([
+    ['es', '2026-11-08T08:00:00Z', 'domingo, 8 de noviembre', '09:00'],
+    ['es', '2026-11-07T23:30:00Z', 'domingo, 8 de noviembre', '00:30'],
+    ['en-GB', '2026-11-08T08:00:00Z', 'Sunday 8 November', '09:00'],
+  ])(
+    'writes the live event’s end in %s at %s when Intl drops Spanish hour padding',
+    (locale, endsAt, date, time) => {
+      const DateTimeFormat = Intl.DateTimeFormat;
+
+      function HermesDateTimeFormat(tag: string, options: Intl.DateTimeFormatOptions) {
+        const format = new DateTimeFormat(tag, options);
+        if (tag !== 'es' || options.hour == null) return format;
+
+        const formatToParts = (moment: Date) =>
+          format
+            .formatToParts(moment)
+            .map((part) =>
+              part.type === 'hour' ? { ...part, value: part.value.replace(/^0/u, '') } : part,
+            );
+
+        return {
+          formatToParts,
+          format: (moment: Date) =>
+            formatToParts(moment)
+              .map(({ value }) => value)
+              .join(''),
+        };
+      }
+
+      vi.stubGlobal('Intl', { ...Intl, DateTimeFormat: HermesDateTimeFormat });
+      try {
+        const event = { id: 'ev_9', name: 'Summer gala', endsAt, timeZone: 'Europe/Madrid' };
+        const error = refused('plan_limit_reached', { ...PLAN, event });
+
+        expect(limitRefusalOf(error, 'makeLive', t, locale)?.goLive).toBe(
+          t('limitReached.goLive', { event: event.name, date, time }),
+        );
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
   it('gives an accepted invitation no figure, no way past and no plan line', () => {
     const refusal = limitRefusalOf(
       refused('plan_limit_reached', { ...PLAN, limit: 'team_seats', organisation: 'Ìrè Events' }),
