@@ -1,6 +1,6 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
@@ -215,6 +215,32 @@ describe('the result after Text links to {n}', () => {
       uses: 9,
       wait: 1,
     });
+  });
+
+  it('clears the Text now timers when the Roster unmounts', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await open('smsOn');
+    press('Text the link: Tolu Bello');
+    const dialog = await screen.findByRole('dialog');
+    const started: number[] = [];
+    const start = window.setTimeout.bind(window);
+    const begun = vi
+      .spyOn(window, 'setTimeout')
+      .mockImplementation((...args: Parameters<typeof setTimeout>) => {
+        const id = start(...args) as unknown as number;
+        if (args[1] === ISSUE_MS) started.push(id);
+        return id as unknown as ReturnType<typeof setTimeout>;
+      });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Text the link' }));
+    begun.mockRestore();
+    const cleared = vi.spyOn(window, 'clearTimeout');
+    cleanup();
+    expect(started.length).toBeGreaterThan(0);
+    for (const id of started) expect(cleared).toHaveBeenCalledWith(id);
+    cleared.mockRestore();
+    await wait(ISSUE_MS + SENT_MS * 2);
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
   });
 
   it('keeps the first text, STOP line and all, to one part with the sample names', () => {
