@@ -309,14 +309,17 @@ describe('/demo/how-its-going with Chicken run out (sc-59384)', () => {
     expect(within(pick).getByRole('button', { name: 'Serve without Chicken' })).toBeTruthy();
   });
 
-  it('refuses Choose offline, and keeps nothing', async () => {
+  it('opens the panel offline to read, refuses Serve Beef inside it, and keeps nothing', async () => {
     await open('runOutAlert');
     fireEvent.click(button('Go offline') as HTMLElement);
     fireEvent.click(within(alerts()).getByRole('button', { name: 'Choose' }));
-    expect(screen.queryByRole('dialog')).toBeNull();
     expect(
-      screen.getAllByText('Needs a connection to choose. Nothing is kept to send later.').length,
-    ).toBeGreaterThan(0);
+      screen.queryByText('Needs a connection to choose. Nothing is kept to send later.'),
+    ).toBeNull();
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Serve Beef' }));
+    expect(
+      within(panel()).getByText('Needs a connection to choose. Nothing is kept to send later.'),
+    ).toBeTruthy();
     expect(within(alerts()).getByText('Grill · 9 waiting for a choice')).toBeTruthy();
   });
 

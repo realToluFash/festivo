@@ -205,9 +205,12 @@ describe('marking it available again, and the refusals', () => {
     expect(markAvailable(confirmed(fresh(), BEEF), LEAD).say).toBe('Chicken is available again.');
   });
 
-  it('refuses offline before the panel opens, and without service.manage (403)', () => {
-    expect(openPanel(fresh(), { online: false, manage: true })).toMatchObject({
-      panel: false,
+  it('opens the panel offline to read, refuses a choice in it, and without service.manage (403)', () => {
+    const read = openPanel(fresh(), { online: false, manage: true });
+    expect(read).toMatchObject({ panel: true, refused: '' });
+    expect(pressBulk(read, { online: false, manage: true }, BEEF)).toMatchObject({
+      panel: true,
+      confirm: null,
       refused: 'Needs a connection to choose. Nothing is kept to send later.',
     });
     expect(markAvailable(fresh(), { online: false, manage: true }).refused).toBe(
