@@ -7399,7 +7399,7 @@ it.each([true, false])(
     const newer = {
       ...message,
       id: 'm_3',
-      subject: 'Transport',
+      firstLine: 'Transport',
       sentAt: '2030-11-11T19:42:00+01:00',
     };
     const row = (item: typeof message | typeof followUp) => ({
