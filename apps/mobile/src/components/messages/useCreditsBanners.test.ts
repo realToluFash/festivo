@@ -123,6 +123,21 @@ describe("The app's credits banners (sc-163882)", () => {
     expect(page.now().shown).toEqual([{ warning: BEFORE, leaving: false }]);
   });
 
+  it('uses Automatic messages row order for simultaneous sends, even as one clears', () => {
+    const page = screen(() => Promise.resolve(1));
+    open = page;
+    const before = { ...BEFORE, sendsAt: REMINDERS.sendsAt };
+    page.show([before, REMINDERS]);
+
+    expect(page.now().shown.map(({ warning }) => warning.id)).toEqual([REMINDERS.id, before.id]);
+
+    page.show([before]);
+    expect(page.now().shown).toEqual([
+      { warning: REMINDERS, leaving: true },
+      { warning: before, leaving: false },
+    ]);
+  });
+
   it('drops a banner that clears while a pushed page covers the stack, so going back draws nothing to fade', () => {
     const page = screen(() => Promise.resolve(1));
     open = page;

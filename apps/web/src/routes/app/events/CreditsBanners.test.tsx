@@ -6,6 +6,7 @@ import { realtimeTopic } from '@soirely/api-client';
 import { __setConfig, config } from '../../../config.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
+import { cssRule, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
@@ -179,7 +180,15 @@ describe('The credits warning on Messages (sc-163882)', () => {
       '/app/settings/plan-and-billing',
     );
     expect(within(banner).queryByRole('button')).toBeNull();
-    expect(banner.closest('.mg')).toBeNull();
+    const stack = banner.closest('.cw-top');
+    expect(stack?.matches('.ev-msgs > .cw-top')).toBe(true);
+    expect(stack?.nextElementSibling?.matches('.mg')).toBe(true);
+    expect(
+      cssRule(
+        '.ev-msgs:has(> :is(.mg-moved, .cw-top))',
+        stylesheet(import.meta.dirname, 'messages.css'),
+      ),
+    ).toContain('flex-direction: column;');
   });
 
   it('stacks two banners in send order, one credit read as one', async () => {
@@ -192,6 +201,27 @@ describe('The credits warning on Messages (sc-163882)', () => {
     ]);
     expect(banners()[1]?.textContent).toContain('This send needs about 1 credit.');
   });
+
+  it.each([
+    {
+      sendsAt: '2030-11-10T10:00:00+01:00',
+      order: ['reminders', 'beforeYouCome'],
+    },
+    {
+      sendsAt: '2030-11-10T08:59:00+00:00',
+      order: ['beforeYouCome', 'reminders'],
+    },
+  ])(
+    'orders warnings by send time then Automatic messages row order ($sendsAt)',
+    async ({ sendsAt, order }) => {
+      at(MESSAGES, {
+        [CARD_PATH]: () => json(card([{ ...BEFORE_WARNING, sendsAt }, REMINDERS])),
+      });
+
+      await waitFor(() => expect(banners()).toHaveLength(2));
+      expect(banners().map((banner) => banner.getAttribute('data-cw'))).toEqual(order);
+    },
+  );
 
   it('sends one ask from the second banner for both, confirming on each and focusing the pressed', async () => {
     const { sent } = at(

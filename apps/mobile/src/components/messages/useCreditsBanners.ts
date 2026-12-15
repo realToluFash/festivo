@@ -1,5 +1,5 @@
 import type { CreditsWarning } from '@soirely/api-client';
-import { type OwnerAsk, askPress } from '@soirely/domain';
+import { type OwnerAsk, askPress, compareCreditsWarnings } from '@soirely/domain';
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import type { ViewInstance } from 'react-native';
 
@@ -70,7 +70,7 @@ export function useCreditsBanners(
     shown: [
       ...warnings.map((warning) => ({ warning, leaving: false })),
       ...gone.map((warning) => ({ warning, leaving: true })),
-    ].sort((a, b) => Date.parse(a.warning.sendsAt) - Date.parse(b.warning.sendsAt)),
+    ].sort((a, b) => compareCreditsWarnings(a.warning, b.warning)),
     first,
     ask,
     sentRef,

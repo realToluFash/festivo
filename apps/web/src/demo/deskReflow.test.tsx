@@ -88,6 +88,34 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
     },
   );
 
+  it.each([
+    ['scheduledEdit', 'pt', 'Alterar data e hora', 'Guardar'],
+    ['scheduledPausedEdit', 'fr', 'Changer la date et l’heure', 'Enregistrer'],
+  ])(
+    '%s in %s: the edit footer wraps only between buttons, words whole, Save at the right edge (sc-175598)',
+    SLOW,
+    async (state, locale, changeWhen, save) => {
+      expect(cssRule('.mg-tools.is-editing', MESSAGES)).toContain('flex-wrap: wrap;');
+      expect(cssRule('.mg-edit-ends', MESSAGES)).toMatch(
+        /flex-wrap: wrap;\s+justify-content: flex-end;[\s\S]*margin-left: auto;/u,
+      );
+      expect(cssRule('.mg-edit-ends > .desk-text', MESSAGES)).toMatch(
+        /max-width: 100%;\s+overflow-wrap: normal;\s+text-align: start;\s+white-space: normal;/u,
+      );
+
+      const shell = await shellOf(
+        `/demo/events/evt-wed-4/messages?state=${state}&locale=${locale}`,
+      );
+      const saveButton = await within(shell).findByRole('button', { name: save }, WAIT);
+      const ends = saveButton.parentElement;
+
+      expect(ends?.className).toBe('mg-edit-ends');
+      expect(ends?.lastElementChild).toBe(saveButton);
+      expect(ends?.closest('.mg-tools')?.getAttribute('lang')).toBe(locale);
+      expect(within(shell).getByRole('button', { name: changeWhen }).parentElement).toBe(ends);
+    },
+  );
+
   it('keeps the Invitation hint’s hyphenated word on one line (sc-159620)', SLOW, async () => {
     const shell = await shellOf('/demo/events/evt-wed-4/messages?state=inviteWrite&locale=fr');
     const whole = await within(shell).findByText(
