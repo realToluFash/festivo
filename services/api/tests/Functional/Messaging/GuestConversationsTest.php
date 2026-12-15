@@ -333,6 +333,7 @@ final class GuestConversationsTest extends ApiTestCase
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
         $this->add('Kemi Bello', null);
+        $viewer = $this->member('viewer@ire.events', EventRole::CanView, 'Kofi Mensah');
         $sent = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/messages', [
             'audience' => 'all',
             'message' => 'Dinner starts at seven.',
@@ -360,9 +361,17 @@ final class GuestConversationsTest extends ApiTestCase
 
         $this->as($this->owner, 'PUT', $path);
         self::assertSame(204, $this->statusCode());
-        $row = $this->row($this->as($this->owner, 'GET', $this->conversations()), $key);
-        self::assertSame('done', $row['section']);
-        self::assertSame('Person', Type\shape(['by' => Type\string()], true)->coerce($row['done'])['by']);
+
+        foreach (['PUT', 'DELETE'] as $method) {
+            $this->as($viewer, $method, $path);
+            self::assertSame(403, $this->statusCode(), $method . ' ' . $path);
+        }
+
+        $list = $this->as($viewer, 'GET', $this->conversations());
+        self::assertSame(200, $this->statusCode(), Json\encode($list));
+        $row = $this->row($list, $key);
+        self::assertSame(['done', null, null], [$row['section'], $row['tag'], $row['notReached']]);
+        self::assertSame(['by' => 'Person', 'at' => '2026-11-21T13:20:00+00:00'], $row['done']);
 
         $this->as($this->owner, 'DELETE', $path);
         self::assertSame(204, $this->statusCode());
@@ -723,17 +732,17 @@ final class GuestConversationsTest extends ApiTestCase
         return $id;
     }
 
-    private function account(string $address): User
+    private function account(string $address, string $name = 'Person'): User
     {
-        $user = self::service(UserRegistrar::class)->register($address, 'Person', self::PASSWORD)->user;
+        $user = self::service(UserRegistrar::class)->register($address, $name, self::PASSWORD)->user;
         self::onboard($user, withOrganisation: false);
 
         return $user;
     }
 
-    private function member(string $address, EventRole $on): User
+    private function member(string $address, EventRole $on, string $name = 'Person'): User
     {
-        $user = $this->account($address);
+        $user = $this->account($address, $name);
         $role = self::em()->getRepository(Role::class)->findOneBy(['organisation' => $this->organisation, 'seededAs' => SeededRole::Member]);
         $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
         self::em()->persist(new Membership($organisation, $user, Type\instance_of(Role::class)->coerce($role), MembershipStatus::Active, new DateTimeImmutable()));
