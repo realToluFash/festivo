@@ -22,7 +22,7 @@ appId: host.exp.Exponent
       - pressKey: Enter
 # On a remote Android emulator the keyboard typed part of the address twice (sc-3785), every
 # time over the adb link, so retyping did not help (sc-83909). The address is pasted instead,
-# and still read back in case the paste misses.
+# from the device's own clipboard through the harness, and still read back in case the paste misses.
 - runFlow:
     when:
       platform: Android
@@ -33,8 +33,7 @@ appId: host.exp.Exponent
             - tapOn:
                 id: 'signIn.email'
             - eraseText: 120
-            - setClipboard: ${EMAIL}
-            - pasteText
+            - evalScript: ${http.get(HELPER_URL + '/paste?text=' + encodeURIComponent(EMAIL))}
             - copyTextFrom:
                 id: 'signIn.email'
             - assertTrue: ${maestro.copiedText == EMAIL}
