@@ -488,7 +488,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !NOBODY_LEFT_STATES.some((gone) => gone.key === one.key) &&
         !MANY_DONE_STATES.some((many) => many.key === one.key) &&
         !CANCEL_BESIDE_STATES.some((beside) => beside.key === one.key) &&
-        !FOLLOW_GONE_STATES.some((gone) => gone.key === one.key),
+        !FOLLOW_GONE_STATES.some((gone) => gone.key === one.key) &&
+        !FAILED_STATES.some((failed) => failed.key === one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -659,6 +660,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'A follow-up counting only guests still on the list (sc-178356)',
     states: FOLLOW_GONE_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: 'A request that did not go: an answer or a sort (sc-3976)',
+    states: FAILED_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
