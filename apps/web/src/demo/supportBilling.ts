@@ -113,6 +113,15 @@ const PLANS_19_OCT = { name: '2026-10-19', from: '2026-10-19' };
 const IRE: OrgOnAccount = { id: 'org-ire', name: 'Ìrè Events' };
 const IRE_WEDDINGS: OrgOnAccount = { id: 'org-ire-weddings', name: 'Ìrè Weddings' };
 const LUMEN: OrgOnAccount = { id: 'org-lumen', name: 'Casa Lumen' };
+/** sc-177945: a 60-character name with spaces and a 40-character one without, to show the Billing account card's links reflowing at 320 CSS px. */
+const COLLECTIVE: OrgOnAccount = {
+  id: 'org-collective',
+  name: 'Hospitality and Events Collectives of Greater Manchester Ltd',
+};
+const OMOTOLA: OrgOnAccount = {
+  id: 'org-omotola',
+  name: 'OmotolaCelebrationsAndHospitalityLagosNG',
+};
 
 const FILLED: SupportBilling = {
   organisation: IRE,
@@ -171,7 +180,7 @@ const FILLED: SupportBilling = {
   ],
   currency: 'USD',
   contact: 'finance@ire.events',
-  organisations: [IRE, IRE_WEDDINGS],
+  organisations: [IRE, IRE_WEDDINGS, COLLECTIVE, OMOTOLA],
   customerRef: 'ctm_01jd8w2q4m7c9x1fz6tb3k5n8r',
   subscriptionRef: 'sub_01jd8w5t0a2e4g6j8m1p3r5t7v',
   invoices: [
@@ -398,6 +407,8 @@ export function sampleFor(state: SupportBillingState, org: string | null): Suppo
   if (state === 'empty') return EMPTY;
   if (state === 'contractCancelled') return CONTRACT_CANCELLED;
   if (org === IRE_WEDDINGS.id) return WEDDINGS;
+  if (org === COLLECTIVE.id) return { ...WEDDINGS, organisation: COLLECTIVE };
+  if (org === OMOTOLA.id) return { ...WEDDINGS, organisation: OMOTOLA };
 
   return FILLED;
 }
