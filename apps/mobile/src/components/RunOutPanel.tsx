@@ -1,6 +1,21 @@
-import { type Freshness, type RunOutGuest, type RunOutPanelRead, tapNow } from '@soirely/domain';
+import {
+  type FloorRead,
+  type Freshness,
+  type HowItsGoingRead,
+  type RunOutGuest,
+  type RunOutPanelRead,
+  tapNow,
+} from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Animated,
@@ -14,6 +29,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../api.ts';
+import { runOutReads, runOutTargets } from '../kit/runOutReads.ts';
 import {
   type BulkRow,
   type ChangedGuest,
@@ -52,69 +68,88 @@ const hidden = {
 } as const;
 
 interface Shown {
+  eventId: string;
   courseId: string;
   item: string;
   read: RunOutPanelRead;
 }
 
-/** The choice panel's opening and its writes (sc-59384): `open` reads the panel first, so a refusal shows where Choose was pressed. */
 export function useRunOutChoice({
   eventId,
   freshness,
+  source,
   onRefused,
   onSaid,
   onChanged,
 }: {
   eventId: string;
   freshness: Freshness;
+  source: FloorRead | HowItsGoingRead | null;
   onRefused: (line: string, offline: boolean) => void;
   onSaid: (words: string) => void;
   onChanged: () => void;
 }) {
   const { t } = useTranslation();
-  const [shown, setShown] = useState<Shown | null>(null);
+  const [opened, setShown] = useState<Shown | null>(null);
+  const shown = opened?.eventId === eventId ? opened : null;
   const opener = useRef<ViewInstance | null>(null);
+  const latestRead = useRef(0);
+  const online = freshness.state !== 'noConnection';
+  const reads = useMemo(
+    () => runOutReads(({ courseId, item }) => api.runOutChoices(eventId, courseId, item)),
+    [eventId],
+  );
+
+  useEffect(() => {
+    reads.warm(runOutTargets(source), online);
+  }, [reads, source, online]);
+
+  useEffect(
+    () => () => {
+      latestRead.current++;
+    },
+    [reads],
+  );
 
   async function open(
     courseId: string,
     item: { key: string; name: string },
     from: ViewInstance | null,
   ): Promise<void> {
-    const now = tapNow('replace', freshness);
-    if (now !== 'send') {
-      onRefused(
-        t(now === 'keep' ? 'service.going.failed' : (now.refused ?? 'service.going.failed')),
-        true,
-      );
-      return;
-    }
-    opener.current = from;
+    const request = ++latestRead.current;
     try {
-      const read = await api.runOutChoices(eventId, courseId, item.key);
-      setShown({ courseId, item: item.key, read });
+      const read = await reads.open({ courseId, item: item.key }, online);
+      if (request !== latestRead.current) return;
+      opener.current = from;
+      setShown({ eventId, courseId, item: item.key, read });
     } catch (error) {
-      onRefused(refusalOf(t, error, { item: item.name, guest: null }).line, false);
+      if (request === latestRead.current)
+        onRefused(refusalOf(t, error, { item: item.name, guest: null }).line, !online);
     }
   }
 
-  const reread = useCallback(async (): Promise<'shown' | 'gone'> => {
-    const was = shown;
-    if (was == null) return 'gone';
-    try {
-      const read = await api.runOutChoices(eventId, was.courseId, was.item);
-      setShown((now) =>
-        now?.courseId === was.courseId && now.item === was.item ? { ...now, read } : now,
-      );
+  const reread = useCallback(
+    async (fresh = false): Promise<'shown' | 'gone'> => {
+      const was = shown;
+      if (was == null) return 'gone';
+      if (!online) return 'shown';
+      const request = ++latestRead.current;
+      try {
+        const read = await reads.read(was, fresh);
+        if (request === latestRead.current) setShown({ ...was, read });
 
-      return 'shown';
-    } catch (error) {
-      if (!refusalOf(t, error, { item: '', guest: null }).gone) return 'shown';
-      setShown(null);
-      onSaid(t('service.going.runOut.saidAvailable', { item: runOutItem(t, was.read) }));
+        return 'shown';
+      } catch (error) {
+        if (request !== latestRead.current) return 'shown';
+        if (!refusalOf(t, error, { item: '', guest: null }).gone) return 'shown';
+        setShown(null);
+        onSaid(t('service.going.runOut.saidAvailable', { item: runOutItem(t, was.read) }));
 
-      return 'gone';
-    }
-  }, [eventId, onSaid, shown, t]);
+        return 'gone';
+      }
+    },
+    [online, onSaid, reads, shown, t],
+  );
 
   return {
     open,
@@ -124,7 +159,10 @@ export function useRunOutChoice({
       freshness,
       opener,
       reread,
-      onClose: () => setShown(null),
+      onClose: () => {
+        latestRead.current++;
+        setShown(null);
+      },
       onSaid,
       onChanged,
     },
@@ -151,7 +189,7 @@ export function RunOutPanel({
   opener: RefObject<ViewInstance | null>;
   /** The page's read: each new one reads the panel again, so it stays as live as the page. */
   stamp: unknown;
-  reread: () => Promise<'shown' | 'gone'>;
+  reread: (fresh?: boolean) => Promise<'shown' | 'gone'>;
   onClose: () => void;
   onSaid: (words: string) => void;
   onChanged: () => void;
@@ -171,6 +209,8 @@ export function RunOutPanel({
   const [busy, setBusy] = useState(false);
   const rereadNow = useRef(reread);
   const lastStamp = useRef(stamp);
+  const connected = freshness.state !== 'noConnection';
+  const wasConnected = useRef(connected);
   useFocusBack(open, opener);
 
   useEffect(() => {
@@ -178,10 +218,12 @@ export function RunOutPanel({
   });
 
   useEffect(() => {
-    if (lastStamp.current === stamp) return;
+    const reconnected = connected && !wasConnected.current;
+    wasConnected.current = connected;
+    if (lastStamp.current === stamp && !reconnected) return;
     lastStamp.current = stamp;
-    if (open) void rereadNow.current();
-  }, [stamp, open]);
+    if (open && connected) void rereadNow.current();
+  }, [stamp, open, connected]);
 
   useEffect(() => {
     if (!shown) return;
@@ -251,7 +293,7 @@ export function RunOutPanel({
       setBusy(false);
     }
     onChanged();
-    await reread();
+    await reread(true);
   }
 
   async function replace(
@@ -297,7 +339,7 @@ export function RunOutPanel({
       setBusy(false);
     }
     onChanged();
-    await reread();
+    await reread(true);
   }
 
   async function markAvailable(read: RunOutPanelRead): Promise<void> {

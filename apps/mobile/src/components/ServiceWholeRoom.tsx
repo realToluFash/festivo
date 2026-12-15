@@ -445,6 +445,7 @@ function Room({
   const choice = useRunOutChoice({
     eventId,
     freshness: floor.freshness,
+    source: read,
     onRefused: (line, offline) => {
       setRunOutRefused({ line, offline });
       announce(line);
