@@ -5,7 +5,7 @@ import en from '../../i18n/locales/en.json';
 
 import { sampleEvent } from '../events/EventsSample.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
-import { reduce, sectionsOf, startOf } from './MessagesModel.ts';
+import { changeToOf, reduce, sectionsOf, startOf } from './MessagesModel.ts';
 import { W, say } from './MessagesWords.ts';
 import { tellChange } from './TellChange.ts';
 import {
@@ -41,6 +41,27 @@ const sheet = (state: (typeof TELL_KINDS)[number]) => {
 
   return sheetOf(state, fields == null ? null : tellChange(fields.told, fields.now, 'en-US'));
 };
+
+describe('sc-4330: the change row names who it went to, by kind (pm on #178572)', () => {
+  it('says each kind’s audience, one guest by name, and a mixed send as each change’s', () => {
+    const to = (state: (typeof TELL_KINDS)[number]) => changeToOf(sheet(state));
+
+    expect(to('tellPause')).toBe('To invited guests, except those not coming');
+    expect(to('tellEndNow')).toBe('To invited guests, except those not coming');
+    expect(to('tellCallOff')).toBe('To all guests');
+    expect(to('tellResume')).toBe('To everyone told about the pause');
+    expect(to('tellTables')).toBe('To coming guests who have a table');
+    expect(to('tellMenu')).toBe('To guests who need to choose again');
+    expect(to('tellMenuOne')).toBe('To Lucía Ortega');
+    expect(to('tellLink')).toBe('To Kwame Mensah');
+    expect(to('tellMixed')).toBe('To the guests affected by each change');
+  });
+
+  it('leads the row in Messages with it', () => {
+    const m = startOf('changeRow', false);
+    expect(m.changeRow?.to).toBe('To invited guests, except those not coming');
+  });
+});
 
 describe('sc-4330: tell guests about a change', () => {
   it('every kind is a state with its board', () => {

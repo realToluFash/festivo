@@ -52,6 +52,10 @@ describe('an invitation whose every guest has since gone (sc-174692)', () => {
     expect(receiptWordsOf(140, 142, 'Seen by 3', false)).toBe('Reached 140 of 142 · Seen by 3');
   });
 
+  it('gives a change’s notice its count alone, since nothing counts a look on the page (sc-4330)', () => {
+    expect(receiptWordsOf(128, 130, null, false)).toBe('Reached 128 of 130');
+  });
+
   it('puts the line on the All messages row', () => {
     expect(inviteRowLineOf(startOf('invitedGone', false))).toBe(
       `${W.toAllGuests} · No recipients remain on the guest list`,

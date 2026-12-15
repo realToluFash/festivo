@@ -3532,6 +3532,8 @@ export interface SetAside {
 
 export interface ChangeOut {
   items: readonly string[];
+  /** Who it went to, by kind, in place of the To line (sc-4330, pm on #178572). */
+  to: string;
   lines: readonly string[];
   count: number;
   reached: number;
@@ -3639,6 +3641,8 @@ export interface Told {
   venue?: boolean;
   kind?: TellKind;
   field?: Field;
+  /** The one guest it goes to, for Replace link. */
+  name?: string;
 }
 
 export interface Inbox {
@@ -4042,6 +4046,30 @@ const CHANGE_REACH = {
   note: CHANGE_NOTE,
 } as const;
 
+/** The change row's audience, by kind: one guest by name, a send for different guests says so (sc-4330, pm on #178572). */
+export function changeToOf(changes: readonly Told[]): string {
+  const kinds = [...new Set(changes.map((told) => told.kind ?? 'fields'))];
+  const names = [...new Set(changes.map((told) => told.name))];
+  const [kind] = kinds;
+  const [name] = names;
+
+  if (kinds.length > 1 || names.length > 1) return MW.changeToEach;
+  if (name != null) return filled(MW.changeToGuest, { name });
+
+  switch (kind) {
+    case 'callOff':
+      return MW.toAll;
+    case 'resume':
+      return MW.changeToPaused;
+    case 'tables':
+      return MW.changeToTables;
+    case 'menu':
+      return MW.changeToMenu;
+    default:
+      return MW.changeToInvited;
+  }
+}
+
 /** What Send on Tell guests leaves in Messages (sc-4330): one row for the message, its reach and the hosts' note. */
 export function changeOutOf(
   changes: readonly Told[],
@@ -4058,6 +4086,7 @@ export function changeOutOf(
     }),
     change: {
       items: changes.map((told) => told.item),
+      to: changeToOf(changes),
       lines: changes.map((told) => told.line),
       count: reach.count,
       reached: reach.reached,
@@ -4493,7 +4522,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return {
         ...base,
         outs: [
-          changeOutOf([{ item: MW.itemMenu, line: '' }], {
+          changeOutOf([{ kind: 'menu', item: MW.itemMenu, line: '' }], {
             count: 6,
             reached: 6,
             channels: ['email'],
@@ -4831,12 +4860,12 @@ export function outReach(
   };
 }
 
-/** An earlier message keeps its reach in its line; one sent on no channel has no seen by, since a look on the page is sc-3978's. */
+/** An earlier message keeps its reach in its line; one sent on no channel, or a change's notice, has no seen by (sc-3978; sc-4330, #178523). */
 export function earlierReachLine(out: Out, groups: readonly Group[]): string {
   const reach = outReach(out, groups);
   const reached = filled(MW.reached, { count: reach.reached, total: reach.count });
 
-  return channelsOf(out.ticks).length === 0
+  return channelsOf(out.ticks).length === 0 || out.change != null
     ? reached
     : `${reached} · ${filled(MW.seenBy, { count: reach.seen })}`;
 }
@@ -4845,7 +4874,7 @@ export function earlierReachLine(out: Out, groups: readonly Group[]): string {
 export function outLine(out: Out, groups: readonly Group[], to: Audience = out.to): string {
   const reach = outReach(out, groups);
   const channels = (out.change?.channels ?? channelsOf(out.ticks)).map(channelWord);
-  const about = (status: string) => sentLine(to, groups, channels, status);
+  const about = (status: string) => sentLine(out.change?.to ?? to, groups, channels, status);
 
   switch (out.stage) {
     case 'countdown':

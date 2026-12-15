@@ -1353,7 +1353,8 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
             <Receipt
               reached={row.reached}
               of={row.of}
-              seen={3}
+              seen={0}
+              line={null}
               onWho={() => talk.ownDesign(W.whoItReached)}
             />
             {mark.line}

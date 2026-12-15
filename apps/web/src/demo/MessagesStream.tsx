@@ -93,7 +93,8 @@ export function Receipt({
   gone = false,
 }: {
   reach: Reach;
-  line?: string;
+  /** null for a change's notice: nothing counts who saw it on their page (sc-4330, #178523). */
+  line?: string | null;
   onWho: () => void;
   /** sc-174692: everyone it went to has since been removed or erased; one line in place of the count and the bar. */
   gone?: boolean;
@@ -104,7 +105,9 @@ export function Receipt({
       <p className="mg-receipt-words">
         {gone
           ? MW.noRecipientsLeft
-          : `${filled(MW.reached, { count: reach.reached, total: reach.of })} · ${line}`}
+          : [filled(MW.reached, { count: reach.reached, total: reach.of }), line]
+              .filter((part) => part != null)
+              .join(' · ')}
       </p>
       <button type="button" className="desk-text mg-who" onClick={onWho}>
         {MW.whoItReached}
@@ -203,7 +206,11 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
                 ],
               }
             }
-            {...(pageOnly == null ? {} : { line: pageOnly.line })}
+            {...(pageOnly != null
+              ? { line: pageOnly.line }
+              : out.change != null
+                ? { line: null }
+                : {})}
             onWho={() => {
               act({ kind: 'reached', of: pageOnly == null ? 'new' : of, thread: out.thread });
               focus('heading');

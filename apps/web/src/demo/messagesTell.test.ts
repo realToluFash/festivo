@@ -6,6 +6,8 @@ import { GROUPS } from './messagesTo.ts';
 import {
   NEW_PLACE,
   STARTS_LATER,
+  type Told,
+  changeToOf,
   changed,
   keepInbox,
   keptInbox,
@@ -236,7 +238,7 @@ describe('Tell guests, every kind (sc-4330)', () => {
 
     expect(row).toMatchObject({
       title: 'Change · New start time',
-      line: 'To all guests · Folake Adeyemi · Email, SMS and WhatsApp · Reached 128 of 130',
+      line: 'To invited guests, except those not coming · Folake Adeyemi · Email, SMS and WhatsApp · Reached 128 of 130',
       when: '09:41',
       tag: { word: 'Not reached · 2' },
     });
@@ -246,11 +248,34 @@ describe('Tell guests, every kind (sc-4330)', () => {
 
     expect(done).toMatchObject({
       title: 'Change · Menu choices to make again',
-      line: 'To all guests · Folake Adeyemi · Email · Reached 6 of 6',
+      line: 'To guests who need to choose again · Folake Adeyemi · Email · Reached 6 of 6',
     });
     expect(
       sectionsOf(changed(seedOf('changeRow'), { kind: 'open', id: 'change' }), GROUPS).needs[0]?.id,
     ).toBe('change');
+  });
+});
+
+describe('the change row names who it went to, by kind (sc-4330, pm on #178572)', () => {
+  it('says each kind’s audience, one guest by name, and a mixed send as each change’s', () => {
+    const to = (...changes: Told[]) => changeToOf(changes);
+
+    expect(to(STARTS_LATER, NEW_PLACE)).toBe('To invited guests, except those not coming');
+    expect(to(toldOfKind('pause'))).toBe('To invited guests, except those not coming');
+    expect(to(toldOfKind('endNow'))).toBe('To invited guests, except those not coming');
+    expect(to(toldOfKind('callOff'))).toBe('To all guests');
+    expect(to(toldOfKind('resume'))).toBe('To everyone told about the pause');
+    expect(to(toldOfKind('tables'))).toBe('To coming guests who have a table');
+    expect(to(toldOfKind('menu'))).toBe('To guests who need to choose again');
+    expect(to(toldOfKind('link', 'Kwame Mensah'))).toBe('To Kwame Mensah');
+    expect(to(toldOfKind('link', 'Kwame Mensah'), toldOfKind('link', 'Kwame Mensah'))).toBe(
+      'To Kwame Mensah',
+    );
+    expect(to(toldOfKind('link', 'Kwame Mensah'), toldOfKind('link', 'Ada Obi'))).toBe(
+      'To the guests affected by each change',
+    );
+    expect(to(STARTS_LATER, toldOfKind('menu'))).toBe('To the guests affected by each change');
+    expect(to(STARTS_LATER, toldOfKind('callOff'))).not.toMatch(/chosen/u);
   });
 });
 

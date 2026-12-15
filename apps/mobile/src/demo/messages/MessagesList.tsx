@@ -229,7 +229,9 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
 
       return {
         title: changeTitle(change.what),
-        line: missed > 0 ? say.didntGetIt(missed) : say.reached(change.reached, change.of),
+        line: `${change.to} · ${
+          missed > 0 ? say.didntGetIt(missed) : say.reached(change.reached, change.of)
+        }`,
         time: NOW,
         lead: <GroupTile />,
         tag:

@@ -397,7 +397,8 @@ export function Receipt({
   of: number;
   seen: number;
   onWho?: (() => void) | undefined;
-  line?: string;
+  /** null for a change's notice: nothing counts who saw it on their page (sc-4330, #178523). */
+  line?: string | null;
   bar?: readonly ReachPart[];
   /** sc-174692: everyone it went to has since been removed or erased; one line in place of the count and the bar. */
   gone?: boolean;
