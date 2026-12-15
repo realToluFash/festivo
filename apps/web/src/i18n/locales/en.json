@@ -10695,13 +10695,14 @@
       "empty": "empty",
       "kinds": {
         "noName": "No name",
+        "noCode": "Phone without a country code",
         "phoneLength": "Phone number too short or too long",
         "phoneChoices": "Phone",
         "twice": "Twice in the list"
       },
       "phoneChoices_one": "This line has {{count, number}} phone number. You can keep one per guest.",
       "phoneChoices_other": "This line has {{count, number}} phone numbers. Choose one to keep.",
-      "noCode": "This number has no country code. Add {{code}} if the number is from {{country}}, where your organisation is based.",
+      "noCode": "This number has no country code. The event’s organisation is in {{country}}, where numbers start {{code}}.",
       "noCodeInvalid": "This number has no country code and is invalid for {{country}} ({{code}}).",
       "dropRow": "Drop this row: {{row}}",
       "fixLine": "Check each row in the order you pasted it. You can fix or drop rows here. Your pasted list stays unchanged.",

@@ -11431,6 +11431,7 @@
       "empty": "vazio",
       "kinds": {
         "noName": "Sem nome",
+        "noCode": "Phone without a country code",
         "phoneLength": "Número demasiado curto ou longo",
         "phoneChoices": "Telefone",
         "twice": "Repetido na lista"

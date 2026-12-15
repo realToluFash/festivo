@@ -11431,6 +11431,7 @@
       "empty": "vide",
       "kinds": {
         "noName": "Sans nom",
+        "noCode": "Phone without a country code",
         "phoneLength": "Numéro trop court ou trop long",
         "phoneChoices": "Téléphone",
         "twice": "En double dans la liste"

@@ -1373,7 +1373,9 @@ function PasteProblemRow({
         problems.map((problem) => {
           const done = decidedFix(problem, problems, decisions);
           const like = offer(problem);
-          const kind = ['noName', 'phoneLength', 'phoneChoices', 'twice'].includes(problem.kind)
+          const kind = ['noName', 'noCode', 'phoneLength', 'phoneChoices', 'twice'].includes(
+            problem.kind,
+          )
             ? `guestImport.paste.kinds.${problem.kind}`
             : `guestImport.kinds.${problem.kind}`;
 
