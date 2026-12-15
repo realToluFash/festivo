@@ -121,6 +121,8 @@ onFlowComplete:
     id: seat.acceptAll
 - waitForAnimationToEnd:
     timeout: 4000
+- assertVisible:
+    id: seat.changed.${T1}
 - assertNotVisible:
     id: seat.done
 - takeScreenshot: ${SHOT}-2-refused

@@ -1,4 +1,4 @@
-# sc-175208: Seating's assistant proposes seats (!seat on the scripted stack), Accept all, and the read-out's table count. Pass EVENT, SHOT.
+# sc-175208: Seating's assistant proposes seats (!seat on the scripted stack), Accept all, and the read-out's table count. Pass EVENT, SHOT. The read-out's table count is not asserted: it is read from ${SHOT}-3-readout.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
