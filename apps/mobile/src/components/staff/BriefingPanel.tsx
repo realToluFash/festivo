@@ -112,7 +112,7 @@ export function BriefingPanel({
   const body = (
     <>
       {side.kind === 'copy' && (
-        <CopyList people={people} acts={acts} state={copying} onClose={onClose} />
+        <CopyList people={people} acts={acts} state={copying} onClose={onClose} phone={phone} />
       )}
       {side.kind === 'rules' && (
         <Rules
@@ -168,11 +168,13 @@ function CopyList({
   acts,
   state,
   onClose,
+  phone,
 }: {
   people: readonly StaffEntry[];
   acts: boolean;
   state: BriefingCopy;
   onClose: () => void;
+  phone: boolean;
 }) {
   const { t } = useTranslation();
   const listed = withShifts(people);
@@ -210,7 +212,11 @@ function CopyList({
           .join(' · ');
 
         return (
-          <View key={one.id} style={styles.copyRow} testID={`briefing.copy.row.${one.id}`}>
+          <View
+            key={one.id}
+            style={[styles.copyRow, phone ? styles.copyRowPhone : styles.copyRowTablet]}
+            testID={`briefing.copy.row.${one.id}`}
+          >
             <View style={styles.shrink}>
               <Text size={17} weight="semibold">
                 {one.fullName}
@@ -638,11 +644,11 @@ const styles = StyleSheet.create({
   sidewaysActs: { flexBasis: 280, flexShrink: 1, gap: tokens.spaceSm },
   grow: { flex: 1, minWidth: 0 },
   empty: { gap: tokens.spaceMd, alignItems: 'flex-start' },
-  copyRow: {
-    gap: tokens.spaceMd,
+  copyRow: { gap: tokens.spaceMd, borderColor: tokens.colorBorder },
+  copyRowPhone: { paddingTop: tokens.spaceMd, borderTopWidth: 1 },
+  copyRowTablet: {
     paddingBottom: tokens.spaceMd,
     borderBottomWidth: 1,
-    borderBottomColor: tokens.colorBorder,
   },
   acts: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm, alignItems: 'center' },
   missed: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
