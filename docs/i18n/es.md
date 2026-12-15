@@ -50,6 +50,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **15 dic. 2026. El límite del asistente de presupuesto** (sc-174823,
+  `web|mobile:budgetAssist.overLimit`). La misma frase en la web y en la
+  aplicación, con «100.000», como en las demás cantidades en es-ES.
+
 - **14 dic. 2026. El recordatorio para fichar la salida** (sc-173978 para sc-12923, `messagesCounts:staff.clock_out_reminder.*` y `staff.shift_text.clock_out`). En la pantalla bloqueada, «Salida sin fichar» va antes del nombre del evento. En el SMS, «falta fichar la salida» indica qué queda por hacer y «Fiche al salir» dice cuándo. El texto fijo del SMS cabe en GSM-7.
 
 - **14 dic. 2026. Importar una lista pegada** (sc-172642 para sc-171854). La fuente es la **lista pegada**. La **lista de invitados** es la del evento. El límite de la lista pegada se expresa en filas y el aforo del evento, en personas, incluidos los acompañantes.

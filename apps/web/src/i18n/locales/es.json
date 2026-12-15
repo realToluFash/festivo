@@ -12601,7 +12601,7 @@
     },
     "unmatched": "Puedo calcular invitados añadidos, mesas, horas de personal o días. Ese cambio no es ninguno de ellos.",
     "couldNotCost": "No he podido calcular ese cambio.",
-    "overLimit": "Un cambio puede ser de 100 000 como máximo, en un sentido o en otro.",
+    "overLimit": "Un cambio puede ser de 100.000 como máximo, en un sentido o en otro.",
     "belowZero": {
       "tables_one": "El evento tiene ahora {{count, number}} mesa, así que eso lo dejaría por debajo de 0.",
       "tables_other": "El evento tiene ahora {{count, number}} mesas, así que eso lo dejaría por debajo de 0.",
