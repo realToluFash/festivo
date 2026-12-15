@@ -13,6 +13,7 @@ import {
   removedHost,
 } from '@soirely/domain';
 import {
+  Children,
   type ComponentProps,
   type ReactNode,
   type Ref,
@@ -367,6 +368,7 @@ export function DatePair({
   const pairID = `${testID}.pair`;
   const proposalID = `${testID}.proposal`;
   const linesID = `${testID}.lines`;
+  const hasLines = Children.toArray(children).length > 0;
   return (
     <Labelled label={label}>
       <View
@@ -379,13 +381,17 @@ export function DatePair({
           {slot('date')}
           {slot('time')}
         </View>
-        {(children != null || proposal != null) && (
+        {(hasLines || proposal != null) && (
           <View
             style={styles.pairLines}
             importantForAccessibility={linesQuiet ? 'no-hide-descendants' : 'auto'}
           >
-            {children != null && <View nativeID={linesID}>{children}</View>}
-            {proposal != null && <View nativeID={proposalID}>{proposal}</View>}
+            {hasLines && <View nativeID={linesID}>{children}</View>}
+            {proposal != null && (
+              <View nativeID={proposalID} style={hasLines && styles.proposalAfterLines}>
+                {proposal}
+              </View>
+            )}
           </View>
         )}
       </View>
@@ -1414,6 +1420,7 @@ const styles = StyleSheet.create({
   noteBoxLit: { paddingLeft: tokens.spacePillEnd, paddingRight: tokens.spaceMd, borderWidth: 2 },
   labelled: { gap: 7 },
   pairLines: { gap: tokens.spaceXs },
+  proposalAfterLines: { marginTop: tokens.spaceLg - tokens.spaceXs },
   label: { lineHeight: 14 * 1.3 },
   hint: { lineHeight: 13.5 * 1.4 },
   said: { lineHeight: 14 * 1.45 },
