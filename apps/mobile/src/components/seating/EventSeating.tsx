@@ -1060,7 +1060,7 @@ export function EventSeating({
               tokens.spaceSm +
               (bar == null ? 0 : Math.max(BAR_SPACE, barHeight + tokens.spaceSm))
             }
-            side={tokens.spaceXl}
+            side={tokens.spaceXxl}
             measured={seatBar.measured}
           />
         </OverTabs>
