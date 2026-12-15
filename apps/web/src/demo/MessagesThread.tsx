@@ -18,7 +18,7 @@ import {
   MW,
   NOW,
   PARKING,
-  PARKING_OF,
+  parkingLeft,
   READER,
   STOPPED_CAUGHT,
   UNKNOWN,
@@ -178,7 +178,9 @@ export function MiniComposer({
   world?: World;
   follows?: number | undefined;
 }) {
-  const { act, focus, inbox, whyOff, to: event } = useInbox();
+  const { act, focus, inbox, whyOff: closed, to: event } = useInbox();
+  const nobody = follows === 0;
+  const whyOff = closed ?? (nobody ? FOLLOW_GONE_ID : undefined);
 
   if (!event.manage) return <NoManage />;
 
@@ -191,6 +193,9 @@ export function MiniComposer({
         seed: (inbox.draft?.seed ?? 0) + 1,
         openTo: toPick,
         follows,
+        ...(thread === 'parking' && inbox.parkingGone != null
+          ? { listed: parkingLeft(inbox) }
+          : {}),
       },
     });
     if (!toPick) focus('body');
@@ -236,10 +241,20 @@ export function MiniComposer({
           <Glyph name="send" size={20} weight={2.4} />
         </button>
       </div>
-      {follows != null && <FollowLine count={follows} />}
+      {nobody ? (
+        <p className="mg-follow-line" id={FOLLOW_GONE_ID}>
+          <Glyph name="group" size={15} weight={2.1} />
+          {MW.noRecipientsLeft}
+        </p>
+      ) : (
+        follows != null && <FollowLine count={follows} />
+      )}
     </div>
   );
 }
+
+/** sc-178356: the line that says nobody is left, which the follow-up's field and Send read as their description. */
+const FOLLOW_GONE_ID = 'mg-follow-gone';
 
 export function Head({
   lead,
@@ -792,10 +807,11 @@ function followsOf(
   first: Out | undefined,
   fixed: boolean,
   groups: readonly Group[],
+  left: number,
 ): number | undefined {
   if (first != null) return outReach(first, groups).count;
 
-  return fixed ? PARKING_OF : undefined;
+  return fixed ? left : undefined;
 }
 
 function manyTitle(id: ConvoId, first: Out | undefined, fixed: boolean): string {
@@ -917,7 +933,9 @@ function ManyThread({
           placeholder={toThem ? MW.writeToThem : MW.writeFollowUp}
           thread={id}
           world={world}
-          follows={toThem ? undefined : followsOf(first, fixed, event.book.groups)}
+          follows={
+            toThem ? undefined : followsOf(first, fixed, event.book.groups, parkingLeft(inbox))
+          }
         />
       )}
     </div>

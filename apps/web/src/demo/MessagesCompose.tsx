@@ -708,7 +708,8 @@ export function CheckCard({
   onGo?: () => void;
 }) {
   const { inbox, act, focus, to } = useInbox();
-  const counted = checkOf(draft.to, draft.ticks, to.book.groups, draft.hour);
+  const all = checkOf(draft.to, draft.ticks, to.book.groups, draft.hour);
+  const counted = draft.listed == null ? all : { ...all, count: draft.listed };
   const check = inbox.balance === 0 ? waitsCheckOf(counted, draft.to, draft.ticks) : counted;
   const waits = inbox.balance === 0 ? waitsOf(check, draft.ticks) : null;
   const sentenceId = useId();

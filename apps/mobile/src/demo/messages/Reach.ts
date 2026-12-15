@@ -1015,6 +1015,16 @@ export function inviteReceiptOf(m: Messages): { gone: boolean; nowInvited: strin
   return { gone, nowInvited: gone ? null : say.nowInvited(INVITATION.reached) };
 }
 
+/** sc-178356: Parking's guests still on the guest list, whom a follow-up goes to. */
+export function parkingLeftOf(m: Messages): number {
+  return Math.max(0, PARKING_REACH.of - (m.parkingGone ?? 0));
+}
+
+/** sc-178356: the count said under a sent message's follow-up composer: Parking's guests still listed, whether or not any have gone. */
+export function followCountOf(m: Messages, key: string): number | undefined {
+  return key === 'parking' ? parkingLeftOf(m) : undefined;
+}
+
 /** Soirely's own invitation card: its title alone once nobody it went to is left (sc-174692). */
 export function inviteCardOf(m: Pick<Messages, 'inviteAs' | 'inviteGone'>): {
   title: string;
