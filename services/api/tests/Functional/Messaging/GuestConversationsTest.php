@@ -36,6 +36,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Dict;
 use Psl\Json;
 use Psl\Str;
@@ -461,15 +462,28 @@ final class GuestConversationsTest extends ApiTestCase
     }
 
     #[Test]
-    public function anAnswerOnADraftIsRefusedAndMarkAsDoneStillWorks(): void
+    #[TestWith([true], 'draft')]
+    #[TestWith([false], 'ended 31 days ago')]
+    public function anAnswerIsRefusedAndMarkAsDoneStillWorksWhenTheEventCannotSend(bool $draft): void
     {
-        $this->eventId = $this->draft('Draft party');
+        if ($draft) {
+            $this->eventId = $this->draft('Draft party');
+        } else {
+            $ended = new DateTimeImmutable('2026-11-21T13:20:00+00:00')->modify('-31 days');
+            self::service(Connection::class)->executeStatement(
+                "UPDATE events SET status = 'ended', starts_at = :start, ends_at = :end, ended_at = :end WHERE id = :id",
+                ['start' => $ended->modify('-5 hours')->format('Y-m-d H:i:s'), 'end' => $ended->format('Y-m-d H:i:s'), 'id' => $this->eventId],
+            );
+        }
+
         $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
         $this->mail('emeka@example.test', 'Hello');
 
-        $this->as($this->owner, 'POST', $this->conversations() . '/guest:' . $emeka . '/answer', ['message' => 'Hi'], 'answer-draft');
+        $this->as($this->owner, 'POST', $this->conversations() . '/guest:' . $emeka . '/answer', ['message' => 'Hi'], 'answer-closed-event');
         self::assertSame(409, $this->statusCode(), Json\encode($this->last()));
         self::assertSame(['theirs'], Vec\map($this->items($emeka), static fn (array $item): mixed => $item['type']));
+        $this->work();
+        self::assertSame([], Vec\filter(self::service(RecordingEmailSender::class)->sent, static fn (array $one): bool => NotificationAudienceKind::Guest === $one['recipient']->kind));
 
         $this->as($this->owner, 'PUT', $this->conversations() . '/guest:' . $emeka . '/done');
         self::assertSame(204, $this->statusCode());
