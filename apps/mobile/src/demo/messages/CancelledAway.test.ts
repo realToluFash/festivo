@@ -168,6 +168,23 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
     expect(isAway(cancelledOnly, 'new-2') && isAway(cancelledOnly, 'new-3')).toBe(true);
   });
 
+  it('does not keep a New with no words the host leaves (sc-173263)', () => {
+    const left = reduce(startOf('newCancelledAside', true), { type: 'openThread', id: 'new-1' });
+    const blank = reduce(left, { type: 'newMessage' });
+    const before = ownThreads(left).map((one) => one.id);
+    const away = reduce(blank, { type: 'openThread', id: 'new-1' });
+
+    expect(blank.draft?.subject).toBe('');
+    expect(
+      ownThreads(away)
+        .map((one) => one.id)
+        .sort(),
+    ).toEqual(before.sort());
+    expect(ownThreads(away).some((one) => one.draft.subject === '' && one.draft.body === '')).toBe(
+      false,
+    );
+  });
+
   it('has Write to them start a blank New, leaving a waiting New and its To alone (sc-173263)', () => {
     const left = reduce(startOf('newCancelledAside', true), { type: 'openThread', id: 'new-1' });
     const waitingTo = ownThreads(left).find((one) => one.id === 'new-2')?.draft.to;

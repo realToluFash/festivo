@@ -1737,13 +1737,20 @@ export function latestWaitingNew(m: Pick<Messages, 'kept'>): Kept | null {
         kept.away !== true &&
         kept.draft.at == null &&
         writing(kept.draft) &&
-        (kept.draft.subject.trim() !== '' || kept.draft.body.trim() !== ''),
+        hasWords(kept.draft),
     ) ?? null
   );
 }
 
+function hasWords(draft: Draft): boolean {
+  return draft.subject.trim() !== '' || draft.body.trim() !== '';
+}
+
 function park(m: Messages): Messages {
   if (m.thread == null || m.draft == null) return { ...anotherDraft(m), thread: null, draft: null };
+  if (m.thread.base == null && m.thread.earlier.length === 0 && !hasWords(m.draft)) {
+    return { ...anotherDraft(m), thread: null, draft: null };
+  }
   const kept = { ...m.thread, draft: m.draft, marks: marksOf(m) };
 
   return { ...anotherDraft(m), thread: null, draft: null, kept: [kept, ...m.kept] };

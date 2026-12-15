@@ -776,7 +776,7 @@ describe('Write a follow-up', () => {
     expect(next.draft).toMatchObject({ step: 'write', to: 'all' });
   });
 
-  it('keeps a sent conversation when a new message starts, and opens it again', () => {
+  it('keeps a sent conversation when a new message starts, and drops the blank New on opening it again', () => {
     const sent = startOf('sent', false);
     const fresh = reduce(sent, { type: 'newMessage' });
 
@@ -787,7 +787,7 @@ describe('Write a follow-up', () => {
     const back = reduce(fresh, { type: 'openThread', id: 'new-1' });
     expect(back.thread?.id).toBe('new-1');
     expect(back.draft?.step).toBe('sent');
-    expect(back.kept.map((kept) => kept.id)).toEqual(['new-2', 'sched']);
+    expect(back.kept.map((kept) => kept.id)).toEqual(['sched']);
   });
 
   it('opens the message still on its way rather than a new one', () => {
