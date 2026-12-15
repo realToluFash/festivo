@@ -314,13 +314,13 @@ export function audienceWords(audience: Audience, groups: readonly Group[]): str
 
 /** A sending or sent conversation's row, as the product builds it: its audience, who sent it, how, then its status (pm, 13 Dec, on sc-144027). */
 export function sentLine(
-  to: Audience,
+  to: Audience | string,
   groups: readonly Group[],
   channels: readonly string[],
   status: string,
 ): string {
   return [
-    toLine(to, groups),
+    typeof to === 'string' ? to : toLine(to, groups),
     READER,
     ...(channels.length === 0 ? [] : [mw.listed(channels)]),
     status,

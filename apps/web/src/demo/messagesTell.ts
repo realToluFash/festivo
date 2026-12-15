@@ -207,7 +207,7 @@ export function toldOfKind(kind: Exclude<TellKind, 'fields'>, name = 'Kwame Mens
     case 'menu':
       return { kind, item: MW.itemMenu, line: filled(MW.menuLine, event) };
     case 'link':
-      return { kind, item: filled(MW.itemLink, { name }), line: filled(MW.linkLine, event) };
+      return { kind, name, item: filled(MW.itemLink, { name }), line: filled(MW.linkLine, event) };
   }
 }
 
