@@ -638,6 +638,21 @@ final class NotificationWorker implements StopsReleasedInterface
         $payloads = [self::dict($row['payload']), ...Vec\map($collapsed, static fn (array $sibling): array => self::dict($sibling['payload']))];
 
         $rendered = $type->render($channel, $recipient, $payloads);
+        if (
+            $type instanceof GuestMessageNotice
+            && null !== $rendered->whatsApp
+            && !$type->mayHandOverWhatsApp($rendered->whatsApp)
+        ) {
+            $this->finishDelivery(
+                $id,
+                NotificationDeliveryStatus::Failed,
+                'the template no longer has utility approval',
+                notSent: DeliveryNotSentReason::Failed,
+            );
+
+            return;
+        }
+
         $reservation = null;
         $use = null;
 

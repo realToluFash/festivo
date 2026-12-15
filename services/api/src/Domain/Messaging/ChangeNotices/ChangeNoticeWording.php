@@ -11,6 +11,7 @@ use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\Sms\Model\SmsFrom;
 use App\Domain\Messaging\Sms\PlainPunctuation;
 use App\Domain\Messaging\Sms\SmsNoticeText;
+use App\Domain\Messaging\WhatsApp\WhatsAppParameter;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Enum\GuestChannel;
@@ -124,6 +125,12 @@ final readonly class ChangeNoticeWording
         $stopLink = $this->origin() . GuestEmailUnsubscribe::TEXTS_PAGE . ($preview ? '…' : $this->guestEmailUnsubscribe->token($guest->getId(), $event->getOrganisation()->getId(), GuestChannel::Texts));
 
         return $this->smsNoticeText->ended($text, $locale, $from, $first, $stopLink);
+    }
+
+    /** @param non-empty-list<ChangeLine> $lines */
+    public function whatsAppParameter(Event $event, array $lines, string $locale): string
+    {
+        return WhatsAppParameter::of(Str\join($this->lines($event, $lines, $locale), "\n"));
     }
 
     public function line(Event $event, ChangeLine $line, string $locale, bool $sms = false): string
