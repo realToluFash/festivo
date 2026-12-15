@@ -85,7 +85,7 @@ onFlowComplete:
 - scroll
 - waitForAnimationToEnd
 - assertVisible: '{{t:eventBudget.payers.whenCurrent}}'
-- assertVisible: '{{t:eventBudget.payers.whenCurrent}}'
+- assertNotVisible: '{{t:eventBudget.payers.needsConnection}}'
 - takeScreenshot: 6-not_updated-again
 - runScript: { file: ../batch/helper.js, env: { ASK: '/db?to=up' } }
 - scrollUntilVisible: { element: { id: 'budget.figures.tryAgain' }, direction: UP, timeout: 10000 }

@@ -13,10 +13,10 @@ appId: host.exp.Exponent
       - tapOn: { id: 'budget.whoIsPaying' }
       - waitForAnimationToEnd: { timeout: 4000 }
 - extendedWaitUntil: { visible: { id: 'budget\.(send|payerCard|payer)\..*' }, timeout: 15000 }
-- assertVisible: '.*'
+- assertVisible: { id: 'budget\.(send|payerCard|payer)\..*' }
 - takeScreenshot: top
 - scroll
 - scroll
 - waitForAnimationToEnd
-- assertVisible: '.*'
+- assertVisible: { id: 'budget\.(send|payerCard|payer)\..*' }
 - takeScreenshot: end
