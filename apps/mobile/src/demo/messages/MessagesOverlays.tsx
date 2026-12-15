@@ -47,13 +47,14 @@ import {
   type TellRun,
   UNREACHABLE,
   figuresArrive,
+  heldWords,
   quietWords,
   tellTitle,
 } from './TellKinds.ts';
 import type { FilterOption } from './Reach.ts';
 import { formatCount, EVENT_ENDS } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
-import { type MatchFeed, matchWords } from './NoticeStates.ts';
+import { type MatchFeed, latestSenderOf, matchWords } from './NoticeStates.ts';
 import { sayNotice } from './NoticeWords.ts';
 import { type SoirelyStop, refusalOf } from './SoirelyStop.ts';
 import { StopNotice, StopRefusalLine } from './SoirelyStopParts.tsx';
@@ -216,6 +217,7 @@ export function TellGuests({
   const figures = change.figures ?? STANDARD;
   const shown = run.figures === 'shown';
   const waits = quietWords(change);
+  const held = heldWords(change);
   const title = tellTitle(change, run);
   const who = change.parts != null ? null : change.who === undefined ? W.tellWho : change.who;
   useEffect(() => {
@@ -379,9 +381,7 @@ export function TellGuests({
           <View style={[styles.shapeLine, styles.shapeShort]} />
         </View>
       )}
-      {shown && change.held != null && (
-        <WaitLine words={say.held(change.held)} ink={tokens.colorAttentionText} />
-      )}
+      {shown && held != null && <WaitLine words={held} ink={tokens.colorAttentionText} />}
       {shown && waits != null && <WaitLine words={waits} ink={tokens.colorInkSecondary} />}
       {run.line != null &&
         (run.line.alert ? (
@@ -661,7 +661,7 @@ export function MatchPicker({
   onClose: () => void;
 }) {
   const { picks, first } = feed;
-  const [sender, setSender] = useState(0);
+  const [sender, setSender] = useState(() => latestSenderOf(feed.senders));
   const [search, setSearch] = useState(first.search);
   const [picked, setPicked] = useState(first.picked);
   const searchRef = useRef<TextInputInstance>(null);
@@ -695,7 +695,7 @@ export function MatchPicker({
               accessibilityRole="radio"
               accessibilityState={{ checked: index === sender }}
               accessibilityLabel={`${one.title}, ${one.line}`}
-              testID={`messages.match.sender.${one.channel}`}
+              testID={`messages.match.sender.${one.id}`}
             />
           ))}
         </View>

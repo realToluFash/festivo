@@ -54,7 +54,6 @@ import { randomUUID } from 'expo-crypto';
 import {
   Fragment,
   type ReactNode,
-  type Ref,
   type RefObject,
   createRef,
   useCallback,
@@ -188,7 +187,7 @@ import { MessageGlyph } from '../MessageMarks.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
 import { readOut, ReadsAloud } from '../ReadOut.tsx';
 import { Screen, useWindowOrigin } from '../Screen.tsx';
-import { focusField, moveScreenReaderFocus } from '../screenReaderFocus.ts';
+import { focusField, moveScreenReaderFocus, watchListFocus } from '../screenReaderFocus.ts';
 import { Back, Pill } from '../SettingsParts.tsx';
 import {
   type Anchor,
@@ -223,6 +222,7 @@ import {
 import { CreditsBanners } from './CreditsBanners.tsx';
 import { useCreditsBanners } from './useCreditsBanners.ts';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
+import { MessageListRow } from './MessageListRow.tsx';
 import { ToAudience } from './ToAudience.tsx';
 import { chipWords, refusalLine } from '../../kit/whoWords.ts';
 import { toldAtSend } from '../../kit/toldAtSend.ts';
@@ -355,59 +355,16 @@ const NEW_DRAFT: Draft = {
   line: null,
 };
 
-interface ItemShown {
-  id: string;
-  title: string;
-  line: string;
-  /** What TalkBack hears in place of the line, when the two differ. */
-  heardLine?: string | undefined;
-  when: string | undefined;
-  tag: RowTag | undefined;
-  selected: boolean;
-  onPress: () => void;
-  automatic?: boolean;
-  ref?: Ref<ViewInstance> | undefined;
-}
-
-function MessageListRow({
-  eventId,
-  id,
-  title,
-  line,
-  heardLine = line,
-  when,
-  tag,
-  selected,
-  onPress,
-  automatic = false,
-  ref,
-}: ItemShown & { eventId: string }) {
-  return (
-    <Row
-      ref={ref}
-      title={title}
-      titleLines={automatic ? 2 : 1}
-      line={line}
-      lead={
-        automatic ? <AutomaticTile eventId={eventId} /> : <GroupLead eventId={eventId} side={40} />
-      }
-      value={when}
-      tag={tag == null ? undefined : { ...tag, wraps: true }}
-      selected={selected}
-      gutter={10}
-      onPress={onPress}
-      accessibilityRole="link"
-      accessibilityLabel={[title, heardLine, when, tag?.word].filter(Boolean).join(', ')}
-      accessibilityState={{ selected }}
-      testID={`messages.row.${id}`}
-    />
-  );
-}
-
 /** The check greyed while Soirely answers its Send to {count} people. */
 const waits = (step: Step) => step.kind === 'check' && answering(step.going);
 
 const NO_COUNTS: Counts = {};
+const SENDING_ROWS_ID = 'messages.sendingRows';
+const DONE_ROWS_ID = 'messages.doneRows';
+
+function watchMessageListFocus(view: ViewInstance | null) {
+  return watchListFocus(view, SENDING_ROWS_ID, DONE_ROWS_ID);
+}
 
 /** The countdown on a message, Sending… once it is over after a Cancel that failed, and that Cancel's line under it (sc-134174). */
 function CountingOn({
@@ -2188,7 +2145,7 @@ export function EventMessages({
       selected: false,
       row: (
         <MessageListRow
-          eventId={event.id}
+          lead={<GroupLead eventId={event.id} side={40} />}
           id={row.id}
           title={
             (row.cancelledAt != null && row.draft.written.subject.trim()) ||
@@ -2218,7 +2175,7 @@ export function EventMessages({
       selected: !phone,
       row: (
         <MessageListRow
-          eventId={event.id}
+          lead={<GroupLead eventId={event.id} side={40} />}
           id={id}
           title={t('eventMessages.newMessage')}
           line={draftLine(t, chip(draft.written.to))}
@@ -2250,7 +2207,7 @@ export function EventMessages({
       selected,
       row: (
         <MessageListRow
-          eventId={event.id}
+          lead={<AutomaticTile eventId={event.id} />}
           id={id}
           title={sentTitle(t, row.name)}
           line={line}
@@ -2261,7 +2218,7 @@ export function EventMessages({
             leaveWriting();
             setOpen({ kind: 'sent', row });
           }}
-          automatic
+          titleLines={2}
         />
       ),
     };
@@ -2326,7 +2283,7 @@ export function EventMessages({
               : {
                   line: `${busy}${
                     counting == null
-                      ? rowLine(t, row, first)
+                      ? rowLine(t, row, first, locale)
                       : counting.sending
                         ? `${audience} · ${t('eventMessages.sending')}`
                         : t('eventMessages.sendingIn', { count: counting.count })
@@ -2353,7 +2310,7 @@ export function EventMessages({
         <CountedRow message={row} beside={selected && open?.kind === 'message'}>
           {(counting, heard, ref) => (
             <MessageListRow
-              eventId={event.id}
+              lead={<GroupLead eventId={event.id} side={40} />}
               {...{
                 id: first.id,
                 title: messageTitle(t, first),
@@ -2529,7 +2486,11 @@ export function EventMessages({
       </View>
     );
   const listColumn = (
-    <View style={styles.list}>
+    <View
+      ref={Platform.OS === 'android' ? watchMessageListFocus : undefined}
+      collapsable={Platform.OS !== 'android'}
+      style={styles.list}
+    >
       {besideBell ? (
         <View style={styles.bellBeside}>
           <View style={styles.besideBell}>
@@ -2630,7 +2591,10 @@ export function EventMessages({
       ) : (
         <>
           {items.length > 0 && (
-            <View style={styles.bleed}>
+            <View
+              nativeID={Platform.OS === 'android' ? SENDING_ROWS_ID : undefined}
+              style={styles.bleed}
+            >
               <RowList items={items} gutter={10} />
             </View>
           )}
@@ -2645,7 +2609,10 @@ export function EventMessages({
           {doneItems.length > 0 && (
             <>
               <SectionTitle word={t('eventMessages.doneHeading')} />
-              <View style={styles.bleed}>
+              <View
+                nativeID={Platform.OS === 'android' ? DONE_ROWS_ID : undefined}
+                style={styles.bleed}
+              >
                 <RowList items={doneItems} gutter={10} />
               </View>
             </>
@@ -3031,7 +2998,7 @@ export function EventMessages({
     const linesOf = (one: GuestMessageDetails) =>
       countingDown(one)
         ? { line: laterParts(one.sentAt, event.timeZone).time }
-        : { line: sentLine(one, event.timeZone), onPage: true };
+        : { line: sentLine(one, now, event.timeZone), onPage: true };
     const followStream = (
       <>
         {[

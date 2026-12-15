@@ -11,6 +11,7 @@ use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Backoff;
 use App\Domain\Messaging\Channel\EmailSender;
+use App\Domain\Messaging\EmailSuppressions;
 use App\Domain\Messaging\GuestMessages\GuestMessageCounts;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\Mail\MemberEmailHtml;
@@ -33,6 +34,7 @@ use App\Enum\ErrorCode;
 use App\Enum\EventRole;
 use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
+use App\Enum\MailProviderReport;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\SeededRole;
@@ -1034,6 +1036,62 @@ final class GuestMessagesTest extends ApiTestCase
 
         $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email'], 'guestId' => $emeka]);
         self::assertSame(200, $this->statusCode());
+    }
+
+    #[Test]
+    public function resendExcludesAddressesOnTheGlobalSuppressionList(): void
+    {
+        $this->add('Tomás Ferreira', 'tomas@example.test');
+        $this->add('Diego Herrera', 'diego@example.test');
+        $this->add('Joaquín Ruiz', null);
+        $this->add('Kemi Bello', 'kemi@example.test');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => []])['id']);
+
+        $suppressions = self::service(EmailSuppressions::class);
+        $suppressions->suppress('TOMAS@example.test', MailProviderReport::Bounced);
+        $suppressions->suppress('diego@example.test', MailProviderReport::Complained);
+
+        $path = $this->messages() . '/' . $id . '/resend';
+        $email = $this->as($this->owner, 'POST', $path . '/check', ['channels' => ['email']]);
+        self::assertSame([200, 1, 1], [$this->statusCode(), $email['people'], $email['toldByEmail']]);
+        $both = $this->as($this->owner, 'POST', $path . '/check', ['channels' => ['email', 'sms']]);
+        self::assertSame([200, 1, 1], [$this->statusCode(), $both['people'], $both['toldByEmail']]);
+
+        $reasons = static fn (array $check): array => Dict\from_entries(Vec\map(
+            Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($check['cantBeTold']),
+            static fn (array $guest): array => [Type\string()->coerce($guest['name']), $guest['reasons']],
+        ));
+        self::assertSame([['channel' => 'email', 'reason' => 'bouncing']], $reasons($email)['Tomás Ferreira']);
+        self::assertSame([
+            ['channel' => 'email', 'reason' => 'bouncing'],
+            ['channel' => 'sms', 'reason' => 'no_address'],
+        ], $reasons($both)['Tomás Ferreira']);
+        self::assertSame([['channel' => 'email', 'reason' => 'complained']], $reasons($email)['Diego Herrera']);
+        self::assertSame([['channel' => 'email', 'reason' => 'no_address']], $reasons($email)['Joaquín Ruiz']);
+
+        $sent = $this->as($this->owner, 'POST', $path, ['channels' => ['email']]);
+        self::assertSame([202, ['email' => 1]], [$this->statusCode(), $sent['queued']]);
+    }
+
+    #[Test]
+    public function anEmailOnlyMessageRemembersThatTheGuestHadNoPhone(): void
+    {
+        $guest = $this->add('Joaquín Ruiz', null);
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
+        self::assertTrue($this->deliveries($id)[0]['lackedPhone']);
+
+        $now = new DateTimeImmutable('2026-11-21T13:21:00+00:00');
+        self::mockTime($now);
+        self::em()->clear();
+        (self::em()->find(Guest::class, $guest) ?? self::fail('No guest'))->setMobile('+447700900123', $now);
+        self::em()->flush();
+
+        self::assertTrue($this->deliveries($id)[0]['lackedPhone']);
+        self::assertSame(['phoneAdded'], Type\dict(Type\string(), Type\mixed())->coerce($this->shown($id)['updated'])[$guest]);
+
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend', ['channels' => ['sms']]);
+        self::assertSame(202, $this->statusCode());
+        self::assertSame([], $this->shown($id)['updated']);
     }
 
     #[Test]

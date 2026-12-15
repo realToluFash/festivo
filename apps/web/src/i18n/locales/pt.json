@@ -12702,6 +12702,18 @@
     }
   },
   "tellGuests": {
+    "bothHeld_one": "{{count, number}} text or WhatsApp message will wait until you top up. Every email still goes.",
+    "bothHeld_other": "{{count, number}} texts and WhatsApp messages will wait until you top up. Every email still goes.",
+    "bothHeld_many": "{{count, number}} texts and WhatsApp messages will wait until you top up. Every email still goes.",
+    "bothHeldNoEmail_one": "{{count, number}} text or WhatsApp message will wait until you top up.",
+    "bothHeldNoEmail_other": "{{count, number}} texts and WhatsApp messages will wait until you top up.",
+    "bothHeldNoEmail_many": "{{count, number}} texts and WhatsApp messages will wait until you top up.",
+    "whatsAppHeld_one": "{{count, number}} WhatsApp message will wait until you top up. Every email still goes.",
+    "whatsAppHeld_other": "{{count, number}} WhatsApp messages will wait until you top up. Every email still goes.",
+    "whatsAppHeld_many": "{{count, number}} WhatsApp messages will wait until you top up. Every email still goes.",
+    "whatsAppHeldNoEmail_one": "{{count, number}} WhatsApp message will wait until you top up.",
+    "whatsAppHeldNoEmail_other": "{{count, number}} WhatsApp messages will wait until you top up.",
+    "whatsAppHeldNoEmail_many": "{{count, number}} WhatsApp messages will wait until you top up.",
     "tellGuests": "Avisar os convidados?",
     "tellTitle_one": "Avisar {{count, number}} convidado?",
     "tellTitle_other": "Avisar {{count, number}} convidados?",

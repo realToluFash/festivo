@@ -39,6 +39,7 @@ appId: host.exp.Exponent
 - assertVisible: { id: 'eventForm.assist.name' }
 - tapOn: { id: 'eventForm.assist.name.accept' }
 - assertNotVisible: { id: 'eventForm.assist.name' }
+- assertVisible: { id: 'eventForm.name' }
 - scrollUntilVisible:
     {
       element: { id: 'eventForm.assist.venueName.dismiss' },
@@ -49,6 +50,7 @@ appId: host.exp.Exponent
 - assertVisible: { id: 'eventForm.assist.venueName.dismiss' }
 - tapOn: { id: 'eventForm.assist.venueName.dismiss' }
 - assertNotVisible: { id: 'eventForm.assist.venueName' }
+- assertVisible: { id: 'eventForm.venue.name' }
 - takeScreenshot: draft-accepted-dismissed-product
 - scrollUntilVisible:
     { element: { id: 'eventForm.send' }, direction: DOWN, timeout: 20000, centerElement: true }
@@ -60,7 +62,7 @@ appId: host.exp.Exponent
 - tapOn: { id: 'eventForm.assist.check' }
 - waitForAnimationToEnd: { timeout: 3000 }
 - assertNotVisible: { id: 'eventForm.assist.check' }
-- assertVisible: { id: 'eventForm.assist.start' }
+- assertVisible: { id: 'eventForm.startDate' }
 - takeScreenshot: draft-check-them-product
 - openLink: ${METRO_URL}/--/enquiries/${BISI}
 - tapOn: { id: 'eventForm.leave.go', optional: true }

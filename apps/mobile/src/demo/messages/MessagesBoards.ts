@@ -410,6 +410,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'two senders, without guests.manage',
     'Tunde Bakare, messages.manage without guests.manage: Which sender? names Email address or Phone number, never the address',
   ],
+  severalSendersAlike: [
+    'two alike senders, without guests.manage',
+    'Tunde Bakare: Which sender? reads Email address 1 or Email address 2, each with the time of its last message',
+  ],
   readOnly: [
     'a Read-only member',
     'Kofi Mensah, Read-only: Only someone who can change Messages can send; Who it reached without actions',
@@ -583,6 +587,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   tellHeld: [
     'tell guests, too few credits',
     '14 texts and WhatsApp messages will wait; Send still sends',
+  ],
+  tellHeldWhatsApp: [
+    'tell guests, too few credits, WhatsApp only',
+    '2 WhatsApp messages will wait; no texts in the audience',
+  ],
+  tellHeldWhatsAppNoEmail: [
+    'tell guests, too few credits, WhatsApp only, no email',
+    '4 guests by WhatsApp alone; 2 wait, and no email line',
   ],
   tellQuiet: ['tell guests, quiet hours', 'Texts to 3 people wait until 09:00, their time'],
   tellMerged: [

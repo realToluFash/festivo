@@ -199,7 +199,7 @@ export function latestLines<T extends { channel: string }>(lines: readonly T[]):
   return [...latest.values()];
 }
 
-/** Each guest once, in the first section that applies: Reached when a channel reached them, Marked as told when the hosts marked them, otherwise their not-reached group. A guest the message went to with no channel (`untold`) is On their page only (Decided, 14 Dec). */
+/** Each guest once: Marked as told if marked, then Reached if any delivery arrived, then their not-reached group. A guest the message went to with no channel (`untold`) is On their page only (Decided, 14 Dec). */
 export function whoItReached<
   T extends Delivered & { guestId: string; channel: string; name?: string | null },
 >(
@@ -234,10 +234,9 @@ export function whoItReached<
       .map((one) => ({ guestId: one.guestId, name: one.name, lines: [] })),
   ];
   const sectionOf = ({ guestId, lines }: WhoRow<T>): WhoGroup => {
+    if (guestId in told) return 'told';
     if (arrived.has(guestId)) return 'reached';
     const group = lines.length === 0 ? 'pageOnly' : guestGroupOf(lines, { now });
-    if (group === 'reached') return 'reached';
-    if (guestId in told) return 'told';
     return group === 'cant' && noEmail.includes(guestId) ? 'noEmail' : group;
   };
   const groups = WHO_ORDER.map((group) => ({
@@ -312,9 +311,12 @@ const NOT_SENT_FIXABLE: readonly (NotSentReason | null)[] = [
   'bouncing',
 ];
 
-/** The fixes a not-reached row offers, from its latest lines: Fix email address on a Bounced or Failed email or one skipped because the address is bouncing, Add an email address or Add a phone number where its line reads No email address or No phone number. A fix already made and not sent yet is not offered again. */
+export function onlyEmailLackedPhone(lines: readonly { channel: string; lackedPhone?: boolean }[]) {
+  return lines.length === 1 && lines[0]?.channel === 'email' && lines[0].lackedPhone === true;
+}
+
 export function addressFixesOf(
-  lines: readonly (Delivered & { channel: string })[],
+  lines: readonly (Delivered & { channel: string; lackedPhone?: boolean })[],
   updated: readonly AddressUpdate[] = [],
 ): AddressFix[] {
   const email = lines.find((line) => line.channel === 'email');
@@ -328,7 +330,10 @@ export function addressFixesOf(
   )
     fixes.push('fixEmail');
   if (email?.state === 'not_sent' && email.reason === 'no_address') fixes.push('addEmail');
-  if (phones.some((line) => line.state === 'not_sent' && line.reason === 'no_address'))
+  if (
+    onlyEmailLackedPhone(lines) ||
+    phones.some((line) => line.state === 'not_sent' && line.reason === 'no_address')
+  )
     fixes.push('addPhone');
 
   return fixes.filter((fix) => !updated.includes(UPDATE_OF_FIX[fix]));

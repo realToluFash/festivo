@@ -151,6 +151,25 @@ const MENU_ONE: Figures = {
   balance: BALANCE,
 };
 
+/** An audience whose only paid channel is WhatsApp: four guests by WhatsApp, none by text (sc-171830, #175622). */
+const WHATSAPP_ONLY: Figures = {
+  ...STANDARD,
+  pills: [
+    { channel: 'email', count: 128 },
+    { channel: 'whatsApp', count: 4 },
+  ],
+  credits: 20,
+};
+
+/** Four guests reached by WhatsApp alone: no email, no texts (sc-171830, #175688). */
+const WHATSAPP_NO_EMAIL: Figures = {
+  count: 4,
+  pills: [{ channel: 'whatsApp', count: 4 }],
+  unreachable: [],
+  credits: 10,
+  balance: 10,
+};
+
 const WHO: Record<TellKind, string | null> = {
   fields: MW.tellWho,
   pause: MW.tellWho,
@@ -253,6 +272,16 @@ export function creditsWords(figures: Figures): string {
     figures.pills.some((pill) => pill.channel === channel && pill.count > 0);
 
   return many(usesKey(reaches('sms'), reaches('whatsApp')), figures.credits);
+}
+
+/** The top-up line names the paid channels the audience gets, and that every email still goes only when email is in it (sc-171830, #175681); with nothing held there is no line (sc-175678). */
+export function heldWords(figures: Figures): string | null {
+  if (figures.held == null || figures.held <= 0) return null;
+  const reaches = (channel: Pill['channel']) =>
+    figures.pills.some((pill) => pill.channel === channel && pill.count > 0);
+  const paid = reaches('whatsApp') && !reaches('sms') ? 'heldWhatsApp' : 'held';
+
+  return many(reaches('email') ? paid : `${paid}NoEmail`, figures.held);
 }
 
 /** The quiet-hours line names exactly the paid channels in the audience, as the credits line does (sc-171830). */
@@ -394,6 +423,16 @@ const SEEDS: Partial<Record<TellState, TellSeed>> = {
     page: 'moved',
     changes: [START],
     figures: { ...STANDARD, balance: 20, credits: 20, held: 14 },
+  },
+  tellHeldWhatsApp: {
+    page: 'moved',
+    changes: [START],
+    figures: { ...WHATSAPP_ONLY, balance: 10, credits: 10, held: 2 },
+  },
+  tellHeldWhatsAppNoEmail: {
+    page: 'moved',
+    changes: [START],
+    figures: { ...WHATSAPP_NO_EMAIL, held: 2 },
   },
   tellQuiet: {
     page: 'moved',

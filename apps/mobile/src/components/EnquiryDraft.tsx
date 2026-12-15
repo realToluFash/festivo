@@ -201,17 +201,25 @@ export function useEnquiryDraft({
     const proposal = draftProposalOf(state, field);
     if (proposal == null) return null;
 
+    const source = sourceLine(proposal.source);
+
     return (
       <View style={styles.strip} testID={`eventForm.assist.${field}`}>
-        <View style={styles.mark}>
-          <View style={styles.ring} />
-          <Text size={13.5} weight="semibold" style={styles.markWord}>
-            {t('enquiryDraft.proposed')}
+        <View
+          accessible
+          accessibilityLabel={t('enquiryDraft.proposedFor', { field: labels[field], source })}
+          style={styles.strip}
+        >
+          <View style={styles.mark}>
+            <View style={styles.ring} />
+            <Text size={13.5} weight="semibold" style={styles.markWord}>
+              {t('enquiryDraft.proposed')}
+            </Text>
+          </View>
+          <Text size={13.5} weight="medium" style={[styles.secondary, styles.lines]}>
+            {source}
           </Text>
         </View>
-        <Text size={13.5} weight="medium" style={[styles.secondary, styles.lines]}>
-          {sourceLine(proposal.source)}
-        </Text>
         <View style={styles.actions}>
           <TextAction
             label={t('enquiryDraft.accept')}

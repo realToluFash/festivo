@@ -284,7 +284,7 @@ function Costs({
     const held = bar.current;
     const room = form.current;
     if (held == null || room == null) return undefined;
-    const measure = () => room.style.setProperty('--mcostBar', `${held.offsetHeight}px`);
+    const measure = () => measureSaveBar(room, held);
     measure();
     if (typeof ResizeObserver === 'undefined') return undefined;
     const watch = new ResizeObserver(measure);
@@ -299,6 +299,7 @@ function Costs({
     focusAfter.current = null;
     const target = document.getElementById(at);
     if (target == null) return;
+    measureSaveBar(form.current, bar.current);
     target.focus({ preventScroll: true });
     (target.closest('.mcost-field') ?? target).scrollIntoView?.({ block: 'nearest' });
   });
@@ -626,6 +627,11 @@ function CostLine({
       </div>
     </li>
   );
+}
+
+function measureSaveBar(form: HTMLFormElement | null, bar: HTMLDivElement | null) {
+  if (form == null || bar == null) return;
+  form.style.setProperty('--mcostBar', `${bar.offsetHeight}px`);
 }
 
 function keepClearOfBar(target: Element) {

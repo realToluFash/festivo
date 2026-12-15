@@ -16,7 +16,12 @@ import {
 import {
   DELIVERY_STATE_KEY,
   bounceKey,
+  dayLineWords,
+  emailFailed,
+  eventFormat,
+  formatEventClock,
   listFormat,
+  messageDayAt,
   numberFormat,
   messageSegments,
   neverReached,
@@ -36,6 +41,28 @@ import type { TFunction } from 'i18next';
 
 import type { MarkKey } from '../components/MessageMarks.tsx';
 import { unsent } from './scheduledMessages.ts';
+
+export function messageDateTime(at: string, timeZone: string, locale: string): string {
+  return eventFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+  }).format(new Date(at));
+}
+
+export function sentMessageTime(
+  message: Pick<GuestMessageSummary, 'state' | 'goesAt' | 'wentAt' | 'sentAt'>,
+  now: Date,
+  timeZone: string,
+  locale: string,
+): string {
+  return dayLineWords(messageDayAt(message), now, locale, timeZone) === null
+    ? formatEventClock(message.sentAt, timeZone, locale)
+    : messageDateTime(message.sentAt, timeZone, locale);
+}
 
 export const TO_CHOICES = ['all', 'coming', 'notReplied'] as const;
 
@@ -372,7 +399,7 @@ const ENDED_WORD: Partial<Record<GuestMessageSummary['state'], string>> = {
 export function headLine(
   t: TFunction,
   message: Pick<GuestMessageSummary, 'audience' | 'conditions' | 'state' | 'people' | 'channels'> &
-    Partial<Pick<GuestMessageSummary, 'reason'>>,
+    Partial<Pick<GuestMessageSummary, 'kind' | 'reason'>>,
   locale: string,
 ): string {
   const to = toWords(t, message);
@@ -383,6 +410,14 @@ export function headLine(
 
   if (ended != null) return `${to} · ${t(ended)}`;
   if (message.people == null) return to;
+
+  if (message.kind === 'change' && message.channels.includes('whatsapp'))
+    return [
+      t('eventMessages.guests', { count: message.people }),
+      listFormat(locale, { type: 'conjunction' }).format(
+        message.channels.map((channel) => t(CHANNEL_WORD[channel])),
+      ),
+    ].join(' · ');
 
   const page =
     message.channels.length === 0
@@ -422,11 +457,19 @@ export function rowLine(
   t: TFunction,
   row: GuestMessageRow,
   first: Pick<GuestMessageSummary, 'audience' | 'conditions'> = row,
+  locale = 'en',
 ): string {
   const counts = { count: row.reached, total: row.deliveries };
 
   return [
     toWords(t, first),
+    ...(row.kind === 'change' && row.channels.includes('whatsapp')
+      ? [
+          listFormat(locale, { type: 'conjunction' }).format(
+            row.channels.map((channel) => t(CHANNEL_WORD[channel])),
+          ),
+        ]
+      : []),
     row.noRecipientsLeft
       ? t('eventMessages.noRecipientsLeft')
       : t(row.sending ? 'eventMessages.reachedSoFar' : 'eventMessages.reached', counts),
@@ -495,6 +538,7 @@ function unconfirmed(delivery: GuestMessageDelivery, now: number | undefined): b
 export interface ReadAt {
   now?: number | undefined;
   locale: string;
+  showAddress?: boolean;
 }
 
 function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
@@ -505,7 +549,8 @@ function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
     return t('eventMessages.notSentTooLate');
   if (delivery.state === 'not_sent' && delivery.reason === 'stopped_after_24h')
     return t('eventMessages.notSentStoppedAfterADay');
-  if (smsFailed(delivery) || whatsAppFailed(delivery)) return t('eventMessages.receipt.failed');
+  if (emailFailed(delivery) || smsFailed(delivery) || whatsAppFailed(delivery))
+    return t('eventMessages.receipt.failed');
 
   return t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`);
 }
@@ -532,8 +577,8 @@ export const MARKS: Record<DeliveryState, MarkKey> = {
 function markOf(delivery: GuestMessageDelivery, now: number | undefined): MarkKey {
   if (receiptGroupOf(delivery) === 'stopped') return 'notsent';
   if (unconfirmed(delivery, now)) return 'unconfirmed';
-  if (noPhone(delivery)) return 'none';
-  if (smsFailed(delivery) || whatsAppFailed(delivery)) return 'bounced';
+  if (delivery.state === 'not_sent' && delivery.reason === 'no_address') return 'none';
+  if (emailFailed(delivery) || smsFailed(delivery) || whatsAppFailed(delivery)) return 'bounced';
   if (delivery.state === 'not_sent' && delivery.reason === 'opted_out') return 'optout';
 
   return MARKS[delivery.state];
@@ -573,7 +618,7 @@ export function deliveryLines(
   t: TFunction,
   delivery: GuestMessageDelivery,
   when: (at: string) => string,
-  { now, locale }: ReadAt,
+  { now, locale, showAddress = true }: ReadAt,
 ): string[] {
   if (receiptGroupOf(delivery) === 'stopped') return [];
 
@@ -589,12 +634,13 @@ export function deliveryLines(
     delivery.at == null ||
     waits ||
     notConfirmed ||
-    noPhone(delivery) ||
+    (delivery.state === 'not_sent' && delivery.reason === 'no_address') ||
+    emailFailed(delivery) ||
     whatsAppUntimed(delivery) ||
     delivery.reason === 'stopped_after_24h'
       ? null
       : when(delivery.at),
-    addressWords(t, delivery),
+    showAddress ? addressWords(t, delivery) : null,
   ].filter((line): line is string => line != null && line !== '');
 }
 
@@ -629,7 +675,8 @@ export function reachLinesOf(
       mark: markOf(delivery, at.now),
       held: delivery.state === 'queued' && delivery.held === 'credits',
       word:
-        noPhone(delivery) || waitsForMorning(delivery)
+        (delivery.state === 'not_sent' && delivery.reason === 'no_address') ||
+        waitsForMorning(delivery)
           ? channel
           : named || delivery.channel === 'whatsapp'
             ? `${channel} · ${state}`

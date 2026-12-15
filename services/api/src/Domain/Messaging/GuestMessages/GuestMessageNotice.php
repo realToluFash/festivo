@@ -22,6 +22,7 @@ use App\Domain\Messaging\Sms\SmsNoticeText;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Sms\SmsSenders;
 use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
+use App\Domain\Messaging\WhatsApp\WhatsAppChangeTemplate;
 use App\Domain\Messaging\WhatsApp\WhatsAppInvitationTemplate;
 use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
 use App\Domain\Messaging\WhatsApp\WhatsAppParameter;
@@ -37,6 +38,7 @@ use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
 use App\Enum\UsageLine;
+use App\Enum\WhatsAppCategory;
 use App\Repository\GuestMessageRepository;
 use App\Repository\GuestRepository;
 use Closure;
@@ -65,6 +67,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         private SmsNoticeText $smsNoticeText,
         private SmsSenders $smsSenders,
         private WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
+        private WhatsAppChangeTemplate $whatsAppChangeTemplate,
         private WhatsAppInvitationTemplate $whatsAppInvitationTemplate,
         private FirstTexts $firstTexts,
         private InvitationWording $invitationWording,
@@ -196,8 +199,13 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         if ($message->isChange() && NotificationChannel::Sms !== $channel) {
             $guest ??= throw new LogicException('A change needs the guest\'s page.');
             $lines = ChangeLine::toldBy($message, $guest->getId()->toRfc4122());
+            if ([] === $lines) {
+                throw new LogicException('A change with nothing to tell.');
+            }
 
-            return $this->changeNoticeWording->email($event, $guest, [] === $lines ? throw new LogicException('A change with nothing to tell.') : $lines, $recipient->locale);
+            return NotificationChannel::WhatsApp === $channel
+                ? $this->changeWhatsApp($event, $guest, $lines, $recipient->locale)
+                : $this->changeNoticeWording->email($event, $guest, $lines, $recipient->locale);
         }
 
         if ($message->isInvitation()) {
@@ -241,6 +249,34 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         $noDate = null === $event->getReplyBy();
 
         return $this->invitationWording->whatsApp($event, $guest, $locale, $this->whatsAppInvitationTemplate->name($noDate), $preview ? null : $this->whatsAppInvitationTemplate->categoryAtHandOver($noDate, $locale), $preview);
+    }
+
+    public function isWhatsAppChange(WhatsAppTemplateMessage $message): bool
+    {
+        return $message->name === $this->whatsAppChangeTemplate->name;
+    }
+
+    public function changeHasUtilityAtHandOver(string $language): ?bool
+    {
+        return $this->whatsAppChangeTemplate->hasUtilityAtHandOver($language);
+    }
+
+    /** @param non-empty-list<ChangeLine> $lines */
+    private function changeWhatsApp(Event $event, Guest $guest, array $lines, string $locale): RenderedNotification
+    {
+        $change = $this->changeNoticeWording->whatsAppParameter($event, $lines, $locale);
+
+        return new RenderedNotification(
+            $this->trans('change_notice.open_your_page', [], $locale),
+            $change,
+            whatsApp: new WhatsAppTemplateMessage(
+                $this->whatsAppChangeTemplate->name,
+                $locale,
+                [$this->hostsOf($event, $locale), $event->getName(), $change],
+                button: $guest->getLinkToken() ?? throw new LogicException('A change needs the guest\'s page.'),
+                category: WhatsAppCategory::Utility,
+            ),
+        );
     }
 
     private function hostsOf(Event $event, string $locale): string

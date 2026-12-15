@@ -95,6 +95,7 @@ import {
   guestOf,
   headLineOf,
   languageOf,
+  movesSenders,
   nameOf,
   noticeLineOf,
   quietLine,
@@ -482,7 +483,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
   const { stop } = talk;
   const stopped = stop.stopped[key];
   const head = headOf(stop, key);
-  const change = kase?.shared != null && (
+  const change = movesSenders(kase) && (
     <TextAction label={W.changeGuest} onPress={talk.onMatch} testID="messages.changeGuest" />
   );
   const right =

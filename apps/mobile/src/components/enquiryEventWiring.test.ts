@@ -47,7 +47,7 @@ describe("an enquiry's Create event (sc-31232)", () => {
 
   it('draws the Lead part under Hosted by, and focuses Choose a lead after Remove', () => {
     expect(newEvent).toMatch(
-      /testID="eventForm\.hosts"\s*\/>\s*\{assistant\?\.strip\('host'\)\}\s*<\/Part>\s*\{enquiry\.lead\}/u,
+      /afterFirstName=\{assistant\?\.strip\('host'\)\}\s*testID="eventForm\.hosts"\s*\/>\s*<\/Part>\s*\{enquiry\.lead\}/u,
     );
     expect(parts).toContain("on: next.chosen == null ? 'choose' : 'who'");
     expect(parts).toMatch(/<TextAction\s+ref=\{choose\}/u);
