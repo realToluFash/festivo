@@ -1,7 +1,7 @@
 # sc-168874 qa8: a payer's page on the phone from its top, after a server error and with no connection, for the demo pairs. Needs ${EV}, ${PAYER}, ${HELPER_URL}.
 appId: host.exp.Exponent
 onFlowComplete:
-  - runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+  - runScript: { file: ../batch/helper.js, env: { ASK: /api?to=up } }
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=budget&budget=payers
 - waitForAnimationToEnd: { timeout: 8000 }

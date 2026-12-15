@@ -1,7 +1,7 @@
 # sc-168874 qa8: Who is paying on the tablet, every payer card's footer through current, server error, Try again running, offline on top, back. Needs ${EV}, ${ORIENT}, ${HELPER_URL}.
 appId: host.exp.Exponent
 onFlowComplete:
-  - runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+  - runScript: { file: ../batch/helper.js, env: { ASK: /api?to=up } }
 ---
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/events/${EV}?area=budget&budget=payers
