@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View, type ViewInstance, useWindowDimensions } f
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { choseServiceTab, lastServiceTab } from '../kit/lastServiceTab.ts';
+import { TabCycleView } from '../../modules/screen-reader-focus/index.ts';
 import { type ServiceTabId, firstTab, serviceTabsFor, serviceTitle } from '../kit/serviceTabs.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { TAB_SIZE } from '../layout/undoBand.ts';
@@ -22,6 +23,11 @@ const TAB_WORD = {
   service: 'service.run.title',
   team: 'service.team.title',
 } as const;
+
+const ServiceTabsView = TabCycleView ?? View;
+const SERVICE_PAGE = 'service.phone.page';
+const TAB_BAR = 'service.phone.tabs';
+const PHONE_SERVICE_CYCLE = [SERVICE_PAGE, TAB_BAR] as const;
 
 interface Read {
   manage: boolean;
@@ -94,6 +100,7 @@ export function ServiceTabs({
     void choseServiceTab(eventId, next);
   };
 
+  const phoneCycle = TabCycleView != null && kind === 'phone' && chosen === 'service';
   const bar = chosen != null && (
     <TabBar
       tabs={tabs}
@@ -101,11 +108,12 @@ export function ServiceTabs({
       onPick={pick}
       bottom={Math.max(insets.bottom, tokens.spaceSm)}
       tabRefs={barRefs}
+      nativeID={phoneCycle ? TAB_BAR : undefined}
     />
   );
 
   return (
-    <View style={styles.page}>
+    <ServiceTabsView style={styles.page} {...(phoneCycle ? { cycle: PHONE_SERVICE_CYCLE } : {})}>
       <View style={[styles.page, chosen !== 'floor' && styles.hidden]}>
         <FloorScreen
           eventId={eventId}
@@ -125,6 +133,7 @@ export function ServiceTabs({
           </View>
           {tabs.includes('service') && (
             <View
+              nativeID={phoneCycle ? SERVICE_PAGE : undefined}
               style={[
                 styles.page,
                 { paddingTop: insets.top },
@@ -162,7 +171,7 @@ export function ServiceTabs({
           {bar}
         </>
       )}
-    </View>
+    </ServiceTabsView>
   );
 }
 
@@ -182,12 +191,14 @@ function TabBar({
   onPick,
   bottom,
   tabRefs,
+  nativeID,
 }: {
   tabs: readonly ServiceTabId[];
   current: ServiceTabId;
   onPick: (tab: ServiceTabId) => void;
   bottom: number;
   tabRefs: readonly RefObject<ViewInstance | null>[];
+  nativeID?: string | undefined;
 }) {
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
@@ -197,6 +208,7 @@ function TabBar({
 
   return (
     <View
+      nativeID={nativeID}
       style={[styles.tabs, { paddingBottom: bottom }]}
       onLayout={(e) => setBar(e.nativeEvent.layout.width - tokens.spaceSm * 2)}
       accessibilityRole="tablist"

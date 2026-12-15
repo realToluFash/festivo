@@ -572,7 +572,11 @@ function Room({
           onTeam={onTeam}
         />
       ) : (
-        <ScrollView contentContainerStyle={contentStyle} testID="service.room">
+        <ScrollView
+          contentContainerStyle={contentStyle}
+          removeClippedSubviews={false}
+          testID="service.room"
+        >
           {top}
           {manage && room.phase === 'on' && (
             <ServiceGoing

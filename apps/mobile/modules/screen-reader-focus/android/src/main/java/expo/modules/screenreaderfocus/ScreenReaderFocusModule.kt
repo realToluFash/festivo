@@ -88,6 +88,14 @@ class ScreenReaderFocusModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("ScreenReaderFocus")
 
+    Constant("hasTabCycleView") { true }
+
+    View(TabCycleView::class) {
+      Prop("cycle") { view: TabCycleView, ids: List<String>? ->
+        view.cycle = ids?.let { (page, bar) -> TabCycle(page, bar) }
+      }
+    }
+
     OnCreate {
       val context = appContext.reactContext?.applicationContext ?: return@OnCreate
       application = context
