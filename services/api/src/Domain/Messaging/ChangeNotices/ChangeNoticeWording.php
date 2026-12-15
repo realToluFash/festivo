@@ -11,6 +11,7 @@ use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\Sms\Model\SmsFrom;
 use App\Domain\Messaging\Sms\PlainPunctuation;
 use App\Domain\Messaging\Sms\SmsNoticeText;
+use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Enum\GuestChannel;
@@ -169,17 +170,23 @@ final readonly class ChangeNoticeWording
         $last = new DateTimeImmutable($told->lastDay, new DateTimeZone('UTC'));
         $full = $sms ? 'dMMM' : 'EEEdMMM';
         $locale = SupportedLocales::dates($locale);
+        $separator = $sms ? ' - ' : ' – ';
+        $days = $this->formatted($last, $full, $locale);
 
-        if (!$told->isMultiDay()) {
-            return $this->formatted($first, $full, $locale);
+        if ($told->isMultiDay()) {
+            // PHP Intl has no formatRange, so format the two endpoints with locale patterns.
+            $sameMonth = $first->format('Y-m') === $last->format('Y-m');
+            $short = $sms ? 'd' : 'EEEd';
+            $days = $this->formatted($first, $sameMonth ? $short : $full, $locale) . $separator . $days;
         }
 
-        // PHP Intl has no formatRange, so format the two endpoints with locale patterns.
-        $sameMonth = $first->format('Y-m') === $last->format('Y-m');
-        $short = $sms ? 'd' : 'EEEd';
-        $from = $this->formatted($first, $sameMonth ? $short : $full, $locale);
+        if (!$sms || !SmsSegmentCounter::count(PlainPunctuation::of($days))->unicode) {
+            return $days;
+        }
 
-        return $from . ($sms ? ' - ' : ' – ') . $this->formatted($last, $full, $locale);
+        $to = $this->formatted($last, 'ddMM', $locale);
+
+        return $told->isMultiDay() ? $this->formatted($first, 'ddMM', $locale) . $separator . $to : $to;
     }
 
     private function formatted(DateTimeImmutable $at, string $skeleton, string $locale): string

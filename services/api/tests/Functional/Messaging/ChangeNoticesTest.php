@@ -648,6 +648,32 @@ final class ChangeNoticesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aFrenchAugustDateUsesNumericDaysOnlyInText(): void
+    {
+        $guest = $this->invited('Ada', 'ada@example.test', '+447700900123');
+        (self::em()->find(Guest::class, $guest) ?? self::fail('no guest'))->choseLanguage('fr');
+        self::em()->flush();
+
+        $this->edit(['startsAt' => '2027-07-30T16:00', 'endsAt' => '2027-08-03T00:00']);
+        $this->tell(null);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+
+        self::assertStringContainsString('30/07 - 02/08', $this->textTo('+447700900123'));
+        self::assertStringContainsString('août', self::to($this->emails(), 'ada@example.test')->body);
+
+        $this->edit(['startsAt' => '2027-08-13T16:00', 'endsAt' => '2027-08-13T23:00']);
+        $this->tell(null);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+
+        $text = $this->textsTo('+447700900123')[1] ?? '';
+        self::assertStringContainsString('13/08', $text);
+        self::assertStringContainsString('30/07 - 02/08', $text);
+        self::assertFalse(SmsSegmentCounter::count($text)->unicode);
+    }
+
+    #[Test]
     public function optedOutAddressesAndNumbersAreExcludedFromTheNotice(): void
     {
         $this->invited('Ada', 'ada@example.test', '+447700900123');
