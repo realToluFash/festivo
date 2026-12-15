@@ -568,6 +568,37 @@ jobs:
         working-directory: apps/mobile
         run: npx expo export --platform web --output-dir dist
 
+  # The Kotlin unit tests of the app's native modules. Prebuild generates the
+  # android/ project that links the modules; Gradle then runs their JVM tests,
+  # so a failing case or a test that no longer compiles fails this job.
+  mobile-android:
+    name: Mobile Android unit tests
+    needs: changes
+    if: >-
+      needs.changes.outputs.mobile == 'true' ||
+      needs.changes.outputs.packages == 'true' ||
+      needs.changes.outputs.everything == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - name: Expo prebuild (Android)
+        working-directory: apps/mobile
+        env:
+          CI: '1'
+        run: npx expo prebuild --platform android --no-install --clean
+      - name: Module unit tests
+        working-directory: apps/mobile/android
+        run: ./gradlew :screen-reader-focus:testDebugUnitTest --no-daemon --max-workers=4
+
   # ── The shared packages ─────────────────────────────────────────────────────
   packages:
     name: Packages
@@ -650,7 +681,8 @@ jobs:
   required:
     name: All checks
     if: always()
-    needs: [changes, lint, api, api-checks, render, web, web-tests, mobile, packages]
+    needs:
+      [changes, lint, api, api-checks, render, web, web-tests, mobile, mobile-android, packages]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any check that ran did not pass
