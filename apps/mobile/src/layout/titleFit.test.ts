@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   actionsUnder,
+  assistantRestartUnder,
   brokeInWord,
   brokeOn,
   cancelUnder,
@@ -38,6 +39,73 @@ describe('the primary beside a title', () => {
   it('keeps the label until the row is measured', () => {
     expect(labelFits({ ...row, room: 0 })).toBe(true);
     expect(labelFits({ ...row, title: 0 })).toBe(true);
+  });
+});
+
+describe('Start again in the assistant header (sc-178918)', () => {
+  const english = {
+    rowWidth: 393 - 40,
+    fontScale: 1,
+    restartable: true,
+    titleWidth: 82,
+    knowsWidth: 74,
+    restartWidth: 77,
+    markWidth: 36,
+    hitSize: 44,
+    gap: 10,
+    pixelRatio: undefined,
+  };
+
+  it.each([
+    { locale: 'es', titleWidth: 99, knowsWidth: 104, restartWidth: 112 },
+    { locale: 'pt', titleWidth: 108, knowsWidth: 94, restartWidth: 111 },
+  ])('stacks in $locale at 360dp and 130% text', ({ titleWidth, knowsWidth, restartWidth }) => {
+    expect(
+      assistantRestartUnder({
+        ...english,
+        rowWidth: 360 - 40,
+        fontScale: 1.3,
+        titleWidth,
+        knowsWidth,
+        restartWidth,
+        pixelRatio: 3,
+      }),
+    ).toBe(true);
+  });
+
+  it('keeps the English action beside the title at 393dp and 100% text', () => {
+    expect(assistantRestartUnder(english)).toBe(false);
+  });
+
+  it('counts all three gaps and the minimum width of the action', () => {
+    const shortAction = { ...english, titleWidth: 80, restartWidth: 30 };
+    expect(assistantRestartUnder({ ...shortAction, rowWidth: 234 })).toBe(false);
+    expect(assistantRestartUnder({ ...shortAction, rowWidth: 233 })).toBe(true);
+  });
+
+  it('gives a knows word wider than the stacked column the full column to wrap in', () => {
+    expect(
+      assistantRestartUnder({ ...english, rowWidth: 360 - 40, fontScale: 1.3, knowsWidth: 370 }),
+    ).toBe(true);
+  });
+
+  it('stacks at 135% even where the labels would fit', () => {
+    expect(assistantRestartUnder({ ...english, fontScale: 1.35 })).toBe(true);
+  });
+
+  it('has no action to stack before the first question, even at 135%', () => {
+    expect(assistantRestartUnder({ ...english, fontScale: 1.35, restartable: false })).toBe(false);
+  });
+
+  it('stacks while the row or a label still needs measuring', () => {
+    for (const pending of [
+      { rowWidth: 0 },
+      { titleWidth: undefined },
+      { knowsWidth: undefined },
+      { restartWidth: undefined },
+    ]) {
+      expect(assistantRestartUnder({ ...english, ...pending })).toBe(true);
+    }
   });
 });
 

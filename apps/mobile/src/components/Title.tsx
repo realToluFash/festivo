@@ -244,6 +244,7 @@ export function useWholeWords(
         {measureAtStart}
       </>
     ),
+    naturalWidth: (text: string) => measured[`${start}|${text}`],
     drawnAtStart: drawn === start,
     drawn,
     /** The props to draw the text with: its size, its scaling and its line height (sc-131078). */
