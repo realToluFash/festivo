@@ -1,3 +1,4 @@
+import i18next from 'i18next';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -419,6 +420,19 @@ describe('A payment cancelled for a contract, on Billing in the support console 
     expect(cancelled.getAllByRole('button').map((one) => one.getAttribute('aria-label'))).toEqual([
       'Download invoice 2026-11-0152',
     ]);
+  });
+
+  it('reads the cancelled status from the active invoice catalogue', async () => {
+    await i18next.changeLanguage('cimode');
+    try {
+      await open('contractCancelled');
+
+      expect(
+        row('2026-11-0152').getByText('planAndBilling.taxInvoices.statuses.cancelled'),
+      ).toBeDefined();
+    } finally {
+      await i18next.changeLanguage('en');
+    }
   });
 
   it('keeps the renewal before the term Payment failed, and the paid one refundable', async () => {
