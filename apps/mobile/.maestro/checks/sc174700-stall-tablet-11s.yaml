@@ -62,6 +62,10 @@ onFlowComplete:
     visible:
       id: 'messages.invitation.card'
     timeout: 11000
+- assertVisible:
+    text: 'Invitation'
+    childOf:
+      id: 'messages.invitation.card'
 - takeScreenshot: ${NAME}-3-settled
 - runScript:
     file: ../batch/helper.js
@@ -71,6 +75,10 @@ onFlowComplete:
     visible: 'never-on-screen-sc174700'
     timeout: 8000
     optional: true
+- assertVisible:
+    text: 'Invitation'
+    childOf:
+      id: 'messages.invitation.card'
 - takeScreenshot: ${NAME}-4-after-unpause
 - runFlow:
     when:
@@ -105,4 +113,8 @@ onFlowComplete:
     timeout: 15000
 - waitForAnimationToEnd:
     timeout: 3000
+- assertNotVisible:
+    text: 'Invitation'
+    childOf:
+      id: 'messages.invitation.card'
 - takeScreenshot: ${NAME}-5-reopened
