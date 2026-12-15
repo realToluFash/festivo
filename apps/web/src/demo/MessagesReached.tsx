@@ -136,6 +136,7 @@ export function ReachedView({
           ? filled(MW.markNotSaved, { name: 'Olumide Bello' })
           : null,
   );
+  const gone = of === 'invite' && inbox.inviteGone === true;
   const kept = `reached:${thread}`;
   const [asked, setAsked] = useState<ReadonlySet<string>>(
     () => new Set((state == null ? undefined : ASKED[state]) ?? keptAsked(kept)),
@@ -377,17 +378,23 @@ export function ReachedView({
       <div className="mg-reached-body">
         {said}
         <h2 className="mg-reached-sum" tabIndex={-1} data-focus="heading">
-          {filled(of === 'new' || (of === 'pageOnly' && going) ? MW.reachedSoFar : MW.reached, {
-            count: reach.reached,
-            total: reach.of,
-          })}
+          {gone
+            ? MW.noRecipientsLeft
+            : filled(of === 'new' || (of === 'pageOnly' && going) ? MW.reachedSoFar : MW.reached, {
+                count: reach.reached,
+                total: reach.of,
+              })}
         </h2>
-        <p className="mg-reached-line">{who.line}</p>
-        <ReachBar reach={reach} size="big" />
-        <Legend reach={reach} />
-        {list}
+        {!gone && (
+          <>
+            <p className="mg-reached-line">{who.line}</p>
+            <ReachBar reach={reach} size="big" />
+            <Legend reach={reach} />
+            {list}
+          </>
+        )}
       </div>
-      {resendAt}
+      {!gone && resendAt}
     </div>
   );
 }

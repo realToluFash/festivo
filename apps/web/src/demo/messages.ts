@@ -223,6 +223,12 @@ const TO_ROW_STATES = [
   { key: 'toRowSaved', name: 'The To row: a saved audience named in 60 characters (sc-162660)' },
 ] as const;
 
+/** sc-174692: the invitation after everyone it went to was removed from the guest list or erased. */
+const NOBODY_LEFT_STATES = [
+  { key: 'invitedGone', name: 'Invitations sent, nobody left' },
+  { key: 'invitedGoneReached', name: 'Who it reached, nobody left' },
+] as const;
+
 export const MESSAGE_STATES = [
   { key: 'first', name: 'Messages, first time' },
   { key: 'loading', name: 'Loading' },
@@ -374,6 +380,7 @@ export const MESSAGE_STATES = [
   ...PAGE_ONLY_STATES,
   ...CANCELLED_AWAY_STATES,
   ...BEFORE_OFF_STATES,
+  ...NOBODY_LEFT_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -433,7 +440,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         one.key !== 'resendShortAsk' &&
         !PAGE_ONLY_STATES.some((page) => page.key === one.key) &&
         !TO_ROW_STATES.some((row) => row.key === one.key) &&
-        !BEFORE_OFF_STATES.some((off) => off.key === one.key),
+        !BEFORE_OFF_STATES.some((off) => off.key === one.key) &&
+        !NOBODY_LEFT_STATES.some((gone) => gone.key === one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -576,6 +584,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'Before you come, switched off after its send (sc-172092)',
     states: BEFORE_OFF_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: 'An invitation with nobody left on the list (sc-174692)',
+    states: NOBODY_LEFT_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -3596,6 +3611,8 @@ export interface Inbox {
   /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
   autoBoth?: boolean;
   autoBefore?: BeforeSentKey;
+  /** sc-174692: every guest the invitation went to has since been removed or erased, so it counts nobody. */
+  inviteGone?: boolean;
   /** sc-156159: whether the organisation's messages are stopped and the page knows, held here so every pane reads it. */
   halt?: Halt;
   /** sc-156159: where Send was last refused for the stop, and how many times, so each press reads out again. */
@@ -4386,6 +4403,14 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return { ...base, pane: open('invite') };
     case 'invitedReached':
       return { ...base, pane: { kind: 'reached', of: 'invite', thread: 'invite' } };
+    case 'invitedGone':
+      return { ...base, pane: open('invite'), inviteGone: true };
+    case 'invitedGoneReached':
+      return {
+        ...base,
+        pane: { kind: 'reached', of: 'invite', thread: 'invite' },
+        inviteGone: true,
+      };
     case 'notMatched':
     case 'matchPicker':
       return { ...base, pane: open('unknown') };
@@ -4916,7 +4941,9 @@ function ownRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row | null
         { kind: 'all' },
         groups,
         channelsOf(INVITE_TICKS).map(channelWord),
-        filled(MW.reached, { count: INVITE_REACH.reached, total: INVITE_REACH.of }),
+        inbox.inviteGone === true
+          ? MW.noRecipientsLeft
+          : filled(MW.reached, { count: INVITE_REACH.reached, total: INVITE_REACH.of }),
       ),
       last == null ? INVITE.row : last.at,
       null,
