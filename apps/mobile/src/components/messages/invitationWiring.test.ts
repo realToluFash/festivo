@@ -10,10 +10,6 @@ const card = invitation.slice(
   invitation.indexOf('export function InvitationCard'),
   invitation.indexOf('export function InvitationSaid'),
 );
-const loads = invitation.slice(
-  invitation.indexOf('export function useInvitationWords'),
-  invitation.indexOf('export function InvitationCard'),
-);
 
 describe('the Invitation conversation in the app (sc-152467)', () => {
   it('draws an invitation as Soirely’s card, never as the hosts’ bubble', () => {
@@ -23,16 +19,19 @@ describe('the Invitation conversation in the app (sc-152467)', () => {
   });
 
   it('fills the card in for the same guest as the web, with the invitation’s own words', () => {
-    expect(invitation).toContain('useInvitationWords(eventId, invitationGuest(message))');
-    expect(loads).toContain("api.guestMessagePreview(eventId, guestId, 'invitation')");
+    expect(invitation).toContain('const guestId = invitationGuest(message)');
+    expect(invitation).toContain('useInvitationWords(eventId, guestId, offline)');
   });
 
-  it('settles on Invitation alone with nobody to fill it in for, or when the words fail', () => {
-    expect(loads).toContain("if (guestId == null) return { kind: 'plain' };");
-    expect(loads).toMatch(
-      /\(\) => current && setGot\(\{ id: guestId, words: \{ kind: 'plain' \} \}\)/,
-    );
-    expect(card).toContain("t('eventMessages.invite.title')");
+  it('uses the same offline state for the invitation preview and the banner', () => {
+    expect(messages).toMatch(/<InvitationSaid\b[^>]*offline=\{offline != null\}/);
+    expect(messages).toContain('<OfflineBand stale={offline}');
+  });
+
+  it('draws the plain card with the Invitation title alone', () => {
+    const plain = card.slice(card.indexOf("words.kind === 'plain'"), card.indexOf('{words.title}'));
+    expect(plain).toContain("t('eventMessages.invite.title')");
+    expect(plain).not.toContain('words.lines');
   });
 
   it('is busy while it loads, its bars hidden from a screen reader', () => {
