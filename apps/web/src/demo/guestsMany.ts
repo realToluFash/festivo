@@ -31,8 +31,14 @@ function counted(count: number, one: string, many: string): string {
 
 const guests = (count: number) => counted(count, 'guest', 'guests');
 const companions = (count: number) => counted(count, 'companion', 'companions');
-const haveArrived = (names: readonly string[]) =>
-  `${LIST.format(names)} ${names.length === 1 ? 'has' : 'have'} arrived`;
+/** A guest who stays on Remove from the list, and why: they arrived, or a companion of theirs did (sc-1454). */
+export interface Stay {
+  name: string;
+  why: 'arrived' | 'companionArrived';
+}
+
+const hasArrived = (one: Stay) =>
+  one.why === 'arrived' ? `${one.name} has arrived` : `a companion of ${one.name} has arrived`;
 
 /** sc-3776's English, kept in the demo; [en] owns the words and the developer puts them in the four locales. */
 export const MMW = {
@@ -63,7 +69,10 @@ export const MMW = {
       : `${figure(count)} of them have replied. Their replies go too.`,
   companionsGo: (count: number) =>
     count === 1 ? '1 companion goes with them.' : `${figure(count)} companions go with them.`,
-  stays: (names: readonly string[]) => `${haveArrived(names)}, so they stay on the list.`,
+  stays: (one: Stay) =>
+    one.why === 'arrived'
+      ? `${one.name} has arrived, so they stay on the list.`
+      : `A companion of ${one.name} has arrived, so they stay on the list.`,
   nothingSent: 'Nothing is sent to them.',
   keep: 'Keep on the list',
   go: (count: number) => `Remove ${figure(count)}`,
@@ -72,8 +81,8 @@ export const MMW = {
     with_ === 0
       ? `${guests(count)} removed.`
       : `${guests(count)} and ${companions(with_)} removed.`,
-  notChangedArrived: (names: readonly string[]) =>
-    `${figure(names.length)} not changed: ${haveArrived(names)}.`,
+  notChangedArrived: (stays: readonly Stay[]) =>
+    `${figure(stays.length)} not changed: ${LIST.format(stays.map(hasArrived))}.`,
   undoNote: 'Undo puts them all back as they were.',
   undoOpen: 'Undo is open for 10 seconds.',
   undone: (count: number) =>
@@ -90,8 +99,8 @@ export type Action = { kind: 'move'; to: Target } | { kind: 'remove' };
 
 export type Line =
   | { kind: 'moved'; moved: number; already: number; removed: number; group: string }
-  | { kind: 'removed'; guests: number; companions: number; stayed: string[] }
-  | { kind: 'nothingRemoved'; stayed: string[] }
+  | { kind: 'removed'; guests: number; companions: number; stayed: Stay[] }
+  | { kind: 'nothingRemoved'; stayed: Stay[] }
   | { kind: 'undone'; guests: number }
   /** sc-3981: every selected guest left out, so Send reminder opened nothing; the selection stays. */
   | ({ kind: 'nobody' } & LeftOut)
@@ -112,7 +121,7 @@ export function lineWords(line: Line): string[] {
         MMW.undoNote,
       ];
     case 'nothingRemoved':
-      return [MMW.nothingToRemove, MMW.stays(line.stayed)];
+      return [MMW.nothingToRemove, ...line.stayed.map(MMW.stays)];
     case 'undone':
       return [MMW.undone(line.guests)];
     case 'nobody':
@@ -173,7 +182,7 @@ export interface RemoveQuestion {
   goes: number;
   companions: number;
   replied: number;
-  stays: string[];
+  stays: Stay[];
 }
 
 /** What Remove from the list asks: {n} counts only the guests it can remove; who has arrived (or whose companion has) is named and stays (sc-1454). */
@@ -188,7 +197,11 @@ export function removeQuestion(
     goes: goes.length,
     companions: goes.reduce((sum, one) => sum + one.companions.length, 0),
     replied: goes.filter((one) => one.reply !== 'noReply' && one.reply !== 'notYet').length,
-    stays: picked.filter((one) => staysBecause(one) != null).map((one) => one.name),
+    stays: picked.flatMap((one) => {
+      const why = staysBecause(one);
+
+      return why == null ? [] : [{ name: one.name, why }];
+    }),
   };
 }
 
@@ -545,7 +558,7 @@ export function manyStart(state: ManyState): ManyStart {
         ...start,
         list: arrived,
         selected: [ARRIVED],
-        line: { kind: 'nothingRemoved', stayed: ['Kwame Mensah'] },
+        line: { kind: 'nothingRemoved', stayed: [{ name: 'Kwame Mensah', why: 'arrived' }] },
       };
     case 'nothingRemovedTwelve': {
       const twelve = twelveArrived(list);
