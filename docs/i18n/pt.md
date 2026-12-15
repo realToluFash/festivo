@@ -43,6 +43,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 ## Never translated
 
 - Soirely, feminine in a sentence ("a Soirely", "na Soirely"); see Decided phrasings
+- Paddle, no feminino em frases («a Paddle», «da Paddle», «à Paddle»,
+  «na Paddle», «pela Paddle»). Em campos com o nome do fornecedor, «Paddle».
 - A person's name or title: Chief, Alhaji, Dr., Mrs.
 - Stadia Maps e OpenStreetMap, nomes de fornecedores de mapas, e o sinal ©
 
@@ -1124,7 +1126,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 - No menu, «custo por pessoa» refere-se ao evento e «último preço» à biblioteca. Use «Custo por indicar» enquanto o campo estiver em branco. (sc-173979)
 
-- **14 dez. 2026. Avisos de entrada em vigor do contrato e registo de auditoria** (sc-173977). Nos avisos, «subscrição paga com cartão». O registo de auditoria mostra a referência em **Subscrição do Paddle**. Se o Paddle não efetuou o reembolso, o aviso indica como fazê-lo em **Faturação** na consola de apoio.
+- **14 dez. 2026. Avisos de entrada em vigor do contrato e registo de auditoria** (sc-173977).
+  Nos avisos, «subscrição paga com cartão». O registo de auditoria mostra a
+  referência em **Subscrição da Paddle**. Se a Paddle não efetuou o
+  reembolso, o aviso indica como fazê-lo em **Faturação** na consola de apoio.
 
 - **Faturas anuladas** (sc-175107, `web:planAndBilling.taxInvoices.statuses.cancelled`). O estado
   «Anulada» concorda com «fatura» nas duas tabelas de faturação.
