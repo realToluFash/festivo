@@ -1024,6 +1024,7 @@ describe('Messages at a desk (sc-3942)', () => {
       const counting = (id: string, message: string, seconds: number) => ({
         ...first,
         id,
+        kind: 'message',
         firstLine: message,
         message,
         state: 'countdown',
