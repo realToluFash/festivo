@@ -42,7 +42,7 @@ final readonly class ChangeNoticeWording
     ) {
     }
 
-    /** @param non-empty-list<ChangeLine> $lines */
+    /** @param list<ChangeLine> $lines */
     public function subject(Event $event, array $lines, string $locale): string
     {
         $kinds = self::kindsOf($lines);
@@ -74,7 +74,7 @@ final readonly class ChangeNoticeWording
         ]);
 
         return [
-            'title' => $this->trans('change_notice.subject.details', ['event' => $event->getName()], $locale),
+            'title' => $this->subject($event, Vec\values($first), $locale),
             'openYourPage' => $this->trans('change_notice.open_your_page', [], $locale),
             'items' => $shown,
             'guests' => Iter\count($details),
