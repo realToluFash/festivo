@@ -146,10 +146,14 @@ final class SupportOverrideTest extends ApiTestCase
 
         $entry = self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => SupportOverrides::LAPSED]) ?? self::fail('not audited');
         self::assertSame('2026-12-12T23:59:59+00:00', $entry->getOccurredAt()->format(\DATE_ATOM));
-        $shown = self::service(AuditEntryView::class)->shown($this->owner, 'en', $entry)[0];
+        $auditView = self::service(AuditEntryView::class);
+        $shown = $auditView->shown($this->owner, 'en', $entry)[0];
+        self::assertSame('organisation.override_ended', $shown['action']);
+        self::assertSame('organisation.override_ended', $auditView->exported('en', $entry)[0]['action']);
         self::assertSame('An override for Casa Lumen ended', $shown['what']);
         self::assertSame('system', Type\dict(Type\string(), Type\mixed())->coerce($shown['who'])['kind']);
-        self::assertSame([Str\format('Live events: %d → %d', $plan + 2, $plan)], $shown['changes'], 'no reason and no ends row');
+        self::assertSame([Str\format('Live events: %d → %d', $plan + 2, $plan)], $shown['changes']);
+        self::assertSame([], $shown['recorded']);
     }
 
     #[Test]
