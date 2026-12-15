@@ -1,0 +1,12 @@
+# sc-169428: the app demo's audit log at state=detail_credits_declined, for the pair beside the product.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=detail_credits_declined
+- waitForAnimationToEnd:
+    timeout: 8000
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    visible: '{{t:auditLog.labels.kind}}'
+    timeout: 20000
+- takeScreenshot: detail-credits-declined-demo

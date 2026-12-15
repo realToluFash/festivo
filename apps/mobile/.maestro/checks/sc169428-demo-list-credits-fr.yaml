@@ -1,0 +1,13 @@
+# sc-169428: the app demo's audit log at state=list_credits_fr, for the pair beside the product.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=list_credits_fr
+- waitForAnimationToEnd:
+    timeout: 8000
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 20000
+- takeScreenshot: list-credits-fr-demo
