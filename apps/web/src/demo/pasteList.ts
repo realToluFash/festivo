@@ -238,10 +238,10 @@ export interface PasteRow extends PastedRow {
 export const PW = {
   orPaste: 'Or paste a list',
   label: 'Paste the list',
-  hint: 'One guest a line: their name, then a number or an email. Add “+2” for two companions.',
+  hint: 'One guest per line. Enter their name, then a phone number or email address. Add “+2” for two companions.',
   read: 'Read the list',
   useFile: 'Use a file instead',
-  nothing: 'Nothing to read. Paste the list, one guest a line.',
+  nothing: 'Nothing to read. Paste one guest per line.',
   tooManyTitle: `That list has over ${figure(MOST_PASTED)} rows`,
   tooMany: (rows: number) =>
     `Your list has ${figure(rows)} rows, and an import takes up to ${figure(MOST_PASTED)}. Paste the list in parts, and import each one.`,
@@ -295,7 +295,7 @@ export const PW = {
   drop: 'Drop this row',
   dropped: 'Dropped · not created',
   fixLine:
-    'Every row is listed, in the order of its line. Check each one: fix it here, or drop it. The list you pasted is never changed.',
+    'Check each row in the order you pasted it. You can fix or drop rows here. Your pasted list stays unchanged.',
   keptLine: (from: string, until: string) =>
     `Kept from your pasted list on ${from}, on this device until ${until}. The other rows were created.`,
   chooseAnother: 'Start a new import',
