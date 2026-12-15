@@ -7586,6 +7586,15 @@ describe('pasteOnEmulator', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('fails on the first try where the image has no clipboard command (API 36)', () => {
+    const sent = [];
+    const adb = (args) => (sent.push(args), 'No shell command implementation.\n');
+    expect(() => pasteOnEmulator('a@soirely.test', { adb })).toThrow(
+      /would not take the clipboard: No shell command implementation/,
+    );
+    expect(sent).toHaveLength(1);
+  });
+
   it('refuses text the shell would read as more than the address', () => {
     expect(() => pasteOnEmulator("a'; reboot; '@x", { adb: () => '' })).toThrow(/paste what/);
   });

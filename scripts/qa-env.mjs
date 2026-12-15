@@ -5274,10 +5274,9 @@ const landscapeOnEmulator = () => turnEmulator(landscapeRotation);
 const KEYCODE_PASTE = '279';
 export const pastable = (text) => /^[\w.+@-]{1,120}$/.test(text ?? '');
 export function pasteOnEmulator(text, { adb = (args) => adbOut(androidTools(), args) } = {}) {
-  if (!pastable(text))
-    throw new Error(`paste what? /paste?text=<an address or password> gave ${text}`);
+  if (!pastable(text)) throw new Error(`paste what? /paste?text=<an address> gave ${text}`);
   const said = adb(['shell', 'cmd', 'clipboard', 'set-text', `'${text}'`]);
-  if (said === null || /unknown|error|exception/i.test(said))
+  if (said === null || said.trim() !== '')
     throw new Error(`the emulator would not take the clipboard: ${said ?? 'adb failed'}`);
   adb(['shell', 'input', 'keyevent', KEYCODE_PASTE]);
   return true;
