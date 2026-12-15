@@ -63,18 +63,23 @@ export function hasLifecycleNotice(status: EventStatus, items: readonly UntoldCh
 export function tellSheetParts({ items, guests }: Pick<UntoldChanges, 'items' | 'guests'>): {
   who: string | null;
   mixed: boolean;
-  parts: { item: string; line: string; who: string | null }[];
+  parts: { item: string; line: string; who: string | null; name?: string }[];
 } {
-  const one = items.every((item) => item.guests === guests);
+  const mixed = items.some(
+    (item) => item.guests !== guests || (item.kind === 'link' && item.guests > 1),
+  );
 
   return {
-    mixed: !one,
-    who: one ? (items[0] == null ? null : tellWhoKey(items[0].kind)) : null,
-    parts: items.map((item) => ({
-      item: tellItemKey(item.kind),
-      line: item.line,
-      who: one ? null : tellWhoKey(item.kind),
-    })),
+    mixed,
+    who: mixed || items[0] == null ? null : tellWhoKey(items[0].kind),
+    parts: items.map((item) => {
+      const part = { item: tellItemKey(item.kind), line: item.line };
+      if (mixed && item.kind === 'link') {
+        if (item.guests > 1) return { ...part, who: 'tellGuests.toMixed' };
+        if (item.name != null) return { ...part, who: 'tellGuests.toName', name: item.name };
+      }
+      return { ...part, who: mixed ? tellWhoKey(item.kind) : null };
+    }),
   };
 }
 

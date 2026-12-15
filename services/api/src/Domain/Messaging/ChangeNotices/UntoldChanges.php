@@ -117,6 +117,38 @@ final readonly class UntoldChanges
         return Vec\map($kinds, static fn (string $kind): array => ['kind' => $kind, 'guests' => $counts[$kind]]);
     }
 
+    /**
+     * @param array<string, list<ChangeLine>> $byGuest
+     *
+     * @return list<array{kind: string, guests: int, name?: string}>
+     */
+    public function itemsWithNames(array $byGuest): array
+    {
+        $items = self::items($byGuest);
+        if (1 >= Iter\count($byGuest)) {
+            return $items;
+        }
+
+        foreach ($items as $index => $item) {
+            if (ChangeLine::LINK !== $item['kind'] || 1 !== $item['guests']) {
+                continue;
+            }
+
+            $recipients = Dict\filter($byGuest, static fn (array $lines): bool => Iter\any($lines, static fn (ChangeLine $line): bool => ChangeLine::LINK === $line->kind));
+            $name = $this->connection->fetchOne(
+                'SELECT full_name FROM guests WHERE id = :id AND removed_at IS NULL AND erased_at IS NULL',
+                ['id' => Vec\keys($recipients)[0]],
+            );
+            if (Type\string()->matches($name)) {
+                $items[$index]['name'] = $name;
+            }
+
+            break;
+        }
+
+        return $items;
+    }
+
     /** @param list<string> $kinds */
     private static function mixed(array $kinds): bool
     {

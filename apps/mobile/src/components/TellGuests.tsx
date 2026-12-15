@@ -661,7 +661,7 @@ export function TellMessage({
                 {t(part.item)}
               </Text>
               {prepared(part.line)}
-              {part.who != null && quiet(t(part.who))}
+              {part.who != null && quiet(t(part.who, { name: part.name }))}
             </View>
           ) : (
             <View key={part.item}>{prepared(part.line)}</View>

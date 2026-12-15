@@ -322,7 +322,7 @@ it('keeps an unreached change in Needs you and opens the prepared notice above t
     ...SENT,
     state: 'sent',
     kind: 'change',
-    changes: ['startTime', 'tables'],
+    changes: ['startTime', 'link', 'tables'],
     changeAudience: { kind: 'startTime', mixed: true, name: null },
     message: 'Bring an umbrella.',
     changePreview: {
@@ -330,6 +330,7 @@ it('keeps an unreached change in Needs you and opens the prepared notice above t
       guests: 4,
       items: [
         { kind: 'startTime', guests: 4, line: 'The start time is now 17:30 (was 16:00).' },
+        { kind: 'link', guests: 1, line: 'Your old link no longer works.', name: 'Dr. Ada Obi' },
         { kind: 'tables', guests: 2, line: 'The table plan is ready.' },
       ],
       openYourPage: 'Open your page',
@@ -344,7 +345,7 @@ it('keeps an unreached change in Needs you and opens the prepared notice above t
 
   const needsYou = await screen.findByRole('region', { name: 'Needs you' });
   expect(within(needsYou).getByRole('heading', { name: 'Needs you · 1' })).toBeTruthy();
-  const row = within(needsYou).getByRole('button', { name: /Change · 2 changes/ });
+  const row = within(needsYou).getByRole('button', { name: /Change · 3 changes/ });
   expect(within(row).getByText('Not reached · 3')).toBeTruthy();
   expect(row.textContent).toContain('To the guests affected by each change');
   const done = screen.getByRole('region', { name: 'Done' });
@@ -356,6 +357,11 @@ it('keeps an unreached change in Needs you and opens the prepared notice above t
   expect(screen.getByText('The start time is now 17:30 (was 16:00).')).toBeTruthy();
   expect(screen.getByText('Open your page')).toBeTruthy();
   expect(screen.queryByRole('link', { name: 'Open your page' })).toBeNull();
+  const link = screen.getByText('Your old link no longer works.');
+  expect(link.nextElementSibling?.textContent).toBe('To Dr. Ada Obi');
+  expect(link.parentElement?.previousElementSibling?.textContent).toContain(
+    'The start time is now',
+  );
   expect(screen.getByText('The table plan is ready.')).toBeTruthy();
   expect(screen.getByText('Each guest’s own table is added under your message.')).toBeTruthy();
   expect(screen.queryByText(/seen by/iu)).toBeNull();

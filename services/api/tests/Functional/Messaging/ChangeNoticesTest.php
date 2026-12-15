@@ -199,13 +199,15 @@ final class ChangeNoticesTest extends ApiTestCase
     #[Test]
     public function aLinkReplacedBeforeAVenueChangeAppearsFirstInAMixedNotice(): void
     {
-        $ada = $this->invited('Ada', 'ada@example.test');
+        $ada = $this->invited('Dr. Ada Obi', 'ada@example.test');
         $this->invited('Bisi', 'bisi@example.test');
         $this->as('POST', '/api/events/' . $this->eventId . '/guests/' . $ada . '/link/replace');
         self::assertSame(204, $this->statusCode());
         $this->edit(['venue' => ['name' => 'Eko Hall', 'address' => null]]);
 
         self::assertSame([['kind' => 'link', 'guests' => 1], ['kind' => 'venueAdded', 'guests' => 2]], $this->untold()['items']);
+        $check = Type\shape(['items' => Type\vec(Type\shape(['name' => Type\optional(Type\string())], true))], true)->coerce($this->check());
+        self::assertSame(['Dr. Ada Obi', null], Vec\map($check['items'], static fn (array $item): ?string => $item['name'] ?? null));
 
         $sent = $this->tell(null);
         $id = Type\string()->coerce($sent['id'] ?? null);
@@ -216,14 +218,39 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertSame(['kind' => 'link', 'name' => null, 'mixed' => true], $row['changeAudience'] ?? null);
         $details = $this->as('GET', $path . '/' . $id);
         $receipt = Type\dict(Type\string(), Type\mixed())->coerce($details['message'] ?? null);
-        $preview = Type\shape(['items' => Type\vec(Type\shape(['kind' => Type\string(), 'guests' => Type\int()], true))], true)->coerce($receipt['changePreview'] ?? null);
+        $preview = Type\shape(['items' => Type\vec(Type\shape(['kind' => Type\string(), 'guests' => Type\int(), 'name' => Type\optional(Type\string())], true))], true)->coerce($receipt['changePreview'] ?? null);
         self::assertSame(['link', 'venueAdded'], Vec\map($preview['items'], static fn (array $item): string => $item['kind']));
         self::assertSame([1, 2], Vec\map($preview['items'], static fn (array $item): int => $item['guests']));
+        self::assertSame(['Dr. Ada Obi', null], Vec\map($preview['items'], static fn (array $item): ?string => $item['name'] ?? null));
         $this->work();
 
         $ada = self::to($this->emails(), 'ada@example.test')->body;
         self::assertMatchesRegularExpression('~New link\n[^\n]+\nNew venue\nThe venue is now Eko Hall\.~', $ada);
         self::assertStringNotContainsString('Your old link no longer works.', self::to($this->emails(), 'bisi@example.test')->body);
+    }
+
+    #[Test]
+    public function linkReplacementsForDifferentGuestsHaveAMixedAudience(): void
+    {
+        $ada = $this->invited('Ada', 'ada@example.test');
+        $bisi = $this->invited('Bisi', 'bisi@example.test');
+        foreach ([$ada, $bisi] as $guest) {
+            $this->as('POST', '/api/events/' . $this->eventId . '/guests/' . $guest . '/link/replace');
+            self::assertSame(204, $this->statusCode());
+        }
+
+        $linkItems = Type\vec(Type\shape(['kind' => Type\string(), 'guests' => Type\int(), 'name' => Type\optional(Type\string())], true));
+        $check = $linkItems->coerce($this->check()['items'] ?? null);
+        self::assertSame(['link'], Vec\map($check, static fn (array $item): string => $item['kind']));
+        self::assertSame([2], Vec\map($check, static fn (array $item): int => $item['guests']));
+        self::assertArrayNotHasKey('name', $check[0]);
+
+        $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
+        $details = $this->as('GET', '/api/events/' . $this->eventId . '/messages/' . $id);
+        $receipt = Type\dict(Type\string(), Type\mixed())->coerce($details['message'] ?? null);
+        self::assertSame(['kind' => 'link', 'name' => null, 'mixed' => true], $receipt['changeAudience'] ?? null);
+        $preview = Type\shape(['items' => $linkItems], true)->coerce($receipt['changePreview'] ?? null);
+        self::assertSame($check, $preview['items']);
     }
 
     #[Test]

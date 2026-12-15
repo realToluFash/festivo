@@ -64,6 +64,7 @@ final readonly class GuestMessageSerialiser
         private GuestMessageSender $guestMessageSender,
         private GuestMessageTolds $guestMessageTolds,
         private ChangeNoticeWording $changeNoticeWording,
+        private UntoldChanges $untoldChanges,
         private LocaleSwitcher $locale,
     ) {
     }
@@ -133,7 +134,7 @@ final readonly class GuestMessageSerialiser
                 default => null,
             },
             'message' => $message->getBody(),
-            ...($message->isChange() ? ['changePreview' => $this->changeNoticeWording->preview($message, $this->locale->getLocale(), $this->changeItems($message))] : []),
+            ...($message->isChange() ? ['changePreview' => $this->changeNoticeWording->preview($message, $this->locale->getLocale(), $this->untoldChanges->itemsWithNames(self::changeLines($message)))] : []),
             'guestIds' => $message->getChosenGuestIds(),
             'reached' => self::reached($deliveries, Vec\keys($told)),
             'deliveries' => $deliveries,
@@ -554,8 +555,8 @@ final readonly class GuestMessageSerialiser
         ];
     }
 
-    /** @return list<array{kind: string, guests: int}> */
-    private function changeItems(GuestMessage $message): array
+    /** @return array<string, list<ChangeLine>> */
+    private static function changeLines(GuestMessage $message): array
     {
         $byGuest = [];
 
@@ -563,7 +564,7 @@ final readonly class GuestMessageSerialiser
             $byGuest[$guestId] = ChangeLine::toldBy($message, $guestId);
         }
 
-        return UntoldChanges::items($byGuest);
+        return $byGuest;
     }
 
     /**
@@ -575,12 +576,12 @@ final readonly class GuestMessageSerialiser
     {
         $recipients = Vec\keys($message->getChangeDetails() ?? []);
         $guests = Iter\count($recipients);
-        $items = $this->changeItems($message);
+        $items = UntoldChanges::items(self::changeLines($message));
 
         return [
             'kind' => $items[0]['kind'] ?? null,
             'name' => 1 === $guests ? ($names[$recipients[0]] ?? null) : null,
-            'mixed' => Iter\any($items, static fn (array $item): bool => $item['guests'] !== $guests),
+            'mixed' => Iter\any($items, static fn (array $item): bool => $item['guests'] !== $guests || (ChangeLine::LINK === $item['kind'] && 1 < $item['guests'])),
         ];
     }
 

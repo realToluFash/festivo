@@ -118,6 +118,36 @@ it('shows each channel’s glyph and the balance on its own line', async () => {
   expect(credits.querySelector('br')).toBeTruthy();
 });
 
+it('names the Replace link recipient beside the prepared line in a mixed sheet', async () => {
+  sheet(false, undefined, () =>
+    json({
+      ...FIGURES,
+      items: [
+        { kind: 'link', guests: 1, line: 'Your old link no longer works.', name: 'Dr. Ada Obi' },
+        ...FIGURES.items,
+      ],
+    }),
+  );
+
+  const recipient = await screen.findByText('To Dr. Ada Obi');
+  expect(recipient.previousElementSibling?.textContent).toBe('Your old link no longer works.');
+});
+
+it('shows the shared audience beside the prepared line for several replacement links', async () => {
+  sheet(false, undefined, () =>
+    json({
+      ...FIGURES,
+      items: [
+        { kind: 'link', guests: 2, line: 'Your old link no longer works.' },
+        ...FIGURES.items,
+      ],
+    }),
+  );
+
+  const audience = await screen.findByText('To the guests affected by each change');
+  expect(audience.previousElementSibling?.textContent).toBe('Your old link no longer works.');
+});
+
 describe('Tell guests before the figures are ready (sc-4330)', () => {
   it('loads a failed check again only when Send is pressed, and leaves the note and focus in place', async () => {
     const check = vi.fn(() => json(FIGURES)).mockReturnValueOnce(json({}, 500));

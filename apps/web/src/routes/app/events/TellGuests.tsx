@@ -356,7 +356,9 @@ export function TellMessage({
             <div key={part.item} className="mg-tell-change">
               <p className="mg-tell-head">{t(part.item)}</p>
               <p className="mg-tell-box">{part.line}</p>
-              {part.who != null && <p className="mg-tell-hint">{t(part.who)}</p>}
+              {part.who != null && (
+                <p className="mg-tell-hint">{t(part.who, { name: part.name })}</p>
+              )}
             </div>
           ) : (
             <p key={part.item} className="mg-tell-box">

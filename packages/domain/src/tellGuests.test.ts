@@ -89,6 +89,25 @@ describe('tellSheetParts', () => {
       'tellGuests.whoChange',
     ]);
   });
+
+  it('labels a named link recipient only in the mixed item panel', () => {
+    const link = { ...item('link'), name: 'Dr. Ada Obi' };
+    const mixed = tellSheetParts({ guests: 2, items: [link, { ...item('venue'), guests: 2 }] });
+    expect(mixed.parts[0]).toMatchObject({ who: 'tellGuests.toName', name: 'Dr. Ada Obi' });
+
+    const standalone = tellSheetParts({ guests: 1, items: [link] });
+    expect(standalone.who).toBeNull();
+    expect(standalone.parts[0]?.who).toBeNull();
+  });
+
+  it('groups replacements for different guests even when the links are the only change kind', () => {
+    const links = { ...item('link'), guests: 2 };
+    expect(tellSheetParts({ guests: 2, items: [links] })).toEqual({
+      mixed: true,
+      who: null,
+      parts: [{ item: 'tellGuests.item.link', line: 'link', who: 'tellGuests.toMixed' }],
+    });
+  });
 });
 
 describe('tellSendFailed', () => {

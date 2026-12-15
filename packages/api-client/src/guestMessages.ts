@@ -286,6 +286,7 @@ export interface UntoldChange {
   kind: ChangeKind;
   guests: number;
   line: string;
+  name?: string;
 }
 
 export interface UntoldChanges {
