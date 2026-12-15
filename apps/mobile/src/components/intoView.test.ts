@@ -16,7 +16,8 @@ vi.mock('react-native', () => ({
   codegenNativeCommands: () => ({}),
 }));
 
-const { answerIntoView, checkedIntoView, followIntoView } = await import('./intoView.ts');
+const { answerIntoView, bringIntoView, checkedIntoView, followIntoView } =
+  await import('./intoView.ts');
 
 const FIELD_Y = 900;
 
@@ -50,6 +51,30 @@ function scrollView() {
 
   return { scroll, field, scrollTo, scrolled };
 }
+
+describe('bringing a target into view between overlaid bars', () => {
+  it.each([
+    { offset: 860, expected: FIELD_Y - 100 - tokens.spaceLg },
+    { offset: 750, expected: null },
+    { offset: 400, expected: FIELD_Y + 80 + tokens.spaceLg - (600 - 60) },
+  ])('uses the exposed viewport at scroll offset $offset', ({ offset, expected }) => {
+    const { scroll, field, scrollTo } = scrollView();
+    scroll.offset.current = offset;
+    const measured = vi.fn();
+
+    bringIntoView(
+      { ...scroll, topInset: 100, bottomInset: 60 } as never,
+      field as never,
+      false,
+      {},
+      measured,
+    );
+
+    expect(measured).toHaveBeenCalledExactlyOnceWith({ to: expected });
+    if (expected == null) expect(scrollTo).not.toHaveBeenCalled();
+    else expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ y: expected, animated: false });
+  });
+});
 
 describe('a refused field brought into view under a screen reader jumps (sc-43907)', () => {
   beforeEach(() => {

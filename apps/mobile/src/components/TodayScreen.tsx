@@ -181,16 +181,6 @@ function Scrolled({
   const scroller = useRef<ScrollViewInstance>(null);
   const scrollY = useRef(0);
   const origin = useRef(0);
-  useImperativeHandle(
-    noticeScroll,
-    () => ({
-      ref: scroller,
-      offset: scrollY,
-      origin,
-      bottomInset: phone ? phoneTabBarClearance(insets.bottom) : 0,
-    }),
-    [insets.bottom, phone],
-  );
   // The cover grows past the board's height when its words wrap, so the fold follows what it measures.
   const [body, setBody] = useState(() => coverBody(moment, layout));
   // At the accessibility sizes the tablet's band grows past its body to keep the live line whole, so the fold follows what the band measures.
@@ -203,6 +193,17 @@ function Scrolled({
     bandFoot: insets.top + bandHeight,
     screen: height,
   };
+  useImperativeHandle(
+    noticeScroll,
+    () => ({
+      ref: scroller,
+      offset: scrollY,
+      origin,
+      topInset: phone ? fold.bandFoot : 0,
+      bottomInset: phone ? phoneTabBarClearance(insets.bottom) : 0,
+    }),
+    [fold.bandFoot, insets.bottom, phone],
+  );
   const foldAt = body - bandHeight - SHEET_RISE;
   const bandFrom = foldAt - tokens.space3xl;
   const places = phone ? restingPlaces(fold) : [0, foldAt];
