@@ -1,6 +1,6 @@
 # sc-31233 (qa4): Draft with the assistant on New event from an enquiry, in the product. Run with sc31233-assistant-draft-demo.yaml in a batch for the pairs. Vars: ORIENT, ADA, BISI, LUCIA.
 # The stand-in assistant proposes only from labelled lines in an enquiry's notes, so the enquiries must hold:
-#   ADA: notes with `name:`, `starts:`, `time zone:` and `venue:` lines, and credits left to draft.
+#   ADA: notes with `name:`, `host:`, `starts:`, `time zone:` and `venue:` lines, and credits left to draft.
 #   BISI: notes with no such labelled line (the assistant finds nothing to change).
 #   LUCIA: no notes at all.
 appId: host.exp.Exponent
@@ -17,6 +17,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'eventForm.assist.name' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: draft-proposed-product
+- scrollUntilVisible: { element: { id: 'eventForm.assist.host' }, direction: DOWN, timeout: 20000 }
 - scrollUntilVisible:
     {
       element: { id: 'eventForm.assist.start' },
@@ -62,7 +63,7 @@ appId: host.exp.Exponent
 - tapOn: { id: 'eventForm.assist.check' }
 - waitForAnimationToEnd: { timeout: 3000 }
 - assertNotVisible: { id: 'eventForm.assist.check' }
-- assertVisible: { id: 'eventForm.startDate' }
+- assertVisible: { id: 'eventForm.hosts.field.0' }
 - takeScreenshot: draft-check-them-product
 - openLink: ${METRO_URL}/--/enquiries/${BISI}
 - tapOn: { id: 'eventForm.leave.go', optional: true }
