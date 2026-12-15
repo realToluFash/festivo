@@ -7334,6 +7334,13 @@
     "tableProposedCount_other": "{{name}}, {{count, number}} proposed"
   },
   "tellGuests": {
+    "toName": "To {{name}}",
+    "toInvited": "To invited guests, except those not coming",
+    "toEveryone": "To all guests",
+    "toPaused": "To everyone told about the pause",
+    "toTables": "To coming guests who have a table",
+    "toMenu": "To guests who need to choose again",
+    "toMixed": "To the guests affected by each change",
     "bothHeld_one": "{{count, number}} text or WhatsApp message will wait until you top up. Every email still goes.",
     "bothHeld_other": "{{count, number}} texts and WhatsApp messages will wait until you top up. Every email still goes.",
     "bothHeldNoEmail_one": "{{count, number}} text or WhatsApp message will wait until you top up.",

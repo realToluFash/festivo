@@ -72,7 +72,14 @@ export type SmsFailureReason =
 export type DeliveryState =
   'queued' | 'sent' | 'delivered' | 'read' | 'reported_as_spam' | 'bounced' | 'not_sent';
 
+export interface ChangeMessageAudience {
+  kind: ChangeKind | null;
+  name: string | null;
+  mixed: boolean;
+}
+
 export interface GuestMessageSummary {
+  changeAudience?: ChangeMessageAudience;
   /** A change's banner items, in the order it reads (sc-4330); null on any other message. */
   changes?: ChangeKind[] | null;
   id: string;
@@ -141,6 +148,7 @@ export interface GuestMessageDelivery {
 
 export interface GuestMessageDetails extends GuestMessageSummary {
   message: string;
+  changePreview?: { title: string; openYourPage: string } & Pick<UntoldChanges, 'items' | 'guests'>;
   /** The guests it was written to, when `audience` is `chosen`; kept from the moment it was written, so a Scheduled message has them before it goes. */
   guestIds: string[];
   deliveries: GuestMessageDelivery[];
@@ -278,6 +286,7 @@ export interface UntoldChange {
   kind: ChangeKind;
   guests: number;
   line: string;
+  name?: string;
 }
 
 export interface UntoldChanges {

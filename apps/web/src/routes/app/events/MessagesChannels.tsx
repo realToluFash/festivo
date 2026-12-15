@@ -177,6 +177,7 @@ export function SendCredits({
   whatsApp,
   wait,
   heldLine,
+  notice = false,
 }: {
   check: Pick<
     GuestMessageCheck,
@@ -188,12 +189,14 @@ export function SendCredits({
   /** Who waits for the morning, which reads under the credits and above who waits for credits. */
   wait?: ReactNode;
   heldLine?: ReactNode;
+  notice?: boolean;
 }) {
   const { t } = useTranslation();
 
   if (check.credits == null) return wait;
 
-  if (!sms && !whatsApp) return <p className="mg-credits">{t('eventMessages.emailNoCredits')}</p>;
+  if (!sms && !whatsApp)
+    return notice ? null : <p className="mg-credits">{t('eventMessages.emailNoCredits')}</p>;
 
   const textsHeld = sms ? check.textsHeld : 0;
   const whatsAppHeld = whatsApp ? check.whatsAppHeld : 0;
@@ -205,10 +208,17 @@ export function SendCredits({
   return (
     <>
       {check.credits.used > 0 && (
-        <p className="mg-credits">
+        <p className={notice ? 'mg-tell-credits' : 'mg-credits'}>
           {t(`eventMessages.${uses}`, { count: check.credits.used })}
           {textsHeld + whatsAppHeld === 0 &&
-            ` ${t('eventMessages.creditsAfter', { count: check.credits.after })}`}
+            (notice ? (
+              <>
+                <br />
+                {t('tellGuests.balanceAfter', { count: check.credits.after })}
+              </>
+            ) : (
+              ` ${t('eventMessages.creditsAfter', { count: check.credits.after })}`
+            ))}
         </p>
       )}
       {wait}

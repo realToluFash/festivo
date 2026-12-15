@@ -118,6 +118,19 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertStringNotContainsString('umbrella', $text);
         self::assertSame([], $this->untold()['items'], 'told, the banner is gone');
         self::assertSame('change', $this->guestMessageKind($ada));
+
+        $details = $this->as('GET', '/api/events/' . $this->eventId . '/messages/' . Type\string()->coerce($sent['id'] ?? null));
+        $receipt = Type\dict(Type\string(), Type\mixed())->coerce($details['message'] ?? null);
+        self::assertSame([
+            'title' => 'Changed: Amara’s wedding',
+            'openYourPage' => 'Open your page',
+            'items' => [
+                ['kind' => 'startTime', 'guests' => 1, 'line' => 'The start time is now 17:30 (was 16:00).'],
+                ['kind' => 'venueAdded', 'guests' => 1, 'line' => 'The venue is now Eko Hall.'],
+            ],
+            'guests' => 1,
+        ], $receipt['changePreview'] ?? null);
+        self::assertSame(['kind' => 'startTime', 'name' => 'Ada', 'mixed' => false], $receipt['changeAudience'] ?? null);
     }
 
     #[Test]
@@ -186,20 +199,58 @@ final class ChangeNoticesTest extends ApiTestCase
     #[Test]
     public function aLinkReplacedBeforeAVenueChangeAppearsFirstInAMixedNotice(): void
     {
-        $ada = $this->invited('Ada', 'ada@example.test');
+        $ada = $this->invited('Dr. Ada Obi', 'ada@example.test');
         $this->invited('Bisi', 'bisi@example.test');
         $this->as('POST', '/api/events/' . $this->eventId . '/guests/' . $ada . '/link/replace');
         self::assertSame(204, $this->statusCode());
         $this->edit(['venue' => ['name' => 'Eko Hall', 'address' => null]]);
 
         self::assertSame([['kind' => 'link', 'guests' => 1], ['kind' => 'venueAdded', 'guests' => 2]], $this->untold()['items']);
+        $check = Type\shape(['items' => Type\vec(Type\shape(['name' => Type\optional(Type\string())], true))], true)->coerce($this->check());
+        self::assertSame(['Dr. Ada Obi', null], Vec\map($check['items'], static fn (array $item): ?string => $item['name'] ?? null));
 
-        $this->tell(null);
+        $sent = $this->tell(null);
+        $id = Type\string()->coerce($sent['id'] ?? null);
+        $path = '/api/events/' . $this->eventId . '/messages';
+        $list = $this->as('GET', $path);
+        $rows = Type\vec(Type\shape(['id' => Type\string(), 'changeAudience' => Type\optional(Type\mixed())], true))->coerce($list['messages'] ?? null);
+        $row = Iter\first(Vec\filter($rows, static fn (array $item): bool => $item['id'] === $id));
+        self::assertSame(['kind' => 'link', 'name' => null, 'mixed' => true], $row['changeAudience'] ?? null);
+        $details = $this->as('GET', $path . '/' . $id);
+        $receipt = Type\dict(Type\string(), Type\mixed())->coerce($details['message'] ?? null);
+        $preview = Type\shape(['items' => Type\vec(Type\shape(['kind' => Type\string(), 'guests' => Type\int(), 'name' => Type\optional(Type\string())], true))], true)->coerce($receipt['changePreview'] ?? null);
+        self::assertSame(['link', 'venueAdded'], Vec\map($preview['items'], static fn (array $item): string => $item['kind']));
+        self::assertSame([1, 2], Vec\map($preview['items'], static fn (array $item): int => $item['guests']));
+        self::assertSame(['Dr. Ada Obi', null], Vec\map($preview['items'], static fn (array $item): ?string => $item['name'] ?? null));
         $this->work();
 
         $ada = self::to($this->emails(), 'ada@example.test')->body;
         self::assertMatchesRegularExpression('~New link\n[^\n]+\nNew venue\nThe venue is now Eko Hall\.~', $ada);
         self::assertStringNotContainsString('Your old link no longer works.', self::to($this->emails(), 'bisi@example.test')->body);
+    }
+
+    #[Test]
+    public function linkReplacementsForDifferentGuestsHaveAMixedAudience(): void
+    {
+        $ada = $this->invited('Ada', 'ada@example.test');
+        $bisi = $this->invited('Bisi', 'bisi@example.test');
+        foreach ([$ada, $bisi] as $guest) {
+            $this->as('POST', '/api/events/' . $this->eventId . '/guests/' . $guest . '/link/replace');
+            self::assertSame(204, $this->statusCode());
+        }
+
+        $linkItems = Type\vec(Type\shape(['kind' => Type\string(), 'guests' => Type\int(), 'name' => Type\optional(Type\string())], true));
+        $check = $linkItems->coerce($this->check()['items'] ?? null);
+        self::assertSame(['link'], Vec\map($check, static fn (array $item): string => $item['kind']));
+        self::assertSame([2], Vec\map($check, static fn (array $item): int => $item['guests']));
+        self::assertArrayNotHasKey('name', $check[0]);
+
+        $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
+        $details = $this->as('GET', '/api/events/' . $this->eventId . '/messages/' . $id);
+        $receipt = Type\dict(Type\string(), Type\mixed())->coerce($details['message'] ?? null);
+        self::assertSame(['kind' => 'link', 'name' => null, 'mixed' => true], $receipt['changeAudience'] ?? null);
+        $preview = Type\shape(['items' => $linkItems], true)->coerce($receipt['changePreview'] ?? null);
+        self::assertSame($check, $preview['items']);
     }
 
     #[Test]
@@ -1092,6 +1143,28 @@ final class ChangeNoticesTest extends ApiTestCase
 
         $this->edit(['endsAt' => '2026-12-21T19:00']);
         self::assertSame([['kind' => 'date', 'guests' => 1]], $this->untold()['items']);
+    }
+
+    #[Test]
+    public function aStartMoveThatCarriesTheEndPastMidnightTellsTheDateAndStartTogether(): void
+    {
+        $this->edit(['endsAt' => '2026-12-12T23:00']);
+        $this->invited('Ada', 'ada@example.test', '+447700900123');
+
+        $this->edit(['startsAt' => '2026-12-12T17:30', 'endsAt' => '2026-12-13T00:30']);
+
+        $date = 'The dates are now Sat 12 – Sun 13 Dec (was Sat 12 Dec).';
+        $start = 'The start time is now 17:30 (was 16:00).';
+        $items = Type\vec(Type\shape(['kind' => Type\string(), 'line' => Type\string()], true))->coerce($this->check()['items'] ?? null);
+        self::assertSame(['date' => $date, 'startTime' => $start], Dict\from_entries(Vec\map($items, static fn (array $item): array => [$item['kind'], $item['line']])));
+        self::assertSame([], $this->emails());
+
+        $this->tell(null);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+
+        self::assertStringContainsString($date . "\n" . $start, self::to($this->emails(), 'ada@example.test')->body);
+        self::assertStringContainsString("The dates are now 12 - 13 Dec (was 12 Dec).\n" . $start, $this->textTo('+447700900123'));
     }
 
     #[Test]

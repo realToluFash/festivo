@@ -71,6 +71,7 @@ import { OutcomeLine } from './OutcomeLine.tsx';
 import { PauseButton, useResume } from './PauseEvent.tsx';
 import { api } from '../../../api.ts';
 import { TellSheet, UntoldBanner } from './TellGuests.tsx';
+import { focusWhenFree, stillHeld } from '../../../layers.ts';
 import { useUntold } from './useUntold.ts';
 import { ThankYouCard } from './ThankYou.tsx';
 import { EventNeeds } from './EventNeeds.tsx';
@@ -191,6 +192,7 @@ export function Overview({
   const timeline = useTimeline(event, comingUpHeading, now, beside);
   const milestones = timeline.load.kind === 'loaded' ? timeline.load.timeline.milestones : null;
   const card = shownEvent(listEventOf({ ...event, milestones: milestones ?? [] }), phase);
+  const tellButton = useRef<HTMLButtonElement>(null);
   const told = useUntold(event.id, canOn(event, 'messages.manage'));
   const [telling, setTelling] = useState(false);
   const [statusWas, setStatusWas] = useState(event.status);
@@ -319,11 +321,13 @@ export function Overview({
         <div className="ev-left">
           <UntoldBanner
             untold={told.untold}
+            tellRef={tellButton}
             onTell={() => setTelling(true)}
             onDismiss={() =>
               void api.dismissChanges(event.id).then(() => {
                 told.clear();
                 setToast(t('tellGuests.dismissed'));
+                focusWhenFree(() => heading.current);
               })
             }
           />
@@ -331,10 +335,15 @@ export function Overview({
             <TellSheet
               eventId={event.id}
               timeZone={event.timeZone}
-              onClose={(said) => {
+              onClose={(said, submitted, sent) => {
+                const opener = tellButton.current;
                 setTelling(false);
-                void told.reload();
+                void told.reload().then((next) => {
+                  if (submitted && !sent && next?.items.length === 0 && stillHeld(opener))
+                    focusWhenFree(() => heading.current);
+                });
                 if (said != null) setToast(said);
+                if (sent) focusWhenFree(() => heading.current);
               }}
             />
           )}

@@ -7834,6 +7834,13 @@
     "tableProposedCount_other": "{{name}}, {{count, number}} proposés"
   },
   "tellGuests": {
+    "toName": "À {{name}}",
+    "toInvited": "Aux invités, sauf ceux qui ne viennent pas",
+    "toEveryone": "À tous les invités",
+    "toPaused": "Aux personnes prévenues de la pause",
+    "toTables": "Aux invités qui viennent et ont une table",
+    "toMenu": "Aux invités qui doivent refaire un choix",
+    "toMixed": "Aux invités concernés par chaque changement",
     "bothHeld_one": "{{count, number}} SMS ou message WhatsApp restera en attente jusqu’à votre prochaine recharge. Les e-mails partiront dans tous les cas.",
     "bothHeld_other": "{{count, number}} messages par SMS et WhatsApp resteront en attente jusqu’à votre prochaine recharge. Les e-mails partiront dans tous les cas.",
     "bothHeld_many": "{{count, number}} de messages par SMS et WhatsApp resteront en attente jusqu’à votre prochaine recharge. Les e-mails partiront dans tous les cas.",

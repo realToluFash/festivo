@@ -28,10 +28,30 @@
   column-gap: 22px;
 }
 
+.mg-untold .desk-text.is-quiet {
+  color: var(--colorInkSecondary);
+}
+
 .mg-tell {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.mg-tell .mg-info {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  color: var(--colorInkSecondary);
+  font: 500 13.5px/1.45 var(--fontFamily);
+}
+
+.mg-tell .mg-info svg {
+  margin-top: var(--spaceHair);
+}
+
+.mg-tell :is(.mg-pills, .mg-info) svg {
+  flex: none;
 }
 
 .mg-tell-who {

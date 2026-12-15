@@ -289,6 +289,7 @@ export function EventScreen({
     event: outside == null ? event : null,
     phone,
     say: (words) => setToast({ eventId, area, words }),
+    heading: title,
   });
   const noStaff = event != null && !event.permissions.includes('staff.read');
   const noSeating = event != null && !event.permissions.includes('seating.read');

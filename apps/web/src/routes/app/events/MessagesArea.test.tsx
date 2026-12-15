@@ -336,6 +336,87 @@ afterEach(() => {
   signedInTo = IRE;
 });
 
+it('keeps an unreached change in Needs you and opens the prepared notice above the hosts’ note', async () => {
+  const change = {
+    ...SENT,
+    state: 'sent',
+    kind: 'change',
+    changes: ['startTime', 'link', 'tables'],
+    changeAudience: { kind: 'startTime', mixed: true, name: null },
+    message: 'Bring an umbrella.',
+    changePreview: {
+      title: 'Changed: Amara’s wedding',
+      guests: 4,
+      items: [
+        { kind: 'startTime', guests: 4, line: 'The start time is now 17:30 (was 16:00).' },
+        { kind: 'link', guests: 1, line: 'Your old link no longer works.', name: 'Dr. Ada Obi' },
+        { kind: 'tables', guests: 2, line: 'The table plan is ready.' },
+      ],
+      openYourPage: 'Open your page',
+    },
+  };
+  const reached = { ...change, id: 'm_2', reached: 4 };
+  onMessages({
+    'GET /api/events/ev_1/messages': () =>
+      json({ messages: [change, reached].map((row) => ({ ...row, deliveries: 4 })) }),
+    'GET /api/events/ev_1/messages/m_1': () => json({ message: change }),
+  });
+
+  const needsYou = await screen.findByRole('region', { name: 'Needs you' });
+  expect(within(needsYou).getByRole('heading', { name: 'Needs you · 1' })).toBeTruthy();
+  const row = within(needsYou).getByRole('button', { name: /Change · 3 changes/ });
+  expect(within(row).getByText('Not reached · 3')).toBeTruthy();
+  expect(row.textContent).toContain('To the guests affected by each change');
+  const done = screen.getByRole('region', { name: 'Done' });
+  expect(within(done).getByRole('button', { name: /Reached 4 of 4/ })).toBeTruthy();
+  expect(within(done).queryByText(/Not reached/)).toBeNull();
+
+  fireEvent.click(row);
+  expect(await screen.findByText('Changed: Amara’s wedding')).toBeTruthy();
+  expect(screen.getByText('The start time is now 17:30 (was 16:00).')).toBeTruthy();
+  expect(screen.getByText('Open your page')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Open your page' })).toBeNull();
+  const link = screen.getByText('Your old link no longer works.');
+  expect(link.nextElementSibling?.textContent).toBe('To Dr. Ada Obi');
+  expect(link.parentElement?.previousElementSibling?.textContent).toContain(
+    'The start time is now',
+  );
+  expect(screen.getByText('The table plan is ready.')).toBeTruthy();
+  expect(screen.getByText('Each guest’s own table is added under your message.')).toBeTruthy();
+  expect(screen.queryByText(/seen by/iu)).toBeNull();
+  expect(screen.getByText('Bring an umbrella.')).toBeTruthy();
+});
+
+it('announces a banner send and focuses the Messages title while the banner reloads', async () => {
+  const untold = {
+    guests: 2,
+    name: null,
+    items: [{ kind: 'startTime', guests: 2, line: 'The start time is now 18:00.' }],
+  };
+  onMessages({
+    'GET /api/events/ev_1/notices': () => json(untold),
+    'POST /api/events/ev_1/notices': (body) =>
+      json(
+        (body as { confirm?: boolean }).confirm === true
+          ? { allTold: false, id: 'sent' }
+          : { ...untold, allTold: false, cantBeTold: [], toldByEmail: 2 },
+      ),
+  });
+
+  const opener = await screen.findByRole('button', { name: 'Tell them' });
+  opener.focus();
+  fireEvent.click(opener);
+  const dialog = await screen.findByRole('dialog', { name: 'Tell 2 guests?' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
+
+  expect(await screen.findByText('Sending to 2 guests.')).toBeTruthy();
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 1, name: 'Messages' }),
+    ),
+  );
+});
+
 describe('Messages at a desk (sc-3942)', () => {
   it('says why Send refuses, every field at once, before asking the API', async () => {
     const sent = onMessages();
