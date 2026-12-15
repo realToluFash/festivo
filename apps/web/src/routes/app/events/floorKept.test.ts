@@ -48,6 +48,25 @@ describe('Floor plan steps kept on this device (sc-5029)', () => {
     expect(keptSteps('ev_1', 'u_1', AT)).toEqual([]);
   });
 
+  it('discards a deletion kept by an earlier version while preserving placements', () => {
+    const key = 'soirely:floorKept:ev_1:u_1';
+    const placement = step('b');
+
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        at: AT,
+        steps: [
+          { token: 'a', items: [], deletes: [{ kind: 'table', id: 't2', version: 1 }] },
+          placement,
+        ],
+      }),
+    );
+
+    expect(keptSteps('ev_1', 'u_1', AT)).toEqual([placement]);
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ at: AT, steps: [placement] });
+  });
+
   it('clears what does not read', () => {
     localStorage.setItem('soirely:floorKept:ev_1:u_1', '{not json');
 

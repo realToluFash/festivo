@@ -1482,7 +1482,7 @@
 
 .st-keys {
   right: var(--spaceLg);
-  bottom: 78px;
+  bottom: 142px;
   left: var(--spaceLg);
   display: flex;
   flex-wrap: wrap;
@@ -1500,10 +1500,6 @@
 
 .st-canvas:has(> .st-add.is-crowded) :is(.st-minimap, .st-another) {
   bottom: 144px;
-}
-
-.st-canvas:has(> .st-add.is-crowded) .st-keys {
-  bottom: 142px;
 }
 
 .st-key {
