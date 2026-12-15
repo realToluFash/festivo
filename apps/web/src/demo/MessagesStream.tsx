@@ -90,16 +90,21 @@ export function Receipt({
   reach,
   line = filled(MW.seenBy, { count: reach.seen }),
   onWho,
+  gone = false,
 }: {
   reach: Reach;
   line?: string;
   onWho: () => void;
+  /** sc-174692: everyone it went to has since been removed or erased; one line in place of the count and the bar. */
+  gone?: boolean;
 }) {
   return (
     <div className="mg-receipt">
-      <ReachBar reach={reach} />
+      {!gone && <ReachBar reach={reach} />}
       <p className="mg-receipt-words">
-        {filled(MW.reached, { count: reach.reached, total: reach.of })} · {line}
+        {gone
+          ? MW.noRecipientsLeft
+          : `${filled(MW.reached, { count: reach.reached, total: reach.of })} · ${line}`}
       </p>
       <button type="button" className="desk-text mg-who" onClick={onWho}>
         {MW.whoItReached}
@@ -345,13 +350,16 @@ export function StreamItems({ thread }: { thread: ConvoId }) {
         <li className="mg-said is-host">
           <Receipt
             reach={reach}
+            gone={inbox.inviteGone === true}
             onWho={() => {
               act({ kind: 'reached', of: 'invite', thread: 'invite' });
               focus('heading');
             }}
           />
         </li>
-        <SystemLine glyph="tick">{many('nowInvited', INVITE_REACH.reached)}</SystemLine>
+        {inbox.inviteGone !== true && (
+          <SystemLine glyph="tick">{many('nowInvited', INVITE_REACH.reached)}</SystemLine>
+        )}
         {outsIn(inbox, thread).length > 0 && <DayRule>Today</DayRule>}
         <Outs thread={thread} follows />
       </>
