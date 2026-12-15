@@ -11909,6 +11909,8 @@
     "tellThem": "Tell them",
     "dismiss": "Dismiss",
     "dismissed": "Dismissed. Nothing was sent.",
+    "balanceAfter_one": "Balance after sending: {{count, number}} credit.",
+    "balanceAfter_other": "Balance after sending: {{count, number}} credits.",
     "changeOne": "Change · {{what}}",
     "changeMany_one": "Change · {{count, number}} change",
     "changeMany_other": "Change · {{count, number}} changes",

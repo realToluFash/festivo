@@ -308,6 +308,7 @@ export function TellSheet({
           ) : (
             <SendCredits
               check={shown}
+              notice
               email={shown.toldByEmail > 0}
               sms={shown.toldByTexts > 0}
               whatsApp={shown.toldByWhatsApp > 0}
