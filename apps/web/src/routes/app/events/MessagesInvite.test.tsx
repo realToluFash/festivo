@@ -1166,8 +1166,13 @@ describe('The Invitation conversation (sc-3971)', () => {
     expect(within(log).queryByText(/now Invited/u)).toBeNull();
   });
 
-  it('shows the empty recipient state in the row, invitation receipt and reached heading', async () => {
-    openInvitation({ reached: 0, noRecipientsLeft: true, deliveries: [], untold: [] });
+  it('shows the title-only invitation and the empty recipient state in its row, receipt and reached heading', async () => {
+    const requests = openInvitation({
+      reached: 0,
+      noRecipientsLeft: true,
+      deliveries: [],
+      untold: [],
+    });
     const words = 'No recipients remain on the guest list';
     const log = await screen.findByRole('log', { name: 'Invitation' });
 
@@ -1175,6 +1180,10 @@ describe('The Invitation conversation (sc-3971)', () => {
       await screen.findByRole('button', { name: new RegExp(`Invitation.*${words}`, 'u') }),
     ).toBeTruthy();
     expect(within(log).getByText(words)).toBeTruthy();
+    const title = within(log).getByText('Invitation', { selector: '.mg-soirely-title' });
+    expect(title.parentElement?.textContent).toBe('Invitation');
+    expect(title.closest('[aria-busy="true"]')).toBeNull();
+    expect(requests.some(({ line }) => line.includes('/messages/preview/'))).toBe(false);
     expect(within(log).queryByText(/now Invited/u)).toBeNull();
     expect(screen.queryByText(/Reached 0 of 0/u)).toBeNull();
 
