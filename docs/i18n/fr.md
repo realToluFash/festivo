@@ -180,7 +180,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   que la suite de l’événement est annulée. **Nouvelle date** et **Nouvelles
   dates** décrivent le calendrier après le changement. **Adresse ajoutée**
   conserve le nom du lieu. Le remplacement confirme que l’ancien lien ne
-  fonctionne plus.
+  fonctionne plus. Dans ces SMS, le lien occupe sa propre ligne sous son libellé.
 
 - **14 déc. 2026. Le rappel pour pointer le départ** (sc-173978 pour sc-12923, `messagesCounts:staff.clock_out_reminder.*` et `staff.shift_text.clock_out`). « Départ non pointé » précède le nom de l’événement sur l’écran verrouillé. « Pointez en partant » donne le moment d’agir dans le SMS. Le texte fixe du SMS reste en GSM-7, avec des espaces simples avant les deux-points.
 
