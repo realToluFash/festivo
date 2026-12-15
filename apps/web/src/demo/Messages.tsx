@@ -63,7 +63,7 @@ import {
   litOf,
   cancelsAway,
 } from './messages.ts';
-import { ConversationPane } from './MessagesThread.tsx';
+import { ConversationPane, type SortKey } from './MessagesThread.tsx';
 import { answerSaid } from './messagesAnswer.ts';
 import { demoWords } from './demoWords.ts';
 import { IW } from './messagesInvite.ts';
@@ -375,6 +375,7 @@ function Messages({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const sortKey = useRef<Parameters<SortKey>[0]>(null);
   const pending = useRef<string | null>(firstFocus(state));
   const closed = closedOf(state);
   const whyId = useId();
@@ -758,6 +759,7 @@ function Messages({
       )
         return;
       event.preventDefault();
+      if (sortKey.current?.(lit) === true) return;
       if (inbox.done.includes(lit)) act({ kind: 'waiting', id: lit });
       else markDone(lit);
     } else if (
@@ -989,7 +991,13 @@ function Messages({
           <HeldPane list={held} state={state} />
         </section>
       ) : (
-        <ConversationPane state={state} onDone={markDone} />
+        <ConversationPane
+          state={state}
+          onDone={markDone}
+          onSortKey={(fails) => {
+            sortKey.current = fails;
+          }}
+        />
       )}
       <p className="desk-unseen" role="status">
         {said}
