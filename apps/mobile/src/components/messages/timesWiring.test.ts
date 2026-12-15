@@ -12,7 +12,7 @@ const who = read('WhoReachedPane.tsx');
 describe('every time in Messages is in the event’s zone, as its day lines are (sc-125897)', () => {
   it('counts a sent message’s time in the zone it is given', () => {
     expect(thread).toContain('export function whenWords(at: string, timeZone: string): string');
-    expect(thread).toContain('${whenWords(message.sentAt, timeZone)}');
+    expect(thread).toContain('${sentMessageTime(message, now, timeZone, currentLocale())}');
     expect(who).toContain('when: (at) => whenWords(at, event.timeZone),');
     expect(who).toContain('timeOf={(at) => whenWords(at, event.timeZone)}');
   });
@@ -21,7 +21,7 @@ describe('every time in Messages is in the event’s zone, as its day lines are 
     expect(
       page.match(/rowWhen\(row\.sentAt, now, (currentLocale\(\)|locale), event\.timeZone\)/g),
     ).toHaveLength(2);
-    expect(page).toContain(': { line: sentLine(one, event.timeZone), onPage: true };');
+    expect(page).toContain(': { line: sentLine(one, now, event.timeZone), onPage: true };');
     expect(page).toMatch(/<WhoReachedPane\s+event=\{event\}\s+message=\{shown\}/);
     expect(page).toMatch(/<AutomaticSent\s+send=\{[^}]*\}\s+timeZone=\{event\.timeZone\}/);
   });
