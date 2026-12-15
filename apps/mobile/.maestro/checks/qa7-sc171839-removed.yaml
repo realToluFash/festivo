@@ -1,0 +1,23 @@
+# sc-171839 (qa7): Remove every pasted row: the review says nobody was added, with no Add button.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 30000 }
+- waitForAnimationToEnd
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: { id: 'guests.add' }
+      - extendedWaitUntil: { visible: { id: 'guests.add.pasteList' }, timeout: 8000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'guests.add.pasteList' }
+- extendedWaitUntil: { visible: { id: 'guests.review' }, timeout: 10000 }
+- repeat:
+    times: ${ROWS}
+    commands:
+      - tapOn: { id: 'guests.review.0.remove' }
+      - waitForAnimationToEnd
+- assertNotVisible: { id: 'guests.review.add' }
+- assertNotVisible: { id: 'guests.review.0.name' }
+- takeScreenshot: pastedRemoved-${ORIENT}

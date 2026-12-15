@@ -1,0 +1,39 @@
+# sc-171839 (qa7): the Guests demo's paste states, in ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/guests?state=add
+- waitForAnimationToEnd: { timeout: 8000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: demo-add-${ORIENT}
+- openLink: ${METRO_URL}/--/demo/guests?state=pasteListNothing
+- waitForAnimationToEnd: { timeout: 8000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: demo-pasteListNothing-${ORIENT}
+- openLink: ${METRO_URL}/--/demo/guests?state=pasted
+- waitForAnimationToEnd: { timeout: 8000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: demo-pasted-${ORIENT}
+- openLink: ${METRO_URL}/--/demo/guests?state=pastedTwo
+- waitForAnimationToEnd: { timeout: 8000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: demo-pastedTwo-${ORIENT}
+- openLink: ${METRO_URL}/--/demo/guests?state=pastedDiscard
+- waitForAnimationToEnd: { timeout: 8000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: demo-pastedDiscard-${ORIENT}
+- openLink: ${METRO_URL}/--/demo/guests?state=pasted250
+- waitForAnimationToEnd: { timeout: 8000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: demo-pasted250-${ORIENT}
+- openLink: ${METRO_URL}/--/demo/guests?state=pastedRemoved
+- waitForAnimationToEnd: { timeout: 8000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: demo-pastedRemoved-${ORIENT}

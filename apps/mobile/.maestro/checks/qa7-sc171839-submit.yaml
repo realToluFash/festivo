@@ -1,0 +1,21 @@
+# sc-171839 (qa7): Add {n} guests on a clean pasted list adds them all and closes the review.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 30000 }
+- waitForAnimationToEnd
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: { id: 'guests.add' }
+      - extendedWaitUntil: { visible: { id: 'guests.add.pasteList' }, timeout: 8000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'guests.add.pasteList' }
+- extendedWaitUntil: { visible: { id: 'guests.review.add' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: submit-before-${ORIENT}
+- tapOn: { id: 'guests.review.add' }
+- extendedWaitUntil: { notVisible: { id: 'guests.review' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: submit-after-${ORIENT}

@@ -1,0 +1,21 @@
+# sc-171839 (qa7): a pasted line with two numbers keeps the first and offers the other.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 30000 }
+- waitForAnimationToEnd
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: { id: 'guests.add' }
+      - extendedWaitUntil: { visible: { id: 'guests.add.pasteList' }, timeout: 8000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'guests.add.pasteList' }
+- extendedWaitUntil: { visible: { id: 'guests.review.0.choose' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: pastedTwo-${ORIENT}
+- tapOn: { id: 'guests.review.0.choose' }
+- extendedWaitUntil: { visible: { id: 'guests.review.number.use' }, timeout: 8000 }
+- waitForAnimationToEnd
+- takeScreenshot: pastedTwo-sheet-${ORIENT}
