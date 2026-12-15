@@ -7,7 +7,7 @@ appId: com.soirely.app
     when:
       visible: 'Open in .*Soirely.*'
     commands:
-      - tapOn: '{{t:service.ask.open}}'
+      - tapOn: 'Open'
 - tapOn: 'Adaeze Okafor'
 - scrollUntilVisible:
     element:
@@ -17,7 +17,7 @@ appId: com.soirely.app
 - tapOn:
     id: 'guest.copy'
 - extendedWaitUntil:
-    visible: '.*{{t:twoFactorCard.copied}}.*'
+    visible: '.*[Cc]opied.*'
     timeout: 10000
     optional: true
 - takeScreenshot: copied
@@ -34,21 +34,16 @@ appId: com.soirely.app
     when:
       visible: '.*Allow Paste.*'
     commands:
-      - assertVisible: '.*Allow Paste.*'
       - takeScreenshot: allow-paste-asked
 - runFlow:
     when:
       notVisible:
         id: 'paste.whose'
     commands:
-      - assertNotVisible:
-          id: 'paste.whose'
       - takeScreenshot: miss
 - runFlow:
     when:
       visible:
         id: 'paste.whose'
     commands:
-      - assertVisible:
-          id: 'paste.whose'
       - takeScreenshot: whose

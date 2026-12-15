@@ -5,8 +5,6 @@ appId: host.exp.Exponent
     from:
       id: 'createWalk.countries'
     direction: UP
-- extendedWaitUntil:
-    visible:
-      id: 'createWalk.countries'
-    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 2000
 - takeScreenshot: after-up

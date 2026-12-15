@@ -11,5 +11,5 @@ appId: host.exp.Exponent
 - takeScreenshot: land-0
 - scroll
 - waitForAnimationToEnd
-- assertVisible: '{{t:service.room.alerts.title}}.*'
+- assertVisible: 'Alerts.*'
 - takeScreenshot: land-1

@@ -6,18 +6,18 @@ appId: host.exp.Exponent
     timeout: 8000
 - extendedWaitUntil:
     notVisible:
-      text: '{{t:pending.loading}}'
+      text: 'Loading.*'
     timeout: 15000
 - takeScreenshot: ${NAME}-s0
 - scroll
 - waitForAnimationToEnd
-- assertNotVisible: '{{t:pending.loading}}'
+- assertNotVisible: 'Loading.*'
 - takeScreenshot: ${NAME}-s1
 - scroll
 - waitForAnimationToEnd
-- assertNotVisible: '{{t:pending.loading}}'
+- assertNotVisible: 'Loading.*'
 - takeScreenshot: ${NAME}-s2
 - scroll
 - waitForAnimationToEnd
-- assertNotVisible: '{{t:pending.loading}}'
+- assertNotVisible: 'Loading.*'
 - takeScreenshot: ${NAME}-s3

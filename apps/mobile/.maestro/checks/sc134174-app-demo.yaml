@@ -5,21 +5,21 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=notCancelledOffline
 - extendedWaitUntil:
     visible:
-      text: '{{t:eventMessages.notCancelledOffline}}'
+      text: 'Not cancelled\. Check your connection.*'
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: demo-offline
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=notCancelledRetry
 - extendedWaitUntil:
     visible:
-      text: '{{t:eventMessages.notCancelledRetry}}'
+      text: 'Not cancelled\. Try again.*'
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: demo-retry
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=notCancelledWent
 - extendedWaitUntil:
     visible:
-      text: '{{t:eventMessages.notCancelledWent}}'
+      text: 'Not cancelled\. It went.*'
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: demo-went

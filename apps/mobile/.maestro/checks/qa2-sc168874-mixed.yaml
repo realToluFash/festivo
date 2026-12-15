@@ -1,10 +1,5 @@
 # sc-168874 qa2: a server error, then the connection drops on top, then everything back (the harness's api up also brings the database back). Something outside restarts Mercure once the database is down. Needs ${EV}, ${PAYER} (or none), ${ORIENT}, ${HELPER_URL}.
 appId: host.exp.Exponent
-onFlowComplete:
-  - runScript:
-      file: ../batch/helper.js
-      env:
-        ASK: /api?to=up
 ---
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/events/${EV}?area=budget&budget=payers

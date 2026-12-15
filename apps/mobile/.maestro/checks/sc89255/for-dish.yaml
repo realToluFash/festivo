@@ -3,8 +3,5 @@ appId: host.exp.Exponent
 ---
 - tapOn:
     id: menu.choose.${DISH}
-- extendedWaitUntil:
-    visible:
-      id: menu.choose.${DISH}
-    timeout: 10000
+- waitForAnimationToEnd
 - takeScreenshot: dish

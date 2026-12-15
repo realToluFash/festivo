@@ -29,7 +29,7 @@ onFlowComplete:
 - tapOn:
     id: 'events.page.retry'
 - extendedWaitUntil:
-    visible: '{{t:switcher.switched}}'
+    visible: '.*Now working in.*'
     timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: retried

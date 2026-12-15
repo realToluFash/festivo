@@ -1,10 +1,5 @@
 # sc-152467: the invitation card while its words load, in Messages' pane (tablet): opened once, Automatic messages opened, the API paused, then the invitation opened again.
 appId: host.exp.Exponent
-onFlowComplete:
-  - runScript:
-      file: ../batch/helper.js
-      env:
-        ASK: /api?to=up
 ---
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/events/${EV}?area=messages

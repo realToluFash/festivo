@@ -14,7 +14,5 @@ appId: com.soirely.app
       visible:
         id: 'pasteCode.nothing'
     commands:
-      - assertVisible:
-          id: 'pasteCode.nothing'
       - takeScreenshot: nothing
 - takeScreenshot: pasted

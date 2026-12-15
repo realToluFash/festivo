@@ -8,7 +8,7 @@ appId: com.soirely.app
     when:
       visible: 'Open in .*Soirely.*'
     commands:
-      - tapOn: '{{t:service.ask.open}}'
+      - tapOn: 'Open'
 - extendedWaitUntil:
     visible:
       id: 'guests.paste'

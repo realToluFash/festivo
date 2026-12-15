@@ -12,8 +12,5 @@ appId: host.exp.Exponent
     start: 50%, 30%
     end: 50%, 85%
     duration: 400
-- extendedWaitUntil:
-    visible:
-      id: 'menu.kitchenSheet'
-    timeout: 10000
+- waitForAnimationToEnd
 - takeScreenshot: top

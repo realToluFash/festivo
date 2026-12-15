@@ -2,10 +2,6 @@
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript: { file: ../batch/helper.js, env: { ASK: '/db?to=up' } }
-  - runScript:
-      file: ../batch/helper.js
-      env:
-        ASK: /api?to=up
 ---
 - runFlow: sc158852-orient.yaml
 - openLink: ${METRO_URL}/--/events/${EV}?area=seating

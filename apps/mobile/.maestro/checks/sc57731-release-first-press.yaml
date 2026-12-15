@@ -15,7 +15,7 @@ appId: com.soirely.app
           when:
             visible: 'Open in .*Soirely.*'
           commands:
-            - tapOn: '{{t:service.ask.open}}'
+            - tapOn: 'Open'
       - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
 - setOrientation: ${ORIENT}
 - openLink: soirely://events/${EVENT_ID}?area=guests
@@ -23,7 +23,7 @@ appId: com.soirely.app
     when:
       visible: 'Open in .*Soirely.*'
     commands:
-      - tapOn: '{{t:service.ask.open}}'
+      - tapOn: 'Open'
 - tapOn:
     id: 'guests.paste'
     waitToSettleTimeoutMs: 1
@@ -38,22 +38,17 @@ appId: com.soirely.app
       notVisible:
         id: 'paste.whose'
     commands:
-      - assertNotVisible:
-          id: 'paste.whose'
       - takeScreenshot: miss-${N}
 - runFlow:
     when:
       visible: '.*Tolu ${N}.*'
     commands:
-      - assertVisible: '.*Tolu ${N}.*'
       - takeScreenshot: msg-${N}
 - runFlow:
     when:
       visible:
         id: 'paste.whose'
     commands:
-      - assertVisible:
-          id: 'paste.whose'
       - takeScreenshot: hit-${N}
       - tapOn:
           id: ${BACK}

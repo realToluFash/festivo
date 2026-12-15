@@ -10,19 +10,19 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      text: '{{t:station.headingHere}}.*'
+      text: 'Heading here.*'
     timeout: 20000
 - takeScreenshot: station-0
 - scroll
 - waitForAnimationToEnd
-- assertVisible: '{{t:station.headingHere}}.*'
+- assertVisible: 'Heading here.*'
 - takeScreenshot: station-1
 - openLink: ${METRO_URL}/--/events/${EVENT}/floor
 - extendedWaitUntil:
     visible:
-      text: '{{t:service.floor.title}}'
+      text: 'Floor'
     timeout: 20000
-- tapOn: '{{t:service.floor.title}}'
+- tapOn: 'Floor'
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
@@ -32,9 +32,9 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      text: '.*(?:plates|platos|assiettes|pratos).*'
+      text: '.*plates.*'
     timeout: 20000
 - takeScreenshot: floor-table-0
 - scroll
-- assertNotVisible: '{{t:pending.loading}}'
+- assertNotVisible: 'Loading.*'
 - takeScreenshot: floor-table-1

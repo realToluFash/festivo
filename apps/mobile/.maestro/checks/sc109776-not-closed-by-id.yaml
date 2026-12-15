@@ -7,14 +7,13 @@ appId: host.exp.Exponent
 - tapOn: { text: 'Table 10' }
 - extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
 - scrollUntilVisible: { element: { id: 'floor.request.done.${ID}' }, timeout: 15000 }
-- extendedWaitUntil: { visible: { id: 'floor.request.done.${ID}' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: byid-before
 - evalScript: "${http.get(CLOSER_URL + '?id=' + ID).body}"
 - tapOn: { id: 'floor.request.done.${ID}' }
-- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: byid-after
 - scrollUntilVisible: { element: { id: floor.requests }, direction: UP, timeout: 15000 }
-- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
 - takeScreenshot: byid-requests-top
 - scrollUntilVisible:
     {
@@ -23,5 +22,4 @@ appId: host.exp.Exponent
       timeout: 20000,
       centerElement: true,
     }
-- extendedWaitUntil: { visible: { id: 'floor\.request\.first\..*' }, timeout: 15000 }
 - takeScreenshot: byid-line

@@ -7,14 +7,14 @@ appId: com.soirely.app
     when:
       visible: 'Open in .*Soirely.*'
     commands:
-      - tapOn: '{{t:service.ask.open}}'
+      - tapOn: 'Open'
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
 - openLink: soirely://events/${EVENT_ID}?area=guests
 - runFlow:
     when:
       visible: 'Open in .*Soirely.*'
     commands:
-      - tapOn: '{{t:service.ask.open}}'
+      - tapOn: 'Open'
 - runFlow:
     file: sc57731/press.yaml
     env:
