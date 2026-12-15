@@ -216,6 +216,8 @@ interface Page {
   typed: Typed;
   errors: Typed;
   status: string;
+  /** A save that got no answer: its line stays after a removal's line. */
+  lost: string | null;
   currency: string;
   /** The currency changed meanwhile: the line above the list, until a save in it. */
   stale: string | null;
@@ -237,13 +239,15 @@ function pressed(page: Page, lang: Lang): { page: Page; focus: string | null } {
     currency: page.currency,
     answer: page.answer,
   });
-  const next: Page = { ...page, answer: { kind: 'ok' } };
-  if (outcome.kind === 'none') return { page: { ...page, status: outcome.status }, focus: null };
+  const next: Page = { ...page, answer: { kind: 'ok' }, lost: null };
+  if (outcome.kind === 'none')
+    return { page: { ...page, status: outcome.status, lost: null }, focus: null };
   if (outcome.kind === 'refused')
     return {
       page: {
         ...(outcome.sent ? next : page),
         status: outcome.status,
+        lost: outcome.lost ? outcome.status : null,
         errors: outcome.errors,
       },
       focus: outcome.focus,
@@ -274,6 +278,7 @@ function opened(first: CostsStart, lang: Lang): { page: Page; focus: string | nu
     typed: first.typed,
     errors: {},
     status: '',
+    lost: null,
     currency: EVENT_CURRENCY,
     stale: null,
     answer: first.answer,
@@ -340,7 +345,10 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
             ...now,
             courses,
             typed: arrived.typed,
-            status: arrived.status ?? now.status,
+            status:
+              arrived.status == null
+                ? now.status
+                : [arrived.status, now.lost].filter(Boolean).join(' '),
           };
         });
       }, step.after),
