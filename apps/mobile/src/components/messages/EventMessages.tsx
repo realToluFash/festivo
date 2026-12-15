@@ -232,6 +232,7 @@ import { CreditsBanners } from './CreditsBanners.tsx';
 import { useCreditsBanners } from './useCreditsBanners.ts';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
 import { MessageListRow } from './MessageListRow.tsx';
+import { keepsNewCountdown } from './keepsNewCountdown.ts';
 import { ToAudience } from './ToAudience.tsx';
 import { chipWords, refusalLine } from '../../kit/whoWords.ts';
 import { toldAtSend } from '../../kit/toldAtSend.ts';
@@ -371,10 +372,19 @@ const waits = (step: Step) => step.kind === 'check' && answering(step.going);
 
 const NO_COUNTS: Counts = {};
 const SENDING_ROWS_ID = 'messages.sendingRows';
+const NEEDS_ROWS_ID = 'messages.needsRows';
+const SCHEDULED_ROWS_ID = 'messages.scheduledRows';
 const DONE_ROWS_ID = 'messages.doneRows';
+const MESSAGE_ROW_SECTIONS = [SENDING_ROWS_ID, NEEDS_ROWS_ID, SCHEDULED_ROWS_ID, DONE_ROWS_ID];
+const MESSAGE_TITLE_ID = 'messages.title';
+const MESSAGE_ROW_PREFIX = 'messages.listRow.';
+
+function messageRowFocusId(id: string) {
+  return Platform.OS === 'android' ? `${MESSAGE_ROW_PREFIX}${id}` : undefined;
+}
 
 function watchMessageListFocus(view: ViewInstance | null) {
-  return watchListFocus(view, SENDING_ROWS_ID, DONE_ROWS_ID);
+  return watchListFocus(view, MESSAGE_ROW_SECTIONS, MESSAGE_ROW_PREFIX, MESSAGE_TITLE_ID);
 }
 
 /** The countdown on a message, Sending… once it is over after a Cancel that failed, and that Cancel's line under it (sc-134174). */
@@ -472,6 +482,10 @@ export function EventMessages({
   const writes = manages && closed == null;
   const [list, setList] = useState<ListLoad>({ kind: 'loading' });
   const [newMessages, setNewMessages] = useState<readonly GuestMessageDetails[]>([]);
+  const lastListed = useRef<{
+    eventId: string;
+    rows: ReadonlyMap<string, GuestMessageRow['state']>;
+  } | null>(null);
   const [held, setHeld] = useState<HeldMessage[]>([]);
   const [auto, setAuto] = useState<AutomaticLoad>({ kind: 'loading' });
   const autoRowRef = useRef<ViewInstance>(null);
@@ -706,16 +720,14 @@ export function EventMessages({
     ).then(
       (found) => {
         if (!current) return;
+        const previous = lastListed.current?.eventId === event.id ? lastListed.current.rows : null;
+        const listed = new Map(found.messages.map((row) => [row.id, row.state]));
+        lastListed.current = { eventId: event.id, rows: listed };
         failing.answered('list');
         setList({ kind: 'loaded', rows: found.messages, automatic: found.automatic });
         setNewMessages((was) => {
           if (was.length === 0) return was;
-          const ended = new Set(
-            found.messages.filter((row) => row.state !== 'countdown').map((row) => row.id),
-          );
-          const counting = was.filter(
-            (message) => message.state === 'countdown' && !ended.has(message.id),
-          );
+          const counting = was.filter((message) => keepsNewCountdown(message, listed, previous));
 
           return counting.length === was.length ? was : counting;
         });
@@ -2291,6 +2303,7 @@ export function EventMessages({
         <MessageListRow
           lead={<AutomaticTile eventId={event.id} />}
           id={id}
+          nativeID={messageRowFocusId(id)}
           title={sentTitle(t, row.name)}
           line={line}
           when={rowWhen(row.sentAt, now, currentLocale(), event.timeZone)}
@@ -2400,6 +2413,7 @@ export function EventMessages({
               lead={<GroupLead eventId={event.id} side={40} />}
               {...{
                 id: first.id,
+                nativeID: messageRowFocusId(row.id),
                 title: messageTitle(t, first),
                 ...shownAt(counting, heard),
                 ref,
@@ -2473,6 +2487,7 @@ export function EventMessages({
             setOpen({ kind: 'person', key: row.key });
           }}
           accessibilityRole="link"
+          nativeID={messageRowFocusId(row.key)}
           testID={`messages.row.${row.key}`}
         />
       ),
@@ -2554,7 +2569,13 @@ export function EventMessages({
   const titleSlot = (
     <View style={styles.grow} onLayout={newLabel.onSlot}>
       {newLabel.measure}
-      <BodyTitle size={titleSize} accessibilityRole="header" ref={titleRef} style={pageTitle}>
+      <BodyTitle
+        size={titleSize}
+        accessibilityRole="header"
+        nativeID={Platform.OS === 'android' ? MESSAGE_TITLE_ID : undefined}
+        ref={titleRef}
+        style={pageTitle}
+      >
         {t('eventNav.messages')}
       </BodyTitle>
     </View>
@@ -2751,7 +2772,10 @@ export function EventMessages({
           {needsItems.length > 0 && (
             <>
               <SectionTitle word={t('eventMessages.needsYou')} count={needsItems.length} />
-              <View style={styles.bleed}>
+              <View
+                nativeID={Platform.OS === 'android' ? NEEDS_ROWS_ID : undefined}
+                style={styles.bleed}
+              >
                 <RowList items={needsItems} gutter={10} />
               </View>
             </>
@@ -2759,7 +2783,10 @@ export function EventMessages({
           {scheduledItems.length > 0 && (
             <>
               <SectionTitle word={t('eventMessages.scheduled')} count={scheduledItems.length} />
-              <View style={styles.bleed}>
+              <View
+                nativeID={Platform.OS === 'android' ? SCHEDULED_ROWS_ID : undefined}
+                style={styles.bleed}
+              >
                 <RowList items={scheduledItems} gutter={10} />
               </View>
             </>

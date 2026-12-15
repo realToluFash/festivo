@@ -15,6 +15,7 @@ interface MessageListRowProps {
   onPress: () => void;
   lead: ReactNode;
   titleLines?: number;
+  nativeID?: string | undefined;
   ref?: Ref<ViewInstance> | undefined;
 }
 
@@ -29,6 +30,7 @@ export function MessageListRow({
   selected,
   onPress,
   titleLines = 1,
+  nativeID,
   ref,
 }: MessageListRowProps) {
   return (
@@ -48,6 +50,7 @@ export function MessageListRow({
       accessibilityLabel={[title, heardLine ?? line, when, tag?.word].filter(Boolean).join(', ')}
       accessibilityState={{ selected }}
       testID={`messages.row.${id}`}
+      nativeID={nativeID}
     />
   );
 }

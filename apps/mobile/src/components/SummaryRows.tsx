@@ -363,6 +363,7 @@ export interface RowProps {
   accessibilityRole?: AccessibilityRole;
   accessibilityState?: AccessibilityState;
   testID?: string | undefined;
+  nativeID?: string | undefined;
   ref?: Ref<ViewInstance> | undefined;
 }
 
@@ -393,6 +394,7 @@ export function Row({
   accessibilityRole = 'button',
   accessibilityState,
   testID,
+  nativeID,
   ref,
 }: RowProps) {
   const pressed = onPress != null;
@@ -491,6 +493,7 @@ export function Row({
         accessible={grouped}
         accessibilityLabel={accessibilityLabel}
         testID={testID}
+        nativeID={nativeID}
       >
         {words}
       </View>
@@ -513,6 +516,7 @@ export function Row({
       }
       aria-invalid={invalid}
       testID={testID}
+      nativeID={nativeID}
     >
       {words}
     </TapPressable>

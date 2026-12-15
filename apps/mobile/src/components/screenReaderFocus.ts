@@ -71,8 +71,9 @@ export async function takeScreenReaderFocus(
 
 export function watchListFocus(
   view: ViewInstance | null,
-  sourceId: string,
-  destinationId: string,
+  sectionIds: readonly string[],
+  rowPrefix: string,
+  titleId: string,
 ): (() => void) | undefined {
   const module = screenReaderFocusModule;
   if (Platform.OS !== 'android' || view == null || module?.watchListFocus == null) return;
@@ -80,7 +81,7 @@ export function watchListFocus(
   const tag = findNodeHandle(view);
   if (tag == null) return;
 
-  void module.watchListFocus(tag, sourceId, destinationId).catch(() => undefined);
+  void module.watchListFocus(tag, sectionIds, rowPrefix, titleId).catch(() => undefined);
   return () => {
     void module.unwatchListFocus?.(tag).catch(() => undefined);
   };
