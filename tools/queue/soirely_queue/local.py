@@ -449,7 +449,7 @@ def sweep_worktrees(db, config, stories, say=print, cwds=None, now=None):
     for place, folder in worktree_folders(config):
         freed, gone = 0, 0
         for tree in sorted(p for p in folder.iterdir()
-                           if p.is_dir() and not p.is_symlink() and (p / ".git").exists()):
+                           if p.is_dir() and not p.is_symlink() and (p / ".git").is_file()):
             try:
                 why = worktree_keeps(tree, stories, held, now)
             except (OSError, subprocess.TimeoutExpired) as error:
