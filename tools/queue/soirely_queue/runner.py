@@ -3,6 +3,7 @@ it is. A wake starts one worker, `sq worker`, which runs `claude -p` for that on
 
 Everything a run decides is printed, one line each, for the journal."""
 
+import contextlib
 import datetime
 import json
 import os
@@ -211,6 +212,29 @@ def agree(db, config, platform, now, say, remote, ready):
     return agreed
 
 
+TICK_SECONDS = 300
+STALLED_SECONDS = 180
+
+
+class TickTooLong(BaseException):
+    """A BaseException, like KeyboardInterrupt, so no `except Exception` in a step swallows it."""
+
+
+@contextlib.contextmanager
+def time_limit(seconds):
+    """Stops the tick `seconds` from now. Workers are their own units or sessions, so they
+    carry on; the timer starts the next tick."""
+    def stop(*_):
+        raise TickTooLong(f"the tick ran past {seconds}s and was stopped")
+    before = signal.signal(signal.SIGALRM, stop)
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, before)
+
+
 def take_over_inbox(db, roles_, now, say):
     """A role this machine has just taken from another starts from the comments of the last
     hour: what is older, the machine that held it has read."""
@@ -300,8 +324,11 @@ def run(db, home, platform, sq, python, now=None, dry_run=False, say=print,
         say(f"{'error' if role in running else 'refused'}: {role}: {why}")
     phases = Phases(clock)
     try:
-        return tick(db, home, platform, sq, python, now, dry_run, say, remote, config, ready,
+        done = tick(db, home, platform, sq, python, now, dry_run, say, remote, config, ready,
                     phases)
+        if not dry_run:
+            store.set_meta(db, "ticked_at", time.time())
+        return done
     finally:
         slow = phases.slow(db, now)
         if slow:
