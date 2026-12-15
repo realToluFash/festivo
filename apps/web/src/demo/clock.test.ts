@@ -126,5 +126,7 @@ describe('London in winter reads GMT in every browser (sc-169213)', () => {
 
     expect(zoneName('2026-12-18T23:59:00Z', 'Europe/London')).toBe('GMT');
     expect(zoneName('2026-12-18T23:59:00Z', 'Africa/Lagos')).toBe('GMT+1');
+    expect(zoneName('2026-12-18T23:59:00Z', 'Europe/Lisbon')).toBe('GMT+0');
+    expect(zoneName('2026-12-18T23:59:00Z', 'Atlantic/Canary')).toBe('GMT+0');
   });
 });
