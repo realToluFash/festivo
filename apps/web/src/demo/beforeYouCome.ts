@@ -1,7 +1,6 @@
 import { AW, EVENT, HOSTS, PAGE_LINK } from './automaticMessages.ts';
 import { demoWords } from './demoWords.ts';
 import { isGsm7, smsParts } from './inviteSms.ts';
-import { IW } from './messagesInviteWords.ts';
 import { MW, ORGANISATION } from './messages.ts';
 import { counterOf } from './messagesSms.ts';
 
@@ -82,12 +81,12 @@ export const BYC_EMAIL = {
   owesMealsLink: 'Choose your meals',
 } as const;
 
-const iw = demoWords(IW);
 const mw = demoWords(MW);
 
 export const BYC_FROM = mw.filled(MW.emailFrom, { organisation: HOSTS });
+/** The product's footer, guest_message.notice.footer, as every plain guest email has it: sc-160229 holds the email to sc-4329's words (13 Dec, on qa8's #164253). */
 export const BYC_FOOTER = [
-  iw.filled(IW.whySent, { organisation: ORGANISATION, event: EVENT }),
+  `To answer ${HOSTS}, reply on your page. This email cannot take replies.`,
   mw.filled(MW.stopEmails, { organisation: ORGANISATION }),
 ] as const;
 
