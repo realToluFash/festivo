@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Inbox, MW, changed, draftOf, litOf, rowOf, sectionsOf, seedOf } from './messages.ts';
+import {
+  type Inbox,
+  MW,
+  changed,
+  draftOf,
+  latestWaitingNew,
+  litOf,
+  rowOf,
+  sectionsOf,
+  seedOf,
+} from './messages.ts';
 import { AWAY } from './messagesAway.ts';
 import { COMING, GROUPS, NOT_REPLIED, toLine } from './messagesTo.ts';
 
@@ -125,5 +135,42 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
       `${toLine(NOT_REPLIED, GROUPS)} · ${MW.notSentYet}`,
       `${toLine(COMING, GROUPS)} · ${MW.notSentYet}`,
     ]);
+  });
+
+  it('keeps a New with words the host leaves for a conversation as its own untagged row (sc-173263)', () => {
+    const left = changed(seedOf('newCancelledInNew'), { kind: 'open', id: 'new' });
+
+    expect(left.pane).toEqual({ kind: 'convo', id: 'new' });
+    expect(left.asides?.map((one) => one.thread)).toEqual(['new2', 'new3']);
+    expect(rowOf(left, 'new3', GROUPS)).toMatchObject({
+      title: MW.newMessage,
+      line: `${toLine(NOT_REPLIED, GROUPS)} · ${MW.notSentYet}`,
+      tag: null,
+    });
+  });
+
+  it('does not keep a New with no words the host leaves', () => {
+    const blank: Inbox = {
+      ...seedOf('newCancelledInNew'),
+      draft: draftOf({ kind: 'all' }, 'write', false, 'new3'),
+    };
+    const left = changed(blank, { kind: 'open', id: 'new' });
+
+    expect(left.asides?.map((one) => one.thread)).toEqual(['new2']);
+  });
+
+  it('has New open the latest untagged waiting New, never a Cancelled row (sc-173263)', () => {
+    expect(latestWaitingNew(seedOf('newCancelledTwo'))).toBeNull();
+
+    const left = changed(seedOf('newCancelledInNew'), { kind: 'open', id: 'new' });
+    const id = latestWaitingNew(left);
+
+    expect(id).toBe('new3');
+
+    const reopened = changed(left, { kind: 'open', id: id ?? 'new' });
+
+    expect(reopened.draft).toMatchObject({ thread: 'new3', subject: AWAY.reply.subject });
+    expect(reopened.cancelled).toBe(false);
+    expect(reopened.asides?.map((one) => one.thread)).toEqual(['new2']);
   });
 });

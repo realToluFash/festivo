@@ -142,4 +142,25 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
     expect(cancelled?.draft.step).toBe('write');
     expect(ownRowTime(answered, cancelled?.id ?? '', cancelled?.draft)).toBe('09:33');
   });
+
+  it('has New open the latest New set aside with words, never a Cancelled row (sc-173263)', () => {
+    const left = reduce(startOf('newCancelledAside', true), { type: 'openThread', id: 'new-1' });
+    const fromNew = reduce(left, { type: 'newMessage' });
+
+    expect(fromNew.thread?.id).toBe('new-2');
+    expect(fromNew.draft?.subject).toBe(AWAY.band.subject);
+    expect(ownThreads(fromNew).some((one) => one.id === 'new-3')).toBe(true);
+
+    const twice = reduce(reduce(fromNew, { type: 'openThread', id: 'new-1' }), {
+      type: 'newMessage',
+    });
+
+    expect(twice.thread?.id).toBe('new-2');
+
+    const cancelledOnly = reduce(startOf('newCancelledTwo', true), { type: 'newMessage' });
+
+    expect(['new-2', 'new-3']).not.toContain(cancelledOnly.thread?.id);
+    expect(cancelledOnly.draft?.subject).toBe('');
+    expect(isAway(cancelledOnly, 'new-2') && isAway(cancelledOnly, 'new-3')).toBe(true);
+  });
 });
