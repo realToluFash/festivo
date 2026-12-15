@@ -5131,6 +5131,9 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
       ]),
     );
     expect(screen.queryByText('Ngozi Eze')).toBeNull();
+    expect(
+      document.querySelector('.gm-said .gm-line.is-done svg > path[d="M20 6 9 17l-5-5"]'),
+    ).not.toBeNull();
     expect(sent.find((one) => one.line === 'POST /api/events/ev_1/guests/removals')?.body).toEqual({
       guestIds: ['g_1', 'g_2'],
     });
@@ -5328,10 +5331,52 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
 
     await waitFor(() => expect(said()[0]).toBe('Nothing removed.'));
     expect(screen.getByText('Kemi Bello has arrived, so they stay on the list.')).toBeDefined();
+    expect(
+      document.querySelector('.gm-said .gm-line.is-quiet svg > circle[r="10"]'),
+    ).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(sent.some((one) => one.line.startsWith('POST /api/events/ev_1/guests/removals'))).toBe(
       false,
     );
+  });
+
+  it('shows quiet info when the removal request would leave every selected guest on the list', async () => {
+    await selecting({
+      'POST /api/events/ev_1/guests/removals': () =>
+        problem('guest_arrived', 409, {
+          stayed: [{ id: KEMI.id, fullName: KEMI.fullName, why: 'arrived' }],
+        }),
+    });
+    fireEvent.click(box('Select Kemi Bello'));
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove 1' }),
+    );
+
+    await waitFor(() =>
+      expect(said()).toEqual([
+        'Nothing removed.',
+        'Kemi Bello has arrived, so they stay on the list.',
+      ]),
+    );
+    expect(
+      document.querySelector('.gm-said .gm-line.is-quiet svg > circle[r="10"]'),
+    ).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+
+    try {
+      await act(() => i18next.changeLanguage('es'));
+      expect(said()).toEqual([
+        'No se ha quitado a nadie.',
+        'Kemi Bello ya ha llegado, así que se queda en la lista.',
+      ]);
+      expect(
+        document.querySelector('.gm-said .gm-line.is-quiet svg > circle[r="10"]'),
+      ).not.toBeNull();
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
   });
 
   it('holds Undo while the result itself has focus and erases the removal after focus leaves', async () => {
