@@ -60,9 +60,9 @@ onFlowComplete:
       id: messages.sending
     timeout: 20000
 - assertNotVisible:
-    text: 'Message queued\..*'
+    text: '(?:Message queued|Mensaje en cola|Message en file d’attente|Mensagem em fila)\..*'
 - extendedWaitUntil:
     visible:
-      text: 'Message queued\..*'
+      text: '(?:Message queued|Mensaje en cola|Message en file d’attente|Mensagem em fila)\..*'
     timeout: 30000
 - takeScreenshot: followup-held-queued
