@@ -50,14 +50,16 @@ describe('closing Today’s last notice leaves screen reader focus on a heading 
 });
 
 describe('Today hands focus to the next item before a sign-in notice closes (sc-172985)', () => {
-  it('passes the notice scroll ref from TodayBody to the scroll handle above the phone tab bar', () => {
+  it('bounds the notice scroll by Today’s measured compact band and phone tab bar', () => {
     expect(block(home, 'TodayBody')).toMatch(/<TodayLanding[^>]*noticeScroll=\{noticeScroll\}/u);
     expect(block(landing, 'TodayLanding')).toMatch(
       /<TodayScreen[^>]*noticeScroll=\{noticeScroll\}/u,
     );
     expect(block(screen, 'TodayScreen')).toMatch(/<Scrolled[^>]*noticeScroll=\{noticeScroll\}/u);
-    expect(block(screen, 'Scrolled')).toMatch(
-      /useImperativeHandle\(\s*noticeScroll,\s*\(\) => \(\{[^}]*bottomInset: phone \? phoneTabBarClearance\(insets\.bottom\) : 0,/u,
+    const scrolled = block(screen, 'Scrolled');
+    expect(scrolled).toContain('bandFoot: insets.top + bandHeight');
+    expect(scrolled).toMatch(
+      /useImperativeHandle\(\s*noticeScroll,\s*\(\) => \(\{[^}]*topInset: phone \? fold\.bandFoot : 0,\s*bottomInset: phone \? phoneTabBarClearance\(insets\.bottom\) : 0,/u,
     );
   });
 
