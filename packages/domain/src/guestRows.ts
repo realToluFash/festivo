@@ -123,10 +123,12 @@ export function companionFieldWords(
   const host = holder.trim();
 
   if (host === '') {
+    const shown = name || label;
+
     return {
       placeholder: '',
-      removeLabel: t('guestList.removeNamed', { name: label }),
-      shown: name || label,
+      removeLabel: t('guestList.removeNamed', { name: shown }),
+      shown,
     };
   }
 

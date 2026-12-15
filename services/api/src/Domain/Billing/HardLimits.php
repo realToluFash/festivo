@@ -246,13 +246,18 @@ final readonly class HardLimits implements HardLimitsInterface
     private function reached(Organisation $organisation, CatalogueLimit $limit, Plan $plan, int $used, Allowance $allowance, string $key, array $extra = []): ApiException
     {
         $raised = $this->raisedMember($organisation, $limit, $allowance);
-        $parameters = ['plan' => Str\capitalize($plan->value), 'limit' => $allowance->amount ?? 0, 'count' => $extra['adding'] ?? $used];
+        $parameters = ['limit' => $allowance->amount ?? 0, 'count' => $extra['adding'] ?? $used];
 
         return new ApiException(
             ErrorCode::PlanLimitReached,
             null === $raised
-                ? $this->translator->trans($key, $parameters)
-                : $this->translator->trans(self::raisedKey($key), [...$parameters, 'planLimit' => $raised['planAllowed'], 'until' => $raised['until']]),
+                ? $this->translator->trans($key, [...$parameters, 'plan' => Str\capitalize($plan->value)])
+                : $this->translator->trans(self::raisedKey($key), [
+                    ...$parameters,
+                    'plan' => $plan->label($this->translator),
+                    'planLimit' => $raised['planAllowed'],
+                    'until' => $raised['until'],
+                ]),
             members: [...$this->members($organisation, $limit, $plan, $used, $allowance), 'raised' => $raised, ...$extra],
         );
     }

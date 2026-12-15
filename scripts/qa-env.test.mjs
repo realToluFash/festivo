@@ -27,6 +27,7 @@ import {
   deliveredReport,
   talkbackConsoleRotation,
   talkbackSaid,
+  sendConsoleSteps,
   talkbackSteps,
   TALKBACK_HOLD_MS,
   allowCleartext,
@@ -68,6 +69,7 @@ import {
   physicalSize,
   portraitRotation,
   landscapeRotation,
+  pasteOnEmulator,
   ANDROID_START,
   startParts,
   iosExpoGoStops,
@@ -4148,6 +4150,36 @@ describe('the batch helper', () => {
     }
   });
 
+  it('types with hardware keys on the selected iPhone after the keyboard attaches', async () => {
+    const events = [];
+    const keyboard = (udid, connected) => events.push([udid, connected]) > 0;
+    const typeKeys = (udid, chords) => events.push([udid, ...chords, Date.now()]);
+    const options = { device: 'SE', keyboard, typeKeys, attachMs: 20 };
+    const ios = await helperFor('running', undefined, { ...options, onAndroid: false });
+    const android = await helperFor('running', undefined, { ...options, onAndroid: true });
+    try {
+      const query = 'text=Go%20a.';
+      expect(await android.ask(`/keys?to=off&${query}`)).toEqual({ keys: null });
+      expect(await ios.ask(`/keys?to=on&${query}`)).toEqual({
+        error: 'hardware text requires /keys?to=off',
+      });
+      expect(await ios.ask('/keys?to=off&text=Go%0A')).toEqual({
+        error: 'hardware text takes 1–32 ASCII letters, spaces and periods',
+      });
+      expect(events).toEqual([]);
+      const started = Date.now();
+      expect(await ios.ask(`/keys?to=off&${query}`)).toEqual({ keys: 'off' });
+      expect(events).toEqual([
+        ['SE', true],
+        ['SE', 'shift+g', 'o', 'space', 'a', 'period', expect.any(Number)],
+      ]);
+      expect(events[1].at(-1) - started).toBeGreaterThanOrEqual(20);
+    } finally {
+      ios.server.close();
+      android.server.close();
+    }
+  });
+
   it("puts an iPhone's on-screen keys away or back, and leaves Android alone", async () => {
     const switched = [];
     const keyboard = (udid, connected) => switched.push(`${udid} ${connected}`) > 0;
@@ -5165,7 +5197,7 @@ describe('the flows a batch runs', () => {
       const signInForm = readFileSync(join(target, 'batch/sign-in-form.yaml'), 'utf8');
       expect(signInForm).toContain('- runFlow: sign-in-typed.yaml');
       expect(readFileSync(join(target, 'batch/sign-in-typed.yaml'), 'utf8')).toMatch(
-        /platform: Android\s+commands:\s+- retry:[\s\S]*?inputText: \$\{EMAIL\}\s+- copyTextFrom:\s+id: 'signIn\.email'\s+- assertTrue: \$\{maestro\.copiedText == EMAIL\}/,
+        /platform: Android\s+commands:\s+- retry:[\s\S]*?evalScript: \${http\.get\(HELPER_URL \+ '\/paste\?text=' \+ encodeURIComponent\(EMAIL\)\)}\s+- copyTextFrom:\s+id: 'signIn\.email'\s+- assertTrue: \$\{maestro\.copiedText == EMAIL\}/,
       );
       expect(readFileSync(join(target, 'batch/sign-in-typed.yaml'), 'utf8')).toMatch(
         /tapOn:\s+id: 'signIn\.password\.reveal'\s+- retry:[\s\S]*?inputText: \$\{PASSWORD\}\s+- copyTextFrom:\s+id: 'signIn\.password'\s+- assertTrue: \$\{maestro\.copiedText == PASSWORD\}/,
@@ -7021,6 +7053,96 @@ describe('talkback', () => {
     expect(prev.at(-1)).toEqual(emu(200, 1000, false));
   });
 
+  it('sends every event down one console connection, after auth', async () => {
+    const net = await import('node:net');
+    const received = [];
+    let connections = 0;
+    const server = net.createServer((socket) => {
+      connections += 1;
+      let pending = '';
+      socket.write('Android Console\r\nOK\r\n');
+      socket.on('data', (chunk) => {
+        pending += chunk;
+        const lines = pending.split('\n');
+        pending = lines.pop();
+        for (const line of lines) {
+          received.push(line);
+          socket.write('OK\r\n');
+        }
+      });
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    try {
+      await sendConsoleSteps({
+        port: server.address().port,
+        token: 'secret',
+        steps: talkbackSteps('double-tap', { width: 1000, height: 2000 }),
+      });
+    } finally {
+      server.close();
+    }
+    expect(connections).toBe(1);
+    expect(received).toEqual([
+      'auth secret',
+      'event mouse 500 1000 0 1',
+      'event mouse 500 1000 0 0',
+      'event mouse 500 1000 0 1',
+      'event mouse 500 1000 0 0',
+    ]);
+  });
+
+  async function withConsole(onConnect, run) {
+    const net = await import('node:net');
+    const server = net.createServer(onConnect);
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    try {
+      return await run(server.address().port);
+    } finally {
+      server.close();
+    }
+  }
+
+  it('rejects a wrong token', async () => {
+    await withConsole(
+      (socket) => {
+        socket.write('Android Console\r\nOK\r\n');
+        socket.on('data', () => socket.write('KO: authentication token does not match\r\n'));
+      },
+      (port) =>
+        expect(
+          sendConsoleSteps({ port, token: 'wrong', steps: talkbackSteps('double-tap', {}) }),
+        ).rejects.toThrow(/refused: KO: authentication token/),
+    );
+  });
+
+  it('rejects when the console drops the connection part way', async () => {
+    await withConsole(
+      (socket) => {
+        socket.write('Android Console\r\nOK\r\n');
+        socket.once('data', () => socket.end());
+      },
+      (port) =>
+        expect(
+          sendConsoleSteps({ port, token: 's', steps: talkbackSteps('double-tap', {}) }),
+        ).rejects.toThrow(/closed before every event/),
+    );
+  });
+
+  it('rejects a console that never answers', async () => {
+    await withConsole(
+      (socket) => socket.write('Android Console\r\nOK\r\n'),
+      (port) =>
+        expect(
+          sendConsoleSteps({
+            port,
+            token: 's',
+            steps: talkbackSteps('double-tap', {}),
+            replyTimeoutMs: 100,
+          }),
+        ).rejects.toThrow(/did not answer/),
+    );
+  });
+
   it('refuses a command it does not know', () => {
     expect(() => talkbackSteps('shake')).toThrow(/touch <x> <y>/);
   });
@@ -7471,5 +7593,43 @@ describe('an emulator unit that will not stop (sc-69546)', () => {
     clearEmulatorUnit('u', { state: () => 'inactive', stop, reset: stop });
     clearEmulatorUnit('u', { state: () => '', stop, reset: stop });
     expect(stop).not.toHaveBeenCalled();
+  });
+});
+
+describe('pasteOnEmulator', () => {
+  it('puts the address on the device clipboard, then sends the paste key', () => {
+    const sent = [];
+    const adb = (args) => (sent.push(args), '');
+    expect(pasteOnEmulator('a.b+c@soirely.test', { adb })).toBe(true);
+    expect(sent).toEqual([
+      ['shell', 'cmd', 'clipboard', 'set-text', "'a.b+c@soirely.test'"],
+      ['shell', 'input', 'keyevent', '279'],
+    ]);
+  });
+
+  it('pastes nothing when the emulator refuses the clipboard', () => {
+    const sent = [];
+    const adb = (args) => (sent.push(args), 'Error: unknown command');
+    expect(() => pasteOnEmulator('a@soirely.test', { adb })).toThrow(
+      /would not take the clipboard/,
+    );
+    expect(sent).toHaveLength(1);
+  });
+
+  it('types the address once where the image has no clipboard command (API 36)', () => {
+    const sent = [];
+    const adb = (args) => (
+      sent.push(args),
+      args[2] === 'clipboard' ? 'No shell command implementation.\n' : ''
+    );
+    expect(pasteOnEmulator('a@soirely.test', { adb })).toBe(true);
+    expect(sent).toEqual([
+      ['shell', 'cmd', 'clipboard', 'set-text', "'a@soirely.test'"],
+      ['shell', 'input', 'text', "'a@soirely.test'"],
+    ]);
+  });
+
+  it('refuses text the shell would read as more than the address', () => {
+    expect(() => pasteOnEmulator("a'; reboot; '@x", { adb: () => '' })).toThrow(/paste what/);
   });
 });

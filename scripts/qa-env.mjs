@@ -3,6 +3,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, createHmac, randomBytes, X509Certificate } from 'node:crypto';
 import { createServer } from 'node:http';
+import { connect } from 'node:net';
 import {
   chmodSync,
   closeSync,
@@ -2478,6 +2479,38 @@ export const PRESS_SETTLE_SECONDS = 3;
 export const pressUnchangedNote = (chords) =>
   `No visible change after: ${chords.join(' ')}, even ${PRESS_SETTLE_SECONDS} s later. The picture is byte-identical to the one before, so the key may not have arrived, or it changed nothing on screen (the driver cannot tell whether a chord landed; sc-144449). Exit 3.`;
 
+export function hardwareTextChords(text) {
+  if (!text.length || text.length > 32 || /[^A-Za-z .]/.test(text))
+    throw new Error('hardware text takes 1–32 ASCII letters, spaces and periods');
+  return [...text].map((letter) => {
+    if (letter === ' ') return 'space';
+    if (letter === '.') return 'period';
+    return letter === letter.toLowerCase() ? letter : `shift+${letter.toLowerCase()}`;
+  });
+}
+
+function buildHardwareKeyDriver(binary) {
+  const source = join(qaWorktree(), 'tools/sim-keys/hid/sim-hid-keys.m');
+  if (!existsSync(source))
+    throw new Error(`${source} is not there: checkout a commit that has tools/sim-keys`);
+  run('clang', ['-fobjc-arc', '-framework', 'Foundation', '-o', binary, source]);
+}
+
+function typeHardwareKeys(device, chords) {
+  const scratch = mkdtempSync(join(tmpdir(), 'qa-hardware-keys-'));
+  try {
+    const binary = join(scratch, 'sim-hid-keys');
+    buildHardwareKeyDriver(binary);
+    const developer = capture('xcode-select', ['-p']);
+    run(binary, [device, ...chords], {
+      env: { DEVELOPER_DIR: developer },
+      name: 'hardware text input',
+    });
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
 function press(args) {
   const asked = pressRequest(args, ownSimulators());
   if (asked.refused) {
@@ -2485,13 +2518,10 @@ function press(args) {
     process.exit(2);
   }
   const { device, chords } = asked;
-  const source = join(qaWorktree(), 'tools/sim-keys/hid/sim-hid-keys.m');
-  if (!existsSync(source))
-    throw new Error(`${source} is not there: checkout a commit that has tools/sim-keys`);
   const out = join(qaWorktree(), '.qa/keys', new Date().toISOString().replace(/[:.]/g, '-'));
   mkdirSync(out, { recursive: true });
   const binary = join(dirname(out), 'sim-hid-keys');
-  run('clang', ['-fobjc-arc', '-framework', 'Foundation', '-o', binary, source]);
+  buildHardwareKeyDriver(binary);
   const shoot = (name) => {
     screenshotDevice(device.udid, false, join(out, name));
     return createHash('sha256')
@@ -3778,8 +3808,8 @@ function link(args) {
   run(tools.adb, ['-s', emulatorSerial(), ...intent], { env: tools.env });
 }
 
-// TalkBack is driven through the emulator's console, which adb authenticates with
-// ~/.emulator_console_auth_token: `adb emu event mouse X Y 0 1|0` is a finger down or up. A tap
+// TalkBack is driven through the emulator's console, authenticated here with the token in
+// ~/.emulator_console_auth_token: `event mouse X Y 0 1|0` is a finger down or up. A tap
 // released at once does not touch-explore, so `touch` holds (sc-18590).
 export const TALKBACK_HOLD_MS = 700;
 const TALKBACK_TAP_GAP_MS = 80;
@@ -3871,10 +3901,65 @@ function talkback(args) {
       : {}),
   });
   adbOut(tools, ['logcat', '-c']);
-  for (const step of steps) {
-    if (step.wait) spawnSync('sleep', [String(step.wait / 1000)]);
-    else run(tools.adb, ['-s', emulatorSerial(), 'emu', ...step.emu], { env: tools.env });
-  }
+  const token = readFileSync(join(homedir(), '.emulator_console_auth_token'), 'utf8').trim();
+  return sendConsoleSteps({ port: CONFIG.emulatorPort, token, steps });
+}
+
+// One `adb emu` process per event is too slow under load: TalkBack takes a double-tap for two
+// touches. The events go down one console connection instead, back to back.
+export function sendConsoleSteps({
+  port,
+  token,
+  steps,
+  host = '127.0.0.1',
+  replyTimeoutMs = 5000,
+}) {
+  return new Promise((resolvePromise, reject) => {
+    const socket = connect({ host, port });
+    let sentAll = false;
+    let silence;
+    const fail = (error) => {
+      clearTimeout(silence);
+      socket.destroy();
+      reject(error);
+    };
+    const queue = [`auth ${token}`, ...steps.map((s) => (s.wait ? s : s.emu.join(' ')))];
+    let buffer = '';
+    const next = () => {
+      const item = queue.shift();
+      if (item === undefined) {
+        sentAll = true;
+        clearTimeout(silence);
+        return socket.end();
+      }
+      if (typeof item === 'object') return void setTimeout(next, item.wait);
+      socket.write(`${item}\n`);
+      arm();
+    };
+    const arm = () => {
+      clearTimeout(silence);
+      silence = setTimeout(
+        () => fail(new Error(`emulator console did not answer in ${replyTimeoutMs}ms`)),
+        replyTimeoutMs,
+      );
+    };
+    socket.setEncoding('utf8');
+    socket.on('error', fail);
+    socket.on('close', () => {
+      if (sentAll) return resolvePromise();
+      fail(new Error('emulator console closed before every event was sent'));
+    });
+    arm();
+    socket.on('data', (chunk) => {
+      buffer += chunk;
+      if (/^KO/m.test(buffer)) {
+        return fail(new Error(`emulator console refused: ${buffer.trim().split('\n').pop()}`));
+      }
+      if (!/^OK\r?$/m.test(buffer)) return;
+      buffer = '';
+      next();
+    });
+  });
 }
 
 // The bundle and fonts inside, so the app runs without Metro, offline from first launch.
@@ -5212,6 +5297,26 @@ function turnEmulator(rotationFor) {
 const portraitOnEmulator = () => turnEmulator(portraitRotation);
 const landscapeOnEmulator = () => turnEmulator(landscapeRotation);
 
+// Maestro's setClipboard only fills its own memory and pasteText types the text again, over the
+// same adb link that doubled it (sc-83909). So the address goes onto the device's clipboard here
+// and the paste key goes to the focused field.
+const KEYCODE_PASTE = '279';
+// API 36 images have no `cmd clipboard`; the address is typed by one adb call per attempt.
+const NO_CLIPBOARD_COMMAND = 'No shell command implementation.';
+export const pastable = (text) => /^[\w.+@-]{1,120}$/.test(text ?? '');
+export function pasteOnEmulator(text, { adb = (args) => adbOut(androidTools(), args) } = {}) {
+  if (!pastable(text)) throw new Error(`paste what? /paste?text=<an address> gave ${text}`);
+  const said = adb(['shell', 'cmd', 'clipboard', 'set-text', `'${text}'`]);
+  if (said !== null && said.trim() === NO_CLIPBOARD_COMMAND) {
+    adb(['shell', 'input', 'text', `'${text}'`]);
+    return true;
+  }
+  if (said === null || said.trim() !== '')
+    throw new Error(`the emulator would not take the clipboard: ${said ?? 'adb failed'}`);
+  adb(['shell', 'input', 'keyevent', KEYCODE_PASTE]);
+  return true;
+}
+
 export function expoGoRunning(launchctlList) {
   return new RegExp(
     `^\\d+\\s+\\S+\\s+UIKitApplication:${EXPO_GO.replaceAll('.', '\\.')}\\[`,
@@ -5635,7 +5740,9 @@ export function startHelper({
   reload = reloadOnEmulator,
   portrait = portraitOnEmulator,
   landscape = landscapeOnEmulator,
+  paste = pasteOnEmulator,
   keyboard = connectHardwareKeyboard,
+  typeKeys = typeHardwareKeys,
   shoot = (file) => screenshotDevice(device, onAndroid, file),
   out,
   port = CONFIG.helperPort,
@@ -5722,19 +5829,28 @@ export function startHelper({
       if (url.pathname === '/portrait') {
         return reply(200, { rotation: onAndroid ? portrait() : null });
       }
+      if (url.pathname === '/paste') {
+        if (!onAndroid) throw new Error('/paste is for an Android emulator; iOS types');
+        return reply(200, { pasted: paste(url.searchParams.get('text')) });
+      }
       if (url.pathname === '/landscape') {
         return reply(200, { rotation: onAndroid ? landscape() : null });
       }
-      // Expo Go's launch brings an iPhone's on-screen keys back after `keys off`, so a check that
-      // types without them asks here once the app is open (sc-145284). The answer waits until
-      // iOS has the keyboard, or the check's next step types with the keys still up (sc-167478).
       if (url.pathname === '/keys') {
+        const started = Date.now();
         const to = url.searchParams.get('to');
         if (!['off', 'on'].includes(to)) throw new Error(`keys how? /keys?to=off|on gave ${to}`);
         if (onAndroid) return reply(200, { keys: null });
+        const input = url.searchParams.get('text');
+        if (input !== null && to !== 'off') throw new Error('hardware text requires /keys?to=off');
+        const chords = input === null ? null : hardwareTextChords(input);
         if (!keyboard(device, to === 'off'))
           throw new Error(`the on-screen keys did not switch ${to} on ${device}`);
         if (to === 'off') await pause(attachMs);
+        if (chords) typeKeys(device, chords);
+        console.log(
+          `${new Date().toISOString()} /keys?to=${to} answered for ${device} in ${Date.now() - started} ms`,
+        );
         return reply(200, { keys: to });
       }
       if (url.pathname === '/shot') {

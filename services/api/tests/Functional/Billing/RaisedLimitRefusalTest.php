@@ -73,6 +73,24 @@ final class RaisedLimitRefusalTest extends ApiTestCase
     }
 
     #[Test]
+    public function aRaisedRefusalNamesThePlanInTheRequestedLanguage(): void
+    {
+        $this->raise(CatalogueLimit::LiveEvents, 3);
+        $this->live('2026-12-24T23:00');
+        $this->live('2026-12-25T23:00');
+        $this->live('2026-12-26T23:00');
+        $draft = $this->event('2026-12-27T23:00');
+
+        foreach (['es' => 'plan Gratuito', 'fr' => 'forfait Gratuit', 'pt' => 'plano Gratuito'] as $locale => $plan) {
+            $refusal = $this->as('POST', '/api/events/' . $draft . '/make-live', locale: $locale);
+
+            self::assertSame(403, $this->statusCode());
+            self::assertStringContainsString($plan, Type\string()->coerce($refusal['detail'] ?? null));
+            self::assertSame('free', $refusal['plan'] ?? null);
+        }
+    }
+
+    #[Test]
     public function theFirstToEndOutlastingTheRaiseIsNotNamedSinceThePlansValueIsBackByThen(): void
     {
         $this->raise(CatalogueLimit::LiveEvents, 4);
@@ -215,12 +233,12 @@ final class RaisedLimitRefusalTest extends ApiTestCase
      *
      * @return array<string, mixed>
      */
-    private function as(string $method, string $path, ?array $body = null): array
+    private function as(string $method, string $path, ?array $body = null, string $locale = 'en'): array
     {
         $who = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
         $this->client->request($method, $path, server: [
             'CONTENT_TYPE' => 'application/json',
-            'HTTP_ACCEPT_LANGUAGE' => 'en',
+            'HTTP_ACCEPT_LANGUAGE' => $locale,
             'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
         ], content: null === $body ? null : Json\encode($body));
 

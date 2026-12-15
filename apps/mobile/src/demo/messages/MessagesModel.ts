@@ -281,6 +281,9 @@ export const MESSAGES_STATES = [
   'resendShortAsk',
   ...TELL_KINDS,
   ...TO_STATES,
+  'manyNeedsYou',
+  'manyDone',
+  'manyDoneReadOnly',
   'notLoaded',
   'automaticSent',
   'automaticSentOpen',
@@ -519,6 +522,8 @@ export interface Messages {
   arrived: boolean;
   done: readonly GuestKey[];
   doneAt: Partial<Record<GuestKey, string>>;
+  /** A message to many marked done, and when (AC 23): it stays in Done, whatever bounces later. */
+  manyDone: Partial<Record<ManyKey, string>>;
   answers: Partial<Record<GuestKey, Answer>>;
   typed: Partial<Record<GuestKey, string>>;
   balance: number;
@@ -743,6 +748,7 @@ const BASE: Messages = {
   arrived: false,
   done: [],
   doneAt: {},
+  manyDone: {},
   answers: {},
   typed: {},
   balance: BALANCE,
@@ -1215,6 +1221,23 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
         open: wide ? ines : null,
         told: say.arrived('Lucía Ortega'),
       };
+    case 'manyNeedsYou':
+      return { ...BASE, open: { kind: 'many', key: 'parking' } };
+    case 'manyDone':
+      return {
+        ...BASE,
+        open: { kind: 'many', key: 'parking' },
+        manyDone: { parking: '10:05' },
+      };
+    case 'manyDoneReadOnly':
+      return {
+        ...BASE,
+        open: { kind: 'many', key: 'parking' },
+        manyDone: { parking: '10:05' },
+        noManage: true,
+        reader: NO_MANAGE_READER,
+        stopping: { ...NO_STOPS, manage: false },
+      };
     case 'answered':
       return {
         ...BASE,
@@ -1519,6 +1542,8 @@ export type Action =
   | { type: 'tellBy'; key: GuestKey; channel: ChannelKey }
   | { type: 'markDone'; key: GuestKey }
   | { type: 'markWaiting'; key: GuestKey }
+  | { type: 'markManyDone'; key: ManyKey }
+  | { type: 'markManyWaiting'; key: ManyKey }
   | { type: 'telling'; open: boolean }
   | { type: 'offerTell'; change: TellChange }
   | { type: 'notNow' }
@@ -2241,6 +2266,17 @@ export function reduce(m: Messages, action: Action): Messages {
       };
     case 'markWaiting':
       return { ...m, done: m.done.filter((key) => key !== action.key) };
+    case 'markManyDone':
+      return readsOnly(m) ? m : { ...m, manyDone: { ...m.manyDone, [action.key]: NOW } };
+    case 'markManyWaiting':
+      if (readsOnly(m)) return m;
+
+      return {
+        ...m,
+        manyDone: Object.fromEntries(
+          Object.entries(m.manyDone).filter(([key]) => key !== action.key),
+        ),
+      };
     case 'telling':
       return { ...unrefused(m), telling: action.open };
     case 'offerTell':
@@ -2448,18 +2484,21 @@ export function waitingGuests(m: Pick<Messages, 'notice'>): GuestKey[] {
 }
 
 export function sectionsOf(m: Messages): Sections {
+  const sent: ManyKey = m.receipts ? 'receipts' : 'parking';
   const first = m.arrived && !m.done.includes('lucia') ? [guest('lucia')] : [];
   const rest: RowId[] = [
     ...waitingGuests(m)
       .filter((key) => !m.done.includes(key) && !(m.arrived && key === 'lucia'))
       .map(guest),
     ...(m.done.includes('unknown') ? [] : [guest('unknown')]),
-    many(m.receipts ? 'receipts' : 'parking'),
+    ...(m.manyDone[sent] == null ? [many(sent)] : []),
   ];
   const mine = ownThreads(m);
   const change = m.changeRow;
-  const changeNeeds = change != null && change.reached < change.of ? [many('change')] : [];
-  const changeDone = change != null && change.reached >= change.of ? [many('change')] : [];
+  const changeMissed = change != null && change.reached < change.of && m.manyDone.change == null;
+  const changeNeeds = changeMissed ? [many('change')] : [];
+  const changeDone = change != null && !changeMissed ? [many('change')] : [];
+  const markedDone = m.manyDone[sent] == null ? [] : [many(sent)];
 
   const waiting = mine.filter((one) => !isScheduled(one.draft) && !ended(one.draft));
   const away = (one: Own) => isAway(m, one.id);
@@ -2473,6 +2512,7 @@ export function sectionsOf(m: Messages): Sections {
     ],
     scheduled: mine.filter((one) => isScheduled(one.draft)).map(own),
     done: [
+      ...markedDone,
       ...changeDone,
       ...mine.filter((one) => ended(one.draft)).map(own),
       ...m.done.filter((key) => key !== 'marta').map(guest),

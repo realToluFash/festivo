@@ -1,10 +1,12 @@
 import {
   type SignInOutcome,
+  type SingleSignOnPage,
   type SingleSignOnStart,
   ProviderCancelled,
   ProviderFailed,
   base64Url,
 } from '@soirely/api-client';
+import { answeredWithin, NotReached } from '@soirely/domain';
 import { CryptoDigestAlgorithm, digest, getRandomBytes } from 'expo-crypto';
 import { openAuthSessionAsync } from 'expo-web-browser';
 import { Platform } from 'react-native';
@@ -18,6 +20,22 @@ export function openSingleSignOnSession(authorizationUrl: string) {
   return Platform.OS === 'android'
     ? openReturning(authorizationUrl, RETURN)
     : openAuthSessionAsync(authorizationUrl, RETURN);
+}
+
+export async function runSingleSignOnTest(
+  organisationId: string,
+  readResult: (result: Promise<SingleSignOnPage>) => Promise<void>,
+): Promise<void> {
+  const { authorizationUrl } = await api.testSingleSignOn(organisationId, true);
+  const result = await openSingleSignOnSession(authorizationUrl);
+  if (result.type !== 'success') return;
+
+  await readResult(
+    answeredWithin(
+      (signal) => api.singleSignOn(organisationId, { signal }),
+      () => new NotReached(),
+    ),
+  );
 }
 
 async function attempt(email: string): Promise<[SingleSignOnStart | null, string]> {

@@ -51,11 +51,11 @@ it('updates the second placeholder and Remove label when the first blank place g
   expect(words(names)).toEqual([first, second]);
 });
 
-it('uses field labels for both Remove actions when the holder name is cleared in Edit', () => {
+it('keeps the named companion’s Remove name when the holder name is cleared in Edit', () => {
   const names = ['Obi Eze', ''];
   expect(words(names)).toEqual([obi, first]);
   expect(words(names, ' ')).toEqual([
-    { placeholder: '', removeLabel: 'Remove Companion’s full name, 1 of 2', shown: 'Obi Eze' },
+    { placeholder: '', removeLabel: 'Remove Obi Eze', shown: 'Obi Eze' },
     {
       placeholder: '',
       removeLabel: 'Remove Companion’s full name, 2 of 2',

@@ -5,7 +5,7 @@
 typedef void *(*IndigoKeyFn)(uint32_t usage, uint32_t direction);
 
 static NSDictionary<NSString *, NSNumber *> *Usages(void) {
-  return @{@"tab": @0x2B, @"space": @0x2C, @"return": @0x28, @"escape": @0x29,
+  return @{@"tab": @0x2B, @"space": @0x2C, @"return": @0x28, @"escape": @0x29, @"period": @0x37,
            @"right": @0x4F, @"left": @0x50, @"down": @0x51, @"up": @0x52};
 }
 
@@ -92,7 +92,9 @@ int main(int argc, const char *argv[]) {
 
     for (int i = 2; i < argc; i++) {
       NSArray<NSString *> *parts = [@(argv[i]).lowercaseString componentsSeparatedByString:@"+"];
-      NSNumber *key = Usages()[parts.lastObject];
+      NSString *name = parts.lastObject;
+      unichar letter = name.length == 1 ? [name characterAtIndex:0] : 0;
+      NSNumber *key = letter >= 'a' && letter <= 'z' ? @(0x04 + letter - 'a') : Usages()[name];
       if (!key) {
         fprintf(stderr, "unknown key in %s\n", argv[i]);
         return 2;

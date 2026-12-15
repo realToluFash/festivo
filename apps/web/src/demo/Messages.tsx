@@ -54,6 +54,7 @@ import {
   keptInbox,
   many,
   rowsInOrder,
+  rowOf,
   sectionsOf,
   seedOf,
   setSingleKeys,
@@ -742,7 +743,14 @@ function Messages({
       if (!onePane) openRow(next.id, false);
       focus(`row:${next.id}`);
     } else if (key === 'e' && to.manage && (inList || inMessages) && lit != null) {
-      if (!isGuest(lit) && lit !== 'unknown') return;
+      const many = !isGuest(lit) && lit !== 'unknown';
+
+      if (
+        many &&
+        (inbox.pane.kind !== 'convo' ||
+          (!inbox.done.includes(lit) && rowOf(inbox, lit, groups).tag?.kind !== 'waiting'))
+      )
+        return;
       event.preventDefault();
       if (inbox.done.includes(lit)) act({ kind: 'waiting', id: lit });
       else markDone(lit);

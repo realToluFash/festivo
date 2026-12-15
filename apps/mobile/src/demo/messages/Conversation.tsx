@@ -145,6 +145,7 @@ export interface Talk {
   onTyped: (text: string) => void;
   onAnswer: (key: GuestKey) => void;
   onDone: (key: GuestKey) => void;
+  onManyDone: (key: ManyKey) => void;
   onTo: () => void;
   onInsert: () => void;
   onCaret: (at: number) => void;
@@ -1191,6 +1192,49 @@ function draftParts(talk: Talk): Parts {
   };
 }
 
+/** Mark as done on a message to many while Not reached keeps it in Needs you, Mark as waiting once marked done, and who marked it (AC 23). */
+function manyMark(
+  talk: Talk,
+  key: ManyKey,
+  missed: boolean,
+): { right?: ReactNode; line?: ReactNode } {
+  const { m } = talk;
+  const at = m.manyDone[key];
+
+  const line =
+    at == null ? undefined : (
+      <SystemLine
+        text={say.doneByMany(readsOnly(m) ? READER : (m.reader ?? READER), at)}
+        glyph="tick"
+      />
+    );
+
+  if (readsOnly(m)) return { line };
+  if (at != null)
+    return {
+      right: (
+        <TextAction
+          label={W.markAsWaiting}
+          onPress={() => talk.dispatch({ type: 'markManyWaiting', key })}
+          testID="messages.waiting"
+        />
+      ),
+      line,
+    };
+  if (!missed) return {};
+
+  return {
+    right: (
+      <TextAction
+        label={W.markAsDone}
+        glyph="tick"
+        onPress={() => talk.onManyDone(key)}
+        testID="messages.done"
+      />
+    ),
+  };
+}
+
 function manyParts(talk: Talk, key: ManyKey): Parts {
   const { m } = talk;
   const own = m.thread?.base === key && m.draft != null ? ownParts(talk, W.writeAFollowUp) : null;
@@ -1213,6 +1257,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
     const held = key === 'receipts';
     const reach = held ? RECEIPTS : parkingReachOf(m.sample);
     const told = held ? HELD_CHANNELS : parkingWentOn(m.sample);
+    const mark = manyMark(talk, key, true);
 
     return {
       title: PARKING,
@@ -1224,6 +1269,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
             ? `${W.toAllGuests} · ${ALL} · ${dayWords(DAYS.parking, talk.locale)}`
             : `${W.toAllGuests} · ${ALL} · ${many(talk.locale, told)}`,
       lead: <GroupTile side={44} />,
+      right: own?.writing === true ? undefined : mark.right,
       head: own?.writing === true ? own.head : undefined,
       bare: own?.bare,
       stream:
@@ -1245,6 +1291,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
             ) : (
               <Receipt reached={reach.reached} of={reach.of} seen={reach.seen} onWho={talk.onWho} />
             )}
+            {mark.line}
             {today}
             {own?.stream}
           </>
@@ -1259,6 +1306,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       reached: TELL.count - TELL.cannot,
       of: TELL.count,
     };
+    const mark = manyMark(talk, key, m.changeRow != null && m.changeRow.reached < m.changeRow.of);
 
     return {
       title: changeTitle(row.what),
@@ -1268,6 +1316,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
           ? undefined
           : `${say.guestsCount(row.of)} · ${channelsWords(['email', 'sms', 'wa'], talk.locale)}`,
       lead: <GroupTile side={44} />,
+      right: own?.writing === true ? undefined : mark.right,
       head: own?.writing === true ? own.head : undefined,
       bare: own?.bare,
       stream:
@@ -1291,6 +1340,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
               seen={3}
               onWho={() => talk.ownDesign(W.whoItReached)}
             />
+            {mark.line}
             {own?.stream}
           </>
         ),

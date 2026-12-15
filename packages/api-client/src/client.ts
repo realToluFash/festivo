@@ -2673,8 +2673,11 @@ export class ApiClient {
     };
   }
 
-  async singleSignOn(organisationId: string): Promise<SingleSignOnPage> {
-    const page = await this.get<SingleSignOnPage>(singleSignOnPath(organisationId));
+  async singleSignOn(
+    organisationId: string,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<SingleSignOnPage> {
+    const page = await this.get<SingleSignOnPage>(singleSignOnPath(organisationId), options);
 
     if (!Array.isArray(page?.domains)) {
       throw new Error(

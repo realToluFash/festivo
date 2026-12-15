@@ -12,7 +12,7 @@ const at = (state: LimitStateName, title: string, what: string): LimitBoard => (
   href: `/demo/limit-reached?state=${state}`,
 });
 
-/** The app does not invite (Members), so an invitation sent has no refusal here; Duplicate is web only. */
+/** The app does not invite (Members) or import guests, so neither has a refusal here; Duplicate is web only. */
 export const LIMIT_BOARDS: readonly LimitBoard[] = [
   at('liveManage', 'Live events · billing.manage', 'The plan cannot be changed in the app.'),
   at('liveOther', 'Live events · anyone else', 'Ask an owner: sending, then sent'),
@@ -31,12 +31,9 @@ export const LIMIT_BOARDS: readonly LimitBoard[] = [
   ),
   at('guestManage', 'A guest added · billing.manage', 'The form kept, Remove a guest'),
   at('guestOther', 'A guest added · anyone else', 'The form kept, Ask an owner'),
-  at('importManage', 'An import · billing.manage', 'The file’s count and the room left'),
-  at('importOther', 'An import · anyone else', 'The file kept, Ask an owner'),
   at('accept', 'An invitation accepted', 'No figure, Ask an owner and Not now'),
   at('acceptSent', 'An invitation accepted · sent', 'The owners sent the link'),
   at('ceilingGuest', 'The ceiling · a guest added', 'Remove a guest only, any role'),
-  at('ceilingImport', 'The ceiling · an import', 'Remove a guest only, no plan named'),
   at(
     'liveRaised',
     'Live events · raised by Soirely support',
@@ -57,5 +54,4 @@ export const LIMIT_BOARDS: readonly LimitBoard[] = [
     'A guest added · raised by Soirely support',
     'Raised to 150, Ask an owner as before',
   ),
-  at('importRaised', 'An import · raised by Soirely support', 'The room left counted against 150'),
 ];

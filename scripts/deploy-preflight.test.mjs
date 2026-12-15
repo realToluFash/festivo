@@ -6,18 +6,32 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-const preflight = (env, backupEnv) => {
+const journal = `# /usr/lib/systemd/journald.conf
+[Journal]
+#Storage=auto
+# /etc/systemd/journald.conf.d/soirely.conf
+[Journal]
+Storage=persistent
+MaxRetentionSec=30day
+SystemMaxUse=3G
+RateLimitIntervalSec=0
+`;
+
+const preflight = (env, backupEnv, journalConfig = journal) => {
   const dir = mkdtempSync(join(tmpdir(), 'deploy-preflight-'));
   const envFile = join(dir, '.env');
   writeFileSync(envFile, env, { mode: 0o600 });
   const backupEnvFile = join(dir, 'backup.env');
   if (backupEnv !== undefined) writeFileSync(backupEnvFile, backupEnv, { mode: 0o600 });
+  const journalFile = join(dir, 'journald.conf');
+  writeFileSync(journalFile, journalConfig);
   const { stdout } = spawnSync('bash', ['deploy/preflight.sh'], {
     env: {
       PATH: process.env.PATH,
       DEPLOY_ENV_FILE: envFile,
       DEPLOY_SECRETS_DIR: dir,
       BACKUP_ENV_FILE: backupEnvFile,
+      JOURNALD_CONFIG_FILE: journalFile,
     },
     encoding: 'utf8',
   });
@@ -370,6 +384,66 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
         `DEPLOY_KIND=qa\nINBOX_HOST=i\nINBOX_PASSWORD=p\n${env({ ...live, PADDLE_API_BASE: 'https://sandbox-api.paddle.com', PADDLE_CLIENT_TOKEN: 'test_x' })}`,
       );
       expect(fails(lines)).toEqual([]);
+    });
+  });
+
+  describe("the host's journal", () => {
+    const passes = 'ok    the journal keeps 30 days, on disk, up to 3G, with no rate limit';
+
+    it('passes a journal set to 30 days, on disk, 3G and no rate limit', () => {
+      const lines = preflight('', undefined);
+
+      expect(lines).toContain(passes);
+      expect(lines.filter((line) => line.includes('journal'))).toEqual([passes]);
+    });
+
+    it('reads the last value set, as a drop-in overrides the main file', () => {
+      expect(preflight('', undefined, `[Journal]\nMaxRetentionSec=1year\n${journal}`)).toContain(
+        passes,
+      );
+      expect(preflight('', undefined, `${journal}MaxRetentionSec=1year\n`)).toContain(
+        'FAIL  the journal lacks MaxRetentionSec=30day: set it in /etc/systemd/journald.conf.d, or lines are kept with no time limit',
+      );
+    });
+
+    it.each([
+      ['MaxRetentionSec', 'lines are kept with no time limit'],
+      ['Storage', 'a reboot loses the logs'],
+      ['SystemMaxUse', 'it can fill the disk'],
+      ['RateLimitIntervalSec', 'a flood loses lines'],
+    ])('refuses a journal without %s, naming it', (key, why) => {
+      const without = journal.replace(new RegExp(`^${key}=.*\n`, 'm'), '');
+      const lines = preflight('', undefined, without);
+
+      expect(lines.filter((line) => line.includes('journal'))).toEqual([
+        `FAIL  the journal lacks ${key}=${{ MaxRetentionSec: '30day', Storage: 'persistent', SystemMaxUse: '3G', RateLimitIntervalSec: '0' }[key]}: set it in /etc/systemd/journald.conf.d, or ${why}`,
+      ]);
+    });
+
+    it('refuses a journal left on its defaults', () => {
+      const lines = preflight('', undefined, '[Journal]\n#Storage=auto\n');
+
+      expect(lines.filter((line) => line.startsWith('FAIL  the journal lacks'))).toHaveLength(4);
+    });
+
+    it('refuses a journal whose configuration reads as empty', () => {
+      const lines = preflight('', undefined, '');
+
+      expect(lines.filter((line) => line.includes('journal'))).toEqual([
+        "FAIL  the journal's configuration could not be read (systemd-analyze cat-config systemd/journald.conf printed nothing): the deploy cannot tell how long lines are kept",
+      ]);
+    });
+
+    it('refuses a host with no journald', () => {
+      const dir = mkdtempSync(join(tmpdir(), 'deploy-preflight-'));
+      const envFile = join(dir, '.env');
+      writeFileSync(envFile, '', { mode: 0o600 });
+      const { stdout } = spawnSync('/bin/bash', ['deploy/preflight.sh'], {
+        env: { PATH: dir, DEPLOY_ENV_FILE: envFile, DEPLOY_SECRETS_DIR: dir },
+        encoding: 'utf8',
+      });
+
+      expect(stdout).toContain('FAIL  the host has no journald');
     });
   });
 });

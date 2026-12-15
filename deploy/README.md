@@ -139,8 +139,8 @@ The local stack is untouched: with none of these set, the script uses `localhost
 
 **Every `critical` line goes to Sentry**, on its EU region (Frankfurt, `de.sentry.io`),
 which emails the owner an alert for each kind of line (sc-86645). Every container still
-writes each line to stderr, where Docker keeps it (50 MB × 5 per container): if Sentry is
-down or its month is used up, Docker's log has every line.
+writes each line to stderr, where the host's journal keeps it (30 days, Logs, below): if Sentry is
+down or its month is used up, the journal has every line.
 
 - **Who sends.** The API's production log sends each `critical` line from `api`,
   `notification-worker`, `service-heartbeat` and `scheduler`
@@ -186,25 +186,56 @@ for every other issue, at one hour. Both fire on any event of the issue.
 | sc-158866 | `Soirely has <organisations> organisations and <contracts> contracts in <country code>; [legal] reads its law before more are sold there (sc-127912).`, from `app:organisations-by-country:count` every Monday at 08:00 UTC, for a billing country outside `services/api/config/legal/countries-read.yaml` with 5 or more organisations or 1 or more contracts | within 5 minutes, then hourly |
 | —         | every other `critical` line, such as `Billing reconciliation: …` and `An organisation's storage is above twice its included amount: …`                                                                                                                                                                                                                         | within 5 minutes, then hourly |
 
+### How long a log line is kept
+
+**30 days, or sooner when the journal reaches 3 GB for all containers together, and no line is
+dropped when it arrives.** Every container logs through Docker's `journald` driver
+(`x-logging` in `deploy/compose.yaml`), into the host's journal, which deletes a line
+`MaxRetentionSec=30day` after it was written. The host's journal must hold four settings,
+in `/etc/systemd/journald.conf.d/soirely.conf`:
+
+```ini
+[Journal]
+Storage=persistent
+MaxRetentionSec=30day
+SystemMaxUse=3G
+RateLimitIntervalSec=0
+```
+
+`deploy/preflight.sh` reads the merged configuration (`systemd-analyze cat-config
+systemd/journald.conf`) and refuses to deploy on a host with no journald, or without any of
+the four, naming the one missing. Without the last, journald would drop part of a flood;
+a flood from one container can still push another's older lines out before their 30 days,
+which the 3 GB cap allows. `docker compose logs <service>` reads the journal, so it shows
+the last 30 days. Caddy keeps no access log. The Privacy notice's "Server logs" row says
+"30 days" and nothing else; change both together. Local stacks (`compose.yaml`) keep Docker's
+own log files: they are not deployed.
+
+To prove it on a QA stack (it deletes the host's other old lines too), with the step journald
+runs itself, `journalctl --vacuum-time=30d`, at a shorter age, since a line cannot be dated 31
+days back: log a marker from a container, `sudo journalctl --rotate` (vacuum deletes only
+archived files), wait five seconds, log a second marker, then `sudo journalctl --vacuum-time=3s`.
+`docker compose -p soirely logs api` then lacks the first marker and shows the second. The
+four settings check is covered in CI by `scripts/deploy-preflight.test.mjs`.
+
 ### The whole log, to Axiom
 
-**Off.** `AXIOM_ENABLED=false` in every environment today: nothing is shipped, and Docker's
-log is the only copy of the lines below `critical`. Turned on, the `log-shipper` container
+**Off.** `AXIOM_ENABLED=false` in every environment today: nothing is shipped, and the
+journal is the only copy of the lines below `critical`. Turned on, the `log-shipper` container
 (Vector, `deploy/log-shipper/vector.yaml`) sends every line that `api`,
-`notification-worker`, `service-heartbeat`, `scheduler` and `backup` write, at every level,
-to `AXIOM_URL` with `AXIOM_TOKEN`. It reads Docker's own log files, mounted read-only
-from `/var/lib/docker/containers`: it runs only while Axiom is on, and keeps no access to
-Docker itself. That folder also holds each container's `config.v2.json` and `hostconfig.json`,
-its environment and so its secrets included. Vector reads only the `*-json.log` files in it,
-but the mount lets it see the rest.
+`notification-worker`, `service-heartbeat`, `scheduler` and `backup` (of project `soirely`)
+write, at every level, to `AXIOM_URL` with `AXIOM_TOKEN`. It reads the host's journal,
+mounted read-only (`/var/log/journal`, `/run/log/journal`), filtered to those five containers
+by the labels `x-logging` writes into each entry: it runs only while Axiom is on, and keeps
+no access to Docker itself, nor to any container's environment.
 
-To turn it on, once the owner approves the spend and a professional has signed off
-Axiom's processor terms. **The first start sends what is already logged**: the shipper
-reads each log file from its beginning, so it sends every line already in each of the five
-containers' current log file, written before the approval, up to 50 MB a container
-(x-logging's `max-size`) and 250 MB in all, on top of the month's own lines. Its checkpoints
-stay in the `log-shipper-data` volume, so turning it off and on again sends every line
-written while it was off, from the same files.
+To turn it on, once the owner approves the spend, a professional has signed off
+Axiom's processor terms, **and the Privacy notice has Axiom's row back, with its region
+(EU Central 1) and its retention**: do not start the shipper before all three. **The first start sends what is already logged**: the shipper
+reads the journal from its oldest line, across every boot of the host, so it sends every line of the five containers
+still in the journal, written before the approval (up to 30 days of them), on top of the
+month's own lines. Its checkpoints stay in the `log-shipper-data` volume, so turning it off
+and on again sends every line written while it was off, as long as the journal still holds it.
 
 1. Create the Axiom organisation with **EU Central 1** as its default edge, then a dataset
    named `soirely` and an API token that may ingest into it.

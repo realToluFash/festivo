@@ -21,7 +21,7 @@ import { LIMIT_BOARDS } from './LimitReachedBoards.ts';
 describe('the refusal at a limit, in the app (sc-3930)', () => {
   it('titles each limit with its count, without a full stop', () => {
     expect(refusalOf('liveEvents').title).toBe('Your plan allows 2 live events at once');
-    expect(refusalOf('guestImport').title).toBe('Your plan allows 100 people per event');
+    expect(refusalOf('guestAdded').title).toBe('Your plan allows 100 people per event');
     expect(refusalOf('seatInvite').title).toBe('Your plan allows 3 team seats');
     expect(LW.seatsTitle(1)).toBe('Your plan allows 1 team seat');
     expect(refusalOf('seatAccept').title).toBe('Every team seat at Ìrè Events is in use');
@@ -31,20 +31,11 @@ describe('the refusal at a limit, in the app (sc-3930)', () => {
 
   it('gives a figure line ending with the plan, none on an accept, no plan under the ceiling', () => {
     expect(refusalOf('liveEvents').figure).toBe('2 of 2 live events · Free plan');
-    expect(refusalOf('guestImport').figure).toBe(
-      '62 of 100 people · companions in the file count as people · Free plan',
+    expect(refusalOf('guestAdded').figure).toBe(
+      '100 of 100 people · companions count as people · Free plan',
     );
     expect(refusalOf('seatAccept').figure).toBeNull();
-    expect(refusalOf('ceilingImport').figure).not.toMatch(/plan/u);
-  });
-
-  it('says the file’s count and the room left on an import', () => {
-    expect(refusalOf('guestImport').line).toMatch(
-      /50 people, and this event has room for 38 more/u,
-    );
-    expect(refusalOf('ceilingImport').line).toMatch(
-      /420 people, and this event has room for 180 more/u,
-    );
+    expect(refusalOf('ceilingGuest').figure).not.toMatch(/plan/u);
   });
 
   it('gives billing.manage the in-app line, Ask an owner otherwise, and neither under the ceiling', () => {
@@ -53,7 +44,7 @@ describe('the refusal at a limit, in the app (sc-3930)', () => {
     expect(planWayOf(refusalOf('liveEvents'), 'other')).toBe('ask');
     expect(planWayOf(refusalOf('seatAccept'), 'manage')).toBe('ask');
     expect(planWayOf(refusalOf('ceilingGuest'), 'manage')).toBeNull();
-    expect(planWayOf(refusalOf('ceilingImport'), 'other')).toBeNull();
+    expect(planWayOf(refusalOf('ceilingGuest'), 'other')).toBeNull();
   });
 
   it('lists the free ways past in order, and one way back for each', () => {
@@ -62,7 +53,7 @@ describe('the refusal at a limit, in the app (sc-3930)', () => {
     expect(refusalOf('ceilingGuest').ways).toEqual(['removeGuest']);
     expect(refusalOf('seatAccept').back).toBe('Not now');
     expect(refusalOf('liveEvents').back).toBe('Back to the draft');
-    expect(refusalOf('ceilingImport').back).toBe('Back to the import');
+    expect(refusalOf('ceilingGuest').back).toBe('Back to the form');
   });
 
   it('names the first event to end in its own zone, 24-hour', () => {
@@ -117,7 +108,7 @@ describe('the refusal while Soirely support has raised the limit (sc-169213)', (
     expect(refusalOf('guestAdded', 'raised').title).toBe(
       'Soirely support raised your limit to 150 people per event',
     );
-    expect(refusalOf('guestImport', 'raised').raised).toMatch(/your Free plan allows 100\.$/u);
+    expect(refusalOf('guestAdded', 'raised').raised).toMatch(/your Free plan allows 100\.$/u);
     expect(refusalOf('seatInvite', 'raised').title).toBe(
       'Soirely support raised your limit to 5 team seats',
     );
@@ -127,8 +118,7 @@ describe('the refusal while Soirely support has raised the limit (sc-169213)', (
     expect(refusalOf('liveEvents', 'raised').figure).toBe(
       '4 of 4 live events · raised by Soirely support',
     );
-    expect(refusalOf('guestImport', 'raised').figure).toMatch(/^112 of 150 people/u);
-    expect(refusalOf('guestImport', 'raised').line).toMatch(/room for 38 more/u);
+    expect(refusalOf('guestAdded', 'raised').figure).toMatch(/^150 of 150 people/u);
   });
 
   it('keeps the ways past, and reads as before with no override in force', () => {

@@ -144,7 +144,7 @@ final class PlanAskTest extends ApiTestCase
         );
         self::assertStringEndsWith('&plans=compare&limit=live_events', $emails['folake@ire.events']['body']);
         self::assertStringContainsString('Le support Soirely a relevé votre limite à 4 événements publiés à la fois', $emails['amelie@ire.events']['body']);
-        self::assertMatchesRegularExpression('/samedi 19 déc[^\n]*00:59[^\n]*forfait Free permet 2\./u', $emails['amelie@ire.events']['body']);
+        self::assertMatchesRegularExpression('/samedi 19 déc[^\n]*00:59[^\n]*forfait Gratuit permet 2\./u', $emails['amelie@ire.events']['body']);
     }
 
     #[Test]

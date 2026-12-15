@@ -33,6 +33,7 @@ export const MW = {
   you: 'You: {{text}}',
   doneBy: 'Done by {{name}} at {{time}}. It comes back to Needs you if they write again.',
   doneByShort: 'Done by {{name}}',
+  doneByMany: 'Done by {{name}} at {{time}}.',
   waiting_one: '{{count, number}} waiting',
   waiting_other: '{{count, number}} waiting',
   notMatchedCount_one: '{{count, number}} not matched',

@@ -274,6 +274,7 @@ export const say = {
   doneBy: (name: string, time: string) =>
     `Done by ${name} at ${time}. It comes back to Needs you if they write again.`,
   doneByShort: (name: string) => `Done by ${name}`,
+  doneByMany: (name: string, time: string) => `Done by ${name} at ${time}.`,
   badgeName: (waiting: number, notMatched: number) =>
     ['Messages', ...countParts(waiting, notMatched)].join(', '),
   counts: (waiting: number, notMatched: number) => countParts(waiting, notMatched).join(' · '),
