@@ -1,0 +1,19 @@
+# sc-1361: the app demo's Next at ?state=${STATE}, top then further down. Needs ${STATE}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/next-tray?state=${STATE}
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'nextTray.undo.slot'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-${STATE}-1
+- scroll
+- assertVisible:
+    id: 'nextTray.undo.slot'
+- takeScreenshot: demo-${STATE}-2
+- scroll
+- assertVisible:
+    id: 'nextTray.undo.slot'
+- takeScreenshot: demo-${STATE}-3

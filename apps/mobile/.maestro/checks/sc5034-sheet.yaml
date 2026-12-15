@@ -1,0 +1,15 @@
+# sc-5034 qa6: Seating and Print's sheet, for a locale pass. Vars: METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.print\.open' }, timeout: 40000 }
+- tapOn: { id: 'seating\.print\.open' }
+- extendedWaitUntil: { visible: { id: 'seating\.paper\.usual' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: print
+- scrollUntilVisible:
+    { element: { id: 'seating\.print\.who-sits-where\.pdf' }, direction: DOWN, timeout: 10000 }
+- assertVisible: { id: 'seating\.print\.who-sits-where\.pdf' }
+- takeScreenshot: print-foot
+- tapOn: { id: 'seating\.sheet\.close' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.paper\.usual' }, timeout: 10000 }

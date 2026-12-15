@@ -1,0 +1,39 @@
+# sc-121298: open a door code signed out in ${LANG}, fill Your name and the Mobile number ${NUMBER}, leaving Mobile number focused. Run `qa-env keys off --se` after it, before a tap.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/welcome
+- extendedWaitUntil:
+    visible:
+      id: 'language.open'
+    timeout: 90000
+- tapOn:
+    id: 'language.open'
+- extendedWaitUntil:
+    visible:
+      id: 'language.sheet'
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: 'language.${LANG}'
+- tapOn:
+    id: 'language.${LANG}'
+- tapOn:
+    id: 'language.done'
+    optional: true
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/d/${CODE}
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.name.field'
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- inputText: 'Adebayo Ola'
+- pressKey: Enter
+- waitForAnimationToEnd:
+    timeout: 3000
+- inputText: '${NUMBER}'
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: filled

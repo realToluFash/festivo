@@ -1,0 +1,23 @@
+# sc-111447 (Android), the lead's ask: New event, a field focused with the keys up does not jump while typing; a blank send with the keys up brings Name and its message above them.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/new
+- extendedWaitUntil:
+    visible:
+      id: 'eventForm.name'
+    timeout: 30000
+- tapOn:
+    id: 'eventForm.name'
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- assertVisible: '(?i)(shift|delete|q)'
+- takeScreenshot: focused
+- inputText: 'Garden party'
+- evalScript: ${(function(){var t=Date.now()+1000;while(Date.now()<t){}return 0})()}
+- assertVisible:
+    id: 'eventForm.name'
+- takeScreenshot: typed
+- inputText: ' at dusk'
+- evalScript: ${(function(){var t=Date.now()+1000;while(Date.now()<t){}return 0})()}
+- assertVisible:
+    id: 'eventForm.name'
+- takeScreenshot: typed-more

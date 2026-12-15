@@ -1,0 +1,76 @@
+# sc-7579, Android release build below 17: Add guest shows From contacts; its first press asks for Contacts, Allow opens Choose people; Review with nothing ticked says Tick at least one person; the search folds case, accents and apostrophes.
+# Run: sign in first (release-sign-in.yaml), adb pm grant/revoke android.permission.READ_CONTACTS to match this flow, then pass EVENT_ID.
+appId: com.soirely.app
+---
+# Signed in already, launched by openLink, so Maestro sets no permission: adb sets Contacts before the run.
+- openLink: soirely://events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 30000 }
+- tapOn: { id: 'guests.add' }
+- extendedWaitUntil: { visible: { id: 'guest.form.fromContacts' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: add-product
+- tapOn: { id: 'guest.form.fromContacts' }
+- extendedWaitUntil:
+    {
+      visible: { id: 'com.android.permissioncontroller:id/permission_allow_button' },
+      timeout: 15000,
+    }
+- takeScreenshot: permission-ask
+- tapOn: { id: 'com.android.permissioncontroller:id/permission_allow_button' }
+- extendedWaitUntil: { visible: { id: 'guests.android.search' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: androidPick-product
+- tapOn: { id: 'guests.android.review' }
+- waitForAnimationToEnd
+- takeScreenshot: tickOne-product
+- assertVisible: 'Tick at least one person.'
+- tapOn: { id: 'guests.android.search' }
+- inputText: 'Adebayo'
+- hideKeyboard
+- takeScreenshot: search-Adebayo
+- assertVisible: '.*Ad[eé]b[aá]y[oò].*'
+- tapOn: { id: 'guests.android.search' }
+- eraseText: 30
+- inputText: 'adebayo'
+- hideKeyboard
+- takeScreenshot: search-adebayo
+- assertVisible: '.*Ad[eé]b[aá]y[oò].*'
+- tapOn: { id: 'guests.android.search' }
+- eraseText: 30
+- inputText: 'francois'
+- hideKeyboard
+- takeScreenshot: search-francois
+- assertVisible: '.*Fran[cç]ois.*'
+- tapOn: { id: 'guests.android.search' }
+- eraseText: 30
+- inputText: 'joao'
+- hideKeyboard
+- takeScreenshot: search-joao
+- assertVisible: '.*Jo[aã]o.*'
+- tapOn: { id: 'guests.android.search' }
+- eraseText: 30
+- setClipboard: 'Adébáyò'
+- pasteText
+- hideKeyboard
+- takeScreenshot: search-Adebayo-accented
+- assertVisible: '.*Ad[eé]b[aá]y[oò].*'
+- tapOn: { id: 'guests.android.search' }
+- eraseText: 30
+- inputText: "o'neill"
+- hideKeyboard
+- takeScreenshot: search-straight-finds-curly
+- assertVisible: '.*O.Neill.*'
+- tapOn: { id: 'guests.android.search' }
+- eraseText: 30
+- setClipboard: 'd’arcy'
+- pasteText
+- hideKeyboard
+- takeScreenshot: search-curly-finds-straight
+- assertVisible: '.*D.Arcy.*'
+- tapOn: { id: 'guests.android.search' }
+- eraseText: 30
+- inputText: 'zzz'
+- hideKeyboard
+- takeScreenshot: search-none
+- assertNotVisible: '.*Ad[eé]b[aá]y[oò].*'
+- assertNotVisible: '.*Fran[cç]ois.*'

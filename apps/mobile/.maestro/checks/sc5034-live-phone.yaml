@@ -1,0 +1,15 @@
+# sc-5034 qa6: phone on ${ORIENT}, the list scrolled to ${T1}; a colleague seats Lara Ojo at ${T1} seat 6: it shows within 2 s, the scroll kept. Vars: METRO_URL, EV, ORIENT, T1, LARA, QAPI, QORIGIN, OTHER_EMAIL, OTHER_PASSWORD.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.print\.open' }, timeout: 40000 }
+- scrollUntilVisible: { element: { id: 'seating\.act\.${T1}' }, direction: DOWN, timeout: 10000 }
+- extendedWaitUntil: { visible: '.*Tunde Bakare.*', timeout: 5000 }
+- waitForAnimationToEnd
+- takeScreenshot: before
+- runScript: { file: sc5034-live.js, env: { GUEST: '${LARA}', PLACE: '${T1}', SEAT: '6' } }
+- extendedWaitUntil: { visible: '.*Lara Ojo.*', timeout: 2500 }
+- assertVisible: { id: 'seating\.act\.${T1}' }
+- waitForAnimationToEnd
+- takeScreenshot: after

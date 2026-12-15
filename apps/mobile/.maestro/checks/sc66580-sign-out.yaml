@@ -1,0 +1,20 @@
+# sc-66580: signing out on the device takes every run-of-show card down. Read Notification Center after.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil:
+    visible: 'Needs you'
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- runFlow: ../sign-out.yaml
+- waitForAnimationToEnd: { timeout: 4000 }
+- swipe: { start: '25%,0%', end: '25%,70%', duration: 600 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- swipe: { start: '50%,99%', end: '50%,30%', duration: 400 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- swipe: { start: '25%,0%', end: '25%,70%', duration: 600 }
+- extendedWaitUntil:
+    visible: '.*Notification.*|.*Garden.*|.*Ballroom.*'
+    timeout: 10000
+- takeScreenshot: center-after-sign-out
+- swipe: { start: '50%,99%', end: '50%,30%', duration: 400 }

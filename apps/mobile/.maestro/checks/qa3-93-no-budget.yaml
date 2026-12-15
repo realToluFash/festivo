@@ -1,0 +1,19 @@
+# sc-93 qa3: a Can view member deep-links to ${EVENT_ID}'s Budget: the event page, no Budget under More.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=budget
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil:
+    visible: '.*QA Budget Wedding.*'
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: ${LAYOUT}-landed
+- tapOn:
+    text: '(More|Plus)'
+    optional: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 5000
+- takeScreenshot: ${LAYOUT}-more

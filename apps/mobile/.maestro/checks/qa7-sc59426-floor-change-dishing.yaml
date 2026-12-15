@@ -1,0 +1,38 @@
+# sc-59426: the waiter opens Change on ${GUEST}'s answered seat at ${TABLE}; once floor-${L}-beforeDishing is taken, AS_EMAIL starts a tray at TABLE_KEY (qa7-sc59426-start-tray.js; Mercure is stopped first through ${TRIG}/mercure?to=stop, so the phone does not hear of it, and started again on completion), then the waiter taps Without: the Dishing refusal at the top of Seats (scrolled up to), and Change gone. Needs ${TRIG}, ${METRO_URL}, ${API_URL}, ${EVENT_ID}, ${COURSE_ID}, ${TABLE}, ${TABLE_KEY}, ${AS_EMAIL}, ${AS_PASSWORD}, ${GUEST}, ${ITEM}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(TRIG + '/mercure?to=start').body}
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.floor' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.floor' }
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 40000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${TABLE}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${TABLE}' }
+- extendedWaitUntil: { visible: { id: floor.table }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'floor.ask.change.${GUEST}.${ITEM}' }, timeout: 20000, centerElement: true }
+- tapOn: { id: 'floor.ask.change.${GUEST}.${ITEM}' }
+- scrollUntilVisible:
+    { element: { id: 'ask.choose.${GUEST}.without' }, timeout: 20000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { id: 'ask.choose.${GUEST}.without' }, timeout: 5000 }
+- takeScreenshot: floor-${L}-beforeDishing
+- evalScript: ${http.get(TRIG + '/mercure?to=stop').body}
+- runScript:
+    file: qa7-sc59426-start-tray.js
+    env:
+      API_URL: ${API_URL}
+      AS_EMAIL: ${AS_EMAIL}
+      AS_PASSWORD: ${AS_PASSWORD}
+      EVENT_ID: ${EVENT_ID}
+      COURSE_ID: ${COURSE_ID}
+      TABLE_KEY: ${TABLE_KEY}
+- tapOn: { id: 'ask.choose.${GUEST}.without' }
+- scrollUntilVisible:
+    { element: { text: '{{t:service.ask.dishing}}' }, direction: UP, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { text: '{{t:service.ask.dishing}}' }, timeout: 5000 }
+- takeScreenshot: floor-${L}-askDishing-product
+- assertNotVisible: { id: 'floor.ask.change.${GUEST}.${ITEM}' }

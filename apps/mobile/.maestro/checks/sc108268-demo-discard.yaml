@@ -1,0 +1,19 @@
+# sc-108268: the demo at /demo/today?create=discard, the ask with no keys up; Keep editing leaves them down.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/demo/today?create=discard
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.keep'
+    timeout: 20000
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: ask
+- tapOn:
+    id: 'createWalk.keep'
+- extendedWaitUntil:
+    notVisible:
+      id: 'createWalk.keep'
+    timeout: 10000
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: kept

@@ -1,0 +1,29 @@
+# sc-110934: event ${B} opened by a link over scan on ${A}; ‹ reads that screen's title (.*Scan a code in English, .*Escanear un código in es) and goes back to it as left.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${A}/scan
+- extendedWaitUntil:
+    visible:
+      id: 'scan.screen'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: scan-under
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: scan-over
+- assertVisible:
+    id: frame.back
+    text: '.*(Scan a code|Escanear un código)'
+- tapOn:
+    id: frame.back
+- extendedWaitUntil:
+    visible:
+      id: 'scan.screen'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: scan-back

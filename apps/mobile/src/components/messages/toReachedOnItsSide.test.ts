@@ -1,0 +1,66 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+const messages = readFileSync(join('src', 'components', 'messages', 'EventMessages.tsx'), 'utf8');
+const page = messages.slice(
+  messages.indexOf('function NewPage('),
+  messages.indexOf('const styles ='),
+);
+const compose = page.slice(
+  page.indexOf('const compose = ('),
+  page.indexOf('return whole(\n    <KeysClear'),
+);
+const outer = page.slice(
+  page.lastIndexOf('<ScrollView', page.indexOf('ref={page}')),
+  page.lastIndexOf('</ScrollView>'),
+);
+
+describe('New message on a phone on its side with the keys up (sc-31556, on qa6’s #153517)', () => {
+  it('scrolls the whole page, To over the composer, only there', () => {
+    expect(page).toContain(
+      'const sideways = onItsSideTyping({ phone, width, height: windowHeight, keysUp });',
+    );
+    expect(outer).toContain('scrollEnabled={sideways}');
+    expect(compose).toContain('scrollEnabled={!sideways}');
+    expect(compose.indexOf('{!toFixed && !toFolded && toHead}')).toBeGreaterThan(0);
+    expect(compose.indexOf('<NewComposer')).toBeGreaterThan(compose.indexOf('toHead}'));
+  });
+
+  it('keeps one composer in one place, as a remounted field drops the keys', () => {
+    expect(page.match(/<NewComposer/g)).toHaveLength(1);
+    expect(page).not.toMatch(/sideways (&&|\?) \(?\s*</);
+  });
+
+  it('keeps a tap on To or its chips from only putting the keys away', () => {
+    expect(outer).toContain('keyboardShouldPersistTaps="handled"');
+    expect(compose).toContain('keyboardShouldPersistTaps="handled"');
+  });
+
+  it('keeps the keys up through a drag on the conversation, upright (sc-137714, on qa8’s #163427)', () => {
+    expect(outer.slice(0, outer.indexOf('>\n'))).toContain(
+      'disableScrollViewPanResponder={!sideways}',
+    );
+  });
+
+  it('counts each refusal beside To, so the same one twice moves the page up twice', () => {
+    for (const said of ['const nobody = (', 'const chooseNone = (']) {
+      const from = messages.indexOf(said);
+      expect(messages.slice(from, messages.indexOf('\n  };', from))).toContain(
+        'setToRefusals((was) => was + 1);',
+      );
+    }
+  });
+
+  it('counts each refusal by the composer, and settles where its line is', () => {
+    const outside = messages.slice(0, messages.indexOf('function NewPage('));
+    expect(outside).toContain('setSendRefusals((was) => was + 1);');
+    expect(outside.match(/refuseSend\(\{/g)).toHaveLength(7);
+    expect(outside).not.toMatch(/change\(\(was\) => \(\{[^;]*\bline(,|: (t\(|refusalLine))/);
+    expect(page).toContain(
+      "draft.line != null || refused.subject != null ? 'head' : refusedField;",
+    );
+    expect(page).toContain("{ kind: 'refused', at: refusedNow.current }");
+  });
+});

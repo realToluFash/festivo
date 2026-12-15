@@ -1,0 +1,113 @@
+# sc-93683: nobody, then send with tokens and typed braces. ${EV} live, nobody coming.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: 'messages.mini'
+    commands:
+      - tapOn:
+          id: 'messages.mini'
+- runFlow:
+    when:
+      visible:
+        id: 'messages.new'
+    commands:
+      - tapOn:
+          id: 'messages.new'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.body'
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.body'
+- inputText: 'Hi '
+- tapOn:
+    id: 'messages.insert'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.insert.greeting'
+    timeout: 10000
+- tapOn:
+    id: 'messages.insert.greeting'
+- waitForAnimationToEnd
+- inputText: ', {Greeting} stays as typed at '
+- tapOn:
+    id: 'messages.insert'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.insert.event'
+    timeout: 10000
+- tapOn:
+    id: 'messages.insert.event'
+- waitForAnimationToEnd
+- inputText: ' QA1SENT'
+- tapOn:
+    id: 'messages.preview'
+- extendedWaitUntil:
+    visible: 'As Ada Obi will see it'
+    timeout: 15000
+- extendedWaitUntil:
+    visible: '.*\{Greeting\} stays as typed.*'
+    timeout: 15000
+- takeScreenshot: send-${LAYOUT}-previewBraces-product
+- tapOn:
+    id: 'messages.edit'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.to'
+    timeout: 10000
+- tapOn:
+    id: 'messages.to'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.to.coming'
+    timeout: 10000
+- tapOn:
+    id: 'messages.to.coming'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.nobody'
+    timeout: 10000
+- tapOn:
+    id: 'messages.preview'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible: 'As Ada Obi will see it'
+    timeout: 3000
+- takeScreenshot: send-${LAYOUT}-previewNobody-product
+- tapOn:
+    id: 'messages.to'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.to.all'
+    timeout: 10000
+- tapOn:
+    id: 'messages.to.all'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.send'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.check.go'
+    timeout: 10000
+- tapOn:
+    id: 'messages.check.go'
+- extendedWaitUntil:
+    notVisible:
+      id: 'messages.check.go'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 15000
+- extendedWaitUntil:
+    visible: '.*QA1SENT.*'
+    timeout: 30000
+- takeScreenshot: send-${LAYOUT}-sent-product

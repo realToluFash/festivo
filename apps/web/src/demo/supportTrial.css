@@ -1,0 +1,22 @@
+/* sc-147457: the Trial fact on sc-3952's Subscription card, the Extend dialog's new end, and the trial on Plan and billing. */
+
+.trial-fact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+}
+
+.trial-line {
+  color: var(--colorInkSecondary);
+}
+
+.trial-new {
+  margin: 0;
+  color: var(--colorInk);
+  font: var(--typeBodyStrong);
+  overflow-wrap: anywhere;
+}
+
+.pb-status.is-trial svg {
+  color: var(--colorInkSecondary);
+}

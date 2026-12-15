@@ -1,0 +1,15 @@
+# sc-89255: opens Choose who gets it for ${VARIANT}.
+appId: host.exp.Exponent
+---
+- runFlow: menu-top.yaml
+- scrollUntilVisible:
+    element:
+      id: menu.who.${VARIANT}
+    centerElement: true
+- tapOn:
+    id: menu.who.${VARIANT}
+- extendedWaitUntil:
+    visible:
+      id: menu.who.save
+    timeout: 10000
+- takeScreenshot: who-open
