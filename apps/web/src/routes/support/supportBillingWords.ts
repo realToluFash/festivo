@@ -53,9 +53,7 @@ export function changeValue(
   switch (change.kind) {
     case 'plan':
     case 'scheduled_plan':
-      return value === 'free' || value === 'enterprise'
-        ? t(`planAndBilling.planName.${value}`)
-        : value;
+      return value === 'free' || value === 'enterprise' ? t(`plan.name.${value}`) : value;
     case 'status':
       return ['active', 'past_due', 'read_only', 'cancelled'].includes(value)
         ? t(`support.billing.status.${value}`)

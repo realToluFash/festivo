@@ -14,7 +14,7 @@ enum Plan: string
 
     public function label(TranslatorInterface $translator, ?string $locale = null): string
     {
-        return $translator->trans('audit.value.' . $this->value, locale: $locale);
+        return $translator->trans('plan.name.' . $this->value, domain: 'plan', locale: $locale);
     }
 
     /** The cases are declared lowest first. */

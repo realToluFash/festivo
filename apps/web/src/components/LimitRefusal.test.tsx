@@ -148,6 +148,40 @@ const asked = (sent: { call: string }[]) => sent.filter(({ call }) => call.endsW
 
 const scrolled: Element[] = [];
 
+it.each([
+  ['en', 'Free'],
+  ['es', 'Gratuito'],
+  ['fr', 'Gratuit'],
+  ['pt', 'Gratuito'],
+])('uses the billing plan name in all ordinary refusals in %s', (locale, free) => {
+  const t = i18next.getFixedT(locale) as Translate;
+  const cases = [
+    ['makeLive', 'live_events'],
+    ['guestAdded', 'guests_per_event'],
+    ['seatInvite', 'team_seats'],
+    ['seatApprove', 'team_seats'],
+    ['seatRestore', 'team_seats'],
+  ] as const;
+
+  for (const [plan, name] of [
+    ['free', free],
+    ['enterprise', 'Enterprise'],
+  ] as const) {
+    for (const [at, limit] of cases) {
+      const error = new ApiError({
+        type: 'https://soirely.com/errors/plan_limit_reached',
+        title: 'No.',
+        status: 403,
+        plan,
+        limit,
+        used: 3,
+        allowed: 3,
+      });
+      expect(limitRefusalOf(error, at, t, locale)?.figure).toContain(name);
+    }
+  }
+});
+
 beforeEach(() => {
   window.sessionStorage.clear();
   scrolled.length = 0;

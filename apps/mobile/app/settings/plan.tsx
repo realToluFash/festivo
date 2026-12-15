@@ -114,7 +114,7 @@ export default function Plan() {
           testID="plan.card"
         >
           <CardSays
-            text={t(`plan.planName.${plan.plan}`)}
+            text={t(`plan.name.${plan.plan}`)}
             size={kind === 'tabletLandscape' ? 26 : 24}
             heading
             testID="plan.name"

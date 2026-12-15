@@ -27,6 +27,7 @@ RUN npm ci --workspace @soirely/web --include-workspace-root
 
 COPY packages/domain packages/domain
 COPY packages/api-client packages/api-client
+COPY services/api/translations/plan.*.json services/api/translations/
 COPY apps/web apps/web
 # tsc and vite together outgrow Node's default heap when the stacks build side by side.
 RUN NODE_OPTIONS=--max-old-space-size=3072 npm run build --workspace @soirely/web

@@ -80,14 +80,15 @@ final class PlanAskTest extends ApiTestCase
     {
         $second = $this->member('amelie@ire.events', 'Amelie Roux', SeededRole::Owner);
         $second->setLocale('fr');
+        $this->member('ines@ire.events', 'Inés García', SeededRole::Owner)->setLocale('es');
         $this->member('admin@ire.events', 'Tunde Bello', SeededRole::Admin);
         self::em()->flush();
 
         $this->ask($this->member('kemi@ire.events', 'Kemi Alade', SeededRole::Member), 'team_seats');
 
-        self::assertSame([200, ['owners' => 2]], $this->answer());
+        self::assertSame([200, ['owners' => 3]], $this->answer());
         $sent = $this->emails();
-        self::assertSame(['amelie@ire.events', 'folake@ire.events'], Vec\sort(Vec\keys($sent)));
+        self::assertSame(['amelie@ire.events', 'folake@ire.events', 'ines@ire.events'], Vec\sort(Vec\keys($sent)));
 
         $link =
             '/app/settings/plan-and-billing?organisation='
@@ -96,7 +97,7 @@ final class PlanAskTest extends ApiTestCase
         $english = $sent['folake@ire.events'];
         self::assertSame('Someone has asked about Ire Events\'s plan', $english['subject']);
         self::assertStringStartsWith(
-            "Kemi Alade has asked you to look at the plan.\n\nYour plan allows 3 team seats\n4 of 3 team seats · Free plan\n\nCompare plans: ",
+            "Kemi Alade has asked you to look at the plan.\n\nYour plan allows 3 team seats\n5 of 3 team seats · Free plan\n\nCompare plans: ",
             $english['body'],
         );
         self::assertStringEndsWith($link, $english['body']);
@@ -104,6 +105,8 @@ final class PlanAskTest extends ApiTestCase
         $french = $sent['amelie@ire.events'];
         self::assertSame("Ire Events\u{00A0}: une question sur le forfait", $french['subject']);
         self::assertStringContainsString("Votre forfait permet 3 places d’équipe\n", $french['body']);
+        self::assertStringContainsString('· forfait Gratuit', $french['body']);
+        self::assertStringContainsString('· plan Gratuito', $sent['ines@ire.events']['body']);
         self::assertStringContainsString("Comparer les forfaits\u{00A0}: ", $french['body']);
     }
 

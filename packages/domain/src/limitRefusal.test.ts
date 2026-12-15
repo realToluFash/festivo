@@ -11,8 +11,14 @@ import {
   planStepOf,
 } from './limitRefusal.ts';
 
+import { PLAN_NAMES } from './planNames.ts';
+
 const t = ((key: string, values?: Record<string, string | number>) =>
-  values == null ? key : `${key} ${JSON.stringify(values)}`) as Translate;
+  key === 'plan.name.free'
+    ? PLAN_NAMES.en.free
+    : values == null
+      ? key
+      : `${key} ${JSON.stringify(values)}`) as Translate;
 
 function refused(code: string, members: Record<string, unknown>): ApiError {
   return new ApiError({

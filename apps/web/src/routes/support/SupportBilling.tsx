@@ -279,9 +279,7 @@ function Subscription({ subscription }: { subscription: SupportSubscription }) {
   return (
     <>
       <dl className="ct-facts">
-        <Fact name={t('support.billing.facts.plan')}>
-          {t(`planAndBilling.planName.${subscription.plan}`)}
-        </Fact>
+        <Fact name={t('support.billing.facts.plan')}>{t(`plan.name.${subscription.plan}`)}</Fact>
         <Fact name={t('support.billing.facts.status')}>
           <span className={`sb-status is-${subscription.status.replace('_', '-')}`}>
             <Glyph name={STATUS_GLYPHS[subscription.status]} size={15} weight={2.6} />

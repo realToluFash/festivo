@@ -9953,10 +9953,6 @@
     "loading": "Cargando el plan y la facturación…",
     "refreshing": "Actualizando…",
     "yourPlan": "Su plan",
-    "planName": {
-      "free": "Gratuito",
-      "enterprise": "Enterprise"
-    },
     "monthly": "{{price}} al mes, se renueva el {{date}}",
     "yearly": "{{price}} al año, se renueva el {{date}}",
     "contractUntil": "Su contrato está vigente hasta el {{date}}",

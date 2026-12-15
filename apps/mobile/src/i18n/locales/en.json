@@ -3332,10 +3332,6 @@
   },
   "plan": {
     "title": "Plan",
-    "planName": {
-      "free": "Free",
-      "enterprise": "Enterprise"
-    },
     "status": {
       "failed": "Payment failed",
       "overdue": "Payment overdue",

@@ -554,8 +554,6 @@
     "audit.value.cancelled": "Cancelado",
     "audit.value.suspended": "Acesso suspenso",
     "audit.value.left_or_removed": "Já não faz parte da organização",
-    "audit.value.free": "Gratuito",
-    "audit.value.enterprise": "Enterprise",
     "audit.field.role": "Função",
     "audit.field.roleId": "Função",
     "audit.field.membershipStatus": "Estado",

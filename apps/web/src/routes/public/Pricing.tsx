@@ -208,7 +208,7 @@ function Plan({ plan, pricing }: { plan: PricedPlan; pricing: PublicPricing }) {
   return (
     <section className={`pr-plan pr-plan-${plan.plan}`} aria-labelledby={id}>
       <h2 id={id} className="pr-plan-name">
-        {t(`planAndBilling.planName.${plan.plan}`)}
+        {t(`plan.name.${plan.plan}`)}
       </h2>
       {pricing.sold ? (
         <>
@@ -384,7 +384,7 @@ function LoadingPlan({
   return (
     <div className={`pr-plan pr-plan-${plan} pr-plan-loading`} aria-hidden="true">
       <p className="pr-plan-name">
-        <Bar text={t(`planAndBilling.planName.${plan}`)} />
+        <Bar text={t(`plan.name.${plan}`)} />
       </p>
       <div className="pr-price">
         <p className="pr-month">

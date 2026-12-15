@@ -20,6 +20,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Json;
 use Psl\Type;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -73,12 +74,17 @@ final class RaisedLimitRefusalTest extends ApiTestCase
     }
 
     #[Test]
-    public function aRaisedRefusalNamesThePlanInTheRequestedLanguage(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function aRefusalNamesThePlanInTheRequestedLanguage(bool $raised): void
     {
-        $this->raise(CatalogueLimit::LiveEvents, 3);
+        if ($raised) {
+            $this->raise(CatalogueLimit::LiveEvents, 3);
+            $this->live('2026-12-26T23:00');
+        }
+
         $this->live('2026-12-24T23:00');
         $this->live('2026-12-25T23:00');
-        $this->live('2026-12-26T23:00');
         $draft = $this->event('2026-12-27T23:00');
 
         foreach (['es' => 'plan Gratuito', 'fr' => 'forfait Gratuit', 'pt' => 'plano Gratuito'] as $locale => $plan) {
