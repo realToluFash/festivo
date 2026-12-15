@@ -50,6 +50,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **15 dic. 2026. Aviso de espera en Avisar a los invitados** (sc-175678, `web|mobile:tellGuests`). Para los dos canales de pago, «SMS o mensaje de WhatsApp» en singular y «mensajes por SMS y WhatsApp» en plural. La frase «Los correos se enviarán de todos modos.» aparece si el envío incluye correo.
+
 - **15 dic. 2026. Avisos de cambios en un evento** (sc-152062, sc-4330). Use
   **Avisar a los invitados** para la acción del anfitrión y **Finalizado antes
   de tiempo** cuando se cancela lo que quedaba de un evento de varios días.
