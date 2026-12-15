@@ -1,5 +1,7 @@
-import { type ReactNode, type Ref } from 'react';
+import { type ReactNode, type Ref, useState } from 'react';
 import {
+  PixelRatio,
+  Platform,
   Pressable,
   StyleSheet,
   type TextInputInstance,
@@ -7,18 +9,21 @@ import {
   type ViewInstance,
 } from 'react-native';
 
+import { assistantRestartUnder, HEAD_SCROLLS_FROM } from '../../layout/titleFit.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { TextField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { TextAction } from '../SummaryRows.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
-import { useWholeWords } from '../Title.tsx';
+import { useDrawnWidths, useWholeWords } from '../Title.tsx';
 
-export const HEAD_SCROLLS_FROM = 1.35;
+export { HEAD_SCROLLS_FROM };
 const INPUT_LINES = 4;
 const INPUT_LINES_LARGE = 2;
 const TITLE = 18;
 const ACTION = 15;
+const KNOWS = 14;
+const MARK = 36;
 
 export function AssistantHeader({
   fontScale,
@@ -44,15 +49,29 @@ export function AssistantHeader({
   restartable: boolean;
 }) {
   const large = fontScale >= HEAD_SCROLLS_FROM;
+  const [rowWidth, setRowWidth] = useState(0);
   const titleWords = useWholeWords(TITLE, TITLE * fontScale, [titleLabel], { weight: 'bold' });
   const startWords = useWholeWords(ACTION, ACTION * fontScale, [restartLabel], {
     weight: 'semibold',
+  });
+  const knowsWords = useDrawnWidths([knows], KNOWS, KNOWS * fontScale, { weight: 'medium' });
+  const stacked = assistantRestartUnder({
+    fontScale,
+    restartable,
+    rowWidth,
+    titleWidth: titleWords.naturalWidth(titleLabel),
+    knowsWidth: knowsWords.ready ? knowsWords.widest(knows) : undefined,
+    restartWidth: startWords.naturalWidth(restartLabel),
+    markWidth: MARK,
+    hitSize: tokens.sizeHit,
+    gap: tokens.spaceMd,
+    pixelRatio: Platform.OS === 'android' ? PixelRatio.get() : undefined,
   });
   const startAgain = restartable && (
     <TextAction
       label={restartLabel}
       onPress={restart}
-      wraps={large}
+      wraps={stacked}
       maxFontSizeMultiplier={large ? startWords.maxFontSizeMultiplier : undefined}
       testID="assistant.startAgain"
     />
@@ -60,7 +79,10 @@ export function AssistantHeader({
   return (
     <View style={[styles.head, large && styles.headInTalk]}>
       {grabber}
-      <View style={[styles.headRow, large && styles.headRowLarge]}>
+      <View
+        style={[styles.headRow, (large || stacked) && styles.headRowStacked]}
+        onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}
+      >
         <View style={styles.mark}>
           <Glyph name="sparkle" size={20} ink={tokens.colorAccentText} weight={2} />
         </View>
@@ -75,8 +97,9 @@ export function AssistantHeader({
               : undefined
           }
         >
-          {large && titleWords.measure}
-          {large && restartable && startWords.measure}
+          {titleWords.measure}
+          {(!large || restartable) && startWords.measure}
+          {!large && knowsWords.measure}
           <Text
             ref={title}
             size={TITLE}
@@ -87,12 +110,12 @@ export function AssistantHeader({
           >
             {titleLabel}
           </Text>
-          <Text size={14} weight="medium" style={[styles.small, styles.secondary]}>
+          <Text size={KNOWS} weight="medium" style={[styles.small, styles.secondary]}>
             {knows}
           </Text>
-          {large && <View style={styles.start}>{startAgain}</View>}
+          {stacked && restartable && <View style={styles.start}>{startAgain}</View>}
         </View>
-        {!large && startAgain}
+        {!stacked && startAgain}
         <Pressable
           onPress={onClose}
           style={({ pressed }) => [styles.close, pressed && styles.pressed]}
@@ -183,11 +206,11 @@ const styles = StyleSheet.create({
   },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   headInTalk: { paddingHorizontal: 0 },
-  headRowLarge: { alignItems: 'flex-start' },
+  headRowStacked: { alignItems: 'flex-start' },
   mark: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: MARK,
+    height: MARK,
+    borderRadius: MARK / 2,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: tokens.colorAccentTint,

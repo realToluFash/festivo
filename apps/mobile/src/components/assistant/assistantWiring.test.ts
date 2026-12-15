@@ -112,8 +112,10 @@ describe('the sheet and the panel', () => {
       expect(source).toMatch(/\{!large && head\}\s*<ScrollView[\s\S]*?>\s*\{large && head\}/u);
       expect(source).toMatch(/<AssistantForm\s+large=\{large\}/u);
     }
-    expect(controls).toContain('const HEAD_SCROLLS_FROM = 1.35;');
-    expect(controls).toMatch(/\{knows\}\s*<\/Text>\s*\{large && .*\{startAgain\}/u);
+    expect(controls).toContain('const stacked = assistantRestartUnder({');
+    expect(controls).toMatch(
+      /\{knows\}\s*<\/Text>\s*\{stacked && restartable && .*\{startAgain\}/u,
+    );
     expect(controls).toContain('const INPUT_LINES_LARGE = 2;');
     expect(controls).toContain(
       "grows={value === '' ? true : large ? INPUT_LINES_LARGE : INPUT_LINES}",
