@@ -19,6 +19,7 @@ import {
   saveCosts,
   withSavedCosts,
 } from './menuCosts.ts';
+import { cssRule, mediaBlock, stylesheet } from '../test-styles.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -165,6 +166,25 @@ describe('Costs (sc-164045)', () => {
     expect(field('c-moimoi').getAttribute('aria-invalid')).toBe('true');
     type('c-moimoi', '6.00');
     expect(field('c-moimoi').getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it('clears a field of the page bottom padding as well as the bar at a desk, as the product does (sc-177835)', () => {
+    const desk = mediaBlock('(width > 40rem)', stylesheet(import.meta.dirname, 'menuCosts.css'));
+    const product = mediaBlock(
+      '(width > 40rem)',
+      stylesheet(`${import.meta.dirname}/../routes/app/events`, 'menuCosts.css'),
+    );
+
+    expect(cssRule('.mcost-field input', desk)).toBe(cssRule('.mcost-field input', product));
+    expect(cssRule('.mcost-field input', desk)).toContain(
+      'scroll-margin-bottom: calc(var(--mcostBar) + var(--spaceSm) + 48px)',
+    );
+    expect(
+      cssRule(
+        '.desk-page',
+        stylesheet(`${import.meta.dirname}/../components`, 'SettingsParts.css'),
+      ),
+    ).toMatch(/padding: [^;]* 48px;/u);
   });
 
   it('saves nothing when the API refuses one, then saves on the next press', SLOW, async () => {
