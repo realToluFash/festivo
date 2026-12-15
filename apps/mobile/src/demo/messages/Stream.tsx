@@ -19,6 +19,7 @@ import {
 } from './MessageMarks.tsx';
 import { type MarkKey, REACH, type ReachPart, type Where } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
+import { receiptWordsOf } from './Reach.ts';
 import { ReachMark } from './ReachLineRow.tsx';
 
 const INK2 = tokens.colorInkSecondary;
@@ -391,7 +392,7 @@ export function Receipt({
   /** sc-174692: everyone it went to has since been removed or erased; one line in place of the count and the bar. */
   gone?: boolean;
 }) {
-  const words = gone ? W.noRecipientsLeft : `${say.reached(reached, of)} · ${line}`;
+  const words = receiptWordsOf(reached, of, line, gone);
   const parts: readonly ReachPart[] =
     bar ??
     (of - reached === 11

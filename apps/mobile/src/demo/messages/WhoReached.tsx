@@ -396,6 +396,7 @@ export function WhoReached({
         )}
         <View style={styles.sum}>
           <Text
+            ref={view.gone ? headRef : undefined}
             size={22}
             weight="bold"
             accessibilityRole="header"

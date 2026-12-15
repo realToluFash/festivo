@@ -40,7 +40,14 @@ import {
   draftChip,
   toChip,
 } from './MessagesModel.ts';
-import { type ResendTicks, isPageOnly, reachViewOf, resendOf, resendTicksOf } from './Reach.ts';
+import {
+  type ResendTicks,
+  inviteReceiptOf,
+  isPageOnly,
+  reachViewOf,
+  resendOf,
+  resendTicksOf,
+} from './Reach.ts';
 import { parkingReachOf, parkingWentOn } from './ReasonsSample.ts';
 import {
   GUESTS,
@@ -1282,7 +1289,8 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       foot: readsOnly(m) ? <NoManageCard /> : followUp(W.writeToThem),
     };
   }
-  if (key === 'invite')
+  if (key === 'invite') {
+    const invite = inviteReceiptOf(m);
     return {
       title: W.invitation,
       line:
@@ -1320,12 +1328,10 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
                 of={INVITATION.of}
                 seen={INVITATION.seen}
                 onWho={talk.onWhoInvited}
-                gone={m.inviteGone === true}
+                gone={invite.gone}
               />
             )}
-            {m.inviteGone !== true && (
-              <SystemLine text={say.nowInvited(INVITATION.reached)} glyph="tick" />
-            )}
+            {invite.nowInvited != null && <SystemLine text={invite.nowInvited} glyph="tick" />}
             {today}
             {own?.stream}
           </>
@@ -1333,6 +1339,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       align: own?.align ?? 'end',
       foot: m.resending ? undefined : readsOnly(m) ? <NoManageCard /> : followUp(W.writeToThem),
     };
+  }
   return { title: W.invitation, stream: null, align: 'end' };
 }
 
