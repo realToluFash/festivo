@@ -352,6 +352,7 @@ export const AD = {
   again: 'Draft again',
   drafting: (client: string) => `Drafting from ${client}’s enquiry…`,
   proposed: 'Proposed',
+  proposedFor: (field: string, source: string) => `Proposed for ${field}. ${source}`,
   accept: 'Accept',
   dismiss: 'Dismiss',
   fromNote: (date: string, quote: string) => `From the note written ${date}: “${quote}”`,
