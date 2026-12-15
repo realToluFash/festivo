@@ -230,6 +230,12 @@ const NOBODY_LEFT_STATES = [
   { key: 'invitedGoneReached', name: 'Who it reached, nobody left' },
 ] as const;
 
+/** sc-178356: Parking's follow-up composer once guests it went to were removed from the guest list or erased. */
+const FOLLOW_GONE_STATES = [
+  { key: 'followFewer', name: 'A follow-up, two of its guests since gone' },
+  { key: 'followGone', name: 'A follow-up, nobody left' },
+] as const;
+
 /** sc-178072: a follow-up that failed while an earlier Cancel was held keeps its Not sent line beside the cancelled one. */
 export const CANCEL_BESIDE_STATES = [
   {
@@ -416,6 +422,7 @@ export const MESSAGE_STATES = [
   ...NOBODY_LEFT_STATES,
   ...MANY_DONE_STATES,
   ...CANCEL_BESIDE_STATES,
+  ...FOLLOW_GONE_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -478,7 +485,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !BEFORE_OFF_STATES.some((off) => off.key === one.key) &&
         !NOBODY_LEFT_STATES.some((gone) => gone.key === one.key) &&
         !MANY_DONE_STATES.some((many) => many.key === one.key) &&
-        !CANCEL_BESIDE_STATES.some((beside) => beside.key === one.key),
+        !CANCEL_BESIDE_STATES.some((beside) => beside.key === one.key) &&
+        !FOLLOW_GONE_STATES.some((gone) => gone.key === one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -646,7 +654,19 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
       name: one.name,
     })),
   },
+  {
+    name: 'A follow-up counting only guests still on the list (sc-178356)',
+    states: FOLLOW_GONE_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
 ];
+
+/** sc-178356: Parking's guests still on the guest list, whom a follow-up goes to. */
+export function parkingLeft(inbox: Inbox): number {
+  return Math.max(0, PARKING_OF - (inbox.parkingGone ?? 0));
+}
 
 export const NOW = '09:41';
 export const HOST_NAMES: readonly string[] = ['Adaeze Obi', 'Tunde Bakare'];
@@ -3488,6 +3508,8 @@ export interface Out {
   heldAfterSend?: HeldAfterSend;
   /** sc-134174: the Cancel did not stop it; said under its bubble until the next send. */
   notCancelled?: NotCancelled | undefined;
+  /** sc-178356: a follow-up goes only to the first message's guests still on the list. */
+  listed?: number | undefined;
   /** sc-134137: Cancel pressed and on its way; the countdown holds at its number until Soirely answers. Each hold has its own number, so each gets its own answer. */
   holding?: number;
   setAside?: SetAside;
@@ -3510,6 +3532,8 @@ export interface SetAside {
 
 export interface ChangeOut {
   items: readonly string[];
+  /** Who it went to, by kind, in place of the To line (sc-4330, pm on #178572). */
+  to: string;
   lines: readonly string[];
   count: number;
   reached: number;
@@ -3539,6 +3563,8 @@ export interface Draft {
   hour?: Hour;
   invite?: InviteDraft;
   follows?: number | undefined;
+  /** sc-178356: the first message's guests still on the list, whom this follow-up goes to. */
+  listed?: number | undefined;
   /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
   going?: 'waiting' | 'offline' | 'refused' | undefined;
   /** sc-3981: who Send reminder left out, said while To is still the guests it chose. */
@@ -3615,6 +3641,8 @@ export interface Told {
   venue?: boolean;
   kind?: TellKind;
   field?: Field;
+  /** The one guest it goes to, for Replace link. */
+  name?: string;
 }
 
 export interface Inbox {
@@ -3668,6 +3696,8 @@ export interface Inbox {
   autoBefore?: BeforeSentKey;
   /** sc-174692: every guest the invitation went to has since been removed or erased, so it counts nobody. */
   inviteGone?: boolean;
+  /** sc-178356: how many of the guests Parking went to have since been removed or erased; a follow-up goes to the rest. */
+  parkingGone?: number;
   /** sc-156159: whether the organisation's messages are stopped and the page knows, held here so every pane reads it. */
   halt?: Halt;
   /** sc-156159: where Send was last refused for the stop, and how many times, so each press reads out again. */
@@ -4016,6 +4046,30 @@ const CHANGE_REACH = {
   note: CHANGE_NOTE,
 } as const;
 
+/** The change row's audience, by kind: one guest by name, a send for different guests says so (sc-4330, pm on #178572). */
+export function changeToOf(changes: readonly Told[]): string {
+  const kinds = [...new Set(changes.map((told) => told.kind ?? 'fields'))];
+  const names = [...new Set(changes.map((told) => told.name))];
+  const [kind] = kinds;
+  const [name] = names;
+
+  if (kinds.length > 1 || names.length > 1) return MW.changeToEach;
+  if (name != null) return filled(MW.changeToGuest, { name });
+
+  switch (kind) {
+    case 'callOff':
+      return MW.toAll;
+    case 'resume':
+      return MW.changeToPaused;
+    case 'tables':
+      return MW.changeToTables;
+    case 'menu':
+      return MW.changeToMenu;
+    default:
+      return MW.changeToInvited;
+  }
+}
+
 /** What Send on Tell guests leaves in Messages (sc-4330): one row for the message, its reach and the hosts' note. */
 export function changeOutOf(
   changes: readonly Told[],
@@ -4032,6 +4086,7 @@ export function changeOutOf(
     }),
     change: {
       items: changes.map((told) => told.item),
+      to: changeToOf(changes),
       lines: changes.map((told) => told.line),
       count: reach.count,
       reached: reach.reached,
@@ -4238,6 +4293,10 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return { ...base, present: ALL.filter((id) => id !== 'lucia'), pane: open('ines') };
     case 'manyNeedsYou':
       return { ...base, pane: open('parking') };
+    case 'followFewer':
+      return { ...base, pane: open('parking'), parkingGone: 2 };
+    case 'followGone':
+      return { ...base, pane: open('parking'), parkingGone: PARKING_OF };
     case 'manyDone':
     case 'manyDoneReadOnly':
       return {
@@ -4463,7 +4522,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return {
         ...base,
         outs: [
-          changeOutOf([{ item: MW.itemMenu, line: '' }], {
+          changeOutOf([{ kind: 'menu', item: MW.itemMenu, line: '' }], {
             count: 6,
             reached: 6,
             channels: ['email'],
@@ -4787,7 +4846,8 @@ export function outReach(
   soFar: number;
   seen: number;
 } {
-  const count = out.invite?.count ?? out.change?.count ?? countOf(out.to, groups) ?? 0;
+  const count =
+    out.invite?.count ?? out.change?.count ?? out.listed ?? countOf(out.to, groups) ?? 0;
 
   const told =
     channelsOf(out.ticks).length === 0 ? 0 : count - figuresOf(out.to, out.ticks).cantTell;
@@ -4800,12 +4860,12 @@ export function outReach(
   };
 }
 
-/** An earlier message keeps its reach in its line; one sent on no channel has no seen by, since a look on the page is sc-3978's. */
+/** An earlier message keeps its reach in its line; one sent on no channel, or a change's notice, has no seen by (sc-3978; sc-4330, #178523). */
 export function earlierReachLine(out: Out, groups: readonly Group[]): string {
   const reach = outReach(out, groups);
   const reached = filled(MW.reached, { count: reach.reached, total: reach.count });
 
-  return channelsOf(out.ticks).length === 0
+  return channelsOf(out.ticks).length === 0 || out.change != null
     ? reached
     : `${reached} · ${filled(MW.seenBy, { count: reach.seen })}`;
 }
@@ -4814,7 +4874,7 @@ export function earlierReachLine(out: Out, groups: readonly Group[]): string {
 export function outLine(out: Out, groups: readonly Group[], to: Audience = out.to): string {
   const reach = outReach(out, groups);
   const channels = (out.change?.channels ?? channelsOf(out.ticks)).map(channelWord);
-  const about = (status: string) => sentLine(to, groups, channels, status);
+  const about = (status: string) => sentLine(out.change?.to ?? to, groups, channels, status);
 
   switch (out.stage) {
     case 'countdown':
@@ -4982,10 +5042,12 @@ function ownRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row | null
         { kind: 'all' },
         groups,
         channelsOf(wentOnOf(inbox, id)).map(channelWord),
-        filled(MW.reached, {
-          count: reachFrom(PARKING_OF, PARKING_SEEN, inbox.unreached).reached,
-          total: PARKING_OF,
-        }),
+        parkingLeft(inbox) === 0
+          ? MW.noRecipientsLeft
+          : filled(MW.reached, {
+              count: reachFrom(PARKING_OF, PARKING_SEEN, inbox.unreached).reached,
+              total: PARKING_OF,
+            }),
       ),
       last == null ? PARKING.row : last.at,
       inbox.unreached.length === 0
@@ -5743,8 +5805,13 @@ function asideAnswered(inbox: Inbox, thread: ConvoId): Inbox {
   return { ...inbox, asides: others, outs: [...unsaid(inbox.outs), going(aside)] };
 }
 
-function going(draft: Pick<Draft, 'thread' | 'subject' | 'body' | 'to' | 'ticks'>): Out {
+function going(
+  draft: Pick<Draft, 'thread' | 'subject' | 'body' | 'to' | 'ticks'> & {
+    listed?: number | undefined;
+  },
+): Out {
   return {
+    ...(draft.listed == null ? {} : { listed: draft.listed }),
     thread: draft.thread,
     subject: draft.subject,
     body: draft.body,

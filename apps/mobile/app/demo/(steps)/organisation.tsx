@@ -121,7 +121,7 @@ function FoundOrganisation() {
   const [country, setCountry] = useState(() => opening.code ?? startCountry(region)?.code ?? '');
   const [announce, setAnnounce] = useState(opening.announce);
   const [answer, setAnswer] = useState<object | undefined>(undefined);
-  const refused = notAvailable(country) ? t('forms.countryNotReleased') : null;
+  const refused = notAvailable(country) ? t('forms.countryNotReleased', { lng: 'en' }) : null;
   const [blank, setBlank] = useState(false);
   const [noCountry, setNoCountry] = useState(false);
   const [press, setPress] = useState<{ refusal: TermsAsk | null } | null>(null);
@@ -183,7 +183,11 @@ function FoundOrganisation() {
             testID="demo.organisation"
           />
         </Field>
-        <Field label="Country" error={noCountry ? COUNTRY_BLANK : undefined}>
+        <Field
+          label="Country"
+          error={refused ?? (noCountry ? COUNTRY_BLANK : undefined)}
+          errorAside={refused != null}
+        >
           <CountryPicker
             label="Country"
             value={country}
@@ -196,18 +200,19 @@ function FoundOrganisation() {
             disabled={saving}
             wrong={noCountry || refused != null}
             pickerRef={picker}
-            line={refused}
             testID="demo.country"
           />
+          {refused != null && (
+            <View style={styles.line}>
+              <NotAvailableLine
+                words={refused}
+                announce={announce}
+                answer={answer}
+                testID="demo.country.notAvailable"
+              />
+            </View>
+          )}
         </Field>
-        {refused != null && (
-          <NotAvailableLine
-            words={refused}
-            announce={announce}
-            answer={answer}
-            testID="demo.country.notAvailable"
-          />
-        )}
       </View>
       <View style={styles.foot}>
         {ask.told && <TermsRefused answer={told} gap="xs" />}
@@ -244,7 +249,7 @@ function OwnOrganisation() {
   const [country, setCountry] = useState(() => opening.code ?? startCountry(region)?.code ?? '');
   const [announce, setAnnounce] = useState(opening.announce);
   const [answer, setAnswer] = useState<object | undefined>(undefined);
-  const refused = notAvailable(country) ? t('forms.countryNotReleased') : null;
+  const refused = notAvailable(country) ? t('forms.countryNotReleased', { lng: 'en' }) : null;
   const [blank, setBlank] = useState(false);
   const [noCountry, setNoCountry] = useState(false);
   const field = useRef<TextInputInstance>(null);
@@ -330,7 +335,11 @@ function OwnOrganisation() {
       </View>
       <Plain>Your events belong to it. You can rename it later.</Plain>
       <View style={styles.next}>
-        <Field label="Country" error={noCountry ? COUNTRY_BLANK : undefined}>
+        <Field
+          label="Country"
+          error={refused ?? (noCountry ? COUNTRY_BLANK : undefined)}
+          errorAside={refused != null}
+        >
           <CountryPicker
             label="Country"
             value={country}
@@ -343,20 +352,19 @@ function OwnOrganisation() {
             disabled={refusing != null}
             wrong={noCountry || refused != null}
             pickerRef={picker}
-            line={refused}
             testID="demo.country"
           />
+          {refused != null && (
+            <View style={styles.line}>
+              <NotAvailableLine
+                words={refused}
+                announce={announce}
+                answer={answer}
+                testID="demo.country.notAvailable"
+              />
+            </View>
+          )}
         </Field>
-        {refused != null && (
-          <View style={styles.line}>
-            <NotAvailableLine
-              words={refused}
-              announce={announce}
-              answer={answer}
-              testID="demo.country.notAvailable"
-            />
-          </View>
-        )}
       </View>
     </DemoScreen>
   );

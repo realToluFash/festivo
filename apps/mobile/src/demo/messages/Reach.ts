@@ -1005,14 +1005,30 @@ export function reduceReach(m: Messages, action: Action): Messages {
 }
 
 /** The words under a sent message: the count and the seen line, or the one line once nobody it went to is left (sc-174692). */
-export function receiptWordsOf(reached: number, of: number, line: string, gone: boolean): string {
-  return gone ? W.noRecipientsLeft : `${say.reached(reached, of)} · ${line}`;
+export function receiptWordsOf(
+  reached: number,
+  of: number,
+  line: string | null,
+  gone: boolean,
+): string {
+  if (gone) return W.noRecipientsLeft;
+  return line == null ? say.reached(reached, of) : `${say.reached(reached, of)} · ${line}`;
 }
 
 /** Whether the conversation's invitation receipt reads as gone, and the now Invited line under it, if any. */
 export function inviteReceiptOf(m: Messages): { gone: boolean; nowInvited: string | null } {
   const gone = m.inviteGone === true;
   return { gone, nowInvited: gone ? null : say.nowInvited(INVITATION.reached) };
+}
+
+/** sc-178356: Parking's guests still on the guest list, whom a follow-up goes to. */
+export function parkingLeftOf(m: Messages): number {
+  return Math.max(0, PARKING_REACH.of - (m.parkingGone ?? 0));
+}
+
+/** sc-178356: the count said under a sent message's follow-up composer: Parking's guests still listed, whether or not any have gone. */
+export function followCountOf(m: Messages, key: string): number | undefined {
+  return key === 'parking' ? parkingLeftOf(m) : undefined;
 }
 
 /** Soirely's own invitation card: its title alone once nobody it went to is left (sc-174692). */

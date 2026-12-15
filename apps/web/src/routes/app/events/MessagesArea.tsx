@@ -378,13 +378,14 @@ export function MessagesArea({
   const [missed, setMissed] = useState<Missed | null>(null);
   const [held, setHeld] = useState<HeldMessage[]>([]);
   const [stream, setStream] = useState<ReadonlyMap<string, MessageRead>>(() => new Map());
+  const latestStream = useRef(stream);
   const heard = useCallback((read: MessageRead | undefined) => {
     if (read == null) return;
-    setStream((was) =>
-      (was.get(read.message.id)?.at ?? -1) >= read.at
-        ? was
-        : new Map(was).set(read.message.id, read),
-    );
+    const was = latestStream.current;
+    if ((was.get(read.message.id)?.at ?? -1) >= read.at) return;
+    const next = new Map(was).set(read.message.id, read);
+    latestStream.current = next;
+    setStream(next);
   }, []);
   const [pane, setPane] = useState<Pane>(() => {
     const opens = opensMessage(arriving);
@@ -1239,11 +1240,18 @@ export function MessagesArea({
                 const draft =
                   sent.current?.id === message.id ? sent.current : sentNew.current.get(message.id);
                 const invite = draft?.invite ?? message.kind === 'invitation';
+                const first =
+                  message.follows == null
+                    ? undefined
+                    : latestStream.current.get(message.follows)?.message;
                 const follows =
                   draft?.follows ??
                   (message.follows == null
                     ? null
-                    : { id: message.follows, count: message.people ?? reachedOf(message).of });
+                    : {
+                        id: message.follows,
+                        count: (first ?? message).people ?? peopleOf(first ?? message),
+                      });
                 const current = visible.current;
                 const openConversation =
                   current?.kind === 'message'
@@ -1275,7 +1283,7 @@ export function MessagesArea({
                 setGone((was) => new Set(was).add(message.id));
                 const returned: Extract<Pane, { kind: 'compose' }> = {
                   kind: 'compose',
-                  who: draft?.who ?? whoOf(message),
+                  who: draft?.who ?? (first == null ? whoOf(message) : followWho(first)),
                   openTo: false,
                   body: backInTheBox(draft?.body ?? message.message, held),
                   subject: draft?.subject ?? message.subject ?? '',
@@ -3180,6 +3188,18 @@ function whoOf(message: GuestMessageDetails): Who {
   return message.audience === 'all' ? { kind: 'all' } : { kind: 'chosen', ids: [] };
 }
 
+function followWho(first: GuestMessageDetails): Who {
+  return first.audience === 'all'
+    ? { kind: 'all' }
+    : {
+        kind: 'chosen',
+        ids: [
+          ...byGuest(first.deliveries).map(([delivery]) => delivery?.guestId ?? ''),
+          ...(first.untold ?? []).map((one) => one.guestId),
+        ],
+      };
+}
+
 function audienceOf(who: Who): Pick<GuestMessageInput, 'audience' | 'guestIds' | 'conditions'> {
   if (who.kind === 'conditions') return { audience: 'conditions', conditions: [...who.conditions] };
 
@@ -4239,8 +4259,8 @@ function MessagePane({
     if (desk.missed?.id === one.id) desk.miss(null);
     holdCountdown(one, countdownReads(one));
     const stop = () => api.stopGuestMessageCountdown(desk.event.id, one.id);
-    const newMessage = one.kind === 'message' && one.follows == null && one.goes !== 'later';
-    const answer = newMessage ? stop() : gate.write(stop);
+    const cancelOutsideGate = one.kind === 'message' && one.goes !== 'later';
+    const answer = cancelOutsideGate ? stop() : gate.write(stop);
     cancelAnswered(answer, () => countdownRunOut(one))
       .then(
         (restored) => {
@@ -4566,21 +4586,7 @@ function MessagePane({
           chip={audienceWords(message, t)}
           placeholder={t('eventMessages.writeFollowUp')}
           follows={people}
-          onWrite={(_openTo, body) =>
-            onFollow(
-              message.audience === 'all'
-                ? { kind: 'all' }
-                : {
-                    kind: 'chosen',
-                    ids: [
-                      ...byGuest(message.deliveries).map(([delivery]) => delivery?.guestId ?? ''),
-                      ...(message.untold ?? []).map((one) => one.guestId),
-                    ],
-                  },
-              body,
-              people,
-            )
-          }
+          onWrite={(_openTo, body) => onFollow(followWho(message), body, people)}
         />
       )}
     </div>
@@ -4695,7 +4701,7 @@ function InvitationSaid({
   const fromMakeLive = message.goes === 'now';
   const note = message.message.trim();
   const sentAt = `${message.sentBy} · ${whenWords(message.sentAt, timeZone)}`;
-  const guestId = invitationGuest(message, greets);
+  const guestId = message.noRecipientsLeft ? null : invitationGuest(message, greets);
   const counting = message.state === 'countdown';
 
   return (

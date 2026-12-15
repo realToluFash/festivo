@@ -384,6 +384,8 @@ describe('The invitation in New message (sc-3971)', () => {
     const sent = inviting({
       'POST /api/events/ev_1/messages': () =>
         json({ id: 'm_9', goesAt: null, queued: {}, notSent: {} }, 202),
+      'GET /api/events/ev_1/messages/m_9': () =>
+        json({ message: { ...COUNTING_INVITATION, note: 'Dress code: {colours} of the sunset.' } }),
     });
 
     fireEvent.change(await screen.findByRole('textbox', { name: /^Note for your guests/u }), {
@@ -503,6 +505,8 @@ describe('The invitation in New message (sc-3971)', () => {
         }),
       'POST /api/events/ev_1/messages': () =>
         json({ id: 'm_9', goesAt: null, queued: {}, notSent: {} }, 202),
+      'GET /api/events/ev_1/messages/m_9': () =>
+        json({ message: { ...COUNTING_INVITATION, channels: ['email'] } }),
     });
 
     fireEvent.click(await screen.findByRole('checkbox', { name: 'SMS' }));
@@ -585,15 +589,9 @@ describe('The invitation in New message (sc-3971)', () => {
           ? new Promise<Response>(() => undefined)
           : json({
               message: {
-                ...INVITED,
-                id: 'm_9',
+                ...COUNTING_INVITATION,
                 sentAt: new Date().toISOString(),
-                state: 'countdown',
-                goes: 'countdown',
                 sendsAt,
-                wentAt: null,
-                reached: 0,
-                deliveries: [],
               },
             }),
       'GET /api/events/ev_1/messages': () =>
@@ -1054,6 +1052,18 @@ const INVITED = {
   ],
 };
 
+const COUNTING_INVITATION = {
+  ...INVITED,
+  id: 'm_9',
+  audience: 'conditions',
+  conditions: [{ type: 'notInvited' }],
+  state: 'countdown',
+  goes: 'countdown',
+  wentAt: null,
+  reached: 0,
+  deliveries: [],
+};
+
 function openInvitation(message: Record<string, unknown>) {
   return onMessages(
     {
@@ -1166,8 +1176,13 @@ describe('The Invitation conversation (sc-3971)', () => {
     expect(within(log).queryByText(/now Invited/u)).toBeNull();
   });
 
-  it('shows the empty recipient state in the row, invitation receipt and reached heading', async () => {
-    openInvitation({ reached: 0, noRecipientsLeft: true, deliveries: [], untold: [] });
+  it('shows the title-only invitation and the empty recipient state in its row, receipt and reached heading', async () => {
+    const requests = openInvitation({
+      reached: 0,
+      noRecipientsLeft: true,
+      deliveries: [],
+      untold: [],
+    });
     const words = 'No recipients remain on the guest list';
     const log = await screen.findByRole('log', { name: 'Invitation' });
 
@@ -1175,6 +1190,10 @@ describe('The Invitation conversation (sc-3971)', () => {
       await screen.findByRole('button', { name: new RegExp(`Invitation.*${words}`, 'u') }),
     ).toBeTruthy();
     expect(within(log).getByText(words)).toBeTruthy();
+    const title = within(log).getByText('Invitation', { selector: '.mg-soirely-title' });
+    expect(title.parentElement?.textContent).toBe('Invitation');
+    expect(title.closest('[aria-busy="true"]')).toBeNull();
+    expect(requests.some(({ line }) => line.includes('/messages/preview/'))).toBe(false);
     expect(within(log).queryByText(/now Invited/u)).toBeNull();
     expect(screen.queryByText(/Reached 0 of 0/u)).toBeNull();
 

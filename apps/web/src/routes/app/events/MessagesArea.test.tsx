@@ -96,6 +96,23 @@ const GUESTS = [
   { id: 'g_ada', name: 'Ada Obi', flag: null, email: 'ada@example.test', language: 'en' },
 ];
 
+const ADA_PREVIEW = {
+  guest: {
+    id: 'g_ada',
+    name: 'Ada Obi',
+    greetAs: 'Auntie Ada',
+    language: 'en',
+    languageFrom: 'host',
+  },
+  notices: [
+    {
+      channel: 'email',
+      subject: 'Adaeze and Tunde: a message from Ìrè Events',
+      text: 'Dear Auntie Ada,',
+    },
+  ],
+};
+
 const SENT = {
   id: 'm_1',
   subject: null,
@@ -298,6 +315,8 @@ function onMessages(
     if (line === 'GET /api/events/ev_1/messages/audiences') return json(BOOK);
     if (line === 'POST /api/events/ev_1/messages/audience')
       return json(matched((body as { conditions: Condition[] }).conditions));
+    if (/^GET \/api\/events\/ev_1\/messages\/m_[^/]+$/.test(line))
+      return problem('service-unavailable', 503);
 
     return json({});
   });
@@ -1000,7 +1019,7 @@ describe('Messages at a desk (sc-3942)', () => {
     async (where) => {
       const another = where === 'another follow-up';
       const two = where === 'New with two Cancels';
-      const first = { ...SENT, follows: null };
+      const first = { ...SENT, audience: two ? 'chosen' : 'all', follows: null };
       const other = { ...first, id: 'm_other', state: 'sent', subject: 'The guest entrance' };
       const counting = (id: string, message: string, seconds: number) => ({
         ...first,
@@ -1023,7 +1042,7 @@ describe('Messages at a desk (sc-3942)', () => {
       const summaries = [...(two ? [music] : []), gates, other, first].map(
         ({ message: _body, deliveries, ...row }) => ({ ...row, deliveries: deliveries.length }),
       );
-      onMessages({
+      const sent = onMessages({
         'GET /api/events/ev_1/messages': () => json({ messages: summaries }),
         'GET /api/events/ev_1/messages/m_1': () => json({ message: first }),
         'GET /api/events/ev_1/messages/m_other': () => json({ message: other }),
@@ -1033,14 +1052,13 @@ describe('Messages at a desk (sc-3942)', () => {
         'POST /api/events/ev_1/messages/m_3/countdown': () => json({ sendsAt: music.sendsAt }),
         'DELETE /api/events/ev_1/messages/m_2/countdown': hold(gates.id),
         'DELETE /api/events/ev_1/messages/m_3/countdown': hold(music.id),
+        'GET /api/events/ev_1/messages/preview/g_ada': () => json(ADA_PREVIEW),
+        'POST /api/events/ev_1/messages/check': () =>
+          json({ people: 4, toldByEmail: 4, cantBeTold: [], rates: 'sealed' }),
       });
 
       const dinnerRow = () => screen.getByRole('button', { name: /Dinner starts at seven/ });
       const otherRow = () => screen.getByRole('button', { name: /The guest entrance/ });
-      if (another) {
-        fireEvent.click(await screen.findByRole('button', { name: /The guest entrance/ }));
-        await screen.findByRole('textbox', { name: 'Write a follow-up' });
-      }
       await waitFor(() => expect(dinnerRow().textContent).toContain('Follow-up ·'));
       fireEvent.click(dinnerRow());
       const dinner = await screen.findByRole('log', { name: 'Dinner starts at seven' });
@@ -1100,6 +1118,20 @@ describe('Messages at a desk (sc-3942)', () => {
       expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(
         two ? 'Gates open at six\n\nMusic starts at seven' : 'Gates open at six',
       );
+      if (two) {
+        await previewOn();
+        expect(await screen.findByRole('heading', { name: 'As Ada Obi will see it' })).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+        await screen.findByRole('button', { name: 'Send to 4 people' });
+        expect(
+          sent.find(({ line }) => line === 'POST /api/events/ev_1/messages/check')?.body,
+        ).toMatchObject({
+          follows: first.id,
+          audience: 'chosen',
+          guestIds: expect.arrayContaining(['g_ada', 'g_kwame']),
+        });
+      }
     },
   );
 
@@ -4196,23 +4228,6 @@ describe('Who gets it (sc-3957)', () => {
 });
 
 describe('Write it once (sc-3960)', () => {
-  const ADA_PREVIEW = {
-    guest: {
-      id: 'g_ada',
-      name: 'Ada Obi',
-      greetAs: 'Auntie Ada',
-      language: 'en',
-      languageFrom: 'host',
-    },
-    notices: [
-      {
-        channel: 'email',
-        subject: 'Adaeze and Tunde: a message from Ìrè Events',
-        text: 'Dear Auntie Ada,',
-      },
-    ],
-  };
-
   it('puts a token where Insert is pressed, and Send carries it as a token, not as braces', async () => {
     const sent = onMessages({
       'POST /api/events/ev_1/messages/check': () =>

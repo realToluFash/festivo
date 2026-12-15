@@ -119,18 +119,29 @@ describe('a follow-up Cancel answered away from its conversation (sc-172489)', (
   });
 
   it('opens the restored box from its own row and shows the banner there on a phone', () => {
-    const openRow = between('const back = restored.current.get(first.id);', '</CountedRow>');
-    expect(openRow).toContain('back.awaitingOpen || draft?.follows?.id !== first.id');
-    expect(openRow).toContain('restored.current.set(first.id, { ...back, awaitingOpen: false });');
-    expect(openRow).toContain('setDraft(back.draft);');
-    expect(openRow).toContain(
-      "if (phone && back.cancelled) tell(t('eventMessages.cancelledBack'));",
+    expect(page).toMatch(
+      /restoreFollowUp\(first\.id\);\s*setOpen\(\{ kind: 'message', id: first\.id \}\);/,
     );
-    expect(openRow).toContain("setOpen({ kind: 'message', id: first.id });");
+    const restore = between('const restoreFollowUp =', 'const backFromReached =');
+    expect(restore).toContain('restored.current.set(id, { ...saved, awaitingOpen: false });');
+    expect(restore).toContain('setDraft(saved.draft);');
+    expect(restore).toContain(
+      "if (phone && saved.cancelled) tell(t('eventMessages.cancelledBack'));",
+    );
     expect(page).toMatch(
       /rowsWithNewMessages\(\s*list\.kind === 'loaded' \? list\.rows : null,[^;]+\)\.filter\(\(row\) => !cancelledMessages\.has\(row\.id\)\)/,
     );
     expect(page).toContain('followed?.messages.filter((one) => !cancelledMessages.has(one.id))');
+  });
+
+  it('opens and focuses a pending cancelled draft when Back leaves Who it reached', () => {
+    expect(page).toMatch(/open.kind === 'reached'\s*\? \(\) => backFromReached\(open.of\)/);
+    const back = between('const backFromReached =', 'const leavesReminder');
+    expect(back).toContain('if (restoreFollowUp(id)) focusBody.current = true;');
+    expect(back).toContain("setOpen({ kind: 'message', id });");
+    expect(page).toContain('return saved.awaitingOpen && saved.cancelled;');
+    const reached = between('const reachedHead =', 'page =');
+    expect(reached.match(/onPress=\{\(\) => latestBack.current\?\.\(\)\}/g)).toHaveLength(2);
   });
 });
 

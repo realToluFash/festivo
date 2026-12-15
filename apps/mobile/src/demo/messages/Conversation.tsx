@@ -42,9 +42,11 @@ import {
 } from './MessagesModel.ts';
 import {
   type ResendTicks,
+  followCountOf,
   inviteCardOf,
   inviteReceiptOf,
   isPageOnly,
+  parkingLeftOf,
   reachViewOf,
   resendOf,
   resendTicksOf,
@@ -1252,6 +1254,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
         placeholder={placeholder}
         locked
         reason={talk.closed}
+        follow={followCountOf(m, key)}
         onOpen={() => talk.onFollowUp(key)}
       />
     );
@@ -1296,7 +1299,13 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
             {m.resending ? (
               <Resend talk={talk} of={key} />
             ) : (
-              <Receipt reached={reach.reached} of={reach.of} seen={reach.seen} onWho={talk.onWho} />
+              <Receipt
+                reached={reach.reached}
+                of={reach.of}
+                seen={reach.seen}
+                gone={!held && parkingLeftOf(m) === 0}
+                onWho={talk.onWho}
+              />
             )}
             {mark.line}
             {today}
@@ -1344,7 +1353,8 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
             <Receipt
               reached={row.reached}
               of={row.of}
-              seen={3}
+              seen={0}
+              line={null}
               onWho={() => talk.ownDesign(W.whoItReached)}
             />
             {mark.line}

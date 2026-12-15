@@ -1,13 +1,13 @@
 import { Link } from 'react-router';
 
 import { Brand } from '../components/Brand.tsx';
-import { AREAS, type Area, type Card, type SampleEvent, cardOf } from './events.ts';
+import { type Area, type Card, type SampleEvent, cardOf } from './events.ts';
+import { eventAreas, type Listed } from './eventAreas.ts';
 import { EventSideCard } from '../components/EventSideCard.tsx';
-import { Glyph, type GlyphName } from '../components/Glyph.tsx';
-import { NAV_AREAS, type NavArea, SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
+import { Glyph } from '../components/Glyph.tsx';
+import { type NavArea, SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
 import { AREA_NAMES, AW } from './assistantPanel.ts';
 import { AssistantButton } from './AssistantPanel.tsx';
-import { areaPath } from './handoff.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { OrgSwitcher } from './OrgSwitcher.tsx';
 import { BarMenu } from './PhoneBar.tsx';
@@ -32,29 +32,6 @@ const OWNER: Reader = { name: SAMPLE.name, initials: 'FA', role: 'Owner' };
 
 function whenOf(card: Card): string {
   return card.tags.map((tag) => tag.word).join(' · ');
-}
-
-interface Listed {
-  area: NavArea;
-  name: string;
-  to: string;
-  glyph: GlyphName;
-}
-
-/** The event's areas in the product's order (NAV_AREAS), Service between Menu and Seating, opening inside the event (sc-174312). */
-function eventAreas(eventId: string, without: readonly Area[]): readonly Listed[] {
-  return NAV_AREAS.flatMap((area): Listed[] => {
-    if (area === 'service')
-      return [
-        { area, name: AREA_NAMES.service, to: `/demo/events/${eventId}/service`, glyph: 'flame' },
-      ];
-    if (without.includes(area)) return [];
-    const one = AREAS.find((each) => each.area === area);
-
-    return one == null
-      ? []
-      : [{ area, name: one.name, to: areaPath(eventId, area), glyph: SIDE_AREA_GLYPHS[area] }];
-  });
 }
 
 /** ‹ Events and the event's card, at the sidebar's head and under Menu's sheet's Soirely, as the product's EventNav draws both. */

@@ -229,6 +229,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'who it reached, nobody left',
     'The same line, with no filter, no rows and no Resend',
   ],
+  followFewer: [
+    'a follow-up, two of its guests since gone',
+    'A follow-up goes to the same 140 guests, under the composer',
+  ],
+  followGone: [
+    'a follow-up, nobody left',
+    'No recipients remain on the guest list; Write a follow-up and Send off',
+  ],
   sentReached: ['who it reached, just sent', 'Reached 38 of 96 so far, filling in'],
   notMatched: ['a sender not matched', 'm.dubois@orange.fr, and Choose the guest'],
   matchPicker: ['who is this?', 'Camille Dubois picked, This is Camille Dubois'],

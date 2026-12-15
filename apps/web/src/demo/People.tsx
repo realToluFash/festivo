@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router';
 
 import { Brand } from '../components/Brand.tsx';
 import { Toast } from '../components/Toast.tsx';
-import { Glyph, type GlyphName } from '../components/Glyph.tsx';
+import { Glyph } from '../components/Glyph.tsx';
 import { LayersContext, useDeskLayers } from '../layers.ts';
 import { DoorArea, PrintPreview } from './DoorCode.tsx';
 import {
@@ -65,22 +65,10 @@ import { OrgPill } from '../components/OrgPill.tsx';
 import { OrgSwitcher } from './OrgSwitcher.tsx';
 import { BarMenu } from './PhoneBar.tsx';
 import { PhoneBarContext, usePhoneBar, usePhoneShell } from './phoneBar.ts';
+import { eventAreas, type Listed } from './eventAreas.ts';
+import { sampleEvent } from './events.ts';
 
 const RETRY_MS = 1200;
-
-const AREAS: readonly (readonly [string, GlyphName])[] = [
-  ['Overview', 'overview'],
-  ['Guests', 'users'],
-  ['Menu', 'menu'],
-  ['Service', 'flame'],
-  ['Seating', 'seating'],
-  ['Messages', 'messages'],
-  ['Schedule', 'clock'],
-  ['Staff', 'staff'],
-  ['People', 'people'],
-  ['Budget', 'budget'],
-  ['Reports', 'reports'],
-];
 
 /** People on an event at a desk (Web-People.dc.html, page 28), under a crumb row as wide as the event page, as Guests is (sc-69635): one list, the role in a dialog, on sample data; the door code's states add its card (Access-A-Web, page e28). */
 export function People() {
@@ -457,6 +445,50 @@ function PlacePill({ place, tell }: { place: EventPlace; tell: Tell }) {
   );
 }
 
+/** One of the event's areas: it opens that area as the event's sidebar does (sc-178429), and the door code's event, which has no sample pages, keeps the stand-in. */
+function AreaPlace({
+  one,
+  real,
+  tell,
+  onFollow,
+}: {
+  one: Listed;
+  real: boolean;
+  tell: Tell;
+  onFollow?: () => void;
+}) {
+  const on = one.area === 'people';
+  const className = on ? 'today-place is-on' : 'today-place';
+
+  if (real)
+    return (
+      <Link
+        className={className}
+        to={one.to}
+        aria-current={on ? 'page' : undefined}
+        onClick={onFollow}
+      >
+        <Glyph name={one.glyph} />
+        {one.name}
+      </Link>
+    );
+
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-current={on ? 'page' : undefined}
+      onClick={() => {
+        onFollow?.();
+        if (!on) tell(`${one.name} has its own design.`);
+      }}
+    >
+      <Glyph name={one.glyph} />
+      {one.name}
+    </button>
+  );
+}
+
 /** The event's sidebar at a desk (EventView-B): ‹ Events, the event, its areas with People selected, and who is looking. */
 function EventSidebar({
   viewer,
@@ -470,6 +502,8 @@ function EventSidebar({
   inert: boolean;
 }) {
   const bar = usePhoneBar();
+  const areas = eventAreas(place.eventId);
+  const real = sampleEvent(place.eventId) != null;
 
   return (
     <nav className="today-side people-side" aria-label={place.event} inert={inert}>
@@ -483,20 +517,9 @@ function EventSidebar({
             <nav className="ev-side-nav" aria-label={place.event}>
               <PeopleEventHead place={place} onFollow={close} />
               <ul className="today-places">
-                {AREAS.map(([label, glyph]) => (
-                  <li key={label}>
-                    <button
-                      type="button"
-                      className={label === 'People' ? 'today-place is-on' : 'today-place'}
-                      aria-current={label === 'People' ? 'page' : undefined}
-                      onClick={() => {
-                        close();
-                        if (label !== 'People') tell(`${label} has its own design.`);
-                      }}
-                    >
-                      <Glyph name={glyph} />
-                      {label}
-                    </button>
+                {areas.map((one) => (
+                  <li key={one.area}>
+                    <AreaPlace one={one} real={real} tell={tell} onFollow={close} />
                   </li>
                 ))}
               </ul>
@@ -508,17 +531,9 @@ function EventSidebar({
       <SearchRow />
       <PeopleEventHead place={place} />
       <ul className="today-places">
-        {AREAS.map(([label, glyph]) => (
-          <li key={label}>
-            <button
-              type="button"
-              className={label === 'People' ? 'today-place is-on' : 'today-place'}
-              aria-current={label === 'People' ? 'page' : undefined}
-              onClick={() => label !== 'People' && tell(`${label} has its own design.`)}
-            >
-              <Glyph name={glyph} />
-              {label}
-            </button>
+        {areas.map((one) => (
+          <li key={one.area}>
+            <AreaPlace one={one} real={real} tell={tell} />
           </li>
         ))}
       </ul>
