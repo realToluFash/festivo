@@ -486,6 +486,24 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     expect(lines({ ...wedding, venue: null }, { ...wedding, venue: null })).toEqual([]);
   });
 
+  it('puts a message to many marked done at the top of Done, above a message sent since, as the app does', () => {
+    const writing = changed(seedOf('manyNeedsYou'), { kind: 'compose', draft: draftOf(COMING) });
+    let sent = changed(writing, { kind: 'go' });
+
+    for (let second = 0; second < 10; second += 1) sent = changed(sent, { kind: 'tick' });
+    sent = changed(sent, { kind: 'stage', from: 'sending', to: 'sent' });
+    sent = changed(sent, { kind: 'open', id: 'parking' });
+    sent = changed(sent, { kind: 'done', id: 'new', at: '10:04' });
+    expect(ids(sectionsOf(sent, GROUPS).done)[0]).toBe('new');
+
+    const done = sectionsOf(
+      changed(sent, { kind: 'done', id: 'parking', at: '10:05' }),
+      GROUPS,
+    ).done;
+
+    expect(ids(done).slice(0, 2)).toEqual(['parking', 'new']);
+  });
+
   it('moves a conversation to Done and back, and a reply that arrives to the top', () => {
     const done = changed(seedOf('inUse'), { kind: 'done', id: 'kwame', at: '09:41' });
 

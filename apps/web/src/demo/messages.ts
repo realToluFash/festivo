@@ -5131,11 +5131,13 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
       .filter((one) => one.row.tag?.kind !== 'waiting' || marked(one.row.id))
       .map((one) => doneRow(one.row)),
   );
-  done.push(
-    ...inbox.done
-      .filter((id) => here(id) && !threads.includes(id) && !scheds.some((one) => one.id === id))
-      .map((id) => doneRow(rowOf(inbox, id, groups))),
-  );
+  const toMany = (id: ConvoId) => id === 'parking' || id === 'receipts';
+  const markedDone = inbox.done
+    .filter((id) => here(id) && !threads.includes(id) && !scheds.some((one) => one.id === id))
+    .map((id) => ({ id, row: doneRow(rowOf(inbox, id, groups)) }));
+
+  done.unshift(...markedDone.filter((one) => toMany(one.id)).map((one) => one.row));
+  done.push(...markedDone.filter((one) => !toMany(one.id)).map((one) => one.row));
   done.push(
     ...SENT_TO.filter((id) => here(id) && outsIn(inbox, id).length === 0).map((id) =>
       sentToRow(id, groups),
