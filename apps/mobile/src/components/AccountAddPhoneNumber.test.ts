@@ -28,8 +28,7 @@ describe('Add reads Adding… while its request is out (sc-149967)', () => {
 
   it('shows and names the verb by them while busy, and reads them out once', () => {
     expect(nav).toContain('verb?.busy === true ? (verb.busyLabel ?? verb.label) : verb?.label');
-    expect(nav).toContain('useSendingWords(verb?.busy === true ? verb.busyLabel : undefined)');
-    expect(nav).toContain('accessibilityLabel={verbLabel}');
+    expect(nav).toContain('useSendingWords(verb?.busy === true ? verb.busyLabel : undefined);');
   });
 
   it('with the words in all four catalogues, ending in one ellipsis character', () => {
@@ -39,5 +38,15 @@ describe('Add reads Adding… while its request is out (sc-149967)', () => {
       ) as { contacts: Record<string, string> };
       expect(contacts.adding).toMatch(/^[^…]*[^.…]…$/u);
     }
+  });
+});
+
+describe('Adding… heard once with TalkBack (sc-162335)', () => {
+  it('reads the words out after a press on Add as after the keys’ Done', () => {
+    expect(add).toContain('onPress: (sendingSaid) => void add(sendingSaid),');
+    expect(add).toContain(
+      "onSubmitEditing={() => void add(() => onceSendingSaid(t('contacts.adding')))}",
+    );
+    expect(add).toContain("onSubmit={() => void add(() => onceSendingSaid(t('contacts.adding')))}");
   });
 });

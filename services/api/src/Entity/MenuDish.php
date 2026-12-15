@@ -54,9 +54,17 @@ class MenuDish
     #[ORM\Column(type: Types::JSON)]
     private array $diets;
 
-    /** In the event's currency's minor unit, taken from the variant a dish folded back from (sc-3903); null is unpriced. */
+    /** Cost per cover in the event's currency's minor unit (sc-100), or the variant's a dish folded back from (sc-3903); null is unpriced, never zero. A dish with variants has none. */
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
-    private ?string $costMinor = null;
+    private ?int $costMinor = null;
+
+    /** The library Last price's currency when it was not the event's, so the copy's Cost was left for the host to set. */
+    #[ORM\Column(type: Types::STRING, length: 3, nullable: true)]
+    private ?string $pricedIn = null;
+
+    /** The Cost is the library's Last price, copied when the dish was added, until somebody changes it. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $costFilled = false;
 
     #[ORM\Column(type: Types::SMALLINT)]
     private int $position;
@@ -81,9 +89,24 @@ class MenuDish
         $this->position = $position;
     }
 
-    public static function copyOf(Dish $dish, MenuCourse $course, int $position): self
+    /** A Last price in the event's currency becomes the copy's Cost; one in another currency is never converted and leaves it unpriced. A dish with variants prices them instead. */
+    public static function copyOf(Dish $dish, MenuCourse $course, int $position, string $eventCurrency, bool $withVariants): self
     {
-        return new self($course, $dish, $dish->getName(), $dish->getDescription(), $dish->getAllergens(), $dish->getDiets(), $position);
+        $copy = new self($course, $dish, $dish->getName(), $dish->getDescription(), $dish->getAllergens(), $dish->getDiets(), $position);
+        $price = $dish->getLastPriceMinor();
+
+        if (null === $price || $withVariants) {
+            return $copy;
+        }
+
+        if ($dish->getLastPriceCurrency() === $eventCurrency) {
+            $copy->costMinor = $price;
+            $copy->costFilled = true;
+        } else {
+            $copy->pricedIn = $dish->getLastPriceCurrency();
+        }
+
+        return $copy;
     }
 
     public function getId(): Uuid
@@ -137,7 +160,31 @@ class MenuDish
 
     public function getCostMinor(): ?int
     {
-        return null === $this->costMinor ? null : (int) $this->costMinor;
+        return $this->costMinor;
+    }
+
+    public function getPricedIn(): ?string
+    {
+        return $this->pricedIn;
+    }
+
+    public function isCostFilled(): bool
+    {
+        return $this->costFilled;
+    }
+
+    /** A cost saved clears the line saying the library priced it in another currency; any change stops it being the library's. */
+    public function setCostMinor(?int $costMinor): void
+    {
+        if ($costMinor !== $this->getCostMinor()) {
+            $this->costFilled = false;
+        }
+
+        $this->costMinor = $costMinor;
+
+        if (null !== $costMinor) {
+            $this->pricedIn = null;
+        }
     }
 
     /** The dish becomes the one variant left: its allergens, diets and cost, which may be none. */
@@ -145,13 +192,17 @@ class MenuDish
     {
         $this->allergens = $variant->getAllergens();
         $this->diets = $variant->getDiets();
-        $this->costMinor = null === $variant->getCostMinor() ? null : (string) $variant->getCostMinor();
+        $this->costMinor = $variant->getCostMinor();
+        $this->pricedIn = null;
+        $this->costFilled = false;
     }
 
-    /** Its variants carry the cost from here on, so the dish lets go of the one a fold gave it. */
+    /** Its variants carry the cost from here on, so the dish lets go of its own. */
     public function takeVariants(): void
     {
         $this->costMinor = null;
+        $this->pricedIn = null;
+        $this->costFilled = false;
     }
 
     public function rename(string $name, ?string $description): void

@@ -88,6 +88,7 @@ describe('Overrides on Billing in the support console (sc-147454)', () => {
     const what = within(dialog).getByLabelText('What');
     expect(within(what).queryByRole('option', { name: 'Audit log' })).not.toBeNull();
     expect(within(what).queryByRole('option', { name: 'Seating' })).toBeNull();
+    expect(within(what).queryByRole('option', { name: 'Guest data deletion' })).toBeNull();
     fireEvent.change(what, { target: { value: 'feature:audit_log' } });
     expect(within(dialog).queryByRole('radio')).toBeNull();
     const value = within(dialog).getByRole('group', { name: 'New value' });

@@ -3,7 +3,7 @@ import type { LeftOut } from './guestsRemind.ts';
 import { MESSAGES_AT, changed, draftOf, freshId, keepInbox, keptInbox } from './messages.ts';
 import { type Pickable, adopt, choseAudience, idOf } from './messagesChoose.ts';
 
-function pickableOf(guest: Guest): Pickable {
+export function pickableOf(guest: Guest): Pickable {
   return {
     id: `list-${guest.id}`,
     name: guest.name,
@@ -31,4 +31,21 @@ export function openReminder(
   );
 
   return MESSAGES_AT;
+}
+
+const CARRIED = ['assistant', 'locale'] as const;
+
+/** New message opened from Guests keeps the page's `?assistant=` and `?locale=`, so its To row is the one Messages shows (sc-162660) and the reminder footer stays in that language (sc-159620). */
+export function carriedTo(at: string, from: URLSearchParams): string {
+  const kept = new URLSearchParams();
+
+  for (const key of CARRIED) {
+    const value = from.get(key);
+
+    if (value != null) kept.set(key, value);
+  }
+
+  const query = kept.toString();
+
+  return query === '' ? at : `${at}?${query}`;
 }

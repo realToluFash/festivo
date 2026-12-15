@@ -7,14 +7,17 @@ namespace App\Tests\Functional;
 use App\Domain\Organisation\Handover\ResponsibleFields;
 use App\Entity\AuditExport;
 use App\Entity\BudgetShareLink;
+use App\Entity\BudgetTemplate;
 use App\Entity\CalendarFeed;
 use App\Entity\Consultation;
+use App\Entity\CreditCorrection;
 use App\Entity\CreditPackPurchase;
 use App\Entity\DoorCode;
 use App\Entity\DoorCodeRedemption;
 use App\Entity\EmailAddress;
 use App\Entity\Enquiry;
 use App\Entity\EnquiryNote;
+use App\Entity\Event;
 use App\Entity\EventChange;
 use App\Entity\EventMute;
 use App\Entity\EventPerson;
@@ -24,6 +27,7 @@ use App\Entity\GuestDataHold;
 use App\Entity\GuestErasure;
 use App\Entity\GuestImport;
 use App\Entity\GuestMessage;
+use App\Entity\GuestMessageTold;
 use App\Entity\GuestReplyLook;
 use App\Entity\GuestRequest;
 use App\Entity\GuestWhatsAppConsent;
@@ -42,6 +46,7 @@ use App\Entity\Passkey;
 use App\Entity\PasskeyChallenge;
 use App\Entity\PasswordResetToken;
 use App\Entity\PasswordSetCode;
+use App\Entity\PaymentRefund;
 use App\Entity\PhoneNumber;
 use App\Entity\PlateChange;
 use App\Entity\PlatesPerTrip;
@@ -112,16 +117,22 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
     private const array NOT_WORK = [
         AuditExport::class . '::askedBy' => self::REQUEST,
         BudgetShareLink::class . '::createdBy' => self::HISTORY,
+        BudgetTemplate::class . '::savedBy' => self::HISTORY,
         CalendarFeed::class . '::user' => self::ACCOUNT,
         Consultation::class . '::bookedBy' => self::HISTORY,
         Consultation::class . '::ledBy' => self::UNLED,
+        CreditCorrection::class . '::askedBy' => self::REQUEST,
+        CreditCorrection::class . '::decidedBy' => self::HISTORY,
         CreditPackPurchase::class . '::openedBy' => self::HISTORY,
+        PaymentRefund::class . '::askedBy' => self::REQUEST,
+        PaymentRefund::class . '::decidedBy' => self::HISTORY,
         DoorCode::class . '::madeBy' => self::HISTORY,
         DoorCodeRedemption::class . '::user' => self::WHO_JOINED,
         EmailAddress::class . '::user' => self::ACCOUNT,
         Enquiry::class . '::assignedTo' => self::UNASSIGNED,
         Enquiry::class . '::createdBy' => self::HISTORY,
         EnquiryNote::class . '::author' => self::HISTORY,
+        Event::class . '::madeLiveBy' => self::HISTORY,
         EventChange::class . '::actor' => self::HISTORY,
         EventMute::class . '::user' => self::ACCOUNT,
         EventPerson::class . '::grantedBy' => self::HISTORY,
@@ -137,6 +148,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         GuestImport::class . '::reversedBy' => self::HISTORY,
         GuestMessage::class . '::cancelledBy' => self::HISTORY,
         GuestMessage::class . '::createdBy' => self::HISTORY,
+        GuestMessageTold::class . '::markedBy' => self::HISTORY,
         GuestReplyLook::class . '::user' => self::ACCOUNT,
         GuestRequest::class . '::raisedBy' => self::HISTORY,
         GuestRequest::class . '::closedBy' => self::HISTORY,

@@ -26,6 +26,8 @@ import {
   reshaped,
   samplePlan,
   sampleTray,
+  CHIEF_HOUSEHOLD,
+  restOf,
   say,
   tableSizeRefusal,
   seatAt,
@@ -38,6 +40,9 @@ import {
   AT_100,
   ORGANISATION_COUNTRY,
 } from './seating.ts';
+import { type History, type Step, NO_HISTORY } from './floorHistory.ts';
+import { type UndoLang, isUndoState } from './floorUndo.ts';
+import { undoSeedOf } from './floorUndoSeed.ts';
 import {
   type AutoSeat,
   type AutoState,
@@ -211,8 +216,10 @@ export type Paper =
 export interface Bar {
   kind: 'tint' | 'amber' | 'undo';
   words: string;
-  does?: 'placing' | 'pick' | 'undo';
+  does?: 'placing' | 'pick' | 'undo' | 'restore';
   at?: 'floor';
+  /** sc-5029: this Undo is the room history's latest step, not a seating's own one-step Undo. */
+  room?: true;
 }
 
 export interface FieldSeed {
@@ -341,6 +348,12 @@ export interface Ui {
   rf: RoomUi;
   /** sc-4718: the organisation's layouts, saved from a plan's room and started from on an event with none. */
   lay: LayoutUi;
+  /** sc-5029: Undo and Redo for where the room's items are and whether they exist, while the Seating page is open. */
+  hist: History;
+  /** sc-5029: steps not saved, kept in this browser; while set, the restore question holds the plan's items. */
+  kept: { steps: readonly Step[] } | null;
+  /** sc-5029's fr and pt states: the history's words in that language. */
+  undoLang: UndoLang;
 }
 
 const NO_DOCS: Record<Doc, DocState> = {
@@ -401,6 +414,9 @@ export function freshUi(): Ui {
     chairLabel: null,
     pop: null,
     undo: null,
+    hist: NO_HISTORY,
+    kept: null,
+    undoLang: 'en',
     tablesSection: null,
     listTab: null,
     listOpen: null,
@@ -569,6 +585,7 @@ export function seedOf(state: SeatingState | null): Ui {
   if (isNoteState(state)) return notesSeedOf(ui, state);
   if (isFeatureState(state)) return featureSeedOf(ui, state);
   if (isLayoutState(state)) return layoutSeedOf(ui, state);
+  if (isUndoState(state)) return undoSeedOf(ui, state);
   if (isShareState(state)) {
     const start = SHARE_STATES[state];
 
@@ -1224,6 +1241,20 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, chosen: ['t4'], colleague: { id: 't9', at: [1700, 1180] } };
     case 'seat':
       return { ...ui, tab: 'seat' };
+    case 'householdWithout':
+      return { ...ui, tab: 'seat', tray: [CHIEF_HOUSEHOLD, ...ui.tray] };
+    case 'householdPlaceLeft': {
+      const { unnamed: _unnamed, ...named } = CHIEF_HOUSEHOLD;
+      const both: Party = { ...named, companions: named.companions.slice(0, 1) };
+      const next = seated(plan, [both, ...ui.tray], both.id, 't9');
+
+      return {
+        ...ui,
+        tab: 'seat',
+        plan: next.plan,
+        tray: [restOf(restOf(CHIEF_HOUSEHOLD)), ...next.tray],
+      };
+    }
     case 'picked':
       return {
         ...ui,
@@ -2693,5 +2724,9 @@ function layoutSeedOf(start: Ui, state: LayoutState): Ui {
       return list({}, { asking: { kind: 'deleteLayout', id: 'lay-lawn' } });
     case 'layReadOnly':
       return { ...start, readOnly: true, people: [YOU, PRIYA] };
+    case 'layHeadEs':
+      return { ...start, lay: { ...start.lay, head: 'es' } };
+    case 'layHeadFr':
+      return { ...start, lay: { ...start.lay, head: 'fr' } };
   }
 }

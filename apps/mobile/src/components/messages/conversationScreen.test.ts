@@ -24,8 +24,9 @@ describe('An opened message on its own screen (sc-125896)', () => {
   });
 
   it('is laid over the whole frame, as the demo’s EventFrame overlay, and goes with Back', () => {
-    expect(messages).toContain("const overFrame = pushedOpen && open?.kind === 'message';");
-    expect(messages).toMatch(/<OverFrame>\s*\{pushed\}\s*\{toast\}\s*<\/OverFrame>/);
+    expect(messages).toMatch(
+      /\{pushedOpen \? \(\s*<OverFrame>\s*\{pushed\}\s*\{toast\}\s*<\/OverFrame>/,
+    );
     expect(overlay).toContain('useEffect(() => () => store?.set(null), [store]);');
     expect(frame.indexOf('<FrameOverlayHost store={overlay} />')).toBeGreaterThan(
       frame.indexOf('<TabBar inEvent={inEvent} />'),
@@ -53,7 +54,9 @@ describe('An opened message on its own screen (sc-125896)', () => {
   });
 
   it('holds the stream to the foot and opens it at its last message', () => {
-    expect(opened).toMatch(/<FootStream phone=\{phone\}>\s*\{shown != null && <DayRule/);
+    expect(opened).toMatch(
+      /<FootStream\s+phone=\{phone\}\s+least=\{footShrinks \? CHECK_FOOT : 0\}[^>]*>\s*\{shown != null && <DayRule/,
+    );
     expect(foot).toContain('styles.stream');
     expect(messages).toMatch(/ {2}stream: \{ flexGrow: 1, justifyContent: 'flex-end'/);
     expect(foot).toContain('onLayout={toEnd}');
@@ -68,6 +71,23 @@ describe('An opened message on its own screen (sc-125896)', () => {
     expect(messages).toContain('{page != null && !pushedOpen ? (');
     expect(messages).toContain(
       "importantForAccessibility={pushedOpen ? 'no-hide-descendants' : 'auto'}",
+    );
+  });
+
+  it('defers the open follow-up check only on Android phones with the keyboard down', () => {
+    expect(opened).toContain('const footShrinks = phone && !keysUp;');
+    expect(opened).toMatch(
+      /revealCheck=\{\s*Platform\.OS === 'android' &&\s*footShrinks &&\s*followingOpen &&\s*draft\?\.step\.kind === 'check'\s*\}/,
+    );
+    expect(foot).toContain('const toEnd = revealCheck ? revealAfterMount : scrollToEnd;');
+    expect(foot).toContain('pendingScroll.current = afterMount(');
+  });
+
+  it('cancels a pending reveal on drag and reveals the error after a failed press', () => {
+    expect(opened).toContain("going={draft?.step.kind === 'check' ? draft.step.going : undefined}");
+    expect(foot).toMatch(/draggedCheck\.current = true;\s*cancelScroll\(\);/);
+    expect(foot).toMatch(
+      /if \(!revealCheck \|\| going\?\.notSent == null\) return;\s*draggedCheck\.current = false;\s*cancelScroll\(\);\s*revealAfterMount\(\);\s*\}, \[cancelScroll, going, revealAfterMount, revealCheck\]\);/,
     );
   });
 
@@ -94,5 +114,30 @@ describe('An opened message on its own screen (sc-125896)', () => {
   it('lays the pushed page on the card ground, as the demo does', () => {
     expect(pushed).toContain('backgroundColor: tokens.colorCard,');
     expect(pushed).not.toContain('colorPage');
+  });
+});
+
+describe('Who it reached on a phone (sc-3966, ux #131070)', () => {
+  const reached = opened.slice(
+    opened.indexOf('const reachedHead = phone ? ('),
+    opened.indexOf('<FootStream'),
+  );
+
+  it('is laid over the whole frame as an opened message is', () => {
+    expect(messages).toContain(
+      "phone && page != null && (open?.kind === 'message' || open?.kind === 'reached');",
+    );
+  });
+
+  it('has its own top row, Back then the title and its line, clear of both safe areas', () => {
+    expect(reached).toContain('marginTop: insets.top');
+    expect(reached).toContain('Math.max(insets.bottom, tokens.spaceLg)');
+    expect(reached).toMatch(
+      /<View style=\{styles\.reachedTop\}>\s*<Back\s+label=\{backLabel\}\s+onPress=\{\(\) => latestBack\.current\?\.\(\)\}/,
+    );
+    expect(reached.indexOf('styles.reachedTop')).toBeLessThan(
+      reached.indexOf('styles.reachedTitle'),
+    );
+    expect(reached.indexOf('styles.reachedTitle')).toBeLessThan(reached.indexOf('{line}'));
   });
 });

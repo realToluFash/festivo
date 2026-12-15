@@ -91,8 +91,6 @@ export const BW = {
   onTonight: 'Tonight you’re on',
   yourShift: 'Your shift',
   yourLead: 'Your lead',
-  noLead: 'No lead named yet',
-  floorLead: 'Floor lead',
   beforeYouStart: 'Before you start',
   checkTitle: 'Check it before it goes',
   people: (n: number) => plural(n, '{n} person', '{n} people'),

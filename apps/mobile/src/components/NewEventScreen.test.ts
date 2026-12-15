@@ -26,6 +26,18 @@ function refusal(violations: { propertyPath: string; message: string; code: stri
   return new ApiError(problem, new Response(JSON.stringify(problem), { status: 422 }));
 }
 
+describe('enquiry proposals follow their field’s messages (sc-31233)', () => {
+  it('reads a field’s error or help before its proposal', () => {
+    const field = readFileSync(join('src', 'components', 'EventField.tsx'), 'utf8');
+    expect(field).toContain('[headID, boxID, linesID, afterID]');
+  });
+
+  it('reads the date and time controls and their messages before the proposal', () => {
+    const edits = readFileSync(join('src', 'components', 'EventEdits.tsx'), 'utf8');
+    expect(edits).toContain('[pairID, linesID, proposalID]');
+  });
+});
+
 describe("the app's New event refuses on its fields (sc-48607)", () => {
   it('focuses Event name when a blank event is sent', () => {
     const blank = blankEvent({ timezone: 'Africa/Lagos', currency: 'NGN' });
@@ -48,7 +60,7 @@ describe("the app's New event refuses on its fields (sc-48607)", () => {
 
   it('says Created once its cover is settled, and opens the event after the line has been up', () => {
     expect(send).toMatch(
-      /const created = await api\.createEvent\([\s\S]*await coverAfterCreate\([\s\S]*setStatus\('created'\);\s*setOpening\(created\.id\);/u,
+      /const created = await createFrom\([\s\S]*await coverAfterCreate\([\s\S]*setStatus\('created'\);\s*setOpening\(created\.id\);/u,
     );
     expect(send).not.toContain('onCreated(');
     expect(screen).toContain('const OPENING_MS = 1600;');

@@ -45,8 +45,15 @@ deploy/deploy.sh <sha>
 | `scheduler`                    | every line of `services/api/config/crontab` through supercronic, the checks below among them, and `app:two-factor-recovery:expire` every 5 minutes (sc-509) |
 | `backup`                       | the nightly database backup at 04:00 UTC and its check at 06:00 UTC (`deploy/backup/crontab`; Backups, below)                                               |
 | `log-sweep`                    | every hour, deletes the lines older than 30 days from Docker's log files (Logs, below)                                                                      |
+| `render`                       | the PDF service (floor plans, table lists, table cards), internal only: 1 CPU, 1g, `RENDER_CONCURRENCY` at its default of 2                                 |
 | `web`                          | the web client's image                                                                                                                                      |
 | `postgres`, `redis`, `mercure` | the stores and the realtime hub, on the internal network only                                                                                               |
+
+**Render size.** `render` runs with `cpus: 1` and `mem_limit: 1g`, and `RENDER_CONCURRENCY`
+is left at its default of 2 (`services/render/server.py`; sc-149889). The same size is set in
+`compose.yaml` (`render`) and in CI's Render job (`--cpus 1 --memory 1g` in
+`.github/workflows/pull-request.yml`); change all three together. The API finds it by
+`RENDER_URL`, `http://render:8000` unless `deploy/.env` says otherwise.
 
 **Timeouts at the proxy.** `/api/assistant/*` may take 200 s before the API answers:
 seating and floor plan take up to 180 s with the fallback (sc-3987). Its routes today
@@ -98,6 +105,9 @@ port and `REDIS_PASSWORD`; this path does not set it.
   address no internet caller comes from (sc-87247). A refused bounce never reaches the rate check,
   so the rate alert cannot catch a wrong value: **after each deploy, send a test webhook
   from the provider and confirm it is recorded.**
+- **Billing** (`PADDLE_API_BASE`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`,
+  `PADDLE_CLIENT_TOKEN`, sc-159404): all four or none. On production the pre-flight refuses
+  Paddle's sandbox and a half-set group; `docs/ops/billing-credentials.md` says who makes each.
 - Every other provider's credentials are in `deploy/env.example`, one per line. A
   variable that `env.example` does not list is read by nothing, and the pre-flight
   refuses it: `MERCURE_JWT_SECRET` is gone from the repository for that reason.
@@ -109,7 +119,8 @@ production, and `deploy/preflight.sh` refuses any other value. A QA deploy:
 
 - **may leave these empty, which turns them off**: the mail webhook
   (`MAIL_WEBHOOK_SECRET`, `MAIL_WEBHOOK_ALLOWED_RANGES`), storage, SMS, WhatsApp, Google
-  sign-in, Apple sign-in and the assistant. The pre-flight names each one it found off.
+  sign-in, Apple sign-in, the assistant and billing (the four `PADDLE_` keys; the
+  all-or-none rule is production's, and QA may hold sandbox values). The pre-flight names each one it found off.
   It still refuses every other empty key, `APP_HOST`, `API_HOST`, `ACME_EMAIL`,
   `MAILER_DSN` and the generated secrets among them.
 - **catches every email in Mailpit** on the server, which relays nothing. Set

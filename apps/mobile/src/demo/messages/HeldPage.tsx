@@ -86,7 +86,7 @@ export function HeldPage({
 
 function WayPast({ state }: { state: HeldState | undefined }) {
   const start = heldAskOf(state);
-  const { ask, onAsk, sentRef } = useOwnerAsk(start.ask);
+  const { ask, onAsk, sentRef, notSent } = useOwnerAsk(start.ask);
   const sent = say.ownersAsked(start.owners);
 
   if (start.canBill)
@@ -117,7 +117,7 @@ function WayPast({ state }: { state: HeldState | undefined }) {
       />
       {ask === 'failed' && (
         <ReadOut
-          words={WW.askFailed}
+          words={notSent}
           interrupts
           accessibilityRole="alert"
           style={styles.row}
@@ -125,7 +125,7 @@ function WayPast({ state }: { state: HeldState | undefined }) {
         >
           <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.3} />
           <Text size={14} weight="semibold" style={[styles.grow, styles.broken]}>
-            {WW.askFailed}
+            {notSent}
           </Text>
         </ReadOut>
       )}

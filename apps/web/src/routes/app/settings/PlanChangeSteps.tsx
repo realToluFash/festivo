@@ -249,6 +249,18 @@ export function PlanSteps({
     );
   }
 
+  // A trial is changed only by talking to Soirely, to keep Enterprise after it (sc-147457).
+  if (plan.trial) {
+    return manages ? (
+      <>
+        <OnCard>{t('planAndBilling.trial.talk')}</OnCard>
+        <div className="pb-steps">
+          <TalkToUs organisationId={organisationId} plan="enterprise" className="desk-step" />
+        </div>
+      </>
+    ) : null;
+  }
+
   if (contract) {
     return manages ? (
       <>

@@ -20,7 +20,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { focusChecked, focusRefused } from './Field.tsx';
-import { putKeysAway, raiseKeysOn, useKeysUp } from './keyboardWatch.ts';
+import { putKeysAway, raiseKeysOn, useKeysUp, useWindowKeysCover } from './keyboardWatch.ts';
 import { useSendingWords } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import {
@@ -140,6 +140,7 @@ export function CreateWalkWindow<Made>({
   const accessibilitySizes = useAccessibilitySizes();
   const phone = kind === 'phone';
   const keysUp = useKeysUp();
+  const [windowHeight, setWindowHeight] = useState<number | null>(null);
   const sideways = onItsSideTyping({ phone, width, height, keysUp });
   const look = useMemo<Look>(
     () => ({ phone, large: phone && accessibilitySizes, sideways }),
@@ -169,6 +170,7 @@ export function CreateWalkWindow<Made>({
   if (open && !present) setPresent(true);
   const wanted = phone ? open : present;
   const { shown, gone } = useWindowTurn(useModalOpen(wanted && here));
+  const keysCover = useWindowKeysCover(shown && !phone ? windowHeight : null, keysUp);
   const [onScreen, setOnScreen] = useState(false);
   if (!shown && onScreen) setOnScreen(false);
   const readerOn = useScreenReaderOn();
@@ -210,7 +212,7 @@ export function CreateWalkWindow<Made>({
   useOpenSheet(open, onCancel, creating);
 
   useFocusBack(open || landed, opening.opener ?? nobody);
-  useSendingWords(creating ? t('createOrganisation.creating') : undefined);
+  const sendingSaid = useSendingWords(creating ? t('createOrganisation.creating') : undefined);
 
   useEffect(() => {
     if (open && !here && !landed) onCancel();
@@ -377,9 +379,10 @@ export function CreateWalkWindow<Made>({
   useEffect(() => {
     if (!creating) return;
     let live = true;
-    void create(walk).then((answer) => {
+    void create(walk).then(async (answer) => {
       // Once the server has made it, it is joined even if the walk has gone.
       if (answer.kind === 'created') {
+        await sendingSaid();
         setLanded(true);
         onCreated(answer.made);
         return;
@@ -448,12 +451,7 @@ export function CreateWalkWindow<Made>({
           width: CARD,
           height: frame.panel,
         };
-  const primaryLabel =
-    walk.step === 3
-      ? creating
-        ? t('createOrganisation.creating')
-        : t('createOrganisation.create')
-      : t('steps.continue');
+  const primaryLabel = walk.step === 3 ? t('createOrganisation.create') : t('steps.continue');
   const placed = footPlace({ phone, width, height, keysUp, step: walk.step });
   const lined = walk.step === 3 && (walk.termsNamed ?? terms) != null;
   const told = walk.step === 3 && walk.sent === 'terms';
@@ -485,6 +483,7 @@ export function CreateWalkWindow<Made>({
       <WalkButton
         takesFocus={!talkBack}
         label={primaryLabel}
+        busyLabel={t('createOrganisation.creating')}
         busy={creating}
         reduced={reduced}
         height={look.large ? 64 : tokens.sizeHitPhoneHero}
@@ -679,7 +678,11 @@ export function CreateWalkWindow<Made>({
               testID="createWalk.scrim"
             />
           </Animated.View>
-          <KeyboardAvoidingView behavior="padding" style={styles.fill} pointerEvents="box-none">
+          <View
+            style={[styles.fill, { paddingBottom: keysCover }]}
+            onLayout={(event) => setWindowHeight(event.nativeEvent.layout.height)}
+            pointerEvents="box-none"
+          >
             <View
               style={[styles.room, roomPadding(kind === 'tabletLandscape', keysUp)]}
               pointerEvents="box-none"
@@ -752,6 +755,7 @@ export function CreateWalkWindow<Made>({
                         <WalkButton
                           takesFocus={!talkBack}
                           label={primaryLabel}
+                          busyLabel={t('createOrganisation.creating')}
                           busy={creating}
                           reduced={reduced}
                           height={tokens.sizeHitPhonePrimary}
@@ -766,7 +770,7 @@ export function CreateWalkWindow<Made>({
                 </View>
               </Animated.View>
             </View>
-          </KeyboardAvoidingView>
+          </View>
         </>
       )}
       {walk.asking && (
@@ -797,8 +801,9 @@ function roomPadding(landscape: boolean, keysUp: boolean) {
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  shrink: { flexGrow: 0, flexShrink: 1 },
+  // flexShrink: 1 is the fix: flex: 1 shrinks by 0, so after a search the list kept its content height and ran past the card's foot (sc-149666).
+  fill: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
+  shrink: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
   clip: { overflow: 'hidden' },
   screen: { backgroundColor: tokens.colorCard },
   step: { flexGrow: 1, flexShrink: 1 },

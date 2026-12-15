@@ -1,4 +1,4 @@
-import type { Decisions, ImportColumn, SheetRow } from '@soirely/domain';
+import type { Decisions, ImportColumn, PastedGuestRow, SheetRow } from '@soirely/domain';
 
 const PREFIX = 'soirely:importKept:';
 const KEPT_DAYS = 7;
@@ -6,6 +6,7 @@ const KEPT_DAYS = 7;
 /** The rows Keep for later leaves on this device, one set per event. */
 export interface KeptImport {
   file: string;
+  pasted?: readonly PastedGuestRow[];
   keptAt: string;
   until: string;
   created: number;
@@ -27,7 +28,8 @@ export function keptImport(eventId: string, now = new Date()): KeptImport | null
   if (raw == null) return null;
   try {
     const kept = JSON.parse(raw) as KeptImport;
-    if (Date.parse(kept.until) > now.getTime() && kept.rows.length > 0) return kept;
+    if (Date.parse(kept.until) > now.getTime() && (kept.pasted?.length ?? kept.rows.length) > 0)
+      return kept;
   } catch {
     // A set that does not read is cleared below, as an expired one is.
   }

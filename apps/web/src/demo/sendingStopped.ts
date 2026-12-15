@@ -14,8 +14,6 @@ export const HW = {
     'Cancelled by Soirely at {{time}}, when messages from {{organisation}} were stopped. It will not go later.',
   creditsBack: 'The credits set aside for it are back in your balance.',
   caughtGroup: 'Not sent: messages stopped',
-  caughtLine:
-    'Text waited until {{time}}, their time, and was cancelled when messages were stopped.',
 } as const;
 
 const { filled } = demoWords(HW);
@@ -31,7 +29,7 @@ export const STOPPED_SEND_STATES = [
 export const STOPPED_REACHED_STATES = [
   {
     key: 'stoppedCaught',
-    name: 'Who it reached: texts the stop cancelled, and the row of a scheduled message it caught',
+    name: 'Who it reached: messages the stop cancelled, and the row of a scheduled message it caught',
   },
   { key: 'stoppedWhole', name: 'A scheduled message the stop cancelled, opened' },
 ] as const;
@@ -53,10 +51,6 @@ export type Surface = 'composer' | 'invitations' | 'staffLink' | 'briefing' | 'r
 export interface SurfaceHas {
   ownWhatsApp?: boolean;
   copyLink?: boolean;
-}
-
-export function noticeWords(organisation: string, when: string): { title: string; body: string } {
-  return { title: HW.title, body: filled(HW.body, { organisation, when }) };
 }
 
 function tailOf(surface: Surface, has: SurfaceHas): string[] {
@@ -90,10 +84,6 @@ export function stoppedWhen(iso: string, timeZone: string, locale = 'en-US'): st
 
 export function cancelledLine(organisation: string, time: string): string {
   return filled(HW.cancelled, { organisation, time });
-}
-
-export function caughtLine(time: string): string {
-  return filled(HW.caughtLine, { time });
 }
 
 /** Whether the organisation's messages are stopped, and whether this page has been told. */

@@ -185,6 +185,7 @@ final class ScheduledMessagesTest extends ApiTestCase
         $this->at('2026-11-21T13:20:30+00:00');
         $again = $this->as($this->owner, 'POST', $path . '/send-now');
         self::assertSame(['2026-11-21T13:20:50+00:00', null], [$again['sendsAt'] ?? null, $this->shown($this->id($sent))['countdownShownAt']]);
+        self::assertEquals($this->shown($this->id($sent)), $again['message'] ?? null, 'its answer is the message as a read gives it, so the page shows its countdown from the answer');
 
         $this->at('2026-11-21T13:20:32+00:00');
         self::assertSame('2026-11-21T13:20:42+00:00', $this->startCountdown($this->id($sent)));
@@ -198,6 +199,8 @@ final class ScheduledMessagesTest extends ApiTestCase
         $sent = $this->send(['audience' => 'all', 'message' => 'Dinner at seven.', 'goes' => 'countdown']);
 
         self::assertSame('2026-11-21T13:20:20+00:00', $sent['goesAt']);
+        self::assertEquals($this->shown($this->id($sent)), $sent['message'] ?? null, 'its answer is the message as a read gives it, so the page shows its countdown from the answer');
+        self::assertSame($this->shown($this->id($sent))['sentAt'], $sent['sentAt']);
 
         $this->at('2026-11-21T13:20:19+00:00');
         self::assertSame(0, $this->deliveryCount());

@@ -1,5 +1,5 @@
-import { type ReactNode, useEffect, useEffectEvent, useRef } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef } from 'react';
+import { type HostInstance, Pressable, StyleSheet, View } from 'react-native';
 
 import { DoneLine } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
@@ -21,7 +21,15 @@ const SMALL = 14.5;
 const FOCUS_AFTER_MS = 250;
 
 /** sc-3994's chips, above the input in the empty conversation, with the cost line under them. */
-export function DraftChips({ draft, talked }: { draft: DraftMessage; talked: boolean }) {
+export function DraftChips({
+  draft,
+  talked,
+  offline,
+}: {
+  draft: DraftMessage;
+  talked: boolean;
+  offline: boolean;
+}) {
   const shown = draftChipsShown({
     asked: draft.asked != null,
     chips: draft.chips.length,
@@ -31,27 +39,51 @@ export function DraftChips({ draft, talked }: { draft: DraftMessage; talked: boo
 
   return (
     <View style={styles.chips} testID="draft.chips">
-      {draft.chips.map((chip) => (
-        <Pressable
-          key={chip}
-          onPress={() => draft.ask(chip)}
-          style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
-          accessibilityRole="button"
-          testID={`draft.chip.${chip}`}
-        >
-          {(chip === 'reminder' || chip === 'thanks') && (
-            <Glyph name="sparkle" size={16} ink={tokens.colorAccentText} weight={2} />
-          )}
-          <Text size={15} weight="semibold" style={[styles.chipWords, styles.ink]}>
-            {DM[chip]}
-          </Text>
-        </Pressable>
-      ))}
+      {draft.chips.map((chip) => {
+        const drafting = chip === 'reminder' || chip === 'thanks';
+
+        return (
+          <Pressable
+            key={chip}
+            onPress={() => draft.ask(chip)}
+            disabled={offline}
+            style={({ pressed }) => [
+              styles.chip,
+              offline && styles.chipOff,
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={DM[chip]}
+            accessibilityHint={drafting && draft.cost != null ? draft.cost : undefined}
+            accessibilityState={{ disabled: offline }}
+            testID={`draft.chip.${chip}`}
+          >
+            {drafting && (
+              <Glyph
+                name="sparkle"
+                size={16}
+                ink={offline ? tokens.colorInkSecondary : tokens.colorAccentText}
+                weight={2}
+              />
+            )}
+            <Text
+              size={15}
+              weight="semibold"
+              style={[styles.chipWords, offline ? styles.secondary : styles.ink]}
+            >
+              {DM[chip]}
+            </Text>
+          </Pressable>
+        );
+      })}
       {draft.cost != null && (
         <Text
           size={14}
           weight="medium"
           style={[styles.small, styles.secondary]}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
           testID="draft.cost"
         >
           {draft.cost}
@@ -76,9 +108,11 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function Actions({
   primary,
   secondary,
+  foot,
 }: {
   primary: { label: string; onPress: () => void; testID: string };
   secondary: { label: string; onPress: () => void; testID: string };
+  foot?: RefObject<HostInstance | null> | undefined;
 }) {
   const phone = useShell().layout === 'phone';
   const first = (
@@ -105,30 +139,50 @@ function Actions({
   );
 
   return phone ? (
-    <View style={styles.stack}>
+    <View ref={foot} style={styles.stack}>
       {first}
       {second}
     </View>
   ) : (
-    <View style={styles.row}>
+    <View ref={foot} style={styles.row}>
       {second}
       {first}
     </View>
   );
 }
 
-function Gone({ words, testID }: { words: string; testID: string }) {
+function Gone({
+  words,
+  testID,
+  line,
+}: {
+  words: string;
+  testID: string;
+  line?: RefObject<HostInstance | null> | undefined;
+}) {
   return (
-    <View testID={testID}>
+    <View ref={line} testID={testID}>
       <DoneLine text={words} size={SMALL} reads={false} />
     </View>
   );
 }
 
 /** The draft, read-only: its audience as To names it with Soirely's count, its Subject, and its Message with Insert's chips. */
-export function DraftCard({ draft }: { draft: DraftMessage }) {
+export function DraftCard({
+  draft,
+  line,
+  foot,
+}: {
+  draft: DraftMessage;
+  line?: RefObject<HostInstance | null> | undefined;
+  foot?: RefObject<HostInstance | null> | undefined;
+}) {
   const { proposed, card, lineWaiting } = draft;
   const lineUnder = useRef<TextHandle>(null);
+  const underAndLine = (node: TextHandle | null) => {
+    lineUnder.current = node;
+    if (line != null) line.current = node;
+  };
   const focusLine = useEffectEvent(() => {
     moveScreenReaderFocus(lineUnder.current);
     draft.lineFocused();
@@ -143,7 +197,7 @@ export function DraftCard({ draft }: { draft: DraftMessage }) {
   const body = bodyOf(proposed.message);
 
   if (card === 'discarded') return <Gone words={DM.discarded} testID="draft.discarded" />;
-  if (card === 'kept') return <Gone words={DM.kept} testID="draft.kept" />;
+  if (card === 'kept') return <Gone words={DM.kept} testID="draft.kept" line={line} />;
 
   if (left != null || body == null || proposed.audience.kind === 'other')
     return (
@@ -168,6 +222,7 @@ export function DraftCard({ draft }: { draft: DraftMessage }) {
             label={DM.discard}
             kind="secondary"
             full={false}
+            grows
             height={tokens.sizeHit}
             onPress={draft.discard}
             testID="draft.discard"
@@ -200,7 +255,7 @@ export function DraftCard({ draft }: { draft: DraftMessage }) {
         </View>
       </Field>
       {card === 'card' && draft.typed && (
-        <Text ref={lineUnder} size={SMALL} weight="medium" style={[styles.small, styles.ink]}>
+        <Text ref={underAndLine} size={SMALL} weight="medium" style={[styles.small, styles.ink]}>
           {DM.beside}
         </Text>
       )}
@@ -209,6 +264,7 @@ export function DraftCard({ draft }: { draft: DraftMessage }) {
           <Actions
             primary={{ label: DM.useThis, onPress: draft.useThis, testID: 'draft.useThis' }}
             secondary={{ label: DM.keepMine, onPress: draft.keepMine, testID: 'draft.keepMine' }}
+            foot={foot}
           />
         ) : (
           <Actions
@@ -218,7 +274,7 @@ export function DraftCard({ draft }: { draft: DraftMessage }) {
         ))}
       {card === 'opened' && (
         <Text
-          ref={lineUnder}
+          ref={underAndLine}
           size={SMALL}
           weight="semibold"
           style={[styles.small, styles.secondary]}
@@ -228,7 +284,7 @@ export function DraftCard({ draft }: { draft: DraftMessage }) {
         </Text>
       )}
       {card === 'replaced' && (
-        <View style={styles.undo} testID="draft.replaced">
+        <View ref={line} style={styles.undo} testID="draft.replaced">
           <Text size={SMALL} weight="semibold" style={[styles.small, styles.ink, styles.grow]}>
             {DM.replaced}
           </Text>
@@ -240,7 +296,15 @@ export function DraftCard({ draft }: { draft: DraftMessage }) {
 }
 
 /** The chip's turn: the chip's words as the question, Working…, then the card and Looked at. */
-export function DraftTurn({ draft }: { draft: DraftMessage }) {
+export function DraftTurn({
+  draft,
+  line,
+  foot,
+}: {
+  draft: DraftMessage;
+  line?: RefObject<HostInstance | null> | undefined;
+  foot?: RefObject<HostInstance | null> | undefined;
+}) {
   if (draft.asked == null) return null;
   const question = DM[draft.asked];
 
@@ -263,7 +327,7 @@ export function DraftTurn({ draft }: { draft: DraftMessage }) {
       )}
       {draft.card !== 'none' && (
         <View style={styles.answer}>
-          <DraftCard draft={draft} />
+          <DraftCard draft={draft} line={line} foot={foot} />
           <Text size={14} weight="semibold" style={[styles.small, styles.secondary]}>
             {`${AA.lookedAt} ${DM.lookedAt}`}
           </Text>
@@ -311,6 +375,7 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorAccentTintBorder,
     backgroundColor: tokens.colorAccentTint,
   },
+  chipOff: { borderColor: tokens.colorBorder, backgroundColor: tokens.colorNeutralFill },
   chipWords: { flexShrink: 1, lineHeight: 15 * 1.35 },
   turn: { gap: tokens.spaceMd },
   question: {

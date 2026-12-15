@@ -10,6 +10,7 @@ import { type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { checkAll, type FieldErrors } from '../kit/formChecks.ts';
 import { refusedMove } from '../kit/notReleased.ts';
 import { type CardSaid, cardWords, type SaveOutcome, savedWords } from '../kit/organisationSave.ts';
@@ -35,7 +36,7 @@ import {
 } from './OrganisationPicker.tsx';
 import { Initials } from './Initials.tsx';
 import { PickerEdge } from './PickerEdge.tsx';
-import { useReadOut } from './ReadOut.tsx';
+import { onceSendingSaid, useReadOut } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import {
@@ -275,6 +276,7 @@ export function DetailsScreen({
     ...(opening.contactWrong != null && { contactAddress: t('orgGeneral.contactInvalid') }),
     ...(opening.currencyBlank && { currency: t('orgGeneral.currencyBlank') }),
   }));
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [pressed, setPressed] = useState(opening.contactWrong != null || opening.currencyBlank);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -369,13 +371,17 @@ export function DetailsScreen({
     if (found.first === 'countryCode')
       focusPicker({ current: rowRefs.current.countryCode ?? null });
     if (found.first === 'currency') focusPicker({ current: rowRefs.current.currency ?? null });
-    if (found.first != null) return;
+    if (found.first != null) {
+      reportRefusal();
+      return;
+    }
 
     keysStayDown();
     setSaving(true);
     setFailed(null);
 
     const outcome = await onSave(values);
+    if (outcome.kind === 'saved') await onceSendingSaid(t('orgGeneral.saving'));
 
     setSaving(false);
     if (outcome.kind === 'saved') {
@@ -385,6 +391,7 @@ export function DetailsScreen({
     }
     if (outcome.kind === 'refused') {
       setErrors(outcome.errors);
+      reportRefusal();
       const first = ORGANISATION_FIELDS.find((field) => outcome.errors[field] != null);
       if (first === 'name' || first === 'contactAddress') setRefused({ field: first });
       return;
@@ -486,7 +493,7 @@ export function DetailsScreen({
             />
           </View>
         ) : (
-          error != null && <FieldError message={error} />
+          error != null && <FieldError message={error} attempt={errorAttempt} />
         )}
       </View>
     );
@@ -497,7 +504,10 @@ export function DetailsScreen({
       open={open}
       title={t('orgGeneral.editTitle')}
       verb={{
-        label: saving ? t('orgGeneral.saving') : t('orgGeneral.saveVerb'),
+        label: t('orgGeneral.saveVerb'),
+        busy: saving,
+        busyLabel: t('orgGeneral.saving'),
+        marked: false,
         on: changes > 0 && !saving,
         onPress: () => void save(),
         testID: 'organisation.details.save',
@@ -510,7 +520,7 @@ export function DetailsScreen({
       testID="organisation.details"
     >
       {failed != null && <FailureLine words={failed} testID="organisation.details.failed" />}
-      <Field label={t('orgGeneral.name')} error={errors.name}>
+      <Field label={t('orgGeneral.name')} error={errors.name} errorAttempt={errorAttempt}>
         <TextField
           ref={nameRef}
           defaultValue={given.name}
@@ -529,7 +539,11 @@ export function DetailsScreen({
         />
       </Field>
       {pickerRow('countryCode')}
-      <Field label={t('orgGeneral.contact')} error={errors.contactAddress}>
+      <Field
+        label={t('orgGeneral.contact')}
+        error={errors.contactAddress}
+        errorAttempt={errorAttempt}
+      >
         <TextField
           ref={contactRef}
           defaultValue={given.contactAddress}

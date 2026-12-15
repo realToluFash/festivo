@@ -250,3 +250,62 @@ describe('Data and control › Assistant (sc-3991)', () => {
     expect(within(row as HTMLElement).getByText('Off')).toBeDefined();
   });
 });
+
+describe('Data and control › Assistant, the country not served (sc-159250)', () => {
+  const CHINA =
+    'The assistant isn’t offered to organisations in China, because Anthropic, the AI provider it runs on, doesn’t serve it there.';
+
+  it.each([
+    ['an owner', undefined, true],
+    ['an admin', ADMIN, false],
+  ])('shows %s Off in words with the reason, and no switch', async (_who, organisation, owns) => {
+    signedIn(organisation);
+    answering({
+      'GET /api/orgs/org_1/assistant': () =>
+        json({ on: true, ownerChanges: owns, notOfferedIn: 'CN' }),
+    });
+    open();
+
+    const line = await screen.findByText(CHINA);
+    const row = line.closest('li') as HTMLElement;
+    expect(within(row).getByText('Assistant')).toBeDefined();
+    expect(within(row).getByText('Off')).toBeDefined();
+    expect(within(row).queryByText('On')).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByText('Only an owner can change this.')).toBeNull();
+  });
+
+  it('names the country as Settings › General names it', async () => {
+    signedIn();
+    answering({
+      'GET /api/orgs/org_1/assistant': () =>
+        json({ on: false, ownerChanges: true, notOfferedIn: 'HK' }),
+    });
+    open();
+
+    expect(
+      await screen.findByText(
+        'The assistant isn’t offered to organisations in Hong Kong SAR China, because Anthropic, the AI provider it runs on, doesn’t serve it there.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('gives the owner the switch back as it was left once the country is served', async () => {
+    signedIn();
+    let saved = () => json({ on: true, ownerChanges: true, notOfferedIn: 'CN' });
+    answering({ 'GET /api/orgs/org_1/assistant': () => saved() });
+    open();
+
+    await screen.findByText(CHINA);
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    saved = () => json({ on: false, ownerChanges: true, notOfferedIn: null });
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+
+    expect((await theSwitch()).getAttribute('aria-checked')).toBe('false');
+    expect(screen.queryByText(CHINA)).toBeNull();
+  });
+});

@@ -32,7 +32,7 @@ import pt from './locales/pt.json';
 
 export const LANGUAGE_KEY = 'soirely:language';
 
-const RESOURCES = { en, es, fr, pt } as const;
+export const RESOURCES = { en, es, fr, pt } as const;
 
 export async function initI18n(): Promise<void> {
   await i18next

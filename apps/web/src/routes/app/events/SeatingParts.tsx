@@ -79,7 +79,7 @@ export interface PlanApi {
     change: () => Promise<Placed>,
   ) => Promise<{ id: string; name: string; seats: number } | null>;
   /** True once deleted; otherwise the notice says why, on the panel the ask was opened from. */
-  remove: (change: () => Promise<Seating>) => Promise<boolean>;
+  remove: (change: () => Promise<Seating>, id?: string) => Promise<boolean>;
   adopt: (seating: Seating) => void;
   /** Counts the 412s: a form keyed on it reloads what a colleague saved. */
   reloads: number;
@@ -91,7 +91,7 @@ export interface PlanApi {
   ask: (asking: Asking) => void;
   showOutside: (outside: Outside | null) => void;
   /** Moves, turns or resizes as one step, kept on screen until it is saved (sc-5028). */
-  arrange: (items: Placement[]) => void;
+  arrange: (items: Placement[], tool?: boolean, onSaved?: () => void) => Promise<unknown>;
   /** Add, then a click on the floor places it. */
   startPlacing: (placing: Placing) => void;
 }

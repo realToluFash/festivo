@@ -233,7 +233,7 @@ final class AssistantToolsTest extends ApiTestCase
 
             $this->client->request('GET', $path . '?context=planner');
             self::assertResponseStatusCodeSame(400, $path);
-            self::assertSame(self::worded(new ApiException(ErrorCode::BadRequest, 'assistant.context_unknown', parameters: ['{context}' => 'planner', '{known}' => 'organiser'])), $this->decode()['detail'] ?? null, $path);
+            self::assertSame(self::worded(new ApiException(ErrorCode::BadRequest, 'assistant.context_unknown', parameters: ['{context}' => 'planner', '{known}' => 'organiser, overview, seating, messages, schedule, budget, enquiry_event'])), $this->decode()['detail'] ?? null, $path);
         }
     }
 

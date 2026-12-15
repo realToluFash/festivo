@@ -185,6 +185,7 @@ function LimitRefusalBody({
         onContentSizeChange={(_, height) => setLinesHeight(height)}
       >
         {refusal.line != null && <Text size={15.5}>{refusal.line}</Text>}
+        {refusal.raised != null && <Text size={15.5}>{refusal.raised}</Text>}
         {refusal.figure != null && (
           <Text size={14} style={[styles.secondary, styles.figures]}>
             {refusal.figure}

@@ -30,6 +30,8 @@ final readonly class InteractionRecorder
     public const UNAVAILABLE = 'unavailable';
     public const FAILED = 'failed';
     public const OFF = 'off';
+    public const STOPPED = 'stopped';
+    public const NOT_OFFERED = 'not_offered';
 
     private const RESPONSE_LIMIT = 2000;
 
@@ -88,8 +90,8 @@ final readonly class InteractionRecorder
         return $interaction;
     }
 
-    /** A turn refused because its organisation turned the assistant off (sc-3991): nothing was sent, so it keeps no question, no prompt and no model, and spent nothing. */
-    public function off(User $askedBy, Uuid $organisationId, ?Uuid $eventId, AssistantContext $context, string $locale): AssistantInteraction
+    /** A turn refused because its organisation turned the assistant off (sc-3991), or, as `NOT_OFFERED`, because its country is not served (sc-159250): nothing was sent, so it keeps no question, no prompt and no model, and spent nothing. */
+    public function off(User $askedBy, Uuid $organisationId, ?Uuid $eventId, AssistantContext $context, string $locale, string $outcome = self::OFF): AssistantInteraction
     {
         $interaction = new AssistantInteraction(
             actorType: Actor::User,
@@ -103,7 +105,7 @@ final readonly class InteractionRecorder
             provider: null,
             model: null,
             locale: $locale,
-            outcome: self::OFF,
+            outcome: $outcome,
             systemPrompt: null,
             userPrompt: null,
             resourceContext: null,

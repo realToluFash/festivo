@@ -149,6 +149,8 @@ describe('How it’s going (sc-34107)', () => {
     show();
 
     expect(screen.getByText('Section C · Nobody on it')).toBeTruthy();
+    expect(screen.getByText('Nobody on it', { selector: '.hg-chip' })).toBeTruthy();
+    expect(screen.getAllByText('C', { selector: '.hg-tile' })).toHaveLength(1);
     expect(screen.getByText('Section A · 2 people')).toBeTruthy();
     expect(screen.getByText('1 left each')).toBeTruthy();
     expect(screen.getByText('Kunle Ajayi · Table 9 · 2 plates · Checked')).toBeTruthy();
@@ -189,7 +191,7 @@ describe('How it’s going (sc-34107)', () => {
     expect(onGoToTable).toHaveBeenCalledWith(expect.objectContaining({ table: 'table:12' }));
   });
 
-  it('pauses a tray at once, with every plate on it as the lead saw it', async () => {
+  it('pauses a tray at once, with its waiter and every plate on it as the lead saw them', async () => {
     const pause = vi.spyOn(api, 'leadPauseTray').mockResolvedValue();
     show();
 
@@ -199,6 +201,7 @@ describe('How it’s going (sc-34107)', () => {
       expect(pause).toHaveBeenCalledWith(
         'e1',
         't9',
+        'u1',
         { plates: { p1: 'checked', p2: 'checked' } },
         expect.any(String),
       ),
@@ -218,6 +221,44 @@ describe('How it’s going (sc-34107)', () => {
     expect(screen.getByRole('status').textContent).toBe(
       'Pausing a tray and Give to… need a connection. Nothing is kept to send later.',
     );
+  });
+
+  it('drops the offline line once back online, with nothing sent, and sends the next press', async () => {
+    const pause = vi.spyOn(api, 'leadPauseTray').mockResolvedValue();
+    const { rerender, container } = show(false);
+    const view = (online: boolean) => (
+      <HowItsGoing eventId="e1" online={online} onGoToTable={vi.fn()} onChoose={vi.fn()} />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause Kunle Ajayi’s tray for Table 9' }));
+    expect(container.querySelector('.hg-refused')?.textContent).toMatch(/need a connection/u);
+    rerender(view(true));
+
+    expect(container.querySelector('.hg-refused')).toBeNull();
+    expect(pause).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Pause Kunle Ajayi’s tray for Table 9' }));
+    await waitFor(() => expect(pause).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps a refused give’s line when the connection comes back', async () => {
+    vi.spyOn(api, 'giveServiceTray').mockRejectedValue(
+      new ApiError({
+        type: 'https://soirely.com/errors/tray_given',
+        title: 'Grace Udo has this tray now.',
+        status: 409,
+        waiter: { id: 'u3', name: 'Grace Udo' },
+        givenBy: null,
+      } as never),
+    );
+    const { rerender } = show();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Give to…' }));
+    fireEvent.click(screen.getByRole('button', { name: /Bisi Lawal/u }));
+    expect((await screen.findAllByText('Grace Udo has this tray now.')).length).toBeGreaterThan(0);
+    rerender(<HowItsGoing eventId="e1" online={false} onGoToTable={vi.fn()} onChoose={vi.fn()} />);
+    rerender(<HowItsGoing eventId="e1" online onGoToTable={vi.fn()} onChoose={vi.fn()} />);
+
+    expect(screen.getAllByText('Grace Udo has this tray now.').length).toBeGreaterThan(0);
   });
 
   it('gives the paused tray to a waiter on its section by name', async () => {
@@ -271,6 +312,37 @@ describe('How it’s going (sc-34107)', () => {
     expect(await screen.findByText('Table 9’s tray is Bisi Lawal’s now.')).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(container.querySelector('.hg-refused')).toBeNull();
+  });
+
+  it('asks the floor to read again when a pause or give goes unanswered, and not when it is answered', async () => {
+    vi.spyOn(api, 'leadPauseTray').mockRejectedValue(new Error('down'));
+    vi.spyOn(api, 'giveServiceTray').mockRejectedValue(
+      new ApiError({
+        type: 'https://soirely.com/errors/tray_given',
+        title: 'Grace Udo has this tray now.',
+        status: 409,
+        waiter: { id: 'u3', name: 'Grace Udo' },
+        givenBy: null,
+      } as never),
+    );
+    const onUnanswered = vi.fn();
+    render(
+      <HowItsGoing
+        eventId="e1"
+        online
+        onGoToTable={vi.fn()}
+        onChoose={vi.fn()}
+        onUnanswered={onUnanswered}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause Kunle Ajayi’s tray for Table 9' }));
+    await waitFor(() => expect(onUnanswered).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Give to…' }));
+    fireEvent.click(screen.getByRole('button', { name: /Bisi Lawal/u }));
+
+    expect(await within(screen.getByRole('dialog')).findByText(/Grace Udo/u)).toBeTruthy();
+    expect(onUnanswered).toHaveBeenCalledTimes(1);
   });
 
   it('says nobody else is on the section, and moves nobody', () => {
@@ -353,7 +425,57 @@ describe('How it’s going (sc-34107)', () => {
     read.now = now;
     show();
 
-    expect(screen.getByText('1 of 9 guests have chosen at the table')).toBeTruthy();
+    expect(screen.getByText('Choices at the table: 1 of 9')).toBeTruthy();
+  });
+
+  it('names the guest beside the table under an allergy concern, and their flag', () => {
+    const now = going();
+    now.alerts = [
+      {
+        kind: 'allergy',
+        id: 'allergy:p1',
+        table: 'table:9',
+        plate: 'p1',
+        guest: {
+          id: 'g1',
+          name: 'Adaora Eze',
+          seat: '3',
+          flags: { allergens: ['peanuts'], allergenOther: null, diet: [], dietOther: null },
+        },
+        since: SINCE,
+      },
+    ];
+    read.now = now;
+    show();
+
+    const alert = within(screen.getByRole('region', { name: 'Alerts' })).getByRole('listitem');
+    expect(within(alert).getByText('Table 9 · Adaora Eze')).toBeTruthy();
+    expect(within(alert).getByText('Peanut allergy')).toBeTruthy();
+  });
+
+  it('names an unnamed guest by their seat under an allergy concern, and words an other allergy as the app does', () => {
+    const now = going();
+    now.alerts = [
+      {
+        kind: 'allergy',
+        id: 'allergy:p2',
+        table: 'table:9',
+        plate: 'p2',
+        guest: {
+          id: 'g2',
+          name: null,
+          seat: '3',
+          flags: { allergens: ['other'], allergenOther: 'Kiwi', diet: [], dietOther: null },
+        },
+        since: SINCE,
+      },
+    ];
+    read.now = now;
+    show();
+
+    const alert = within(screen.getByRole('region', { name: 'Alerts' })).getByRole('listitem');
+    expect(within(alert).getByText('Table 9 · Seat 3')).toBeTruthy();
+    expect(within(alert).getByText('Other allergy · Kiwi')).toBeTruthy();
   });
 });
 
@@ -402,9 +524,50 @@ describe('How it’s going in a narrow desk window (sc-156471)', () => {
     expect(cssRule('.hg-count-list', narrow)).toBe('');
   });
 
-  it('keeps a waiter’s words beside their initials above a phone', () => {
-    expect(cssRule('.hg-waiter-line', mediaBlock('(width > 40rem)', sheet))).toContain(
-      'flex-basis: min(12rem, 100% - var(--sizeAvatar) - var(--spaceMd));',
+  it('keeps a waiter’s words beside their initials at every width (sc-160540)', () => {
+    expect(cssRule('.hg-waiter-line', sheet)).toContain(
+      'flex: 1 1 min(12rem, 100% - var(--sizeAvatar) - var(--spaceMd));',
     );
+    expect(sheet).not.toContain('@media (width > 40rem)');
+  });
+});
+
+describe('How it’s going at 320 px, after Show this page anyway (sc-160540)', () => {
+  const sheet = stylesheet(import.meta.dirname, 'going.css');
+  const at320 = mediaBlock('(width <= 40rem)', sheet);
+
+  it('leaves the shell’s 16 px as the only gutter and lets the trail wrap whole', () => {
+    expect(cssRule('.sf.desk-page', at320)).toContain('padding: var(--spaceXl) 0 48px;');
+    expect(cssRule('.sf .ev-crumb ol', at320)).toContain('flex-wrap: wrap;');
+    expect(cssRule('.sf .ev-crumb-name', at320)).toContain('white-space: normal;');
+  });
+
+  it('stands in one column, each card the page’s width', () => {
+    expect(cssRule('.hg-grid', at320)).toContain('flex-direction: column;');
+    expect(cssRule('.hg-grid', at320)).toContain('align-items: stretch;');
+    expect(cssRule('.hg-card', at320)).toContain('padding: var(--spaceXl);');
+  });
+
+  it('sets the course’s counts one under another, shape, words and count on a row', () => {
+    expect(cssRule('.hg-counts', at320)).toContain('flex-direction: column;');
+    expect(cssRule('.hg-count-list', at320)).toContain('grid-template-columns: minmax(0, 1fr);');
+    expect(cssRule('.hg-count', at320)).toContain(
+      'grid-template-columns: auto minmax(0, 1fr) auto;',
+    );
+    expect(cssRule('.hg-not-here', at320)).toContain('min-width: 0;');
+  });
+
+  it('steps an alert’s button under its words, lined up with them', () => {
+    expect(cssRule('.hg-alert', at320)).toContain('flex-wrap: wrap;');
+    const button = cssRule('.hg-alert > .hg-alert-button', at320);
+    expect(button).toContain('white-space: normal;');
+    expect(button).toContain('margin-left: calc(var(--sizeAvatar) + var(--spaceMd));');
+  });
+
+  it('puts a Queue row’s moves under its words, in a row at the right edge', () => {
+    expect(cssRule('.hg-queue .qu-row', at320)).toContain('flex-wrap: wrap;');
+    const moves = cssRule('.hg-queue .qu-controls', at320);
+    expect(moves).toContain('flex-direction: row;');
+    expect(moves).toContain('margin-left: auto;');
   });
 });

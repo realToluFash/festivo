@@ -7,8 +7,10 @@ namespace App\Domain\Seating\AutoSeat;
 use App\Domain\Seating\FloorGeometry;
 use App\Domain\Seating\GuestSeater;
 use App\Domain\Seating\Http\SeatingSerialiser;
+use App\Domain\Seating\Model\OpenTable;
 use App\Domain\Seating\Moved;
 use App\Domain\Seating\SeatingNotes;
+use App\Domain\Seating\WithoutSeat;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\ProposedSeat;
@@ -19,7 +21,6 @@ use App\Entity\SeatingTable;
 use App\Entity\SeatProposal;
 use App\Entity\User;
 use App\Enum\ErrorCode;
-use App\Enum\GuestReply;
 use App\Enum\RealtimeTopic;
 use App\Enum\SeatingNoteKind;
 use App\Enum\TableShape;
@@ -28,7 +29,6 @@ use App\Realtime\RealtimePublisher;
 use App\Repository\GuestRepository;
 use App\Repository\ProposedSeatRepository;
 use App\Repository\SeatAssignmentRepository;
-use App\Repository\SeatingFeatureRepository;
 use App\Repository\SeatingTableRepository;
 use App\Repository\SeatProposalRepository;
 use Doctrine\DBAL\LockMode;
@@ -49,7 +49,7 @@ final readonly class AutoSeater
         private EntityManagerInterface $entityManager,
         private SeatingTableRepository $seatingTableRepository,
         private SeatAssignmentRepository $seatAssignmentRepository,
-        private SeatingFeatureRepository $seatingFeatureRepository,
+        private WithoutSeat $withoutSeat,
         private GuestRepository $guestRepository,
         private SeatingNotes $seatingNotes,
         private SeatProposalRepository $seatProposalRepository,
@@ -194,22 +194,15 @@ final readonly class AutoSeater
      */
     private function tablesFor(SeatingPlan $plan, array $tables, array $assignments): array
     {
-        $features = $this->seatingFeatureRepository->findInPlan($plan);
-
-        return Vec\map($tables, static function (SeatingTable $table) use ($assignments, $features): array {
-            $there = Vec\filter($assignments, static fn (SeatAssignment $at): bool => $at->getPlaceId()->equals($table->getId()));
-            $taken = Vec\map($there, static fn (SeatAssignment $at): int => $at->getSeat());
-
-            return [
-                'id' => $table->getId()->toRfc4122(),
-                'free' => Vec\filter(GuestSeater::usableChairs($table), static fn (int $seat): bool => !Iter\contains($taken, $seat)),
-                'seats' => $table->getSeats(),
-                'wraps' => TableShape::Head !== $table->getShape(),
-                'wheelchair' => $table->getWheelchairSpaces(),
-                'nearExit' => ExitReach::near($table, $features),
-                'seated' => Vec\map($there, static fn (SeatAssignment $at): string => $at->getGuest()->getId()->toRfc4122()),
-            ];
-        });
+        return Vec\map($this->withoutSeat->tables($plan, $tables, $assignments), static fn (OpenTable $one): array => [
+            'id' => $one->table->getId()->toRfc4122(),
+            'free' => $one->free,
+            'seats' => $one->table->getSeats(),
+            'wraps' => TableShape::Head !== $one->table->getShape(),
+            'wheelchair' => $one->wheelchair,
+            'nearExit' => $one->nearExit,
+            'seated' => Vec\map($one->seated, static fn (Guest $guest): string => $guest->getId()->toRfc4122()),
+        ]);
     }
 
     /**
@@ -220,20 +213,12 @@ final readonly class AutoSeater
      */
     private function partiesFor(Event $event, array $waiting, array $assignments): array
     {
-        $seated = Dict\from_entries(Vec\map($assignments, static fn (SeatAssignment $at): array => [$at->getGuest()->getId()->toRfc4122(), true]));
+        $parties = WithoutSeat::parties($waiting, $assignments);
         $leadOf = static fn (Guest $guest): Guest => $guest->getHost() ?? $guest;
-        $without = Vec\filter(
-            $waiting,
-            static fn (Guest $guest): bool => !Iter\contains_key($seated, $guest->getId()->toRfc4122()) && GuestReply::Coming === $leadOf($guest)->getReply(),
-        );
-        $byLead = Dict\group_by(
-            Vec\sort($without, static fn (Guest $a, Guest $b): int => [$leadOf($a)->getPosition(), null === $a->getHost() ? 0 : 1, $a->getPosition()] <=> [$leadOf($b)->getPosition(), null === $b->getHost() ? 0 : 1, $b->getPosition()]),
-            static fn (Guest $guest): string => $leadOf($guest)->getId()->toRfc4122(),
-        );
         $notes = $this->seatingNotes->on($event);
-        $access = $this->seatingNotes->roomAccessOf($without);
+        $access = $this->seatingNotes->roomAccessOf(Vec\flatten($parties));
 
-        return Vec\values(Vec\map_with_key($byLead, static function (string $lead, array $members) use ($leadOf, $notes, $access): array {
+        return Vec\map($parties, static function (array $members) use ($leadOf, $notes, $access): array {
             $ids = Vec\map($members, static fn (Guest $guest): string => $guest->getId()->toRfc4122());
             $others = static fn (SeatingNoteKind $kind): array => Vec\values(Vec\unique(Vec\filter_nulls(Vec\map($notes, static function (SeatingNote $note) use ($ids, $kind): ?string {
                 if ($note->getKind() !== $kind) {
@@ -251,7 +236,7 @@ final readonly class AutoSeater
             }))));
 
             return [
-                'lead' => $lead,
+                'lead' => (null === GuestSeater::householdOf($members[0]) ? $leadOf($members[0]) : $members[0])->getId()->toRfc4122(),
                 'members' => $ids,
                 'group' => $leadOf($members[0])->getGroup()?->getId()->toRfc4122(),
                 'apart' => $others(SeatingNoteKind::Apart),
@@ -259,7 +244,7 @@ final readonly class AutoSeater
                 'exit' => Iter\any($ids, static fn (string $id): bool => Iter\contains($access[$id] ?? [], 'near_exit')),
                 'wheelchair' => Vec\filter($ids, static fn (string $id): bool => Iter\contains($access[$id] ?? [], 'wheelchair_space')),
             ];
-        }));
+        });
     }
 
     private function told(Event $event, SeatingPlan $plan): void

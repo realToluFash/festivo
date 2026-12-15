@@ -17,6 +17,9 @@ import {
 import {
   ABOVE_FOUR,
   ANA,
+  CHIEF_HOUSEHOLD,
+  CHIEF_NAMED,
+  CHIEF_PLACE_LEFT,
   COLOURS,
   FOLAKE,
   type Item,
@@ -203,6 +206,23 @@ function seatEveryone(m: Seating): Seating {
       ? now
       : run(now, { type: 'pick', id: party.id }, { type: 'seatAt', id: table.id });
   }, m);
+}
+
+/** sc-5223: the household coming without its named guest, first in Without a seat; or, with its named companions seated, only its unnamed place. */
+function household(m: Seating, placeLeft: boolean): Seating {
+  if (!placeLeft) return { ...m, tray: [CHIEF_HOUSEHOLD, ...m.tray] };
+  const withNamed = { ...m, tray: [CHIEF_NAMED, ...m.tray] };
+  const table = withNamed.items.find(
+    (it) => it.kind !== 'row' && it.kind !== 'single' && free(it) >= partySize(CHIEF_NAMED),
+  );
+  const seated =
+    table == null
+      ? withNamed
+      : settled(
+          run(withNamed, { type: 'pick', id: CHIEF_NAMED.id }, { type: 'seatAt', id: table.id }),
+        );
+
+  return { ...seated, trayOpen: m.trayOpen, tray: [CHIEF_PLACE_LEFT, ...seated.tray] };
 }
 
 function withNobodyComing(m: Seating): Seating {
@@ -697,6 +717,9 @@ function tablet(state: SeatingState, b: Seating): Seating {
       return chosen(b, 't4', { zoom: at(0.375, 1590, 820) });
     case 'seat':
       return seat;
+    case 'householdWithout':
+    case 'householdPlaceLeft':
+      return household(seat, state === 'householdPlaceLeft');
     case 'picked':
       return kwame;
     case 'seated':
@@ -949,6 +972,9 @@ function phone(state: SeatingState, b: Seating): Seating {
       return { ...b, offline: true, comingBack: state === 'backOnline' };
     case 'seat':
       return open;
+    case 'householdWithout':
+    case 'householdPlaceLeft':
+      return household(open, state === 'householdPlaceLeft');
     case 'picked':
       return picked;
     case 'seated':
@@ -996,6 +1022,13 @@ function phone(state: SeatingState, b: Seating): Seating {
     default:
       return common(state, b);
   }
+}
+
+/** The planning sample on every layout, the phone's too, under the assistant's proposal (sc-147449): the web's chairs, so both demos propose the same seats. */
+export function planningOf(state: SeatingState | null, layout: Layout): Seating {
+  const b = { ...blank(layout), day: false, items: sampleItems(false), tray: sampleTray(false) };
+  if (state == null || state === 'plan') return b;
+  return { ...(layout === 'phone' ? phone(state, b) : tablet(state, b)), held: true };
 }
 
 /** The model a deep link opens on: the iPad's planning sample, or the iPhone's on the day (seating-a-spec §6). */

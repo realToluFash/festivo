@@ -1,0 +1,73 @@
+# sc-31233 (qa4): the app demo's assistant-draft states, for side-by-side pairs. Vars: ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/enquiries/enq-ada-event?new=ready-credits
+- tapOn: { id: 'eventForm.leave.go', optional: true }
+- extendedWaitUntil: { visible: { id: 'events.new.assist.cost' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: draft-ready-credits-demo
+- openLink: ${METRO_URL}/--/demo/enquiries/enq-ada-event?new=proposed
+- tapOn: { id: 'eventForm.leave.go', optional: true }
+- extendedWaitUntil: { visible: { id: 'events.new.assist.name' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: draft-proposed-demo
+- scrollUntilVisible:
+    {
+      element: '{{t:any:eventForm.whenHeading}}',
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+    }
+- assertVisible: '{{t:any:eventForm.whenHeading}}'
+- takeScreenshot: draft-proposed-mid-demo
+- scrollUntilVisible:
+    {
+      element: '{{t:any:eventForm.zoneHeading}}',
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+    }
+- assertVisible: '{{t:any:eventForm.zoneHeading}}'
+- takeScreenshot: draft-proposed-low-demo
+- openLink: ${METRO_URL}/--/demo/enquiries/enq-ada-event?new=accepted-dismissed
+- tapOn: { id: 'eventForm.leave.go', optional: true }
+- extendedWaitUntil: { visible: { id: 'events.new.assist.name' }, timeout: 30000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'events.new.assist.end' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+    }
+- assertVisible: { id: 'events.new.assist.end' }
+- assertNotVisible: { id: 'events.new.assist.start' }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: draft-accepted-dismissed-demo
+- openLink: ${METRO_URL}/--/demo/enquiries/enq-ada-event?new=confirm
+- tapOn: { id: 'eventForm.leave.go', optional: true }
+- extendedWaitUntil: { visible: { id: 'events.new.assist.check' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: draft-confirm-demo
+- openLink: ${METRO_URL}/--/demo/enquiries/enq-bisi-event?new=nothing
+- tapOn: { id: 'eventForm.leave.go', optional: true }
+- extendedWaitUntil: { visible: '{{t:any:enquiryDraft.nothing}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: draft-nothing-demo
+- openLink: ${METRO_URL}/--/demo/enquiries/enq-lucia-event?new=no-notes
+- tapOn: { id: 'eventForm.leave.go', optional: true }
+- scrollUntilVisible:
+    {
+      element: { id: 'events.new.assist.timeZone' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+    }
+- assertVisible: { id: 'events.new.assist.timeZone' }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: draft-no-notes-demo
+- openLink: ${METRO_URL}/--/demo/enquiries/enq-ada-event?new=failed
+- tapOn: { id: 'eventForm.leave.go', optional: true }
+- extendedWaitUntil: { visible: '{{t:any:enquiryDraft.failed}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: draft-failed-demo

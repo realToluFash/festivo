@@ -23,6 +23,8 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Index(name: 'idx_event_organisation_starts', columns: ['organisation_id', 'starts_at_utc'])]
 #[ORM\Index(name: 'idx_event_organisation_closes', columns: ['organisation_id', 'closes_at'])]
 #[ORM\Index(name: 'idx_event_deleted', columns: ['deleted_at'])]
+#[ORM\Index(name: 'idx_event_made_from_enquiry', columns: ['made_from_enquiry_id'])]
+#[ORM\Index(name: 'idx_event_made_live_by', columns: ['made_live_by_id'])]
 class Event implements SoftDeletableInterface
 {
     use SoftDeletable;
@@ -75,6 +77,10 @@ class Event implements SoftDeletableInterface
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $madeLiveAt = null;
+
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $madeLiveBy = null;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $pausedAt = null;
@@ -156,6 +162,18 @@ class Event implements SoftDeletableInterface
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
     private bool $answerReminders = true;
 
+    /** The host's switch for Before you come's email (sc-4329): it goes only once the event is published, whatever this says. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $beforeYouCome = true;
+
+    /** Before you come by SMS and WhatsApp as well (sc-4329): off until the host turns it on. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $beforeYouComeTexts = false;
+
+    /** The enquiry it was made from (sc-31232), kept as a bare id so a restore can tell an enquiry since deleted from none at all (sc-161250). */
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $madeFromEnquiryId = null;
+
     /** Moved by CalendarChangeListener only when what a guest's calendar shows changes, so a pause leaves a subscribed calendar as it was (sc-3627). */
     #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
     private int $calendarSequence = 0;
@@ -182,6 +200,16 @@ class Event implements SoftDeletableInterface
     public function getId(): Uuid
     {
         return $this->id;
+    }
+
+    public function getMadeFromEnquiryId(): ?Uuid
+    {
+        return $this->madeFromEnquiryId;
+    }
+
+    public function setMadeFromEnquiryId(Uuid $madeFromEnquiryId): void
+    {
+        $this->madeFromEnquiryId = $madeFromEnquiryId;
     }
 
     public function getOrganisation(): Organisation
@@ -224,6 +252,17 @@ class Event implements SoftDeletableInterface
     public function getMadeLiveAt(): ?DateTimeImmutable
     {
         return $this->madeLiveAt;
+    }
+
+    /** The member who last made it live, while their account remains (sc-163882). */
+    public function getMadeLiveBy(): ?User
+    {
+        return $this->madeLiveBy;
+    }
+
+    public function setMadeLiveBy(?User $madeLiveBy): void
+    {
+        $this->madeLiveBy = $madeLiveBy;
     }
 
     /** UTC; null unless it is Paused (sc-3586). */
@@ -378,6 +417,26 @@ class Event implements SoftDeletableInterface
     public function setAnswerReminders(bool $on): void
     {
         $this->answerReminders = $on;
+    }
+
+    public function sendsBeforeYouCome(): bool
+    {
+        return $this->beforeYouCome;
+    }
+
+    public function setBeforeYouCome(bool $on): void
+    {
+        $this->beforeYouCome = $on;
+    }
+
+    public function textsBeforeYouCome(): bool
+    {
+        return $this->beforeYouComeTexts;
+    }
+
+    public function setBeforeYouComeTexts(bool $on): void
+    {
+        $this->beforeYouComeTexts = $on;
     }
 
     public function getCalendarSequence(): int

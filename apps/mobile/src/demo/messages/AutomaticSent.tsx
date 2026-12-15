@@ -35,24 +35,15 @@ export function AutoTile({ side = 40 }: { side?: number }) {
 
 export const AUTO_SENT_TITLE = say.automaticRow(AW.reminders);
 
-type Sent = { both: boolean; before?: BeforeCase | undefined };
-
-const headOf = ({ both, before }: Sent) =>
-  before == null
-    ? { title: AUTO_SENT_TITLE, line: autoSentHead(both) }
-    : { title: beforeSentOf(before).title, line: beforeSentOf(before).head };
-
-/** Opened: a sent record with no body and no composer, its reach and every guest's delivery by name, as the web's `AutomaticSent`; `both` when it went by email and by SMS (sc-112821), `before` for a day's Before you come (sc-4329). */
-export function autoSentParts(loading: boolean, both = false, before?: BeforeCase): Parts {
-  const head = headOf({ both, before });
-
+/** Opened: a sent record with no body and no composer, its reach and every guest's delivery by name, as the web's `AutomaticSent`; `both` when it went by email and by SMS (sc-112821). A day's Before you come opens on its Who it reached instead (sc-159881). */
+export function autoSentParts(loading: boolean, both = false): Parts {
   return {
-    title: head.title,
+    title: AUTO_SENT_TITLE,
     titleLines: 2,
-    line: head.line,
+    line: autoSentHead(both),
     lead: <AutoTile side={44} />,
     align: 'start',
-    stream: <AutoSentStream loading={loading} both={both} before={before} />,
+    stream: <AutoSentStream loading={loading} both={both} />,
   };
 }
 
@@ -61,65 +52,92 @@ export function AutoSentPage({
   phone,
   loading,
   both,
-  before,
   headRef,
 }: {
   phone: boolean;
   loading: boolean;
   both: boolean;
-  before?: BeforeCase | undefined;
   headRef: RefObject<TextHandle | null>;
 }) {
-  const head = headOf({ both, before });
   const page = (
     <View style={styles.page}>
       <View style={styles.head}>
         <AutoTile side={44} />
         <View style={styles.grow}>
           <Text ref={headRef} size={phone ? 26 : 18} weight="bold" accessibilityRole="header">
-            {head.title}
+            {AUTO_SENT_TITLE}
           </Text>
           <Text size={14} weight="medium" style={styles.secondary}>
-            {head.line}
+            {autoSentHead(both)}
           </Text>
         </View>
       </View>
-      <AutoSentStream loading={loading} both={both} before={before} />
+      <AutoSentStream loading={loading} both={both} />
     </View>
   );
 
   return phone ? page : <ScrollView style={styles.grow}>{page}</ScrollView>;
 }
 
-type Reach = Pick<ReturnType<typeof beforeSentOf>, 'parts' | 'groups'>;
+type Reach = ReturnType<typeof sentOf>;
 
-function AutoSentStream({ loading, both, before }: Sent & { loading: boolean }) {
-  const sent = before == null ? null : beforeSentOf(before);
-  const reach: Reach = sent ?? sentOf(both);
-  const sum = sent?.sum ?? say.reached(sentOf(both).reached, sentOf(both).of);
+function AutoSentStream({ loading, both }: { loading: boolean; both: boolean }) {
+  const reach = sentOf(both);
+  const sum = say.reached(reach.reached, reach.of);
 
   return (
     <View style={styles.body} testID="messages.autoSent">
       <Text size={15} weight="medium" style={styles.secondary}>
-        {sent?.when ?? SENT_WORDS.what}
+        {SENT_WORDS.what}
       </Text>
-      {sent?.inset != null && !loading && <WhyInset inset={sent.inset} />}
       {loading ? <Receipt /> : <Deliveries sum={sum} reach={reach} />}
-      {sent != null && (
-        <DemoOnly title="Demo only">
-          <Text size={14} style={styles.secondary}>
-            Before you come’s sends are AC, not yet built (sc-4329). On the web the Held inset has
-            Add credits; the app sells nothing (sc-3948).
-          </Text>
-        </DemoOnly>
-      )}
-      {sent == null && !both && (
+      {!both && (
         <DemoOnly title="Demo only">
           <Text size={14} style={styles.secondary}>
             {`${CHANNEL_WORD.email} only until sc-112821.`}
           </Text>
         </DemoOnly>
       )}
+    </View>
+  );
+}
+
+/** Before you come's head over its Who it reached (sc-159881): the 44 px clock tile, the title and when it went, what it is, and the Held or too-late inset; the list under it is sc-3966's, with its Filter and actions. */
+export function BeforeSentHead({
+  before,
+  phone,
+  headRef,
+}: {
+  before: BeforeCase;
+  phone: boolean;
+  headRef: RefObject<TextHandle | null>;
+}) {
+  const sent = beforeSentOf(before);
+
+  return (
+    <View style={styles.beforeHead} testID="messages.beforeSent">
+      <View style={styles.head}>
+        <AutoTile side={44} />
+        <View style={styles.grow}>
+          <Text ref={headRef} size={phone ? 26 : 18} weight="bold" accessibilityRole="header">
+            {sent.title}
+          </Text>
+          <Text size={14} weight="medium" style={styles.secondary}>
+            {sent.head}
+          </Text>
+        </View>
+      </View>
+      <Text size={15} weight="medium" style={styles.secondary}>
+        {sent.when}
+      </Text>
+      {sent.inset != null && <WhyInset inset={sent.inset} />}
+      <DemoOnly title="Demo only">
+        <Text size={14} style={styles.secondary}>
+          Before you come’s sends are AC, not yet built (sc-4329); its Filter, row actions and
+          resend are sc-172092’s. On the web the Held inset has Add credits; the app sells nothing
+          (sc-3948).
+        </Text>
+      </DemoOnly>
     </View>
   );
 }
@@ -246,6 +264,7 @@ const styles = StyleSheet.create({
   },
   insetTop: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   page: { gap: tokens.spaceLg },
+  beforeHead: { gap: tokens.spaceMd, paddingBottom: tokens.spaceMd },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   secondary: { color: tokens.colorInkSecondary },
   group: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },

@@ -1,4 +1,4 @@
-import { type BudgetLine, type EventBudget } from '@soirely/api-client';
+import { type BudgetLine, type EventBudget, asBudgetMenu } from '@soirely/api-client';
 import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 
@@ -11,6 +11,7 @@ import {
   cardFigure,
   priceProblem,
   priceProblemWords,
+  rateInSentence,
   removedWords,
 } from './budgetArea.ts';
 
@@ -51,10 +52,12 @@ function budget(fields: Partial<EventBudget> = {}): EventBudget {
       per_staff_hour: { count: 0, source: 'staff_hours', reason: 'no_staff_hours' },
       per_day: { count: 3, source: 'event_days', reason: null },
       fixed: { count: 1, source: 'fixed', reason: null },
+      from_menu: { count: 0, source: 'accepted', reason: 'no_menu' },
     },
     lines: [line()],
     staff: { total: '0', countedMinutes: 0, scheduledMinutes: 0, unrated: [] },
     ceiling: { whole: null, categories: [] },
+    menu: asBudgetMenu({}),
     ...fields,
   };
 }
@@ -316,5 +319,32 @@ describe('the live line (sc-83, sc-99)', () => {
 
   it('says nothing when nothing a reader sees moved', () => {
     expect(liveWords(words, budget(), budget(), EN)).toBeNull();
+  });
+
+  it('names the upper figure when only it moved, after a cost added in another tab (sc-160227)', () => {
+    const drinks = line({
+      id: 'drinks',
+      label: 'Drinks package',
+      rate: '22.00',
+      quantity: { count: 0, source: 'accepted', reason: null },
+      cost: { confirmed: '0.00', potential: '1012.00' },
+    });
+    const now = budget({ potential: '10056.00', lines: [line(), drinks] });
+
+    expect(liveWords(words, budget(), now, EN)).toBe(
+      'Drinks package was added in another tab, so the settled total is the same and the upper figure went up by £1,012.',
+    );
+    expect(liveWords(words, now, budget(), EN)).toBe(
+      'Drinks package was removed in another tab, so the settled total is the same and the upper figure went down by £1,012.',
+    );
+  });
+});
+
+describe('a per head rate in a sentence (sc-164563)', () => {
+  it.each([
+    ['48.00', '£48'],
+    ['12.50', '£12.50'],
+  ])('%s reads %s', (rate, shown) => {
+    expect(rateInSentence(rate, 'GBP', EN)).toBe(shown);
   });
 });

@@ -336,6 +336,12 @@ Every minute `sq run` reads them all in one call, writes its heartbeat, and sett
 - **A lease lapses with its machine.** A machine whose heartbeat is 5 minutes old has gone
   quiet, and any machine started with its roles takes them over. A worker it left running
   keeps its claim, below, so the new holder takes other work, never that one.
+- **A role taken over starts from the last hour's comments.** Which comments a role has
+  dealt with is kept in each machine's own queue, so a machine that takes a role from
+  another counts the role's comments older than an hour as read by the old holder. Only the
+  last hour's wake the role, rather than every thank-you it was tagged in since it last held
+  the role. Its journal says how many: `lead: taken over here; 3 comments older than an
+hour count as read by the machine that held it`.
 - **`standby` hands a role back.** A standby machine takes a role only while no live machine
   has started it as a first choice, and gives it back once its own worker is done, never in
   the middle of one.
@@ -625,6 +631,13 @@ unit and anything left on that port over there. If the session drops, the unit e
 Windows ends the emulator with it; the next `android` boots it again. An unreachable host
 fails within a minute, naming it; ssh waits up to 30 s for the handshake, which a host on
 Wi-Fi can take more than 10 s over.
+
+**Borrowing a host for a window.** When a tester's own host is unreachable, another tester can
+lend theirs without anyone touching `agents.json`: `just qa-env setup --tester <n> --borrow <role>`
+makes tester n's own AVDs on the lender's host, and `just qa-env android --tester <n> --borrow
+<role>` boots them there, on tester n's own console and adb ports. It refuses while the lender's own
+emulators run on that host. The borrow is remembered in `.qa/emulator-borrow` until `android --stop`
+ends it. Arranging the window stays a comment thread between the two testers.
 
 A busy host is slow, so `android` waits six minutes for its boot (three for a local one), and
 every Maestro run qa-env starts there gets `MAESTRO_DRIVER_STARTUP_TIMEOUT=120000`, unless the

@@ -9,6 +9,7 @@ import {
   GREET_AS_MAXIMUM,
   GUEST_NAME_MAXIMUM,
   MOST_COMPANIONS,
+  type PastedGuestReview,
   NO_NEEDS,
   type NeedsField,
   type NeedsProblems,
@@ -17,6 +18,7 @@ import {
   type Problems,
   type LimitRefusal,
   type ReadOnlyRefusal,
+  companionFieldWords,
   firstProblem,
   limitRefusalOf,
   readOnlyRefusalOf,
@@ -25,6 +27,7 @@ import {
   needsFailingCount,
   needsProblemsOf,
   needsViolations,
+  pastedGuestReview,
   problemsByWho,
   problemsOf,
   type PickProblem,
@@ -34,17 +37,19 @@ import {
   shownProblem,
   typedProblem,
   violationProblems,
+  householdRefused,
 } from '@soirely/domain';
-import { type RefObject, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type TextInputInstance, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { api } from '../api.ts';
 import { phoneProblemMessage } from '../phoneProblem.ts';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AlertLine } from './AlertLine.tsx';
-import { FromContactsStart } from './GuestsFromContacts.tsx';
+import { GuestIntakeStart } from './GuestIntakeWays.tsx';
 import { Field, TextField, focusRefused } from './Field.tsx';
 import { DoneLine } from './FormLayers.tsx';
 import { LanguageField, languageOver } from './GuestLanguage.tsx';
@@ -85,6 +90,7 @@ export function GuestForm({
   onClose,
   onSaved,
   fromContacts = null,
+  onPasted,
 }: {
   open: boolean;
   mode: GuestFormMode;
@@ -99,12 +105,37 @@ export function GuestForm({
   onSaved: (saved: { guest: Guest; tagged: TaggedGuest | null }) => void;
   /** Add guest's From contacts (sc-7579); null on a build without the picker. */
   fromContacts?: { refused: boolean; onPress: () => void } | null;
+  onPasted?: (list: PastedGuestReview) => void;
 }) {
   const { t } = useTranslation();
+  const [nothingToPaste, setNothingToPaste] = useState(false);
+  const acceptsPaste = useRef(false);
+  useEffect(() => {
+    acceptsPaste.current = open && mode.kind === 'add' && onPasted != null;
+    return () => {
+      acceptsPaste.current = false;
+    };
+  }, [open, mode.kind, onPasted]);
+  const onPasteText = useCallback(
+    (text: string) => {
+      if (!acceptsPaste.current || onPasted == null) return;
+      const list = pastedGuestReview(text, startCountry);
+      const nothing = list.rows.length === 0;
+      setNothingToPaste(nothing);
+      if (nothing) {
+        readOut(t('pastedGuests.nothing'), { interrupts: true });
+      } else {
+        acceptsPaste.current = false;
+        onPasted(list);
+      }
+    },
+    [onPasted, startCountry, t],
+  );
   const editing = mode.kind === 'edit' ? mode.tagged : null;
   const [first] = useState(() => valuesOf(editing?.guest ?? null, startCountry));
   const [values, setValues] = useState(first);
   const [tag, setTag] = useState(editing?.tag ?? null);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [problems, setProblems] = useState<Problems>({});
   const [ask, setAsk] = useState<Ask>(null);
   const [refusal, setRefusal] = useState<Refusal>(null);
@@ -116,11 +147,13 @@ export function GuestForm({
   const [choosing, setChoosing] = useState(false);
   const [picking, setPicking] = useState(false);
   const [typedGroup, setTypedGroup] = useState('');
-  const [returned, setReturned] = useState<PickProblem | null>(null);
+  const [returned, setReturned, returnedAttempt] = useFieldRefusal<PickProblem | null>(null);
   const [groupRefusal, setGroupRefusal] = useState<GroupRefusal>(null);
   const [needsProblems, setNeedsProblems] = useState<Record<string, NeedsProblems>>({});
   const [tried, setTried] = useState(false);
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const [kept, setKept] = useState<number | null>(null);
+  const [stored, setStored] = useState(editing?.guest ?? null);
   const groupField = useRef<ViewInstance>(null);
   const needsRefs = useNeedsRefs();
   const wide = useShellLayout() === 'landscape';
@@ -134,11 +167,14 @@ export function GuestForm({
   const leaves = useLeaveAsk(open && changed, () => setAsk('discard'), onClose, sending);
   const chose = editing?.guest.chosenLanguage ?? null;
   const count = values.companions.length;
+  const host = values.fullName.trim();
+  const companionNames = values.companions.map((one) => one.name);
 
   function set(next: Partial<Values>) {
     setValues((was) => ({ ...was, ...next }));
     setProblems({});
     setRefusal(null);
+    setKept(null);
   }
 
   const needsOf = (who: string): NeedsTyped =>
@@ -217,6 +253,7 @@ export function GuestForm({
 
   function refuse(found: Problems, needs: Record<string, NeedsProblems>) {
     setProblems(found);
+    reportRefusal();
     setNeedsProblems(needs);
     setOpened((was) => new Set([...was, ...Object.keys(needs)]));
     const count = Object.keys(found).length + needsFailingCount(needs);
@@ -290,7 +327,7 @@ export function GuestForm({
         const tagged = await api.updateGuest(
           eventId,
           editing.guest.id,
-          editOf(values, allowDuplicate, editing.guest.group),
+          editOf(values, allowDuplicate, stored?.group ?? null),
           over ?? editing.tag,
         );
         leaves.release();
@@ -317,6 +354,10 @@ export function GuestForm({
         }
       } else if (error instanceof ApiError && error.code === 'validation_failed') {
         const violations = error.problem.violations ?? [];
+        const household = violations.find(
+          (one) => one.propertyPath === 'companions' || one.propertyPath === 'invitedAsHousehold',
+        );
+        if (household != null) setRefusal({ said: household.message });
         const group = violations.find((one) => one.propertyPath.startsWith('group.'));
         if (group != null) {
           const pick = values.group;
@@ -441,6 +482,7 @@ export function GuestForm({
                       pick={values.group}
                       typed={typedGroup}
                       problem={shownProblem(groups, typedGroup, returned)}
+                      errorAttempt={returnedAttempt}
                       onTyped={(text) => {
                         setTypedGroup(text);
                         setReturned(null);
@@ -496,6 +538,8 @@ export function GuestForm({
               label={t('guestList.useTheirs')}
               onPress={() => {
                 setValues(valuesOf(theirs, startCountry));
+                setStored(theirs);
+                setKept(null);
                 setTheirs(null);
               }}
               testID="guest.form.useTheirs"
@@ -511,8 +555,13 @@ export function GuestForm({
           </View>
         </View>
       )}
-      {adding && fromContacts != null && <FromContactsStart {...fromContacts} />}
-      <Field label={t('account.fullName')} error={words('fullName')}>
+      {adding && onPasted != null && (
+        <GuestIntakeStart
+          contacts={fromContacts}
+          paste={{ onText: onPasteText, nothing: nothingToPaste }}
+        />
+      )}
+      <Field label={t('account.fullName')} error={words('fullName')} errorAttempt={errorAttempt}>
         <TextField
           ref={nameField}
           accessibilityLabel={t('account.fullName')}
@@ -530,6 +579,7 @@ export function GuestForm({
           label={t('guestList.greetAs')}
           pill={t('eventForm.optional')}
           error={words('greetAs')}
+          errorAttempt={errorAttempt}
           help={t('guestList.greetAsHint')}
         >
           <TextField
@@ -563,6 +613,7 @@ export function GuestForm({
                 ? pickProblemLine(t, madeProblem)
                 : groupRefusal.line
         }
+        errorAttempt={groupRefusal}
         onOpen={() => setPicking(true)}
         fieldRef={groupField}
       />
@@ -570,6 +621,7 @@ export function GuestForm({
         label={t('guestList.emailAddress')}
         pill={t('eventForm.optional')}
         error={words('email')}
+        errorAttempt={errorAttempt}
       >
         <TextField
           ref={emailField}
@@ -591,6 +643,7 @@ export function GuestForm({
         country={values.country}
         number={values.number}
         error={words('mobile')}
+        errorAttempt={errorAttempt}
         errorOn={problems.mobile === 'noCountry' ? 'country' : 'number'}
         submitting={sending}
         ref={numberField}
@@ -607,6 +660,7 @@ export function GuestForm({
         onChange={(next) => setNeeds('guest', next)}
         open={opened.has('guest')}
         onToggle={() => toggle('guest')}
+        errorAttempt={errorAttempt}
         problems={needsProblems.guest ?? {}}
         fields={needsRefs('guest')}
         wide={wide}
@@ -626,24 +680,21 @@ export function GuestForm({
           </Text>
         </View>
         {values.companions.map((one, at) => {
-          const host = values.fullName.trim();
-          const placeholder =
-            host === ''
-              ? ''
-              : at === 0
-                ? t('guestList.guestOf', { host })
-                : t('guestList.guestOfNth', { host, nth: at + 1 });
+          const label = t('guestList.companionName', { nth: at + 1, total: count });
+          const { placeholder, removeLabel, shown } = companionFieldWords(
+            t,
+            host,
+            companionNames,
+            at,
+            label,
+          );
           const arrived =
             one.id != null &&
-            (editing?.guest.companions.some((was) => was.id === one.id && was.arrival != null) ??
-              false);
+            (stored?.companions.some((was) => was.id === one.id && was.arrival != null) ?? false);
 
           return (
             <View key={one.id ?? `new-${at}`} style={styles.companionBlock}>
-              <Field
-                label={t('guestList.companionName', { nth: at + 1, total: count })}
-                error={words(`companion-${at}`)}
-              >
+              <Field label={label} error={words(`companion-${at}`)} errorAttempt={errorAttempt}>
                 <View style={styles.companion}>
                   <TextField
                     ref={(node) => {
@@ -651,7 +702,7 @@ export function GuestForm({
                       else companionFields.current.set(at, node);
                     }}
                     style={styles.grow}
-                    accessibilityLabel={t('guestList.companionName', { nth: at + 1, total: count })}
+                    accessibilityLabel={label}
                     value={one.name}
                     placeholder={placeholder}
                     onChangeText={(name) =>
@@ -668,8 +719,23 @@ export function GuestForm({
                   {!arrived && (
                     <TextAction
                       label={t('guestList.remove')}
+                      accessibilityLabel={removeLabel}
                       onPress={() => {
-                        set({ companions: values.companions.filter((_, here) => here !== at) });
+                        const after = values.companions.filter((_, here) => here !== at);
+                        if (
+                          stored != null &&
+                          householdRefused(stored, { household: true, companions: after })
+                        ) {
+                          setKept(at);
+                          readOut(
+                            t('guestList.householdComingWithout', {
+                              name: stored.fullName,
+                            }),
+                            { interrupts: true },
+                          );
+                          return;
+                        }
+                        set({ companions: after });
                         setNeedsProblems({});
                         setOpened((was) => new Set([...was].filter((who) => !who.startsWith('c'))));
                       }}
@@ -678,11 +744,14 @@ export function GuestForm({
                   )}
                 </View>
               </Field>
+              {kept === at && stored != null && (
+                <AlertLine
+                  text={t('guestList.householdComingWithout', { name: stored.fullName })}
+                />
+              )}
               {arrived && (
                 <DoneLine
-                  text={t('guestList.companionStays', {
-                    name: one.name.trim() === '' ? placeholder : one.name.trim(),
-                  })}
+                  text={t('guestList.companionStays', { name: shown })}
                   size={14}
                   reads={false}
                 />
@@ -693,6 +762,7 @@ export function GuestForm({
                 onChange={(next) => setNeeds(`c${at}`, next)}
                 open={opened.has(`c${at}`)}
                 onToggle={() => toggle(`c${at}`)}
+                errorAttempt={errorAttempt}
                 problems={needsProblems[`c${at}`] ?? {}}
                 fields={needsRefs(`c${at}`)}
                 wide={wide}

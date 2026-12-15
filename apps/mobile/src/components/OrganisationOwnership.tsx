@@ -9,6 +9,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import {
   keptProof,
   keptProofRanOut,
@@ -163,18 +164,21 @@ export function OwnershipSection({
     setScreen(step);
   }
 
-  async function leave(): Promise<void> {
+  async function leave(sendingSaid: () => Promise<void>): Promise<void> {
     if (leaving) return;
     setLeaving(true);
     setNotLeft(null);
 
     try {
       await calls.leaveOrganisation(organisation.id);
+      await sendingSaid();
       setAsk(null);
       onGone();
     } catch (error) {
-      if (error instanceof ApiError && error.is('last_owner')) setAsk('onlyOwner');
-      else setNotLeft(refusalTitle(error, t('ownership.failed')));
+      if (error instanceof ApiError && error.is('last_owner')) {
+        await sendingSaid();
+        setAsk('onlyOwner');
+      } else setNotLeft(refusalTitle(error, t('ownership.failed')));
     } finally {
       setLeaving(false);
     }
@@ -210,7 +214,7 @@ export function OwnershipSection({
           onKeep: () => {
             if (!leaving) setAsk(null);
           },
-          onConfirm: () => void leave(),
+          onConfirm: (sendingSaid) => void leave(sendingSaid),
         };
   return (
     <>
@@ -333,6 +337,7 @@ function TransferScreen({
   const [pending, setPending] = useState<string | null>(null);
   const [codeAsked, setCodeAsked] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [errors, setErrors] = useState<Partial<Record<TransferField, string>>>({});
   const [ownerAnswer, setOwnerAnswer] = useState<object | undefined>(undefined);
   const [providerError, setProviderError] = useState<string | null>(null);
@@ -362,6 +367,7 @@ function TransferScreen({
       ...(codeAsked && code.current.trim() === '' && { code: t('ownership.codeBlank') }),
     };
     setErrors(found);
+    reportRefusal();
     setRefusal(null);
     if (found.owner != null) setOwnerAnswer({});
     else if (found.password != null) focusChecked(passwordInput);
@@ -374,6 +380,7 @@ function TransferScreen({
     if (busy) return;
     if (chosen == null) {
       setErrors({ owner: t('ownership.ownerBlank') });
+      reportRefusal();
       setOwnerAnswer({});
 
       return;
@@ -453,10 +460,12 @@ function TransferScreen({
       else if (error.is('invalid_credentials')) {
         setErrors({ password: t('ownership.passwordWrong') });
         setRefusal({});
+        reportRefusal();
         focusRefused(passwordInput);
       } else if (error.is('two_factor_code_invalid') || error.is('recovery_code_used')) {
         setErrors({ code: error.problem.title });
         setRefusal({});
+        reportRefusal();
         focusRefused(codeInput);
       } else setRefused({ field: null, message: error.problem.title });
     }
@@ -515,6 +524,7 @@ function TransferScreen({
         <Field
           label={t('ownership.password')}
           error={errors.password}
+          errorAttempt={errorAttempt}
           refusal={refusal}
           help={t('ownership.passwordWhy', { organisation: name })}
         >
@@ -577,7 +587,12 @@ function TransferScreen({
       )}
       {codeAsked && (
         <AnswerInView answer={provider == null ? undefined : null}>
-          <Field label={t('ownership.code')} error={errors.code} refusal={refusal}>
+          <Field
+            label={t('ownership.code')}
+            error={errors.code}
+            errorAttempt={errorAttempt}
+            refusal={refusal}
+          >
             <CodeField
               ref={codeInput}
               takesRecoveryCode
@@ -631,7 +646,7 @@ function DeleteScreen({
   const [attempt, setAttempt] = useState(0);
   const [startTyped] = useState(mistyped ?? '');
   const [matches, setMatches] = useState(false);
-  const [mismatch, setMismatch] = useState<string | null>(
+  const [mismatch, setMismatch, mismatchAttempt] = useFieldRefusal<string | null>(
     mistyped == null ? null : t('ownership.deleteMismatch', { organisation: name }),
   );
   const [failed, setFailed] = useState<string | null>(null);
@@ -740,6 +755,7 @@ function DeleteScreen({
         <Field
           label={t('ownership.deleteType', { organisation: name })}
           error={mismatch}
+          errorAttempt={mismatchAttempt}
           help={matches ? undefined : t('ownership.deleteExactly')}
         >
           <TextField

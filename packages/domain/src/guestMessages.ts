@@ -1,4 +1,5 @@
 import type {
+  CreditsWarning,
   DeliveryState,
   GuestMessageChannel,
   GuestMessageSummary,
@@ -13,6 +14,19 @@ import { visibleLength } from './visibleText.ts';
 export const SUBJECT_MAXIMUM = 150;
 export const MESSAGE_MAXIMUM = 10_000;
 const AFTER_END_DAYS = 30;
+
+const AUTOMATIC_MESSAGE_ROW_ORDER = {
+  reminders: 0,
+  beforeYouCome: 1,
+} satisfies Record<CreditsWarning['message'], number>;
+
+export function compareCreditsWarnings(a: CreditsWarning, b: CreditsWarning): number {
+  const bySendTime = Date.parse(a.sendsAt) - Date.parse(b.sendsAt);
+
+  return (
+    bySendTime || AUTOMATIC_MESSAGE_ROW_ORDER[a.message] - AUTOMATIC_MESSAGE_ROW_ORDER[b.message]
+  );
+}
 
 export type Closed = 'closedDraft' | 'closedEnded';
 
@@ -81,6 +95,8 @@ export function notSentKey(reason: NotSentReason | null) {
       return 'notSentTooLate';
     case 'no_whatsapp_consent':
       return 'hasNotAgreedWhatsApp';
+    case 'us_number':
+      return 'hasUsNumber';
     case 'no_country_price':
       return 'smsNoCountryPrice';
     case 'no_reason_given':
@@ -109,6 +125,18 @@ export function untoldKeys(one: {
   return [...new Set([...keys, ...(one.smsOff ? ['smsIsOff' as const] : [])])];
 }
 
+export function emailFailed(delivery: {
+  channel: GuestMessageChannel;
+  state: DeliveryState;
+  reason: NotSentReason | null;
+}): boolean {
+  return (
+    delivery.channel === 'email' &&
+    delivery.state === 'not_sent' &&
+    (delivery.reason === 'failed' || delivery.reason === 'provider_blocked')
+  );
+}
+
 /** On a text, Not sent is only Soirely's choice not to send: stopped texts, no number, too late, or stopped after 24 hours. Any other unsent text was tried and failed, and reads Failed (sc-3946, sc-105367). */
 export function smsFailed(delivery: {
   channel: GuestMessageChannel;
@@ -127,7 +155,7 @@ export function smsFailed(delivery: {
   );
 }
 
-/** On WhatsApp, Not sent is only Soirely's choice not to send: no consent, stopped WhatsApp, no number, too late, or stopped after 24 hours. Any other unsent WhatsApp message was tried and failed, and reads Failed as a bounced one does (sc-129828, sc-132216). */
+/** On WhatsApp, Not sent is only Soirely's choice not to send: no consent, a US number while the template is marketing, stopped WhatsApp, no number, too late, or stopped after 24 hours. Any other unsent WhatsApp message was tried and failed, and reads Failed as a bounced one does (sc-129828, sc-132216). */
 export function whatsAppFailed(delivery: {
   channel: GuestMessageChannel;
   state: DeliveryState;
@@ -139,11 +167,25 @@ export function whatsAppFailed(delivery: {
   return (
     delivery.state === 'not_sent' &&
     delivery.reason !== 'no_whatsapp_consent' &&
+    delivery.reason !== 'us_number' &&
     delivery.reason !== 'opted_out' &&
     delivery.reason !== 'no_address' &&
     delivery.reason !== 'too_late' &&
     delivery.reason !== 'stopped_after_24h'
   );
+}
+
+/** Which of the three credit lines a send's credits take, by what it holds: texts, WhatsApp messages, or both (sc-45251). */
+export function creditsUseKey(
+  check: { toldByTexts: number; textsHeld: number; toldByWhatsApp: number; whatsAppHeld: number },
+  channels: readonly GuestMessageChannel[],
+): 'textsUse' | 'whatsAppUse' | 'textsAndWhatsAppUse' {
+  const sms = channels.includes('sms');
+  const whatsApp = channels.includes('whatsapp');
+  const texts = sms && (!whatsApp || check.toldByTexts + check.textsHeld > 0);
+  const messages = whatsApp && (!sms || check.toldByWhatsApp + check.whatsAppHeld > 0);
+
+  return !messages ? 'textsUse' : !texts ? 'whatsAppUse' : 'textsAndWhatsAppUse';
 }
 
 /** A failed or unsent text's reason in sc-3946's words; any reason with none of its own, `failed` and `provider_blocked` among them, is No reason given. */
@@ -286,5 +328,99 @@ export function followUpBusy(conversation: {
   return (
     conversation.messages.length > 1 &&
     (conversation.newest.state === 'countdown' || conversation.newest.sending)
+  );
+}
+
+export type ReceiptRowMark = 'sending' | 'sent' | 'delivered' | 'bounced' | 'notsent';
+
+/** A reply receipt's row with its guest (sc-4328): sc-3942's word and shape, and the line under it. Failed takes Bounced's shape and has no line; Bounced has the provider's reason, Not sent the reason Who it reached gives. Keys are under `eventMessages`. */
+export function receiptRowOf(receipt: {
+  state: DeliveryState;
+  reason: NotSentReason | null;
+  code: string | null;
+}): {
+  mark: ReceiptRowMark;
+  stateKey: string;
+  why: { key: string | null; code: string | null } | null;
+} {
+  switch (receipt.state) {
+    case 'queued':
+      return { mark: 'sending', stateKey: DELIVERY_STATE_KEY.queued, why: null };
+    case 'sent':
+      return { mark: 'sent', stateKey: DELIVERY_STATE_KEY.sent, why: null };
+    case 'bounced':
+      return {
+        mark: 'bounced',
+        stateKey: DELIVERY_STATE_KEY.bounced,
+        why:
+          receipt.code == null
+            ? null
+            : { key: bounceKey('bounced', receipt.code), code: receipt.code },
+      };
+    case 'not_sent':
+      return receipt.reason == null || receipt.reason === 'failed'
+        ? { mark: 'bounced', stateKey: 'receipt.failed', why: null }
+        : {
+            mark: 'notsent',
+            stateKey: DELIVERY_STATE_KEY.not_sent,
+            why: { key: notSentKey(receipt.reason), code: null },
+          };
+    default:
+      return { mark: 'delivered', stateKey: DELIVERY_STATE_KEY[receipt.state], why: null };
+  }
+}
+
+/** When a reply receipt went, or fell due when it was not sent: "Nov 3, 09:36", in the event's zone and on a 24-hour clock (sc-4328). */
+export function formatReceiptMoment(at: string, timeZone: string, locale: string): string {
+  const moment = new Date(at);
+  const day = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone });
+  const time = new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+  });
+
+  return `${day.format(moment)}, ${time.format(moment)}`;
+}
+
+/** The invitation's email for one guest, read from its plain-text part: the letter's lines up to the three answers, the answers' labels, and the lines after them. */
+export function invitationWords(text: string): {
+  lines: string[];
+  answers: string[];
+  after: string[];
+  stop: string | null;
+} {
+  const paragraphs = text.split('\n\n');
+  const isAnswer = (one: string) => one.split('\n')[1]?.includes('?answer=') === true;
+  const firstAnswer = paragraphs.findIndex(isAnswer);
+  const answers = paragraphs.filter(isAnswer).map((one) => one.split('\n')[0] ?? '');
+  const lastAnswer = firstAnswer + answers.length;
+  const rest = firstAnswer < 0 ? [] : paragraphs.slice(lastAnswer);
+  const stop = rest.at(-1)?.split('\n')[0] ?? null;
+
+  return {
+    // The event's name and date head the plain-text part; the composer's subject already says them.
+    lines: firstAnswer < 0 ? paragraphs.slice(2) : paragraphs.slice(2, firstAnswer),
+    answers,
+    after: rest.slice(0, -1),
+    stop,
+  };
+}
+
+/** The guest an invitation's card is filled in for, the same on the web and in the app: the first it was sent to, else the first in its audience (`greets`, when the screen that sent it knows it); null when it has neither. */
+export function invitationGuest(
+  message: {
+    guestIds: readonly string[];
+    deliveries: readonly { guestId: string; state: DeliveryState }[];
+  },
+  greets: string | null = null,
+): string | null {
+  return (
+    message.deliveries.find((one) => one.state !== 'not_sent')?.guestId ??
+    message.guestIds[0] ??
+    greets ??
+    message.deliveries[0]?.guestId ??
+    null
   );
 }

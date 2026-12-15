@@ -123,7 +123,7 @@ So:
    leaves two readings live, and somebody will build the old one.
 
 4. **Say who it unblocks** — reply in the question's thread, addressed to the asker, as
-   `role-comments` describes (`sq pm comment sc-N --reply-to ID`). A question you found
+   `role-comments` describes (`sq pm comment sc-N --reply-to ID --to <asker>`). A question you found
    untagged gets a tagged comment to the role it blocks (`sq pm comment sc-N --to dev`). An answer nobody is told about is an answer nobody has.
 
 **A decision that changes an AC bullet changes the AC.** Edit the bullet

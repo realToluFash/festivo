@@ -196,7 +196,8 @@ export function EditShell({
       open={open}
       title={title}
       verb={{
-        label: busy ? t('eventEdit.saving') : (verb ?? t('eventEdit.savePart')),
+        label: verb ?? t('eventEdit.savePart'),
+        busyLabel: t('eventEdit.saving'),
         on: changed && !busy,
         onPress: onSave,
         busy,
@@ -294,6 +295,8 @@ export function DatePair({
   firstRef,
   onPick,
   testID,
+  proposal,
+  linesQuiet = false,
   children,
 }: {
   label: string;
@@ -304,6 +307,8 @@ export function DatePair({
   firstRef?: RefObject<ViewInstance | null>;
   onPick: (mode: 'date' | 'time') => void;
   testID: string;
+  proposal?: ReactNode;
+  linesQuiet?: boolean;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -359,13 +364,31 @@ export function DatePair({
     );
   };
 
+  const pairID = `${testID}.pair`;
+  const proposalID = `${testID}.proposal`;
+  const linesID = `${testID}.lines`;
   return (
     <Labelled label={label}>
-      <View style={styles.pair}>
-        {slot('date')}
-        {slot('time')}
+      <View
+        style={styles.labelled}
+        experimental_accessibilityOrder={
+          proposal == null ? undefined : [pairID, linesID, proposalID]
+        }
+      >
+        <View style={styles.pair} nativeID={pairID}>
+          {slot('date')}
+          {slot('time')}
+        </View>
+        {(children != null || proposal != null) && (
+          <View
+            style={styles.pairLines}
+            importantForAccessibility={linesQuiet ? 'no-hide-descendants' : 'auto'}
+          >
+            {children != null && <View nativeID={linesID}>{children}</View>}
+            {proposal != null && <View nativeID={proposalID}>{proposal}</View>}
+          </View>
+        )}
       </View>
-      {children}
     </Labelled>
   );
 }
@@ -560,6 +583,7 @@ export function VenueFieldsView({
   onSuggestion,
   down,
   offer = null,
+  errorAttempt,
   nameError = null,
   addressError = null,
   nameRef,
@@ -567,6 +591,7 @@ export function VenueFieldsView({
   autoFocus = false,
   off = false,
   listInSight = false,
+  afterName,
   testID,
 }: {
   name: string;
@@ -578,6 +603,7 @@ export function VenueFieldsView({
   down: boolean;
   /** A venue chosen in another zone: Use it or Keep the event's. */
   offer?: { zone: string; keep: string; onUse: () => void; onKeep: () => void } | null;
+  errorAttempt?: unknown;
   nameError?: string | null;
   addressError?: string | null;
   nameRef?: RefObject<TextInputInstance | null>;
@@ -586,6 +612,7 @@ export function VenueFieldsView({
   off?: boolean;
   /** Suggestions arriving with the keys up come into view under the address, and a tap on one picks nothing as they arrive (sc-123666). Each answer is a new `suggestions`, the same set again included. */
   listInSight?: boolean;
+  afterName?: ReactNode;
   testID: string;
 }) {
   const { t } = useTranslation();
@@ -611,7 +638,13 @@ export function VenueFieldsView({
 
   return (
     <>
-      <EventField label={t('eventForm.venueName')} optional error={nameError}>
+      <EventField
+        label={t('eventForm.venueName')}
+        afterField={afterName}
+        optional
+        error={nameError}
+        errorAttempt={errorAttempt}
+      >
         <BoxField
           ref={nameRef}
           value={name}
@@ -629,6 +662,7 @@ export function VenueFieldsView({
         label={t('eventForm.venueAddress')}
         optional
         error={addressError}
+        errorAttempt={errorAttempt}
         help={down || below != null || offer != null ? undefined : t('eventForm.venueAddressHint')}
       >
         <BoxField
@@ -719,6 +753,7 @@ function AddressCredit({ testID }: { testID: string }) {
 export function ArrivalNoteField({
   note,
   onNote,
+  errorAttempt,
   error = null,
   autoFocus = false,
   noteRef,
@@ -727,6 +762,7 @@ export function ArrivalNoteField({
 }: {
   note: string;
   onNote: (note: string) => void;
+  errorAttempt?: unknown;
   error?: string | null;
   autoFocus?: boolean;
   noteRef?: RefObject<TextInputInstance | null>;
@@ -740,6 +776,7 @@ export function ArrivalNoteField({
       label={t('eventForm.arrivalNote')}
       optional
       error={error}
+      errorAttempt={errorAttempt}
       help={t('eventForm.arrivalNoteHint')}
     >
       <NoteBox
@@ -778,6 +815,7 @@ export function HostRows({
   refs,
   off = false,
   saysNone = false,
+  afterFirstName,
   onSaid,
   testID,
 }: {
@@ -789,6 +827,7 @@ export function HostRows({
   refs?: RefObject<Map<number, TextInputInstance>>;
   off?: boolean;
   saysNone?: boolean;
+  afterFirstName?: ReactNode;
   onSaid: (words: string) => void;
   testID: string;
 }) {
@@ -840,10 +879,23 @@ export function HostRows({
       {hosts.map((host, index) => {
         const error = errors[index] ?? null;
         const named = hostCalled(host, index, t);
+        const afterName = index === 0 ? afterFirstName : null;
+        const ids =
+          afterName == null
+            ? undefined
+            : {
+                head: `${testID}.head`,
+                name: `${testID}.name`,
+                afterName: `${testID}.afterName`,
+                moves: `${testID}.move`,
+                error: `${testID}.error`,
+              };
+        const order =
+          ids == null ? undefined : [ids.head, ids.name, ids.moves, ids.error, ids.afterName];
 
         return (
-          <View key={host.key} style={styles.host}>
-            <View style={styles.hostHead}>
+          <View key={host.key} style={styles.host} experimental_accessibilityOrder={order}>
+            <View nativeID={ids?.head} style={styles.hostHead}>
               <Text size={14} weight="semibold" style={styles.grow}>
                 {label(index + 1)}
               </Text>
@@ -857,7 +909,7 @@ export function HostRows({
               )}
             </View>
             <View style={styles.hostRow}>
-              <View style={styles.grow}>
+              <View nativeID={ids?.name} style={styles.grow}>
                 <BoxField
                   ref={(input) => {
                     remembered(inputs, host.key)(input);
@@ -882,7 +934,7 @@ export function HostRows({
                 />
               </View>
               {!kept && !off && (
-                <>
+                <View nativeID={ids?.moves} style={styles.hostMoves}>
                   <MoveButton
                     ref={remembered(ups, host.key)}
                     glyph="up"
@@ -897,10 +949,19 @@ export function HostRows({
                     off={index === hosts.length - 1}
                     onPress={() => apply(movedHost(hosts, index, 1, t))}
                   />
-                </>
+                </View>
               )}
             </View>
-            {error != null && <AlertLine text={error} />}
+            {error != null && (
+              <View nativeID={ids?.error}>
+                <AlertLine text={error} />
+              </View>
+            )}
+            {afterName != null && (
+              <View nativeID={ids?.afterName} style={styles.hostAfterName}>
+                {afterName}
+              </View>
+            )}
           </View>
         );
       })}
@@ -1058,12 +1119,14 @@ export function CurrencyView({
 export function NameView({
   name,
   error,
+  errorAttempt,
   count,
   most,
   onName,
   nameRef,
 }: {
   name: string;
+  errorAttempt?: unknown;
   error: string | null;
   count: number;
   most: number;
@@ -1076,6 +1139,7 @@ export function NameView({
     <EventField
       label={t('eventForm.name')}
       error={error}
+      errorAttempt={errorAttempt}
       help={t('eventForm.nameCount', { count, most })}
     >
       <BoxField
@@ -1157,6 +1221,7 @@ export function CoverPhotoFields({
   count,
   most,
   describeError = null,
+  describeAttempt,
   describeRef,
   onChange,
   onRemove,
@@ -1169,6 +1234,7 @@ export function CoverPhotoFields({
   count: number;
   most: number;
   describeError?: string | null;
+  describeAttempt?: unknown;
   describeRef?: RefObject<TextInputInstance | null>;
   onChange: () => void;
   onRemove: () => void;
@@ -1190,6 +1256,7 @@ export function CoverPhotoFields({
         label={t('eventCover.describe')}
         optional
         error={describeError}
+        errorAttempt={describeAttempt}
         help={t('eventCover.describeHint')}
       >
         <BoxField
@@ -1346,6 +1413,7 @@ const styles = StyleSheet.create({
   },
   noteBoxLit: { paddingLeft: tokens.spacePillEnd, paddingRight: tokens.spaceMd, borderWidth: 2 },
   labelled: { gap: 7 },
+  pairLines: { gap: tokens.spaceXs },
   label: { lineHeight: 14 * 1.3 },
   hint: { lineHeight: 13.5 * 1.4 },
   said: { lineHeight: 14 * 1.45 },
@@ -1379,6 +1447,8 @@ const styles = StyleSheet.create({
   },
   hostHead: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center' },
   hostRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  hostMoves: { flexDirection: 'row', gap: tokens.spaceSm },
+  hostAfterName: { marginTop: tokens.spaceLg - tokens.spaceHair },
   move: {
     width: tokens.sizeHit,
     height: tokens.sizeHit,

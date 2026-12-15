@@ -1,0 +1,23 @@
+# sc-161250: after support restores an event made from an Open enquiry, the enquiry ${ENQ} reads Won with "Became {event}" and the event ${EV}'s Overview shows "From an enquiry". Needs ${METRO_URL}, ${ENQ}, ${EV}, ${EVNAME}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries/${ENQ}
+- extendedWaitUntil:
+    visible: '{{t:enquiries.event.became}}'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: enquiry-won
+- assertNotVisible: '{{t:enquiries.event.eventDeleted}}'
+- assertNotVisible: '{{t:enquiries.event.create}}'
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil:
+    visible: '${EVNAME}'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 8000
+- scrollUntilVisible:
+    element: '{{t:enquiries.event.fromEnquiry}}'
+    timeout: 20000
+- assertVisible: '{{t:enquiries.event.fromEnquiry}}'
+- takeScreenshot: overview-from-enquiry

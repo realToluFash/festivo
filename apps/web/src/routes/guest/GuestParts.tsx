@@ -1,3 +1,4 @@
+import type { GuestAnswer } from '@soirely/api-client';
 import { type ReactNode, useId } from 'react';
 
 import { Glyph } from '../../components/Glyph.tsx';
@@ -163,5 +164,45 @@ export function WhatsAppBox({
         </span>
       </span>
     </label>
+  );
+}
+
+const KEBAB = { coming: 'coming', notComing: 'not-coming', maybe: 'not-sure' } as const;
+
+/** The answer's mark (replyStates): a tick on a disc, a bar on a grey disc, a question in a ring; beside its words, so hidden. */
+export function Mark({
+  answer,
+  size = 28,
+  cover = false,
+}: {
+  answer: GuestAnswer;
+  size?: 20 | 28;
+  cover?: boolean;
+}) {
+  return (
+    <span
+      className={`gp-mark is-${KEBAB[answer]} is-${size}${cover ? ' on-cover' : ''}`}
+      aria-hidden="true"
+    >
+      {answer === 'coming' && <Glyph name="tick" size={Math.round(size * 0.6)} weight={3} />}
+      {answer === 'notComing' && <span className="gp-bar" />}
+      {answer === 'maybe' && '?'}
+    </span>
+  );
+}
+
+export function Pencil() {
+  return (
+    <svg
+      className="gp-line"
+      width={15}
+      height={15}
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+      strokeWidth={2.2}
+    >
+      <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+    </svg>
   );
 }

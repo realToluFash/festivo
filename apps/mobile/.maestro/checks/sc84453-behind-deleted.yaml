@@ -40,6 +40,6 @@ appId: host.exp.Exponent
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: d-not-available
-- tapOn: 'Back to Events'
+- tapOn: '{{t:eventsScreen.backToEvents}}'
 - waitForAnimationToEnd
 - takeScreenshot: events-after

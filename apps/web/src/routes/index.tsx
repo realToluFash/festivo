@@ -28,6 +28,7 @@ import {
   EventHowServiceWent,
   EventKitchenSheet,
   EventMessages,
+  EventMenuCosts,
   EventMenuPicks,
   EventView,
 } from './app/events/EventView.tsx';
@@ -62,6 +63,7 @@ import {
 } from './guest/YourMessages.tsx';
 import { MealPreview } from './guest/MealPreview.tsx';
 import { StaffContract } from './support/StaffContract.tsx';
+import { SupportBilling } from './support/SupportBilling.tsx';
 import { RoomScreenPage } from './screen/RoomScreen.tsx';
 import { CuePageRoute } from './cue/CuePage.tsx';
 import { SharedBudgetPage } from './share/SharedBudgetPage.tsx';
@@ -111,6 +113,7 @@ const appPages: RouteObject[] = [
   { path: 'events/:eventId/run', element: <EventRun /> },
   { path: 'events/:eventId/menu/picks', element: <EventMenuPicks /> },
   { path: 'events/:eventId/menu/kitchen', element: <EventKitchenSheet /> },
+  { path: 'events/:eventId/menu/costs', element: <EventMenuCosts /> },
   { path: 'events/:eventId/messages', element: <EventMessages /> },
   { path: 'events/:eventId/messages/automatic', element: <EventMessages /> },
   { path: 'events/:eventId/service', element: <EventService /> },
@@ -221,7 +224,10 @@ export const routes = [
       {
         path: '/support',
         element: <AppLayout bare />,
-        children: [{ path: 'organisations/:organisationId/contract', element: <StaffContract /> }],
+        children: [
+          { path: 'organisations/:organisationId/contract', element: <StaffContract /> },
+          { path: 'organisations/:organisationId/billing', element: <SupportBilling /> },
+        ],
       },
       {
         path: '/i/:token',

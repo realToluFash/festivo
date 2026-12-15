@@ -595,7 +595,7 @@ final class ShiftNoticesTest extends ApiTestCase
         $this->withoutNumber($chidi);
 
         self::assertSame(
-            ['on' => true, 'time' => '10:00', 'next' => ['date' => '2027-03-05', 'count' => 1], 'notBriefed' => 2, 'unreachable' => 1, 'texts' => null, 'sent' => null, 'concluded' => null],
+            ['on' => true, 'time' => '10:00', 'next' => ['date' => '2027-03-05', 'count' => 1], 'notBriefed' => 2, 'unreachable' => 1, 'texts' => null, 'sent' => null, 'clockOutTexts' => 2, 'concluded' => null],
             $this->as($this->owner, 'GET', $this->path('reminder')),
         );
 

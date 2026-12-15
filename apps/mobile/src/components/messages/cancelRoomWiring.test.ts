@@ -12,8 +12,10 @@ describe('a Cancel at Sending in 1… on a long conversation, in the app (qa4 #1
   it('lets countdownNow decide when the countdown and its list row read Sending…', () => {
     expect(countdown).toContain('const now = countdownNow(counting.current);');
     expect(countdown).toContain('if (!wentOver.current && now.sending) {');
-    expect(page).toContain('<CountedRow message={row}>');
-    expect(page).toContain('...shownAt(counting),');
+    expect(page).toContain(
+      "<CountedRow message={row} beside={selected && open?.kind === 'message'}>",
+    );
+    expect(page).toContain('...shownAt(counting, heard),');
   });
 
   it('never draws the whole open conversation for a second of the countdown (qa4 #155476)', () => {
@@ -31,9 +33,11 @@ describe('a Cancel at Sending in 1… on a long conversation, in the app (qa4 #1
 
   it('sends the countdown’s start and its Cancel through the same gate’s write, so the reads out make way (qa4 #151533)', () => {
     expect(countdown).toContain("import { gate } from './messagesGate.ts';");
-    expect(countdown).toContain('gate.write(() => api.startGuestMessageCountdown(eventId, id))');
+    expect(countdown).toMatch(
+      /gate\s*\.write\(\(\) => api\.startGuestMessageCountdown\(eventId, id\)\)/,
+    );
     expect(page).toContain(
-      'cancelAnswered(gate.write(() => api.stopGuestMessageCountdown(event.id, id)))',
+      'gate.write(() => api.stopGuestMessageCountdown(event.id, id)),\n      () => countdownRunOut(counting),',
     );
   });
 });

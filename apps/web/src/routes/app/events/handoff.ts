@@ -4,17 +4,17 @@ import { useCallback, useEffect, useState } from 'react';
 import { matchPath } from 'react-router';
 
 import { api } from '../../../api.ts';
-import type { SideArea } from '../../../components/eventSideAreas.ts';
+import type { NavArea } from '../../../components/eventSideAreas.ts';
 import { PHONE_WIDTH, usePhoneWidth } from '../../../phoneWidth.ts';
 import { canOn } from '../../../session.ts';
 
 export type HandoffPage =
-  { kind: 'new' } | { kind: 'event'; eventId: string; area: SideArea | null; needs: string | null };
+  { kind: 'new' } | { kind: 'event'; eventId: string; area: NavArea | null; needs: string | null };
 
 export type Handoff =
   | { kind: 'none' }
   | { kind: 'loading' }
-  | { kind: 'shown'; page: HandoffPage; name: string | null };
+  | { kind: 'shown'; page: HandoffPage; name: string | null; permissions: readonly string[] };
 
 /** What each event page needs before EventView shows it; a page missing here needs only the event. */
 export const PAGE_NEEDS = {
@@ -64,6 +64,8 @@ export function handoffPage(pathname: string): HandoffPage | null {
   if (name === 'edit' || name === 'dates' || name === 'how-service-went')
     return { kind: 'event', eventId, area: 'overview', needs: null };
   if (name === 'run') return { kind: 'event', eventId, area: null, needs: PAGE_NEEDS.run };
+  if (name === 'service')
+    return { kind: 'event', eventId, area: 'service', needs: PAGE_NEEDS.service };
   if (name === 'guests' || name === 'people' || isPlaceholderEventArea(name))
     return { kind: 'event', eventId, area: name, needs: needsOf(name) };
 
@@ -147,7 +149,8 @@ export function useHandoff(
   }, []);
 
   if (!wanted || page == null) return { handoff: { kind: 'none' }, showAnyway };
-  if (page.kind === 'new') return { handoff: { kind: 'shown', page, name: null }, showAnyway };
+  if (page.kind === 'new')
+    return { handoff: { kind: 'shown', page, name: null, permissions: [] }, showAnyway };
   if (organisationId == null) return { handoff: { kind: 'none' }, showAnyway };
   if (read == null || read.key !== key || read.kind === 'loading')
     return { handoff: { kind: 'loading' }, showAnyway };
@@ -155,5 +158,8 @@ export function useHandoff(
   if (page.needs != null && !canOn(read, page.needs))
     return { handoff: { kind: 'none' }, showAnyway };
 
-  return { handoff: { kind: 'shown', page, name: read.name }, showAnyway };
+  return {
+    handoff: { kind: 'shown', page, name: read.name, permissions: read.permissions },
+    showAnyway,
+  };
 }

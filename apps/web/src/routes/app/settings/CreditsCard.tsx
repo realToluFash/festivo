@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { CardLedger } from './CreditLines.tsx';
+import { MessageRates } from './MessageRates.tsx';
+import { longDay } from './messageRates.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
 import { money, riseLines } from './planAndBilling.ts';
 import { type PackPurchase, keepPackPurchases, readPackPurchases } from './packPurchases.ts';
@@ -16,6 +18,7 @@ const POLL_MS = 3000;
 export function CreditsCard({
   organisationId,
   organisation,
+  country,
   sharedBy,
   credits,
   manages,
@@ -25,6 +28,8 @@ export function CreditsCard({
 }: {
   organisationId: string;
   organisation: string;
+  /** The organisation's, which Message rates opens on (sc-149077). */
+  country: string;
   /** How many organisations the billing account pays for (sc-3944); with more than one the included line names this one. */
   sharedBy: number;
   credits: BillingCredits;
@@ -46,6 +51,12 @@ export function CreditsCard({
   const pills = useRef<(HTMLButtonElement | null)[]>([]);
   const pressed = useRef(0);
   const disclosure = useRef<HTMLButtonElement>(null);
+  const [rates, setRates] = useState(false);
+  const ratesOpener = useRef<HTMLButtonElement | null>(null);
+  const openRates = (event: { currentTarget: HTMLButtonElement }) => {
+    ratesOpener.current = event.currentTarget;
+    setRates(true);
+  };
   const [seen, setSeen] = useState(() => new Set(credits.lines.map((line) => line.key)));
   const [dropped, setDropped] = useState<string | null>(null);
 
@@ -164,7 +175,19 @@ export function CreditsCard({
           </ul>
         </div>
       )}
-      <div role="status">
+      <div className={credits.whatsAppRise == null ? 'mr-on-card' : 'mr-on-card is-line'}>
+        {credits.whatsAppRise != null && (
+          <p>
+            {t('planAndBilling.rates.whatsAppRise', {
+              date: longDay(credits.whatsAppRise, locale, credits.timeZone),
+            })}
+          </p>
+        )}
+        <button type="button" className="desk-text" onClick={openRates}>
+          {t('planAndBilling.rates.open')}
+        </button>
+      </div>
+      <div className="pb-waits" role="status">
         {waits.map((wait) => {
           const slow = now - wait.paidAt >= SLOW_AFTER_MS;
 
@@ -211,7 +234,7 @@ export function CreditsCard({
             />
           </button>
           <div id={packsId} className="pb-packs" hidden={!packsOpen}>
-            <div role="status">
+            <div className="pb-not-added" role="status">
               {notAdded && (
                 <div className="pb-inset">
                   <span className="pb-dash" aria-hidden="true">
@@ -241,7 +264,14 @@ export function CreditsCard({
                 </li>
               ))}
             </ul>
-            <p className="pb-note">{t('planAndBilling.packs.packsNote')}</p>
+            <div className="mr-on-card">
+              <p className="pb-note mr-note">
+                {t('planAndBilling.packs.packsNote')} {t('planAndBilling.rates.packsCountry')}
+              </p>
+              <button type="button" className="desk-text" onClick={openRates}>
+                {t('planAndBilling.rates.open')}
+              </button>
+            </div>
           </div>
         </>
       )}
@@ -252,6 +282,17 @@ export function CreditsCard({
         locale={locale}
         dropped={dropped}
       />
+      {rates && (
+        <MessageRates
+          organisationId={organisationId}
+          country={country}
+          locale={locale}
+          onClose={() => {
+            setRates(false);
+            requestAnimationFrame(() => ratesOpener.current?.focus());
+          }}
+        />
+      )}
     </>
   );
 }

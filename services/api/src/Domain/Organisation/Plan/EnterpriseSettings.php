@@ -30,6 +30,12 @@ final readonly class EnterpriseSettings
             && Iter\any($this->settings, static fn (EnterpriseSettingInterface $setting): bool => $feature === $setting->feature() && $setting->isConfigured($organisation));
     }
 
+    /** A feature with no setting behind it can always be overridden. */
+    public function canBeOverridden(Organisation $organisation, PlanFeature $feature): bool
+    {
+        return Iter\all($this->settings, static fn (EnterpriseSettingInterface $setting): bool => $feature !== $setting->feature() || $setting->canBeOverridden($organisation));
+    }
+
     /** @return list<PlanFeature> the configured settings `$was` unlocks and `$plan` does not */
     public function switchedOff(Organisation $organisation, PlanTerms $was, PlanTerms $plan): array
     {

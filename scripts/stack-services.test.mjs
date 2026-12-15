@@ -7,7 +7,7 @@ import { servicesAfterMigrations, servicesToWait } from './qa-env.mjs';
 
 const services = {
   postgres: { restart: 'unless-stopped' },
-  'storage-init': { restart: 'no' },
+  'db-seed': { restart: 'no' },
   'notification-worker': {
     restart: 'unless-stopped',
     labels: { 'soirely.after-migrations': 'true' },
@@ -46,8 +46,38 @@ describe('compose.yaml', () => {
     expect(built[0].image).toBeDefined();
   });
 
+  it('runs the bucket script each time the store starts', () => {
+    expect(stack.storage.volumes).toContain(
+      './infra/storage/ready.d:/etc/localstack/init/ready.d:ro',
+    );
+  });
+
   it('loads the mocks each time Smocker starts, as they are lost with the process', () => {
     expect(stack.smocker.volumes).toContain('./infra/smocker:/mocks:ro');
-    expect(stack.smocker.command.at(-1)).toContain('--post-file /mocks/mocks.yml');
+    expect(stack.smocker.command.at(-1)).toContain('--post-file /tmp/mocks.yml');
+  });
+
+  it('reaches the mocked invoice PDF at smocker.localhost from every service that fetches it', () => {
+    for (const name of ['api', 'notification-worker', 'scheduler']) {
+      expect(stack[name].extra_hosts, name).toContain('smocker.localhost:host-gateway');
+    }
+  });
+
+  it('puts the published port into the mocks before either loader posts them', () => {
+    const substitution = 's/SMOCKER_MOCK_PORT/$$SMOCKER_MOCK_PORT/g';
+    const loaders = {
+      smocker: stack.smocker.command.at(-1),
+      'smocker-init': stack['smocker-init'].entrypoint.at(-1),
+    };
+
+    for (const [name, script] of Object.entries(loaders)) {
+      const substituted = script.indexOf(substitution);
+      const posted = script.search(
+        /--post-file \/tmp\/mocks\.yml|--data-binary "@\/tmp\/mocks\.yml"/,
+      );
+
+      expect(substituted, name).toBeGreaterThanOrEqual(0);
+      expect(posted, name).toBeGreaterThan(substituted);
+    }
   });
 });

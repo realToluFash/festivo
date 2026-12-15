@@ -1,0 +1,10 @@
+appId: host.exp.Exponent
+---
+- runFlow: _sc160678-open.yaml
+- runFlow:
+    when:
+      visible:
+        id: assistant.startAgain
+    commands:
+      - tapOn:
+          id: assistant.startAgain

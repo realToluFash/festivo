@@ -32,7 +32,8 @@ export type LineState = 'priced' | 'notPriced' | 'nothingYet';
 export function lineState(
   line: Pick<BudgetLineInput, 'basis' | 'notPriced' | 'quantity'>,
 ): LineState {
-  if (line.basis !== 'per_staff_hour' && line.notPriced) return 'notPriced';
+  if (line.basis !== 'per_staff_hour' && line.basis !== 'from_menu' && line.notPriced)
+    return 'notPriced';
 
   return line.quantity.count === 0 ? 'nothingYet' : 'priced';
 }
@@ -100,6 +101,9 @@ export function rowLine(t: Translate, line: BudgetLineInput, locale: string): st
 
   const count = numberFormat(locale).format(line.quantity.count);
 
+  if (line.basis === 'from_menu')
+    return t('menuLine', { count: line.quantity.count, shown: count });
+
   return line.basis === 'per_staff_hour'
     ? t('staffLine', { count: line.quantity.count, hours: count })
     : t('quantityLine', {
@@ -109,7 +113,7 @@ export function rowLine(t: Translate, line: BudgetLineInput, locale: string): st
       });
 }
 
-/** One line saying what a change from elsewhere moved (sc-85, sc-93); null when nothing a reader sees moved. A line back with an id already shown here was put back by an Undo, not added. */
+/** One line saying what a change from elsewhere moved (sc-85, sc-93), naming the upper figure by its printed difference when only it moved (sc-160227); null when nothing a reader sees moved. A line back with an id already shown here was put back by an Undo, not added. */
 export function liveWords(
   t: Translate,
   was: BudgetTotalsInput,
@@ -136,12 +140,18 @@ export function liveWords(
   });
   const moved = minorOf(now.confirmed, now.currency) - minorOf(was.confirmed, was.currency);
   const by = wholeMoney(amountOfMinor(Math.abs(moved), now.currency), now.currency, locale);
+  const upper = Math.round(Number(now.potential)) - Math.round(Number(was.potential));
+  const upperBy = wholeMoney(String(Math.abs(upper)), now.currency, locale);
   const total =
-    moved === 0
-      ? t('live.same')
-      : moved > 0
-        ? t('live.up', { amount: by })
-        : t('live.down', { amount: by });
+    moved > 0
+      ? t('live.up', { amount: by })
+      : moved < 0
+        ? t('live.down', { amount: by })
+        : upper > 0
+          ? t('live.upperUp', { amount: upperBy })
+          : upper < 0
+            ? t('live.upperDown', { amount: upperBy })
+            : t('live.same');
   const count =
     now.notPriced !== was.notPriced && now.notPriced > 0
       ? ` ${t('notPricedCount', { count: now.notPriced })}.`

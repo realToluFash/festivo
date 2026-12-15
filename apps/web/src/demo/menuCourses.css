@@ -309,6 +309,10 @@
   display: none;
 }
 
+.mc-set-cost {
+  align-self: flex-start;
+}
+
 .mc-no-match {
   display: flex;
   flex-direction: column;

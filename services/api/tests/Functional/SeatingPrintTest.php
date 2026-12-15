@@ -1305,6 +1305,53 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertSame(4 * (726 + 726 + 162), \substr_count(self::readable($html), '<circle class="chair empty"'));
     }
 
+    /** sc-158577: the half-size gap costs no grid, so the 1.9 m plan prints on 3 × 3 on A4 and 3 × 2 on US Letter as before the rule, in every language. */
+    #[Test]
+    public function tablesOneMetreNinetyApartKeepTheirGridOnA4AndLetterWithReferencesOnOneLineHalfTheirSizeApart(): void
+    {
+        $this->startPlan(6000, 4000);
+        $this->tablesOnAGrid(190);
+
+        foreach (['a4' => 10, 'letter' => 7] as $paper => $sheets) {
+            foreach (['en', 'es', 'fr', 'pt'] as $language) {
+                $html = $this->print('floor-plan', '?paper=' . $paper, $language);
+                self::assertSame($sheets, \substr_count($html, '<section class="sheet"'), $paper . ' in ' . $language . ': the overview and its parts');
+                $this->assertReferencesApart($html);
+            }
+        }
+    }
+
+    /** sc-158577: on qa2's plan, a close pair against Part A's cut has room for the half-size gap only once neighbours that were in no close pair move, and the plan keeps its 2 × 2 on A4 and US Letter in every language. */
+    #[Test]
+    public function tablesOnTheCutsKeepTheirTwoByTwoGridWhenNeighboursMakeRoomForTheHalfSizeGap(): void
+    {
+        $this->startPlan(6000, 4000);
+        $this->tablesOnTheCuts();
+
+        foreach (['a4', 'letter'] as $paper) {
+            foreach (['en', 'es', 'fr', 'pt'] as $language) {
+                $html = $this->print('floor-plan', '?paper=' . $paper, $language);
+                self::assertSame(5, $this->assertPartsClear($html, 202), $paper . ' in ' . $language . ': the overview and Parts A to D');
+                $this->assertReferencesApart($html);
+            }
+        }
+    }
+
+    #[Test]
+    public function twoHundredFortyCentimetreTablesInSixtyByFortyMetresKeepTheirTwoByTwoGridWithTheHalfSizeGapOnA4AndLetterInEveryLanguage(): void
+    {
+        $this->startPlan(6000, 4000);
+        $this->addFortyCentimetreTables(200);
+
+        foreach (['a4', 'letter'] as $paper) {
+            foreach (['en', 'es', 'fr', 'pt'] as $language) {
+                $html = $this->print('floor-plan', '?paper=' . $paper, $language);
+                self::assertSame(5, $this->assertPartsClear($html, 200), $paper . ' in ' . $language . ': the overview and Parts A to D');
+                $this->assertReferencesApart($html);
+            }
+        }
+    }
+
     #[Test]
     public function aPillarInTheMiddlePartOfNineIsNamedBelowItsPlanAsTheDesignDrawsIt(): void
     {
@@ -1335,7 +1382,8 @@ final class SeatingPrintTest extends ApiTestCase
         foreach (['en', 'es', 'fr', 'pt'] as $language) {
             $printed = $this->partsIn($language);
             $html = self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html');
-            $this->assertPartsClear($html, 40);
+            self::assertSame(7, $this->assertPartsClear($html, 40), $language . ': the overview and Parts A to F');
+            $this->assertReferencesApart($html);
             $this->assertMatchNamesClear($html, $language);
             $printed['made'] = '';
             $english ??= $printed;
@@ -3354,12 +3402,31 @@ final class SeatingPrintTest extends ApiTestCase
         ];
     }
 
-    /** Named "Table {n}" and set where Add table sets a table, at the room's centre or the nearest free floor, but already 40 cm with 4 seats: Add table itself piles a full floor's tables on the centre until sc-126260. */
-    private function addFortyCentimetreTables(int $count): void
+    /** qa2's plan on sc-155551 (the demo's cut hall): Tables 201 and 202, 2.4 m and 12 seats, on the 2 × 2 grid's upright and level cuts, then dev2's 200 tables of 40 cm added round them. */
+    private function tablesOnTheCuts(): void
     {
         $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
         $plan = self::service(SeatingPlanRepository::class)->findOneForEvent($event) ?? self::fail('no plan');
         $tables = [];
+        foreach ([201 => [3000, 1000], 202 => [4500, 2000]] as $n => [$x, $y]) {
+            $table = new SeatingTable($plan, 'Table ' . $n, NameNormaliser::key('Table ' . $n), TableShape::Round, $x, $y, null);
+            $table->lay(TableShape::Round, 12, 240, 240, 0, 0, []);
+            self::em()->persist($table);
+            $tables[] = $table;
+        }
+        self::em()->flush();
+        $this->addFortyCentimetreTables(200, $tables);
+    }
+
+    /**
+     * Named "Table {n}" and set where Add table sets a table, at the room's centre or the nearest free floor, but already 40 cm with 4 seats: Add table itself piles a full floor's tables on the centre until sc-126260.
+     *
+     * @param list<SeatingTable> $tables already on the floor, in the way of those added
+     */
+    private function addFortyCentimetreTables(int $count, array $tables = []): void
+    {
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        $plan = self::service(SeatingPlanRepository::class)->findOneForEvent($event) ?? self::fail('no plan');
         for ($n = 1; $n <= $count; ++$n) {
             $table = new SeatingTable($plan, 'Table ' . $n, NameNormaliser::key('Table ' . $n), TableShape::Round, Math\div($plan->getWidthCm(), 2), Math\div($plan->getLengthCm(), 2), null);
             $table->lay(TableShape::Round, 4, SeatingTable::SIZE_MINIMUM_CM, SeatingTable::SIZE_MINIMUM_CM, 0, 0, []);

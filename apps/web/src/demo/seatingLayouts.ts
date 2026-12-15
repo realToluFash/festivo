@@ -30,7 +30,7 @@ export const LAYOUT_WORDS = {
   saved: 'What is saved',
   savedLine:
     'The room’s name and size, its sections, tables, rows and single seats, and its features and wheelchair spaces.',
-  never: 'What never is',
+  never: 'What is never saved',
   neverLine: 'Who sits where, notes and access needs.',
   save: 'Save',
   cancel: 'Cancel',
@@ -96,7 +96,18 @@ export interface LayoutUi {
   /** A colleague started the plan while the picker was open: Use this layout meets the 409. */
   planMeanwhile: boolean;
   conflict: boolean;
+  /** sc-159808: the Arrange panel's Room heading drawn in this locale's words, to show where its links go when they do not fit. */
+  head: HeadLang;
 }
+
+/** sc-159808: the Room heading and its two links in the other locales (seating.room, seating.roomSettings, seating.layouts.layouts); English is SW and LW themselves. */
+export const HEAD_WORDS = {
+  es: { room: 'Sala', settings: 'Configuración de la sala', layouts: 'Distribuciones' },
+  fr: { room: 'Salle', settings: 'Paramètres de la salle', layouts: 'Dispositions' },
+  pt: { room: 'Sala', settings: 'Definições da sala', layouts: 'Disposições' },
+} as const;
+
+export type HeadLang = 'en' | keyof typeof HEAD_WORDS;
 
 export function lengthIn(name: string): number {
   return [...name].length;
@@ -315,6 +326,7 @@ export const NO_LAYOUTS: LayoutUi = {
   chooseError: false,
   planMeanwhile: false,
   conflict: false,
+  head: 'en',
 };
 
 export function freshLayouts(): LayoutUi {

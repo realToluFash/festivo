@@ -2,6 +2,8 @@ import { emailProblem } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { useState } from 'react';
 
+import { useFieldRefusal } from './fieldRefusal.ts';
+
 export type FieldErrors<F extends string> = Partial<Record<F, string>>;
 
 /** Every field checked at once, in screen order; `first` is the one to focus. */
@@ -37,6 +39,7 @@ export function useFormChecks<F extends string>(
 ) {
   const [errors, setErrors] = useState<FieldErrors<F>>({});
   const [pressed, setPressed] = useState(false);
+  const [, reportRefusal, attempt] = useFieldRefusal<void>(undefined);
 
   function set(field: F, message: string | null): void {
     setErrors((previous) => {
@@ -50,12 +53,16 @@ export function useFormChecks<F extends string>(
 
   return {
     errors,
+    attempt,
     passes(values: Record<F, string>): boolean {
       const found = checkAll(order, check, values);
 
       setPressed(true);
       setErrors(found.errors);
-      if (found.first != null) focus(found.first);
+      if (found.first != null) {
+        reportRefusal();
+        focus(found.first);
+      }
 
       return found.first == null;
     },

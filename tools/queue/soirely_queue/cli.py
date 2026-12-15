@@ -603,7 +603,8 @@ DETAILS = {
 }
 
 WRITES = [
-    ("comment", actions.comment, "post a tagged comment; --reply-to answers one",
+    ("comment", actions.comment, "post a tagged comment; --reply-to answers one, with --to "
+                                 "<asker> or --untagged",
      lambda p: (p.add_argument("story"), p.add_argument("--to"),
                 p.add_argument("--reply-to", type=int),
                 p.add_argument("--files", nargs="+", help="uploaded to the story first"),
@@ -629,8 +630,11 @@ WRITES = [
     ("report", actions.report, "QA report: upload files, comment, move to the result",
      lambda p: (p.add_argument("story"), p.add_argument("result", choices=["passed", "failed"]),
                 p.add_argument("--files", nargs="+"), body(p))),
-    ("unclaim", actions.unclaim, "give back to Ready For QA a story you hold but cannot test",
-     lambda p: (p.add_argument("story"), body(p))),
+    ("unclaim", actions.unclaim, "give back a story you hold but cannot test (to Ready For "
+     "QA) or build (to Ready For Dev; --mac when it needs a developer on the Mac)",
+     lambda p: (p.add_argument("story"), body(p),
+                p.add_argument("--mac", action="store_true",
+                               help="label it needs xcode, for a developer on the Mac"))),
     ("unhold", actions.unhold, "hand a story a person tests to the agent testers: owners, "
      "manual qa and claim released, back in Ready For QA",
      lambda p: (p.add_argument("story"), body(p))),

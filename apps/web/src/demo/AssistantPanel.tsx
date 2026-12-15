@@ -17,6 +17,7 @@ import { Glyph } from '../components/Glyph.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
 import { DemoOnly } from './SingleSignOnParts.tsx';
 import { areaPath } from './handoff.ts';
+import { usePhoneBar } from './phoneBar.ts';
 import {
   ANSWERED,
   ANSWER_AFTER_S,
@@ -138,23 +139,37 @@ function StopSquare({ filled }: { filled: boolean }) {
   );
 }
 
-/** The area header's Assistant button: in the tab order, never a keyboard shortcut (Decided, 21 Oct). Off shows none; Unavailable shows it disabled with its line. Outside a provider, nothing. */
-export function AssistantButton() {
+/** The words an Assistant button says, as the product has them in another language (`?locale=`). */
+export interface AssistantWords {
+  assistant: string;
+  unavailable: string;
+}
+
+/** The area header's Assistant button: in the tab order, never a keyboard shortcut (Decided, 21 Oct). Off shows none; Unavailable shows it disabled with its line. Outside a provider, nothing. Its word is a span of its own so a row without room for it can show the sparkle alone, still named Assistant (sc-162660). */
+export function AssistantButton({
+  words = AW,
+  inBar = false,
+}: {
+  words?: AssistantWords;
+  /** sc-160238: at 640 px and under the product's phone bar carries Assistant, so the page's own top shows none. */
+  inBar?: boolean;
+}) {
   const shared = useContext(AssistantContext);
   const lineId = useId();
+  const bar = usePhoneBar();
 
-  if (shared == null || shared.off) return null;
+  if (shared == null || shared.off || bar !== inBar) return null;
   const { open, unavailable, panelId, setReturnTo, setOpen } = shared;
 
   if (unavailable)
     return (
       <div className="ap-button-row">
         <p id={lineId} className="ap-button-line" tabIndex={-1} ref={setReturnTo}>
-          {AW.unavailable}
+          {words.unavailable}
         </p>
         <button type="button" className="ap-button" disabled aria-describedby={lineId}>
           <Sparkle />
-          {AW.assistant}
+          <span className="ap-button-word">{words.assistant}</span>
         </button>
       </div>
     );
@@ -169,7 +184,7 @@ export function AssistantButton() {
       onClick={() => setOpen(!open)}
     >
       <Sparkle />
-      {AW.assistant}
+      <span className="ap-button-word">{words.assistant}</span>
     </button>
   );
 }
@@ -440,7 +455,7 @@ export function AssistantAside({
 
   useEffect(() => {
     talk.current?.lastElementChild?.scrollIntoView?.({ block: 'end' });
-  }, [turns, pending, notice, writing]);
+  }, [open, turns, pending, notice, writing]);
 
   /** The turn is over and Stop goes: if it held focus, the input takes it rather than the page. */
   const settle = () => {
@@ -657,7 +672,7 @@ export function AssistantAside({
               <button
                 ref={startAgain}
                 type="button"
-                className="ap-pill is-secondary"
+                className="ap-pill is-primary"
                 onClick={restart}
               >
                 {AW.startAgain}

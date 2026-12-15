@@ -1,4 +1,4 @@
-import { textWidth } from './seatingCaption.ts';
+import { textWidth } from '../../../textWidth.ts';
 
 export const CHIP_FONT = '600 12px "Instrument Sans", sans-serif';
 export const CHIP_PAD = 8;

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { cssRule, stylesheet } from '../test-styles.ts';
 import { resetSample } from './events.ts';
 
 const tested = config();
@@ -68,6 +69,13 @@ describe('the assistant proposes seats (sc-3993)', () => {
     expect(panel().textContent).toContain('12 of 100 included drafts left this month');
   });
 
+  it('draws each chip as a bordered pill, as the product does', () => {
+    const chip = cssRule('.sa-chip', stylesheet(import.meta.dirname, 'seatAssist.css'));
+
+    expect(chip).toContain('border-radius: var(--radiusPill)');
+    expect(chip).toContain('box-shadow: inset 0 0 0 1.5px var(--colorControlBorder)');
+  });
+
   it('accepts a table at a time, tab order Accept then Discard', SLOW, async () => {
     await seating('seatProposed');
     const buttons = within(card())
@@ -87,8 +95,58 @@ describe('the assistant proposes seats (sc-3993)', () => {
     fireEvent.click(within(card()).getByRole('button', { name: 'Accept Table 8' }));
 
     expect(said()).toContain('3 seated at Table 8. Guests aren’t told until you message them.');
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Undo', description: '' })).toBeTruthy();
     expect(within(card()).queryByRole('button', { name: 'Accept Table 8' })).toBeNull();
+  });
+
+  it('keeps an accepted row’s names once another row is accepted', SLOW, async () => {
+    await seating('seatProposed');
+    fireEvent.click(within(card()).getByRole('button', { name: 'Accept Table 8' }));
+    fireEvent.click(within(card()).getByRole('button', { name: 'Accept Table 4' }));
+    const eight = within(card()).getByRole('heading', { level: 4, name: 'Table 8' });
+
+    expect(eight.closest('li')?.textContent).toContain('Amaka + 2');
+  });
+
+  it('keeps Not placed by name once that guest is seated by hand', SLOW, async () => {
+    await seating('seatProposed');
+    fireEvent.click(screen.getByRole('button', { name: /^Marta Silva/u }));
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+    const seven = screen
+      .getAllByRole('row')
+      .find((row) => row.querySelector('th')?.textContent?.startsWith('Table 7'));
+
+    fireEvent.click(within(seven!).getByRole('button', { name: 'Seat here' }));
+    expect(await screen.findByText('Marta Silva is at Table 7.')).toBeDefined();
+    expect(
+      within(within(card()).getByRole('region', { name: 'Not placed' })).getByText('Marta Silva'),
+    ).toBeDefined();
+  });
+
+  it('keeps Left out by name once that guest is seated by hand, in French too', SLOW, async () => {
+    await seating('seatLeftOutFr');
+    fireEvent.click(screen.getByRole('button', { name: /^Kwame Mensah/u }));
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+    const seven = screen
+      .getAllByRole('row')
+      .find((row) => row.querySelector('th')?.textContent?.startsWith('Table 7'));
+
+    fireEvent.click(within(seven!).getByRole('button', { name: 'Seat here' }));
+    expect(await screen.findByText(/^Kwame Mensah and 1 guest are at Table 7/u)).toBeDefined();
+    const left = within(card()).getByRole('region', { name: 'Left out' });
+
+    expect(left.textContent).toContain('Kwame Mensah + 1');
+    expect(left.textContent).not.toMatch(/\bkwame\b/u);
+  });
+
+  it('ends the card when a colleague runs Auto-seat by group', SLOW, async () => {
+    await seating('seatProposed');
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Priya runs Auto-seat by group' }));
+
+    expect(within(panel()).queryByRole('region', { name: /^A plan for / })).toBeNull();
+    expect(panel().textContent).toContain(
+      'Auto-seat by group proposed since this. Ask again once that proposal is accepted or discarded.',
+    );
   });
 
   it('says over the List that dashed seats are only proposed', SLOW, async () => {

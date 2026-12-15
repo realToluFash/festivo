@@ -8,6 +8,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { emailMessage } from '../kit/formChecks.ts';
 import { tokens } from '../theme/tokens.ts';
 import { discardAsk } from './AccountName.tsx';
@@ -105,7 +106,8 @@ export function ChangePasswordScreen({
     next: null,
   });
   const [other, setOther] = useState<{ message: string } | null>(null);
-  const [emailSays, setEmailSays] = useState<string | null>(null);
+  const [, reportPasswordRefusal, passwordAttempt] = useFieldRefusal<void>(undefined);
+  const [emailSays, setEmailSays, emailSaysAttempt] = useFieldRefusal<string | null>(null);
   const [sentTo, setSentTo] = useState(email);
   const leaves = useLeaveAsk(
     open && changed && !busy && stage !== 'forgot' && stage !== 'sent',
@@ -125,6 +127,7 @@ export function ChangePasswordScreen({
             : t('security.passwordShort', { count: PASSWORD_MINIMUM_LENGTH }),
     };
     setSays(client);
+    reportPasswordRefusal();
     setOther(null);
     if (
       focusFirst(
@@ -145,6 +148,7 @@ export function ChangePasswordScreen({
       setOther({ message: refused.message });
       return;
     }
+    reportPasswordRefusal();
     setSays({ current: null, next: null, [refused.field]: refused.message });
     focusRefused(refused.field === 'current' ? currentField : nextField);
   }
@@ -215,7 +219,7 @@ export function ChangePasswordScreen({
         testID="security.reset.screen"
       >
         <Line text={t('security.resetLead')} />
-        <Field label={t('recovery.email')} error={emailSays}>
+        <Field label={t('recovery.email')} error={emailSays} errorAttempt={emailSaysAttempt}>
           <TextField
             ref={emailField}
             defaultValue={sentTo}
@@ -283,6 +287,7 @@ export function ChangePasswordScreen({
           testID: 'security.change.forgot',
         }}
         error={says.current}
+        errorAttempt={passwordAttempt}
       >
         <PasswordField
           ref={currentField}
@@ -303,7 +308,7 @@ export function ChangePasswordScreen({
           testID="security.change.current"
         />
       </Field>
-      <Field label={t('passwordCard.new')} error={says.next}>
+      <Field label={t('passwordCard.new')} error={says.next} errorAttempt={passwordAttempt}>
         <PasswordField
           ref={nextField}
           wrong={says.next != null}
@@ -362,9 +367,9 @@ export function SetPasswordScreen({
   const chosen = useRef('');
   const codeField = useRef<TextInputInstance>(null);
   const chosenField = useRef<TextInputInstance>(null);
-  const [codeSays, setCodeSays] = useState<string | null>(null);
+  const [codeSays, setCodeSays, codeSaysAttempt] = useFieldRefusal<string | null>(null);
   const [codeRefusal, setCodeRefusal] = useState<object | null>(null);
-  const [chosenSays, setChosenSays] = useState<string | null>(null);
+  const [chosenSays, setChosenSays, chosenSaysAttempt] = useFieldRefusal<string | null>(null);
   const [other, setOther] = useState<{ message: string } | null>(null);
   const [sent, setSent] = useState(0);
   const [met, setMet] = useState(false);
@@ -509,7 +514,11 @@ export function SetPasswordScreen({
         testID="security.choose.screen"
       >
         {other != null && <FieldError message={other.message} answer={other} />}
-        <Field label={t('passwordCard.setNewLabel')} error={chosenSays}>
+        <Field
+          label={t('passwordCard.setNewLabel')}
+          error={chosenSays}
+          errorAttempt={chosenSaysAttempt}
+        >
           <PasswordField
             ref={chosenField}
             defaultValue={kept}
@@ -562,7 +571,12 @@ export function SetPasswordScreen({
       {expired ? (
         <CodeExpired title={t('verifyEmail.expiredTitle')} line={t('verifyEmail.expiredBody')} />
       ) : (
-        <Field label={t('passwordCard.setCodeLabel')} error={codeSays} refusal={codeRefusal}>
+        <Field
+          label={t('passwordCard.setCodeLabel')}
+          error={codeSays}
+          errorAttempt={codeSaysAttempt}
+          refusal={codeRefusal}
+        >
           <CodeField
             key={sent}
             ref={codeField}

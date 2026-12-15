@@ -6,7 +6,7 @@ import {
   type GuestList,
 } from '@soirely/api-client';
 import { groupNameLength, groupProblem, sortedGroups } from '@soirely/domain';
-import { type FocusEvent, useEffect, useId, useRef, useState } from 'react';
+import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Glyph, type GlyphName } from '../../../components/Glyph.tsx';
@@ -49,11 +49,12 @@ const LINE_TONE: Record<Line['kind'], 'done' | 'quiet' | 'held'> = {
   failed: 'held',
 };
 
-/** The bar sc-3776 builds and later epics add to: the count with its companions, Mark as invited while the phase invites (sc-46880), Add to group, Remove from the list, Clear. */
+/** The bar sc-3776 builds and later epics add to: the count with its companions, Mark as invited while the phase invites (sc-46880), Send invitations (sc-166734), Add to group, Remove from the list, Clear. */
 export function SelectBar({
   count,
   companions,
   onMark,
+  onInvite,
   onRemind,
   onAdd,
   onAssign,
@@ -63,6 +64,8 @@ export function SelectBar({
   count: number;
   companions: number;
   onMark: (() => void) | null;
+  /** Send invitations (sc-166734), or null without messages.manage, while the phase cannot invite, or with only walk-ins selected. */
+  onInvite: (() => void) | null;
   /** Send reminder (sc-3981), or null without messages.manage or while the event cannot send. */
   onRemind: (() => void) | null;
   onAdd: () => void;
@@ -93,6 +96,16 @@ export function SelectBar({
             onClick={onMark}
           >
             {t('guestSelect.markAsInvited')}
+          </button>
+        )}
+        {onInvite != null && (
+          <button
+            type="button"
+            className="gs-pill is-secondary"
+            data-focus="many-invite"
+            onClick={onInvite}
+          >
+            {t('guestList.sendInvitations')}
           </button>
         )}
         {onRemind != null && (
@@ -156,12 +169,14 @@ export function SelectedSaid({ count, companions }: { count: number | null; comp
 
 /** The line that takes the bar's place, a shape and a word, never colour alone. After a removal it holds Undo for 10 seconds, paused while it has focus or the pointer. */
 export function ResultLine({
+  region,
   line,
   undo,
   onUndo,
   onGone,
   onRetry,
 }: {
+  region: RefObject<HTMLDivElement | null>;
   line: Line;
   undo: boolean;
   onUndo: () => void;
@@ -170,8 +185,6 @@ export function ResultLine({
 }) {
   const { t } = useTranslation();
   const [left, setLeft] = useState(COUNTED_SECONDS);
-  const focused = useRef(false);
-  const pointed = useRef(false);
   const end = useRef(onGone);
 
   useEffect(() => {
@@ -180,40 +193,20 @@ export function ResultLine({
 
   useEffect(() => {
     if (!undo) return;
-    const timer = window.setInterval(
-      () =>
-        setLeft((was) =>
-          focused.current || pointed.current ? COUNTED_SECONDS : Math.max(was - 1, 0),
-        ),
-      1000,
-    );
+    const timer = window.setInterval(() => {
+      const reading = region.current?.matches(':focus-within, :hover');
+      setLeft((was) => (reading ? COUNTED_SECONDS : Math.max(was - 1, 0)));
+    }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [undo]);
+  }, [region, undo]);
 
   useEffect(() => {
     if (undo && left === 0) end.current();
   }, [undo, left]);
 
-  function blurred(event: FocusEvent<HTMLDivElement>): void {
-    if (event.currentTarget.contains(event.relatedTarget)) return;
-    focused.current = false;
-  }
-
   return (
-    <div
-      className={`gm-line is-${LINE_TONE[line.kind]}`}
-      onPointerEnter={() => {
-        pointed.current = true;
-      }}
-      onPointerLeave={() => {
-        pointed.current = false;
-      }}
-      onFocus={() => {
-        focused.current = true;
-      }}
-      onBlur={blurred}
-    >
+    <div className={`gm-line is-${LINE_TONE[line.kind]}`}>
       <Glyph name={LINE_GLYPH[line.kind]} size={18} weight={2.4} />
       <p>
         {lineWords(t, line).map((words) => (

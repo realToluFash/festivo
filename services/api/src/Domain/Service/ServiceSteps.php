@@ -257,11 +257,20 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
         });
     }
 
-    /** The tray stays its waiter's with every mark it has; while paused, nothing on it moves until Carry on. */
-    public function pause(ServiceTray $tray, bool $paused, Expected $expected, Grants $grants, User $by): void
+    /** `$saw`, the waiter a lead saw on How it's going, makes it the lead's pause: it acts on the tray as it is now, even one the lead gave away (sc-34107). */
+    public function pause(ServiceTray $tray, bool $paused, Expected $expected, Grants $grants, User $by, ?string $saw = null): void
     {
-        $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $paused, $expected, $by, $grants): void {
-            $this->requireTray($tray, $grants, $by, whilePaused: true);
+        if (null !== $saw) {
+            $grants->require(Permission::ServiceManage);
+        }
+
+        $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $paused, $expected, $by, $grants, $saw): void {
+            if (null === $saw) {
+                $this->requireTray($tray, $grants, $by, whilePaused: true);
+            } elseif ($tray->getWaiter()->getId()->toRfc4122() !== $saw) {
+                throw $this->given($tray);
+            }
+
             $plates = $this->servicePlateRepository->findOnTray($tray);
             $this->serviceExpectations->plates($tray->getEvent(), $expected, $plates, $tray);
 

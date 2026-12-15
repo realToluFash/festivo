@@ -123,6 +123,22 @@
   font: var(--typeSmallStrong);
 }
 
+.byc-owes {
+  padding: var(--spaceXl) var(--spaceXxl);
+  border: var(--borderInset);
+  border-radius: var(--radiusRow);
+}
+
+.byc-owes h2 {
+  color: var(--colorInk);
+  font: inherit;
+}
+
+.byc-owes ul {
+  margin: 0;
+  padding-left: var(--spaceLg);
+}
+
 .byc-link {
   display: inline-flex;
   align-items: center;
@@ -279,4 +295,10 @@
   .byc-mail-column {
     padding: var(--spaceLg);
   }
+}
+
+/* The email's own face, as sc-3971 and sc-160229 send it: a mail client loads no web font. Last, so it wins over each part's type token. */
+.byc-mail-column,
+.byc-mail-column * {
+  font-family: Arial, Helvetica, sans-serif;
 }

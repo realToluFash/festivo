@@ -220,7 +220,7 @@ final readonly class ShiftReminderNotice implements NotificationTypeInterface, F
     }
 
     /** One that could not go by text for want of credits reads Not delivered on their row. */
-    public function finished(array $payload, NotificationDeliveryStatus $status, ?Uuid $recipient = null): void
+    public function finished(array $payload, NotificationDeliveryStatus $status, ?Uuid $recipient = null, ?NotificationChannel $channel = null): void
     {
         $entry = $this->entry($payload);
 
