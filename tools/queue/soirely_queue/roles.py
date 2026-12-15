@@ -123,8 +123,11 @@ ROLES = {
              "heartbeat": 30, "reviews": True, "background": True},
     "bm": {"skill": "soirely-business-manager", "queue": ["Backlog"],
            "filter": not_translation, "heartbeat": 720, "sweeps": True},
+    # Ops sweeps as often as it did, and picks from its queue in between: a story it was woken
+    # for once, and left, otherwise never comes back to it.
     "ops": {"skill": "soirely-ops", "queue": BUILD_QUEUE + ["To Do"],
-            "filter": ops_story, "heartbeat": 360, "sweeps": True, "main": True, "prs": True},
+            "filter": ops_story, "heartbeat": 120, "sweeps": True, "sweepEvery": 360,
+            "main": True, "prs": True},
     # The linguist both files tickets and works them: a quiet half hour picks from its queue,
     # and a sweep comes once `sweepEvery` minutes have passed without one.
     "l10n": {"skill": "soirely-linguist", "queue": TRANSLATION_QUEUE, "filter": translation,

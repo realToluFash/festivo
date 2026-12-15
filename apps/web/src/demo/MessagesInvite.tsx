@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 
+import { WhatsAppInvitationPreview } from '../routes/app/events/WhatsAppInvitationPreview.tsx';
 import { currentLocale } from '../i18n/index.ts';
 import { offButton } from '../offButton.ts';
 import { Glyph } from '../components/Glyph.tsx';
@@ -765,25 +766,18 @@ function InvitePreview({ draft, invite }: { draft: Draft; invite: InviteDraft })
                   </div>
                 )}
                 {shownWa && (
-                  <div className="mg-notice">
-                    <p className="mg-notice-head">
-                      <WhereGlyph where="whatsApp" />
-                      {MW.whatsAppTemplate}
-                    </p>
-                    <div
-                      className="mg-notice-bubble is-wa mi-wa"
-                      lang={wa.lang === 'en' ? undefined : wa.lang}
-                    >
-                      {wa.lines.map((line) => (
-                        <p key={line}>{line}</p>
-                      ))}
-                      {wa.answers == null ? (
+                  <WhatsAppInvitationPreview
+                    label={MW.whatsAppTemplate}
+                    lines={wa.lines}
+                    lang={wa.lang === 'en' ? undefined : wa.lang}
+                    reply={
+                      wa.answers == null ? (
                         <span>{wa.button}</span>
                       ) : (
                         <WaAnswers answers={wa.answers} />
-                      )}
-                    </div>
-                  </div>
+                      )
+                    }
+                  />
                 )}
               </section>
             )}

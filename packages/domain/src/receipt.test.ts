@@ -74,9 +74,6 @@ describe('receiptGroups', () => {
     expect(guestGroupOf([{ state: 'not_sent', reason: 'failed' }])).toBe('failed');
     expect(guestGroupOf([{ channel: 'sms', state: 'bounced', reason: null }])).toBe('failed');
     expect(guestGroupOf([{ channel: 'whatsapp', state: 'bounced', reason: null }])).toBe('failed');
-    expect(guestGroupOf([{ channel: 'whatsapp', state: 'not_sent', reason: 'us_number' }])).toBe(
-      'optedOut',
-    );
     expect(guestGroupOf([{ state: 'not_sent', reason: 'too_late' }])).toBe('tooLate');
   });
 
@@ -201,7 +198,7 @@ describe('Who it reached (sc-3966)', () => {
       );
   });
 
-  it('reads each reason into its group: provider_blocked Failed, the two skips Skipped, Has not agreed to WhatsApp opted out', () => {
+  it('reads each reason into its group: provider_blocked Failed, the two skips Skipped, WhatsApp ineligibility Can’t be told', () => {
     const notSent = (reason: NotSentReason) => receiptGroupOf({ state: 'not_sent', reason });
 
     expect(
@@ -214,6 +211,7 @@ describe('Who it reached (sc-3966)', () => {
           'unsubscribed',
           'opted_out',
           'no_whatsapp_consent',
+          'us_number',
           'too_late',
           'messages_stopped',
           'no_address',
@@ -226,7 +224,8 @@ describe('Who it reached (sc-3966)', () => {
       'skipped',
       'optedOut',
       'optedOut',
-      'optedOut',
+      'cant',
+      'cant',
       'tooLate',
       'stopped',
       'cant',

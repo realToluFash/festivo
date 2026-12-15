@@ -22,6 +22,7 @@ import {
   SmsWait,
   WhatsAppReach,
 } from './MessagesChannels.tsx';
+import { WaysPast } from './MessagesWaysPast.tsx';
 import { WholeWords } from './WholeWords.tsx';
 import { remindersFigure } from './makeLiveOffer.ts';
 import { type InviteStep, type Unreachable } from './messagesInvite.ts';
@@ -152,7 +153,7 @@ export function InviteCard({
   step,
   again,
   channels,
-  timeZone,
+  event,
   untold,
   onAgain,
   onSeeAll,
@@ -163,12 +164,12 @@ export function InviteCard({
   step: InviteStep;
   again: boolean;
   channels: readonly GuestMessageChannel[];
-  timeZone: string;
+  event: { id: string; organisationId: string; timeZone: string };
   untold: (one: GuestMessageCheck['cantBeTold'][number]) => string;
   onAgain: (again: boolean) => void;
   onSeeAll: (open: 'already' | 'cant' | null) => void;
   onChannels: (next: GuestMessageChannel[]) => void;
-  onGo: (check: GuestMessageCheck) => void;
+  onGo: (check: GuestMessageCheck, without?: GuestMessageChannel[]) => void;
   onChange: () => void;
 }) {
   const { t } = useTranslation();
@@ -311,7 +312,7 @@ export function InviteCard({
           <ul className="mg-all-list">
             {byName(already).map((one) => (
               <li key={one.guestId} className="mg-all-row">
-                <span>{invitedWords(one, timeZone, t)}</span>
+                <span>{invitedWords(one, event.timeZone, t)}</span>
               </li>
             ))}
           </ul>
@@ -340,7 +341,7 @@ export function InviteCard({
               </p>
               {already.slice(0, SHOWN).map((one) => (
                 <p key={one.guestId} className="mgi-named">
-                  {invitedWords(one, timeZone, t)}
+                  {invitedWords(one, event.timeZone, t)}
                 </p>
               ))}
               {already.length > SHOWN && (
@@ -413,6 +414,13 @@ export function InviteCard({
             sms={sms}
             whatsApp={whatsApp}
             wait={<SmsWait check={check} sms={sms} whatsApp={whatsApp} />}
+          />
+          <WaysPast
+            check={check}
+            channels={channels}
+            event={event}
+            sending={step.kind === 'sending'}
+            onWithout={(without) => onGo(check, without)}
           />
           {reminders != null && (
             <p className="mg-credits" data-testid="invite-reminders">
