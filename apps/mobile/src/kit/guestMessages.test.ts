@@ -308,7 +308,8 @@ describe('the head of an opened message (sc-117928)', () => {
   const words = ((key: string, values?: Record<string, unknown>) =>
     ({
       'eventMessages.toAll': 'To all guests',
-      'eventMessages.email': 'Email in a label',
+      'eventMessages.email': 'Email',
+      'eventMessages.guests': `${String(values?.count)} guests`,
       'eventMessages.headEmail': 'Email',
       'eventMessages.sms': 'SMS',
       'eventMessages.whatsApp': 'WhatsApp',
@@ -327,6 +328,12 @@ describe('the head of an opened message (sc-117928)', () => {
   };
   const head = (standing: Partial<Parameters<typeof headLine>[1]>, locale = 'en') =>
     headLine(words, { ...sent, ...standing }, locale);
+
+  it('names the channels and guest count on a change sent by WhatsApp', () => {
+    expect(head({ kind: 'change', people: 130, channels: ['email', 'sms', 'whatsapp'] })).toBe(
+      '130 guests · Email, SMS and WhatsApp',
+    );
+  });
 
   it.each([
     ['one channel', ['email'], 'To all guests · 96 · on their page · told by Email'],
