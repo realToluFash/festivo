@@ -1117,3 +1117,6 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - No menu, «custo por pessoa» refere-se ao evento e «último preço» à biblioteca. Use «Custo por indicar» enquanto o campo estiver em branco. (sc-173979)
 
 - **14 dez. 2026. Avisos de entrada em vigor do contrato e registo de auditoria** (sc-173977). Nos avisos, «subscrição paga com cartão». O registo de auditoria mostra a referência em **Subscrição do Paddle**. Se o Paddle não efetuou o reembolso, o aviso indica como fazê-lo em **Faturação** na consola de apoio.
+
+- **Faturas anuladas** (sc-175107, `web:planAndBilling.taxInvoices.statuses.cancelled`). O estado
+  «Anulada» concorda com «fatura» nas duas tabelas de faturação.
