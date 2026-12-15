@@ -1,0 +1,15 @@
+# sc-176168: on the release build (com.soirely.app), signs in and opens EV's Messages list, for a TalkBack pass.
+appId: com.soirely.app
+---
+- runFlow: release-sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'home.openSettings'
+    timeout: 60000
+- openLink: soirely://events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: list
