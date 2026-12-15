@@ -469,9 +469,9 @@ export function NewEventScreen({
             refs={hostRefs}
             off={busy}
             onSaid={setSaid}
+            afterFirstName={assistant?.strip('host')}
             testID="events.new.hosts"
           />
-          {assistant?.strip('host')}
         </Part>
         {enquiry.lead}
 
@@ -494,6 +494,10 @@ export function NewEventScreen({
             firstRef={startRef}
             onPick={(mode) => !busy && pickStart(mode)}
             testID="events.new.start"
+            proposal={pastLines(
+              assistant?.strip('start'),
+              shown.startsAt != null || skipped != null,
+            )}
           >
             {shown.startsAt != null && <AlertLine text={shown.startsAt} />}
             {skipped != null && (
@@ -501,7 +505,6 @@ export function NewEventScreen({
                 {skipped}
               </Text>
             )}
-            {assistant?.strip('start')}
           </DatePair>
           <DatePair
             label={W.ends}
@@ -511,6 +514,7 @@ export function NewEventScreen({
             firstRef={endRef}
             onPick={(mode) => !busy && pickEnd(mode)}
             testID="events.new.end"
+            proposal={pastLines(assistant?.strip('end'), true)}
           >
             {shown.endsAt != null ? (
               <AlertLine text={shown.endsAt} />
@@ -523,7 +527,6 @@ export function NewEventScreen({
                 {W.endsHint}
               </Text>
             )}
-            {assistant?.strip('end')}
           </DatePair>
         </Part>
 
@@ -550,9 +553,9 @@ export function NewEventScreen({
             addressRef={addressRef}
             off={busy}
             listInSight
+            afterName={assistant?.strip('venueName')}
             testID="events.new.venue"
           />
-          {assistant?.strip('venueName')}
           <ArrivalNoteField
             note={typed.note}
             onNote={(note) => !busy && change({ note })}
@@ -716,7 +719,14 @@ function CoverPart({
   );
 }
 
+/** sc-31233 #179157: a date's proposal sits 12 pt under its hint or error, as Event name's does under its count. */
+function pastLines(proposal: ReactNode, lines: boolean): ReactNode {
+  if (proposal == null || !lines) return proposal;
+  return <View style={styles.pastLines}>{proposal}</View>;
+}
+
 const styles = StyleSheet.create({
+  pastLines: { marginTop: tokens.spaceLg - tokens.spaceXs },
   fill: { flexGrow: 1, flexShrink: 1 },
   body: {
     gap: tokens.space3xl,
