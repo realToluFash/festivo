@@ -22,7 +22,7 @@ describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
 
   it('hands a refused Cancel the countdown it was pressed on, so its run out says It went (sc-151896)', () => {
     expect(
-      page.match(/stopCountdown\((null|one|shown), (sent|one|pendingFollow|shown)\)/g),
+      page.match(/stopCountdown\((null|one|shown), (pendingNew|one|pendingFollow|shown)\)/g),
     ).toHaveLength(4);
   });
 

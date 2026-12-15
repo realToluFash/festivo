@@ -121,9 +121,7 @@ describe('the app says a message is queued once Soirely is sending it (sc-161763
   });
 
   it('keeps it while New turns into the conversation, so New still says its line', () => {
-    expect(page).toMatch(
-      /const waiting = [\s\S]*?sent\.id === openId && open\?\.kind === 'message' \? \([\s\S]*?<CountingOn/,
-    );
+    expect(page).toMatch(/const waiting = [\s\S]*?pendingNew != null \? \([\s\S]*?<CountingOn/);
     expect(page).toMatch(/const conversation =\s*shown == null \? \(\s*waiting/);
   });
 

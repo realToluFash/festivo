@@ -13,8 +13,8 @@ describe('the time under a counting-down bubble shows for the whole countdown (s
   });
 
   it('writes it under New’s bubble before the conversation’s read has it', () => {
-    expect(page).toContain(
-      'line={sent.sendsAt == null ? undefined : laterParts(sent.sentAt, event.timeZone).time}',
+    expect(page).toMatch(
+      /line=\{\s*pendingNew\.sendsAt == null\s*\? undefined\s*: laterParts\(pendingNew\.sentAt, event\.timeZone\)\.time\s*\}/,
     );
   });
 
