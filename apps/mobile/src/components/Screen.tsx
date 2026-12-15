@@ -1349,9 +1349,38 @@ export function Screen({
     paddingRight: edges.includes('right') ? insets.right : 0,
   };
 
+  const traceTabClearance = __DEV__ && underTabs > 0;
+  const traceScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!traceTabClearance) return;
+    const { contentInset, contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+    scrollProps.ref.current?.measureInWindow((x, y, width, height) => {
+      console.log('[sc-167966] scroll end', {
+        frame: { x, y, width, height },
+        underTabs,
+        contentInset,
+        contentOffset,
+        contentSize,
+        layoutMeasurement,
+      });
+    });
+  };
+
   const body = scroll ? (
     <ScrollView
       {...scrollProps}
+      onContentSizeChange={
+        traceTabClearance
+          ? (width, height) => console.log('[sc-167966] content size', { width, height })
+          : undefined
+      }
+      onScrollEndDrag={(event) => {
+        scrollProps.onScrollEndDrag(event);
+        traceScrollEnd(event);
+      }}
+      onMomentumScrollEnd={(event) => {
+        scrollProps.onMomentumScrollEnd(event);
+        traceScrollEnd(event);
+      }}
       style={styles.fill}
       contentContainerStyle={[styles.grow, heldStyle]}
       // So the first tap after typing hits the control rather than only
