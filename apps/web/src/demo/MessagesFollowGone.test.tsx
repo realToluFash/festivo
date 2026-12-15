@@ -41,6 +41,13 @@ describe('the follow-up composer counts only guests still on the list (sc-178356
     expect(screen.queryByText(LINE)).toBeNull();
   });
 
+  it('counts the receipt over the guests still on the list (sc-174692)', SLOW, async () => {
+    await messages('followFewer');
+
+    expect(screen.getAllByText(/Reached 129 of 140/u).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Reached 131 of 142/u)).toBeNull();
+  });
+
   it('checks the follow-up for the same 140 guests the line counts', SLOW, async () => {
     await messages('followFewer');
 

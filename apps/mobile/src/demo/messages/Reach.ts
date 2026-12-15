@@ -423,9 +423,11 @@ function baseOf(m: Messages, of: ReachedOf): Base {
       progress: 0,
     };
 
+  const left = parkingListedOf(m, PARKING_REACH);
+
   return {
-    reached: PARKING_REACH.reached,
-    of: PARKING_REACH.of,
+    reached: left.reached,
+    of: left.of,
     groups: PARKING_GROUPS,
     reachedRows: PARKING_REACHED,
     progress: 0,
@@ -628,6 +630,7 @@ const COUNT_WORDS: Partial<Record<GroupKey, (count: number) => string>> = {
 
 export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
   if (of === 'invite' && m.inviteGone === true) return goneView(of);
+  if (of === 'parking' && parkingLeftOf(m) === 0) return goneView(of);
   const c = counted(m, of);
   const notReached = c.base.of - c.reachedCount;
   const filterOn =
@@ -1024,6 +1027,16 @@ export function inviteReceiptOf(m: Messages): { gone: boolean; nowInvited: strin
 /** sc-178356: Parking's guests still on the guest list, whom a follow-up goes to. */
 export function parkingLeftOf(m: Messages): number {
   return Math.max(0, PARKING_REACH.of - (m.parkingGone ?? 0));
+}
+
+/** sc-174692: Parking's receipt counts only the guests still on the list; the demo's gone guests were among those reached. */
+export function parkingListedOf<T extends { reached: number; of: number }>(
+  m: Pick<Messages, 'parkingGone'>,
+  reach: T,
+): T {
+  const gone = Math.min(m.parkingGone ?? 0, reach.reached);
+
+  return { ...reach, reached: reach.reached - gone, of: reach.of - gone };
 }
 
 /** sc-178356: the count said under a sent message's follow-up composer: Parking's guests still listed, whether or not any have gone. */
