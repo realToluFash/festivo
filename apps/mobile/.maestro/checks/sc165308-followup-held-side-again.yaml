@@ -55,7 +55,14 @@ onFlowComplete:
     timeout: 10000
 - tapOn:
     id: messages.check.go
-- runFlow:
-    file: sc165308-held-tail.yaml
-    env:
-      KIND: followup
+- extendedWaitUntil:
+    visible:
+      id: messages.sending
+    timeout: 20000
+- assertNotVisible:
+    text: 'Message queued\..*'
+- extendedWaitUntil:
+    visible:
+      text: 'Message queued\..*'
+    timeout: 30000
+- takeScreenshot: followup-held-queued
