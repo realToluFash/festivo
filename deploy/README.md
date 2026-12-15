@@ -232,7 +232,7 @@ no access to Docker itself, nor to any container's environment.
 To turn it on, once the owner approves the spend, a professional has signed off
 Axiom's processor terms, **and the Privacy notice has Axiom's row back, with its region
 (EU Central 1) and its retention**: do not start the shipper before all three. **The first start sends what is already logged**: the shipper
-reads the journal from its oldest line, so it sends every line of the five containers
+reads the journal from its oldest line, across every boot of the host, so it sends every line of the five containers
 still in the journal, written before the approval (up to 30 days of them), on top of the
 month's own lines. Its checkpoints stay in the `log-shipper-data` volume, so turning it off
 and on again sends every line written while it was off, as long as the journal still holds it.

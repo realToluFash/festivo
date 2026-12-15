@@ -9,9 +9,10 @@ sources:
   # of project soirely, in journald itself. Read from the journal, not through the Docker API:
   # the API's log stream can hand out a stdout line a few ns older than the stderr line before
   # it, and Vector's docker_logs source drops every line older than the last it saw (sc-86645,
-  # qa5's #147164). With no checkpoint it starts at the oldest line the journal still holds.
+  # qa5's #147164). With no checkpoint it starts at the oldest line the journal still holds, from every boot (current_boot_only: false).
   containers:
     type: journald
+    current_boot_only: false
     include_matches:
       COM_DOCKER_COMPOSE_PROJECT: [soirely]
       COM_DOCKER_COMPOSE_SERVICE: [api, notification-worker, service-heartbeat, scheduler, backup]

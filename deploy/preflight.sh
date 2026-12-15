@@ -238,6 +238,8 @@ if [ -n "$journal_config" ]; then
     *) fail "the journal lacks RateLimitIntervalSec=0: set it in /etc/systemd/journald.conf.d, or a flood loses lines"; journal_ok=0 ;;
   esac
   [ "$journal_ok" = 1 ] && ok "the journal keeps 30 days, on disk, up to 3G, with no rate limit"
+elif [ -n "${JOURNALD_CONFIG_FILE:-}" ] || command -v systemd-analyze >/dev/null 2>&1; then
+  fail "the journal's configuration could not be read (systemd-analyze cat-config systemd/journald.conf printed nothing): the deploy cannot tell how long lines are kept"
 fi
 
 # Prints a number's lowest $2 bits.

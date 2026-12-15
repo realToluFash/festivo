@@ -426,6 +426,14 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
       expect(lines.filter((line) => line.startsWith('FAIL  the journal lacks'))).toHaveLength(4);
     });
 
+    it('refuses a journal whose configuration reads as empty', () => {
+      const lines = preflight('', undefined, '');
+
+      expect(lines.filter((line) => line.includes('journal'))).toEqual([
+        "FAIL  the journal's configuration could not be read (systemd-analyze cat-config systemd/journald.conf printed nothing): the deploy cannot tell how long lines are kept",
+      ]);
+    });
+
     it('refuses a host with no journald', () => {
       const dir = mkdtempSync(join(tmpdir(), 'deploy-preflight-'));
       const envFile = join(dir, '.env');
