@@ -27,14 +27,22 @@ function refusal(violations: { propertyPath: string; message: string; code: stri
 }
 
 describe('enquiry proposals follow their field’s messages (sc-31233)', () => {
+  const edits = readFileSync(join('src', 'components', 'EventEdits.tsx'), 'utf8');
+
   it('reads a field’s error or help before its proposal', () => {
     const field = readFileSync(join('src', 'components', 'EventField.tsx'), 'utf8');
     expect(field).toContain('[headID, boxID, linesID, afterID]');
   });
 
   it('reads the date and time controls and their messages before the proposal', () => {
-    const edits = readFileSync(join('src', 'components', 'EventEdits.tsx'), 'utf8');
     expect(edits).toContain('[pairID, linesID, proposalID]');
+  });
+
+  it('adds to the date pair’s existing gap only when a line precedes the proposal', () => {
+    expect(edits).toContain('const hasLines = Children.toArray(children).length > 0;');
+    expect(edits).toContain('nativeID={proposalID} style={hasLines && styles.proposalAfterLines}');
+    expect(edits).toContain('pairLines: { gap: tokens.spaceXs }');
+    expect(edits).toContain('proposalAfterLines: { marginTop: tokens.spaceLg - tokens.spaceXs }');
   });
 });
 
