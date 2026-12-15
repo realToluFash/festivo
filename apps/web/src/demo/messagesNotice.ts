@@ -65,7 +65,7 @@ export type Extra =
 export type Asking = 'ready' | 'sent' | 'failed' | 'limited';
 
 /** Without guests.manage the API leaves `address` out (AC 27), so the sender is named by its channel. */
-export type Sender = { address?: string; channel: Channel } & (
+export type Sender = { id: string; address?: string; channel: Channel } & (
   { why: 'byHand' } | { why: 'shared'; count: number }
 );
 
@@ -205,8 +205,8 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         ],
         shared: { number: SHARED_NUMBER, count: 2 },
         senders: [
-          { address: HAND_ADDRESS, channel: 'email', why: 'byHand' },
-          { address: SHARED_NUMBER, channel: 'sms', why: 'shared', count: 2 },
+          { id: 'sender-1', address: HAND_ADDRESS, channel: 'email', why: 'byHand' },
+          { id: 'sender-2', address: SHARED_NUMBER, channel: 'sms', why: 'shared', count: 2 },
         ],
       };
     case 'severalSendersNoAddresses':
@@ -220,8 +220,8 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         ],
         shared: { count: 2 },
         senders: [
-          { channel: 'email', why: 'byHand' },
-          { channel: 'sms', why: 'shared', count: 2 },
+          { id: 'sender-1', channel: 'email', why: 'byHand' },
+          { id: 'sender-2', channel: 'sms', why: 'shared', count: 2 },
         ],
         noAddresses: true,
       };

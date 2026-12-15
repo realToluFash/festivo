@@ -18,6 +18,7 @@ export function MatchPicker({
   picks = MATCHES,
   first = { query: 'Dubois', picked: 'Camille Dubois' },
   hinted = true,
+  addressed = true,
   senders = [],
 }: {
   onMatch: (name: string) => void;
@@ -25,6 +26,8 @@ export function MatchPicker({
   picks?: readonly { name: string; line: string }[];
   first?: { query: string; picked: string };
   hinted?: boolean;
+  /** False without guests.manage: the hint names no address (AC 37). */
+  addressed?: boolean;
   senders?: readonly Sender[];
 }) {
   const search = useRef<HTMLInputElement>(null);
@@ -53,7 +56,7 @@ export function MatchPicker({
           <fieldset className="mg-radios">
             <legend className="mg-pick-legend">{NW.whichSender}</legend>
             {senders.map((one, index) => (
-              <label key={`${one.channel}:${one.why}`} className="mg-radio-row is-person">
+              <label key={one.id} className="mg-radio-row is-person">
                 <input
                   type="radio"
                   name={senderName}
@@ -105,7 +108,9 @@ export function MatchPicker({
           <p id={hintId} className="mg-tell-hint">
             {several && moving != null
               ? moveHintOf(moving, picked)
-              : filled(MW.matchHint, { address: UNKNOWN.address, name: picked })}
+              : addressed
+                ? filled(MW.matchHint, { address: UNKNOWN.address, name: picked })
+                : filled(NW.matchHintNoAddress, { name: picked })}
           </p>
         )}
       </div>
