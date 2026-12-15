@@ -218,7 +218,8 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertSame(['kind' => 'link', 'name' => null, 'mixed' => true], $row['changeAudience'] ?? null);
         $details = $this->as('GET', $path . '/' . $id);
         $receipt = Type\dict(Type\string(), Type\mixed())->coerce($details['message'] ?? null);
-        $preview = Type\shape(['items' => Type\vec(Type\shape(['kind' => Type\string(), 'guests' => Type\int(), 'name' => Type\optional(Type\string())], true))], true)->coerce($receipt['changePreview'] ?? null);
+        $preview = Type\shape(['title' => Type\string(), 'items' => Type\vec(Type\shape(['kind' => Type\string(), 'guests' => Type\int(), 'name' => Type\optional(Type\string())], true))], true)->coerce($receipt['changePreview'] ?? null);
+        self::assertSame('Changed: Amara’s wedding', $preview['title']);
         self::assertSame(['link', 'venueAdded'], Vec\map($preview['items'], static fn (array $item): string => $item['kind']));
         self::assertSame([1, 2], Vec\map($preview['items'], static fn (array $item): int => $item['guests']));
         self::assertSame(['Dr. Ada Obi', null], Vec\map($preview['items'], static fn (array $item): ?string => $item['name'] ?? null));
@@ -251,6 +252,48 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertSame(['kind' => 'link', 'name' => null, 'mixed' => true], $receipt['changeAudience'] ?? null);
         $preview = Type\shape(['items' => $linkItems], true)->coerce($receipt['changePreview'] ?? null);
         self::assertSame($check, $preview['items']);
+    }
+
+    #[Test]
+    public function aSingleGuestChangeKeepsItsAudienceThroughRemovalRestorationAndErasure(): void
+    {
+        $name = 'Dr. Ada Obi';
+        $guest = $this->invited($name, 'ada@example.test');
+        $guestPath = '/api/events/' . $this->eventId . '/guests/' . $guest;
+        $this->as('POST', $guestPath . '/link/replace');
+        self::assertSame(204, $this->statusCode());
+        $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
+        $this->work();
+
+        $messages = '/api/events/' . $this->eventId . '/messages';
+        $row = function () use ($messages, $id): array {
+            $rows = Type\vec(Type\shape(['id' => Type\string(), 'changeAudience' => Type\optional(Type\mixed())], true))->coerce($this->as('GET', $messages)['messages'] ?? null);
+
+            return Iter\first(Vec\filter($rows, static fn (array $message): bool => $message['id'] === $id)) ?? self::fail('No sent change row');
+        };
+        $named = ['kind' => 'link', 'name' => $name, 'mixed' => false];
+        $gone = ['kind' => 'link', 'name' => null, 'mixed' => false, 'gone' => true];
+        self::assertSame($named, $row()['changeAudience'] ?? null);
+
+        $this->as('DELETE', $guestPath);
+        self::assertSame(204, $this->statusCode());
+        self::assertSame($gone, $row()['changeAudience'] ?? null);
+
+        $this->as('DELETE', $guestPath . '/removal');
+        self::assertSame(200, $this->statusCode());
+        self::assertSame($named, $row()['changeAudience'] ?? null);
+
+        $this->as('DELETE', $guestPath);
+        self::assertSame(204, $this->statusCode());
+        $this->as('POST', $guestPath . '/erasure');
+        self::assertSame(204, $this->statusCode());
+        self::assertSame($gone, $row()['changeAudience'] ?? null);
+        $receipt = $this->as('GET', $messages . '/' . $id)['message'] ?? null;
+        self::assertSame($gone, $receipt['changeAudience'] ?? null);
+        self::assertTrue($receipt['noRecipientsLeft'] ?? false);
+        $title = $receipt['changePreview']['title'] ?? null;
+        self::assertSame('Your new link: Amara’s wedding', $title);
+        self::assertSame(self::to($this->emails(), 'ada@example.test')->subject, $title);
     }
 
     #[Test]
@@ -814,7 +857,9 @@ final class ChangeNoticesTest extends ApiTestCase
 
         $this->act('end');
         self::assertSame(0, $this->check()['textsWaiting'] ?? null);
-        $this->tell(null);
+        $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
+        $receipt = $this->as('GET', '/api/events/' . $this->eventId . '/messages/' . $id);
+        self::assertSame('Called off: Amara’s wedding', $receipt['message']['changePreview']['title'] ?? null);
         $this->work();
         self::assertStringContainsString("Amara's wedding has been called off. It won't go ahead.", $this->textTo('+447700900123'));
     }
@@ -956,8 +1001,10 @@ final class ChangeNoticesTest extends ApiTestCase
         $this->work();
         self::assertSame([], $this->emails());
 
-        $this->tell(null);
+        $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
         self::assertSame(202, $this->statusCode());
+        $receipt = $this->as('GET', '/api/events/' . $this->eventId . '/messages/' . $id);
+        self::assertSame('Ended early: Amara’s wedding', $receipt['message']['changePreview']['title'] ?? null);
         $this->deleteEvent();
         $this->work();
 
