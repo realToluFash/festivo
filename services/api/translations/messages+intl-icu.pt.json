@@ -1188,7 +1188,7 @@
     "before_you_come.email.my_page": "A minha página",
     "before_you_come.email.my_page_line": "A sua página mostra sempre os dados mais recentes. Se já não puder vir, pode alterar aí a sua resposta.",
     "before_you_come.email.forward": "Estas ligações são pessoais: não reencaminhe este e-mail.",
-    "before_you_come.sms": "{hosts}: {event} é em {date}, às {time}, em {venue}. Os seus dados e o código de acesso: {link}",
+    "before_you_come.sms": "{hosts}: {event} é em {date}, às {time}, em {venue}. Dados e passe de entrada: {link}",
     "before_you_come.whatsapp": "{hosts}: {event} é em {date}, às {time}, em {venue}. Toque em A minha página para ver os seus dados e o código de acesso.",
     "audit.what.organisation.trial_started": "Iniciou um teste do Enterprise para {target}",
     "audit.what.organisation.trial_extended": "Prolongou o teste do Enterprise de {target}",
