@@ -438,6 +438,7 @@ export function GuestKitchenCheck({
   words,
   actions,
   box,
+  answer,
   party,
   changed,
 }: {
@@ -445,6 +446,8 @@ export function GuestKitchenCheck({
   words: Words;
   actions: GuestKitchenActions;
   box?: ReactNode;
+  /** sc-5223: a household's Who's coming lines stand in for the one guest's Your answer row. */
+  answer?: ReactNode;
   party?: ReactNode;
   /** sc-5223: shown in place of Send my answer once a household's answer is refused (422). */
   changed?: ReactNode;
@@ -477,17 +480,19 @@ export function GuestKitchenCheck({
         {words.check}
       </h2>
       <div className="gk-rows">
-        <div className="gk-row">
-          <div className="gk-row-words">
-            <p className="gk-label">{words.yourAnswer}</p>
-            <p className="gk-value">{words.answerWord('coming')}</p>
+        {answer ?? (
+          <div className="gk-row">
+            <div className="gk-row-words">
+              <p className="gk-label">{words.yourAnswer}</p>
+              <p className="gk-value">{words.answerWord('coming')}</p>
+            </div>
+            {kitchen.from !== 'closed' && (
+              <RowChange label={say.say('changeAnswer')} off={busy} onClick={actions.back}>
+                {words.changeShort}
+              </RowChange>
+            )}
           </div>
-          {kitchen.from !== 'closed' && (
-            <RowChange label={say.say('changeAnswer')} off={busy} onClick={actions.back}>
-              {words.changeShort}
-            </RowChange>
-          )}
-        </div>
+        )}
         {party}
         <div className="gk-row">
           <div className="gk-row-words">
