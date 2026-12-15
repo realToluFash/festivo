@@ -65,22 +65,23 @@ import { OrgPill } from '../components/OrgPill.tsx';
 import { OrgSwitcher } from './OrgSwitcher.tsx';
 import { BarMenu } from './PhoneBar.tsx';
 import { PhoneBarContext, usePhoneBar, usePhoneShell } from './phoneBar.ts';
+import { NAV_AREAS, type NavArea, SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
+import { AREA_NAMES } from './assistantPanel.ts';
+import { areaPath } from './handoff.ts';
 
 const RETRY_MS = 1200;
 
-const AREAS: readonly (readonly [string, GlyphName])[] = [
-  ['Overview', 'overview'],
-  ['Guests', 'users'],
-  ['Menu', 'menu'],
-  ['Service', 'flame'],
-  ['Seating', 'seating'],
-  ['Messages', 'messages'],
-  ['Schedule', 'clock'],
-  ['Staff', 'staff'],
-  ['People', 'people'],
-  ['Budget', 'budget'],
-  ['Reports', 'reports'],
-];
+/** The event's areas in the product's order, each opening that area of the event as the shared EventSidebar does (sc-178429). */
+function areasOf(
+  eventId: string,
+): readonly { area: NavArea; name: string; to: string; glyph: GlyphName }[] {
+  return NAV_AREAS.map((area) => ({
+    area,
+    name: AREA_NAMES[area],
+    to: area === 'service' ? `/demo/events/${eventId}/service` : areaPath(eventId, area),
+    glyph: area === 'service' ? 'flame' : SIDE_AREA_GLYPHS[area],
+  }));
+}
 
 /** People on an event at a desk (Web-People.dc.html, page 28), under a crumb row as wide as the event page, as Guests is (sc-69635): one list, the role in a dialog, on sample data; the door code's states add its card (Access-A-Web, page e28). */
 export function People() {
@@ -470,6 +471,7 @@ function EventSidebar({
   inert: boolean;
 }) {
   const bar = usePhoneBar();
+  const areas = areasOf(place.eventId);
 
   return (
     <nav className="today-side people-side" aria-label={place.event} inert={inert}>
@@ -483,20 +485,17 @@ function EventSidebar({
             <nav className="ev-side-nav" aria-label={place.event}>
               <PeopleEventHead place={place} onFollow={close} />
               <ul className="today-places">
-                {AREAS.map(([label, glyph]) => (
-                  <li key={label}>
-                    <button
-                      type="button"
-                      className={label === 'People' ? 'today-place is-on' : 'today-place'}
-                      aria-current={label === 'People' ? 'page' : undefined}
-                      onClick={() => {
-                        close();
-                        if (label !== 'People') tell(`${label} has its own design.`);
-                      }}
+                {areas.map((one) => (
+                  <li key={one.area}>
+                    <Link
+                      className={one.area === 'people' ? 'today-place is-on' : 'today-place'}
+                      to={one.to}
+                      aria-current={one.area === 'people' ? 'page' : undefined}
+                      onClick={close}
                     >
-                      <Glyph name={glyph} />
-                      {label}
-                    </button>
+                      <Glyph name={one.glyph} />
+                      {one.name}
+                    </Link>
                   </li>
                 ))}
               </ul>
@@ -508,17 +507,16 @@ function EventSidebar({
       <SearchRow />
       <PeopleEventHead place={place} />
       <ul className="today-places">
-        {AREAS.map(([label, glyph]) => (
-          <li key={label}>
-            <button
-              type="button"
-              className={label === 'People' ? 'today-place is-on' : 'today-place'}
-              aria-current={label === 'People' ? 'page' : undefined}
-              onClick={() => label !== 'People' && tell(`${label} has its own design.`)}
+        {areas.map((one) => (
+          <li key={one.area}>
+            <Link
+              className={one.area === 'people' ? 'today-place is-on' : 'today-place'}
+              to={one.to}
+              aria-current={one.area === 'people' ? 'page' : undefined}
             >
-              <Glyph name={glyph} />
-              {label}
-            </button>
+              <Glyph name={one.glyph} />
+              {one.name}
+            </Link>
           </li>
         ))}
       </ul>
