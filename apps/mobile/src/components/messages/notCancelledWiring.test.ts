@@ -48,7 +48,7 @@ describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
     expect(countdown).toContain('over.current?.();');
     expect(page).toContain("mine?.line === 'went' ? (");
     expect(page).toMatch(/onOver=\{mine == null \? undefined : onOver\}/);
-    expect(page).toMatch(/readAsStopped\(found\) && stopped\(message, id\)/);
+    expect(page).toMatch(/if \(readAsStopped\(found\)\) stopped\(message, id\)/);
   });
 
   it('ends a countdown only once its It went can be said, so a late Cancel’s hold that runs past 0 still reaches it (qa8 #144007)', () => {

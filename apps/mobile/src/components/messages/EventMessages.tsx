@@ -37,6 +37,7 @@ import {
   serverClock,
   countdownDeadline,
   countdownRunOut,
+  countdownShows,
   type CountdownNow,
   readFewAtATime,
   type Who,
@@ -108,10 +109,14 @@ import {
   draftLine,
   headLine,
   countedFor,
+  confirmNewMessage,
+  conversationMessage,
   inputOf,
   latestAsks,
+  messagePeople,
   messageTitle,
   missedBy,
+  rowsWithNewMessages,
   rowLine,
   sendKey,
   messageRequest,
@@ -460,6 +465,7 @@ export function EventMessages({
   const closedWords = closed == null ? null : t(`eventMessages.${closed}`);
   const writes = manages && closed == null;
   const [list, setList] = useState<ListLoad>({ kind: 'loading' });
+  const [newMessages, setNewMessages] = useState<readonly GuestMessageDetails[]>([]);
   const [held, setHeld] = useState<HeldMessage[]>([]);
   const [auto, setAuto] = useState<AutomaticLoad>({ kind: 'loading' });
   const autoRowRef = useRef<ViewInstance>(null);
@@ -675,6 +681,17 @@ export function EventMessages({
         if (!current) return;
         failing.answered('list');
         setList({ kind: 'loaded', rows: found.messages, automatic: found.automatic });
+        setNewMessages((was) => {
+          if (was.length === 0) return was;
+          const ended = new Set(
+            found.messages.filter((row) => row.state !== 'countdown').map((row) => row.id),
+          );
+          const counting = was.filter(
+            (message) => message.state === 'countdown' && !ended.has(message.id),
+          );
+
+          return counting.length === was.length ? was : counting;
+        });
       },
       (error: unknown) => {
         if (!current) return;
@@ -733,8 +750,12 @@ export function EventMessages({
   }, [event.id, reads, ask, replyBy]);
 
   const rows = useMemo(
-    () => (list.kind === 'loaded' ? list.rows.filter((row) => !cancelledMessages.has(row.id)) : []),
-    [list, cancelledMessages],
+    () =>
+      rowsWithNewMessages(
+        list.kind === 'loaded' ? list.rows : null,
+        phone ? [] : newMessages,
+      ).filter((row) => !cancelledMessages.has(row.id)),
+    [list, phone, newMessages, cancelledMessages],
   );
   const conversations = useMemo(() => conversationsOf(rows), [rows]);
   // A follow-up opens its conversation, at the first message.
@@ -799,6 +820,7 @@ export function EventMessages({
         if (!current) return;
         failing.answered('open');
         if (found.state === 'sent' && !found.sending) sentDetails.current.set(openId, found);
+        setNewMessages((was) => confirmNewMessage(was, found));
         setDetail(found);
         setFailedId(null);
       },
@@ -1130,7 +1152,8 @@ export function EventMessages({
   }, [countingId, countingSendsAt, countingShownAt, again]);
 
   const opened = detail?.id === openId ? detail : null;
-  const followPeople = opened == null ? 0 : (opened.people ?? byGuest(opened.deliveries).length);
+  const conversation = conversationMessage(detail, openId, newMessages);
+  const followPeople = messagePeople(conversation);
 
   const change = (next: (was: Draft) => Draft) =>
     setDraft((was) => (was == null ? was : next(was)));
@@ -1414,9 +1437,17 @@ export function EventMessages({
         setSent({ id: answer.id, written, sentAt: answer.sentAt, sendsAt: answer.goesAt, follows });
         if (follows == null) setReminder((was) => reminderWent(was, answer.id));
         if (follows == null) {
+          const countdown = answer.message;
+          const opening =
+            visible.current?.kind === 'new' && currentDraft.current?.request === requestKey;
+          if (countdown?.state === 'countdown') {
+            // The tablet row reads its clock edges before the bubble mounts.
+            if (opening) countdownShows(countdown);
+            setNewMessages((was) => [countdown, ...was.filter((one) => one.id !== countdown.id)]);
+          }
           setWaitingNews((was) => was.filter((one) => one.draft.request !== requestKey));
           setDraft((was) => (was?.request === requestKey ? null : was));
-          if (visible.current?.kind === 'new' && currentDraft.current?.request === requestKey) {
+          if (opening) {
             setOpen({ kind: 'message', id: answer.id });
             setTimeout(() => moveScreenReaderFocus(cancelRefOf(answer.id).current), SETTLED_MS);
           }
@@ -1521,6 +1552,7 @@ export function EventMessages({
           : { written: writtenOf(message), follows: message.follows, sentAt: message.sentAt };
 
     setSent((one) => (one?.id === id ? null : one));
+    setNewMessages((was) => was.filter((one) => one.id !== id));
     setMissed((one) => (one?.id === id ? null : one));
     if (message?.goes === 'later') {
       readOut(t('eventMessages.cancelledSaid'));
@@ -1594,7 +1626,10 @@ export function EventMessages({
   const readWent = (message: GuestMessageDetails | null, id: string) => {
     unread.current = null;
     api.guestMessage(event.id, id).then(
-      (found) => readAsStopped(found) && stopped(message, id),
+      (found) => {
+        if (readAsStopped(found)) stopped(message, id);
+        else setNewMessages((was) => confirmNewMessage(was, found));
+      },
       (error: unknown) => {
         if (readAsStopped(error)) stopped(message, id);
         else unread.current = { message, id };
@@ -1716,18 +1751,17 @@ export function EventMessages({
   };
 
   const endsAt = event.concludedAt ?? event.endsAt;
-  const message = detail?.id === openId ? detail : null;
   const edited =
     editing == null || open?.kind !== 'message'
       ? null
-      : message?.id === editing.id
-        ? message
+      : opened?.id === editing.id
+        ? opened
         : (followUps.find((one) => one.id === editing.id) ?? null);
   const editingOpen = editing != null && edited != null;
   /** A message as the page shows it: while open in the box, as Edit opened it once it has gone or ended. */
   const asShown = (one: GuestMessageDetails) =>
     editing?.id === one.id && one.state !== 'scheduled' ? editing.was : one;
-  const shown = message == null ? null : asShown(message);
+  const shown = conversation == null ? null : asShown(conversation);
 
   const openLater = (forWhat: 'new' | 'edit', at: string | null) =>
     setLater({
@@ -2323,6 +2357,8 @@ export function EventMessages({
                       ? sentDetails.current.get(first.id)
                       : null;
                   if (cached != null) setDetail(cached);
+                  if (row.state === 'countdown' && newMessages.some((one) => one.id === row.id))
+                    countdownShows(row);
                   if (open?.kind !== 'message' || openId !== first.id) leaveWriting();
                   const back = restored.current.get(first.id);
                   if (back != null && (back.awaitingOpen || draft?.follows?.id !== first.id)) {
@@ -2352,8 +2388,12 @@ export function EventMessages({
     .filter((one) => sectionOf(one) === 'scheduled')
     .sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
     .map(itemOf);
-  const items = [...draftRows, ...listed.filter((one) => sectionOf(one) === 'sending').map(itemOf)];
+  const items =
+    list.kind === 'loaded'
+      ? [...draftRows, ...listed.filter((one) => sectionOf(one) === 'sending').map(itemOf)]
+      : listed.map(itemOf);
   const doneItems = listed.filter((one) => sectionOf(one) === 'done').map(itemOf);
+  const showListRows = list.kind === 'loaded' || rows.length > 0;
   const empty =
     list.kind === 'loaded' &&
     conversations.length === 0 &&
@@ -2565,20 +2605,13 @@ export function EventMessages({
           ]}
         />
       </View>
-      {list.kind === 'loading' ? (
+      {!showListRows && list.kind === 'loading' ? (
         <>
           <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
             {t('eventMessages.loading')}
           </Text>
           <RowShapes words={t('eventMessages.loading')} />
         </>
-      ) : list.kind === 'failed' ? (
-        <Failed
-          onRetry={() => {
-            setList({ kind: 'loading' });
-            again();
-          }}
-        />
       ) : empty ? (
         <View style={styles.empty} testID="messages.first">
           <Text size={17} weight="bold" style={styles.middle}>
@@ -2588,7 +2621,8 @@ export function EventMessages({
             {t('eventMessages.noneLine')}
           </Text>
         </View>
-      ) : (
+      ) : null}
+      {showListRows && (
         <>
           {items.length > 0 && (
             <View
@@ -2606,7 +2640,7 @@ export function EventMessages({
               </View>
             </>
           )}
-          {doneItems.length > 0 && (
+          {list.kind === 'loaded' && doneItems.length > 0 && (
             <>
               <SectionTitle word={t('eventMessages.doneHeading')} />
               <View
@@ -2618,6 +2652,15 @@ export function EventMessages({
             </>
           )}
         </>
+      )}
+      {list.kind === 'failed' && (
+        <Failed
+          heading={!phone}
+          onRetry={() => {
+            if (!showListRows) setList({ kind: 'loading' });
+            again();
+          }}
+        />
       )}
     </View>
   );
@@ -3753,12 +3796,12 @@ function SectionTitle({ word, count }: { word: string; count?: number }) {
   );
 }
 
-function Failed({ onRetry }: { onRetry: () => void }) {
+function Failed({ onRetry, heading = false }: { onRetry: () => void; heading?: boolean }) {
   const { t } = useTranslation();
 
   return (
     <View style={styles.empty} accessibilityRole="alert">
-      <Text size={15} weight="medium" style={styles.middle}>
+      <Text size={heading ? 17 : 15} weight={heading ? 'bold' : 'medium'} style={styles.middle}>
         {t('eventMessages.loadFailed')}
       </Text>
       <TextAction label={t('eventMessages.tryAgain')} onPress={onRetry} testID="messages.reload" />
