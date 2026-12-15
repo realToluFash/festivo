@@ -104,7 +104,7 @@ export function InvitationSaid({
   eventId: string;
   offline: boolean;
   hosts: readonly string[];
-  line: { line?: string; onPage?: boolean };
+  line: { line?: string; onPage?: boolean; countdownTime?: string };
   children: ReactNode;
 }) {
   const { t } = useTranslation();

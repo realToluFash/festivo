@@ -123,6 +123,7 @@ export function Bubble({
   subject,
   message,
   line,
+  countdownTime,
   onPage = false,
   look = 'sent',
   focusId,
@@ -130,6 +131,7 @@ export function Bubble({
   subject: string | null;
   message: string;
   line?: string | undefined;
+  countdownTime?: string | undefined;
   /** The message it shows, which takes the screen reader's focus when its countdown's Cancel had it at 0 (sc-147622). */
   focusId?: string | undefined;
   /** Sent: the line opens with the page mark and On their page, as the demo's sent message. */
@@ -139,6 +141,7 @@ export function Bubble({
 }) {
   const { t } = useTranslation();
   const heading = plainWords(t, subject?.trim() ?? '');
+  const caption = countdownTime ?? line;
   const ink =
     look === 'sent' || look === 'faded'
       ? styles.onAccent
@@ -195,9 +198,14 @@ export function Bubble({
           </Text>
         </View>
       ) : (
-        line != null && (
-          <Text size={13} weight="medium" style={[styles.secondary, styles.end]}>
-            {line}
+        caption != null && (
+          <Text
+            size={13}
+            weight="medium"
+            aria-hidden={countdownTime != null || undefined}
+            style={[styles.secondary, styles.end]}
+          >
+            {caption}
           </Text>
         )
       )}
@@ -386,6 +394,7 @@ export function HostMessage({
   subject,
   message,
   line,
+  countdownTime,
   onPage = false,
   faded = false,
   children,
@@ -394,6 +403,7 @@ export function HostMessage({
   subject: string | null;
   message: string;
   line?: string | undefined;
+  countdownTime?: string | undefined;
   /** Sent: the line opens with the page mark, and how far it has got follows. */
   onPage?: boolean;
   faded?: boolean;
@@ -405,6 +415,7 @@ export function HostMessage({
         subject={subject}
         message={message}
         line={line}
+        countdownTime={countdownTime}
         focusId={id}
         onPage={onPage}
         look={faded ? 'faded' : 'sent'}

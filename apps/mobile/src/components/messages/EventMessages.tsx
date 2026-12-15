@@ -2663,7 +2663,9 @@ export function EventMessages({
         id={sent.id}
         subject={sent.written.subject}
         message={sent.written.message}
-        line={sent.sendsAt == null ? undefined : laterParts(sent.sentAt, event.timeZone).time}
+        countdownTime={
+          sent.sendsAt == null ? undefined : laterParts(sent.sentAt, event.timeZone).time
+        }
       >
         {sent.sendsAt == null ? (
           <SendingLine words={t('eventMessages.sending')} />
@@ -2997,7 +2999,7 @@ export function EventMessages({
       one.state === 'countdown' && one.sendsAt != null;
     const linesOf = (one: GuestMessageDetails) =>
       countingDown(one)
-        ? { line: laterParts(one.sentAt, event.timeZone).time }
+        ? { countdownTime: laterParts(one.sentAt, event.timeZone).time }
         : { line: sentLine(one, event.timeZone), onPage: true };
     const followStream = (
       <>
@@ -3058,7 +3060,7 @@ export function EventMessages({
                 id={pendingFollow.id}
                 subject={pendingFollow.written.subject}
                 message={pendingFollow.written.message}
-                line={
+                countdownTime={
                   pendingFollow.sendsAt == null
                     ? undefined
                     : laterParts(pendingFollow.sentAt, event.timeZone).time
