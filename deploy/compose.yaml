@@ -36,14 +36,12 @@ x-api-volumes: &api-volumes
   - ../guest-language.json:/guest-language.json:ro
   - ./secrets/jwt:/app/config/jwt:ro
 
-# Every line stays here, capped so it cannot fill the disk, whatever Sentry and the log shipper do.
-# The cap is by size; the log-sweep container below deletes lines older than 30 days (sc-154706).
+# Every line goes to the host's journal, which deletes it 30 days after it is written, or sooner
+# at 3 GB for the whole journal; preflight.sh refuses a host whose journal is not set so
+# (sc-154706). Docker adds each label as a journal field, which the log shipper filters on.
 x-logging: &logging
-  driver: json-file
+  driver: journald
   options:
-    max-size: 50m
-    max-file: '5'
-    # Written into each line, so the log shipper knows whose line it is.
     labels: com.docker.compose.project,com.docker.compose.service
 
 services:
@@ -280,31 +278,20 @@ services:
     logging: *logging
     restart: unless-stopped
 
-  # Deletes every log line older than 30 days from Docker's log files, hourly. Needs the
-  # folder writable, so it runs as root and reads only the *-json.log files in it.
-  log-sweep:
-    build:
-      context: ./log-sweep
-    image: soirely-log-sweep:${DEPLOY_SHA:?}
-    environment:
-      LOG_RETENTION_DAYS: 30
-    volumes:
-      - /var/lib/docker/containers:/var/lib/docker/containers
-    logging: *logging
-    restart: unless-stopped
-
   # Off until the owner turns Axiom on (AXIOM_ENABLED=true, the "axiom" profile deploy.sh
   # turns on): every line the API's containers and the backup write, to AXIOM_URL.
   log-shipper:
     profiles: [axiom]
-    image: timberio/vector:0.54.0-alpine
+    image: timberio/vector:0.54.0-debian
     environment:
       AXIOM_URL: ${AXIOM_URL:-}
       AXIOM_TOKEN: ${AXIOM_TOKEN:-}
       SHIPPER_ENVIRONMENT: ${API_HOST:?}
     volumes:
       - ./log-shipper/vector.yaml:/etc/vector/vector.yaml:ro
-      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/log/journal:/var/log/journal:ro
+      - /run/log/journal:/run/log/journal:ro
+      - /etc/machine-id:/etc/machine-id:ro
       - log-shipper-data:/var/lib/vector
     logging: *logging
     restart: unless-stopped

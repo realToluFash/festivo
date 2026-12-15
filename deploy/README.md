@@ -44,7 +44,6 @@ deploy/deploy.sh <sha>
 | `service-heartbeat`            | `app:service:heartbeat`, the beat a kitchen station's strip reads as connected (sc-4028)                                                                    |
 | `scheduler`                    | every line of `services/api/config/crontab` through supercronic, the checks below among them, and `app:two-factor-recovery:expire` every 5 minutes (sc-509) |
 | `backup`                       | the nightly database backup at 04:00 UTC and its check at 06:00 UTC (`deploy/backup/crontab`; Backups, below)                                               |
-| `log-sweep`                    | every hour, deletes the lines older than 30 days from Docker's log files (Logs, below)                                                                      |
 | `render`                       | the PDF service (floor plans, table lists, table cards), internal only: 1 CPU, 1g, `RENDER_CONCURRENCY` at its default of 2                                 |
 | `web`                          | the web client's image                                                                                                                                      |
 | `postgres`, `redis`, `mercure` | the stores and the realtime hub, on the internal network only                                                                                               |
@@ -140,8 +139,8 @@ The local stack is untouched: with none of these set, the script uses `localhost
 
 **Every `critical` line goes to Sentry**, on its EU region (Frankfurt, `de.sentry.io`),
 which emails the owner an alert for each kind of line (sc-86645). Every container still
-writes each line to stderr, where Docker keeps it (50 MB × 5 per container): if Sentry is
-down or its month is used up, Docker's log has every line.
+writes each line to stderr, where the host's journal keeps it (30 days, Logs, below): if Sentry is
+down or its month is used up, the journal has every line.
 
 - **Who sends.** The API's production log sends each `critical` line from `api`,
   `notification-worker`, `service-heartbeat` and `scheduler`
@@ -189,50 +188,54 @@ for every other issue, at one hour. Both fire on any event of the issue.
 
 ### How long a log line is kept
 
-**30 days at most once rotated** (a live file is kept until it rotates), or sooner when a container's 50 MB × 5 files cap (`x-logging`'s
-`max-size` and `max-file`) is reached, whichever comes first. Docker rotates by size only,
-so the `log-sweep` container (`deploy/log-sweep/sweep.sh`) deletes every line whose time is
-more than `LOG_RETENTION_DAYS` (30) old, from every container's rotated log files, once an
-hour. `docker compose logs` shows what is left. Caddy keeps no access log. The Privacy
-notice's "Server logs" row says this and nothing else; change both together.
+**30 days, or sooner when the journal reaches 3 GB for all containers together, and no line is
+dropped when it arrives.** Every container logs through Docker's `journald` driver
+(`x-logging` in `deploy/compose.yaml`), into the host's journal, which deletes a line
+`MaxRetentionSec=30day` after it was written. The host's journal must hold four settings,
+in `/etc/systemd/journald.conf.d/soirely.conf`:
 
-To prove it on a stack, with a line older than 30 days written into a container's log file:
-`docker compose -p soirely run --rm --no-deps -e SWEEP_ONCE=true log-sweep`, then the old
-line is gone from `docker compose logs <service>` and a newer one stays. The script itself is
-checked in CI by `scripts/log-sweep.test.mjs`, with lines in Docker's real shape.
+```ini
+[Journal]
+Storage=persistent
+MaxRetentionSec=30day
+SystemMaxUse=3G
+RateLimitIntervalSec=0
+```
 
-The sweep touches only the rotated files (`*-json.log.1` to `.4`), rewriting each without
-its old lines and swapping it in by rename; a file Docker rotated meanwhile is left for the
-next hour. It never touches the live `*-json.log`: Docker writes it at its own offset, so
-shifting it from outside leaves NUL holes that stop `docker compose logs`. **A quiet
-container's live file can therefore hold lines older than 30 days until it reaches 50 MB and
-rotates.** Closing that needs a change of log driver (sc-154706, open question to [pm]).
+`deploy/preflight.sh` reads the merged configuration (`systemd-analyze cat-config
+systemd/journald.conf`) and refuses to deploy on a host with no journald, or without any of
+the four, naming the one missing. Without the last, journald would drop part of a flood;
+a flood from one container can still push another's older lines out before their 30 days,
+which the 3 GB cap allows. `docker compose logs <service>` reads the journal, so it shows
+the last 30 days. Caddy keeps no access log. The Privacy notice's "Server logs" row says
+"30 days" and nothing else; change both together. Local stacks (`compose.yaml`) keep Docker's
+own log files: they are not deployed.
 
-`log-sweep` mounts `/var/lib/docker/containers` **writable** and runs as root, for as long as
-the stack is up: it can change every container's `config.v2.json` and `hostconfig.json`,
-environments and secrets included, as well as `log-shipper` reading them. Keep this in mind
-when reviewing secrets handling.
+To prove it on a QA stack (it deletes the host's other old lines too), with the step journald
+runs itself, `journalctl --vacuum-time=30d`, at a shorter age, since a line cannot be dated 31
+days back: log a marker from a container, `sudo journalctl --rotate` (vacuum deletes only
+archived files), wait five seconds, log a second marker, then `sudo journalctl --vacuum-time=3s`.
+`docker compose -p soirely logs api` then lacks the first marker and shows the second. The
+four settings check is covered in CI by `scripts/deploy-preflight.test.mjs`.
 
 ### The whole log, to Axiom
 
-**Off.** `AXIOM_ENABLED=false` in every environment today: nothing is shipped, and Docker's
-log is the only copy of the lines below `critical`. Turned on, the `log-shipper` container
+**Off.** `AXIOM_ENABLED=false` in every environment today: nothing is shipped, and the
+journal is the only copy of the lines below `critical`. Turned on, the `log-shipper` container
 (Vector, `deploy/log-shipper/vector.yaml`) sends every line that `api`,
-`notification-worker`, `service-heartbeat`, `scheduler` and `backup` write, at every level,
-to `AXIOM_URL` with `AXIOM_TOKEN`. It reads Docker's own log files, mounted read-only
-from `/var/lib/docker/containers`: it runs only while Axiom is on, and keeps no access to
-Docker itself. That folder also holds each container's `config.v2.json` and `hostconfig.json`,
-its environment and so its secrets included. Vector reads only the `*-json.log` files in it,
-but the mount lets it see the rest.
+`notification-worker`, `service-heartbeat`, `scheduler` and `backup` (of project `soirely`)
+write, at every level, to `AXIOM_URL` with `AXIOM_TOKEN`. It reads the host's journal,
+mounted read-only (`/var/log/journal`, `/run/log/journal`), filtered to those five containers
+by the labels `x-logging` writes into each entry: it runs only while Axiom is on, and keeps
+no access to Docker itself, nor to any container's environment.
 
 To turn it on, once the owner approves the spend, a professional has signed off
 Axiom's processor terms, **and the Privacy notice has Axiom's row back, with its region
 (EU Central 1) and its retention**: do not start the shipper before all three. **The first start sends what is already logged**: the shipper
-reads each log file from its beginning, so it sends every line already in each of the five
-containers' current log file, written before the approval, up to 50 MB a container
-(x-logging's `max-size`) and 250 MB in all, on top of the month's own lines. Its checkpoints
-stay in the `log-shipper-data` volume, so turning it off and on again sends every line
-written while it was off, from the same files.
+reads the journal from its oldest line, so it sends every line of the five containers
+still in the journal, written before the approval (up to 30 days of them), on top of the
+month's own lines. Its checkpoints stay in the `log-shipper-data` volume, so turning it off
+and on again sends every line written while it was off, as long as the journal still holds it.
 
 1. Create the Axiom organisation with **EU Central 1** as its default edge, then a dataset
    named `soirely` and an API token that may ingest into it.

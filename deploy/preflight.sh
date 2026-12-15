@@ -201,6 +201,45 @@ case "$(value_of AXIOM_ENABLED)" in
   *) fail "AXIOM_ENABLED is '$(value_of AXIOM_ENABLED)': it accepts only true or false" ;;
 esac
 
+# Logs go to the host's journal (sc-154706), which deletes every line 30 days after it is
+# written. A host on journald's defaults keeps them with no time limit and drops part of a flood,
+# so each setting is read as journald merges them (every drop-in), not from one file.
+# JOURNALD_CONFIG_FILE stands in for that merged text in the tests.
+if [ -n "${JOURNALD_CONFIG_FILE:-}" ]; then
+  journal_config="$(cat "$JOURNALD_CONFIG_FILE" 2>/dev/null)"
+elif command -v systemd-analyze >/dev/null 2>&1; then
+  journal_config="$(systemd-analyze cat-config systemd/journald.conf 2>/dev/null)"
+else
+  journal_config=""
+  fail "the host has no journald (systemd-analyze is missing): the containers log to its journal, which keeps 30 days"
+fi
+
+# The last value set for a journald key, as the merged configuration reads it.
+journal_value() {
+  printf '%s\n' "$journal_config" | sed -nE "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*([^#;[:space:]]*).*/\1/p" | tail -n 1
+}
+
+if [ -n "$journal_config" ]; then
+  journal_ok=1
+  case "$(journal_value MaxRetentionSec | tr '[:upper:]' '[:lower:]')" in
+    30d|30day|30days) ;;
+    *) fail "the journal lacks MaxRetentionSec=30day: set it in /etc/systemd/journald.conf.d, or lines are kept with no time limit"; journal_ok=0 ;;
+  esac
+  case "$(journal_value Storage | tr '[:upper:]' '[:lower:]')" in
+    persistent) ;;
+    *) fail "the journal lacks Storage=persistent: set it in /etc/systemd/journald.conf.d, or a reboot loses the logs"; journal_ok=0 ;;
+  esac
+  case "$(journal_value SystemMaxUse | tr '[:lower:]' '[:upper:]')" in
+    3G|3072M) ;;
+    *) fail "the journal lacks SystemMaxUse=3G: set it in /etc/systemd/journald.conf.d, or it can fill the disk"; journal_ok=0 ;;
+  esac
+  case "$(journal_value RateLimitIntervalSec)" in
+    0|0s) ;;
+    *) fail "the journal lacks RateLimitIntervalSec=0: set it in /etc/systemd/journald.conf.d, or a flood loses lines"; journal_ok=0 ;;
+  esac
+  [ "$journal_ok" = 1 ] && ok "the journal keeps 30 days, on disk, up to 3G, with no rate limit"
+fi
+
 # Prints a number's lowest $2 bits.
 to_bits() {
   local i out=""
