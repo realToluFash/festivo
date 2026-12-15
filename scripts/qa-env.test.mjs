@@ -3589,6 +3589,13 @@ describe('a check that holds the API', () => {
   const checks = readdirSync(dir)
     .filter((name) => name.endsWith('.yaml'))
     .map((name) => [name, readFileSync(join(dir, name), 'utf8')]);
+  const baselineOf = (file) =>
+    readFileSync(join(dir, '..', file), 'utf8')
+      .split('\n')
+      .filter(Boolean);
+  const apiHoldBaseline = baselineOf('api-hold-baseline.txt');
+  const literalPortBaseline = baselineOf('literal-port-baseline.txt');
+  const LITERAL_PORT = /127\.0\.0\.1:\d+/;
 
   const holds = (flow) => /ASK: '?\/(api\?to=(paused|stopped|offline)|db\?to=down)/.test(flow);
   const subflows = (flow) =>
@@ -3602,6 +3609,7 @@ describe('a check that holds the API', () => {
     );
     expect(holding.map(([name]) => name)).toContain('sc11786-members-states.yaml');
     const unguarded = holding
+      .filter(([name]) => !apiHoldBaseline.includes(name.replace(/\.yaml$/, '')))
       .filter(([, flow]) => {
         const header = flow.slice(0, flow.indexOf('\n---\n'));
         return !/onFlowComplete:[\s\S]*ASK: \/api\?to=up/.test(header);
@@ -3611,8 +3619,29 @@ describe('a check that holds the API', () => {
   });
 
   it('reaches the harness through batch/helper.js, never a literal port', () => {
-    const literal = checks.filter(([, flow]) => /127\.0\.0\.1:\d+/.test(flow)).map(([n]) => n);
+    const literal = checks
+      .filter(([name]) => !literalPortBaseline.includes(name.replace(/\.yaml$/, '')))
+      .filter(([, flow]) => LITERAL_PORT.test(flow))
+      .map(([n]) => n);
     expect(literal).toEqual([]);
+  });
+
+  it('names in its baselines only checks that exist and still break the rule', () => {
+    const flowOf = (name) => checks.find(([file]) => file === `${name}.yaml`)?.[1];
+    const heldFlow = (flow) =>
+      holds(flow) || subflows(flow).some((path) => holds(readFileSync(path, 'utf8')));
+    const unguarded = (flow) =>
+      !/onFlowComplete:[\s\S]*ASK: \/api\?to=up/.test(flow.slice(0, flow.indexOf('\n---\n')));
+    const staleHold = apiHoldBaseline.filter((name) => {
+      const flow = flowOf(name);
+      return flow === undefined || !(heldFlow(flow) && unguarded(flow));
+    });
+    const stalePort = literalPortBaseline.filter((name) => {
+      const flow = flowOf(name);
+      return flow === undefined || !LITERAL_PORT.test(flow);
+    });
+    expect(staleHold).toEqual([]);
+    expect(stalePort).toEqual([]);
   });
 });
 

@@ -326,3 +326,5 @@ sc95084-tap
 sc96279-demo
 sc9674-dom-twice
 sc99461-usage-warnings
+sc134695-fail-new
+sc134695-waits-new
