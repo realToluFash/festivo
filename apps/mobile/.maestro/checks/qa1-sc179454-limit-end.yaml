@@ -1,0 +1,16 @@
+# sc-179454: Make live on a hosted draft while the plan's live events are in use, and read the refusal's line about the live event (its end date and hour). Needs ${METRO_URL}, ${DRAFT} a hosted draft with the plan's live events in use.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${DRAFT}
+- extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 30000 }
+- tapOn: { id: 'events.card.step' }
+- extendedWaitUntil: { visible: { id: 'events.makeLive.confirm' }, timeout: 10000 }
+- tapOn: { id: 'events.makeLive.confirm' }
+- extendedWaitUntil: { visible: { id: 'events.makeLive.limit.title' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: refusal
+- scrollUntilVisible:
+    { element: { id: 'events.makeLive.limit.back' }, direction: DOWN, timeout: 5000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'events.makeLive.limit.back' }
+- takeScreenshot: refusal-end
