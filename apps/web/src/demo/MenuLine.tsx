@@ -17,6 +17,7 @@ import {
   sampleOf,
   waitingLine,
 } from './menuLine.ts';
+import '../routes/app/events/menuCostTable.css';
 import './menuLine.css';
 
 const MENU = coursesAt('menu');
@@ -109,7 +110,7 @@ export function MenuLine({
         )}
       </div>
       {!noMenu && !nobody && (
-        <div id={tablesId} className="mnl-tables" hidden={!open}>
+        <div id={tablesId} className="mcl-tables" hidden={!open}>
           {open && (
             <>
               {figures.tables.map((table) => (
@@ -144,11 +145,11 @@ function CourseTableView({
   const children = !table.average.priced && table.average.why === 'children';
 
   return (
-    <table className="mnl-table">
+    <table className="mcl-table">
       <caption>
-        <span className="mnl-course">{table.name}</span>
+        <span className="mcl-course">{table.name}</span>
         {why != null && (
-          <span className="mnl-why">
+          <span className="mcl-why">
             {why}
             {children && (
               <>
@@ -205,7 +206,7 @@ function Row({
 }) {
   if (row.kind === 'group')
     return (
-      <tr className="mnl-group">
+      <tr className="mcl-group">
         <th colSpan={4} scope="colgroup">
           {row.name}
         </th>
@@ -213,7 +214,7 @@ function Row({
     );
   if (row.kind === 'head')
     return (
-      <tr className="mnl-head">
+      <tr className="mcl-head">
         <th scope="row">{row.name}</th>
         <td />
         <td />
@@ -223,15 +224,15 @@ function Row({
   const atAverage = row.kind === 'kitchen' || row.kind === 'average';
 
   return (
-    <tr className={row.kind === 'variant' ? 'mnl-variant' : undefined}>
+    <tr className={row.kind === 'variant' ? 'mcl-variant' : undefined}>
       <th scope="row">{row.name}</th>
       <td>{row.guests}</td>
       {row.kind === 'skipped' ? (
-        <td colSpan={2} className="mnl-quiet">
+        <td colSpan={2} className="mcl-quiet">
           {MW.noCost}
         </td>
       ) : row.unpriced === true ? (
-        <td colSpan={2} className="mnl-quiet">
+        <td colSpan={2} className="mcl-quiet">
           {atAverage ? MW.noAverage : MW.noCostYet}{' '}
           {!atAverage && canSet && (
             <Link className="desk-text bud-named-action" to={MENU}>
@@ -243,7 +244,7 @@ function Row({
         <>
           <td>
             <MenuTableMoney value={money(Math.round(row.cost ?? 0), currency)} />
-            {atAverage && <span className="mnl-under">{MW.theAverage}</span>}
+            {atAverage && <span className="mcl-under">{MW.theAverage}</span>}
           </td>
           <td>
             <MenuTableMoney value={money(row.subtotal ?? 0, currency)} />
