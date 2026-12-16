@@ -13,7 +13,7 @@ import { GroupChips, GroupsColumn } from './GuestGroups.tsx';
 import { SearchRow } from './Guests.tsx';
 import { GuestsCardView, SelectBar, SelectRows, SelectedSaid } from './GuestsParts.tsx';
 import { useRemovedWords, type RemovedWords } from './useRemovedWords.ts';
-import { RMW, type Removed, UNDO_SECONDS, nextCount } from './guestRemove.ts';
+import { type Removed, UNDO_SECONDS, nextCount } from './guestRemove.ts';
 import {
   GGW,
   type GroupFilter,
@@ -236,7 +236,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
   const card = guestsCardOf(event, list, 'live', CLOCKS.rest, manages);
   const revealed = useRef<Line | null>(null);
 
-  /** sc-178168 (#182972): at 320 the window comes to rest with No guests yet and Add guest both above the docked line, as the product's reveal leaves it. */
+  /** sc-178168 (#182972): at 320, once a removal from far down leaves only the reserved room in view, the window comes to rest with No guests yet and Add guest both above the docked line, as the product's reveal leaves it. */
   useEffect(() => {
     if (!empty || line?.kind !== 'removed' || revealed.current === line) return;
     revealed.current = line;
@@ -245,10 +245,12 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
     const heading = page.querySelector('.gs-says');
     const action = page.querySelector('.ev-card-foot .desk-step');
     const dock = page.querySelector('.gm-said');
-    if (heading == null || action == null || dock == null) return;
+    const card = heading?.closest('.gs-card');
+    if (card == null || heading == null || action == null || dock == null) return;
     window.scrollBy(
       0,
       emptyRevealBy(
+        card.getBoundingClientRect().bottom,
         heading.getBoundingClientRect().top,
         action.getBoundingClientRect().bottom,
         dock.getBoundingClientRect().top,
@@ -791,7 +793,7 @@ function ResultLine({
   return (
     <div className={`gm-line is-${LINE_TONE[line.kind]}`}>
       <Glyph name={LINE_GLYPH[line.kind]} size={18} weight={2.4} />
-      <p>
+      <p lang={words.lineLang(line)}>
         {words.line(line).map((said) => (
           <span key={said}>{said}</span>
         ))}
@@ -800,7 +802,7 @@ function ResultLine({
       {open && (
         <>
           <span className="gb-count" aria-hidden="true">
-            {RMW.secondsLeft(left)}
+            {words.secondsLeft(left)}
           </span>
           <button type="button" className="gs-pill is-secondary" data-focus="undo" onClick={onUndo}>
             {words.undo}

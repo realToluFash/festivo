@@ -385,4 +385,13 @@ describe('the empty event in French beside the line at its cap (sc-178168, #1829
       'Vous avez retiré 101 invités de la liste, ainsi que 55 accompagnants.',
     );
   });
+
+  it('words the line with guests kept and its seconds in French too', SLOW, async () => {
+    await open('removedTwelveKept&locale=fr');
+
+    const said = document.querySelector('.gm-line p');
+    expect(said?.getAttribute('lang')).toBe('fr');
+    expect(said?.textContent).not.toMatch(/not changed|has arrived/);
+    expect(said?.textContent).toMatch(/12 invités inchangés\s:\sarrivée enregistrée pour/);
+  });
 });

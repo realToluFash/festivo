@@ -643,12 +643,15 @@ export function manyStart(state: ManyState): ManyStart {
   }
 }
 
-/** sc-178168 (#182972): how far the window moves once a removal empties the event at 320. Add guest's foot comes to rest a gap above the docked line, unless that would lift the heading past the window's top, when the heading's top rests there instead; nothing moves when Add guest is already above the line. */
+/** sc-178168 (#182972, #183093): how far the window moves once a removal empties the event at 320, up or down. It moves only when the card has gone wholly above the window, so nothing but the reserved room shows, as the product's reveal after removal (#7340); a removal that leaves content in view moves nothing (sc-173674). Add guest's foot then rests a gap above the docked line, unless that would lift the heading past the window's top, when the heading's top rests there instead. */
 export function emptyRevealBy(
+  cardFoot: number,
   headingTop: number,
   actionFoot: number,
   dockTop: number,
   gap: number,
 ): number {
-  return Math.max(0, Math.min(actionFoot + gap - dockTop, headingTop));
+  if (cardFoot > 0) return 0;
+
+  return Math.min(actionFoot + gap - dockTop, headingTop);
 }
