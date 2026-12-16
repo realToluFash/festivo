@@ -1322,6 +1322,7 @@
     "change_notice.item.link": "New link",
     "change_notice.table": "Your table: {table}",
     "change_notice.new_link": "Your new link for {event}: {link}",
+    "change_notice.sms_prefix": "{hosts}: {notice}",
     "change_notice.subject.details": "Changed: {event}",
     "change_notice.subject.paused": "Paused: {event}",
     "change_notice.subject.resumed": "Back on: {event}",
