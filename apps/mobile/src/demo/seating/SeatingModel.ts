@@ -675,6 +675,10 @@ export function unseated(m: Seating): Party[] {
   return m.showNotYet ? [...m.tray, ...m.notYet] : m.tray;
 }
 
+export function withoutCount(m: Seating): number {
+  return trayCount(unseated(m));
+}
+
 export function trayShown(m: Seating): Party[] {
   const q = m.search.trim();
   return unseated(m).filter(
