@@ -1,4 +1,4 @@
-# sc-172313: Edit [blank, named, blank] with Full name cleared: named place keeps "Remove {name}", blanks take the field label.
+# sc-172313: needs ${METRO_URL}, ${EVENT_ID}, ${G_ID}; G_ID is a guest with companions [blank, "Hauwa Bello", blank] and holder "Chief Emeka Okafor" (retyped here as "Alhaji Musa Bello"). Edit with Full name cleared: named place keeps "Remove {name}", blanks take the field label.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests&guest=${G_ID}
@@ -8,25 +8,11 @@ appId: host.exp.Exponent
     timeout: 30000
 - waitForAnimationToEnd:
     timeout: 5000
-- tapOn:
-    id: 'guest.edit'
-    retryTapIfNoChange: true
-- extendedWaitUntil:
-    visible:
-      id: 'guest.form.save'
-    timeout: 15000
-- scrollUntilVisible:
-    element:
-      id: 'guest.form.addCompanion'
-    direction: DOWN
-- scrollUntilVisible:
-    element:
-      id: 'guest.form.fullName'
-    direction: UP
-    visibilityPercentage: 50
-- tapOn:
-    id: 'guest.form.fullName'
-- eraseText: 80
+- runFlow: sc172313-edit-from-details.yaml
+- runFlow:
+    file: sc172313-clear-full-name.yaml
+    env:
+      NAME: ''
 - scrollUntilVisible:
     element:
       id: 'guest.form.companion.2.remove'
@@ -41,14 +27,10 @@ appId: host.exp.Exponent
     id: 'guest.form.companion.2.remove'
     text: 'Remove Companion’s full name, 3 of 3'
 - takeScreenshot: holder-cleared
-- scrollUntilVisible:
-    element:
-      id: 'guest.form.fullName'
-    direction: UP
-    visibilityPercentage: 50
-- tapOn:
-    id: 'guest.form.fullName'
-- inputText: 'Alhaji Musa Bello'
+- runFlow:
+    file: sc172313-clear-full-name.yaml
+    env:
+      NAME: 'Alhaji Musa Bello'
 - scrollUntilVisible:
     element:
       id: 'guest.form.companion.2.remove'
