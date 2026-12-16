@@ -1007,10 +1007,13 @@ final class ChangeNoticesTest extends ApiTestCase
         $this->work();
         self::assertSame([], $this->emails());
 
+        $previewLine = 'Amara’s wedding has ended early. What was still to come won’t go ahead.';
+        self::assertSame($previewLine, $this->check()['items'][0]['line'] ?? null);
         $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
         self::assertSame(202, $this->statusCode());
         $receipt = $this->as('GET', '/api/events/' . $this->eventId . '/messages/' . $id);
         self::assertSame('Ended early: Amara’s wedding', $receipt['message']['changePreview']['title'] ?? null);
+        self::assertSame($previewLine, $receipt['message']['changePreview']['items'][0]['line'] ?? null);
         $this->deleteEvent();
         $this->work();
 

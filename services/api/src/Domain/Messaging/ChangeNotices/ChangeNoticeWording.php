@@ -150,7 +150,7 @@ final readonly class ChangeNoticeWording
             ChangeLine::START_TIME => $this->trans('change_notice.line.startTime', ['new' => $is->startTime, 'old' => $was->startTime], $locale),
             ChangeLine::VENUE, ChangeLine::VENUE_ADDED, ChangeLine::VENUE_GONE => $this->venueLine($was, $is, $locale),
             ChangeLine::VENUE_ADDRESS_ADDED => $this->trans('change_notice.line.venueAddressAdded', ['venue' => $is->venueName ?? '', 'address' => $is->venueAddress ?? ''], $locale),
-            ChangeLine::CALLED_OFF => $this->trans('change_notice.line.calledOff', ['event' => $event->getName(), 'punctuation' => $sms || $delivery ? 'plain' : 'typographic'], $locale),
+            ChangeLine::CALLED_OFF, ChangeLine::ENDED_EARLY => $this->trans('change_notice.line.' . $line->kind, ['event' => $event->getName(), 'punctuation' => $sms || $delivery ? 'plain' : 'typographic'], $locale),
             default => $this->trans('change_notice.line.' . $line->kind, ['event' => $event->getName()], $locale),
         };
     }
