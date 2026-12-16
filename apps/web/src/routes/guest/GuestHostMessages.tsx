@@ -31,7 +31,7 @@ export function HostMessage({
   header: string;
   when: string;
   text: string;
-  lines?: readonly string[];
+  lines?: readonly string[] | undefined;
 }) {
   return (
     <article id={id} className="gp-message">
