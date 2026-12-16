@@ -533,7 +533,7 @@ export const MENU_LINE_PAGES: DemoGroup = {
     { to: at('menu_nobody'), name: 'Nobody has said yes yet: £0.00, the upper figure still adds' },
     {
       to: at('menu_ngn', { costed: 'open' }),
-      name: 'An NGN event: six-figure costs, How it is costed open (open at 320 to see the columns hold)',
+      name: 'The menu line alone in NGN: six-figure costs, How it is costed open (open at 320 to see the columns hold). The budget around it stays the sample wedding’s, in pounds',
     },
     { to: at('menu_opened'), name: 'Opened by its name: Cancel and Remove, no rate' },
     { to: at('menu_removed'), name: 'Removed, with Undo' },
