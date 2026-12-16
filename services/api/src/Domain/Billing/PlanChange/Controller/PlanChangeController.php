@@ -121,6 +121,7 @@ final readonly class PlanChangeController
     {
         $interval = $this->requestedInterval($request);
         $subscription = $this->subscription($organisationId);
+
         return new JsonResponse($this->readAgencyQuote($subscription, $interval));
     }
 
@@ -200,7 +201,6 @@ final readonly class PlanChangeController
                 ],
             );
             $this->entityManager->flush();
-
         });
 
         return new Response(null, Response::HTTP_NO_CONTENT);

@@ -81,7 +81,11 @@ final readonly class PaddleSubscriptions
             null === $period ? null : new DateTimeImmutable($period['ends_at']),
             null !== $period && $billedFromStart ? new DateTimeImmutable($period['starts_at']) : null,
             BillingInterval::tryFrom($subscription['billing_cycle']['interval'] ?? ''),
-            $cancels ? Plan::Free : (null === $movesToSolo ? null : Plan::Solo),
+            match (true) {
+                $cancels => Plan::Free,
+                null !== $movesToSolo => Plan::Solo,
+                default => null,
+            },
             $cancels ? new DateTimeImmutable($scheduled['effective_at']) : $movesToSolo,
             $periodStart,
         );

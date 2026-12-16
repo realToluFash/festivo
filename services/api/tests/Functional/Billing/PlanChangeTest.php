@@ -302,7 +302,7 @@ final class PlanChangeTest extends ApiTestCase
             'next' => 9900,
             'nextBeforeTax' => 8250,
             'currency' => 'GBP',
-            'nextPaymentAt' => (new DateTimeImmutable($end))->format(\DATE_ATOM),
+            'nextPaymentAt' => new DateTimeImmutable($end)->format(\DATE_ATOM),
         ];
         self::assertSame($quote, Json\decode((string) $this->client->getResponse()->getContent()));
 
