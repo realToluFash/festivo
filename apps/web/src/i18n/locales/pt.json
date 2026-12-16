@@ -4278,11 +4278,11 @@
     }
   },
   "guestList": {
-    "theirConversation": "A sua conversa",
+    "theirConversation": "Conversa do convidado",
     "conversationMessages_one": "{{count, number}} mensagem",
     "conversationMessages_other": "{{count, number}} mensagens",
     "conversationMessages_many": "{{count, number}} de mensagens",
-    "conversationTheirPage": "A sua página",
+    "conversationTheirPage": "Página do convidado",
     "conversationWaiting": "Em espera",
     "conversationSending": "A enviar",
     "addGuest": "Adicionar convidado",
@@ -8573,7 +8573,7 @@
     "scheduleRefused": "Mensagem não agendada ({{date}}, {{time}}). Tente novamente daqui a pouco.",
     "failRole": "Nada foi enviado. A sua função não inclui a permissão necessária.",
     "triageNotDone": "A conversa não foi marcada como concluída. Continua em «Precisa de si».",
-    "triageNotWaiting": "A conversa não foi posta em espera. Continua em «Concluído».",
+    "triageNotWaiting": "A conversa não foi posta em espera. Continua na secção «Concluídas».",
     "triageNotMatched": "A associação não foi guardada. {{address}} continua sem convidado associado.",
     "triageNotChanged": "O convidado não foi alterado. A conversa continua associada a {{name}}.",
     "triageOffline": "Verifique a ligação e tente novamente.",
