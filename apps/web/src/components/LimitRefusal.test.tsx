@@ -144,7 +144,8 @@ function Page(props: { at: LimitMetAt; members?: Record<string, unknown> }) {
 }
 
 const button = (name: string) => screen.queryByRole('button', { name });
-const asked = (sent: { call: string }[]) => sent.filter(({ call }) => call.endsWith('/plan-asks'));
+const asked = (sent: ReturnType<typeof answering>) =>
+  sent.filter(({ call }) => call.endsWith('/plan-asks'));
 
 const scrolled: Element[] = [];
 
