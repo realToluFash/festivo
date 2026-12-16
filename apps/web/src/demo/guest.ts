@@ -281,6 +281,8 @@ export interface Visit {
   draftTried: boolean;
   /** sc-3978: the box to write to the hosts, gone once stopped or switched off, refused on a page already open. */
   box: 'open' | 'none' | 'refused';
+  /** sc-3978, ux's proposal on dev3's #182255: Messages with the box alone, before the hosts have written. */
+  asksFirst: boolean;
   arrival: boolean;
   /** sc-3790: the switch said once in the new language, and a choice the guest's record did not take. */
   said: number;
@@ -356,6 +358,7 @@ const BASE: Visit = {
   draftFailed: false,
   draftTried: false,
   box: 'open',
+  asksFirst: false,
   arrival: false,
   said: 0,
   unsaved: false,
@@ -693,6 +696,14 @@ const STATES = {
     name: 'A message that failed',
     starts: { ...MESSAGED, draft: MINE, draftFailed: true, want: 'sendMessage' },
   },
+  writeFirst: {
+    name: 'Nothing from the hosts yet: the box alone, before an answer',
+    starts: { asksFirst: true },
+  },
+  writeFirstSent: {
+    name: 'Nothing from the hosts yet: the guest has written first',
+    starts: { asksFirst: true, mine: [SENT_MINE] },
+  },
   noBox: {
     name: 'No box: stopped, or guests can’t write',
     starts: { ...MESSAGED, box: 'none' },
@@ -970,6 +981,8 @@ export const GUEST_PAGES: readonly { name: string; states: readonly DemoLink[] }
         'noBox',
         'noBoxOpen',
         'followUps',
+        'writeFirst',
+        'writeFirstSent',
       ] as const
     ).map(link),
   },
@@ -1086,7 +1099,7 @@ export function hostEntries(visit: Visit): readonly HostEntry[] {
 
 export function showsMessages(visit: Visit): boolean {
   return (
-    (visit.messages > 0 || visit.notes.length > 0) &&
+    (visit.messages > 0 || visit.notes.length > 0 || (visit.asksFirst && visit.box !== 'none')) &&
     (visit.view.kind === 'answer' || visit.view.kind === 'recorded' || visit.view.kind === 'closed')
   );
 }
