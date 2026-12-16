@@ -42,6 +42,8 @@ export const NOTICE_STATES = [
   'severalSendersAlike',
   'readOnly',
   'noChannel',
+  'noChannelNotSeen',
+  'noChannelSeen',
   'unnamedGuest',
   'unnamedNoChannel',
   'unnamedRefused',
@@ -108,8 +110,12 @@ export interface NoticeCase {
   /** messages.manage without guests.manage: the API leaves addresses and numbers out (AC 27). */
   noAddresses?: boolean;
   noChannel?: boolean;
+  /** The answer already on their page, with the page line it reads: null for Not seen yet. */
+  answered?: { seen: string | null };
 }
 
+export const ANSWERED_AT = '09:20';
+export const ANSWERED_SEEN = '09:31';
 export const TEXTED_STOP_AT = '2026-11-02T21:40:00Z';
 export const QUIET_UNTIL = '09:00';
 export const SHARED_NUMBER = '+44 7700 900412';
@@ -260,6 +266,22 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
       return { key: 'ines', hidden: true };
     case 'noChannel':
       return { key: 'marta', turn: { head: '' }, others: [], noChannel: true, typed: true };
+    case 'noChannelNotSeen':
+      return {
+        key: 'marta',
+        turn: { head: '' },
+        others: [],
+        noChannel: true,
+        answered: { seen: null },
+      };
+    case 'noChannelSeen':
+      return {
+        key: 'marta',
+        turn: { head: '' },
+        others: [],
+        noChannel: true,
+        answered: { seen: ANSWERED_SEEN },
+      };
     case 'unnamedGuest':
       return { key: 'valentina', turn: { name: '', initials: '' } };
     case 'unnamedNoChannel':
@@ -320,6 +342,20 @@ export function noticeStart(state: string | null): Partial<Messages> {
     ...(notice.key === 'unknown' ? { matched: 'Camille Dubois' } : {}),
     ...(notice.hidden === true ? { stopping: { ...NO_STOPS, manage: false } } : {}),
     ...(reader == null ? {} : { reader }),
+    ...(notice.answered == null
+      ? {}
+      : {
+          answers: {
+            [notice.key]: {
+              text: ANSWERS[notice.key] ?? '',
+              time: ANSWERED_AT,
+              seen: notice.answered.seen,
+              by: 'email',
+              notice: 'told',
+              untold: true,
+            },
+          },
+        }),
   };
 }
 

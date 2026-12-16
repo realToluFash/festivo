@@ -4812,6 +4812,18 @@ function stateSeedOf(state: MessagesState | null): Inbox {
 function noticeSeed(base: Inbox, notice: NoticeCase): Inbox {
   const seeded: Inbox = { ...base, notice, pane: { kind: 'convo', id: notice.id } };
 
+  if (notice.answered != null && notice.id !== 'unknown') {
+    const { seen } = notice.answered;
+    const answer: Answer = {
+      text: ANSWERS[notice.id] ?? '',
+      at: '09:20',
+      stage: seen == null ? 'told' : 'seen',
+      untold: true,
+      ...(seen == null ? {} : { seen }),
+    };
+
+    return { ...seeded, answers: { ...base.answers, [notice.id]: [answer] } };
+  }
   if (notice.ask != null) return { ...seeded, balance: 2 };
   if (notice.id === 'valentina') return { ...seeded, present: [...ALL, 'valentina'] };
   if (notice.id === 'unknown') return { ...seeded, matched: MATCHES[0]?.name ?? null };

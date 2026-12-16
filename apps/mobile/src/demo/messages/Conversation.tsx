@@ -16,7 +16,6 @@ import { HeldSentLine } from './HeldPage.tsx';
 import { GroupTile } from './MessagesList.tsx';
 import {
   type Action,
-  type Answer,
   type Draft,
   type Messages,
   type NotSent,
@@ -104,7 +103,6 @@ import {
   quietLine,
   addressesHidden,
   readsOnly,
-  tellsOfAnswer,
   refusalOf as noticeRefusal,
 } from './NoticeStates.ts';
 import { NW, sayNotice } from './NoticeWords.ts';
@@ -130,6 +128,7 @@ import {
   SystemLine,
 } from './Stream.tsx';
 import { autoSentParts } from './AutomaticSent.tsx';
+import { answerBits, noticeBit } from './AnswerBits.ts';
 
 /** What a conversation needs from the screen around it: the model, the refs that take focus, and the overlays it opens. */
 export interface Talk {
@@ -209,25 +208,6 @@ const ALL = TO_FIGURES.all.count;
 
 function told(channel: keyof typeof CHANNEL_IN_LINE): string {
   return say.toldBy(CHANNEL_IN_LINE[channel]);
-}
-
-/** How the notice of an answer went, as a mark and a word: told, held for credits, or held too long and not sent. */
-function noticeBit(answer: Pick<Answer, 'by' | 'notice' | 'refused' | 'waits'>): Bit {
-  if (answer.refused != null)
-    return {
-      word: say.where(CHANNEL_WORD[answer.by], `${W.notSent} · ${answer.refused.reason}`),
-      mark: answer.refused.mark,
-    };
-  if (answer.waits != null)
-    return { word: say.where(CHANNEL_WORD[answer.by], answer.waits), mark: 'sending' };
-  switch (answer.notice) {
-    case 'held':
-      return { word: say.where(CHANNEL_WORD[answer.by], W.heldForCredits), mark: 'sending' };
-    case 'tooLate':
-      return { word: say.where(CHANNEL_WORD[answer.by], W.tooLate), mark: 'notsent' };
-    default:
-      return { word: told(answer.by), mark: 'delivered' };
-  }
 }
 
 /** A sender Soirely could not match (sc-3976): their message and Choose the guest, then once matched the answer box. */
@@ -454,16 +434,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
         <HostBubble
           text={answer.text}
           settles={answer.seen == null}
-          bits={[
-            { word: W.onTheirPage, where: 'page' },
-            { word: say.byAt(reader, answer.time) },
-            ...(tellsOfAnswer(answer)
-              ? [
-                  noticeBit(answer),
-                  { word: answer.seen == null ? W.notSeenYet : say.seenAt(answer.seen) },
-                ]
-              : []),
-          ]}
+          bits={answerBits(answer, reader)}
         />
       )}
       {doneLine && at != null && <SystemLine text={say.doneBy(reader, at)} glyph="tick" />}
