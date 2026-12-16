@@ -272,7 +272,7 @@ export const PW = {
   noCode: (org: Org, add: boolean) =>
     add
       ? `This number has no country code. The event’s organisation is in ${org.country}, where numbers start ${org.code}.`
-      : `This number has no country code, and it isn’t a ${org.country} number with ${org.code}.`,
+      : `This number has no country code and is invalid for ${org.country} (${org.code}).`,
   numbers: (count: number) =>
     `This line holds ${figure(count)} numbers, and a guest has one. Choose the one to keep.`,
   phoneLength: (too: 'short' | 'long', country: string | null) =>

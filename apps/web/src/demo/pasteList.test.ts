@@ -74,6 +74,16 @@ describe('what a pasted row needs, with the organisation’s code', () => {
     expect(rows[2]?.phone).toBe('+44 7911 123456');
   });
 
+  it('says a number with no code that +234 cannot save is invalid for Nigeria (sc-181257)', () => {
+    const issue = pasteRows('Ada 0803 111', NIGERIA)[0]?.issues.find(
+      (one) => one.kind === 'noCode',
+    );
+
+    expect(issue?.sentence).toBe(
+      'This number has no country code and is invalid for Nigeria (+234).',
+    );
+  });
+
   it('names row 6, with no name and no email, by its number as pasted', () => {
     const name = pasteRows(WORKED, NIGERIA)[5]?.issues[0];
 
