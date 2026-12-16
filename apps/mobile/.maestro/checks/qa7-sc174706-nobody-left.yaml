@@ -28,6 +28,8 @@ appId: host.exp.Exponent
       id: 'messages.reached'
     timeout: 20000
 - waitForAnimationToEnd
+- assertNotVisible:
+    id: 'messages.reached.status'
 - takeScreenshot: who-invitation
 - tapOn:
     id: 'messages.reached.back'
@@ -61,6 +63,8 @@ appId: host.exp.Exponent
       id: 'messages.reached'
     timeout: 20000
 - waitForAnimationToEnd
+- assertNotVisible:
+    id: 'messages.reached.status'
 - takeScreenshot: who-email
 - tapOn:
     id: 'messages.reached.back'
@@ -94,6 +98,8 @@ appId: host.exp.Exponent
       id: 'messages.reached'
     timeout: 20000
 - waitForAnimationToEnd
+- assertNotVisible:
+    id: 'messages.reached.status'
 - takeScreenshot: who-page
 - tapOn:
     id: 'messages.reached.back'
