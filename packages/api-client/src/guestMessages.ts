@@ -1,3 +1,4 @@
+import type { GuestMessageState } from '@soirely/domain';
 import type { GuestInvitationMethod } from './guests.ts';
 
 /** A host's messages to an event's guests (sc-3942), as the API answers them. */
@@ -120,8 +121,7 @@ export interface GuestMessageSummary {
   kind: GuestMessageKind;
 }
 
-export type GuestMessageState =
-  'sent' | 'countdown' | 'scheduled' | 'cancelled' | 'too_late' | 'nobody_matched';
+export type { GuestMessageState } from '@soirely/domain';
 
 export interface GuestMessageRow extends GuestMessageSummary {
   /** The guests it went to, each once however many ways. */
