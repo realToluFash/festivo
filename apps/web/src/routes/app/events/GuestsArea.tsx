@@ -1019,7 +1019,6 @@ export function GuestsArea({
     const stays = removeQuestion(guests, new Set(ids)).stays;
 
     if (stays.length === ids.length) {
-      setSelected(NONE);
       ended({ kind: 'removed', removed: nothingRemoved(stays) });
       return;
     }
@@ -1038,7 +1037,7 @@ export function GuestsArea({
               }
             : was,
         );
-        setSelected(NONE);
+        if (removed.guests > 0) setSelected(NONE);
         setRecount((n) => n + 1);
         setRemoval(removed.removal);
         setEmptied(guests.every((one) => gone.has(one.id)));
@@ -1047,7 +1046,6 @@ export function GuestsArea({
       },
       (error: unknown) => {
         if (error instanceof ApiError && error.is('guest_arrived')) {
-          setSelected(NONE);
           setRecount((n) => n + 1);
           ended({ kind: 'removed', removed: nothingRemoved(stayedOf(error.problem)) });
           return;

@@ -5503,23 +5503,51 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     expect(await screen.findByRole('alertdialog', { name: 'Remove 1 guest?' })).toBeDefined();
   });
 
-  it('asks nothing and sends nothing when every guest selected has arrived, and says who stays (sc-1454, #81075)', async () => {
+  it('keeps guests ticked and sends nothing when they or their companions have arrived', async () => {
     const arrived = { ...KEMI, arrival: { at: '2030-11-14T15:10:00Z', by: 'Door' } };
+    const withArrival = {
+      ...NGOZI,
+      companions: NGOZI.companions.map((companion, index) =>
+        index === 0 ? { ...companion, arrival: arrived.arrival } : companion,
+      ),
+    };
     const sent = await selecting({
       'GET /api/events/ev_1/guests': () =>
-        json({ ...listOf([NGOZI, AMAKA, arrived]), groups: [BRIDE] }),
+        json({ ...listOf([withArrival, AMAKA, arrived]), groups: [BRIDE] }),
     });
+    fireEvent.click(box('Select Ngozi Eze'));
     fireEvent.click(box('Select Kemi Bello'));
+    expect(within(bar()).getByText('2 selected')).toBeDefined();
 
     fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
 
     await waitFor(() => expect(said()[0]).toBe('Nothing removed.'));
     expect(screen.getByText('Kemi Bello has arrived, so they stay on the list.')).toBeDefined();
     expect(
+      screen.getByText('A companion of Ngozi Eze has arrived, so they stay on the list.'),
+    ).toBeDefined();
+    expect(box('Select Ngozi Eze').checked).toBe(true);
+    expect(box('Select Kemi Bello').checked).toBe(true);
+    expect(box('Select Chief Amaka Obi').checked).toBe(false);
+    expect(box('Select all 3 shown').indeterminate).toBe(true);
+    expect(
       document.querySelector('.gm-said .gm-line.is-quiet svg > circle[r="10"]'),
     ).not.toBeNull();
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Selected guests' })).toBeNull();
+
+    fireEvent.click(box('Select Ngozi Eze'));
+    expect(within(bar()).getByText('1 selected')).toBeDefined();
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
+    await waitFor(() => expect(said()[0]).toBe('Nothing removed.'));
+    expect(box('Select Kemi Bello').checked).toBe(true);
+
+    fireEvent.click(box('Select Ngozi Eze'));
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Clear' }));
+    expect(box('Select all 3 shown').indeterminate).toBe(false);
+    expect(box('Select Ngozi Eze').checked).toBe(false);
+    expect(box('Select Kemi Bello').checked).toBe(false);
     expect(sent.some((one) => one.line.startsWith('POST /api/events/ev_1/guests/removals'))).toBe(
       false,
     );
@@ -5544,6 +5572,8 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
         'Kemi Bello has arrived, so they stay on the list.',
       ]),
     );
+    expect(box('Select Kemi Bello').checked).toBe(true);
+    expect(box('Select all 3 shown').indeterminate).toBe(true);
     expect(
       document.querySelector('.gm-said .gm-line.is-quiet svg > circle[r="10"]'),
     ).not.toBeNull();
@@ -5555,12 +5585,45 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
         'No se ha quitado a nadie.',
         'Kemi Bello ya ha llegado, así que se queda en la lista.',
       ]);
+      expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(1);
       expect(
         document.querySelector('.gm-said .gm-line.is-quiet svg > circle[r="10"]'),
       ).not.toBeNull();
     } finally {
       await act(() => i18next.changeLanguage('en'));
     }
+  });
+
+  it('clears the selection and offers Undo when the removal takes one guest and leaves another', async () => {
+    const arrived = { ...KEMI, arrival: { at: '2030-11-14T15:10:00Z', by: 'Door' } };
+    await selecting({
+      'GET /api/events/ev_1/guests': () =>
+        json({ ...listOf([NGOZI, AMAKA, arrived]), groups: [BRIDE] }),
+      'POST /api/events/ev_1/guests/removals': () =>
+        json({
+          removal: 'rm_1',
+          guests: 1,
+          companions: 0,
+          gone: 0,
+          stayed: [{ id: KEMI.id, fullName: KEMI.fullName, why: 'arrived' }],
+        }),
+    });
+    fireEvent.click(box('Select Chief Amaka Obi'));
+    fireEvent.click(box('Select Kemi Bello'));
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove 1' }),
+    );
+
+    await waitFor(() =>
+      expect(said()).toEqual([
+        '1 guest removed.',
+        '1 not changed: Kemi Bello has arrived.',
+        'Undo puts them all back as they were.',
+      ]),
+    );
+    expect(box('Select Kemi Bello').checked).toBe(false);
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
   });
 
   it('holds Undo while the result itself has focus and erases the removal after focus leaves', async () => {
