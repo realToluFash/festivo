@@ -21,6 +21,7 @@ appId: host.exp.Exponent
     element: { id: 'seating\.addSection' }
     direction: DOWN
     timeout: 15000
+- assertVisible: { id: 'seating\.addSection' }
 - takeScreenshot: closed
 - tapOn: { id: 'seating\.addSection' }
 - extendedWaitUntil: { visible: { id: 'seating\.field\.section' }, timeout: 10000 }
@@ -32,4 +33,5 @@ appId: host.exp.Exponent
     element: { id: 'seating\.addSection' }
     direction: DOWN
     timeout: 15000
+- assertVisible: { id: 'seating\.addSection' }
 - takeScreenshot: cancelled
