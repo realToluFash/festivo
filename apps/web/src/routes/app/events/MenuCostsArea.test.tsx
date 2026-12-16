@@ -404,6 +404,22 @@ describe('Costs (sc-164045)', () => {
     expect(cssRule('.shell-content.is-card')).toMatch(/padding: [^;]* 48px;/u);
   });
 
+  it('keeps the save bar in flow and clears refused fields on short viewports', () => {
+    const sheet = stylesheet(import.meta.dirname, 'menuCosts.css');
+    const shortViewport = mediaBlock('(height <= 30rem)', sheet);
+    const desk = mediaBlock('(width > 40rem)', sheet);
+
+    expect(cssRule('.mcost-bar', shortViewport)).toMatch(/position:\s*static;/u);
+    expect(shortViewport).toMatch(/\.mcost-field,\s+\.mcost-error,\s+\.mcost-field input\s*\{/u);
+    expect(cssRule('.mcost-field input', shortViewport)).toMatch(
+      /scroll-margin-bottom:\s*var\(--spaceSm\);/u,
+    );
+    expect(sheet.indexOf(shortViewport)).toBeGreaterThan(sheet.indexOf(desk));
+    expect(sheet.indexOf(shortViewport)).toBeGreaterThan(
+      sheet.indexOf(cssRule('.mcost-bar', sheet)),
+    );
+  });
+
   it('keeps a row priced by someone else in view and focused while Show unpriced only is on, with what was typed in it', async () => {
     let menu: unknown = MENU;
     const sent = open({
