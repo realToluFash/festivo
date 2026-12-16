@@ -523,8 +523,9 @@ export function headLine(
 
   const page =
     message.channels.length === 0
-      ? t('eventMessages.headOnTheirPage')
+      ? t('eventMessages.headOnTheirPage', { count: message.people })
       : t('eventMessages.headToldBy', {
+          count: message.people,
           channels: listFormat(locale, { type: 'conjunction' }).format(
             message.channels.map((channel) => t(HEAD_CHANNEL_WORD[channel])),
           ),

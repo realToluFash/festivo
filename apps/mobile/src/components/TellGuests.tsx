@@ -50,6 +50,7 @@ import { Pill } from './SettingsParts.tsx';
 import { Sheet } from './Sheet.tsx';
 import { FocusedScreen, TextAction } from './Summary.tsx';
 import { Text } from './Text.tsx';
+import { MessageSheetHead } from './messages/MessageSheetHead.tsx';
 
 type Figures = Extract<ChangeNoticeCheck, { allTold: false }>;
 
@@ -605,15 +606,13 @@ function TellSheet({
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
       >
-        <Text
-          size={22}
-          weight="bold"
-          accessibilityRole="header"
-          style={styles.title}
-          testID="messages.tell.title"
-        >
-          {title}
-        </Text>
+        <MessageSheetHead
+          title={title}
+          close={t('tellGuests.notNow')}
+          onClose={() => onClose(null)}
+          busy={busy}
+          titleTestID="messages.tell.title"
+        />
         {parts}
         <Pill
           label={t('tellGuests.send')}
@@ -769,7 +768,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
     paddingBottom: tokens.spaceXl,
   },
-  title: { letterSpacing: 22 * -0.015, lineHeight: 22 * 1.2 },
   block: { gap: 7 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   pill: {
