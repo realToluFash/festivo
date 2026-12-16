@@ -225,6 +225,7 @@ export interface Guest {
   askAgain?: HostAskAgain | null;
   /** A reply confirmed from one of the invitation email's answer links (sc-1291); false for any other, and absent reads as false. */
   fromEmailLink?: boolean;
+  whatsAppReplySource?: 'whatsAppButton' | 'whatsAppLink';
   /** A reply a host recorded for them (sc-3787): who, and how the guest told them; null for the guest's own, and absent reads as null. */
   replyRecorded?: GuestReplyRecorded | null;
   /** Added at the door with a name and nothing else (sc-1454): their reply reads Walk-in. */
@@ -1041,6 +1042,10 @@ export function asGuest(value: unknown): Guest | null {
     askAgain: reply === 'maybe' ? asHostAskAgain(row.askAgain) : null,
     replyRecorded: reply === 'noReply' ? null : asRecorded(row.replyRecorded),
     fromEmailLink: reply !== 'noReply' && row.replySource === 'emailLink',
+    ...(reply !== 'noReply' &&
+    (row.replySource === 'whatsAppButton' || row.replySource === 'whatsAppLink')
+      ? { whatsAppReplySource: row.replySource }
+      : {}),
     walkIn: row.walkIn === true,
     arrival: asArrival(row.arrival),
     erasedAt: typeof row.erasedAt === 'string' ? row.erasedAt : null,

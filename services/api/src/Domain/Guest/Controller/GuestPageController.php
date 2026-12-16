@@ -86,6 +86,7 @@ final readonly class GuestPageController
             'token' => Type\string(),
             'answer' => Type\string(),
             'emailLink' => Type\optional(Type\bool()),
+            'whatsAppLink' => Type\optional(Type\bool()),
             'companions' => Type\optional(Type\vec(Type\shape([
                 'id' => Type\string(),
                 'fullName' => Type\string(),
@@ -121,7 +122,11 @@ final readonly class GuestPageController
             $guest,
             $answer,
             $this->guestRules->pageReply($body['companions'] ?? [], $body['needs'] ?? null, $body['unnamed'] ?? [], $body['coming'] ?? null),
-            source: ($body['emailLink'] ?? false) ? GuestReplySource::EmailLink : GuestReplySource::GuestPage,
+            source: match (true) {
+                GuestReply::Coming === $answer && ($body['whatsAppLink'] ?? false) => GuestReplySource::WhatsAppLink,
+                $body['emailLink'] ?? false => GuestReplySource::EmailLink,
+                default => GuestReplySource::GuestPage,
+            },
         );
 
         if (null !== $whatsApp) {

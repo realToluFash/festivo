@@ -11,6 +11,7 @@ import {
   haventLine,
   repliesClosed,
   replyDate,
+  repliedKey,
   wallDay,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -224,7 +225,7 @@ export function guestReplyBy(
 
 /** The cover card's line once a guest has replied: a recorded reply names who recorded it, ahead of the Reply by it was asked by (sc-3787); null before any reply. */
 export function guestRepliedLine(
-  guest: Pick<Guest, 'repliedAt' | 'replyRecorded' | 'fromEmailLink'>,
+  guest: Pick<Guest, 'repliedAt' | 'replyRecorded' | 'fromEmailLink' | 'whatsAppReplySource'>,
   word: string,
   asked: string | null,
   timeZone: string,
@@ -242,8 +243,8 @@ export function guestRepliedLine(
       date,
     });
   return (
-    asked ??
-    t(guest.fromEmailLink === true ? 'guestList.repliedFromEmailLink' : 'guestList.replied', {
+    (guest.whatsAppReplySource == null ? asked : null) ??
+    t(repliedKey(guest), {
       reply: word,
       date,
     })

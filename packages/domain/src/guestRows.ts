@@ -20,6 +20,22 @@ export const REPLY_KEY: Record<ReplyWord, string> = {
   walkIn: 'guestList.reply.walkIn',
 };
 
+export function repliedKey(
+  guest: Pick<Guest, 'fromEmailLink' | 'whatsAppReplySource'>,
+  datedOnly = false,
+): string {
+  const prefix = datedOnly ? 'guestList.repliedOn' : 'guestList.replied';
+
+  switch (guest.whatsAppReplySource) {
+    case 'whatsAppButton':
+      return `${prefix}FromWhatsAppButton`;
+    case 'whatsAppLink':
+      return `${prefix}FromWhatsAppLink`;
+    default:
+      return guest.fromEmailLink === true ? `${prefix}FromEmailLink` : prefix;
+  }
+}
+
 export function replyDate(repliedAt: string, timeZone: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone }).format(
     new Date(repliedAt),
@@ -188,7 +204,7 @@ export function rowWords(
       shown.invitation ??
       (guest.repliedAt == null
         ? word
-        : t(guest.fromEmailLink === true ? 'guestList.repliedFromEmailLink' : 'guestList.replied', {
+        : t(repliedKey(guest), {
             reply: word,
             date: replyDate(guest.repliedAt, timeZone, locale),
           }));

@@ -131,7 +131,12 @@ type Load =
 type StepFrom = 'answer' | 'changing' | 'link';
 
 type View =
-  | { kind: 'answer'; busy: GuestAnswer | null; note: 'unsent' | 'notSentTap' | null }
+  | {
+      kind: 'answer';
+      fromLink?: true;
+      busy: GuestAnswer | null;
+      note: 'unsent' | 'notSentTap' | null;
+    }
   | { kind: 'link'; picked: GuestAnswer; busy: boolean; failed: boolean }
   | { kind: 'withYou'; from: StepFrom }
   | {
@@ -301,9 +306,11 @@ function focused(): { on: string | null; was: Element } | null {
 export function Invitation() {
   const token = useOutletContext<string>();
   const [search] = useSearchParams();
-  const [linked] = useState(
-    () => GUEST_ANSWERS.find((one) => one === search.get('answer')) ?? null,
-  );
+  const [{ linked, whatsAppLink }] = useState(() => {
+    const linked = GUEST_ANSWERS.find((one) => one === search.get('answer')) ?? null;
+
+    return { linked, whatsAppLink: linked === 'coming' && search.get('source') === 'whatsapp' };
+  });
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [retrying, setRetrying] = useState(false);
@@ -348,7 +355,7 @@ export function Invitation() {
 
   if (load.kind === 'loading') return <PageLoading />;
 
-  return <Card token={token} first={load.page} linked={linked} />;
+  return <Card token={token} first={load.page} linked={linked} whatsAppLink={whatsAppLink} />;
 }
 
 export function PageUnreachable({ retrying, onRetry }: { retrying: boolean; onRetry: () => void }) {
@@ -483,12 +490,14 @@ export function Card({
   token,
   first,
   linked = null,
+  whatsAppLink = false,
   preview = null,
 }: {
   token: string;
   first: GuestPage;
   /** The answer an answer link in the invitation email carries (sc-1291): chosen, and recorded only once confirmed. */
   linked?: GuestAnswer | null;
+  whatsAppLink?: boolean;
   preview?: { onClose: () => void } | null;
 }) {
   const { t } = useTranslation();
@@ -623,9 +632,10 @@ export function Card({
         companions,
         me == null ? null : needsOf(me),
         unnamed,
-        link,
+        link && !whatsAppLink,
         whatsApp,
         household && answer !== 'maybe' ? coming && party.own : null,
+        link && whatsAppLink,
       )
       .then(
         (next) => {
@@ -700,7 +710,7 @@ export function Card({
   function whoNext(): void {
     if (view.kind !== 'answer' && view.kind !== 'changing') return;
     if (view.busy != null) return;
-    const from = view.kind;
+    const from = view.kind === 'answer' && view.fromLink === true ? 'link' : view.kind;
     if (from === 'answer') markStarted(token);
     if (householdReply(party) === 'coming') {
       toKitchen(from);
@@ -783,7 +793,7 @@ export function Card({
     if (answer === 'coming') {
       markStarted(token);
       if (asksWho(party)) {
-        setView({ kind: 'answer', busy: null, note: null });
+        setView({ kind: 'answer', fromLink: true, busy: null, note: null });
         focus('whoHead');
       } else if (hasStep(party)) {
         setView({ kind: 'withYou', from: 'link' });
