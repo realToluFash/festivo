@@ -309,6 +309,20 @@ describe('The credits warning on Messages (sc-163882)', () => {
     expect(document.getElementById('am-reminders-when')?.contains(mark)).toBe(true);
   });
 
+  it('marks Before you come below the paid-channel inset and describes its switch', async () => {
+    at(`${MESSAGES}/automatic`, {
+      [CARD_PATH]: () => json(card([BEFORE_WARNING])),
+    });
+
+    const mark = await screen.findByText('Not enough credits to send on Thursday, Nov 14 at 10:00');
+    const texts = screen.getByRole('switch', { name: 'Also by SMS and WhatsApp' });
+    const inset = texts.closest('.am-paid');
+
+    expect(inset?.nextElementSibling).toBe(mark);
+    expect(texts.getAttribute('aria-describedby')?.split(' ')).toContain(mark.id);
+    expect(mark.closest('a, button')).toBeNull();
+  });
+
   it(
     'raises and clears the banner and the row mark on an open page without a reload',
     { timeout: 15_000 },
