@@ -9,6 +9,7 @@ name: soirely
 
 x-api-environment: &api-environment
   APP_ENV: prod
+  PHP_MEMORY_LIMIT: ${PHP_MEMORY_LIMIT:-128M}
   LOCALES_FILE: /locales.json
   EVENT_STATES_FILE: /event-states.json
   QUIET_HOURS_FILE: /quiet-hours.json
@@ -137,6 +138,8 @@ services:
     build: &api-build
       context: ../services/api
       target: prod
+      args:
+        PHP_BUILD_MEMORY_LIMIT: ${PHP_BUILD_MEMORY_LIMIT:-512M}
     image: soirely-api:${DEPLOY_SHA:?}
     env_file: ${DEPLOY_ENV_FILE:-.env}
     environment:

@@ -63,7 +63,7 @@ import {
   sectionName,
 } from '../kit/floorRequestWords.ts';
 import { KEY_FLAGGED, KEY_REQUEST, keyLine, keyWords } from '../kit/roomKey.ts';
-import { SERVICE_GOING_PAGE } from '../kit/serviceTabs.ts';
+import { SERVICE_TABLET_PAGE, SERVICE_TABLET_PANEL_HEADING } from '../kit/serviceTabs.ts';
 import { SETTLED_MS } from '../kit/keyboard.ts';
 import {
   PANEL_BACK,
@@ -238,7 +238,7 @@ function useChosenView(hasPlan: boolean, manage: boolean): [RoomView, (view: Roo
   const opened = openingServiceView(stored, hasPlan, manage);
   const view = chosen ?? (opened === 'team' ? 'going' : opened);
 
-  return [view === 'plan' && !hasPlan ? 'list' : view, choose];
+  return [view, choose];
 }
 
 /** Service's whole room on a tablet (sc-4026): on its side the section cards over Plan or List, and beside them Alerts, or the open table's panel docked at the side; upright the same in one column, the panel in the app's sheet (sc-114849). */
@@ -379,7 +379,7 @@ interface PageProps {
 
 function Page({ top, contentStyle, body, docked, tabCycle }: PageProps) {
   return (
-    <View nativeID={tabCycle ? SERVICE_GOING_PAGE : undefined} style={[styles.grow, styles.row]}>
+    <View nativeID={tabCycle ? SERVICE_TABLET_PAGE : undefined} style={[styles.grow, styles.row]}>
       <ScrollView
         // TabCycle needs native descendants even before they have scrolled into view.
         removeClippedSubviews={tabCycle ? false : undefined}
@@ -1087,7 +1087,7 @@ function Room({
       }}
     />
   );
-  const tabCycle = Platform.OS === 'android' && view === 'going';
+  const tabCycle = Platform.OS === 'android' && (view === 'going' || !hasPlan);
   const dockedPanel = !docked ? null : (
     <View style={[styles.docked, keepAlerts && styles.docking]} testID="room.docked">
       <ScrollView
@@ -1819,7 +1819,12 @@ function Panel({
 
   const head = (
     <View style={styles.panelHead}>
-      <View ref={heading} accessible style={[styles.grow, styles.tight]}>
+      <View
+        ref={heading}
+        accessible
+        nativeID={inCard ? undefined : SERVICE_TABLET_PANEL_HEADING}
+        style={[styles.grow, styles.tight]}
+      >
         <Text size={24} weight="bold" accessibilityRole="header">
           {blockName(t, table)}
         </Text>

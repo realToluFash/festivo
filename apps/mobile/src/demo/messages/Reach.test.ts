@@ -725,9 +725,11 @@ describe('a message sent with no channel ticked (?state=sentPageOnly)', () => {
     const draft = pageOnly().draft;
     if (draft == null) throw new Error('no draft');
 
-    expect(draftLine(draft)).toBe(say.reached(0, 96));
+    expect(draftLine(draft)).toBe(`To Coming · ${say.reached(0, 96)}`);
     expect(resultOf(draft)).toMatchObject({ reached: 0, soFar: 0 });
-    expect(draftLine({ ...draft, step: 'sending', soFar: null })).toBe(say.soFar(0, 96));
+    expect(draftLine({ ...draft, step: 'sending', soFar: null })).toBe(
+      `To Coming · ${say.soFar(0, 96)}`,
+    );
   });
 
   it('tells Kwame by WhatsApp alone, and by WhatsApp in place of a text with SMS too', () => {
