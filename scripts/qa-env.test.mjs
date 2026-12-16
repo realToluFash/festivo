@@ -293,7 +293,8 @@ import {
   ownServices,
   provisionSql,
   SHARED_OIDC_PORTS,
-  SHARED_STACK_FILE,
+  sharedOverlay,
+  withComposeFile,
   sharedDbMoves,
   sharedOverrides,
   stackConfig,
@@ -406,13 +407,11 @@ describe('the QA .env', () => {
 // never reads leaves the default in force, which is how the sign-in sandbox once stayed on
 // the developer's port for every QA stack.
 describe('the QA .env against compose.yaml', () => {
-  const compose = ['../compose.yaml', `../${SHARED_STACK_FILE}`]
-    .map((file) => readFileSync(new URL(file, import.meta.url), 'utf8'))
-    .join('\n');
+  const compose = readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8');
   const readByTheHarness = [
     'COMPOSE_PROJECT_NAME',
     'COMPOSE_PROFILES',
-    'COMPOSE_FILE',
+    'SHARED_NETWORK',
     STACK_DATABASE_PASSWORD,
     'MAILPIT_URL',
     'METRO_PORT',
@@ -608,7 +607,7 @@ describe('the stack a person tests on', () => {
       const { urls, overrides, app } = qaConfig(tester);
       expect(urls.api).toMatch(/^http:\/\/127\.0\.0\.1:/);
       expect(app.EXPO_PUBLIC_API_URL).toMatch(/^http:\/\/127\.0\.0\.1:/);
-      expect(overrides.COMPOSE_FILE).toBe(`compose.yaml:${SHARED_STACK_FILE}`);
+      expect(overrides.COMPOSE_FILE).toBeUndefined();
     }
   });
 
@@ -7796,29 +7795,50 @@ describe('the machine’s shared services (sc-158892)', () => {
     ).toEqual(['api', 'mercure', 'storage']);
   });
 
-  it('lays the shared postgres and oidc over the stack’s own under the same names', () => {
+  it('lays the shared postgres and oidc over the stack’s own, from the services it has', () => {
     const root = fileURLToPath(new URL('..', import.meta.url));
-    const config = spawnSync('docker', ['compose', 'config', '--format', 'json'], {
-      cwd: root,
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        COMPOSE_FILE: `compose.yaml:${SHARED_STACK_FILE}`,
-        SHARED_NETWORK: 'soirely-shared-testers',
-      },
-    });
-    if (
-      config.status !== 0 &&
-      /command not found|ENOENT|not recognized/.test(String(config.error ?? config.stderr))
-    )
-      return;
-    expect(config.status, config.stderr).toBe(0);
-    const { services, networks } = JSON.parse(config.stdout);
+    const read = (env, profiles = ['--profile', '*']) =>
+      spawnSync('docker', ['compose', ...profiles, 'config', '--format', 'json'], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, ...env },
+      });
+    const own = read({ COMPOSE_FILE: 'compose.yaml' });
+    if (own.error) return;
+    expect(own.status, own.stderr).toBe(0);
+    const overlay = sharedOverlay(JSON.parse(own.stdout).services, 'soirely-shared-testers');
+    expect(Object.keys(overlay.services).sort()).toEqual(
+      ['api', 'notification-worker', 'oidc', 'postgres', 'scheduler', 'service-heartbeat'].sort(),
+    );
+    const file = join(mkdtempSync(join(tmpdir(), 'overlay-')), 'stack.yaml');
+    writeFileSync(file, JSON.stringify(overlay));
+    const laid = read({ COMPOSE_FILE: `compose.yaml:${file}` }, ['--profile', 'scheduler']);
+    expect(laid.status, laid.stderr).toBe(0);
+    const { services, networks } = JSON.parse(laid.stdout);
     expect(services.postgres).toBeUndefined();
     expect(services.oidc).toBeUndefined();
     expect(services.api.depends_on.postgres.required).toBe(false);
-    expect(Object.keys(services.api.networks)).toEqual(['default', 'shared']);
+    expect(services.api.depends_on.redis.required).toBe(true);
+    expect(Object.keys(services.scheduler.networks)).toEqual(['default', 'shared']);
     expect(networks.shared).toMatchObject({ external: true, name: 'soirely-shared-testers' });
+  });
+
+  it('leaves out a service an older checkout does not have', () => {
+    const overlay = sharedOverlay(
+      { api: { depends_on: { postgres: {} } }, web: {}, redis: {} },
+      'soirely-shared-developers',
+    );
+    expect(Object.keys(overlay.services)).toEqual(['postgres', 'oidc', 'api']);
+  });
+
+  it('pins the overlay in the stack’s .env, replacing one it had', () => {
+    expect(withComposeFile('A=1\n', 'compose.yaml:/x.yaml')).toBe(
+      'A=1\nCOMPOSE_FILE=compose.yaml:/x.yaml\n',
+    );
+    expect(withComposeFile('COMPOSE_FILE=old\nA=1\n', 'new')).toBe('COMPOSE_FILE=new\nA=1\n');
+  });
+
+  it('runs the image main’s compose.yaml names', () => {
     const shared = readFileSync(new URL('../infra/shared/compose.yaml', import.meta.url), 'utf8');
     const own = readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8');
     const image = /\n {2}postgres:\n(?: +#.*\n)* +image: (\S+)/;

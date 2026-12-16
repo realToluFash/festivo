@@ -173,6 +173,16 @@ these take the half steps: `l10n` +15000, `lead` +45000, `ops` +50000 (`STACKS` 
 `scripts/dev-env.mjs`). No two development ports are 5000 apart, so no stack
 can land on another's.
 
+These role stacks and the agent QA stacks share one Postgres server and the sign-in sandbox
+on each machine, the compose project `soirely-shared` (sc-158892). Each stack has a database
+and a role of its own there, which no other stack's credentials can open or drop. Developer
+stacks sign in at port 8189 as the sandbox's one user, QA stacks at 8190 as a user they type.
+The first stack started brings the shared services up, from `origin/main`'s
+`infra/shared/compose.yaml`, copied to `.git/soirely-shared` with each stack's overlay; `just up`,
+`just psql` and the QA harness do this for you. This checkout's stack and the lan QA stack keep
+their own. A stack's earlier `postgres-data` volume is read into its new database once and left
+in place.
+
 ### Hardware keys
 
 `node .qa/bin/qa-env.mjs press [--se | --ipad] <chord>...` sends hardware key chords (`tab`, `shift+tab`,

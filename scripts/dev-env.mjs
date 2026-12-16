@@ -8,6 +8,7 @@ import {
   composeServices,
   ensureShared,
   keptSecretSource,
+  pinSharedOverlay,
   renderQaEnv,
   writeSecretEnv,
   servicesAfterMigrations,
@@ -115,6 +116,7 @@ export function writeEnv(root, config) {
   const previous = keptSecretSource(root);
   const rendered = renderDevEnv(readFileSync(join(root, '.env.example'), 'utf8'), config, previous);
   writeSecretEnv(join(root, '.env'), rendered);
+  pinSharedOverlay(root);
   console.log(`  .env for compose project ${config.project}`);
 }
 

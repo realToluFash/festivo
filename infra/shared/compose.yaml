@@ -1,7 +1,7 @@
 # The services every role and QA stack on one machine shares (sc-158892): one Postgres server,
 # a database and a role per stack, and the sign-in sandbox. Started by the first stack that
-# needs it (ensureShared in scripts/qa-env.mjs), always from the main checkout's copy of this
-# file, so stacks on different branches do not recreate it under each other.
+# needs it (ensureShared in scripts/qa-env.mjs), from origin/main's copy of this file, which
+# it keeps in the git common dir, so stacks on different branches never recreate it.
 #
 # Each stack joins one of the two networks below, where the server answers as `postgres` and
 # the sandbox as `oidc`, the names a stack of its own uses. Developer stacks sign in as the

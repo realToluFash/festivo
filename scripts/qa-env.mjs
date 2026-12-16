@@ -46,7 +46,6 @@ export const DEVELOPMENT_PORTS = {
 };
 
 export const SHARED_PROJECT = 'soirely-shared';
-export const SHARED_STACK_FILE = 'infra/shared/stack.yaml';
 export const SHARED_OIDC_PORTS = { developers: 8189, testers: 8190 };
 export const STACK_DATABASE_PASSWORD = 'STACK_DATABASE_PASSWORD';
 const PASSWORD_SLOT = `{{${STACK_DATABASE_PASSWORD}}}`;
@@ -1479,7 +1478,6 @@ export function sharedOverrides(project, network) {
   if (!Object.hasOwn(SHARED_OIDC_PORTS, network)) throw new Error(`no shared network ${network}`);
   const name = sharedDatabaseName(project);
   return {
-    COMPOSE_FILE: `compose.yaml:${SHARED_STACK_FILE}`,
     SHARED_NETWORK: `soirely-shared-${network}`,
     DATABASE_URL: `postgresql://${name}:${PASSWORD_SLOT}@postgres:5432/${name}?serverVersion=17&charset=utf8`,
   };
@@ -1551,21 +1549,98 @@ export function sharedDbMoves(compose, name) {
   };
 }
 
-// The main checkout's file, so stacks on different branches do not recreate it under each other.
-export function sharedCompose(root) {
-  const common = resolve(root, git(['rev-parse', '--git-common-dir'], root));
-  const main = dirname(common);
-  const file = [main, root]
-    .map((dir) => join(dir, 'infra/shared/compose.yaml'))
-    .find((path) => existsSync(path));
-  if (!file) throw new Error('no infra/shared/compose.yaml in the main checkout or this one');
-  const dir = join(common, 'soirely-shared');
+const SHARED_SOURCES = ['infra/shared', 'infra/oidc'];
+
+function sharedDir(root) {
+  return join(resolve(root, git(['rev-parse', '--git-common-dir'], root)), 'soirely-shared');
+}
+
+// Copied from origin/main, so stacks on older branches start the same configuration and never
+// recreate it under each other. A branch that changes it moves them all once merged.
+export function syncSharedFiles(root) {
+  const dir = sharedDir(root);
+  const ref = ['origin/main', 'HEAD'].find(
+    (candidate) =>
+      spawnSync('git', ['cat-file', '-e', `${candidate}:infra/shared/compose.yaml`], { cwd: root })
+        .status === 0,
+  );
+  if (!ref) throw new Error('neither origin/main nor this checkout has infra/shared/compose.yaml');
+  const names = git(['ls-tree', '-r', '--name-only', ref, '--', ...SHARED_SOURCES], root);
+  for (const name of names.split('\n').filter(Boolean)) {
+    const content = spawnSync('git', ['show', `${ref}:${name}`], { cwd: root }).stdout;
+    const target = join(dir, name);
+    if (existsSync(target) && readFileSync(target).equals(content)) continue;
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, content);
+  }
   const envFile = join(dir, '.env');
   if (!existsSync(envFile)) {
-    mkdirSync(dir, { recursive: true });
     writeSecretEnv(envFile, `SHARED_POSTGRES_PASSWORD=${randomBytes(24).toString('hex')}\n`);
   }
-  return ['-p', SHARED_PROJECT, '-f', file, '--env-file', envFile];
+  return dir;
+}
+
+export function sharedCompose(root) {
+  const dir = sharedDir(root);
+  if (!existsSync(join(dir, '.env'))) syncSharedFiles(root);
+  return [
+    '-p',
+    SHARED_PROJECT,
+    '-f',
+    join(dir, 'infra/shared/compose.yaml'),
+    '--env-file',
+    join(dir, '.env'),
+  ];
+}
+
+// Laid over the stack's compose.yaml: its own postgres and oidc only under a profile, and what
+// reaches them on the shared network, where the shared ones answer to the same names. Made from
+// the services the checkout has, since an older branch has fewer.
+export function sharedOverlay(services, network) {
+  const overlay = {
+    services: {
+      postgres: { profiles: ['own-postgres'] },
+      oidc: { profiles: ['own-oidc'] },
+    },
+    networks: { shared: { external: true, name: network } },
+  };
+  for (const [name, service] of Object.entries(services)) {
+    if (!Object.hasOwn(service.depends_on ?? {}, 'postgres')) continue;
+    overlay.services[name] = {
+      depends_on: { postgres: { condition: 'service_healthy', required: false } },
+      networks: ['default', 'shared'],
+    };
+  }
+  return overlay;
+}
+
+export function withComposeFile(envText, value) {
+  const line = `COMPOSE_FILE=${value}`;
+  if (/^COMPOSE_FILE=.*$/m.test(envText)) return envText.replace(/^COMPOSE_FILE=.*$/m, line);
+  return `${envText.replace(/\n*$/, '\n')}${line}\n`;
+}
+
+// Run after every write of a shared stack's .env, which leaves its COMPOSE_FILE out.
+export function pinSharedOverlay(root) {
+  const env = stackEnvText(root);
+  if (!stackDatabase(env)) return null;
+  const dir = syncSharedFiles(root);
+  const config = spawnSync('docker', ['compose', '--profile', '*', 'config', '--format', 'json'], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, COMPOSE_FILE: 'compose.yaml' },
+  });
+  if (config.status !== 0) throw new Error(`docker compose config failed: ${config.stderr}`);
+  const project = envValue(env, 'COMPOSE_PROJECT_NAME');
+  const file = join(dir, 'stacks', `${project}.yaml`);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(
+    file,
+    `${JSON.stringify(sharedOverlay(JSON.parse(config.stdout).services, envValue(env, 'SHARED_NETWORK')), null, 2)}\n`,
+  );
+  const pinned = withComposeFile(env, `compose.yaml:${file}`);
+  if (pinned !== env) writeSecretEnv(join(root, '.env'), pinned);
+  return file;
 }
 
 export function stackEnvText(root) {
@@ -1580,6 +1655,7 @@ export function ownServices(names, services) {
 export function ensureShared(root, { quiet = false } = {}) {
   const database = stackDatabase(stackEnvText(root));
   if (!database) return false;
+  pinSharedOverlay(root);
   const shared = sharedCompose(root);
   const say = (line) => quiet || console.log(`  ${line}`);
   const up = spawnSync('docker', ['compose', ...shared, 'up', '-d', '--wait', '--quiet-pull'], {
@@ -2283,6 +2359,7 @@ function checkout(args) {
     ),
   );
   assertQaStack(root);
+  pinSharedOverlay(root);
   console.log(`  .env for compose project ${CONFIG.project}`);
   if (CONFIG.simulated) {
     const marker = join(root, REAL_PUSH_FILE);
