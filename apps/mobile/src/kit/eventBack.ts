@@ -1,6 +1,6 @@
 import type { LayoutKind } from '../layout/classify.ts';
 import { COPIED_FROM } from './eventDuplicate.ts';
-import { upToEvent } from './upToEvent.ts';
+import { isEventPage, upToEvent } from './upToEvent.ts';
 
 /** The screens an event's Overview names its ‹ after in sc-83008's own words, another event's page among them, as the bell on an iPad opens one over it (sc-84453); `untitled` is a screen that shows no title, which reads Back (sc-108272). */
 export type BackScreen =
@@ -103,8 +103,6 @@ export function overviewGivesWay(kind: LayoutKind, overviewBack: boolean): boole
   return overviewBack && kind !== 'tabletLandscape';
 }
 
-const EVENT_PAGE = 'events/[id]/index';
-
 export interface EventPageUnder {
   at: number;
   searched: string | undefined;
@@ -127,12 +125,7 @@ export function eventPageUnder(
     const route = routes[at];
     const params = route?.params;
 
-    if (
-      route?.name === EVENT_PAGE &&
-      typeof params === 'object' &&
-      params != null &&
-      stringParam(params, 'id') === eventId
-    )
+    if (isEventPage(route, eventId) && typeof params === 'object' && params != null)
       return {
         at,
         searched: stringParam(params, SEARCHED_FROM),
