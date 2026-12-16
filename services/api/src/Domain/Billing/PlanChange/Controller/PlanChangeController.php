@@ -247,11 +247,18 @@ final readonly class PlanChangeController
     }
 
     #[Route('/api/orgs/{organisationId}/billing/scheduled-change', name: 'orgs_billing_keep_plan', methods: ['DELETE'])]
-    public function keepPlan(string $organisationId): Response
+    public function keepPlan(Request $request, string $organisationId): Response
     {
+        $keepingAgency = Plan::Solo->value === $request->query->get('plan');
         $subscription = $this->subscription($organisationId);
-        $this->entityManager->getConnection()->transactional(function () use ($subscription): void {
+        $this->entityManager->getConnection()->transactional(function () use ($subscription, $keepingAgency): void {
             $this->entityManager->refresh($subscription, LockMode::PESSIMISTIC_WRITE);
+            if ($keepingAgency && Plan::Solo !== $subscription->getScheduledPlan()) {
+                throw Plan::Solo === $subscription->getPlan()
+                    ? new ApiException(ErrorCode::PlanRenewing, 'billing.keep_agency_renewing')
+                    : new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
+            }
+
             $this->scheduledChanges->undo($subscription, $this->user());
         });
 

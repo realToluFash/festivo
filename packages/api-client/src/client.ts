@@ -3369,8 +3369,9 @@ export class ApiClient {
     await this.put(this.billingPath(organisationId, 'scheduled-change'), { plan });
   }
 
-  async keepPlan(organisationId: string): Promise<void> {
-    await this.delete(this.billingPath(organisationId, 'scheduled-change'));
+  async keepPlan(organisationId: string, scheduled?: Plan): Promise<void> {
+    const path = this.billingPath(organisationId, 'scheduled-change');
+    await this.delete(scheduled === 'solo' ? `${path}?plan=solo` : path);
   }
 
   /** Tax and invoices' Tax ID (sc-3940), for billing.read. */

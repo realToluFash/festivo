@@ -221,7 +221,7 @@ export function PlanSteps({
       setKeeping(true);
       setNotKept(false);
       api
-        .keepPlan(organisationId)
+        .keepPlan(organisationId, scheduled.plan)
         .then(change.refresh, () => setNotKept(true))
         .finally(() => setKeeping(false));
     };

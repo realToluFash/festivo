@@ -372,6 +372,10 @@ final class PlanChangeTest extends ApiTestCase
         $this->signIn($this->owner);
         $renewed = $this->card();
         self::assertSame(['solo', null, 'month'], [$renewed['plan'], $renewed['scheduled'], $renewed['interval']]);
+
+        $this->client->request('DELETE', $this->path('scheduled-change') . '?plan=solo');
+        self::assertSame([409, ErrorCode::PlanRenewing->type()], $this->refusal());
+        self::assertCount(1, $sent->value);
     }
 
     /** @return array{0: mixed, 1: mixed} */
