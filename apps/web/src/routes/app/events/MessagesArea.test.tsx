@@ -435,6 +435,7 @@ it('keeps an unreached change in Needs you and opens the prepared notice above t
     kind: 'change',
     changes: ['startTime', 'link', 'tables'],
     changeAudience: { kind: 'startTime', mixed: true, name: null },
+    channels: ['email', 'sms'],
     message: 'Bring an umbrella.',
     changePreview: {
       title: 'Changed: Amara’s wedding',
@@ -485,6 +486,11 @@ it('keeps an unreached change in Needs you and opens the prepared notice above t
 
   fireEvent.click(row);
   expect(await screen.findByText('Changed: Amara’s wedding')).toBeTruthy();
+  expect(
+    screen.getByText(
+      'To the guests affected by each change · 4 · on their page · told by Email and SMS',
+    ),
+  ).toBeTruthy();
   expect(screen.getByText('The start time is now 17:30 (was 16:00).')).toBeTruthy();
   expect(screen.getByText('Open your page')).toBeTruthy();
   expect(screen.queryByRole('link', { name: 'Open your page' })).toBeNull();

@@ -36,7 +36,7 @@ import { AlertLine } from './AlertLine.tsx';
 import { EventField } from './EventEdits.tsx';
 import { TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
-import { DeliveryMark, MessageGlyph } from './MessageMarks.tsx';
+import { MessageGlyph } from './MessageMarks.tsx';
 import {
   MessagesStopNotice,
   StopRefusalLine,
@@ -717,27 +717,16 @@ function TellCost({ figures }: { figures: Figures }) {
               </Text>
             )}
           </View>
-        ) : one.kind === 'emailEitherWay' ? (
-          <View key={one.kind} style={styles.info}>
-            <View style={styles.markTop}>
-              <Glyph name="mail" size={15} ink={tokens.colorInkSecondary} weight={2} />
-            </View>
-            <Text size={14} weight="medium" style={[styles.grow, styles.line14]}>
-              {t('eventMessages.emailEitherWay')}
-            </Text>
-          </View>
-        ) : one.kind === 'waits' || one.kind === 'tellWaits' ? (
+        ) : (
           <View key={one.key} style={styles.info} testID="messages.tell.held">
             <View style={styles.markTop}>
-              <DeliveryMark mark="sending" side={15} />
+              <Glyph name="clock" size={15} ink={tokens.colorAttentionText} weight={2.2} />
             </View>
-            <Text size={14} weight="semibold" style={[styles.grow, styles.line14, styles.held]}>
-              {t(one.kind === 'tellWaits' ? `tellGuests.${one.key}` : `eventMessages.${one.key}`, {
-                count: one.count,
-              })}
+            <Text size={14} weight="medium" style={[styles.grow, styles.line14, styles.held]}>
+              {t(`tellGuests.${one.key}`, { count: one.count })}
             </Text>
           </View>
-        ) : null,
+        ),
       )}
       {wait != null && (
         <View style={styles.info} testID="messages.tell.quiet">
