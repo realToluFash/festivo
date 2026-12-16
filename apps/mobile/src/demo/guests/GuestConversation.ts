@@ -76,6 +76,15 @@ const EVERY_GUEST: readonly Item[] = [
 ];
 
 const SAMPLE: Partial<Record<GuestsState, readonly Item[]>> = {
+  replyFromWhatsApp: [
+    { kind: 'ours', text: 'Invitation', told: [{ by: 'whatsApp', got: 'read' }] },
+    { kind: 'line' },
+    {
+      kind: 'ours',
+      text: 'Thank you. We have told Adaeze Obi and Tunde Bakare that you are not coming.',
+      told: [{ by: 'whatsApp', got: 'read' }],
+    },
+  ],
   conversationWaiting: [
     { kind: 'ours', text: 'Invitation', told: [{ by: 'email', got: 'delivered' }] },
     { ...PARKING, told: [{ by: 'email', got: 'delivered' }] },
