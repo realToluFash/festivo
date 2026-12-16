@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Switch } from '../components/GeneralParts.tsx';
+import { observeSaveBar } from '../routes/app/events/costSaveBar.ts';
 import { NotFound } from '../routes/public/NotFound.tsx';
 import { AssistantAside, AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
 import { panelStateOf, startOf } from './assistantPanel.ts';
@@ -309,28 +310,7 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
     const held = bar.current;
     const room = form.current;
     if (held == null || room == null) return undefined;
-    let height = 0;
-    const measure = () => {
-      const nextHeight = held.offsetHeight;
-      const growth = height === 0 ? 0 : nextHeight - height;
-      height = nextHeight;
-      room.style.setProperty('--mcostBar', `${height}px`);
-      if (growth <= 0) return;
-
-      const field = document.activeElement?.closest('.mcost-field');
-      if (field == null || !room.contains(field)) return;
-      const barTop = held.getBoundingClientRect().top;
-      const fieldBottom = field.getBoundingClientRect().bottom;
-      if (fieldBottom > barTop && fieldBottom <= barTop + growth) {
-        field.scrollIntoView?.({ block: 'nearest' });
-      }
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const watch = new ResizeObserver(measure);
-    watch.observe(held);
-
-    return () => watch.disconnect();
+    return observeSaveBar(room, held);
   }, [hasBar]);
 
   useEffect(() => {

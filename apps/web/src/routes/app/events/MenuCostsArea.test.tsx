@@ -581,6 +581,63 @@ describe('Costs (sc-164045)', () => {
     expect(screen.queryByRole('alertdialog', { name: 'Leave without saving?' })).toBeNull();
   });
 
+  it('scrolls the field that still has focus when a live removal grows Save costs over it', async () => {
+    const observers = new WeakMap<Element, () => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly resize: () => void) {}
+
+        observe(target: Element) {
+          observers.set(target, this.resize);
+        }
+
+        disconnect() {}
+      },
+    );
+
+    try {
+      let menu: unknown = MENU;
+      open({ 'GET /api/events/ev_1/menu': () => json({ menu }) });
+      await screen.findByText('2 of 4 not priced yet');
+      const input = field('Jollof rice, Fish');
+      const row = input.closest('.mcost-field') as HTMLElement;
+      const save = screen.getByRole('button', { name: 'Save costs' });
+      const bar = save.closest('.mcost-bar') as HTMLElement;
+      const resize = observers.get(bar);
+      if (resize == null) throw new Error('Expected Save costs to be observed');
+      const height = vi.spyOn(bar, 'offsetHeight', 'get').mockReturnValue(77);
+      const barBounds = vi
+        .spyOn(bar, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(0, 123, 320, 77));
+      vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 52, 320, 60));
+      const scrolled = vi.fn(() => save.closest('form')?.style.getPropertyValue('--mcostBar'));
+      row.scrollIntoView = scrolled;
+      resize();
+
+      fireEvent.change(field('Asun'), { target: { value: '40' } });
+      input.focus();
+      scrolled.mockClear();
+      resize();
+      expect(scrolled).not.toHaveBeenCalled();
+
+      menu = { courses: [MENU.courses[0], course('c2', 'Main', [RICE])] };
+      menuChangedElsewhere();
+      await screen.findByText(
+        'Asun was taken off the menu meanwhile, with the cost you typed for it.',
+      );
+      height.mockReturnValue(118);
+      barBounds.mockReturnValue(new DOMRect(0, 82, 320, 118));
+      resize();
+
+      expect(document.activeElement).toBe(input);
+      expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+      expect(scrolled.mock.results[0]?.value).toBe('118px');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each([
     { order: 'before', costLeft: false },
     { order: 'after', costLeft: false },
