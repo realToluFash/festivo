@@ -105,7 +105,7 @@ export function RunOutPanel({
               <Glyph paths={BAN_GLYPH} size={22} />
               {ITEM} has run out
             </h2>
-            <p className="hig-meta">{MARKED}</p>
+            {ro.unloaded !== true && <p className="hig-meta">{MARKED}</p>}
           </div>
           <button className="rout-close" type="button" aria-label="Close" onClick={close}>
             <Glyph paths={CLOSE_GLYPH} size={20} />
