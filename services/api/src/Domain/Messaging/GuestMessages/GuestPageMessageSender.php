@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\GuestMessages;
 
 use App\Domain\Messaging\Conversations\InboundRecorder;
 use App\Domain\Messaging\Conversations\Model\InboundMatch;
+use App\Domain\Messaging\GuestReplies\GuestReplyRecorder;
 use App\Enum\ErrorCode;
 use App\Enum\InboundChannel;
 use App\Enum\InboundKind;
@@ -39,6 +40,7 @@ final readonly class GuestPageMessageSender
         private Connection $connection,
         private InboundMessageRepository $inboundMessageRepository,
         private InboundRecorder $inboundRecorder,
+        private GuestReplyRecorder $guestReplyRecorder,
         private RealtimePublisher $realtimePublisher,
         private ClockInterface $clock,
     ) {
@@ -86,6 +88,8 @@ final readonly class GuestPageMessageSender
                 $body,
                 pageTokenHash: $tokenHash,
             ) ?? throw new LogicException('Page messages have no provider id.');
+
+            $this->guestReplyRecorder->pageMessage($event, $message->getReceivedAt());
 
             return $message->getReceivedAt();
         });
