@@ -1,0 +1,11 @@
+# sc-179348: the Design demo's New event from an enquiry, state forbidden, at its foot, for the side-by-side with the product.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/enquiries/${DEMO_ENQ}?new=forbidden
+- extendedWaitUntil:
+    visible: '{{t:enquiries.event.forbidden}}'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible: '{{t:enquiries.event.forbidden}}'
+- takeScreenshot: demo-forbidden
