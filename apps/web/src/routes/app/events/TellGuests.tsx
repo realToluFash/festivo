@@ -5,7 +5,7 @@ import {
   tellLineAlerts,
   tellSendFailed,
   tellSheetParts,
-  tellWhatsAppHold,
+  tellHold,
   untoldKeys as reasonKeys,
 } from '@soirely/domain';
 import { useCallback, type RefObject, useEffect, useId, useRef, useState } from 'react';
@@ -125,7 +125,7 @@ export function TellSheet({
   }, [fetchFigures]);
 
   const shown = typeof figures === 'object' ? figures : null;
-  const hold = shown == null ? null : tellWhatsAppHold(shown);
+  const hold = shown == null ? null : tellHold(shown);
   const say = (next: TellSendLine) =>
     setLine((was) => ({ line: next, presses: (was?.presses ?? 0) + 1 }));
 

@@ -126,17 +126,20 @@ describe('Tell guests credits', () => {
     ]);
   });
 
-  it('keeps the SMS and email lines for an SMS-only hold', () => {
+  it.each([
+    { channels: ['email', 'sms'], email: 1, held: 2, key: 'textsHeld' },
+    { channels: ['sms'], email: 0, held: 1, key: 'textsHeldNoEmail' },
+  ] as const)('shows one SMS hold line for $channels', ({ channels, email, held, key }) => {
     expect(
       tellCreditLines(
         {
-          ...check(0, 0, 2),
+          ...check(0, 0, held),
           toldByWhatsApp: 0,
-          toldByEmail: 1,
+          toldByEmail: email,
         },
-        ['email', 'sms'],
+        channels,
       ),
-    ).toEqual([{ kind: 'emailEitherWay' }, { kind: 'waits', key: 'smsHeld', count: 2 }]);
+    ).toEqual([{ kind: 'tellWaits', key, count: held }]);
   });
 
   it('shows the remaining balance and no wait line when nothing is held', () => {

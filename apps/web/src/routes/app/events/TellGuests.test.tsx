@@ -263,6 +263,26 @@ describe('Tell guests while Soirely has stopped the organisation’s messages (s
   });
 });
 
+describe('Tell guests by SMS when credits run out', () => {
+  it.each([
+    [1, 1, '1 text will wait until you top up. Every email still goes.'],
+    [1, 10, '10 texts will wait until you top up. Every email still goes.'],
+    [0, 1, '1 text will wait until you top up.'],
+    [0, 10, '10 texts will wait until you top up.'],
+  ])(
+    'shows one hold line for %i email recipients and %i held texts',
+    async (email, held, words) => {
+      sheet(false, undefined, () =>
+        json({ ...FIGURES, toldByEmail: email, toldByTexts: held + 1, textsHeld: held }),
+      );
+
+      expect(await screen.findByText(words)).toBeDefined();
+      expect(screen.getAllByText(/will wait/u)).toHaveLength(1);
+      expect(screen.queryAllByText(/Every email still goes/u)).toHaveLength(email);
+    },
+  );
+});
+
 describe('Tell guests by WhatsApp', () => {
   it('shows one top-up line and names both paid channels in the morning wait', async () => {
     sheet(false, undefined, () =>
