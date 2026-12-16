@@ -36,8 +36,9 @@ describe('a Cancel that stops a follow-up shows it was cancelled, as New’s doe
 
   it('puts it back once, also when Soirely answers yes after the Cancel stopped waiting (sc-182335)', () => {
     expect(page).toMatch(
-      /if \(message\?\.goes !== 'later'\) \{\s*if \(backInTheBoxOnce\.current\.has\(id\)\) return;\s*backInTheBoxOnce\.current\.add\(id\);/,
+      /const stopped = \(message: GuestMessageDetails \| null, id: string\) => \{\s*if \(!firstStopped\(backInTheBoxOnce\.current, message, id\)\) return;\s*const snapshot =/,
     );
+    expect(page).toMatch(/if \(readAsStopped\(found\)\) stopped\(message, id\);/);
     expect(page).toContain('onCancel={() => stopCountdown(null, pendingFollow)}');
   });
 

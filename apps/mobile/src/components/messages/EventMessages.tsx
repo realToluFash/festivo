@@ -146,7 +146,13 @@ import {
   reminderCancelled,
   reminderWent,
 } from '../../kit/guestReminder.ts';
-import { afterRefusal, type Missed, overAfter, readAsStopped } from '../../kit/notCancelled.ts';
+import {
+  afterRefusal,
+  firstStopped,
+  type Missed,
+  overAfter,
+  readAsStopped,
+} from '../../kit/notCancelled.ts';
 import { fieldOfWire, fieldWire, inserted, outsideToken } from '../../kit/messageField.ts';
 import {
   type PreviewAnswer,
@@ -1656,6 +1662,7 @@ export function EventMessages({
   };
 
   const stopped = (message: GuestMessageDetails | null, id: string) => {
+    if (!firstStopped(backInTheBoxOnce.current, message, id)) return;
     const snapshot =
       sent?.id === id
         ? sent
@@ -1663,10 +1670,6 @@ export function EventMessages({
           ? null
           : { written: writtenOf(message), follows: message.follows, sentAt: message.sentAt };
 
-    if (message?.goes !== 'later') {
-      if (backInTheBoxOnce.current.has(id)) return;
-      backInTheBoxOnce.current.add(id);
-    }
     setSent((one) => (one?.id === id ? null : one));
     setNewMessages((was) => was.filter((one) => one.id !== id));
     setMissed((one) => (one?.id === id ? null : one));

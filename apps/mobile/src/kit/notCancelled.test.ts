@@ -1,8 +1,14 @@
-import { ApiError, ApiUnreachableError, type GuestMessageDetails } from '@soirely/api-client';
+import {
+  ApiError,
+  ApiUnreachableError,
+  cancelAnswered,
+  cancelRefusal,
+  type GuestMessageDetails,
+} from '@soirely/api-client';
 import { countdownReads, countdownShows, forgetCountdowns, holdCountdown } from '@soirely/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { afterRefusal, overAfter, readAsStopped } from './notCancelled.ts';
+import { afterRefusal, firstStopped, overAfter, readAsStopped } from './notCancelled.ts';
 
 const problem = (status: number, state?: 'sent' | 'cancelled') =>
   new ApiError({ type: 'about:blank', title: '', status, ...(state == null ? {} : { state }) });
@@ -107,5 +113,74 @@ describe('a Cancel in the ten seconds that did not stop the message (sc-134174)'
     expect(readAsStopped(read('sent'))).toBe(false);
     expect(readAsStopped(read('countdown'))).toBe(false);
     expect(readAsStopped(new ApiUnreachableError())).toBe(false);
+  });
+});
+
+describe('a follow-up whose Cancel Soirely confirms after the wait ended (sc-182335)', () => {
+  const followUp = { goes: 'countdown' } as GuestMessageDetails;
+
+  function cancelOutlasting() {
+    const due: (() => void)[] = [];
+    let yes = (): void => undefined;
+    const cancel = new Promise<void>((resolve) => {
+      yes = resolve;
+    });
+    const back = new Set<string>();
+    const restored: string[] = [];
+    const stopped = (message: GuestMessageDetails | null, id: string) => {
+      if (!firstStopped(back, message, id)) return;
+      restored.push(id);
+    };
+    const waiting = cancelAnswered(cancel, () => true, {
+      timers: { set: (run) => due.push(run), clear: () => undefined },
+      late: () => stopped(followUp, 'm_1'),
+    }).then(
+      () => stopped(followUp, 'm_1'),
+      (error: unknown) => cancelRefusal(error, true),
+    );
+    const reread = () => {
+      if (readAsStopped(read('cancelled'))) stopped(followUp, 'm_1');
+    };
+    const waitEnds = async () => {
+      due[0]!();
+      await vi.advanceTimersByTimeAsync(0);
+      due[1]!();
+      expect(await waiting).toBe('went');
+    };
+    const answerYes = async () => {
+      yes();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+
+    return { restored, reread, waitEnds, answerYes };
+  }
+
+  it('puts the words back once when the late yes comes before It went is read again', async () => {
+    const cancel = cancelOutlasting();
+    await cancel.waitEnds();
+    expect(cancel.restored).toEqual([]);
+
+    await cancel.answerYes();
+    cancel.reread();
+
+    expect(cancel.restored).toEqual(['m_1']);
+  });
+
+  it('puts the words back once when It went is read again before the late yes', async () => {
+    const cancel = cancelOutlasting();
+    await cancel.waitEnds();
+
+    cancel.reread();
+    await cancel.answerYes();
+
+    expect(cancel.restored).toEqual(['m_1']);
+  });
+
+  it('puts a Send now back to Scheduled each time it is said to have stopped', () => {
+    const back = new Set<string>();
+    const later = { goes: 'later' } as GuestMessageDetails;
+
+    expect(firstStopped(back, later, 'm_1')).toBe(true);
+    expect(firstStopped(back, later, 'm_1')).toBe(true);
   });
 });
