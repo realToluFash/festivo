@@ -47,6 +47,7 @@ import {
   inviteReceiptOf,
   isPageOnly,
   parkingLeftOf,
+  parkingListedOf,
   reachViewOf,
   resendOf,
   resendTicksOf,
@@ -1264,7 +1265,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
 
   if (key === 'parking' || key === 'receipts') {
     const held = key === 'receipts';
-    const reach = held ? RECEIPTS : parkingReachOf(m.sample);
+    const reach = held ? RECEIPTS : parkingListedOf(m, parkingReachOf(m.sample));
     const told = held ? HELD_CHANNELS : parkingWentOn(m.sample);
     const mark = manyMark(talk, key, true);
 

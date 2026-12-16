@@ -678,6 +678,11 @@ export function parkingLeft(inbox: Inbox): number {
   return Math.max(0, PARKING_OF - (inbox.parkingGone ?? 0));
 }
 
+/** sc-174692: Parking's receipt counts only the guests still on the list; the demo's gone guests were among those reached. */
+export function parkingReach(inbox: Inbox, unreached: readonly Unreached[]): Reach {
+  return reachFrom(Math.max(parkingLeft(inbox), unreached.length), PARKING_SEEN, unreached);
+}
+
 export const NOW = '09:41';
 export const HOST_NAMES: readonly string[] = ['Adaeze Obi', 'Tunde Bakare'];
 export const HOSTS = new Intl.ListFormat('en', { type: 'conjunction' }).format(HOST_NAMES);
@@ -3276,7 +3281,7 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
   const reach =
     of === 'invite'
       ? reachFrom(INVITE_REACH.of, INVITE_REACH.seen, people)
-      : reachFrom(PARKING_OF, PARKING_SEEN, people);
+      : parkingReach(inbox, people);
   const delivered = reach.reached - marked.length;
   const drawn =
     of === 'invite' ? INVITE_REACHED : of === 'reasons' ? REASONS_REACHED : PARKING_REACHED;
@@ -5130,8 +5135,8 @@ function ownRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row | null
         parkingLeft(inbox) === 0
           ? MW.noRecipientsLeft
           : filled(MW.reached, {
-              count: reachFrom(PARKING_OF, PARKING_SEEN, inbox.unreached).reached,
-              total: PARKING_OF,
+              count: parkingReach(inbox, inbox.unreached).reached,
+              total: parkingLeft(inbox),
             }),
       ),
       last == null ? PARKING.row : last.at,
