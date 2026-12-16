@@ -160,7 +160,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     const panel = source.slice(source.indexOf('function Panel('));
 
     expect(source).toMatch(
-      /const panelRun = docked \? panelStops\(panelButtons, barRefs\.length\) : \[\];\s*useFocusChain\(\[stops, intoPlan\(pageTop, stops\), panelRun\], stopNode\);/u,
+      /const panelRun = docked \? panelStops\(panelButtons \?\? \[\], barRefs\.length\) : \[\];\s*useFocusChain\(\[stops, intoPlan\(pageTop, stops\), panelRun\], stopNode\);/u,
     );
     expect(source).toMatch(
       /const panelBack = Platform\.OS === 'android' && docked && \(\s*<Pressable\s*ref=\{tileRef\(PANEL_BACK\)\}\s*onFocus=\{panelBackFocused\}\s*onBlur=\{\(\) => gate\(PANEL_BACK, false\)\}\s*focusable=\{false\}\s*accessible=\{false\}\s*importantForAccessibility="no-hide-descendants"/u,

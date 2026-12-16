@@ -31,6 +31,7 @@ import {
   Fragment,
   type ReactNode,
   type RefObject,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -150,6 +151,7 @@ import { ServiceQueue } from './ServiceQueue.tsx';
 const VIEW_KEY = 'soirely.serviceRoom.view';
 
 const REREAD_MS = 30_000;
+const DOCKED_FOCUS_TIMEOUT_MS = 2_000;
 
 const ALERT_GLYPH: Record<RoomAlertRead['kind'], GlyphName> = {
   request: 'request',
@@ -423,7 +425,12 @@ function Room({
   const [say, setSay] = useState<string | null>(null);
   const [said, setSaid] = useState(0);
   const tiles = useRef(new Map<string, FocusStop | null>());
-  const [panelButtons, setPanelButtons] = useState<readonly string[]>([]);
+  const [panelButtons, setPanelButtons] = useState<readonly string[] | null>(null);
+  const dockedFocus = useRef<{
+    opener: number;
+    finishing: boolean;
+    timeout: ReturnType<typeof setTimeout>;
+  } | null>(null);
   const heading = useRef<ViewInstance | null>(null);
   const focusTo = useRef<OpenedFocus | string | null>(null);
   const focusedPanelStop = useRef<string | null>(null);
@@ -463,6 +470,15 @@ function Room({
 
   const panelFocus = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(panelFocus.current), []);
+
+  const cancelDockedFocus = useCallback(() => {
+    const pending = dockedFocus.current;
+    if (pending == null) return;
+    dockedFocus.current = null;
+    clearTimeout(pending.timeout);
+    void screenReaderFocusModule?.cancelDockedPanelFocus?.(pending.opener).catch(() => undefined);
+  }, []);
+  useEffect(() => cancelDockedFocus, [cancelDockedFocus, shape]);
 
   useEffect(() => {
     const to = focusTo.current;
@@ -560,7 +576,45 @@ function Room({
     focusTo.current = focusOnOpen(keys, column || byAlert);
   }
 
+  async function openFromAlert(alert: RoomAlertRead & { table: string }): Promise<void> {
+    const from = `go.${alert.id}`;
+    const top = alert.kind === 'request' ? alert.request : null;
+    const native = screenReaderFocusModule;
+    if (
+      !column &&
+      Platform.OS === 'android' &&
+      screenReaderNow() !== true &&
+      native?.beginDockedPanelFocus != null
+    ) {
+      const node = tiles.current.get(from);
+      const opener = node?.isConnected === true ? findNodeHandle(node) : null;
+      if (opener != null) {
+        if (dockedFocus.current != null) return;
+        const pending = {
+          opener,
+          finishing: false,
+          timeout: setTimeout(cancelDockedFocus, DOCKED_FOCUS_TIMEOUT_MS),
+        };
+        dockedFocus.current = pending;
+        const armed = await native.beginDockedPanelFocus(opener).catch(() => false);
+        if (dockedFocus.current !== pending) return;
+        if (armed) {
+          focusTo.current = null;
+          clearTimeout(panelFocus.current);
+          setPanelButtons(null);
+          setPanel(openedPanel(alert.table, top, from));
+          setRefusedInCard(false);
+          return;
+        }
+        clearTimeout(pending.timeout);
+        dockedFocus.current = null;
+      }
+    }
+    openPanel(alert.table, top, from, true);
+  }
+
   function closePanel(): void {
+    cancelDockedFocus();
     clearTimeout(panelFocus.current);
     panelLeft.current = null;
     focusedPanelStop.current = null;
@@ -627,8 +681,29 @@ function Room({
 
     return at >= 0 ? (topRefs[at]?.current ?? null) : (tiles.current.get(stop) ?? null);
   };
-  const panelRun = docked ? panelStops(panelButtons, barRefs.length) : [];
+  const panelRun = docked ? panelStops(panelButtons ?? [], barRefs.length) : [];
   useFocusChain([stops, intoPlan(pageTop, stops), panelRun], stopNode);
+  useEffect(() => {
+    const pending = dockedFocus.current;
+    if (!docked || panelButtons == null || pending == null || pending.finishing) return;
+    const tags = panelRun.slice(1, panelRun.indexOf(PANEL_END) + 1).map((stop) => {
+      const node = stopNode(stop);
+      return node?.isConnected === true ? findNodeHandle(node) : null;
+    });
+    if (!tags.every((tag) => tag != null)) return;
+    clearTimeout(pending.timeout);
+    pending.finishing = true;
+    const finish = screenReaderFocusModule?.finishDockedPanelFocus?.(pending.opener, tags);
+    void (finish ?? Promise.resolve(false))
+      .catch(() => false)
+      .then((focused) => {
+        if (dockedFocus.current !== pending) return;
+        if (!focused) {
+          cancelDockedFocus();
+          focusPanel(true);
+        } else dockedFocus.current = null;
+      });
+  });
   const left = useRef<{ stop: string; at: number } | null>(null);
   const shutting = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const keysGoing = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -869,10 +944,7 @@ function Room({
       tileRef={tileRef}
       onFocus={tileFocused}
       onBlur={tileBlurred}
-      onGo={(alert) => {
-        const from = `go.${alert.id}`;
-        openPanel(alert.table, alert.kind === 'request' ? alert.request : null, from, true);
-      }}
+      onGo={(alert) => void openFromAlert(alert)}
       onGive={(alert) => {
         setGiveFirst(alert.id);
         choose('going');
