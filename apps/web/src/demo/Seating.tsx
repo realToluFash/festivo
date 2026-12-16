@@ -3232,9 +3232,8 @@ function PopOver({
     body = (
       <>
         <p className="st-strong">
-          {say(SW.short, {
+          {many('short', free(item), {
             table: item.name,
-            n: free(item),
             name: party == null ? '' : firstOf(party),
             m: party == null ? 0 : peopleIn(party),
           })}

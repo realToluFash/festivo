@@ -5259,8 +5259,8 @@ function headWords(message: GuestMessageDetails, t: TFunction): string {
   const [channels] = channelsWords(message.channels, t, HEAD_CHANNEL_KEY);
   const page =
     channels == null
-      ? t('eventMessages.headOnTheirPage')
-      : t('eventMessages.headToldBy', { channels });
+      ? t('eventMessages.headOnTheirPage', { count: message.people })
+      : t('eventMessages.headToldBy', { count: message.people, channels });
 
   return [to, count, page].filter(Boolean).join(' · ');
 }

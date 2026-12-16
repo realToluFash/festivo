@@ -4062,7 +4062,7 @@ const CHANGE_NOTE =
 const CHANGE_REACH = {
   count: 130,
   reached: 128,
-  channels: ['email', 'sms', 'whatsApp'],
+  channels: ['email', 'sms'],
   note: CHANGE_NOTE,
 } as const;
 
@@ -4147,7 +4147,11 @@ export function changeOutOf(
       subject: '',
       body: reach.note === '' ? [] : [{ kind: 'text', text: reach.note }],
       to: { kind: 'all' },
-      ticks: { email: true, sms: true, whatsApp: true },
+      ticks: {
+        email: reach.channels.includes('email'),
+        sms: reach.channels.includes('sms'),
+        whatsApp: reach.channels.includes('whatsApp'),
+      },
     }),
     change: {
       items: changes.map((told) => told.item),

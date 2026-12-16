@@ -455,6 +455,42 @@ describe('the head of an opened message (sc-117928)', () => {
   });
 
   it.each([
+    [1, 1, false],
+    [1, 1, true],
+    [4, 4, false],
+    [4, 4, true],
+    [1, 0, false],
+    [1, 0, true],
+  ])(
+    'uses the original change audience of %i with %i remaining and channels %s',
+    (people, followUpRecipients, toldByChannels) => {
+      const translate = vi.fn(words);
+      const channels: Parameters<typeof headLine>[1]['channels'] = toldByChannels
+        ? ['email', 'sms']
+        : [];
+      const receipt = {
+        ...sent,
+        kind: 'change' as const,
+        channels,
+        people,
+        followUpRecipients,
+        noRecipientsLeft: followUpRecipients === 0,
+      };
+
+      headLine(translate as unknown as TFunction, receipt, 'en');
+
+      if (toldByChannels) {
+        expect(translate).toHaveBeenCalledWith('eventMessages.headToldBy', {
+          count: people,
+          channels: 'Email and SMS',
+        });
+      } else {
+        expect(translate).toHaveBeenCalledWith('eventMessages.headOnTheirPage', { count: people });
+      }
+    },
+  );
+
+  it.each([
     ['one channel', ['email'], 'To all guests · 96 · on their page · told by Email'],
     ['two', ['email', 'sms'], 'To all guests · 96 · on their page · told by Email and SMS'],
     [
