@@ -2235,6 +2235,32 @@ describe('seating guests (sc-4013, sc-4016, sc-5030)', () => {
       expect(within(panel()).queryByRole('button', { name: /^Kwame Mensah/u })).toBeNull();
     },
   );
+
+  it(
+    'counts the undecided it lists in Without a seat and its group chips, and drops them when switched off (sc-177723)',
+    SLOW,
+    async () => {
+      const shown = () =>
+        Number(
+          within(panel())
+            .getByRole('button', { name: /^Without a seat/u })
+            .textContent?.replace('Without a seat', ''),
+        );
+      const chips = () =>
+        within(panel())
+          .getAllByRole('checkbox')
+          .reduce((sum, chip) => sum + Number(chip.textContent?.split(' · ')[1]), 0);
+
+      await seating('notSureYet');
+      expect(shown()).toBe(15);
+      expect(chips()).toBe(shown());
+      fireEvent.click(
+        within(panel()).getByRole('switch', { name: 'Also show Not sure yet and No reply' }),
+      );
+      expect(shown()).toBe(12);
+      expect(chips()).toBe(12);
+    },
+  );
 });
 
 describe('the Tables and List views (sc-4013, sc-4016)', () => {

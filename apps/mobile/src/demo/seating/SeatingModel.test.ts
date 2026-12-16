@@ -102,8 +102,8 @@ import {
   summaryLine,
   tableCount,
   trayCount,
-  unseated,
   whatGoes,
+  withoutCount,
   withSpace,
   ofWords,
   partyOf,
@@ -189,10 +189,18 @@ describe('the sample agrees with Messaging B (142 invited, 96 coming)', () => {
   });
 
   it('Without a seat counts the rows it lists, the undecided too while Not sure yet is on (sc-177723)', () => {
-    const on = { ...pad, showNotYet: true };
-    expect(trayCount(unseated(on))).toBe(trayCount(pad.tray) + trayCount(pad.notYet));
-    expect(trayCount(unseated(on))).toBeGreaterThan(trayCount(pad.tray));
-    expect(trayCount(unseated({ ...pad, showNotYet: false }))).toBe(12);
+    expect(withoutCount({ ...pad, showNotYet: true })).toBe(15);
+    expect(withoutCount({ ...pad, showNotYet: false })).toBe(12);
+  });
+
+  it('the tray and the phone’s fold row both show that count (sc-177723)', () => {
+    const at = (file: string) => readFileSync(join('src', 'demo', 'seating', file), 'utf8');
+    expect(at('SeatingPanel.tsx')).toMatch(
+      /export function Tray\([\s\S]*?const count = withoutCount\(m\);/u,
+    );
+    expect(at('SeatingPhone.tsx')).toMatch(
+      /function Without\([\s\S]*?const rows = unseated\(m\);\s*const n = withoutCount\(m\);/u,
+    );
   });
 
   it('on the day: 93 seated, Joaquín Ruiz + 1 and Marta Silva without, 27 free', () => {

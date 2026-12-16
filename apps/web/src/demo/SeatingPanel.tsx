@@ -21,7 +21,6 @@ import {
   lengthOf,
   overlap as overlapping,
   partyTitle,
-  peopleIn,
   trayPeople,
   readCount,
   readEnds,
@@ -1442,12 +1441,10 @@ function Tray({ chips = true }: { chips?: boolean }) {
   const groups = [...GROUP_ORDER, SW.noGroup]
     .map((group) => ({
       group,
-      n: ui.tray
-        .filter(
-          (party) =>
-            (ui.unsure || party.reply === 'coming') && (party.group ?? SW.noGroup) === group,
-        )
-        .reduce((sum, party) => sum + peopleIn(party), 0),
+      n: trayPeople(
+        ui.tray.filter((party) => (party.group ?? SW.noGroup) === group),
+        ui.unsure,
+      ),
     }))
     .filter((one) => one.n > 0);
 
@@ -1478,7 +1475,7 @@ function Tray({ chips = true }: { chips?: boolean }) {
       {ui.unsure && unsure > 0 && (
         <p className="st-line is-strong">{say(SW.moreUnsure, { n: unsure })}</p>
       )}
-      {trayPeople(ui.tray, false) === 0 && !ui.unsure ? (
+      {count === 0 && !ui.unsure ? (
         <p id={TRAY_SAID} className="st-line">
           {nobodySeated ? SW.nobodyComing : SW.everyoneSeated}
         </p>

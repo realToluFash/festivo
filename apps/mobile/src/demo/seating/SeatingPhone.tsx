@@ -34,8 +34,8 @@ import {
   sectionName,
   shapeWord,
   summaryLine,
-  trayCount,
   unseated,
+  withoutCount,
 } from './SeatingModel.ts';
 import { Tray } from './SeatingPanel.tsx';
 import { MessageBar, SeatIcon, Segments, SUNK } from './SeatingParts.tsx';
@@ -159,7 +159,7 @@ function ListRow({ m, go, it, grown }: { m: Seating; go: Go; it: Item; grown: bo
 function Without({ m, go }: { m: Seating; go: Go }) {
   if (m.trayOpen || m.tray.length === 0) return <Tray m={m} go={go} chips={false} phone />;
   const rows = unseated(m);
-  const n = trayCount(rows);
+  const n = withoutCount(m);
   return (
     <Row
       title={W.withoutSeat}
