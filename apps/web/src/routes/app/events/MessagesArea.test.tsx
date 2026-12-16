@@ -636,6 +636,7 @@ describe('Messages at a desk (sc-3942)', () => {
         const send = screen.getByRole('button', { name: 'Send', description });
         expect(field.hasAttribute('disabled')).toBe(true);
         expect(send.getAttribute('aria-disabled')).toBe('true');
+        expect((field as HTMLInputElement).value).toBe(cancel ? follow.message : '');
         fireEvent.click(send);
         expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
         expect(

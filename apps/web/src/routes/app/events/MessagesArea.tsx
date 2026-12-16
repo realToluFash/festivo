@@ -1577,6 +1577,9 @@ export function MessagesArea({
                 });
                 focus('body');
               }}
+              kept={
+                pane.kind === 'compose' && pane.follows?.id === conversation ? pane.body : undefined
+              }
               follow={
                 pane.kind === 'compose'
                   ? (end, onCover, count, cancelHeld) =>
@@ -2335,12 +2338,14 @@ function MiniComposer({
   chip,
   placeholder,
   follows,
+  kept,
   onWrite,
 }: {
   desk: Desk;
   chip: string;
   placeholder: string;
   follows?: number;
+  kept?: string | undefined;
   onWrite: (openTo: boolean, body: string) => void;
 }) {
   const { t } = useTranslation();
@@ -2385,7 +2390,7 @@ function MiniComposer({
           aria-describedby={describedBy}
           data-focus="follow"
           disabled={off}
-          value=""
+          value={kept ?? ''}
           onChange={(event) => onWrite(false, event.target.value)}
         />
         <button
@@ -4753,6 +4758,7 @@ function MessagePane({
   onRetry,
   onCancelled,
   onFollow,
+  kept,
   follow,
   resend,
 }: {
@@ -4770,6 +4776,8 @@ function MessagePane({
   onRetry: (failed: FailedFollowUp) => void;
   onCancelled: (message: GuestMessageDetails) => void;
   onFollow: (who: Who, body: string, count: number) => void;
+  /** A returned follow-up's words, shown in the off field once nobody is left to send them to (ux, #180221). */
+  kept?: string | undefined;
   /** The follow-up being written, at the foot in place of Write a follow-up, its check at the end of the conversation (sc-131925). */
   follow?:
     | ((
@@ -5209,6 +5217,7 @@ function MessagePane({
           chip={audienceWords(message, t)}
           placeholder={t('eventMessages.writeFollowUp')}
           follows={followRecipients}
+          kept={followRecipients === 0 ? kept : undefined}
           onWrite={(_openTo, body) => onFollow(followWho(message), body, followRecipients)}
         />
       )}

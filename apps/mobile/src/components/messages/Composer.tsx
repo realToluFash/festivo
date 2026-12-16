@@ -605,6 +605,7 @@ export function MiniComposer({
   placeholder: words,
   locked = false,
   followRecipients,
+  kept,
   onOpen,
 }: {
   to: string;
@@ -614,9 +615,12 @@ export function MiniComposer({
   placeholder?: string | undefined;
   locked?: boolean;
   followRecipients?: number | undefined;
+  /** A returned follow-up's words, shown in the off field once nobody is left to send them to (ux, #180221). */
+  kept?: string | undefined;
   onOpen: (picking: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const shown = followRecipients === 0 && kept != null && kept !== '' ? kept : undefined;
   const unavailable = followRecipients === 0 ? t('eventMessages.noRecipientsLeft') : undefined;
   const off = held || reason != null || unavailable != null;
   const placeholder = words ?? t('eventMessages.writeToGuests');
@@ -638,11 +642,18 @@ export function MiniComposer({
           accessibilityRole="button"
           accessibilityLabel={reason == null ? placeholder : `${placeholder}, ${reason}`}
           accessibilityHint={unavailable}
+          accessibilityValue={shown == null ? undefined : { text: shown }}
           accessibilityState={{ disabled: off }}
           testID="messages.mini"
         >
-          <Text size={16} weight="medium" accessible={false} style={styles.placeholder}>
-            {placeholder}
+          <Text
+            size={16}
+            weight="medium"
+            accessible={false}
+            numberOfLines={shown == null ? undefined : 1}
+            style={styles.placeholder}
+          >
+            {shown ?? placeholder}
           </Text>
         </Pressable>
         <SendButton on={false} why={reason} testID="messages.mini.send" />

@@ -107,6 +107,7 @@ describe('Write a follow-up in the app (sc-129290)', () => {
     expect(mini).toContain('const off = held || reason != null || unavailable != null;');
     expect(mini).toContain('disabled={off}');
     expect(mini).toContain('accessibilityHint={unavailable}');
+    expect(mini).toContain('{shown ?? placeholder}');
     expect(mini).toContain(
       "unavailable ?? t('eventMessages.followLine', { count: followRecipients })",
     );
@@ -119,6 +120,9 @@ describe('Write a follow-up in the app (sc-129290)', () => {
       '<FollowLine count={followRecipients ?? draft.follows?.people ?? 0} />',
     );
     expect(page).toContain('draft?.follows?.id === openId && followRecipients !== 0');
+    expect(opened).toContain(
+      'kept={draft?.follows?.id === openId ? draft.written.message : undefined}',
+    );
   });
 
   it('locks To while the follow-up is written', () => {

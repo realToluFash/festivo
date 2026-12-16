@@ -3502,6 +3502,7 @@ export function EventMessages({
           off={footing === 'off'}
           reason={closedWords}
           followRecipients={followRecipients}
+          kept={draft?.follows?.id === openId ? draft.written.message : undefined}
           onOpen={startFollow}
         />
       );
