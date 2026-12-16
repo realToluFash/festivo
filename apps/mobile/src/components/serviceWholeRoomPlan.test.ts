@@ -33,7 +33,12 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
   });
 
   it('cycles through Going and its docked panel, keeping both scroll views mounted offscreen', () => {
-    expect(tabs).toMatch(/TABLET_SERVICE_CYCLE = \[SERVICE_TABLET_PAGE, TAB_BAR\]/u);
+    expect(tabs).toMatch(
+      /TABLET_SERVICE_CYCLE = \[SERVICE_TABLET_PAGE, TAB_BAR, SERVICE_TABLET_PANEL_HEADING\]/u,
+    );
+    expect(source).toMatch(
+      /ref=\{heading\}\s*accessible\s*nativeID=\{inCard \? undefined : SERVICE_TABLET_PANEL_HEADING\}/u,
+    );
     expect(tabs).toMatch(/TabCycleView != null && chosen === 'service'/u);
     expect(source).toMatch(
       /<View nativeID=\{tabCycle \? SERVICE_TABLET_PAGE : undefined\}[^>]*>\s*<ScrollView[\s\S]*?<\/ScrollView>\s*\{docked\}\s*<\/View>/u,
