@@ -34,6 +34,7 @@ import {
   followChip,
   followFoot,
   headLine,
+  reachedHeaderLine,
   inputOf,
   latestAsks,
   messageTitle,
@@ -98,6 +99,32 @@ describe('the time below a sent host message (sc-176555)', () => {
     const message = sent('2026-12-15T07:59:55Z', '2026-12-15T08:00:05Z');
 
     expect(sentMessageTime(message, now, timeZone, 'en')).toBe('23:59');
+  });
+});
+
+describe('the subtitle above the nobody-left receipt (sc-174692)', () => {
+  const invitation = {
+    audience: 'all',
+    conditions: null,
+    kind: 'invitation',
+    state: 'sent',
+    sentAt: '2026-10-12T08:59:50Z',
+    wentAt: '2026-10-12T09:00:00Z',
+    goesAt: null,
+    people: 3,
+  } as const;
+  const zone = 'Africa/Lagos';
+
+  it('names the original audience and channels and shows when it went in the event zone', () => {
+    expect(reachedHeaderLine(t, { ...invitation, channels: ['email', 'sms'] }, zone, 'en')).toBe(
+      'eventMessages.toAll · eventMessages.email and eventMessages.sms · Mon, Oct 12, 10:00',
+    );
+  });
+
+  it('shows the page label and time for a send without channels or a separate dispatch time', () => {
+    expect(reachedHeaderLine(t, { ...invitation, channels: [], wentAt: null }, zone, 'en')).toBe(
+      'eventMessages.toAll · eventMessages.headOnTheirPage · Mon, Oct 12, 09:59',
+    );
   });
 });
 
