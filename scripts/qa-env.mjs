@@ -1664,9 +1664,10 @@ export function stepFailure(result, { command, args, optional = false, timeout, 
   return null;
 }
 
-function capture(command, args, options = {}) {
+export function capture(command, args, { stderr = false, ...options } = {}) {
   const result = spawnSync(command, args, { encoding: 'utf8', ...options });
-  return result.status === 0 ? result.stdout.trim() : null;
+  if (result.status !== 0) return null;
+  return (stderr ? `${result.stdout}${result.stderr}` : result.stdout).trim();
 }
 
 function hashOf(path) {
@@ -3118,11 +3119,7 @@ function adbOut(tools, args) {
 
 function adbSaid(tools, args) {
   seeRemoteEmulator(tools);
-  const result = spawnSync(tools.adb, ['-s', emulatorSerial(), ...args], {
-    encoding: 'utf8',
-    env: tools.env,
-  });
-  return result.status === 0 ? `${result.stdout}${result.stderr}`.trim() : null;
+  return capture(tools.adb, ['-s', emulatorSerial(), ...args], { env: tools.env, stderr: true });
 }
 
 function emulatorOnline(tools) {
@@ -5354,13 +5351,13 @@ const landscapeOnEmulator = () => turnEmulator(landscapeRotation);
 // and the paste key goes to the focused field.
 const KEYCODE_PASTE = '279';
 // API 36 images have no `cmd clipboard`; the address is typed by one adb call per attempt.
-// It says so on stderr with exit 0, and the device's 2>&1 does not always fold it into stdout
-// (sc-180596), so the host reads both streams.
+// It says so on stderr with exit 0, which a device-side 2>&1 does not always fold into stdout
+// (sc-180596), so the host reads both streams instead.
 const NO_CLIPBOARD_COMMAND = 'No shell command implementation.';
 export const pastable = (text) => /^[\w.+@-]{1,120}$/.test(text ?? '');
 export function pasteOnEmulator(text, { adb = (args) => adbSaid(androidTools(), args) } = {}) {
   if (!pastable(text)) throw new Error(`paste what? /paste?text=<an address> gave ${text}`);
-  const said = adb(['shell', 'cmd', 'clipboard', 'set-text', `'${text}'`, '2>&1']);
+  const said = adb(['shell', 'cmd', 'clipboard', 'set-text', `'${text}'`]);
   if (said !== null && said.includes(NO_CLIPBOARD_COMMAND)) {
     adb(['shell', 'input', 'text', `'${text}'`]);
     return true;
