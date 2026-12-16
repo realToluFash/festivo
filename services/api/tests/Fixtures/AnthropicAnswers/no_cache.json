@@ -1,0 +1,25 @@
+{
+    "source": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+    "anthropic": {
+        "status": 200,
+        "body": {
+            "id": "msg_01SyntheticNoCache000000",
+            "type": "message",
+            "role": "assistant",
+            "model": "claude-opus-5-5",
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Twelve guests said yes."
+                }
+            ],
+            "stop_reason": "end_turn",
+            "stop_sequence": null,
+            "usage": {
+                "input_tokens": 42,
+                "output_tokens": 84,
+                "service_tier": "standard"
+            }
+        }
+    }
+}

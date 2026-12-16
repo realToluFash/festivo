@@ -1,0 +1,52 @@
+# sc-4026: ${EVENT_ID}'s Service on a tablet in landscape: Plan, a table's panel (${TABLE_KEY}), List, then Floor.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.service'
+    timeout: 30000
+- tapOn:
+    id: 'service.tab.service'
+- extendedWaitUntil:
+    visible:
+      id: 'room'
+    timeout: 30000
+- tapOn:
+    id: 'room.view.plan'
+- extendedWaitUntil:
+    visible:
+      id: 'room.plan'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: plan
+- tapOn:
+    id: 'room.tile.${TABLE_KEY}'
+- extendedWaitUntil:
+    visible:
+      id: 'room.panel.${TABLE_KEY}'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: panel
+- tapOn:
+    id: 'room.close'
+- tapOn:
+    id: 'room.view.list'
+- extendedWaitUntil:
+    visible:
+      id: 'room.list'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: list
+- tapOn:
+    id: 'room.view.plan'
+- tapOn:
+    id: 'service.tab.floor'
+- extendedWaitUntil:
+    visible:
+      id: 'floor.list'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: floor
+- setOrientation: PORTRAIT

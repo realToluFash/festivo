@@ -1,0 +1,35 @@
+# sc-138485: the app's Staff area for a seeded event (EVENT), page by page from the top to the footnote, in the batch's language. Needs ORIENT. Makes no assumption about how many rows a page holds.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil: { visible: { id: 'events.area.staff' }, timeout: 30000 }
+- extendedWaitUntil: { visible: '.*WhatsApp.*', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: pages-1
+- swipe: { start: '50%, 80%', end: '50%, 30%', duration: 800 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: '.*Cloakroom.*', timeout: 10000 }
+- takeScreenshot: pages-2
+- swipe: { start: '50%, 80%', end: '50%, 30%', duration: 800 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: '.*Cloakroom.*', timeout: 10000 }
+- takeScreenshot: pages-3
+- swipe: { start: '50%, 80%', end: '50%, 30%', duration: 800 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: '.*Cloakroom.*', timeout: 10000 }
+- takeScreenshot: pages-4
+- swipe: { start: '50%, 80%', end: '50%, 30%', duration: 800 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: '.*Cloakroom.*', timeout: 10000 }
+- takeScreenshot: pages-5
+- swipe: { start: '50%, 80%', end: '50%, 30%', duration: 800 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: '.*Cloakroom.*', timeout: 10000 }
+- takeScreenshot: pages-6
+- scrollUntilVisible: { element: 'Ife Ogunleye', direction: DOWN, timeout: 20000 }
+- swipe: { start: '50%, 80%', end: '50%, 20%', duration: 800 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: 'Ife Ogunleye', timeout: 10000 }
+- extendedWaitUntil: { visible: '.*briefing.*', timeout: 10000 }
+- takeScreenshot: pages-7-foot

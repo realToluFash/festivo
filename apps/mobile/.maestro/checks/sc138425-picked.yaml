@@ -1,0 +1,50 @@
+# sc-138425: Amaka Eze's party of 3 picked: every row shows Seat here; ${T4} (1 free) gives the in-place party choice; Cancel. Then Lara Ojo picked: ${T1} open shows Seat here on Empty, Swap on Taken; Seat here on seat 2 and Undo; Swap on seat 1, confirmed, Undo. Vars: METRO_URL, EV, ORIENT, T1, T4, AMAKA, LARA.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\.list' }, timeout: 40000 }
+- tapOn: { id: 'seating\.view\.list' }
+- extendedWaitUntil: { visible: { id: 'seating\.tab\.all' }, timeout: 10000 }
+- tapOn: { id: 'seating\.tab\.seat' }
+- extendedWaitUntil: { visible: { id: 'seating\.party\.${AMAKA}' }, timeout: 10000 }
+- tapOn: { id: 'seating\.party\.${AMAKA}' }
+- tapOn: { id: 'seating\.tab\.all' }
+- extendedWaitUntil: { visible: { id: 'seating\.act\.${T1}' }, timeout: 10000 }
+- assertVisible: { id: 'seating\.act\.${T4}' }
+- waitForAnimationToEnd
+- takeScreenshot: party-rows
+- tapOn: { id: 'seating\.act\.${T4}' }
+- extendedWaitUntil: { visible: { id: 'seating\.list\.short\.${T4}' }, timeout: 10000 }
+- assertVisible: { id: 'seating\.list\.short\.just' }
+- waitForAnimationToEnd
+- takeScreenshot: party-short
+- tapOn: { id: 'seating\.list\.short\.cancel' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.list\.short\.${T4}' }, timeout: 10000 }
+- tapOn: { id: 'seating\.party\.${LARA}' }
+- tapOn: { id: 'seating\.row\.${T1}' }
+- extendedWaitUntil: { visible: { id: 'seating\.list\.seatHere\.2' }, timeout: 10000 }
+- assertVisible: { id: 'seating\.list\.swap\.1' }
+- waitForAnimationToEnd
+- takeScreenshot: open-picked
+- tapOn: { id: 'seating\.list\.seatHere\.2' }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- assertVisible: { id: 'seating\.list\.chair\.${T1}\.2' }
+- waitForAnimationToEnd
+- takeScreenshot: seated-chair
+- tapOn: { id: 'seating\.bar\.undo' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- tapOn: { id: 'seating\.party\.${LARA}' }
+- extendedWaitUntil: { visible: { id: 'seating\.list\.swap\.1' }, timeout: 10000 }
+- tapOn: { id: 'seating\.list\.swap\.1' }
+- extendedWaitUntil: { visible: { id: 'seating\.choice\.go' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: swap-ask
+- tapOn: { id: 'seating\.choice\.go' }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: swapped
+- tapOn: { id: 'seating\.bar\.undo' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: swap-undone

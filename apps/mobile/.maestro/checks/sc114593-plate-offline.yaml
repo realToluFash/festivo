@@ -1,0 +1,32 @@
+# sc-114593: on Floor for ${EV}, mercure is stopped from the shell (the API stays up) and the Floor list reads No connection; Table 1's Change a plate then sends no read: the unread line, Try again and the connection line, and nothing in the Metro log. L names the layout.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- extendedWaitUntil:
+    { visible: '(?:Connected|Con conexión|En ligne|Com ligação).*', timeout: 60000 }
+- extendedWaitUntil:
+    { visible: '(?:No connection|Sin conexión|Hors ligne|Sem ligação).*', timeout: 180000 }
+- takeScreenshot: offlineFloor-${L}
+- tapOn: { id: 'floor.row.Table 1' }
+- extendedWaitUntil: { visible: { id: floor.requests.add }, timeout: 30000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.kind.plate }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.plate }
+- extendedWaitUntil: { visible: { id: floor.requests.dish.unread }, timeout: 30000 }
+- takeScreenshot: unreadOffline-${L}
+- scrollUntilVisible: { element: { id: floor.requests.dish.readAgain }, timeout: 10000 }
+- tapOn: { id: floor.requests.dish.readAgain }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: floor.requests.dish.unread }
+- scrollUntilVisible: { element: { id: floor.requests.cancel }, timeout: 10000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: unreadOfflineAgain-${L}

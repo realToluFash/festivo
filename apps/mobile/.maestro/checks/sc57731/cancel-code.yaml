@@ -1,0 +1,11 @@
+# sc-57731: closes the release build's open code step by Cancel.
+appId: com.soirely.app
+---
+- launchApp:
+    appId: com.soirely.app
+    stopApp: false
+- tapOn: 'Cancel'
+- extendedWaitUntil:
+    visible:
+      id: 'account.step'
+    timeout: 10000

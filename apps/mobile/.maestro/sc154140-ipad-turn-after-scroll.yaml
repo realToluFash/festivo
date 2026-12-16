@@ -1,0 +1,45 @@
+# sc-154140: door code's event step on the iPad, signed out, keys up on a refused Mobile number: turn with no scroll, then scroll down and turn, both ways. Vars: METRO_URL, CODE.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/d/${CODE}
+- extendedWaitUntil: { visible: { id: 'redeem.name.field' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'redeem.name.field' }
+- inputText: 'Adébáyọ̀ Olúwaṣeun'
+- tapOn: { id: 'redeem.event.number' }
+- inputText: '4444444444'
+- runFlow:
+    when: { visible: { id: 'PopoverDismissRegion' } }
+    commands:
+      - tapOn: { id: 'PopoverDismissRegion' }
+      - waitForAnimationToEnd: { timeout: 2000 }
+- tapOn: { id: 'redeem.event.send' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'redeem.event.number' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- runFlow:
+    when: { visible: { id: 'PopoverDismissRegion' } }
+    commands:
+      - tapOn: { id: 'redeem.event.number' }
+- takeScreenshot: 01-up-keys-refused
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: 02-side-noscroll
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: 03-up-noscroll-back
+- swipe: { start: '50%,40%', end: '50%,10%', duration: 600 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: 04-up-scrolled
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: 05-side-after-scroll
+- swipe: { start: '50%,40%', end: '50%,5%', duration: 600 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: 06-side-scrolled
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: 07-up-after-side-scroll
+- scrollUntilVisible: { element: { id: 'redeem.event.send' }, direction: DOWN, timeout: 8000 }
+- takeScreenshot: 08-send-reached

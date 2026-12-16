@@ -1,0 +1,40 @@
+# sc-5033: on ${EV}'s Floor plan in ${ORIENT}, nobody picked: in Arrange a tap on ${TABLE} chooses it (fields), a tap on the floor lets go; in Seat the same tap opens its sheet. Vars: METRO_URL, EV, ORIENT, TABLE.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape # setOrientation alone leaves the Android QA tablet upright (qa7, #142491)
+      - waitForAnimationToEnd:
+          timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.arrange' }
+- tapOn: { id: 'seating\.item\.${TABLE}' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.across' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: arrange-chosen
+- tapOn: { id: 'seating\.roomSurface', point: '90%,40%' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.field\.across' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: arrange-let-go
+- tapOn: { id: 'seating\.tab\.seat' }
+- tapOn: { id: 'seating\.item\.${TABLE}' }
+- extendedWaitUntil: { visible: { id: 'seating\.sheet' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: seat-sheet
+- tapOn: { id: 'seating\.sheet\.close' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.sheet' }, timeout: 10000 }
+- tapOn: { id: 'seating\.view\.tables' }
+- extendedWaitUntil: { visible: { id: 'seating\.tables' }, timeout: 10000 }
+- tapOn: { id: 'seating\.card\.${TABLE}' }
+- extendedWaitUntil: { visible: { id: 'seating\.sheet' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: tables-sheet
+- tapOn: { id: 'seating\.sheet\.close' }
+- tapOn: { id: 'seating\.view\.plan' }

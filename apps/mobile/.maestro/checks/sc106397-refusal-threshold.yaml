@@ -1,0 +1,46 @@
+# sc-106397: service started on EVENT, MAIN fired behind the open screen (${HELPER_URL}, /service); lowering MAIN's threshold is refused with refusalThreshold.
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/service?change=reset&event=${EVENT}'
+- openLink: ${METRO_URL}/--/events/${EVENT}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.service'
+    timeout: 30000
+- tapOn:
+    id: 'service.tab.service'
+- extendedWaitUntil:
+    visible:
+      id: 'service.start'
+    timeout: 20000
+- tapOn:
+    id: 'service.start'
+- extendedWaitUntil:
+    visible:
+      id: 'service.fire'
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'service.thresholds'
+- extendedWaitUntil:
+    visible:
+      id: 'service.step.${MAIN}.down'
+    timeout: 10000
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/service?change=fire&event=${EVENT}&course=${MAIN}&table=${TABLE}'
+- tapOn:
+    id: 'service.step.${MAIN}.down'
+- extendedWaitUntil:
+    visible:
+      id: 'service.refusal'
+    timeout: 20000
+- extendedWaitUntil:
+    visible: '{{t:service.run.refusalThreshold}}'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: refusal-threshold

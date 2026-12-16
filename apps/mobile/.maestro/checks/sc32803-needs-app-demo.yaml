@@ -1,0 +1,92 @@
+# sc-32803: the app's design demo, /demo/calendar, each Only what needs you state. Needs ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/calendar?state=needsMenu
+- waitForAnimationToEnd:
+    timeout: 8000
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'calendar\.(show|showMenu|grid|agenda|dayList|daySheet|dayPanel|dayDialog|emptyDay)'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: demo-needsMenu
+- openLink: ${METRO_URL}/--/demo/calendar?state=needsMonth
+- waitForAnimationToEnd:
+    timeout: 8000
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'calendar\.(show|showMenu|grid|agenda|dayList|daySheet|dayPanel|dayDialog|emptyDay)'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: demo-needsMonth
+- openLink: ${METRO_URL}/--/demo/calendar?state=needsDay
+- waitForAnimationToEnd:
+    timeout: 8000
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'calendar\.(show|showMenu|grid|agenda|dayList|daySheet|dayPanel|dayDialog|emptyDay)'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: demo-needsDay
+- openLink: ${METRO_URL}/--/demo/calendar?state=needsAgenda
+- waitForAnimationToEnd:
+    timeout: 8000
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'calendar\.(show|showMenu|grid|agenda|dayList|daySheet|dayPanel|dayDialog|emptyDay)'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: demo-needsAgenda
+- openLink: ${METRO_URL}/--/demo/calendar?state=needsEmptyMonth
+- waitForAnimationToEnd:
+    timeout: 8000
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'calendar\.(show|showMenu|grid|agenda|dayList|daySheet|dayPanel|dayDialog|emptyDay)'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: demo-needsEmptyMonth
+- openLink: ${METRO_URL}/--/demo/calendar?state=needsEmptyDay
+- waitForAnimationToEnd:
+    timeout: 8000
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'calendar\.(show|showMenu|grid|agenda|dayList|daySheet|dayPanel|dayDialog|emptyDay)'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: demo-needsEmptyDay
+- openLink: ${METRO_URL}/--/demo/calendar?state=needsReadOnly
+- waitForAnimationToEnd:
+    timeout: 8000
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'calendar\.(show|showMenu|grid|agenda|dayList|daySheet|dayPanel|dayDialog|emptyDay)'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: demo-needsReadOnly
+- openLink: ${METRO_URL}/--/demo/calendar?state=needsTodayEmpty
+- waitForAnimationToEnd:
+    timeout: 8000
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'calendar\.(show|showMenu|grid|agenda|dayList|daySheet|dayPanel|dayDialog|emptyDay)'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: demo-needsTodayEmpty

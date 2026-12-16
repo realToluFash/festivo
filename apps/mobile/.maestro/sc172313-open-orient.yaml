@@ -1,0 +1,19 @@
+# sc-172313: needs ${METRO_URL}, ${EVENT_ID}, ${G_ID}, ${LAST}, ${ORIENT}; Edit guest G_ID scrolled to its last companion place LAST (index), in orientation ORIENT, for hierarchy reads.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests&guest=${G_ID}
+- extendedWaitUntil:
+    visible:
+      id: 'guest.edit'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- runFlow: sc172313-edit-from-details.yaml
+- scrollUntilVisible:
+    element:
+      id: 'guest.form.companion.${LAST}.remove'
+    direction: DOWN
+- assertVisible:
+    id: 'guest.form.companion.${LAST}.remove'
+- takeScreenshot: companions

@@ -1,0 +1,233 @@
+.tm-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceLg);
+  margin-top: var(--space3xl);
+}
+
+.tm-top {
+  margin-top: var(--space3xl);
+}
+
+.tm-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+}
+
+.tm-failed p {
+  margin: 0;
+  font: var(--typeRowTitle);
+}
+
+.tm-body {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space3xl);
+}
+
+.tm-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spaceXl);
+  min-width: 0;
+}
+
+.tm-empty {
+  margin: 0;
+  font: var(--typeRowTitle);
+}
+
+.tm-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceLg);
+  padding: var(--spaceLg) 0;
+}
+
+.tm-row[data-open] {
+  box-shadow: inset 3px 0 0 var(--colorAccent);
+  padding-left: var(--spaceLg);
+}
+
+.tm-place {
+  font: var(--typeRowTitle);
+}
+
+.tm-people {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  margin: var(--spaceXs) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qu-initials[data-you] {
+  background: var(--colorInk);
+  color: var(--colorInkOnDark);
+}
+
+.tm-move-cell {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--spaceXs);
+  max-width: 260px;
+}
+
+.tm-move {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  min-height: var(--sizeHit);
+  padding: 0 var(--spaceLg);
+  border: var(--borderControl);
+  border-radius: var(--radiusPill);
+  background: var(--colorCard);
+  color: var(--colorAccentText);
+  font: var(--typeSmallStrong);
+  cursor: pointer;
+}
+
+.tm-move:hover {
+  background: var(--colorInset);
+}
+
+.tm-move[data-offline] {
+  border: var(--borderAdd);
+  background: var(--colorInset);
+  color: var(--colorInkSecondary);
+  cursor: not-allowed;
+}
+
+.tm-need {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXxs);
+  color: var(--colorInkSecondary);
+  font: var(--typeSmallStrong);
+  text-align: right;
+}
+
+.tm-alert {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  padding: var(--spaceLg) var(--spaceXl);
+  border: 1px solid var(--colorAttentionBorder);
+  border-radius: var(--radiusCardDesktop);
+  background: var(--colorAttentionTint);
+}
+
+.tm-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--spaceLg);
+  box-sizing: border-box;
+  width: 400px;
+  padding: var(--spaceXl) var(--spaceXxl);
+  border: var(--borderCard);
+  border-radius: var(--radiusCardDesktop);
+  background: var(--colorCard);
+  box-shadow: var(--shadowRaised);
+}
+
+.tm-panel h2:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
+.tm-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tm-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  min-height: var(--sizeListRow);
+  padding: var(--spaceSm) var(--spaceMd);
+  border: var(--borderCard);
+  border-radius: var(--radiusRow);
+  cursor: pointer;
+}
+
+.tm-choice:has(input:checked) {
+  border-color: var(--colorAccent);
+  box-shadow: inset 0 0 0 1px var(--colorAccent);
+  background: var(--colorAccentTint);
+}
+
+.tm-choice input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--colorAccent);
+}
+
+.tm-refused {
+  margin: 0;
+  color: var(--colorBrokenText);
+  font: var(--typeSmallStrong);
+}
+
+.tm-choice-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.tm-choice-block p {
+  margin: 0;
+}
+
+.tm-modes {
+  display: flex;
+  gap: var(--spaceHair);
+  padding: var(--spaceHair);
+  border-radius: var(--radiusPill);
+  background: var(--colorInset);
+}
+
+.tm-mode {
+  flex: 1;
+  min-height: var(--sizeHit);
+  border: 0;
+  border-radius: var(--radiusPill);
+  background: none;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmallStrong);
+  text-align: center;
+  cursor: pointer;
+}
+
+.tm-mode[aria-checked='true'] {
+  background: var(--colorCard);
+  box-shadow: var(--shadowKnob);
+  color: var(--colorAccentText);
+}
+
+.tm-warn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXxs);
+  color: var(--colorAttentionText);
+  font: var(--typeSmallStrong);
+}
+
+.tm-panel-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--spaceSm);
+}

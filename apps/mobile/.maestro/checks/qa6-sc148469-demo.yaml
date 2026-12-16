@@ -1,0 +1,72 @@
+# Needs ${METRO_URL}, ${L}, ${ORIENT} (PORTRAIT or LANDSCAPE_LEFT).
+# sc-148469: the design demo's section queue in its four waiting-for-a-choice states, and the Next boards, top and foot of each, for the side-by-side pairs (qa6).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT == 'LANDSCAPE_LEFT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/demo/queue?state=choice
+- extendedWaitUntil: { visible: { id: 'queue.row.Table 4' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'queue.row.Table 4' }
+- takeScreenshot: queue-${L}-choice-top-demo
+- repeat:
+    times: 4
+    commands:
+      - scroll
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'queue.row.*' }
+- takeScreenshot: queue-${L}-choice-foot-demo
+- openLink: ${METRO_URL}/--/demo/queue?state=choiceOwed
+- extendedWaitUntil: { visible: { id: 'queue.row.Table 4' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'queue.row.Table 4' }
+- takeScreenshot: queue-${L}-choiceOwed-top-demo
+- repeat:
+    times: 4
+    commands:
+      - scroll
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'queue.row.*' }
+- takeScreenshot: queue-${L}-choiceOwed-foot-demo
+- openLink: ${METRO_URL}/--/demo/queue?state=choiceOwedMade
+- extendedWaitUntil: { visible: { id: 'queue.row.Table 4' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'queue.row.Table 4' }
+- takeScreenshot: queue-${L}-choiceOwedMade-top-demo
+- repeat:
+    times: 4
+    commands:
+      - scroll
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'queue.row.*' }
+- takeScreenshot: queue-${L}-choiceOwedMade-foot-demo
+- openLink: ${METRO_URL}/--/demo/queue?state=choiceMade
+- extendedWaitUntil: { visible: { id: 'queue.row.Table 4' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'queue.row.Table 4' }
+- takeScreenshot: queue-${L}-choiceMade-top-demo
+- repeat:
+    times: 4
+    commands:
+      - scroll
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'queue.row.*' }
+- takeScreenshot: queue-${L}-choiceMade-foot-demo
+- openLink: ${METRO_URL}/--/demo/queue-next?state=choiceOwed
+- extendedWaitUntil: { visible: { id: next.start }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: next.start }
+- takeScreenshot: next-${L}-choiceOwed-demo
+- openLink: ${METRO_URL}/--/demo/queue-next?state=choiceOwedMade
+- extendedWaitUntil: { visible: { id: next.start }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: next.start }
+- takeScreenshot: next-${L}-choiceOwedMade-demo

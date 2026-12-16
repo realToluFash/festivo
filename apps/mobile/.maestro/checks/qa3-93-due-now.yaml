@@ -1,0 +1,38 @@
+# sc-93 qa3: Everything due opens Due now; Paid on ${PAY_ID} in one tap, then Undo.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=budget
+- extendedWaitUntil:
+    visible:
+      id: 'budget.card'
+    timeout: 40000
+- scrollUntilVisible:
+    element:
+      id: 'budget.everythingDue'
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: 'budget.everythingDue'
+- extendedWaitUntil:
+    visible:
+      id: 'budget.dueNow'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: open
+- tapOn:
+    id: 'budget.dueNow.paid.${PAY_ID}'
+- extendedWaitUntil:
+    visible:
+      id: 'budget.dueNow.undo.${PAY_ID}'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: paid
+- tapOn:
+    id: 'budget.dueNow.undo.${PAY_ID}'
+- extendedWaitUntil:
+    visible:
+      id: 'budget.dueNow.paid.${PAY_ID}'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: undone
