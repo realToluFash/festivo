@@ -13,6 +13,7 @@ appId: host.exp.Exponent
 - tapOn: { id: 'recovery.password' }
 - inputText: 'short'
 - tapOn: { id: 'recovery.save' }
+- extendedWaitUntil: { visible: { id: 'recovery.password' }, timeout: 10000 }
 - takeScreenshot: out-03-short
 - tapOn: { id: 'recovery.close' }
 - extendedWaitUntil: { visible: { id: 'signIn.email|welcome.email' }, timeout: 15000 }
