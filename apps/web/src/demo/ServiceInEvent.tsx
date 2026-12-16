@@ -34,7 +34,7 @@ export function ServiceInEventPage() {
       )}
     >
       {(tell) => (
-        <div className="hig-main">
+        <div className="hig-main sie">
           <div className="sie-top">
             <Crumb
               to="/demo/events"
