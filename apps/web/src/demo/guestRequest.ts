@@ -341,7 +341,11 @@ export function erasedIn(list: readonly Guest[], id: string): Guest[] {
           email: null,
           phone: null,
           greetAs: null,
-          companions: one.companions.map((companion) => ({ ...companion, name: null })),
+          companions: one.companions.map((companion) => ({
+            ...companion,
+            name: null,
+            erased: true,
+          })),
         },
   );
 }
