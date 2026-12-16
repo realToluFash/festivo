@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Messaging;
 
 use App\Domain\Guest\Reminder\AnswerReminder;
+use App\Domain\Guest\Reminder\AnswerReminderDates;
 use App\Domain\Guest\Reminder\AutomaticCredits;
+use App\Domain\Guest\Reminder\BeforeYouCome;
+use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
+use App\Domain\Messaging\NotificationScheduler;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
@@ -18,6 +22,7 @@ use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
+use App\Enum\AnswerDue;
 use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
@@ -27,8 +32,13 @@ use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Schema\Schema;
+use Doctrine\Migrations\DependencyFactory;
+use Doctrine\Migrations\Version\Version;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
 use Psl\Json;
@@ -92,6 +102,36 @@ final class ReminderTextsTest extends ApiTestCase
             self::connection()->fetchAllNumeric('SELECT channel, status, not_sent_reason FROM notification_deliveries WHERE type = :type AND recipient_id = :bisi', ['type' => AnswerReminder::NAME, 'bisi' => $bisi]),
             'All messages lists her with No email address',
         );
+    }
+
+    #[Test]
+    public function anEventPublishedBeforeTheMigrationKeepsItsTextsAndADraftStartsOff(): void
+    {
+        $this->add('Ada Obi', 'ada@example.test', '+2348031234567');
+        $this->invite(['email', 'sms']);
+        $paused = $this->draft('Paused');
+        self::connection()->executeStatement("UPDATE events SET status = 'paused' WHERE id = :id", ['id' => $paused]);
+        $draft = $this->draft('Draft');
+
+        self::connection()->executeStatement('ALTER TABLE guest_messages DROP reminders_by_sms');
+        self::connection()->executeStatement('ALTER TABLE events DROP answer_reminder_texts');
+        $factory = self::serviceById('doctrine.migrations.dependency_factory', DependencyFactory::class);
+        $migration = $factory->getMigrationRepository()->getMigration(new Version('DoctrineMigrations\Version20261216120000'))->getMigration();
+        $migration->up(new Schema());
+        foreach ($migration->getSql() as $query) {
+            self::connection()->executeStatement($query->getStatement());
+        }
+        self::em()->clear();
+
+        self::assertSame(
+            [true, true, false],
+            Vec\map([$this->eventId, $paused, $draft], static fn (string $id): bool => Type\bool()->coerce(self::connection()->fetchOne('SELECT answer_reminder_texts FROM events WHERE id = :id', ['id' => $id]))),
+            'live and paused events start on, a draft off',
+        );
+
+        $this->sendAt(self::REPLY_DAYS[0]);
+
+        self::assertCount(1, self::service(RecordingTextMessageSender::class)->sent, 'its reminders still text');
     }
 
     #[Test]
@@ -226,8 +266,19 @@ final class ReminderTextsTest extends ApiTestCase
         self::assertFalse((self::em()->find(Event::class, $draftId) ?? self::fail('no draft'))->textsAnswerReminders(), 'a draft starts off');
     }
 
+    /** @return iterable<string, array{bool, bool, ?string}> */
+    public static function eveSettings(): iterable
+    {
+        yield 'both off' => [false, false, null];
+        yield 'Before you come\'s texts alone' => [true, false, BeforeYouCome::NAME];
+        yield 'the reminders\' texts alone' => [false, true, AnswerReminder::NAME];
+        yield 'both on' => [true, true, BeforeYouCome::NAME];
+    }
+
+    /** A choose-by date can't be the event's day, so the eve's reminder is planned here as AnswerReminders plans one. */
     #[Test]
-    public function aGuestDueBothOnTheEveWithBothSettingsOffIsEmailedAndTextedNothing(): void
+    #[DataProvider('eveSettings')]
+    public function aGuestDueBothOnTheEveGetsOneTextWhoseSettingIsOn(bool $beforeYouComeTexts, bool $reminderTexts, ?string $textedAs): void
     {
         $course = $this->as('POST', '/api/events/' . $this->eventId . '/menu/courses', ['name' => 'Main', 'servedAt' => null]);
         $courseId = Type\string()->coerce($course['courseId'] ?? null);
@@ -239,12 +290,41 @@ final class ReminderTextsTest extends ApiTestCase
         $this->invite(['email', 'sms']);
         self::connection()->executeStatement("UPDATE guests SET reply = 'coming', replied_at = NOW() WHERE id = :id", ['id' => $funke]);
         self::em()->clear();
+        $this->as('PUT', '/api/events/' . $this->eventId . '/automatic-messages/before-you-come/texts', ['on' => $beforeYouComeTexts]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->switchTexts($reminderTexts);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $event = $this->event();
+        self::service(NotificationScheduler::class)->schedule(
+            AnswerReminder::NAME,
+            AnswerReminder::key($event, '2026-12-18'),
+            $this->eventId . ':2026-12-18',
+            AnswerReminderDates::trigger('2026-12-18'),
+            GuestAudienceResolver::owing($event->getId(), [AnswerDue::Meals]),
+            ['eventId' => $this->eventId, 'day' => '2026-12-18', 'dues' => [AnswerDue::Meals->value]],
+            $event,
+        );
+        self::em()->clear();
 
         $this->sendAt('2026-12-18T10:00:00Z');
 
-        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
         self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
         self::assertCount(1, self::service(RecordingEmailSender::class)->sent, 'one email: Before you come, with her meals in it');
+        self::assertCount(null === $textedAs ? 0 : 1, self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame(
+            null === $textedAs ? [] : [[$textedAs]],
+            self::connection()->fetchAllNumeric("SELECT type FROM notification_deliveries WHERE recipient_id = :funke AND channel = 'sms' AND status = 'sent' AND collapsed_into IS NULL AND type IN (:types)", ['funke' => $funke, 'types' => [BeforeYouCome::NAME, AnswerReminder::NAME]], ['types' => ArrayParameterType::STRING]),
+            'the one text is the one whose setting is on, Before you come\'s when both are',
+        );
+        self::assertSame(1, self::connection()->fetchOne("SELECT COUNT(*) FROM notification_deliveries WHERE recipient_id = :funke AND type = :type AND channel = 'email' AND collapsed_into IS NOT NULL", ['funke' => $funke, 'type' => AnswerReminder::NAME]), 'the reminder goes in Before you come\'s email');
+    }
+
+    private function draft(string $name): string
+    {
+        $body = $this->as('POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/events', ['name' => $name, 'type' => 'wedding', 'startsAt' => '2026-12-19T16:00', 'endsAt' => '2026-12-20T02:00', 'timeZone' => 'Europe/London', 'currency' => 'NGN']);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+
+        return Type\shape(['id' => Type\string()], true)->coerce($body['event'] ?? null)['id'];
     }
 
     private function countdown(): string

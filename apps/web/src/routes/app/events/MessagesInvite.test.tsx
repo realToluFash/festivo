@@ -891,6 +891,24 @@ describe('The invitation in New message (sc-3971)', () => {
     ).not.toHaveProperty('remindersBySms');
   });
 
+  it('offers no SMS box while the credit lines cannot be worked out (sc-163997)', async () => {
+    inviting({
+      'POST /api/events/ev_1/messages/check': () =>
+        json({
+          ...CHECK,
+          credits: null,
+          reminders: null,
+          remindersTexts: { credits: 8, noEmail: 2 },
+        }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    const check = await screen.findByRole('alertdialog');
+    expect(
+      within(check).queryByRole('checkbox', { name: 'Also send Reminders to answer by SMS' }),
+    ).toBeNull();
+    expect(within(check).queryByText(/^Without SMS/u)).toBeNull();
+  });
+
   it('says nothing of reminders when they would take none, or while the credit lines are not shown (sc-5937)', async () => {
     inviting({ 'POST /api/events/ev_1/messages/check': () => json({ ...CHECK, reminders: 0 }) });
     fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
