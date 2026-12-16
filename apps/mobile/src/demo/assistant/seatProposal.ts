@@ -87,8 +87,11 @@ export const LEFT_OUT = {
 
 export type LeftOutReason = keyof typeof LEFT_OUT;
 
-/** The fr words for the closed bar and the card's Why label, as the app's fr.json has them, for the fr states. */
+/** The fr words for the closed bar and the card's row header, status and Why label, as the app's fr.json has them, for the fr states. */
 export const SP_FR = {
+  people: (n: number) => (n === 1 ? '1 personne' : `${n} personnes`),
+  proposed: 'Proposition',
+  seatedRow: (n: number) => (n === 1 ? 'Placés · 1 personne' : `Placés · ${n} personnes`),
   why: 'Motif :',
   bar: (n: number) =>
     n === 1 ? 'L’assistant a un plan pour 1 personne' : `L’assistant a un plan pour ${n} personnes`,

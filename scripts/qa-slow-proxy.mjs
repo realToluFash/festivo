@@ -23,6 +23,8 @@ export function holdMode(text) {
     return { status: Number(status[1]) };
   const delay = /^delay:(\d+)$/.exec(text);
   if (delay) return { delay: Number(delay[1]) };
+  const answer = /^answer:(\d+)$/.exec(text);
+  if (answer) return { answer: Number(answer[1]) };
   return undefined;
 }
 
@@ -42,7 +44,7 @@ export function startProxy({
   let mode;
 
   const server = createServer((req, res) => {
-    const forward = () => forwardRequest(req, res);
+    const forward = (hold) => forwardRequest(req, res, hold);
 
     const answer = (code, text) => {
       req.resume();
@@ -56,7 +58,9 @@ export function startProxy({
       const next = control[1] === 'reset' ? null : holdMode(decodeURIComponent(control[1]));
       if (next === undefined) {
         res.writeHead(400);
-        return res.end('qa-slow-proxy: mode is off, status:<code>, delay:<ms> or reset\n');
+        return res.end(
+          'qa-slow-proxy: mode is off, status:<code>, delay:<ms>, answer:<ms> or reset\n',
+        );
       }
       mode = next ?? undefined;
       res.writeHead(200);
@@ -65,6 +69,8 @@ export function startProxy({
 
     if (drops(req.method, req.url, drop)) {
       req.socket.destroy();
+    } else if (mode?.answer !== undefined && holds(req.method, req.url, pattern, method, query)) {
+      forward(mode.answer);
     } else if (!mode?.off && holds(req.method, req.url, pattern, method, query)) {
       const plan = mode
         ? { wait: mode.delay ?? 0, code: mode.status, text: '' }

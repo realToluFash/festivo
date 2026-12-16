@@ -241,6 +241,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'a follow-up, nobody left',
     'No recipients remain on the guest list; Write a follow-up and Send off',
   ],
+  reachedFewer: [
+    'who it reached, two guests since gone',
+    'The count leaves out the two; the line under the title has no count',
+  ],
+  pageOnlyGoneReached: [
+    'who it reached, no channel, nobody left',
+    'To all guests · on their page · the day and time; then No recipients remain on the guest list',
+  ],
   sentReached: ['who it reached, just sent', 'Reached 38 of 96 so far, filling in'],
   notMatched: ['a sender not matched', 'm.dubois@orange.fr, and Choose the guest'],
   matchPicker: ['who is this?', 'Camille Dubois picked, This is Camille Dubois'],

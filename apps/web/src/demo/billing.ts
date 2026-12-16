@@ -50,6 +50,14 @@ export const BILLING_STATES = [
   'buy_confirming',
   'on_solo',
   'compare_solo',
+  'on_agency',
+  'compare_agency',
+  'move_up_ask',
+  'move_up_refused',
+  'moved_up',
+  'move_down_ask',
+  'move_scheduled',
+  'moved_down',
 ] as const;
 
 export type BillingState = (typeof BILLING_STATES)[number];
@@ -284,7 +292,23 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
       at('buy_checkout', 'Paddle’s checkout for Solo, monthly'),
       at('buy_confirming', 'Confirming your payment for Solo…'),
       at('on_solo', 'On Solo: its price and next renewal date'),
-      at('compare_solo', 'Compare plans on Solo: Downgrade to Free, Talk to us'),
+      at('compare_solo', 'Compare plans on Solo: Move to Agency, Downgrade to Free'),
+    ],
+  },
+  {
+    name: 'Moving between Solo and Agency (sc-181853)',
+    states: [
+      at('compare_solo', 'Compare plans on Solo: Move to Agency…'),
+      at('move_up_ask', 'Move to Agency?: today’s prorated amount, then the next payment'),
+      at('move_up_ask', 'Move to Agency? in pounds, VAT included', '&currency=GBP'),
+      at('move_up_refused', 'Move to Agency?: the provider refuses the charge'),
+      at('moved_up', 'On Agency at once, the renewal date unchanged'),
+      at('on_agency', 'On Agency: Switch to yearly, Cancel plan'),
+      at('compare_agency', 'Compare plans on Agency: Downgrade… on Solo and Free'),
+      at('move_down_ask', 'Downgrade to Solo?: the date and what changes'),
+      at('move_scheduled', 'Moving to Solo on the period’s end, with Keep Agency'),
+      at('move_scheduled', 'Moving to Solo, as an Admin: no Keep Agency', '&as=julien'),
+      at('moved_down', 'On Solo after the move: nothing deleted'),
     ],
   },
 ];

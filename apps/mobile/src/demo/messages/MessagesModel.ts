@@ -324,6 +324,8 @@ export const MESSAGES_STATES = [
   ...CREDITS_STATES,
   'followFewer',
   'followGone',
+  'reachedFewer',
+  'pageOnlyGoneReached',
 ] as const;
 
 export type MessagesState = (typeof MESSAGES_STATES)[number];
@@ -627,6 +629,8 @@ export interface Messages {
   inviteGone?: boolean;
   /** sc-178356: how many of the guests Parking went to have since been removed or erased; a follow-up goes to the rest. */
   parkingGone?: number;
+  /** sc-174692: Parking sent with no channel ticked, so it went on the guests' pages alone. */
+  parkingPageOnly?: boolean;
   /** sc-4329: the day's Before you come in its place, and how its SMS and WhatsApp went. */
   autoBefore?: BeforeCase;
   /** sc-172092: Before you come switched off after its send and before the start, so its Who it reached sends nothing. */
@@ -1534,6 +1538,15 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return { ...BASE, open: { kind: 'many', key: 'parking' }, parkingGone: 2 };
     case 'followGone':
       return { ...BASE, open: { kind: 'many', key: 'parking' }, parkingGone: PARKING_REACH.of };
+    case 'reachedFewer':
+      return { ...BASE, open: { kind: 'reached', of: 'parking' }, parkingGone: 2 };
+    case 'pageOnlyGoneReached':
+      return {
+        ...BASE,
+        open: { kind: 'reached', of: 'parking' },
+        parkingGone: PARKING_REACH.of,
+        parkingPageOnly: true,
+      };
     case 'bell':
     case 'bellPush':
     case 'bellLoading':

@@ -1,0 +1,9 @@
+# sc-4330: the untold banner on the event's Overview. Needs ${METRO_URL}, ${EVENT_ID} (an event with an untold change).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.untold'
+    timeout: 40000
+- takeScreenshot: banner-phone-overview-product
