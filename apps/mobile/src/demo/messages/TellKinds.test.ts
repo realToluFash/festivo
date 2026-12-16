@@ -9,7 +9,7 @@ import pt from '../../i18n/locales/pt.json';
 
 import { sampleEvent } from '../events/EventsSample.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
-import { changeToOf, reduce, sectionsOf, startOf } from './MessagesModel.ts';
+import { changeToOf, channelsWords, reduce, sectionsOf, startOf } from './MessagesModel.ts';
 import { EVENT } from './MessagesSample.ts';
 import { receiptWordsOf } from './Reach.ts';
 import { W, say } from './MessagesWords.ts';
@@ -23,6 +23,7 @@ import {
   dayStillToCome,
   eventBehind,
   changeFollowOf,
+  changeLineOf,
   fieldEvents,
   figuresArrive,
   heldWords,
@@ -143,6 +144,27 @@ describe('sc-179346: the gone receipt follow-up on the narrowest phone (#182466)
       follow: 0,
     });
     expect(changeFollowOf(startOf('changeSentLink', false))).toBeNull();
+  });
+
+  it('leaves the count out of the header once the one guest has gone, and keeps it otherwise (#7337)', () => {
+    const channels = channelsWords(['email', 'sms', 'wa'], 'en-US');
+    const gone = startOf('changeSentGone', false).changeRow ?? { of: -1 };
+    const link = startOf('changeSentLink', false).changeRow ?? { of: -1 };
+
+    expect(gone.of).toBe(1);
+    expect(changeLineOf(gone, channels)).toBe('Email, SMS and WhatsApp');
+    expect(changeLineOf(link, channels)).toBe(
+      `${say.guestsCount(link.of)} · Email, SMS and WhatsApp`,
+    );
+  });
+
+  it("builds the opened change's header line from changeLineOf", () => {
+    const source = readFileSync(join(import.meta.dirname, 'Conversation.tsx'), 'utf8');
+    const change = source.slice(source.indexOf("if (key === 'change') {"));
+    const head = change.slice(0, change.indexOf('stream:'));
+
+    expect(head).toContain("changeLineOf(row, channelsWords(['email', 'sms', 'wa'], talk.locale))");
+    expect(head).not.toContain('say.guestsCount');
   });
 
   it('keeps the To wording on the row the follow-up hangs from', () => {

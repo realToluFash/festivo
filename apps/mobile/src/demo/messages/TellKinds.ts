@@ -136,6 +136,11 @@ export function changeFollowOf(m: Pick<Messages, 'changeRow'>): {
     : null;
 }
 
+/** The opened change's header line: the guests it went to and how, without the count once the one guest has gone (#7337). */
+export function changeLineOf(row: { of: number; gone?: boolean }, channels: string): string {
+  return row.gone === true ? channels : `${say.guestsCount(row.of)} · ${channels}`;
+}
+
 /** pt's To, its gone row and its audience-only chip, the longest pair of the four, for the narrowest phone (sc-179346, l10n on #182596). */
 export const GONE_PT = {
   toWord: 'Para',
