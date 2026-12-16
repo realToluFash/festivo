@@ -99,7 +99,7 @@ import {
   INVITE_TIME,
   PARKING_TIME,
 } from './MessagesSample.ts';
-import { CHANNEL_WORD, W, say, sayStop } from './MessagesWords.ts';
+import { CHANNEL_WORD, type ChannelKey, W, say, sayStop } from './MessagesWords.ts';
 import { waitsCheckOf } from './CheckWaits.ts';
 import { SW, refusalLine } from './ScheduledSave.ts';
 import { outsideToken, tokenText } from './TokenText.ts';
@@ -146,12 +146,18 @@ const ASK_AFTER_MS = 800;
 
 const MENU_AFTER_MS = 300;
 
+/** Where a message went, without a count: the title above or below it counts only the guests still listed (sc-174692). */
+function onPageWords(channels: readonly ChannelKey[], locale: string): string {
+  return channels.length === 0 ? say.onPage : say.onPageTold(channelsWords(channels, locale));
+}
+
 function reachedLine(m: Messages, of: ReachedOf, locale: string): string {
   if (of === 'parking' || of === 'receipts')
     return [
-      W.allGuests,
-      say.onPageTold(
-        channelsWords(of === 'receipts' ? ['email', 'wa'] : parkingWentOn(m.sample), locale),
+      W.toAllGuests,
+      onPageWords(
+        of === 'receipts' ? ['email', 'wa'] : parkingWentOn(m.sample, m.parkingPageOnly),
+        locale,
       ),
       say.dayTime(dayWords(DAYS.parking, locale), PARKING_TIME),
     ].join(' · ');
@@ -166,7 +172,7 @@ function reachedLine(m: Messages, of: ReachedOf, locale: string): string {
 
   return [
     say.toGroup(isRich(draft) ? draftChip(draft) : toChip(draft.to)),
-    say.onPageTold(channelsWords(ticked, locale)),
+    onPageWords(ticked, locale),
     draft.time,
   ].join(' · ');
 }
@@ -1104,7 +1110,7 @@ export function MessagesScreen({
             {m.open != null && !autoSentOpen && (
               <Pushed key={m.open.kind === 'draft' ? 'draft' : JSON.stringify(m.open)}>
                 {m.open.kind === 'reached' ? (
-                  <View style={[styles.fill, { paddingTop: insets.top }]}>
+                  <View style={[styles.fill, styles.phoneReached, { paddingTop: insets.top }]}>
                     {reached(
                       m.open.of,
                       <View style={styles.reachedTop}>
@@ -1780,6 +1786,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   footFloat: { paddingHorizontal: 14, paddingTop: tokens.spaceXs },
+  phoneReached: { paddingHorizontal: tokens.spaceXxl },
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   beforeResend: { gap: tokens.spaceXl },
   reachedTitle: { gap: tokens.spaceXxs },

@@ -82,4 +82,27 @@ describe('an invitation whose every guest has since gone (sc-174692)', () => {
     expect(props).toContain('{...inviteCardOf(m)}');
     expect(props).not.toMatch(/\b(title|lines)=/u);
   });
+
+  it('reads the same line for a message sent with no channel once nobody is left', () => {
+    const view = reachViewOf(startOf('pageOnlyGoneReached', false), 'parking');
+
+    expect(view).toMatchObject({ title: W.noRecipientsLeft, gone: true, groups: [], resend: 0 });
+  });
+
+  it('counts only the guests still listed once two have gone', () => {
+    const view = reachViewOf(startOf('reachedFewer', false), 'parking');
+
+    expect(view.gone).toBe(false);
+    expect(view.title).toMatch(/^Reached \d+ of 140$/u);
+  });
+
+  it("gives the phone's Who it reached line no headcount: to whom, how, and when", () => {
+    const source = readFileSync(join(import.meta.dirname, 'MessagesScreen.tsx'), 'utf8');
+    const line = source.slice(source.indexOf('function reachedLine'));
+    const parking = line.slice(0, line.indexOf("if (of === 'invite')"));
+
+    expect(parking).toContain('W.toAllGuests');
+    expect(parking).toContain('m.parkingPageOnly');
+    expect(parking).not.toMatch(/\bALL\b|\.of\b|count/u);
+  });
 });
