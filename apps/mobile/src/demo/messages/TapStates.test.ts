@@ -45,10 +45,10 @@ const RECORDED_NOT_COMING = [
 ];
 
 describe('a WhatsApp tap in a guest’s conversation (sc-46343)', () => {
-  it('are twelve states after sc-3976’s, each with a board in the demo', () => {
+  it('are sixteen states after sc-3976’s, each with a board in the demo', () => {
     const at = MESSAGES_STATES.indexOf('unnamedRefused') + 1;
 
-    expect(MESSAGES_STATES.slice(at, at + 12)).toEqual([...TAP_STATES]);
+    expect(MESSAGES_STATES.slice(at, at + 16)).toEqual([...TAP_STATES]);
     expect(
       MESSAGES_BOARDS.filter((board) => board.state.startsWith('tap')).map((board) => board.title),
     ).toEqual([
@@ -64,6 +64,10 @@ describe('a WhatsApp tap in a guest’s conversation (sc-46343)', () => {
       'Messages · A further repeat: no line',
       'Messages · A tap after answers closed',
       'Messages · A tap from a guest with no conversation: one starts in Done',
+      'Messages · A tap while the event is paused',
+      'Messages · A tap while paused, under a question that waits',
+      'Messages · A tap while paused, not enough credits',
+      'Messages · A tap while paused from a guest with no conversation',
     ]);
   });
 
@@ -100,6 +104,10 @@ describe('a WhatsApp tap in a guest’s conversation (sc-46343)', () => {
       ],
       ['Kwame Mensah tapped Not sure yet in WhatsApp. Nothing changed. · 08:20'],
       ['Valentina Restrepo answered Not coming by WhatsApp. · 08:20'],
+      ['Kwame Mensah tapped Not sure yet in WhatsApp. Nothing changed. · 08:20'],
+      ['Lucía Ortega tapped Not coming in WhatsApp. Nothing changed. · 08:20'],
+      ['Kwame Mensah tapped Not coming in WhatsApp. Nothing changed. · 08:20'],
+      ['Valentina Restrepo tapped Not sure yet in WhatsApp. Nothing changed. · 08:20'],
     ]);
   });
 
@@ -162,6 +170,10 @@ describe('a WhatsApp tap in a guest’s conversation (sc-46343)', () => {
       ],
       [['delivered', 'WhatsApp · Delivered']],
       [['delivered', 'WhatsApp · Read']],
+      [['delivered', 'WhatsApp · Read']],
+      [['sent', 'WhatsApp · Sent']],
+      [['notsent', 'Not sent · Not enough credits']],
+      [['delivered', 'WhatsApp · Delivered']],
     ]);
   });
 
@@ -177,12 +189,13 @@ describe('a WhatsApp tap in a guest’s conversation (sc-46343)', () => {
   it('never moves the conversation: Kwame stays in Done, Lucía in Needs you, the badge as it was', () => {
     const kwame = TAP_STATES.filter((state) => startOf(state, false).tap?.key === 'kwame');
 
-    expect(kwame).toHaveLength(9);
+    expect(kwame).toHaveLength(11);
     expect(kwame.map((state) => sectionOf(startOf(state, false), 'kwame'))).toEqual(
       kwame.map(() => 'done'),
     );
     expect(sectionOf(startOf('tapNeedsYou', false), 'lucia')).toBe('needs');
     expect(sectionOf(startOf('tapStopped', false), 'lucia')).toBe('needs');
+    expect(sectionOf(startOf('tapPausedNeedsYou', false), 'lucia')).toBe('needs');
     expect(badgeOf(startOf('tapNeedsYou', false))).toEqual(badgeOf(startOf(null, false)));
   });
 
@@ -219,5 +232,23 @@ describe('a WhatsApp tap in a guest’s conversation (sc-46343)', () => {
     });
     expect(tapRowOf(startOf('tapNeedsYou', false), 'kwame')).toBeNull();
     expect(tapRowOf(startOf(null, false), 'kwame')).toBeNull();
+  });
+
+  it('answers a tap the paused event refused with one undated message, in the guest’s language (pm, 16 Dec)', () => {
+    expect(messagesOf('tapPaused')).toEqual([
+      ['Answers are closed while the event is paused. Your answer has not changed.'],
+    ]);
+    expect(messagesOf('tapPausedNeedsYou')).toEqual([
+      [
+        'No se pueden enviar respuestas mientras el evento está en pausa. Su respuesta no ha cambiado.',
+      ],
+    ]);
+    expect(messagesOf('tapPausedNoCredits')).toEqual([]);
+
+    const first = startOf('tapPausedFirst', false);
+
+    expect(sectionsOf(first).done[0]).toEqual({ kind: 'guest', key: 'valentina' });
+    expect(first.doneAt.valentina).toBeUndefined();
+    expect(badgeOf(first)).toEqual(badgeOf(startOf(null, false)));
   });
 });
