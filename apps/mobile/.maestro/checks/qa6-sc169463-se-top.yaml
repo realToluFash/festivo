@@ -13,5 +13,5 @@ appId: host.exp.Exponent
 - assertVisible: { id: assistant.button }
 - takeScreenshot: b-held-over-own
 - tapOn: { id: assistant.button }
-- extendedWaitUntil: { visible: { text: 'Summarise.*|Résum.*' }, timeout: 20000 }
+- extendedWaitUntil: { visible: { text: '{{t:assistant.summarise}}' }, timeout: 20000 }
 - takeScreenshot: c-sheet
