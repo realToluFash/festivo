@@ -5835,6 +5835,14 @@ export class ApiClient {
     );
   }
 
+  /** Reminders to answer also by SMS (sc-163997): 403 without messages.manage, 409 `event_state_invalid` while a draft. */
+  async switchAnswerReminderTexts(eventId: string, on: boolean): Promise<AutomaticMessages> {
+    return this.put<AutomaticMessages>(
+      `/api/events/${encodeURIComponent(eventId)}/automatic-messages/reminders/texts`,
+      { on },
+    );
+  }
+
   /** Before you come on or off (sc-4329): 403 without messages.manage, 409 `event_state_invalid` while a draft. */
   async switchBeforeYouCome(eventId: string, on: boolean): Promise<AutomaticMessages> {
     return this.put<AutomaticMessages>(
@@ -6027,10 +6035,16 @@ export class ApiClient {
     eventId: string,
     key: string,
     rates: string | null = null,
+    remindersBySms = false,
   ): Promise<GuestMessageSent> {
     return this.post<GuestMessageSent>(
       this.messagesPath(eventId),
-      { ...INVITATION_OFFER, goes: 'now', ...(rates == null ? {} : { rates }) },
+      {
+        ...INVITATION_OFFER,
+        goes: 'now',
+        ...(rates == null ? {} : { rates }),
+        ...(remindersBySms ? { remindersBySms } : {}),
+      },
       { headers: { 'Idempotency-Key': key } },
     );
   }

@@ -51,7 +51,8 @@ type Row = {
   time: string;
   next: { date: string; count: number } | null;
   waiting: number;
-  credits?: number | null;
+  texts: boolean;
+  textsCredits?: number | null;
 };
 
 const ON: Row = {
@@ -63,6 +64,7 @@ const ON: Row = {
   time: '10:00',
   next: { date: '2030-12-05', count: 3 },
   waiting: 129,
+  texts: false,
 };
 
 const OFF: Row = { ...ON, on: false, next: null, waiting: 0 };
@@ -189,7 +191,10 @@ describe('The Automatic messages row (sc-3974)', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`${MESSAGES}/automatic`));
     expect(
-      within(await screen.findByRole('region', { name: 'Automatic messages' })).getByRole('switch'),
+      within(await screen.findByRole('region', { name: 'Automatic messages' })).getByRole(
+        'switch',
+        { name: 'Reminders to answer' },
+      ),
     ).toBeTruthy();
     expect(autoRow().getAttribute('aria-current')).toBe('true');
     expect(screen.getByRole('heading', { level: 1, name: 'Messages' })).toBeTruthy();
@@ -210,7 +215,11 @@ describe('The Automatic messages card (sc-3974)', () => {
   it('shows the row on, its lines and the next send', async () => {
     at(`${MESSAGES}/automatic`);
 
-    expect((await screen.findByRole('switch')).getAttribute('aria-checked')).toBe('true');
+    expect(
+      (await screen.findByRole('switch', { name: 'Reminders to answer' })).getAttribute(
+        'aria-checked',
+      ),
+    ).toBe('true');
     expect(reminders().textContent).toContain('On');
     expect(reminders().getAttribute('aria-disabled')).toBe('false');
     expect(screen.getByText(/3 days before replies close\.$/)).toBeTruthy();
@@ -249,7 +258,7 @@ describe('The Automatic messages card (sc-3974)', () => {
   it('asks before turning off with sends waiting, and Keep it on leaves it on', async () => {
     const { sent } = at(`${MESSAGES}/automatic`);
 
-    fireEvent.click(await screen.findByRole('switch'));
+    fireEvent.click(await screen.findByRole('switch', { name: 'Reminders to answer' }));
     const asked = screen.getByRole('dialog', { name: 'Turn off reminders to answer?' });
     expect(within(asked).getByText('The 129 messages waiting to go are cancelled.')).toBeTruthy();
     expect(document.activeElement?.textContent).toBe('Keep it on');
@@ -264,7 +273,7 @@ describe('The Automatic messages card (sc-3974)', () => {
   it('words the confirm for one waiting', async () => {
     at(`${MESSAGES}/automatic`, { [CARD_PATH]: () => json(card({ waiting: 1 })) });
 
-    fireEvent.click(await screen.findByRole('switch'));
+    fireEvent.click(await screen.findByRole('switch', { name: 'Reminders to answer' }));
     expect(screen.getByText('The message waiting to go is cancelled.')).toBeTruthy();
   });
 
@@ -273,7 +282,7 @@ describe('The Automatic messages card (sc-3974)', () => {
       [SWITCH_PATH]: (body) => json((body as { on: boolean }).on ? card() : card(OFF)),
     });
 
-    fireEvent.click(await screen.findByRole('switch'));
+    fireEvent.click(await screen.findByRole('switch', { name: 'Reminders to answer' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Turn off' }));
 
     await waitFor(() => expect(reminders().getAttribute('aria-checked')).toBe('false'));
@@ -298,7 +307,7 @@ describe('The Automatic messages card (sc-3974)', () => {
       [SWITCH_PATH]: () => json(card(OFF)),
     });
 
-    fireEvent.click(await screen.findByRole('switch'));
+    fireEvent.click(await screen.findByRole('switch', { name: 'Reminders to answer' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(reminders().getAttribute('aria-checked')).toBe('false'));
     expect(sent.some(({ line }) => line === SWITCH_PATH)).toBe(true);
@@ -310,7 +319,7 @@ describe('The Automatic messages card (sc-3974)', () => {
       [SWITCH_PATH]: () => problem('event_state_invalid', 409),
     });
 
-    fireEvent.click(await screen.findByRole('switch'));
+    fireEvent.click(await screen.findByRole('switch', { name: 'Reminders to answer' }));
     await waitFor(() => expect(document.activeElement).toBe(reminders()));
     expect(reminders().getAttribute('aria-checked')).toBe('false');
   });
@@ -380,13 +389,13 @@ describe('The Automatic messages card (sc-3974)', () => {
 
     expect(await screen.findByText('Loading automatic messages')).toBeTruthy();
     expect(pane().getAttribute('aria-busy')).toBe('true');
-    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Reminders to answer' })).toBeNull();
   });
 
   it('gives back the conversation pane when New is pressed', async () => {
     const { router } = at(`${MESSAGES}/automatic`);
 
-    await screen.findByRole('switch');
+    await screen.findByRole('switch', { name: 'Reminders to answer' });
     fireEvent.click(screen.getByRole('button', { name: 'New' }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(MESSAGES));
@@ -529,27 +538,54 @@ describe('Before you come’s row (sc-4329)', () => {
 });
 
 describe('What the automatic messages will take (sc-5937)', () => {
-  it('shows Reminders to answer’s figure under its description, as part of its switch’s description', async () => {
-    at(`${MESSAGES}/automatic`, { [CARD_PATH]: () => json(card({ credits: 18 })) });
+  it('shows Reminders to answer’s figure beside its Also by SMS switch, which it describes (sc-163997)', async () => {
+    at(`${MESSAGES}/automatic`, { [CARD_PATH]: () => json(card({ textsCredits: 18 })) });
 
-    const figure = await screen.findByTestId('am-reminders-credits');
-    expect(figure.textContent).toBe('About 18 credits');
-    expect(document.getElementById('am-reminders-when')?.contains(figure)).toBe(true);
-    expect(reminders().getAttribute('aria-describedby')).toContain('am-reminders-when');
+    const sms = await screen.findByRole('switch', { name: 'Also by SMS' });
+    expect(sms.getAttribute('aria-checked')).toBe('false');
+    const figure = document.getElementById('am-reminders-paid-credits');
+    expect(figure?.textContent).toBe('About 18 credits');
+    expect(sms.getAttribute('aria-describedby')).toBe('am-reminders-paid-credits');
+    expect(document.getElementById('am-reminders-when')?.textContent).not.toMatch(/credit/u);
   });
 
-  it('words one credit, and shows no figure at none or while off', async () => {
-    at(`${MESSAGES}/automatic`, { [CARD_PATH]: () => json(card({ credits: 1 })) });
-    expect((await screen.findByTestId('am-reminders-credits')).textContent).toBe('About 1 credit');
+  it('turns its SMS on without asking, and says only that it is on', async () => {
+    const path = 'PUT /api/events/ev_1/automatic-messages/reminders/texts';
+    const { sent } = at(`${MESSAGES}/automatic`, {
+      [CARD_PATH]: () => json(card()),
+      [path]: () => json(card({ texts: true })),
+    });
+
+    fireEvent.click(await screen.findByRole('switch', { name: 'Also by SMS' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: 'Also by SMS' }).getAttribute('aria-checked')).toBe(
+        'true',
+      ),
+    );
+    expect(sent.filter(({ line }) => line === path).map(({ body }) => body)).toEqual([
+      { on: true },
+    ]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(screen.getByText('Also by SMS is on.')).toBeTruthy());
+  });
+
+  it('words one credit, shows no figure at none, and no SMS switch while off', async () => {
+    at(`${MESSAGES}/automatic`, { [CARD_PATH]: () => json(card({ textsCredits: 1 })) });
+    await screen.findByRole('switch', { name: 'Also by SMS' });
+    expect(document.getElementById('am-reminders-paid-credits')?.textContent).toBe(
+      'About 1 credit',
+    );
     cleanup();
 
-    at(`${MESSAGES}/automatic`, { [CARD_PATH]: () => json(card({ credits: null })) });
-    await screen.findByRole('switch', { name: 'Reminders to answer' });
-    expect(screen.queryByTestId('am-reminders-credits')).toBeNull();
+    at(`${MESSAGES}/automatic`, { [CARD_PATH]: () => json(card({ textsCredits: null })) });
+    await screen.findByRole('switch', { name: 'Also by SMS' });
+    expect(document.getElementById('am-reminders-paid-credits')).toBeNull();
     cleanup();
 
-    at(`${MESSAGES}/automatic`, { [CARD_PATH]: () => json(card({ ...OFF, credits: 18 })) });
+    at(`${MESSAGES}/automatic`, { [CARD_PATH]: () => json(card({ ...OFF, textsCredits: 18 })) });
     await screen.findByRole('switch', { name: 'Reminders to answer' });
+    expect(screen.queryByRole('switch', { name: 'Also by SMS' })).toBeNull();
     expect(screen.queryByText(/credits?$/u)).toBeNull();
   });
 

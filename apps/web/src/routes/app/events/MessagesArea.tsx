@@ -233,7 +233,13 @@ import { WaysPast } from './MessagesWaysPast.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
 import { FailedMessageLine } from './FailedMessageLine.tsx';
 import { type Editing, type Held, EditBox, NotSentLine, Unsent } from './MessagesScheduled.tsx';
-import { InvitationCard, InviteCard, InviteInset, NoteBox } from './MessagesInvite.tsx';
+import {
+  InvitationCard,
+  InviteCard,
+  InviteInset,
+  inviteRemindersOffer,
+  NoteBox,
+} from './MessagesInvite.tsx';
 import { ChangeMessageLines, TellSheet, UntoldBanner } from './TellGuests.tsx';
 import { stillHeld } from '../../../layers.ts';
 import { useUntold } from './useUntold.ts';
@@ -695,14 +701,16 @@ export function MessagesArea({
     if (onePane && !open && listBody.current != null) listBody.current.scrollTop = listAt.current;
   }, [onePane, open]);
 
-  function switchRow(key: Asking | 'beforeYouComeTexts', on: boolean): void {
+  function switchRow(key: Asking | 'remindersTexts' | 'beforeYouComeTexts', on: boolean): void {
     switching.current = true;
     const call =
       key === 'reminders'
         ? api.switchAnswerReminders(event.id, on)
-        : key === 'beforeYouCome'
-          ? api.switchBeforeYouCome(event.id, on)
-          : api.switchBeforeYouComeTexts(event.id, on);
+        : key === 'remindersTexts'
+          ? api.switchAnswerReminderTexts(event.id, on)
+          : key === 'beforeYouCome'
+            ? api.switchBeforeYouCome(event.id, on)
+            : api.switchBeforeYouComeTexts(event.id, on);
     call
       .then(
         (shown) => {
@@ -712,9 +720,11 @@ export function MessagesArea({
           const [name, nowOn] =
             key === 'reminders'
               ? [t('eventMessages.automatic.reminders'), reminders != null && shownOn(reminders)]
-              : key === 'beforeYouCome'
-                ? [t('eventMessages.automatic.before'), before != null && shownOn(before)]
-                : [t('eventMessages.automatic.beforeTexts'), before?.texts === true];
+              : key === 'remindersTexts'
+                ? [t('eventMessages.automatic.remindersTexts'), reminders?.texts === true]
+                : key === 'beforeYouCome'
+                  ? [t('eventMessages.automatic.before'), before != null && shownOn(before)]
+                  : [t('eventMessages.automatic.beforeTexts'), before?.texts === true];
           say(
             nowOn
               ? t('eventMessages.automatic.isOn', { name })
@@ -736,9 +746,9 @@ export function MessagesArea({
     else switchRow(row.key, false);
   }
 
-  function pressTexts(row: BeforeYouComeRow): void {
+  function pressTexts(row: AutomaticMessageRow | BeforeYouComeRow): void {
     if (!manage || !row.available || switching.current) return;
-    switchRow('beforeYouComeTexts', !row.texts);
+    switchRow(row.key === 'reminders' ? 'remindersTexts' : 'beforeYouComeTexts', !row.texts);
   }
 
   const [words, setWords] = useState<ComposerWords | null>(null);
@@ -3219,6 +3229,7 @@ function InviteCompose({
   const [noteWrong, setNoteWrong] = useState<string | null>(null);
   const [pressed, setPressed] = useState(false);
   const [again, setAgain] = useState(false);
+  const [remindersTicked, setRemindersTicked] = useState(false);
   const [toOpen, setToOpen] = useState(first.openTo);
   const [choosing, setChoosing] = useState(false);
   const [whoWrong, setWhoWrong] = useState<string | null>(null);
@@ -3414,6 +3425,7 @@ function InviteCompose({
     }
     setStopRefusals(0);
     setCancelled(false);
+    setRemindersTicked(false);
     setStep({ kind: 'checking' });
     desk.focus('check');
     count(channels, again, () => desk.focus('check'));
@@ -3432,6 +3444,9 @@ function InviteCompose({
       again,
       ...(without.length > 0 ? { without } : {}),
       ...(check.rates == null ? {} : { rates: check.rates }),
+      ...(remindersTicked && inviteRemindersOffer(check, channels) != null
+        ? { remindersBySms: true }
+        : {}),
     };
     const request = requestKey(input);
     gate
@@ -3646,6 +3661,8 @@ function InviteCompose({
             channels={channels}
             event={desk.event}
             untold={(one) => untoldWords(one, t)}
+            ticked={remindersTicked}
+            onTick={setRemindersTicked}
             onAgain={(next) => {
               setAgain(next);
               count(channels, next);
