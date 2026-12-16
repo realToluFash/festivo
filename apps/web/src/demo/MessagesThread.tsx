@@ -49,6 +49,7 @@ import {
   toldWords,
   wentOnOf,
   whoOf,
+  FOLLOW_REFUSED_FOCUS,
 } from './messages.ts';
 import { Composer, ComposePane, ResendCard } from './MessagesCompose.tsx';
 import { NoManage, SentToHead, SentToThread } from './MessagesSentTo.tsx';
@@ -187,6 +188,7 @@ export function MiniComposer({
   const { act, focus, inbox, whyOff: closed, to: event } = useInbox();
   const nobody = follows === 0;
   const whyOff = closed ?? (nobody ? FOLLOW_GONE_ID : undefined);
+  const kept = nobody && thread === 'parking' ? inbox.followRefused?.text : undefined;
 
   if (!event.manage) return <NoManage />;
 
@@ -209,6 +211,17 @@ export function MiniComposer({
 
   return (
     <div className="mg-mini">
+      {kept != null && (
+        <p
+          className="desk-error mg-follow-refused"
+          role="alert"
+          tabIndex={-1}
+          data-focus={FOLLOW_REFUSED_FOCUS}
+        >
+          <Glyph name="alert" size={15} weight={2.2} />
+          {MW.noFollowUpRecipients}
+        </p>
+      )}
       {follows == null && (
         <div className="mg-mini-to">
           <span>{MW.to}</span>
@@ -227,16 +240,28 @@ export function MiniComposer({
         </div>
       )}
       <div className="mg-mini-row">
-        <input
-          className="mg-mini-field"
-          placeholder={placeholder}
-          aria-label={placeholder}
-          aria-describedby={whyOff}
-          data-focus="follow"
-          disabled={whyOff != null}
-          value=""
-          onChange={(event) => open(event.target.value, false)}
-        />
+        {kept == null ? (
+          <input
+            className="mg-mini-field"
+            placeholder={placeholder}
+            aria-label={placeholder}
+            aria-describedby={whyOff}
+            data-focus="follow"
+            disabled={whyOff != null}
+            value=""
+            onChange={(event) => open(event.target.value, false)}
+          />
+        ) : (
+          <textarea
+            className="mg-mini-field is-kept"
+            aria-label={placeholder}
+            aria-describedby={whyOff}
+            data-focus="follow"
+            disabled
+            readOnly
+            value={kept}
+          />
+        )}
         <button
           type="button"
           className="mg-send is-off"
