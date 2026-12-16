@@ -109,7 +109,7 @@ import {
   firstOver,
   quickOf,
   whoKey,
-  followChip,
+  followAudience,
   followFoot,
   checkLine,
   draftLine,
@@ -845,6 +845,8 @@ export function EventMessages({
     conversation == null ? undefined : followUpRecipientCount(conversation, followPeople);
   const followingOpen =
     open?.kind === 'message' && draft?.follows?.id === openId && followRecipients !== 0;
+  const followCheck = followingOpen && draft?.step.kind === 'check' ? draft : null;
+  const followToFolded = phone && followCheck != null;
   const followIds =
     open?.kind === 'message'
       ? (openConversation?.messages.slice(1) ?? []).map((one) => one.id).join(' ')
@@ -3250,12 +3252,8 @@ export function EventMessages({
       sent.sendsAt != null
         ? sent
         : null;
-    const followTo =
-      shown != null
-        ? followChip(t, shown, followPeople, currentLocale())
-        : justSent != null
-          ? chip(justSent.written.to)
-          : '';
+    const audience = shown == null ? null : followAudience(t, shown, followPeople, currentLocale());
+    const followTo = audience?.chip ?? (justSent != null ? chip(justSent.written.to) : '');
     const toWho = (id: string) => setOpen({ kind: 'reached', id, of: openId ?? id });
     const resending = open.kind === 'message' ? open.resend : undefined;
     const resendCard =
@@ -3537,7 +3535,6 @@ export function EventMessages({
       ) : (
         composerFoot
       );
-    const followCheck = followingOpen && draft?.step.kind === 'check' ? draft : null;
     const lockedTo = followingOpen ? (
       <ToHead
         chip=""
@@ -3876,7 +3873,10 @@ export function EventMessages({
               <>
                 <OfflineBand stale={offline} inFront={inFront} />
                 {followCheck != null && (
-                  <CheckToBand chip={followTo} channels={followCheck.written.channels} />
+                  <CheckToBand
+                    to={audience?.to ?? t('eventMessages.toAudience', { audience: followTo })}
+                    channels={followCheck.written.channels}
+                  />
                 )}
               </>
             }
@@ -3980,7 +3980,7 @@ export function EventMessages({
             <ScrollView style={styles.fill} contentContainerStyle={styles.phoneList}>
               {listColumn}
             </ScrollView>
-            <View style={styles.phoneFoot}>{mini}</View>
+            {!followToFolded && <View style={styles.phoneFoot}>{mini}</View>}
           </View>
         )}
         {pushedOpen ? (
@@ -4239,13 +4239,7 @@ function FootStream({
   );
 }
 
-function CheckToBand({
-  chip,
-  channels,
-}: {
-  chip: string;
-  channels: readonly GuestMessageChannel[];
-}) {
+function CheckToBand({ to, channels }: { to: string; channels: readonly GuestMessageChannel[] }) {
   const { t } = useTranslation();
 
   return (
@@ -4258,7 +4252,7 @@ function CheckToBand({
         wholeLines={1.4}
         style={styles.secondary}
       >
-        {checkLine(t, chip, channels, currentLocale())}
+        {checkLine(t, to, channels, currentLocale())}
       </Text>
     </View>
   );
@@ -4558,7 +4552,12 @@ function NewPage({
       >
         {bar}
         <OfflineBand stale={offline} inFront={inFront} />
-        {preview == null && toFolded && <CheckToBand chip={miniTo} channels={written.channels} />}
+        {preview == null && toFolded && (
+          <CheckToBand
+            to={t('eventMessages.toAudience', { audience: miniTo })}
+            channels={written.channels}
+          />
+        )}
         {page}
       </View>
     ) : (

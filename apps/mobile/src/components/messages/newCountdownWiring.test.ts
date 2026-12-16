@@ -11,7 +11,7 @@ import { arrivalFocusKey } from '../../kit/focusAtZero.ts';
 import {
   confirmNewMessage,
   conversationMessage,
-  followChip,
+  followAudience,
   headLine,
   messagePeople,
   messageTitle,
@@ -96,13 +96,14 @@ describe('New’s countdown (sc-176552)', () => {
     const chipOf = (detail: GuestMessageDetails | null) => {
       const message = conversationMessage(detail, answer.id, [answer]);
       if (message == null) throw new Error('The open conversation has no message');
-      return followChip(t, message, messagePeople(message), 'en');
+      return followAudience(t, message, messagePeople(message), 'en').chip;
     };
 
     expect(chipOf(null)).toBe('Coming · 12');
     expect(chipOf(read)).toBe(chipOf(null));
     expect(page).toContain('const followPeople = messagePeople(conversation);');
-    expect(page).toContain('followChip(t, shown, followPeople, currentLocale())');
+    expect(page).toContain('followAudience(t, shown, followPeople, currentLocale())');
+    expect(page).toContain('const followTo = audience?.chip ??');
   });
 
   it('feeds the selected message to the conversation heading', () => {
