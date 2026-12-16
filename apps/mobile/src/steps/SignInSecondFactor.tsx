@@ -1,13 +1,16 @@
 import { maskedPhone } from '@soirely/domain';
-import { Redirect, router } from 'expo-router';
-import { useRef } from 'react';
+import { type Href, Redirect, router } from 'expo-router';
+import { type SecondFactor } from '@soirely/api-client';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { carryOnAfter, challengeCarryOn, heldChallenge, nextAfterSignIn } from '../challenge.ts';
+import { askPasskey, passkeysHere } from '../passkey.ts';
 import { codePassed } from '../providerSignIn.ts';
 import { backToSignIn } from './backToSignIn.ts';
 import { leaveTimedOutSignIn } from './leaveTimedOutSignIn.ts';
+import { PasskeyStep } from './PasskeyStep.tsx';
 import { TwoFactorStep } from './TwoFactorStep.tsx';
 
 /** "Enter your code", or with `recovery`, "Enter a recovery code": the second half of a sign-in, reached only with a challenge held. */
@@ -16,41 +19,98 @@ export function SignInSecondFactor({ recovery = false }: { recovery?: boolean })
   const challenge = heldChallenge();
   const carryOn = challengeCarryOn();
   const here = useRef<(() => Promise<void>) | null>(null);
+  // A member with a passkey gets the sheet first; one with passkeys and no app, or a build with none, a code.
+  const [step, setStep] = useState<'passkey' | 'app' | 'recovery'>(() =>
+    recovery
+      ? 'recovery'
+      : challenge?.factors.passkeys === true && passkeysHere()
+        ? 'passkey'
+        : challenge?.factors.passkeys === true && !challenge.factors.app
+          ? 'recovery'
+          : 'app',
+  );
 
   if (challenge == null) return <Redirect href="/sign-in" />;
 
+  async function verify(factor: SecondFactor): Promise<Href> {
+    if (challenge == null) throw new Error('no challenge held');
+    const signedIn = codePassed(await api.verifyTwoFactor(challenge.challenge, factor));
+    const next = await nextAfterSignIn(signedIn);
+    const after = carryOnAfter(signedIn, next);
+    if (carryOn != null && after.kind === 'here') here.current = () => carryOn(after.account);
+    return next;
+  }
+
+  function passed(next: Href): void {
+    // Back to the door code under the code screens, signed in there (sc-94849).
+    if (here.current != null && router.canDismiss()) {
+      router.dismiss(recovery ? 2 : 1);
+      void here.current();
+      return;
+    }
+    // Enter a recovery code sits on Enter your code, and neither is left under the account.
+    if (recovery && router.canDismiss()) router.dismiss();
+    router.replace(next);
+  }
+
+  if (step === 'passkey')
+    return (
+      <PasskeyStep
+        title={t('passkey.waitTitle')}
+        intro={
+          challenge.email === '' && challenge.phone != null
+            ? t('passkey.signInLead', { email: maskedPhone(challenge.phone) })
+            : t('passkey.signInLead', { email: challenge.email })
+        }
+        failedTitle={t('signIn.failedTitle')}
+        failedBody={t('signIn.failedBody')}
+        onUse={async () => {
+          try {
+            const answer = await askPasskey(await api.signInPasskeyOptions(challenge.challenge));
+            if (answer == null) return 'closed';
+            passed(await verify({ passkey: answer }));
+
+            return 'passed';
+          } catch (refusal) {
+            return { refusal };
+          }
+        }}
+        onCodeInstead={() => setStep(challenge.factors.app ? 'app' : 'recovery')}
+        onExpired={leaveTimedOutSignIn}
+        onBack={backToSignIn}
+      />
+    );
+
+  const recoveryHere = step === 'recovery';
+  const appHeld = challenge.factors.app || !challenge.factors.passkeys;
+
   return (
     <TwoFactorStep
-      mode={recovery ? 'recovery' : 'app'}
+      key={step}
+      mode={recoveryHere ? 'recovery' : 'app'}
       intro={
-        recovery
-          ? t('twoFactor.recoveryIntro')
+        recoveryHere
+          ? appHeld
+            ? t('twoFactor.recoveryIntro')
+            : t('passkey.recoveryLead')
           : challenge.email === '' && challenge.phone != null
             ? t('twoFactor.introNumber', { number: maskedPhone(challenge.phone) })
             : t('twoFactor.intro', { email: challenge.email })
       }
       failedTitle={t('signIn.failedTitle')}
       failedBody={t('signIn.failedBody')}
-      onVerify={async (factor) => {
-        const signedIn = codePassed(await api.verifyTwoFactor(challenge.challenge, factor));
-        const next = await nextAfterSignIn(signedIn);
-        const after = carryOnAfter(signedIn, next);
-        if (carryOn != null && after.kind === 'here') here.current = () => carryOn(after.account);
-        return next;
-      }}
-      onPassed={(next) => {
-        // Back to the door code under the code screens, signed in there (sc-94849).
-        if (here.current != null && router.canDismiss()) {
-          router.dismiss(recovery ? 2 : 1);
-          void here.current();
-          return;
-        }
-        // Enter a recovery code sits on Enter your code, and neither is left under the account.
-        if (recovery && router.canDismiss()) router.dismiss();
-        router.replace(next);
-      }}
+      onVerify={verify}
+      onPassed={passed}
       onExpired={leaveTimedOutSignIn}
-      onOtherWay={() => (recovery ? router.back() : router.push('/sign-in-recovery'))}
+      onOtherWay={
+        recovery
+          ? () => router.back()
+          : recoveryHere
+            ? appHeld
+              ? () => setStep('app')
+              : undefined
+            : () => router.push('/sign-in-recovery')
+      }
       onLostBoth={() => router.push('/lost-two-factor')}
       onBack={recovery ? () => router.back() : backToSignIn}
     />

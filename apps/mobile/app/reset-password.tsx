@@ -1,4 +1,4 @@
-import { ApiError } from '@soirely/api-client';
+import { ApiError, type HeldFactors } from '@soirely/api-client';
 import { PASSWORD_MINIMUM_LENGTH, meetsPasswordLength } from '@soirely/domain';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -16,9 +16,11 @@ import { Pending } from '../src/components/Pending.tsx';
 import { useSendingWords } from '../src/components/ReadOut.tsx';
 import { SecondFactorStep } from '../src/components/SecondFactorStep.tsx';
 import { ruleRefusal, signInRoute } from '../src/kit/signInRules.ts';
+import { askPasskey, passkeysHere } from '../src/passkey.ts';
 import { deadFrom, readFailure } from '../src/resetLink.ts';
 import { FieldLine, InsideField } from '../src/steps/InsideField.tsx';
 import { Heading, Plain, Says } from '../src/steps/Lines.tsx';
+import { PasskeyStep } from '../src/steps/PasskeyStep.tsx';
 import { NavBar, StepScreen } from '../src/steps/StepScreen.tsx';
 import { tokens } from '../src/theme/tokens.ts';
 import { unreachableFrom } from '../src/unreachable.ts';
@@ -30,7 +32,7 @@ type Status =
   | { kind: 'ready'; email: string; tapped?: boolean }
   | { kind: 'saving'; email: string }
   | { kind: 'failed'; email: string }
-  | { kind: 'code'; email: string }
+  | { kind: 'code'; email: string; factors: HeldFactors; codeInstead: boolean }
   | { kind: 'used'; tapped: boolean }
   | { kind: 'expired'; tapped: boolean }
   | { kind: 'invalid'; tapped: boolean };
@@ -59,12 +61,12 @@ export default function ResetPassword() {
 
     api
       .checkResetLink(token)
-      .then(async ({ email, twoFactor }) => {
+      .then(async ({ email, twoFactor, factors }) => {
         // Only a read Try again started has words to wait for.
         if (reads > 0) await sendingSaid();
         if (!live) return;
         // With two-factor on the code comes first, and nothing changes until it passes.
-        if (twoFactor) setStatus({ kind: 'code', email });
+        if (twoFactor) setStatus({ kind: 'code', email, factors, codeInstead: false });
         else setStatus({ kind: 'ready', email, tapped: reads > 0 });
       })
       .catch(async (error: unknown) => {
@@ -195,12 +197,44 @@ export default function ResetPassword() {
   }
 
   if (status.kind === 'code') {
-    const email = status.email;
+    const { email, factors } = status;
+
+    if (factors.passkeys && passkeysHere() && !status.codeInstead)
+      return (
+        <PasskeyStep
+          title={t('waysCard.proveTitle')}
+          intro={t('passkey.resetLead', { email })}
+          failedTitle={t('recovery.failedTitle')}
+          failedBody={t('recovery.failedBody')}
+          onUse={async () => {
+            try {
+              const answer = await askPasskey(await api.resetPasskeyOptions(token));
+              if (answer == null) return 'closed';
+              await api.passResetCode(token, { passkey: answer });
+            } catch (error) {
+              const dead = deadFrom(error);
+              if (dead == null) return { refusal: error };
+              setStatus({ kind: dead, tapped: true });
+              return 'passed';
+            }
+            setStatus({ kind: 'ready', email, tapped: true });
+            return 'passed';
+          }}
+          onCodeInstead={() => setStatus({ ...status, codeInstead: true })}
+          onExpired={() => setStatus({ kind: 'expired', tapped: false })}
+          onBack={closeReset}
+        />
+      );
 
     return (
       <SecondFactorStep
+        recoveryOnly={factors.passkeys && !factors.app}
         intro={t('recovery.codeIntro', { email })}
-        recoveryIntro={t('recovery.codeRecoveryIntro')}
+        recoveryIntro={
+          factors.passkeys && !factors.app
+            ? t('passkey.recoveryLead')
+            : t('recovery.codeRecoveryIntro')
+        }
         submitLabel={t('recovery.continueToPassword')}
         pausedNote={t('recovery.nothingChanged')}
         failedTitle={t('recovery.failedTitle')}
