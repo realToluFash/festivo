@@ -210,6 +210,67 @@ final class PlanChangeTest extends ApiTestCase
     }
 
     #[Test]
+    #[TestWith(['month', '2027-02-28T09:00:00Z', '2027-03-28T09:00:00Z'])]
+    #[TestWith(['year', '2028-01-31T09:00:00Z', '2029-01-31T09:00:00Z'])]
+    public function freeCancellationWaitsUntilRenewalFinishes(string $interval, string $end, string $next): void
+    {
+        $start = '2027-01-31T09:00:00Z';
+        $this->deliver('evt_agency', 'subscription.created', $start, 'active', $start, $end, $interval, 'agency');
+        $sent = $this->paddle(['data' => [
+            'id' => 'sub_1',
+            'status' => 'active',
+            'custom_data' => ['plan' => 'agency'],
+            'current_billing_period' => ['starts_at' => $end, 'ends_at' => $next],
+            'billing_cycle' => ['interval' => $interval],
+            'scheduled_change' => ['action' => 'cancel', 'effective_at' => $next],
+        ]]);
+
+        $renewal = new DateTimeImmutable($end);
+        foreach ([$renewal->modify('-30 minutes'), $renewal->modify('+1 second')] as $at) {
+            self::mockTime($at);
+            $this->signIn($this->owner);
+            $this->client->jsonRequest('PUT', $this->path('scheduled-change'), ['plan' => 'free']);
+
+            self::assertSame([409, ErrorCode::PlanRenewing->type()], $this->refusal());
+            self::assertNull($this->card()['scheduled']);
+            self::assertSame([], $sent->value);
+        }
+
+        $this->deliver('evt_renewed', 'subscription.updated', $end, 'active', $end, $next, $interval, 'agency');
+        $this->signIn($this->owner);
+        $this->client->jsonRequest('PUT', $this->path('scheduled-change'), ['plan' => 'free']);
+
+        self::assertResponseStatusCodeSame(204);
+        self::assertSame(['plan' => 'free', 'at' => new DateTimeImmutable($next)->format(\DATE_ATOM)], $this->card()['scheduled']);
+        self::assertSame([['POST /subscriptions/sub_1/cancel', ['effective_from' => 'next_billing_period']]], $sent->value);
+    }
+
+    #[Test]
+    #[TestWith(['month', '2027-02-28T09:00:00Z'])]
+    #[TestWith(['year', '2028-01-31T09:00:00Z'])]
+    public function paddleRenewalLockRefusesFreeCancellationBeforeTheLocalCutoff(string $interval, string $end): void
+    {
+        $start = '2027-01-31T09:00:00Z';
+        $this->deliver('evt_solo', 'subscription.created', $start, 'active', $start, $end, $interval, 'solo');
+        $sent = $this->paddle(new MockResponse(Json\encode([
+            'error' => [
+                'type' => 'request_error',
+                'code' => 'subscription_locked_renewal',
+                'detail' => 'Unable to update subscription within 30 minutes of renewal.',
+            ],
+        ]), ['http_code' => 409]));
+        self::mockTime(new DateTimeImmutable($end)->modify('-1801 seconds'));
+        $this->signIn($this->owner);
+
+        $this->client->jsonRequest('PUT', $this->path('scheduled-change'), ['plan' => 'free']);
+
+        self::assertSame([409, ErrorCode::PlanRenewing->type()], $this->refusal());
+        self::assertSame([['POST /subscriptions/sub_1/cancel', ['effective_from' => 'next_billing_period']]], $sent->value);
+        $card = $this->card();
+        self::assertSame(['solo', null], [$card['plan'], $card['scheduled']]);
+    }
+
+    #[Test]
     public function atThePeriodsEndTheScheduledCancellationMovesToFreeAndDeletesNothing(): void
     {
         $this->paidMonthly();

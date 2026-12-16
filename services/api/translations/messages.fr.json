@@ -649,6 +649,7 @@
     "billing.plan_on_contract": "Cette organisation est sous contrat. Pour le modifier ou le renouveler, contactez-nous.",
     "billing.plan_change_scheduled": "Un changement de forfait est déjà prévu. Gardez d’abord le forfait actuel.",
     "billing.plan_change_unavailable": "Ce changement de forfait n’est pas disponible pour cet abonnement.",
+    "billing.cancel_renewing": "Cancellation was not scheduled. Your renewal will go ahead as scheduled. You can request cancellation after renewal finishes processing.",
     "billing.plan_renewing": "You can change paid plans after the renewal completes and your subscription is active.",
     "billing.keep_agency_renewing": "The renewal is already being processed. The move to Solo will go ahead.",
     "billing.payment_refused": "Le prestataire de paiement a refusé le prélèvement. Rien n’a été débité.",

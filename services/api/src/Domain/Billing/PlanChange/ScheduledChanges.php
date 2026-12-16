@@ -17,6 +17,7 @@ use App\Enum\Actor;
 use App\Enum\BillingInterval;
 use App\Enum\ErrorCode;
 use App\Enum\Plan;
+use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
 use App\Http\Exception\ApiException;
 use DateTimeImmutable;
@@ -28,6 +29,8 @@ final readonly class ScheduledChanges
 {
     public const string SCHEDULED = 'organisation.plan_change_scheduled';
     public const string UNDONE = 'organisation.plan_change_undone';
+
+    private const string CANCEL_RENEWING = 'billing.cancel_renewing';
 
     public function __construct(
         private PaymentProviderInterface $paymentProvider,
@@ -41,8 +44,15 @@ final readonly class ScheduledChanges
 
     public function schedule(Subscription $subscription, User $by): void
     {
+        $end = $subscription->getPeriodEnd();
+        if (SubscriptionSource::Paddle === $subscription->getSource() && null !== $end && $this->withinRenewalCutoff($end)) {
+            throw new ApiException(ErrorCode::PlanRenewing, self::CANCEL_RENEWING);
+        }
+
         try {
             $held = $this->paymentProvider->cancelAtPeriodEnd($subscription);
+        } catch (RenewalInProgress $exception) {
+            throw new ApiException(ErrorCode::PlanRenewing, self::CANCEL_RENEWING, previous: $exception);
         } catch (Throwable $exception) {
             throw new ApiException(ErrorCode::ServiceUnavailable, previous: $exception);
         }
@@ -82,7 +92,7 @@ final readonly class ScheduledChanges
         $end = $keeping ? $subscription->getScheduledAt() : $subscription->getPeriodEnd();
         if (
             null === $end
-            || $this->clock->now() >= $end->modify('-30 minutes')
+            || $this->withinRenewalCutoff($end)
             || SubscriptionStatus::Active !== $subscription->getStatus()
         ) {
             throw new ApiException(ErrorCode::PlanRenewing, $keeping ? 'billing.keep_agency_renewing' : 'billing.plan_renewing');
@@ -115,6 +125,11 @@ final readonly class ScheduledChanges
             $scheduled->value,
             $subscription->getPlan()->value,
         ]);
+    }
+
+    private function withinRenewalCutoff(DateTimeImmutable $end): bool
+    {
+        return $this->clock->now() >= $end->modify('-30 minutes');
     }
 
     private function keepAgency(Subscription $subscription, User $by): void
