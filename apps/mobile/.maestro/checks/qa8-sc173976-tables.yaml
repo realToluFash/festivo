@@ -1,4 +1,4 @@
-# sc-173976 (pass SWIPE=1 on a phone, where the sheet clips the card under its header): the Budget assistant's cost card counts tables before and after (3 → 0, 1, 2 and 100,000) in the account's language (scripted stack, !tool cost_change). Pass EVENT, SHOT.
+# sc-173976 (pass SWIPE=1 on a phone, where the sheet clips the card under its header): the Budget assistant's cost card counts tables before and after (3 → 0, 1, 2 and 100,000) in the account's language (scripted stack, !tool cost_change). Pass EVENT, SHOT. EVENT must have exactly three tables (every step asserts "3 →"); set the event to three tables before the run.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
