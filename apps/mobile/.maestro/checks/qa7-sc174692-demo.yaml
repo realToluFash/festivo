@@ -1,4 +1,4 @@
-# sc-174692: the app demo's Messages in ${STATE} (invitedGone or invitedGoneReached), ${ORIENT} the orientation, ${METRO_URL} the bundler.
+# sc-174692: the app demo's Messages in ${STATE} (run with invitedGone, then invitedGoneReached), ${ORIENT} the orientation, ${METRO_URL} the bundler.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}

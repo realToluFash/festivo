@@ -7,6 +7,9 @@ appId: host.exp.Exponent
     visible:
       id: 'messages.row.${MSG2}'
     timeout: 30000
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.noRecipientsLeft}}.*'
+    timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: list
 - tapOn:
@@ -15,6 +18,9 @@ appId: host.exp.Exponent
     visible:
       id: 'messages.who'
     timeout: 20000
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.noRecipientsLeft}}.*'
+    timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: thread
 - tapOn:

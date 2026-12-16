@@ -7,7 +7,7 @@ appId: host.exp.Exponent
     visible: '.*{{t:eventMessages.noRecipientsLeft}}.*'
     timeout: 20000
 - tapOn:
-    point: '18%,10%'
+    id: 'messages.conversation.back'
 - extendedWaitUntil:
     visible:
       id: 'messages.row.automatic'
