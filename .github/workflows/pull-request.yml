@@ -106,7 +106,6 @@ jobs:
           # The comments step compares the pull request's head with main, so
           # both have to exist locally.
           fetch-depth: 0
-      - uses: ./.github/actions/docker-hub-mirror
       - uses: actions/setup-node@v4
         with:
           node-version: 22
