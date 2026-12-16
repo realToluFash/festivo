@@ -10,7 +10,7 @@
   gap: var(--spaceSm);
   min-height: var(--sizeHit);
   color: var(--colorInk);
-  font: 500 14px/1.4 var(--fontFamily);
+  font: 500 15px/1.4 var(--fontFamily);
   cursor: pointer;
 }
 
@@ -22,10 +22,14 @@
   accent-color: var(--colorAccent);
 }
 
+.rt-check:has(> input:disabled) {
+  cursor: default;
+}
+
 .rt-box p.rt-line {
   margin: 0;
   padding-left: calc(22px + var(--spaceSm));
   color: var(--colorInkSecondary);
-  font: var(--typeSmall);
+  font: var(--typeBody);
   font-variant-numeric: tabular-nums;
 }

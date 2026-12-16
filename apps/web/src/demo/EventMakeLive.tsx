@@ -160,7 +160,12 @@ export function MakeLiveAsk({
               ))}
               {cost.reminders != null && <p className="ml-credits">{cost.reminders}</p>}
               {cost.tick != null && (
-                <RemindersTickBox tick={cost.tick} ticked={ticked} onTick={setTicked} />
+                <RemindersTickBox
+                  tick={cost.tick}
+                  ticked={ticked}
+                  onTick={setTicked}
+                  disabled={phase.at === 'sending'}
+                />
               )}
             </div>
           )

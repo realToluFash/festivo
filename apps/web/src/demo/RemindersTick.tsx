@@ -8,10 +8,12 @@ export function RemindersTickBox({
   tick,
   ticked,
   onTick,
+  disabled = false,
 }: {
   tick: RemindersTick;
   ticked: boolean;
   onTick: (ticked: boolean) => void;
+  disabled?: boolean;
 }) {
   const id = useId();
 
@@ -21,6 +23,7 @@ export function RemindersTickBox({
         <input
           type="checkbox"
           checked={ticked}
+          disabled={disabled}
           aria-describedby={`${id}-cost${tick.missed == null ? '' : ` ${id}-missed`}`}
           onChange={(event) => onTick(event.target.checked)}
           data-rt="tick"

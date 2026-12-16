@@ -211,9 +211,9 @@ function Row({
         <p className="am-line">{row.when}</p>
         {row.limit != null && <p className="am-line">{row.limit}</p>}
         <p className="am-line">{row.time}</p>
-        {k === 'reminders' && <RowMark k={k} id="am-reminders-short" />}
       </div>
       {row.paid != null && <Paid s={s} k={k} paid={row.paid} act={act} manage={manage} />}
+      {k === 'reminders' && <RowMark k={k} id="am-reminders-short" />}
       {row.paid != null && k === 'before' && <RowMark k={k} id="am-before-short" />}
       {row.gone != null && (
         <p className="am-inset am-next">
