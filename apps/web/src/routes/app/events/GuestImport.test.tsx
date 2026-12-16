@@ -380,6 +380,38 @@ describe('Import guests from a spreadsheet (sc-3781)', () => {
     }
   });
 
+  it('uses bare Spanish country names when the browser returns them for file warnings', async () => {
+    const engineOf = Intl.DisplayNames.prototype.of;
+    const browserNames = new Map([
+      ['PS', 'Palestina'],
+      ['HK', 'Hong Kong'],
+      ['MO', 'Macao'],
+    ]);
+    const displayName = vi.spyOn(Intl.DisplayNames.prototype, 'of').mockImplementation(function (
+      this: Intl.DisplayNames,
+      code,
+    ) {
+      return this.resolvedOptions().locale === 'es'
+        ? (browserNames.get(String(code)) ?? engineOf.call(this, code))
+        : engineOf.call(this, code);
+    });
+    try {
+      onImport();
+      await choose('Guests.csv', 'Name,Mobile\nGabi,+970 12\nHana,+852 1234\nIni,+853 12345');
+      fireEvent.click(await screen.findByRole('button', { name: 'Next · fix 3 rows' }));
+      await act(() => i18next.changeLanguage('es'));
+
+      expect(
+        await screen.findByText('Este número es demasiado corto para Palestina.'),
+      ).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para Hong Kong.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para Macao.')).toBeTruthy();
+    } finally {
+      displayName.mockRestore();
+      await act(() => i18next.changeLanguage('en'));
+    }
+  });
+
   it('with rows still open, sends nothing and puts focus on the first open row', async () => {
     const sent = onImport();
     await toFixRows();
