@@ -74,7 +74,7 @@ export function sentMessageTime(
     : messageDateTime(message.sentAt, timeZone, locale);
 }
 
-/** A channel line's time: alone today, with its day and date on an earlier day, in the event's zone. */
+/** A channel line's time: alone today, with its date on an earlier day ("Dec 13, 12:31"), today being the event's. */
 export function reachWhen(at: string, now: Date, timeZone: string, locale: string): string {
   return wallDay(at, timeZone) === wallDay(now, timeZone)
     ? formatEventClock(at, timeZone, locale)

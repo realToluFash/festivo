@@ -4,7 +4,7 @@ import { createInstance, type TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
-import { beforeDeliveryWhen, messageDateTime } from './guestMessages.ts';
+import { beforeDeliveryWhen, messageDateTime, reachWhen } from './guestMessages.ts';
 import {
   EMPTY_SHOW,
   type WhoCan,
@@ -127,6 +127,18 @@ describe('Who it reached: what a member may do on each row (sc-3966)', () => {
         .sections.flatMap(({ people }) => people)
         .find(({ guestId }) => guestId === 'cy')?.told,
     ).toEqual(told.cy);
+  });
+});
+
+describe('the time on a line that arrived (sc-3966, qa #182652)', () => {
+  const zone = 'America/New_York';
+  const now = new Date('2026-12-16T03:00:00Z');
+
+  it.each([
+    ['2026-12-15T20:00:00Z', '15:00'],
+    ['2026-12-14T20:00:00Z', 'Dec 14, 15:00'],
+  ])('writes %s as %s, the day being the event’s and not UTC’s', (at, words) => {
+    expect(reachWhen(at, now, zone, 'en-US')).toBe(words);
   });
 });
 
