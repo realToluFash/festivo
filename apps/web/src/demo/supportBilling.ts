@@ -448,6 +448,8 @@ export const NONE_YET: Readonly<Record<Exclude<Section, 'account' | 'overrides'>
 
 export const PLAN_NAMES: Readonly<Record<PlanKey, string>> = {
   free: 'Free',
+  solo: 'Solo',
+  agency: 'Agency',
   enterprise: 'Enterprise',
 };
 

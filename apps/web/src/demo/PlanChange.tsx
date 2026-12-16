@@ -8,7 +8,9 @@ import { ComparePlans, PlanAsk, type PlanAskKind } from './ComparePlans.tsx';
 import {
   CATALOGUE,
   COMPARE_WORDS,
+  NEXT_MONTH,
   NEXT_YEAR,
+  type PaidKey,
   type Period,
   catalogueOf,
   houseDate,
@@ -49,6 +51,7 @@ export function PlanChange({
   const [compare, setCompare] = useState(start.compare);
   const [ask, setAsk] = useState(start.ask);
   const [talk, setTalk] = useState(start.talk);
+  const [buying, setBuying] = useState(start.buying);
   const [hosted, setHosted] = useState<'plan' | 'update' | null>(start.checkout ? 'plan' : null);
   const [said, setSaid] = useState('');
   const [now, setNow] = useState(() => Date.now());
@@ -57,12 +60,15 @@ export function PlanChange({
   const changePlan = useRef<HTMLButtonElement>(null);
   const keepPlan = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const current = plan === 'enterprise' ? 'enterprise' : 'free';
+  const onPlan = plan === 'free' || plan === 'confirming' ? null : plan;
+  const current = onPlan ?? 'free';
+  const onName =
+    onPlan == null ? w.free : onPlan === 'enterprise' ? w.enterprise : pw.names[onPlan];
   const planWaiting = plan === 'confirming' && planPaidAt != null;
   const pending = scheduled || yearPaidAt != null;
   const planLine = (on: Period = period, until = renews) =>
     (on === 'year' ? w.yearly : w.monthly)(
-      money(CATALOGUE.enterprise.prices[currency][on], currency, locale),
+      money(CATALOGUE[onPlan ?? 'enterprise'].prices[currency][on], currency, locale),
       shortDate(until, locale),
     );
 
@@ -107,6 +113,7 @@ export function PlanChange({
     setAsk(null);
     setCompare(false);
     if (kind === 'upgrade') {
+      setBuying(null);
       setHosted('plan');
     } else if (kind === 'yearly') {
       setYearPaidAt(Date.now());
@@ -119,7 +126,14 @@ export function PlanChange({
     }
   };
 
+  const buy = (target: PaidKey, on: Period) => {
+    setBuying({ plan: target, period: on });
+    setCompare(false);
+    setHosted('plan');
+  };
+
   const closeHosted = () => {
+    if (plan !== 'confirming') setBuying(null);
     setHosted(null);
     focusLater(() => changePlan.current);
   };
@@ -133,10 +147,18 @@ export function PlanChange({
   };
 
   const planLands = () => {
-    setPlan('enterprise');
+    const bought = buying?.plan ?? 'enterprise';
+    const on = buying?.period ?? 'month';
+    const until = on === 'year' ? NEXT_YEAR : NEXT_MONTH;
+    setPlan(bought);
+    setPeriod(on);
+    setRenews(until);
+    setBuying(null);
     setPlanPaidAt(null);
     setDowngraded(false);
-    setSaid(`${cw.yourPlan}: ${W.enterprise}. ${planLine()}.`);
+    setSaid(
+      `${cw.yourPlan}: ${bought === 'enterprise' ? W.enterprise : pw.names[bought]}. ${(on === 'year' ? w.yearly : w.monthly)(money(CATALOGUE[bought].prices[currency][on], currency, locale), shortDate(until, locale))}.`,
+    );
     focusLater(() => changePlan.current);
   };
 
@@ -144,13 +166,13 @@ export function PlanChange({
     setYearPaidAt(null);
     setPeriod('year');
     setRenews(NEXT_YEAR);
-    setSaid(`${cw.yourPlan}: ${W.enterprise}. ${planLine('year', NEXT_YEAR)}.`);
+    setSaid(`${cw.yourPlan}: ${onName}. ${planLine('year', NEXT_YEAR)}.`);
     focusLater(() => changePlan.current);
   };
 
   const keepEnterprise = () => {
     setScheduled(false);
-    setSaid(pw.kept(pw.names.enterprise));
+    setSaid(pw.kept(onName));
     focusLater(() => changePlan.current);
   };
 
@@ -170,8 +192,7 @@ export function PlanChange({
   };
 
   const steps = manages && plan !== 'confirming' && !pending;
-  const selfServeSteps =
-    steps && plan === 'enterprise' && catalogue.enterprise.sales === 'self_serve';
+  const selfServeSteps = steps && onPlan != null && catalogue[onPlan].sales === 'self_serve';
 
   return (
     <>
@@ -181,13 +202,13 @@ export function PlanChange({
           <div className="pb-plan-name">
             <Says>
               <span ref={planName} tabIndex={-1}>
-                {plan === 'enterprise' ? w.enterprise : w.free}
+                {onName}
               </span>
             </Says>
           </div>
-          {plan === 'enterprise' && <OnCard>{planLine()}</OnCard>}
+          {onPlan != null && <OnCard>{planLine()}</OnCard>}
           {downgraded && plan === 'free' && <OnCard>{pw.downgraded}</OnCard>}
-          {plan === 'enterprise' && scheduled && (
+          {onPlan != null && scheduled && (
             <div className="bl-inset cp-plan-inset">
               <Glyph name="clock" size={18} weight={2.2} />
               <div className="bl-inset-words">
@@ -195,7 +216,7 @@ export function PlanChange({
               </div>
               {manages && (
                 <button ref={keepPlan} type="button" className="desk-text" onClick={keepEnterprise}>
-                  {pw.keep(pw.names.enterprise)}
+                  {pw.keep(onName)}
                 </button>
               )}
             </div>
@@ -239,9 +260,9 @@ export function PlanChange({
         {said}
       </p>
 
-      {start.selfServe && (
+      {(start.selfServe || scheduled || planWaiting) && (
         <div className="bl-demo-only">
-          <p>{W.sandbox}</p>
+          {start.selfServe && <p>{W.sandbox}</p>}
           {scheduled && (
             <button type="button" className="desk-text" onClick={periodEnds}>
               {longDate(renews, locale)} comes
@@ -265,8 +286,10 @@ export function PlanChange({
           lang={lang}
           locale={locale}
           talk={talk}
+          period={start.comparePeriod}
           onTalk={setTalk}
           onUpgrade={() => openAsk('upgrade')}
+          onBuy={buy}
           onDowngrade={() => openAsk('downgrade')}
           onClose={closeCompare}
         />
@@ -300,7 +323,15 @@ export function PlanChange({
           onConfirm={closeHosted}
         >
           <HostedStandIn
-            hosted={{ kind: hosted }}
+            hosted={
+              hosted === 'plan'
+                ? {
+                    kind: 'plan',
+                    plan: buying?.plan ?? 'enterprise',
+                    period: buying?.period ?? 'month',
+                  }
+                : { kind: 'update' }
+            }
             currency={currency}
             locale={locale}
             onPay={planPaid}

@@ -11,6 +11,8 @@ import {
   LIMIT_ORDER,
   type Meter,
   NEXT_MONTH,
+  type PaidKey,
+  type Period,
   NEXT_YEAR,
   PLAN_ORDER,
   type PlanKey,
@@ -20,7 +22,7 @@ import {
   houseDate,
   includes,
   limitCell,
-  priceLines,
+  periodLines,
   priceText,
   sentWhen,
   stepOf,
@@ -60,20 +62,26 @@ export function ComparePlans({
   lang,
   locale,
   talk,
+  period: startPeriod = 'month',
   onTalk,
   onUpgrade,
+  onBuy,
   onDowngrade,
   onClose,
 }: Shared & {
   buyer: Buyer;
   talk: Talk;
+  period?: Period;
   onTalk: (talk: Talk) => void;
   onUpgrade: () => void;
+  /** Solo or Agency at the interval chosen: Paddle's hosted checkout opens at the price shown (sc-181851). */
+  onBuy: (plan: PaidKey, period: Period) => void;
   onDowngrade: () => void;
   onClose: () => void;
 }) {
   const w = COMPARE_WORDS[lang];
   const captionId = useId();
+  const [period, setPeriod] = useState<Period>(startPeriod);
   const tax = taxLine(buyer, lang);
   const plans = PLAN_ORDER.map((key) => catalogue[key]);
   const selfServe = plans.some((plan) => plan.key !== 'free' && plan.sales === 'self_serve');
@@ -82,6 +90,7 @@ export function ComparePlans({
     <Dialog title={w.title} verb={null} dismiss={w.close} onDismiss={onClose} onConfirm={onClose}>
       <div className="cp">
         {selfServe && <p className="cp-test">{w.testCatalogue}</p>}
+        <PeriodChoice period={period} lang={lang} onChoose={setPeriod} />
         <div className="cp-table-wrap">
           <table className="cp-table" aria-describedby={tax == null ? undefined : captionId}>
             <caption className="cp-hidden">{w.caption}</caption>
@@ -93,6 +102,7 @@ export function ComparePlans({
                     key={plan.key}
                     plan={plan}
                     current={current}
+                    period={period}
                     currency={currency}
                     buyer={buyer}
                     lang={lang}
@@ -106,7 +116,7 @@ export function ComparePlans({
                 <tr key={key}>
                   <th scope="row">{w.limits[key]}</th>
                   {plans.map((plan) => (
-                    <td key={plan.key} className="cp-amount">
+                    <td key={plan.key} className="cp-amount" data-plan={w.names[plan.key]}>
                       {limitCell(plan, key, locale, lang)}
                     </td>
                   ))}
@@ -116,7 +126,7 @@ export function ComparePlans({
                 <tr key={feature}>
                   <th scope="row">{w.features[feature]}</th>
                   {plans.map((plan) => (
-                    <td key={plan.key}>
+                    <td key={plan.key} data-plan={w.names[plan.key]}>
                       {includes(plan, feature) ? (
                         <span className="cp-mark is-in">
                           <Glyph name="tick" size={16} weight={2.6} className="cp-tick" />
@@ -150,12 +160,15 @@ export function ComparePlans({
               catalogue={catalogue}
               current={current}
               meter={meter}
+              period={period}
               currency={currency}
+              buyer={buyer}
               lang={lang}
               locale={locale}
               talk={talk}
               onTalk={onTalk}
               onUpgrade={onUpgrade}
+              onBuy={onBuy}
               onDowngrade={onDowngrade}
             />
           ))}
@@ -165,9 +178,49 @@ export function ComparePlans({
   );
 }
 
+/** Monthly or yearly, for every price in the table and for what Buy charges. */
+function PeriodChoice({
+  period,
+  lang,
+  onChoose,
+}: {
+  period: Period;
+  lang: Lang;
+  onChoose: (period: Period) => void;
+}) {
+  const w = COMPARE_WORDS[lang];
+  const name = useId();
+  const choices: readonly [Period, string][] = [
+    ['month', w.monthlyChoice],
+    ['year', w.yearlyChoice],
+  ];
+
+  return (
+    <fieldset className="cp-period">
+      <legend className="cp-period-legend">{w.interval}</legend>
+      <div className="cp-period-choices">
+        {choices.map(([value, label]) => (
+          <label key={value} className={value === period ? 'cp-period-one is-on' : 'cp-period-one'}>
+            <input
+              type="radio"
+              name={name}
+              value={value}
+              checked={value === period}
+              onChange={() => onChoose(value)}
+            />
+            {value === period && <Glyph name="tick" size={16} weight={2.6} />}
+            {label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 function PlanHead({
   plan,
   current,
+  period,
   currency,
   buyer,
   lang,
@@ -175,13 +228,14 @@ function PlanHead({
 }: {
   plan: PlanTerms;
   current: PlanKey;
+  period: Period;
   currency: Currency;
   buyer: Buyer;
   lang: Lang;
   locale: string;
 }) {
   const w = COMPARE_WORDS[lang];
-  const price = priceLines(plan, currency, locale, lang, buyer);
+  const price = periodLines(plan, period, currency, locale, lang, buyer);
 
   return (
     <th scope="col" className={plan.key === current ? 'cp-head is-current' : 'cp-head'}>
@@ -198,21 +252,29 @@ function PlanBox({
   catalogue,
   current,
   meter,
+  period,
+  currency,
+  buyer,
   lang,
   locale,
   talk,
   onTalk,
   onUpgrade,
+  onBuy,
   onDowngrade,
 }: Shared & {
   plan: PlanTerms;
+  period: Period;
+  buyer: Buyer;
   talk: Talk;
   onTalk: (talk: Talk) => void;
   onUpgrade: () => void;
+  onBuy: (plan: PaidKey, period: Period) => void;
   onDowngrade: () => void;
 }) {
   const w = COMPARE_WORDS[lang];
   const step = stepOf(plan, current);
+  const paid: PaidKey | null = plan.key === 'free' ? null : plan.key;
   const lines = changesFor(plan, catalogue[current], meter, locale, lang);
 
   return (
@@ -235,6 +297,21 @@ function PlanBox({
           {w.upgrade}
         </button>
       )}
+      {step === 'buy' && paid != null && (
+        <>
+          <p className="cp-talk-line">
+            {w.buyLine(periodLines(plan, period, currency, locale, lang, buyer).main)}
+          </p>
+          <button
+            type="button"
+            className="button button-primary cp-go"
+            onClick={() => onBuy(paid, period)}
+          >
+            {w.buy(w.names[plan.key])}
+          </button>
+        </>
+      )}
+      {step === 'elsewhere' && <p className="cp-talk-line">{w.elsewhere}</p>}
       {step === 'downgrade' && (
         <button type="button" className="button cp-go" onClick={onDowngrade}>
           {w.downgrade}
@@ -365,6 +442,7 @@ export function PlanAsk({
   const now = w.names[current];
   const free = w.names.free;
   const enterprise = catalogue.enterprise;
+  const onPlan = catalogue[current];
   const end = houseDate(ends, locale);
 
   if (kind === 'upgrade') {
@@ -427,8 +505,8 @@ export function PlanAsk({
         line={
           ready
             ? w.yearlyLine(
-                priceText(enterprise.prices[currency].year, currency, buyer, locale, lang),
-                priceText(yearlyDue(enterprise, currency, ends), currency, buyer, locale, lang),
+                priceText(onPlan.prices[currency].year, currency, buyer, locale, lang),
+                priceText(yearlyDue(onPlan, currency, ends), currency, buyer, locale, lang),
                 houseDate(NEXT_YEAR, locale),
               )
             : w.previewing
