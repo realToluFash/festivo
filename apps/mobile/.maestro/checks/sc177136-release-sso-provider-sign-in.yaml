@@ -1,0 +1,15 @@
+# sc-177136, release build: on the stack's provider page (Android Custom Tab), signs in as WHO, then waits for Single sign-on to settle on a result or the load-failed block.
+appId: com.soirely.app
+---
+- tapOn:
+    point: 65%,16%
+- eraseText: 80
+- inputText: ${WHO}
+- hideKeyboard
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: '(sso\.card|sso\.retry)'
+    timeout: 45000
+- waitForAnimationToEnd
+- takeScreenshot: settled

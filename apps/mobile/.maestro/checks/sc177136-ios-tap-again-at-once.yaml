@@ -1,0 +1,18 @@
+# sc-177136 on iOS: right after the sheet closed, taps Test again (or Test sign-on) and expects the system sign-in prompt, then cancels it.
+appId: host.exp.Exponent
+---
+- tapOn:
+    id: '(sso\.step|sso\.testAgain)'
+- extendedWaitUntil:
+    visible:
+      text: 'Continu(e|ar|er)'
+    timeout: 10000
+- takeScreenshot: prompt-again
+- tapOn:
+    text: 'Cancel|Cancelar|Annuler'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '(sso\.step|sso\.testAgain)'
+    timeout: 10000
+- takeScreenshot: cancelled
