@@ -835,6 +835,7 @@ final class AnswerRemindersTest extends ApiTestCase
     {
         $this->as('POST', '/api/events/' . ($eventId ?? $this->eventId) . '/make-live');
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::connection()->executeStatement('UPDATE events SET answer_reminder_texts = true WHERE id = :id', ['id' => ($eventId ?? $this->eventId)]);
     }
 
     /** @param array<string, mixed> $fields */

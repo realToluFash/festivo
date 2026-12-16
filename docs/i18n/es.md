@@ -1117,3 +1117,5 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   `web|mobile:eventMessages.pageSeenAt|pageNotSeen`, `guestPageWriting.*`). «Visto a
   las {{time}}» y «Aún no se ha visto» indican si se ha abierto la página con el mensaje.
   La opción «Impedir que {{guest}} escriba desde su página» afecta al envío desde esa página.
+
+- **16 dic. 2026. Conversaciones terminadas en la web** (sc-173030). El aviso al intentar poner una conversación en espera cita el encabezado de la sección, «Terminadas».

@@ -992,7 +992,7 @@ function GiveSheet({
                     </Text>
                   </View>
                   <View {...hidden}>
-                    <Glyph name="chevron" size={18} ink={tokens.colorAccentText} />
+                    <Glyph name="arrow" size={18} ink={tokens.colorAccentText} weight={2.4} />
                   </View>
                 </Pressable>
               );

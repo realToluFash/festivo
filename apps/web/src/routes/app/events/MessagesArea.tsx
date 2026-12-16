@@ -235,7 +235,13 @@ import { WaysPast } from './MessagesWaysPast.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
 import { FailedMessageLine } from './FailedMessageLine.tsx';
 import { type Editing, type Held, EditBox, NotSentLine, Unsent } from './MessagesScheduled.tsx';
-import { InvitationCard, InviteCard, InviteInset, NoteBox } from './MessagesInvite.tsx';
+import {
+  InvitationCard,
+  InviteCard,
+  InviteInset,
+  inviteRemindersOffer,
+  NoteBox,
+} from './MessagesInvite.tsx';
 import { ChangeMessageLines, TellSheet, UntoldBanner } from './TellGuests.tsx';
 import { stillHeld } from '../../../layers.ts';
 import { useAskedTell, useTellTexts } from './useTellWhatsApp.ts';
@@ -369,7 +375,7 @@ interface Desk {
   guestReadFailed: boolean;
   guestListFailed: boolean;
   guestRetry: { attempt: number; pending: boolean };
-  retryGuests: () => void;
+  retryGuests: (onSettled?: () => void) => void;
   whyOff: string | undefined;
   /** The words `whyOff` names, said again above Who it reached's Resend as the demo's `closedReached` draws them. */
   whyOffWords: string | undefined;
@@ -485,10 +491,14 @@ export function MessagesArea({
     failed: false,
   });
   const [guestRetry, setGuestRetry] = useState({ attempt: 0, pending: false });
-  const retryGuests = () =>
+  const guestRetrySettled = useRef<(() => void) | null>(null);
+  const retryGuests = (onSettled?: () => void) => {
+    if (guestRetry.pending) return;
+    guestRetrySettled.current = onSettled ?? null;
     setGuestRetry((retry) =>
       retry.pending ? retry : { attempt: retry.attempt + 1, pending: true },
     );
+  };
   const [said, setSaid] = useState('');
   const { root, focus, shown } = useDeskFocus<HTMLDivElement>();
   const whyId = useId();
@@ -598,17 +608,19 @@ export function MessagesArea({
     ).then(
       (all) => {
         if (!current) return;
-        setGuestRead({ loaded: all, failed: false });
         finishRetry();
+        setGuestRead({ loaded: all, failed: false });
       },
       () => {
         if (!current) return;
-        setGuestRead((was) => (was.failed ? was : { ...was, failed: true }));
         finishRetry();
+        setGuestRead((was) => (was.failed ? was : { ...was, failed: true }));
       },
     );
 
     function finishRetry(): void {
+      guestRetrySettled.current?.();
+      guestRetrySettled.current = null;
       setGuestRetry((retry) => (retry.pending ? { ...retry, pending: false } : retry));
     }
 
@@ -698,14 +710,16 @@ export function MessagesArea({
     if (onePane && !open && listBody.current != null) listBody.current.scrollTop = listAt.current;
   }, [onePane, open]);
 
-  function switchRow(key: Asking | 'beforeYouComeTexts', on: boolean): void {
+  function switchRow(key: Asking | 'remindersTexts' | 'beforeYouComeTexts', on: boolean): void {
     switching.current = true;
     const call =
       key === 'reminders'
         ? api.switchAnswerReminders(event.id, on)
-        : key === 'beforeYouCome'
-          ? api.switchBeforeYouCome(event.id, on)
-          : api.switchBeforeYouComeTexts(event.id, on);
+        : key === 'remindersTexts'
+          ? api.switchAnswerReminderTexts(event.id, on)
+          : key === 'beforeYouCome'
+            ? api.switchBeforeYouCome(event.id, on)
+            : api.switchBeforeYouComeTexts(event.id, on);
     call
       .then(
         (shown) => {
@@ -715,9 +729,11 @@ export function MessagesArea({
           const [name, nowOn] =
             key === 'reminders'
               ? [t('eventMessages.automatic.reminders'), reminders != null && shownOn(reminders)]
-              : key === 'beforeYouCome'
-                ? [t('eventMessages.automatic.before'), before != null && shownOn(before)]
-                : [t('eventMessages.automatic.beforeTexts'), before?.texts === true];
+              : key === 'remindersTexts'
+                ? [t('eventMessages.automatic.remindersTexts'), reminders?.texts === true]
+                : key === 'beforeYouCome'
+                  ? [t('eventMessages.automatic.before'), before != null && shownOn(before)]
+                  : [t('eventMessages.automatic.beforeTexts'), before?.texts === true];
           say(
             nowOn
               ? t('eventMessages.automatic.isOn', { name })
@@ -739,9 +755,9 @@ export function MessagesArea({
     else switchRow(row.key, false);
   }
 
-  function pressTexts(row: BeforeYouComeRow): void {
+  function pressTexts(row: AutomaticMessageRow | BeforeYouComeRow): void {
     if (!manage || !row.available || switching.current) return;
-    switchRow('beforeYouComeTexts', !row.texts);
+    switchRow(row.key === 'reminders' ? 'remindersTexts' : 'beforeYouComeTexts', !row.texts);
   }
 
   const [words, setWords] = useState<ComposerWords | null>(null);
@@ -2537,7 +2553,10 @@ function ComposePane({
   const [stopRefusals, setStopRefusals] = useState(0);
   const checked = useRef(0);
   const { requestKey, clearRequest } = useMessageRequestKey();
-  const guests = desk.guests;
+  const { guests, guestRetry, retryGuests, focus } = desk;
+  const listFailed = first.follows == null && desk.guestListFailed;
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const restoreRetryFocus = useRef(false);
   const [book, setBook] = useState<AudienceBook>(NO_BOOK);
   useEffect(() => onBook?.(book), [book, onBook]);
   const counted = useAudienceMatch(
@@ -2830,6 +2849,15 @@ function ComposePane({
       : people.length === 0
         ? t('eventMessages.nobodyToPreview')
         : null;
+  const previewUnavailable = listFailed || previewOff != null;
+
+  useLayoutEffect(() => {
+    if (guestRetry.pending || !restoreRetryFocus.current) return;
+    restoreRetryFocus.current = false;
+    if (step.kind !== 'write' || off || previewing) return;
+    if (listFailed) retryButton.current?.focus();
+    else focus(previewUnavailable ? 'to-chip' : 'preview');
+  }, [focus, guestRetry.pending, listFailed, off, previewUnavailable, previewing, step.kind]);
 
   function preview(on: boolean): void {
     setPreviewing(on);
@@ -3164,10 +3192,12 @@ function ComposePane({
               <button
                 type="button"
                 className="desk-text mg-preview-tool"
-                aria-describedby={previewOff == null ? undefined : `${ids}-preview-off`}
+                aria-describedby={
+                  listFailed || previewOff == null ? undefined : `${ids}-preview-off`
+                }
                 data-focus="preview"
-                {...offButton(previewOff != null)}
-                onClick={() => previewOff == null && preview(true)}
+                {...offButton(previewUnavailable)}
+                onClick={() => !previewUnavailable && preview(true)}
               >
                 <Glyph name="eye" size={17} weight={2.2} />
                 {t('eventMessages.preview')}
@@ -3189,7 +3219,22 @@ function ComposePane({
             </button>
           </div>
         )}
-        {step.kind === 'write' && !off && previewOff != null && guests != null && (
+        {step.kind === 'write' && !off && listFailed && (
+          <InviteGuestListFailure
+            key={guestRetry.pending ? guestRetry.attempt - 1 : guestRetry.attempt}
+            retryRef={retryButton}
+            checking={guestRetry.pending}
+            message={t('eventMessages.guestListFailed')}
+            retryLabel={t('eventMessages.tryAgain')}
+            onRetry={() =>
+              retryGuests(() => {
+                restoreRetryFocus.current =
+                  retryButton.current != null && document.activeElement === retryButton.current;
+              })
+            }
+          />
+        )}
+        {step.kind === 'write' && !off && !listFailed && previewOff != null && guests != null && (
           <p id={`${ids}-preview-off`} className="mg-why">
             <Glyph name="info" size={16} weight={2.2} />
             <span>{previewOff}</span>
@@ -3222,6 +3267,7 @@ function InviteCompose({
   const [noteWrong, setNoteWrong] = useState<string | null>(null);
   const [pressed, setPressed] = useState(false);
   const [again, setAgain] = useState(false);
+  const [remindersTicked, setRemindersTicked] = useState(false);
   const [toOpen, setToOpen] = useState(first.openTo);
   const [choosing, setChoosing] = useState(false);
   const [whoWrong, setWhoWrong] = useState<string | null>(null);
@@ -3417,6 +3463,7 @@ function InviteCompose({
     }
     setStopRefusals(0);
     setCancelled(false);
+    setRemindersTicked(false);
     setStep({ kind: 'checking' });
     desk.focus('check');
     count(channels, again, () => desk.focus('check'));
@@ -3435,6 +3482,9 @@ function InviteCompose({
       again,
       ...(without.length > 0 ? { without } : {}),
       ...(check.rates == null ? {} : { rates: check.rates }),
+      ...(remindersTicked && inviteRemindersOffer(check, channels) != null
+        ? { remindersBySms: true }
+        : {}),
     };
     const request = requestKey(input);
     gate
@@ -3649,6 +3699,8 @@ function InviteCompose({
             channels={channels}
             event={desk.event}
             untold={(one) => untoldWords(one, t)}
+            ticked={remindersTicked}
+            onTick={setRemindersTicked}
             onAgain={(next) => {
               setAgain(next);
               count(channels, next);

@@ -23,6 +23,7 @@ class TabCycleView(context: Context, appContext: AppContext) : ExpoView(context,
 internal class TabCycle(
   private val pageId: String,
   private val barId: String,
+  private val skippedStopId: String? = null,
 ) {
   fun move(root: View, focused: View?, event: KeyEvent): Boolean {
     if (focused == null || event.keyCode != KeyEvent.KEYCODE_TAB || event.action != KeyEvent.ACTION_DOWN) return false
@@ -31,8 +32,9 @@ internal class TabCycle(
 
     val page = ReactFindViewUtil.findView(root, pageId) ?: return false
     val bar = ReactFindViewUtil.findView(root, barId) ?: return false
+    val skippedStop = skippedStopId?.let { ReactFindViewUtil.findView(page, it) }
     val stops = buildList {
-      addStops(page)
+      addStops(page, skippedStop?.takeUnless { it === focused })
       addStops(bar)
     }
     val at = stops.indexOf(focused)
@@ -42,11 +44,11 @@ internal class TabCycle(
     return stops[Math.floorMod(at + step, stops.size)].requestFocus()
   }
 
-  private fun MutableList<View>.addStops(view: View) {
+  private fun MutableList<View>.addStops(view: View, skippedStop: View? = null) {
     if (!view.isShown || view.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) return
-    if (view.isFocusable && view.isEnabled && view !is ScrollView) add(view)
+    if (view !== skippedStop && view.isFocusable && view.isEnabled && view !is ScrollView) add(view)
     if (view is ViewGroup) {
-      for (index in 0 until view.childCount) addStops(view.getChildAt(index))
+      for (index in 0 until view.childCount) addStops(view.getChildAt(index), skippedStop)
     }
   }
 }

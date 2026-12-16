@@ -20,7 +20,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
-import { creditLines, remindersFigure } from '../kit/checkCredits.ts';
+import { creditLines, remindersFigure, remindersTextsOffer } from '../kit/checkCredits.ts';
 import { type EditPart } from '../kit/eventNav.ts';
 import { useSignedIn } from '../signedIn.ts';
 import {
@@ -47,6 +47,7 @@ import {
   useStopRefusal,
 } from './MessagesStop.tsx';
 import { onceSendingSaid, readOut } from './ReadOut.tsx';
+import { RemindersTick } from './RemindersTick.tsx';
 import { type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { Glyph } from './Glyph.tsx';
 import { DeliveryMark } from './MessageMarks.tsx';
@@ -207,6 +208,7 @@ export function useMakeLive({
           key: randomUUID(),
           sending: false,
           failed: false,
+          ticked: false,
         });
       } else {
         setAsking(null);
@@ -283,6 +285,7 @@ export function useMakeLive({
       event.id,
       offer.key,
       offer.check.rates,
+      offer.ticked && remindersTextsOffer(offer.check, offerLines(offer)) != null,
     );
     if (!stopped && sent.kind !== 'failed') await onceSendingSaid(t('eventLive.sending'));
 
@@ -348,7 +351,14 @@ export function useMakeLive({
           asking?.kind === 'offer' ? (
             <>
               <MessagesStopNotice timeZone={event.timeZone} testID="events.makeLive.stop.notice" />
-              <OfferCost offer={asking} />
+              <OfferCost
+                offer={asking}
+                onTick={() =>
+                  asking.kind === 'offer' &&
+                  !asking.sending &&
+                  setAsking({ ...asking, ticked: !asking.ticked })
+                }
+              />
               <StopRefusalLine
                 refusal={stopRefusal}
                 press={stopPress}
@@ -389,13 +399,11 @@ export function useMakeLive({
 }
 
 /** What the texts and WhatsApp messages cost, as Messaging B's check says it: the credits and Credits after sending, or sc-3963's wait lines in its place; nothing when every guest is sent it by email (sc-3971). */
-function OfferCost({ offer }: { offer: LiveOffer }) {
+function OfferCost({ offer, onTick }: { offer: LiveOffer; onTick: () => void }) {
   const { t } = useTranslation();
-  const lines = creditLines(offer.check, ['email', 'sms', 'whatsapp']).filter(
-    (line) => line.kind !== 'emailEitherWay' || offer.check.toldByEmail > 0,
-  );
-
+  const lines = offerLines(offer);
   const reminders = remindersFigure(offer.check, lines);
+  const texts = remindersTextsOffer(offer.check, lines);
 
   if (lines.length === 0) return null;
 
@@ -433,7 +441,21 @@ function OfferCost({ offer }: { offer: LiveOffer }) {
           {t('eventMessages.remindersLine', { count: reminders })}
         </Text>
       )}
+      {texts != null && (
+        <RemindersTick
+          offer={texts}
+          ticked={offer.ticked}
+          disabled={offer.sending}
+          onTick={onTick}
+        />
+      )}
     </View>
+  );
+}
+
+function offerLines(offer: LiveOffer) {
+  return creditLines(offer.check, ['email', 'sms', 'whatsapp']).filter(
+    (line) => line.kind !== 'emailEitherWay' || offer.check.toldByEmail > 0,
   );
 }
 

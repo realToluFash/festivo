@@ -10,13 +10,13 @@ import {
   getCountries,
   getCountryCallingCode,
   parsePhoneNumberFromString,
-  validatePhoneNumberLength,
 } from 'libphonenumber-js/min';
 
 import { emailProblem } from './forms.ts';
 import { COMPANIONS_MAXIMUM, GUEST_NAME_MAXIMUM, nameLength } from './guestForm.ts';
 import { foldedName, groupNameLength } from './guestGroups.ts';
 import { IMPORT_ROWS_MOST, importRowProblems } from './guestImportRows.ts';
+import { phoneOutOfLength } from './phone.ts';
 import type { PastedGuestRow } from './pastedGuestList.ts';
 import { upToVisible } from './visibleText.ts';
 
@@ -557,12 +557,12 @@ function readPhone(cell: string): PhoneRead {
   const international = typed.replace(/^00/u, '+');
   if (!international.startsWith('+')) return { kind: 'noCode', typed };
   const parsed = parsePhoneNumberFromString(international);
-  const length = validatePhoneNumberLength(international);
+  const too = phoneOutOfLength(international);
   const country =
     parsed?.country ?? parsed?.getPossibleCountries()[0] ?? mainCountry(parsed?.countryCallingCode);
 
-  if (parsed == null || country == null || length != null) {
-    return { kind: 'length', typed, too: length === 'TOO_LONG' ? 'long' : 'short', country };
+  if (parsed == null || country == null || too != null) {
+    return { kind: 'length', typed, too: too ?? 'short', country };
   }
 
   return { kind: 'ok', mobile: { countryCode: country, number: parsed.number } };
@@ -596,7 +596,7 @@ function withCountry(
   typed: string,
   country: CountryCode,
 ): { countryCode: string; number: string } | null {
-  if (validatePhoneNumberLength(typed, country) != null) return null;
+  if (phoneOutOfLength(typed, country) != null) return null;
   const parsed = parsePhoneNumberFromString(typed, country);
 
   return parsed?.number == null ? null : { countryCode: country, number: parsed.number };
@@ -750,10 +750,7 @@ export function analyse(
         ? {
             kind: 'length',
             typed: firstPhone.typed,
-            too:
-              home != null && validatePhoneNumberLength(firstPhone.typed, home) === 'TOO_LONG'
-                ? 'long'
-                : 'short',
+            too: (home == null ? null : phoneOutOfLength(firstPhone.typed, home)) ?? 'short',
             country: home,
           }
         : firstPhone;

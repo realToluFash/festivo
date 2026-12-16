@@ -11,7 +11,7 @@ import { emailProblem } from './forms.ts';
 import { COMPANIONS_MAXIMUM, GUEST_NAME_MAXIMUM, nameLength } from './guestForm.ts';
 import { groupNameLength } from './guestGroups.ts';
 import { needsLength } from './guestNeeds.ts';
-import { phoneLengthProblem } from './phone.ts';
+import { phoneLengthProblem, phoneOutOfLength } from './phone.ts';
 
 /** The most rows one import reads and sends (sc-3781). */
 export const IMPORT_ROWS_MOST = 5_000;
@@ -34,7 +34,11 @@ export function importRowProblems(row: ImportRow): ImportField[] {
 
   if (name === '' || nameLength(name) > GUEST_NAME_MAXIMUM) found.add('fullName');
   if (row.email != null && emailProblem(row.email) === 'shape') found.add('email');
-  if (row.mobile != null && phoneLengthProblem(row.mobile.number, row.mobile.countryCode) != null)
+  if (
+    row.mobile != null &&
+    (phoneLengthProblem(row.mobile.number, row.mobile.countryCode) ??
+      phoneOutOfLength(row.mobile.number, row.mobile.countryCode)) != null
+  )
     found.add('mobile');
   if (
     !Number.isInteger(row.companions) ||

@@ -40,7 +40,13 @@ import { Ask, AskAlert } from '../../../components/SettingsParts.tsx';
 import { focusWhenFree } from '../../../layers.ts';
 import { StatusChip } from '../../../components/StatusChip.tsx';
 import { PHASE_WORD } from './eventWords.ts';
-import { messagesOpenOn, offerCostOf, remindersFigure } from './makeLiveOffer.ts';
+import {
+  messagesOpenOn,
+  offerCostOf,
+  remindersFigure,
+  remindersTextsOffer,
+} from './makeLiveOffer.ts';
+import { RemindersTick } from './RemindersTick.tsx';
 import { inPlace } from './openInPlace.ts';
 import './makeLiveOffer.css';
 
@@ -81,6 +87,8 @@ interface Offering {
   failed: boolean;
   /** Send them presses Soirely refused for the stop (sc-156159), so each reads out again. */
   stopRefusals: number;
+  /** Also send Reminders to answer by SMS (sc-163997). */
+  ticked: boolean;
 }
 
 /** The offer's place taken by why nothing can be sent: nobody a channel reaches, a role that no longer sends, or an event the member no longer sees. */
@@ -185,6 +193,7 @@ export function useMakeLive({
           sending: false,
           failed: false,
           stopRefusals: 0,
+          ticked: false,
         });
       }
       return;
@@ -259,6 +268,8 @@ export function useMakeLive({
       event.id,
       offer.key,
       offer.check.rates,
+      offer.ticked &&
+        remindersTextsOffer(offer.check, offerCostOf(offer.check).kind !== 'none') != null,
     );
 
     if (stopped) {
@@ -312,6 +323,9 @@ export function useMakeLive({
           name={opened.event.name}
           timeZone={opened.event.timeZone}
           onSend={() => asking.kind === 'offer' && void send(asking)}
+          onTick={(ticked) =>
+            asking.kind === 'offer' && !asking.sending && setAsking({ ...asking, ticked })
+          }
           onClose={() => {
             if (asking.kind === 'offer' && asking.sending) return;
             close();
@@ -404,12 +418,14 @@ function InvitationOffer({
   name,
   timeZone,
   onSend,
+  onTick,
   onClose,
 }: {
   asking: Offering | Stopped;
   name: string;
   timeZone: string;
   onSend: () => void;
+  onTick: (ticked: boolean) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -441,6 +457,7 @@ function InvitationOffer({
 
   const cost = offerCostOf(asking.check);
   const reminders = remindersFigure(asking.check, cost.kind !== 'none');
+  const offer = remindersTextsOffer(asking.check, cost.kind !== 'none');
 
   return (
     <Ask
@@ -494,6 +511,14 @@ function InvitationOffer({
             <p className="ml-credits" data-testid="make-live-reminders">
               {t('eventMessages.remindersLine', { count: reminders })}
             </p>
+          )}
+          {offer != null && (
+            <RemindersTick
+              offer={offer}
+              ticked={asking.ticked}
+              onTick={onTick}
+              disabled={asking.sending}
+            />
           )}
         </div>
       )}

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  blankDraft,
+  bubbleHeld,
+  composerFollowOf,
+  draftLine,
   type Messages,
   ownThreads,
   reduce,
@@ -49,5 +53,36 @@ describe('the list reads New as sent before its conversation does (sc-176552, #1
     expect(sectionsOf(m).done).not.toContainEqual({ kind: 'draft', id: m.thread?.id });
     expect(ownThreads(m).find((one) => one.id === m.thread?.id)?.draft.step).toBe('write');
     expect(sectionsOf(m).done).toContainEqual(row);
+  });
+});
+
+describe('the demo reads as the product does (#184006)', () => {
+  it('starts the Done row with who it went to, then how far it got', () => {
+    const m = startOf('sentListFirst', true);
+
+    expect(draftLine(ownThreads(m)[0]?.draft ?? blankDraft())).toBe('To Coming · Reached 94 of 96');
+  });
+
+  it('keeps the bubble to its time until the read lands, then says it is on their page', () => {
+    const m = startOf('sentListFirst', true);
+    const landed = ticks(m, 3);
+
+    expect(m.draft && bubbleHeld(m, m.draft)).toBe(true);
+    expect(landed.draft && bubbleHeld(landed, landed.draft)).toBe(false);
+  });
+
+  it('holds nothing back for a New the list has not yet put in Done', () => {
+    const { listSent: _listed, ...other } = startOf('sentListFirst', true);
+
+    expect(other.draft && bubbleHeld(other, other.draft)).toBe(false);
+  });
+
+  it('gives the composer the count a follow-up goes to while sending and once sent', () => {
+    const m = startOf('sentListFirst', true);
+    const landed = ticks(m, 3);
+
+    expect(composerFollowOf(m.draft ?? blankDraft())).toBe(96);
+    expect(composerFollowOf(landed.draft ?? blankDraft())).toBe(96);
+    expect(composerFollowOf(blankDraft())).toBeUndefined();
   });
 });

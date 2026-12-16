@@ -838,6 +838,77 @@ describe('The invitation in New message (sc-3971)', () => {
     );
   });
 
+  it('offers Reminders to answer by SMS unticked in the line’s place, and the send carries the tick (sc-163997)', async () => {
+    const sent = inviting({
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_9', goesAt: null, queued: {}, notSent: {} }, 202),
+      'GET /api/events/ev_1/messages/m_9': () => json({ message: COUNTING_INVITATION }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ ...CHECK, reminders: null, remindersTexts: { credits: 8, noEmail: 2 } }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    const tick = within(check).getByRole('checkbox', {
+      name: 'Also send Reminders to answer by SMS',
+    });
+    expect((tick as HTMLInputElement).checked).toBe(false);
+    expect(within(check).queryByTestId('invite-reminders')).toBeNull();
+    expect(within(check).getByText('Up to about 8 credits if nobody answers.')).toBeTruthy();
+    expect(
+      within(check).getByText(
+        'Without SMS, 2 guests with no email address will miss these reminders.',
+      ),
+    ).toBeTruthy();
+
+    fireEvent.click(tick);
+    fireEvent.click(within(check).getByRole('button', { name: 'Send to 2 people' }));
+    await waitFor(() =>
+      expect(
+        sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')?.body,
+      ).toMatchObject({ remindersBySms: true }),
+    );
+  });
+
+  it('sends without the tick when it is left unticked (sc-163997)', async () => {
+    const sent = inviting({
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_9', goesAt: null, queued: {}, notSent: {} }, 202),
+      'GET /api/events/ev_1/messages/m_9': () => json({ message: COUNTING_INVITATION }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ ...CHECK, reminders: null, remindersTexts: { credits: 8, noEmail: 0 } }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    const check = await screen.findByRole('alertdialog');
+    expect(within(check).queryByText(/^Without SMS/u)).toBeNull();
+
+    fireEvent.click(within(check).getByRole('button', { name: 'Send to 2 people' }));
+    await waitFor(() =>
+      expect(sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')).toBeDefined(),
+    );
+    expect(
+      sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')?.body,
+    ).not.toHaveProperty('remindersBySms');
+  });
+
+  it('offers no SMS box while the credit lines cannot be worked out (sc-163997)', async () => {
+    inviting({
+      'POST /api/events/ev_1/messages/check': () =>
+        json({
+          ...CHECK,
+          credits: null,
+          reminders: null,
+          remindersTexts: { credits: 8, noEmail: 2 },
+        }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    const check = await screen.findByRole('alertdialog');
+    expect(
+      within(check).queryByRole('checkbox', { name: 'Also send Reminders to answer by SMS' }),
+    ).toBeNull();
+    expect(within(check).queryByText(/^Without SMS/u)).toBeNull();
+  });
+
   it('says nothing of reminders when they would take none, or while the credit lines are not shown (sc-5937)', async () => {
     inviting({ 'POST /api/events/ev_1/messages/check': () => json({ ...CHECK, reminders: 0 }) });
     fireEvent.click(await screen.findByRole('button', { name: 'Send' }));

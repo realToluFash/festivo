@@ -66,6 +66,17 @@ final readonly class AutomaticMessagesController
         return $this->card($event);
     }
 
+    /** Reminders to answer by SMS as well (sc-163997); refused 409 `event_state_invalid` while the event is a draft. */
+    #[Route('/api/events/{eventId}/automatic-messages/reminders/texts', name: 'automatic_messages_reminders_texts', methods: ['PUT'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function switchTexts(Request $request, string $eventId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $this->answerReminders->switchTexts($event, $this->on($request), $this->user());
+
+        return $this->card($event);
+    }
+
     /** Before you come by SMS and WhatsApp as well; refused 409 `event_state_invalid` while the event is a draft. */
     #[Route('/api/events/{eventId}/automatic-messages/before-you-come/texts', name: 'automatic_messages_before_you_come_texts', methods: ['PUT'])]
     #[InEvent(Permission::MessagesManage)]
@@ -77,15 +88,15 @@ final readonly class AutomaticMessagesController
         return $this->card($event);
     }
 
-    /** Each row with what it will spend by SMS and WhatsApp as things stand (sc-5937): Reminders to answer's `credits` while it is on, Before you come's `textsCredits` beside its second switch; null for none to show. `creditsWarnings` are the sends warned about, in send order, for the banners and the row marks (sc-163882): `credits` is that one send's. */
+    /** Each row's second switch with what it will spend by SMS and WhatsApp as things stand (sc-5937), or would add switched on (sc-163997), as `textsCredits`; null for none to show. `creditsWarnings` are the sends warned about, in send order, for the banners and the row marks (sc-163882): `credits` is that one send's. */
     private function card(Event $event): JsonResponse
     {
         $card = $this->answerReminders->card($event);
         $reminders = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($card['rows']);
-        $credits = $this->answerReminders->isOn($event) ? $this->automaticCredits->reminders($event) : 0;
+        $credits = $this->automaticCredits->reminderTexts($event);
 
         return new JsonResponse([...$card, 'rows' => [
-            ...Vec\map($reminders, static fn (array $row): array => [...$row, 'credits' => $credits > 0 ? $credits : null]),
+            ...Vec\map($reminders, static fn (array $row): array => [...$row, 'textsCredits' => $credits]),
             [...$this->beforeYouComes->row($event), 'textsCredits' => $this->automaticCredits->beforeYouCome($event)],
         ], 'creditsWarnings' => Vec\map($this->creditsWarningRepository->findStandingOn($event), static fn (CreditsWarning $warning): array => [
             'id' => $warning->getId()->toRfc4122(),
