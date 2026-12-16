@@ -250,7 +250,6 @@ export function PasskeyScreen({
   open: boolean;
   mode: PasskeyMode;
   biometry: Biometry;
-  /** The proof step's title, Confirm it's you or Use your passkey. */
   title?: string | undefined;
   /** What the proof step is for, under its title. */
   lead?: string | undefined;

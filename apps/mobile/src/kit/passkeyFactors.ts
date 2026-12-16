@@ -14,7 +14,6 @@ export interface FactorRow {
   removable: boolean;
 }
 
-/** The card's factors, newest first (sc-86888). */
 export function factorRows(
   factors: readonly TwoFactorFactor[],
   locale: string,
