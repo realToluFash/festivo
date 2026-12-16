@@ -1,5 +1,3 @@
-/* Costs (sc-164045): a white card per course, a field per row, and Save costs in a bar held at the window's foot. */
-
 .mcost-line {
   margin: 0;
   color: var(--colorInkSecondary);
@@ -274,5 +272,18 @@
     justify-content: center;
     width: 100%;
     min-height: 48px;
+  }
+}
+
+@media (height <= 30rem) {
+  .mcost-bar {
+    position: static;
+    box-shadow: none;
+  }
+
+  .mcost-field,
+  .mcost-error,
+  .mcost-field input {
+    scroll-margin-bottom: var(--spaceSm);
   }
 }
