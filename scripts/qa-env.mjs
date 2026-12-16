@@ -1511,8 +1511,7 @@ export function stackDatabase(envText) {
   return { name, password: url.password };
 }
 
-// Only the stack's role connects to the databases it owns. One it makes itself later (a reset, the
-// test setup) stays open to connect, not to read, until `lock` runs after it.
+// A database the role makes later (a reset, the test setup) stays open to connect until `lock` runs.
 export const MOVING = 'soirely: moving';
 export const MOVED = 'soirely: moved';
 
@@ -1573,8 +1572,7 @@ function sharedDir(root) {
   return join(resolve(root, git(['rev-parse', '--git-common-dir'], root)), 'soirely-shared');
 }
 
-// Copied from origin/main, so stacks on older branches start the same configuration and never
-// recreate it under each other. A branch that changes it moves them all once merged.
+// From origin/main, so stacks on older branches never recreate it under each other.
 export function syncSharedFiles(root) {
   const dir = sharedDir(root);
   const ref = ['origin/main', 'HEAD'].find(
@@ -1611,9 +1609,7 @@ export function sharedCompose(root) {
   ];
 }
 
-// Its own postgres and oidc go under a profile; the shared ones answer to the same names on the
-// shared network. Made from the checkout's services, since an older branch has fewer. Every
-// stack's api and workers join it under their names, so `api` there answers from any stack.
+// Made from the checkout's services, since an older branch has fewer.
 export function sharedOverlay(services, network) {
   const overlay = {
     services: {
@@ -1707,7 +1703,6 @@ export function ensureShared(root, { quiet = false } = {}) {
   return true;
 }
 
-// After the stack's role has made a database itself.
 export function lockShared(root) {
   const database = stackDatabase(stackEnvText(root));
   if (!database) return false;
@@ -1715,8 +1710,7 @@ export function lockShared(root) {
   return true;
 }
 
-// `just down-hard`: the stack's databases are emptied on the shared server, and its old volume,
-// kept for going back (sc-46141), is the one volume left.
+// The old volume is kept for going back (sc-46141).
 export function downHardShared(root) {
   const database = stackDatabase(stackEnvText(root));
   if (!database) return false;
