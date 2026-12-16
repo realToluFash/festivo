@@ -43,7 +43,7 @@ final readonly class ConversationReader
     public function guest(Event $event, Guest $guest, bool $addresses): array
     {
         $inbound = $this->entityManager->getRepository(InboundMessage::class)->findBy(['event' => $event, 'guest' => $guest], ['receivedAt' => 'ASC', 'id' => 'ASC']);
-        $sent = $this->sentTo($event, $guest);
+        $sent = $this->guestMessageRepository->sentTo($guest, GuestMessageNotice::NAME);
         $items = Vec\sort_by(
             [
                 ...Vec\map($inbound, fn (InboundMessage $message): array => $this->inbound($message, $addresses)),
@@ -172,25 +172,6 @@ final readonly class ConversationReader
             'attachmentsDropped' => $message->getAttachmentsDropped(),
             'at' => $message->getReceivedAt()->format(DateTimeInterface::ATOM),
         ];
-    }
-
-    /** @return list<GuestMessage> */
-    private function sentTo(Event $event, Guest $guest): array
-    {
-        $ids = Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(<<<'SQL'
-            SELECT m.id::text
-              FROM guest_messages m
-             WHERE m.event_id = :event AND m.went_at IS NOT NULL
-               AND (
-                   m.went_to @> jsonb_build_array(CAST(:guest AS text))
-                   OR (m.went_to IS NULL AND EXISTS (
-                       SELECT 1 FROM notification_deliveries d
-                        WHERE d.type = :type AND d.source_id = m.id::text AND d.recipient_id = :guest
-                   ))
-               )
-            SQL, ['event' => $event->getId()->toRfc4122(), 'guest' => $guest->getId()->toRfc4122(), 'type' => GuestMessageNotice::NAME]));
-
-        return [] === $ids ? [] : $this->guestMessageRepository->findBy(['id' => $ids]);
     }
 
     /** @return array<string, mixed> */

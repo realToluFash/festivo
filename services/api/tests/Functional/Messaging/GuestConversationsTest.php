@@ -105,6 +105,27 @@ final class GuestConversationsTest extends ApiTestCase
     }
 
     #[Test]
+    public function anAnswerWithNoChannelAppearsOnlyOnItsRecipientsPage(): void
+    {
+        $recipient = $this->add('Emeka Nwosu', null);
+        $another = $this->add('Kemi Bello', null);
+        $this->answer($recipient, ['channels' => []]);
+
+        foreach ([$recipient => ['Of course.'], $another => []] as $id => $expected) {
+            $this->as($this->owner, 'GET', '/api/events/' . $this->eventId . '/guests/' . $id . '/link');
+            $url = Type\string()->coerce($this->last()['url'] ?? null);
+            $token = Str\after($url, '/i/') ?? self::fail('no token');
+            $this->client->request('POST', '/api/guest-links/page', server: [
+                'CONTENT_TYPE' => 'application/json',
+            ], content: Json\encode(['token' => $token]));
+
+            self::assertSame(200, $this->statusCode());
+            $messages = Type\vec(Type\shape(['text' => Type\string()], true))->coerce($this->last()['hostMessages'] ?? null);
+            self::assertSame($expected, Vec\map($messages, static fn (array $message): string => $message['text']));
+        }
+    }
+
+    #[Test]
     public function htmlOnlyMailKeepsPlainTextAndOnlyTheAttachmentCount(): void
     {
         $guest = $this->add('Emeka Nwosu', 'emeka@example.test');

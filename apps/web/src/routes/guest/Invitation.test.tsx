@@ -128,6 +128,39 @@ afterEach(async () => {
 });
 
 describe("a guest's own link", () => {
+  it('shows the whole invitation note before answering and groups later follow-ups with their first message', async () => {
+    const note = `A line with https://example.test/guest\n\n${'x'.repeat(9900)}`;
+    api({
+      '/api/guest-links/page': [
+        {
+          status: 200,
+          body: {
+            ...PAGE,
+            hostMessages: [
+              { id: 'first', at: '2026-12-10T10:00:00Z', kind: 'message', text: 'First message' },
+              { id: 'note', at: '2026-12-11T10:00:00Z', kind: 'invitation', text: note },
+              {
+                id: 'follow',
+                at: '2026-12-12T10:00:00Z',
+                follows: 'first',
+                kind: 'message',
+                text: 'Follow-up text',
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    open();
+
+    const messages = await screen.findByRole('region', { name: 'Messages' });
+    expect(
+      Array.from(messages.querySelectorAll('.gp-bubble'), (entry) => entry.textContent),
+    ).toEqual([note, 'First message', 'Follow-up text']);
+    expect(within(messages).getByText(/^A note from Amara and Tobi/)).toBeDefined();
+  });
+
   it('opens You are invited with their full name and the event, the token sent in the body only', async () => {
     const { sent } = api({ '/api/guest-links/page': [{ status: 200, body: PAGE }] });
     open();

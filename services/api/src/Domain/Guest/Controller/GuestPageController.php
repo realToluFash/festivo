@@ -17,6 +17,7 @@ use App\Domain\Guest\Reply\GuestAskAgain;
 use App\Domain\Menu\Pick\GuestMenu;
 use App\Domain\Menu\Pick\MealPicks;
 use App\Domain\Menu\Pick\ServedMeals;
+use App\Domain\Messaging\GuestMessages\GuestPageMessages;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\RunOfShow\GuestProgramme;
 use App\Domain\Seating\SharedSeats;
@@ -66,6 +67,7 @@ final readonly class GuestPageController
         private ServedMeals $servedMeals,
         private WhatsAppConsents $whatsAppConsents,
         private GuestAskAgain $guestAskAgain,
+        private GuestPageMessages $guestPageMessages,
     ) {
     }
 
@@ -217,6 +219,7 @@ final readonly class GuestPageController
         return new JsonResponse([
             'guest' => [
                 'fullName' => $guest->getFullName(),
+                'greetAs' => $guest->getGreetAs(),
                 'reply' => null === $reply || GuestReply::NoReply === $reply || null === $repliedAt ? null : [
                     'answer' => $reply->value,
                     'at' => $repliedAt->setTimezone($zone)->format(\DATE_ATOM),
@@ -261,6 +264,7 @@ final readonly class GuestPageController
             'whatsApp' => ['offered' => $this->whatsAppConsents->offered($guest)],
             'checkInCode' => $this->checkInCodes->of($guest),
             'programme' => $this->guestProgramme->of($event, $phase),
+            'hostMessages' => $this->guestPageMessages->of($guest),
             'meals' => [
                 'you' => $guest->getId()->toRfc4122(),
                 'courses' => $this->guestMenu->menu($event),

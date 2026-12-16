@@ -86,9 +86,9 @@ final readonly class ChangeNoticeWording
      *
      * @return list<string>
      */
-    public function lines(Event $event, array $lines, string $locale, bool $sms = false): array
+    public function lines(Event $event, array $lines, string $locale, bool $sms = false, bool $headings = true): array
     {
-        $several = Iter\count(self::kindsOf($lines)) > 1;
+        $several = $headings && Iter\count(self::kindsOf($lines)) > 1;
         $read = [];
 
         foreach ($lines as $line) {

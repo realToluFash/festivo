@@ -25,7 +25,8 @@ import {
   offersWhatsApp,
 } from './guest.ts';
 import { hasWhere, inDayOrder, mapsLink, placeOf } from './guestDay.ts';
-import { ChangeLines } from './GuestChange.tsx';
+import { changeLines } from './GuestChange.tsx';
+import { HostMessage } from '../routes/guest/GuestHostMessages.tsx';
 import { Programme } from './GuestProgramme.tsx';
 import { WalletButton, WalletLine } from './Wallet.tsx';
 import { WalletDevice } from './walletContext.ts';
@@ -670,15 +671,14 @@ export function Messages({
         {words.messages}
       </h2>
       {shown.map(({ message, note }) => (
-        <article key={message.id} id={message.id} className="gp-message">
-          {note != null && <ChangeLines note={note} visit={visit} words={words} />}
-          <p className="gp-meta">
-            {`${note == null ? words.hosts : words.noteFrom} · ${sentWhen(message.at, visit.lang, visit.readerZone)}`}
-          </p>
-          <p className="gp-bubble" dir="auto">
-            {message.words}
-          </p>
-        </article>
+        <HostMessage
+          key={message.id}
+          id={message.id}
+          header={note == null ? words.hosts : words.noteFrom}
+          when={sentWhen(message.at, visit.lang, visit.readerZone)}
+          text={message.words}
+          lines={note == null ? undefined : changeLines(note, visit, words)}
+        />
       ))}
       {visit.mine.map((mine: Mine, index) => (
         <article key={index} className="gp-message is-mine">

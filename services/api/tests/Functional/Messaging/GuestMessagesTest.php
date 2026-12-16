@@ -2023,6 +2023,23 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertSame([['Emeka Nwosu', 'queued', null]], $this->states($followUp));
     }
 
+    #[Test]
+    public function aGuestPageShowsAFollowUpOnlyWithItsOriginalMessage(): void
+    {
+        $recipient = $this->add('Ada', 'ada@example.test');
+        $first = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
+        $other = $this->add('Bisi', 'bisi@example.test');
+        $follow = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'And parking', 'follows' => $first])['id']);
+
+        self::assertSame([[$first, null], [$follow, $first]], $this->pageMessageLinks($recipient));
+        self::assertSame([], $this->pageMessageLinks($other));
+
+        // A stale recipient record must not expose a follow-up without its parent.
+        self::service(Connection::class)->executeStatement('UPDATE guest_messages SET went_to = ? WHERE id = ?', [Json\encode([$recipient, $other]), $follow]);
+        self::em()->clear();
+        self::assertSame([], $this->pageMessageLinks($other));
+    }
+
     /** @param list<string> $channels */
     #[Test]
     #[DataProvider('firstMessageChannels')]
@@ -2335,6 +2352,23 @@ final class GuestMessagesTest extends ApiTestCase
             'SELECT credit_balance - credits_held FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
             [$this->organisation->getId()->toRfc4122()],
         ));
+    }
+
+    /** @return list<array{string, ?string}> */
+    private function pageMessageLinks(string $guest): array
+    {
+        $this->client->jsonRequest('POST', '/api/guest-links/page', ['token' => $this->pageToken($guest)]);
+        self::assertSame(200, $this->statusCode());
+        $entries = Type\vec(Type\shape(['id' => Type\string(), 'follows' => Type\nullable(Type\string())], true))->coerce($this->last()['hostMessages'] ?? null);
+
+        return Vec\map($entries, static fn (array $entry): array => [$entry['id'], $entry['follows']]);
+    }
+
+    private function pageToken(string $guest): string
+    {
+        $link = $this->as($this->owner, 'GET', '/api/events/' . $this->eventId . '/guests/' . $guest . '/link');
+
+        return Str\after(Type\string()->coerce($link['url'] ?? null), '/i/') ?? self::fail('no token');
     }
 
     private function messages(): string

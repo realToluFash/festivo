@@ -79,6 +79,7 @@ import {
   type AskAgainWhen,
   type GuestAskAgain,
   type GuestPage,
+  type GuestPageHostMessage,
   type GuestMeals,
   type Headcount,
   type MealAnswer,
@@ -10708,6 +10709,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
     askAgain,
     language,
     programme,
+    hostMessages,
     seating,
     checkInCode,
     meals,
@@ -10755,6 +10757,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
   return {
     guest: {
       fullName: who.fullName,
+      greetAs: typeof who.greetAs === 'string' ? who.greetAs : null,
       reply:
         reply == null || answer == null
           ? null
@@ -10786,6 +10789,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
       thankYou: typeof what.thankYou === 'string' ? what.thankYou : null,
       organisation: typeof what.organisation === 'string' ? what.organisation : '',
       startsAt: what.startsAt,
+      endsAt: typeof what.endsAt === 'string' ? what.endsAt : what.startsAt,
       timeZone: what.timeZone,
       venue:
         venue == null
@@ -10806,6 +10810,9 @@ function asGuestPage(raw: unknown): GuestPage | null {
     answersOpen,
     calendar: null,
     programme: items.filter((one) => one != null),
+    hostMessages: Array.isArray(hostMessages)
+      ? hostMessages.map(asGuestPageHostMessage).filter((one) => one != null)
+      : [],
     seating: asGuestSeating(seating),
     checkInCode: door == null ? null : { code: door.code as string, qrSvg: door.qrSvg as string },
     meals: asGuestMeals(meals),
@@ -10815,6 +10822,39 @@ function asGuestPage(raw: unknown): GuestPage | null {
         whatsApp != null &&
         (whatsApp as { offered?: unknown }).offered === true,
     },
+  };
+}
+
+function asGuestPageHostMessage(raw: unknown): GuestPageHostMessage | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+  const { id, at, follows, kind, text, lines } = raw as Record<string, unknown>;
+  if (
+    typeof id !== 'string' ||
+    typeof at !== 'string' ||
+    !Number.isFinite(Date.parse(at)) ||
+    (kind !== 'message' && kind !== 'answer' && kind !== 'invitation' && kind !== 'change') ||
+    typeof text !== 'string'
+  )
+    return null;
+
+  const prepared =
+    lines == null || typeof lines !== 'object' || Array.isArray(lines)
+      ? []
+      : Object.entries(lines as Record<string, unknown>);
+
+  return {
+    id,
+    at,
+    follows: typeof follows === 'string' ? follows : null,
+    kind,
+    text,
+    lines: Object.fromEntries(
+      prepared.flatMap(([locale, list]) =>
+        Array.isArray(list) && list.every((line): line is string => typeof line === 'string')
+          ? [[locale, list]]
+          : [],
+      ),
+    ),
   };
 }
 
