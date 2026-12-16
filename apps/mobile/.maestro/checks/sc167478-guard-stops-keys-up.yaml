@@ -1,0 +1,26 @@
+# sc-167478 regression: with the keys brought back up (to=on) the sc131183 guard must stop the run.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 30000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.channel.whatsapp
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=on
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.body
+- takeScreenshot: keys-up-before-guard
+- assertNotVisible:
+    text: '(?i)(shift|delete|return)'

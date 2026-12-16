@@ -1,0 +1,38 @@
+# sc-167478 regression: to=off leaves no on-screen keys on a focused field; to=on brings them back.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 30000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.channel.whatsapp
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=off
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.body
+- takeScreenshot: keys-off
+- assertNotVisible:
+    text: '(?i)(shift|delete|return)'
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=on
+- tapOn:
+    id: messages.body
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.body
+- takeScreenshot: keys-on
+- assertVisible:
+    text: '(?i)(shift|delete|return)'
