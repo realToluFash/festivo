@@ -29,6 +29,18 @@ export function phoneLengthProblem(typed: string, country: string): PhoneLengthP
   }
 }
 
+/** Whether a number is too short or too long to be one: a length the country uses can still be no number, as +31 6 1234 is, which the API refuses (sc-183962). */
+export function phoneOutOfLength(typed: string, country?: string): 'short' | 'long' | null {
+  const region = country != null && isPhoneCountry(country) ? country : undefined;
+  const length = validatePhoneNumberLength(typed, region);
+
+  if (length === 'TOO_LONG') return 'long';
+  if (length != null) return 'short';
+  if (parsePhoneNumberFromString(typed, region)?.isValid() === true) return null;
+
+  return validatePhoneNumberLength(`${typed}0`, region) === 'TOO_LONG' ? 'long' : 'short';
+}
+
 /** "+234" for Nigeria, for the code beside the number. */
 export function callingCode(country: string): string | null {
   return isPhoneCountry(country) ? `+${getCountryCallingCode(country)}` : null;

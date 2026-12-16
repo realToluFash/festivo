@@ -6,6 +6,7 @@ import {
   followCountry,
   formatPhone,
   phoneMatches,
+  phoneOutOfLength,
   phoneLengthProblem,
   phoneScreenCountry,
   pickPhoneCountry,
@@ -27,6 +28,15 @@ describe('the phone check before sending', () => {
   it('says too short and too long for the chosen country', () => {
     expect(phoneLengthProblem('803 55', 'NG')).toBe('tooShort');
     expect(phoneLengthProblem('0803 555 0142 9999 9999', 'NG')).toBe('tooLong');
+  });
+
+  it('says short for a length the country uses that no number that short has (sc-183962)', () => {
+    expect(phoneOutOfLength('+31 6 1234')).toBe('short');
+    expect(phoneOutOfLength('6 1234', 'NL')).toBe('short');
+    expect(phoneOutOfLength('+31 6 12')).toBe('short');
+    expect(phoneOutOfLength('+31 6 1234 5678 9012')).toBe('long');
+    expect(phoneOutOfLength('+31 6 1234 5678')).toBeNull();
+    expect(phoneOutOfLength('+44 7911 123456')).toBeNull();
   });
 
   it('checks only presence for a country it has no lengths for', () => {
