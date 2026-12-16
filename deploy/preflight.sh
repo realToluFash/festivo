@@ -23,7 +23,9 @@ WhatsApp:WHATSAPP_PHONE_NUMBER_ID WHATSAPP_ACCESS_TOKEN WHATSAPP_APP_SECRET WHAT
 Google sign-in:@OAUTH_GOOGLE_
 Apple sign-in:@OAUTH_APPLE_
 assistant:ASSISTANT_API_KEY
-billing:PADDLE_API_BASE PADDLE_API_KEY PADDLE_WEBHOOK_SECRET PADDLE_CLIENT_TOKEN"
+billing:PADDLE_API_BASE PADDLE_API_KEY PADDLE_WEBHOOK_SECRET PADDLE_CLIENT_TOKEN
+address suggestions:ADDRESS_API_KEY
+the list of Soirely's own organisations:SOIRELY_OWN_ORGANISATIONS"
 
 # Values generated per environment, which must never come from the repository.
 secrets="APP_SECRET MERCURE_PUBLISHER_KEY MERCURE_SUBSCRIBER_KEY JWT_PASSPHRASE TWO_FACTOR_KEY GUEST_COMPLAINT_KEY
@@ -71,6 +73,12 @@ if [ "${1:-}" = --kind ]; then
 fi
 if [ "${1:-}" = --axiom ]; then
   value_of AXIOM_ENABLED
+  exit 0
+fi
+# A QA deploy holds test data only, so it may run without a backup: with no backup.env, the
+# backup container is not started. Production always has one, and the checks below refuse it missing.
+if [ "${1:-}" = --backup ]; then
+  if [ "$(value_of DEPLOY_KIND)" = qa ] && [ ! -f "$backup_env_file" ]; then echo off; else echo on; fi
   exit 0
 fi
 
@@ -338,7 +346,9 @@ fi
 # public half of the backup key (sc-30204).
 api_env_file="$env_file"
 env_file="$backup_env_file"
-if [ ! -f "$env_file" ]; then
+if [ ! -f "$env_file" ] && [ "$qa" = 1 ]; then
+  ok "the backup is off (QA): there is no deploy/backup.env"
+elif [ ! -f "$env_file" ]; then
   fail "deploy/backup.env exists (copy deploy/backup.env.example)"
 else
   mode="$(stat -c %a "$env_file")"
