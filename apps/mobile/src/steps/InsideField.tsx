@@ -35,6 +35,7 @@ import {
 import { glide } from '../motion.ts';
 import { useBoldText } from '../theme/boldText.ts';
 import { inputFaced } from '../theme/fonts.ts';
+import { useReadOut } from '../components/ReadOut.tsx';
 import { tokens } from '../theme/tokens.ts';
 
 const HEIGHT = 56;
@@ -211,7 +212,16 @@ export function InsideField({
 }
 
 /** One line under a field: the rule as it is met, or what is wrong. */
-export function FieldLine({ words, tone }: { words: string; tone: 'met' | 'unmet' | 'wrong' }) {
+export function FieldLine({
+  words,
+  tone,
+  attempt,
+}: {
+  words: string;
+  tone: 'met' | 'unmet' | 'wrong';
+  attempt?: unknown;
+}) {
+  useReadOut(tone === 'wrong' ? words : null, { answer: attempt });
   return (
     <View style={styles.line}>
       {tone !== 'wrong' && (

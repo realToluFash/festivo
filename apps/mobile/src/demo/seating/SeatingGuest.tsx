@@ -6,7 +6,7 @@ import { tokens } from '../../theme/tokens.ts';
 import type { Shown as EventShown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { BlockHead } from '../guests/GuestsParts.tsx';
-import { GUESTS } from '../guests/GuestsSample.ts';
+import { GUESTS, type SampleGuest } from '../guests/GuestsSample.ts';
 import { GuestsScreen } from '../guests/GuestsScreen.tsx';
 import type { Action } from './SeatingActs.ts';
 import { type Seating, itemOf, seatOf, seatedId, sectionName, shapeWord } from './SeatingModel.ts';
@@ -83,6 +83,7 @@ export function SeatingGuest({
   more,
   onMore,
   onArea,
+  onRemind,
 }: {
   m: Seating;
   go: Go;
@@ -91,6 +92,7 @@ export function SeatingGuest({
   more: boolean;
   onMore: (open: boolean) => void;
   onArea: (area: AreaKey) => void;
+  onRemind: (guest: SampleGuest) => void;
 }) {
   const open = m.guest === 'seat' ? 'kwame' : 'marta';
   return (
@@ -106,6 +108,7 @@ export function SeatingGuest({
       filterFrom={null}
       onWrite={() => onArea('messages')}
       onConversation={() => onArea('messages')}
+      onRemind={onRemind}
       onMakeLive={() => undefined}
       openOn={open}
       seats={Object.fromEntries(

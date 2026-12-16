@@ -42,4 +42,16 @@ final class SeatingRowRepository extends ServiceEntityRepository implements Even
     {
         return $this->findBy(['plan' => $plan], ['id' => 'ASC']);
     }
+
+    /** @return list<SeatingRow> those in a section, in the order they were added */
+    public function findInSections(SeatingPlan $plan): array
+    {
+        return $this->createQueryBuilder('r')
+            ->andWhere('r.plan = :plan')
+            ->andWhere('r.section IS NOT NULL')
+            ->setParameter('plan', $plan)
+            ->orderBy('r.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
 }

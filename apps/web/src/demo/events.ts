@@ -296,10 +296,10 @@ const SAMPLE_EVENTS: readonly SampleEvent[] = [
     'Amara’s naming ceremony',
     'cultural',
     'live',
-    ['2026-09-18T10:00:00Z', '2026-09-18T14:00:00Z', 'Africa/Lagos'],
-    at('The Wheatbaker', 'Lagos'),
+    ['2026-09-18T10:00:00Z', '2026-09-18T14:00:00Z', 'Europe/London'],
+    at('Shoreditch Town Hall', 'London'),
     ['Nkem Eze'],
-    'NGN',
+    'GBP',
   ),
   sample(
     'evt-summer-3',
@@ -316,10 +316,10 @@ const SAMPLE_EVENTS: readonly SampleEvent[] = [
     'Funmi & Dayo’s anniversary',
     'anniversary',
     'live',
-    ['2026-07-18T15:00:00Z', '2026-07-18T21:00:00Z', 'Africa/Lagos'],
-    at('Eko Hotel', 'Lagos'),
+    ['2026-07-18T15:00:00Z', '2026-07-18T21:00:00Z', 'Europe/London'],
+    at('The Ritz London', 'London'),
     ['Funmilayo Adéṣínà-Ọláolúwa'],
-    'NGN',
+    'GBP',
   ),
   sample(
     'evt-sofia',
@@ -882,6 +882,11 @@ export function cardOf(event: SampleEvent, now: Date): Card {
   }
 }
 
+/** The event card's line, its tags in order, as the event's sidebar and People's head card both read it. */
+export function whenOf(card: Card): string {
+  return card.tags.map((tag) => tag.word).join(' · ');
+}
+
 function soonTag(soon: string | null): Card['tags'] {
   return soon == null ? [] : [{ kind: null, word: soon }];
 }
@@ -1303,6 +1308,7 @@ export type LifeState =
   | 'duplicateNotCreated'
   | 'duplicateOverPlan'
   | 'duplicateOverPlanAsk'
+  | 'duplicateOverPlanRaised'
   | 'duplicateOverCeiling'
   | 'duplicateNoStart'
   | 'muted'
@@ -1407,6 +1413,7 @@ export const EVENT_STATES: Record<EventStateName, string> = {
   duplicateNotCreated: 'evt-draft-4',
   duplicateOverPlan: 'evt-wed-4',
   duplicateOverPlanAsk: 'evt-wed-4',
+  duplicateOverPlanRaised: 'evt-wed-4',
   duplicateOverCeiling: 'evt-wed-4',
   duplicateNoStart: 'evt-wed-4',
   muted: 'evt-wed-4',
@@ -1570,25 +1577,25 @@ export interface SampleVenue {
 
 export const SUGGESTIONS: readonly SampleVenue[] = [
   {
-    name: 'Eko Hotel',
-    line: 'Adetokunbo Ademola Street, Victoria Island, Lagos',
-    address: 'Adetokunbo Ademola Street, Victoria Island, Lagos',
-    city: 'Lagos',
-    timeZone: 'Africa/Lagos',
+    name: 'The Savoy',
+    line: 'Strand, London WC2R 0EZ',
+    address: 'Strand, London WC2R 0EZ',
+    city: 'London',
+    timeZone: 'Europe/London',
   },
   {
-    name: 'Eko Hotel Convention Centre',
-    line: '1415 Adetokunbo Ademola Street, Lagos',
-    address: '1415 Adetokunbo Ademola Street, Lagos',
-    city: 'Lagos',
-    timeZone: 'Africa/Lagos',
+    name: 'Savoy Place',
+    line: '2 Savoy Place, London WC2R 0BL',
+    address: '2 Savoy Place, London WC2R 0BL',
+    city: 'London',
+    timeZone: 'Europe/London',
   },
   {
-    name: 'Eko Signature',
-    line: 'Plot 1415 Adetokunbo Ademola Street, Lagos',
-    address: 'Plot 1415 Adetokunbo Ademola Street, Lagos',
-    city: 'Lagos',
-    timeZone: 'Africa/Lagos',
+    name: 'Savoy Theatre',
+    line: 'Savoy Court, Strand, London WC2R 0ET',
+    address: 'Savoy Court, Strand, London WC2R 0ET',
+    city: 'London',
+    timeZone: 'Europe/London',
   },
 ];
 
@@ -1892,6 +1899,7 @@ export const EVENTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
       on('duplicateNotCreated', 'Duplicate, not created'),
       on('duplicateOverPlan', 'Duplicate, the copy over the plan'),
       on('duplicateOverPlanAsk', 'Duplicate, the copy over the plan, Ask an owner'),
+      on('duplicateOverPlanRaised', 'Duplicate, the copy over a limit Soirely support raised'),
       on('duplicateOverCeiling', 'Duplicate, the copy over the ceiling'),
       on('duplicateNoStart', 'Duplicate, Starts left empty'),
       on('muted', 'Muted'),

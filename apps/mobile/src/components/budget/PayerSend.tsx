@@ -5,10 +5,11 @@ import { useTranslation } from 'react-i18next';
 import { Share, StyleSheet, View } from 'react-native';
 
 import { api } from '../../api.ts';
-import { type SendOffer, sendGoesOut, sendOffer } from '../../kit/payerSends.ts';
+import { heldLineKey, type SendOffer, sendGoesOut, sendOffer } from '../../kit/payerSends.ts';
 import { payersWords } from '../../kit/payersView.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from '../Buttons.tsx';
+import { useSendingWords } from '../ReadOut.tsx';
 import { ShapeMark } from '../Summary.tsx';
 import { Text } from '../Text.tsx';
 import { AlertBox, InfoLine } from './BudgetParts.tsx';
@@ -17,6 +18,8 @@ import { AlertBox, InfoLine } from './BudgetParts.tsx';
 export interface PayerSends {
   /** Whether Send is offered: only with a connection and the figures current, never queued. */
   live: boolean;
+  /** Whether Send is held by a refresh that failed rather than by no connection, as the strip above says (sc-168874). */
+  notUpdated: boolean;
   timeZone: string;
   locale: string;
   /** Null for anyone who may not send a link. */
@@ -24,7 +27,8 @@ export interface PayerSends {
   offer: (payer: Payer) => SendOffer;
   busy: (payer: Payer) => boolean;
   failed: (payer: Payer) => boolean;
-  send: (payer: Payer) => void;
+  /** `sendingSaid` is awaited before the phone's share sheet takes the screen (sc-166076). */
+  send: (payer: Payer, sendingSaid?: () => Promise<void>) => void;
 }
 
 /** Makes or shares a payer's link, then hands it to the system's share sheet with its message; a payer removed meanwhile reads the payers again. */
@@ -32,6 +36,7 @@ export function usePayerSends({
   eventId,
   eventName,
   live,
+  notUpdated,
   timeZone,
   locale,
   retry,
@@ -39,6 +44,7 @@ export function usePayerSends({
   eventId: string;
   eventName: string;
   live: boolean;
+  notUpdated: boolean;
   timeZone: string;
   locale: string;
   retry: () => void;
@@ -50,13 +56,14 @@ export function usePayerSends({
     Readonly<Record<string, { read: PayerSending; now: PayerSending }>>
   >({});
 
-  const send = (payer: Payer) => {
+  const send = (payer: Payer, sendingSaid: () => Promise<void> = async () => {}) => {
     const read = payer.sending;
     if (!sendGoesOut(read, live, sending != null) || read == null) return;
     setSending(payer.id);
     setFailed(null);
     api.sendToPayer(eventId, payer.id).then(
-      (answer) => {
+      async (answer) => {
+        await sendingSaid();
         setSending(null);
         setSent((was) => ({ ...was, [payer.id]: { read, now: sendingOf(answer.link) } }));
         void Share.share({
@@ -78,6 +85,7 @@ export function usePayerSends({
 
   return {
     live,
+    notUpdated,
     timeZone,
     locale,
     sendingOf: shown,
@@ -118,13 +126,13 @@ export function SendFoot({ sends, payer }: { sends: PayerSends; payer: Payer }) 
       {sends.offer(payer) !== 'offline' ? (
         <SendButton sends={sends} payer={payer} />
       ) : (
-        <InfoLine text={t('eventBudget.payers.needsConnection')} />
+        <HeldLine sends={sends} />
       )}
     </View>
   );
 }
 
-/** The phone's payer page, under its figures: the link's state, and why Send is not offered while there is no connection. */
+/** The phone's payer page, under its figures: the link's state, and why Send is not offered while the figures are not current. */
 export function SendState({ sends, payer }: { sends: PayerSends; payer: Payer }) {
   const { t } = useTranslation();
   const sending = sends.sendingOf(payer);
@@ -134,11 +142,15 @@ export function SendState({ sends, payer }: { sends: PayerSends; payer: Payer })
     <>
       {sends.failed(payer) && <AlertBox text={t('eventBudget.payers.notCreated')} />}
       <SendLine sends={sends} sending={sending} />
-      {sends.offer(payer) === 'offline' && (
-        <InfoLine text={t('eventBudget.payers.needsConnection')} />
-      )}
+      {sends.offer(payer) === 'offline' && <HeldLine sends={sends} />}
     </>
   );
+}
+
+function HeldLine({ sends }: { sends: PayerSends }) {
+  const { t } = useTranslation();
+
+  return <InfoLine text={t(heldLineKey(sends.notUpdated))} />;
 }
 
 /** The phone's bottom action on a payer's page, above the tab bar: the first send is the page's one primary, Send again secondary; a long name wraps in full. */
@@ -160,19 +172,18 @@ function SendButton({
 }) {
   const { t } = useTranslation();
   const busy = sends.busy(payer);
+  const sendingSaid = useSendingWords(
+    busy && sends.offer(payer) === 'first' ? t('eventBudget.payers.sending') : undefined,
+  );
   const testID = `budget.send.${payer.id}`;
 
   if (sends.offer(payer) === 'first') {
-    const label = busy
-      ? t('eventBudget.payers.sending')
-      : t('eventBudget.payers.sendTo', { name: payer.name });
-
     return (
       <PrimaryButton
-        label={label}
+        label={t('eventBudget.payers.sendTo', { name: payer.name })}
+        busyLabel={t('eventBudget.payers.sending')}
         busy={busy}
-        onPress={() => sends.send(payer)}
-        accessibilityLabel={label}
+        onPress={() => sends.send(payer, sendingSaid)}
         testID={testID}
       />
     );

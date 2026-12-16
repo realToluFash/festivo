@@ -12,7 +12,7 @@ const pausedPart = scheduled.slice(0, scheduled.indexOf("if (message.state === '
 describe('Send and Later in the app (sc-3963)', () => {
   it('sends through the ten seconds, never at once, a Send without leaving its channels out', () => {
     expect(page).toMatch(
-      /\{\s*\.\.\.inputOf\(written, follows\),\s*\.\.\.\(without\.length > 0 \? \{ without \} : \{\}\),\s*goes: 'countdown',?\s*\}/,
+      /\{\s*\.\.\.inputOf\(written, follows\),\s*\.\.\.\(without\.length > 0 \? \{ without \} : \{\}\),\s*\.\.\.\(draft\.step\.kind === 'check' && draft\.step\.check\.rates != null\s*\? \{ rates: draft\.step\.check\.rates \}\s*: \{\}\),\s*goes: 'countdown',?\s*\}/,
     );
     expect(page).not.toMatch(/sendGuestMessage\(event\.id, inputOf\(written\)/);
   });
@@ -22,8 +22,12 @@ describe('Send and Later in the app (sc-3963)', () => {
   });
 
   it('keeps one key for a Schedule retried after a lost answer, never a fresh one per press', () => {
-    expect(page).toContain('key.current = sendKey(key.current, written, randomUUID, at, follows);');
-    expect(page).toMatch(/goes: 'later', at \},\s*key\.current\.key,?\s*\)/);
+    expect(page).toMatch(
+      /key\.current = sendKey\(\s*draft\.request \?\? \(follows == null \? null : key\.current\),\s*written,\s*randomUUID,\s*at,\s*follows,/,
+    );
+    expect(page).toMatch(
+      /goes: 'later', at \};\s*const request = messageRequest\(api, event\.id, input, requestKey\.key\)/,
+    );
     expect(page).not.toMatch(/sendGuestMessage\([^;]*randomUUID\(\)/);
   });
 
@@ -79,24 +83,28 @@ describe('the ten seconds on the message (qa4, #129149)', () => {
       /countingDown\(one\)\s*\? \{ line: laterParts\(one\.sentAt, event\.timeZone\)\.time \}/,
     );
     expect(page).toMatch(
-      /\{\.\.\.linesOf\(shown\)\}\s*>\s*\{countingDown\(shown\) \? \(\s*<CountingOn/,
+      /const shownProgress =\s*shown == null \? null : countingDown\(shown\) \? \(\s*<CountingOn/,
     );
+    expect(page).toMatch(/\{\.\.\.linesOf\(shown\)\}\s*>\s*\{shownProgress\}/);
   });
 
   it('says Cancel put the message back on screen on a phone, not only aloud', () => {
-    expect(page).toContain("if (phone) setTold(t('eventMessages.cancelledBack'));");
+    expect(page).toContain("if (phone) tell(t('eventMessages.cancelledBack'));");
     expect(page).toMatch(
-      /<Toast key=\{told\} words=\{told\} onClose=\{\(\) => setTold\(null\)\} \/>/,
+      /<Toast key=\{told\.n\} words=\{told\.words\} onClose=\{\(\) => setTold\(null\)\} \/>/,
     );
   });
 
   it('says it under the box on an iPad, and drops it once Check, Send or Later moves on (#5438)', () => {
-    expect(page).toContain('setDraft({ ...NEW_DRAFT, written, cancelled: !phone });');
+    expect(page).toContain('cancelled: true, rowId: id');
+    expect(page).toMatch(
+      /!phone &&\s*draft\.cancelled === true &&\s*step\.kind === 'write' && \(\s*<StatusLine words=\{t\('eventMessages\.cancelledBack'\)\} \/>/,
+    );
     expect(page).toMatch(
       /step: \{ kind: 'checking' \},\s*refused: \{\},\s*line: null,\s*cancelled: false,/,
     );
     expect(page).toMatch(
-      /step: \{ \.\.\.was\.step, going: WAITING \}, line: null, cancelled: false \}/,
+      /step: \{ \.\.\.was\.step, going: WAITING \},\s*line: null,\s*cancelled: false,?\s*\}/,
     );
     expect(page).toMatch(/line: t\('eventMessages\.lost'\),\s*cancelled: false,/);
   });
@@ -120,7 +128,7 @@ describe('a Scheduled message that goes or ends while Edit is open', () => {
     expect(page).toContain(
       "editing?.id === one.id && one.state !== 'scheduled' ? editing.was : one;",
     );
-    expect(page).toContain('const shown = message == null ? null : asShown(message);');
+    expect(page).toContain('const shown = conversation == null ? null : asShown(conversation);');
     expect(page).toMatch(/version: one\.version,\s*was: one,/);
     expect(page).toMatch(/unsent\(shown\.state\)[\s\S]*?<UnsentHere message=\{shown\}/);
   });
@@ -148,7 +156,7 @@ describe('Past too few credits in the app (sc-114844)', () => {
   it('sends a Send without on Send now’s check through the ten seconds, leaving the channel out', () => {
     expect(page).toContain('onWithout: (without) => kit.onGo(message.id, without)');
     expect(page).toContain('onGo: goNow,');
-    expect(page).toContain('.sendGuestMessageNow(event.id, id, without)');
+    expect(page).toContain('.sendGuestMessageNow(event.id, id, without, sendNow.check?.rates)');
   });
 
   it('tells whoever holds billing.manage credits are not added in the app, with no button, and asks for anyone else', () => {
@@ -158,6 +166,27 @@ describe('Past too few credits in the app (sc-114844)', () => {
     expect(ways).toContain("t('eventMessages.creditsNotInApp')");
     expect(ways).not.toContain('addCredits');
     expect(ways).toContain('api.askOwnersForCredits(event.organisationId, event.id)');
+  });
+
+  it('turns the text Ask an owner while it sends (qa8, #171197)', () => {
+    expect(ways).toMatch(
+      /<TextAction\s*label=\{t\('eventMessages\.askOwner'\)\}\s*checking=\{ask\.now === 'sending' \? t\('eventMessages\.sending'\) : null\}/,
+    );
+  });
+});
+
+describe('Waiting for credits on an upright iPad (qa8, #171197)', () => {
+  it('is pushed under Messages, as Automatic messages is', () => {
+    expect(page).toMatch(
+      /const pushes =\s*phone \|\|\s*\(kind === 'tabletPortrait' && \(open\?\.kind === 'automatic' \|\| open\?\.kind === 'held'\)\);/,
+    );
+  });
+
+  it('puts the screen reader back on its row after ‹ Messages', () => {
+    expect(page).toMatch(/open\.kind === 'automatic' \? autoRowRef : heldRowRef/);
+    expect(page).toMatch(
+      /<Row\s*ref=\{heldRowRef\}\s*title=\{t\('eventMessages\.held\.waitingForCredits'\)\}/,
+    );
   });
 });
 
@@ -191,12 +220,10 @@ describe('a refused save (qa4, #130201)', () => {
 
 describe('the list of messages (qa4, #130209)', () => {
   it('titles Done whenever it has a row, Scheduled or not', () => {
-    expect(page).toContain(
-      "const doneItems = listed.filter((one) => sectionOf(one) === 'done').map(itemOf);",
-    );
-    expect(page).toContain("...listed.filter((one) => sectionOf(one) === 'sending').map(itemOf),");
+    expect(page).toContain("const doneItems = sectionItems('done');");
+    expect(page).toContain("...listed.filter((one) => sectionOf(one) === 'sending').map(itemOf)");
     expect(page).toMatch(
-      /\{doneItems\.length > 0 && \(\s*<>\s*<SectionTitle word=\{t\('eventMessages\.doneHeading'\)\} \/>/,
+      /\{list\.kind === 'loaded' && doneItems\.length > 0 && \(\s*<>\s*<SectionTitle word=\{t\('eventMessages\.doneHeading'\)\} \/>/,
     );
   });
 });
@@ -208,7 +235,7 @@ describe('a Scheduled follow-up in the app (pm, 7 Dec, on qa3’s #135881)', () 
   );
 
   it('draws under its follow line as a first message does, with its own lines and actions', () => {
-    expect(page).toContain('...followUps.map(asShown).map((one, index) => (');
+    expect(page).toContain('...shownFollowUps.map((one, index) => (');
     expect(page).toMatch(
       /<FollowLine count=\{one\.people \?\? followPeople\} \/>[\s\S]*?unsent\(one\.state\) \? \(\s*<UnsentHere message=\{one\} kit=\{unsentKit\} \/>/,
     );

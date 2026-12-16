@@ -9,7 +9,6 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use Psl\Dict;
-use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
@@ -38,18 +37,29 @@ final readonly class EmailSuppressions
      */
     public function suppressedAmong(array $addresses): array
     {
+        return Vec\keys($this->reasonsAmong($addresses));
+    }
+
+    /**
+     * @param list<string> $addresses
+     *
+     * @return array<string, MailProviderReport>
+     */
+    public function reasonsAmong(array $addresses): array
+    {
         if ([] === $addresses) {
             return [];
         }
 
         $hashes = Dict\from_keys(Vec\map($addresses, EmailAddressHash::normalised(...)), $this->hash->of(...));
-        $suppressed = Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
-            'SELECT address_hash FROM email_suppressions WHERE address_hash IN (:hashes)',
+        $rows = Type\vec(Type\shape(['address_hash' => Type\string(), 'reason' => Type\string()]))->coerce($this->connection->fetchAllAssociative(
+            'SELECT address_hash, reason FROM email_suppressions WHERE address_hash IN (:hashes)',
             ['hashes' => Vec\values($hashes)],
             ['hashes' => ArrayParameterType::STRING],
         ));
+        $byHash = Dict\from_entries(Vec\map($rows, static fn (array $row): array => [$row['address_hash'], MailProviderReport::from($row['reason'])]));
 
-        return Vec\keys(Dict\filter($hashes, static fn (string $hash): bool => Iter\contains($suppressed, $hash)));
+        return Dict\filter_nulls(Dict\map($hashes, static fn (string $hash): ?MailProviderReport => $byHash[$hash] ?? null));
     }
 
     /** A code typed for the address proves the mailbox works and that its owner wants mail there (sc-44949). */

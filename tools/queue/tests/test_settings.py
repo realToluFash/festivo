@@ -3,11 +3,13 @@
 import difflib
 import json
 import pathlib
+import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
 
-from soirely_queue import settings
+from soirely_queue import dashboard, settings
 
 from tests.test_runner import config, login
 
@@ -61,11 +63,11 @@ class Settings(File):
                          {"value": None, "in_force": "3m", "from": "built-in"})
         self.assertEqual(found["defaults"]["model"],
                          {"value": "claude-opus-5-5", "in_force": "claude-opus-5-5",
-                          "from": "defaults"})
+                          "from": "defaults", "floor": None})
         self.assertEqual(found["defaults"]["wakeEvery"],
-                         {"value": None, "in_force": "3m", "from": "built-in"})
+                         {"value": None, "in_force": "3m", "from": "built-in", "floor": "3m"})
         self.assertEqual(found["defaults"]["inboxEffort"],
-                         {"value": None, "in_force": None, "from": None})
+                         {"value": None, "in_force": None, "from": None, "floor": None})
         self.assertEqual(found["machine"], {"dailyBudgetUsd": None,
                                             "claudeConfigDir": self.machine_folder,
                                             "codexHome": None})
@@ -337,6 +339,15 @@ class Codex(File):
         self.assertEqual(found["roles"]["pm"]["codexHome"],
                          {"value": None, "in_force": None, "from": None})
 
+    def test_the_page_is_told_which_roles_read_the_board_and_which_cannot_go_to_codex(self):
+        config = self.on_disk()
+        config["roles"] = {"ux": {}, "qa3": {}, "pm": {}}
+        self.file.write_text(json.dumps(config))
+        found = self.read()
+        self.assertEqual(found["no_codex"], ["ux"])
+        self.assertIn("qa3", found["reads_board"])
+        self.assertNotIn("pm", found["reads_board"])
+
     def test_a_role_moves_to_codex_with_its_model_and_home_in_one_save(self):
         done = self.save("pm", {"runtime": "codex", "model": "gpt-6.2-sol",
                                 "codexHome": str(self.codex)})
@@ -370,3 +381,83 @@ class Codex(File):
         self.assertEqual(refused.exception.status, 400)
         self.assertIn("is not a Codex home sq found", str(refused.exception))
         self.assertEqual(self.file.read_text(), before)
+
+
+JSDOM = pathlib.Path(__file__).resolve().parents[3] / "node_modules" / "jsdom"
+
+
+@unittest.skipUnless(shutil.which("node") and JSDOM.exists(), "needs node and jsdom")
+class Form(File):
+    """The page's own script, run in jsdom against what this machine sends."""
+
+    def page_with(self, defaults):
+        config = self.on_disk()
+        config["roles"] = {"ux": {}, "qa3": {}, "pm": {"effort": "high", "maxBudgetUsd": 5,
+                                                       "workers": 3}}
+        config["defaults"] = defaults
+        if defaults.get("runtime") == "codex":
+            for role in config["roles"].values():
+                role.pop("effort", None)
+                role.pop("maxBudgetUsd", None)
+        self.file.write_text(json.dumps(config))
+        sent = self.root / f"sent-{len(defaults)}.json"
+        sent.write_text(json.dumps(self.read()))
+        return sent
+
+    def run_page(self):
+        plain = self.page_with({"runtime": "claude"})
+        codex = self.page_with({"runtime": "codex", "model": "gpt-6.2-sol", "effort": "ultra",
+                                "inboxEffort": "ultra"})
+        page = pathlib.Path(dashboard.__file__).parent / "dashboard.html"
+        done = subprocess.run(
+            ["node", str(pathlib.Path(__file__).parent / "settings_form.mjs"), str(page),
+             str(plain), str(codex)], capture_output=True, text=True, timeout=90,
+            env={"NODE_PATH": str(JSDOM.parent), "PATH": "/usr/bin:/bin"} | (
+                {"PATH": str(pathlib.Path(shutil.which("node")).parent) + ":/usr/bin:/bin"}))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_the_form_follows_the_runtime_chosen(self):
+        found = self.run_page()
+        self.assertFalse(found["codexHidesBudget"]["budget"])
+        self.assertTrue(all(m.startswith("gpt") for m in found["codexHidesBudget"]["models"]))
+        self.assertEqual(found["pmOnCodex"], {"runtime": "codex", "model": "gpt-6.2-sol",
+                                              "account": True, "claudeAccount": False})
+        self.assertIn("ux draws on the board", found["uxBarred"])
+        self.assertIn("board work is skipped on Codex", found["boardRole"])
+
+    def test_the_codex_home_is_absent_where_nothing_runs_on_codex(self):
+        found = self.run_page()
+        self.assertEqual(found["pmOnClaude"], {"codexHome": False, "claudeAccount": True})
+        self.assertEqual(found["defaultsAllOnClaude"],
+                         {"codexHome": False, "claudeAccount": True})
+
+    def test_a_role_moved_to_codex_and_back_keeps_its_budget(self):
+        found = self.run_page()
+        self.assertEqual(found["codexSaveClearsBudget"]["maxBudgetUsd"], None)
+        self.assertEqual(found["backOnClaude"]["budget"], "5")
+        self.assertNotIn("maxBudgetUsd", found["backOnClaude"]["changes"])
+        self.assertNotIn("maxBudgetUsd", found["backToDefaults"]["changes"])
+
+    def test_a_number_the_browser_cannot_read_goes_back_to_the_files_value(self):
+        found = self.run_page()["badNumberAfterRedraw"]
+        self.assertEqual(found["workers"], "3")
+        self.assertNotIn("workers", found["changes"])
+
+    def test_defaults_cleared_to_the_floor_and_a_role_leaving_a_codex_default(self):
+        found = self.run_page()
+        self.assertEqual(found["defaultsOnCodex"]["model"], "gpt-6.2-sol")
+        cleared = found["defaultsRunsOnCleared"]
+        self.assertEqual((cleared["model"], cleared["effort"]), ("claude-opus-5-5", "low"))
+        self.assertTrue(cleared["claudeAccount"] and cleared["budget"])
+        self.assertEqual(found["defaultsCleared"]["changes"]["runtime"], None)
+        left = found["roleLeavesInheritedCodex"]
+        self.assertEqual((left["effort"], left["inbox"]), ("low", "low"))
+
+    def test_focus_stays_on_the_field_that_was_changed(self):
+        self.assertEqual(self.run_page()["focusKept"], "model")
+
+    def test_a_default_carries_sqs_floor_for_the_page_to_fall_back_on(self):
+        found = self.read()["defaults"]
+        self.assertEqual(found["runtime"]["floor"], "claude")
+        self.assertEqual(found["model"]["floor"], None)

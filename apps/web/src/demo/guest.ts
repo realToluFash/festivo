@@ -15,6 +15,7 @@ import type { GuestNote } from './arrivalNote.ts';
 import { guestNoteStarts, isGuestNoteState } from './guestNote.ts';
 import { type ChangeLine, guestChangeStarts, isGuestChangeState } from './guestChange.ts';
 import { NO_PLACES, type Party, guestPartyStarts, isGuestPartyState } from './guestCompanions.ts';
+import { guestHouseholdStarts, isGuestHouseholdState } from './guestHouseholdAnswer.ts';
 import {
   type Day,
   type WhereShown,
@@ -185,7 +186,17 @@ export type StepFrom = 'answer' | 'changing' | 'link';
 
 export type View =
   | { kind: 'answer'; busy: Answer | null; note: 'unsent' | 'notSentTap' | null }
-  | { kind: 'check'; busy: boolean; failed: boolean; refused: boolean; from: StepFrom }
+  | {
+      kind: 'check';
+      busy: boolean;
+      failed: boolean;
+      refused: boolean;
+      from: StepFrom;
+      /** sc-5223: a household's Not coming refused (422) because the hosts changed the invitation. */
+      changed?: true;
+      /** sc-5223: Reload the invitation, pressed after the 422, failed for anything but a 404. */
+      reloadFailed?: true;
+    }
   | { kind: 'kitchen'; busy?: boolean }
   | { kind: 'recorded'; same: boolean; downAs?: true }
   | { kind: 'link'; picked: Answer; busy: boolean; failed?: true }
@@ -285,6 +296,8 @@ export interface Visit {
   yours: Yours;
   note: GuestNote;
   party: Party;
+  /** sc-171838: the party as sent, put back when Change my answer is left without sending. */
+  kept?: Pick<Visit, 'party' | 'companionsComing'>;
   /** sc-1363: when to ask a Not sure yet guest again; null with any other answer. */
   ask: AskView | null;
   /** sc-3780: the host let this guest change their reply, so Reply by does not bound the ask. */
@@ -837,6 +850,7 @@ function startsOf(
   if (isGuestLinkState(value)) return guestLinkStarts(value);
   if (isGuestChangeState(value)) return guestChangeStarts(value);
   if (isGuestPartyState(value)) return guestPartyStarts(value);
+  if (isGuestHouseholdState(value)) return guestHouseholdStarts(value);
   if (isGuestDayState(value)) return guestDayStarts(value);
   if (isGuestProgrammeState(value)) return guestProgrammeStarts(value);
   const table = guestTableStateOf(value);
@@ -1250,6 +1264,7 @@ const BOARD_ENGLISH = {
   doorTitle: 'Show this at the door',
   doorLine: 'It lets you and anyone coming with you in. A screenshot works too.',
   doorLineAlone: 'A screenshot works too.',
+  doorLineHousehold: 'It lets your household in. A screenshot works too.',
   doorCode: 'Your code for the door. It holds no name.',
   calendarTitle: 'Add to calendar',
   calendarLine: 'Your calendar updates by itself if the date, time or place changes.',
@@ -1467,8 +1482,8 @@ export function wordsFor(lang: Lang) {
     tellLimited: board('tellLimited'),
     tellThanks: board(one ? 'tellThanksOne' : 'tellThanksOther', { hosts }),
     doorTitle: board('doorTitle'),
-    doorLine: (companionsComing: number) =>
-      board(companionsComing > 0 ? 'doorLine' : 'doorLineAlone'),
+    doorLine: (companionsComing: number, household = false) =>
+      board(household ? 'doorLineHousehold' : companionsComing > 0 ? 'doorLine' : 'doorLineAlone'),
     doorCode: board('doorCode'),
     calendarTitle: board('calendarTitle'),
     calendarLine: board('calendarLine'),

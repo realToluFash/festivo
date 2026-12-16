@@ -36,11 +36,17 @@ import {
   changed,
   closedOf,
   freshId,
+  inDraft,
   isNew,
   outReach,
   outsIn,
+  backTo,
+  asideOf,
+  asidesOf,
   cancelledFocus,
+  dayWords,
   draftOf,
+  latestWaitingNew,
   filled,
   guestOf,
   isGuest,
@@ -48,14 +54,16 @@ import {
   keptInbox,
   many,
   rowsInOrder,
+  rowOf,
   sectionsOf,
   seedOf,
   setSingleKeys,
   singleKeys,
   waitingLine,
   litOf,
+  cancelsAway,
 } from './messages.ts';
-import { ConversationPane } from './MessagesThread.tsx';
+import { ConversationPane, type SortKey } from './MessagesThread.tsx';
 import { answerSaid } from './messagesAnswer.ts';
 import { demoWords } from './demoWords.ts';
 import { IW } from './messagesInvite.ts';
@@ -65,7 +73,7 @@ import { InboxContext, type InboxApi } from './messagesContext.ts';
 import { type Group, useTo } from './messagesTo.ts';
 import { LeadMark, WhyNot } from './MessagesParts.tsx';
 import { MessagesBell } from './MessagesBell.tsx';
-import { AssistantButton, AssistantProvider, useAssistantShared } from './AssistantPanel.tsx';
+import { AssistantAside, AssistantProvider, useAssistantShared } from './AssistantPanel.tsx';
 import { DraftAside } from './DraftMessage.tsx';
 import { panelStateOf, startOf } from './assistantPanel.ts';
 import { draftStartOf, draftStateOf, usedChipOf } from './draftMessage.ts';
@@ -78,6 +86,9 @@ import { offButton } from '../offButton.ts';
 import { Tag } from '../components/SettingsParts.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
 import { AutomaticPane } from './AutomaticMessages.tsx';
+import { CreditsBanners } from './CreditsWarning.tsx';
+import { CreditsWarningContext, useCreditsWarningState } from './creditsWarningState.ts';
+import { cardOf, isCreditsWarningState } from './creditsWarning.ts';
 import { HeldPane, HeldRow } from './MessagesHeld.tsx';
 import { Switched } from './OrgSwitcher.tsx';
 import { heldOf, heldOpenOf, isHeldState } from './messagesHeld.ts';
@@ -111,6 +122,7 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'notMatched':
       return 'choose';
     case 'scheduledEdit':
+    case 'scheduledPausedEdit':
     case 'followUp':
       return state === 'followUp' ? 'follow' : 'body';
     case 'editConflict':
@@ -137,11 +149,23 @@ function firstFocus(state: MessagesState | null): string | null {
       return 'again';
     case 'invitedReached':
     case 'sentReached':
+    case 'sentPageOnly':
+    case 'sentPageOnlyResent':
     case 'sentAgain':
       return 'heading';
     case 'write':
     case 'cancelled':
     case 'typedBraces':
+    case 'newCancelledInFollowUp':
+    case 'newCancelledInNew':
+    case 'newCancelledOpened':
+    case 'newCancelledAside':
+    case 'cancelBesideSendOffline':
+    case 'cancelBesideSendRefused':
+    case 'cancelBesideScheduleOffline':
+    case 'cancelBesideScheduleRefused':
+    case 'cancelBesideNone':
+    case 'cancelBesideCleared':
       return 'body';
     case 'previewNobody':
       return 'preview';
@@ -193,6 +217,9 @@ function firstFocus(state: MessagesState | null): string | null {
       return 'body';
     case 'inviteTo':
       return 'to-pick';
+    case 'inviteListFailed':
+    case 'inviteListFailedAgain':
+      return 'preview';
     case 'invitePreview':
     case 'invitePreviewNote':
     case 'invitePreviewSms':
@@ -232,6 +259,8 @@ export function MessagesPage({
 }) {
   const [params] = useSearchParams();
   const drafting = draftStateOf(params.get('assistant'));
+  /** sc-162660: any other `?assistant=` is the panel's own state, as on Guests, so New message's To row has Assistant before its bell. */
+  const panel = drafting == null ? params.get('assistant') : null;
   const [draftStart] = useState(() =>
     drafting == null ? null : draftStartOf(drafting, usedChipOf(params.get('chip'))),
   );
@@ -258,7 +287,18 @@ export function MessagesPage({
     <EventsShell
       renderAside={
         draftStart == null
-          ? undefined
+          ? panel == null
+            ? undefined
+            : (tell, covered) => (
+                <AssistantAside
+                  start={startOf(panelStateOf(panel))}
+                  eventId={event.id}
+                  eventName={event.name}
+                  areaName={MESSAGES_WORD}
+                  tell={tell}
+                  inert={covered}
+                />
+              )
           : (tell, covered) => (
               <DraftAside
                 start={draftStart}
@@ -302,10 +342,13 @@ export function MessagesPage({
     </EventsShell>
   );
 
-  return draftStart == null ? (
+  if (draftStart != null)
+    return <AssistantProvider start={startOf(panelStateOf('empty'))}>{shell}</AssistantProvider>;
+
+  return panel == null ? (
     shell
   ) : (
-    <AssistantProvider start={startOf(panelStateOf('empty'))}>{shell}</AssistantProvider>
+    <AssistantProvider start={startOf(panelStateOf(panel))}>{shell}</AssistantProvider>
   );
 }
 
@@ -336,6 +379,7 @@ function Messages({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const sortKey = useRef<Parameters<SortKey>[0]>(null);
   const pending = useRef<string | null>(firstFocus(state));
   const closed = closedOf(state);
   const whyId = useId();
@@ -343,7 +387,9 @@ function Messages({
   const [keys, setKeys] = useState(singleKeys);
   const [keysSaid, setKeysSaid] = useState('');
   const [bellRead, setBellRead] = useState(false);
-  const bellFirst = useRef(isBellState(state));
+  const bellFirst = useRef(
+    isBellState(state) || state === 'creditsWarningBell' || state === 'creditsWarningBellMuted',
+  );
   const takeFirst = useCallback(() => {
     const first = bellFirst.current;
 
@@ -356,7 +402,7 @@ function Messages({
   const groups = to.book.groups;
   const sections = useMemo(() => sectionsOf(inbox, groups), [inbox, groups]);
   const [automatic, setAutomatic] = useState<AutoState>(() =>
-    autoSeed(auto ?? (state === 'closedDraft' ? 'draft' : 'live')),
+    autoSeed(cardOf(state) ?? auto ?? (state === 'closedDraft' ? 'draft' : 'live')),
   );
   const [autoOpen, setAutoOpen] = useState(auto != null);
   const navigate = useNavigate();
@@ -366,6 +412,7 @@ function Messages({
     setAutoOpen(auto != null);
   }
   const [notLoaded, setNotLoaded] = useState(state === 'notLoaded');
+  const credits = useCreditsWarningState(state);
   const held = heldOf(state);
   const [heldOn, setHeldOn] = useState(() => auto == null && heldOpenOf(state));
   const lit = autoOpen || heldOn ? null : litOf(inbox);
@@ -401,7 +448,10 @@ function Messages({
     if (onePane && !open && list.current != null) list.current.scrollTop = listAt.current;
   }, [onePane, open]);
 
-  const counting = inbox.outs.find((out) => out.stage === 'countdown');
+  const counting = inbox.outs.find((out) => out.stage === 'countdown' && out.holding == null);
+  const heldKey = inbox.outs
+    .flatMap((out) => (out.stage === 'countdown' && out.holding != null ? [out.holding] : []))
+    .join(' ');
   const sending = inbox.outs.some((out) => out.stage === 'sending');
 
   const onTick = useEffectEvent(() => {
@@ -410,42 +460,150 @@ function Messages({
   });
 
   useEffect(() => {
-    if (counting == null || counting.holding === true) return;
+    if (counting == null) return;
 
     const timer = window.setInterval(() => onTick(), 1000);
 
     return () => window.clearInterval(timer);
   }, [counting]);
 
-  const holding = counting?.holding === true;
+  const answers = useRef(new Map<number, number>());
+  const deferred = useRef(new Set<number>());
 
-  const onCancelled = useEffectEvent(() => {
-    const next = cancelledFocus(inbox);
+  const onCancelled = useEffectEvent((holding: number) => {
+    if (inbox.draft?.going === 'waiting') {
+      deferred.current.add(holding);
+      return;
+    }
+    answers.current.delete(holding);
+    const at = inbox.outs.findIndex((out) => out.stage === 'countdown' && out.holding === holding);
 
-    act({ kind: 'cancel' });
-    focus(next);
+    if (at < 0) return;
+
+    const next = cancelledFocus(inbox, at);
+    const away = cancelsAway(inbox, at);
+
+    act({ kind: 'cancel', at });
+    if (away) say(MW.cancelledSaid);
+    else focus(next);
+  });
+
+  /** ux #172989: these states open as the Cancel is answered, so it is said once, and focus stays in the box. */
+  const answeredAway = state === 'newCancelledInFollowUp' || state === 'newCancelledInNew';
+
+  useEffect(() => {
+    if (answeredAway) say(MW.cancelledSaid);
+  }, [answeredAway, say]);
+
+  useEffect(() => {
+    const waiting = answers.current;
+
+    for (const holding of heldKey === '' ? [] : heldKey.split(' ').map(Number))
+      if (!waiting.has(holding))
+        waiting.set(
+          holding,
+          window.setTimeout(() => onCancelled(holding), ANSWER_MS),
+        );
+  }, [heldKey]);
+
+  useEffect(() => {
+    const waiting = answers.current;
+
+    return () => {
+      waiting.forEach((timer) => window.clearTimeout(timer));
+      waiting.clear();
+    };
+  }, []);
+
+  const waiting = inbox.draft?.going === 'waiting';
+
+  const answered = useEffectEvent(() => {
+    const here = inDraft(inbox);
+
+    act({ kind: 'go' });
+    if (here) focus('cancel');
   });
 
   useEffect(() => {
-    if (!holding) return;
+    if (waiting) return;
 
-    const timer = window.setTimeout(() => onCancelled(), ANSWER_MS);
-
-    return () => window.clearTimeout(timer);
-  }, [holding]);
-
-  const waiting = inbox.draft?.going === 'waiting';
+    for (const holding of deferred.current) {
+      deferred.current.delete(holding);
+      answers.current.set(
+        holding,
+        window.setTimeout(() => onCancelled(holding), 0),
+      );
+    }
+  }, [waiting]);
 
   useEffect(() => {
     if (!waiting) return;
 
-    const timer = window.setTimeout(() => {
-      act({ kind: 'go' });
-      focus('cancel');
-    }, ANSWER_MS);
+    const timer = window.setTimeout(answered, ANSWER_MS);
 
     return () => window.clearTimeout(timer);
-  }, [waiting, act, focus]);
+  }, [waiting]);
+
+  const asidesWaiting = asidesOf(inbox)
+    .filter((aside) => aside.going === 'waiting')
+    .map((aside) => aside.thread)
+    .join(' ');
+  const asideAnswers = useRef(new Map<ConvoId, number>());
+
+  useEffect(() => {
+    const timers = asideAnswers.current;
+    const now = new Set(asidesWaiting === '' ? [] : (asidesWaiting.split(' ') as ConvoId[]));
+
+    for (const [thread, timer] of timers)
+      if (!now.has(thread)) {
+        window.clearTimeout(timer);
+        timers.delete(thread);
+      }
+    for (const thread of now)
+      if (!timers.has(thread))
+        timers.set(
+          thread,
+          window.setTimeout(() => {
+            timers.delete(thread);
+            act({ kind: 'asideAnswered', thread });
+          }, ANSWER_MS),
+        );
+  }, [asidesWaiting, act]);
+
+  useEffect(() => {
+    const timers = asideAnswers.current;
+
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
+
+  const retrying = inbox.outs.find((out) => out.notSent?.waiting === true)?.notSent;
+
+  const onRetried = useEffectEvent(() => {
+    if (retrying == null) return;
+
+    act({ kind: 'answeredAgain' });
+    if (retrying.again != null) {
+      focus('try');
+      return;
+    }
+    if (retrying.at == null) {
+      focus('cancel');
+      return;
+    }
+    focus('body');
+    say(filled(MW.scheduledSaid, { date: dayWords(retrying.at.day), time: retrying.at.time }));
+  });
+
+  useEffect(() => {
+    if (retrying == null) return;
+
+    const timer = window.setTimeout(() => onRetried(), ANSWER_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [retrying]);
 
   useEffect(() => {
     if (!sending) return;
@@ -523,12 +681,12 @@ function Messages({
   function openRow(id: ConvoId, toHeading: boolean): void {
     remember(`row:${id}`);
     leaveCard(id);
-    const drafting = isNew(id) && outsIn(inbox, id).length === 0;
+    const drafting = isNew(id) && outsIn(inbox, id).length === 0 && asideOf(inbox, id) == null;
 
     if (drafting) {
       if (inbox.draft != null) act({ kind: 'compose', draft: inbox.draft });
     } else act({ kind: 'open', id });
-    if (toHeading) focus(drafting ? 'subject' : 'heading');
+    if (toHeading) focus(drafting ? 'subject' : (backTo(inbox, id) ?? 'heading'));
   }
 
   function markDone(id: ConvoId): void {
@@ -546,11 +704,21 @@ function Messages({
     if (closed != null || !to.manage) return;
     remember('new');
     leaveCard(null);
-    if (inbox.pane.kind !== 'compose')
-      act({
-        kind: 'compose',
-        draft: draftOf({ kind: 'all' }, 'write', false, freshId(inbox)),
-      });
+    if (inbox.pane.kind === 'compose') {
+      focus('subject');
+      return;
+    }
+    const waiting = latestWaitingNew(inbox);
+
+    if (waiting != null) {
+      act({ kind: 'open', id: waiting });
+      focus('body');
+      return;
+    }
+    act({
+      kind: 'compose',
+      draft: draftOf({ kind: 'all' }, 'write', false, freshId(inbox)),
+    });
     focus('subject');
   }
 
@@ -586,8 +754,16 @@ function Messages({
       if (!onePane) openRow(next.id, false);
       focus(`row:${next.id}`);
     } else if (key === 'e' && to.manage && (inList || inMessages) && lit != null) {
-      if (!isGuest(lit) && lit !== 'unknown') return;
+      const many = !isGuest(lit) && lit !== 'unknown';
+
+      if (
+        many &&
+        (inbox.pane.kind !== 'convo' ||
+          (!inbox.done.includes(lit) && rowOf(inbox, lit, groups).tag?.kind !== 'waiting'))
+      )
+        return;
       event.preventDefault();
+      if (sortKey.current?.(lit) === true) return;
       if (inbox.done.includes(lit)) act({ kind: 'waiting', id: lit });
       else markDone(lit);
     } else if (
@@ -634,7 +810,11 @@ function Messages({
       read: bellRead,
       markRead: () => setBellRead(true),
       takeFirst,
-      state: isBellState(state) ? state : 'bell',
+      state: isBellState(state)
+        ? state
+        : state === 'creditsWarningBellMuted'
+          ? 'bellMuted'
+          : 'bell',
     },
     to,
     onePane,
@@ -671,7 +851,6 @@ function Messages({
               {MW.new}
             </button>
           )}
-          <AssistantButton />
           {onePane && !open && <MessagesBell top />}
         </div>
         {closed != null && <WhyNot id={whyId} words={closed} />}
@@ -816,7 +995,13 @@ function Messages({
           <HeldPane list={held} state={state} />
         </section>
       ) : (
-        <ConversationPane state={state} onDone={markDone} />
+        <ConversationPane
+          state={state}
+          onDone={markDone}
+          onSortKey={(fails) => {
+            sortKey.current = fails;
+          }}
+        />
       )}
       <p className="desk-unseen" role="status">
         {said}
@@ -827,20 +1012,32 @@ function Messages({
     </div>
   );
 
+  const page =
+    credits == null ? (
+      panes
+    ) : (
+      <div className="cwn-page">
+        <CreditsBanners />
+        {panes}
+      </div>
+    );
+
   return (
     <InboxContext value={api}>
-      {linked ? (
-        <div className="mg-linked">
-          {linkSaid && !onePane && (
-            <div className="mg-linked-said">
-              <Switched />
-            </div>
-          )}
-          {panes}
-        </div>
-      ) : (
-        panes
-      )}
+      <CreditsWarningContext value={credits}>
+        {linked ? (
+          <div className="mg-linked">
+            {linkSaid && !onePane && (
+              <div className="mg-linked-said">
+                <Switched />
+              </div>
+            )}
+            {page}
+          </div>
+        ) : (
+          page
+        )}
+      </CreditsWarningContext>
     </InboxContext>
   );
 }
@@ -873,7 +1070,8 @@ const CARD_FOR: Partial<Record<MessagesState, AutoStateName>> = {
 };
 
 function automaticAt(state: MessagesState | null): string {
-  if (isHeldState(state)) return `${MESSAGES_AT}/automatic?state=${state}`;
+  if (isHeldState(state) || isCreditsWarningState(state))
+    return `${MESSAGES_AT}/automatic?state=${state}`;
   const card = state == null ? undefined : CARD_FOR[state];
 
   return card == null ? `${MESSAGES_AT}/automatic` : `${MESSAGES_AT}/automatic?state=${card}`;

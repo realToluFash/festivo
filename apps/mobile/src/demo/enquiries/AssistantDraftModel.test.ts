@@ -144,10 +144,16 @@ describe('the form at each state', () => {
     expect(assist.said).toBe('6 fields proposed.');
     expect(assist.unread).toBe(2);
     expect(sourceLine(assist.proposals.start?.source ?? 'enquiry', 'en-US')).toBe(
-      'From the note of yesterday: “they’ve moved it to the 19th, same venue. Ceremony at 14:00 in the garden”',
+      'From the note written yesterday: “they’ve moved it to the 19th, same venue. Ceremony at 14:00 in the garden”',
     );
     expect(sourceLine(assist.proposals.timeZone?.source ?? 'enquiry', 'en-US')).toBe(
       'From the enquiry',
+    );
+  });
+
+  it('reads the mark and its source as one stop that names its field', () => {
+    expect(AD.proposedFor('Time zone', 'From the enquiry')).toBe(
+      'Proposed for Time zone. From the enquiry',
     );
   });
 

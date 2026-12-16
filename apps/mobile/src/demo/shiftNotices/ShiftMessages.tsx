@@ -22,7 +22,6 @@ import {
 } from '../cantMakeIt/cantMakeItModel.ts';
 import {
   CATEGORY,
-  CHANNELS,
   CHANNEL_NAMES,
   type Channel,
   EVENT,
@@ -30,11 +29,17 @@ import {
   MESSAGE_KINDS,
   type Message,
   type MessageKind,
+  type System,
   TIME_SENSITIVE,
+  alwaysTimeSensitive,
   canBeTimeSensitive,
   channelOf,
+  channelsOf,
+  expandedOf,
+  landingOf,
   messageKindOf,
   messageOf,
+  systemOf,
   urgentOf,
 } from './shiftMessagesModel.ts';
 
@@ -46,10 +51,12 @@ const hidden = {
 const CLOCK = '19:55';
 const TODAY = 'Thursday, October 15';
 
-/** The shift page the message opens: sc-3915's Your night, on its sample. */
-function openShift(): void {
-  router.push('/demo/my-night' as Href);
+/** What the message opens: sc-3915's Your night, or sc-234's clock card for the end-of-shift reminder. */
+function land(kind: MessageKind, channel: Channel): void {
+  router.push(landingOf(kind, channel) as Href);
 }
+
+const SYSTEM_NAMES: Record<System, string> = { ios: 'iOS', android: 'Android' };
 
 export function ShiftMessagesRoute() {
   const params = useLocalSearchParams<{
@@ -57,21 +64,34 @@ export function ShiftMessagesRoute() {
     channel?: string;
     urgent?: string;
     cant?: string;
+    os?: string;
+    open?: string;
   }>();
   const kind = messageKindOf(params.kind);
-  const channel = channelOf(params.channel);
+  const channel = channelOf(params.channel, kind);
   const urgent = urgentOf(kind, params.urgent);
   const cant = kind === 'reminder' && channel === 'push' ? pushCaseOf(params.cant) : null;
+  const system = systemOf(params.os);
+  const expanded = expandedOf(params.open);
 
   return (
     <ShiftMessages
-      key={`${kind}|${channel}|${urgent ? 1 : 0}|${cant ?? ''}`}
+      key={`${kind}|${channel}|${urgent ? 1 : 0}|${cant ?? ''}|${system}|${expanded ? 1 : 0}`}
       kind={kind}
       channel={channel}
       urgent={urgent}
       cant={cant}
+      system={system}
+      expanded={expanded}
     />
   );
+}
+
+function aboutOf(kind: MessageKind, channel: Channel): string {
+  if (kind === 'end_of_shift')
+    return `${KIND_NAMES[kind]} by ${CHANNEL_NAMES[channel]}. It goes once, 15 minutes after the shift's scheduled end, only to a person still clocked in, at any hour: never held for quiet hours. Push goes in the ${CATEGORY} category and is always time-sensitive: iOS's ${TIME_SENSITIVE}, Android's high-importance ${CATEGORY} channel. It has no action button and clocks nobody out: a tap opens the clock card. Nothing goes by WhatsApp. The phone around the message is the system's, drawn as a stand-in.`;
+
+  return `${KIND_NAMES[kind]} by ${CHANNEL_NAMES[channel]}. Push goes in the ${CATEGORY} category. ${canBeTimeSensitive(kind) ? `Inside 24 hours of the start it is time-sensitive: iOS's ${TIME_SENSITIVE}, Android's high-importance ${CATEGORY} channel.` : 'It is never time-sensitive, inside 24 hours of the start or not.'} A tap opens the shift page. The phone around the message is the system's, drawn as a stand-in.`;
 }
 
 /** ShiftMessages-Phone (sc-4333): one message as the person on the staff receives it, drawn once, on a phone; a tablet shows the phone's column. */
@@ -80,11 +100,15 @@ function ShiftMessages({
   channel,
   urgent,
   cant,
+  system,
+  expanded,
 }: {
   kind: MessageKind;
   channel: Channel;
   urgent: boolean;
   cant: PushCase | null;
+  system: System;
+  expanded: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const { kind: layout, height } = useLayout();
@@ -128,7 +152,14 @@ function ShiftMessages({
                   {CLOCK}
                 </Text>
               </View>
-              <PushCard message={message} urgent={urgent} kind={kind} cant={cant} />
+              <PushCard
+                message={message}
+                urgent={urgent}
+                kind={kind}
+                cant={cant}
+                system={system}
+                expanded={expanded}
+              />
             </>
           ) : channel === 'sms' ? (
             <SmsThread message={message} kind={kind} />
@@ -138,18 +169,32 @@ function ShiftMessages({
         </View>
       </View>
       <View style={styles.demoPad}>
-        <DemoOnly
-          title={`${KIND_NAMES[kind]} by ${CHANNEL_NAMES[channel]}. Push goes in the ${CATEGORY} category. ${canBeTimeSensitive(kind) ? `Inside 24 hours of the start it is time-sensitive: iOS's ${TIME_SENSITIVE}, Android's high-importance ${CATEGORY} channel.` : 'It is never time-sensitive, inside 24 hours of the start or not.'} A tap opens the shift page. The phone around the message is the system's, drawn as a stand-in.`}
-        >
-          {CHANNELS.filter((one) => one !== channel).map((one) => (
+        <DemoOnly title={aboutOf(kind, channel)}>
+          {channelsOf(kind)
+            .filter((one) => one !== channel)
+            .map((one) => (
+              <SecondaryButton
+                key={one}
+                label={`By ${CHANNEL_NAMES[one]}`}
+                onPress={() => router.setParams({ channel: one })}
+                testID={`shiftMessages.channel.${one}`}
+              />
+            ))}
+          {push && (
             <SecondaryButton
-              key={one}
-              label={`By ${CHANNEL_NAMES[one]}`}
-              onPress={() => router.setParams({ channel: one })}
-              testID={`shiftMessages.channel.${one}`}
+              label={`On ${SYSTEM_NAMES[system === 'ios' ? 'android' : 'ios']}`}
+              onPress={() => router.setParams({ os: system === 'ios' ? 'android' : 'ios' })}
+              testID="shiftMessages.system"
             />
-          ))}
-          {push && canBeTimeSensitive(kind) && (
+          )}
+          {push && (
+            <SecondaryButton
+              label={expanded ? 'Collapsed' : 'Expanded'}
+              onPress={() => router.setParams({ open: expanded ? '0' : '1' })}
+              testID="shiftMessages.expanded"
+            />
+          )}
+          {push && canBeTimeSensitive(kind) && !alwaysTimeSensitive(kind) && (
             <SecondaryButton
               label={urgent ? 'Inside 24 hours · on' : 'Inside 24 hours'}
               onPress={() => router.setParams({ urgent: urgent ? '0' : '1' })}
@@ -187,26 +232,31 @@ function ShiftMessages({
   );
 }
 
-/** The push as the system draws it, in white with the house ink; a long press opens its lines, as iOS does. */
+/** The push as the system draws it, in white with the house ink; a long press opens or closes its lines, as iOS does, and Android heads it with the app and its channel. */
 function PushCard({
   message,
   urgent,
   kind,
   cant,
+  system,
+  expanded,
 }: {
   message: Message;
   urgent: boolean;
   kind: MessageKind;
   cant: PushCase | null;
+  system: System;
+  expanded: boolean;
 }) {
   const { kind: layout } = useLayout();
-  const [open, setOpen] = useState(true);
-  const spoken = [urgent ? TIME_SENSITIVE : null, message.title, ...message.lines]
+  const [open, setOpen] = useState(expanded);
+  const android = system === 'android';
+  const spoken = [urgent && !android ? TIME_SENSITIVE : null, message.title, ...message.lines]
     .filter(Boolean)
     .join('. ');
   const landing = cant == null ? null : pushLanding(cant, layout !== 'phone');
   const tap = () => {
-    if (landing == null) openShift();
+    if (landing == null) land(kind, 'push');
     else if (landing.tap != null) router.push(landing.tap as Href);
   };
   const action = landing?.action ?? null;
@@ -218,7 +268,11 @@ function PushCard({
       accessibilityRole="button"
       accessibilityLabel={spoken}
       accessibilityHint={
-        landing != null && landing.tap == null ? undefined : 'Opens the shift page'
+        landing != null && landing.tap == null
+          ? undefined
+          : kind === 'end_of_shift'
+            ? 'Opens the clock card'
+            : 'Opens the shift page'
       }
       accessibilityActions={action == null ? undefined : [{ name: 'cant', label: CM.cant }]}
       onAccessibilityAction={() => {
@@ -233,7 +287,17 @@ function PushCard({
         </Text>
       </View>
       <View style={styles.words} {...hidden}>
-        {urgent && (
+        {android && (
+          <View style={styles.androidHead} testID="shiftMessages.android">
+            <Text accessible={false} size={12} weight="semibold" style={styles.secondary}>
+              {`Soirely · ${CATEGORY} · now`}
+            </Text>
+            <View style={open ? styles.chevronUp : styles.chevronDown}>
+              <Glyph name="chevron" size={14} ink={tokens.colorInkSecondary} />
+            </View>
+          </View>
+        )}
+        {urgent && !android && (
           <View style={styles.sensitive} testID="shiftMessages.timeSensitive">
             <Glyph name="clock" size={12} ink={tokens.colorAttentionText} />
             <Text accessible={false} size={12} weight="semibold" style={styles.attention}>
@@ -245,21 +309,18 @@ function PushCard({
           <Text accessible={false} size={15} weight="semibold" style={styles.grow}>
             {message.title}
           </Text>
-          <Text accessible={false} size={13} style={styles.secondary}>
-            now
-          </Text>
+          {!android && (
+            <Text accessible={false} size={13} style={styles.secondary}>
+              now
+            </Text>
+          )}
         </View>
-        {message.lines.map((line) => (
-          <Text
-            key={line}
-            accessible={false}
-            size={15}
-            numberOfLines={open ? undefined : 1}
-            style={styles.num}
-          >
-            {line}
-          </Text>
-        ))}
+        {open &&
+          message.lines.map((line) => (
+            <Text key={line} accessible={false} size={15} style={styles.num}>
+              {line}
+            </Text>
+          ))}
       </View>
     </Pressable>
   );
@@ -303,6 +364,7 @@ function ThreadHead({ channel }: { channel: 'sms' | 'wa' }) {
 
 /** The SMS: the organisation's name first and the shift page's link last, which opens the page. */
 function SmsThread({ message, kind }: { message: Message; kind: MessageKind }) {
+  const openLink = () => land(kind, 'sms');
   const words = message.link == null ? message.text : message.text.replace(message.link, '').trim();
 
   return (
@@ -314,7 +376,7 @@ function SmsThread({ message, kind }: { message: Message; kind: MessageKind }) {
         </Text>
         {message.link != null && (
           <Pressable
-            onPress={openShift}
+            onPress={openLink}
             accessibilityRole="link"
             accessibilityLabel={message.link}
             style={styles.link}
@@ -341,7 +403,7 @@ function WhatsAppThread({ message, kind }: { message: Message; kind: MessageKind
         </Text>
         {message.button != null && (
           <Pressable
-            onPress={openShift}
+            onPress={() => land(kind, 'whatsApp')}
             accessibilityRole="button"
             style={({ pressed }) => [styles.waButton, pressed && styles.pressed]}
             testID="shiftMessages.whatsApp.button"
@@ -397,6 +459,9 @@ const styles = StyleSheet.create({
   words: { flex: 1, minWidth: 0, gap: 2 },
   pushHead: { flexDirection: 'row', alignItems: 'baseline', gap: tokens.spaceSm },
   sensitive: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
+  androidHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
+  chevronDown: { transform: [{ rotate: '90deg' }] },
+  chevronUp: { transform: [{ rotate: '-90deg' }] },
   thread: { gap: tokens.spaceSm, alignItems: 'flex-start', paddingTop: tokens.spaceLg },
   threadHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   bubble: {

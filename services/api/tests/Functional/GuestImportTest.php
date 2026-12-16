@@ -624,6 +624,82 @@ final class GuestImportTest extends ApiTestCase
         self::assertSame(0, $this->people());
     }
 
+    #[Test]
+    public function fortyNineNigerianNumbersStartNoCountAndFiftyMoreCountThemAfterTheAnswer(): void
+    {
+        $records = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($records);
+        $this->seedNigerian(1, 150);
+
+        $this->import($this->nigerianRows(151, 49));
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([], $this->nigeriaAlerts($records));
+
+        $this->import($this->nigerianRows(200, 50));
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(['People in Nigeria on guest lists are at 249; at 200 Soirely Ltd is of major importance to the NDPC (sc-127912).'], $this->nigeriaAlerts($records));
+    }
+
+    #[Test]
+    public function anImportThatFailsAddsNobodyAndStartsNoCount(): void
+    {
+        $records = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($records);
+        $this->seedNigerian(1, 150);
+
+        $this->import([...$this->nigerianRows(151, 50), ['row' => 999, 'fullName' => 'Listed already', 'mobile' => ['countryCode' => 'NG', 'number' => '+2348030000001']]]);
+
+        self::assertSame(422, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(150, $this->people());
+        self::assertSame([], $this->nigeriaAlerts($records));
+    }
+
+    #[Test]
+    public function numbersAddedToListedGuestsCountTowardsTheFifty(): void
+    {
+        $records = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($records);
+        $this->seedNigerian(1, 150);
+        $rows = Vec\map(Vec\range(1, 50), fn (int $n): array => [
+            ...$this->nigerianRows(150 + $n, 1)[0],
+            'update' => $this->add(['fullName' => 'Guest ' . (150 + $n)]),
+        ]);
+
+        $this->import($rows);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(50, $this->last()['updated'] ?? null);
+        self::assertSame(['People in Nigeria on guest lists are at 200; at 200 Soirely Ltd is of major importance to the NDPC (sc-127912).'], $this->nigeriaAlerts($records));
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function nigerianRows(int $from, int $count): array
+    {
+        return Vec\map(Vec\range($from, $from + $count - 1), static fn (int $n): array => [
+            'row' => $n,
+            'fullName' => 'Guest ' . $n,
+            'mobile' => ['countryCode' => 'NG', 'number' => Str\format('+234803%07d', $n)],
+        ]);
+    }
+
+    private function seedNigerian(int $from, int $count): void
+    {
+        self::service(Connection::class)
+            ->executeStatement(
+                "INSERT INTO guests (id, event_id, full_name, name_key, mobile, position, created_at, updated_at, link_token, check_in_code) SELECT gen_random_uuid(), :event, 'Seeded ' || n, 'seeded ' || n, '+234803' || LPAD(n::text, 7, '0'), 0, NOW(), NOW(), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43) FROM generate_series(CAST(:from AS int), CAST(:to AS int)) AS n",
+                ['event' => $this->eventId, 'from' => $from, 'to' => $from + $count - 1],
+            );
+    }
+
+    /** @return list<string> */
+    private function nigeriaAlerts(TestHandler $records): array
+    {
+        return Vec\map(
+            Vec\filter($records->getRecords(), static fn (LogRecord $record): bool => 'people_in_nigeria' === ($record->context['symptom'] ?? null)),
+            static fn (LogRecord $record): string => $record->message,
+        );
+    }
+
     /**
      * @param list<array<string, mixed>> $rows
      * @param array<string, int>         $counts

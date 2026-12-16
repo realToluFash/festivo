@@ -18,13 +18,13 @@ import {
   fieldStyles,
   focusEdge,
   refusedField,
-  useOpenedFocus,
   useFieldLabel,
   useFocusEdge,
   useHeld,
   useRefused,
   useRevealed,
 } from './Field.tsx';
+import { useOpenedFocus } from './useOpenedFocus.ts';
 import { bothRefs } from './Screen.tsx';
 import { Text } from './Text.tsx';
 

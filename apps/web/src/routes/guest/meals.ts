@@ -10,7 +10,7 @@ import {
   type MealPick,
 } from '@soirely/api-client';
 
-import { type Party, comingWith } from './party.ts';
+import { type Party, comingWith, holderComing } from './party.ts';
 import { type Kitchen, YOU } from './kitchen.ts';
 
 export interface Eater {
@@ -231,7 +231,7 @@ export function refusalOf(step: Step, plate: Plate | null, first: boolean): Refu
 /** The people a meal is picked for: the guest, then each companion coming who has a name. A place nobody has named waits until it has one. */
 export function eatersOf(meals: GuestMeals, party: Party): Eater[] {
   return [
-    { key: YOU, id: meals.you, name: null, you: true },
+    ...(holderComing(party) ? [{ key: YOU, id: meals.you, name: null, you: true }] : []),
     ...comingWith(party)
       .filter((one) => one.name != null)
       .map((one) => ({ key: one.id, id: one.id, name: one.name, you: false })),

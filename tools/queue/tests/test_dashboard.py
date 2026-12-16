@@ -755,6 +755,30 @@ class ServeElsewhere(unittest.TestCase):
                          "from main")
         self.assertIn("queue.json?role=dev2", fetched)
 
+    def test_the_terminals_script_is_served_beside_the_page_and_nothing_else_is(self):
+        said = self.start(near=True)
+        answer = self.get(said, "/static/xterm/xterm.js")
+        self.assertEqual((answer.status, answer.getheader("Content-Type")),
+                         (200, "text/javascript"))
+        self.assertIn(b"Terminal", answer.read())
+        self.assertEqual(self.get(said, "/static/xterm/xterm.css").status, 200)
+        self.assertEqual(self.get(said, "/static/xterm/LICENSE").status, 404)
+        self.assertEqual(self.get(said, "/static/../dashboard.py").status, 404)
+
+    def test_a_terminal_is_opened_and_read_only_with_the_token(self):
+        done = []
+        said = self.start(near=True,
+                          control=lambda *asked: done.append(asked) or (200, {"id": "t1"}))
+        port = said[0].split()[2].rsplit(":", 1)[1].strip("/")
+        here = {"Content-Type": "application/json", "Host": f"127.0.0.1:{port}"}
+        for path, body in (("/terminal/open", {"session": "s"}),
+                           ("/terminal/read", {"id": "t1", "after": 0})):
+            self.assertEqual(self.post_login(said, path, json.dumps(body), here)[0], 401)
+        self.assertEqual(done, [])
+        self.assertEqual(self.post_login(said, "/terminal/read", json.dumps(
+            {"id": "t1", "after": 0}), dict(here, Cookie=f"sq_token={SECRET}"))[0], 200)
+        self.assertEqual(done, [("/terminal/read", {"id": "t1", "after": 0}, "127.0.0.1")])
+
     def test_a_queue_is_changed_only_with_the_token(self):
         done = []
         said = self.start(near=True,
@@ -950,6 +974,24 @@ class Controls(unittest.TestCase):
         self.assertEqual(status, 404)
         self.assertIn("tolu-mac's sq web has no queue controls yet", said["error"])
 
+    def test_a_peers_terminal_is_opened_read_and_written_on_its_own_page(self):
+        self.answer = (200, b'{"id": "t1"}')
+        self.door.act("/terminal/open", {"machine": "tolu-mac", "session": "s", "cols": 120,
+                                         "rows": 40, "extra": 1}, "x")
+        self.door.act("/terminal/read", {"machine": "tolu-mac", "id": "t1", "after": 9}, "x")
+        self.door.act("/terminal/write", {"machine": "tolu-mac", "id": "t1", "data": "hi"}, "x")
+        self.door.act("/terminal/close", {"machine": "tolu-mac", "id": "t1"}, "x")
+        self.assertEqual([(path, body) for _, path, _, body, _ in self.posted], [
+            ("terminal/open", {"session": "s", "cols": 120, "rows": 40}),
+            ("terminal/read", {"id": "t1", "after": 9}),
+            ("terminal/write", {"id": "t1", "data": "hi"}),
+            ("terminal/close", {"id": "t1"})])
+        self.answer = (404, b"<html>Not Found</html>")
+        status, said = self.door.act("/terminal/open", {"machine": "tolu-mac", "session": "s"},
+                                     "x")
+        self.assertEqual(status, 404)
+        self.assertIn("tolu-mac's sq web has no terminal yet", said["error"])
+
     def test_a_path_that_is_not_a_control_is_not_found(self):
         self.assertEqual(self.door.act("/settings/redo", {}, "x")[0], 404)
         self.assertEqual(self.posted + self.here, [])
@@ -1116,3 +1158,35 @@ class Door(unittest.TestCase):
         self.assertEqual(door.state("", "L1")[1]["id"], "L1")
         self.assertEqual(door.state("", "gone")[0], 404)
 
+
+
+class HotStories(unittest.TestCase):
+    def test_runs_on_every_machine_add_up_to_one_warning(self):
+        here = {"3966": {"runs": 50, "cost": 20.0, "roles": {"lead": 45, "l10n": 5},
+                         "recent": 6}}
+        mac = {"3966": {"runs": 25, "cost": 15.0, "roles": {"ux": 25}, "recent": 4},
+               "100": {"runs": 12, "cost": 4.0, "roles": {"dev": 12}}}
+        view = dashboard.settle({"warnings": ["kept"], "story_runs": here},
+                                {"tolu-mac": {"story_runs": mac}})
+        self.assertEqual(view["warnings"], [
+            "kept", "sc-3966 took 75 runs ($35) in the last 24 hours, 10 in the last 3: lead 45, "
+                    "ux 25, l10n 5. "
+                    "Split it, settle what keeps it going round, or park it"])
+
+    def test_a_few_dear_runs_are_hot_too(self):
+        said = dashboard.hot_stories([{"7": {"runs": 12, "cost": 81.0, "roles": {"qa3": 12},
+                                              "recent": 10}}])
+        self.assertEqual(len(said), 1)
+        self.assertEqual(dashboard.hot_stories([{"7": {"runs": 74, "cost": 74.0, "recent": 10,
+                                                       "roles": {"qa3": 74}}}]), [])
+
+    def test_a_story_gone_quiet_is_not_named_for_the_rest_of_the_day(self):
+        self.assertEqual(dashboard.hot_stories([{"3966": {"runs": 150, "cost": 200.0,
+                                                          "roles": {"lead": 150},
+                                                          "recent": 9}}]), [])
+
+    def test_the_settled_view_leaves_the_cached_warnings_alone(self):
+        warnings = ["kept"]
+        dashboard.settle({"warnings": warnings, "story_runs": {
+            "1": {"runs": 80, "cost": 1.0, "roles": {"dev": 80}, "recent": 80}}}, {})
+        self.assertEqual(warnings, ["kept"])

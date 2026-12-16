@@ -255,3 +255,67 @@ describe('Data and control › Control › Assistant (sc-3991)', () => {
     expect(control().queryByText(/Check your connection/u)).toBeNull();
   });
 });
+
+describe('Data and control › Control › Assistant, the country not served (sc-159250)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+  const control = () => within(group('Control'));
+  const row = () => control().getByText('Assistant').closest('li') as HTMLElement;
+
+  it.each(['assistant_not_offered', 'assistant_admin_not_offered'])(
+    'shows %s Off in words with no switch, and says why',
+    async (state) => {
+      await hub(`${HUB}?state=${state}`);
+
+      expect(control().queryByRole('switch')).toBeNull();
+      expect(within(row()).getByText('Off')).toBeDefined();
+      expect(
+        within(row()).getByText(
+          'The assistant isn’t offered to organisations in China, because Anthropic, the AI provider it runs on, doesn’t serve it there.',
+        ),
+      ).toBeDefined();
+      expect(control().queryByText('Only an owner can change this.')).toBeNull();
+      expect(control().queryByText(/go to an AI model/u)).toBeNull();
+    },
+  );
+
+  it('names Hong Kong as Settings › General does', async () => {
+    await hub(`${HUB}?state=assistant_not_offered_hk`);
+
+    expect(within(row()).getByText(/organisations in Hong Kong SAR China, because/u)).toBeDefined();
+  });
+
+  it('names the country in the reader’s language, the line marked with it', async () => {
+    await hub(`${HUB}?state=assistant_not_offered_fr`);
+    const line = within(row()).getByText(/^L’assistant n’est pas proposé/u);
+
+    expect(line.textContent).toContain('(Chine)');
+    expect(line.getAttribute('lang')).toBe('fr');
+  });
+});
+
+describe('Data and control, never on Enterprise at 365 days (sc-150569)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+  it('opens the next run’s page from its card, with the row unlocked', async () => {
+    const router = await hub(`${HUB}?state=fixed_run`);
+
+    expect(screen.getAllByText('Enterprise')).toHaveLength(2);
+    expect(
+      within(group('Data')).getByRole('link', {
+        name: /^Delete guest data after an event.*After 365 days · next run .*, 2 events$/u,
+      }),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Check the 2 events' }));
+
+    await waitFor(() => expect(router.state.location.search).toBe('?state=rt_fixed'));
+  });
+
+  it('says what Enterprise adds when the run has no events', async () => {
+    await hub(`${HUB}?state=fixed`);
+
+    expect(screen.getByText('Email domains and the audit log come with Enterprise')).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^Check the/u })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Contact Soirely about Enterprise' })).toBeDefined();
+  });
+});

@@ -86,6 +86,21 @@ final class SubscriptionRepository extends ServiceEntityRepository
             ->getResult();
     }
 
+    /** @return list<SubscriptionChange> every change recorded against the subscription, newest first (sc-3927) */
+    public function findChangesOf(Subscription $subscription): array
+    {
+        /** @var list<SubscriptionChange> */
+        return $this->getEntityManager()->createQueryBuilder()
+            ->select('c')
+            ->from(SubscriptionChange::class, 'c')
+            ->andWhere('c.subscription = :subscription')
+            ->setParameter('subscription', $subscription->getId(), 'uuid')
+            ->orderBy('c.occurredAt', 'DESC')
+            ->addOrderBy('c.id', 'DESC')
+            ->getQuery()
+            ->getResult();
+    }
+
     /** The first change of `$kind` after `$at`, whose from-value is what the subscription held at `$at`. */
     public function firstChangeAfter(Subscription $subscription, SubscriptionChangeKind $kind, DateTimeImmutable $at): ?SubscriptionChange
     {

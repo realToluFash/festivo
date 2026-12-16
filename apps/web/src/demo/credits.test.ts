@@ -68,15 +68,15 @@ describe('The Credits ledger (sc-99054)', () => {
   it('dates a line in the organisation’s time zone, not UTC', () => {
     const late: LedgerEntry = {
       id: 'late',
-      at: '2026-10-31T23:30:00Z',
+      at: '2026-08-31T23:30:00Z',
       kind: 'used',
       channel: 'sms',
       units: 1,
       credits: -9,
     };
 
-    expect(lineDate(late.at, 'en-GB')).toBe('1 Nov 2026');
-    expect(ledgerLines([late])[0]?.id).toBe('used-sms:2026-11-01');
+    expect(lineDate(late.at, 'en-GB')).toBe('1 Sept 2026');
+    expect(ledgerLines([late])[0]?.id).toBe('used-sms:2026-09-01');
   });
 
   it('writes counts, signs and plurals for the reader’s locale', () => {

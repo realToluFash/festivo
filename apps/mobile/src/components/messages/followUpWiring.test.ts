@@ -17,13 +17,29 @@ describe('Write a follow-up in the app (sc-129290)', () => {
   it('checks and sends a follow-up naming the conversation it follows, through the ten seconds', () => {
     expect(page).toContain('inputOf(written, draft.follows?.id ?? null)');
     expect(page).toMatch(
-      /\.\.\.inputOf\(written, follows\),\s*\.\.\.\(without\.length > 0 \? \{ without \} : \{\}\),\s*goes: 'countdown'/,
+      /\.\.\.inputOf\(written, follows\),\s*\.\.\.\(without\.length > 0 \? \{ without \} : \{\}\),\s*\.\.\.\(draft\.step\.kind === 'check' && draft\.step\.check\.rates != null\s*\? \{ rates: draft\.step\.check\.rates \}\s*: \{\}\),\s*goes: 'countdown'/,
+    );
+  });
+
+  it('uses the same confirmation for keyboard Go and the phone check button', () => {
+    expect(page).toContain(
+      'const confirmFollowUp = () => confirmCheckedFollowUp(draft, confirmedFollowUp, send);',
+    );
+    expect(page).toContain('onGo={phone ? confirmFollowUp : () => send(draft.written)}');
+    expect(page).toContain(
+      "onConfirm={phone && draft.step.kind === 'check' ? confirmFollowUp : undefined}",
     );
   });
 
   it('opens a follow-up’s row at its conversation', () => {
     expect(page).toContain('(rows.find((row) => row.id === open.id)?.follows ?? open.id)');
-    expect(page).toContain("onPress: () => setOpen({ kind: 'message', id: first.id })");
+    const messageRow = page.slice(
+      page.indexOf('const messageItem ='),
+      page.indexOf('const sectionOf ='),
+    );
+    expect(messageRow).toMatch(
+      /onPress: \(\) => \{[\s\S]*?restoreFollowUp\(first\.id\);\s*setOpen\(\(was\) => \(\{\s*kind: 'message',\s*id: first\.id,/,
+    );
   });
 
   it('starts a row with Follow-up by the rule the web uses', () => {
@@ -51,7 +67,9 @@ describe('Write a follow-up in the app (sc-129290)', () => {
     expect(page).toMatch(/failing\.answered\('list'\);\s*setList\(\{ kind: 'loaded'/);
     expect(page).toMatch(/failing\.answered\('list'\);\s*setList\(\{ kind: 'forbidden' \}\);/);
     expect(page).toMatch(/failing\.failed\('open'\);\s*setFailedId\(openId\);/);
-    expect(page).toMatch(/failing\.answered\('open'\);\s*setDetail\(found\);/);
+    expect(page).toMatch(
+      /failing\.answered\('open'\);\s*if \(found\.state === 'sent' && !found\.sending\) sentDetails\.current\.set\(openId, found\);\s*setNewMessages\(\(was\) => confirmNewMessage\(was, found\)\);\s*setDetail\(found\);\s*setFailedId\(null\);/,
+    );
   });
 
   it('says a closed event’s 409 over the follow-up being written, in the API’s words', () => {
@@ -73,6 +91,38 @@ describe('Write a follow-up in the app (sc-129290)', () => {
   it('turns Write a follow-up off in the ten seconds and on a closed event, with its reason', () => {
     expect(opened).toMatch(
       /placeholder=\{t\('eventMessages\.writeFollowUp'\)\}\s+locked\s+off=\{footing === 'off'\}\s+reason=\{closedWords\}/,
+    );
+  });
+
+  it('counts the live audience under the mini composer and describes why it is off', () => {
+    const composer = readFileSync(join('src', 'components', 'messages', 'Composer.tsx'), 'utf8');
+    const mini = composer.slice(
+      composer.indexOf('export function MiniComposer('),
+      composer.indexOf('export function WhyNot('),
+    );
+
+    expect(page).toContain('followUpRecipientCount(conversation, followPeople)');
+    expect(opened).toContain('followRecipients={followRecipients}');
+    expect(mini).toContain("followRecipients === 0 ? t('eventMessages.noRecipientsLeft')");
+    expect(mini).toContain('const off = held || reason != null || unavailable != null;');
+    expect(mini).toContain('disabled={off}');
+    expect(mini).toContain('accessibilityHint={unavailable}');
+    expect(mini).toContain('const shown = keptFollowUp(followRecipients, kept);');
+    expect(mini).toContain('{shown ?? placeholder}');
+    expect(mini).toContain(
+      "unavailable ?? t('eventMessages.followLine', { count: followRecipients })",
+    );
+  });
+
+  it('restores the live audience after Cancel and uses the disabled composer when it reaches zero', () => {
+    expect(page).toContain('followUpRecipientCount(first, messagePeople(first))');
+    expect(page).toContain('follows: { id: follows, people: recipients }');
+    expect(opened).toContain(
+      '<FollowLine count={followRecipients ?? draft.follows?.people ?? 0} />',
+    );
+    expect(page).toContain('draft?.follows?.id === openId && followRecipients !== 0');
+    expect(opened).toContain(
+      'kept={draft?.follows?.id === openId ? draft.written.message : undefined}',
     );
   });
 

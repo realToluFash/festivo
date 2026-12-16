@@ -40,6 +40,7 @@ use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -250,6 +251,25 @@ final class AnswerRemindersTest extends ApiTestCase
         self::assertCount(1, $sent);
         self::assertStringContainsString('Add their names: ', $sent[0]['notification']->body);
         self::assertStringNotContainsString('Open your invitation', $sent[0]['notification']->body);
+    }
+
+    #[Test]
+    public function aChooseByDateMovedByTheStartPlansItsMealsRemindersFromTheNewDate(): void
+    {
+        $starter = $this->course('Starter');
+        $pepperSoup = $this->dish($starter, 'Pepper soup');
+        $this->as('PUT', '/api/events/' . $this->eventId . '/menu/courses/' . $starter, ['name' => 'Starter', 'answer' => 'choose', 'skippable' => false, 'default' => ['dish' => $pepperSoup, 'chooseBy' => '2030-11-10']]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->dish($starter, 'Asun');
+        $this->publish();
+        $this->guest('Kemi Bello', 'kemi@example.test', 'coming');
+
+        $meals = fn (): array => Dict\filter($this->pending(), static fn (array $dues): bool => Iter\contains($dues, 'meals'));
+        self::assertSame(['2030-11-03 09:00:00' => ['meals'], '2030-11-09 09:00:00' => ['meals']], $meals());
+
+        $this->patch(['startsAt' => '2030-11-06T16:00', 'endsAt' => '2030-11-07T02:00']);
+
+        self::assertSame(['2030-10-29 09:00:00' => ['meals'], '2030-11-04 09:00:00' => ['meals']], $meals());
     }
 
     #[Test]
@@ -492,18 +512,24 @@ final class AnswerRemindersTest extends ApiTestCase
     }
 
     #[Test]
-    public function anAddressOnTheAccountWideBounceListStaysInTheSendAsAManualSendKeepsIt(): void
+    public function aStoppedAddressCountsAsAnAnswerReminderDeliveryRecordedAsBouncing(): void
     {
         $this->patch(['replyBy' => '2030-11-01']);
         $this->publish();
         $this->guest('Emeka Nwosu', 'emeka@example.test');
-        $this->guest('Tomás Ferreira', 'tomas@example.test');
+        $tomas = $this->guest('Tomás Ferreira', 'tomas@example.test');
         self::service(EmailSuppressions::class)->suppress('tomas@example.test', MailProviderReport::Bounced);
 
         self::mockTime(new DateTimeImmutable('2030-10-25T09:00:00Z'));
         $this->work();
 
-        self::assertSame([], self::connection()->fetchFirstColumn("SELECT last_error FROM notification_deliveries WHERE type = :type AND status = 'cancelled'", ['type' => AnswerReminder::NAME]));
+        self::assertSame(
+            [['status' => 'failed', 'not_sent_reason' => 'bouncing']],
+            self::connection()->fetchAllAssociative(
+                'SELECT status, not_sent_reason FROM notification_deliveries WHERE type = :type AND recipient_id = :recipient',
+                ['type' => AnswerReminder::NAME, 'recipient' => $tomas],
+            ),
+        );
         $listed = $this->as('GET', $this->messagesPath());
         self::assertSame(2, Type\shape(['automatic' => Type\vec(Type\shape(['deliveries' => Type\int()], true))], true)->coerce($listed)['automatic'][0]['deliveries']);
     }
@@ -514,7 +540,6 @@ final class AnswerRemindersTest extends ApiTestCase
         $this->patch(['replyBy' => '2030-11-01']);
         $this->publish();
         $tomas = $this->guest('Tomás Ferreira', 'tomas@example.test');
-        self::service(EmailSuppressions::class)->suppress('tomas@example.test', MailProviderReport::Bounced);
         self::service(RecordingEmailSender::class)->through = new EmailSender(new class implements MailerInterface {
             public function send(RawMessage $message, ?Envelope $envelope = null): void
             {
@@ -582,13 +607,13 @@ final class AnswerRemindersTest extends ApiTestCase
             'name' => 'reminders',
             'channels' => ['email'],
             'sentAt' => '2030-10-25T09:00:00+00:00',
-            'reached' => 1,
+            'reached' => 0,
             'deliveries' => 4,
             'sending' => false,
         ]], $listed['automatic'] ?? null);
 
         $opened = Type\shape(['send' => Type\shape(['reached' => Type\int(), 'deliveries' => Type\vec(Type\shape(['name' => Type\nullable(Type\string()), 'state' => Type\string(), 'reason' => Type\nullable(Type\string())], true))], true)])->coerce($this->as('GET', $this->messagesPath() . '/automatic/reminders/2030-10-25'));
-        self::assertSame(1, $opened['send']['reached']);
+        self::assertSame(0, $opened['send']['reached']);
         self::assertSame([
             ['Ada Obi', 'not_sent', 'no_address'],
             ['Emeka Nwosu', 'sent', null],

@@ -24,6 +24,7 @@ import {
   accountStart,
   canAdd,
   cardLine,
+  held,
   contactsFoot,
   lifted,
   madePrimary,
@@ -199,7 +200,7 @@ export function Account({ viewer, state, tell }: { viewer: Viewer; state: string
                     />
                   </div>
                 ) : (
-                  <Bones count={kind === 'email' ? 2 : 1} label={t('pending.loading')} />
+                  <Bones count={kind === 'email' ? 2 : 1} label={KIND_WORDS[kind].loading} />
                 )}
               </section>
             ))
@@ -290,10 +291,12 @@ export function Account({ viewer, state, tell }: { viewer: Viewer; state: string
           start={dialog}
           onClose={() => setDialog(null)}
           onAdd={(address) =>
-            sampleSave(linked(emails, address) ? KIND_WORDS.email.linked : null, () => {
-              setEmails((rows) => [...rows, added('email', address)]);
-              finish(W.added);
-            })
+            dialog.held
+              ? held()
+              : sampleSave(linked(emails, address) ? KIND_WORDS.email.linked : null, () => {
+                  setEmails((rows) => [...rows, added('email', address)]);
+                  finish(W.added);
+                })
           }
         />
       )}
@@ -304,6 +307,7 @@ export function Account({ viewer, state, tell }: { viewer: Viewer; state: string
           onClose={() => setDialog(null)}
           onAdd={(country, number) => {
             const shown = phoneShown(country, number);
+            if (dialog.held) return held();
 
             return sampleSave(linked(phones, shown) ? KIND_WORDS.phone.linked : null, () => {
               setPhones((rows) => [...rows, added('phone', shown)]);

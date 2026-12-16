@@ -8,6 +8,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '../../../api.ts';
+import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 import { SectionQueues } from './SectionQueue.tsx';
 import { queueIn, withQueue } from './queueRead.ts';
 
@@ -20,12 +21,13 @@ function place(n: number, more: Partial<QueuePlaceRead> = {}): QueuePlaceRead {
     name: `Table ${n}`,
     seats: [],
     seated: 8,
+    offered: (more.toServe ?? 0) > 0,
     toServe: 0,
     owed: 0,
     owedSince: null,
     served: false,
     trays: [],
-    course: { due: 8, served: 0, onTray: 0, kitchen: 0 },
+    course: { due: 8, served: 0, choice: 0, onTray: 0, kitchen: 0 },
     flags: [],
     ...more,
   };
@@ -33,10 +35,13 @@ function place(n: number, more: Partial<QueuePlaceRead> = {}): QueuePlaceRead {
 
 function board(order = [15, 16, 17, 18, 19]): QueueBoardRead {
   const d: Record<number, QueuePlaceRead> = {
-    15: place(15, { served: true, course: { due: 8, served: 8, onTray: 0, kitchen: 0 } }),
+    15: place(15, {
+      served: true,
+      course: { due: 8, served: 8, choice: 0, onTray: 0, kitchen: 0 },
+    }),
     16: place(16, {
       trays: [{ id: 'chidi', name: 'Chidi Okafor' }],
-      course: { due: 10, served: 3, onTray: 3, kitchen: 0 },
+      course: { due: 10, served: 3, choice: 0, onTray: 3, kitchen: 0 },
     }),
     17: place(17, {
       toServe: 8,
@@ -256,6 +261,33 @@ describe('A section’s Queue (sc-36033)', () => {
     );
   });
 
+  it('names as next the first table Next offers, though its only plate waits for a choice (sc-148469)', async () => {
+    const read = board();
+    read.sections[0]!.places = read.sections[0]!.places.map((one) =>
+      one.key === 'table:19'
+        ? {
+            ...one,
+            offered: true,
+            toServe: 0,
+            course: { due: 8, served: 7, choice: 1, onTray: 0, kitchen: 0 },
+          }
+        : one,
+    );
+    vi.spyOn(api, 'queueBoard').mockResolvedValue(read);
+    vi.spyOn(api, 'saveQueue').mockResolvedValue({
+      kind: 'saved',
+      queue: queue([19, 18, 15, 16, 17]),
+    });
+    render(<SectionQueues eventId="e1" online selected={null} withList />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Build the queue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Table 19, not placed yet' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Table 18, not placed yet' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save the queue · Table 19 first' }));
+
+    await waitFor(() => expect(said()).toBe('Section D queue saved · Table 19 is next'));
+  });
+
   it('says every table has its place, and Cancel leaves the queue as it was', async () => {
     await show();
     const save = vi.spyOn(api, 'saveQueue');
@@ -376,5 +408,32 @@ describe('the queue board as reads and answers land (sc-36033)', () => {
     expect(withQueue(now, queue([15, 16, 17, 18, 19])).sections[0]?.places[0]?.key).toBe(
       'table:19',
     );
+  });
+});
+
+describe('Queue in a narrow desk window (sc-156471)', () => {
+  const sheet = stylesheet(import.meta.dirname, 'queue.css');
+  const desk = mediaBlock('(width > 40rem)', sheet);
+
+  it('wraps a row by its column, the moves under the words at its right edge', () => {
+    expect(cssRule('.qu-row', desk)).toContain('flex-wrap: wrap;');
+    expect(cssRule('.qu-row > .qu-what', desk)).toContain(
+      'flex: 1 1 min(15rem, 100% - 32px - var(--spacePillEnd));',
+    );
+    expect(cssRule('.qu-controls', desk)).toContain('margin-left: auto;');
+  });
+
+  it('keeps a tag inside its card, wrapped at a space', () => {
+    const tag = cssRule('.qu-tag', desk);
+    expect(tag).toContain('max-width: 100%;');
+    expect(tag).toContain('white-space: normal;');
+    expect(tag).toContain('overflow-wrap: normal;');
+  });
+
+  it('leaves the phone’s row as it was', () => {
+    expect(cssRule('.qu-row', mediaBlock('(width <= 40rem)', sheet)).trim()).toBe(
+      'align-items: flex-start;',
+    );
+    expect(cssRule('.qu-row', sheet)).not.toContain('flex-wrap');
   });
 });

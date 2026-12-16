@@ -132,6 +132,7 @@ describe('the other cards', () => {
     expect(s.kitchen.every((k) => k.items.length === 0)).toBe(true);
     expect(s.sections.every((x) => x.people.length === 0)).toBe(true);
     expect(EMPTY.kitchen).toBe('No item was preparing.');
+    expect(EMPTY.flags).toBe('No flagged guest was due an order.');
   });
 });
 

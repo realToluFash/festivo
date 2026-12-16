@@ -14,7 +14,7 @@ import {
 } from './seatingPills.ts';
 import { useRings } from './seatingRings.ts';
 
-/** Who else is on the plan, by the page title: their chips and a line saying so, or that we cannot tell. */
+/** Who else is on the plan, by the page title, and the one read-out of their comings and goings, which stays in place whatever is shown so it is never announced again on arriving (sc-164116). */
 export function Presence({
   people,
   lost,
@@ -24,13 +24,20 @@ export function Presence({
   lost: boolean;
   spoken: string;
 }) {
+  return (
+    <>
+      <Shown people={people} lost={lost} />
+      <p className="desk-unseen" role="status" aria-live="polite">
+        {spoken}
+      </p>
+    </>
+  );
+}
+
+/** Their chips and a line saying so, or that we cannot tell. */
+function Shown({ people, lost }: { people: Colleague[]; lost: boolean }) {
   const { t } = useTranslation();
   const [listOpen, setListOpen] = useState(false);
-  const heard = (
-    <p className="desk-unseen" role="status" aria-live="polite">
-      {spoken}
-    </p>
-  );
 
   if (lost)
     return (
@@ -39,10 +46,9 @@ export function Presence({
           <Glyph name="refresh" size={15} weight={2.2} />
           {t('seating.reconnecting')}
         </p>
-        {heard}
       </div>
     );
-  if (people.length === 0) return heard;
+  if (people.length === 0) return null;
 
   const first = people[0]!;
   const words =
@@ -102,7 +108,6 @@ export function Presence({
           </ul>
         </div>
       )}
-      {heard}
     </div>
   );
 }

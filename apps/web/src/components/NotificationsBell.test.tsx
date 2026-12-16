@@ -172,6 +172,27 @@ describe('the bell (sc-3980)', () => {
     expect(screen.getByText(/^Ada & Tomi · at \d\d:\d\d$/)).toBeTruthy();
   });
 
+  it('shows the scheduled send as the only detail line on a credits warning', async () => {
+    const title = 'Not enough credits for Reminders to answer';
+    const line = 'Ada & Tomi · sends on Wednesday 16 Dec at 10:00';
+    answering({
+      'GET /api/notifications': () =>
+        json({
+          items: [item({ category: 'messages', title, lines: [line], hideCreatedAt: true })],
+          unreadCount: 1,
+          next: null,
+        }),
+    });
+    bell();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
+
+    const warning = await screen.findByRole('button', { name: (name) => name.startsWith(title) });
+    expect(Array.from(warning.querySelectorAll('.bell-line'), (row) => row.textContent)).toEqual([
+      line,
+    ]);
+  });
+
   it("gives an item's time in the account's zone, not the browser's (sc-82298)", async () => {
     const createdAt = '2026-11-22T05:15:00Z';
     vi.useFakeTimers({ now: new Date('2026-11-22T12:00:00Z'), toFake: ['Date'] });

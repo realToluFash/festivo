@@ -40,6 +40,7 @@ import {
   NOT_BUILT,
   STANDS_LINE,
   TITLE,
+  UNLOADED_LINE,
   askOne,
   bulkLabel,
   bulkRows,
@@ -56,6 +57,7 @@ import {
   options,
   pick,
   pressBulk,
+  panelParts,
   waiting,
   where,
 } from './RunOutModel.ts';
@@ -223,11 +225,7 @@ type Parts = {
 
 function Body({ r, can, onChange, remember, phone }: Parts) {
   const list = waiting(r);
-  const done = changed(r);
-  const pressFrom = (ref: ViewInstance | null, next: RunOut) => {
-    remember(ref);
-    onChange(next);
-  };
+  const parts = panelParts(r);
   return (
     <>
       <View style={styles.status}>
@@ -241,6 +239,49 @@ function Body({ r, can, onChange, remember, phone }: Parts) {
         </Text>
       </View>
       <Refusal words={r.refused} offline={!can.online} />
+      {parts.includes('unloaded') && <Unloaded count={list.length} />}
+      {parts.includes('loaded') && (
+        <Loaded r={r} can={can} onChange={onChange} remember={remember} phone={phone} />
+      )}
+      <View style={[styles.part, shared.sep, styles.foot]}>
+        <SecondaryButton
+          label="Mark available again"
+          accessibilityLabel={`Mark ${ITEM} available again`}
+          stacked={phone}
+          onPress={() => onChange(markAvailable(r, can))}
+          testID="runOut.available"
+        />
+      </View>
+      {parts.includes('answer') && <AnswerSwitch r={r} onChange={onChange} />}
+    </>
+  );
+}
+
+function Unloaded({ count }: { count: number }) {
+  return (
+    <View style={styles.part} testID="runOut.unloaded">
+      <View style={styles.now}>
+        <Glyph paths={PATHS.ban} ink={tokens.colorInk} side={16} circle />
+        <Text size={17} weight="bold" accessibilityRole="header">
+          {`${count} waiting for a choice`}
+        </Text>
+      </View>
+      <Text size={15} style={shared.secondary}>
+        {UNLOADED_LINE}
+      </Text>
+    </View>
+  );
+}
+
+function Loaded({ r, can, onChange, remember, phone }: Omit<Parts, 'backTo'>) {
+  const list = waiting(r);
+  const done = changed(r);
+  const pressFrom = (ref: ViewInstance | null, next: RunOut) => {
+    remember(ref);
+    onChange(next);
+  };
+  return (
+    <>
       <AskedCount r={r} />
       <View style={styles.part}>
         <Text size={17} weight="bold" accessibilityRole="header">
@@ -342,16 +383,6 @@ function Body({ r, can, onChange, remember, phone }: Parts) {
           ))}
         </View>
       )}
-      <View style={[styles.part, shared.sep, styles.foot]}>
-        <SecondaryButton
-          label="Mark available again"
-          accessibilityLabel={`Mark ${ITEM} available again`}
-          stacked={phone}
-          onPress={() => onChange(markAvailable(r, can))}
-          testID="runOut.available"
-        />
-      </View>
-      <AnswerSwitch r={r} onChange={onChange} />
     </>
   );
 }

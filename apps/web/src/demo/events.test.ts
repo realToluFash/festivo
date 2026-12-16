@@ -205,11 +205,11 @@ describe('Events in A at a desk, the model (sc-30304)', () => {
   });
 
   it('suggests a venue from three characters, and reads times in the event’s own zone', () => {
-    expect(suggestionsFor('Ek')).toEqual([]);
-    expect(suggestionsFor('Eko Hot').map((one) => one.name)).toEqual([
-      'Eko Hotel',
-      'Eko Hotel Convention Centre',
-      'Eko Signature',
+    expect(suggestionsFor('Sa')).toEqual([]);
+    expect(suggestionsFor('Savoy Pl').map((one) => one.name)).toEqual([
+      'The Savoy',
+      'Savoy Place',
+      'Savoy Theatre',
     ]);
     expect(wallOf('2026-11-14T18:30:00Z', 'Europe/Madrid')).toEqual({
       date: '2026-11-14',

@@ -1,9 +1,7 @@
 import type { Diet } from './guestKitchenWords.ts';
-import type { NamedAllergen, Need, Person } from './dietaryNeeds.ts';
+import type { NamedAllergen, Person } from './dietaryNeeds.ts';
 
 /** sc-3916's sample room, kept apart from the rule so the Menu's states can load it without the rule's imports. */
-export const rowKey = (need: Need): string => `${need.kind}:${need.code}`;
-
 function person(
   name: string,
   allergies: readonly NamedAllergen[] = [],
@@ -91,8 +89,19 @@ export interface DietaryStart {
   names: boolean;
   open: readonly string[];
   loading: boolean;
+  /** Which read failed: the first, so nothing is shown, or a refresh, so the figures read at readAt are kept. */
+  fails: 'first' | 'refresh' | null;
+  readAt: string;
 }
 
 export function dietaryStart(over: Partial<DietaryStart> = {}): DietaryStart {
-  return { people: samplePeople(), names: true, open: [], loading: false, ...over };
+  return {
+    people: samplePeople(),
+    names: true,
+    open: [],
+    loading: false,
+    fails: null,
+    readAt: '19:42',
+    ...over,
+  };
 }

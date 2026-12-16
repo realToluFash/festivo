@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Guest;
 
 use App\Audit\Auditor;
+use App\Deletion\DeletionRecorder;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Guest\Group\GuestGroupEditor;
 use App\Domain\Guest\Model\GuestNeeds;
@@ -14,16 +15,20 @@ use App\Entity\GuestGroup;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
+use App\Enum\RecordedDeletionKind;
 use App\Http\EntityTag;
 use App\Http\Exception\ApiException;
 use App\Locale\NameNormaliser;
 use App\Repository\GuestRepository;
+use App\Repository\KitchenCopyRepository;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Str;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
+use Symfony\Component\Uid\Uuid;
 
 /** The audit names the fields changed and holds none of their values: no name or contact may outlive the purge (sc-1468). */
 final readonly class GuestEditor
@@ -39,6 +44,9 @@ final readonly class GuestEditor
         private GuestRules $guestRules,
         private GuestGroupEditor $guestGroupEditor,
         private HardLimitsInterface $hardLimits,
+        private DeletionRecorder $deletionRecorder,
+        private KitchenCopyRepository $kitchenCopyRepository,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -61,8 +69,10 @@ final readonly class GuestEditor
             $companions = $this->guestRepository->findCompanionsOf($guest);
             $kept = $this->kept($companions, $companionIds);
             self::keepsTheArrived($guest, $companions, $kept);
+            $household = (null === $new->household ? $guest->isInvitedAsHousehold() : $new->household) && [] !== $new->companions;
+            $this->keepsTheHousehold($guest, $kept, $new, $companionIds, $household);
             $group = null === $new->group ? $guest->getGroup() : $this->guestGroupEditor->settle($event, $new->group, $by);
-            $fields = self::changed($guest, $companions, $new, $companionIds, $group);
+            $fields = self::changed($guest, $companions, $new, $companionIds, $group, $household);
             $needsBefore = $this->guestNeedsRecord->of([$guest, ...$companions]);
             $needsChanged = self::needsChanged($needsBefore, $guest, $new, $companionIds);
 
@@ -81,16 +91,22 @@ final readonly class GuestEditor
 
             $guest->setFullName($new->fullName, $new->nameKey);
             $guest->setEmail($new->email);
-            $guest->setMobile($new->mobile);
+            $guest->setMobile($new->mobile, $this->clock->now());
             $guest->setLanguage($new->language);
             $guest->setGreetAs($new->greetAs);
             $guest->setGroup($group);
+            $guest->inviteAsHousehold($household);
             $guest->raiseVersion();
 
-            foreach ($companions as $companion) {
-                if (!Iter\contains_key($kept, $companion->getId()->toRfc4122())) {
-                    $this->entityManager->remove($companion);
-                }
+            $removed = Vec\filter($companions, static fn (Guest $companion): bool => !Iter\contains_key($kept, $companion->getId()->toRfc4122()));
+
+            foreach ($removed as $companion) {
+                $this->entityManager->remove($companion);
+            }
+
+            if ([] !== $removed) {
+                $this->deletionRecorder->deleted(RecordedDeletionKind::Companion, Vec\map($removed, static fn (Guest $companion): Uuid => $companion->getId()), $this->clock->now(), $by->getId());
+                $this->kitchenCopyRepository->forget($event, Vec\map($removed, static fn (Guest $companion): string => $companion->getId()->toRfc4122()));
             }
 
             if (null !== $new->needs) {
@@ -162,6 +178,32 @@ final readonly class GuestEditor
     }
 
     /**
+     * Refused 422 on the control that would do it (sc-5223): while the household is Coming without its named guest, it stays a household with somebody on Coming, so the reply is changed first. A place added counts as Coming, as it would be.
+     *
+     * @param array<string, Guest> $kept
+     * @param list<?string>        $ids
+     */
+    private function keepsTheHousehold(Guest $guest, array $kept, NewGuest $new, array $ids, bool $household): void
+    {
+        if (!$guest->isComingWithoutHolder()) {
+            return;
+        }
+
+        $coming = Iter\count(Vec\filter(
+            Vec\keys($new->companions),
+            static fn (int $index): bool => null === ($ids[$index] ?? null) || !$kept[$ids[$index]]->isNotComingByGuest(),
+        ));
+
+        if ($household && $coming > 0) {
+            return;
+        }
+
+        $path = $household || [] === $new->companions ? 'companions' : 'invitedAsHousehold';
+
+        throw ApiException::validation([$this->guestRules->violation($path, 'validation.guest_household_without_holder', ['{name}' => $guest->getFullName() ?? ''])]);
+    }
+
+    /**
      * @param list<Guest>   $companions
      * @param list<?string> $ids
      *
@@ -213,7 +255,7 @@ final readonly class GuestEditor
      *
      * @return list<string>
      */
-    private static function changed(Guest $guest, array $companions, NewGuest $new, array $ids, ?GuestGroup $group): array
+    private static function changed(Guest $guest, array $companions, NewGuest $new, array $ids, ?GuestGroup $group, bool $household): array
     {
         $before = Vec\map($companions, static fn (Guest $companion): array => [$companion->getId()->toRfc4122(), $companion->getFullName()]);
         $after = Vec\map(Vec\keys($new->companions), static fn (int $index): array => [$ids[$index] ?? null, $new->companions[$index]]);
@@ -226,6 +268,7 @@ final readonly class GuestEditor
             'greetAs' => $guest->getGreetAs() !== $new->greetAs,
             'companions' => $before !== $after,
             'group' => $guest->getGroup() !== $group,
+            'invitedAsHousehold' => $guest->isInvitedAsHousehold() !== $household,
         ]));
     }
 }

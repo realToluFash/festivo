@@ -1,4 +1,4 @@
-import { type BudgetSource, type SourceLine } from '@soirely/api-client';
+import { asSourcePreview, type BudgetSource, type SourceLine } from '@soirely/api-client';
 import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 
@@ -129,6 +129,20 @@ describe('a cost as it comes across', () => {
     );
     expect(previewLine(t, { source: LISBON, concluded: true, lines: [line()] }, 'GBP')).toBe(
       '1 cost, priced in EUR. Nothing is converted.',
+    );
+  });
+
+  it('says a menu line takes its cost from the menu, as the server sends it', () => {
+    const preview = asSourcePreview({
+      source: LISBON,
+      concluded: true,
+      lines: [line({ basis: 'from_menu', rate: null, planned: null, fallback: 'from_menu' })],
+    });
+    const [menu] = preview?.lines ?? [];
+
+    expect(menu?.fallback).toBe('from_menu');
+    expect(menu && lineSays(t, menu, LISBON, 'EUR', EN)).toBe(
+      'Its cost comes from the menu, so it takes no rate here.',
     );
   });
 

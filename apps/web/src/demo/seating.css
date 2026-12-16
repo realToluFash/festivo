@@ -1082,9 +1082,11 @@
   min-width: 0;
 }
 
+/* sc-5029: the keys stand a line above Add to the room's, so a second row of them grows up, clear of it. */
 .st-keys {
+  pointer-events: none;
   right: var(--spaceLg);
-  bottom: 78px;
+  bottom: 142px;
   left: var(--spaceLg);
   display: flex;
   flex-wrap: wrap;
@@ -1103,10 +1105,6 @@
 .is-zoom-up .st-minimap,
 .is-zoom-up .st-another {
   bottom: 144px;
-}
-
-.is-zoom-up .st-keys {
-  bottom: 142px;
 }
 
 .st-key {
@@ -3610,4 +3608,57 @@
   order: 0;
   flex-basis: 100%;
   content: '';
+}
+
+/* sc-5029: Undo and Redo beside the save line, the zoom's round buttons on its white pill; each says its keys in a tooltip under it. */
+.st-history {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: var(--spaceXxs);
+  border-radius: 26px;
+  background: var(--colorCard);
+  box-shadow: var(--stShadow);
+}
+
+.st-history-one {
+  position: relative;
+  display: flex;
+}
+
+.st-history .st-round-button[aria-disabled='true'] {
+  color: var(--colorInkTertiary);
+  cursor: default;
+}
+
+.st-history .st-round-button[aria-disabled='true']:hover {
+  background: none;
+}
+
+.st-history-tip {
+  top: calc(100% + 8px);
+  bottom: auto;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+  white-space: nowrap;
+}
+
+.st-history-one:last-child .st-history-tip {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.st-history-one:hover .st-history-tip,
+.st-history-one:has(:focus-visible) .st-history-tip {
+  display: flex;
+}
+
+.st-history-tip kbd {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--colorInkOnDark) 18%, transparent);
+  font: 600 12px/1.2 var(--fontFamily);
 }

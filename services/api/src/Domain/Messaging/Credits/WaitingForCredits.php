@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Credits;
 use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
 use App\Entity\Event;
+use App\Entity\Organisation;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
@@ -16,7 +17,6 @@ use Doctrine\DBAL\Connection;
 use Psl\Type;
 use Psl\Vec;
 
-/** An event's texts and WhatsApp messages held for credits (sc-3932), in the order they were held, which is the order they are tried when credits arrive. */
 final readonly class WaitingForCredits
 {
     public function __construct(
@@ -73,6 +73,37 @@ final readonly class WaitingForCredits
             'messageId' => GuestMessageNotice::NAME === $row['type'] ? $row['source_id'] : null,
             'automatic' => GuestMessageNotice::NAME === $row['type'] ? null : $this->automaticSends->nameOf($row['type']) ?? $row['type'],
         ]);
+    }
+
+    /**
+     * Every text and WhatsApp message an organisation's events hold for credits, guests' and staff's alike, counted by event and channel, for support's Billing page (sc-3952).
+     *
+     * @return list<array{eventId: string, event: string, channel: string, count: int}>
+     */
+    public function byEventIn(Organisation $organisation): array
+    {
+        return Vec\map(Type\vec(Type\shape([
+            'event_id' => Type\string(),
+            'name' => Type\string(),
+            'channel' => Type\string(),
+            'held' => Type\int(),
+        ]))->coerce($this->connection->fetchAllAssociative(
+            <<<'SQL'
+                SELECT e.id AS event_id, e.name, d.channel, COUNT(*)::int AS held
+                FROM notification_deliveries d
+                JOIN events e ON e.id = d.event_id
+                WHERE e.organisation_id = :organisation AND d.status = :pending AND d.held = :credits AND d.channel IN (:channels)
+                GROUP BY e.id, e.name, d.channel
+                ORDER BY MIN(d.created_at), e.id, d.channel
+                SQL,
+            [
+                'organisation' => $organisation->getId()->toRfc4122(),
+                'pending' => NotificationDeliveryStatus::Pending->value,
+                'credits' => NotificationHold::Credits->value,
+                'channels' => [NotificationChannel::Sms->value, NotificationChannel::WhatsApp->value],
+            ],
+            ['channels' => ArrayParameterType::STRING],
+        )), static fn (array $row): array => ['eventId' => $row['event_id'], 'event' => $row['name'], 'channel' => $row['channel'], 'count' => $row['held']]);
     }
 
     /** @return array{event: string, pending: string, credits: string, channels: list<string>} */

@@ -1334,3 +1334,22 @@
   height: 14px;
   border-radius: 7px;
 }
+
+/* sc-5223: Invited as a household, under Places for companions. */
+.gs-household {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+}
+
+.gs-household-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceSm) var(--spaceLg);
+}
+
+.gs-household-switch.is-wrong .general-track {
+  box-shadow: 0 0 0 2px var(--colorBroken);
+}

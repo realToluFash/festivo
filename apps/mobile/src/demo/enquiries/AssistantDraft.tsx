@@ -124,18 +124,25 @@ export function useAssistant({
   const strip = (field: AssistField): ReactNode => {
     const proposal = proposalOf(assist, field);
     if (proposal == null) return null;
+    const source = sourceLine(proposal.source, locale);
 
     return (
       <View style={styles.strip} testID={`events.new.assist.${field}`}>
-        <View style={styles.mark}>
-          <View style={styles.ring} />
-          <Text size={13.5} weight="semibold" style={styles.markWord}>
-            {AD.proposed}
+        <View
+          accessible
+          accessibilityLabel={AD.proposedFor(LABEL[field], source)}
+          style={styles.strip}
+        >
+          <View style={styles.mark}>
+            <View style={styles.ring} />
+            <Text size={13.5} weight="semibold" style={styles.markWord}>
+              {AD.proposed}
+            </Text>
+          </View>
+          <Text size={13.5} weight="medium" style={[styles.secondary, styles.lines]}>
+            {source}
           </Text>
         </View>
-        <Text size={13.5} weight="medium" style={[styles.secondary, styles.lines]}>
-          {sourceLine(proposal.source, locale)}
-        </Text>
         <View style={styles.actions}>
           <TextAction
             label={AD.accept}

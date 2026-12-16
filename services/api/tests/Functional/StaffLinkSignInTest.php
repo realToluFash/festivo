@@ -9,6 +9,7 @@ use App\Domain\Staff\Link\StaffLinkGrants;
 use App\Domain\Staff\Link\StaffLinks;
 use App\Domain\User\TokenIssuer;
 use App\Domain\User\TwoFactor\SecretBox;
+use App\Domain\User\UnverifiedAccountPruner;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\PhoneCodeChannels;
 use App\Entity\EmailAddress;
@@ -313,6 +314,31 @@ final class StaffLinkSignInTest extends ApiTestCase
 
         $this->as($user, 'GET', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/members');
         self::assertContains($this->statusCode(), [403, 404]);
+    }
+
+    #[Test]
+    public function anAccountPastItsFirstWeekIsNotPrunedAndItsNumberStillSignsIntoIt(): void
+    {
+        $user = $this->signedIn();
+        self::em()->getConnection()->executeStatement('UPDATE users SET created_at = :at WHERE id = :id', ['at' => '2027-02-26 17:00:00', 'id' => $user->getId()->toRfc4122()]);
+
+        self::service(UnverifiedAccountPruner::class)->prune();
+
+        $this->signsStraightBackIn($user);
+    }
+
+    #[Test]
+    public function anUnverifiedAddressSomebodyElseRegistersLeavesTheAccountAndItsNumberStillSignsIntoIt(): void
+    {
+        $user = $this->signedIn();
+        self::em()->persist(new EmailAddress($user, 'not-mine@example.com'));
+        self::em()->flush();
+
+        $registered = self::service(UserRegistrar::class)->registerConfirmed('not-mine@example.com', 'Real owner', 'hash')->user;
+
+        self::assertFalse($registered->getId()->equals($user->getId()));
+        $this->signsStraightBackIn($user);
+        self::assertSame([], $this->accountOn(self::NUMBER)?->getEmailAddresses());
     }
 
     #[Test]
@@ -761,6 +787,13 @@ final class StaffLinkSignInTest extends ApiTestCase
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
 
         return $this->accountOn(self::NUMBER) ?? self::fail('no account');
+    }
+
+    private function signsStraightBackIn(User $user): void
+    {
+        self::em()->getConnection()->executeStatement("UPDATE verification_challenges SET created_at = created_at - INTERVAL '1 hour'");
+        self::assertSame($user->getId()->toRfc4122(), $this->signedIn()->getId()->toRfc4122());
+        self::assertSame('can_check_in', $this->outsideRole($user));
     }
 
     /** @param array<string, mixed> $answer a cookie sign-in's answer */

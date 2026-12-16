@@ -40,9 +40,11 @@ import {
   openChoose,
   openPanel,
   options,
+  panelParts,
   pick,
   pressBulk,
   runOutSeed,
+  switchOnline,
   startDishing,
   sum,
   waiting,
@@ -205,9 +207,12 @@ describe('marking it available again, and the refusals', () => {
     expect(markAvailable(confirmed(fresh(), BEEF), LEAD).say).toBe('Chicken is available again.');
   });
 
-  it('refuses offline before the panel opens, and without service.manage (403)', () => {
-    expect(openPanel(fresh(), { online: false, manage: true })).toMatchObject({
-      panel: false,
+  it('opens the panel offline to read, refuses a choice in it, and without service.manage (403)', () => {
+    const read = openPanel(fresh(), { online: false, manage: true });
+    expect(read).toMatchObject({ panel: true, refused: '' });
+    expect(pressBulk(read, { online: false, manage: true }, BEEF)).toMatchObject({
+      panel: true,
+      confirm: null,
       refused: 'Needs a connection to choose. Nothing is kept to send later.',
     });
     expect(markAvailable(fresh(), { online: false, manage: true }).refused).toBe(
@@ -217,6 +222,26 @@ describe('marking it available again, and the refusals', () => {
       panel: false,
       refused: NO_MANAGE_LINE,
     });
+  });
+
+  it('opens offline before any detail arrived on the alert’s count alone (#179336)', () => {
+    const r = runOutSeed('runOutOfflineUnloaded');
+    expect(r).toMatchObject({
+      panel: true,
+      unloaded: true,
+      runOut: true,
+      refused: 'Needs a connection to mark Chicken available again. Nothing is kept to send later.',
+    });
+    expect(waiting(r)).toHaveLength(9);
+    expect(panelParts(r)).toEqual(['unloaded', 'available']);
+  });
+
+  it('fills the unloaded panel in place on reconnect, and keeps it filled going offline again', () => {
+    const back = switchOnline(runOutSeed('runOutOfflineUnloaded'), true);
+    expect(back).toMatchObject({ panel: true, unloaded: false, refused: '' });
+    expect(panelParts(back)).toEqual(['loaded', 'available', 'answer']);
+    expect(waiting(back)).toHaveLength(9);
+    expect(panelParts(switchOnline(back, false))).toEqual(['loaded', 'available', 'answer']);
   });
 
   it('seeds every state', () => {
@@ -256,7 +281,7 @@ describe('asking each guest at their table (sc-59426)', () => {
     expect(guest(r, 'tb').asked).toBe(true);
     expect(r.confirm).toBeNull();
     expect(r.stands).toBeNull();
-    expect(countLine(r)).toBe('0 of 1 guest has chosen at the table');
+    expect(countLine(r)).toBe('Choices at the table: 0 of 1');
   });
 
   it('confirms for guests still to come when everyone waiting is already asked', () => {
@@ -283,15 +308,15 @@ describe('asking each guest at their table (sc-59426)', () => {
 
   it('counts the answers, leaving out a guest the lead chose for', () => {
     const asking = confirmed(panel(), ASK);
-    expect(countLine(asking)).toBe('0 of 9 guests have chosen at the table');
+    expect(countLine(asking)).toBe('Choices at the table: 0 of 9');
     const r = answer(answer(asking, 'tb', 'Beef'), 'eo', 'Grilled fish');
-    expect(countLine(r)).toBe('2 of 9 guests have chosen at the table');
+    expect(countLine(r)).toBe('Choices at the table: 2 of 9');
     expect(nowLine(guest(r, 'tb'))).toBe('Now Beef');
     expect(firstNames(changed(r))).toContain('Tunde');
     const led = pick(openChoose(r, LEAD, 'fa'), LEAD, '');
     expect(guest(led, 'fa').asked).toBe(false);
-    expect(countLine(led)).toBe('2 of 8 guests have chosen at the table');
-    expect(alertOf(r)?.count).toBe('2 of 9 guests have chosen at the table');
+    expect(countLine(led)).toBe('Choices at the table: 2 of 8');
+    expect(alertOf(r)?.count).toBe('Choices at the table: 2 of 9');
   });
 
   it('refuses a conflicting answer and changes nothing', () => {

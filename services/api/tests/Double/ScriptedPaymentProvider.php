@@ -12,6 +12,7 @@ use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
 use App\Domain\Billing\Tax\Exception\TaxIdRejected;
 use App\Domain\Billing\Tax\Exception\TaxIdUnchecked;
 use App\Entity\BillingAccount;
+use App\Entity\Invoice;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
 use App\Enum\Plan;
@@ -160,5 +161,15 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
         $this->asked[] = $asked;
 
         return $with;
+    }
+
+    public function refund(Invoice $invoice, ?int $amount, string $reason): string
+    {
+        throw new LogicException('Nothing here asks for a refund.');
+    }
+
+    public function refundsOf(Invoice $invoice): array
+    {
+        throw new LogicException('Nothing here reads refunds.');
     }
 }

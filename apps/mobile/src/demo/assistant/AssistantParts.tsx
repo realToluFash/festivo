@@ -1,28 +1,44 @@
-import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
-  Pressable,
+  type HostInstance,
+  Keyboard,
+  Platform,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   type TextInputInstance,
   View,
+  type ViewInstance,
   useWindowDimensions,
 } from 'react-native';
 
-import { TextField } from '../../components/Field.tsx';
 import { DoneLine } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
-import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import {
+  moveScreenReaderFocus,
+  screenReaderHolds,
+  useScreenReaderOn,
+} from '../../components/screenReaderFocus.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { WW, say } from '../messages/MessagesWords.ts';
+import {
+  AssistantForm,
+  AssistantHeader,
+  HEAD_SCROLLS_FROM,
+  StopPill,
+  StopSquare,
+} from '../../components/assistant/AssistantControls.tsx';
 import { type Assistant, useAssistantOpener, useOwnerSentRef } from './AssistantState.tsx';
+import { DraftChips, DraftDemo, DraftTurn } from './DraftParts.tsx';
+import { useDraftMessage } from './DraftState.tsx';
 import {
   AA,
   type Block,
@@ -41,33 +57,47 @@ import {
   untilWords,
   workingLine,
 } from './assistantModel.ts';
+import { BA, type CostCard, changeOf, headlineOf, movedWords, movesNothing } from './budgetAsk.ts';
 import { RunChips, RunDemo, RunTalk, RunToast, useRun } from './RunningOrder.tsx';
+import { SeatDemo, SeatOffer, SeatTalk, seatDrafts, useSeatAssist } from './SeatProposal.tsx';
 
 const LOCALE = 'en-GB';
 const BODY = 16;
 const LINE = Math.ceil(BODY * 1.45);
-/** From here the header scrolls with the conversation, so at the largest sizes nothing is cut off above the keys. */
-const HEAD_SCROLLS_FROM = 1.35;
 export const FOCUS_AFTER_MS = 250;
+/** How often the screen reader's focus is read while Stop shows, so a turn that ends by itself knows whether Stop held it. */
+const HOLDS_EVERY_MS = 250;
 
-/** Where an answer's area actions go, and which areas the person's navigation shows. */
+/** Where an answer's area actions go, and which areas the person's navigation shows. All dates is a page, not an area, so it has its own way there. */
 export interface Areas {
   shown: readonly AreaKey[];
   onArea: (area: AreaKey) => void;
+  onDates: () => void;
 }
 
-export function AssistantButton({ assistant }: { assistant: Assistant }) {
+export function AssistantButton({
+  assistant,
+  label: given,
+}: {
+  assistant: Assistant;
+  /** sc-147449: Assistant · proposal, in Seating on a tablet on its side while a row is pending. */
+  label?: string;
+}) {
   const opener = useAssistantOpener();
+  const { i18n } = useTranslation();
   if (assistant.off) return null;
+  const label =
+    given ?? (assistant.titleIn === 'pt' ? i18n.getFixedT('pt')('assistant.title') : AA.assistant);
 
   return (
     <Pill
       ref={opener}
-      label={AA.assistant}
+      label={label}
       glyph="sparkle"
       kind={assistant.unavailable ? 'off' : 'secondary'}
       full={false}
       height={tokens.sizeHit}
+      grows
       onPress={() => assistant.setOpen(!assistant.open)}
       testID="assistant.button"
     />
@@ -103,7 +133,7 @@ function Prose({ parts, areas }: { parts: readonly Part[]; areas: Areas }) {
               key={link.area}
               label={link.label}
               after="arrow"
-              onPress={() => areas.onArea(link.area)}
+              onPress={() => (link.area === 'dates' ? areas.onDates() : areas.onArea(link.area))}
               testID={`assistant.link.${link.area}`}
             />
           ))}
@@ -142,7 +172,115 @@ function Question({ text }: { text: string }) {
   );
 }
 
-function TurnView({ turn, areas }: { turn: Turn; areas: Areas }) {
+function UsedRow({ name, meta, change }: { name: string; meta: string; change: ReactNode }) {
+  return (
+    <View style={styles.used}>
+      <View style={styles.grow}>
+        <Text size={15} weight="semibold" style={[styles.small, styles.ink]}>
+          {name}
+        </Text>
+        <Text size={14} weight="medium" style={[styles.small, styles.secondary]}>
+          {meta}
+        </Text>
+      </View>
+      {change}
+    </View>
+  );
+}
+
+/** sc-86's answer as it comes back (sc-108): no figure on this card is the model's. */
+function CostCardView({ card }: { card: CostCard }) {
+  const still = movesNothing(card);
+
+  return (
+    <View style={styles.card} testID="assistant.costCard">
+      <View style={styles.headline}>
+        {!still && <Glyph name="up" size={18} ink={tokens.colorInk} weight={2.4} />}
+        <Text size={20} weight="bold" style={[styles.figure, styles.ink, styles.grow]}>
+          {still ? headlineOf(card) : `${headlineOf(card)} · ${card.lands}`}
+        </Text>
+      </View>
+      <View>
+        <Text size={14} weight="bold" style={[styles.small, styles.secondary]}>
+          {BA.askedAs}
+        </Text>
+        <Text size={14.5} weight="medium" style={[styles.small, styles.ink]}>
+          {card.askedAs}
+        </Text>
+      </View>
+      {still ? (
+        <Text size={14} weight="medium" style={[styles.small, styles.secondary]}>
+          {BA.nothingPer[card.kind]}
+        </Text>
+      ) : (
+        <>
+          <Text size={14} weight="bold" style={[styles.small, styles.secondary]}>
+            {BA.whatItUsed}
+          </Text>
+          {card.moved.map((one) => (
+            <UsedRow
+              key={one.name}
+              name={one.name}
+              meta={movedWords(card, one)}
+              change={
+                <Text size={15} weight="bold" style={[styles.small, styles.ink]}>
+                  {changeOf(one)}
+                </Text>
+              }
+            />
+          ))}
+          {card.unknown.map((name) => (
+            <UsedRow
+              key={name}
+              name={name}
+              meta={BA.notPricedYet}
+              change={
+                <View style={styles.unknown}>
+                  <View style={styles.ring} />
+                  <Text size={14.5} weight="semibold" style={[styles.small, styles.secondary]}>
+                    {BA.notKnown}
+                  </Text>
+                </View>
+              }
+            />
+          ))}
+          <Text size={14} weight="medium" style={[styles.small, styles.secondary]}>
+            {BA.unmovedAbsent}
+          </Text>
+        </>
+      )}
+    </View>
+  );
+}
+
+function CostChips({ assistant }: { assistant: Assistant }) {
+  return (
+    <View style={styles.chips} testID="assistant.costChips">
+      {BA.costChips.map((chip, at) => (
+        <Pill
+          key={chip}
+          label={chip}
+          kind={assistant.askable(chip) ? 'secondary' : 'off'}
+          full={false}
+          grows
+          height={tokens.sizeHit}
+          onPress={() => assistant.ask(chip, 'budget')}
+          testID={`assistant.costChip.${at}`}
+        />
+      ))}
+    </View>
+  );
+}
+
+function TurnView({
+  turn,
+  areas,
+  again,
+}: {
+  turn: Turn;
+  areas: Areas;
+  again: null | { onPress: () => void; held: boolean };
+}) {
   return (
     <View style={styles.turn} testID="assistant.turn">
       <Question text={turn.question} />
@@ -150,17 +288,50 @@ function TurnView({ turn, areas }: { turn: Turn; areas: Areas }) {
         {turn.blocks.map((block, at) => (
           <BlockView key={at} block={block} areas={areas} />
         ))}
-        <View style={styles.looked} testID="assistant.lookedAt">
-          <Text size={14} weight="semibold" style={[styles.small, styles.secondary]}>
-            {`${AA.lookedAt} ${lookedAt(turn.lookedAt).join(' · ')}`}
-          </Text>
-        </View>
+        {turn.end == null && turn.cost != null && <CostCardView card={turn.cost} />}
+        {turn.end === 'stopped' && (
+          <View style={styles.ended} testID="assistant.stopped">
+            <StopSquare filled={false} />
+            <Text size={14} weight="semibold" style={[styles.small, styles.secondary]}>
+              {AA.stopped}
+            </Text>
+          </View>
+        )}
+        {turn.end === 'cutOff' && (
+          <View style={styles.cut} testID="assistant.cutOff">
+            <View style={styles.noticeLine}>
+              <Glyph name="alert" size={18} ink={tokens.colorInk} weight={2.2} />
+              <Text size={14.5} weight="semibold" style={[styles.small, styles.ink, styles.grow]}>
+                {AA.cutOff}
+              </Text>
+            </View>
+            {again != null && (
+              <Pill
+                label={AA.tryAgain}
+                kind={again.held ? 'off' : 'secondary'}
+                full={false}
+                grows
+                height={tokens.sizeHitPhonePrimary}
+                onPress={again.onPress}
+                accessibilityLabel={again.held ? `${AA.tryAgain}. ${AA.offline}` : AA.tryAgain}
+                testID="assistant.cutOff.tryAgain"
+              />
+            )}
+          </View>
+        )}
+        {turn.end == null && (
+          <View style={styles.looked} testID="assistant.lookedAt">
+            <Text size={14} weight="semibold" style={[styles.small, styles.secondary]}>
+              {`${AA.lookedAt} ${lookedAt(turn.lookedAt).join(' · ')}`}
+            </Text>
+          </View>
+        )}
       </View>
     </View>
   );
 }
 
-function Notice({ assistant, line }: { assistant: Assistant; line: string }) {
+function Notice({ assistant, line, area }: { assistant: Assistant; line: string; area: AreaKey }) {
   return (
     <View style={styles.notice} testID="assistant.notice">
       <View style={styles.noticeLine}>
@@ -179,8 +350,9 @@ function Notice({ assistant, line }: { assistant: Assistant; line: string }) {
           label={AA.tryAgain}
           kind={assistant.retryFor > 0 ? 'off' : 'secondary'}
           full={false}
+          grows
           height={tokens.sizeHit}
-          onPress={assistant.retry}
+          onPress={() => assistant.retry(area)}
           testID="assistant.tryAgain"
         />
       )}
@@ -192,8 +364,9 @@ function QuestionsOnly({ assistant }: { assistant: Assistant }) {
   const only = assistant.questionsOnly;
   const sentRef = useOwnerSentRef();
   const run = useRun();
+  const seat = useSeatAssist();
   if (only == null)
-    return run?.drafting === true ? null : (
+    return run?.drafting === true || seatDrafts(seat) ? null : (
       <Text size={14.5} weight="medium" style={[styles.small, styles.secondary]}>
         {AA.explainsOnly}
       </Text>
@@ -223,6 +396,7 @@ function QuestionsOnly({ assistant }: { assistant: Assistant }) {
             label={WW.askOwner}
             kind="secondary"
             full={false}
+            grows
             height={tokens.sizeHit}
             busy={only.ask === 'asking'}
             onPress={assistant.askOwner}
@@ -274,6 +448,7 @@ export function AssistantBody({
   onClose,
   title,
   grabber = null,
+  halfSheet = false,
 }: {
   assistant: Assistant;
   eventName: string;
@@ -282,95 +457,292 @@ export function AssistantBody({
   onClose: () => void;
   title: Ref<TextHandle>;
   grabber?: ReactNode;
+  /** The sheet at half height over New message (sc-3994): the conversation ends on the card's line, not on the demo's box under it. */
+  halfSheet?: boolean;
 }) {
   const { fontScale } = useWindowDimensions();
+  const { i18n } = useTranslation();
+  const prompt = assistant.promptIn === 'fr' ? i18n.getFixedT('fr')('assistant.input') : AA.input;
   const scroll = useRef<ScrollViewInstance>(null);
+  const cardLine = useRef<HostInstance>(null);
+  const cardFoot = useRef<HostInstance>(null);
+  const inSight = useRef(0);
+  const offersAt = useRef<HostInstance>(null);
+  const talkEnd = useRef<HostInstance>(null);
+  const composerAt = useRef<HostInstance>(null);
+  const keysUp = useRef(false);
   const line = noticeLine(assistant.notice, assistant.offline);
   const input = useRef<TextInputInstance>(null);
+  const shared = useDraftMessage();
+  const draft = shared != null && (area === 'messages' || area === 'overview') ? shared : null;
   const run = useRun();
+  const seat = useSeatAssist();
   const [footHeight, setFootHeight] = useState(0);
   const restartable =
-    showsStartAgain(assistant.turns, assistant.pending) || (run != null && run.asked != null);
+    showsStartAgain(assistant.turns, assistant.pending) ||
+    draft?.asked != null ||
+    (run != null && run.asked != null) ||
+    (seat != null && seat.asked != null);
   const restart = () => {
     assistant.restart();
+    draft?.restart();
     run?.restart();
+    seat?.restart();
     setTimeout(() => moveScreenReaderFocus(input.current), FOCUS_AFTER_MS);
   };
 
   const send = () => {
-    if (run?.typedAsk(assistant.typed) === true) assistant.type('');
-    else assistant.send();
+    if (run?.typedAsk(assistant.typed) === true || seat?.typedAsk(assistant.typed) === true)
+      assistant.type('');
+    else assistant.send(area);
   };
 
   useEffect(() => {
     run?.setInputFocus(() => moveScreenReaderFocus(input.current));
   }, [run]);
 
-  const elapsedLine = assistant.pending == null ? null : workingLine(assistant.elapsed, LOCALE);
+  const toInput = () => setTimeout(() => moveScreenReaderFocus(input.current), FOCUS_AFTER_MS);
+  const stopRef = useRef<ViewInstance>(null);
+  const stopHeld = useRef(false);
+  const reading = useScreenReaderOn();
+  const going = assistant.pending != null;
+
+  const stop = () => {
+    stopHeld.current = false;
+    assistant.stop();
+    toInput();
+  };
+
+  const askAgain = (question: string) => {
+    assistant.askAgain(question, area);
+    toInput();
+  };
+
+  // Read while Stop is still there: once the turn ends it has gone, and so has the answer.
+  useEffect(() => {
+    if (!reading || !going) return undefined;
+    let gone = false;
+    const timer = setInterval(() => {
+      void screenReaderHolds(stopRef.current).then((now) => {
+        if (!gone) stopHeld.current = now;
+      });
+    }, HOLDS_EVERY_MS);
+
+    return () => {
+      gone = true;
+      clearInterval(timer);
+    };
+  }, [reading, going]);
+
+  // A turn that ends by itself takes Stop away: written out, cut off, busy, refused or failed.
+  useEffect(() => {
+    if (going || !stopHeld.current) return;
+    stopHeld.current = false;
+    toInput();
+  });
+
+  const elapsedLine =
+    assistant.pending == null || assistant.written != null
+      ? null
+      : workingLine(assistant.elapsed, LOCALE);
+
+  const large = fontScale >= HEAD_SCROLLS_FROM;
+  const noticeWins = large && line != null;
+
+  const onLine = () => {
+    const content = scroll.current?.getInnerViewRef();
+    const at = cardLine.current;
+    const after = assistant.turns.length > 0 || assistant.pending != null;
+    if (content == null || at == null || after || inSight.current === 0) return false;
+    const settle = (end: number) =>
+      scroll.current?.scrollTo({
+        y: Math.max(0, end + tokens.spaceLg - inSight.current),
+        animated: true,
+      });
+    at.measureLayout(content, (_x, y, _width, height) => {
+      const under = cardFoot.current;
+      if (under == null) {
+        settle(y + height);
+        return;
+      }
+      under.measureLayout(content, (_ux, underY, _underWidth, underHeight) => {
+        const end = underY + underHeight;
+        settle(end - y + tokens.spaceLg <= inSight.current ? end : y + height);
+      });
+    });
+    return true;
+  };
+
+  const bringUp = (at: HostInstance | null) => {
+    const content = scroll.current?.getInnerViewRef();
+    if (content == null || at == null || inSight.current === 0) return false;
+    at.measureLayout(content, (_x, y, _width, height) =>
+      scroll.current?.scrollTo({
+        y: Math.max(0, y + height + tokens.spaceLg - inSight.current),
+        animated: true,
+      }),
+    );
+    return true;
+  };
+  const onOffers = () => bringUp(offersAt.current);
+
+  const toEnd = useEffectEvent(() => {
+    if (halfSheet && !noticeWins && onLine()) return;
+    if (onOffers()) return;
+    // From 135% the composer scrolls under the conversation: a new turn ends at the sheet's foot, the composer just below it.
+    if (large && bringUp(talkEnd.current)) return;
+    scroll.current?.scrollToEnd({ animated: true });
+  });
+
+  const toComposer = () => {
+    if (large && keysUp.current) bringUp(composerAt.current);
+  };
 
   useEffect(() => {
-    scroll.current?.scrollToEnd({ animated: true });
-  }, [assistant.turns.length, assistant.pending, line]);
+    const up = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const down = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const shown = Keyboard.addListener(up, () => {
+      keysUp.current = true;
+    });
+    const gone = Keyboard.addListener(down, () => {
+      keysUp.current = false;
+    });
+    return () => {
+      shown.remove();
+      gone.remove();
+    };
+  }, []);
 
-  const head = (
-    <View style={styles.head}>
-      {grabber}
-      <View style={styles.headRow}>
-        <View style={styles.mark}>
-          <Glyph name="sparkle" size={20} ink={tokens.colorAccentText} weight={2} />
-        </View>
-        <View style={styles.titles}>
-          <Text
-            ref={title}
-            size={18}
-            weight="bold"
-            accessibilityRole="header"
-            style={[styles.title, styles.ink]}
-          >
-            {AA.assistant}
-          </Text>
-          <Text size={14} weight="medium" style={[styles.small, styles.secondary]}>
-            {AA.knows(eventName, AREA_WORDS[area])}
-          </Text>
-        </View>
-        {restartable && (
-          <TextAction label={AA.startAgain} onPress={restart} testID="assistant.startAgain" />
-        )}
-        <Pressable
-          onPress={onClose}
-          style={({ pressed }) => [styles.close, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={AA.close}
-          testID="assistant.close"
-        >
-          <Glyph name="x" size={20} ink={tokens.colorInk} weight={2.2} />
-        </Pressable>
-      </View>
-    </View>
+  useEffect(() => {
+    toEnd();
+  }, [
+    assistant.turns.length,
+    assistant.pending,
+    assistant.written,
+    line,
+    draft?.card,
+    draft?.working,
+    seat?.card,
+    seat?.said,
+  ]);
+
+  const offering =
+    !assistant.full &&
+    (draft != null ||
+      line != null ||
+      (assistant.costChips && area === 'budget') ||
+      run != null ||
+      seat != null);
+  const offers = !assistant.full && (
+    <>
+      {draft != null && (
+        <DraftChips
+          draft={draft}
+          talked={assistant.turns.length > 0 || assistant.pending != null}
+          offline={assistant.offline}
+        />
+      )}
+      {line != null && <Notice assistant={assistant} line={line} area={area} />}
+      {assistant.costChips && area === 'budget' && <CostChips assistant={assistant} />}
+      {run != null && <RunChips run={run} />}
+      {seat != null && <SeatOffer seat={seat} />}
+    </>
   );
-  const headScrolls = fontScale >= HEAD_SCROLLS_FROM;
+  const composer = assistant.full ? (
+    <View style={styles.notice} testID="assistant.full">
+      <Text size={14.5} weight="semibold" style={[styles.small, styles.ink]}>
+        {AA.full}
+      </Text>
+      <Pill
+        label={AA.startAgain}
+        kind="secondary"
+        full={false}
+        grows
+        height={tokens.sizeHit}
+        onPress={restart}
+        testID="assistant.full.startAgain"
+      />
+    </View>
+  ) : (
+    <>
+      {!large && offers}
+      <AssistantForm
+        large={large}
+        input={input}
+        value={assistant.typed}
+        onChangeText={assistant.type}
+        label={prompt}
+        action={
+          assistant.pending == null ? (
+            <Pill
+              label={AA.ask}
+              kind={assistant.canSend ? 'primary' : 'off'}
+              full={false}
+              grows
+              height={tokens.sizeHitPhonePrimary}
+              onPress={send}
+              testID="assistant.ask"
+            />
+          ) : (
+            <StopPill label={AA.stop} ref={stopRef} onPress={stop} />
+          )
+        }
+      />
+    </>
+  );
+  const head = (
+    <AssistantHeader
+      fontScale={fontScale}
+      grabber={grabber}
+      title={title}
+      titleLabel={AA.assistant}
+      knows={AA.knows(assistant.eventName ?? eventName, AREA_WORDS[area])}
+      closeLabel={AA.close}
+      restartLabel={AA.startAgain}
+      restartable={restartable}
+      onClose={onClose}
+      restart={restart}
+    />
+  );
 
   return (
     <View style={styles.body}>
-      {!headScrolls && head}
+      {!large && head}
       <ScrollView
         ref={scroll}
         style={styles.grow}
+        onLayout={(event) => {
+          inSight.current = event.nativeEvent.layout.height;
+          if (halfSheet) (noticeWins ? onOffers : onLine)();
+          toComposer();
+        }}
+        onContentSizeChange={() => toComposer()}
         contentContainerStyle={styles.talk}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
-        {headScrolls && head}
+        {large && head}
         <View style={styles.ai} testID="assistant.aiLine">
           <Glyph name="info" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
           <Text size={14.5} weight="semibold" style={[styles.small, styles.ink, styles.grow]}>
             {AA.aiLine}
           </Text>
         </View>
-        <QuestionsOnly assistant={assistant} />
+        {!(draft?.manage === true && draft.draftingOn) && <QuestionsOnly assistant={assistant} />}
         {run != null && <RunTalk run={run} />}
+        {seat != null && <SeatTalk seat={seat} />}
+        {draft != null && <DraftTurn draft={draft} line={cardLine} foot={cardFoot} />}
         {assistant.turns.map((turn, at) => (
-          <TurnView key={at} turn={turn} areas={areas} />
+          <TurnView
+            key={at}
+            turn={turn}
+            areas={areas}
+            again={
+              assistant.againAt(at)
+                ? { onPress: () => askAgain(turn.question), held: assistant.offline }
+                : null
+            }
+          />
         ))}
         {assistant.pending != null && (
           <View style={styles.turn}>
@@ -385,57 +757,39 @@ export function AssistantBody({
                 {elapsedLine}
               </Text>
             )}
+            {assistant.written != null && (
+              <View style={styles.answer} aria-busy testID="assistant.writing">
+                {assistant.written.blocks.map((block, at) => (
+                  <BlockView key={at} block={block} areas={areas} />
+                ))}
+              </View>
+            )}
+          </View>
+        )}
+        <View ref={talkEnd} />
+        {large && offering && (
+          <View ref={offersAt} style={styles.offers}>
+            {offers}
+          </View>
+        )}
+        {large && (
+          <View ref={composerAt} style={styles.composerInTalk} testID="assistant.composerInTalk">
+            {composer}
           </View>
         )}
         {run != null && <RunDemo run={run} />}
-        <DemoControls assistant={assistant} />
+        {seat != null && <SeatDemo seat={seat} />}
+        {draft == null ? <DemoControls assistant={assistant} /> : <DraftDemo draft={draft} />}
       </ScrollView>
-      {run != null && <RunToast run={run} bottom={footHeight + tokens.spaceMd} />}
-      <View
-        style={styles.foot}
-        onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}
-      >
-        {assistant.full ? (
-          <View style={styles.notice} testID="assistant.full">
-            <Text size={14.5} weight="semibold" style={[styles.small, styles.ink]}>
-              {AA.full}
-            </Text>
-            <Pill
-              label={AA.startAgain}
-              kind="secondary"
-              full={false}
-              height={tokens.sizeHit}
-              onPress={restart}
-              testID="assistant.full.startAgain"
-            />
-          </View>
-        ) : (
-          <>
-            {line != null && <Notice assistant={assistant} line={line} />}
-            {run != null && <RunChips run={run} />}
-            <View style={styles.form}>
-              <TextField
-                ref={input}
-                value={assistant.typed}
-                onChangeText={assistant.type}
-                placeholder={AA.input}
-                accessibilityLabel={AA.input}
-                grows={4}
-                style={styles.input}
-                testID="assistant.input"
-              />
-              <Pill
-                label={AA.ask}
-                kind={assistant.canSend ? 'primary' : 'off'}
-                full={false}
-                height={tokens.sizeHit}
-                onPress={send}
-                testID="assistant.ask"
-              />
-            </View>
-          </>
-        )}
-      </View>
+      {run != null && <RunToast run={run} bottom={(large ? 0 : footHeight) + tokens.spaceMd} />}
+      {!large && (
+        <View
+          style={styles.foot}
+          onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}
+        >
+          {composer}
+        </View>
+      )}
     </View>
   );
 }
@@ -447,37 +801,18 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   line: { lineHeight: LINE },
   small: { lineHeight: 14.5 * 1.4 },
-  pressed: { opacity: tokens.opacityPressed },
-  head: {
-    paddingHorizontal: tokens.spaceXxl,
-    paddingBottom: tokens.spaceLg,
-    borderBottomWidth: 1,
-    borderBottomColor: tokens.colorBorder,
-  },
-  headRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
-  mark: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: tokens.colorAccentTint,
-  },
-  titles: { flex: 1, minWidth: 0, gap: tokens.spaceHair },
-  title: { lineHeight: 18 * 1.25 },
-  close: {
-    width: tokens.sizeHit,
-    height: tokens.sizeHit,
-    borderRadius: tokens.sizeHit / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: tokens.colorInset,
-  },
   talk: {
     paddingHorizontal: tokens.spaceXxl,
     paddingTop: tokens.spaceXl,
     paddingBottom: tokens.space3xl,
     gap: tokens.spaceXl,
+  },
+  offers: { gap: tokens.spaceXl },
+  composerInTalk: {
+    gap: tokens.spaceMd,
+    paddingTop: tokens.spaceMd,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colorBorder,
   },
   ai: {
     flexDirection: 'row',
@@ -511,6 +846,21 @@ const styles = StyleSheet.create({
   list: { gap: tokens.spaceXxs },
   item: { flexDirection: 'row', gap: tokens.spaceSm, paddingLeft: tokens.spaceXxs },
   looked: { paddingTop: tokens.spaceXxs },
+  ended: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceXs,
+    paddingTop: tokens.spaceXxs,
+  },
+  cut: {
+    gap: tokens.spaceSm,
+    alignItems: 'flex-start',
+    padding: tokens.spaceMd,
+    borderRadius: tokens.radiusInset,
+    borderWidth: 1,
+    borderColor: tokens.colorAttentionBorder,
+    backgroundColor: tokens.colorAttentionTint,
+  },
   foot: {
     gap: tokens.spaceMd,
     paddingHorizontal: tokens.spaceXxl,
@@ -522,8 +872,27 @@ const styles = StyleSheet.create({
   },
   notice: { gap: tokens.spaceSm, alignItems: 'flex-start' },
   noticeLine: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
-  form: { flexDirection: 'row', alignItems: 'flex-end', gap: tokens.spaceSm },
-  input: { flex: 1, minWidth: 0 },
+  card: {
+    gap: tokens.spaceSm,
+    padding: tokens.spaceLg,
+    borderRadius: tokens.radiusRow,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+    backgroundColor: tokens.colorCard,
+  },
+  headline: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
+  figure: { lineHeight: 20 * 1.3 },
+  used: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
+  unknown: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
+  ring: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: tokens.colorInkSecondary,
+  },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   unavailable: {
     flexDirection: 'row',
     alignItems: 'center',

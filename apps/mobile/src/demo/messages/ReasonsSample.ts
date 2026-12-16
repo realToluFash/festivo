@@ -11,8 +11,9 @@ import {
   type ReachGroup,
   type ReachLine,
 } from './MessagesSample.ts';
-import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
+import { CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 import { NW } from './NoticeWords.ts';
+import { STW } from './SoirelyStop.ts';
 import { type ReachSample, TEXTED_LINE } from './TrySms.ts';
 
 /** Parking told by Email only (Messaging-B-Phone-More-2, 4): every reason sc-3942 words, and who has a mobile on record. Made up, as the rest of the sample. */
@@ -70,6 +71,7 @@ export const REASON_GROUPS: readonly ReachGroup[] = [
         key: 'rafael',
         initials: 'RC',
         name: 'Rafael Costa',
+        tellable: true,
         bounced: 'rafael.costa@uol.com.br',
         lines: emailLines('bounced', W.failedReceipt, W.cannotEmailAddress),
         fixes: [W.fixEmail, W.toldInPerson],
@@ -86,6 +88,7 @@ export const REASON_GROUPS: readonly ReachGroup[] = [
         key: 'sophie',
         initials: 'SL',
         name: 'Sophie Laurent',
+        tellable: true,
         lines: [EMAIL_OUT, PAGE_LINE],
         fixes: [W.toldInPerson],
         mobile: { perPart: 8, theirTime: '10:41' },
@@ -101,6 +104,7 @@ export const REASON_GROUPS: readonly ReachGroup[] = [
         key: 'yuki',
         initials: 'YT',
         name: 'Yuki Tanaka',
+        tellable: true,
         bounced: 'yuki.tanaka@icloud.com',
         lines: emailLines('notsent', W.notSent, W.addressBouncing),
         fixes: [W.fixEmail, W.toldInPerson],
@@ -187,8 +191,47 @@ export const NIGHT_TEXT: NotReached = {
   fixes: [W.toldInPerson],
 };
 
+const caughtText = (
+  key: PersonKey,
+  initials: string,
+  name: string,
+  channel: 'sms' | 'wa',
+): NotReached => ({
+  key,
+  initials,
+  name,
+  lines: [
+    { mark: 'notsent', word: say.where(CHANNEL_WORD[channel], STW.group) },
+    { mark: 'none', word: CHANNEL_WORD.email, reason: W.noEmail },
+    PAGE_LINE,
+  ],
+  fixes: [W.toldInPerson],
+});
+
+/** `messagesStoppedCaught`: Hana's text waited for credits and Mateo's WhatsApp for his morning when the stop ran. The stop overwrites what a message waited for, so both read the same on their channel, with no line under (14 Dec, dev3's #172867 and #172923). */
+export const STOP_CAUGHT_GROUP: ReachGroup = {
+  key: 'stopped',
+  mark: 'notsent',
+  word: STW.group,
+  people: [
+    caughtText('hana', 'HS', 'Hana Sato', 'sms'),
+    caughtText('mateo', 'MG', 'Mateo García', 'wa'),
+  ],
+};
+
 export function reasonPerson(key: PersonKey): NotReached | null {
   return REASON_GROUPS.flatMap((group) => group.people).find((one) => one.key === key) ?? null;
+}
+
+/** The channels Parking went on: Email for `reasons`, WhatsApp too for `stopCaught` so Mateo's caught WhatsApp message is one it sent. */
+export function parkingWentOn(
+  sample: ReachSample | undefined,
+  pageOnly = false,
+): readonly ChannelKey[] {
+  if (pageOnly) return [];
+  if (sample === 'reasons') return ['email'];
+  if (sample === 'stopCaught') return ['email', 'sms', 'wa'];
+  return ['email', 'sms'];
 }
 
 /** Parking's figures in the list and its conversation, as the open sample has them. */
@@ -198,6 +241,16 @@ export function parkingReachOf(sample: ReachSample | undefined): {
   seen: number;
   notReached: number;
 } {
+  if (sample === 'stopCaught') {
+    const caught = STOP_CAUGHT_GROUP.people.length;
+
+    return {
+      ...PARKING_REACH,
+      reached: PARKING_REACH.reached - caught,
+      notReached: PARKING_REACH.notReached + caught,
+    };
+  }
+
   return sample === 'reasons'
     ? { ...REASONS_REACH, notReached: REASONS_REACH.of - REASONS_REACH.reached }
     : PARKING_REACH;

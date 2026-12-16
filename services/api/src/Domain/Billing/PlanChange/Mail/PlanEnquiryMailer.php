@@ -13,6 +13,7 @@ use App\Enum\Plan;
 use App\Enum\PlanFeature;
 use App\Locale\SupportedLocales;
 use DateTimeImmutable;
+use DateTimeZone;
 use Locale;
 use Psl\Str;
 use Psl\Vec;
@@ -40,6 +41,12 @@ final readonly class PlanEnquiryMailer
                 ? $this->line('planEnquiry.contractNoEnd')
                 : $this->line('planEnquiry.contractEnds', ['{day}' => $endsAt->format('j F Y')]),
         ]);
+    }
+
+    /** An organisation on a staff-given trial asks as a contract one does, with the trial's end in place of the contract's, on the organisation's clock as its owners read it (sc-147457). */
+    public function aboutTrial(Organisation $organisation, User $by, Plan $plan, DateTimeImmutable $endsAt): void
+    {
+        $this->send($organisation, $by, $plan, [$this->line('planEnquiry.trialEnds', ['{day}' => $endsAt->setTimezone(new DateTimeZone($organisation->getTimezone()))->format('j F Y')])]);
     }
 
     /** Where plans are not sold, the billing account's country stands where what changes would (sc-3940). */

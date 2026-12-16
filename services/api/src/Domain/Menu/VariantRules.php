@@ -21,12 +21,13 @@ use Psl\Type;
 use Psl\Vec;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** @phpstan-type Sent array{name: string, for: 'everyone'|'children', allergens?: list<string>, containsNone?: bool, diets?: list<string>, cost?: ?string, lastPrice?: ?array{amount: string, currency: string}} */
+/** @phpstan-type Sent array{name: string, for: 'everyone'|'children', allergens?: list<string>, containsNone?: bool, diets?: list<string>, cost?: string|array{amount: string, currency?: ?string}|null, lastPrice?: ?array{amount: string, currency: string}} */
 final readonly class VariantRules
 {
     public function __construct(
         private TranslatorInterface $translator,
         private Money $money,
+        private CostRules $costRules,
     ) {
     }
 
@@ -39,7 +40,7 @@ final readonly class VariantRules
             'allergens' => Type\optional(Type\vec(Type\string())),
             'containsNone' => Type\optional(Type\bool()),
             'diets' => Type\optional(Type\vec(Type\string())),
-            'cost' => Type\optional(Type\nullable(Type\string())),
+            'cost' => Type\optional(CostRules::sent()),
             'lastPrice' => Type\optional(Type\nullable(Type\shape([
                 'amount' => Type\string(),
                 'currency' => Type\string(),
@@ -50,7 +51,7 @@ final readonly class VariantRules
     /**
      * @param list<Sent>                        $sent
      * @param list<MenuDishVariant|DishVariant> $others        the dish's variants besides the ones sent
-     * @param ?string                           $eventCurrency each `cost` is in it; null in the library, which reads `lastPrice`
+     * @param ?string                           $eventCurrency each `cost` must be sent in it (sc-100); null in the library, which reads `lastPrice`
      *
      * @return list<VariantDetails>
      */
@@ -94,17 +95,8 @@ final readonly class VariantRules
             $price = null;
 
             if (null !== $eventCurrency) {
-                $cost = Str\trim($one['cost'] ?? '');
-
-                if ('' !== $cost) {
-                    $minor = Money::minorOf($cost, $eventCurrency);
-
-                    if (null === $minor) {
-                        $violations[] = $this->violation($path . 'cost', 'validation.variant_cost_invalid', ['{example}' => $this->money->example($eventCurrency)]);
-                    } else {
-                        $price = new LastPrice($minor, $eventCurrency);
-                    }
-                }
+                [$price, $refused] = $this->costRules->cost($one['cost'] ?? null, $eventCurrency, $path . 'cost');
+                $violations = [...$violations, ...$refused];
             } elseif (null !== ($one['lastPrice'] ?? null) && '' !== Str\trim($one['lastPrice']['amount'])) {
                 $currency = Str\uppercase(Str\trim($one['lastPrice']['currency']));
 
@@ -125,7 +117,7 @@ final readonly class VariantRules
         }
 
         if ([] !== $violations) {
-            throw ApiException::validation($violations);
+            throw null === $eventCurrency ? ApiException::validation($violations) : CostRules::refusedIn($violations, $eventCurrency);
         }
 
         return $made;

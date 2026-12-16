@@ -62,6 +62,7 @@ import {
   alertOf,
   lateArrival,
   openPanel,
+  switchOnline,
   waitingWords,
 } from './RunOutModel.ts';
 import { Refusal, RunOutPanel } from './RunOutPanel.tsx';
@@ -169,6 +170,7 @@ function ServiceLead({
   const [said, setSaid] = useState(0);
   const [tab, setTab] = useState<ServiceTab>(() => (seed(start).manage ? 'service' : 'next'));
   const [note, setNote] = useState<{ id: string; words: string } | null>(null);
+  const [round, setRound] = useState(0);
   const opener = useRef<ViewInstance | null>(null);
   const runOpener = useRef<ViewInstance | null>(null);
   const can: Can = { online: s.online, manage: s.manage };
@@ -194,6 +196,7 @@ function ServiceLead({
     ? ['next', 'floor', 'service', ...(s.teamLanded ? (['team'] as const) : [])]
     : ['next', 'floor'];
   const shown = tabs.includes(tab) ? tab : (tabs[0] ?? 'next');
+  const strip = <Strip online={s.online} refused={s.give == null ? s.refused : ''} />;
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
@@ -216,24 +219,33 @@ function ServiceLead({
             testID="service.title"
           />
           <Text size={15} weight="medium" style={shared.secondary}>
-            {s.started ? `Mains · ${EVENT}` : EVENT}
+            {EVENT}
           </Text>
-          {upright && shown === 'service' && s.started && s.manage && (
-            <FireControls course="Mains" testPrefix="service" />
+          {!upright && strip}
+          {shown === 'service' && s.started && (
+            <FireControls
+              key={`${round}-${s.online}-${s.manage}`}
+              course="Mains"
+              number={s.summary.earlier.length + 1}
+              manage={s.manage}
+              online={s.online}
+              wide={wide}
+              testPrefix="service"
+            />
           )}
-          <Strip online={s.online} refused={s.give == null ? s.refused : ''} />
+          {upright && strip}
           {s.runOut != null && !s.runOut.panel && (
             <Refusal words={s.runOut.refused} offline={!s.online} />
           )}
         </View>
-        {upright && shown === 'service' && (
+        {(upright || wide) && shown === 'service' && (
           <ViewButtons
             current="going"
             onPick={(v) => {
               if (v !== 'going')
                 router.push(`/demo/service-room?state=${v === 'list' ? 'list' : 'populated'}`);
             }}
-            upright
+            upright={upright}
             testPrefix="service"
           />
         )}
@@ -282,6 +294,7 @@ function ServiceLead({
             onPress={() => {
               setS(seed(start));
               setNote(null);
+              setRound((n) => n + 1);
             }}
             testID="service.demo.reset"
           />
@@ -292,7 +305,7 @@ function ServiceLead({
                 ...s,
                 online: !s.online,
                 refused: '',
-                runOut: s.runOut == null ? null : { ...s.runOut, refused: '' },
+                runOut: s.runOut == null ? null : switchOnline(s.runOut, !s.online),
               })
             }
             testID="service.demo.online"
@@ -968,7 +981,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   earlier: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  sheet: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
+  sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },
   refused: { padding: tokens.spaceMd, borderRadius: 12, backgroundColor: tokens.colorInset },
   nobody: { gap: tokens.spaceSm, paddingVertical: tokens.spaceSm },
   candidate: {

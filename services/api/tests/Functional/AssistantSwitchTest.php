@@ -52,18 +52,18 @@ final class AssistantSwitchTest extends ApiTestCase
     #[Test]
     public function anOrganisationThatNeverChoseReadsAsOn(): void
     {
-        self::assertSame(['on' => true, 'ownerChanges' => true], $this->as($this->owner, 'GET'));
+        self::assertSame(['on' => true, 'ownerChanges' => true, 'notOfferedIn' => null], $this->as($this->owner, 'GET'));
         self::assertTrue(self::service(AssistantSwitch::class)->isOn($this->organisation->getId()));
     }
 
     #[Test]
     public function anOwnerTurnsItOffAndOnAndEachChangeIsAuditedWithWhoAndWhen(): void
     {
-        self::assertSame(['on' => false, 'ownerChanges' => true], $this->as($this->owner, 'PUT', ['on' => false]));
+        self::assertSame(['on' => false, 'ownerChanges' => true, 'notOfferedIn' => null], $this->as($this->owner, 'PUT', ['on' => false]));
         self::assertFalse(self::service(AssistantSwitch::class)->isOn($this->organisation->getId()));
-        self::assertSame(['on' => false, 'ownerChanges' => true], $this->as($this->owner, 'GET'), 'a reload shows what was saved');
+        self::assertSame(['on' => false, 'ownerChanges' => true, 'notOfferedIn' => null], $this->as($this->owner, 'GET'), 'a reload shows what was saved');
 
-        self::assertSame(['on' => true, 'ownerChanges' => true], $this->as($this->owner, 'PUT', ['on' => true]));
+        self::assertSame(['on' => true, 'ownerChanges' => true, 'notOfferedIn' => null], $this->as($this->owner, 'PUT', ['on' => true]));
 
         $entries = $this->entries();
         self::assertSame([AssistantSwitch::TURNED_OFF, AssistantSwitch::TURNED_ON], Vec\map($entries, static fn (AuditEntry $entry): string => $entry->getAction()));
@@ -89,7 +89,7 @@ final class AssistantSwitchTest extends ApiTestCase
     {
         $admin = $this->member('julien@ire.events', SeededRole::Admin);
 
-        self::assertSame(['on' => true, 'ownerChanges' => false], $this->as($admin, 'GET'));
+        self::assertSame(['on' => true, 'ownerChanges' => false, 'notOfferedIn' => null], $this->as($admin, 'GET'));
 
         $this->as($admin, 'PUT', ['on' => false]);
         self::assertSame(403, $this->statusCode());
@@ -119,6 +119,48 @@ final class AssistantSwitchTest extends ApiTestCase
         $this->as($stranger, 'PUT', ['on' => false]);
         self::assertSame(404, $this->statusCode());
         self::assertTrue(self::service(AssistantSwitch::class)->isOn($this->organisation->getId()));
+    }
+
+    /** sc-159250: where Anthropic does not serve the organisation's country, every member reads which country; the saved switch is kept as it was. */
+    #[Test]
+    public function anOrganisationInACountryNotServedReadsItsCountryForOwnerAndAdminAlike(): void
+    {
+        $admin = $this->member('julien@ire.events', SeededRole::Admin);
+        $this->moveTo('CN');
+
+        self::assertSame(['on' => true, 'ownerChanges' => true, 'notOfferedIn' => 'CN'], $this->as($this->owner, 'GET'));
+        self::assertSame(['on' => true, 'ownerChanges' => false, 'notOfferedIn' => 'CN'], $this->as($admin, 'GET'));
+
+        $this->moveTo('XK');
+        self::assertSame('XK', $this->as($this->owner, 'GET')['notOfferedIn'], 'a code the list has never seen is not served');
+    }
+
+    /** sc-159250: the country never touches the owner's choice, nor audits it; served again, the organisation has the switch as its owner left it. */
+    #[Test]
+    public function aCountryChangeKeepsTheOwnersChoiceAndAuditsNothing(): void
+    {
+        $this->as($this->owner, 'PUT', ['on' => false]);
+
+        $this->moveTo('CN');
+        self::assertSame(['on' => false, 'ownerChanges' => true, 'notOfferedIn' => 'CN'], $this->as($this->owner, 'GET'));
+
+        $this->moveTo('GB');
+        self::assertSame(['on' => false, 'ownerChanges' => true, 'notOfferedIn' => null], $this->as($this->owner, 'GET'));
+        self::assertFalse(self::service(AssistantSwitch::class)->isOn($this->organisation->getId()));
+        self::assertSame([AssistantSwitch::TURNED_OFF], Vec\map($this->entries(), static fn (AuditEntry $entry): string => $entry->getAction()));
+
+        $this->as($this->owner, 'PUT', ['on' => true]);
+        $this->moveTo('HK');
+        $this->moveTo('UA');
+        self::assertSame(['on' => true, 'ownerChanges' => true, 'notOfferedIn' => null], $this->as($this->owner, 'GET'));
+        self::assertCount(2, $this->entries());
+    }
+
+    private function moveTo(string $countryCode): void
+    {
+        $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
+        $organisation->setCountryCode($countryCode);
+        self::em()->flush();
     }
 
     /** @return list<AuditEntry> oldest first */

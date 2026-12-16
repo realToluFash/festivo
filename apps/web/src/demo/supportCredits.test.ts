@@ -3,18 +3,22 @@ import { describe, expect, it } from 'vitest';
 import type { LedgerEntry } from './credits.ts';
 import {
   APPROVAL_ABOVE,
+  CREDITS_SUPPORT_WORDS,
   type Sent,
   auditLine,
   checkCredits,
   creditsStateOf,
   leftOn,
+  lineAction,
   madeOf,
   onlyLeft,
   refusedLeft,
+  sendRefusal,
   sentLines,
   sentName,
   waitsForApproval,
 } from './supportCredits.ts';
+import { wholeIn } from './supportBilling.ts';
 
 const LEDGER: readonly LedgerEntry[] = [
   {
@@ -77,6 +81,12 @@ describe('Credits on Billing in the support console (sc-147455)', () => {
     expect(amount('-50')).toBe('Enter a whole number from 1.');
     expect(amount('2.5')).toBe('Enter a whole number from 1.');
     expect(amount('1')).toBeUndefined();
+    expect(amount('12,000')).toBeUndefined();
+    expect(amount('4 000')).toBeUndefined();
+    expect(amount('4.000')).toBe('Enter a whole number from 1.');
+    expect(amount('4,0000')).toBe('Enter a whole number from 1.');
+    expect(amount('0,000')).toBe('Enter a whole number from 1.');
+    expect(amount('600', 524)).toBe('Enter 524 or less: that is what is left on this line.');
     expect(amount('524', 524)).toBeUndefined();
     expect(amount('525', 524)).toBe('Enter 524 or less: that is what is left on this line.');
     expect(checkCredits({ amount: '5', reason: '  ' }, null).reason).toBe('Enter the reason.');
@@ -142,5 +152,39 @@ describe('Credits on Billing in the support console (sc-147455)', () => {
     expect(onlyLeft(124)).toBe('Only 124 credits are left on this line.');
     expect(onlyLeft(1)).toBe('Only 1 credit is left on this line.');
     expect(onlyLeft(0)).toBe('No credits are left on this line.');
+  });
+});
+
+describe('a grouped amount and the second agent (sc-169217)', () => {
+  it('waits for approval above 10,000 read from a grouped entry, as from the plain number', () => {
+    expect(waitsForApproval(wholeIn('12,000') ?? 0)).toBe(true);
+    expect(waitsForApproval(wholeIn('10,000') ?? 0)).toBe(false);
+    expect(waitsForApproval(wholeIn('12.000', 'es-ES') ?? 0)).toBe(true);
+    expect(waitsForApproval(wholeIn('10.000', 'es-ES') ?? 0)).toBe(false);
+  });
+});
+
+describe('a line with nothing left (sc-169426)', () => {
+  it('reads Credited back in full at 0 left, offers Credit back from 1, and has no action off a line', () => {
+    expect(lineAction({ ...LINE, returned: 624 })).toBe('creditedBackInFull');
+    expect(lineAction({ ...LINE, returned: 623 })).toBe('creditBack');
+    expect(lineAction(undefined)).toBe('none');
+    expect(CREDITS_SUPPORT_WORDS.creditedBackInFull).toBe('Credited back in full');
+  });
+
+  it.each([
+    [1, '1'],
+    [12_345, '12,345'],
+  ])('gives the maximum credit back amount when %i credits are left', (left, formatted) => {
+    expect(CREDITS_SUPPORT_WORDS.backHelp(left)).toBe(
+      `Enter a positive whole number, up to ${formatted}. A second agent must approve amounts above 10,000.`,
+    );
+  });
+
+  it('refuses under the amount what the line no longer has, in the client check’s words', () => {
+    expect(sendRefusal(124, 0)).toBe('No credits are left on this line.');
+    expect(sendRefusal(5, 3)).toBe('Enter 3 or less: that is what is left on this line.');
+    expect(sendRefusal(3, 3)).toBeNull();
+    expect(creditsStateOf('leftOpen')).toBe('leftOpen');
   });
 });

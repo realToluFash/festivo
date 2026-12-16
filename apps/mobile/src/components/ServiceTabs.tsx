@@ -1,10 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
+import { type RefObject, createRef, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { choseServiceTab, lastServiceTab } from '../kit/lastServiceTab.ts';
-import { type ServiceTabId, firstTab, serviceTabsFor, serviceTitle } from '../kit/serviceTabs.ts';
+import { TabCycleView } from '../../modules/screen-reader-focus/index.ts';
+import {
+  SERVICE_GOING_PAGE,
+  type ServiceTabId,
+  firstTab,
+  serviceTabsFor,
+  serviceTitle,
+} from '../kit/serviceTabs.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { TAB_SIZE } from '../layout/undoBand.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -13,7 +20,7 @@ import { NextScreen } from './NextScreen.tsx';
 import { ServiceTab } from './ServiceTab.tsx';
 import { TeamTab } from './TeamTab.tsx';
 import { Text } from './Text.tsx';
-import { TAB_GAP, TAB_PAD, useTabLabels } from './UndoBand.tsx';
+import { TAB_GAP, useTabLabels } from './UndoBand.tsx';
 import { useShownTitle } from './useShownTitle.ts';
 
 const TAB_WORD = {
@@ -22,6 +29,14 @@ const TAB_WORD = {
   service: 'service.run.title',
   team: 'service.team.title',
 } as const;
+
+const ServiceTabsView = TabCycleView ?? View;
+const PHONE_SERVICE_PAGE = 'service.phone.page';
+const TEAM_PAGE = 'service.team.page';
+const TAB_BAR = 'service.tabs';
+const PHONE_SERVICE_CYCLE = [PHONE_SERVICE_PAGE, TAB_BAR] as const;
+const TABLET_SERVICE_CYCLE = [SERVICE_GOING_PAGE, TAB_BAR] as const;
+const TABLET_TEAM_CYCLE = [TEAM_PAGE, TAB_BAR] as const;
 
 interface Read {
   manage: boolean;
@@ -57,6 +72,13 @@ export function ServiceTabs({
   const [opens, setOpens] = useState<{ key: string; at: number } | null>(null);
   const [teamOn, setTeamOn] = useState<{ place: string; at: number } | null>(null);
   const { t } = useTranslation();
+  const [tabRefs] = useState(
+    () =>
+      Object.fromEntries(
+        Object.keys(TAB_WORD).map((one) => [one, createRef<ViewInstance | null>()]),
+      ) as Record<ServiceTabId, RefObject<ViewInstance | null>>,
+  );
+  const barRefs = tabs.map((one) => tabRefs[one]);
 
   useEffect(() => {
     void lastServiceTab(eventId).then((was) => setLast({ tab: was }));
@@ -87,17 +109,27 @@ export function ServiceTabs({
     void choseServiceTab(eventId, next);
   };
 
+  const teamCycle = TabCycleView != null && kind !== 'phone' && chosen === 'team';
+  const serviceCycle =
+    TabCycleView != null && chosen === 'service'
+      ? kind === 'phone'
+        ? PHONE_SERVICE_CYCLE
+        : TABLET_SERVICE_CYCLE
+      : undefined;
+  const cycle = serviceCycle ?? (teamCycle ? TABLET_TEAM_CYCLE : undefined);
   const bar = chosen != null && (
     <TabBar
       tabs={tabs}
       current={chosen}
       onPick={pick}
       bottom={Math.max(insets.bottom, tokens.spaceSm)}
+      tabRefs={barRefs}
+      nativeID={cycle == null ? undefined : TAB_BAR}
     />
   );
 
   return (
-    <View style={styles.page}>
+    <ServiceTabsView style={styles.page} {...(cycle == null ? {} : { cycle })}>
       <View style={[styles.page, chosen !== 'floor' && styles.hidden]}>
         <FloorScreen
           eventId={eventId}
@@ -117,6 +149,7 @@ export function ServiceTabs({
           </View>
           {tabs.includes('service') && (
             <View
+              nativeID={cycle === PHONE_SERVICE_CYCLE ? PHONE_SERVICE_PAGE : undefined}
               style={[
                 styles.page,
                 { paddingTop: insets.top },
@@ -140,6 +173,7 @@ export function ServiceTabs({
                       }
                     : undefined
                 }
+                barRefs={chosen === 'service' ? barRefs : undefined}
               />
             </View>
           )}
@@ -147,13 +181,18 @@ export function ServiceTabs({
             <View
               style={[styles.page, { paddingTop: insets.top }, chosen !== 'team' && styles.hidden]}
             >
-              <TeamTab eventId={eventId} back={back} opens={teamOn} />
+              <TeamTab
+                eventId={eventId}
+                back={back}
+                opens={teamOn}
+                cyclePageId={teamCycle ? TEAM_PAGE : undefined}
+              />
             </View>
           )}
           {bar}
         </>
       )}
-    </View>
+    </ServiceTabsView>
   );
 }
 
@@ -172,11 +211,15 @@ function TabBar({
   current,
   onPick,
   bottom,
+  tabRefs,
+  nativeID,
 }: {
   tabs: readonly ServiceTabId[];
   current: ServiceTabId;
   onPick: (tab: ServiceTabId) => void;
   bottom: number;
+  tabRefs: readonly RefObject<ViewInstance | null>[];
+  nativeID?: string | undefined;
 }) {
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
@@ -186,6 +229,7 @@ function TabBar({
 
   return (
     <View
+      nativeID={nativeID}
       style={[styles.tabs, { paddingBottom: bottom }]}
       onLayout={(e) => setBar(e.nativeEvent.layout.width - tokens.spaceSm * 2)}
       accessibilityRole="tablist"
@@ -194,10 +238,11 @@ function TabBar({
       {tabs.map((tab, at) => (
         <Pressable
           key={tab}
+          ref={tabRefs[at]}
           onPress={() => onPick(tab)}
           accessibilityRole="tab"
           accessibilityState={{ selected: current === tab }}
-          style={[styles.tab, current === tab && styles.tabOn]}
+          style={[styles.tab, { paddingHorizontal: fit.pad }, current === tab && styles.tabOn]}
           testID={`service.tab.${tab}`}
         >
           <Text
@@ -238,7 +283,6 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     minHeight: 52,
-    paddingHorizontal: TAB_PAD,
     paddingVertical: tokens.spaceXs,
     borderRadius: 26,
     alignItems: 'center',

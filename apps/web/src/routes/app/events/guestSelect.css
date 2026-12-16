@@ -180,8 +180,9 @@
     background: none;
   }
 
-  .gs-list:has(.gm-bar, .gm-said:not(:empty)) {
-    padding-bottom: 240px;
+  .gs-list:has(.gm-bar, .gm-said:not(:empty)),
+  .gs-page:has(> .gm-dock > .gm-said:not(:empty)) {
+    padding-bottom: max(240px, 50dvh);
   }
 
   .gm-bar,
@@ -189,8 +190,47 @@
     padding: var(--spaceMd);
   }
 
+  /* sc-166734, sc-173674: keep room above either card for page focus at 400% zoom. */
+  .gm-bar,
+  .gm-dock > .gm-said {
+    max-height: 50dvh;
+    overflow-y: auto;
+  }
+
+  .gm-dock > .gm-said {
+    border-radius: var(--radiusInset);
+    background: var(--colorCard);
+    box-shadow: var(--shadowRaised);
+  }
+
+  .gm-dock > .gm-said > .gm-line {
+    background: none;
+    box-shadow: none;
+  }
+
+  .gm-dock > .gm-said:focus-visible {
+    outline: 2px solid var(--colorAccent);
+    outline-offset: -2px;
+  }
+
   .gm-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
+  }
+
+  .gm-actions .gs-pill {
+    align-self: stretch;
+    height: auto;
+    min-height: var(--sizeHit);
+    padding: var(--spaceXs) var(--spaceSm);
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .gm-actions .gs-pill.is-primary {
+    grid-column: 1 / -1;
   }
 
   .gm-actions .desk-text {

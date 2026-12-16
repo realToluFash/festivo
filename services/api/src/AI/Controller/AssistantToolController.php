@@ -9,13 +9,16 @@ use App\AI\Exception\ToolWrote;
 use App\AI\InteractionRecorder;
 use App\AI\Interfaces\DraftMeterInterface;
 use App\AI\NamedContext;
+use App\AI\Reference\GuestReferences;
 use App\AI\Tool\CallTracer;
 use App\AI\Tool\Tool;
 use App\AI\Tool\ToolCallRecorder;
 use App\AI\Tool\ToolRunner;
 use App\AI\Tool\ToolScope;
+use App\Domain\User\Device\DeviceIdentity;
 use App\Entity\User;
 use App\Enum\AssistantContext;
+use App\Enum\ClientKind;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
 use App\Enum\ToolAccess;
@@ -26,6 +29,7 @@ use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
 use App\Locale\DayAndMonth;
+use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
@@ -52,6 +56,7 @@ final readonly class AssistantToolController
         private DraftMeterInterface $draftMeter,
         private InteractionRecorder $interactionRecorder,
         private ClockInterface $clock,
+        private GuestReferences $guestReferences,
     ) {
     }
 
@@ -130,14 +135,17 @@ final readonly class AssistantToolController
             throw new ApiException(ErrorCode::BadRequest, 'assistant.tool_unknown', parameters: ['{tool}' => $body['name']]);
         }
 
+        $this->refuseDraftFromApp($request, $scope, $context, $body, $args);
         $hold = $this->holdDraft($scope, $context, $body, $args, $request->getLocale());
 
         try {
-            $result = $this->toolRunner->run($scope, $context, $body['name'], $args, $request->getLocale());
+            $reads = $this->toolRunner->available($scope, $context)[$body['name']] ?? null;
+            $references = true === $reads?->readsReferences() ? $this->guestReferences->open($scope->user, $scope->organisationId, $body['sessionId']) : null;
+            $result = $this->toolRunner->run($scope, $context, $body['name'], $args, $request->getLocale(), $references);
         } catch (Throwable $e) {
             $outcome = match (true) {
                 $e instanceof ApiException && ErrorCode::NotFound === $e->errorCode => ToolCallOutcome::NotFound,
-                $e instanceof ApiException && ErrorCode::BadRequest === $e->errorCode => ToolCallOutcome::Refused,
+                $e instanceof ApiException && Iter\contains([ErrorCode::BadRequest, ErrorCode::ValidationFailed], $e->errorCode) => ToolCallOutcome::Refused,
                 default => ToolCallOutcome::Failed,
             };
             if (ToolCallOutcome::Failed === $outcome) {
@@ -165,6 +173,29 @@ final readonly class AssistantToolController
                 'result' => $result,
             ],
         ]);
+    }
+
+    /**
+     * Budgets are drafted on the web (sc-108, after sc-93): a propose call from the app in Budget is refused before anything is held or charged.
+     *
+     * @param array{sessionId: string, callId: string, name: string, ...} $body
+     * @param array<string, mixed>                                        $args
+     */
+    private function refuseDraftFromApp(Request $request, ToolScope $scope, AssistantContext $context, array $body, array $args): void
+    {
+        if (AssistantContext::Budget !== $context || ClientKind::App !== DeviceIdentity::clientOf($request)) {
+            return;
+        }
+
+        $tool = $this->toolRunner->available($scope, $context)[$body['name']] ?? null;
+
+        if (null === $tool || ToolAccess::Propose !== $tool->declaration->access) {
+            return;
+        }
+
+        $this->toolCallRecorder->record($scope, $body['sessionId'], $body['callId'], $body['name'], $args, ToolCallOutcome::Refused);
+
+        throw new ApiException(ErrorCode::BadRequest, 'assistant.drafted_on_web');
     }
 
     /**

@@ -1,5 +1,5 @@
 import { type FocusEvent, useEffect, useId, useReducer, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
 import { Ask, Dialog, type Tell, TextAction } from '../components/SettingsParts.tsx';
@@ -32,7 +32,7 @@ import {
   type Guest,
   type Reply,
   type Values,
-  WEDDING,
+  WALK_IN,
   addGuest,
   countsOf,
   guestsCardOf,
@@ -53,15 +53,23 @@ import {
   type Target,
   lineWords,
   manyStart,
+  inviteOpenOf,
+  inviteSelection,
   manyStateOf,
   moveMany,
   onlyCompanions,
   over,
   removeMany,
   removeQuestion,
+  remindOpenOf,
+  remindSelection,
   shownGuests,
   undoMany,
 } from './guestsMany.ts';
+import { eventSends, reminderOf } from './guestsRemind.ts';
+import { barInvites, inviteesOf } from './guestsBarInvite.ts';
+import { openInvitation } from './guestsInviteOpen.ts';
+import { carriedTo, openReminder } from './guestsRemindOpen.ts';
 import { GW, REPLY_WORDS, figure } from './guestsWords.ts';
 import './guests.css';
 import './guestGroups.css';
@@ -73,6 +81,7 @@ const LINE_GLYPH: Record<Line['kind'], GlyphName> = {
   removed: 'tick',
   undone: 'tick',
   nothingRemoved: 'info',
+  nobody: 'info',
   failed: 'alert',
 };
 
@@ -81,6 +90,7 @@ const LINE_TONE: Record<Line['kind'], 'done' | 'quiet' | 'held'> = {
   removed: 'done',
   undone: 'done',
   nothingRemoved: 'quiet',
+  nobody: 'quiet',
   failed: 'held',
 };
 
@@ -99,16 +109,68 @@ const NONE: ReadonlySet<string> = new Set();
 /** sc-3776 on the web, from 1280 down to 320: a box on each guest, the bar with Add to group and Remove from the list, and the one line that says what happened. */
 export function GuestsMany() {
   const [params] = useSearchParams();
-  const state = manyStateOf(params.get('state'));
+  const raw = params.get('state');
+  const opened = remindOpenOf(raw);
+  const inviting = inviteOpenOf(raw);
+  const state = manyStateOf(raw);
+
+  if (opened != null) return <RemindOpened selection={remindSelection(opened)} params={params} />;
+  if (inviting != null) return <InviteOpened {...inviteSelection(inviting)} params={params} />;
 
   return <ManyAt key={state} state={state} />;
 }
 
+/** A New message state: the bar's Send reminder pressed on a sample selection, then Messages. */
+function RemindOpened({
+  selection,
+  params,
+}: {
+  selection: readonly string[];
+  params: URLSearchParams;
+}) {
+  const [to] = useState(() => {
+    const list = manyStart('none').list;
+    const selected = new Set(selection);
+    const reminder = reminderOf(list, selected);
+
+    return carriedTo(
+      openReminder(
+        reminder.chosen,
+        list.filter((one) => selected.has(one.id) && !reminder.chosen.includes(one)),
+        reminder,
+      ),
+      params,
+    );
+  });
+
+  return <Navigate to={to} replace />;
+}
+
+/** An invitation state: the bar's Send invitations pressed on a sample selection, then Messages (sc-166734). */
+function InviteOpened({
+  selection,
+  step,
+  params,
+}: {
+  selection: readonly string[];
+  step: 'write' | 'check';
+  params: URLSearchParams;
+}) {
+  const [to] = useState(() => {
+    const list = [...manyStart('none').list, WALK_IN];
+
+    return carriedTo(openInvitation(inviteesOf(list, new Set(selection)), step), params);
+  });
+
+  return <Navigate to={to} replace />;
+}
+
 function ManyAt({ state }: { state: ManyState }) {
   const [start] = useState(() => manyStart(state));
-  const event = sampleEvent(WEDDING);
+  const sample = sampleEvent(start.event);
 
-  if (event == null) return null;
+  if (sample == null) return null;
+  const event: SampleEvent = start.status == null ? sample : { ...sample, status: start.status };
 
   return (
     <EventsShell
@@ -122,6 +184,8 @@ function ManyAt({ state }: { state: ManyState }) {
 }
 
 function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart; tell: Tell }) {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
   const root = useRef<HTMLDivElement>(null);
   const pending = useRef<string | null>(null);
   const [, rerender] = useReducer((count: number) => count + 1, 0);
@@ -160,6 +224,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
   const undoing = line?.kind === 'removed' && undo != null;
   const looking = choice !== 'all' || q.trim() !== '' || groupFilters.length > 0;
   const marks = invitesOn(event, CLOCKS.rest);
+  const sends = eventSends(event, CLOCKS.rest);
   const empty = list.length === 0;
   /** sc-50772: once a removal empties the list, the line sits above the card until Undo or its 10 seconds end; a save there clears any filter so the saved guest shows. */
   const lineOnTop = empty || adding || grouping || emptied;
@@ -258,6 +323,33 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
     setSheet({ pick: null, typed: '', tried: false });
   }
 
+  /** sc-3981: the selected guests with no reply go to New message; with none of them, nothing opens and the line says why. */
+  function pressRemind(): void {
+    if (over(count)) return;
+    const reminder = reminderOf(list, selected);
+
+    if (reminder.chosen.length === 0) {
+      done({ kind: 'nobody', replied: reminder.replied, notInvited: reminder.notInvited });
+      return;
+    }
+    void navigate(
+      carriedTo(
+        openReminder(
+          reminder.chosen,
+          list.filter((one) => selected.has(one.id) && !reminder.chosen.includes(one)),
+          reminder,
+        ),
+        params,
+      ),
+    );
+  }
+
+  /** sc-166734: New message with the invitation, Who gets it holding exactly the selected guests but walk-ins; the selection stays until it is sent or closed. */
+  function pressInvite(): void {
+    if (over(count)) return;
+    void navigate(carriedTo(openInvitation(inviteesOf(list, selected)), params));
+  }
+
   function pressRemove(): void {
     if (over(count)) return;
     const asked = removeQuestion(list, selected);
@@ -275,6 +367,12 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
     setUndo(null);
     setEmptied(false);
     done({ kind: 'undone', guests: undo.length });
+  }
+
+  /** sc-181699: Nothing removed goes without touching the selection, and the bar is back as it was before the press. */
+  function backToSelection(): void {
+    setLine(null);
+    focus('all');
   }
 
   function gone(): void {
@@ -313,17 +411,14 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
 
   const asked = asking ? removeQuestion(list, selected) : null;
   const said = (
-    <div className="gm-said" data-focus="line" tabIndex={-1} role="status">
-      {line != null && (
-        <ResultLine
-          line={line}
-          undo={undoing ? undo : null}
-          onUndo={undone}
-          onGone={gone}
-          onRetry={act}
-        />
-      )}
-    </div>
+    <Said
+      line={line}
+      undo={undoing ? undo : null}
+      onUndo={undone}
+      onGone={gone}
+      onRetry={act}
+      onBack={backToSelection}
+    />
   );
   const bar = manages && selected.size > 0 && (line == null || line.kind === 'undone');
 
@@ -446,7 +541,14 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
                       companions={companions}
                       pretend={pretend}
                       onMark={marks ? () => tell(MMW.markTheirOwn) : null}
+                      onInvite={
+                        barInvites({ messages: start.messages, invites: marks }, list, selected)
+                          ? pressInvite
+                          : null
+                      }
+                      onRemind={start.messages && sends ? pressRemind : null}
                       onAdd={pressAdd}
+                      onAssign={start.seats ? () => tell(MMW.assignTheirOwn) : null}
                       onRemove={pressRemove}
                       onClear={() => {
                         select(NONE);
@@ -562,43 +664,20 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
   );
 }
 
-/** The line that takes the bar's place: a shape and a word, never colour alone. After a remove it holds Undo for 10 seconds, paused while it has focus or the pointer. */
-function ResultLine({
+/** Where the line is announced and docked. The focus lands here after an action and the arrow keys scroll it, so the focus or the pointer anywhere in it pauses the Undo. */
+function Said({
   line,
-  undo,
-  onUndo,
-  onGone,
-  onRetry,
+  ...rest
 }: {
-  line: Line;
+  line: Line | null;
   undo: readonly Removed[] | null;
   onUndo: () => void;
   onGone: () => void;
   onRetry: (action: Action) => void;
+  onBack: () => void;
 }) {
-  const [left, setLeft] = useState(UNDO_SECONDS);
   const focused = useRef(false);
   const pointed = useRef(false);
-  const end = useRef(onGone);
-  const open = undo != null;
-
-  useEffect(() => {
-    end.current = onGone;
-  }, [onGone]);
-
-  useEffect(() => {
-    if (!open) return;
-    const timer = window.setInterval(
-      () => setLeft((was) => nextCount(was, focused.current || pointed.current)),
-      1000,
-    );
-
-    return () => window.clearInterval(timer);
-  }, [open]);
-
-  useEffect(() => {
-    if (open && left === 0) end.current();
-  }, [open, left]);
 
   function blurred(event: FocusEvent<HTMLDivElement>): void {
     if (event.currentTarget.contains(event.relatedTarget)) return;
@@ -607,7 +686,10 @@ function ResultLine({
 
   return (
     <div
-      className={`gm-line is-${LINE_TONE[line.kind]}`}
+      className="gm-said"
+      data-focus="line"
+      tabIndex={-1}
+      role="status"
       onPointerEnter={() => {
         pointed.current = true;
       }}
@@ -619,6 +701,57 @@ function ResultLine({
       }}
       onBlur={blurred}
     >
+      {line != null && (
+        <ResultLine line={line} held={() => focused.current || pointed.current} {...rest} />
+      )}
+    </div>
+  );
+}
+
+/** The line that takes the bar's place: a shape and a word, never colour alone. After a remove it holds Undo for 10 seconds, paused while `held` says the focus or the pointer is on it. */
+function ResultLine({
+  line,
+  held,
+  undo,
+  onUndo,
+  onGone,
+  onRetry,
+  onBack,
+}: {
+  line: Line;
+  held: () => boolean;
+  undo: readonly Removed[] | null;
+  onUndo: () => void;
+  onGone: () => void;
+  onRetry: (action: Action) => void;
+  onBack: () => void;
+}) {
+  const [left, setLeft] = useState(UNDO_SECONDS);
+  const end = useRef(onGone);
+  const holding = useRef(held);
+  const open = undo != null;
+
+  useEffect(() => {
+    end.current = onGone;
+    holding.current = held;
+  }, [onGone, held]);
+
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setInterval(
+      () => setLeft((was) => nextCount(was, holding.current())),
+      1000,
+    );
+
+    return () => window.clearInterval(timer);
+  }, [open]);
+
+  useEffect(() => {
+    if (open && left === 0) end.current();
+  }, [open, left]);
+
+  return (
+    <div className={`gm-line is-${LINE_TONE[line.kind]}`}>
       <Glyph name={LINE_GLYPH[line.kind]} size={18} weight={2.4} />
       <p>
         {lineWords(line).map((words) => (
@@ -638,6 +771,9 @@ function ResultLine({
       )}
       {line.kind === 'failed' && (
         <TextAction label={MW.tryAgain} onClick={() => onRetry(line.action)} />
+      )}
+      {line.kind === 'nothingRemoved' && (
+        <TextAction label={MMW.backToSelection} onClick={onBack} />
       )}
     </div>
   );
@@ -801,7 +937,9 @@ function RemoveMany({
       <ul id={`${id}-goes`} className="gb-goes">
         {asked.replied > 0 && <li>{MMW.replied(asked.replied)}</li>}
         {asked.companions > 0 && <li>{MMW.companionsGo(asked.companions)}</li>}
-        {asked.stays.length > 0 && <li>{MMW.stays(asked.stays)}</li>}
+        {asked.stays.map((one) => (
+          <li key={one.name}>{MMW.stays(one)}</li>
+        ))}
         <li>{MMW.nothingSent}</li>
       </ul>
     </Ask>

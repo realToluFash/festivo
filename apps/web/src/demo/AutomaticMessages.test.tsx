@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -229,6 +229,10 @@ describe('The way in from the Messages list (sc-3974, #107681)', () => {
     fireEvent.click(reminders);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(reminders.getAttribute('aria-checked')).toBe('true');
+    const sms = toggle('Also by SMS');
+    expect(sms.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(sms);
+    expect(sms.getAttribute('aria-checked')).toBe('false');
   });
 });
 
@@ -494,9 +498,9 @@ describe('A day’s Before you come, sent (sc-4329)', () => {
   it('never sends them once the event has started: 3 not sent, not charged, no action', async () => {
     await sent('beforeSentTooLate');
     expect(
-      screen.getByRole('heading', { level: 3, name: 'Reached 9 of 12 · 3 not sent' }),
+      screen.getByRole('heading', { level: 3, name: 'Reached 9 of 12 · 3 not sent: too late' }),
     ).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Not sent · 3' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Not sent: too late · 3' })).toBeTruthy();
     expect(linesOf('Mei Lin Chen')).toEqual([`SMS · Not sent: too late${LATE}`]);
     expect(linesOf('Kwame Mensah')[1]).toBe(`SMS · Not sent: too late${LATE}`);
     const inset = body().querySelector('.am-sent-held') as HTMLElement;
@@ -519,7 +523,9 @@ describe('A day’s Before you come, sent (sc-4329)', () => {
     expect(screen.getByRole('region', { name: 'No email address · 3' })).toBeTruthy();
     expect(linesOf('Joaquín Ruiz')).toEqual(['Not reached · No email address']);
     expect(linesOf('Kwame Mensah')).toEqual(['Email · Delivered · 10:01']);
-    expect(body().textContent).not.toMatch(/SMS|WhatsApp/);
+    expect(
+      Array.from(body().querySelectorAll('.mg-person-lines'), (lines) => lines.textContent).join(),
+    ).not.toMatch(/SMS|WhatsApp/);
     expect(body().querySelector('.am-sent-held')).toBeNull();
   });
 
@@ -540,5 +546,49 @@ describe('A day’s Before you come, sent (sc-4329)', () => {
         name: 'Add credits',
       }),
     ).toBeTruthy();
+  });
+});
+
+describe('Reminders to answer’s Also by SMS and its figure (sc-5937, sc-163997)', () => {
+  const words = () => document.getElementById('am-reminders-when');
+  const sms = () => toggle('Also by SMS');
+
+  it('shows the second switch off, with what turning it on would add beside it, not under the description', async () => {
+    await open('live');
+    expect(sms().getAttribute('aria-checked')).toBe('false');
+    expect(words()?.textContent).not.toContain('credits');
+    const figure = document.getElementById(
+      (sms().getAttribute('aria-describedby') ?? '').split(' ')[0] ?? '',
+    );
+    expect(figure?.textContent).toBe('About 256 credits');
+  });
+
+  it('turns on and off without asking, keeps focus, and says it', async () => {
+    await open('live');
+    sms().focus();
+    fireEvent.click(sms());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sms().getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(sms());
+    expect(screen.getByText('Also by SMS is on.')).toBeTruthy();
+    fireEvent.click(sms());
+    expect(screen.getByText('Also by SMS is off.')).toBeTruthy();
+  });
+
+  it('shows the figure on, and none at 0 with the switch still there', async () => {
+    await open('remindersSmsOn');
+    expect(sms().getAttribute('aria-checked')).toBe('true');
+    expect(document.getElementById('am-reminders-paid-credits')?.textContent).toBe(
+      'About 256 credits',
+    );
+    cleanup();
+    await open('remindersSmsNone');
+    expect(sms().getAttribute('aria-checked')).toBe('true');
+    expect(document.getElementById('am-reminders-paid-credits')).toBeNull();
+  });
+
+  it('has no second switch once Reminders to answer is off', async () => {
+    await open('oneOff');
+    expect(screen.queryByRole('switch', { name: 'Also by SMS' })).toBeNull();
   });
 });

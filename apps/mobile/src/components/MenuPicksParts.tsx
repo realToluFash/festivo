@@ -2,11 +2,12 @@ import type { EventMenu, PicksCourse, PicksRow } from '@soirely/api-client';
 import { menuCourseOf, showsDefaulted } from '@soirely/domain';
 import { type ReactNode, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { dateLocale, useShownLanguage } from '../i18n/index.ts';
 import { allergensInSentence, closeDay, defaultLine } from '../kit/menuPicksWords.ts';
+import { sendingName } from '../kit/readOut.ts';
 import { tokens } from '../theme/tokens.ts';
 import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
@@ -14,7 +15,7 @@ import { AskLayer } from './AskLayer.tsx';
 import { SecondaryButton } from './Buttons.tsx';
 import { Glyph } from './Glyph.tsx';
 import { RadioMark } from './RadioMark.tsx';
-import { useReadOut } from './ReadOut.tsx';
+import { useReadOut, useSendingWords } from './ReadOut.tsx';
 import { Text } from './Text.tsx';
 import { EscapeAsBack } from './EscapeAsBack.tsx';
 
@@ -51,16 +52,19 @@ export function KitchenSheetPill({
   onPress,
 }: {
   downloading: boolean;
-  onPress: () => void;
+  /** `sendingSaid` is awaited before the phone's share sheet takes the screen (sc-166076). */
+  onPress: (sendingSaid: () => Promise<void>) => void;
 }) {
   const { t } = useTranslation();
-  const label = downloading ? t('menuPicks.downloading') : t('menuPicks.kitchenSheet');
+  const label = t('menuPicks.kitchenSheet');
+  const sending = downloading ? t('menuPicks.downloading') : undefined;
+  const sendingSaid = useSendingWords(sending);
 
   return (
     <Pressable
-      onPress={downloading ? undefined : onPress}
+      onPress={downloading ? undefined : () => onPress(sendingSaid)}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={sendingName(Platform.OS, label, sending)}
       accessibilityState={{ busy: downloading, disabled: downloading }}
       style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
       testID="menu.kitchenSheet"
@@ -72,7 +76,7 @@ export function KitchenSheetPill({
         style={downloading ? styles.secondary : styles.accent}
         numberOfLines={1}
       >
-        {label}
+        {sending ?? label}
       </Text>
     </Pressable>
   );

@@ -14,9 +14,11 @@ use App\Entity\Event;
 use App\Entity\GuestImport;
 use App\Entity\User;
 use App\Enum\ErrorCode;
+use App\Enum\GuestSource;
 use App\Enum\Permission;
 use App\Http\Access\Policy\InEvent;
 use App\Http\Exception\ApiException;
+use App\Http\Exception\ShapeRefusal;
 use App\Http\Input;
 use App\Repository\EventRepository;
 use Psl\Str;
@@ -85,13 +87,14 @@ final readonly class GuestImportController
     /**
      * The rows and the counts alone, so the decoded body is let go before the import starts.
      *
-     * @return array{non-empty-list<ImportedRow>, array{file: string, read: int, fixed: int, skipped: int, dropped: int, kept: int}}
+     * @return array{non-empty-list<ImportedRow>, array{file: ?string, source: GuestSource, read: int, fixed: int, skipped: int, dropped: int, kept: int}}
      */
     private function read(Request $request): array
     {
         $body = Input::body($request, Type\shape([
             'rows' => Type\vec(GuestImportRules::rowType()),
-            'file' => Type\non_empty_string(),
+            'file' => Type\optional(Type\non_empty_string()),
+            'source' => Type\optional(Type\union(Type\literal_scalar('spreadsheet'), Type\literal_scalar('pasted'))),
             'read' => Type\uint(),
             'fixed' => Type\optional(Type\uint()),
             'skipped' => Type\optional(Type\uint()),
@@ -99,10 +102,17 @@ final readonly class GuestImportController
             'kept' => Type\optional(Type\uint()),
         ]));
 
+        $source = GuestSource::from($body['source'] ?? 'spreadsheet');
+        $file = $body['file'] ?? null;
+        if (GuestSource::Spreadsheet === $source && null === $file) {
+            throw new ShapeRefusal('file');
+        }
+
         return [
             $this->guestImportRules->rows($body['rows']),
             [
-                'file' => Str\slice($body['file'], 0, GuestImport::FILE_MAXIMUM),
+                'file' => GuestSource::Pasted === $source || null === $file ? null : Str\slice($file, 0, GuestImport::FILE_MAXIMUM),
+                'source' => $source,
                 'read' => $body['read'],
                 'fixed' => $body['fixed'] ?? 0,
                 'skipped' => $body['skipped'] ?? 0,

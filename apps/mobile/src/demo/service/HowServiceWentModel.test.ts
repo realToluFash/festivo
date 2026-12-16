@@ -132,6 +132,7 @@ describe('the other cards', () => {
     expect(s.kitchen.every((k) => k.items.length === 0)).toBe(true);
     expect(s.sections.every((x) => x.people.length === 0)).toBe(true);
     expect(EMPTY.kitchen).toBe('No item was preparing.');
+    expect(EMPTY.flags).toBe('No flagged guest was due an order.');
   });
 });
 
@@ -228,6 +229,10 @@ describe('the row on Overview', () => {
     expect(rowShown('Can run the floor', true)).toBe(true);
     expect(rowShown('Can work the floor', true)).toBe(false);
     expect(rowShown('Can work the pass', true)).toBe(false);
+    expect(rowShown('Can view', true, true)).toBe(false);
+    expect(rowShown('Can check guests in', true, true)).toBe(false);
+    expect(rowShown('Can edit', true, true)).toBe(true);
+    expect(rowShown('Can run the floor', true, true)).toBe(true);
     expect(rowShown('Lead', false)).toBe(false);
   });
 

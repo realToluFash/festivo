@@ -44,6 +44,7 @@ export function ChangePlansVersion({
 
   const close = () => {
     setAsking(false);
+    if (opening === 'versionListFailed') setPublished(publishedOnOpen(null));
     setOpening(null);
   };
 
@@ -51,7 +52,7 @@ export function ChangePlansVersion({
     close();
     onDone(moved(billing, to, reason, NOW), {
       words: W.movedNotice(billing.organisation.name, to.name),
-      audit: auditLine(billing.plansVersion.name, to.name, reason),
+      audit: auditLine(billing.organisation.name, billing.plansVersion.name, to.name, reason),
     });
   };
 
@@ -108,6 +109,7 @@ function VersionDialog({
   const [pressed, setPressed] = useState(opened != null);
   const [errors, setErrors] = useState<VersionErrors>(() => opened?.errors ?? {});
   const [gone, setGone] = useState<string | null>(() => opened?.gone ?? null);
+  const [failed, setFailed] = useState(start === 'versionMoveFailed');
   const first = useRef<HTMLInputElement>(null);
   const focusWrong = useFocusFirstWrong();
   const current = inForce(published, NOW);
@@ -131,6 +133,7 @@ function VersionDialog({
     const found = checkVersion(form, on);
     setPressed(true);
     setErrors(found);
+    setFailed(false);
     const to = published.find((version) => version.name === form.to);
     if (Object.keys(found).length > 0 || to == null) {
       if (found.to == null) focusWrong();
@@ -151,6 +154,8 @@ function VersionDialog({
   return (
     <Dialog title={W.title} verb={W.verb} first={first} onDismiss={onDismiss} onConfirm={save}>
       {gone != null && <AskAlert>{W.withdrawn(gone)}</AskAlert>}
+      {failed && <AskAlert>{W.moveFailed}</AskAlert>}
+      {start === 'versionListFailed' && <AskAlert>{W.listFailed}</AskAlert>}
       <dl className="ct-facts">
         <div className="ct-fact">
           <dt>{W.organisation}</dt>

@@ -37,9 +37,15 @@ final readonly class ClockWindow
         return ShiftClock::instant($shift->getEndsAt(), $shift->getJob()->getEvent());
     }
 
+    /** The latest Clock out can be, whenever they clocked in. */
+    public static function lastOut(StaffShift $shift): DateTimeImmutable
+    {
+        return self::endOf($shift)->modify(self::OUT_AFTER_END);
+    }
+
     public static function outUntil(StaffShift $shift, DateTimeImmutable $clockedIn): DateTimeImmutable
     {
-        $afterEnd = self::endOf($shift)->modify(self::OUT_AFTER_END);
+        $afterEnd = self::lastOut($shift);
         $longest = $clockedIn->modify(self::LONGEST);
 
         return $afterEnd < $longest ? $afterEnd : $longest;

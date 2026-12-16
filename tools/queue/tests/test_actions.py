@@ -196,6 +196,7 @@ class Writes(Base):
         self.assertEqual(self.fake.comments, [(1, "QA claim: qa2")])
         self.assertIn("qa2", self.labels(1))
 
+    @mock.patch.object(actions.R, "MANUAL_TESTING", True)
     def test_a_tester_never_claims_a_story_a_person_owns(self):
         self.fake.add(1, "Ready For QA")
         self.fake.raw[1]["owner_ids"] = ["member-1"]
@@ -204,6 +205,27 @@ class Writes(Base):
             actions.claim(self.as_("qa2"), args(story="sc-1"))
         self.assertEqual(self.state(1), "Ready For QA")
         self.assertEqual(self.fake.comments, [])
+
+    @mock.patch.object(actions.R, "MANUAL_TESTING", False)
+    def test_a_tester_claims_a_manual_qa_story_while_manual_testing_is_off(self):
+        self.fake.add(1, "Ready For QA", ["manual qa"])
+        self.fake.raw[1]["owner_ids"] = ["member-1"]
+        with mock.patch.object(actions.machine, "manual_testers", return_value=PEOPLE):
+            actions.claim(self.as_("qa2"), args(story="sc-1"))
+        self.assertEqual(self.state(1), "In QA")
+
+    @mock.patch.object(actions.R, "MANUAL_TESTING", False)
+    def test_no_role_adds_manual_qa_while_manual_testing_is_off(self):
+        self.fake.add(1, "In QA")
+        for role in ("qa2", "pm"):
+            with self.assertRaisesRegex(actions.Refused, "no manual tester"):
+                actions.label(self.as_(role), args(story="sc-1", add=["manual qa"], remove=None))
+        self.assertNotIn("manual qa", self.labels(1))
+
+    def test_a_tester_adds_device_owed(self):
+        self.fake.add(1, "In QA")
+        actions.label(self.as_("qa2"), args(story="sc-1", add=["device owed"], remove=None))
+        self.assertIn("device owed", self.labels(1))
 
     def test_a_tester_without_xcode_never_claims_a_story_that_needs_ios(self):
         self.fake.add(1, "Ready For QA", ["needs ios"])
@@ -272,6 +294,44 @@ class Writes(Base):
         self.fake.raw[1]["moved_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         actions.claim(self.as_("qa3"), args(story="sc-1"))
         self.assertEqual(self.state(1), "In QA")
+
+    def test_a_developer_gives_back_a_story_it_cannot_build_without_its_label(self):
+        self.fake.add(1, "In Progress", ["dev3", "needs ios", "qa failed"])
+        said = actions.unclaim(self.as_("dev3"), args(story="sc-1", text="no simulator here",
+                                                      mac=True))
+        self.assertEqual(self.state(1), "Ready For Dev")
+        self.assertEqual(self.labels(1), {"needs ios", "qa failed", "needs xcode"})
+        self.assertEqual(self.fake.comments[-1], (1, "Given back unbuilt by dev3: no simulator here"))
+        self.assertIn("for a developer on the Mac", said)
+
+    def test_developer_1_gives_back_an_unlabelled_story_it_was_woken_for(self):
+        self.fake.add(1, "In Progress", ["needs ios"])
+        actions.unclaim(self.as_("dev"), args(story="sc-1", text="no simulator", mac=True))
+        self.assertEqual(self.state(1), "Ready For Dev")
+        self.assertEqual(self.labels(1), {"needs ios", "needs xcode"})
+
+    def test_developer_1_cannot_give_back_an_ops_story(self):
+        self.fake.add(1, "In Progress", ["ops"])
+        with self.assertRaisesRegex(actions.Refused, "not under your claim"):
+            actions.unclaim(self.as_("dev"), args(story="sc-1", text="why", mac=False))
+        self.assertEqual(self.state(1), "In Progress")
+
+    def test_a_give_back_whose_move_fails_keeps_the_developer_s_label(self):
+        self.fake.add(1, "In Progress", ["dev3"])
+        with mock.patch.object(actions, "set_state", side_effect=actions.Refused("Shortcut")), \
+                self.assertRaises(actions.Refused):
+            actions.unclaim(self.as_("dev3"), args(story="sc-1", text="why", mac=False))
+        self.assertEqual(self.labels(1), {"dev3"})
+
+    def test_a_developer_gives_back_only_a_story_it_holds_with_no_open_pull_request(self):
+        self.fake.add(1, "In Progress", ["dev2"])
+        with self.assertRaisesRegex(actions.Refused, "not under your claim"):
+            actions.unclaim(self.as_("dev3"), args(story="sc-1", text="why", mac=False))
+        store.put_pr(self.db, {"number": 40, "story_id": 1, "state": "open", "head_sha": "a",
+                               "branch": "feature/sc-1/x"})
+        with self.assertRaisesRegex(actions.Refused, "open pull requests \\(#40\\)"):
+            actions.unclaim(self.as_("dev2"), args(story="sc-1", text="why", mac=False))
+        self.assertEqual(self.state(1), "In Progress")
 
     def held_story(self, state="Ready For QA", labels=(), owners=("member-1",)):
         self.fake.add(1, state, labels)
@@ -1151,10 +1211,27 @@ class Replies(Base):
         self.assertEqual(posted["parent_id"], self.asked["id"])
         self.assertEqual(self.inbox(), [])
 
-    def test_a_reply_that_answers_still_reaches_the_asker(self):
-        posted = self.reply(False, "Built to the new AC 3.")
+    def test_a_reply_that_answers_reaches_the_asker_it_names(self):
+        posted = self.reply(False, "Built to the new AC 3.", to="pm")
         self.assertTrue(posted["text"].startswith("[pm] (from dev2)\n"))
         self.assertEqual(self.inbox(), [("pm", f"comments for you on sc-1: #{posted['id']}")])
+
+    def test_a_reply_that_chooses_neither_is_refused_and_posts_nothing(self):
+        with self.assertRaisesRegex(actions.Refused, "is from pm: add --to pm .* or --untagged"):
+            actions.comment(self.as_("dev2"), args(story="sc-1", to=None, untagged=False,
+                                                   reply_to=self.asked["id"],
+                                                   files=["a.png"], text="Thanks."))
+        self.assertEqual(len(self.fake.raw[1]["comments"]), 1)
+        self.assertEqual(self.fake.uploads, [])
+
+    def test_a_reply_signed_as_its_own_is_untagged_and_signed_once(self):
+        posted = self.reply(False, "(from dev2) Thanks, I will retest it.")
+        self.assertEqual(posted["text"], "(from dev2)\nThanks, I will retest it.")
+        self.assertEqual(self.inbox(), [])
+
+    def test_another_role_s_signature_is_not_taken_as_untagged(self):
+        with self.assertRaisesRegex(actions.Refused, "add --to pm"):
+            self.reply(False, "(from qa8) Thanks.")
 
     def test_a_confirmation_with_an_addressee_is_refused(self):
         with self.assertRaisesRegex(actions.Refused, "--untagged posts no tag"):
@@ -1163,7 +1240,7 @@ class Replies(Base):
 
     def test_a_reply_carries_its_screenshots_onto_a_passed_story(self):
         self.fake.update(1, workflow_state_id=IDS["Passsed QA"])
-        said = actions.comment(self.as_("dev2"), args(story="sc-1", to=None, untagged=False,
+        said = actions.comment(self.as_("dev2"), args(story="sc-1", to="pm", untagged=False,
                                                       reply_to=self.asked["id"],
                                                       files=["a.png", "b.png"], text="Rerun."))
         self.assertEqual(self.fake.uploads, [(1, ["a.png", "b.png"])])
@@ -1178,13 +1255,18 @@ class Replies(Base):
         self.assertTrue(self.fake.raw[1]["comments"][-1]["text"]
                         .startswith("[@tester-one] (from qa2)\n"))
 
-    def test_a_reply_to_a_person_s_plain_comment_goes_back_to_them(self):
+    def test_a_reply_to_a_person_s_plain_comment_names_them_as_the_asker(self):
         asked = self.fake.comment(1, "Step 3 shows no guest list.")
         asked["author_id"] = "member-1"
         with mock.patch.object(actions.machine, "manual_testers", return_value=PEOPLE):
-            actions.comment(self.as_("qa2"), args(story="sc-1", to=None, untagged=False,
-                                                  reply_to=asked["id"], files=None,
-                                                  text="Pull to refresh first."))
+            with self.assertRaisesRegex(actions.Refused, "is from @tester-one: add --to "
+                                                         "@tester-one"):
+                actions.comment(self.as_("qa2"), args(story="sc-1", to=None, untagged=False,
+                                                      reply_to=asked["id"], files=None,
+                                                      text="Pull to refresh first."))
+            actions.comment(self.as_("qa2"), args(story="sc-1", to="@tester-one",
+                                                  untagged=False, reply_to=asked["id"],
+                                                  files=None, text="Pull to refresh first."))
         self.assertTrue(self.fake.raw[1]["comments"][-1]["text"]
                         .startswith("[@tester-one] (from qa2)\n"))
 
@@ -1438,6 +1520,41 @@ class Merging(Base):
         self.assertIn("[dev2]", said)
         self.assertIn("the lead is woken by the push", said)
         self.assertNotIn("In Review", said)
+
+    def test_the_notes_review_and_merge_post_wake_nobody_on_their_own(self):
+        self.fake.add(1, "In Review", ["dev2"])
+        store.put_pr(self.db, pr())
+        with mock.patch("soirely_queue.github.live", return_value=self.live()), \
+                mock.patch("soirely_queue.github.post_review", return_value={}), \
+                mock.patch("soirely_queue.sync.sync_github"), \
+                mock.patch("soirely_queue.actions.findings",
+                           return_value=[{"path": "a", "line": 1, "blocking": True,
+                                          "body": "b"}]):
+            actions.review(self.as_("lead"), args(pr=9, verdict="back", findings="f",
+                                                  qa=None, text="summary"))
+        back = self.fake.comments[-1][1]
+        self.assertFalse(work.wakes("dev2", {"text": back}, {"state": "Failed Code Review"}))
+
+        self.fake.add(1, "In Review", ["dev2"])
+        store.put_pr(self.db, pr())
+        with mock.patch("soirely_queue.github.live", return_value=self.live()), \
+                mock.patch("soirely_queue.github.post_review", return_value={}), \
+                mock.patch("soirely_queue.sync.sync_github"):
+            actions.review(self.as_("lead"), args(pr=9, verdict="pass", findings=None,
+                                                  qa="Look hard at the totals.", text="summary"))
+        passed = self.fake.comments[-1][1]
+        self.assertTrue(passed.startswith("[qa] (from lead)"))
+        self.assertFalse(work.wakes("qa", {"text": passed}, {"state": "Passed Code Review"}))
+
+        self.fake.add(1, "Passed Code Review", ["dev2"])
+        store.put_pr(self.db, pr("pass"))
+        with mock.patch("soirely_queue.github.live", return_value=self.live()), \
+                mock.patch("soirely_queue.github.merge"), \
+                mock.patch("soirely_queue.sync.sync_github"):
+            actions.merge(self.as_("dev2"), args(pr=9, text=None))
+        merged = self.fake.comments[-1][1]
+        self.assertTrue(merged.startswith("[qa] (from dev2)"))
+        self.assertFalse(work.wakes("qa", {"text": merged}, {"state": "In QA"}))
 
     def test_findings_on_an_ops_story_go_to_ops(self):
         self.fake.add(1, "In Review", ["ops"])
@@ -1995,6 +2112,12 @@ class OpsOwnsItsTickets(Base):
         actions.move(self.as_("ops"), args(story="sc-2", state="In Progress"))
         self.assertEqual(self.state(2), "In Progress")
 
+    def test_ops_moves_a_story_it_built_from_where_it_was_filed_to_in_review(self):
+        for n, state in enumerate(("Backlog", "To Do", "Ready For Dev"), 1):
+            self.fake.add(n, state, ["ops"])
+            actions.move(self.as_("ops"), args(story=f"sc-{n}", state="In Review"))
+            self.assertEqual(self.state(n), "In Review")
+
     def test_ops_never_moves_a_story_to_done_by_hand(self):
         self.fake.add(1, "In Review", ["ops"])
         with self.assertRaisesRegex(actions.Refused, "never moves a story to Done"):
@@ -2333,6 +2456,11 @@ class PermissionAsks(Base):
     def test_a_rule_must_be_a_rule(self):
         with self.assertRaisesRegex(actions.Refused, "not a permission rule"):
             self.ask(rule="sudo everything")
+
+    def test_an_mcp_server_rule_is_asked_for(self):
+        self.ask(rule="mcp__playwright")
+        self.assertEqual(self.fake.comments[-1][0], 4992)
+        self.assertIn("Rule: mcp__playwright", self.fake.comments[-1][1])
 
     def test_nobody_merges_a_change_to_the_granted_rules(self):
         self.fake.add(1, "In Review", ["ops"])

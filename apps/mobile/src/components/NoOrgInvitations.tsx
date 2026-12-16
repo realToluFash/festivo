@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
-import { type InvitationRow, NO_ORG_IDS } from '../kit/noOrgInvitations.ts';
+import { type AnswerButton, type InvitationRow, NO_ORG_IDS } from '../kit/noOrgInvitations.ts';
+import { sendingName } from '../kit/readOut.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Initials } from './Initials.tsx';
 import { Notice } from './Notice.tsx';
+import { useSendingWords } from './ReadOut.tsx';
 import { Pill } from './SettingsParts.tsx';
 import { Text } from './Text.tsx';
 
@@ -50,10 +52,26 @@ export function NoOrgInvitationRow({
   row: InvitationRow;
   said?: ReactNode;
   answer?: unknown;
-  onAnswer: (yes: boolean) => void;
+  /** `sendingSaid` is awaited before the answer takes the buttons away (sc-166076). */
+  onAnswer: (yes: boolean, sendingSaid: () => Promise<void>) => void;
   onOpen: () => void;
 }) {
   const { t } = useTranslation();
+  const pressed =
+    row.kind !== 'answers'
+      ? null
+      : row.accept.busy
+        ? row.accept
+        : row.decline.busy
+          ? row.decline
+          : null;
+  const sendingSaid = useSendingWords(pressed == null ? undefined : t(pressed.busyLabel));
+  const named = (button: AnswerButton) =>
+    sendingName(
+      Platform.OS,
+      t(button.accessibilityLabel, { organisation }),
+      button.busy ? t(button.busyLabel) : undefined,
+    );
 
   return (
     <View style={styles.row} testID={NO_ORG_IDS.row(id)}>
@@ -107,22 +125,24 @@ export function NoOrgInvitationRow({
             <View style={styles.answers}>
               <Pill
                 label={t(row.accept.label)}
-                accessibilityLabel={t(row.accept.accessibilityLabel, { organisation })}
+                busyLabel={t(row.accept.busyLabel)}
+                accessibilityLabel={named(row.accept)}
                 kind={row.accept.off ? 'off' : 'primary'}
                 busy={row.accept.busy}
                 full={false}
                 height={tokens.sizeHit}
-                onPress={() => !row.accept.off && onAnswer(true)}
+                onPress={() => !row.accept.off && onAnswer(true, sendingSaid)}
                 testID={NO_ORG_IDS.accept(id)}
               />
               <Pill
                 label={t(row.decline.label)}
-                accessibilityLabel={t(row.decline.accessibilityLabel, { organisation })}
+                busyLabel={t(row.decline.busyLabel)}
+                accessibilityLabel={named(row.decline)}
                 kind={row.decline.off ? 'off' : 'secondary'}
                 busy={row.decline.busy}
                 full={false}
                 height={tokens.sizeHit}
-                onPress={() => !row.decline.off && onAnswer(false)}
+                onPress={() => !row.decline.off && onAnswer(false, sendingSaid)}
                 testID={NO_ORG_IDS.decline(id)}
               />
             </View>

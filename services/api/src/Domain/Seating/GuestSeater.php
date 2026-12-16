@@ -76,7 +76,7 @@ final readonly class GuestSeater
                 return new Moved([], false);
             }
 
-            $party = null === $current && null === $guest->getHost() && !$justGuest ? $this->unseatedCompanions($guest) : [];
+            $party = null === $current && !$justGuest ? $this->unseatedPartyOf($guest) : [];
             $seats = $this->chairsFor($place, $samePlace ? null : $guest, $chair, $guest, Iter\count($party) + 1);
 
             $moves = [];
@@ -167,13 +167,18 @@ final readonly class GuestSeater
             $moves = [];
             $claimed = [];
             $apart = false;
+            $households = [];
 
             foreach ($selected as $lead) {
-                if (null !== $lead->getRemovedAt()) {
+                $household = (self::householdOf($lead) ?? $lead)->getId()->toRfc4122();
+
+                if (null !== $lead->getRemovedAt() || Iter\contains_key($households, $household)) {
                     continue;
                 }
 
-                $party = [$lead, ...Vec\filter($this->guestRepository->findCompanionsOf($lead), static fn (Guest $one): bool => null === $one->getRemovedAt())];
+                $households[$household] = true;
+
+                $party = [$lead, ...Vec\filter($this->guestRepository->findCompanionsOf(self::householdOf($lead) ?? $lead), static fn (Guest $one): bool => null === $one->getRemovedAt() && $one !== $lead)];
                 $going = Vec\filter($party, self::mayBeSeated(...));
 
                 if ([] === $going) {
@@ -260,10 +265,10 @@ final readonly class GuestSeater
         $host = $guest->getHost();
 
         if (null !== $host) {
-            return !$guest->isNotComingByGuest() && self::mayBeSeated($host);
+            return !$guest->isNotComingByGuest() && null === $host->getRemovedAt() && GuestReply::NotComing !== $host->getReply();
         }
 
-        return GuestReply::NotComing !== $guest->getReply();
+        return GuestReply::NotComing !== $guest->getReply() && !$guest->isComingWithoutHolder();
     }
 
     public function nameOf(Guest $guest): string
@@ -411,6 +416,36 @@ final readonly class GuestSeater
         if (!self::mayBeSeated($guest)) {
             throw new ApiException(ErrorCode::SeatingGuestNotWaiting, 'seating.guest_not_waiting', parameters: ['{name}' => $this->nameOf($guest)]);
         }
+    }
+
+    /** The named guest of a household coming without them, whose companions are seated as one party led by whichever of them is picked (sc-5223). */
+    public static function householdOf(Guest $guest): ?Guest
+    {
+        $host = $guest->getHost();
+
+        return null !== $host && $host->isComingWithoutHolder() ? $host : null;
+    }
+
+    /** @return list<Guest> */
+    private function unseatedPartyOf(Guest $guest): array
+    {
+        $host = $guest->getHost();
+
+        if (null === $host) {
+            return $this->unseatedCompanions($guest);
+        }
+
+        $household = self::householdOf($guest);
+
+        if (null !== $household) {
+            return Vec\filter($this->unseatedCompanions($household), static fn (Guest $one): bool => $one !== $guest);
+        }
+
+        if (null !== $guest->getFullName() || GuestReply::Coming !== $host->getReply() || null === $this->seatAssignmentRepository->findOneOf($host)) {
+            return [];
+        }
+
+        return Vec\filter($this->unseatedCompanions($host), static fn (Guest $one): bool => $one !== $guest && null === $one->getFullName());
     }
 
     /** @return list<Guest> */

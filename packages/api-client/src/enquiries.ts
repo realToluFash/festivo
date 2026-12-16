@@ -153,8 +153,27 @@ export interface Enquiry extends EnquiryRow {
   consultations: Consultation[];
   /** A Member who is not assigned it and leads one of its consultations: they read it and change nothing. */
   readsAsLeader: boolean;
-  /** `delete` is an Owner's or an Admin's, on anything not Won (sc-31235). */
-  may: { edit: boolean; assign: boolean; delete: boolean; book: boolean; chooseLeader: boolean };
+  /** The event it became, while it is Won (sc-31232). */
+  event: { id: string; name: string } | null;
+  /** Open again because the event it became was deleted. */
+  eventDeleted: boolean;
+  /** Who Create event proposes as the event's Lead: the assigned Member while active, never an Owner or an Admin; null unless `may.createEvent`. */
+  proposedLead: EnquiryPerson | null;
+  /** `delete` is an Owner's or an Admin's, on anything not Won (sc-31235); `createEvent` theirs on an Open one (sc-31232). */
+  may: {
+    edit: boolean;
+    assign: boolean;
+    delete: boolean;
+    book: boolean;
+    chooseLeader: boolean;
+    createEvent: boolean;
+  };
+}
+
+/** The enquiry an event was made from, named on its Overview only to someone who sees that enquiry (sc-31232). */
+export interface EventEnquiry {
+  id: string;
+  clientName: string | null;
 }
 
 /** What New enquiry and an edit send; on an edit, a key left out is left as it is. */

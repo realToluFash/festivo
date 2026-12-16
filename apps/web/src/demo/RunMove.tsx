@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { Glyph } from '../components/Glyph.tsx';
 import { useDialogKeys } from '../dialogFocus.ts';
 import { type MoveStep, type Place, MW, placeWords } from './runMove.ts';
-import './runMove.css';
+import '../routes/app/events/runMove.css';
 
 /** sc-3894's Move, one step at a time: the places, then the changed times with Move and Cancel · Esc, or the refusal with Cancel · Esc only. The Schedule holds it in a dialog, the night in its panel. */
 export function MoveSteps({
@@ -41,10 +41,22 @@ export function MoveSteps({
   if (step.kind === 'places')
     return (
       <div className="mv">
+        {step.changed === true && (
+          <p
+            className="mv-stale"
+            role="alert"
+            tabIndex={-1}
+            ref={places.length === 0 ? (node) => void (top.current = node) : undefined}
+          >
+            <Glyph name="refresh" size={17} weight={2.4} />
+            {MW.placesChanged}
+          </p>
+        )}
         {lead && <p className="mv-lead">{MW.lead(title)}</p>}
         <h3 className="mv-label" id="mv-places">
           {MW.places}
         </h3>
+        {places.length === 0 && <p className="mv-none">{MW.noPlaceLeft}</p>}
         <ul className="mv-places" aria-labelledby="mv-places">
           {places.map((place, at) => (
             <li key={place.kind === 'after' ? place.id : place.kind}>
@@ -70,6 +82,26 @@ export function MoveSteps({
             </li>
           ))}
         </ul>
+        <div className="mv-actions">
+          <button type="button" className="mv-quiet" onClick={onCancel}>
+            {leave}
+          </button>
+        </div>
+      </div>
+    );
+
+  if (step.kind === 'deleted')
+    return (
+      <div className="mv">
+        <p
+          className="mv-stale"
+          role="alert"
+          tabIndex={-1}
+          ref={(node) => void (top.current = node)}
+        >
+          <Glyph name="refresh" size={17} weight={2.4} />
+          {MW.deleted(step.title)}
+        </p>
         <div className="mv-actions">
           <button type="button" className="mv-quiet" onClick={onCancel}>
             {leave}
@@ -112,10 +144,16 @@ export function MoveSteps({
           {MW.stale}
         </p>
       )}
+      {step.offline === true && (
+        <p className="mv-failed" role="alert">
+          <Glyph name="alert" size={17} weight={2.4} />
+          {MW.offline}
+        </p>
+      )}
       <p className="mv-count" tabIndex={-1} ref={(node) => void (top.current = node)}>
-        {MW.moves(step.changes.length)}
+        {step.changes.length === 0 ? MW.noTimes : MW.moves(step.changes.length)}
       </p>
-      <ChangeList changes={step.changes} time={time} />
+      {step.changes.length > 0 && <ChangeList changes={step.changes} time={time} />}
       {step.collisions.map((one) => (
         <p key={`${one.before}-${one.fixed}`} className="mv-collision">
           <Glyph name="lock" size={15} weight={2.4} />

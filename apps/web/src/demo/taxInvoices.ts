@@ -24,6 +24,7 @@ export const TI_STATES = [
   'billing-read',
   'invoices-orgs',
   'invoices-kinds',
+  'invoices-contract-cancelled',
   'invoices-more-failed',
 ] as const;
 
@@ -100,7 +101,8 @@ export function startCountry(account: string): string {
   return rowOf(account).taxId ? account : '';
 }
 
-export type Status = 'paid' | 'due' | 'failed' | 'refunded';
+/** `cancelled`: sc-174735, a card payment for days a contract already covers, so not owed. */
+export type Status = 'paid' | 'due' | 'failed' | 'refunded' | 'cancelled';
 
 export type Filter = 'all' | 'open' | 'paid';
 
@@ -263,6 +265,29 @@ const KINDS_INVOICES: readonly Invoice[] = [
   },
 ];
 
+/** sc-174735: the card subscription cancelled when the contract's term started on 2 Nov 2026. */
+const CONTRACT_CANCELLED_INVOICES: readonly Invoice[] = [
+  {
+    number: 'SOI-2026-0153',
+    date: '2026-11-02',
+    what: { kind: 'contract' },
+    amount: 2490,
+    currency: 'USD',
+    status: 'due',
+  },
+  monthly('2026-11-02', 152, 'cancelled'),
+  monthly('2026-10-02', 145, 'failed'),
+  monthly('2026-09-02', 140),
+  {
+    number: 'SOI-2026-0131',
+    date: '2026-06-14',
+    what: { kind: 'credits', credits: 1000 },
+    amount: 55,
+    currency: 'USD',
+    status: 'refunded',
+  },
+];
+
 const ALL_PAID: readonly Invoice[] = monthsBack('2026-11', 5).map((date, at) =>
   monthly(date, 140 - at),
 );
@@ -352,6 +377,8 @@ export function tiStartOf(state: TiState): TiStart {
       return { ...added, invoices: ORGS_INVOICES };
     case 'invoices-kinds':
       return { ...added, invoices: KINDS_INVOICES };
+    case 'invoices-contract-cancelled':
+      return { ...added, invoices: CONTRACT_CANCELLED_INVOICES };
     case 'invoices-more-failed':
       return { ...added, moreFails: true };
     case 'tax-none':
@@ -377,7 +404,7 @@ export function tiWords(lang: Lang) {
   const t = (key: string, values: Record<string, unknown> = {}) => fixed(key, values);
   const ti = (key: string, values: Record<string, unknown> = {}) =>
     t(`planAndBilling.taxInvoices.${key}`, values);
-  const enterprise = t('planAndBilling.planName.enterprise');
+  const enterprise = t('plan.name.enterprise');
   return {
     title: ti('title'),
     taxId: ti('taxId'),
@@ -417,6 +444,7 @@ export function tiWords(lang: Lang) {
       due: ti('statuses.due'),
       failed: ti('statuses.failed'),
       refunded: ti('statuses.refunded'),
+      cancelled: ti('statuses.cancelled', { defaultValue: 'Cancelled' }),
     },
     payNow: ti('payNow'),
     payNowName: (number: string) => ti('payNowName', { number }),
@@ -480,6 +508,10 @@ export const TI_PAGES: readonly { name: string; states: readonly DemoLink[] }[] 
       at('billing-read', 'billing.read without billing.manage', '&as=julien'),
       at('invoices-orgs', 'An account paying for three organisations (sc-3944)'),
       at('invoices-kinds', 'Every kind of What for, a contract’s with no Pay now (sc-613)'),
+      at(
+        'invoices-contract-cancelled',
+        'A card renewal cancelled for a contract: Cancelled, no Pay now (sc-174735)',
+      ),
       at('invoices-more-failed', 'Show more’s next page did not load, then loads on a retry'),
     ],
   },

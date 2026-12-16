@@ -17,7 +17,7 @@ import {
 import { createPortal, flushSync } from 'react-dom';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -31,7 +31,6 @@ import {
   type AcrossRow,
   type CategoryRow,
   type Fact,
-  type Pair,
   type QuoteRow,
   acrossRows,
   afterPairs,
@@ -40,6 +39,7 @@ import {
   printedLine,
 } from './againstPlan.ts';
 import { CostEnd, Loading, NotLive } from './BudgetArea.tsx';
+import { Pairs } from './BudgetParts.tsx';
 import { BudgetWithheld } from './BudgetWithheld.tsx';
 import { wholeMoney } from './budgetArea.ts';
 import { Amount, Block, BudgetRow, CoverCard, Rows } from './QuoteParts.tsx';
@@ -106,6 +106,8 @@ export function AgainstPlanArea({ event }: { event: OrganisationEvent }) {
     () => void read(),
     () => void read(),
   );
+
+  useScrolledToCategory(load.kind === 'loaded');
 
   const name = t('againstPlan.title');
   usePageTitle(pageTitle(t, [name, t('budget.title'), event.name]));
@@ -213,6 +215,21 @@ export function AgainstPlanBlock({ plan, to }: { plan: AgainstPlanComparison; to
   );
 }
 
+const categoryAnchor = (category: string): string => `plan-category-${category}`;
+
+/** Opened from a category's row on Reports (sc-106): once the comparison is drawn, its row is scrolled to the top, once. */
+function useScrolledToCategory(drawn: boolean): void {
+  const [params] = useSearchParams();
+  const category = params.get('category');
+  const done = useRef(false);
+
+  useEffect(() => {
+    if (!drawn || category == null || done.current) return;
+    done.current = true;
+    document.getElementById(categoryAnchor(category))?.scrollIntoView({ block: 'start' });
+  }, [drawn, category]);
+}
+
 /** The sheet renders only while the browser prints, from the header's Print or the browser's own. */
 function usePrint(): { printing: boolean; print: () => void } {
   const [printing, setPrinting] = useState(false);
@@ -290,20 +307,6 @@ function OnPaper({ children }: { children: ReactNode }) {
       {children}
     </div>,
     document.body,
-  );
-}
-
-function Pairs({ pairs }: { pairs: readonly Pair[] }) {
-  return (
-    <dl className="bt-pairs">
-      {pairs.map((one) => (
-        <div key={one.label} className="bt-pair">
-          <dt>{one.label}</dt>
-          <dd className="bt-pair-figure">{one.figure}</dd>
-          {one.sub !== '' && <dd className="bt-pair-sub">{one.sub}</dd>}
-        </div>
-      ))}
-    </dl>
   );
 }
 
@@ -430,7 +433,7 @@ function ByCategory({
           };
 
           return (
-            <li key={row.category}>
+            <li key={row.category} id={paper ? undefined : categoryAnchor(row.category)}>
               {paper || row.vendorId == null ? (
                 <BudgetRow {...said} />
               ) : (

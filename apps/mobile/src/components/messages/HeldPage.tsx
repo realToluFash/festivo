@@ -16,14 +16,14 @@ export function HeldPage({
   event,
   held,
   billing,
-  phone,
+  pushed,
   headRef,
   titleOf,
 }: {
   event: { id: string; organisationId: string };
   held: readonly HeldMessage[];
   billing: boolean;
-  phone: boolean;
+  pushed: boolean;
   headRef: RefObject<TextHandle | null>;
   titleOf: (one: HeldMessage) => string;
 }) {
@@ -36,7 +36,7 @@ export function HeldPage({
       <View style={styles.head}>
         <AutomaticTile eventId={event.id} />
         <View style={styles.grow}>
-          <Text ref={headRef} size={phone ? 26 : 18} weight="bold" accessibilityRole="header">
+          <Text ref={headRef} size={pushed ? 26 : 18} weight="bold" accessibilityRole="header">
             {t('eventMessages.held.waitingForCredits')}
           </Text>
           <Text size={14} weight="medium" style={styles.secondary}>

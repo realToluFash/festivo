@@ -46,7 +46,7 @@ const RECORDED_NOT_COMING = [
 
 describe('a WhatsApp tap in a guest’s conversation (sc-46343)', () => {
   it('are twelve states after sc-3976’s, each with a board in the demo', () => {
-    const at = MESSAGES_STATES.indexOf('readOnly') + 1;
+    const at = MESSAGES_STATES.indexOf('unnamedRefused') + 1;
 
     expect(MESSAGES_STATES.slice(at, at + 12)).toEqual([...TAP_STATES]);
     expect(

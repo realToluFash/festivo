@@ -6,6 +6,13 @@ export const READER = { permissions: ['events.read'] } as const;
 
 export const READER_STATES = ['draftsReader', 'draftPastReader', 'pausedReader'] as const;
 
+/** The levels a member of the organisation reads the event at: neither holds events.manage (sc-71, sc-72). */
+export const READ_LEVELS = ['Can view', 'Can check guests in'] as const;
+
+export function levelReads(role: string): boolean {
+  return READ_LEVELS.some((one) => one === role);
+}
+
 export function readsOnly(state: string | null): boolean {
   return READER_STATES.some((one) => one === state);
 }
@@ -20,13 +27,13 @@ export function createsIn(state: string | null): boolean {
 }
 
 /** Whether the page's Details and Name and cover open their edits: the product opens them only for a role holding events.manage (sc-3595). */
-export function editsIn(state: string | null): boolean {
-  return !readsOnly(state) || roleHolds(READER, 'events.manage');
+export function editsIn(state: string | null, reader = false): boolean {
+  return !(reader || readsOnly(state)) || roleHolds(READER, 'events.manage');
 }
 
 /** Whether Guests can write from their page changes here: sc-3978 lets only messages.manage change it. */
-export function writesIn(state: string | null): boolean {
-  return !readsOnly(state) || roleHolds(READER, 'messages.manage');
+export function writesIn(state: string | null, reader = false): boolean {
+  return !(reader || readsOnly(state)) || roleHolds(READER, 'messages.manage');
 }
 
 type Language = 'en' | 'es' | 'fr' | 'pt';

@@ -5,7 +5,7 @@ import {
   chosenBy,
   ringsOnChair,
 } from '@soirely/api-client';
-import type { WaitingParty } from '@soirely/domain';
+import { type WaitingParty, seatingName } from '@soirely/domain';
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -39,7 +39,10 @@ import { Pill } from '../SettingsParts.tsx';
 import { TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import type { ChairAct } from './SeatingSheets.tsx';
-import { ChairMark, ShapeTile } from './SeatingMarks.tsx';
+import { useEventAssistant } from '../assistant/EventAssistant.tsx';
+import { ChairMark, ProposedLine, ShapeTile } from './SeatingMarks.tsx';
+import { useChairWord, useProposedSeats } from './proposedSeats.ts';
+import { proposedPlaceSaid } from '../../kit/seatingProposed.ts';
 import { SeatingSegments } from './SeatingSegments.tsx';
 import { WhoPill } from './SeatingTables.tsx';
 
@@ -69,7 +72,7 @@ export interface ShortChoice {
   party: number;
 }
 
-/** On a tablet, the List as the desk draws it (sc-4016): its tabs, four columns, and rows that open in place to their chairs, each with the Seats sheet's actions (sc-138425). */
+/** On a tablet, the List as the desk draws it (sc-4016): its tabs, four columns, and rows that open in place to their chairs, each with the Seats sheet's actions (sc-138425). Beside the assistant's panel each row is one column (sc-147449). */
 export function SeatingTabletList({
   top,
   plan,
@@ -114,6 +117,8 @@ export function SeatingTabletList({
   onShortCancel: () => void;
 }) {
   const { t } = useTranslation();
+  const assistant = useEventAssistant();
+  const beside = assistant?.form === 'panel' && assistant.open;
   const listed = tabRows(rows, tab);
   const idsKey = listed.map((row) => row.id).join(' ');
   const targets = useRef<Record<string, ViewInstance | null>>({});
@@ -192,9 +197,11 @@ export function SeatingTabletList({
           </Text>
         </View>
       )}
-      <View style={styles.header} importantForAccessibility="no-hide-descendants">
-        {(['seating.name', 'seating.section', 'seating.seats', 'seating.listSeated'] as const).map(
-          (key, i) => (
+      {!beside && (
+        <View style={styles.header} importantForAccessibility="no-hide-descendants">
+          {(
+            ['seating.name', 'seating.section', 'seating.seats', 'seating.listSeated'] as const
+          ).map((key, i) => (
             <Text
               key={key}
               size={12.5}
@@ -204,9 +211,9 @@ export function SeatingTabletList({
             >
               {t(key)}
             </Text>
-          ),
-        )}
-      </View>
+          ))}
+        </View>
+      )}
       {listed.map((row) => (
         <View key={row.id}>
           <ListLine
@@ -214,7 +221,9 @@ export function SeatingTabletList({
             row={row}
             rings={rings[row.id] ?? NO_RINGS}
             open={open === row.id}
-            seats={party != null && editable}
+            beside={beside}
+            seats={party != null}
+            off={!editable}
             onToggle={() => onToggle(row.id)}
             onSeat={() => onSeatRow(row)}
             target={(view) => {
@@ -235,7 +244,7 @@ export function SeatingTabletList({
                 {t('seating.listShortLine', {
                   short: t('seating.tableShort', { table: placeName(t, row), count: short.free }),
                   party: t('seating.tableShortParty', {
-                    name: party.lead.fullName ?? '',
+                    name: seatingName(t, party.lead),
                     party: short.party,
                   }),
                 })}
@@ -249,7 +258,8 @@ export function SeatingTabletList({
                 testID="seating.list.short.cancel"
               />
               <Pill
-                label={t('seating.seatJust', { name: party.lead.fullName ?? '' })}
+                label={t('seating.seatJust', { name: seatingName(t, party.lead) })}
+                kind={editable ? 'primary' : 'off'}
                 full={false}
                 height={tokens.sizeHit}
                 onPress={() => onShortJust(row)}
@@ -314,7 +324,9 @@ function ListLine({
   row,
   rings,
   open,
+  beside,
   seats,
+  off,
   onToggle,
   onSeat,
   target,
@@ -324,7 +336,10 @@ function ListLine({
   row: ListRow;
   rings: readonly ColleagueRing[];
   open: boolean;
+  /** Beside the assistant's panel: one column, its figures under the name. */
+  beside: boolean;
   seats: boolean;
+  off: boolean;
   onToggle: () => void;
   onSeat: () => void;
   target: (view: ViewInstance | null) => void;
@@ -332,11 +347,12 @@ function ListLine({
 }) {
   const { t } = useTranslation();
   const name = placeName(t, row);
+  const heard = proposedPlaceSaid(t, useProposedSeats(), row.id, name);
   const shape = listShapeWords(t, row);
   const section = sectionWords(t, plan, row);
   const count = t('seating.listCount', { taken: row.taken, seats: row.seats });
   const seated = listSeatedWords(t, dateLocale(), row);
-  const said = rings.length === 0 ? name : chosenBy(sayChosen(t), dateLocale(), name, rings);
+  const said = rings.length === 0 ? heard : chosenBy(sayChosen(t), dateLocale(), heard, rings);
 
   return (
     <View ref={line} style={[styles.listRow, open && styles.rowOpen]}>
@@ -349,7 +365,7 @@ function ListLine({
         accessibilityLabel={[said, shape, section, count, seated].join('. ')}
         testID={`seating.row.${row.id}`}
       >
-        <View style={[styles.nameCell, { flex: COLUMN[0] }]}>
+        <View style={[styles.nameCell, { flex: beside ? 1 : COLUMN[0] }]}>
           <ShapeTile plan={plan} item={row.item} side={TILE} />
           <View style={styles.grow}>
             <Text size={15} weight="semibold" accessible={false}>
@@ -367,31 +383,53 @@ function ListLine({
                 </View>
               )}
             </View>
+            {beside && (
+              <Text
+                size={14}
+                weight="semibold"
+                accessible={false}
+                style={styles.figures}
+                testID={`seating.list.line.${row.id}`}
+              >
+                {t('seating.listLine', { of: count, section })}
+              </Text>
+            )}
+            {beside && (
+              <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
+                {seated}
+              </Text>
+            )}
+            <ProposedLine placeId={row.id} />
           </View>
         </View>
-        <Text size={14} weight="medium" accessible={false} style={{ flex: COLUMN[1] }}>
-          {section}
-        </Text>
-        <Text
-          size={14.5}
-          weight="semibold"
-          accessible={false}
-          style={[styles.figures, { flex: COLUMN[2] }]}
-        >
-          {count}
-        </Text>
-        <Text
-          size={14}
-          weight="medium"
-          accessible={false}
-          style={[styles.secondary, { flex: COLUMN[3] }]}
-        >
-          {seated}
-        </Text>
+        {!beside && (
+          <>
+            <Text size={14} weight="medium" accessible={false} style={{ flex: COLUMN[1] }}>
+              {section}
+            </Text>
+            <Text
+              size={14.5}
+              weight="semibold"
+              accessible={false}
+              style={[styles.figures, { flex: COLUMN[2] }]}
+            >
+              {count}
+            </Text>
+            <Text
+              size={14}
+              weight="medium"
+              accessible={false}
+              style={[styles.secondary, { flex: COLUMN[3] }]}
+            >
+              {seated}
+            </Text>
+          </>
+        )}
       </Pressable>
       {seats && (
         <Pill
           label={t('seating.seatHere')}
+          kind={off ? 'off' : 'primary'}
           full={false}
           height={tokens.sizeHit}
           accessibilityLabel={`${t('seating.seatHere')}, ${name}`}
@@ -433,15 +471,14 @@ function ChairLine({
   const { t } = useTranslation();
   const offer = chairOffer({ state, guestId: guest?.id ?? null, party, editable, chosen });
   const shown = chosen && offer.choosable;
-  const word =
-    state === 'taken' ? (guest?.fullName ?? t('seating.taken')) : t(`seating.${state}` as const);
+  const { look, word } = useChairWord()(row.id, { seat, state, guest });
   const named = t('seating.seatSaid', { seat, state: word });
   const label = chairChosenBy(sayChosen(t), dateLocale(), named, rings, seat);
   const pills = ringsOnChair(rings, seat);
   const line = useRef<ViewInstance>(null);
   const inside = (
     <>
-      <ChairMark state={state} side={CHAIR_MARK} />
+      <ChairMark state={look} side={CHAIR_MARK} />
       <Text
         size={14}
         weight="semibold"
@@ -504,6 +541,7 @@ function ChairLine({
         {offer.pill === 'seat' && (
           <Pill
             label={t('seating.seatHere')}
+            kind={editable ? 'primary' : 'off'}
             full={false}
             height={tokens.sizeHit}
             accessibilityLabel={act('seatHere')}
@@ -514,7 +552,7 @@ function ChairLine({
         {offer.pill === 'swap' && (
           <Pill
             label={t('seating.swap')}
-            kind="secondary"
+            kind={editable ? 'secondary' : 'off'}
             full={false}
             height={tokens.sizeHit}
             accessibilityLabel={act('swap')}

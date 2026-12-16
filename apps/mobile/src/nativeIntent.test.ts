@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { redirectSystemPath } from '../app/+native-intent.tsx';
 import { dropHeldScreen, sessionAccepted, sessionRefused, takeHeldScreen } from './heldScreen.ts';
 import { holdLeaving, keptEditing } from './leaveHeld.ts';
+import { awaitReturn } from './providerReturn.ts';
 
 const router = vi.hoisted(() => ({ dismissTo: vi.fn() }));
 const session = vi.hoisted(() => ({ held: true, access: null as string | null }));
@@ -158,5 +159,51 @@ describe('a link opened on a stored session (sc-150336)', () => {
     await redirectSystemPath({ path: 'soirely://settings/personalisation', initial: false });
 
     expect(checkSession).toHaveBeenCalledOnce();
+  });
+});
+
+describe('a provider’s App Link while its attempt waits on it (sc-135116)', () => {
+  const google = 'https://app.soirely.test/oauth/google/app';
+  let release = () => {};
+
+  afterEach(() => release());
+
+  it('opens nothing over Confirm it’s you: the attempt reads the link itself', () => {
+    release = awaitReturn(google);
+
+    expect(redirectSystemPath({ path: `${google}?handle=abc123`, initial: false })).toBeNull();
+  });
+
+  it('opens its screen as before once the attempt has finished', async () => {
+    awaitReturn(google)();
+
+    expect(redirectSystemPath({ path: `${google}?handle=abc123`, initial: false })).toBe(
+      `${google}?handle=abc123`,
+    );
+  });
+
+  it('leaves another link as it was while the attempt waits', async () => {
+    release = awaitReturn(google);
+
+    await expect(redirectSystemPath(link)).resolves.toBe(link.path);
+  });
+});
+
+describe('a single sign-on return while its attempt waits on it (sc-173226)', () => {
+  it('holds an active SSO return while letting ordinary app links through', async () => {
+    const callback = 'soirely://sign-in/sso';
+    const intent = { path: callback, initial: false };
+    const settings = 'soirely://settings/sign-in-rules';
+    const release = awaitReturn(callback);
+
+    try {
+      expect(redirectSystemPath(intent)).toBeNull();
+      expect(redirectSystemPath({ ...intent, path: `${callback}?handle=h1` })).toBeNull();
+      await expect(redirectSystemPath({ path: settings, initial: false })).resolves.toBe(settings);
+    } finally {
+      release();
+    }
+
+    await expect(redirectSystemPath(intent)).resolves.toBe(intent.path);
   });
 });

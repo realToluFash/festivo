@@ -4,6 +4,24 @@ import { LW, PLAN, type Refusal, type Role, refusalOf } from './limitReached.ts'
 import { figure } from './guestsWords.ts';
 import type { RunsState } from './importRuns.ts';
 import type { DemoLink } from './settings.ts';
+import {
+  CHECKS,
+  NIGERIA,
+  PASTE_ON_LIST,
+  PASTE_ON_TWO,
+  type Org,
+  PW,
+  type PasteBulks,
+  type PasteDecisions,
+  type PasteRow,
+  TWO_NUMBERS,
+  WORKED,
+  decidePart,
+  longList,
+  pasteRows,
+  refusePasteGone,
+  workedApplied,
+} from './pasteList.ts';
 
 export const FILE = 'Guest list.xlsx';
 export const MOST_PEOPLE = 100;
@@ -13,6 +31,33 @@ export const MOST_MB = 5;
 export type Step = 'file' | 'columns' | 'fix' | 'create' | 'created';
 
 export const STEPS: readonly Exclude<Step, 'created'>[] = ['file', 'columns', 'fix', 'create'];
+
+/** sc-171854: a pasted list skips Columns, since each part of a line is already known. */
+export const LIST_STEPS: readonly Exclude<Step, 'created'>[] = ['file', 'fix', 'create'];
+
+/** The first step's word: File or list until one is chosen, then File or List (proposed to [en] in #172151). */
+export function fileStepWord(listed: boolean, fileChosen: boolean): string {
+  if (listed) return PW.stepList;
+
+  return fileChosen ? IW.steps.file : PW.stepEither;
+}
+
+/** The text box on the File step: open or not, what is in it, and what Read the list refused. */
+export type PasteProblem = { kind: 'nothing' } | { kind: 'tooMany'; rows: number } | null;
+
+export interface PasteBox {
+  open: boolean;
+  text: string;
+  problem: PasteProblem;
+}
+
+/** The list as read: the text it was read from, so Back and Read the list on the same text keep every decision. */
+export interface Pasted {
+  text: string;
+  rows: readonly PasteRow[];
+  decisions: PasteDecisions;
+  bulks: PasteBulks;
+}
 
 export type Refused = 'type' | 'size' | 'rows' | 'empty' | 'unreadable' | 'encoding';
 
@@ -260,7 +305,7 @@ export function sampleProblems(codes = FILE_CODES): Problem[] {
       row: 57,
       name: 'Claire Martin',
       kind: 'phoneLength',
-      sentence: 'This number is too short for a UK mobile.',
+      sentence: 'This number is too short for the United Kingdom.',
       inFile: '+44 7700 90',
       fixes: [{ key: 'empty', label: 'Leave empty', done: 'Phone left empty', outcome: 'create' }],
     },
@@ -863,7 +908,7 @@ export function verbOf(summary: Summary): Verb {
 /** The story's English and the 20 Oct boards' where the AC has none; [en] owns every word, and the developer puts them in the four locales. */
 export const IW = {
   import: 'Import',
-  title: 'Import guests from a spreadsheet',
+  title: 'Import guests',
   steps: { file: 'File', columns: 'Columns', fix: 'Fix rows', create: 'Create' } satisfies Record<
     Exclude<Step, 'created'>,
     string
@@ -874,7 +919,7 @@ export const IW = {
     Exclude<Verb, 'nothing'>,
     string
   >,
-  hint: 'Excel, Numbers, Google Sheets or CSV. Any columns, any order. Nothing is created until the last step.',
+  hint: 'A spreadsheet (Excel, Numbers, Google Sheets or CSV, any columns in any order), or a list pasted from a message. Nothing is created until the last step.',
   howTo:
     'From Numbers or Google Sheets, export as Excel or CSV first. Up to 5 MB and 5,000 rows, read on this device.',
   drop: 'Drop the file here, or click to choose',
@@ -979,6 +1024,7 @@ export const IW = {
     gone: 'Not accepted',
     refused: 'Not accepted',
   } satisfies Record<Kind, string>,
+  demoPayment: 'In the demo only: the payment page would open. Nothing is sent.',
   refusedSentence: (verb: Exclude<Verb, 'nothing'>) =>
     `This was not accepted when the guests were ${verb === 'update' ? 'updated' : 'created'}. Change it here, or drop the row.`,
   goneSentence: (name: string) =>
@@ -1047,13 +1093,26 @@ export const IW = {
   inviteThem: 'Invite the new guests',
 } as const;
 
-export type CreateOutcome = 'ok' | 'fails' | 'plan' | 'ceiling' | Gone | 'several' | 'value';
+export type CreateOutcome =
+  'ok' | 'fails' | 'plan' | 'ceiling' | 'readOnly' | Gone | 'several' | 'value';
 
 export const PEOPLE_ON = 62;
 export const CEILING_ON = 9_820;
 
-/** sc-3930's refusal, with this import's own people: each guest it creates and the companions in the file. */
-export function limitRefusal(outcome: 'plan' | 'ceiling', people: number): Refusal {
+/** sc-3930's refusal, with this import's own people: each guest it creates and the companions in the file, or in a pasted list. */
+export function limitRefusal(outcome: 'plan' | 'ceiling', people: number, pasted = false): Refusal {
+  if (pasted) {
+    const on = outcome === 'plan' ? PASTE_PEOPLE_ON : PASTE_CEILING_ON;
+    const allowed = outcome === 'plan' ? MOST_PEOPLE : 10_000;
+
+    return {
+      ...refusalOf(outcome === 'plan' ? 'guestImport' : 'ceilingImport'),
+      line: PW.importOver(people, allowed - on),
+      figure:
+        outcome === 'plan' ? PW.importFigure(on, allowed, PLAN) : PW.ceilingFigure(on, allowed),
+      safe: PW.listKept,
+    };
+  }
   if (outcome === 'plan') {
     return {
       ...refusalOf('guestImport'),
@@ -1066,6 +1125,10 @@ export function limitRefusal(outcome: 'plan' | 'ceiling', people: number): Refus
 
   return { ...ceiling, line: LW.importOver(people, 10_000 - CEILING_ON) };
 }
+
+/** A paste is short, so the demo's event for it is nearly full: room for 4 more people. */
+export const PASTE_PEOPLE_ON = 96;
+export const PASTE_CEILING_ON = 9_996;
 
 export const COMPANIONS_IN_FILE = 58;
 
@@ -1089,6 +1152,10 @@ export interface ImportStart {
   /** sc-147758: the row just decided that stays under Still to decide while it offers a press. */
   held: number | null;
   bulks: Bulks;
+  box: PasteBox;
+  pasted: Pasted | null;
+  org: Org;
+  focusRow: number | null;
 }
 
 const ALL_DECIDED: Decisions = {
@@ -1183,6 +1250,28 @@ export const IMPORT_STATES = [
   'fixLikeOne',
   'fixLikeOneApplied',
   'fixLikeCased',
+  'paste',
+  'pasteNothing',
+  'pasteTooMany',
+  'pasteFix',
+  'pasteApplied',
+  'pasteTwo',
+  'pasteChecks',
+  'pasteBack',
+  'pasteCreate',
+  'pasteCreated',
+  'pasteKept',
+  'pasteKeptDiscard',
+  'pasteOverPeople',
+  'pasteOverCeiling',
+  'pasteReadOnly',
+  'pasteOnList',
+  'pasteGoneCreate',
+  'pasteGone',
+  'pasteGoneAdded',
+  'pasteOtherCreate',
+  'pasteOther',
+  'pasteOtherUpdated',
 ] as const;
 
 export type ImportState = (typeof IMPORT_STATES)[number];
@@ -1218,8 +1307,14 @@ export function importStart(state: ImportState): ImportStart {
     said: '',
     held: null,
     bulks: {},
+    box: { open: false, text: '', problem: null },
+    pasted: null,
+    org: NIGERIA,
+    focusRow: null,
   };
   const refused = REFUSED[state];
+  const paste = pasteStart(state, base);
+  if (paste != null) return paste;
   if (refused != null) return { ...base, file: { kind: 'refused', ...refused } };
 
   switch (state) {
@@ -1415,6 +1510,172 @@ export function importStart(state: ImportState): ImportStart {
   }
 }
 
+export function pastedOf(text: string, org: Org, decisions: PasteDecisions = {}): Pasted {
+  return { text, rows: pasteRows(text, org), decisions, bulks: {} };
+}
+
+function appliedOf(org: Org): Pasted {
+  const read = pastedOf(WORKED, org);
+
+  return { ...read, ...workedApplied(read.rows) };
+}
+
+const TOO_MANY = 5_214;
+
+/** Both rows already on the list decided as Update their details. */
+export const ON_LIST_UPDATES: PasteDecisions = { '1:onList': 'update', '2:onList': 'update' };
+/** PASTE_ON_TWO's row 1 decided as Update their details, against Emeka Obi. */
+export const ON_TWO_UPDATE: PasteDecisions = { '1:onList': 'update' };
+export const PASTE_KEPT_CREATED = 4;
+
+function pasteStart(state: ImportState, base: ImportStart): ImportStart | null {
+  const open = { open: true, text: '', problem: null };
+
+  switch (state) {
+    case 'paste':
+      return { ...base, box: open };
+    case 'pasteNothing':
+      return { ...base, box: { ...open, problem: { kind: 'nothing' } } };
+    case 'pasteTooMany':
+      return {
+        ...base,
+        box: { open: true, text: longList(TOO_MANY), problem: { kind: 'tooMany', rows: TOO_MANY } },
+      };
+    case 'pasteFix':
+      return {
+        ...base,
+        step: 'fix',
+        box: { ...open, text: WORKED },
+        pasted: pastedOf(WORKED, NIGERIA),
+      };
+    case 'pasteApplied':
+      return {
+        ...base,
+        step: 'fix',
+        box: { ...open, text: WORKED },
+        pasted: appliedOf(NIGERIA),
+        focusRow: 6,
+      };
+    case 'pasteTwo':
+      return {
+        ...base,
+        step: 'fix',
+        box: { ...open, text: TWO_NUMBERS },
+        pasted: pastedOf(TWO_NUMBERS, NIGERIA),
+        focusRow: 8,
+      };
+    case 'pasteChecks':
+      return {
+        ...base,
+        step: 'fix',
+        box: { ...open, text: CHECKS },
+        pasted: pastedOf(CHECKS, NIGERIA),
+      };
+    case 'pasteBack':
+      return { ...base, box: { ...open, text: WORKED }, pasted: appliedOf(NIGERIA) };
+    case 'pasteOverPeople':
+    case 'pasteOverCeiling': {
+      const read = appliedOf(NIGERIA);
+      return {
+        ...base,
+        step: 'create',
+        outcome: state === 'pasteOverPeople' ? 'plan' : 'ceiling',
+        box: { ...open, text: WORKED },
+        pasted: { ...read, decisions: decidePart(read.decisions, 1, 'row', 'drop') },
+      };
+    }
+    case 'pasteReadOnly': {
+      const read = appliedOf(NIGERIA);
+      return {
+        ...base,
+        step: 'create',
+        outcome: 'readOnly',
+        box: { ...open, text: WORKED },
+        pasted: { ...read, decisions: decidePart(read.decisions, 1, 'row', 'drop') },
+      };
+    }
+    case 'pasteOnList':
+      return {
+        ...base,
+        step: 'fix',
+        box: { ...open, text: PASTE_ON_LIST },
+        pasted: pastedOf(PASTE_ON_LIST, NIGERIA),
+      };
+    case 'pasteGoneCreate':
+      return {
+        ...base,
+        step: 'create',
+        outcome: 'nobody',
+        box: { ...open, text: PASTE_ON_LIST },
+        pasted: pastedOf(PASTE_ON_LIST, NIGERIA, ON_LIST_UPDATES),
+      };
+    case 'pasteOtherCreate':
+      return {
+        ...base,
+        step: 'create',
+        outcome: 'nobody',
+        box: { ...open, text: PASTE_ON_TWO },
+        pasted: pastedOf(PASTE_ON_TWO, NIGERIA, ON_TWO_UPDATE),
+      };
+    case 'pasteGone':
+    case 'pasteGoneAdded':
+    case 'pasteOther':
+    case 'pasteOtherUpdated': {
+      const other = state === 'pasteOther' || state === 'pasteOtherUpdated';
+      const text = other ? PASTE_ON_TWO : PASTE_ON_LIST;
+      const read = pastedOf(text, NIGERIA, other ? ON_TWO_UPDATE : ON_LIST_UPDATES);
+      const refused = refusePasteGone(read.rows, read.decisions);
+      if (refused == null) return null;
+      const decided = state === 'pasteGoneAdded' || state === 'pasteOtherUpdated';
+      return {
+        ...base,
+        step: 'fix',
+        filter: decided ? 'decided' : 'open',
+        said: decided ? '' : IW.reopened([refused.row], 'create'),
+        box: { ...open, text },
+        pasted: {
+          ...read,
+          rows: refused.rows,
+          decisions: decided
+            ? decidePart(refused.decisions, refused.row, 'onList', other ? 'update' : 'addNew')
+            : refused.decisions,
+        },
+        focusRow: refused.row,
+      };
+    }
+    case 'pasteCreate': {
+      const read = appliedOf(NIGERIA);
+      return {
+        ...base,
+        step: 'create',
+        box: { ...open, text: WORKED },
+        pasted: { ...read, decisions: decidePart(read.decisions, 1, 'row', 'drop') },
+      };
+    }
+    case 'pasteCreated':
+      return {
+        ...base,
+        step: 'created',
+        kept: 1,
+        box: { ...open, text: WORKED },
+        pasted: appliedOf(NIGERIA),
+      };
+    case 'pasteKept':
+    case 'pasteKeptDiscard': {
+      const read = pastedOf(WORKED, NIGERIA);
+      return {
+        ...base,
+        step: 'fix',
+        reopened: true,
+        discarding: state === 'pasteKeptDiscard',
+        pasted: { ...read, rows: read.rows.filter((row) => row.row >= 6) },
+      };
+    }
+    default:
+      return null;
+  }
+}
+
 function likeStart(state: ImportState): Partial<ImportStart> {
   const cased = state === 'fixLikeCased';
   const on = likeImport(cased);
@@ -1465,6 +1726,10 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
         'runs',
         'Every run: reversible until the start, past 30 days, nothing left, Reversed, by a former member, with Updated',
       ),
+      {
+        to: '/demo/guests/import?state=runs&assistant=closed',
+        name: 'Every run, with sc-3982’s Assistant button on the top, beside the bell',
+      },
       at('runsStarted', 'After the event’s start: no run can be reversed'),
       at('runsReverse', 'Reverse this import: the dialog, focus on Keep'),
       at('runsReverseArrived', 'The dialog with 2 from the run arrived'),
@@ -1473,6 +1738,60 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
       at('runsNotReversible', '409 import_not_reversible: the event started meanwhile'),
       at('runsAlreadyReversed', '409 import_reversed: someone else reversed it first'),
       at('file', 'No runs yet: no Imports so far, the first step as before'),
+    ],
+  },
+  {
+    name: 'Or paste a list, on the File step (sc-171854)',
+    states: [
+      at('file', 'Import guests, with Or paste a list under the drop area'),
+      at('paste', 'The box open: Paste the list, its hint, Read the list, Use a file instead'),
+      at('pasteNothing', 'Read the list with nothing to read: the line under the box'),
+      at('pasteTooMany', '5,214 rows pasted: refused, the text still in the box'),
+      at('pasteBack', 'Back from Fix rows: the box with the text as pasted'),
+      at('runsPasted', 'Imports so far with a Pasted list run, newest, with Reverse this import'),
+    ],
+  },
+  {
+    name: 'Fix rows from a paste, in a Nigerian organisation (sc-171854)',
+    states: [
+      at('pasteFix', 'The worked example: 3 of 7 rows need a look, All in line order'),
+      at(
+        'pasteApplied',
+        'Add +234 on row 2, then Apply to 2 similar rows: row 6 still needs its name',
+      ),
+      at('pasteTwo', 'Aunty Bisi’s line with two numbers: Use each, the code added'),
+      at(
+        'pasteChecks',
+        'An address that isn’t one, a person twice, +44, +1 and +31 numbers too short for the UK, the US and the Netherlands, a joined line’s companions, a nameless line with two numbers',
+      ),
+      at('pasteCreate', 'Create, with the greeting dropped and row 6 still to decide'),
+      at('pasteCreated', 'Created, one row kept for later'),
+      at('pasteKept', 'The kept rows reopening: Kept from your pasted list'),
+      at('pasteKeptDiscard', 'Start a new import: discard the kept rows, or keep them'),
+      at('pasteOverPeople', 'Create refused: over people per event, in a pasted list’s words'),
+      at('pasteOverCeiling', 'Create refused: over the 10,000 ceiling, in a pasted list’s words'),
+      at(
+        'pasteReadOnly',
+        'Create refused: the organisation read-only until the payment is made (sc-3937), the pasted list kept',
+      ),
+    ],
+  },
+  {
+    name: 'A paste meets the guest list: Already on the list, and a guest deleted before Create (sc-171854)',
+    states: [
+      at(
+        'pasteOnList',
+        'Emeka Obi by his mobile and Ngozi Eze by her email, already on the list: Skip this row or Update their details',
+      ),
+      at('pasteGoneCreate', 'Create, both decided as Update, Emeka Obi deleted since (press it)'),
+      at('pasteGone', 'Reopened: Not accepted, with Add as a new guest and Drop this row'),
+      at('pasteGoneAdded', 'Add as a new guest decided, with Undo'),
+      at(
+        'pasteOtherCreate',
+        'Create, a row with Emeka Obi’s mobile and Ngozi Eze’s email decided as Update against Emeka Obi, deleted since (press it)',
+      ),
+      at('pasteOther', 'Reopened: Already on the list against Ngozi Eze, by her email, undecided'),
+      at('pasteOtherUpdated', 'Update their details decided, against Ngozi Eze, with Undo'),
     ],
   },
   {

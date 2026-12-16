@@ -48,7 +48,14 @@ describe('select many guests (sc-3776)', () => {
       .getAllByRole('button')
       .map((one) => one.textContent);
 
-    expect(names).toEqual(['Mark as invited', 'Add to group', 'Remove from the list', 'Clear']);
+    expect(names).toEqual([
+      'Mark as invited',
+      'Send invitations',
+      'Send reminder',
+      'Add to group',
+      'Remove from the list',
+      'Clear',
+    ]);
     expect(bar().textContent).toContain('4 selected');
     expect(bar().textContent).toContain('and 1 companion with them');
   });
@@ -142,6 +149,30 @@ describe('select many guests (sc-3776)', () => {
     await waitFor(() => expect(page()).toContain('4 moved to Bride’s side.'));
   });
 
+  it('takes Nothing removed away with the selection as it was (sc-181699)', SLOW, async () => {
+    await open('nothingRemoved');
+    expect(page()).toContain('Nothing removed.');
+    expect(screen.queryByRole('region', { name: 'Selected guests' })).toBeNull();
+    const before = screen.getByRole<HTMLInputElement>('checkbox', {
+      name: /^Select all \d+ shown$/u,
+    });
+    const was = { checked: before.checked, indeterminate: before.indeterminate };
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the selection' }));
+
+    await waitFor(() => expect(page()).not.toContain('Nothing removed.'));
+    const all = screen.getByRole<HTMLInputElement>('checkbox', { name: /^Select all \d+ shown$/u });
+    await waitFor(() => expect(document.activeElement).toBe(all));
+    expect({ checked: all.checked, indeterminate: all.indeterminate }).toEqual(was);
+    expect(was).toEqual({ checked: false, indeterminate: true });
+    expect(bar().textContent).toContain('1 selected');
+    expect(within(bar()).getByRole('button', { name: 'Remove from the list' })).toBeTruthy();
+    expect(within(bar()).getByRole('button', { name: 'Clear' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: /^Kwame Mensah/u })).toHaveProperty(
+      'checked',
+      true,
+    );
+  });
+
   it('shows the empty event under Undo once everyone is removed (sc-50772)', SLOW, async () => {
     await open('removedAll');
     expect(page()).toContain('removed.');
@@ -183,6 +214,23 @@ describe('select many guests (sc-3776)', () => {
     },
   );
 
+  it(
+    'draws No guests match with the removal line when others stay outside the filter (sc-178168)',
+    SLOW,
+    async () => {
+      await open('removedFiltered');
+      expect(screen.getByRole('heading', { level: 2, name: 'No guests match' })).toBeTruthy();
+      expect(page()).not.toContain('No guests yet');
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+      await waitFor(() => expect(page()).toContain('back on the list, as they were.'));
+      const [, shown = '0', all = '0'] = /(\d+) of (\d+) shown/u.exec(page()) ?? [];
+      expect(Number(shown)).toBeGreaterThan(0);
+      expect(Number(shown)).toBeLessThan(Number(all));
+      expect(screen.queryByRole('heading', { name: 'No guests match' })).toBeNull();
+    },
+  );
+
   it('brings everyone back with Undo, rows and Select all again (sc-50772)', SLOW, async () => {
     await open('removedAll');
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
@@ -192,6 +240,33 @@ describe('select many guests (sc-3776)', () => {
     expect(cardSays()).not.toBe('No guests yet');
     expect(screen.getByRole('checkbox', { name: /^Select all \d+ shown$/u })).toBeTruthy();
   });
+
+  it(
+    'holds Undo while the focus is on the docked line the arrow keys scroll (sc-173674)',
+    SLOW,
+    async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await open('removedTwelveKept');
+      const said = document.querySelector<HTMLElement>('.gm-said');
+
+      act(() => {
+        said?.focus();
+      });
+      expect(document.activeElement).toBe(said);
+      act(() => {
+        vi.advanceTimersByTime(12000);
+      });
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+
+      act(() => {
+        screen.getByRole('heading', { level: 1, name: 'Guests' }).focus();
+      });
+      act(() => {
+        vi.advanceTimersByTime(11000);
+      });
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    },
+  );
 
   it('moves focus to the title on Done once the Undo has run out (sc-50772)', SLOW, async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

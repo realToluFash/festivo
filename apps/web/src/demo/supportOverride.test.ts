@@ -30,7 +30,8 @@ describe('Overrides on Billing in the support console (sc-147454)', () => {
 
   it('takes an end date from tomorrow to 30 days from today', () => {
     expect(endsWindow(TODAY)).toEqual({ first: '2026-12-12', last: '2027-01-10' });
-    const at = (ends: string) => checkOverride({ ...ADD_FORM, ends }, 'free', TODAY, []).ends;
+    const at = (ends: string) =>
+      checkOverride({ ...ADD_FORM, ends }, 'free', TODAY, [], false).ends;
     expect(at('2026-12-11')).toBe(R.early('2026-12-12'));
     expect(at('2026-12-01')).toBe(R.early('2026-12-12'));
     expect(at('2026-12-12')).toBeUndefined();
@@ -41,7 +42,7 @@ describe('Overrides on Billing in the support console (sc-147454)', () => {
 
   it('takes only a whole number more than the plan’s value for a limit', () => {
     const value = (amount: string) =>
-      checkOverride({ ...ADD_FORM, amount }, 'free', TODAY, []).value;
+      checkOverride({ ...ADD_FORM, amount }, 'free', TODAY, [], false).value;
     expect(value('2501')).toBeUndefined();
     expect(value('4000')).toBeUndefined();
     expect(value('2500')).toBe(R.more('2,500'));
@@ -51,55 +52,85 @@ describe('Overrides on Billing in the support console (sc-147454)', () => {
     expect(value('2.5')).toBe(R.whole);
     expect(value('-1')).toBe(R.whole);
     expect(value('four')).toBe(R.whole);
+    expect(value('4,000')).toBeUndefined();
+    expect(value('4 000')).toBeUndefined();
+    expect(value('2,500')).toBe(R.more('2,500'));
+    expect(value('4.000')).toBe(R.whole);
+    expect(value('40,00')).toBe(R.whole);
+    expect(value('4k')).toBe(R.whole);
   });
 
   it('offers only what the plan caps or has Off', () => {
-    const free = liftable('free');
+    const free = liftable('free', false);
     expect(free.limits.map(targetId)).toContain('limit:liveEvents');
+    expect(free.limits.map(targetId)).not.toContain('limit:credits');
     expect(free.features.map(targetId)).toContain('feature:audit_log');
-    const enterprise = liftable('enterprise');
+    const enterprise = liftable('enterprise', false);
     expect(enterprise.limits.map(targetId)).toEqual([
       'limit:emails',
       'limit:assistant',
       'limit:storageGb',
-      'limit:credits',
     ]);
     expect(enterprise.features).toEqual([]);
     for (const plan of ['free', 'enterprise'] as const) {
-      for (const one of [...liftable(plan).limits, ...liftable(plan).features]) {
+      for (const one of [...liftable(plan, false).limits, ...liftable(plan, false).features]) {
         expect([true, 'unlimited']).not.toContain(planValueOf(plan, one));
       }
     }
   });
 
+  it('offers no Guest data deletion on Free, which has it since sc-181851', () => {
+    const features = (neverEnterprise: boolean) =>
+      liftable('free', neverEnterprise).features.map(targetId);
+    const lacking = [
+      'feature:margin',
+      'feature:enquiries',
+      'feature:branding',
+      'feature:email_domains',
+      'feature:audit_log',
+      'feature:api',
+    ];
+    expect(features(true)).toEqual(lacking);
+    expect(features(false)).toEqual(lacking);
+    const deletion = { ...ADD_FORM, target: 'feature:guest_data_deletion', amount: '' };
+    expect(checkOverride(deletion, 'free', TODAY, [], false).target).toBe(R.target);
+    expect(overrideOf(deletion, 'free', 'o5', false)).toBeNull();
+  });
+
   it('refuses a limit the plan leaves unlimited and a feature it has On', () => {
     const seats = { ...ADD_FORM, target: 'limit:seats', amount: '5' };
-    expect(checkOverride(seats, 'enterprise', TODAY, []).target).toBe(R.target);
-    expect(overrideOf(seats, 'enterprise', 'o5')).toBeNull();
+    expect(checkOverride(seats, 'enterprise', TODAY, [], false).target).toBe(R.target);
+    expect(overrideOf(seats, 'enterprise', 'o5', false)).toBeNull();
     const branding = { ...ADD_FORM, target: 'feature:branding', amount: '' };
-    expect(checkOverride(branding, 'enterprise', TODAY, []).target).toBe(R.target);
+    expect(checkOverride(branding, 'enterprise', TODAY, [], false).target).toBe(R.target);
+  });
+
+  it('refuses an override of Credits each month and saves nothing', () => {
+    const credits = { ...ADD_FORM, target: 'limit:credits', amount: '500' };
+    expect(checkOverride(credits, 'free', TODAY, [], false).target).toBe(R.target);
+    expect(overrideOf(credits, 'free', 'o5', false)).toBeNull();
   });
 
   it('turns a feature On with nothing to choose', () => {
     const form = { ...ADD_FORM, target: 'feature:branding', amount: '' };
-    expect(checkOverride(form, 'free', TODAY, [])).toEqual({});
-    expect(overrideOf(form, 'free', 'o5')?.value).toBe(true);
+    expect(checkOverride(form, 'free', TODAY, [], false)).toEqual({});
+    expect(overrideOf(form, 'free', 'o5', false)?.value).toBe(true);
   });
 
   it('refuses each missing field under it, and a second override of one thing', () => {
-    expect(checkOverride(BLANK_OVERRIDE, 'free', TODAY, [])).toEqual({
+    expect(checkOverride(BLANK_OVERRIDE, 'free', TODAY, [], false)).toEqual({
       target: R.target,
       value: R.amount,
       ends: R.ends,
       reason: R.reason,
     });
-    expect(checkOverride(INVALID_FORM, 'free', TODAY, ACTIVE)).toEqual({
+    expect(checkOverride(INVALID_FORM, 'free', TODAY, ACTIVE, false)).toEqual({
       value: R.more('2,500'),
       ends: R.late('2027-01-10'),
       reason: R.reason,
     });
-    expect(checkOverride(TAKEN_FORM, 'free', TODAY, ACTIVE)).toEqual({ target: R.taken });
-    expect(checkOverride(ADD_FORM, 'free', TODAY, ACTIVE)).toEqual({});
+    expect(checkOverride(TAKEN_FORM, 'free', TODAY, ACTIVE, false)).toEqual({ target: R.taken });
+    expect(checkOverride(ADD_FORM, 'free', TODAY, ACTIVE, false)).toEqual({});
   });
 
   it('reads the plan’s value from the catalogue', () => {
@@ -111,7 +142,7 @@ describe('Overrides on Billing in the support console (sc-147454)', () => {
   });
 
   it('names Soirely support in the Audit log, never the agent', () => {
-    const made = overrideOf(ADD_FORM, 'free', 'o5');
+    const made = overrideOf(ADD_FORM, 'free', 'o5', false);
     expect(made?.value).toBe(4000);
     if (made == null) return;
     const added = auditLine(made);

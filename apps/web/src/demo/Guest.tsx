@@ -67,6 +67,14 @@ import {
 import { type GuestKitchenActions, useGuestKitchen } from './useGuestKitchen.ts';
 import { PartyCheckRow, WithYou } from './GuestCompanions.tsx';
 import { hasStep, holdsCompanions, partyLine } from './guestCompanions.ts';
+import {
+  HouseholdChanged,
+  HouseholdCheck,
+  HouseholdCheckRow,
+  HouseholdLines,
+  WhoComing,
+} from './GuestHousehold.tsx';
+import { asksWho, greetsAs, householdReply, letsHousehold } from './guestHouseholdAnswer.ts';
 import { type PartyActions, partyActions, withPartyBack } from './guestPartyActions.ts';
 import { DayAnswer, DayWaiting, WhereBlock, YourCode } from './GuestDay.tsx';
 import { Programme } from './GuestProgramme.tsx';
@@ -289,7 +297,13 @@ function Visitor({
 
   function choose(): void {
     go(
-      (was) => ({ view: was.recorded == null ? OPEN : { kind: 'changing', busy: null } }),
+      (was) =>
+        was.recorded == null
+          ? { view: OPEN }
+          : {
+              view: { kind: 'changing', busy: null },
+              kept: { party: was.party, companionsComing: was.companionsComing },
+            },
       'row-coming',
     );
   }
@@ -357,7 +371,9 @@ function Visitor({
     go((was) =>
       was.view.kind === 'check' ? { view: { ...was.view, busy: true, failed: false } } : {},
     );
-    later(SEND_MS, () => record('coming', true));
+    later(SEND_MS, () =>
+      record(asksWho(visit.party) ? householdReply(visit.party) : 'coming', true),
+    );
   }
 
   function tick(): void {
@@ -416,9 +432,19 @@ function Visitor({
       onSend={send}
       onBack={back}
       onTick={tick}
-      onChange={() => go(() => ({ view: { kind: 'changing', busy: null } }), 'newHead')}
+      onChange={() =>
+        go(
+          (was) => ({
+            view: { kind: 'changing', busy: null },
+            kept: { party: was.party, companionsComing: was.companionsComing },
+          }),
+          'newHead',
+        )
+      }
       onChoose={choose}
-      onKeep={() => go(() => ({ view: { kind: 'recorded', same: false } }), 'change')}
+      onKeep={() =>
+        go((was) => ({ view: { kind: 'recorded', same: false }, ...was.kept }), 'change')
+      }
       onTellThem={tellThem}
       onGoBack={() =>
         go((was) => (was.view.kind === 'tellUs' ? { view: was.view.back } : {}), 'tell')
@@ -710,7 +736,11 @@ function Under({
       )}
       {forTheDay(visit) && (
         <>
-          <DoorCode words={words} companions={visit.companionsComing} />
+          <DoorCode
+            words={words}
+            companions={visit.companionsComing}
+            household={letsHousehold(visit)}
+          />
           <AddToCalendar words={words} />
         </>
       )}
@@ -753,6 +783,17 @@ function Shown({
 
   switch (view.kind) {
     case 'answer':
+      if (asksWho(visit.party))
+        return (
+          <WhoComing
+            visit={visit}
+            words={words}
+            actions={party}
+            busy={view.busy}
+            onNotSure={() => onAnswer('notSure')}
+          />
+        );
+
       return (
         <section className="gp-ask" aria-labelledby="gp-answer-h">
           <h2 id="gp-answer-h" className="gp-h2">
@@ -793,9 +834,42 @@ function Shown({
             words={words}
             actions={kitchen}
             box={<WhatsAppBox visit={visit} words={words} busy={view.busy} onTick={onTick} />}
-            party={
-              <PartyCheckRow visit={visit} words={words} busy={view.busy} onChange={party.edit} />
+            answer={
+              asksWho(visit.party) ? (
+                <HouseholdCheckRow
+                  visit={visit}
+                  words={words}
+                  busy={view.busy}
+                  onChange={party.edit}
+                />
+              ) : undefined
             }
+            party={
+              asksWho(visit.party) ? undefined : (
+                <PartyCheckRow visit={visit} words={words} busy={view.busy} onChange={party.edit} />
+              )
+            }
+            changed={
+              <HouseholdChanged
+                words={words}
+                failed={view.reloadFailed === true}
+                onReload={party.reload}
+              />
+            }
+          />
+        );
+      if (asksWho(visit.party))
+        return (
+          <HouseholdCheck
+            visit={visit}
+            words={words}
+            busy={view.busy}
+            failed={view.failed}
+            changed={view.changed === true}
+            reloadFailed={view.reloadFailed === true}
+            onBack={onBack}
+            onSend={onSend}
+            onReload={party.reload}
           />
         );
 
@@ -840,16 +914,20 @@ function Shown({
     case 'recorded': {
       if (recorded == null) return null;
       const day = dayOf(recorded.on, lang);
+      const greets =
+        view.downAs !== true && recorded.by == null
+          ? greetsAs(visit.party, recorded.answer)
+          : recorded.answer;
 
       return (
         <section className="gp-recorded" aria-labelledby="gp-greeting">
           <div className="gp-greet">
-            <Mark answer={recorded.answer} />
+            <Mark answer={greets} />
             <h2 id="gp-greeting" className="gp-h2" tabIndex={-1} data-focus="greeting">
               {view.downAs === true
                 ? words.downAs(recorded.answer)
                 : recorded.by == null
-                  ? words.greeting(recorded.answer)
+                  ? words.greeting(greets)
                   : words.answerIs(recorded.answer)}
             </h2>
           </div>
@@ -860,13 +938,16 @@ function Shown({
               <p className="gp-sub is-recorded">{words.recordedFor(recorded.by, day)}</p>
             )}
             {view.same && <p className="gp-sub is-ink">{words.same(recorded.answer)}</p>}
-            {recorded.answer === 'coming' && hasStep(visit.party) && (
-              <p className="gp-sub">{partyLine(visit.party, lang)}</p>
+            {asksWho(visit.party) && recorded.answer !== 'notSure' ? (
+              <HouseholdLines visit={visit} />
+            ) : (
+              recorded.answer === 'coming' &&
+              hasStep(visit.party) && <p className="gp-sub">{partyLine(visit.party, lang)}</p>
             )}
             {recorded.answer === 'notSure' && holdsCompanions(visit) && (
               <p className="gp-sub">{words.companions}</p>
             )}
-            {recorded.answer === 'notComing' && holdsCompanions(visit) && (
+            {recorded.answer === 'notComing' && !asksWho(visit.party) && holdsCompanions(visit) && (
               <p className="gp-sub">{words.companionsNotComing}</p>
             )}
             <TextAction focus="change" onClick={onChange}>
@@ -877,6 +958,18 @@ function Shown({
       );
     }
     case 'changing':
+      if (asksWho(visit.party))
+        return (
+          <WhoComing
+            visit={visit}
+            words={words}
+            actions={party}
+            busy={view.busy}
+            onNotSure={() => onAnswer('notSure')}
+            onKeep={onKeep}
+          />
+        );
+
       return (
         <section className="gp-changing" aria-labelledby="gp-new-h">
           {recorded != null && (
@@ -984,10 +1077,13 @@ export function Closed({
     );
   }
 
-  const by = dayOf(visit.replyBy ?? '', lang);
   const saved = !visit.started && visit.kitchen?.saved === true;
+  const by =
+    visit.started || visit.replyBy == null || !answersClosedByDate(visit)
+      ? null
+      : dayOf(visit.replyBy, lang);
   const line =
-    visit.started || !answersClosedByDate(visit)
+    by == null
       ? words.closed
       : recorded == null || recorded.answer === 'notSure'
         ? words.closedByNotSure(by)

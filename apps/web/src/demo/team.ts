@@ -314,7 +314,7 @@ export function tryOffline(s: TeamState, place: string): TeamState {
   return { ...s, notice: { kind: 'need', place }, say: NEED_LINE };
 }
 
-/** Offline, Fire Mains and Next course mark the Service top's line and say it, as the Service page does. */
+/** Offline, Fire mains and Next course mark the Service top's line and say it, as the Service page does. */
 export function tryFireOffline(s: TeamState): TeamState {
   return { ...s, offlineTried: true, say: OFFLINE_LINE };
 }

@@ -6,6 +6,8 @@ namespace App\Domain\Billing\Command;
 
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Entity\Subscription;
+use App\Enum\SubscriptionSource;
+use App\Enum\SubscriptionStatus;
 use App\Repository\SubscriptionRepository;
 use Psl\Iter;
 use Psl\Str;
@@ -64,6 +66,7 @@ final readonly class ReconcileCommand
         $held = $this->paymentProvider->subscriptionState($subscription);
 
         return match (true) {
+            null !== $held && SubscriptionStatus::Cancelled === $held->status && Iter\contains([SubscriptionSource::Manual, SubscriptionSource::Invoice], $subscription->getSource()) => null,
             null === $held => 'the provider holds no such subscription',
             $held->plan !== $subscription->getPlan() => Str\format('plan %s here, %s there', $subscription->getPlan()->value, $held->plan->value),
             $held->status !== $subscription->getStatus() => Str\format('status %s here, %s there', $subscription->getStatus()->value, $held->status->value),

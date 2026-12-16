@@ -13,6 +13,7 @@ import urllib.parse
 import zlib
 from unittest import mock
 
+import pydyf
 import server
 
 
@@ -212,6 +213,36 @@ class DrawsOnce(unittest.TestCase):
         self.assertEqual(sum(1 for stream in streams if re.search(rb" c\s", stream)), 1)
         self.assertEqual(sum(stream.count(b" Do") for stream in streams), 60)
         self.assertEqual(len(re.findall(rb"/S\s*/Figure\b", readable)), 60)
+
+
+class EmptyMargins(unittest.TestCase):
+    def test_only_a_page_with_something_in_a_margin_has_its_margins_made(self):
+        for keyword in (None, "@top-center", "@left-middle", "@bottom-right-corner"):
+            style = f'<style>@page {{ margin: 40pt; {keyword} {{ content: "Edge" }} }}</style>' if keyword else ""
+            with mock.patch.object(server.EmptyMargins, "make", wraps=server.EmptyMargins.make) as make:
+                server.render(style + "<p>ok</p>", "t", "en")
+            self.assertEqual(make.call_count, 1 if keyword else 0, keyword)
+
+
+class ListsPagesOnce(unittest.TestCase):
+    def test_the_pages_are_listed_once_for_every_tag_and_again_when_one_is_added(self):
+        listed = []
+
+        def spy(pdf):
+            listed.append(len(pdf.pages["Kids"]) // 3)
+            return listing(pdf)
+
+        listing = server.Pages.listed
+        with mock.patch.object(server.Pages, "listed", spy):
+            pdf = server.render("<style>p { break-after: page }</style>" + "<p>One</p>" * 20, "t", "en")
+            self.assertEqual(listed, [20])
+
+            made = server.PDF()
+            for count in (1, 2):
+                made.add_page(pydyf.Dictionary({}))
+                self.assertEqual(made.page_references, listing(made))
+                self.assertEqual(len(made.page_references), count)
+        self.assertTrue(pdf.startswith(b"%PDF-"))
 
 
 if __name__ == "__main__":

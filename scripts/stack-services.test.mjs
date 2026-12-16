@@ -7,7 +7,7 @@ import { servicesAfterMigrations, servicesToWait } from './qa-env.mjs';
 
 const services = {
   postgres: { restart: 'unless-stopped' },
-  'storage-init': { restart: 'no' },
+  'db-seed': { restart: 'no' },
   'notification-worker': {
     restart: 'unless-stopped',
     labels: { 'soirely.after-migrations': 'true' },
@@ -28,6 +28,7 @@ describe('the services a stack waits on', () => {
 describe('compose.yaml', () => {
   const { services: stack } = parse(
     readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8'),
+    { merge: true },
   );
 
   it('brings every lasting service back after Docker restarts', () => {
@@ -46,8 +47,41 @@ describe('compose.yaml', () => {
     expect(built[0].image).toBeDefined();
   });
 
+  it('runs the bucket script each time the store starts', () => {
+    expect(stack.storage.volumes).toContain(
+      './infra/storage/ready.d:/etc/localstack/init/ready.d:ro',
+    );
+  });
+
   it('loads the mocks each time Smocker starts, as they are lost with the process', () => {
     expect(stack.smocker.volumes).toContain('./infra/smocker:/mocks:ro');
-    expect(stack.smocker.command.at(-1)).toContain('--post-file /mocks/mocks.yml');
+    expect(stack.smocker.command.at(-1)).toContain('--post-file /tmp/mocks.yml');
+  });
+
+  it('forwards the mocked invoice PDF port from inside the api and scheduler, not from a sidecar', () => {
+    expect(Object.keys(stack).filter((name) => name.endsWith('-smocker-loopback'))).toEqual([]);
+    expect(stack.api.environment.SMOCKER_LOOPBACK_PORT).toContain('SMOCKER_MOCK_PORT');
+    expect(stack.scheduler.environment).toBe(stack.api.environment);
+    expect(
+      readFileSync(new URL('../services/api/bin/docker-entrypoint', import.meta.url), 'utf8'),
+    ).toMatch(/^\s*socat "TCP6-LISTEN:\$\{SMOCKER_LOOPBACK_PORT\}[^"]*" TCP:smocker:8080 &$/m);
+  });
+
+  it('puts the published port into the mocks before either loader posts them', () => {
+    const substitution = 's/SMOCKER_MOCK_PORT/$$SMOCKER_MOCK_PORT/g';
+    const loaders = {
+      smocker: stack.smocker.command.at(-1),
+      'smocker-init': stack['smocker-init'].entrypoint.at(-1),
+    };
+
+    for (const [name, script] of Object.entries(loaders)) {
+      const substituted = script.indexOf(substitution);
+      const posted = script.search(
+        /--post-file \/tmp\/mocks\.yml|--data-binary "@\/tmp\/mocks\.yml"/,
+      );
+
+      expect(substituted, name).toBeGreaterThanOrEqual(0);
+      expect(posted, name).toBeGreaterThan(substituted);
+    }
   });
 });

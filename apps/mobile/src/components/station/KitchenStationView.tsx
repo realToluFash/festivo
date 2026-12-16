@@ -27,7 +27,6 @@ import {
   freshnessKey,
   showsStrip,
   serverClock,
-  movedTo,
   tapNow,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
@@ -70,9 +69,13 @@ import {
   refusedAccess,
   rememberPick,
   runOutTaken,
+  shownStationNames,
+  shownStations,
   stationTime,
   stationView,
+  stationsMoved,
   stationsView,
+  topOfHere,
   topicMessage,
   undoCloses,
   undoOpen,
@@ -341,45 +344,26 @@ export function KitchenStationView({
       setStation(openingStation(list, picked));
       return;
     }
-    const named = (ids: readonly string[]) =>
-      ids.map((id) => ({ id, name: stationName(list, id) }));
-    const to = movedTo(named(was), named(list.allYours));
-    if (to != null) {
-      setStation(to.asWellAs?.id ?? to.to.id);
-      setMoved(
-        to.asWellAs == null
-          ? t('station.movedTo', { station: to.to.name })
-          : t('station.movedAsWell', { station: to.to.name, also: to.asWellAs.name }),
-      );
-    } else if (list.yours != null && !list.allYours.includes(station ?? '')) {
-      setStation(list.yours);
-      setMoved(t('station.movedTo', { station: stationName(list, list.yours) }));
-    }
-    // The station shown is only moved by a change in theirs, never by a pick.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const to = stationsMoved(was, list);
+    if (to == null) return;
+    setStation(to.opens);
+    setMoved(
+      to.asWellAs == null
+        ? t('station.movedTo', { station: to.station })
+        : t('station.movedAsWell', { station: to.station, also: to.asWellAs }),
+    );
   }, [loaded, picked, t]);
 
-  const view: StationView | null = useMemo(
-    () =>
-      loaded.state !== 'ok' || station == null
-        ? null
-        : loaded.list.allYours.length > 1 && loaded.list.allYours.includes(station)
-          ? stationsView(
-              loaded.list.allYours.map((id) => ({ id, name: stationName(loaded.list, id) })),
-              withMine(loaded.reads, mine),
-              now,
-              t,
-              loaded.list.stations[0]?.id ?? null,
-            )
-          : stationView(
-              station,
-              withMine(loaded.reads, mine),
-              now,
-              t,
-              loaded.list.stations[0]?.id ?? null,
-            ),
-    [loaded, station, mine, now, t],
-  );
+  const view: StationView | null = useMemo(() => {
+    if (loaded.state !== 'ok' || station == null) return null;
+    const shown = shownStations(loaded.list, station);
+    const reads = withMine(loaded.reads, mine);
+    const passId = loaded.list.stations[0]?.id ?? null;
+
+    return shown.length > 1
+      ? stationsView(shown, reads, now, t, passId)
+      : stationView(station, reads, now, t, passId);
+  }, [loaded, station, mine, now, t]);
 
   useEffect(() => {
     if (view == null || station == null) return;
@@ -394,11 +378,11 @@ export function KitchenStationView({
   }, [arrivals, view, station, t]);
 
   useEffect(() => () => arrivals.forget(), [arrivals]);
-  useShownTitle(
-    view == null || loaded.state !== 'ok'
-      ? null
-      : t('station.title', { station: stationName(loaded.list, station) }),
-  );
+  const shownNames =
+    loaded.state !== 'ok' || station == null
+      ? ''
+      : shownStationNames(loaded.list, station, dateLocale());
+  useShownTitle(view == null ? null : t('station.title', { station: shownNames }));
 
   useEffect(() => (moved === '' ? undefined : readOut(moved)), [moved]);
   useEffect(() => (notice == null ? undefined : readOut(notice.line)), [notice]);
@@ -731,7 +715,7 @@ export function KitchenStationView({
               ref={opener}
               onPress={() => setListOpen(true)}
               accessibilityRole="button"
-              accessibilityLabel={t('station.titleSaid', { station: stationName(list, station) })}
+              accessibilityLabel={t('station.titleSaid', { station: shownNames })}
               style={[styles.title, { minHeight: z.side }]}
               testID="station.title"
             >
@@ -741,7 +725,7 @@ export function KitchenStationView({
                 accessibilityRole="header"
                 style={styles.titleWords}
               >
-                {t('station.title', { station: stationName(list, station) })}
+                {t('station.title', { station: shownNames })}
               </Text>
               <Glyph paths={GLYPH.chevron} ink={tokens.colorInk} side={22} />
             </Pressable>
@@ -1025,7 +1009,7 @@ function hereLine(t: TFunction, tray: StationTray, time: (at: string) => string)
       });
 }
 
-function trayReading(
+export function trayReading(
   t: TFunction,
   tray: StationTray,
   faced: readonly FacedPlate[],
@@ -1059,12 +1043,29 @@ function trayReading(
       .join(', '),
   );
   return [
-    `${tray.table}, ${hereLine(t, tray, time).replaceAll(' · ', ', ')}`,
+    [
+      tray.table,
+      tray.paused ? t('station.saidPaused') : '',
+      hereLine(t, tray, time).replaceAll(' · ', ', '),
+    ]
+      .filter((words) => words !== '')
+      .join(', '),
     flagged.length > 0 ? t('station.saidFlagged', { plates: flagged.join('; ') }) : '',
     t('station.saidFromLeft', { plates: plates.join('; ') }),
   ]
     .filter((words) => words !== '')
     .join('. ');
+}
+
+function PausedChip({ trayId }: { trayId: string }) {
+  const { t } = useTranslation();
+  return (
+    <StatusChip
+      look={{ tone: 'paused', shape: 'bars' }}
+      word={t('station.paused')}
+      testID={`station.paused.${trayId}`}
+    />
+  );
 }
 
 function Facing({
@@ -1091,16 +1092,16 @@ function Facing({
         <Empty words={t('station.empty.noTray')} />
       ) : (
         trays.map((one, index) => {
-          const first = index === 0 && trays.length > 1;
+          const top = index === 0 ? topOfHere(trays) : { framed: false, arrivedFirst: false };
           const note = print == null ? '' : printNote(t, print.record, one.tray.id, time);
           return (
             <View
               key={`${one.tray.id}|${one.tray.station ?? ''}`}
-              style={[styles.tray, first && styles.trayFirst]}
+              style={[styles.tray, top.framed && styles.trayFirst]}
             >
               <View
                 accessible
-                accessibilityLabel={`${first ? `${t('station.arrivedFirst')} ` : ''}${trayReading(t, one.tray, one.faced, time)}${note === '' ? '' : `. ${note}`}`}
+                accessibilityLabel={`${top.arrivedFirst ? `${t('station.arrivedFirst')} ` : ''}${trayReading(t, one.tray, one.faced, time)}${note === '' ? '' : `. ${note}`}`}
                 testID={`station.here.${one.tray.id}`}
               >
                 <View style={styles.trayHead}>
@@ -1117,6 +1118,7 @@ function Facing({
                       {hereLine(t, one.tray, time)}
                     </Text>
                   </View>
+                  {one.tray.paused && <PausedChip trayId={one.tray.id} />}
                   {one.tray.flagged > 0 && <FlaggedCount n={one.tray.flagged} />}
                 </View>
                 {one.faced.map((plate, at) => (
@@ -1438,13 +1440,7 @@ function Heading({ view, z }: { view: StationView; z: Sizes }) {
                   <Text size={z.line + 3} weight="bold" style={styles.grow}>
                     {t('station.headingRow', { table: tray.table, waiter: tray.waiter })}
                   </Text>
-                  {tray.paused && (
-                    <StatusChip
-                      look={{ tone: 'paused', shape: 'bars' }}
-                      word={t('station.paused')}
-                      testID={`station.paused.${tray.id}`}
-                    />
-                  )}
+                  {tray.paused && <PausedChip trayId={tray.id} />}
                 </View>
                 <View style={styles.counts}>
                   {counts.map((words) => (

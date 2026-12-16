@@ -2,7 +2,7 @@
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/
-- tapOn: { text: '(Today|Hoy)' }
+- tapOn: { text: '{{t:todayScreen.tab.today}}' }
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 8000, optional: true }
 - waitForAnimationToEnd
 - tapOn: { point: '${BELL}' }

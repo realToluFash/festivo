@@ -1,6 +1,8 @@
 import {
   LOCALES,
+  type Translate,
   callingCode,
+  companionShown,
   compareGuestNames,
   emailProblem,
   eventAllows,
@@ -8,6 +10,7 @@ import {
 } from '@soirely/domain';
 
 import { CLOCKS, EVENT_WORDS, type SampleEvent, cardOf, localDay, sampleEvent } from './events.ts';
+import { type Receipt, type RowLang } from './replyReceiptRows.ts';
 import {
   NO_NEEDS,
   type Needs,
@@ -20,6 +23,7 @@ import {
   savedNeeds,
 } from './guestNeeds.ts';
 import { repliesOpen } from './replyClose.ts';
+import { THEIR_CONVERSATIONS, type TheirConversation } from './theirConversationSample.ts';
 import {
   CHOICE_WORDS,
   GW,
@@ -58,6 +62,14 @@ import {
   withGroup,
   withLongNamedGuest,
 } from './guestGroups.ts';
+import {
+  type HouseholdRefusal,
+  comingWithout,
+  householdReplyOf,
+  notComingRecorded,
+  withHousehold,
+  withMark,
+} from './guestHousehold.ts';
 
 /** Guests in A · Summary first (page e30, board/guests-a-spec.md): the sample, its counts and the states; the words are in guestsWords.ts. */
 export { GW };
@@ -148,6 +160,8 @@ export interface Guest {
   companions: readonly Companion[];
   added: Said;
   replaced: string | null;
+  /** sc-4330: the replaced link went out from Tell {name}?, so nothing still says to send it. */
+  replacedSent?: boolean;
   /** sc-1526: someone who opened their link pressed Tell them; a replace clears it. */
   flagged: boolean;
   arrived: string | null;
@@ -160,14 +174,31 @@ export interface Guest {
   needs: Needs;
   /** sc-3775: the one group they are in, by id; their companions follow them. Absent is No group. */
   group?: string;
-  /** sc-1291: the answer link the reply was confirmed from; absent is the page itself, which shows no source. */
-  via?: 'emailLink';
+  /** sc-1291: the answer link the reply was confirmed from; absent is the page itself, which shows no source. sc-46343 adds WhatsApp's button and answer link. */
+  via?: ReplyVia;
+  /** sc-4328: each reply receipt that fell due, sent or not (sc-3942's delivery record, AC, not yet built). */
+  receipts?: readonly Receipt[];
+  /** sc-4328's fr and pt states: the rows' words at their length. */
+  receiptLang?: RowLang;
+  /** sc-4328: a receipt still in its 5 minutes, when it goes; the demo says so, the product shows nothing. */
+  receiptDue?: string;
+  /** sc-5223: the host's switch; the reply is then the household's. */
+  invitedAsHousehold?: boolean;
+  /** sc-3779's mark, as sc-5223 settled it: the named guest is Not coming while their household is Coming; unset otherwise. */
+  notComingByGuest?: boolean;
 }
 
 /** sc-1363: when a guest who answered Not sure yet will be, or was, asked again; Not sent: too late reads as nothing chosen. */
 export type AskAgain = { kind: 'will' | 'asked'; on: string } | { kind: 'wont' };
 
 const ADDED: Said = { by: COLLEAGUE, how: null, on: '2026-09-14' };
+/** sc-4328: Kwame's receipt for his reply of Oct 2, which went 5 minutes after it. */
+const KWAME_RECEIPT: Receipt = {
+  id: 'kwame-r1',
+  state: 'delivered',
+  on: '2026-10-02',
+  at: '18:27',
+};
 const BY_MESSAGE: Said = { by: null, how: null, on: '2026-10-12' };
 
 function guest(id: string, name: string, reply: Reply, extra: Partial<Guest> = {}): Guest {
@@ -420,6 +451,7 @@ function wedding(): Guest[] {
       replied: '2026-10-02',
       email: 'kwame.mensah@outlook.com',
       phone: { country: 'GB', number: '7700 900412' },
+      receipts: [KWAME_RECEIPT],
     }),
     guest('lucia', 'Lucía Ortega', 'notSure', {
       replied: '2026-10-18',
@@ -587,6 +619,24 @@ export const WALK_IN: Guest = guest('kofi', 'Kofi Asante', 'walkIn', {
   arrived: '18:20',
 });
 
+export const CHIEF = 'chief';
+
+/** sc-5223's household, as its reply stands: on Coming, the Chief case, the named guest Not coming and every place Coming. */
+export function chiefHousehold(reply: 'coming' | 'notComing' | 'notSure'): Guest {
+  return guest(CHIEF, 'Chief Okonkwo-Williams', reply, {
+    replied: '2026-10-15',
+    email: 'chief.okonkwowilliams@gmail.com',
+    phone: { country: 'NG', number: '803 718 2264' },
+    invitedAsHousehold: true,
+    ...(reply === 'coming' ? { notComingByGuest: true } : {}),
+    companions: companions(
+      CHIEF,
+      ['Mrs Adaeze Okonkwo-Williams', 'Kamsi Okonkwo-Williams', null],
+      placeReply(reply),
+    ),
+  });
+}
+
 interface Sample {
   replyBy: string | null;
   list: () => Guest[];
@@ -697,12 +747,42 @@ export interface Person {
   companion: Companion | null;
 }
 
+const placeWords =
+  (first: (host: string) => string, nth: (host: string, nth: number) => string): Translate =>
+  (key: string, values?: Record<string, string | number>) =>
+    key === 'guestList.guestOfNth'
+      ? nth(String(values?.host), Number(values?.nth))
+      : first(String(values?.host));
+
+const PLACE_WORDS = placeWords(GW.guestOf, GW.guestOfNth);
+const REMOVE_WORDS = placeWords(GW.removeCompanionOf, GW.removeCompanionOfNth);
+
+/** The product's rule for a place (sc-172313): its name, or "Guest of {holder}" numbered from the second blank place. */
+export function placeName(host: string, names: readonly (string | null)[], at: number): string {
+  return companionShown(PLACE_WORDS, host, names, at);
+}
+
+/** Remove's accessible name, numbered by the same count as `placeName`; `label` stands in when nothing names the place. */
+export function removePlaceName(
+  host: string,
+  names: readonly (string | null)[],
+  at: number,
+  label: string,
+): string {
+  const name = names[at]?.trim() ?? '';
+
+  if (name !== '') return GW.removeNamed(name);
+  if (host.trim() === '') return GW.removeNamed(label);
+
+  return companionShown(REMOVE_WORDS, host, names, at);
+}
+
 export function companionName(host: Guest, companion: Companion): string {
-  const at = host.companions.indexOf(companion);
-
-  if (companion.name != null && companion.name.trim() !== '') return companion.name;
-
-  return at <= 0 ? GW.guestOf(host.name) : GW.guestOfNth(host.name, at + 1);
+  return placeName(
+    host.name,
+    host.companions.map((one) => one.name),
+    host.companions.indexOf(companion),
+  );
 }
 
 export function sorted(list: readonly Guest[]): Guest[] {
@@ -740,9 +820,16 @@ export type Counts = Record<Choice, number> & {
   haventCompanions: number;
 };
 
+/** sc-99 counts people, so a named guest on Not coming in a household on Coming counts declined; their row and its filter keep the household's reply (sc-5223, Decided 13 Dec). */
+function countedPeople(list: readonly Guest[]): Person[] {
+  return peopleOf(list).map((one) =>
+    one.companion == null && comingWithout(one.guest) ? { ...one, reply: 'notComing' } : one,
+  );
+}
+
 /** sc-99's counts, exclusive; "haven't replied" is everyone without an answer of their own: the guests who owe one and the companions held behind them (pm, 7 Nov night). */
 export function countsOf(list: readonly Guest[]): Counts {
-  const people = peopleOf(list);
+  const people = countedPeople(list);
   const count = (choice: Choice) => people.filter((one) => inChoice(one.reply, choice)).length;
   const haventCompanions = people.filter(
     (one) => one.companion != null && one.reply === 'held' && one.guest.reply === 'noReply',
@@ -1096,6 +1183,7 @@ export interface Values {
   companions: readonly { id: string | null; name: string; needs?: Needs }[];
   /** sc-3775's Group field: a group chosen, or a new name made on save. */
   group?: GroupPick;
+  household: boolean;
 }
 
 export function valuesOf(one: Guest | null): Values {
@@ -1114,6 +1202,7 @@ export function valuesOf(one: Guest | null): Values {
         needs: companion.needs ?? NO_NEEDS,
       })) ?? [],
     group: one?.group == null ? null : { id: one.group },
+    household: one?.invitedAsHousehold === true,
   };
 }
 
@@ -1271,19 +1360,22 @@ export function saveGuest(list: readonly Guest[], id: string, values: Values, on
     });
 
     return groupOfPick(
-      {
-        ...one,
-        name: values.name.trim(),
-        email: values.email.trim() === '' ? null : values.email.trim(),
-        phone:
-          values.number.trim() === ''
-            ? null
-            : { country: values.country, number: values.number.trim() },
-        language: values.language,
-        greetAs: greetAsOf(values),
-        needs: hostsSaved(one.needs, values.needs, on),
-        companions: kept,
-      },
+      withHousehold(
+        {
+          ...one,
+          name: values.name.trim(),
+          email: values.email.trim() === '' ? null : values.email.trim(),
+          phone:
+            values.number.trim() === ''
+              ? null
+              : { country: values.country, number: values.number.trim() },
+          language: values.language,
+          greetAs: greetAsOf(values),
+          needs: hostsSaved(one.needs, values.needs, on),
+          companions: kept,
+        },
+        values.household && kept.length > 0,
+      ),
       values.group,
     );
   });
@@ -1317,6 +1409,7 @@ export function addGuest(list: readonly Guest[], values: Values, on: string): Gu
           reply: 'notYet' as const,
           needs: savedNeeds(companion.needs ?? NO_NEEDS),
         })),
+        ...(values.household && values.companions.length > 0 ? { invitedAsHousehold: true } : {}),
       },
       values.group,
     ),
@@ -1347,28 +1440,44 @@ export function recordReply(
   return list.map((one) =>
     one.id !== id
       ? one
-      : {
-          ...one,
-          reply: answer,
-          recorded: { by: READER, how, on },
-          replied: one.reply === 'notYet' ? on : one.replied,
-          reopened: null,
-          companions: one.companions.map((companion) => ({
-            ...companion,
-            ...(answer === 'coming'
-              ? { chose: ticked.has(companion.id) ? ('coming' as const) : ('notComing' as const) }
-              : {}),
-            reply:
-              answer === 'coming'
-                ? ticked.has(companion.id)
-                  ? 'coming'
-                  : 'notComing'
-                : answer === 'notSure'
-                  ? 'held'
-                  : 'notComing',
-          })),
-        },
+      : withMark(recorded(one, answer, how, ticked, on), notComingRecorded(one, answer, ticked)),
   );
+}
+
+function recorded(
+  one: Guest,
+  answer: Answer,
+  how: HowTold,
+  ticked: ReadonlySet<string>,
+  on: string,
+): Guest {
+  return {
+    ...one,
+    reply:
+      answer === 'coming' && one.invitedAsHousehold === true
+        ? householdReplyOf(
+            ticked.has(one.id),
+            one.companions.filter((companion) => ticked.has(companion.id)).length,
+          )
+        : answer,
+    recorded: { by: READER, how, on },
+    replied: one.reply === 'notYet' ? on : one.replied,
+    reopened: null,
+    companions: one.companions.map((companion) => ({
+      ...companion,
+      ...(answer === 'coming'
+        ? { chose: ticked.has(companion.id) ? ('coming' as const) : ('notComing' as const) }
+        : {}),
+      reply:
+        answer === 'coming'
+          ? ticked.has(companion.id)
+            ? 'coming'
+            : 'notComing'
+          : answer === 'notSure'
+            ? 'held'
+            : 'notComing',
+    })),
+  };
 }
 
 export function markInvited(
@@ -1443,7 +1552,14 @@ export function recordOptOuts(
 }
 
 export function replaceLink(list: readonly Guest[], id: string, on: string): Guest[] {
-  return list.map((one) => (one.id === id ? { ...one, replaced: on, flagged: false } : one));
+  return list.map((one) =>
+    one.id === id ? { ...one, replaced: on, replacedSent: false, flagged: false } : one,
+  );
+}
+
+/** sc-4330: Send on Tell {name}?, queued or not: the new link has gone, or will. */
+export function sentLink(list: readonly Guest[], id: string): Guest[] {
+  return list.map((one) => (one.id === id ? { ...one, replacedSent: true } : one));
 }
 
 /** sc-1526: Tell them, pressed on the guest's own page; pressed again it is still one flag. */
@@ -1578,7 +1694,13 @@ function nextDay(iso: string): string {
 /** member: a member without guests.manage (sc-3784), who exports without the needs columns. host: guests.manage without events.manage (sc-50409), so no Make live. */
 export type Role = 'owner' | 'host' | 'planner' | 'member' | 'viewer' | 'staff';
 export type GuestNote =
-  'recorded' | 'notReplaced' | 'linkReplaced' | 'unmarked' | 'unmarkRefused' | 'backOnList';
+  | 'recorded'
+  | 'notReplaced'
+  | 'linkReplaced'
+  | 'linkSent'
+  | 'unmarked'
+  | 'unmarkRefused'
+  | 'backOnList';
 export type Invite = 'copied' | 'refused' | 'mark' | 'markRefused' | 'markNotSaved';
 
 export interface EditStart {
@@ -1598,6 +1720,8 @@ export interface EditStart {
   needs?: string[];
   /** sc-3775: the Group field as it opens. */
   group?: GroupFieldStart;
+  /** sc-5223: a change refused in the Chief case, under the control that made it. */
+  householdRefused?: HouseholdRefusal;
 }
 
 export interface RecordStart {
@@ -1606,6 +1730,9 @@ export interface RecordStart {
   tried?: boolean;
   replace?: boolean;
   notSaved?: boolean;
+  /** sc-5223: the rows ticked as it opens, and Coming with none ticked refused. */
+  ticked?: string[];
+  householdRefused?: boolean;
 }
 
 export interface AgreeStart {
@@ -1628,7 +1755,13 @@ export interface AddStart {
 
 export type Pane =
   | { kind: 'none' }
-  | { kind: 'guest'; id: string; note?: GuestNote; invite?: Invite }
+  | {
+      kind: 'guest';
+      id: string;
+      note?: GuestNote;
+      invite?: Invite;
+      conversation?: TheirConversation;
+    }
   | { kind: 'loading'; id: string }
   | { kind: 'notFound' }
   | { kind: 'edit'; id: string; start: EditStart }
@@ -1671,7 +1804,12 @@ export interface GuestsStart {
   removing: Removing | null;
   /** sc-3774: a guest just removed, Undo open. */
   undo: Removed | null;
+  /** sc-3981: false for a member without messages.manage, whose guest details offer no Send reminder. */
+  messages?: boolean;
 }
+
+/** sc-3981: Can view holds guests.read and not messages.manage, so a guest's details offer no Send reminder. */
+const CAN_VIEW: Pick<GuestsStart, 'role' | 'messages'> = { role: 'viewer', messages: false };
 
 export const THEIRS = { email: 'kwame.mensha@outlook.com', number: '7700 900518' } as const;
 
@@ -1702,9 +1840,28 @@ function everyoneReplied(list: readonly Guest[]): Guest[] {
   );
 }
 
+export type ReplyVia = 'emailLink' | 'whatsAppButton' | 'whatsAppLink';
+
+/** sc-46343: Kwame's Not coming from a tap in the WhatsApp invitation, his first, which started his conversation; Sophie's Coming sent from the page its Yes button opened. */
+function fromWhatsApp(list: readonly Guest[]): Guest[] {
+  return list.map((one) => {
+    if (one.id === 'kwame')
+      return {
+        ...one,
+        reply: 'notComing' as const,
+        replied: RECEIPT_TODAY,
+        receipts: [],
+        via: 'whatsAppButton' as const,
+      };
+    if (one.id === 'sophie') return { ...one, via: 'whatsAppLink' as const };
+
+    return one;
+  });
+}
+
 /** sc-1291: a reply confirmed from an email answer link; the rest, the text's link among them, from the page itself. */
 function fromLinks(list: readonly Guest[]): Guest[] {
-  const via: Partial<Record<string, 'emailLink'>> = {
+  const via: Partial<Record<string, ReplyVia>> = {
     sophie: 'emailLink',
   };
 
@@ -1713,6 +1870,114 @@ function fromLinks(list: readonly Guest[]): Guest[] {
 
     return from == null ? one : { ...one, via: from };
   });
+}
+
+type ReceiptStateKey =
+  | 'receiptSending'
+  | 'receiptSent'
+  | 'receiptDelivered'
+  | 'receiptRead'
+  | 'receiptSpam'
+  | 'receiptSpamFr'
+  | 'receiptBounced'
+  | 'receiptFailed'
+  | 'receiptOptedOut'
+  | 'receiptNoEmail'
+  | 'receiptTwo'
+  | 'receiptWaiting'
+  | 'receiptFr'
+  | 'receiptPt';
+
+/** sc-4328's rows on the clock's day: Kwame changed his reply at 09:31 and the receipt went at 09:36, unless the state says otherwise. */
+const RECEIPT_TODAY = '2026-11-03';
+
+function receiptStart(start: GuestsStart, state: ReceiptStateKey): GuestsStart {
+  const went = (more: Omit<Receipt, 'id' | 'on' | 'at'>, at = '09:36'): Receipt => ({
+    id: `kwame-${state}`,
+    on: RECEIPT_TODAY,
+    at,
+    ...more,
+  });
+  const kwame = (more: Partial<Guest>): Guest[] =>
+    start.list.map((one) =>
+      one.id === 'kwame' ? { ...one, replied: RECEIPT_TODAY, ...more } : one,
+    );
+  const open = (id: string, list: Guest[]): GuestsStart => ({
+    ...start,
+    choice: 'all',
+    list,
+    pane: { kind: 'guest', id },
+  });
+
+  switch (state) {
+    case 'receiptSending':
+      return open('kwame', kwame({ receipts: [went({ state: 'sending' }, '09:41')] }));
+    case 'receiptSent':
+      return open('kwame', kwame({ receipts: [went({ state: 'sent' })] }));
+    case 'receiptDelivered':
+      return open('kwame', kwame({ receipts: [went({ state: 'delivered' })] }));
+    case 'receiptRead':
+      return open('kwame', kwame({ receipts: [went({ state: 'read' }, '09:38')] }));
+    case 'receiptSpam':
+      return open('kwame', kwame({ receipts: [went({ state: 'reportedSpam' }, '09:39')] }));
+    case 'receiptSpamFr':
+      return open(
+        'kwame',
+        kwame({ receiptLang: 'fr', receipts: [went({ state: 'reportedSpam' }, '09:39')] }),
+      );
+    case 'receiptBounced':
+      return open('kwame', kwame({ receipts: [went({ state: 'bounced', why: 'doesntExist' })] }));
+    case 'receiptFailed':
+      return open('kwame', kwame({ receipts: [went({ state: 'failed' })] }));
+    case 'receiptOptedOut':
+      return open(
+        'kwame',
+        recordOptOuts(
+          kwame({ receipts: [went({ state: 'notSent', why: 'unsubscribed' })] }),
+          'kwame',
+          { email: '2026-10-22' },
+        ),
+      );
+    case 'receiptNoEmail':
+      return open(
+        'lucia',
+        start.list.map((one) =>
+          one.id === 'lucia'
+            ? {
+                ...one,
+                receipts: [
+                  {
+                    id: 'lucia-r1',
+                    state: 'notSent',
+                    on: '2026-10-18',
+                    at: '20:17',
+                    why: 'noEmail',
+                  },
+                ],
+              }
+            : one,
+        ),
+      );
+    case 'receiptTwo':
+      return open(
+        'kwame',
+        kwame({ receipts: [{ ...KWAME_RECEIPT }, went({ state: 'delivered' })] }),
+      );
+    case 'receiptWaiting':
+      return open('kwame', kwame({ receipts: [KWAME_RECEIPT], receiptDue: '09:44' }));
+    case 'receiptFr':
+    case 'receiptPt':
+      return open(
+        'kwame',
+        kwame({
+          receiptLang: state === 'receiptFr' ? 'fr' : 'pt',
+          receipts: [
+            { ...KWAME_RECEIPT, state: 'bounced', why: 'doesntExist' },
+            went({ state: 'notSent', why: 'addressBouncing' }),
+          ],
+        }),
+      );
+  }
 }
 
 /** No companion held behind a guest who owes a reply: the card's line loses its bracket. */
@@ -1768,6 +2033,28 @@ export const GUESTS_STATES = [
     key: 'replyFromLink',
     name: 'Where a reply came from: the email link, or the page itself (sc-1291)',
   },
+  {
+    key: 'replyFromWhatsApp',
+    name: 'Where a reply came from: the WhatsApp button, and the conversation it started (sc-46343)',
+  },
+  { key: 'receiptSending', name: 'Reply received: Sending… (sc-4328)' },
+  { key: 'receiptSent', name: 'Reply received: Sent, accepted with no report yet' },
+  { key: 'receiptDelivered', name: 'Reply received: Delivered · Nov 3, 09:36' },
+  { key: 'receiptRead', name: 'Reply received: Read, the provider’s report' },
+  { key: 'receiptSpam', name: 'Reply received: Reported as spam, the provider’s report' },
+  { key: 'receiptSpamFr', name: 'Reply received in French: Signalé comme spam, as it wraps' },
+  { key: 'receiptBounced', name: 'Reply received: Bounced, the provider’s reason under it' },
+  { key: 'receiptFailed', name: 'Reply received: Failed' },
+  {
+    key: 'receiptOptedOut',
+    name: 'Reply received: Not sent, Unsubscribed, beside the opted-out row in Details',
+  },
+  { key: 'receiptNoEmail', name: 'Reply received: Not sent, No email address (Lucía Ortega)' },
+  { key: 'receiptTwo', name: 'Two receipts: a change after the first went, newest first' },
+  { key: 'receiptWaiting', name: 'A change in its 5 minutes: no row yet' },
+  { key: 'receiptLoading', name: 'Kwame Mensah loading: the Reply block in Sunk' },
+  { key: 'receiptFr', name: 'Reply received in French, at its length' },
+  { key: 'receiptPt', name: 'Reply received in Portuguese, at its length' },
   { key: 'closesToday', name: 'Replies close today' },
   { key: 'closesLater', name: 'Replies close on a later date' },
   { key: 'repliesClosedLive', name: 'Replies have closed, the event still to come' },
@@ -1808,6 +2095,30 @@ export const GUESTS_STATES = [
   { key: 'secondDay', name: 'The event’s second day' },
   { key: 'guest', name: 'Dr Emeka Nwosu, no reply' },
   { key: 'guestComing', name: 'Kwame Mensah, Coming' },
+  {
+    key: 'guestNoMessages',
+    name: 'Dr Emeka Nwosu, no reply, without messages.manage: no Send reminder',
+  },
+  {
+    key: 'guestMessagesOnly',
+    name: 'Dr Emeka Nwosu, no reply, messages.manage without guests.manage: Send reminder',
+  },
+  {
+    key: 'conversationWaiting',
+    name: 'Inês Duarte: Their conversation, her question from her page waiting',
+  },
+  {
+    key: 'conversationStopped',
+    name: 'Kwame Mensah: Their conversation, his SMS question waiting, STOP after it',
+  },
+  {
+    key: 'conversationTold',
+    name: 'Lucía Ortega: Their conversation, the hosts’ answer told by email and WhatsApp',
+  },
+  {
+    key: 'conversationMixed',
+    name: 'Lucía Ortega: Their conversation, the hosts’ answer: email bounced, WhatsApp delivered',
+  },
   { key: 'recorded', name: 'A reply recorded by phone' },
   { key: 'notYetInvited', name: 'Bisi Adewale, not yet invited' },
   { key: 'guestViewer', name: 'Can view: a guest' },
@@ -1844,6 +2155,7 @@ export const GUESTS_STATES = [
   { key: 'clipboardRefused', name: 'The browser refused the clipboard' },
   { key: 'replaceAsk', name: 'Replace link…: the Ask' },
   { key: 'replaced', name: 'The link replaced' },
+  { key: 'replacedSent', name: 'The link replaced, then Send on Tell them?' },
   { key: 'notReplaced', name: 'Replace link failed' },
   { key: 'flagged', name: 'Their link may have reached the wrong person' },
   { key: 'flaggedAsk', name: 'Replace link… from the notice: the Ask' },
@@ -2030,6 +2342,26 @@ export const GUESTS_STATES = [
   { key: 'removeGoes', name: 'Someone else removed them first: Remove meets a 404' },
   { key: 'removeRefusedGone', name: 'Refused: already removed by someone else, Back to guests' },
   { key: 'removeViewer', name: 'Without guests.manage: no Remove' },
+  { key: 'householdAddOff', name: 'Add guest: Invited as a household, Off' },
+  { key: 'householdAddOn', name: 'Add guest: Invited as a household, On' },
+  { key: 'householdAddZero', name: 'Add guest at 0 places: no switch' },
+  { key: 'householdEdit', name: 'Edit Chief Okonkwo-Williams: a household, On' },
+  { key: 'householdRefusedSwitch', name: 'Turning the switch off: refused under it' },
+  { key: 'householdRefusedZero', name: 'Places typed down to 0: refused under the stepper' },
+  {
+    key: 'householdRefusedPlaces',
+    name: 'Fewer places would take the last place on Coming, with a new named place left: refused under the stepper',
+  },
+  {
+    key: 'householdRefusedRemove',
+    name: 'Remove on Kamsi, the last companion on Coming: refused under it',
+  },
+  { key: 'householdDetails', name: 'Answered as a household: 3 of 4 coming, Chief Not coming' },
+  { key: 'householdNotComing', name: 'A household Not coming: everyone Not coming' },
+  { key: 'householdNotSure', name: 'A household Not sure yet: companions Held' },
+  { key: 'householdRecord', name: 'Record a reply: Chief first, unticked, the rest Coming' },
+  { key: 'householdRecordRefused', name: 'Record a reply: Coming with every row unticked' },
+  { key: 'householdList', name: 'The list: the household’s reply on its row and filter' },
 ] as const;
 
 export type GuestsState = (typeof GUESTS_STATES)[number]['key'];
@@ -2149,7 +2481,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
       return start;
     case 'draftPastReader':
     case 'pausedReader':
-      return { ...start, role: 'viewer' };
+      return { ...start, ...CAN_VIEW };
     case 'draftEmpty':
     case 'draftEmptyPast':
     case 'pausedEmpty':
@@ -2157,7 +2489,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'draftEmptyHost':
       return { ...start, list: [], role: 'host' };
     case 'draftEmptyViewer':
-      return { ...start, list: [], role: 'viewer' };
+      return { ...start, list: [], ...CAN_VIEW };
     case 'draftEmptyEvents':
       return { ...start, list: [], role: 'planner' };
     case 'draftOneLeft':
@@ -2173,6 +2505,23 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'guest':
     case 'inviteGuestInvited':
       return column(guestPane('emeka'));
+    case 'guestNoMessages':
+      return column(guestPane('emeka'), { messages: false });
+    case 'guestMessagesOnly':
+      return column(guestPane('emeka'), { role: 'member' });
+    case 'conversationWaiting':
+      return column(guestPane('ines', { conversation: THEIR_CONVERSATIONS[state] }), {
+        choice: 'all',
+      });
+    case 'conversationStopped':
+      return column(guestPane('kwame', { conversation: THEIR_CONVERSATIONS[state] }), {
+        choice: 'all',
+      });
+    case 'conversationTold':
+    case 'conversationMixed':
+      return column(guestPane('lucia', { conversation: THEIR_CONVERSATIONS[state] }), {
+        choice: 'all',
+      });
     case 'inviteNoneLeft':
       return {
         ...start,
@@ -2218,6 +2567,31 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
       return { ...start, list: noCompanionWaiting(start.list) };
     case 'replyFromLink':
       return column(guestPane('sophie'), { choice: 'all', list: fromLinks(start.list) });
+    case 'replyFromWhatsApp':
+      return column(
+        guestPane('kwame', { conversation: THEIR_CONVERSATIONS.conversationTapFirst }),
+        {
+          choice: 'all',
+          list: fromWhatsApp(start.list),
+        },
+      );
+    case 'receiptSending':
+    case 'receiptSent':
+    case 'receiptDelivered':
+    case 'receiptRead':
+    case 'receiptSpam':
+    case 'receiptSpamFr':
+    case 'receiptBounced':
+    case 'receiptFailed':
+    case 'receiptOptedOut':
+    case 'receiptNoEmail':
+    case 'receiptTwo':
+    case 'receiptWaiting':
+    case 'receiptFr':
+    case 'receiptPt':
+      return receiptStart(start, state);
+    case 'receiptLoading':
+      return column({ kind: 'loading', id: 'kwame' }, { choice: 'coming' });
     case 'closesToday':
       return { ...start, clock: CLOCK_CLOSES };
     case 'closesLater':
@@ -2229,9 +2603,9 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'failed':
       return { ...start, status: 'failed' };
     case 'viewer':
-      return { ...start, role: 'viewer', pane: guestPane('kwame') };
+      return { ...start, ...CAN_VIEW, pane: guestPane('kwame') };
     case 'staffBefore':
-      return { ...start, role: 'staff' };
+      return { ...start, role: 'staff', messages: false };
     case 'onTheDay':
       return { ...start, clock: CLOCK_DAY1, card: 'day1', list: [...start.list, WALK_IN] };
     case 'secondDay':
@@ -2245,7 +2619,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'notYetInvited':
       return column(guestPane('bisi'));
     case 'guestViewer':
-      return column(guestPane('kwame'), { role: 'viewer' });
+      return column(guestPane('kwame'), { ...CAN_VIEW });
     case 'guestLoading':
       return column({ kind: 'loading', id: 'emeka' });
     case 'notFound':
@@ -2253,7 +2627,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'repliesClosed':
       return column(guestPane('emeka'), closed);
     case 'repliesClosedViewer':
-      return column(guestPane('emeka'), { ...closed, role: 'viewer' });
+      return column(guestPane('emeka'), { ...closed, ...CAN_VIEW });
     case 'reopened':
       return column(guestPane('emeka'), {
         ...closed,
@@ -2274,7 +2648,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'editCompanions':
       return edit('musa', {
         values: { companions: [{ id: 'musa-c1', name: 'Hauwa Bello' }] },
-        removed: GW.guestOfNth('Alhaji Musa Bello', 2),
+        removed: GW.guestOf('Alhaji Musa Bello'),
       });
     case 'editMax':
       return edit('musa', {
@@ -2359,6 +2733,10 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
       return column(guestPane('kwame', { note: 'linkReplaced' }), {
         list: replaceLink(start.list, 'kwame', TODAY),
       });
+    case 'replacedSent':
+      return column(guestPane('kwame', { note: 'linkSent' }), {
+        list: sentLink(replaceLink(start.list, 'kwame', TODAY), 'kwame'),
+      });
     case 'notReplaced':
       return column(guestPane('kwame', { note: 'notReplaced' }));
     case 'flagged':
@@ -2377,7 +2755,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
         list: flagLink(start.list, 'emeka'),
       });
     case 'flaggedViewer':
-      return column(guestPane('emeka'), { list: flagLink(start.list, 'emeka'), role: 'viewer' });
+      return column(guestPane('emeka'), { list: flagLink(start.list, 'emeka'), ...CAN_VIEW });
     case 'draftGuest':
       return { ...start, pane: guestPane('leila') };
     case 'markAsInvited':
@@ -2490,7 +2868,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
         told: GW.saved,
       });
     case 'greetAsViewer':
-      return column(guestPane('bisi'), { choice: 'notYet', role: 'viewer' });
+      return column(guestPane('bisi'), { choice: 'notYet', ...CAN_VIEW });
     case 'greetAsAdd':
       return add({ values: { name: 'Olabisi Martins', greetAs: 'Auntie Bisi' }, at: 'greet-as' });
     case 'places':
@@ -2526,7 +2904,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'needsChip':
       return { ...start, dietary: true, pane: guestPane('emeka') };
     case 'needsViewer':
-      return column(guestPane('emeka'), { role: 'viewer' });
+      return column(guestPane('emeka'), { ...CAN_VIEW });
     case 'needsAdd':
       return add({ values: { name: 'Olu Bankole' } });
     case 'needsAddOpen':
@@ -2596,7 +2974,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'whatsAppNoMobile':
       return column(guestPane('ines'), { choice: 'coming' });
     case 'whatsAppViewer':
-      return column(guestPane('kwame'), { choice: 'coming', role: 'viewer' });
+      return column(guestPane('kwame'), { choice: 'coming', ...CAN_VIEW });
     case 'optOutEmail':
       return optOut('kwame', { email: '2026-10-22' });
     case 'optOutTexts':
@@ -2608,7 +2986,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'optOutNoMobile':
       return optOut('ines', { email: '2026-10-25' });
     case 'optOutViewer':
-      return { ...optOut('kwame', { email: '2026-10-22' }), role: 'viewer' };
+      return { ...optOut('kwame', { email: '2026-10-22' }), ...CAN_VIEW };
     case 'export':
       return { ...start, exporting: {} };
     case 'exportNarrowed':
@@ -2635,7 +3013,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
         ),
       };
     case 'exportGrantView':
-      return { ...start, role: 'viewer' };
+      return { ...start, ...CAN_VIEW };
     case 'groups':
       return grouped;
     case 'groupsChip':
@@ -2649,7 +3027,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'groupsGuestNone':
       return { ...grouped, pane: guestPane('bisi') };
     case 'groupsViewerList':
-      return { ...grouped, role: 'viewer' };
+      return { ...grouped, ...CAN_VIEW };
     case 'groupsLong':
       return { ...grouped, groups: longNamedGroups() };
     case 'groupsLongChip':
@@ -2710,9 +3088,9 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'groupsDeleteEmpty':
       return groupsPane({ deleting: 'g-cousins' }, { groups: [...WEDDING_GROUPS, cousins] });
     case 'groupsViewer':
-      return groupsPane({}, { role: 'viewer' });
+      return groupsPane({}, { ...CAN_VIEW });
     case 'groupsViewerFirst':
-      return groupsPane({}, { role: 'viewer', groups: [], list: start.list });
+      return groupsPane({}, { ...CAN_VIEW, groups: [], list: start.list });
     case 'removeOffered':
       return column(guestPane('emeka'));
     case 'removeAsk':
@@ -2788,7 +3166,92 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
         removing: { id: 'tomas', ends: 'gone', refused: 'gone' },
       });
     case 'removeViewer':
-      return column(guestPane('kwame'), { choice: 'coming', role: 'viewer' });
+      return column(guestPane('kwame'), { choice: 'coming', ...CAN_VIEW });
+    case 'householdAddOff':
+    case 'householdAddOn':
+    case 'householdAddZero':
+    case 'householdEdit':
+    case 'householdRefusedSwitch':
+    case 'householdRefusedZero':
+    case 'householdRefusedPlaces':
+    case 'householdRefusedRemove':
+    case 'householdDetails':
+    case 'householdNotComing':
+    case 'householdNotSure':
+    case 'householdRecord':
+    case 'householdRecordRefused':
+    case 'householdList':
+      return householdStart(state, start);
+  }
+}
+
+/** A place the host has just added and named: held by its name, and not Coming, so it cannot keep the household's Coming. */
+const NEW_PLACE = { id: null, name: 'Obinna Okonkwo-Williams' };
+
+const UNNAMED_PLACES = Array.from({ length: 3 }, () => ({ id: null, name: '' }));
+
+/** sc-5223's states, each on the wedding's list with the Chief's household on it. */
+function householdStart(
+  state: GuestsState & `household${string}`,
+  start: GuestsStart,
+): GuestsStart {
+  const reply =
+    state === 'householdNotComing'
+      ? 'notComing'
+      : state === 'householdNotSure'
+        ? 'notSure'
+        : 'coming';
+  const list = [...start.list, chiefHousehold(reply)];
+  const on = (pane: Pane, more: Partial<GuestsStart> = {}): GuestsStart => ({
+    ...start,
+    list,
+    choice: reply,
+    pane,
+    ...more,
+  });
+  const edit = (from: EditStart): GuestsStart => on({ kind: 'edit', id: CHIEF, start: from });
+  const add = (values: Partial<Values>, at: string): GuestsStart =>
+    on({ kind: 'add', start: { values: { name: 'Chief Okonkwo-Williams', ...values }, at } });
+  const [, kamsi, place] = valuesOf(chiefHousehold('coming')).companions;
+
+  switch (state) {
+    case 'householdAddOff':
+      return add({ companions: UNNAMED_PLACES }, 'household');
+    case 'householdAddOn':
+      return add({ companions: UNNAMED_PLACES, household: true }, 'household');
+    case 'householdAddZero':
+      return add({ companions: [] }, 'places');
+    case 'householdEdit':
+      return edit({ at: 'household' });
+    case 'householdRefusedSwitch':
+      return edit({ householdRefused: 'household', at: 'household' });
+    case 'householdRefusedZero':
+      return edit({ householdRefused: 'places', at: 'places' });
+    case 'householdRefusedPlaces':
+      return edit({
+        values: { companions: [...(place == null ? [] : [place]), NEW_PLACE] },
+        removed: kamsi?.name ?? '',
+        householdRefused: 'places',
+        at: 'places',
+      });
+    case 'householdRefusedRemove':
+      return edit({
+        values: { companions: kamsi == null ? [] : [kamsi] },
+        householdRefused: 'remove-0',
+        at: 'remove-0',
+      });
+    case 'householdRecord':
+      return on({ kind: 'record', id: CHIEF, start: { answer: 'coming', how: 'By phone' } });
+    case 'householdRecordRefused':
+      return on({
+        kind: 'record',
+        id: CHIEF,
+        start: { answer: 'coming', how: 'By phone', ticked: [], householdRefused: true },
+      });
+    case 'householdList':
+      return on({ kind: 'none' }, { q: 'Okonkwo-Williams' });
+    default:
+      return on({ kind: 'guest', id: CHIEF });
   }
 }
 
@@ -2854,6 +3317,7 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
     'everyoneReplied',
     'noCompanionsWaiting',
     'replyFromLink',
+    'replyFromWhatsApp',
     'closesToday',
     'closesLater',
     'repliesClosedLive',
@@ -2885,6 +3349,12 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
   group('A guest, beside the list', [
     'guest',
     'guestComing',
+    'guestNoMessages',
+    'guestMessagesOnly',
+    'conversationWaiting',
+    'conversationStopped',
+    'conversationTold',
+    'conversationMixed',
     'recorded',
     'notYetInvited',
     'guestViewer',
@@ -2973,6 +3443,23 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
     'whatsAppNoMobile',
     'whatsAppViewer',
   ]),
+  group('A reply’s receipt, under the answer row (sc-4328)', [
+    'receiptSending',
+    'receiptSent',
+    'receiptDelivered',
+    'receiptRead',
+    'receiptSpam',
+    'receiptSpamFr',
+    'receiptBounced',
+    'receiptFailed',
+    'receiptOptedOut',
+    'receiptNoEmail',
+    'receiptTwo',
+    'receiptWaiting',
+    'receiptLoading',
+    'receiptFr',
+    'receiptPt',
+  ]),
   group('A guest’s opt-outs (sc-3969)', [
     'optOutEmail',
     'optOutTexts',
@@ -3051,6 +3538,22 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
     'removeRefusedGone',
     'removeViewer',
   ]),
+  group('A household invited together (sc-5223)', [
+    'householdAddOff',
+    'householdAddOn',
+    'householdAddZero',
+    'householdEdit',
+    'householdRefusedSwitch',
+    'householdRefusedZero',
+    'householdRefusedPlaces',
+    'householdRefusedRemove',
+    'householdDetails',
+    'householdNotComing',
+    'householdNotSure',
+    'householdRecord',
+    'householdRecordRefused',
+    'householdList',
+  ]),
   group('Send on WhatsApp (sc-26025)', [
     'sendNone',
     'sendQuestion',
@@ -3077,6 +3580,7 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
     'clipboardRefused',
     'replaceAsk',
     'replaced',
+    'replacedSent',
     'notReplaced',
     'draftGuest',
     'markAsInvited',

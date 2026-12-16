@@ -73,17 +73,20 @@ final class ServiceRules
     /** @param array<string, ItemState> $states */
     public static function isHeld(ServicePlate $plate, array $states): bool
     {
-        if (!$plate->isOrder() || $plate->isOwed() || PlateStage::ToServe !== $plate->getStage()) {
-            return false;
-        }
+        return $plate->isOrder() && !$plate->isOwed() && self::holds($plate->getStage(), $plate->getChoice(), $plate->getItems(), $states);
+    }
 
-        $holding = self::holding($plate, $states);
+    /**
+     * An order never owed, as it stands now or stood at a moment of the service (sc-4029).
+     *
+     * @param list<array{key: string, name: ?string}> $items
+     * @param array<string, ItemState>                $states
+     */
+    public static function holds(PlateStage $stage, ?HeldChoice $choice, array $items, array $states): bool
+    {
+        $holding = Iter\count(Vec\filter($items, static fn (array $item): bool => ItemState::Ready !== ($states[$item['key']] ?? ItemState::Ready)));
 
-        if ([] === $holding) {
-            return false;
-        }
-
-        return !(HeldChoice::WhatsReadyNow === $plate->getChoice() && Iter\count($holding) < Iter\count($plate->getItems()));
+        return PlateStage::ToServe === $stage && $holding > 0 && !(HeldChoice::WhatsReadyNow === $choice && $holding < Iter\count($items));
     }
 
     /** @param array<string, ItemState> $states */

@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router';
+import { Link, useLocation, useOutletContext, useParams } from 'react-router';
 
-import { Broken, Quiet } from '../components/EventPageParts.tsx';
+import { Broken, Crumb, Quiet } from '../components/EventPageParts.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Mark, type Tell } from '../components/SettingsParts.tsx';
 import { usePhoneWidth } from '../phoneWidth.ts';
+import { DemoBell } from './DemoBell.tsx';
 import { ENQUIRY_WORDS } from './enquiries.ts';
+import { listPath } from './enquiryPage.ts';
+import { StatusMark } from './EnquiryStatusMark.tsx';
 import {
   ENQUIRY_EVENT_WORDS as W,
   type EnquiryEventState,
@@ -16,18 +19,16 @@ import {
 } from './enquiryToEvent.ts';
 import { CURRENCY_CHOICES } from './events.ts';
 import { ORG_DEFAULTS } from './newEvent.ts';
+import '../routes/app/enquiries/enquiries.css';
+import '../routes/app/enquiries/enquiryEvent.css';
 import './enquiryEvent.css';
 
 type Status = 'open' | 'won' | 'lost';
 
 function StatusLine({ status }: { status: Status }) {
   return (
-    <p className="enq-status">
-      {status === 'open' ? (
-        <span className="desk-mark enq-mark-open" aria-hidden="true" />
-      ) : (
-        <Mark kind={status === 'won' ? 'yes' : 'ended'} />
-      )}
+    <p className={status === 'lost' ? 'enq-page-status is-lost' : 'enq-page-status'}>
+      {status === 'won' ? <Mark kind="yes" /> : <StatusMark lost={status === 'lost'} />}
       {W[status]}
     </p>
   );
@@ -43,10 +44,9 @@ function statusOf(state: EnquiryEventState, stale: boolean): Status {
   return 'open';
 }
 
-/** An enquiry's page with sc-31232's parts: Create event in the head, or what it became once Won. The rest is sc-31226's. */
+/** An enquiry's page with sc-31232's parts: Create event in the head, or what it became once Won. Close as lost stays at the foot, where sc-31226 has it. */
 export function EnquiryEvent({ state }: { state: EnquiryEventState }) {
   const { id } = useParams();
-  const navigate = useNavigate();
   const location = useLocation();
   const { tell } = useOutletContext<{ tell: Tell }>();
   const phone = usePhoneWidth();
@@ -98,7 +98,7 @@ export function EnquiryEvent({ state }: { state: EnquiryEventState }) {
       <button
         ref={closer}
         type="button"
-        className="button enq-close"
+        className="button enq-lose enq-close"
         onClick={() => {
           if (state !== 'lost-has-event') return tell(ENQUIRY_WORDS.ownDesign(W.closeAsLost));
           setStale(false);
@@ -112,18 +112,9 @@ export function EnquiryEvent({ state }: { state: EnquiryEventState }) {
   return (
     <div className="desk-page">
       <div className={phone ? 'ev-column enq-made is-phone' : 'ev-column enq-made'}>
-        <div className="desk-top">
-          <button
-            type="button"
-            className="desk-back"
-            onClick={() =>
-              location.key === 'default' ? void navigate('/demo/enquiries') : void navigate(-1)
-            }
-          >
-            <Glyph name="back" size={17} weight={2.4} />
-            {ENQUIRY_WORDS.enquiries}
-          </button>
-        </div>
+        <Crumb to={listPath(location.search)} back={ENQUIRY_WORDS.enquiries} name={source.client}>
+          <DemoBell tell={tell} />
+        </Crumb>
         <div className="enq-made-head">
           <div className="enq-made-words">
             <h1 ref={title} className="desk-title enq-made-title" tabIndex={-1}>
@@ -131,12 +122,7 @@ export function EnquiryEvent({ state }: { state: EnquiryEventState }) {
             </h1>
             <StatusLine status={status} />
           </div>
-          {!phone && status === 'open' && (
-            <div className="enq-made-actions">
-              {close}
-              {create}
-            </div>
-          )}
+          {!phone && create != null && <div className="enq-made-actions">{create}</div>}
         </div>
         {phone && create}
         {refused != null && <Broken>{refused}</Broken>}
@@ -185,7 +171,7 @@ export function EnquiryEvent({ state }: { state: EnquiryEventState }) {
             </button>
           </div>
         )}
-        {phone && close}
+        {close != null && <div className="enq-made-foot">{close}</div>}
       </div>
     </div>
   );

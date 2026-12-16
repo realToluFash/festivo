@@ -14,7 +14,7 @@ use Psl\Iter;
 use Psl\Str;
 use Psl\Vec;
 
-/** `retention_notice` (sc-30194): each Owner and Admin, a week before a run with events in it, told its instant in their own zone, its events, and how to hold one back. */
+/** `retention_notice` (sc-30194): each Owner and Admin, a week before a run with events in it, told its instant in their own zone, its events, and how to hold one back; off Enterprise, that none can be and how to export each list first (sc-150569). */
 final readonly class RetentionNoticeMailer
 {
     public function __construct(
@@ -25,7 +25,7 @@ final readonly class RetentionNoticeMailer
     }
 
     /** @param non-empty-list<RunEvent> $events */
-    public function send(Organisation $organisation, int $periodDays, DateTimeImmutable $runAt, array $events): void
+    public function send(Organisation $organisation, int $periodDays, DateTimeImmutable $runAt, array $events, bool $holdable): void
     {
         $named = ['{organisation}' => $organisation->getName()];
         $link = Str\trim_right($this->webOrigin, '/') . '/app/settings/data-and-control/delete-guest-data';
@@ -52,8 +52,9 @@ final readonly class RetentionNoticeMailer
                     '{day}' => $this->userMailer->day($event->endedAt, $administrator, $locale, year: true),
                 ])),
                 $this->userMailer->line('retentionNotice.what', $locale),
-                $this->userMailer->line('retentionNotice.hold', $locale, $instant),
-                $link,
+                ...$holdable
+                    ? [$this->userMailer->line('retentionNotice.hold', $locale, $instant), $link]
+                    : [$this->userMailer->line('retentionNotice.export', $locale)],
                 '--',
                 $this->userMailer->line('retentionNotice.footer', $locale, $named),
             ], $instant);

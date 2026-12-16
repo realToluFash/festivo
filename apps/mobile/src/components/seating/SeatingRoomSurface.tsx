@@ -32,6 +32,7 @@ import {
   type Point,
   type RoomView,
   TARGET,
+  type TipArea,
   chairPoints,
   detailOf,
   draggedTo,
@@ -40,16 +41,24 @@ import {
   itemAt,
   itemTarget,
   resizedBy,
+  tipArea,
   tipPlace,
   toRoom,
   twisted,
   zoomAbout,
 } from '../../kit/seatingRoom.ts';
 import { BAR_HEIGHT, BAR_WIDTH, type ShapeLabel, roomWords } from '../../kit/seatingRoomWords.ts';
-import { placeName } from '../../kit/seatingWords.ts';
+import {
+  type ProposedSeats,
+  proposedChairWord,
+  proposedPlaceSaid,
+  proposedSeatsAt,
+} from '../../kit/seatingProposed.ts';
+import { placeName, placeOccupancySaid } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
 import { presenceInk } from './SeatingMarks.tsx';
+import { useProposedSeats } from './proposedSeats.ts';
 import {
   PILL_HEIGHT,
   PILL_WIDTH,
@@ -305,11 +314,15 @@ function chairWords(
   plan: SeatingPlan,
   row: ListRow,
   seat: number,
+  proposed: ProposedSeats,
 ): { said: string; drawn: string; dark: boolean } {
   const unusable =
     row.item.kind === 'seat' ? row.item.one.unusable : row.item.one.unusableSeats.includes(seat);
   const { state, guest } = chairStateOf(plan, row.id, seat, unusable);
   const name = guest?.fullName ?? '';
+  const proposal = proposedChairWord(t, proposed, row.id, seat, state);
+  if (proposal != null)
+    return { said: t('seating.seatSaid', { seat, state: proposal }), drawn: '?', dark: false };
   const word =
     state === 'taken'
       ? name
@@ -395,6 +408,7 @@ export function SeatingRoomSurface({
   snap,
   system,
   touch,
+  footTops,
   caption = null,
   rings = NO_RINGS,
 }: {
@@ -411,11 +425,14 @@ export function SeatingRoomSurface({
   snap: (cm: number) => number;
   system: MeasurementSystem;
   touch: RoomTouch;
+  /** The tops of the controls over the room's foot, which the drag label stays above (sc-150266). */
+  footTops: readonly number[];
   caption?: RoomCaption | null;
   rings?: Readonly<Record<string, readonly ColleagueRing[]>>;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
+  const proposed = useProposedSeats();
   const box = useRef<ViewInstance>(null);
   const [live, setLive] = useState<Live | null>(null);
   const [gestures] = useState(() => roomGestures(setLive));
@@ -482,6 +499,7 @@ export function SeatingRoomSurface({
       overlap: overlaps.includes(row.id),
       colleagues: stackOn(on, chairs).map(markOf),
       chairs: onChairs,
+      proposed: proposedSeatsAt(proposed, row.id),
     };
 
     return placeShape({ plan, item: row.item, v, look, labels: tabs, pills });
@@ -498,7 +516,7 @@ export function SeatingRoomSurface({
       ? shownRows.flatMap((row) =>
           chairPoints(row.item, v).map((p) => ({
             ...p,
-            words: chairWords(t, plan, row, p.seat).drawn,
+            words: chairWords(t, plan, row, p.seat, proposed).drawn,
           })),
         )
       : [];
@@ -698,7 +716,7 @@ export function SeatingRoomSurface({
         {detail === 'near' &&
           shownRows.flatMap((row) =>
             chairPoints(row.item, v).map((p) => {
-              const words = chairWords(t, plan, row, p.seat);
+              const words = chairWords(t, plan, row, p.seat, proposed);
 
               return (
                 <View
@@ -725,7 +743,10 @@ export function SeatingRoomSurface({
       </View>
       {rows.map((row) => {
         const at = itemTarget(row.item, v);
-        const name = placeName(t, row);
+        const name =
+          detail === 'near'
+            ? placeName(t, row)
+            : proposedPlaceSaid(t, proposed, row.id, placeName(t, row));
 
         return (
           <Pressable
@@ -734,11 +755,11 @@ export function SeatingRoomSurface({
             style={[styles.hit, at]}
             accessibilityRole="button"
             accessibilityState={{ selected: chosen === row.id || lit.includes(row.id) }}
-            accessibilityLabel={t('seating.placeSaid', {
-              name: chosenBy(sayChosen(t), locale, name, rings[row.id] ?? NO_RING),
-              taken: row.taken,
-              seats: row.seats,
-            })}
+            accessibilityLabel={placeOccupancySaid(
+              t,
+              chosenBy(sayChosen(t), locale, name, rings[row.id] ?? NO_RING),
+              row,
+            )}
             accessibilityHint={picking ? t('seating.seatHere') : undefined}
             testID={`seating.item.${row.id}`}
           />
@@ -755,7 +776,7 @@ export function SeatingRoomSurface({
               accessibilityLabel={chairChosenBy(
                 sayChosen(t),
                 locale,
-                `${placeName(t, row)}, ${chairWords(t, plan, row, p.seat).said}`,
+                `${placeName(t, row)}, ${chairWords(t, plan, row, p.seat, proposed).said}`,
                 rings[row.id] ?? NO_RING,
                 p.seat,
               )}
@@ -767,27 +788,14 @@ export function SeatingRoomSurface({
         <DragTip
           words={tipWords}
           at={{ x: v.ox + tip.at[0] * v.s, y: v.oy + tip.at[1] * v.s }}
-          area={{
-            x: 0,
-            y: caption?.bar?.bottom ?? 0,
-            w: width,
-            h: height - (caption?.bar?.bottom ?? 0),
-          }}
+          area={tipArea({ w: width, h: height }, caption?.bar?.bottom ?? 0, footTops)}
         />
       )}
     </View>
   );
 }
 
-function DragTip({
-  words,
-  at,
-  area,
-}: {
-  words: string;
-  at: Point;
-  area: { x: number; y: number; w: number; h: number };
-}) {
+function DragTip({ words, at, area }: { words: string; at: Point; area: TipArea }) {
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const place = tipPlace(at, size ?? { w: 0, h: 0 }, area);
 

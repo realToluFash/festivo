@@ -192,6 +192,7 @@ export const say = {
     `Row ${label} added in the nearest free space, with ${n} seats.`,
   titleLine: (shape: string, section: string, of: string) => `${shape} · ${section} · ${of}`,
   of: (filled: number, usable: number) => `${filled} of ${usable}`,
+  listLine: (of: string, section: string) => `${of} · ${section}`,
   shapeReset: (shape: string, size: string, seats: number) =>
     `Size reset to the ${shape} default, ${size}. Seats kept at ${seats}.`,
   squeeze: (seats: number, size: string) => `${seats} seats will be tight at a ${size} table.`,

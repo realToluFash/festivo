@@ -71,6 +71,17 @@ final readonly class UsageReader
         return new UsageReading($period, $kinds, $account['credit_balance'], $account['credits_held']);
     }
 
+    /** Storage is a gauge: the last measurement taken in the period, which `UsageMeter::measureStorage` keeps in its row, or null when none was taken (sc-3952). */
+    public function storedIn(Uuid $organisationId, SubscriptionPeriod $period): ?int
+    {
+        $stored = $this->connection->fetchOne(
+            "SELECT used FROM usage_totals WHERE organisation_id = :organisation AND kind = 'storage_bytes' AND period_start = :start",
+            ['organisation' => $organisationId->toRfc4122(), 'start' => $period->start->format('Y-m-d H:i:s')],
+        );
+
+        return false === $stored ? null : Type\int()->coerce($stored);
+    }
+
     /** @return array<value-of<UsageLine>, int> the parts or messages of the kind sent in the period that the plan did not include, by line, every line present; a correction takes off what it corrects (sc-134121) */
     public function lines(Uuid $organisationId, SubscriptionPeriod $period, UsageKind $kind): array
     {

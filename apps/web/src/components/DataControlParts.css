@@ -34,6 +34,16 @@ a.desk-row.dc-row:hover {
   font: var(--deskLine);
 }
 
+.dc-assisted {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXxs);
+}
+
+.dc-assisted svg {
+  flex: none;
+}
+
 .dc-status > :is(.desk-mark, svg) {
   margin-top: 3px;
 }

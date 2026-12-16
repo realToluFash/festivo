@@ -32,9 +32,16 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
     );
   });
 
-  it('puts the keys and the screen reader’s focus in the field with the words when a Cancel stops a follow-up', () => {
-    expect(page).toMatch(
-      /setDraft\(\{ \.\.\.NEW_DRAFT, written, follows: [^;]*\);\s*setTimeout\(\(\) => focusField\(bodyRef\.current\), SETTLED_MS\);/,
+  it('restores the words and focuses the field after cancelling a follow-up with recipients left', () => {
+    const followUp = page
+      .split('const stopped =')[1]
+      ?.split('} else if (snapshot.follows != null) {')[1]
+      ?.split('} else {')[0];
+    expect(followUp).toMatch(
+      /const returned: Draft = \{[^;]*message: backInTheBox\([^;]*follows: \{ id: follows,[^;]*\};/,
+    );
+    expect(followUp).toMatch(
+      /if \(!here\) \{[^}]*return;\s*\}[\s\S]*?setDraft\(returned\);\s*if \(recipients === 0\) \{[^}]*moveScreenReaderFocus\(headRef\.current\)[^}]*return;\s*\}\s*setTimeout\(\(\) => focusField\(bodyRef\.current\), SETTLED_MS\);/,
     );
   });
 
@@ -56,25 +63,34 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
       /<View style=\{onPage \? styles\.stream : styles\.counting\}>\s*<Bubble[^>]*focusId=\{id\}[^>]*\/>\s*\{children\}/,
     );
     expect(page).not.toContain('<Bubble');
-    expect(page.match(/<HostMessage/g)).toHaveLength(4);
+    for (const id of ['pendingNew', 'shown', 'one', 'pendingFollow']) {
+      expect(page.match(new RegExp(`<HostMessage\\s+id=\\{${id}\\.id\\}`, 'g'))).toHaveLength(1);
+    }
     expect(
       page.match(
-        /\{countingDown\((one|shown)\) \? \(\s*<CountingOn[\s\S]*?\) : \(\s*<SentMessage/g,
+        /countingDown\((one|shown)\) \? \(\s*<CountingOn[\s\S]*?\) : \(\s*\(resendOf\((one|shown)\) \?\? \(\s*<SentMessage/g,
       ),
     ).toHaveLength(2);
   });
 
-  it('puts the message waiting on the list in the place the list’s will take, so its bubble stays', () => {
-    expect(page).toMatch(/open\?\.kind === 'message' \? \(\s*<>\s*<HostMessage id=\{sent\.id\}/);
-    expect(page).toMatch(/open\.kind === 'message' \? \(\s*<>\s*<HostMessage\s+id=\{shown\.id\}/);
+  it('keys the waiting and loaded message bubbles by message ID so the bubble stays', () => {
+    expect(page).toMatch(
+      /pendingNew != null \? \(\s*<>\s*<HostMessage\s+id=\{pendingNew\.id\}\s+key=\{pendingNew\.id\}/,
+    );
+    const loadedMessage = page
+      .split(") : open.kind === 'message' ? (")[1]
+      ?.split('{!countingDown(shown) && followStream}')[0];
+    expect(loadedMessage).toMatch(
+      /^\s*<>\s*\{shown\.changePreview != null && \([\s\S]*?\)\}\s*\{shown\.kind === 'change' && shown\.message\.trim\(\) === '' \? \(\s*shownProgress\s*\) : \(\s*<HostMessage\s+id=\{shown\.id\}\s+key=\{shown\.id\}/,
+    );
   });
 
   it('keys the follow-up waiting on the list as the list’s will be, in the same list, so its bubble stays', () => {
     expect(page).toMatch(
-      /\{\[\s*\.\.\.followUps\.map\(asShown\)\.map\(\(one, index\) => \(\s*<Fragment key=\{one\.id\}>/,
+      /\{\[\s*\.\.\.shownFollowUps\.map\(\(one, index\) => \(\s*<Fragment key=\{one\.id\}>/,
     );
     expect(page).toMatch(
-      /pendingFollow != null && \(\s*<Fragment key=\{pendingFollow\.id\}>[\s\S]*?\{null\}\s*<FollowLine count=\{followPeople\} \/>\s*<HostMessage/,
+      /pendingFollow != null && \(\s*<Fragment key=\{pendingFollow\.id\}>\s*\{dayRuleBefore[^}]+\}\s*<FollowLine count=\{followPeople\} \/>\s*<HostMessage/,
     );
   });
 

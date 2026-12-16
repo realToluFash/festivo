@@ -8,7 +8,7 @@ import {
 } from '@soirely/domain';
 
 import { milestonesOf } from './calendar.ts';
-import { runOfShowOf } from './liveOneDay.ts';
+import { dinerClosesOf, runOfShowOf } from './liveOneDay.ts';
 import { writtenTime } from './clock.ts';
 import { demoWords } from './demoWords.ts';
 import { CLOCKS, type SampleEvent, instantOf, localDay, shownOf } from './events.ts';
@@ -610,6 +610,7 @@ export function timelineOf(event: SampleEvent, now: Date): Milestone[] {
   return [
     ...milestonesOf(event),
     ...runOfShowOf(event.id),
+    ...dinerClosesOf(event.id),
     ...(kitchen == null ? [] : [kitchen]),
     ...owed,
   ];

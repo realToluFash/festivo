@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { holds, proxyConfig, startProxy, UsageError } from './qa-slow-proxy.mjs';
+import { holdMode, holds, proxyConfig, startProxy, UsageError } from './qa-slow-proxy.mjs';
 
 const guests = /^\/api\/events\/[^/]+\/guests$/;
 
@@ -93,6 +93,20 @@ describe('what the options ask the proxy to do', () => {
   });
 });
 
+describe('the modes a running proxy accepts', () => {
+  it('reads off, status:<code> and delay:<ms>, and nothing else', () => {
+    expect(holdMode('off')).toEqual({ off: true });
+    expect(holdMode('status:500')).toEqual({ status: 500 });
+    expect(holdMode('delay:15000')).toEqual({ delay: 15000 });
+    expect(holdMode('answer:2000')).toEqual({ answer: 2000 });
+    expect(holdMode('answer:soon')).toBeUndefined();
+    expect(holdMode('delay:soon')).toBeUndefined();
+    expect(holdMode('status:5')).toBeUndefined();
+    expect(holdMode('status:099')).toBeUndefined();
+    expect(holdMode('status:600')).toBeUndefined();
+  });
+});
+
 describe('forwarding through the proxy', () => {
   const servers = [];
   afterEach(async () => {
@@ -129,6 +143,51 @@ describe('forwarding through the proxy', () => {
     expect(answer.status).toBe(201);
     expect(answer.headers.get('x-api')).toBe('yes');
     expect(await answer.text()).toBe('GET /api/events/ev1/guests?page=2 ');
+  });
+
+  it('switches the answer while running: a status, a delay, off, then back to its flags', async () => {
+    const base = await stack(300);
+    const guestsUrl = `${base}/api/events/ev1/guests`;
+    expect((await fetch(`${base}/__qa/mode/status:500`)).status).toBe(200);
+    expect((await fetch(guestsUrl)).status).toBe(500);
+    await fetch(`${base}/__qa/mode/delay:600`);
+    const slower = Date.now();
+    expect((await fetch(guestsUrl)).status).toBe(201);
+    expect(Date.now() - slower).toBeGreaterThanOrEqual(590);
+    await fetch(`${base}/__qa/mode/off`);
+    const quick = Date.now();
+    expect((await fetch(guestsUrl)).status).toBe(201);
+    expect(Date.now() - quick).toBeLessThan(250);
+    await fetch(`${base}/__qa/mode/status:500`);
+    await fetch(`${base}/__qa/mode/reset`);
+    const again = Date.now();
+    expect((await fetch(guestsUrl)).status).toBe(201);
+    expect(Date.now() - again).toBeGreaterThanOrEqual(290);
+    expect((await fetch(`${base}/__qa/mode/sideways`)).status).toBe(400);
+  });
+
+  it('forwards at once in answer mode and holds only the response', async () => {
+    const reached = [];
+    const api = createServer((req, res) => {
+      reached.push(Date.now());
+      res.writeHead(204);
+      res.end();
+    });
+    await new Promise((done) => api.listen(0, '127.0.0.1', done));
+    servers.push(api);
+    const proxy = await startProxy({
+      target: `http://127.0.0.1:${api.address().port}`,
+      delay: 5000,
+      pattern: guests,
+    });
+    servers.push(proxy);
+    const base = `http://127.0.0.1:${proxy.address().port}`;
+    await fetch(`${base}/__qa/mode/answer:400`);
+    const started = Date.now();
+    const answer = await fetch(`${base}/api/events/ev1/guests`);
+    expect(answer.status).toBe(204);
+    expect(reached[0] - started).toBeLessThan(250);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(390);
   });
 
   it('forwards anything else at once, body included', async () => {

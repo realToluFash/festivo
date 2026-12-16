@@ -22,6 +22,7 @@ vi.mock('./runOfShowCards.ts', () => ({ takeDownRunOfShowCards: cards.takeDown }
 vi.mock('./i18n/index.ts', () => ({ currentLocale: () => shown.language }));
 vi.mock('./tokens.ts', () => ({ tokens: { clear: vi.fn() } }));
 vi.mock('expo-router', () => ({ router }));
+vi.mock('expo-crypto', () => ({ randomUUID: () => 'fresh-id' }));
 const storage = vi.hoisted(() => ({
   getItem: vi.fn(async () => null),
   setItem: vi.fn(async () => {}),

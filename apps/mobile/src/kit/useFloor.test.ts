@@ -379,11 +379,32 @@ describe("Floor's strip", () => {
     expect(held.freshness).toMatchObject({ state: 'noConnection', waiting: 1 });
 
     held.answers = true;
+    held.floor = () => Promise.resolve({ courses: [{ phase: 'on', tables: [] }], requests: [] });
     held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
     await settled();
 
     expect(held.sent.at(-1)).toBe('a');
     expect(held.freshness?.state).toBe('connected');
+  });
+
+  it("turns to No connection when only the API stops and Floor's rereads fail, heartbeats or not (sc-34107)", async () => {
+    vi.useFakeTimers();
+    held.store = memoryServiceTapStore();
+    held.floor = () => Promise.resolve({ courses: [{ phase: 'on', tables: [] }], requests: [] });
+    const floor = useFloor('e1');
+    await vi.advanceTimersByTimeAsync(0);
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    expect(held.freshness?.state).toBe('connected');
+
+    held.floor = () => Promise.reject(new TypeError('Network failed'));
+    for (let second = 0; second < 90; second += 10) {
+      held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+      if (second % 30 === 0) floor.retry();
+      await vi.advanceTimersByTimeAsync(10_000);
+    }
+
+    expect(held.freshness?.state).toBe('noConnection');
+    vi.useRealTimers();
   });
 });
 

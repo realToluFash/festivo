@@ -135,8 +135,6 @@
 }
 
 .demo-page:has(.unsub) :is(.demo-page-links .demo-link, .language-menu-button) {
-  display: inline-flex;
-  align-items: center;
   min-height: var(--sizeHit);
 }
 

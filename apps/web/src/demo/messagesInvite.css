@@ -48,7 +48,16 @@
 }
 
 .mgi-note-box .mg-tell-label {
+  flex-wrap: wrap;
+  gap: var(--spaceXxs) var(--spaceXs);
   margin-bottom: 0;
+  overflow-wrap: normal;
+}
+
+.mgi-note-box .mg-optional {
+  flex: none;
+  margin-left: 0;
+  white-space: nowrap;
 }
 
 .mgi-note-box.is-wrong {
@@ -70,7 +79,7 @@
   flex-direction: column;
 }
 
-.mgi-cols-one {
+.mg-preview-cols.mgi-cols-one {
   grid-template-columns: 1fr;
 }
 
@@ -113,8 +122,4 @@
 
 .mg-notice-bubble.mgi-sms {
   white-space: pre-line;
-}
-
-.mg-notice-bubble.is-wa.mi-wa p + p {
-  padding-top: 0;
 }

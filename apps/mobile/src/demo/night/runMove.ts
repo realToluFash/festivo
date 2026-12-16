@@ -1,4 +1,4 @@
-/** sc-3894's Move on one track, as the web's demo has it (apps/web/src/demo/runMove.ts): the places an item may go, the ripple a place causes, and what refuses it. Times are whole minutes on any one clock. */
+/** sc-3894's Move on one track, as the web's demo has it (apps/web/src/demo/runMove.ts): the places an item may go, the ripple a place causes, and what refuses it. Times are whole minutes on any one clock. Unlike the web, Cancel names no key: a phone has no Esc, and the app cannot tell an iPad has a keyboard (sc-153610). */
 export interface Slot {
   id: string;
   title: string;
@@ -26,15 +26,20 @@ export interface Collision {
 }
 
 export type MoveStep =
-  | { kind: 'places' }
+  /** `changed`: a 412, a 409 or a live update took the chosen place away, so the places show again under the amber line. */
+  | { kind: 'places'; changed?: boolean }
   | {
       kind: 'changes';
       place: Place;
       changes: Change[];
       collisions: Collision[];
       stale: boolean;
+      /** Move was pressed and the request never reached the API. */
+      offline?: boolean;
     }
-  | { kind: 'outside'; place: Place; changes: Change[]; outside: Change[] };
+  | { kind: 'outside'; place: Place; changes: Change[]; outside: Change[] }
+  /** The moved item itself was deleted under an open Move, by a live update or a 412: the line and Leave it only. */
+  | { kind: 'deleted'; title: string };
 
 export const MW = {
   move: 'Move',
@@ -50,9 +55,15 @@ export const MW = {
   moves: (n: number) => `Moves ${n} ${n === 1 ? 'item' : 'items'}:`,
   changeSaid: (title: string, from: string, to: string) => `${title}, ${from} to ${to}`,
   confirm: 'Move',
-  cancel: 'Cancel · Esc',
+  cancel: 'Cancel',
   stale:
     'Someone changed the schedule after this list was shown. Nothing was moved. This is what moves now.',
+  placesChanged:
+    'Someone changed the schedule after this list was shown. Nothing was moved. These are the places now.',
+  noPlaceLeft: 'No place is left for it now.',
+  deleted: (title: string) => `${title} was deleted after Move was opened. Nothing was moved.`,
+  noTimes: 'No times change.',
+  offline: 'Not moved. Check your connection and try again.',
   outside: (n: number) =>
     n === 1
       ? 'Not moved. 1 item would start outside the event’s times:'
@@ -69,6 +80,9 @@ export const MW = {
   undone: 'Move undone. Every time is back as it was.',
   undoRefused: (title: string) =>
     `Not undone. ${title} changed after the move, so the move stands.`,
+  undoDeleted: (title: string) =>
+    `Not undone. ${title} was deleted after the move, so the move stands.`,
+  undoOffline: 'Not undone. Check your connection and try again.',
   placeAfter: 'Move after this',
   placeFirst: 'To the start',
   status: { done: 'Done', running: 'Now', skipped: 'Skipped' },
@@ -169,6 +183,75 @@ export function applied(track: readonly Slot[], changes: readonly Change[]): Slo
       return change == null ? slot : { ...slot, start: change.to };
     })
     .sort((a, b) => a.start - b.start);
+}
+
+/** The toast's count: the moved item counts even when only its place in the order changed. */
+export function movedCount(changes: readonly Change[], id: string): number {
+  return changes.length + (changes.some((one) => one.id === id) ? 0 : 1);
+}
+
+/** The move a toast offers to undo: the item moved, by the title it had then, and its count among this visit's moves. */
+export interface MoveMade {
+  id: string;
+  title: string;
+  changes: Change[];
+  no: number;
+}
+
+/** The title Undo names once `id` changes after `move`: the moved item counts even when it kept its time. */
+export function touchedBy(move: MoveMade | null, id: string): string | null {
+  if (move == null) return null;
+  if (move.id === id) return move.title;
+
+  return move.changes.find((one) => one.id === id)?.title ?? null;
+}
+
+/** A toast per move, so a second move restarts the count even when no time changed. */
+export function moveKey(move: MoveMade): string {
+  return `${move.id}|${move.no}`;
+}
+
+/** What stops an Undo: an item the move changed was edited, started, skipped or marked done since, or deleted, named from the move's own list; or the request never reached the API. */
+export type NotUndone = { title: string; deleted: boolean } | 'offline';
+
+export function notUndoneWords(why: NotUndone): string {
+  return why === 'offline'
+    ? MW.undoOffline
+    : why.deleted
+      ? MW.undoDeleted(why.title)
+      : MW.undoRefused(why.title);
+}
+
+/** The order after a move: the moved item directly after its place, ahead of any item that starts when it does (pm, 12 Dec). Ids not on the track keep their positions. */
+export function reorder<T extends { id: string }>(
+  list: readonly T[],
+  id: string,
+  place: Place,
+  track: readonly Slot[],
+): T[] {
+  const moved = list.find((one) => one.id === id);
+  if (moved == null) return [...list];
+  const rest = list.filter((one) => one.id !== id);
+  const ids = track.map((slot) => slot.id).filter((one) => one !== id);
+  const anchor =
+    place.kind === 'start' ? null : place.kind === 'end' ? (ids.at(-1) ?? null) : place.id;
+  const at =
+    anchor == null
+      ? rest.findIndex((one) => one.id === ids[0])
+      : rest.findIndex((one) => one.id === anchor) + 1;
+
+  return [...rest.slice(0, at), moved, ...rest.slice(at)];
+}
+
+export function restoreOrder<T extends { id: string }>(
+  list: readonly T[],
+  order: readonly string[],
+): T[] {
+  const rank = new Map(order.map((id, at) => [id, at]));
+
+  return [...list].sort(
+    (a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length),
+  );
 }
 
 export function undone(changes: readonly Change[]): Change[] {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\GuestMessages;
 
 use App\Domain\Messaging\Model\PlannedDelivery;
+use App\Enum\DeliveryNotSentReason;
 use App\Enum\GuestChannel;
 use Psl\Dict;
 use Psl\Iter;
@@ -23,6 +24,7 @@ final readonly class GuestMessagePlan
      * @param list<string>                    $textable       with SMS not ticked, the guests a text would have reached, read by the check only: their why ends in "SMS is off" (sc-3954)
      * @param list<array<string, ?string>>    $alreadyInvited an invitation's guests already invited, A to Z, each with how and when (sc-3971), read by the check only
      * @param bool                            $choice         whether the check offers Leave them out and Send again: only when leaving them out still leaves somebody
+     * @param array<string, int>              $rates          credits per segment of each country the formula priced, which a check hands back with the send (sc-148721)
      */
     public function __construct(
         public array $deliveries,
@@ -35,25 +37,42 @@ final readonly class GuestMessagePlan
         public array $textable = [],
         public array $alreadyInvited = [],
         public bool $choice = false,
+        public array $rates = [],
+        public int $heldCredits = 0,
     ) {
     }
 
     /** @param list<string> $textable */
     public function withTextable(array $textable): self
     {
-        return new self($this->deliveries, $this->texts, $this->channels, $this->textCredits, $this->creditsAfter, $this->whatsApp, $this->insteadOfTexts, $textable, $this->alreadyInvited, $this->choice);
+        return new self($this->deliveries, $this->texts, $this->channels, $this->textCredits, $this->creditsAfter, $this->whatsApp, $this->insteadOfTexts, $textable, $this->alreadyInvited, $this->choice, $this->rates, $this->heldCredits);
     }
 
     /** @param list<array<string, ?string>> $alreadyInvited */
     public function withInvited(array $alreadyInvited, bool $choice): self
     {
-        return new self($this->deliveries, $this->texts, $this->channels, $this->textCredits, $this->creditsAfter, $this->whatsApp, $this->insteadOfTexts, $this->textable, $alreadyInvited, $choice);
+        return new self($this->deliveries, $this->texts, $this->channels, $this->textCredits, $this->creditsAfter, $this->whatsApp, $this->insteadOfTexts, $this->textable, $alreadyInvited, $choice, $this->rates, $this->heldCredits);
     }
 
     /** Nobody a ticked channel reaches: an invitation is refused then, where a message still goes on their pages. */
     public function reachesNobody(): bool
     {
         return Iter\count($this->untold()) === Iter\count($this->deliveries);
+    }
+
+    /** @return list<string> the guests a ticked channel tells: nobody when nothing is ticked */
+    public function told(): array
+    {
+        if ([] === $this->channels) {
+            return [];
+        }
+
+        $untold = Dict\flip(Vec\map($this->untold(), static fn (array $guest): string => $guest['guestId']));
+
+        return Vec\values(Vec\filter(
+            Vec\map($this->deliveries, static fn (PlannedDelivery $delivery): string => $delivery->recipientId->toRfc4122()),
+            static fn (string $id): bool => !isset($untold[$id]),
+        ));
     }
 
     public function toldByEmail(): int
@@ -155,6 +174,32 @@ final readonly class GuestMessagePlan
         }
 
         return $untold;
+    }
+
+    /**
+     * The resend check's Still can't be told: with nothing ticked, everyone it is for, by name with no reason.
+     *
+     * @return list<array{guestId: string, name: string, reasons: list<array{channel: string, reason: ?string}>, smsOff: bool}>
+     */
+    public function untoldOnResend(): array
+    {
+        if ([] !== $this->channels) {
+            return Vec\map($this->untold(), static fn (array $guest): array => ['reasons' => Vec\map($guest['reasons'], self::noWhatsAppNumberAsNotAgreed(...))] + $guest);
+        }
+
+        return Vec\map($this->deliveries, static fn (PlannedDelivery $delivery): array => ['guestId' => $delivery->recipientId->toRfc4122(), 'name' => $delivery->name, 'reasons' => [], 'smsOff' => false]);
+    }
+
+    /**
+     * @param array{channel: string, reason: ?string} $reason
+     *
+     * @return array{channel: string, reason: ?string}
+     */
+    private static function noWhatsAppNumberAsNotAgreed(array $reason): array
+    {
+        return 'whatsapp' === $reason['channel'] && DeliveryNotSentReason::NoAddress->value === $reason['reason']
+            ? ['channel' => 'whatsapp', 'reason' => DeliveryNotSentReason::NoWhatsAppConsent->value]
+            : $reason;
     }
 
     /** How many texts wait for quiet hours: each goes at 09:00 their time, so one figure says it. */

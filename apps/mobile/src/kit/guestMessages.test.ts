@@ -5,9 +5,18 @@ import {
   type GuestMessageDelivery,
   type GuestMessageRow,
 } from '@soirely/api-client';
-import { NotReached, TOKEN_CLOSE, TOKEN_OPEN } from '@soirely/domain';
+import {
+  NotReached,
+  TOKEN_CLOSE,
+  TOKEN_OPEN,
+  byGuest,
+  formatEventClock,
+  formatEventMoment,
+  formatReceiptMoment,
+  rowWhen,
+} from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ALL_GUESTS,
@@ -18,33 +27,184 @@ import {
   answerFor,
   cantBeTold,
   checkLine,
+  draftLine,
   countedFor,
   deliveryLines,
   firstOver,
   followChip,
   followFoot,
   headLine,
+  reachedHeaderLine,
   inputOf,
   latestAsks,
   messageTitle,
   missedBy,
-  reachPeople,
+  namesChannels,
+  reachLinesOf,
   rowLine,
-  rowWhen,
   sendFailed,
   sendKey,
+  messageRequest,
   sendProblem,
+  sentMessageTime,
   answering,
   WAITING,
   toWords,
+  channelPressHandler,
   toggled,
   unloadedOf,
+  waitingWords,
 } from './guestMessages.ts';
+import { receiptLinesOf } from './receiptLines.ts';
 
 const t = ((key: string, values: Record<string, unknown> = {}) =>
   [key, ...Object.values(values).filter((value) => value != null)].join(
     ' ',
   )) as unknown as TFunction;
+
+const EN = { locale: 'en' };
+
+describe('the time below a sent host message (sc-176555)', () => {
+  const timeZone = 'America/Los_Angeles';
+  const now = new Date('2026-12-15T09:00:00Z');
+  const sent = (sentAt: string, wentAt: string | null = null) => ({
+    state: 'sent' as const,
+    goesAt: null,
+    sentAt,
+    wentAt,
+  });
+
+  it.each(['en', 'es', 'fr'])('writes only the 24-hour clock for today in %s', (locale) => {
+    const at = '2026-12-15T08:30:00Z';
+
+    expect(rowWhen(at, now, locale, timeZone)).toBe('00:30');
+    expect(sentMessageTime(sent(at), now, timeZone, locale)).toBe('00:30');
+  });
+
+  it('keeps the date for yesterday in the event zone even on the same UTC day', () => {
+    const message = sent('2026-12-15T05:04:00Z');
+
+    expect(sentMessageTime(message, now, timeZone, 'en')).toMatch(/^Dec 14.*21:04$/);
+    expect(sentMessageTime(message, now, timeZone, 'es')).toMatch(/^14 dic.*21:04$/);
+    expect(sentMessageTime(message, now, 'UTC', 'en')).toBe('05:04');
+  });
+
+  it('keeps the date at 23:50 on the previous day in the event zone', () => {
+    const at = '2026-12-15T07:50:00Z';
+
+    expect(sentMessageTime(sent(at, at), now, timeZone, 'en')).toMatch(/^Dec 14.*23:50$/);
+  });
+
+  it('uses the day line’s send day and keeps the countdown clock across midnight', () => {
+    const message = sent('2026-12-15T07:59:55Z', '2026-12-15T08:00:05Z');
+
+    expect(sentMessageTime(message, now, timeZone, 'en')).toBe('23:59');
+  });
+});
+
+describe('the subtitle above the nobody-left receipt (sc-174692)', () => {
+  const invitation = {
+    audience: 'all',
+    conditions: null,
+    kind: 'invitation',
+    state: 'sent',
+    sentAt: '2026-10-12T08:59:50Z',
+    wentAt: '2026-10-12T09:00:00Z',
+    goesAt: null,
+    people: 3,
+  } as const;
+  const zone = 'Africa/Lagos';
+
+  it('names the original audience and channels and shows when it went in the event zone', () => {
+    expect(reachedHeaderLine(t, { ...invitation, channels: ['email', 'sms'] }, zone, 'en')).toBe(
+      'eventMessages.toAll · eventMessages.email and eventMessages.sms · Mon, Oct 12, 10:00',
+    );
+  });
+
+  it('shows the page label and time for a send without channels or a separate dispatch time', () => {
+    expect(reachedHeaderLine(t, { ...invitation, channels: [], wentAt: null }, zone, 'en')).toBe(
+      'eventMessages.toAll · eventMessages.headOnTheirPage · Mon, Oct 12, 09:59',
+    );
+  });
+});
+
+describe('the two-digit hour on Messages clocks (sc-179451)', () => {
+  const zone = 'Africa/Lagos';
+  const now = new Date('2026-12-15T10:00:00Z');
+  const nativeParts = Intl.DateTimeFormat.prototype.formatToParts;
+  const nativeFormat = Object.getOwnPropertyDescriptor(
+    Intl.DateTimeFormat.prototype,
+    'format',
+  )?.get;
+
+  beforeEach(() => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts').mockImplementation(function (
+      this: Intl.DateTimeFormat,
+      moment,
+    ) {
+      const parts = nativeParts.call(this, moment);
+
+      return this.resolvedOptions().locale.startsWith('es')
+        ? parts.map((part) =>
+            part.type === 'hour' ? { ...part, value: String(Number(part.value)) } : part,
+          )
+        : parts;
+    });
+    const prototype = Intl.DateTimeFormat.prototype as { format: unknown };
+    vi.spyOn(prototype, 'format', 'get').mockImplementation(function (
+      this: Intl.DateTimeFormat,
+    ): Intl.DateTimeFormat['format'] {
+      if (!this.resolvedOptions().locale.startsWith('es')) return nativeFormat?.call(this);
+
+      return (moment) =>
+        this.formatToParts(moment)
+          .map((part) => part.value)
+          .join('');
+    });
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ['2026-12-14T23:30:00Z', '2026-12-13T23:30:00Z', '00:30'],
+    ['2026-12-15T08:05:00Z', '2026-12-14T08:05:00Z', '09:05'],
+  ])('writes %s with a padded hour in Spanish', (today, yesterday, padded) => {
+    const locale = 'es';
+    const sent = (sentAt: string) => ({
+      state: 'sent' as const,
+      goesAt: null,
+      wentAt: null,
+      sentAt,
+    });
+
+    expect(rowWhen(today, now, locale, zone)).toBe(padded);
+    expect(formatReceiptMoment(yesterday, zone, locale)).toBe(`14 dic, ${padded}`);
+    expect(sentMessageTime(sent(today), now, zone, locale)).toBe(padded);
+    expect(sentMessageTime(sent(yesterday), now, zone, locale)).toBe(`14 dic, ${padded}`);
+    expect(
+      receiptLinesOf(
+        [{ id: 'receipt', state: 'bounced', reason: null, code: null, at: yesterday }],
+        true,
+        zone,
+        locale,
+        t,
+      )[0]?.line,
+    ).toBe(`eventMessages.stateBounced · 14 dic, ${padded}`);
+    expect(formatEventClock(today, zone, locale)).toBe(padded);
+    expect(formatEventMoment(today, zone, locale)).toBe(`mar, 15 dic, ${padded}`);
+  });
+
+  it('keeps 09:00 for a text waiting for morning', () => {
+    expect(waitingWords(t, 'es')).toBe('eventMessages.waitingUntil 09:00');
+  });
+
+  it('keeps the weekday, date and French Canadian separator', () => {
+    const locale = 'fr-CA';
+    expect(rowWhen('2026-12-15T00:33:00Z', now, locale, zone)).toBe('01 h 33');
+    expect(rowWhen('2026-12-14T11:00:00Z', now, locale, zone)).toBe('lun.');
+    expect(rowWhen('2026-12-03T11:00:00Z', now, locale, zone)).toBe('3 déc.');
+  });
+});
 
 const refusal = (status: number, violations: { propertyPath: string; code?: string }[] = []) =>
   new ApiError({
@@ -57,6 +217,12 @@ const refusal = (status: number, violations: { propertyPath: string; code?: stri
       message: `about ${propertyPath}`,
     })),
   });
+
+const reachPeopleOf = (deliveries: readonly GuestMessageDelivery[]) =>
+  byGuest(deliveries).map((told) => ({
+    name: told[0]?.name ?? '',
+    lines: reachLinesOf(t, told, String, namesChannels(deliveries), EN),
+  }));
 
 describe('what To sends (sc-32077)', () => {
   it('sends All guests, and each other choice as the web’s condition', () => {
@@ -245,11 +411,24 @@ describe('the line a phone’s check shows for To (sc-126757, qa3’s #131502)',
   });
 });
 
+describe('the row of a message still being written (sc-155983)', () => {
+  const words = ((key: string, values?: Record<string, unknown>) =>
+    ({
+      'eventMessages.toAudience': `To ${String(values?.audience)}`,
+      'eventMessages.notSentYet': 'not sent yet',
+    })[key] ?? key) as unknown as TFunction;
+
+  it('starts with To, as a sent row and the demo do', () => {
+    expect(draftLine(words, 'Choose guests · 1')).toBe('To Choose guests · 1 · not sent yet');
+  });
+});
+
 describe('the head of an opened message (sc-117928)', () => {
   const words = ((key: string, values?: Record<string, unknown>) =>
     ({
       'eventMessages.toAll': 'To all guests',
-      'eventMessages.email': 'Email in a label',
+      'eventMessages.email': 'Email',
+      'eventMessages.guests': `${String(values?.count)} guests`,
       'eventMessages.headEmail': 'Email',
       'eventMessages.sms': 'SMS',
       'eventMessages.whatsApp': 'WhatsApp',
@@ -268,6 +447,12 @@ describe('the head of an opened message (sc-117928)', () => {
   };
   const head = (standing: Partial<Parameters<typeof headLine>[1]>, locale = 'en') =>
     headLine(words, { ...sent, ...standing }, locale);
+
+  it('names the channels and guest count on a change sent by WhatsApp', () => {
+    expect(head({ kind: 'change', people: 130, channels: ['email', 'sms', 'whatsapp'] })).toBe(
+      '130 guests · Email, SMS and WhatsApp',
+    );
+  });
 
   it.each([
     ['one channel', ['email'], 'To all guests · 96 · on their page · told by Email'],
@@ -301,6 +486,28 @@ describe('the head of an opened message (sc-117928)', () => {
   it('keeps the chips in their order whatever order they are ticked in', () => {
     expect(toggled(toggled(['email'], 'whatsapp'), 'sms')).toEqual(['email', 'sms', 'whatsapp']);
     expect(toggled(['email', 'sms'], 'email')).toEqual(['sms']);
+  });
+
+  it('applies two presses before a redraw and starts from the restored channels after Undo', () => {
+    const original = ['email'] as const;
+    const change = vi.fn();
+    const press = channelPressHandler(original, change);
+    press('sms');
+    press('whatsapp');
+    expect(change.mock.calls).toEqual([[['email', 'sms']], [['email', 'sms', 'whatsapp']]]);
+
+    channelPressHandler(original, change)('whatsapp');
+    expect(change).toHaveBeenLastCalledWith(['email', 'whatsapp']);
+  });
+
+  it('retries a channel from the displayed selection after the parent ignored a press', () => {
+    const original = ['email'] as const;
+    channelPressHandler(original, () => undefined)('sms');
+    const change = vi.fn();
+    channelPressHandler(original, change)('sms');
+    expect(change).toHaveBeenCalledWith(['email', 'sms']);
+    channelPressHandler(original, change)('whatsapp');
+    expect(change).toHaveBeenLastCalledWith(['email', 'whatsapp']);
   });
 
   it('holds Send in the check until its figures are for the channels ticked now', () => {
@@ -369,6 +576,7 @@ describe('a sent message in the list (sc-32077)', () => {
     goes: 'countdown',
     goesAt: null,
     sendsAt: null,
+    countdownShownAt: null,
     wentAt: '2026-11-29T09:00:10Z',
     people: 5,
     paused: false,
@@ -383,12 +591,30 @@ describe('a sent message in the list (sc-32077)', () => {
     expect(messageTitle(t, row)).toBe('eventMessages.token.date {as typed}');
   });
 
+  it('names a change told by what changed, or by how many changes (sc-4330)', () => {
+    expect(messageTitle(t, { ...row, kind: 'change', changes: ['startTime'] })).toBe(
+      'tellGuests.changeOne tellGuests.item.startTime',
+    );
+    expect(messageTitle(t, { ...row, kind: 'change', changes: ['startTime', 'venue'] })).toBe(
+      'tellGuests.changeMany 2',
+    );
+  });
+
   it('says whom it went to, how far it got and how many it missed', () => {
     expect(toWords(t, row)).toBe('eventMessages.toAudience eventMessages.coming');
     expect(rowLine(t, row)).toContain('eventMessages.reached 3 5');
     expect(missedBy(row)).toBe(2);
     expect(missedBy({ ...row, sending: true })).toBe(0);
     expect(rowLine(t, { ...row, sending: true })).toContain('eventMessages.reachedSoFar 3 5');
+  });
+
+  it('replaces the count only once every original recipient is off the guest list', () => {
+    expect(rowLine(t, { ...row, reached: 0, deliveries: 0, noRecipientsLeft: true })).toContain(
+      'eventMessages.noRecipientsLeft',
+    );
+    expect(rowLine(t, { ...row, reached: 0, deliveries: 1, noRecipientsLeft: false })).toContain(
+      'eventMessages.reached 0 1',
+    );
   });
 
   it('shows an address only where the API gave one', () => {
@@ -402,8 +628,8 @@ describe('a sent message in the list (sc-32077)', () => {
       at: null,
     };
 
-    expect(deliveryLines(t, delivery, String)).toEqual(['eventMessages.doesntExist (5.1.1)']);
-    expect(deliveryLines(t, { ...delivery, address: 'kofi@example.com' }, String)).toContain(
+    expect(deliveryLines(t, delivery, String, EN)).toEqual(['eventMessages.doesntExist (5.1.1)']);
+    expect(deliveryLines(t, { ...delivery, address: 'kofi@example.com' }, String, EN)).toContain(
       'kofi@example.com',
     );
   });
@@ -421,12 +647,12 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
   };
   const text = { ...email, channel: 'sms' as const };
   const linesOf = (deliveries: GuestMessageDelivery[]) =>
-    reachPeople(t, deliveries, String).map((person) => [
+    reachPeopleOf(deliveries).map((person) => [
       person.name,
       ...person.lines.map((line) => [line.word, ...line.details]),
     ]);
   const marksOf = (deliveries: GuestMessageDelivery[]) =>
-    reachPeople(t, deliveries, String).flatMap((person) => person.lines.map((line) => line.mark));
+    reachPeopleOf(deliveries).flatMap((person) => person.lines.map((line) => line.mark));
 
   it('leaves an email-only message as it was: no channel named, one line a person', () => {
     expect(linesOf([email, { ...email, guestId: 'g2', name: 'Ana' }])).toEqual([
@@ -616,7 +842,7 @@ describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
     address: '+44 7700 900123',
   };
   const linesOf = (deliveries: GuestMessageDelivery[]) =>
-    reachPeople(t, deliveries, String).flatMap((person) =>
+    reachPeopleOf(deliveries).flatMap((person) =>
       person.lines.map((line) => [line.mark, line.word, ...line.details]),
     );
 
@@ -664,7 +890,6 @@ describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
 
   it.each([
     ['opted_out', 'optout', 'eventMessages.stoppedWhatsApp'],
-    ['no_address', 'notsent', 'eventMessages.noPhone'],
     ['no_whatsapp_consent', 'notsent', 'eventMessages.hasNotAgreedWhatsApp'],
   ] as const)(
     'a WhatsApp message not sent (%s) gives its WhatsApp reason, never an email one (sc-132216)',
@@ -674,6 +899,12 @@ describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
       ]);
     },
   );
+
+  it('shows a missing WhatsApp number without a delivery status', () => {
+    expect(linesOf([{ ...whatsApp, state: 'not_sent', reason: 'no_address', at: null }])).toEqual([
+      ['none', 'eventMessages.whatsApp', 'eventMessages.noPhone'],
+    ]);
+  });
 
   it('an email Soirely could not send still reads We could not send this email (sc-132216)', () => {
     const email = {
@@ -689,8 +920,8 @@ describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
 
     expect(linesOf([email])).toEqual([
       [
-        'notsent',
-        'eventMessages.stateNotSent',
+        'bounced',
+        'eventMessages.receipt.failed',
         'eventMessages.couldNotSendEmail',
         'chidi@example.com',
       ],
@@ -712,39 +943,6 @@ describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
       ['bounced', 'eventMessages.stateBounced', 'eventMessages.doesntExist (5.1.1)', '18:21'],
       ['bounced', 'eventMessages.whatsApp · eventMessages.receipt.failed'],
     ]);
-  });
-});
-
-describe('when a row went, short as the demo has it, so Not reached keeps its line (sc-32077, on qa3’s #112452)', () => {
-  const now = new Date(Date.UTC(2026, 10, 30, 15, 0));
-  const at = (day: number, hour: number) =>
-    new Date(Date.UTC(2026, 10, day, hour, 4)).toISOString();
-
-  it('is the time today', () => {
-    expect(rowWhen(at(30, 9), now, 'en-US', 'UTC')).toBe('09:04');
-  });
-
-  it('is the weekday within a week', () => {
-    expect(rowWhen(at(29, 22), now, 'en-US', 'UTC')).toBe('Sun');
-    expect(rowWhen(at(24, 8), now, 'en-US', 'UTC')).toBe('Tue');
-  });
-
-  it('is the day and month after that', () => {
-    expect(rowWhen(at(23, 8), now, 'en-US', 'UTC')).toBe('Nov 23');
-  });
-
-  it('counts its day and time in the event’s zone, whatever the device’s (sc-125897)', () => {
-    const lateInLisbon = '2026-11-05T23:30:00Z';
-
-    expect(rowWhen(lateInLisbon, new Date('2026-11-05T23:45:00Z'), 'en-US', 'Europe/Lisbon')).toBe(
-      '23:30',
-    );
-    expect(rowWhen(lateInLisbon, new Date('2026-11-06T10:00:00Z'), 'en-US', 'Europe/Lisbon')).toBe(
-      'Thu',
-    );
-    expect(rowWhen(lateInLisbon, new Date('2026-11-05T23:45:00Z'), 'en-US', 'Asia/Tokyo')).toBe(
-      '08:30',
-    );
   });
 });
 
@@ -795,6 +993,7 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
     goes: 'countdown',
     goesAt: null,
     sendsAt: null,
+    countdownShownAt: null,
     wentAt: '2026-11-29T09:00:10Z',
     people: 7,
     paused: false,
@@ -897,4 +1096,55 @@ describe('a list To could not read (sc-31556, #148975)', () => {
     expect(unloadedOf({ saved: true, guests: true }, { saved: book, guests: [] })).toEqual([]);
     expect(unloadedOf(none, { saved: null, guests: null })).toEqual([]);
   });
+});
+
+describe('retrying a follow-up after Cancel replaced its check', () => {
+  it.each(['countdown', 'later'] as const)(
+    'retries %s with the original request after a newer press',
+    async (goes) => {
+      const sendGuestMessage = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue({ id: 'message' });
+      const client = { sendGuestMessage };
+      const at = goes === 'later' ? '2026-12-20T19:00:00Z' : null;
+      const written = {
+        ...BLANK,
+        message: 'Parking is round the back',
+        channels: ['sms', 'email'] as const,
+      };
+      const key = sendKey(null, written, () => 'parking', at, 'first', ['sms']);
+      const input = {
+        ...inputOf(written, 'first'),
+        goes,
+        ...(at == null ? {} : { at }),
+        rates: 'quote-1',
+        without: ['sms' as const],
+      };
+      const parking = messageRequest(client, 'event', input, key.key);
+      await expect(parking.attempt()).rejects.toThrow('offline');
+
+      const newer = { ...written, message: 'Gates open at six' };
+      const newerKey = sendKey(key, newer, () => 'gates', null, 'first');
+      await messageRequest(
+        client,
+        'event',
+        { ...inputOf(newer, 'first'), goes: 'countdown' },
+        newerKey.key,
+      ).attempt();
+
+      await parking.attempt();
+      expect(sendGuestMessage).toHaveBeenNthCalledWith(1, 'event', input, 'parking');
+      expect(sendGuestMessage).toHaveBeenNthCalledWith(
+        2,
+        'event',
+        expect.objectContaining({ message: newer.message }),
+        'gates',
+      );
+      expect(sendGuestMessage).toHaveBeenNthCalledWith(3, 'event', input, 'parking');
+      expect(sendKey(key, written, () => 'changed delivery', at, 'first').key).toBe(
+        'changed delivery',
+      );
+    },
+  );
 });

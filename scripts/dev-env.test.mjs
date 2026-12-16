@@ -94,4 +94,12 @@ describe('the other roles’ stacks', () => {
     expect(rendered).toMatch(/^API_PORT=23080$/m);
     expect(rendered).toMatch(/^# The l10n stack/m);
   });
+
+  it('keeps the Google client secret but not the test account across a rewrite', () => {
+    const previous =
+      'OAUTH_GOOGLE_WEB_CLIENT_SECRET=s\nGOOGLE_TEST_ACCOUNT_EMAIL=a@b\nGOOGLE_TEST_ACCOUNT_PASSWORD=p\n';
+    const rendered = renderDevEnv('API_PORT=8080\n', roleConfig('l10n'), previous);
+    expect(rendered).toMatch(/^OAUTH_GOOGLE_WEB_CLIENT_SECRET=s$/m);
+    expect(rendered).not.toMatch(/GOOGLE_TEST_ACCOUNT_/);
+  });
 });

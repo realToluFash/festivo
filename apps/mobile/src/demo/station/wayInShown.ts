@@ -1,4 +1,5 @@
 import { type InsideLevel } from '../doorCode/RedeemModel.ts';
+import { levelReads } from '../events/Reader.ts';
 import { type FloorState } from '../floor/FloorModel.ts';
 import { type OnFloor, floorLine } from '../floor/floorWayIn.ts';
 import { type MyNightState } from '../myNight/myNightModel.ts';
@@ -32,6 +33,11 @@ interface Shown {
 export type WayInOverview =
   | (Shown & { page: 'rows'; role: InsideLevel })
   | (Shown & { page: 'organiser'; role: InsideLevel | 'Lead' | 'Admin' });
+
+/** The organiser's Overview drawn for a member at a read level: no Manage, no edits, Guests can write read only (sc-4029). */
+export function readsAt(shown: WayInOverview): boolean {
+  return shown.page === 'organiser' && levelReads(shown.role);
+}
 
 /** The organiser's Overview draws the Events sample's own wedding, in London. */
 export const ORGANISER_EVENT = 'evt-wed-4';

@@ -109,7 +109,7 @@ describe('the List moves, swaps and unseats a seated guest (sc-108939)', () => {
     expect(within(seat(1)).getByText('Tola Bakare')).toBeDefined();
     expect(within(seat(3)).getByText('Ronke Bakare')).toBeDefined();
     await focusOnUndo();
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo', description: '' }));
     await waitFor(() => expect(within(seat(2)).getByText('Femi Bakare')).toBeDefined());
   });
 
@@ -128,7 +128,7 @@ describe('the List moves, swaps and unseats a seated guest (sc-108939)', () => {
     SLOW,
     async () => {
       await seating('listUndoRefused');
-      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Undo', description: '' }));
       const refused = await screen.findByText('These seats changed since. Nothing was undone.');
 
       await waitFor(() => expect(document.activeElement).toBe(refused));

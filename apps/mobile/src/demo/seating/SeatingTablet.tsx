@@ -1,9 +1,12 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   Pressable,
   ScrollView,
+  type StyleProp,
   StyleSheet,
   View,
+  type ViewStyle,
   type ScrollViewInstance,
   type ViewInstance,
   useWindowDimensions,
@@ -14,14 +17,26 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { useKeyboardTop } from '../../components/keyboardWatch.ts';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
-import { Ask, CardSays, OnCard, SummaryCard } from '../../components/Summary.tsx';
+import {
+  Ask,
+  CardSays,
+  GlassStep,
+  OnCard,
+  StepButton,
+  SummaryCard,
+} from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { Title } from '../../components/Title.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { CardBackdrop } from '../../components/EventCard.tsx';
-import { EventFrame } from '../events/EventFrame.tsx';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { EventFrame, PaneBell } from '../events/EventFrame.tsx';
+import { PaneTitleRow } from '../events/PaneTitleRow.tsx';
+import { useAssistant } from '../assistant/AssistantState.tsx';
+import { SeatBanner, SeatBar, useSeatBarRoom } from '../assistant/SeatProposal.tsx';
 import type { Shown as EventShown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { Bell } from '../settings/Frame.tsx';
@@ -46,6 +61,8 @@ import {
   whatGoes,
   SHAPE_CHOICES,
 } from './SeatingModel.ts';
+import { LW } from './SeatingLayouts.ts';
+import { LayoutPreview, LayoutsPanel } from './SeatingLayoutsPanel.tsx';
 import { ArrangePanel, SeatPanel } from './SeatingPanel.tsx';
 import { Sheets } from './SeatingSheets.tsx';
 import {
@@ -53,9 +70,11 @@ import {
   Face,
   MessageBar,
   Presence,
+  SAVE_WORD,
   SaveLineView,
   SeatIcon,
   Segments,
+  Notice,
   ShapeTile,
   SUNK,
 } from './SeatingParts.tsx';
@@ -172,14 +191,40 @@ function Skeleton({ m }: { m: Seating }) {
   );
 }
 
-function Pop({ m, go, out }: { m: Seating; go: Go; out: boolean }) {
+type OnFoot = (part: string, top: number | null) => void;
+
+/** A control at the room's foot, measured so the drag label keeps above it (sc-150266). */
+function FootPart({
+  part,
+  onFoot,
+  style,
+  children,
+}: {
+  part: string;
+  onFoot: OnFoot;
+  style: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  useEffect(() => () => onFoot(part, null), [part, onFoot]);
+  return (
+    <View style={style} onLayout={(e) => onFoot(part, e.nativeEvent.layout.y)}>
+      {children}
+    </View>
+  );
+}
+
+function Pop({ m, go, out, onFoot }: { m: Seating; go: Go; out: boolean; onFoot: OnFoot }) {
   const pop = m.pop;
   const v = m.shown;
   if (pop == null || v == null || m.size == null) return null;
   if (pop.kind === 'short' && m.view === 'List') return null;
   if (pop.kind === 'addMenu')
     return (
-      <View style={[styles.menu, styles.addMenu, out && styles.addMenuOut]}>
+      <FootPart
+        part="addMenu"
+        onFoot={onFoot}
+        style={[styles.menu, styles.addMenu, out && styles.addMenuOut]}
+      >
         {ADD.map(([kind, words]) => (
           <Pressable
             key={kind}
@@ -195,7 +240,7 @@ function Pop({ m, go, out }: { m: Seating; go: Go; out: boolean }) {
             </Text>
           </Pressable>
         ))}
-      </View>
+      </FootPart>
     );
   if (pop.kind === 'people')
     return (
@@ -256,6 +301,7 @@ function Pop({ m, go, out }: { m: Seating; go: Go; out: boolean }) {
         />
         <Pill
           label={short ? say.seatJust(lead) : say.swapWith(who ?? '')}
+          kind={m.offline ? 'off' : 'primary'}
           full={false}
           height={tokens.sizeHit}
           onPress={() =>
@@ -409,12 +455,14 @@ function RoomOverlays({
   onViews,
   onPrint,
   onBar,
+  onFoot,
 }: {
   m: Seating;
   go: Go;
   onViews: (end: number) => void;
   onPrint: (start: number) => void;
   onBar: (bar: BarBox) => void;
+  onFoot: OnFoot;
 }) {
   const plan = m.view === 'Floor plan';
   const p = m.shown == null ? null : pct(m.shown.s);
@@ -445,19 +493,23 @@ function RoomOverlays({
         </View>
       )}
       {plan && addBarShown(m) && (
-        <View style={[styles.bottomLeft, { right: tokens.spaceXl + zoomWidth + tokens.spaceSm }]}>
+        <FootPart
+          part="add"
+          onFoot={onFoot}
+          style={[styles.bottomLeft, { right: tokens.spaceXl + zoomWidth + tokens.spaceSm }]}
+        >
           <AddTools m={m} go={go} />
-        </View>
+        </FootPart>
       )}
       {plan && p != null && (
-        <View style={styles.bottomRight}>
+        <FootPart part="zoom" onFoot={onFoot} style={styles.bottomRight}>
           {p >= 200 && m.shown != null && m.size != null && (
             <MiniMap m={m} v={m.shown} width={m.size.w} height={m.size.h} />
           )}
           <ZoomTools go={go} p={p} onWidth={setZoomWidth} />
-        </View>
+        </FootPart>
       )}
-      <Pop m={m} go={go} out={false} />
+      <Pop m={m} go={go} out={false} onFoot={onFoot} />
     </>
   );
 }
@@ -468,11 +520,13 @@ function RoomOutside({
   go,
   inside,
   onHold,
+  onFoot,
 }: {
   m: Seating;
   go: Go;
   inside: ReactNode;
   onHold: (held: boolean) => void;
+  onFoot: OnFoot;
 }) {
   const ready = m.load === 'ready';
   const plan = ready && m.view === 'Floor plan';
@@ -497,7 +551,7 @@ function RoomOutside({
           {roomLine(m)}
         </Text>
       )}
-      {ready && m.bar != null && (
+      {(ready || m.load === 'start' || m.load === 'layouts') && m.bar != null && (
         <View style={styles.stripLine}>
           <Bars m={m} go={go} />
         </View>
@@ -518,11 +572,11 @@ function RoomOutside({
       >
         {inside}
         {plan && p != null && p >= 200 && m.shown != null && m.size != null && (
-          <View style={styles.bottomRight}>
+          <FootPart part="map" onFoot={onFoot} style={styles.bottomRight}>
             <MiniMap m={m} v={m.shown} width={m.size.w} height={m.size.h} />
-          </View>
+          </FootPart>
         )}
-        {ready && <Pop m={m} go={go} out />}
+        {ready && <Pop m={m} go={go} out onFoot={onFoot} />}
       </View>
       {foot && (
         <View style={styles.strip}>
@@ -552,6 +606,18 @@ function RoomArea({
   const [viewsEnd, setViewsEnd] = useState(0);
   const [printStart, setPrintStart] = useState(0);
   const [barBox, setBarBox] = useState<BarBox | null>(null);
+  const [feet, setFeet] = useState<Record<string, number>>({});
+  const onFoot = useCallback<OnFoot>(
+    (part, top) =>
+      setFeet((f) => {
+        if (top == null)
+          return part in f ? Object.fromEntries(Object.entries(f).filter(([k]) => k !== part)) : f;
+        return f[part] === top ? f : { ...f, [part]: top };
+      }),
+    [],
+  );
+  const tops = Object.values(feet);
+  const foot = tops.length === 0 ? null : Math.min(...tops);
   const viewsTop = out ? tokens.spaceXl : m.bar == null ? 76 : 140;
   let inside: ReactNode;
   if (m.load === 'loading') inside = <Skeleton m={m} />;
@@ -560,28 +626,41 @@ function RoomArea({
     inside = (
       <View style={styles.centred}>
         <View style={styles.noPlan}>
-          <SummaryCard
-            height={200}
-            backdrop={<CardBackdrop event={event} />}
-            step={{
-              label: W.startPlan,
-              onPress: () => go({ type: 'openStart' }),
-              testID: 'seating.startPlan',
-            }}
-          >
-            <CardSays text={W.noPlan} heading />
-            <OnCard text={W.noPlanLine} />
-          </SummaryCard>
+          <NoPlanCard m={m} go={go} event={event} />
         </View>
       </View>
     );
+  else if (m.load === 'layouts')
+    inside = (
+      <>
+        <View style={styles.centred} testID="seating.layouts.preview">
+          <LayoutPreview
+            m={m}
+            width={Math.max(0, (size?.w ?? 480) - 2 * tokens.space3xl)}
+            height={Math.max(0, (size?.h ?? 360) - 2 * tokens.space3xl - 120)}
+          />
+        </View>
+        {!out && m.bar != null && (
+          <View style={styles.startBars}>
+            <Bars m={m} go={go} />
+          </View>
+        )}
+      </>
+    );
   else if (m.load === 'start')
     inside = (
-      <View style={styles.centred}>
-        <Text size={15} weight="medium" style={[styles.secondary, styles.hint]}>
-          {W.appearsHere}
-        </Text>
-      </View>
+      <>
+        <View style={styles.centred}>
+          <Text size={15} weight="medium" style={[styles.secondary, styles.hint]}>
+            {W.appearsHere}
+          </Text>
+        </View>
+        {!out && m.bar != null && (
+          <View style={styles.startBars}>
+            <Bars m={m} go={go} />
+          </View>
+        )}
+      </>
     );
   else if (m.view === 'Tables') inside = <TablesView m={m} go={go} top={viewsTop} />;
   else if (m.view === 'List') inside = <ListView m={m} go={go} top={viewsTop} />;
@@ -596,13 +675,14 @@ function RoomArea({
           viewsEnd={viewsEnd}
           printStart={printStart}
           bar={m.bar == null ? null : barBox}
+          foot={foot}
           caption={!out}
         />
       );
   if (out)
     return (
       <View style={[styles.room, style]}>
-        <RoomOutside m={m} go={go} inside={inside} onHold={onHold} />
+        <RoomOutside m={m} go={go} inside={inside} onHold={onHold} onFoot={onFoot} />
       </View>
     );
   return (
@@ -625,6 +705,7 @@ function RoomArea({
           onViews={setViewsEnd}
           onPrint={setPrintStart}
           onBar={setBarBox}
+          onFoot={onFoot}
         />
       )}
       {m.load === 'loading' && (
@@ -636,7 +717,13 @@ function RoomArea({
   );
 }
 
-function PanelBody({ m, go }: { m: Seating; go: Go }) {
+function PanelBody({ m, go, upright }: { m: Seating; go: Go; upright: boolean }) {
+  if (m.load === 'layouts')
+    return (
+      <View style={styles.panelGap}>
+        <LayoutsPanel m={m} go={go} upright={upright} />
+      </View>
+    );
   if (m.load === 'loading')
     return (
       <View style={styles.panelGap} accessible accessibilityLabel={W.loading}>
@@ -671,14 +758,64 @@ function PanelBody({ m, go }: { m: Seating; go: Go }) {
   );
 }
 
+/** No plan yet: Start the plan, and Start from a layout under it in glass, whether or not any is saved (sc-158852). Offline both give their place to why: a white step cannot be off on the card, and a hidden one with no reason reads as gone (ux, 12 Dec 2026, #154509). */
+function NoPlanCard({ m, go, event }: { m: Seating; go: Go; event: EventShown }) {
+  return (
+    <SummaryCard height={200} backdrop={<CardBackdrop event={event} />}>
+      <CardSays text={W.noPlan} heading />
+      <OnCard text={W.noPlanLine} />
+      {m.offline ? (
+        <OnCard text={W.changesNeedConnection} strong />
+      ) : (
+        <View style={styles.steps}>
+          <StepButton
+            label={W.startPlan}
+            onPress={() => go({ type: 'openStart' })}
+            testID="seating.startPlan"
+          />
+          <GlassStep
+            label={LW.startFrom}
+            onPress={() => go({ type: 'openLayouts' })}
+            testID="seating.startFromLayout"
+          />
+        </View>
+      )}
+    </SummaryCard>
+  );
+}
+
 function HeadParts({ m, go }: { m: Seating; go: Go }) {
   const shell = useShell();
-  const quiet =
-    m.load === 'noPlan' || m.load === 'loading' || m.load === 'failed' || m.load === 'start';
+  const assistant = useAssistant();
+  return (
+    <>
+      <HeadBeside m={m} go={go} />
+      {m.spoken != null && <ReadOut words={m.spoken} />}
+      {shell.layout === 'landscape' &&
+        (assistant == null ? <Bell tell={shell.tell} /> : <PaneBell />)}
+    </>
+  );
+}
+
+/** Whether the head draws who is on the plan and the save line. */
+function headHasLines(m: Seating): boolean {
+  return (
+    !m.offline &&
+    m.load !== 'noPlan' &&
+    m.load !== 'loading' &&
+    m.load !== 'failed' &&
+    m.load !== 'start' &&
+    m.load !== 'layouts'
+  );
+}
+
+/** Who is on the plan and the save line, or Offline in their place, beside the title (sc-5034). */
+function HeadBeside({ m, go }: { m: Seating; go: Go }) {
+  const lines = headHasLines(m);
   return (
     <>
       {m.offline && <OfflinePill at={OFFLINE_AT} />}
-      {!m.offline && !quiet && (
+      {lines && (
         <Presence
           people={m.people}
           reconnecting={m.presence === 'reconnecting'}
@@ -686,11 +823,7 @@ function HeadParts({ m, go }: { m: Seating; go: Go }) {
           line={say.onPlan}
         />
       )}
-      {!m.offline && !quiet && (
-        <SaveLineView save={m.save} onTryAgain={() => go({ type: 'tryAgain' })} />
-      )}
-      {m.spoken != null && <ReadOut words={m.spoken} />}
-      {shell.layout === 'landscape' && <Bell tell={shell.tell} />}
+      {lines && <SaveLineView save={m.save} onTryAgain={() => go({ type: 'tryAgain' })} />}
     </>
   );
 }
@@ -766,11 +899,16 @@ export function Overlays({ m, go }: { m: Seating; go: Go }) {
         title={words?.title ?? ''}
         line={words?.line ?? ''}
         keep={{ label: words?.keep ?? W.keepIt, testID: 'seating.ask.keep' }}
-        confirm={{
-          label: words?.confirm ?? '',
-          removes: words?.removes ?? false,
-          testID: 'seating.ask.confirm',
-        }}
+        confirm={
+          m.offline
+            ? null
+            : {
+                label: words?.confirm ?? '',
+                removes: words?.removes ?? false,
+                testID: 'seating.ask.confirm',
+              }
+        }
+        body={m.offline ? <Notice words={W.changesNeedConnection} tone="note" /> : undefined}
         onKeep={() => go({ type: 'ask', ask: null })}
         onConfirm={() => go({ type: 'confirm' })}
         width={400}
@@ -781,6 +919,7 @@ export function Overlays({ m, go }: { m: Seating; go: Go }) {
         title={select === 'Section' ? W.section : select === 'Shape' ? W.shape : W.rotation}
         choices={choices}
         value={value}
+        off={m.offline}
         onPick={(label) => select != null && go({ type: 'choose', field: select, value: label })}
         onClose={() => go({ type: 'pop', pop: null })}
       />
@@ -808,10 +947,13 @@ export function SeatingTablet({
   onArea: (area: AreaKey) => void;
 }) {
   const { layout } = useShell();
+  const insets = useSafeAreaInsets();
+  const barRoom = useSeatBarRoom();
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
+  const assistant = useAssistant();
   const [held, setHeld] = useState(false);
   const panel = m.load !== 'failed' && m.load !== 'noPlan';
-  const panelBody = <PanelBody m={m} go={go} />;
+  const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} />;
   const keysTop = useKeyboardTop();
   const roomBox = useRef<ViewInstance>(null);
   const panelScroll = useRef<ScrollViewInstance>(null);
@@ -827,6 +969,9 @@ export function SeatingTablet({
   useEffect(() => {
     if (roomHeight != null) panelScroll.current?.scrollTo({ y: 0, animated: true });
   }, [roomHeight]);
+  useEffect(() => {
+    if (m.offline) Keyboard.dismiss();
+  }, [m.offline]);
   if (layout === 'landscape')
     return (
       <EventFrame
@@ -846,15 +991,41 @@ export function SeatingTablet({
       >
         <View style={styles.side}>
           <View style={styles.head}>
-            <Title
-              size={out ? SIDE_TITLE_STEPS : 24}
-              accessibilityRole="header"
-              style={[styles.titleGrow, styles.title24]}
-            >
-              {W.seating}
-            </Title>
-            <HeadParts m={m} go={go} />
+            {assistant == null ? (
+              <>
+                <Title
+                  size={out ? SIDE_TITLE_STEPS : 24}
+                  accessibilityRole="header"
+                  style={[styles.titleGrow, styles.title24]}
+                >
+                  {W.seating}
+                </Title>
+                <HeadParts m={m} go={go} />
+              </>
+            ) : (
+              <>
+                <PaneTitleRow
+                  title={
+                    <Title
+                      size={out ? SIDE_TITLE_STEPS : 24}
+                      accessibilityRole="header"
+                      style={[styles.grow, styles.title24]}
+                    >
+                      {W.seating}
+                    </Title>
+                  }
+                  beside={<HeadBeside m={m} go={go} />}
+                  gap={14}
+                  style={styles.grow}
+                  rowStyle={styles.headRow}
+                  testID="seating.titleRow"
+                />
+                {headHasLines(m) && <ReadOut words={SAVE_WORD[m.save]} />}
+                {m.spoken != null && <ReadOut words={m.spoken} />}
+              </>
+            )}
           </View>
+          <SeatBanner />
           <View style={styles.body}>
             {out ? (
               <ScrollView
@@ -897,18 +1068,7 @@ export function SeatingTablet({
         <HeadParts m={m} go={go} />
       </View>
       {m.load === 'noPlan' ? (
-        <SummaryCard
-          height={200}
-          backdrop={<CardBackdrop event={event} />}
-          step={{
-            label: W.startPlan,
-            onPress: () => go({ type: 'openStart' }),
-            testID: 'seating.startPlan',
-          }}
-        >
-          <CardSays text={W.noPlan} heading />
-          <OnCard text={W.noPlanLine} />
-        </SummaryCard>
+        <NoPlanCard m={m} go={go} event={event} />
       ) : (
         <View
           ref={roomBox}
@@ -946,13 +1106,18 @@ export function SeatingTablet({
         <>
           <Overlays m={m} go={go} />
           <Sheets m={m} go={go} />
+          <SeatBar bottom={Math.max(insets.bottom, tokens.spaceLg)} side={tokens.space5xl} />
         </>
       }
     >
       {out ? (
         <ScrollView
           style={styles.upright}
-          contentContainerStyle={[styles.uprightAll, styles.uprightPanel]}
+          contentContainerStyle={[
+            styles.uprightAll,
+            styles.uprightPanel,
+            { paddingBottom: UPRIGHT_PANEL_END + barRoom },
+          ]}
           scrollEnabled={!held}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
@@ -968,7 +1133,10 @@ export function SeatingTablet({
             <ScrollView
               ref={panelScroll}
               style={styles.grow}
-              contentContainerStyle={styles.uprightPanel}
+              contentContainerStyle={[
+                styles.uprightPanel,
+                { paddingBottom: UPRIGHT_PANEL_END + barRoom },
+              ]}
               keyboardShouldPersistTaps="handled"
               automaticallyAdjustKeyboardInsets
               onContentSizeChange={(_, h) => setPanelNeed(h - UPRIGHT_PANEL_END)}
@@ -1010,6 +1178,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: tokens.colorBorder,
   },
+  headRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   titleGrow: { flexGrow: 1 },
   title24: { letterSpacing: 24 * -0.02 },
   title30: { letterSpacing: 30 * -0.02 },
@@ -1036,9 +1205,24 @@ const styles = StyleSheet.create({
   roomGrows: { flexGrow: 1 },
   centred: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: tokens.space3xl },
   noPlan: { width: 420, maxWidth: '100%' },
+  steps: {
+    marginTop: 'auto',
+    paddingTop: tokens.spaceXs,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+  },
   hint: { maxWidth: 300, textAlign: 'center', lineHeight: 15 * 1.45 },
   topLeft: { position: 'absolute', left: tokens.spaceXl, top: tokens.spaceXl },
   topRight: { position: 'absolute', right: tokens.spaceXl, top: tokens.spaceXl },
+  startBars: {
+    position: 'absolute',
+    left: tokens.spaceXl,
+    right: tokens.spaceXl,
+    top: tokens.spaceXl,
+    maxWidth: 520,
+  },
   bars: {
     position: 'absolute',
     left: tokens.spaceXl,

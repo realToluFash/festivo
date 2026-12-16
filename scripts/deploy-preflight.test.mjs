@@ -1,16 +1,38 @@
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-const preflight = (env) => {
+const journal = `# /usr/lib/systemd/journald.conf
+[Journal]
+#Storage=auto
+# /etc/systemd/journald.conf.d/soirely.conf
+[Journal]
+Storage=persistent
+MaxRetentionSec=30day
+SystemMaxUse=3G
+RateLimitIntervalSec=0
+`;
+
+const preflight = (env, backupEnv, journalConfig = journal) => {
   const dir = mkdtempSync(join(tmpdir(), 'deploy-preflight-'));
   const envFile = join(dir, '.env');
   writeFileSync(envFile, env, { mode: 0o600 });
+  const backupEnvFile = join(dir, 'backup.env');
+  if (backupEnv !== undefined) writeFileSync(backupEnvFile, backupEnv, { mode: 0o600 });
+  const journalFile = join(dir, 'journald.conf');
+  writeFileSync(journalFile, journalConfig);
   const { stdout } = spawnSync('bash', ['deploy/preflight.sh'], {
-    env: { PATH: process.env.PATH, DEPLOY_ENV_FILE: envFile, DEPLOY_SECRETS_DIR: dir },
+    env: {
+      PATH: process.env.PATH,
+      DEPLOY_ENV_FILE: envFile,
+      DEPLOY_SECRETS_DIR: dir,
+      BACKUP_ENV_FILE: backupEnvFile,
+      JOURNALD_CONFIG_FILE: journalFile,
+    },
     encoding: 'utf8',
   });
   return stdout.split('\n');
@@ -21,7 +43,9 @@ const rangesLines = (ranges) =>
     line.includes('MAIL_WEBHOOK_ALLOWED_RANGES holds'),
   );
 
-describe('the pre-flight', () => {
+// deploy/preflight.sh searches the whole history once for each secret that is set, which alone
+// can pass vitest's five seconds.
+describe('the pre-flight', { timeout: 60_000 }, () => {
   it.each(['RP_HOST', 'SOIRELY_ANDROID_CERT_SHA256', 'SOIRELY_APPLE_APP_ID'])(
     'passes %s left empty, which turns its passkey file off',
     (key) => {
@@ -39,6 +63,22 @@ describe('the pre-flight', () => {
         .filter((key) => key !== 'OAUTH_GOOGLE_APP_CLIENT_ID')
         .map((key) => `FAIL  ${key} is not empty`),
     );
+  });
+
+  it('fails a key holding only a comment, which compose reads as its value', () => {
+    expect(preflight('RP_HOST=   # empty otherwise\n')).toContain(
+      'FAIL  RP_HOST holds only a comment, which compose reads as its value: move the comment to its own line in deploy/.env',
+    );
+    expect(preflight('APP_HOST=app.example.test # the web\n').join('\n')).not.toContain(
+      'holds only a comment',
+    );
+  });
+
+  it('fails a backup.env key holding only a comment, which compose reads as its value', () => {
+    expect(preflight('', 'BACKUP_ENDPOINT=   # empty on AWS\n')).toContain(
+      'FAIL  BACKUP_ENDPOINT holds only a comment, which compose reads as its value: move the comment to its own line in deploy/backup.env',
+    );
+    expect(preflight('', 'BACKUP_ENDPOINT=\n').join('\n')).not.toContain('holds only a comment');
   });
 
   it('fails a required key left empty', () => {
@@ -121,6 +161,7 @@ describe('the pre-flight', () => {
       'SMS_EVENTS_API_KEY_SECRET',
       'SMS_EVENTS_AUTH_TOKEN',
       'WHATSAPP_ACCESS_TOKEN',
+      'WHATSAPP_BUSINESS_ACCOUNT_ID',
       'STORAGE_KEY',
       'ASSISTANT_API_KEY',
       'MAIL_WEBHOOK_SECRET',
@@ -235,8 +276,7 @@ describe('the pre-flight', () => {
       ).toContain(
         'ok    AXIOM_ENABLED is true: every line is shipped to https://eu-central-1.aws.edge.axiom.co/v1/ingest/soirely',
       );
-      // The token is a secret, so the pre-flight searches the whole history for it.
-    }, 60_000);
+    });
 
     it('refuses a setting that is neither true nor false', () => {
       expect(preflight('AXIOM_ENABLED=yes\n')).toContain(
@@ -249,6 +289,161 @@ describe('the pre-flight', () => {
         /^AXIOM_URL=https:\/\/eu-central-1\.aws\.edge\.axiom\.co\/v1\/ingest\/soirely$/m,
       );
       expect(readFileSync('deploy/env.example', 'utf8')).toMatch(/^AXIOM_ENABLED=false /m);
+    });
+  });
+  describe('billing (sc-159404)', () => {
+    const paddleKeys = [
+      'PADDLE_API_BASE',
+      'PADDLE_API_KEY',
+      'PADDLE_WEBHOOK_SECRET',
+      'PADDLE_CLIENT_TOKEN',
+    ];
+    const live = {
+      PADDLE_API_BASE: 'https://api.paddle.com',
+      PADDLE_API_KEY: randomUUID(),
+      PADDLE_WEBHOOK_SECRET: randomUUID(),
+      PADDLE_CLIENT_TOKEN: 'live_token',
+    };
+    const env = (values) =>
+      Object.entries(values)
+        .map(([key, value]) => `${key}=${value}\n`)
+        .join('');
+    const fails = (lines) =>
+      lines.filter((line) => line.startsWith('FAIL  ') && /PADDLE|billing/.test(line));
+
+    it('lists the four keys under a Billing heading in env.example', () => {
+      const example = readFileSync('deploy/env.example', 'utf8');
+      expect(example).toMatch(/^# ── Billing /m);
+      for (const key of paddleKeys) expect(example).toMatch(new RegExp(`^${key}=`, 'm'));
+    });
+
+    it('says billing is off in production when all four are empty', () => {
+      const lines = preflight(env(Object.fromEntries(paddleKeys.map((key) => [key, '']))));
+      expect(lines).toContain('ok    billing is off: the four Paddle keys are empty');
+      expect(fails(lines)).toEqual([]);
+    });
+
+    it('says billing is on in production when all four are live', () => {
+      const lines = preflight(env(live));
+      expect(lines).toContain('ok    billing is on, against https://api.paddle.com');
+      expect(fails(lines)).toEqual([]);
+    });
+
+    it.each([
+      [
+        'the sandbox base',
+        { PADDLE_API_BASE: 'https://sandbox-api.paddle.com' },
+        "FAIL  PADDLE_API_BASE is Paddle's sandbox: production bills against https://api.paddle.com or not at all",
+      ],
+      [
+        'another base',
+        { PADDLE_API_BASE: 'https://example.com' },
+        'FAIL  PADDLE_API_BASE is not https://api.paddle.com',
+      ],
+      [
+        'a test_ client token',
+        { PADDLE_CLIENT_TOKEN: 'test_abc' },
+        "FAIL  PADDLE_CLIENT_TOKEN starts with test_, which is Paddle's sandbox: use the live client-side token",
+      ],
+    ])('refuses %s', (_, change, failure) => {
+      expect(fails(preflight(env({ ...live, ...change })))).toEqual([failure]);
+    });
+
+    it.each(paddleKeys)('refuses a production deploy with only %s empty', (key) => {
+      expect(fails(preflight(env({ ...live, [key]: '' })))).toEqual([
+        expect.stringContaining(`empty: ${key}`),
+      ]);
+    });
+
+    it('refuses one set key with the other three empty', () => {
+      const lines = preflight(
+        env({
+          ...Object.fromEntries(paddleKeys.map((key) => [key, ''])),
+          PADDLE_API_KEY: randomUUID(),
+        }),
+      );
+      expect(fails(lines)).toEqual([expect.stringContaining('billing is half set')]);
+    });
+
+    it('names each key a deploy without Paddle keys lacks', () => {
+      expect(fails(preflight('APP_HOST=x\n'))).toEqual(
+        paddleKeys.map((key) => `FAIL  ${key} is set`),
+      );
+    });
+
+    it('lets a QA deploy leave all four empty, and say so', () => {
+      const lines = preflight(
+        `DEPLOY_KIND=qa\nINBOX_HOST=i\nINBOX_PASSWORD=p\n${env(Object.fromEntries(paddleKeys.map((key) => [key, ''])))}`,
+      );
+      expect(lines).toContain('ok    billing is off (QA)');
+      expect(fails(lines)).toEqual([]);
+    });
+
+    it('does not refuse sandbox values under qa', () => {
+      const lines = preflight(
+        `DEPLOY_KIND=qa\nINBOX_HOST=i\nINBOX_PASSWORD=p\n${env({ ...live, PADDLE_API_BASE: 'https://sandbox-api.paddle.com', PADDLE_CLIENT_TOKEN: 'test_x' })}`,
+      );
+      expect(fails(lines)).toEqual([]);
+    });
+  });
+
+  describe("the host's journal", () => {
+    const passes = 'ok    the journal keeps 30 days, on disk, up to 3G, with no rate limit';
+
+    it('passes a journal set to 30 days, on disk, 3G and no rate limit', () => {
+      const lines = preflight('', undefined);
+
+      expect(lines).toContain(passes);
+      expect(lines.filter((line) => line.includes('journal'))).toEqual([passes]);
+    });
+
+    it('reads the last value set, as a drop-in overrides the main file', () => {
+      expect(preflight('', undefined, `[Journal]\nMaxRetentionSec=1year\n${journal}`)).toContain(
+        passes,
+      );
+      expect(preflight('', undefined, `${journal}MaxRetentionSec=1year\n`)).toContain(
+        'FAIL  the journal lacks MaxRetentionSec=30day: set it in /etc/systemd/journald.conf.d, or lines are kept with no time limit',
+      );
+    });
+
+    it.each([
+      ['MaxRetentionSec', 'lines are kept with no time limit'],
+      ['Storage', 'a reboot loses the logs'],
+      ['SystemMaxUse', 'it can fill the disk'],
+      ['RateLimitIntervalSec', 'a flood loses lines'],
+    ])('refuses a journal without %s, naming it', (key, why) => {
+      const without = journal.replace(new RegExp(`^${key}=.*\n`, 'm'), '');
+      const lines = preflight('', undefined, without);
+
+      expect(lines.filter((line) => line.includes('journal'))).toEqual([
+        `FAIL  the journal lacks ${key}=${{ MaxRetentionSec: '30day', Storage: 'persistent', SystemMaxUse: '3G', RateLimitIntervalSec: '0' }[key]}: set it in /etc/systemd/journald.conf.d, or ${why}`,
+      ]);
+    });
+
+    it('refuses a journal left on its defaults', () => {
+      const lines = preflight('', undefined, '[Journal]\n#Storage=auto\n');
+
+      expect(lines.filter((line) => line.startsWith('FAIL  the journal lacks'))).toHaveLength(4);
+    });
+
+    it('refuses a journal whose configuration reads as empty', () => {
+      const lines = preflight('', undefined, '');
+
+      expect(lines.filter((line) => line.includes('journal'))).toEqual([
+        "FAIL  the journal's configuration could not be read (systemd-analyze cat-config systemd/journald.conf printed nothing): the deploy cannot tell how long lines are kept",
+      ]);
+    });
+
+    it('refuses a host with no journald', () => {
+      const dir = mkdtempSync(join(tmpdir(), 'deploy-preflight-'));
+      const envFile = join(dir, '.env');
+      writeFileSync(envFile, '', { mode: 0o600 });
+      const { stdout } = spawnSync('/bin/bash', ['deploy/preflight.sh'], {
+        env: { PATH: dir, DEPLOY_ENV_FILE: envFile, DEPLOY_SECRETS_DIR: dir },
+        encoding: 'utf8',
+      });
+
+      expect(stdout).toContain('FAIL  the host has no journald');
     });
   });
 });

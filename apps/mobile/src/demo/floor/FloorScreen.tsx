@@ -20,6 +20,7 @@ import {
 } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
+import { serviceTabsFor } from '../../kit/serviceTabs.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -36,7 +37,6 @@ import {
 } from '../service/HowItsGoingParts.tsx';
 import { DockedUndo, FitTabBar, WholeFlag, WholeText, useFoot } from '../undoDock/UndoDock.tsx';
 import {
-  type ServiceTab,
   type TabLanguage,
   type UndoSize,
   tabLanguageOf,
@@ -193,7 +193,7 @@ function FloorDemo({
   useReadOut(f.said === 0 ? null : f.heard, { answer: f.said });
   useSystemBack(inFront, () => setF(closeTable(f)));
 
-  const tabs: ServiceTab[] = f.manage || manage ? ['next', 'floor', 'service'] : ['next', 'floor'];
+  const tabs = serviceTabsFor({ phone, manage: f.manage || manage });
   const footSpace = docked && (
     <View style={{ height: foot }} {...hidden} testID="floor.undo.foot" />
   );

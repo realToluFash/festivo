@@ -26,7 +26,7 @@ use Psl\Str;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** S2 and S3 as a text, to a person on the staff push cannot reach (sc-96965): sc-4333's copy in the organisation's language, their shift page's link where the copy has one, and a first text's stop line by their own stop link. */
+/** S2, S3 and the end-of-shift reminder as a text, to a person on the staff push cannot reach (sc-96965, sc-12923): the copy in the organisation's language, their own link where the copy has one, and a first text's stop line by their own stop link. */
 final readonly class ShiftTexts
 {
     private const int TOKEN_LENGTH = 22;
@@ -55,10 +55,11 @@ final readonly class ShiftTexts
     }
 
     /**
-     * @param array<string, mixed> $parameters besides the organisation and the event
-     * @param list<string>         $lines      after the opening sentence
+     * @param array<string, mixed> $parameters  besides the organisation and the event
+     * @param list<string>         $lines       after the opening sentence
+     * @param bool                 $linkInWords the copy places `{link}` itself, rather than ending on Your shift page
      */
-    public function rendered(Event $event, Recipient $recipient, string $type, string $key, array $parameters, array $lines, ?StaffMember $linkTo): RenderedNotification
+    public function rendered(Event $event, Recipient $recipient, string $type, string $key, array $parameters, array $lines, ?StaffMember $linkTo, bool $linkInWords = false): RenderedNotification
     {
         $number = $recipient->emailAddress ?? throw new LogicException('A text needs a number.');
         $organisation = $event->getOrganisation();
@@ -67,7 +68,7 @@ final readonly class ShiftTexts
         $stopLink = $first && !$from->takesReplies ? $this->staffStopLinks->url($organisation->getId(), $number) : null;
         $link = null === $linkTo ? null : $this->staffLinkIssuer->issue($linkTo);
 
-        return new RenderedNotification('', $this->body($event, $number, $recipient->locale, $key, $parameters, $lines, $link, $first, $stopLink), senderName: $from->sender);
+        return new RenderedNotification('', $this->body($event, $number, $recipient->locale, $key, $parameters, $lines, $link, $first, $stopLink, $linkInWords), senderName: $from->sender);
     }
 
     /** @param array<string, mixed> $parameters what the reminder card's cost takes from the meter, its links stood in for at their length */
@@ -89,18 +90,19 @@ final readonly class ShiftTexts
     }
 
     /** @param list<string> $lines */
-    private function body(Event $event, string $number, string $locale, string $key, array $parameters, array $lines, ?string $link, bool $first, ?string $stopLink): string
+    private function body(Event $event, string $number, string $locale, string $key, array $parameters, array $lines, ?string $link, bool $first, ?string $stopLink, bool $linkInWords = false): string
     {
         $words = [
             $this->translator->trans('staff.shift_text.' . $key, [
                 ...$parameters,
+                ...($linkInWords ? ['link' => $link ?? ''] : []),
                 'organisation' => PlainPunctuation::of($event->getOrganisation()->getName()),
                 'event' => PlainPunctuation::of($event->getName()),
             ], 'messages', $locale),
             ...$lines,
         ];
 
-        if (null !== $link) {
+        if (null !== $link && !$linkInWords) {
             $words[] = $this->translator->trans('staff.shift_text.shift_page', ['link' => $link], 'messages', $locale);
         }
 

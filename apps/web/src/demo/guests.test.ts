@@ -27,8 +27,10 @@ import {
   markNotInvited,
   namedOf,
   numberMatches,
+  placeName,
   placesTo,
   recordReply,
+  removePlaceName,
   startTicks,
   replyByOf,
   sampleGuests,
@@ -45,6 +47,32 @@ import { GROUPS } from './messagesTo.ts';
 
 const NONE = new Set<never>();
 const DAY = '2026-11-03';
+
+describe('an unnamed place, by the product’s rule (sc-172313)', () => {
+  const names = (list: readonly (string | null)[]) =>
+    list.map((_, at) => placeName('Ada', list, at));
+
+  it('numbers blank places from the second, counting blanks, not positions', () => {
+    expect(names([null, 'Bo', null])).toEqual(['Guest of Ada', 'Bo', 'Guest of Ada · 2']);
+    expect(names(['Bo', 'Cy', ''])).toEqual(['Bo', 'Cy', 'Guest of Ada']);
+    expect(names(['', ' '])).toEqual(['Guest of Ada', 'Guest of Ada · 2']);
+    expect(names(['Bo', null])).toEqual(['Bo', 'Guest of Ada']);
+  });
+
+  it('names Remove by the same count, a named place by its name', () => {
+    const removes = (list: readonly (string | null)[], host = 'Ada') =>
+      list.map((_, at) => removePlaceName(host, list, at, `place ${at + 1}`));
+
+    expect(removes([null, 'Bo', null])).toEqual([
+      'Remove Ada’s guest',
+      'Remove Bo',
+      'Remove Ada’s guest · 2',
+    ]);
+    expect(removes(['Bo', 'Cy', ''])).toEqual(['Remove Bo', 'Remove Cy', 'Remove Ada’s guest']);
+    expect(removes(['', ' '])).toEqual(['Remove Ada’s guest', 'Remove Ada’s guest · 2']);
+    expect(removes(['Bo', ''], '')).toEqual(['Remove Bo', 'Remove place 2']);
+  });
+});
 
 describe('the wedding counts as Messaging B counts it (pm, 7 Nov)', () => {
   const counts = countsOf(sampleGuests(WEDDING));
@@ -716,5 +744,23 @@ describe('where a reply came from (sc-1291)', () => {
     expect(line('sophie')).toBe('Coming · replied Oct 12 · from the email link');
     expect(line('camille')).toBe('Not coming · replied Oct 20');
     expect(line('kwame')).toBe('Coming · replied Oct 2');
+  });
+
+  it('names the WhatsApp button and the WhatsApp link (sc-46343)', () => {
+    const { list, pane } = guestsStart('replyFromWhatsApp', new URLSearchParams());
+    const line = (id: string) => {
+      const one = list.find((guest) => guest.id === id);
+      if (one == null) throw new Error(id);
+
+      return replyLine(one, '2026-11-04');
+    };
+
+    expect(line('kwame')).toBe('Not coming · replied Nov 3 · from the WhatsApp button');
+    expect(line('sophie')).toBe('Coming · replied Oct 12 · from the WhatsApp link');
+    expect(line('camille')).toBe('Not coming · replied Oct 20');
+    expect(pane.kind === 'guest' ? [pane.id, pane.conversation?.messages] : null).toEqual([
+      'kwame',
+      2,
+    ]);
   });
 });

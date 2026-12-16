@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 const TICK = 15_000;
 
 /** The corrected clock, read again every 15 seconds and at once when the tab comes back (sc-3585). */
-export function useServerNow(): Date {
+export function useServerNow(boundary?: number): Date {
   const [now, setNow] = useState(() => serverClock.now());
 
   useEffect(() => {
@@ -19,6 +19,14 @@ export function useServerNow(): Date {
       document.removeEventListener('visibilitychange', back);
     };
   }, []);
+
+  useEffect(() => {
+    if (boundary == null || now.getTime() >= boundary) return undefined;
+    const delay = boundary - serverClock.now().getTime();
+    if (delay > TICK) return undefined;
+    const timer = setTimeout(() => setNow(serverClock.now()), Math.max(0, delay));
+    return () => clearTimeout(timer);
+  }, [boundary, now]);
 
   return now;
 }

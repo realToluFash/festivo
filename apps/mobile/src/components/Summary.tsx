@@ -13,6 +13,7 @@ import {
   Keyboard,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  Platform,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -42,6 +43,7 @@ import { useShell } from './settingsShell.ts';
 import { Avatar, Back } from './SettingsParts.tsx';
 import { TitleFocus } from './SummaryOverlays.tsx';
 import { capChipInDisc } from '../layout/textSize.ts';
+import { sendingName } from '../kit/readOut.ts';
 import { WholeWords } from './Title.tsx';
 
 export {
@@ -288,22 +290,26 @@ export interface StepProps {
   ref?: Ref<ViewInstance> | undefined;
   /** Held while what it started is under way; the label then says so. */
   busy?: boolean;
+  /** Shown while busy; the caller reads them out (useSendingWords), as TalkBack is not told them (sc-162335). */
+  busyLabel?: string | null | undefined;
 }
 
 /** The card's one next step, the only filled button in B. */
-export function StepButton({ label, onPress, testID, ref, busy = false }: StepProps) {
+export function StepButton({ label, busyLabel, onPress, testID, ref, busy = false }: StepProps) {
+  const sending = busy ? (busyLabel ?? undefined) : undefined;
+
   return (
     <Pressable
       ref={ref}
       onPress={busy ? undefined : onPress}
       style={({ pressed }) => [styles.step, pressed && !busy && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={sendingName(Platform.OS, label, sending)}
       accessibilityState={{ disabled: busy, busy }}
       testID={testID}
     >
       <Text size={15} weight="semibold" accessible={false} style={styles.accent}>
-        {label}
+        {sending ?? label}
       </Text>
       <Glyph name="arrow" size={16} ink={tokens.colorAccent} weight={2.4} />
     </Pressable>
@@ -311,20 +317,22 @@ export function StepButton({ label, onPress, testID, ref, busy = false }: StepPr
 }
 
 /** A card's second step, in glass, so the white step stays the card's one filled button. */
-export function GlassStep({ label, onPress, testID, ref, busy = false }: StepProps) {
+export function GlassStep({ label, busyLabel, onPress, testID, ref, busy = false }: StepProps) {
+  const sending = busy ? (busyLabel ?? undefined) : undefined;
+
   return (
     <Pressable
       ref={ref}
       onPress={busy ? undefined : onPress}
       style={({ pressed }) => [pressed && !busy && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={sendingName(Platform.OS, label, sending)}
       accessibilityState={{ disabled: busy, busy }}
       testID={testID}
     >
       <Glass height={tokens.sizeHit} grows style={styles.glassStep}>
         <Text size={15} weight="semibold" accessible={false} style={styles.white}>
-          {label}
+          {sending ?? label}
         </Text>
       </Glass>
     </Pressable>

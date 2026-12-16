@@ -1,4 +1,4 @@
-import { ApiError, ApiUnreachableError } from '@soirely/api-client';
+import { ApiError, ApiUnreachableError, type GuestRoom } from '@soirely/api-client';
 import { parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js/min';
 
 import { type Translate } from './eventWords.ts';
@@ -168,7 +168,7 @@ export function contactsBody(rows: readonly ReviewRow[]): {
 /** Why From contacts' Add did not add: a read-only organisation refuses it as Add guest does, and the review list stays as it was (sc-3937). */
 export type ContactsAddFailure =
   | { kind: 'readOnly'; refusal: ReadOnlyRefusal }
-  | { kind: 'planLimit' }
+  | { kind: 'planLimit'; room: GuestRoom | null }
   | { kind: 'offline' }
   | { kind: 'failed' };
 
@@ -179,6 +179,20 @@ export function contactsAddFailureOf(
 ): ContactsAddFailure {
   const refusal = readOnlyRefusalOf(error, 'guestNotLive', t, organisation);
   if (refusal != null) return { kind: 'readOnly', refusal };
-  if (error instanceof ApiError && error.is('plan_limit_reached')) return { kind: 'planLimit' };
+  if (error instanceof ApiError && error.is('plan_limit_reached')) {
+    const { plan, allowed, used, raised, organisationId, onContract } = error.problem;
+    const room =
+      plan == null || allowed == null || used == null
+        ? null
+        : {
+            plan,
+            allowed,
+            people: used,
+            raised: raised ?? null,
+            organisationId: organisationId ?? null,
+            onContract: onContract === true,
+          };
+    return { kind: 'planLimit', room };
+  }
   return { kind: error instanceof ApiUnreachableError ? 'offline' : 'failed' };
 }

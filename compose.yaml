@@ -108,8 +108,11 @@ services:
       MAIL_FROM: ${MAIL_FROM:-Soirely <no-reply@soirely.com>}
       MAIL_WEBHOOK_SECRET: ${MAIL_WEBHOOK_SECRET:-postmark:development-webhook-secret}
       MAIL_WEBHOOK_ALLOWED_RANGES: ${MAIL_WEBHOOK_ALLOWED_RANGES:-127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      MAIL_INBOUND_SECRET: ${MAIL_INBOUND_SECRET:-}
+      MAIL_REPLY_DOMAIN: ${MAIL_REPLY_DOMAIN:-reply.mail.soirely.com}
       DNS_TXT_ENDPOINT: ${DNS_TXT_ENDPOINT:-http://smocker:8080/dns-query}
       SMS_API_BASE: ${SMS_API_BASE:-http://smocker:8080}
+      SMS_PRICING_API_BASE: ${SMS_PRICING_API_BASE:-http://smocker:8080}
       SMS_CODES_ACCOUNT_SID: ${SMS_CODES_ACCOUNT_SID:-ACcodes000000000000000000000000000}
       SMS_CODES_API_KEY_SID: ${SMS_CODES_API_KEY_SID:-SKcodes000000000000000000000000000}
       SMS_CODES_API_KEY_SECRET: ${SMS_CODES_API_KEY_SECRET:-development-codes-secret}
@@ -123,20 +126,31 @@ services:
       SMS_ALPHANUMERIC_SENDERS: ${SMS_ALPHANUMERIC_SENDERS-234=Soirely}
       WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-1}
       PHONE_CODES_SMS_ONLY_COUNTRIES: ${PHONE_CODES_SMS_ONLY_COUNTRIES:-US}
+      SOIRELY_OWN_ORGANISATIONS: ${SOIRELY_OWN_ORGANISATIONS-}
       WHATSAPP_API_BASE: ${WHATSAPP_API_BASE:-http://smocker:8080/whatsapp/v21.0}
       WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-development}
+      WHATSAPP_BUSINESS_ACCOUNT_ID: ${WHATSAPP_BUSINESS_ACCOUNT_ID:-development}
       WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-development-token}
       WHATSAPP_CODE_TEMPLATE: ${WHATSAPP_CODE_TEMPLATE:-soirely_code}
       WHATSAPP_NOTICE_TEMPLATE: ${WHATSAPP_NOTICE_TEMPLATE:-soirely_host_message}
+      WHATSAPP_CHANGE_TEMPLATE: ${WHATSAPP_CHANGE_TEMPLATE:-soirely_change_notice}
       WHATSAPP_CUE_TEMPLATE: ${WHATSAPP_CUE_TEMPLATE:-soirely_cue_soon}
       WHATSAPP_CUE_PLACE_TEMPLATE: ${WHATSAPP_CUE_PLACE_TEMPLATE:-soirely_cue_soon_place}
+      WHATSAPP_BEFORE_YOU_COME_TEMPLATE: ${WHATSAPP_BEFORE_YOU_COME_TEMPLATE:-soirely_before_you_come}
+      WHATSAPP_CUE_LATER_TEMPLATE: ${WHATSAPP_CUE_LATER_TEMPLATE:-soirely_cue_later}
       WHATSAPP_NOTICE_CATEGORY: ${WHATSAPP_NOTICE_CATEGORY:-utility}
+      WHATSAPP_INVITATION_TEMPLATE: ${WHATSAPP_INVITATION_TEMPLATE:-soirely_invitation}
+      WHATSAPP_INVITATION_NO_DATE_TEMPLATE: ${WHATSAPP_INVITATION_NO_DATE_TEMPLATE:-soirely_invitation_no_date}
       WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:-development-verify-token}
       WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-development-app-secret}
       EXPO_PUSH_API_BASE: ${EXPO_PUSH_API_BASE:-http://smocker:8080/expo}
       EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
       PADDLE_API_BASE: ${PADDLE_API_BASE:-http://smocker:8080/paddle}
       PADDLE_API_KEY: ${PADDLE_API_KEY:-development-key}
+      # The mocked invoice PDF is served at smocker.localhost, which libcurl resolves to the container's own
+      # loopback and never reads /etc/hosts for. bin/docker-entrypoint forwards this port there to Smocker,
+      # from inside the container, so it lives and dies with it (sc-118997).
+      SMOCKER_LOOPBACK_PORT: ${SMOCKER_MOCK_PORT:-8086}
       PADDLE_WEBHOOK_SECRET: ${PADDLE_WEBHOOK_SECRET:-test-paddle-webhook-secret}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:support@soirely.com}
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-BBpYfItL5wn_y4dZQoAxhKNxQup_zKeE5dUv3zoDguW0AC4cono-vAc8oqOMJfhYH2f7FUUznnupcaK4l_yyV_g}
@@ -171,6 +185,7 @@ services:
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
       MINIMUM_APP_VERSION_IOS: ${MINIMUM_APP_VERSION_IOS:-}
       MINIMUM_APP_VERSION_ANDROID: ${MINIMUM_APP_VERSION_ANDROID:-}
+      TERMS_EFFECTIVE_DATE: ${TERMS_EFFECTIVE_DATE:-}
       CORS_EXPO_WEB_ORIGIN: ${CORS_EXPO_WEB_ORIGIN:-http://localhost:8081}
       REDIS_HOST: redis
       REDIS_PORT_INTERNAL: 6379
@@ -185,8 +200,6 @@ services:
       ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-true}
       ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-scripted}
       ASSISTANT_API_KEY: ${ASSISTANT_API_KEY:-}
-      ASSISTANT_MODEL: ${ASSISTANT_MODEL:-claude-opus-5-5}
-      ASSISTANT_EFFORT: ${ASSISTANT_EFFORT:-medium}
       ASSISTANT_MAX_TOKENS: ${ASSISTANT_MAX_TOKENS:-16000}
       # FrankenPHP serves plain HTTP here; TLS terminates upstream in deployment.
       SERVER_NAME: ':80'
@@ -225,7 +238,8 @@ services:
 
   # Sends the notifications that are due (sc-104). It waits for the schema
   # rather than crash-looping on a database not yet migrated, so the stack
-  # scripts wait on it only after migrating, by its label.
+  # scripts wait on it only after migrating, by its label. It first puts the
+  # stand-in WhatsApp rate card in force (sc-149052).
   notification-worker:
     build: *api-build
     image: *api-image
@@ -237,7 +251,8 @@ services:
       - >-
         trap 'exit 0' TERM INT;
         rm -f /app/var/notifications-worker.heartbeat;
-        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
+        wait=15; until php bin/console doctrine:migrations:up-to-date --quiet; do sleep $$wait; [ $$wait -ge 120 ] || wait=$$((wait * 2)); done;
+        php bin/console app:dev:whatsapp-rates;
         exec php bin/console app:notifications:work --time-limit=3600 --memory-limit=128
     labels:
       soirely.after-migrations: 'true'
@@ -269,7 +284,7 @@ services:
       - -c
       - >-
         trap 'exit 0' TERM INT;
-        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
+        wait=15; until php bin/console doctrine:migrations:up-to-date --quiet; do sleep $$wait; [ $$wait -ge 120 ] || wait=$$((wait * 2)); done;
         exec php bin/console app:service:heartbeat --time-limit=3600 --memory-limit=128
     labels:
       soirely.after-migrations: 'true'
@@ -310,7 +325,7 @@ services:
       - -c
       - >-
         trap 'exit 0' TERM INT;
-        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
+        wait=15; until php bin/console doctrine:migrations:up-to-date --quiet; do sleep $$wait; [ $$wait -ge 120 ] || wait=$$((wait * 2)); done;
         grep -E '^[[:space:]]*[^#[:space:]]' /app/config/crontab;
         [ ${SCHEDULER_DELAY_SECONDS:-0} = 0 ] && exec supercronic -json /app/config/crontab;
         sed 's# php /app/bin/console # sleep ${SCHEDULER_DELAY_SECONDS:-0} \&\& php /app/bin/console #'
@@ -366,81 +381,37 @@ services:
       AWS_DEFAULT_REGION: ${STORAGE_REGION:-us-east-1}
       AWS_ACCESS_KEY_ID: ${STORAGE_KEY:-test}
       AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET:-test}
-      PERSISTENCE: 1
+      # The buckets, from infra/storage/ready.d/buckets.sh, which LocalStack runs on every start.
+      BUCKET_PRIVATE: ${STORAGE_BUCKET_PRIVATE:-soirely-private}
+      BUCKET_PUBLIC: ${STORAGE_BUCKET_PUBLIC:-soirely-public}
+      # The api's own default, so the bucket and the api never admit different origins.
+      CORS_WEB_ORIGIN: ${CORS_WEB_ORIGIN:-http://localhost:5173}
       # Checked, so a URL signed for one host and sent to another is refused here as it is on S3 (sc-1055).
       S3_SKIP_SIGNATURE_VALIDATION: 0
     ports:
       - '${STORAGE_PORT:-4566}:4566'
     volumes:
-      - storage-data:/var/lib/localstack
+      - ./infra/storage/ready.d:/etc/localstack/init/ready.d:ro
     healthcheck:
       # Accepts "available" (ready, unused) and "running" (ready, used). Matching
       # only the first reports a working stack as unhealthy the moment anything
-      # touches it.
+      # touches it. The second check holds the store unhealthy until the buckets exist, and
+      # a hook that failed (state ERROR) still completes, so it is refused by name.
       test:
         - CMD-SHELL
         - >-
           curl -sf http://localhost:4566/_localstack/health | grep -qE
           '"s3": ?"(available|running)"'
+          && curl -sf http://localhost:4566/_localstack/init/ready | grep -qE
+          '"completed": ?true'
+          && ! curl -sf http://localhost:4566/_localstack/init/ready | grep -qE
+          '"state": ?"ERROR"'
       interval: 60s
       timeout: 5s
       retries: 3
       start_period: 60s
       start_interval: 2s
     restart: unless-stopped
-
-  # Creates the buckets and exits. Re-run after changing them:
-  #   docker compose up storage-init
-  storage-init:
-    image: amazon/aws-cli:2.22.0
-    depends_on:
-      storage:
-        condition: service_healthy
-    environment:
-      BUCKET_PRIVATE: ${STORAGE_BUCKET_PRIVATE:-soirely-private}
-      BUCKET_PUBLIC: ${STORAGE_BUCKET_PUBLIC:-soirely-public}
-      AWS_ACCESS_KEY_ID: ${STORAGE_KEY:-test}
-      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET:-test}
-      AWS_DEFAULT_REGION: ${STORAGE_REGION:-us-east-1}
-      # The api's own default, so the bucket and the api never admit different origins.
-      CORS_WEB_ORIGIN: ${CORS_WEB_ORIGIN:-http://localhost:5173}
-    entrypoint:
-      - sh
-      - -c
-      - |
-        E=http://storage:4566
-        aws --endpoint-url $$E s3 mb s3://$${BUCKET_PRIVATE} 2>/dev/null || true
-        aws --endpoint-url $$E s3 mb s3://$${BUCKET_PUBLIC} 2>/dev/null || true
-
-        # Deny anonymous reads on the private bucket EXPLICITLY. Relying on a
-        # default is how a local environment ends up more permissive than
-        # production, and the difference stays invisible until something
-        # private turns out to be readable by anybody holding the URL.
-        aws --endpoint-url $$E s3api put-public-access-block \
-          --bucket $${BUCKET_PRIVATE} \
-          --public-access-block-configuration \
-          BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
-
-        # A cover photo's original carries its EXIF and GPS until the API
-        # re-encodes and deletes it. One a closed tab never confirmed or
-        # cancelled is deleted after a day (sc-3590).
-        aws --endpoint-url $$E s3api put-bucket-lifecycle-configuration \
-          --bucket $${BUCKET_PRIVATE} --lifecycle-configuration \
-          '{"Rules":[{"ID":"event-cover-uploads","Status":"Enabled","Filter":{"Prefix":"event_cover/"},"Expiration":{"Days":1}}]}'
-
-        # The web client PUTs a cover straight to the private bucket, so the
-        # store must answer that preflight for the web origin alone. A
-        # deployed store needs the same rule (docs/architecture/sessions.md).
-        aws --endpoint-url $$E s3api put-bucket-cors --bucket $${BUCKET_PRIVATE} --cors-configuration \
-          '{"CORSRules":[{"AllowedOrigins":["'$${CORS_WEB_ORIGIN}'"],"AllowedMethods":["PUT"],"AllowedHeaders":["Content-Type"]}]}'
-
-        # The public bucket is public on purpose: an invitation page is read by
-        # a guest with no account and no credentials.
-        aws --endpoint-url $$E s3api put-bucket-policy --bucket $${BUCKET_PUBLIC} --policy \
-          '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::'$${BUCKET_PUBLIC}'/*"}]}'
-
-        echo "buckets ready"
-    restart: 'no'
 
   # The web client.
   #
@@ -477,6 +448,8 @@ services:
       SOIRELY_SUPPORT_EMAIL: ${SUPPORT_EMAIL:-support@soirely.com}
       # Paddle's client-side token (sc-3933): unset, Update on plan and billing has no hosted page to open.
       SOIRELY_PADDLE_CLIENT_TOKEN: ${PADDLE_CLIENT_TOKEN:-}
+      # Only a QA stack's stub of Paddle.js (`qa-env paddle-stub`); unset is Paddle's CDN.
+      SOIRELY_PADDLE_SCRIPT_URL: ${PADDLE_SCRIPT_URL:-}
     ports:
       - '${WEB_PORT:-5173}:80'
     healthcheck:
@@ -521,14 +494,17 @@ services:
     image: thiht/smocker:0.18.5
     # The mocks live in memory and `smocker-init` does not run again when Docker
     # restarts, so every start loads them here.
+    environment:
+      SMOCKER_MOCK_PORT: ${SMOCKER_MOCK_PORT:-8086}
     command:
       - sh
       - -c
       - |
+        sed "s/SMOCKER_MOCK_PORT/$$SMOCKER_MOCK_PORT/g" /mocks/mocks.yml > /tmp/mocks.yml
         (
           until wget -q --spider http://localhost:8081/version 2>/dev/null; do sleep 1; done
           wget -q -O /dev/null --header 'Content-Type: application/x-yaml' \
-            --post-file /mocks/mocks.yml 'http://localhost:8081/mocks?reset=true' \
+            --post-file /tmp/mocks.yml 'http://localhost:8081/mocks?reset=true' \
             && echo 'Mocks loaded'
         ) &
         exec /opt/smocker
@@ -555,11 +531,14 @@ services:
         condition: service_healthy
     volumes:
       - ./infra/smocker:/mocks:ro
+    environment:
+      SMOCKER_MOCK_PORT: ${SMOCKER_MOCK_PORT:-8086}
     entrypoint:
       - sh
       - -c
-      - 'curl -fsS -XPOST --header "Content-Type: application/x-yaml"
-        --data-binary "@/mocks/mocks.yml"
+      - 'sed "s/SMOCKER_MOCK_PORT/$$SMOCKER_MOCK_PORT/g" /mocks/mocks.yml > /tmp/mocks.yml
+        && curl -fsS -XPOST --header "Content-Type: application/x-yaml"
+        --data-binary "@/tmp/mocks.yml"
         "http://smocker:8081/mocks?reset=true" && echo "Mocks loaded"'
     restart: 'no'
 
@@ -599,7 +578,6 @@ services:
     restart: unless-stopped
 
 volumes:
-  storage-data:
   postgres-data:
   redis-data:
   mercure-data:

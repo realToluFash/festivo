@@ -363,6 +363,24 @@ final class PaddleWebhookTest extends ApiTestCase
     }
 
     #[Test]
+    public function aStaffTermOverASubscriptionPaddleCancelledIsNotReportedAndOneItStillBillsIs(): void
+    {
+        $this->deliver($this->subscriptionEvent('evt_created', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z'));
+        $this->subscription()->changePlan(Plan::Enterprise, SubscriptionSource::Invoice);
+        self::em()->flush();
+        $periodEnd = new DateTimeImmutable('2027-02-28T09:00:00Z');
+        $id = $this->subscription()->getId()->toRfc4122();
+
+        self::assertSame([
+            [],
+            [[LogLevel::CRITICAL, 'Billing reconciliation: subscription ' . $id . ' differs from the provider, plan enterprise here, free there.']],
+        ], Vec\map([
+            new SubscriptionState(SubscriptionSource::Paddle, 'sub_1', Plan::Free, SubscriptionStatus::Cancelled, $periodEnd),
+            new SubscriptionState(SubscriptionSource::Paddle, 'sub_1', Plan::Free, SubscriptionStatus::Active, $periodEnd),
+        ], fn (SubscriptionState $state): array => $this->reconcile(new ScriptedPaymentProvider($state))));
+    }
+
+    #[Test]
     public function anEventIsReportedUndeliveredOnceTheNightAfterPaddlesLastAttemptOnEveryPage(): void
     {
         /** @var Ref<list<array{0: string, 1: mixed}>> $sent */

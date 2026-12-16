@@ -14,7 +14,19 @@ import { type DemoGroup } from './budgetSample.ts';
 import { type CeilingState } from './BudgetParts.tsx';
 import { type Category } from './vendors.ts';
 import { NO_COSTS_STATES, exampleIn, typedMinor } from './quotes.ts';
+import {
+  ADD_MENU_STATES,
+  MENU_LINE_PAGES,
+  MENU_SAMPLES,
+  MENU_STATES,
+  MW,
+  figuresOf,
+  menuHeads,
+  menuLineOf,
+  sampleOf,
+} from './menuLine.ts';
 import { headlineOf, ratesSample } from './staffRates.ts';
+import { SWITCH_PAGES, isSwitchState, switchLinesOf } from './switchToMenu.ts';
 import { CATEGORY_WORDS } from './vendorsWords.ts';
 
 /** The Budget home's states (spec §9: the Web board, the Ceiling board, and the margin and templates states drawn on the home). */
@@ -26,6 +38,8 @@ export const WEB_STATES = [
   'all_priced',
   'live_heads',
   'one_figure',
+  'live_upper',
+  'live_upper_down',
   'not_live',
   'failed',
   'not_found',
@@ -46,6 +60,8 @@ export const WEB_STATES = [
   'removed_last_expired',
   'undo_refused_currency',
   'undo_refused_expired',
+  'removed_emptying',
+  'removed_filling',
   'add_cost',
   'add_cost_blank',
   'add_cost_fixed',
@@ -127,8 +143,19 @@ export const DUE_NOW_STATES = [
   'due_failed',
 ] as const;
 
+/** sc-164881: the Staff line opened in place, removed, put back or refused, and Add a cost after. */
+export const STAFF_LINE_STATES = [
+  'staff_opened',
+  'staff_removed',
+  'staff_removed_taken',
+  'staff_undo_refused',
+  'staff_add_cost',
+  'staff_add_cost_picked',
+] as const;
+
 export const HOME_STATES: readonly string[] = [
   ...WEB_STATES,
+  ...STAFF_LINE_STATES,
   ...CEILING_STATES,
   ...MARGIN_STATES,
   ...HOME_TEMPLATE_STATES,
@@ -154,6 +181,13 @@ export function lineAmounts(line: CostLine, heads: Heads): { settled: number; if
 
       return { settled: staff, ifAll: staff };
     }
+    case 'fromMenu': {
+      // The NGN sample shows the menu line's own figures; the budget around it stays the sample wedding's, in pounds.
+      const sample = sampleOf(line);
+      const menu = figuresOf(sample.currency == null ? sample : MENU_SAMPLES.average);
+
+      return { settled: menu.confirmed, ifAll: menu.potential };
+    }
     default:
       return { settled: line.rate, ifAll: line.rate };
   }
@@ -178,11 +212,36 @@ export function sumLines(
 }
 
 export function headsOf(state: string): Heads {
+  if (Object.hasOwn(MENU_STATES, state) || ADD_MENU_STATES.includes(state) || isSwitchState(state))
+    return menuHeads(state);
   if (state === 'zero_heads') return { coming: 0, ifAllCome: HEADS.ifAllCome };
   if (state === 'live_heads') return { coming: HEADS.coming + 2, ifAllCome: HEADS.ifAllCome };
-  if (state === 'one_figure') return { coming: HEADS.coming, ifAllCome: HEADS.coming };
+  if (state === 'one_figure' || state === 'live_upper_down')
+    return { coming: HEADS.coming, ifAllCome: HEADS.coming };
+  if (state === 'live_upper') return { coming: HEADS.coming, ifAllCome: HEADS.coming + 1 };
 
   return { coming: HEADS.coming, ifAllCome: HEADS.ifAllCome };
+}
+
+const GUESTS_CHANGED = 'The guest counts changed';
+
+/** sc-160227: the settled total stayed, so the line says how the printed upper figure moved. */
+export function upperWords(opening: string, before: number, after: number): string {
+  const moved = Math.round(after / 100) - Math.round(before / 100);
+  if (moved === 0) return `${opening}, so the total is the same.`;
+
+  return `${opening}, so the settled total is the same and the upper figure went ${moved > 0 ? 'up' : 'down'} by ${whole(Math.abs(moved) * 100)}.`;
+}
+
+/** An invited guest with no reply is added on the one-figure card, then recorded Not coming. */
+export function upperLiveWords(state: string): string | null {
+  const ifAll = (heads: string) => sumLines(linesOf(state), headsOf(heads)).ifAll;
+  if (state === 'live_upper')
+    return upperWords(GUESTS_CHANGED, ifAll('one_figure'), ifAll('live_upper'));
+  if (state === 'live_upper_down')
+    return upperWords(GUESTS_CHANGED, ifAll('live_upper'), ifAll('live_upper_down'));
+
+  return null;
 }
 
 export function linesOf(state: string): CostLine[] {
@@ -201,6 +260,8 @@ export function linesOf(state: string): CostLine[] {
   if (state === 'removed_priced') return lines.filter((one) => one.id !== 'dj');
   if (state === 'removed_not_priced') return lines.filter((one) => one.id !== 'arch');
   if (state === 'removed_nothing_yet') return lines.filter((one) => one.id !== 'centre');
+  if (state === REMOVED_EMPTYING) return lines.filter((one) => one.id === 'drinks');
+  if (state === REMOVED_FILLING) return [];
   if (
     state === 'first_time' ||
     state === 'nothing_to_start' ||
@@ -209,7 +270,16 @@ export function linesOf(state: string): CostLine[] {
   )
     return [];
   if (state === 'add_cost_added') return [...lines, { ...WELCOME_DRINKS }];
-  if (state === 'staff_line') return [...lines, { ...STAFF_LINE }];
+  if (state === 'staff_line' || state === 'staff_opened') return [...lines, { ...STAFF_LINE }];
+  if (state === 'add_cost_menu_one') return lines.filter((one) => one.id !== 'drinks');
+  if (isSwitchState(state)) return switchLinesOf(state, lines);
+  const menu = MENU_STATES[state];
+  if (menu != null) {
+    const name = state === 'menu_undo_refused' ? 'Catering' : undefined;
+    const withMenu = lines.map((one) => (one.id === 'dinner' ? menuLineOf(menu, name) : one));
+
+    return state === 'menu_removed' ? withMenu.filter((one) => one.basis !== 'fromMenu') : withMenu;
+  }
 
   return lines;
 }
@@ -326,8 +396,9 @@ export const STAFF_LINE: CostLine = {
   rate: 0,
 };
 
-export const STAFF_REFUSED =
-  'The budget already has a staff-time cost. Choose another way it is counted.';
+export const STAFF_TAKEN = 'The budget already has a staff-time cost.';
+
+export const STAFF_REFUSED = `${STAFF_TAKEN} Choose another way it is counted.`;
 
 export function ceilingProblem(typed: string, currency = CURRENCY): string | null {
   const text = typed.trim();
@@ -382,6 +453,11 @@ export function categoryCeilingsLine(ceilings: Partial<Record<CeilingKey, number
   } than the event’s ceiling.`;
 }
 
+/** sc-173259: Dinner removed with Undo focused, then another session empties or fills Costs. */
+export const REMOVED_EMPTYING = 'removed_emptying';
+export const REMOVED_FILLING = 'removed_filling';
+export const REMOVED_LIVE: readonly string[] = [REMOVED_EMPTYING, REMOVED_FILLING];
+
 /** The states where the event's only cost, Dinner, has just been removed. */
 export const LAST_REMOVED: readonly string[] = [
   'removed_last',
@@ -392,13 +468,24 @@ export const LAST_REMOVED: readonly string[] = [
   'undo_refused_expired',
 ];
 
-export type UndoRefusal = 'currency' | 'expired';
+export type UndoRefusal = 'currency' | 'expired' | 'staff' | 'menu';
 
 /** Why Undo cannot put a removed line back (sc-85, decided 19 Nov, #72349 and #72668). */
 export const UNDO_REFUSED: Readonly<Record<UndoRefusal, string>> = {
   currency: 'Not put back. The event’s currency has changed since it was removed.',
   expired: 'Not put back. It was removed more than a day ago.',
+  staff: `Not put back. ${STAFF_TAKEN}`,
+  menu: MW.notBack,
 };
+
+/** The states where the Staff line has just been removed; in staff_removed_taken one was added since in another tab. */
+export const STAFF_REMOVED: readonly string[] = [
+  'staff_removed',
+  'staff_removed_taken',
+  'staff_undo_refused',
+  'staff_add_cost',
+  'staff_add_cost_picked',
+];
 
 export function undoRefusalOf(state: string): UndoRefusal | null {
   if (state.endsWith('_currency') && LAST_REMOVED.includes(state)) return 'currency';
@@ -431,6 +518,14 @@ export const BUDGET_PAGES: readonly DemoGroup[] = [
       {
         to: at('one_figure'),
         name: 'Everybody has replied: one figure, Replies do not change this',
+      },
+      {
+        to: at('live_upper'),
+        name: 'A live change: a guest invited, only the upper figure went up',
+      },
+      {
+        to: at('live_upper_down'),
+        name: 'A live change: that guest not coming, the upper figure went down',
       },
       { to: at('not_live'), name: 'Not live, with Try now' },
       { to: at('failed'), name: 'Did not load' },
@@ -465,6 +560,35 @@ export const BUDGET_PAGES: readonly DemoGroup[] = [
       },
       { to: at('undo_refused_currency'), name: 'Undo refused: the currency has changed' },
       { to: at('undo_refused_expired'), name: 'Undo refused: removed more than a day ago' },
+      {
+        to: at(REMOVED_EMPTYING),
+        name: 'One of two costs removed, the other removed in another tab: Costs empties, Undo keeps focus',
+      },
+      {
+        to: at(REMOVED_FILLING),
+        name: 'The only cost removed, a cost added in another tab: Costs fills, Undo keeps focus',
+      },
+    ],
+  },
+  {
+    name: 'The Staff line, opened and removed (sc-164881)',
+    states: [
+      {
+        to: at('staff_line'),
+        name: 'The Staff line: its name opens it, Staff rates is its own link',
+      },
+      { to: at('staff_opened'), name: 'Opened in place: Cancel and Remove, no rate' },
+      { to: at('staff_removed'), name: 'Removed: the range down by Staff rates’ total, with Undo' },
+      {
+        to: at('staff_removed_taken'),
+        name: 'Removed, a staff-time cost since added in another tab: press Undo',
+      },
+      { to: at('staff_undo_refused'), name: 'Undo refused: the budget already has one' },
+      { to: at('staff_add_cost'), name: 'Add a cost after the removal: Per staff hour offered' },
+      {
+        to: at('staff_add_cost_picked'),
+        name: 'Add a cost after the removal: Per staff hour picked',
+      },
     ],
   },
   {
@@ -580,6 +704,8 @@ export const BUDGET_PAGES: readonly DemoGroup[] = [
     name: 'Templates on the Budget page (Budget-A-Templates)',
     states: [{ to: at('nothing_to_start'), name: 'First time with nothing to start from' }],
   },
+  MENU_LINE_PAGES,
+  SWITCH_PAGES,
 ];
 
 export interface Markups {
@@ -618,7 +744,10 @@ export const FEE_MARKUPS: Markups = { ...MARKUPS, prices: { [FEE_LINE.id]: PLANN
 /** The plain face's lines (sc-75696): a line at 0 is priced only with a client price of its own above 0. */
 export function plainLines(lines: readonly CostLine[], markups: Markups): CostLine[] {
   return lines.map((line) =>
-    line.rate === 0 && line.basis !== 'perStaffHour' && !((markups.prices[line.id] ?? 0) > 0)
+    line.rate === 0 &&
+    line.basis !== 'perStaffHour' &&
+    line.basis !== 'fromMenu' &&
+    !((markups.prices[line.id] ?? 0) > 0)
       ? { ...line, rate: null }
       : line,
   );

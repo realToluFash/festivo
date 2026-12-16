@@ -1,3 +1,4 @@
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { nameToSave } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { type RefObject, useRef, useState } from 'react';
@@ -49,7 +50,7 @@ export function NameScreen({
   const typed = useRef(held);
   const field = useRef<TextInputInstance>(null);
   const [changed, setChanged] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError, errorAttempt] = useFieldRefusal<string | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const [saving, setSaving] = useState(false);
   const leaves = useLeaveAsk(open && changed && !saving, () => setDiscarding(true), onClose);
@@ -108,7 +109,7 @@ export function NameScreen({
       )}
       testID="account.name.screen"
     >
-      <Field label={t('account.fullName')} error={error}>
+      <Field label={t('account.fullName')} error={error} errorAttempt={errorAttempt}>
         <TextField
           ref={field}
           defaultValue={held}

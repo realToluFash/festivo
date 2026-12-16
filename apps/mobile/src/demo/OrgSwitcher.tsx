@@ -13,7 +13,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useWindowDimensions, type ViewInstance } from 'react-native';
+import { StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { arrive } from '../components/OrgMark.tsx';
@@ -24,6 +24,15 @@ import type { Tell } from '../components/TodayParts.tsx';
 import type { OrgOpening } from '../components/todayShell.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { CreateWalkWindow, type WalkOpening, deviceNow } from '../components/CreateWalkWindow.tsx';
+import { TermsReadyWindow } from './termsAtFounding/TermsReadyWindow.tsx';
+import type { TermsMode } from './termsAtFounding/terms.ts';
+import { NotAvailableWindow } from './countryNotAvailable/NotAvailableWindow.tsx';
+import {
+  type NotAvailableOpening,
+  type NotAvailableState,
+  backFromReady,
+  openingOf,
+} from './countryNotAvailable/rules.ts';
 import { inModal } from '../kit/anchoredMenu.ts';
 import { type Walk, type WalkAnswer, freshWalk } from '../kit/createWalk.ts';
 import {
@@ -122,6 +131,8 @@ const landing: { words: string | null } = { words: null };
 export function OrgSwitcherProvider({
   state,
   create = null,
+  terms = null,
+  notAvailable = null,
   none = false,
   invited = false,
   place = null,
@@ -134,6 +145,10 @@ export function OrgSwitcherProvider({
   place?: Place | null;
   /** ?create=: the walk opens on load in that state; `created` lands in the new organisation. */
   create?: CreateState | null;
+  /** ?terms=: step 3 is sc-150522's, with the Terms line or with none while the Terms are unpublished, `name` its name. */
+  terms?: { mode: TermsMode; name: string } | null;
+  /** ?create=country-not-available…: step 2 with Cuba chosen (sc-150613, sc-158854), drawn alone. */
+  notAvailable?: NotAvailableState | null;
   /** ?orgs=none: Folake in no organisation. */
   none?: boolean;
   /** With none, ?state=invitations: her two invitations waiting. */
@@ -302,6 +317,15 @@ export function OrgSwitcherProvider({
     };
   }, []);
   const onCancelWalk = useCallback(() => setWalkOpen(false), []);
+  const [refusing, setRefusing] = useState<NotAvailableOpening | null>(null);
+  const [readying, setReadying] = useState<Walk | null>(null);
+
+  useEffect(() => {
+    if (notAvailable == null) return undefined;
+    const wait = setTimeout(() => setRefusing(openingOf(notAvailable)), OPEN_AFTER_MS);
+
+    return () => clearTimeout(wait);
+  }, [notAvailable]);
   const onCreated = useCallback(
     (walk: Walk) => {
       const place = foundedPlace(walk);
@@ -359,6 +383,8 @@ export function OrgSwitcherProvider({
     },
     [t],
   );
+  const termsUp = terms != null && walking?.walk.step === 3 && walkOpen;
+  const nigeriaUp = refusing != null || readying != null;
   const switcher = useMemo<Switcher>(
     () => ({
       register,
@@ -376,7 +402,16 @@ export function OrgSwitcherProvider({
   return (
     <SwitcherContext.Provider value={switcher}>
       <SwitchedProvider slot={slot} switched={switched}>
-        {children}
+        {terms == null && notAvailable == null ? (
+          children
+        ) : (
+          <View
+            style={styles.fill}
+            importantForAccessibility={termsUp || nigeriaUp ? 'no-hide-descendants' : 'auto'}
+          >
+            {children}
+          </View>
+        )}
       </SwitchedProvider>
       {frame != null && (
         <OrgDropDown
@@ -404,31 +439,81 @@ export function OrgSwitcherProvider({
           onNotNow={() => setSession(notNow(store.session))}
         />
       )}
-      {walking != null && (
-        <CreateWalkWindow
-          key={`walk${walking.visit}`}
-          opening={walking}
-          open={walkOpen}
+      {refusing != null && (
+        <NotAvailableWindow
+          opening={refusing}
           email={VIEWER.email}
-          statusBar={statusBar}
           currencies={SAMPLE_CURRENCIES}
-          managedBanner={
-            <ManagedBanner
-              onChange={() => {
-                onCancelWalk();
-                setTimeout(() => router.push('/demo/settings/account'), SETTLED_MS);
-              }}
-              testID="createWalk.managed"
-            />
-          }
-          create={sendWalk}
-          onCancel={onCancelWalk}
-          onCreated={onCreated}
+          statusBar={statusBar}
+          onOnward={(walk) => {
+            setRefusing(null);
+            setReadying({ ...walk, step: 3, refusal: null });
+          }}
+          onClose={() => setRefusing(null)}
         />
       )}
+      {readying != null && (
+        <TermsReadyWindow
+          walk={readying}
+          terms="unpublished"
+          asksDiscard
+          email={VIEWER.email}
+          currencies={SAMPLE_CURRENCIES}
+          statusBar={statusBar}
+          create={sendWalk}
+          onBack={() => {
+            setReadying(null);
+            setRefusing(backFromReady(readying));
+          }}
+          onClose={() => setReadying(null)}
+          onCreated={(made) => {
+            setReadying(null);
+            onCreated(made);
+          }}
+        />
+      )}
+      {walking != null &&
+        (terms != null && walking.walk.step === 3 ? (
+          walkOpen && (
+            <TermsReadyWindow
+              key={`terms${walking.visit}`}
+              walk={{ ...walking.walk, name: terms.name }}
+              terms={terms.mode}
+              email={VIEWER.email}
+              currencies={SAMPLE_CURRENCIES}
+              statusBar={statusBar}
+              create={sendWalk}
+              onClose={onCancelWalk}
+              onCreated={onCreated}
+            />
+          )
+        ) : (
+          <CreateWalkWindow
+            key={`walk${walking.visit}`}
+            opening={walking}
+            open={walkOpen}
+            email={VIEWER.email}
+            statusBar={statusBar}
+            currencies={SAMPLE_CURRENCIES}
+            managedBanner={
+              <ManagedBanner
+                onChange={() => {
+                  onCancelWalk();
+                  setTimeout(() => router.push('/demo/settings/account'), SETTLED_MS);
+                }}
+                testID="createWalk.managed"
+              />
+            }
+            create={sendWalk}
+            onCancel={onCancelWalk}
+            onCreated={onCreated}
+          />
+        ))}
     </SwitcherContext.Provider>
   );
 }
+
+const styles = StyleSheet.create({ fill: { flex: 1 } });
 
 /** True under the paused page (?held=paused), where the openers name the paused organisation with no role (sc-83881). */
 export const PausedHere = createContext(false);

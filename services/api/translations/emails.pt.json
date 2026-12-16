@@ -154,8 +154,15 @@
     "signInRules.changed.footer": "Está a receber esta mensagem porque é membro de {organisation}.",
     "organisationDeleted.subject": "A organização {organisation} foi eliminada",
     "organisationDeleted.body": "{name} eliminou {organisation} a {when}. Desde então, ninguém pode aceder à organização, aos seus eventos nem a nada do que contêm.",
+    "organisationDeleted.closed": "A Soirely encerrou {organisation} a {when}, como permite a cláusula 7.4 dos Termos da Soirely. Desde então, ninguém pode aceder à organização, aos seus eventos nem a nada do que contêm.",
     "organisationDeleted.restore": "O apoio ao cliente da Soirely pode restaurá-la até {deadline}; depois disso, desaparece de vez.",
     "organisationDeleted.footer": "Está a receber esta mensagem porque era membro de {organisation}.",
+    "messagesStopped.subject": "As mensagens de {organisation} foram suspensas",
+    "messagesStopped.body": "A Soirely suspendeu todas as mensagens de {organisation} para convidados, equipa e clientes em {when}, como permite a cláusula 7.4 dos Termos da Soirely. Os seus eventos, convidados e equipa não foram afetados, e nada é enviado por e-mail, SMS ou WhatsApp até a Soirely voltar a permitir as mensagens.",
+    "messagesStopped.footer": "Está a receber esta mensagem porque é proprietário de {organisation}.",
+    "messagesResumed.subject": "As mensagens de {organisation} voltam a ser enviadas",
+    "messagesResumed.body": "A Soirely voltou a permitir as mensagens de {organisation} em {when}. As mensagens que deviam ter sido enviadas enquanto estiveram suspensas não foram enviadas, por isso envie de novo o que ainda for preciso.",
+    "messagesResumed.footer": "Está a receber esta mensagem porque é proprietário de {organisation}.",
     "organisationExport.subject": "A sua exportação está pronta: {organisation}",
     "organisationExport.body": "O arquivo com tudo o que {organisation} guarda está pronto (data do pedido: {when}). Transfere-se uma só vez, até {deadline}, e apenas por si, com sessão iniciada.",
     "organisationExport.download": "Transfira-o: {link}",
@@ -265,5 +272,7 @@
     "retentionNotice.event": "· {event}, terminado: {day}",
     "retentionNotice.what": "O nome e os dados de contacto de cada convidado são eliminados, apenas desse evento. A resposta, o lugar e o contributo para as contagens, bem como os custos do evento, mantêm-se. Os dados eliminados não podem ser recuperados.",
     "retentionNotice.hold": "Para deixar um evento fora desta execução, retenha-o antes de {instant}. Um proprietário ou um administrador pode fazê-lo em Definições > Dados e controlo > Eliminar os dados dos convidados após um evento, indicando um motivo. O evento fica fora de todas as execuções até um proprietário ou um administrador o libertar:",
-    "retentionNotice.footer": "Recebe esta mensagem porque é proprietário ou administrador de {organisation}."
+    "retentionNotice.export": "Ninguém pode reter um evento no seu plano. Para guardar primeiro a lista de convidados de um evento, abra a página Convidados e escolha Exportar. Cada evento é exportado separadamente.",
+    "retentionNotice.footer": "Recebe esta mensagem porque é proprietário ou administrador de {organisation}.",
+    "planEnquiry.trialEnds": "A organização está num teste do Enterprise até {day}."
 }

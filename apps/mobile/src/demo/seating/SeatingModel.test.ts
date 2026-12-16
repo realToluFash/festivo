@@ -70,6 +70,7 @@ import {
   ringOut,
   stackOn,
   tipPlace,
+  tipArea,
 } from './SeatingGeometry.ts';
 import {
   SEATING_STATES,
@@ -88,6 +89,7 @@ import {
   handlesLive,
   itemOf,
   isTable,
+  litNow,
   listed,
   noSectionLine,
   sectionDeleteLine,
@@ -101,9 +103,12 @@ import {
   tableCount,
   trayCount,
   whatGoes,
+  withoutCount,
   withSpace,
   ofWords,
   partyOf,
+  groupCounts,
+  trayShown,
   seatedId,
   seatOf,
   swapLine,
@@ -132,7 +137,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(146);
+    expect(SEATING_STATES).toHaveLength(171);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -181,6 +186,21 @@ describe('the sample agrees with Messaging B (142 invited, 96 coming)', () => {
     expect(trayCount(pad.tray)).toBe(12);
     expect(seatedCount(pad.items) + trayCount(pad.tray)).toBe(COMING);
     expect(freeCount(pad.items)).toBe(36);
+  });
+
+  it('Without a seat counts the rows it lists, the undecided too while Not sure yet is on (sc-177723)', () => {
+    expect(withoutCount({ ...pad, showNotYet: true })).toBe(15);
+    expect(withoutCount({ ...pad, showNotYet: false })).toBe(12);
+  });
+
+  it('the tray and the phone’s fold row both show that count (sc-177723)', () => {
+    const at = (file: string) => readFileSync(join('src', 'demo', 'seating', file), 'utf8');
+    expect(at('SeatingPanel.tsx')).toMatch(
+      /export function Tray\([\s\S]*?const count = withoutCount\(m\);/u,
+    );
+    expect(at('SeatingPhone.tsx')).toMatch(
+      /function Without\([\s\S]*?const rows = unseated\(m\);\s*const n = withoutCount\(m\);/u,
+    );
   });
 
   it('on the day: 93 seated, Joaquín Ruiz + 1 and Marta Silva without, 27 free', () => {
@@ -715,6 +735,18 @@ describe('seating a party', () => {
     expect(undone.bar).toEqual({ kind: 'white', words: 'Undone. Everything is back as it was.' });
   });
 
+  it('lights every place the party fits at whole while picked, and lets them go on Cancel (sc-145124)', () => {
+    const fits = pad.items.filter((it) => free(it) >= 2).map((it) => it.id);
+    expect(fits.length).toBeGreaterThan(0);
+    expect(fits.length).toBeLessThan(pad.items.length);
+    expect(litNow(kwame)).toEqual(fits);
+    expect(litNow(run(kwame, { type: 'cancelPick' }))).toEqual([]);
+    const room = readFileSync(join(__dirname, 'SeatingRoom.tsx'), 'utf8');
+    expect(room).toContain('litNow(m).forEach((id) => add(id, { lit: true }));');
+    const views = readFileSync(join(__dirname, 'SeatingViews.tsx'), 'utf8');
+    expect(views).toContain('const lit = litNow(m);');
+  });
+
   it('never twice: a full table is refused and nothing changes', () => {
     const m = run(pad, { type: 'pick', id: 'lucia' }, { type: 'tapItem', id: 't1' });
     expect(m.bar?.words).toBe('Table 1 is full. Pick another table, or move someone off it first.');
@@ -807,6 +839,62 @@ describe('seating a party', () => {
     expect(startOf('everyoneSeated', 'landscape').tray).toEqual([]);
     expect(startOf('everyoneSeated', 'phone').tray).toEqual([]);
     expect(nobodyComing(startOf('everyoneSeated', 'phone'))).toBe(false);
+  });
+
+  it('with everyone coming seated, Also show lists the undecided, and one can be seated (sc-5033, 12 Dec)', () => {
+    const seated = startOf('everyoneSeated', 'landscape');
+    expect(trayShown(seated)).toEqual([]);
+    const on = run(seated, { type: 'notYet' });
+    expect(trayShown(on).map((p) => p.id)).toEqual(['hugo', 'nadia']);
+    expect(groupCounts(on)).toEqual([
+      { group: 'Work', n: 1 },
+      { group: 'Friends', n: 2 },
+    ]);
+    const picked = run(on, { type: 'pick', id: 'hugo' });
+    expect(picked.picked).toBe('hugo');
+    const table = picked.items.find((it) => isTable(it) && free(it) >= 1);
+    if (table == null) throw new Error('no free seat');
+    const hugo = run(picked, { type: 'seatAt', id: table.id });
+    expect(seatOf(hugo, 'Hugo Lambert')?.item).toBe(table.id);
+    expect(hugo.notYet.map((p) => p.id)).toEqual(['nadia']);
+    expect(trayShown(hugo).map((p) => p.id)).toEqual(['nadia']);
+    expect(run(hugo, { type: 'undo' }).notYet.map((p) => p.id)).toEqual(['hugo', 'nadia']);
+  });
+
+  it('a seated undecided guest counts as neither seated nor coming, and No seat lists them as undecided (sc-4016)', () => {
+    const seatHugo = (m: Seating) => {
+      const picked = run(m, { type: 'notYet' }, { type: 'pick', id: 'hugo' });
+      const table = picked.items.find((it) => isTable(it) && free(it) >= 1);
+      if (table == null) throw new Error('no free seat');
+      return run(picked, { type: 'seatAt', id: table.id });
+    };
+    const seated = startOf('everyoneSeated', 'phone');
+    const hugo = seatHugo(seated);
+    expect(seatedCount(hugo.items)).toBe(seatedCount(seated.items));
+    expect(summaryLine(hugo, COMING)).toBe('13 tables · 96 of 96 seated · 23 seats free');
+
+    const none = seatHugo(startOf('nobodyComing', 'landscape'));
+    expect(nobodyComing(run(none, { type: 'notYet' }))).toBe(true);
+    expect(summaryLine(none, 0)).toBe(
+      say.summary(tableCount(none.items), 0, 0, freeCount(none.items)),
+    );
+
+    const at = seatOf(hugo, 'Hugo Lambert');
+    if (at == null) throw new Error('Hugo has no seat');
+    const back = run(hugo, { type: 'unseat', id: at.item, chair: at.chair });
+    expect(back.tray).toEqual([]);
+    expect(back.notYet.map((p) => [p.lead, p.reply])).toEqual([
+      ['Nadia Rahman', 'No reply'],
+      ['Hugo Lambert', 'Not sure yet'],
+    ]);
+  });
+
+  it('Also show off lets go of an undecided pick, and hides them from a pick', () => {
+    const picked = run(pad, { type: 'notYet' }, { type: 'pick', id: 'nadia' });
+    expect(picked.picked).toBe('nadia');
+    const off = run(picked, { type: 'notYet' });
+    expect(off.picked).toBeNull();
+    expect(run(off, { type: 'pick', id: 'nadia' }).picked).toBeNull();
   });
 
   it('nobody coming yet empties the tray and every chair', () => {
@@ -1362,6 +1450,173 @@ describe('offline, then back (sc-5034)', () => {
 
   it('stays offline where the connection does not come back on its own', () => {
     expect(startOf('offline', 'phone').comingBack).toBe(false);
+  });
+});
+
+describe('offline with a form open on a tablet (sc-5034, #154413, #154509)', () => {
+  it.each(['portrait', 'landscape'] as const)(
+    'on the %s, a dropped connection leaves Add a section open with what was typed',
+    (layout) => {
+      const m = startOf('offlineSectionDrops', layout);
+      expect([m.offline, m.goingOff, m.arrange, m.sectionForm.name]).toEqual([
+        false,
+        true,
+        'sectionAdd',
+        'Window si',
+      ]);
+      const off = run(m, { type: 'offline' });
+      expect([off.offline, off.goingOff, off.arrange, off.sectionForm.name]).toEqual([
+        true,
+        false,
+        'sectionAdd',
+        'Window si',
+      ]);
+      expect(off.bar?.words).toBe(W.changesNeedConnection);
+      const tried = run(off, { type: 'sectionName', name: 'Window side' }, { type: 'sectionAdd' });
+      expect([tried.sectionForm.name, tried.sections]).toEqual(['Window si', off.sections]);
+      expect(run(off, { type: 'arrange', shows: 'room' }).arrange).toBe('room');
+    },
+  );
+
+  it('keeps the half-typed name when the connection is back, and adds it only when asked', () => {
+    const back = run(startOf('offlineSectionBack', 'landscape'), { type: 'online' });
+    expect([back.offline, back.arrange, back.sectionForm.name]).toEqual([
+      false,
+      'sectionAdd',
+      'Window si',
+    ]);
+    expect(back.sections).toEqual(startOf('plan', 'landscape').sections);
+    const added = run(back, { type: 'sectionName', name: 'Window side' }, { type: 'sectionAdd' });
+    expect(added.sections.map((s) => s.name)).toContain('Window side');
+  });
+
+  it('applies nothing in Room settings, a section or the ask, and keeps them open', () => {
+    const room = startOf('offlineRoom', 'landscape');
+    expect([room.arrange, room.roomDraft.width]).toEqual(['roomSettings', '26']);
+    const left = run(room, { type: 'roomApply' });
+    expect([left.room, left.roomDraft.width]).toEqual([room.room, '26']);
+    const edit = startOf('offlineSectionEdit', 'portrait');
+    expect(run(edit, { type: 'sectionColour', colour: 'Blue' }).sectionForm).toEqual(
+      edit.sectionForm,
+    );
+    const ask = startOf('offlineDeletePlan', 'landscape');
+    const confirmed = run(ask, { type: 'confirm' });
+    expect([confirmed.ask, confirmed.items]).toEqual([{ kind: 'deletePlan' }, ask.items]);
+  });
+
+  it.each([
+    ['Enter', { type: 'apply', key: 'Name' }],
+    ['tapping the floor', { type: 'tapFloor', at: { x: 10, y: 10 } }],
+  ] as const)('saves no half-typed table field on %s after the drop', (_, leave) => {
+    const typed = run(
+      startOf('offlineSectionDrops', 'landscape'),
+      { type: 'tapItem', id: 't4' },
+      { type: 'draft', key: 'Name', text: 'Renamed' },
+      { type: 'offline' },
+    );
+    const left = run(typed, leave);
+    expect([left.offline, left.save, item(left, 't4').name]).toEqual([true, typed.save, 'Table 4']);
+    expect(left.fields.errors).toEqual({});
+  });
+
+  const section = startOf('offlineSectionDrops', 'landscape').sections[1]?.name ?? '';
+  const emptyAt4 = item(startOf('offlineSectionDrops', 'landscape'), 't4').chairs.findIndex(
+    (c) => c.state === 'empty',
+  );
+  it("closes Add table's menu at the drop", () => {
+    const open = run(startOf('offlineSectionDrops', 'landscape'), {
+      type: 'pop',
+      pop: { kind: 'addMenu' },
+    });
+    expect(run(open, { type: 'offline' }).pop).toBeNull();
+  });
+
+  it.each([
+    [
+      "Add table's menu, then a round table",
+      [{ type: 'pop', pop: { kind: 'addMenu' } }],
+      { type: 'startPlacing', kind: 'round' },
+    ],
+    [
+      'placing a round table, then the floor',
+      [{ type: 'startPlacing', kind: 'round' }],
+      { type: 'tapFloor', at: { x: 300, y: 300 } },
+    ],
+    [
+      'a Section picked from its list',
+      [
+        { type: 'tapItem', id: 't4' },
+        { type: 'pop', pop: { kind: 'select', field: 'Section' } },
+      ],
+      { type: 'choose', field: 'Section', value: section },
+    ],
+    [
+      'Kwame, then Table 8',
+      [
+        { type: 'tab', tab: 'Seat' },
+        { type: 'pick', id: 'kwame' },
+      ],
+      { type: 'tapItem', id: 't8' },
+    ],
+    [
+      'Kwame, then a chair at Table 8',
+      [
+        { type: 'tab', tab: 'Seat' },
+        { type: 'pick', id: 'kwame' },
+      ],
+      { type: 'tapChair', id: 't8', chair: 5 },
+    ],
+    ['Lucia, then a swap', [{ type: 'pick', id: 'lucia' }], { type: 'swapDo', id: 't4', chair: 2 }],
+    [
+      'Undo of a seat',
+      [
+        { type: 'pick', id: 'kwame' },
+        { type: 'seatAt', id: 't8' },
+      ],
+      { type: 'undo' },
+    ],
+    [
+      'a drag',
+      [{ type: 'tapItem', id: 't5' }],
+      { type: 'moved', id: 't5', at: { x: 900, y: 900 } },
+    ],
+    ['a resize', [{ type: 'tapItem', id: 't5' }], { type: 'resized', id: 't5', d: 200 }],
+    ['a turn', [{ type: 'tapItem', id: 't5' }], { type: 'turned', id: 't5', rot: 45 }],
+    ['Duplicate', [{ type: 'tapItem', id: 't1' }], { type: 'duplicate' }],
+    [
+      'marking a chair',
+      [{ type: 'tapItem', id: 't4' }],
+      { type: 'mark', id: 't4', chair: emptyAt4 },
+    ],
+    ['taking a guest out', [], { type: 'unseat', id: 't8', chair: 1 }],
+    ['moving a guest', [], { type: 'moveTo', id: 't8', chair: 1, to: 't10' }],
+  ] as const satisfies readonly (readonly [string, readonly Action[], Action])[])(
+    'changes nothing on the plan for %s after the drop',
+    (_, before, after) => {
+      const off = run(startOf('offlineSectionDrops', 'landscape'), ...before, { type: 'offline' });
+      const left = run(off, after);
+      expect([left.offline, left.save, left.placing]).toEqual([true, off.save, null]);
+      expect([left.items, left.tray, left.room, left.sections]).toEqual([
+        off.items,
+        off.tray,
+        off.room,
+        off.sections,
+      ]);
+    },
+  );
+
+  it('cannot start a plan offline, and keeps what the Start form holds', () => {
+    const none = startOf('offlineNoPlan', 'landscape');
+    expect([none.load, none.offline]).toEqual(['noPlan', true]);
+    expect(run(none, { type: 'openStart' }).load).toBe('noPlan');
+    const start = startOf('offlineStart', 'portrait');
+    const tried = run(
+      start,
+      { type: 'startDraft', key: 'length', text: '18' },
+      { type: 'startPlan' },
+    );
+    expect([tried.load, tried.start.width, tried.start.length]).toEqual(['start', '24', '']);
+    expect(startOf('offlineNoPlan', 'phone').load).toBe('noPlan');
   });
 });
 
@@ -2489,6 +2744,41 @@ describe('the drag label flips rather than be cut off (sc-150266)', () => {
     expect(tipPlace({ x: 400, y: 50 }, 280, 30, { x: 0, y: 60, w: 1000, h: 540 }).y).toBe(80);
   });
 
+  it('sits whole against the edge where its point is past it', () => {
+    expect(tipPlace({ x: 1085, y: 200 }, 280, 30, area).x).toBe(720);
+    expect(tipPlace({ x: 400, y: 640 }, 280, 30, area).y).toBe(570);
+  });
+
+  it('flips above at the top of the controls at the foot, not at the bottom wall', () => {
+    const overFoot = { x: 0, y: 0, w: 1000, h: 528 };
+
+    expect(tipPlace({ x: 400, y: 460 }, 280, 30, overFoot).y).toBe(490);
+    expect(tipPlace({ x: 400, y: 470 }, 280, 30, overFoot).y).toBe(410);
+    expect(tipPlace({ x: 400, y: 470 }, 280, 30, area).y).toBe(500);
+  });
+
+  it('is held to the room between its bar and the top of the measured controls at its foot', () => {
+    expect(tipArea(1000, 600, null, null)).toEqual({ x: 0, y: 0, w: 1000, h: 600 });
+    expect(tipArea(1000, 600, null, 528)).toEqual({ x: 0, y: 0, w: 1000, h: 528 });
+    expect(tipArea(1000, 600, { bottom: 60 }, 528)).toEqual({ x: 0, y: 60, w: 1000, h: 468 });
+    expect(tipArea(1000, 600, null, 700).h).toBe(600);
+    expect(tipArea(1000, 600, { bottom: 60 }, 40).h).toBe(0);
+    const room = readFileSync(join(__dirname, 'SeatingRoom.tsx'), 'utf8');
+    expect(room).toContain('area={tipArea(width, height, bar, foot)}');
+    const tablet = readFileSync(join(__dirname, 'SeatingTablet.tsx'), 'utf8');
+    expect(tablet).toContain('const foot = tops.length === 0 ? null : Math.min(...tops);');
+    expect(tablet).toContain('foot={foot}');
+    expect(tablet).toContain(
+      '<View style={style} onLayout={(e) => onFoot(part, e.nativeEvent.layout.y)}>',
+    );
+    for (const part of ['add', 'zoom', 'map', 'addMenu'])
+      expect(tablet, part).toMatch(new RegExp(`<FootPart\\s+part="${part}"\\s+onFoot={onFoot}`));
+    expect(tablet.match(/<Pop m={m} go={go} out(={false})? onFoot={onFoot} \/>/g)).toHaveLength(2);
+    expect(tablet.match(/<FootPart\b/g)).toHaveLength(4);
+    expect(tablet).toContain('inside={inside} onHold={onHold} onFoot={onFoot} />');
+    expect(tablet).toMatch(/onBar={setBarBox}\s+onFoot={onFoot}/);
+  });
+
   const TABLETS = [
     ['landscape', 880, 700],
     ['landscape', 1066, 900],
@@ -2503,6 +2793,7 @@ describe('the drag label flips rather than be cut off (sc-150266)', () => {
     ['dragCorner', 'left', 'above', FRENCH_FEET],
     ['resizeRight', 'left', 'below', 'Largeur 13 pi 1 po'],
   ] as const;
+  const FOOT = tokens.spaceXl + 48 + 2 * tokens.spaceXxs;
   const tipSize = (words: string) => ({ w: words.length * 13 * 0.6 + 2 * tokens.spaceMd, h: 30 });
 
   it.each(FLIPS)(
@@ -2514,13 +2805,13 @@ describe('the drag label flips rather than be cut off (sc-150266)', () => {
         const point = { x: v.ox + m.tip!.at.x * v.s, y: v.oy + m.tip!.at.y * v.s };
         for (const words of [m.tip!.words, french]) {
           const size = tipSize(words);
-          const p = tipPlace(point, size.w, size.h, { x: 0, y: 0, w, h });
+          const p = tipPlace(point, size.w, size.h, tipArea(w, h, null, h - FOOT));
           expect(p.x < point.x ? 'left' : 'right', `${state} ${w}×${h} ${words}`).toBe(across);
           expect(p.y < point.y ? 'above' : 'below', `${state} ${w}×${h} ${words}`).toBe(down);
           expect(p.x).toBeGreaterThanOrEqual(0);
           expect(p.x + size.w).toBeLessThanOrEqual(w);
           expect(p.y).toBeGreaterThanOrEqual(0);
-          expect(p.y + size.h).toBeLessThanOrEqual(h);
+          expect(p.y + size.h).toBeLessThanOrEqual(h - FOOT);
         }
       }
     },
@@ -2571,5 +2862,67 @@ describe('a stack measured off the canvas by its edges (sc-152731)', () => {
     ];
 
     expect(clearStack([one], 30, 22, [], canvas)).toBe(1);
+  });
+});
+
+describe('a household coming without its named guest in Without a seat (sc-5223)', () => {
+  const title = (m: Seating) => say.party(m.tray[0]!.lead, m.tray[0]!.plus);
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'reads as its first named companion’s party, then as its unnamed place, on %s',
+    (layout) => {
+      expect(title(startOf('householdWithout', layout))).toBe('Ifeoma Okonkwo-Williams + 2');
+
+      const left = startOf('householdPlaceLeft', layout);
+      expect(title(left)).toBe('Guest of Chief Okonkwo-Williams');
+      expect(
+        left.items.flatMap((it) => it.chairs).filter((c) => c.who?.includes('Okonkwo')),
+      ).toHaveLength(2);
+    },
+  );
+});
+
+describe('a seated lead’s unnamed companions in Without a seat (sc-177723)', () => {
+  const title = (p: { lead: string; plus: number }) => say.party(p.lead, p.plus);
+  const theirs = (m: Seating) => m.tray.filter((p) => p.lead === 'Guest of Amaka Eze');
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'wait as one party of 2, counted as the rows list them, on %s',
+    (layout) => {
+      const m = startOf('companionsLeft', layout);
+      expect(title(m.tray[0]!)).toBe('Guest of Amaka Eze + 1');
+      expect(theirs(m)).toHaveLength(1);
+      expect(trayCount(theirs(m))).toBe(2);
+      expect(m.items.flatMap((it) => it.chairs).filter((c) => c.who === 'Amaka Eze')).toHaveLength(
+        1,
+      );
+    },
+  );
+
+  it('move from the tray to the plan one person at a time', () => {
+    const before = startOf('seat', 'landscape');
+    const m = startOf('companionsLeft', 'landscape');
+    expect(trayCount(m.tray)).toBe(trayCount(before.tray) - 1);
+    expect(seatedCount(m.items)).toBe(seatedCount(before.items) + 1);
+  });
+
+  it('seat together as a party, and the row leaves the tray', () => {
+    const m = startOf('companionsLeft', 'landscape');
+    const id = m.tray[0]!.id;
+    const room = m.items.find((it) => it.kind !== 'row' && it.kind !== 'single' && free(it) >= 2)!;
+    const done = run(m, { type: 'pick', id }, { type: 'seatAt', id: room.id });
+    expect(done.bar?.words).toBe(`Guest of Amaka Eze and 1 guest are at ${room.name}.`);
+    expect(theirs(done)).toHaveLength(0);
+    expect(trayCount(done.tray)).toBe(trayCount(m.tray) - 2);
+  });
+
+  it('a table short of room offers Seat just, which leaves one, read as Guest of Amaka Eze', () => {
+    const m = startOf('companionsLeft', 'landscape');
+    const room = m.items.find((it) => it.kind !== 'row' && it.kind !== 'single' && free(it) >= 1)!;
+    const picked = run(m, { type: 'pick', id: m.tray[0]!.id });
+    const just = run({ ...picked, pop: { kind: 'short', id: room.id } }, { type: 'seatJust' });
+    expect(just.bar?.words).toBe(`Guest of Amaka Eze is at ${room.name}.`);
+    expect(theirs(just).map(title)).toEqual(['Guest of Amaka Eze']);
+    expect(trayCount(just.tray)).toBe(trayCount(m.tray) - 1);
   });
 });

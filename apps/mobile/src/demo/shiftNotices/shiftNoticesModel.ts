@@ -41,11 +41,20 @@ const plural = (n: number, one: string, other: string) =>
 
 export const SW = {
   heading: 'Reminder the day before',
-  switchLabel: 'Remind each person the day before their shift',
+  switchLabel:
+    'Remind each person the day before their shift, and at the end of it if they are still clocked in',
   on: 'On',
   off: 'Off',
   what: (time: string) =>
     `Goes to each person on the day before their shift, at ${time}, the event's time. It carries their start time, the venue, their job and their link.`,
+  whatAtEnd:
+    'Anyone still clocked in 15 minutes after their shift ends is also reminded once to clock out, by push or otherwise by text or WhatsApp.',
+  ceiling: (n: number) =>
+    plural(
+      n,
+      'Up to 1 reminder by text or WhatsApp at the end of a shift, only if the person is still clocked in.',
+      'Up to {count} reminders by text or WhatsApp at the end of shifts, only to people still clocked in.',
+    ),
   next: (date: string, n: number) =>
     plural(
       n,
@@ -245,6 +254,8 @@ export function costLine(spend: Spend): string | null {
 export interface CardInput {
   people: readonly Person[];
   on: boolean;
+  /** The event's clock in minutes from Saturday's midnight, or null before the day, when every end-of-shift reminder is still to come. */
+  now?: number | null;
   finished: Finished | null;
   /** The last reminder had gone: the eve of a one-day event, or after the last day's on several. */
   lastSent: { date: string; count: number } | null;
@@ -257,21 +268,57 @@ export interface CardView {
   only: string | null;
   control: 'switch' | 'word' | null;
   what: string | null;
+  whatAtEnd: string | null;
   next: string | null;
   cost: string | null;
   /** billing.manage reads the app's line, with no link and no button (epic 37); anyone else gets Ask an owner. */
   shortfall: { words: string; way: 'notInApp' | 'ask' } | null;
+  /** sc-12923: under the cost line, the shortfall, the Sent line or Nobody to remind yet. */
+  ceiling: string | null;
   leftOut: string[];
 }
 
 const NOTHING: Omit<CardView, 'only'> = {
   control: null,
   what: null,
+  whatAtEnd: null,
   next: null,
   cost: null,
   shortfall: null,
+  ceiling: null,
   leftOut: [],
 };
+
+export const AFTER_THE_END = 15;
+
+const DAYS = ['Saturday', 'Sunday', 'Monday'];
+const SHIFT_TIMES = /^(?:(\w+) )?(\d{2}):(\d{2}) to (?:(\w+) )?(\d{2}):(\d{2})$/u;
+
+/** A shift's end-of-shift reminder time, in minutes from Saturday's midnight: an end with no weekday that is not after the start is on the next day. */
+export function endReminderAt(shift: string): number | null {
+  const times = SHIFT_TIMES.exec(shift);
+  if (times == null) return null;
+  const [, startDay, startHour, startMinute, endDay, endHour, endMinute] = times;
+  const dayOf = (name: string | undefined) => Math.max(DAYS.indexOf(name ?? 'Saturday'), 0);
+  const start = dayOf(startDay) * 1440 + Number(startHour) * 60 + Number(startMinute);
+  let end = dayOf(endDay ?? startDay) * 1440 + Number(endHour) * 60 + Number(endMinute);
+  if (end <= start) end += 1440;
+
+  return end + AFTER_THE_END;
+}
+
+/** sc-12923's channel, as S3's: push when that is how they are reached, else an SMS to their roster number unless it stopped texts, else nothing. WhatsApp is never used for staff (sc-96965). */
+export function endBySms(one: Pick<Person, 'reach' | 'mobile' | 'stopped'>): boolean {
+  return one.reach !== 'push' && one.mobile != null && one.stopped !== true;
+}
+
+/** The ceiling line's {count}: one per shift whose reminder is still to come, for each person it would reach by SMS, briefed or not. */
+export function ceilingOf(people: readonly Person[], now: number | null = null): number {
+  return people
+    .filter(endBySms)
+    .flatMap((one) => (one.shift == null ? [] : [one.shift, ...(one.more ?? [])]))
+    .filter((shift) => now == null || (endReminderAt(shift) ?? Infinity) > now).length;
+}
 
 export function cardOf(input: CardInput): CardView {
   if (input.finished != null)
@@ -289,10 +336,18 @@ export function cardOf(input: CardInput): CardView {
     only: null,
     control: input.manage ? ('switch' as const) : ('word' as const),
     what: SW.what(REMIND_AT),
+    whatAtEnd: SW.whatAtEnd,
   };
   if (!input.on) return { ...NOTHING, ...head };
+  const count = ceilingOf(input.people, input.now ?? null);
+  const ceiling = count > 0 ? SW.ceiling(count) : null;
   if (input.lastSent != null)
-    return { ...NOTHING, ...head, next: SW.sent(input.lastSent.date, input.lastSent.count) };
+    return {
+      ...NOTHING,
+      ...head,
+      next: SW.sent(input.lastSent.date, input.lastSent.count),
+      ceiling,
+    };
 
   const reminded = remindedOf(input.people);
   const spend = spendOf(reminded, input.balance);
@@ -306,6 +361,7 @@ export function cardOf(input: CardInput): CardView {
       spend.notCovered > 0
         ? { words: SW.shortfall(spend.notCovered), way: input.billing ? 'notInApp' : 'ask' }
         : null,
+    ceiling,
     leftOut: [
       ...(out.notBriefed > 0 ? [SW.notBriefed(out.notBriefed)] : []),
       ...(out.unreachable > 0 ? [SW.unreachable(out.unreachable)] : []),
@@ -487,14 +543,14 @@ const waiting = (was: 'read' | 'sent', changes: readonly Change[]) => ({
 const SEVERAL: Record<string, Edit> = {
   dayo: {
     shift: 'Saturday 15:00 to 23:00',
-    more: 1,
+    more: ['Sunday 12:00 to 18:00'],
     ...waiting('read', [
       { field: 'shiftRetimed', now: 'Saturday 15:00–23:00', was: '17:00–23:00' },
     ]),
   },
   grace: {
     shift: 'Saturday 16:00 to 23:00',
-    more: 1,
+    more: ['Sunday 12:00 to 18:00'],
     ...waiting('sent', [{ field: 'shiftAdded', shift: 'Sunday 12:00–18:00' }]),
   },
   yusuf: {
@@ -550,9 +606,13 @@ export interface ShiftStart {
   ask: Ask;
   owners: number;
   overNotice: boolean;
+  now: number | null;
 }
 
 const SENT_FRIDAY = { date: REMINDER_DAY, count: 5 };
+
+/** Sunday 00:20, after the last end-of-shift reminder (00:15); the event runs to 01:00, so it is not yet Finished. */
+const AFTER_THE_LAST_REMINDER = 24 * 60 + 20;
 
 function start(o: Partial<ShiftStart> & Pick<ShiftStart, 'title' | 'what'>): ShiftStart {
   return {
@@ -569,6 +629,7 @@ function start(o: Partial<ShiftStart> & Pick<ShiftStart, 'title' | 'what'>): Shi
     ask: 'ready',
     owners: 2,
     overNotice: false,
+    now: null,
     ...o,
   };
 }
@@ -577,7 +638,7 @@ const STATES = {
   list: () =>
     start({
       title: 'The card and every roster line',
-      what: 'Next on Friday, Oct 16, to 5 people; 2 using 93 of your credits; Goes at, Held, Told, Not delivered, Can’t be reached',
+      what: 'Next on Friday, Oct 16, to 5 people; 2 using 93 of your credits; Up to 3 reminders at the end of shifts (Kelechi, Chidi, Yusuf); Goes at, Held, Told, Not delivered, Can’t be reached',
     }),
   cant_make: () =>
     start({
@@ -594,14 +655,28 @@ const STATES = {
   eve: () =>
     start({
       title: 'The eve, reminder sent',
-      what: 'Sent on Friday, Oct 16, to 5 people. No cost line',
+      what: 'Sent on Friday, Oct 16, to 5 people, then Up to 3 reminders at the end of shifts. No cost line',
       people: edited(EVE),
       lastSent: SENT_FRIDAY,
+    }),
+  sent_passed: () =>
+    start({
+      title: 'Sent, and every end-of-shift reminder time passed',
+      what: 'Sunday 00:20, the event running to 01:00: Chidi’s reminder time (23:15) and Kelechi’s and Yusuf’s (00:15) have passed, so the Sent line stands alone, with no ceiling line',
+      people: edited(EVE),
+      lastSent: SENT_FRIDAY,
+      now: AFTER_THE_LAST_REMINDER,
+    }),
+  all_push: () =>
+    start({
+      title: 'Everyone on push',
+      what: 'All seven signed in with notifications allowed: no cost line and no ceiling line, as push is never counted',
+      people: shiftPeople().map((one) => ({ ...one, reach: 'push', notice: null })),
     }),
   reminder_off: () =>
     start({
       title: 'The switch off',
-      what: 'Off, with what it does; nothing goes, so no Next line',
+      what: 'Off, with both sentences of what it does; nothing goes, so no Next line and no ceiling line',
       on: false,
     }),
   switch_failed: () =>
@@ -614,7 +689,7 @@ const STATES = {
   none_briefed: () =>
     start({
       title: 'Nobody briefed yet',
-      what: 'Nobody to remind yet. 6 have not had their briefing; 1 can’t be reached',
+      what: 'Nobody to remind yet, then Up to 3 reminders at the end of shifts (no briefing needed). 6 have not had their briefing; 1 can’t be reached',
       people: shiftPeople().map((one) => ({ ...one, brief: 'none', status: 'none', trail: null })),
     }),
   read_only: () =>
@@ -769,6 +844,7 @@ export function briefingFor(shift: ShiftStart): BriefingStart {
     draft: null,
     cut: false,
     saved: false,
+    saveFails: false,
     copy: 'works',
     busy: null,
     missed: null,
@@ -780,6 +856,7 @@ export function briefingFor(shift: ShiftStart): BriefingStart {
     sendFails: false,
     quiet: false,
     result: null,
+    soirelyStop: null,
   };
 }
 

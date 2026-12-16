@@ -40,3 +40,13 @@
   list-style: none;
   overflow-wrap: anywhere;
 }
+
+:where(.guest-page) .gp-table-elsewhere.is-household {
+  gap: 6px;
+  color: var(--colorInk);
+  font: 400 17px/1.4 var(--fontFamily);
+}
+
+:where(.guest-page) .gp-table-elsewhere.is-household.is-day {
+  padding-left: 0;
+}

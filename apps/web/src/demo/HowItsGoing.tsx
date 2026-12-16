@@ -26,6 +26,7 @@ import {
   openingView,
   pause,
   people,
+  queueOf,
   sectionName,
   sectionOrder,
   seed,
@@ -33,7 +34,12 @@ import {
   waiterLine,
   waitersOn,
 } from './howItsGoing.ts';
+import { COURSES, OFFLINE_BEFORE_LINE, OFFLINE_LINE } from './serviceFire.ts';
+import { SHOW_WORDS, showLangOf, showViews, type ShowLang, type ShowView } from './serviceShow.ts';
 import './howItsGoing.css';
+import './serviceFire.css';
+import { QueueBody } from './Queue.tsx';
+import { goOnline, type QueueState, select as selectQueue } from './queue.ts';
 import { AskCount, RunOutPanel } from './RunOutPanel.tsx';
 import { RunOutRoom } from './RunOutRoom.tsx';
 import {
@@ -61,13 +67,14 @@ import {
   PAUSE_GLYPH,
   DIAMOND_GLYPH,
   HOURGLASS_GLYPH,
+  FLAME_GLYPH,
 } from './serviceGlyphs.ts';
+
+const TICK_GLYPH = ['M20 6 9 17l-5-5'];
 
 const AREAS = ['Overview', 'Guests', 'Seating', 'Menu', 'Service', 'Messages', 'Reports'];
 
-type View = 'going' | 'plan' | 'list';
-
-const VIEW_WORDS: Record<View, string> = { going: 'How it’s going', plan: 'Plan', list: 'List' };
+type View = ShowView;
 
 const ALERT_GLYPH: Record<AlertKind, readonly string[]> = {
   allergy: ['M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0', 'M9 12h6', 'm12 9-3 3 3 3'],
@@ -85,14 +92,17 @@ const ALERT_GLYPH: Record<AlertKind, readonly string[]> = {
 export function HowItsGoingPage() {
   const [params] = useSearchParams();
   const name = serviceStateOf(params.get('state'));
+  const lang = showLangOf(params.get('lang'));
 
-  return <HowItsGoing key={name} name={name} />;
+  return <HowItsGoing key={name} name={name} lang={lang} />;
 }
 
-function HowItsGoing({ name }: { name: ServiceStateName }) {
+function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang }) {
   const [state, setState] = useState(() => seed(name));
+  const [queue, setQueue] = useState(() => queueOf(name));
   const [view, setView] = useState<View>(() => openingView(name));
   const [note, setNote] = useState('');
+  const [round, setRound] = useState(0);
   const focusTo = useRef('');
 
   useEffect(() => {
@@ -109,7 +119,8 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
     focusTo.current = selector;
   }
 
-  const views: View[] = state.manage ? ['going', 'plan', 'list'] : ['plan', 'list'];
+  const views = showViews(state.manage);
+  const words = SHOW_WORDS[lang];
   const showing = views.includes(view) ? view : 'plan';
 
   function act(next: ServiceState): void {
@@ -162,7 +173,7 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
           <header className="hig-header">
             <div>
               <h1>Service</h1>
-              <p className="hig-meta">Mains · {EVENT}</p>
+              <p className="hig-meta">{EVENT}</p>
             </div>
             <div className="hig-status" role="status" data-offline={!state.online || undefined}>
               {state.online ? (
@@ -178,7 +189,25 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
               )}
             </div>
           </header>
-          <div className="hig-views" role="group" aria-label="Show">
+          {!state.started && (
+            <ServiceNotStarted
+              key={`${round}-${state.online}-${state.manage}`}
+              manage={state.manage}
+              online={state.online}
+              className="hig-service-line"
+            />
+          )}
+          {state.started && (
+            <ServiceUnderWay
+              key={`${round}-${state.online}-${state.manage}`}
+              course="Mains"
+              number={state.summary.earlier.length + 1}
+              manage={state.manage}
+              online={state.online}
+              className="hig-service-line"
+            />
+          )}
+          <div className="hig-views" role="group" aria-label={words.show}>
             {views.map((v) => (
               <button
                 key={v}
@@ -187,12 +216,22 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
                 aria-pressed={showing === v}
                 onClick={() => setView(v)}
               >
-                {VIEW_WORDS[v]}
+                {words[v]}
               </button>
             ))}
           </div>
           <div className="hig-scroll">
-            {showing !== 'going' ? (
+            {showing === 'team' ? (
+              <section className="hig-card hig-placeholder" aria-label={words.team}>
+                <h2 className="hig-card-title">{words.team}</h2>
+                <p className="hig-meta">
+                  Team is sc-36034’s, drawn on its own board. It is unchanged here.
+                </p>
+                <Link className="button" to="/demo/team">
+                  Open Team’s demo
+                </Link>
+              </section>
+            ) : showing !== 'going' ? (
               ro != null ? (
                 <>
                   {ro.refused !== '' && !ro.panel && (
@@ -207,18 +246,26 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
                   />
                 </>
               ) : (
-                <section className="hig-card hig-placeholder" aria-label={VIEW_WORDS[showing]}>
-                  <h2 className="hig-card-title">{VIEW_WORDS[showing]}</h2>
+                <section className="hig-card hig-placeholder" aria-label={words[showing]}>
+                  <h2 className="hig-card-title">{words[showing]}</h2>
                   <p className="hig-meta">
-                    {VIEW_WORDS[showing]} is sc-4026’s, drawn on its own board. It is unchanged
+                    {SHOW_WORDS.en[showing]} is sc-4026’s, drawn on its own board. It is unchanged
                     here.
                   </p>
                 </section>
               )
             ) : !state.started ? (
-              <NotStarted note={note} setNote={setNote} />
+              queue != null && <QueueBody state={queue} onChange={setQueue} withList />
             ) : (
-              <Going state={state} act={act} note={note} setNote={setNote} choose={choose} />
+              <Going
+                state={state}
+                act={act}
+                queue={queue}
+                setQueue={setQueue}
+                note={note}
+                setNote={setNote}
+                choose={choose}
+              />
             )}
           </div>
         </main>
@@ -243,6 +290,9 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
       <div className="visually-hidden" aria-live="polite">
         {ro?.say ?? ''}
       </div>
+      <div className="visually-hidden" aria-live="polite">
+        {queue?.say ?? ''}
+      </div>
       <section className="hig-demo" aria-labelledby="hig-demo-heading">
         <h2 id="hig-demo-heading" className="hig-label">
           Try it · the board’s own switches, not in the product
@@ -253,7 +303,9 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
             type="button"
             onClick={() => {
               act(seed(name));
+              setQueue(queueOf(name));
               setView(openingView(name));
+              setRound((n) => n + 1);
             }}
           >
             Start again
@@ -261,15 +313,19 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
           <button
             className="button demo-dense"
             type="button"
-            onClick={() =>
+            onClick={() => {
               act({
                 ...state,
                 online: !state.online,
                 refused: '',
                 say: '',
-                runOut: ro == null ? null : { ...ro, refused: '' },
-              })
-            }
+                runOut:
+                  ro == null
+                    ? null
+                    : { ...ro, refused: '', unloaded: state.online ? ro.unloaded : false },
+              });
+              if (queue != null) setQueue(goOnline(queue, !state.online));
+            }}
           >
             {state.online ? 'Go offline' : 'Back online'}
           </button>
@@ -337,37 +393,130 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
   );
 }
 
-function NotStarted({ note, setNote }: { note: string; setNote: (n: string) => void }) {
+/** The service line before Start service, as the product's Service page draws it: How it's going and the room both use this one. */
+export function ServiceNotStarted({
+  manage,
+  online,
+  className,
+}: {
+  manage: boolean;
+  online: boolean;
+  className?: string;
+}) {
+  const [pressed, setPressed] = useState<'online' | 'offline' | null>(null);
+  const offProps = online ? {} : { 'aria-disabled': true, 'data-off': true };
   return (
-    <section className="hig-card hig-not-started" aria-labelledby="hig-not-started">
-      <h2 id="hig-not-started" className="hig-card-title">
-        Service hasn’t started
-      </h2>
-      <button
-        className="button button-primary hig-start"
-        type="button"
-        onClick={() => setNote('Starting service and firing are sc-4009’s.')}
-      >
-        Start service
-      </button>
-      {note !== '' && (
-        <p className="hig-note" role="status">
-          {note}
+    <div className={className == null ? 'sf-bar' : `sf-bar ${className}`}>
+      <div className="sf-bar-row">
+        <p className="sf-line" data-phase="notStarted">
+          <span className="sf-phase" data-phase="notStarted" aria-hidden="true" />
+          <span>Service hasn’t started</span>
+        </p>
+        {manage && (
+          <div className="sf-controls">
+            <button
+              type="button"
+              className="button button-primary sf-control"
+              {...offProps}
+              onClick={() => setPressed(online ? 'online' : 'offline')}
+            >
+              Start service
+            </button>
+          </div>
+        )}
+      </div>
+      {manage && !online && (
+        <p className="sf-offline" data-tried={pressed === 'offline' || undefined}>
+          <Glyph paths={OFFLINE_GLYPH} size={16} />
+          <span>{OFFLINE_BEFORE_LINE}</span>
         </p>
       )}
-    </section>
+      <div className="visually-hidden" aria-live="polite">
+        {pressed === 'offline' && !online ? OFFLINE_BEFORE_LINE : ''}
+      </div>
+      {pressed === 'online' && online && (
+        <p className="hig-note" role="status">
+          Starting service and firing are sc-4009’s.
+        </p>
+      )}
+    </div>
+  );
+}
+
+const MAINS_FIRED_AT = '20:12';
+
+/** The service line once started, as the product's Service page draws it: Fire and Next course for service.manage only, both off offline with the line saying why. */
+export function ServiceUnderWay({
+  course,
+  number,
+  manage,
+  online,
+  className,
+}: {
+  course: string;
+  number: number;
+  manage: boolean;
+  online: boolean;
+  className?: string;
+}) {
+  const [pressed, setPressed] = useState<'online' | 'offline' | null>(null);
+  const offProps = online ? {} : { 'aria-disabled': true, 'data-off': true };
+  const press = () => setPressed(online ? 'online' : 'offline');
+  return (
+    <div className={className == null ? 'sf-bar' : `sf-bar ${className}`}>
+      <div className="sf-bar-row">
+        <p className="sf-line" data-phase="on">
+          <span className="sf-phase" data-phase="on" aria-hidden="true" />
+          <span>{`Service · ${course} · course ${number} of ${COURSES.length} since ${MAINS_FIRED_AT}`}</span>
+        </p>
+        {manage && (
+          <div className="sf-controls">
+            <button
+              type="button"
+              className="button button-primary sf-control"
+              {...offProps}
+              onClick={press}
+            >
+              <Glyph paths={FLAME_GLYPH} size={18} />
+              <span>Fire {course.toLowerCase()}</span>
+            </button>
+            <button type="button" className="button sf-control" {...offProps} onClick={press}>
+              Next course
+            </button>
+          </div>
+        )}
+      </div>
+      {manage && !online && (
+        <p className="sf-offline" data-tried={pressed === 'offline' || undefined}>
+          <Glyph paths={OFFLINE_GLYPH} size={16} />
+          <span>{OFFLINE_LINE}</span>
+        </p>
+      )}
+      <div className="visually-hidden" aria-live="polite">
+        {pressed === 'offline' && !online ? OFFLINE_LINE : ''}
+      </div>
+      {pressed === 'online' && online && (
+        <p className="hig-note" role="status">
+          Firing and moving the room on are sc-4009’s, in their own demo (/demo/service-fire).
+        </p>
+      )}
+    </div>
   );
 }
 
 function Going({
   state,
   act,
+  queue,
+  setQueue,
   note,
   setNote,
   choose,
 }: {
   state: ServiceState;
   act: (next: ServiceState) => void;
+  queue: QueueState | null;
+  setQueue: (next: QueueState) => void;
   note: string;
   setNote: (n: string) => void;
   choose: (from: 'choose' | 'kitchen') => void;
@@ -401,7 +550,10 @@ function Going({
       {ro != null && ro.refused !== '' && !ro.panel && (
         <RunOutRefused ro={ro} online={state.online} />
       )}
-      <div className={s.earlier.length > 0 ? 'hig-grid' : 'hig-grid hig-grid-first'}>
+      <div
+        className={s.earlier.length > 0 ? 'hig-grid' : 'hig-grid hig-grid-first'}
+        data-queue={queue != null || undefined}
+      >
         <section className="hig-card hig-course" aria-labelledby="hig-course-line">
           <h2 id="hig-course-line" className="hig-course-line">
             {c.served} of {c.due} guests have had {c.name}
@@ -437,10 +589,23 @@ function Going({
           </p>
           <ul className="hig-rows">
             {[...s.sections].sort(sectionOrder).map((sec) => (
-              <SectionRow key={sec.id} sec={sec} state={state} act={act} />
+              <SectionRow
+                key={sec.id}
+                sec={sec}
+                state={state}
+                act={act}
+                selected={queue == null ? null : sec.id === queue.selected}
+                onSelect={() => queue != null && setQueue(selectQueue(queue, sec.id))}
+              />
             ))}
           </ul>
         </section>
+
+        {queue != null && (
+          <div className="hig-queue">
+            <QueueBody state={queue} onChange={setQueue} withList={false} />
+          </div>
+        )}
 
         <section className="hig-card hig-kitchen" aria-labelledby="hig-kitchen-heading">
           <h2 id="hig-kitchen-heading" className="hig-card-title" tabIndex={-1}>
@@ -525,15 +690,21 @@ function SectionRow({
   sec,
   state,
   act,
+  selected,
+  onSelect,
 }: {
   sec: Section;
   state: ServiceState;
   act: (next: ServiceState) => void;
+  /** Whether Queue shows this section; null when Queue is not on the page. */
+  selected: boolean | null;
+  onSelect: () => void;
 }) {
   const nobody = sec.people === 0;
+  const title = `${sec.name} · ${people(sec.people)}`;
 
   return (
-    <li className="hig-section">
+    <li className="hig-section" data-selected={selected === true || undefined}>
       <span className="hig-tile" data-nobody={nobody || undefined} aria-hidden="true">
         {sec.id}
       </span>
@@ -541,9 +712,25 @@ function SectionRow({
         <div className="hig-section-head">
           <div className="hig-section-words">
             <div className="hig-title">
-              <strong>
-                {sec.name} · {people(sec.people)}
-              </strong>
+              {selected == null ? (
+                <strong>{title}</strong>
+              ) : (
+                <button
+                  className="hig-select"
+                  type="button"
+                  aria-pressed={selected}
+                  aria-label={`Show ${sec.name} in Queue`}
+                  onClick={onSelect}
+                >
+                  {title}
+                </button>
+              )}
+              {selected === true && (
+                <span className="hig-chip hig-selected">
+                  <Glyph paths={TICK_GLYPH} size={12} />
+                  Selected
+                </span>
+              )}
               {nobody && (
                 <span className="hig-chip">
                   <Glyph paths={NOBODY_GLYPH} size={12} />

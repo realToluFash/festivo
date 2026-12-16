@@ -90,8 +90,8 @@ A tester signs in at Google's own page with a real Google account. Its address a
 live in two places only: the owner's `~/.config/soirely/google-testing.env`, and each QA
 stack's ignored root `.env` as `GOOGLE_TEST_ACCOUNT_EMAIL` and `GOOGLE_TEST_ACCOUNT_PASSWORD`,
 copied from that file once per stack on each machine that runs one. No tracked file holds
-either, and no run changes the owner's file. The owner changes the password before it goes
-into any stack (NIST SP 800-63B §5.1.1.2).
+either, and no run changes the owner's file. The owner kept the current password on
+12 Dec and had it copied into the stacks as it is (sc-135116, "Reversed, 12 Dec").
 
 Open Google's sign-in page from **Confirm it's you** → **Continue with Google**, then run:
 

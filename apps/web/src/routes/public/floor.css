@@ -8,7 +8,7 @@
   font: 500 15px/1.45 var(--fontFamily);
 }
 
-:where(.flr) :is(h1, h2, h3, p, ul) {
+:where(.flr) :is(h1, h2, h3, h4, p, ul) {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -281,6 +281,117 @@
   border-radius: 13px;
   font-size: 13px;
   font-weight: 600;
+}
+
+.flr-ask,
+.flr-ask-choices {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: stretch;
+  gap: var(--spaceSm);
+  min-width: 0;
+}
+
+.flr-ask-choices {
+  align-items: stretch;
+}
+
+.flr-run-out,
+.flr-refused,
+.flr-now,
+.flr-ask-now,
+.flr-ask-choice,
+.flr-ask-no {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+:is(.flr-run-out, .flr-refused, .flr-now, .flr-ask-now, .flr-ask-no) > svg {
+  flex: none;
+}
+
+.flr-run-out {
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  color: var(--colorAttentionText);
+  font-weight: 600;
+}
+
+.flr-run-out > svg {
+  margin-top: 3px;
+}
+
+.flr-refused {
+  padding: var(--spaceLg);
+  border-radius: var(--radiusInset);
+  background: var(--colorBrokenTint);
+  color: var(--colorBrokenText);
+  font-weight: 600;
+}
+
+.flr-now {
+  gap: var(--spaceXs);
+  padding: var(--spaceXxs) var(--spaceSm);
+  border-radius: var(--radiusInset);
+  background: var(--colorAccentTint);
+  color: var(--colorAccentText);
+  font-weight: 700;
+}
+
+.flr-ask-choice {
+  box-sizing: border-box;
+  min-height: var(--sizeHitPhonePrimary);
+  padding: var(--spaceSm) var(--spaceLg);
+  border: 1px solid var(--colorControlBorder);
+  border-radius: var(--radiusInset);
+  background: var(--colorCard);
+  font-size: 16px;
+  font-weight: 600;
+  text-align: start;
+}
+
+.flr-ask-choice > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.flr-ask-choice[aria-checked='true'] {
+  border-color: var(--colorAccent);
+  background: var(--colorAccentTint);
+  box-shadow: inset 0 0 0 1px var(--colorAccent);
+}
+
+.flr-ask-now {
+  gap: var(--spaceXs);
+  color: var(--colorAccentText);
+  font-weight: 700;
+}
+
+.flr-ask-no {
+  padding: var(--spaceMd);
+  border-radius: var(--radiusInset);
+  background: var(--colorBrokenTint);
+}
+
+.flr-ask-no > svg,
+.flr-ask-no-line {
+  color: var(--colorBrokenText);
+}
+
+.flr-ask-no > div {
+  min-width: 0;
+}
+
+.flr-ask-no-line {
+  font-weight: 700;
+}
+
+@media (width >= 700px) {
+  .flr-ask-choice {
+    min-height: var(--sizeHit);
+  }
 }
 
 .flr-button,

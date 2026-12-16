@@ -1,5 +1,6 @@
 import {
   ApiError,
+  type ChangeNoticeScope,
   type CompanionSeat,
   GUEST_ANSWERS,
   GUEST_NAME_MAXIMUM,
@@ -14,12 +15,16 @@ import {
 } from '@soirely/api-client';
 import {
   GREET_AS_MAXIMUM,
+  answeredAsHousehold,
   formatPhone,
+  householdCount,
+  householdRefused,
   invitationLine,
   type LimitRefusal,
   limitRefusalOf,
   optOutLines,
   ownLanguageName,
+  ownState,
   phoneE164,
   phoneFields,
   repliedRefusal,
@@ -44,11 +49,14 @@ import {
   CompanionField,
   GreetAsField,
   GuestField,
+  HouseholdSwitch,
   LanguageField,
   PhoneField,
   PlacesStepper,
 } from './GuestFields.tsx';
+import { type HouseholdRefusal, householdRefusalOf } from './guestHousehold.ts';
 import { GroupField } from './GuestGroups.tsx';
+import { ReceiptRows } from './GuestReceipts.tsx';
 import { RecordForm } from './GuestRecord.tsx';
 import { AgreeForm } from './GuestWhatsApp.tsx';
 import { whatsAppRowOf } from './whatsAppConsent.ts';
@@ -57,6 +65,7 @@ import { choiceLine, groupRefusal, listOpen } from './guestGroups.ts';
 import { type Copy, IconLead, Invitation } from './GuestInvitation.tsx';
 import { languageNameInSentence } from '../settings/organisationDetails.ts';
 import { type Replies, askAgainLine, closedLine, decideBy } from './guestReplyBy.ts';
+import { TellSheet } from './TellGuests.tsx';
 import { type InvitationEvent, whatsAppHref } from './whatsAppSend.ts';
 import {
   type CompanionNeeds,
@@ -73,6 +82,7 @@ import {
   REPLY_KEY,
   type ReplyWord,
   type Typed,
+  companionFieldWords,
   companionShown,
   firstProblem,
   isListed,
@@ -176,7 +186,10 @@ type Pane =
   | { kind: 'whatsApp'; tagged: TaggedGuest };
 
 type Replace =
-  { kind: 'none' } | { kind: 'asking'; busy: boolean } | { kind: 'failed' } | { kind: 'replaced' };
+  | { kind: 'none' }
+  | { kind: 'asking'; busy: boolean }
+  | { kind: 'failed' }
+  | { kind: 'replaced'; sent: boolean };
 
 type Unmark =
   | { kind: 'none' }
@@ -200,9 +213,11 @@ export function GuestColumn({
   invites,
   draft,
   flagged,
+  conversationSection,
   seatSection,
   companionSeat,
   onSendInvitation,
+  onSendReminder,
   onCopy,
   onLink,
   onReplace,
@@ -242,9 +257,12 @@ export function GuestColumn({
   flagged: boolean;
   /** sc-4025's Seat, under Reply; null without seating.read or anywhere to sit. */
   seatSection: ReactNode;
+  conversationSection: ReactNode;
   companionSeat: ((id: string) => string) | null;
   /** Send invitation (sc-3971): New message on the invitation to this guest; null without messages.manage. */
   onSendInvitation: (() => void) | null;
+  /** Send reminder (sc-3981): New message with this guest alone chosen; null without messages.manage or while the event cannot send. */
+  onSendReminder: (() => void) | null;
   /** The whole link; refused 409 on a phase that does not invite. */
   onCopy: () => Promise<string>;
   /** The same link, read for Send on WhatsApp's address before any press, so a refusal says nothing. */
@@ -512,6 +530,7 @@ export function GuestColumn({
 
   return (
     <GuestView
+      eventId={eventId}
       guest={pane.tagged.guest}
       recorded={pane.recorded === true}
       onRecord={() => {
@@ -526,9 +545,11 @@ export function GuestColumn({
       invites={invites}
       draft={draft}
       flagged={flagged}
+      conversationSection={conversationSection}
       seatSection={seatSection}
       companionSeat={companionSeat}
       onSendInvitation={onSendInvitation}
+      onSendReminder={onSendReminder}
       onCopy={onCopy}
       onLink={onLink}
       onReplace={onReplace}
@@ -588,6 +609,7 @@ export function GuestColumn({
 }
 
 function GuestView({
+  eventId,
   guest,
   recorded,
   onRecord,
@@ -599,9 +621,11 @@ function GuestView({
   invites,
   draft,
   flagged,
+  conversationSection,
   seatSection,
   companionSeat,
   onSendInvitation,
+  onSendReminder,
   onCopy,
   onLink,
   onReplace,
@@ -621,6 +645,7 @@ function GuestView({
   gone,
   onNotFound,
 }: {
+  eventId: string;
   guest: GuestDetails;
   /** Just recorded by Record a reply (sc-3787): "Reply recorded." above the card. */
   recorded: boolean;
@@ -634,9 +659,12 @@ function GuestView({
   draft: boolean;
   flagged: boolean;
   seatSection: ReactNode;
+  conversationSection: ReactNode;
   companionSeat: ((id: string) => string) | null;
   /** Send invitation (sc-3971): New message on the invitation to this guest; null without messages.manage. */
   onSendInvitation: (() => void) | null;
+  /** Send reminder (sc-3981): New message with this guest alone chosen; null without messages.manage or while the event cannot send. */
+  onSendReminder: (() => void) | null;
   onCopy: () => Promise<string>;
   onLink: () => Promise<string>;
   onReplace: () => Promise<void>;
@@ -663,6 +691,7 @@ function GuestView({
   const heading = useId();
   const [copy, setCopy] = useState<Copy>({ kind: 'none' });
   const [replace, setReplace] = useState<Replace>({ kind: 'none' });
+  const [linkNotice, setLinkNotice] = useState<ChangeNoticeScope | null>(null);
   const [marking, setMarking] = useState(false);
   const [markFailed, setMarkFailed] = useState(false);
   const [unmark, setUnmark] = useState<Unmark>({ kind: 'none' });
@@ -683,8 +712,8 @@ function GuestView({
   const fetchLink = useEffectEvent(onLink);
 
   useEffect(() => {
-    if (replace.kind === 'replaced') focus('replace');
-  }, [replace.kind, focus]);
+    if (replace.kind === 'replaced' && linkNotice == null) focus('replace');
+  }, [replace.kind, linkNotice, focus]);
 
   useEffect(() => {
     if (gone && removing == null) notFound();
@@ -724,7 +753,15 @@ function GuestView({
         setCopy({ kind: 'none' });
         setLink(null);
         setLinkTurn((n) => n + 1);
-        setReplace({ kind: 'replaced' });
+        setReplace({ kind: 'replaced', sent: false });
+        if (onSendInvitation == null) return;
+        const scope: ChangeNoticeScope = { kind: 'link', guestId: guest.id };
+        void api.untoldChanges(eventId, scope).then(
+          (pending) => {
+            if (pending.guests > 0) setLinkNotice(scope);
+          },
+          () => undefined,
+        );
       },
       () => setReplace({ kind: 'failed' }),
     );
@@ -795,6 +832,33 @@ function GuestView({
     day: 'numeric',
   }).format(new Date(guest.added.at));
   const names = guest.companions.map((one) => one.fullName);
+  const household = answeredAsHousehold(guest);
+  const companionRows = guest.companions.map((companion, at) => (
+    <li
+      key={companion.id}
+      className="desk-row"
+      {...(companion.arrival != null && guest.arrival == null
+        ? { tabIndex: -1, 'data-focus': `arrival-${companion.id}` }
+        : {})}
+    >
+      <MarkLead reply={companion.state} />
+      <div className="gs-row-words">
+        <RowWords
+          title={companionShown(t, guest.fullName, names, at)}
+          lines={[
+            companion.state === 'held'
+              ? t('guestList.heldCompanion')
+              : t('guestList.companionLine', { reply: t(REPLY_KEY[companion.state]) }),
+            ...(companion.arrival == null ? [] : [t('guestList.arrived')]),
+            ...(companionSeat == null ? [] : [companionSeat(companion.id)]),
+          ]}
+        />
+        {companion.namedByGuest && (
+          <span className="gs-named-by">{t('guestList.namedByGuest')}</span>
+        )}
+      </div>
+    </li>
+  ));
   const optOuts = optOutLines(guest);
   const dayOf = (at: string) => replyDate(at, timeZone, dateLocale());
   const whatsApp = optOuts.whatsApp == null ? whatsAppRowOf(t, guest, dayOf) : null;
@@ -848,7 +912,9 @@ function GuestView({
       {replace.kind === 'replaced' && (
         <p className="gs-ok" role="status">
           <Glyph name="tick" size={17} weight={2.6} />
-          {t('guestList.linkReplaced', { name: guest.fullName })}
+          {t(replace.sent ? 'guestList.linkReplacedSent' : 'guestList.linkReplaced', {
+            name: guest.fullName,
+          })}
         </p>
       )}
       {backOnList && (
@@ -972,12 +1038,47 @@ function GuestView({
                 ]}
               />
             </li>
+            {household && (
+              <li className="desk-row">
+                <IconLead name="house" />
+                <RowWords title={t('guestList.answeredAsHousehold')} />
+              </li>
+            )}
+            {manages && guest.replyReceipts != null && (
+              <ReceiptRows receipts={guest.replyReceipts} timeZone={timeZone} />
+            )}
           </ul>
           {records && (
             <button type="button" className="desk-text" data-focus="record" onClick={onRecord}>
               {t('guestList.recordReply')}
             </button>
           )}
+        </section>
+      )}
+      {household && (
+        <section className="desk-block" aria-labelledby={`${heading}-household`}>
+          <Head
+            level={3}
+            title={
+              <span id={`${heading}-household`}>
+                {t('guestList.householdHeading')}
+                <span className="gs-group-count">
+                  {' · '}
+                  {t('guestList.householdComing', householdCount(guest))}
+                </span>
+              </span>
+            }
+          />
+          <ul className="desk-rows gs-rows">
+            <li className="desk-row">
+              <MarkLead reply={ownState(guest)} />
+              <RowWords
+                title={guest.fullName}
+                lines={[t('guestList.holderLine', { reply: t(REPLY_KEY[ownState(guest)]) })]}
+              />
+            </li>
+            {companionRows}
+          </ul>
         </section>
       )}
       {seatSection}
@@ -1073,44 +1174,23 @@ function GuestView({
               </li>
             </>
           )}
-          {guest.companions.length > 0 && (
-            <li className="desk-row">
-              <IconLead name="users" />
-              <RowWords
-                title={t('guestList.companionsNamed', {
-                  count: guest.companions.length,
-                  named: namedCount(names),
-                })}
-                lines={[t('guestList.placesFor')]}
-              />
-            </li>
+          {!household && (
+            <>
+              {guest.companions.length > 0 && (
+                <li className="desk-row">
+                  <IconLead name="users" />
+                  <RowWords
+                    title={t('guestList.companionsNamed', {
+                      count: guest.companions.length,
+                      named: namedCount(names),
+                    })}
+                    lines={[t('guestList.placesFor')]}
+                  />
+                </li>
+              )}
+              {companionRows}
+            </>
           )}
-          {guest.companions.map((companion, at) => (
-            <li
-              key={companion.id}
-              className="desk-row"
-              {...(companion.arrival != null && guest.arrival == null
-                ? { tabIndex: -1, 'data-focus': `arrival-${companion.id}` }
-                : {})}
-            >
-              <MarkLead reply={companion.state} />
-              <div className="gs-row-words">
-                <RowWords
-                  title={companionShown(t, guest.fullName, names, at)}
-                  lines={[
-                    companion.state === 'held'
-                      ? t('guestList.heldCompanion')
-                      : t('guestList.companionLine', { reply: t(REPLY_KEY[companion.state]) }),
-                    ...(companion.arrival == null ? [] : [t('guestList.arrived')]),
-                    ...(companionSeat == null ? [] : [companionSeat(companion.id)]),
-                  ]}
-                />
-                {companion.namedByGuest && (
-                  <span className="gs-named-by">{t('guestList.namedByGuest')}</span>
-                )}
-              </div>
-            </li>
-          ))}
           {guest.arrival != null && (
             <li className="desk-row">
               <IconLead name="tick" />
@@ -1176,6 +1256,7 @@ function GuestView({
           send={sends && link != null ? whatsAppHref(guest, event, link) : null}
           asked={asked}
           onSendInvitation={guest.walkIn === true ? null : onSendInvitation}
+          onSendReminder={onSendReminder}
           onCopy={copied}
           onSend={() => {
             if (!notYet) return;
@@ -1201,6 +1282,7 @@ function GuestView({
       ) : (
         !manages && <p className="gs-inset gs-read-only">{t('guestList.readOnlyInvited')}</p>
       )}
+      {acts && conversationSection}
       {answers && organisation != null && (
         <TheirData
           organisationId={organisation.id}
@@ -1234,6 +1316,17 @@ function GuestView({
 
             // The details were read before the arrival that refused the removal.
             onReadAgain().then(back, () => back(guest));
+          }}
+        />
+      )}
+      {linkNotice != null && (
+        <TellSheet
+          eventId={eventId}
+          timeZone={timeZone}
+          scope={linkNotice}
+          onClose={(_, submitted) => {
+            setLinkNotice(null);
+            if (submitted) setReplace({ kind: 'replaced', sent: true });
           }}
         />
       )}
@@ -1333,6 +1426,7 @@ interface Values {
   language: string | null;
   greetAs: string;
   needs: NeedsTyped;
+  household: boolean;
 }
 
 function valuesOf(guest: GuestDetails, country: string): Values {
@@ -1351,7 +1445,20 @@ function valuesOf(guest: GuestDetails, country: string): Values {
     language: guest.language,
     greetAs: guest.greetAs ?? '',
     needs: needsTypedOf(guest.needs),
+    household: guest.invitedAsHousehold === true,
   };
+}
+
+/** What the API would keep of the switch: off with no places (sc-5223). */
+function householdOf(values: Values): boolean {
+  return values.household && values.companions.length > 0;
+}
+
+/** Invited as a household goes off with the last place (sc-5223). */
+function settled(values: Values): Values {
+  return values.companions.length === 0 && values.household
+    ? { ...values, household: false }
+    : values;
 }
 
 function needsOf(values: Values, who: string): NeedsTyped {
@@ -1432,7 +1539,8 @@ function mobileOf(values: Values): string | null {
     : (phoneE164(number, values.country) ?? `${values.country} ${number}`);
 }
 
-type Field = 'fullName' | 'greetAs' | 'email' | 'mobile' | 'language' | 'companions' | 'needs';
+type Field =
+  'fullName' | 'greetAs' | 'email' | 'mobile' | 'language' | 'companions' | 'household' | 'needs';
 
 const FIELDS: readonly Field[] = [
   'fullName',
@@ -1441,6 +1549,7 @@ const FIELDS: readonly Field[] = [
   'mobile',
   'language',
   'companions',
+  'household',
   'needs',
 ];
 
@@ -1457,6 +1566,7 @@ function keptOf(values: Values): Record<Field, string> {
     companions: JSON.stringify(
       values.companions.map((one, at) => [one.id, sent.companions?.[at]?.fullName ?? null]),
     ),
+    household: JSON.stringify(householdOf(values)),
     needs: JSON.stringify([
       needsInputOf(values.needs),
       ...values.companions.map((one) => needsInputOf(one.needs)),
@@ -1497,6 +1607,7 @@ function mergedOf(values: Values, theirs: Values, changed: readonly Field[]): Va
             : one.needs,
         })),
     needs: mine('needs') ? values.needs : theirs.needs,
+    household: mine('household') ? values.household : theirs.household,
   };
 }
 
@@ -1544,6 +1655,8 @@ function EditForm({
   const [failed, setFailed] = useState<boolean | string>(false);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  const [household, setHousehold] = useState<{ at: HouseholdRefusal; words: string } | null>(null);
+  const [quiet, setQuiet] = useState(0);
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLDivElement>(null);
   const typed = typedOf(values);
@@ -1578,10 +1691,24 @@ function EditForm({
   });
 
   function change(next: Partial<Values>): void {
-    setValues((was) => ({ ...was, ...next }));
+    setValues((was) => settled({ ...was, ...next }));
     setRefused({});
     setNeedsRefused({});
+    setHousehold(null);
     if (next.fullName != null && duplicate === 'asked') setDuplicate(null);
+  }
+
+  /** Refuses a change that would leave the Chief case untrue (sc-5223), under the control pressed. */
+  function householdRefuses(
+    next: { household: boolean; companions: readonly { id: string | null }[] },
+    at: HouseholdRefusal,
+  ): boolean {
+    setHousehold(null);
+    if (at !== 'places') setQuiet((was) => was + 1);
+    if (!householdRefused(host, next)) return false;
+    setHousehold({ at, words: t('guestList.householdWithout', { name: host.fullName }) });
+    focus(at);
+    return true;
   }
 
   function words(key: string): string | undefined {
@@ -1665,6 +1792,18 @@ function EditForm({
         theirs: theirNames.join(', ') || none,
         yours: myNames.join(', ') || none,
       },
+      {
+        key: 'household',
+        field: t('guestList.invitedAsHousehold'),
+        theirs:
+          theirs.invitedAsHousehold === true
+            ? t('guestList.householdOn')
+            : t('guestList.householdOff'),
+        yours:
+          sent.household && sent.companions.length > 0
+            ? t('guestList.householdOn')
+            : t('guestList.householdOff'),
+      },
     ];
     const their = valuesOf(theirs, country);
     const needs: Differs = changed.includes('needs')
@@ -1710,6 +1849,9 @@ function EditForm({
             fullName: sent.companions?.[at]?.fullName ?? null,
             needs: needsInputOf(one.needs),
           })),
+          ...(householdOf(sending) === (host.invitedAsHousehold === true)
+            ? {}
+            : { invitedAsHousehold: householdOf(sending) }),
         },
         against,
       );
@@ -1739,6 +1881,17 @@ function EditForm({
       } else if (error instanceof ApiError && error.code === 'guest_already_listed') {
         setDuplicate('asked');
         focus('duplicate');
+      } else if (
+        error instanceof ApiError &&
+        error.status === 422 &&
+        householdRefusalOf(error.problem.violations ?? []) != null
+      ) {
+        const refusal = householdRefusalOf(error.problem.violations ?? []);
+
+        if (refusal != null) {
+          setHousehold({ at: refusal.at, words: refusal.message });
+          focus(refusal.at);
+        }
       } else if (error instanceof ApiError && error.status === 422) {
         const violations = error.problem.violations ?? [];
         const found = violationProblems(violations, typedOf(sending));
@@ -1973,7 +2126,7 @@ function EditForm({
           onChange={(needs) => change({ needs })}
         />
         <EditCompanions
-          host={values.fullName.trim() === '' ? host.fullName : values.fullName.trim()}
+          host={values.fullName.trim()}
           companions={values.companions}
           goesWith={(id) => {
             const one = host.companions.find((each) => each.id === id);
@@ -1987,8 +2140,13 @@ function EditForm({
           words={words}
           needs={{ problems: needsProblems, open: opened.open, toggle: opened.toggle }}
           focus={focus}
+          household={values.household}
+          householdAt={household}
+          householdRefuses={householdRefuses}
+          householdClears={() => setHousehold(null)}
+          quiet={quiet}
           onSaid={setSaid}
-          onChange={(companions) => change({ companions })}
+          onChange={(next) => change(next)}
         />
       </div>
       {limited != null && (
@@ -2033,6 +2191,11 @@ function EditCompanions({
   words,
   needs,
   focus,
+  household,
+  householdAt,
+  householdRefuses,
+  householdClears,
+  quiet,
   onSaid,
   onChange,
 }: {
@@ -2044,8 +2207,16 @@ function EditCompanions({
   words: (key: string) => string | undefined;
   needs: CompanionNeeds;
   focus: (...keys: string[]) => void;
+  household: boolean;
+  householdAt: { at: HouseholdRefusal; words: string } | null;
+  householdRefuses: (
+    next: { household: boolean; companions: readonly { id: string | null }[] },
+    at: HouseholdRefusal,
+  ) => boolean;
+  householdClears: () => void;
+  quiet: number;
   onSaid: (said: string) => void;
-  onChange: (companions: Values['companions']) => void;
+  onChange: (next: Partial<Values>) => void;
 }) {
   const { t } = useTranslation();
   const [all, setAll] = useState(false);
@@ -2058,21 +2229,30 @@ function EditCompanions({
   const count = companions.length;
   const seen = (at: number) => all || at < SHOWN_COMPANIONS || companions[at]?.id == null;
   const unseen = companions.filter((_, at) => !seen(at)).length;
-  const placeholder = (at: number) =>
-    at === 0 ? t('guestList.guestOf', { host }) : t('guestList.guestOfNth', { host, nth: at + 1 });
-  const shownAt = (at: number) => {
-    const name = companions[at]?.name.trim() ?? '';
-
-    return name === '' ? placeholder(at) : name;
-  };
+  const names = companions.map((one) => one.name);
+  const labelAt = (at: number) => t('guestList.companionName', { nth: at + 1, total: count });
 
   return (
     <fieldset className="gs-fieldset gs-companions">
       <legend className="gs-legend">{t('guestList.companionsTitle')}</legend>
       <PlacesStepper
         host={host}
-        names={companions.map((one) => one.name)}
+        names={names}
         arrived={companions.map((one) => arrivedOf(one.id))}
+        refusal={householdAt?.at === 'places' ? householdAt.words : undefined}
+        onPress={householdClears}
+        quiet={quiet}
+        refuses={(kept, added) => {
+          const after = [
+            ...kept.flatMap((at) => companions[at] ?? []),
+            ...Array.from({ length: added }, () => ({ id: null })),
+          ];
+
+          return householdRefuses(
+            { household: household && after.length > 0, companions: after },
+            'places',
+          );
+        }}
         onStep={(kept, added) => {
           const after = [
             ...kept.flatMap((at) => companions[at] ?? []),
@@ -2081,40 +2261,66 @@ function EditCompanions({
           const asks = companions.flatMap((one, at) => {
             const goes = kept.includes(at) ? null : goesWith(one.id);
 
-            return goes == null ? [] : [{ name: shownAt(at), ...goes }];
+            if (goes == null) return [];
+            const { shown } = companionFieldWords(t, host, names, at, labelAt(at));
+
+            return [{ name: shown, ...goes }];
           });
 
           if (asks.length > 0) setAsking({ asks, after, at: null });
-          else onChange(after);
+          else onChange({ companions: after });
         }}
       />
+      {count > 0 && (
+        <HouseholdSwitch
+          on={household}
+          refusal={householdAt?.at === 'household' ? householdAt.words : undefined}
+          onPress={() => {
+            if (householdRefuses({ household: !household, companions }, 'household')) return;
+            onChange({ household: !household });
+          }}
+        />
+      )}
       {companions.map((companion, at) => {
         if (!seen(at)) return null;
-        const label = t('guestList.companionName', { nth: at + 1, total: count });
-        const shown = shownAt(at);
+        const label = labelAt(at);
+        const { placeholder, removeLabel, shown } = companionFieldWords(t, host, names, at, label);
 
         return (
           <div key={companion.id ?? `new-${at}`} className="gs-companion-block">
             <CompanionField
               at={at}
               name={companion.name}
-              host={host}
               label={label}
-              placeholder={placeholder(at)}
+              placeholder={placeholder}
+              removeLabel={removeLabel}
               error={words(`companion-${at}`)}
-              arrived={arrivedOf(companion.id)}
+              staysName={arrivedOf(companion.id) ? shown : undefined}
+              refusal={householdAt?.at === `remove-${at}` ? householdAt.words : undefined}
               onChange={(name) =>
-                onChange(companions.map((each, index) => (index === at ? { ...each, name } : each)))
+                onChange({
+                  companions: companions.map((each, index) =>
+                    index === at ? { ...each, name } : each,
+                  ),
+                })
               }
               onRemove={() => {
                 const after = companions.filter((_, index) => index !== at);
                 const goes = goesWith(companion.id);
 
+                if (
+                  householdRefuses(
+                    { household: household && after.length > 0, companions: after },
+                    `remove-${at}`,
+                  )
+                )
+                  return;
+
                 if (goes != null) {
                   setAsking({ asks: [{ name: shown, ...goes }], after, at });
                   return;
                 }
-                onChange(after);
+                onChange({ companions: after });
                 onSaid(t('guestList.removed', { name: shown }));
                 focus(`companion-${at + 1 < count ? at : at - 1}`, 'places');
               }}
@@ -2124,9 +2330,11 @@ function EditCompanions({
               typed={companion.needs}
               needs={needs}
               onChange={(next) =>
-                onChange(
-                  companions.map((each, index) => (index === at ? { ...each, needs: next } : each)),
-                )
+                onChange({
+                  companions: companions.map((each, index) =>
+                    index === at ? { ...each, needs: next } : each,
+                  ),
+                })
               }
             />
           </div>
@@ -2162,7 +2370,7 @@ function EditCompanions({
               return;
             }
             setAsking(null);
-            onChange(after);
+            onChange({ companions: after });
             if (at == null) {
               focus('places');
               return;

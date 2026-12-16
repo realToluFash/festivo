@@ -1,10 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { followNumberLocales, followPluralLocales } from '@soirely/domain';
+import {
+  type LocaleCode,
+  followNumberLocales,
+  followPluralLocales,
+  pluralLocale,
+} from '@soirely/domain';
 import { createInstance } from 'i18next';
 import { beforeAll, expect, it } from 'vitest';
 
+import { placeOccupancySaid } from '../kit/seatingWords.ts';
 import en from './locales/en.json';
 import es from './locales/es.json';
 import fr from './locales/fr.json';
@@ -74,6 +80,14 @@ it('writes numbers with the polyfill, not the engine', () => {
 });
 
 it.each([
+  ['en', 'Balance after sending: 1 credit.', 'Balance after sending: 10,000 credits.'],
+  ['fr', 'Solde après envoi : 1 crédit.', 'Solde après envoi : 10 000 crédits.'],
+])('writes the singular and formatted plural Tell guests balance in %s', (lng, one, many) => {
+  expect(i18n.t('tellGuests.balanceAfter', { lng, count: 1 })).toBe(one);
+  expect(i18n.t('tellGuests.balanceAfter', { lng, count: 10_000 })).toBe(many);
+});
+
+it.each([
   ['en', '1,000 items', '10,000 items'],
   ['es', '1000 elementos', '10.000 elementos'],
   ['fr', '1 000 éléments', '10 000 éléments'],
@@ -96,3 +110,64 @@ it.each([
     i18n.t('service.run.fireAt', { lng, course: 'mains', count: 1 }),
   ]).toEqual([none, one]);
 });
+
+it.each([
+  ['en', 'Table 2', ['0 of 10 seats taken', '1 of 10 seats taken', '2 of 10 seats taken']],
+  [
+    'es',
+    'Mesa 2',
+    ['0 de 10 asientos ocupados', '1 asiento ocupado de 10', '2 de 10 asientos ocupados'],
+  ],
+  [
+    'fr',
+    'Table 2',
+    ['0 place occupée sur 10', '1 place occupée sur 10', '2 places occupées sur 10'],
+  ],
+  [
+    'pt',
+    'Mesa 2',
+    ['0 de 10 lugares ocupados', '1 lugar ocupado de 10', '2 de 10 lugares ocupados'],
+  ],
+] as const)('announces occupancy for 0, 1 and 2 occupied seats in %s', (lng, name, expected) => {
+  const t = i18n.getFixedT(lng);
+
+  expect([0, 1, 2].map((taken) => placeOccupancySaid(t, name, { taken, seats: 10 }))).toEqual(
+    expected.map((line) => `${name}, ${line}`),
+  );
+});
+
+it.each([
+  ['en', 'Table 2', '0 seats taken out of 1', '1 seat taken out of 1'],
+  ['es', 'Mesa 2', '0 asientos ocupados de un total de 1', '1 asiento ocupado de un total de 1'],
+  ['fr', 'Table 2', '0 place occupée sur 1', '1 place occupée sur 1'],
+  ['pt', 'Mesa 2', '0 lugares ocupados de um total de 1', '1 lugar ocupado de um total de 1'],
+] as const)('announces an empty and a full one-seat table in %s', (lng, name, empty, full) => {
+  const t = i18n.getFixedT(lng);
+
+  expect(placeOccupancySaid(t, name, { taken: 0, seats: 1 })).toBe(`${name}, ${empty}`);
+  expect(placeOccupancySaid(t, name, { taken: 1, seats: 1 })).toBe(`${name}, ${full}`);
+});
+
+const messages = (node: unknown, path = ''): [string, string][] =>
+  typeof node === 'string'
+    ? [[path, node]]
+    : Object.entries(node as object).flatMap(([k, v]) => messages(v, path ? `${path}.${k}` : k));
+
+it.each(
+  Object.entries({ en, es, fr, pt }).filter(
+    ([code]) => new Intl.PluralRules(pluralLocale(code as LocaleCode)).select(0) === 'one',
+  ),
+)(
+  'takes the count in a %s one-form rather than writing the digit (sc-163056)',
+  (_code, catalogue) => {
+    expect(
+      messages(catalogue)
+        .filter(
+          ([key, text]) =>
+            key.endsWith('_one') && /\b1\b/.test(text) && !/\{\{\s*count\b/.test(text),
+        )
+        .map(([key]) => key),
+      'at 0 it reads «1 personne»',
+    ).toEqual([]);
+  },
+);

@@ -8,6 +8,7 @@ use App\Audit\Auditor;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Organisation\Retention\GuestDataRetentions;
+use App\Entity\Organisation;
 use App\Entity\Subscription;
 use App\Enum\Plan;
 use App\Enum\PlanFeature;
@@ -29,18 +30,19 @@ final readonly class PlanChangeEffects
     }
 
     /**
-     * Call before the plan is written: both are read from the plan the subscription still holds.
+     * Call before the plan is written: both are read from the plan the subscription still holds. A trial onto Enterprise leaves the fixed guest data period in force (sc-165328).
      *
      * @return array{list<PlanFeature>, Closure(): void} the settings the change switches off, and what to write in its transaction
      */
-    public function of(Subscription $subscription, Plan $plan, ChangedBy $by): array
+    public function of(Subscription $subscription, Plan $plan, ChangedBy $by, bool $trial = false): array
     {
         $organisation = $subscription->getOrganisation();
         $was = $subscription->getPlan();
         $terms = $this->catalogue->soldTo($subscription);
         $switchedOff = $this->enterpriseSettings->switchedOff($organisation, $terms->plan($was), $terms->plan($plan));
+        $joinsDeletion = !$trial && !$terms->plan($was)->unlocks(PlanFeature::GuestDataDeletion) && $terms->plan($plan)->unlocks(PlanFeature::GuestDataDeletion);
 
-        return [$switchedOff, function () use ($organisation, $was, $plan, $by, $switchedOff): void {
+        return [$switchedOff, function () use ($organisation, $was, $plan, $by, $switchedOff, $joinsDeletion): void {
             $changes = ['plan' => [$was->value, $plan->value]];
 
             if (null !== $by->reason) {
@@ -48,6 +50,10 @@ final readonly class PlanChangeEffects
             }
 
             $this->auditor->record(PlanChanger::CHANGED, PlanChanger::SUBJECT, $organisation->getId(), $by->actorType, $by->actorId, $by->actorLabel, $changes);
+
+            if ($joinsDeletion) {
+                $this->guestDataRetentions->joinedEnterprise($organisation);
+            }
 
             if ([] !== $switchedOff) {
                 $at = $by->at ?? $this->clock->now();
@@ -59,5 +65,11 @@ final readonly class PlanChangeEffects
                 $this->planDowngradeMailer->send($organisation, $switchedOff, $at);
             }
         }];
+    }
+
+    /** The plan stays Enterprise, but by contract now, which ends the fixed guest data period a trial left in force (sc-165328). */
+    public function contractReplacedTrial(Organisation $organisation): void
+    {
+        $this->guestDataRetentions->joinedEnterprise($organisation);
     }
 }

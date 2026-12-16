@@ -56,6 +56,7 @@ final readonly class EvaluationSet
                     'greetAs' => Type\optional(Type\nullable(Type\string())),
                 ])),
                 'links' => Type\vec(Type\string()),
+                'withheld' => Type\optional(Type\vec(Type\string())),
             ])),
             'questions' => Type\vec(Type\shape([
                 'id' => Type\string(),
@@ -79,6 +80,7 @@ final readonly class EvaluationSet
                 $fixture['toolResults'],
                 Vec\map($fixture['guests'], static fn (array $guest): FixtureGuest => new FixtureGuest($guest['ref'], Uuid::fromString($guest['id']), $guest['fullName'], $guest['greetAs'] ?? null)),
                 $fixture['links'],
+                $fixture['withheld'] ?? [],
             )),
             Vec\map($set['questions'], static fn (array $question): Question => new Question(
                 $question['id'],

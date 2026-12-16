@@ -31,27 +31,27 @@ describe('Last price in the language’s own number format', () => {
     ['en', '4500', 450000],
     ['fr', '4500', 450000],
   ] as const)('%s reads “%s”', (lang, typed, minor) => {
-    expect(readPrice(typed, lang, 'NGN')).toEqual({ minor });
+    expect(readPrice(typed, lang, 'GBP')).toEqual({ minor });
   });
 
   it.each([
     ['en', '-5'],
-    ['en', '3,500 naira'],
+    ['en', '6.50 pounds'],
     ['en', '12,50'],
     ['fr', '12.50'],
     ['en', '1,50,000'],
   ] as const)('%s refuses “%s”', (lang, typed) => {
-    expect(readPrice(typed, lang, 'NGN')).toEqual({ wrong: 'number' });
+    expect(readPrice(typed, lang, 'GBP')).toEqual({ wrong: 'number' });
   });
 
   it('refuses more decimals than the currency’s minor unit, never rounding', () => {
     expect(readPrice('3500.50', 'en', 'JPY')).toEqual({ wrong: 'decimals' });
-    expect(readPrice('12.505', 'en', 'NGN')).toEqual({ wrong: 'decimals' });
+    expect(readPrice('12.505', 'en', 'GBP')).toEqual({ wrong: 'decimals' });
     expect(readPrice('12.505', 'en', 'KWD')).toEqual({ minor: 12505 });
   });
 
   it('writes the example to the currency and the language', () => {
-    expect(priceExample('en', 'NGN')).toBe('12.50');
+    expect(priceExample('en', 'GBP')).toBe('12.50');
     expect(priceExample('fr', 'EUR')).toBe('12,50');
     expect(priceExample('en', 'JPY')).toBe('12');
     expect(priceExample('en', 'KWD')).toBe('12.500');
@@ -74,7 +74,7 @@ describe('the diet clashes, one line per diet', () => {
 
 describe('the form’s checks', () => {
   it('refuses a blank form at the name first', () => {
-    const errors = checkDish(blankForm('NGN'), 'en', true);
+    const errors = checkDish(blankForm('GBP'), 'en', true);
 
     expect(errors.name).toBe(LW.nameBlank);
     expect(errors.contains).toBe(LW.containsBlank);
@@ -158,7 +158,7 @@ describe('saving', () => {
   it('keeps the last price without budget.read', () => {
     if (jollof == null) throw new Error('no sample');
     const saved = savedDish(
-      { ...blankForm('NGN'), name: 'Jollof rice', none: true },
+      { ...blankForm('GBP'), name: 'Jollof rice', none: true },
       jollof,
       jollof.id,
       'en',
@@ -171,7 +171,7 @@ describe('saving', () => {
   it('clears the price, currency included, when the amount is cleared', () => {
     if (jollof == null) throw new Error('no sample');
     const saved = savedDish(
-      { ...blankForm('NGN'), name: 'Jollof rice', none: true, amount: '' },
+      { ...blankForm('GBP'), name: 'Jollof rice', none: true, amount: '' },
       jollof,
       jollof.id,
       'en',

@@ -1,4 +1,6 @@
 import type { EventCover } from './client.ts';
+import type { DeliveryState, NotSentReason } from './guestMessages.ts';
+import type { Problem } from './problem.ts';
 
 /** An event's guest list as the API answers it (sc-1468). A companion is a guest of their own, listed under their host. */
 
@@ -231,6 +233,10 @@ export interface Guest {
   arrival?: Arrival | null;
   /** When they were erased on a guest's request (sc-30193): `fullName` is the API's Erased guest, with no contact; null until then, and absent reads as null. */
   erasedAt?: string | null;
+  /** The host's Invited as a household (sc-5223): the reply is then the household's; absent reads as false. */
+  invitedAsHousehold?: boolean;
+  /** The named guest's own toggle (sc-5223): false only for a household whose named guest said Not coming; absent reads as true. */
+  coming?: boolean;
 }
 
 /** How a guest told the host who recorded their reply (sc-3787). */
@@ -247,6 +253,8 @@ export interface RecordedReplyInput {
   answer: GuestAnswer;
   how: GuestReplyHow;
   companions: { id: string; coming: boolean }[];
+  /** A household's named guest's own toggle (sc-164526); left out for any other guest. */
+  coming?: boolean;
   replace: boolean;
 }
 
@@ -295,6 +303,8 @@ export interface NewGuest {
   /** Left out of an edit, they stay as they were; so does a kept companion's. */
   needs?: NeedsInput;
   group?: GroupChoice;
+  /** Invited as a household (sc-5223); stored off with no places, and left out of an edit it stays as it was. */
+  invitedAsHousehold?: boolean;
   /** Sent once the host pressed Add anyway on "<name> is already on the list". */
   allowDuplicate?: boolean;
 }
@@ -334,10 +344,7 @@ export interface ImportedGuests {
 }
 
 /** The file a run of an import came from, and the rows read from it, for Imports so far (sc-3783). */
-export interface ImportedFile {
-  file: string;
-  read: number;
-}
+export type ImportOrigin = { file: string; read: number } | { source: 'pasted'; read: number };
 
 /** A run's reverse: `by` is null once its reverser's account is deleted, as a former member. */
 export interface ImportReversal {
@@ -352,7 +359,8 @@ export interface ImportReversal {
 export interface ImportRun {
   id: string;
   importedAt: string;
-  file: string;
+  file: string | null;
+  source?: 'pasted' | 'spreadsheet';
   read: number;
   created: number;
   updated: number;
@@ -391,7 +399,8 @@ export function asImportRun(value: unknown): ImportRun | null {
   const body = value as Record<string, unknown>;
   const id = text(body.id);
   const importedAt = text(body.importedAt);
-  const file = text(body.file);
+  const source = body.source === 'pasted' ? 'pasted' : 'spreadsheet';
+  const file = source === 'pasted' ? null : text(body.file);
   const reversibleUntil = text(body.reversibleUntil);
   const counts = {
     read: whole(body.read),
@@ -402,13 +411,20 @@ export function asImportRun(value: unknown): ImportRun | null {
     left: whole(body.left),
     arrived: whole(body.arrived),
   };
-  if (id == null || importedAt == null || file == null || reversibleUntil == null) return null;
+  if (
+    id == null ||
+    importedAt == null ||
+    (source === 'spreadsheet' && file == null) ||
+    reversibleUntil == null
+  )
+    return null;
   if (Object.values(counts).some((count) => count == null)) return null;
 
   return {
     id,
     importedAt,
     file,
+    ...(body.source == null ? {} : { source }),
     read: counts.read ?? 0,
     created: counts.created ?? 0,
     updated: counts.updated ?? 0,
@@ -436,11 +452,12 @@ export function asImportReversed(value: unknown): ImportReversed | null {
     : { removal, removed, kept, run };
 }
 
-/** The plan's people per event, null for no limit, beside the people on the list. */
+/** The people per event in force, null for no limit, beside the people on the list. */
 export interface GuestRoom {
   plan: string;
   allowed: number | null;
   people: number;
+  raised: NonNullable<Problem['raised']> | null;
   /** Whose plan it is, which Ask an owner sends to, and whether it is on a contract, which offers no ask (sc-100169). */
   organisationId: string | null;
   onContract: boolean;
@@ -455,6 +472,17 @@ export interface GuestDetails extends Guest {
   optOuts?: GuestOptOuts;
   /** The WhatsApp agreement in force on the mobile number now on the row (sc-3950), null for none; absent without guests.manage. */
   whatsAppConsent?: WhatsAppConsent | null;
+  /** The guest's reply receipts (sc-4328), one per receipt that fell due, newest first; absent without guests.manage. */
+  replyReceipts?: ReplyReceipt[];
+}
+
+/** One reply receipt's delivery, in sc-3942's states; `code` is the receiving server's on a bounce. */
+export interface ReplyReceipt {
+  id: string;
+  state: DeliveryState;
+  reason: NotSentReason | null;
+  code: string | null;
+  at: string | null;
 }
 
 export const WHATSAPP_CONSENT_HOWS = ['inPerson', 'byPhone', 'inWriting'] as const;
@@ -524,6 +552,10 @@ export interface GuestPage {
     unnamed: GuestPagePlace[];
     /** The named ones; the rest of `places` are unnamed. */
     companions: GuestPageCompanion[];
+    /** Invited as a household (sc-5223): the named guest has a Coming / Not coming toggle of their own; false from an API without it. */
+    household: boolean;
+    /** The named guest's own toggle: false only for a household whose named guest isn't coming. */
+    coming: boolean;
   };
   /** What the page's language is chosen from (guestLanguage, sc-3790), with the browser's own languages. */
   language: { chosen: string | null; host: string | null; organisation: string };
@@ -677,7 +709,8 @@ export type GuestSeat =
 
 /** The guest's own place, and each companion's who sits somewhere else; never who else is at the table. */
 export interface GuestSeating {
-  seat: GuestSeat;
+  /** Null for a household Coming without its named guest (sc-5223): its seated companions are all in `elsewhere`, never empty then. */
+  seat: GuestSeat | null;
   /** A companion with no name has a null `name`. */
   elsewhere: { name: string | null; seat: GuestSeat }[];
 }
@@ -710,8 +743,10 @@ export function asGuestSeating(value: unknown): GuestSeating | null {
       })
     : [];
 
-  if (seat == null) return null;
-  return { seat, elsewhere: elsewhere.filter((one) => one != null) };
+  const seated = elsewhere.filter((one) => one != null);
+
+  if (seat == null && (raw.seat !== null || seated.length === 0)) return null;
+  return { seat, elsewhere: seated };
 }
 
 /** Planned, or while the event happens its expected start rounded down to 5 minutes, with the event zone's offset. `day` is the event day it is planned on. */
@@ -1009,6 +1044,8 @@ export function asGuest(value: unknown): Guest | null {
     walkIn: row.walkIn === true,
     arrival: asArrival(row.arrival),
     erasedAt: typeof row.erasedAt === 'string' ? row.erasedAt : null,
+    invitedAsHousehold: row.invitedAsHousehold === true,
+    coming: row.coming !== false,
   };
 }
 
@@ -1176,6 +1213,30 @@ export function asGuestDetails(value: unknown): GuestDetails | null {
     organisationLanguage: text((value as { organisationLanguage?: unknown }).organisationLanguage),
     ...optOutsOf((value as { optOuts?: unknown }).optOuts),
     ...whatsAppConsentOf(value as { whatsAppConsent?: unknown }),
+    ...replyReceiptsOf((value as { replyReceipts?: unknown }).replyReceipts),
+  };
+}
+
+function replyReceiptsOf(value: unknown): { replyReceipts?: ReplyReceipt[] } {
+  if (!Array.isArray(value)) return {};
+
+  return {
+    replyReceipts: value.flatMap((one: Record<string, unknown> | null) => {
+      const id = text(one?.id);
+      const state = text(one?.state);
+
+      return id == null || state == null
+        ? []
+        : [
+            {
+              id,
+              state: state as DeliveryState,
+              reason: text(one?.reason) as NotSentReason | null,
+              code: text(one?.code),
+              at: text(one?.at),
+            },
+          ];
+    }),
   };
 }
 

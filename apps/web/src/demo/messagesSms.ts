@@ -73,11 +73,14 @@ export function waitLine(ticks: Ticks, hour: Hour | undefined): string | null {
 
   if (waiting === 0) return null;
 
-  const slots = { time: OPENS_AT };
+  return waitWords(ticks.sms, ticks.whatsApp, waiting, OPENS_AT);
+}
 
-  if (ticks.sms && ticks.whatsApp) return sw.many('bothWait', waiting, slots);
+/** The wait line's three forms, naming exactly the paid channels that go: texts, WhatsApp messages, or both. */
+export function waitWords(sms: boolean, whatsApp: boolean, count: number, time: string): string {
+  const key = sms && whatsApp ? 'bothWait' : sms ? 'textsWait' : 'whatsAppWait';
 
-  return ticks.sms ? sw.many('textsWait', waiting, slots) : sw.many('whatsAppWait', waiting, slots);
+  return sw.many(key, count, { time });
 }
 
 /** The SMS card's head (pm #45575): "SMS · 2 parts · GSM-7 · 177 characters". */

@@ -148,6 +148,40 @@ const asked = (sent: { call: string }[]) => sent.filter(({ call }) => call.endsW
 
 const scrolled: Element[] = [];
 
+it.each([
+  ['en', 'Free'],
+  ['es', 'Gratuito'],
+  ['fr', 'Gratuit'],
+  ['pt', 'Gratuito'],
+])('uses the billing plan name in all ordinary refusals in %s', (locale, free) => {
+  const t = i18next.getFixedT(locale) as Translate;
+  const cases = [
+    ['makeLive', 'live_events'],
+    ['guestAdded', 'guests_per_event'],
+    ['seatInvite', 'team_seats'],
+    ['seatApprove', 'team_seats'],
+    ['seatRestore', 'team_seats'],
+  ] as const;
+
+  for (const [plan, name] of [
+    ['free', free],
+    ['enterprise', 'Enterprise'],
+  ] as const) {
+    for (const [at, limit] of cases) {
+      const error = new ApiError({
+        type: 'https://soirely.com/errors/plan_limit_reached',
+        title: 'No.',
+        status: 403,
+        plan,
+        limit,
+        used: 3,
+        allowed: 3,
+      });
+      expect(limitRefusalOf(error, at, t, locale)?.figure).toContain(name);
+    }
+  }
+});
+
 beforeEach(() => {
   window.sessionStorage.clear();
   scrolled.length = 0;
@@ -159,6 +193,35 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+});
+
+it('shows the support raise, its end and the plan’s own allowance in the refusal', () => {
+  signedIn(OWNER_PERMISSIONS);
+  render(
+    <Page
+      at="makeLive"
+      members={{
+        limit: 'live_events',
+        used: 4,
+        allowed: 4,
+        raised: {
+          planAllowed: 2,
+          endsAt: '2026-12-19T00:00:00+00:00',
+          until: 'Friday 18 Dec at 23:59 GMT',
+        },
+      }}
+    />,
+  );
+
+  const dialog = screen.getByRole('dialog', {
+    name: 'Soirely support raised your limit to 4 live events at once',
+  });
+  expect(
+    within(dialog).getByText(
+      'The raised limit lasts until Friday 18 Dec at 23:59 GMT. After that, your Free plan allows 2.',
+    ),
+  ).toBeTruthy();
+  expect(within(dialog).getByText('4 of 4 live events · raised by Soirely support')).toBeTruthy();
 });
 
 describe('a plan limit’s Change plan (sc-100169)', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { cssRule, stylesheet } from '../test-styles.ts';
 import { WEDDING_GROUPS, groupedWedding } from './guestGroups.ts';
 import { arrivedIn } from './guestRemove.ts';
 import { type Reply, WEDDING, sampleGuests, viewOf } from './guests.ts';
@@ -61,7 +62,12 @@ describe('select many guests (sc-3776)', () => {
     const now = arrivedIn(list(), 'kwame', '18:05');
     const asked = removeQuestion(now, new Set(['kwame', 'tomas', 'nadia', 'sophie']));
 
-    expect(asked).toEqual({ goes: 3, companions: 1, replied: 1, stays: ['Kwame Mensah'] });
+    expect(asked).toEqual({
+      goes: 3,
+      companions: 1,
+      replied: 1,
+      stays: [{ name: 'Kwame Mensah', why: 'arrived' }],
+    });
     expect(MMW.removeTitle(asked.goes, asked.companions)).toBe(
       'Remove 3 guests and their 1 companion?',
     );
@@ -102,5 +108,44 @@ describe('select many guests (sc-3776)', () => {
   it('starts every state', () => {
     expect(manyStart('viewOnly').manages).toBe(false);
     expect(manyStart('removed').undo?.length).toBe(3);
+  });
+
+  it('names twelve arrived guests on the tallest lines the dock holds (sc-173674)', () => {
+    const nothing = manyStart('nothingRemovedTwelve');
+    const kept = manyStart('removedTwelveKept');
+
+    expect(nothing.line).toMatchObject({ kind: 'nothingRemoved' });
+    expect(nothing.line?.kind === 'nothingRemoved' && nothing.line.stayed).toHaveLength(12);
+    expect(kept.line).toMatchObject({ kind: 'removed', guests: 4 });
+    expect(kept.line?.kind === 'removed' && kept.line.stayed).toHaveLength(12);
+    expect(kept.undo).toHaveLength(4);
+  });
+
+  it("says Nothing removed with one sentence per guest who stays, in sc-1454's words", () => {
+    const line = {
+      kind: 'nothingRemoved',
+      stayed: [
+        { name: 'Kwame Mensah', why: 'arrived' },
+        { name: 'Ada Obi', why: 'companionArrived' },
+      ],
+    } as const;
+
+    expect(lineWords({ ...line, stayed: [...line.stayed] })).toEqual([
+      'Nothing removed.',
+      'Kwame Mensah has arrived, so they stay on the list.',
+      'A companion of Ada Obi has arrived, so they stay on the list.',
+    ]);
+    expect(MMW.notChangedArrived(line.stayed)).toBe(
+      '2 not changed: Kwame Mensah has arrived and a companion of Ada Obi has arrived.',
+    );
+  });
+});
+
+describe('the docked line keeps to half the window and scrolls within (sc-173674)', () => {
+  it('caps the line and lets it scroll', () => {
+    const said = cssRule('.gb .gm-said', stylesheet(import.meta.dirname, 'guestsMany.css'));
+
+    expect(said).toContain('max-height: 50dvh;');
+    expect(said).toContain('overflow-y: auto;');
   });
 });

@@ -77,6 +77,19 @@ describe('the assistant drafts a message (sc-3994)', () => {
     expect(body()).not.toContain('we’re looking forward to');
   });
 
+  it('drops Undo once the Subject is edited, and keeps it gone when the edit is typed back', async () => {
+    messages('beside');
+    await screen.findByDisplayValue('Parking on the day');
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Use this draft' }));
+    const subject = screen.getByDisplayValue('Can you still make it?');
+
+    fireEvent.change(subject, { target: { value: 'Can you still make it' } });
+    expect(within(panel()).queryByRole('button', { name: 'Undo' })).toBeNull();
+
+    fireEvent.change(subject, { target: { value: 'Can you still make it?' } });
+    expect(within(panel()).queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
   it('carries the thank-you drafted on Overview into Messages', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     at('/demo/events/evt-wed-4/assistant?area=overview&draft=chipsThanks');

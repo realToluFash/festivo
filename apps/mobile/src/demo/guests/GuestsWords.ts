@@ -1,4 +1,5 @@
 import type { ReplyKind } from '../../components/ReplyMark.tsx';
+import { LW, PLAN, RAISED, SAMPLE, untilOf } from '../limitReached/limitRules.ts';
 
 /** Guests A's English, as the boards and guests-a-spec.md §16 give it; main's words where they exist. */
 export const W = {
@@ -62,9 +63,21 @@ export const W = {
   markLine: 'How you invited them, so they count as invited',
   recordNotYetLine: 'What they told you, so they count as invited',
   linkReplacedLine: 'They still hold the old one until you send the new link.',
-  conversationTitle: '2 messages',
-  conversationLine: 'Parking at The Landmark · SMS · Delivered',
+  linkSentLine: 'The old link no longer works.',
+  convTheirPage: 'Their page',
+  convOnTheirPage: 'On their page',
+  convEmail: 'Email',
+  convSms: 'SMS',
+  convWaiting: 'Waiting',
+  convDone: 'Done',
+  convNotSent: 'Not sent',
+  convSending: 'Sending…',
+  convSent: 'Sent',
+  convDelivered: 'Delivered',
+  convRead: 'Read',
+  convOneMessage: '1 message',
   recordReply: 'Record a reply',
+  sendReminder: 'Send reminder',
   letThemChange: 'Let them change their reply',
   copyFirst: 'Copying their link does not mark them. Mark them once you have sent it.',
   notFound: 'This guest is not on this list',
@@ -94,7 +107,6 @@ export const W = {
   companions: 'Companions',
   addCompanion: 'Add a companion',
   remove: 'Remove',
-  companionName: 'Companion’s full name',
   contactKept: 'Changing the email address or mobile number keeps their invitation link as it is.',
   nameBlank: 'Enter their full name.',
   nameLong: 'Shorten the name to 200 characters or fewer.',
@@ -166,6 +178,17 @@ export const W = {
   discardPickedLine: 'Nobody has been added yet. They stay in your phone’s contacts.',
   allRemoved: 'Everyone you picked has been removed. Nobody was added.',
   pickFromContacts: 'Pick from contacts',
+  // sc-171839: Paste a list, proposed to [en]
+  pasteList: 'Paste a list',
+  pastedList: 'Pasted list',
+  nothingToPasteList: 'Nothing to paste. Copy the list in your chat, then try again.',
+  pastedAllRemoved: 'Every row has been removed. Nobody was added.',
+  discardPastedLine: 'Nobody has been added yet. The list is still in your chat.',
+  pasteDemoTitle: 'Demo only: your clipboard is not read',
+  pasteWorked: 'Paste the family’s list',
+  pasteTwo: 'Paste it with a line of two numbers',
+  pasteLong: 'Paste a list of 312',
+  pasteNothing: 'Paste a line with nothing to read',
   only250: 'Only 250 can be added at a time. Add these, then pick the rest.',
   planAllows: 'Your plan allows 100 people per event',
   removeRows: 'Remove rows or places for companions here.',
@@ -251,6 +274,7 @@ export function midSentence(how: string): string {
 export const HOW_AGREED = ['In person', 'By phone', 'In writing'] as const;
 
 export const say = {
+  messages: (count: number) => `${count} messages`,
   notSetLine: (organisation: string) =>
     `Not set · their browser’s language, or ${organisation} when Soirely does not offer it`,
   theyChose: (language: string) => `They chose ${language} on their page, and that wins.`,
@@ -279,11 +303,15 @@ export const say = {
   group: (word: string, count: number) => `${word} · ${count}`,
   repliedOn: (when: string) => `replied ${when}`,
   emailLink: 'from the email link',
+  whatsAppButton: 'from the WhatsApp button',
+  whatsAppLink: 'from the WhatsApp link',
   askedBy: (date: string) => `asked to decide by ${date}`,
   willBeAskedAgain: (date: string) => `will be asked again ${date}`,
   askedAgain: (date: string) => `asked again ${date}`,
   wontBeAskedAgain: 'won’t be asked again',
   guestOf: (host: string) => `Guest of ${host}`,
+  guestOfNth: (host: string, nth: number) => `Guest of ${host} · ${nth}`,
+  companionNameOf: (nth: number, total: number) => `Companion’s full name, ${nth} of ${total}`,
   companions: (count: number) => (count === 1 ? '1 companion' : `${count} companions`),
   companionOf: (word: string) => `${W.companion} · ${word}`,
   ofTen: (count: number) => `${count} of 10`,
@@ -291,6 +319,9 @@ export const say = {
   moreCompanions: (count: number) => `${count} more companions`,
   removed: (name: string) => `${name} removed. Save to keep the change.`,
   removeTitle: (name: string) => `Remove ${name}?`,
+  removeNamed: (name: string) => `Remove ${name}`,
+  removeCompanionOf: (host: string) => `Remove ${host}’s guest`,
+  removeCompanionOfNth: (host: string, nth: number) => `Remove ${host}’s guest · ${nth}`,
   /** sc-1454: under an arrived companion on Edit guest, in place of Remove; the details' words, [en] owns them. */
   companionStays: (name: string) => `${name} has arrived, so they stay on the list.`,
   /** The AC's line (sc-3773, 21 Oct): full name, what goes, no pronoun; a seat or a meal alone is a proposal for [en]. */
@@ -368,6 +399,15 @@ export const say = {
     `${name} is already on the list. This row is still added unless you remove it.`,
   roomFor: (count: number) => `Room for ${count} more on your plan`,
   peopleOf: (count: number) => `${count} of 100 people · companions count as people · Free plan`,
+  /** sc-169213: the refusal's raised words, as the limit-reached demo writes them for People per event. */
+  raisedTitle: LW.raisedPeopleTitle(RAISED.guestAdded.allowed),
+  raisedUntil: LW.raisedUntil(
+    untilOf(RAISED.endsAt, RAISED.timeZone),
+    PLAN,
+    SAMPLE.guestAdded.allowed,
+  ),
+  peopleOfRaised: (count: number) =>
+    LW.peopleFigure(count, RAISED.guestAdded.allowed, LW.ofSupport),
   makeRoom: (listed: number, more: number) =>
     `Ireti at 40 has ${listed} on its list. Make room for ${more} more to add these:`,
   notAddedLine: (people: number, companions: number, listed: number) => {
@@ -378,6 +418,15 @@ export const say = {
     return `${who} and ${along} were not added. ${on}`;
   },
   discardPicked: (count: number) => `Discard ${count} picked people?`,
+  discardPasted: (count: number) => `Discard ${count} pasted ${count === 1 ? 'row' : 'rows'}?`,
+  fromYourPaste: (count: number) =>
+    count === 1
+      ? '1 guest from your pasted list. Nothing is added until you press Add guest.'
+      : `${count} guests from your pasted list. Nothing is added until you press Add ${count} guests.`,
+  pastedOver: (last: string) =>
+    `You can add up to 250 guests at a time. This list ends with ${last}. Add these guests, then paste the remaining lines.`,
+  inTheLine: (index: number) => `Number ${index} in the line`,
+  lineNumberOf: (index: number, count: number) => `Number ${index} of ${count} on this line`,
   firstOf: (picked: number) => `${picked} were picked; the first 250 are here.`,
   matches: (count: number) => `${count} match`,
   noOne: (typed: string) => `Nobody on the list matches “${typed}”.`,

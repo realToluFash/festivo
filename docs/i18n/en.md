@@ -66,6 +66,19 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **15 Dec 2026. Guest conversations in Messages** (sc-173030 for sc-3976). Use the existing Needs you label when a new reply brings a conversation back. Matching an email routes future emails to the guest’s conversation. Change guest moves existing and future messages in this event. The guest’s contact details stay the same in both cases. Say “receiving SMS” on the stop and restart lines. Keep the WhatsApp expiry explanation identical in the app, web and API.
+
+- **15 Dec 2026. Event change notices** (sc-152062 for sc-4330). The host chooses
+  **Tell guests?** before Soirely sends a notice. Use **Ended early** when the rest
+  of a multi-day event is cancelled. Use **The dates are now…** when the new
+  dates span more than one day and **The date is now…** when the new date is one
+  day. **Venue address added** means the venue name stayed the same. The separate
+  confirmation after sending a replacement link says the old link no longer works.
+
+- **14 Dec 2026. Clock-out reminders for staff** (sc-173978 for sc-12923, `messagesCounts:staff.clock_out_reminder.*` and `staff.shift_text.clock_out`). The lock-screen title leads with “You are still clocked in” before the event name, so the reason stays visible if the title is clipped. Both channels say “Clock out when you leave” so staff who are still working know when to act. In the text, the clock-out link follows that instruction.
+- **14 Dec 2026. Table counts and companion seats in assistant proposals** (sc-173976). A cost card shows the table change as “2 → 1 table”, with the unit agreeing with the new count. The seating card uses “2 guests of {{name}}” when their named guest is no longer in that row. A proposed chair for an unnamed companion reads “Proposed: held for a companion”, using the same wording as an accepted chair after the prefix.
+- **14 Dec 2026. Importing a pasted guest list** (sc-172642 for sc-171854). Use **pasted list** for the source and **guest list** for the event’s guests. The row limit counts lines in the paste. The event limit and ceiling count people, including companions.
+
 - **11 Dec 2026. What the guest's needs are for** (sc-150513 for sc-3778 and sc-5344, `web:guestKitchen.consent`). Settled: "This helps {{hosts}} plan your meal, where you sit and how you get in and around. It goes only to the people and services that help run the event." pm proposed "{hosts} use this … help them run the event"; `{{hosts}}` can be one name or a couple, so no verb or pronoun agrees with it (the 14 Nov rule), and "This helps {{hosts}}" says the same. It names no closed list, no provider and no AI, because the needs also go to seating, access and Soirely's providers (legal's DPIA for sc-5344, risk A1); the privacy notice names those. `Invitation.test.tsx` and the demo's `guestKitchenWords.ts` pin the old sentence, so en.json waits on [dev]; es, fr and pt are written from the settled English.
 - **11 Dec 2026. Imports so far and reversing an import** (sc-149698 for sc-3783, `web:guestImport.runs.*`, `errors:import_not_reversible|import_reversed`, `messages:guest_import.not_reversible|reversed`, `audit.what.guests.import_reverse*`). An import is **reversed**; **Undo** is only the toast's, which takes the reverse back. The refusals say "cannot"; the status lines under a run ("Can’t be reversed: …") explain a state and keep the contraction. `line` says "whichever comes first", because the deadline is the earlier of the two.
 - **11 Dec 2026. Seating in the app, offline and Print** (sc-147466 for sc-5034, `mobile:seating.changesNeedConnection`, `mobile:seatingPrint.*`). Kept as built except `floorLine`, now "The room on one page, or in several parts" as on the web: the app prints the same file, which can run to several pages.
@@ -1166,3 +1179,10 @@ startedToday|calledOffOn|showMore|moreShown|moreFailed`, `eventsScreen.*` the sa
 - **7 Dec 2026. Margin after payments on the web Budget** (sc-134412 for sc-31468, `web:budget.margin.after.*`). Kept as built; `BudgetArea.test.tsx` pins the words. A quote **took** an amount **out of the margin** or **added** one **to** it. Where the difference is not known, the quote's cost is **counted against the margin**: the whole cost comes off it.
 - **8 Dec 2026. The Budget in the app and Everything due** (sc-137318 for sc-93, `mobile:eventBudget.*`). Kept as built. The app says the web's words for the same thing; it differs where it has to: **Live** here marks figures that are updating, not a published event; a live line names no other tab ("{{name}} was added, {{change}}."); and without a connection the strip reads "No connection. Figures as of {{time}}, {{age}}.", `{{age}}` being Intl's relative time ("2 minutes ago"). Costs are added **on a computer**, never "on the web".
 - **10 Dec 2026. The readout beside a table being dragged or resized** (sc-147242 for sc-5033, `mobile:seating.dragWhere|dragWidth`). Kept as built. Position reads as value then direction, "{{across}} across · {{down}} down", as `web:seating.movedTo` does; a size reads as name then value, "Width {{size}}". No colon or full stop: it is a label that changes under the finger.
+
+- For menu pricing, use “cost per cover” for the event and “last price” for the dish library. A blank cost is unknown. Zero means the dish is free. (sc-173979)
+
+- **14 Dec 2026. Contract handover alerts and the audit log** (sc-173977). The alert names the card subscription, and its audit detail labels the reference **Paddle subscription**. The refund alert says Paddle did not issue the refund, which covers a refusal and a request Paddle never received. **Billing** is the page in the support console.
+
+- **Cancelled invoices** (sc-175107, `web:planAndBilling.taxInvoices.statuses.cancelled`). Use
+  “Cancelled” for the invoice in both Invoices and payments and Support Billing.

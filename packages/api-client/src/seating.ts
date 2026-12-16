@@ -65,6 +65,8 @@ export interface SeatingGuest {
   id: string;
   fullName: string | null;
   leadId: string | null;
+  /** sc-5223: the named guest of a household coming without them, who is not on the plan's list. */
+  household?: string | null;
   position: number;
   reply: SeatingReply;
   groupId: string | null;
@@ -564,7 +566,7 @@ function asChair(raw: unknown): SeatingChair | null {
 
 function asGuest(raw: unknown): SeatingGuest | null {
   if (!isRecord(raw)) return null;
-  const { id, fullName, leadId, position, reply, groupId, groupName, seat } = raw;
+  const { id, fullName, leadId, household, position, reply, groupId, groupName, seat } = raw;
   if (
     typeof id !== 'string' ||
     !(fullName === null || typeof fullName === 'string') ||
@@ -575,7 +577,17 @@ function asGuest(raw: unknown): SeatingGuest | null {
     !(groupName === null || typeof groupName === 'string')
   )
     return null;
-  return { id, fullName, leadId, position, reply, groupId, groupName, seat: asChair(seat) };
+  return {
+    id,
+    fullName,
+    leadId,
+    household: typeof household === 'string' ? household : null,
+    position,
+    reply,
+    groupId,
+    groupName,
+    seat: asChair(seat),
+  };
 }
 
 function asGuests(raw: unknown): SeatingGuest[] {

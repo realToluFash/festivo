@@ -1,13 +1,18 @@
 import { hostNameOf, makeLiveHostError } from '@soirely/domain';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { MakeLiveAlert } from '../../components/MakeLiveAlert.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
+import { CheckMark } from '../../components/SecurityTwoFactor.tsx';
 import { Text } from '../../components/Text.tsx';
+import { tokens } from '../../theme/tokens.ts';
+import type { RemindersTick } from '../messages/AutomaticModel.ts';
 import { OWNER, type WaitsCheck } from '../messages/CheckWaits.ts';
 import { formatCount } from '../messages/MessagesSample.ts';
 import { WaitBlock } from '../messages/WaitBlock.tsx';
+import { onSendPress, refusalOf } from '../messages/SoirelyStop.ts';
+import { StopNotice, StopRefusalLine } from '../messages/SoirelyStopParts.tsx';
 import { LIVE, t } from './EventsWords.ts';
 import {
   type LiveAction,
@@ -20,6 +25,7 @@ import {
   reachedOf,
   reduceMakeLive,
 } from './MakeLive.ts';
+import { offerRemindersLine, offerRemindersTick } from './MakeLiveReminders.ts';
 
 /** Make live's run: the answers come back after a beat, and `onLive` turns the page Live, with Host 1 when it was asked. */
 export function useMakeLive(
@@ -67,13 +73,13 @@ export function useMakeLive(
     send: () => {
       if (s.turn.at !== 'offer' || s.turn.sending) return;
       act({ type: 'send' });
-      answer({ type: 'sent' }, SENDING_MS);
+      if (onSendPress(s.soirelyStop) === 'carryOn') answer({ type: 'sent' }, SENDING_MS);
     },
   };
 }
 
 /** sc-3963's lines for these figures: Email goes either way and the texts that wait, with no way past them here. */
-function waitsView(reach: Reach, waiting: number): WaitsCheck {
+function waitsView(reach: Reach, waiting: number, whatsApp: number): WaitsCheck {
   return {
     check: {
       count: reach.guests,
@@ -91,7 +97,10 @@ function waitsView(reach: Reach, waiting: number): WaitsCheck {
     },
     told: '',
     either: true,
-    waiting: [{ key: 'sms', count: waiting }],
+    waiting: [
+      ...(whatsApp > 0 ? [{ key: 'wa' as const, count: whatsApp }] : []),
+      ...(waiting > 0 ? [{ key: 'sms' as const, count: waiting }] : []),
+    ],
     way: null,
   };
 }
@@ -100,6 +109,8 @@ function waitsView(reach: Reach, waiting: number): WaitsCheck {
 export function MakeLiveAsk({
   live,
   reach,
+  reminders,
+  missed,
   name,
   hosts,
   opener,
@@ -111,6 +122,9 @@ export function MakeLiveAsk({
 }: {
   live: MakeLive;
   reach: Reach;
+  reminders: number;
+  /** Guests invited by SMS with no email address, who would miss the reminders without it (sc-163997). */
+  missed: number;
   name: string;
   hosts: readonly string[];
   opener: RefObject<ScreenReaderTarget | null>;
@@ -131,7 +145,15 @@ export function MakeLiveAsk({
     else onConfirm(typed);
   };
   const credits = alert?.credits;
+  const offer = alert?.turn === 'offer';
+  const remindersWords =
+    offer && credits != null ? offerRemindersLine(credits, reminders, true, false) : null;
+  const tick = offer && credits != null ? offerRemindersTick(credits, reminders, missed) : null;
+  const [ticked, setTicked] = useState(false);
   const extra = [
+    offer && live.soirelyStop != null && (
+      <StopNotice key="stop" stop={live.soirelyStop} testID="event.makeLive.soirelyStop.notice" />
+    ),
     credits?.line != null && (
       <Text
         key="credits"
@@ -143,13 +165,41 @@ export function MakeLiveAsk({
         {credits.line}
       </Text>
     ),
-    credits != null && credits.waiting > 0 && (
+    credits != null && credits.waiting + (credits.whatsAppWaiting ?? 0) > 0 && (
       <WaitBlock
         key="waits"
-        view={waitsView(reach, credits.waiting)}
+        view={waitsView(reach, credits.waiting, credits.whatsAppWaiting ?? 0)}
         waits={OWNER}
         onWithout={() => {}}
         linesOnly
+      />
+    ),
+    remindersWords != null && (
+      <Text
+        key="reminders"
+        size={13.5}
+        weight="medium"
+        style={styles.small}
+        testID="event.makeLive.reminders"
+      >
+        {remindersWords}
+      </Text>
+    ),
+    tick != null && (
+      <RemindersTickBox
+        key="remindersTick"
+        tick={tick}
+        ticked={ticked}
+        disabled={live.turn.at === 'offer' && live.turn.sending}
+        onTick={() => setTicked((now) => !now)}
+      />
+    ),
+    offer && (live.soirelyStop?.refused ?? 0) > 0 && (
+      <StopRefusalLine
+        key="refused"
+        refusal={refusalOf('invitations')}
+        press={live.soirelyStop?.refused ?? 0}
+        testID="event.makeLive.soirelyStop.refused"
       />
     ),
   ].filter(Boolean);
@@ -183,6 +233,66 @@ export function MakeLiveAsk({
   );
 }
 
+const BOX_HEIGHT = Platform.OS === 'android' ? tokens.sizeHitPhonePrimary : tokens.sizeHit;
+
+/** Unticked each time the offer opens; it never holds the send back. Sending ticked turns the event's setting on in the same request (sc-163997). */
+function RemindersTickBox({
+  tick,
+  ticked,
+  disabled,
+  onTick,
+}: {
+  tick: RemindersTick;
+  ticked: boolean;
+  disabled: boolean;
+  onTick: () => void;
+}) {
+  const said = [tick.cost, tick.missed].filter(Boolean).join(' ');
+
+  return (
+    <Pressable
+      style={styles.box}
+      disabled={disabled}
+      onPress={onTick}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: ticked, disabled }}
+      accessibilityLabel={tick.label}
+      accessibilityHint={said}
+      testID="event.makeLive.remindersTick"
+    >
+      <CheckMark on={ticked} />
+      <View style={styles.grow}>
+        <Text size={15} weight="semibold" accessible={false} style={styles.label}>
+          {tick.label}
+        </Text>
+        <Text size={13.5} accessible={false} style={[styles.small, styles.secondary]}>
+          {tick.cost}
+        </Text>
+        {tick.missed != null && (
+          <Text
+            size={13.5}
+            accessible={false}
+            style={[styles.small, styles.secondary]}
+            testID="event.makeLive.remindersTick.missed"
+          >
+            {tick.missed}
+          </Text>
+        )}
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   small: { lineHeight: 13.5 * 1.4, fontVariant: ['tabular-nums'] },
+  label: { lineHeight: 15 * 1.4 },
+  secondary: { color: tokens.colorInkSecondary },
+  grow: { flex: 1, gap: 2 },
+  box: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceMd,
+    minHeight: BOX_HEIGHT,
+    paddingVertical: tokens.spaceSm,
+  },
 });

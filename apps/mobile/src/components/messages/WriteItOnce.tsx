@@ -3,6 +3,7 @@ import {
   INSERTABLE_TOKENS,
   type MessageToken,
   fillMessage,
+  formatEventClock,
   messageSegments,
   tokenValues,
 } from '@soirely/domain';
@@ -318,15 +319,6 @@ function PreviewAsChooser({
   );
 }
 
-function startTime(event: OrganisationEvent, language: string): string {
-  return new Intl.DateTimeFormat(language, {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone: event.timeZone,
-  }).format(new Date(event.startsAt));
-}
-
 function PagePreview({
   event,
   preview,
@@ -350,7 +342,11 @@ function PagePreview({
   );
   const heading = subject.trim();
   const words = fillMessage(messageSegments(wire), values);
-  const cover = [values.date, startTime(event, guest.language), event.venue?.name]
+  const cover = [
+    values.date,
+    formatEventClock(event.startsAt, event.timeZone, guest.language),
+    event.venue?.name,
+  ]
     .filter((part) => part != null && part !== '')
     .join(' · ');
   const photo = event.cover == null ? null : { cover: event.cover, type: event.type };

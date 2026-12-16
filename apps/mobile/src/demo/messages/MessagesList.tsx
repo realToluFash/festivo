@@ -1,7 +1,16 @@
 import { changeTitle } from './TellKinds.ts';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Animated, Easing, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Animated,
+  Easing,
+  type LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -19,17 +28,25 @@ import {
   TextAction,
 } from '../../components/Summary.tsx';
 import { TopPrimary, usePrimaryLabel } from '../../components/TopPrimary.tsx';
+import { MeasuredWords } from '../../components/Title.tsx';
+import { actionsUnder } from '../../layout/titleFit.ts';
+import { titleSize } from '../../layout/textSize.ts';
+import { useAssistant } from '../assistant/AssistantState.tsx';
+import { usePaneAssistant } from '../events/EventFrame.tsx';
 import { WhyNot } from './Composers.tsx';
 import { MessageGlyph } from './MessageMarks.tsx';
 import {
   type Messages,
   type RowId,
   draftLine,
+  isAway,
+  ownRowTime,
   draftTitle,
   isScheduled,
   justNow,
   ownThreads,
   rowDay,
+  sameOpen,
   sectionsOf,
 } from './MessagesModel.ts';
 import {
@@ -38,13 +55,13 @@ import {
   READER,
   SAMPLE_EVENT_ID,
   DAYS,
-  INVITATION,
   RECEIPTS,
   AUTO_SENT,
 } from './MessagesSample.ts';
 import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
 import { parkingReachOf } from './ReasonsSample.ts';
-import { caseFor, guestOf, readsOnly } from './NoticeStates.ts';
+import { STW } from './SoirelyStop.ts';
+import { addressesHidden, caseFor, guestOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
 import { tapRowOf } from './TapStates.ts';
 import { AW } from './AutomaticModel.ts';
@@ -52,21 +69,9 @@ import { AUTO_SENT_TITLE, AutoTile } from './AutomaticSent.tsx';
 import { HW } from './Held.ts';
 import { autoSentLine } from './AutoSentBoth.ts';
 import { beforeSentOf } from './BeforeSent.ts';
+import { inviteRowLineOf, parkingLeftOf, reachViewOf } from './Reach.ts';
 
 export type { RowId };
-
-export function sameOpen(m: Messages, id: RowId): boolean {
-  const open = m.open;
-  if (open == null) return false;
-  if (open.kind === 'reached')
-    return open.of === 'draft'
-      ? id.kind === 'draft' && m.thread?.id === id.id
-      : id.kind === 'many' && id.key === open.of;
-  if (open.kind === 'draft' || id.kind === 'draft')
-    return open.kind === id.kind && id.kind === 'draft' && m.thread?.id === id.id;
-
-  return open.kind === id.kind && open.key === id.key;
-}
 
 export function rowName(id: RowId): string {
   return id.kind === 'draft' ? id.id : id.key;
@@ -159,28 +164,33 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
   if (id.kind === 'draft') {
     const own = ownThreads(m).find((one) => one.id === id.id);
     const draft = own?.draft;
+    const away = isAway(m, id.id);
     const tag: RowTag | undefined =
       draft == null
         ? undefined
-        : draft.step === 'failed'
-          ? { kind: 'notyet', word: W.notSent }
-          : draft.step === 'cancelled'
-            ? { kind: 'ended', word: W.cancelledTag }
-            : draft.outcome === 'tooLate'
-              ? { kind: 'ended', word: W.tooLate }
-              : isScheduled(draft)
-                ? { kind: 'notyet', word: W.scheduled }
-                : undefined;
+        : away
+          ? { kind: 'ended', word: W.cancelledTag }
+          : draft.step === 'failed' || draft.going === 'offline' || draft.going === 'refused'
+            ? { kind: 'notyet', word: W.notSent }
+            : draft.caught === true
+              ? { kind: 'ended', word: STW.rowStatus }
+              : draft.step === 'cancelled'
+                ? { kind: 'ended', word: W.cancelledTag }
+                : draft.outcome === 'tooLate'
+                  ? { kind: 'ended', word: W.tooLate }
+                  : isScheduled(draft)
+                    ? { kind: 'notyet', word: W.scheduled }
+                    : undefined;
     return {
-      title: own == null ? W.newMessage : draftTitle(own.draft, own.thread),
+      title:
+        own == null
+          ? W.newMessage
+          : away
+            ? own.draft.subject.trim() || W.newMessage
+            : draftTitle(own.draft, own.thread),
       titleLines: 1,
       line: own == null ? '' : draftLine(own.draft, own.thread, locale),
-      time:
-        draft?.outcome === 'nobody' && draft.at != null
-          ? rowDay(draft.at.date, '', locale)
-          : draft == null || isScheduled(draft) || draft.outcome === 'tooLate'
-            ? ''
-            : draft.time || NOW,
+      time: ownRowTime(m, id.id, draft, locale),
       lead: <GroupTile />,
       tag,
     };
@@ -196,7 +206,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
             }
           : {
               title: beforeSentOf(m.autoBefore).title,
-              line: beforeSentOf(m.autoBefore).line,
+              line: `${beforeSentOf(m.autoBefore).channels} · ${reachViewOf(m, 'before').title}`,
               time: beforeSentOf(m.autoBefore).row,
             }),
         lead: <AutoTile />,
@@ -207,19 +217,31 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
 
       return {
         title: changeTitle(change.what),
-        line: missed > 0 ? say.didntGetIt(missed) : say.reached(change.reached, change.of),
+        line: `${change.to} · ${
+          missed > 0 ? say.didntGetIt(missed) : say.reached(change.reached, change.of)
+        }`,
         time: NOW,
         lead: <GroupTile />,
-        tag: missed > 0 ? { kind: 'waiting', word: say.notReached(missed) } : undefined,
+        tag:
+          missed > 0 && m.manyDone.change == null
+            ? { kind: 'waiting', word: say.notReached(missed) }
+            : undefined,
       };
     }
     if (id.key === 'parking')
       return {
         title: PARKING,
-        line: `${W.toAllGuests} · ${say.didntGetIt(parkingReachOf(m.sample).notReached)}`,
+        line: `${W.toAllGuests} · ${
+          parkingLeftOf(m) === 0
+            ? W.noRecipientsLeft
+            : say.didntGetIt(parkingReachOf(m.sample).notReached)
+        }`,
         time: rowDay(DAYS.parking, '', locale),
         lead: <GroupTile />,
-        tag: { kind: 'waiting', word: say.notReached(parkingReachOf(m.sample).notReached) },
+        tag:
+          m.manyDone.parking == null
+            ? { kind: 'waiting', word: say.notReached(parkingReachOf(m.sample).notReached) }
+            : undefined,
       };
     if (id.key === 'receipts')
       return {
@@ -227,11 +249,14 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
         line: `${W.toAllGuests} · ${say.didntGetIt(RECEIPTS.cant)}`,
         time: rowDay(DAYS.parking, '', locale),
         lead: <GroupTile />,
-        tag: { kind: 'waiting', word: say.notReached(RECEIPTS.cant) },
+        tag:
+          m.manyDone.receipts == null
+            ? { kind: 'waiting', word: say.notReached(RECEIPTS.cant) }
+            : undefined,
       };
     return {
       title: W.invitation,
-      line: `${W.toAllGuests} · ${say.reached(INVITATION.reached, INVITATION.of)}`,
+      line: inviteRowLineOf(m),
       time: rowDay(DAYS.invite, '', locale),
       lead: <GroupTile />,
     };
@@ -253,9 +278,9 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
   const name =
     id.key === 'unknown' && m.matched != null
       ? m.matched
-      : unmatched && readsOnly(m)
+      : unmatched && addressesHidden(m)
         ? NW.unknownSender
-        : guest.name;
+        : nameOf(guest);
   const initials =
     id.key === 'unknown' && m.matched != null
       ? m.matched
@@ -278,7 +303,14 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
         : id.key === 'lucia' && m.arrived
           ? justNow(locale)
           : rowDay(guest.asked.day, guest.asked.time, locale)),
-    lead: <Avatar initials={initials} side={40} tone={done ? 4 : 0} />,
+    lead: (
+      <Avatar
+        initials={initials}
+        side={40}
+        tone={done ? 4 : 0}
+        glyph={initials === '' ? 'person' : undefined}
+      />
+    ),
     tag: unmatched ? { kind: 'notyet', word: W.notMatched } : undefined,
   };
 }
@@ -432,9 +464,19 @@ export function MessagesList({
 }) {
   const { i18n } = useTranslation();
   const french = useMemo(() => i18n.getFixedT('fr'), [i18n]);
+  const portuguese = useMemo(() => i18n.getFixedT('pt'), [i18n]);
   const inFrench = m.titleIn === 'fr';
-  const heading = inFrench ? french('eventNav.messages') : W.messages;
-  const newWord = inFrench ? french('eventMessages.new') : W.newButton;
+  const inPortuguese = useAssistant()?.titleIn === 'pt';
+  const heading = inFrench
+    ? french('eventNav.messages')
+    : inPortuguese
+      ? portuguese('eventNav.messages')
+      : W.messages;
+  const newWord = inFrench
+    ? french('eventMessages.new')
+    : inPortuguese
+      ? portuguese('eventMessages.new')
+      : W.newButton;
   const why =
     closed == null || !inFrench
       ? closed
@@ -450,6 +492,30 @@ export function MessagesList({
     gap: tokens.spaceMd,
     labelled: wide,
   });
+  // With the assistant on, an iPad on its side: Assistant counts in the row's fit, and where Messages, the round +, Assistant and the bell cannot share a line, the + and Assistant go under the title, the bell staying at its end (sc-3983, Decided 13 Dec; sc-68417's rule). While Now working in shows, the bell stands alone beside the notice and the row fits without it.
+  const pane = usePaneAssistant();
+  const { fontScale } = useWindowDimensions();
+  const [room, setRoom] = useState(0);
+  const [titleWidth, setTitleWidth] = useState(0);
+  const [assistantWidth, setAssistantWidth] = useState(0);
+  const besideAssistant = pane != null && head != null;
+  const bellInRow = said == null;
+  const actionsBelow =
+    besideAssistant &&
+    actionsUnder({
+      room,
+      title: titleWidth,
+      extra: 0,
+      plus: writes ? tokens.sizeHit : 0,
+      bell: bellInRow ? tokens.sizeHit + tokens.spaceSm + assistantWidth : assistantWidth,
+      gap: tokens.spaceMd,
+    });
+  const labelWide = label.wide && !actionsBelow;
+  const widthOf = (set: (width: number) => void) => (event: LayoutChangeEvent) =>
+    set(Math.ceil(event.nativeEvent.layout.width));
+  const assistant = besideAssistant && (
+    <View onLayout={widthOf(setAssistantWidth)}>{pane.assistant}</View>
+  );
   const newName = why == null ? newWord : `${newWord}, ${why}`;
   const sections = sectionsOf(m);
   const auto = (
@@ -492,15 +558,17 @@ export function MessagesList({
         id.kind === 'guest' && id.key === 'lucia' && m.arrived ? <Arriving>{row}</Arriving> : row,
     };
   };
-  const titleRow = (
-    <View style={styles.titleRow}>
-      <View style={styles.grow} onLayout={label.onSlot}>
-        {label.measure}
-        <Text size={size} weight="bold" accessibilityRole="header" style={styles.title}>
-          {heading}
-        </Text>
-      </View>
-      {writes && label.wide && (
+  const titleSlot = (
+    <View style={styles.grow} onLayout={label.onSlot}>
+      {label.measure}
+      <Text size={size} weight="bold" accessibilityRole="header" style={styles.title}>
+        {heading}
+      </Text>
+    </View>
+  );
+  const newAction = (
+    <>
+      {writes && labelWide && (
         <Pill
           label={newWord}
           glyph="plus"
@@ -512,11 +580,53 @@ export function MessagesList({
           testID="messages.new"
         />
       )}
-      {writes && !label.wide && why == null && (
+      {writes && !labelWide && why == null && (
         <TopPrimary label={newWord} onPress={onNew} wide={false} testID="messages.new" />
       )}
-      {writes && !label.wide && why != null && <OffRound name={newName} />}
+      {writes && !labelWide && why != null && <OffRound name={newName} />}
+    </>
+  );
+  const titleRow = !besideAssistant ? (
+    <View style={styles.titleRow}>
+      {titleSlot}
+      {newAction}
       {said == null && head}
+    </View>
+  ) : (
+    <View
+      style={actionsBelow ? styles.titleStack : styles.titleRow}
+      onLayout={widthOf(setRoom)}
+      testID="messages.titleRow"
+    >
+      <MeasuredWords
+        words={[heading]}
+        size={size}
+        weight="bold"
+        style={styles.title}
+        maxFontSizeMultiplier={titleSize(size, fontScale) / size}
+        onWidth={(_, width) => setTitleWidth(Math.ceil(width))}
+      />
+      {actionsBelow ? (
+        <>
+          <View style={styles.titleRow}>
+            {titleSlot}
+            {bellInRow && head}
+          </View>
+          <View style={styles.actionsRow} testID="messages.actionsRow">
+            {newAction}
+            {assistant}
+          </View>
+        </>
+      ) : (
+        <>
+          {titleSlot}
+          {newAction}
+          <View style={styles.ends}>
+            {assistant}
+            {bellInRow && head}
+          </View>
+        </>
+      )}
     </View>
   );
   const title = (
@@ -645,6 +755,14 @@ const styles = StyleSheet.create({
     gap: tokens.spaceMd,
   },
   title: { letterSpacing: -0.6 },
+  titleStack: { gap: tokens.spaceSm },
+  actionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+  },
+  ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   round: {
     width: tokens.sizeHit,
     height: tokens.sizeHit,

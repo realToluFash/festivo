@@ -4,7 +4,8 @@ import type { AskConfirm } from '../../components/AskLayer.tsx';
 import { DRAFT_COUNTS, DRAFT_GUESTS } from '../guests/GuestsSample.ts';
 import { formatCount } from '../messages/MessagesSample.ts';
 import { W as MW } from '../messages/MessagesWords.ts';
-import { LIVE, W, liveCounted, sayLive, t } from './EventsWords.ts';
+import { STOP_SEEN, type SoirelyStop, onSendPress, refusedNow } from '../messages/SoirelyStop.ts';
+import { LIVE, W, liveCounted, sayLive, t, usesKey } from './EventsWords.ts';
 import type { SampleEvent } from './EventsSample.ts';
 
 export const MAKE_LIVE_STATES = [
@@ -24,6 +25,8 @@ export const MAKE_LIVE_STATES = [
   'makeLiveOfferPart',
   'makeLiveOfferWhatsApp',
   'makeLiveOfferWhatsAppOnly',
+  'makeLiveOfferWhatsAppWaits',
+  'makeLiveOfferNoEmail',
   'makeLiveOfferSending',
   'makeLiveOfferSent',
   'makeLiveOfferNotYet',
@@ -36,6 +39,7 @@ export const MAKE_LIVE_STATES = [
   'makeLivePlanLimit',
   'makeLiveNoOffer',
   'madeLive',
+  'makeLiveOfferMessagesStopped',
 ] as const;
 export type MakeLiveState = (typeof MAKE_LIVE_STATES)[number];
 
@@ -81,10 +85,13 @@ const SEEDS: Record<MakeLiveState, LiveSeed> = {
   makeLiveOfferPart: HOSTED_LIVE,
   makeLiveOfferWhatsApp: HOSTED_LIVE,
   makeLiveOfferWhatsAppOnly: HOSTED_LIVE,
+  makeLiveOfferWhatsAppWaits: HOSTED_LIVE,
+  makeLiveOfferNoEmail: HOSTED_LIVE,
   makeLiveOfferSending: HOSTED_LIVE,
   makeLiveOfferSent: HOSTED_LIVE,
   makeLiveOfferNotYet: HOSTED_LIVE,
   makeLiveOfferNotSent: HOSTED_LIVE,
+  makeLiveOfferMessagesStopped: HOSTED_LIVE,
   makeLiveOfferNobody: HOSTED_LIVE,
   makeLiveOfferRefused: HOSTED_LIVE,
   makeLiveOfferForbidden: HOSTED_LIVE,
@@ -256,7 +263,14 @@ const WHATSAPP: Partial<Record<MakeLiveState, WhatsAppAgreed>> = {
     category: 'utility',
     agreed: ['Tola Bakare', 'Grace Mensah', 'Ryan Cole'],
   },
+  makeLiveOfferWhatsAppWaits: { category: 'marketing', agreed: ['Tola Bakare', 'Grace Mensah'] },
 };
+
+export function whatsAppAgreedOf(state: string | null): WhatsAppAgreed | null {
+  const live = makeLiveStateOf(state);
+
+  return live == null ? null : (WHATSAPP[live] ?? null);
+}
 
 /** The engagement's offer: Guests' Not yet invited less the companions, those no channel reaches, and the three mobiles in the order they are taken, each by WhatsApp in place of the text where they agreed. */
 export function sampleReach(event: Invited, wa: WhatsAppAgreed | null = null): Reach {
@@ -298,6 +312,7 @@ export function reachOf(state: string | null, event: SampleEvent): Reach {
     case 'makeLiveOfferOne':
       return { ...reach, guests: 1, unreachable: 0, texts: [] };
     case 'makeLiveOfferWaits':
+    case 'makeLiveOfferWhatsAppWaits':
       return { ...reach, balance: 0 };
     case 'makeLiveOfferPart':
       return { ...reach, balance: 100 };
@@ -318,13 +333,7 @@ export function reachedOf(reach: Reach): number {
 export interface Credits {
   line: string | null;
   waiting: number;
-}
-
-/** The credits line's three forms (sc-45251): texts, texts and WhatsApp messages, or WhatsApp messages. */
-function usesKey(texts: number, whatsApp: number) {
-  if (whatsApp === 0) return 'textsUse' as const;
-
-  return texts === 0 ? ('whatsAppUse' as const) : ('textsAndWhatsAppUse' as const);
+  whatsAppWaiting?: number;
 }
 
 /** A text goes only when its whole cost fits in what is left; the rest wait, in sc-3963's lines. */
@@ -334,9 +343,11 @@ export function creditsOf(reach: Reach): Credits {
 
   if (whatsApp > 0 && reach.balance >= texts + whatsApp)
     return {
-      line: `${liveCounted(usesKey(texts, whatsApp), texts + whatsApp)} ${sayLive.creditsAfter(formatCount(reach.balance - texts - whatsApp))}`,
+      line: `${liveCounted(usesKey(texts > 0, whatsApp > 0), texts + whatsApp)} ${sayLive.creditsAfter(formatCount(reach.balance - texts - whatsApp))}`,
       waiting: 0,
     };
+  if (whatsApp > 0)
+    return { line: null, waiting: reach.texts.length, whatsAppWaiting: reach.whatsApp.length };
 
   let left = reach.balance;
   const going = reach.texts.filter((cost) => {
@@ -384,6 +395,7 @@ export interface MakeLive {
   turn: Turn;
   live: boolean;
   toast: 'madeLive' | 'queued' | null;
+  soirelyStop?: SoirelyStop;
 }
 
 const CLOSED: Turn = { at: 'closed' };
@@ -420,10 +432,13 @@ const STARTS: Record<MakeLiveState, MakeLive> = {
   makeLiveOfferPart: LIVE_NOW(OFFER),
   makeLiveOfferWhatsApp: LIVE_NOW(OFFER),
   makeLiveOfferWhatsAppOnly: LIVE_NOW(OFFER),
+  makeLiveOfferWhatsAppWaits: LIVE_NOW(OFFER),
+  makeLiveOfferNoEmail: LIVE_NOW(OFFER),
   makeLiveOfferSending: LIVE_NOW({ ...OFFER, sending: true }),
   makeLiveOfferSent: { turn: CLOSED, live: true, toast: 'queued' },
   makeLiveOfferNotYet: LIVE_NOW(CLOSED),
   makeLiveOfferNotSent: LIVE_NOW({ ...OFFER, failed: true }),
+  makeLiveOfferMessagesStopped: { ...LIVE_NOW(OFFER), soirelyStop: STOP_SEEN },
   makeLiveOfferNobody: LIVE_NOW({ at: 'stopped', why: 'nobody' }),
   makeLiveOfferRefused: LIVE_NOW({ at: 'stopped', why: 'nobody' }),
   makeLiveOfferForbidden: LIVE_NOW({ at: 'stopped', why: 'forbidden' }),
@@ -479,9 +494,10 @@ export function reduceMakeLive(s: MakeLive, action: LiveAction, reach: Reach): M
       if (turn.at === 'offer' && turn.sending) return s;
       return { ...s, turn: CLOSED, toast: null };
     case 'send':
-      return turn.at === 'offer' && !turn.sending
-        ? { ...s, turn: { ...turn, sending: true, failed: false } }
-        : s;
+      if (turn.at !== 'offer' || turn.sending) return s;
+      if (s.soirelyStop != null && onSendPress(s.soirelyStop) === 'refuse')
+        return { ...s, soirelyStop: refusedNow(s.soirelyStop) };
+      return { ...s, turn: { ...turn, sending: true, failed: false } };
     case 'sent':
       return turn.at === 'offer' && turn.sending ? { ...s, turn: CLOSED, toast: 'queued' } : s;
     case 'toastClosed':

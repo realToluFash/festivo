@@ -14,6 +14,7 @@ import {
   CHAIR_RADIUS_CM,
   chairsOf,
   type FloorBox,
+  insideRoom,
   isRoundShape,
   readTableSide,
   holdingName,
@@ -23,6 +24,7 @@ import {
   TABLE_MAXIMUM_CM,
   TABLE_MINIMUM_CM,
   visibleLength,
+  isAssistantsProposal,
 } from '@soirely/domain';
 import {
   type KeyboardEvent,
@@ -66,8 +68,8 @@ import { Overlaps, PositionFields } from './SeatingArrange.tsx';
 import { ColleagueNote, ColleagueOutline, StackPills } from './SeatingPresence.tsx';
 import { chairKey } from './seatingPills.ts';
 import { sayChosen, usePills, useRings } from './seatingRings.ts';
-import { placementOf } from './seatingItems.ts';
-import { hasProposed, proposedAt } from './autoSeat.ts';
+import { footprintOf, itemName, placementOf } from './seatingItems.ts';
+import { hasProposed, proposedAt, proposedChairWord } from './autoSeat.ts';
 import { nameWidth } from './seatingCaption.ts';
 import { type ChairState, chairStateOf, freeAt, initialsOf, takenAt } from './seatingGuests.ts';
 import { NoteTag, NotesButton, namedWithNotes, useBrokenAt, useNotes } from './SeatingNotes.tsx';
@@ -483,10 +485,7 @@ export function TableDrawing({
       );
       const seated = ringsOnChair(rings, chair.seat);
       const proposed = state === 'empty' ? proposedAt(plan, table.id, chair.seat) : null;
-      const said =
-        proposed == null
-          ? chairSaid(t, state, guest)
-          : t('autoSeat.chairProposed', { name: proposed.fullName ?? '' });
+      const said = proposed == null ? chairSaid(t, state, guest) : proposedChairWord(t, proposed);
 
       seated.forEach((ring, step) =>
         seatRings.push(
@@ -586,7 +585,14 @@ export function TableDrawing({
     taken: takenAt(plan, table.id),
     count: usableSeats(table),
   });
-  const name = proposed ? t('autoSeat.tableProposed', { name: named }) : named;
+  const name = proposed
+    ? t(
+        isAssistantsProposal(plan.proposal) ? 'seatAssist.tableProposed' : 'autoSeat.tableProposed',
+        {
+          name: named,
+        },
+      )
+    : named;
 
   return (
     <g
@@ -1074,7 +1080,14 @@ export function TablePanel({
     const read = readSize(t, locale, text, ctx.system);
 
     if ('refused' in read) return read.refused;
-    return change(round ? { widthCm: read.cm, lengthCm: read.cm } : { [key]: read.cm }, key);
+    const sized = round ? { widthCm: read.cm, lengthCm: read.cm } : { [key]: read.cm };
+    const item = { kind: 'table' as const, one: table };
+
+    if (!insideRoom(footprintOf({ ...item, one: { ...table, ...sized } }), plan))
+      return t('seating.outside', { name: itemName(t, item) });
+    return ctx
+      .arrange([{ ...placementOf({ kind: 'table', one: table }), ...sized }])
+      .then(() => null);
   }
 
   function seats(text: string): Promise<string | null> | string {

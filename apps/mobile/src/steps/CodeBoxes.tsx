@@ -127,7 +127,7 @@ export function CodeBoxes({
         ))}
       </Animated.View>
       <TextInput
-        {...codeProps(Platform.OS, false)}
+        {...codeProps(Platform.OS, false, Platform.OS === 'ios' && Platform.isPad)}
         autoComplete={Platform.OS === 'android' ? 'sms-otp' : 'one-time-code'}
         {...refusedName(Platform.OS, fieldName(Platform.OS, label, {}), refused, label)}
         accessibilityHint={refusedHint(refused, undefined)}

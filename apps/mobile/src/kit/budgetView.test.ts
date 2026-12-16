@@ -16,6 +16,7 @@ import {
   cardSentence,
   budgetWords,
   dueSoonestFirst,
+  figureLine,
   notScheduled,
   planRows,
   staleOf,
@@ -136,6 +137,18 @@ describe('money', () => {
 
     expect(rangeWords(t, budget, 'en-GB')).toBe('£100');
     expect(rangeWords(t, { ...budget, potential: '250' }, 'en-GB')).toBe('£100 to £250');
+  });
+
+  it('says replies do not change one figure, and which end is which of two (sc-149071)', () => {
+    const budget = { currency: 'GBP', confirmed: '2300', potential: '2300' } as EventBudget;
+    const range =
+      'The lower figure is settled; the upper is if everybody still to answer says yes.';
+
+    expect(figureLine(t, budget, 'en-GB')).toBe('Replies do not change this.');
+    expect(figureLine(t, { ...budget, potential: '2300.40' }, 'en-GB')).toBe(
+      'Replies do not change this.',
+    );
+    expect(figureLine(t, { ...budget, confirmed: '1800' }, 'en-GB')).toBe(range);
   });
 });
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Seating\Print\Model;
 
-/** sc-124567: a part's page, in points: its paper, where the plan starts under the head, the one scale every part page shares, the part and the frame its neighbours' strips widen it to, its own items with their references and key, the neighbours' items it draws grey, the key plan and the match lines; sc-145401: the names of the features inside its part, and the features it draws grey because only the strips past its match lines show them. */
+/** sc-124567: a part's page, in points: its paper, where the plan starts under the head, the one scale every part page shares, the part and the frame its neighbours' strips widen it to, where its own items are cut off (sc-149337: 2 pt past a strip, the paper at an outer wall), its own items with their references and key, the neighbours' items it draws grey, the key plan and the match lines; sc-145401: the names of the features inside its part, and the features it draws grey because only the strips past its match lines show them. */
 final readonly class PartPage
 {
     /**
@@ -23,6 +23,7 @@ final readonly class PartPage
         public Frame $fit,
         public Box $part,
         public Box $frame,
+        public Box $reach,
         public array $own,
         public array $grey,
         public array $refs,

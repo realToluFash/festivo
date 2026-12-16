@@ -1,3 +1,4 @@
+import { liftsAtWords } from './askLimited.ts';
 import { demoWords } from './demoWords.ts';
 import { COMING, type Channel, type Check, type Ticks, figuresOf } from './messages.ts';
 import type { Audience } from './messagesTo.ts';
@@ -19,6 +20,7 @@ export const WAITS_STATES = [
   { key: 'askSent', name: 'Ask an owner, sent' },
   { key: 'askSentOne', name: 'Ask an owner, one owner' },
   { key: 'askFailed', name: 'Ask an owner, not sent' },
+  { key: 'askLimited', name: 'Ask an owner, past the hourly limit' },
   { key: 'sendWithout', name: 'After Send without SMS' },
 ] as const;
 
@@ -42,6 +44,7 @@ const CHECK_TICKS: Partial<Record<WaitsState, Ticks>> = {
   askSent: ticked('email', 'sms'),
   askSentOne: ticked('email', 'sms'),
   askFailed: ticked('email', 'sms'),
+  askLimited: ticked('email', 'sms'),
 };
 
 /** The ticks a check state opens with at a balance of 0, or null for any other state. */
@@ -49,17 +52,20 @@ export function waitsTicksOf(state: string | null): Ticks | null {
   return CHECK_TICKS[state as WaitsState] ?? null;
 }
 
-export type Billing = 'add' | 'ready' | 'asking' | 'sent' | 'failed';
+export type Billing = 'add' | 'ready' | 'asking' | 'sent' | 'failed' | 'limited';
 
 export function billingOf(state: string | null): Billing {
   switch (state) {
     case 'askOwner':
+    case 'resendShortAsk':
       return 'ready';
     case 'askSent':
     case 'askSentOne':
       return 'sent';
     case 'askFailed':
       return 'failed';
+    case 'askLimited':
+      return 'limited';
     default:
       return 'add';
   }
@@ -71,6 +77,11 @@ export function ownersOf(state: string | null): number {
 
 export function askedWords(owners: number): string {
   return ww.many('ownersSent', owners);
+}
+
+/** The not-sent line: with the minute a 429 named, when it can be sent again; otherwise in a moment (sc-171229). */
+export function askNotSentWords(liftsAt: number | null): string {
+  return liftsAt == null ? WW.askFailed : ww.filled(WW.askLimited, { time: liftsAtWords(liftsAt) });
 }
 
 const COMING_N = 96;

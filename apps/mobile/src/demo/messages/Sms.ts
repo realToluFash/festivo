@@ -113,7 +113,14 @@ export function quietWaitOf(
   ).length;
   if (count === 0) return null;
 
-  return { by: channels.sms && channels.wa ? 'both' : channels.sms ? 'sms' : 'wa', count };
+  return { by: quietBy(channels.sms, channels.wa), count };
+}
+
+/** The wait line names exactly the paid channels that go: texts, WhatsApp messages, or both. */
+export function quietBy(sms: boolean, wa: boolean): Quiet {
+  if (sms && wa) return 'both';
+
+  return sms ? 'sms' : 'wa';
 }
 
 export function quietLineOf(

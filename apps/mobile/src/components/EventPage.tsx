@@ -68,8 +68,10 @@ import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFo
 import type { TextHandle } from './Text.tsx';
 import { RowList, TextAction } from './Summary.tsx';
 import { EventNeeds } from './EventNeeds.tsx';
+import { FromEnquiryLine, useEventEnquiry } from './FromEnquiryParts.tsx';
 import { ComingUp, type Watched, useTimeline } from './Timeline.tsx';
 import { useFloorRowItem } from './FloorWayIn.tsx';
+import { useHowServiceWentItem } from './HowServiceWentWayIn.tsx';
 import { useStationRowItem } from './StationWayIn.tsx';
 import { useYourNightItem } from './YourNight.tsx';
 
@@ -95,6 +97,7 @@ export function EventPage({
   opensEndNow = false,
   onEndNowOpened,
   notice,
+  untold = null,
   moved = null,
   watched,
 }: {
@@ -135,6 +138,8 @@ export function EventPage({
   onEndNowOpened?: () => void;
   /** A notice about the event as it was saved, first under its card. */
   notice?: ReactNode;
+  /** Guests have not been told yet (sc-4330): under the cover card, above Details. */
+  untold?: ReactNode;
   /** Now working in, at the head of the body, once the event's link has moved the account into its organisation (sc-80863). */
   moved?: { words: string } | null;
 }) {
@@ -147,6 +152,7 @@ export function EventPage({
   const night = useYourNightItem(event.id);
   const station = useStationRowItem(event);
   const floor = useFloorRowItem(event);
+  const went = useHowServiceWentItem(event);
   const milestones = timeline.load.kind === 'loaded' ? timeline.load.timeline.milestones : null;
   const shown = shownEvent(listEventOf({ ...event, milestones }), phase);
   const cardOpener = useRef<ViewInstance>(null);
@@ -181,6 +187,7 @@ export function EventPage({
     opener: deleteOpener,
   });
   const mute = useEventMute(event.id);
+  const fromEnquiry = useEventEnquiry(event.id);
   const toastRoom = useOpenerInSight(closedOnto, toast, toastClosed);
 
   // A change of phase on an open page is said politely, never on arrival (WCAG 2.2 §4.1.3).
@@ -319,6 +326,7 @@ export function EventPage({
           title: currencyTitle(event.currency, locale, t),
           line: t('eventPage.currency'),
           opens: edit != null,
+          after: fromEnquiry == null ? undefined : <FromEnquiryLine from={fromEnquiry} />,
         },
       ]}
     />
@@ -356,7 +364,7 @@ export function EventPage({
       onOpen={() => setThanking(true)}
     />
   );
-  const tonight = [night, station, floor].filter((item) => item != null);
+  const tonight = [night, station, floor, went].filter((item) => item != null);
   const yourNight = tonight.length === 0 ? null : <RowList items={tonight} />;
   const numbers = <EventGuestNumbers event={event} onOpen={onGuests} />;
   const people = <EventPeopleCard event={event} onOpen={onPeople} />;
@@ -418,6 +426,7 @@ export function EventPage({
         card={<BellRow>{card}</BellRow>}
         left={
           <>
+            {untold}
             {notice}
             {thankYou}
             {details}
@@ -437,6 +446,7 @@ export function EventPage({
         }
         stacked={
           <>
+            {untold}
             {notice}
             {thankYou}
             {yourNight}

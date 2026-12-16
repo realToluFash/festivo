@@ -47,6 +47,8 @@ describe('One Enterprise trial, extended once (sc-147457)', () => {
     expect(daysOf('31')).toBeNull();
     expect(daysOf('2.5')).toBeNull();
     expect(daysOf('-3')).toBeNull();
+    expect(daysOf('1,5')).toBeNull();
+    expect(daysOf('3a')).toBeNull();
   });
 
   it('refuses under each field: no days, days outside 1 to 30, no reason', () => {

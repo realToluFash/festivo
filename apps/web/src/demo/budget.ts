@@ -2,6 +2,7 @@ import { readerTag } from './guest.ts';
 import { type Category } from './vendors.ts';
 import { CATEGORY_WORDS } from './vendorsWords.ts';
 import { BUDGET_WORDS } from './budgetWords.ts';
+import type { MenuSampleKey } from './menuLine.ts';
 
 /** Budget A's sample (budget-a-spec.md §1): the wedding as Guests A counts it, in pounds, read on Tue, Nov 3 at 09:41 London time. */
 export const BUDGET_EVENT = 'evt-wed-4';
@@ -15,7 +16,7 @@ export const HEADS = { invited: 142, coming: 96, notComing: 9, stillToAnswer: 37
 export const DAYS = 3;
 export const TABLES = 0;
 
-export type Basis = 'perHead' | 'perTable' | 'perStaffHour' | 'perDay' | 'fixed';
+export type Basis = 'perHead' | 'perTable' | 'perStaffHour' | 'perDay' | 'fixed' | 'fromMenu';
 
 export interface CostLine {
   id: string;
@@ -23,6 +24,8 @@ export interface CostLine {
   category: Category;
   basis: Basis;
   rate: number | null;
+  /** sc-163895: the sample menu a From the menu line reads. */
+  menu?: MenuSampleKey;
 }
 
 export const COST_LINES: readonly CostLine[] = [
@@ -173,6 +176,7 @@ const BASIS_UNIT: Record<Basis, string> = {
   perStaffHour: 'an hour',
   perDay: 'a day',
   fixed: '',
+  fromMenu: '',
 };
 
 export function rateWords(line: CostLine): string | null {
@@ -188,10 +192,12 @@ const SOURCE: Record<Basis, string> = {
   perStaffHour: 'from Staff rates',
   perDay: 'days the event runs',
   fixed: 'a fixed amount',
+  fromMenu: 'from the menu',
 };
 
 /** A cost row's line: its rate × the count and where the count comes from (sc-85). */
 export function costLine(line: CostLine): string {
+  if (line.basis === 'fromMenu') return 'Its cost comes from the menu, so it takes no rate here.';
   switch (lineState(line)) {
     case 'notPriced':
       return 'No price yet';

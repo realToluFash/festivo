@@ -96,6 +96,7 @@ A guard test should fail on any of these, and running it is faster than reading 
 - the four files have identical key sets
 - every interpolation slot appears in all four
 - plural families are complete
+  - a `one` form interpolates its count rather than writing the digit where the locale's `one` covers 0 (French), so 0 never reads as 1
 - no source file contains a user-facing literal
 
 If that test does not exist yet in the surface you are working in, write it — it is a

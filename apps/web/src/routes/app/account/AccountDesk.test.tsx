@@ -381,6 +381,35 @@ describe('Your account at a desk, summary first (sc-30411)', () => {
     expect((field as HTMLInputElement).value).toBe('folake@lumen.studio');
   });
 
+  it('reads Adding… on the verb while an address is out (sc-149967)', async () => {
+    answering({
+      'GET /api/auth/me': () => json({ ...ME, emailAddresses: [PRIMARY] }),
+      'POST /api/auth/emails': () => new Promise<Response>(() => undefined),
+    });
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add an email address' }));
+    fireEvent.change(within(dialog()).getByLabelText('Email address to add'), {
+      target: { value: 'folake@lumen.studio' },
+    });
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Add' }));
+    const adding = await within(dialog()).findByRole('button', { name: 'Adding…' });
+    expect(adding.getAttribute('aria-busy')).toBe('true');
+    expect(adding.getAttribute('aria-disabled')).toBe('true');
+    expect(within(dialog()).queryByRole('button', { name: 'Add' })).toBeNull();
+  });
+
+  it('names the list each section is loading (sc-149967)', async () => {
+    answering({ 'GET /api/auth/me': () => new Promise<Response>(() => undefined) });
+    open();
+
+    expect(
+      await screen.findByRole('status', { name: 'Loading your email addresses…' }),
+    ).toBeDefined();
+    expect(screen.getByRole('status', { name: 'Loading your phone numbers…' })).toBeDefined();
+    expect(screen.queryByRole('status', { name: 'Loading…' })).toBeNull();
+  });
+
   it('verifies an address in place from the card, and says it stays an alternative', async () => {
     let verified = false;
     const sent = answering({

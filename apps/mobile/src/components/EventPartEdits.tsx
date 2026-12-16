@@ -58,6 +58,7 @@ import {
   pickedFile,
   pickedRefusal,
 } from '../kit/coverUpload.ts';
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { pickedBytes } from '../kit/pickedBytes.ts';
 import { changesOf, typedOf } from '../kit/eventForm.ts';
 import type { EditPart } from '../kit/eventNav.ts';
@@ -104,7 +105,7 @@ import {
   useEditTitle,
 } from './EventEdits.tsx';
 import { MomentBox, type Picking, pick } from './MomentPick.tsx';
-import { useReadOut } from './ReadOut.tsx';
+import { onceSendingSaid, useReadOut } from './ReadOut.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { type AskProps, TextAction } from './Summary.tsx';
 import { useZoneTitle } from '../zoneCities.ts';
@@ -182,6 +183,8 @@ function usePartSave(
     setBusy(true);
     setOutcome(null);
     const sent = await sendPart({ api, part, shown: event, changes, read }, t, rows);
+    if (sent.kind === 'unchanged' || sent.kind === 'saved')
+      await onceSendingSaid(t('eventEdit.saving'));
     setBusy(false);
 
     if (sent.kind === 'unchanged') onSaved(event);
@@ -231,6 +234,7 @@ function NameEdit(props: PartEditProps) {
   const { t } = useTranslation();
   const { event } = props;
   const [name, setName] = useState(event.name);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [refused, setRefused] = useState<string | null>(null);
   const field = useRef<TextInputInstance>(null);
   const { busy, save, elsewhere, failed, noticed } = usePartSave('name', props);
@@ -238,11 +242,16 @@ function NameEdit(props: PartEditProps) {
   const error = only(eventFormErrors(typed, t), ['name']).name ?? refused;
 
   async function send(): Promise<void> {
-    if (error != null) return field.current?.focus();
+    if (error != null) {
+      reportRefusal();
+      field.current?.focus();
+      return;
+    }
 
     const refusal = await save(eventChanges(event, typed));
     if (refusal?.kind === 'refused' && refusal.errors.name != null) {
       setRefused(refusal.errors.name);
+      reportRefusal();
       field.current?.focus();
     }
   }
@@ -260,6 +269,7 @@ function NameEdit(props: PartEditProps) {
       <NameView
         name={name}
         error={error}
+        errorAttempt={errorAttempt}
         count={eventNameLength(name)}
         most={EVENT_NAME_MAXIMUM}
         nameRef={field}
@@ -623,6 +633,7 @@ function ReplyByEdit(props: PartEditProps) {
         label={t('replyBy.label')}
         optional
         error={error}
+        errorAttempt={aim}
         help={replyByHint(event.timeZone, locale, t)}
       >
         {value == null ? (
@@ -679,6 +690,7 @@ function VenueEdit(props: PartEditProps) {
   const [venue, setVenue] = useState(savedVenue);
   const [zone, setZone] = useState(event.timeZone);
   const [seen, setSeen] = useState(NOTHING_SEEN);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [errors, setErrors] = useState<Errors>({});
   const [said, setSaid] = useState<string | null>(null);
   const nameInput = useRef<TextInputInstance>(null);
@@ -724,6 +736,7 @@ function VenueEdit(props: PartEditProps) {
     const count = Object.keys(found).length;
 
     setErrors(found);
+    reportRefusal();
     setSaid(count === 0 ? null : t('eventForm.problems', { count }));
     const first =
       found.venueName != null ? nameInput : found.venueAddress != null ? addressInput : noteInput;
@@ -768,6 +781,7 @@ function VenueEdit(props: PartEditProps) {
         }}
         down={seen.down}
         offer={offer}
+        errorAttempt={errorAttempt}
         nameError={errors.venueName ?? null}
         addressError={errors.venueAddress ?? null}
         nameRef={nameInput}
@@ -782,6 +796,7 @@ function VenueEdit(props: PartEditProps) {
           if (!arrivalNoteTooLong(note)) setErrors((was) => cleared(was, 'arrivalNote'));
         }}
         error={errors.arrivalNote ?? null}
+        errorAttempt={errorAttempt}
         noteRef={noteInput}
         testID="event.edit.venue.note"
       />
@@ -859,7 +874,7 @@ function CoverEdit(props: PartEditProps) {
   const [refused, setRefused] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [noticed, setNoticed] = useState(0);
-  const [describeError, setDescribeError] = useState<string | null>(null);
+  const [describeError, setDescribeError, describeAttempt] = useFieldRefusal<string | null>(null);
   const [busy, setBusy] = useState(false);
   const describe = useRef<TextInputInstance>(null);
   const staged = useRef<string | null>(null);
@@ -947,6 +962,7 @@ function CoverEdit(props: PartEditProps) {
               description: trimmed === '' ? null : trimmed,
             });
       staged.current = null;
+      await onceSendingSaid(t('eventEdit.saving'));
       setBusy(false);
       onSaved(updated);
     } catch (error) {
@@ -998,6 +1014,7 @@ function CoverEdit(props: PartEditProps) {
             count={count}
             most={COVER_DESCRIPTION_MAXIMUM}
             describeError={describeError}
+            describeAttempt={describeAttempt}
             describeRef={describe}
             onChange={() => void choose()}
             onRemove={() => {

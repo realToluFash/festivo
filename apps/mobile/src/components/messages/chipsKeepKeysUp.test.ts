@@ -19,7 +19,7 @@ const between = (text: string, from: string, to: string) => {
 describe('A chip tapped with the keys up on a phone (sc-126757, ux’s #131510)', () => {
   it('changes only the ticks: nothing on the way puts the keys away', () => {
     expect(ticks).not.toMatch(/putKeysAway|Keyboard|blur/);
-    expect(ticks).toContain('onPress={() => onChange(toggled(channels, channel))}');
+    expect(ticks).toContain('onPress={() => press(channel)}');
     const tick = between(messages, 'const recheck = ', 'const send = ');
     expect(tick).not.toMatch(/putKeysAway|Keyboard|blur|focus/);
   });

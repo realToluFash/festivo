@@ -6,7 +6,8 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 6000, optional: true }
 - runFlow: ../developer-menu-close.yaml
 - waitForAnimationToEnd
-- scrollUntilVisible: { element: { text: 'All events.*|Tout voir.*|See all.*' }, direction: DOWN }
+- scrollUntilVisible:
+    { element: { text: '{{t:any:todayScreen.allEvents}}.*|See all.*' }, direction: DOWN }
 - swipe: { start: '80%, 85%', end: '80%, 15%', duration: 1200 }
 - waitForAnimationToEnd
 - takeScreenshot: t0

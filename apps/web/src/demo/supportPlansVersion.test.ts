@@ -59,10 +59,10 @@ describe('Change plans version’s rules (sc-147458)', () => {
   });
 
   it('names Soirely support in the Audit log, never the agent', () => {
-    const line = auditLine('2026-10-19', '2026-12-08', 'Ticket 4311');
+    const line = auditLine('Ìrè Events', '2026-10-19', '2026-12-08', 'Ticket 4311');
 
     expect(line).toBe(
-      'Moved to another plans version · Soirely support · 2026-10-19 → 2026-12-08 · Reason: Ticket 4311',
+      'Moved Ìrè Events to another plans version · Soirely support · 2026-10-19 → 2026-12-08 · Reason: Ticket 4311',
     );
     expect(line).not.toContain('Ana Lima');
   });

@@ -41,6 +41,7 @@ import {
   payersOf,
   paymentOf,
   perHeadOf,
+  headsOf,
   planOf,
   totalsOf,
   washes,
@@ -49,8 +50,6 @@ import {
 } from './BudgetModel.ts';
 import {
   CEILINGS,
-  GUESTS,
-  HEADS_IF_ALL_COME,
   LEAD,
   LINES,
   type Line as CostLine,
@@ -184,9 +183,10 @@ function PerHead({
   locale: string;
   onWashed: () => void;
 }) {
-  const head = perHeadOf(totalsOf(m.lines));
+  const heads = headsOf(m.lines);
+  const head = perHeadOf(totalsOf(m.lines), heads);
   return (
-    <Wash on={washes(m, 'totals')} onDone={onWashed}>
+    <Wash on={washes(m, 'perHead')} onDone={onWashed}>
       <RowList
         items={[
           {
@@ -194,7 +194,7 @@ function PerHead({
             row: (
               <MoneyRow
                 title={W.perHeadSettled}
-                line={say.coming(GUESTS.coming)}
+                line={say.coming(heads.settled)}
                 value={money(head.settled, locale)}
                 quiet
               />
@@ -205,7 +205,7 @@ function PerHead({
             row: (
               <MoneyRow
                 title={W.perHeadIfAll}
-                line={say.coming(HEADS_IF_ALL_COME)}
+                line={say.coming(heads.ifAll)}
                 value={money(head.ifAll, locale)}
                 quiet
               />
@@ -533,7 +533,7 @@ export function BudgetHome({
       right={m.showLive && m.link === 'live' ? <LiveMark word={W.live} /> : undefined}
     />
   );
-  const live = m.liveLine ? <LiveLine words={liveWords(m.lines, locale)} /> : null;
+  const live = m.liveLine ? <LiveLine words={m.liveSays ?? liveWords(m.lines, locale)} /> : null;
   const news = m.news == null ? null : <LiveLine words={m.news} />;
 
   if (m.figures === 'never')

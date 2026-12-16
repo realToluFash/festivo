@@ -22,11 +22,25 @@ function nameOf(item: Element | null): unknown {
   return item instanceof HTMLElement && item.dataset.newest != null ? item.dataset.newest : item;
 }
 
+function marksIn(list: HTMLElement): ReadonlySet<unknown> {
+  return new Set(Array.from(list.querySelectorAll('[data-newest]'), nameOf));
+}
+
+type Following = {
+  /** A newest item that was already marked before the change, as when the one after it is removed, is not an added one. */
+  removalStays?: boolean;
+};
+
 /** An item holding a `data-newest-end` part, on opening or later, is shown at the stream's foot instead of its start, until a newer item comes. */
-function follow(list: HTMLElement | null, newestOf: Newest): (() => void) | undefined {
+function follow(
+  list: HTMLElement | null,
+  newestOf: Newest,
+  { removalStays = false }: Following = {},
+): (() => void) | undefined {
   if (list == null) return undefined;
 
   let newest = nameOf(newestOf(list));
+  let marks = marksIn(list);
   let footFor: unknown = NOBODY;
   let pinned = true;
   const target = (): number => {
@@ -44,9 +58,10 @@ function follow(list: HTMLElement | null, newestOf: Newest): (() => void) | unde
   };
   const changes = new MutationObserver(() => {
     const now = nameOf(newestOf(list));
-    const added = now !== newest;
+    const added = now !== newest && !(removalStays && marks.has(now));
 
     newest = now;
+    marks = marksIn(list);
     if (added || pinned) go();
   });
   const resizes =
@@ -70,6 +85,9 @@ export function newestInView(list: HTMLElement | null): (() => void) | undefined
 }
 
 /** The same, for a stream whose items span several elements, each new one marking its start with `data-newest`. */
-export function newestMarkedInView(list: HTMLElement | null): (() => void) | undefined {
-  return follow(list, lastMarked);
+export function newestMarkedInView(
+  list: HTMLElement | null,
+  following?: Following,
+): (() => void) | undefined {
+  return follow(list, lastMarked, following);
 }

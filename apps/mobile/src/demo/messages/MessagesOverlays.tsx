@@ -1,7 +1,9 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   type TextInputInstance,
   View,
@@ -41,10 +43,22 @@ import {
   dayWords,
   laterRefused,
 } from './MessagesModel.ts';
-import { STANDARD, type TellRun, UNREACHABLE, figuresArrive, tellTitle } from './TellKinds.ts';
+import {
+  STANDARD,
+  type TellRun,
+  UNREACHABLE,
+  figuresArrive,
+  heldWords,
+  quietWords,
+  tellTitle,
+} from './TellKinds.ts';
 import type { FilterOption } from './Reach.ts';
-import { formatCount, EVENT_ENDS, MATCHES } from './MessagesSample.ts';
+import { formatCount, EVENT_ENDS } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
+import { type MatchFeed, latestSenderOf, matchWords } from './NoticeStates.ts';
+import { sayNotice } from './NoticeWords.ts';
+import { type SoirelyStop, refusalOf } from './SoirelyStop.ts';
+import { StopNotice, StopRefusalLine } from './SoirelyStopParts.tsx';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 
@@ -177,10 +191,13 @@ export function TellGuests({
   onNotNow,
   onRun,
   before = null,
+  stop,
 }: {
   open: boolean;
   change: TellChange;
   run: TellRun;
+  /** sc-156159: Soirely's stop, and whether it refused this sheet's Send; required so no opener forgets it. */
+  stop: { stop: SoirelyStop | undefined; refused: boolean };
   /** A change the save made beside the guests' message (sc-3780: Reply by moved with the start). */
   before?: string | null;
   phone: boolean;
@@ -189,9 +206,20 @@ export function TellGuests({
   onNotNow: () => void;
   onRun: (run: TellRun) => void;
 }) {
+  const { t } = useTranslation();
   const [note, setNote] = useState(run.note);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const refusedPress = stop.refused ? (stop.stop?.refused ?? 0) : 0;
+  // Not now clears the refusal; the press it answered stays, so closing the sheet scrolls nothing.
+  const [lastPress, setLastPress] = useState(refusedPress);
+  if (refusedPress > 0 && refusedPress !== lastPress) setLastPress(refusedPress);
+  useEffect(() => {
+    if (refusedPress > 0) scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [refusedPress]);
   const figures = change.figures ?? STANDARD;
   const shown = run.figures === 'shown';
+  const waits = quietWords(change);
+  const held = heldWords(change, t);
   const title = tellTitle(change, run);
   const who = change.parts != null ? null : change.who === undefined ? W.tellWho : change.who;
   useEffect(() => {
@@ -222,6 +250,14 @@ export function TellGuests({
   );
   const parts = (
     <>
+      <StopNotice stop={stop.stop} testID="messages.tell.stopNotice" />
+      {stop.refused && (
+        <StopRefusalLine
+          refusal={refusalOf('composer')}
+          press={stop.stop?.refused ?? 0}
+          testID="messages.tell.stopRefused"
+        />
+      )}
       {who != null && (
         <Text size={15} weight="medium" style={[styles.secondary, styles.line15]}>
           {who}
@@ -334,11 +370,13 @@ export function TellGuests({
         figures.credits != null && (
           <View>
             <Text size={14} weight="medium" style={[styles.line14, styles.figures]}>
-              {say.tellCredits(figures.credits)}
+              {say.tellCredits(figures.credits, figures.sms > 0, figures.wa > 0)}
             </Text>
-            <Text size={14} weight="medium" style={[styles.line14, styles.figures]}>
-              {say.balanceAfter(formatCount(figures.balance - figures.credits))}
-            </Text>
+            {held == null && (
+              <Text size={14} weight="medium" style={[styles.line14, styles.figures]}>
+                {say.balanceAfter(formatCount(figures.balance - figures.credits))}
+              </Text>
+            )}
           </View>
         )
       ) : (
@@ -347,15 +385,8 @@ export function TellGuests({
           <View style={[styles.shapeLine, styles.shapeShort]} />
         </View>
       )}
-      {shown && change.held != null && (
-        <WaitLine words={say.held(change.held)} ink={tokens.colorAttentionText} />
-      )}
-      {shown && change.quiet != null && (
-        <WaitLine
-          words={say.quietWait(change.quiet.count, change.quiet.time)}
-          ink={tokens.colorInkSecondary}
-        />
-      )}
+      {shown && held != null && <WaitLine words={held} ink={tokens.colorAttentionText} />}
+      {shown && waits != null && <WaitLine words={waits} ink={tokens.colorInkSecondary} />}
       {run.line != null &&
         (run.line.alert ? (
           <AlertLine key={run.tries} text={run.line.words} />
@@ -389,6 +420,7 @@ export function TellGuests({
         cancelTestID="messages.tell.notNow"
         opener={opener}
         gap={14}
+        toTop={lastPress}
         testID="messages.tell"
       >
         {parts}
@@ -398,6 +430,7 @@ export function TellGuests({
   return (
     <Sheet open={open} onClose={onNotNow} opener={opener} headingTakesFocus testID="messages.tell">
       <ScrollView
+        ref={scroll}
         style={styles.tellScroll}
         contentContainerStyle={styles.sheetBody}
         keyboardShouldPersistTaps="handled"
@@ -619,24 +652,20 @@ const styles = StyleSheet.create({
 export function MatchPicker({
   open,
   phone,
-  address,
+  feed,
   opener,
   onMatch,
   onClose,
-  picks = MATCHES,
-  first = { search: 'Dubois', picked: MATCHES[0]?.name ?? '' },
-  hinted = true,
 }: {
   open: boolean;
   phone: boolean;
-  address: string;
+  feed: MatchFeed;
   opener: Opener;
   onMatch: (name: string) => void;
   onClose: () => void;
-  picks?: readonly { name: string; line: string }[];
-  first?: { search: string; picked: string };
-  hinted?: boolean;
 }) {
+  const { picks, first } = feed;
+  const [sender, setSender] = useState(() => latestSenderOf(feed.senders));
   const [search, setSearch] = useState(first.search);
   const [picked, setPicked] = useState(first.picked);
   const searchRef = useRef<TextInputInstance>(null);
@@ -650,8 +679,31 @@ export function MatchPicker({
     return () => clearTimeout(later);
   }, [open, laidOut]);
   const shown = picks.filter((one) => one.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const words = matchWords(feed, sender, picked);
   const body = (
     <>
+      {words.senders.length > 0 && (
+        <View accessibilityRole="radiogroup">
+          <Text size={13.5} weight="semibold" style={[styles.secondary, styles.line135]}>
+            {sayNotice.whichSender}
+          </Text>
+          {words.senders.map((one, index) => (
+            <Row
+              key={one.id}
+              title={one.title}
+              line={one.line}
+              lead={<RadioMark on={index === sender} />}
+              accent={index === sender}
+              pad={tokens.spaceSm}
+              onPress={() => setSender(index)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: index === sender }}
+              accessibilityLabel={`${one.title}, ${one.line}`}
+              testID={`messages.match.sender.${one.id}`}
+            />
+          ))}
+        </View>
+      )}
       <SearchField
         ref={searchRef}
         typed={search}
@@ -672,21 +724,21 @@ export function MatchPicker({
           <Row
             key={one.name}
             title={one.name}
-            line={one.line}
+            {...(one.line === '' ? {} : { line: one.line })}
             lead={<RadioMark on={one.name === picked} />}
             accent={one.name === picked}
             pad={tokens.spaceSm}
             onPress={() => setPicked(one.name)}
             accessibilityRole="radio"
             accessibilityState={{ checked: one.name === picked }}
-            accessibilityLabel={`${one.name}, ${one.line}`}
+            accessibilityLabel={one.line === '' ? one.name : `${one.name}, ${one.line}`}
             testID={`messages.match.${one.name}`}
           />
         ))}
       </View>
-      {hinted && (
+      {words.hint != null && (
         <Text size={13.5} weight="medium" style={[styles.secondary, styles.line135]}>
-          {say.matchHint(address, picked)}
+          {words.hint}
         </Text>
       )}
     </>

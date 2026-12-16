@@ -576,7 +576,8 @@
 }
 
 .con-mark.is-consultation {
-  background: var(--colorAccentTint);
+  background: var(--colorCard);
+  box-shadow: inset 0 0 0 1px var(--colorAccent);
 }
 
 .con-mark-words {

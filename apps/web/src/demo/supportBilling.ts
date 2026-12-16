@@ -1,4 +1,4 @@
-import { numberFormat } from '@soirely/domain';
+import { moneyLanguage, numberFormat, readWhole } from '@soirely/domain';
 
 import { type Currency, money } from './billing.ts';
 import { CATALOGUE, type PlanKey } from './comparePlans.ts';
@@ -12,6 +12,7 @@ export const SUPPORT_BILLING_STATES = [
   'empty',
   'sectionFailed',
   'notFound',
+  'contractCancelled',
 ] as const;
 
 export type SupportBillingState = (typeof SUPPORT_BILLING_STATES)[number];
@@ -34,7 +35,8 @@ export type ChangeKind =
   | 'billing_interval'
   | 'scheduled_plan'
   | 'billing_account';
-export type InvoiceStatus = 'due' | 'failed' | 'paid' | 'refunded';
+/** `cancelled`: sc-174735, a card payment for days a contract already covers, so not owed. */
+export type InvoiceStatus = 'due' | 'failed' | 'paid' | 'refunded' | 'cancelled';
 export type MeterKind = 'email' | 'sms' | 'whatsapp' | 'ai_request' | 'storage_bytes';
 export type HeldChannel = 'sms' | 'whatsapp';
 
@@ -111,6 +113,15 @@ const PLANS_19_OCT = { name: '2026-10-19', from: '2026-10-19' };
 const IRE: OrgOnAccount = { id: 'org-ire', name: 'Ìrè Events' };
 const IRE_WEDDINGS: OrgOnAccount = { id: 'org-ire-weddings', name: 'Ìrè Weddings' };
 const LUMEN: OrgOnAccount = { id: 'org-lumen', name: 'Casa Lumen' };
+/** sc-177945: a 60-character name with spaces and a 40-character one without, to show the Billing account card's links reflowing at 320 CSS px. */
+const COLLECTIVE: OrgOnAccount = {
+  id: 'org-collective',
+  name: 'Hospitality and Events Collectives of Greater Manchester Ltd',
+};
+const OMOTOLA: OrgOnAccount = {
+  id: 'org-omotola',
+  name: 'OmotolaCelebrationsAndHospitalityLagosNG',
+};
 
 const FILLED: SupportBilling = {
   organisation: IRE,
@@ -169,7 +180,7 @@ const FILLED: SupportBilling = {
   ],
   currency: 'USD',
   contact: 'finance@ire.events',
-  organisations: [IRE, IRE_WEDDINGS],
+  organisations: [IRE, IRE_WEDDINGS, COLLECTIVE, OMOTOLA],
   customerRef: 'ctm_01jd8w2q4m7c9x1fz6tb3k5n8r',
   subscriptionRef: 'sub_01jd8w5t0a2e4g6j8m1p3r5t7v',
   invoices: [
@@ -297,11 +308,107 @@ const WEDDINGS: SupportBilling = {
   held: [],
 };
 
+const STAFF_CONTRACT = {
+  name: 'Ada Okafor',
+  reason: 'Yearly Enterprise contract from 2 Nov 2026, ticket 4180',
+};
+
+/** sc-174735: the card subscription cancelled when the contract's term started on 2 Nov 2026; its renewal of that day failed. */
+const CONTRACT_CANCELLED: SupportBilling = {
+  ...FILLED,
+  source: 'invoice',
+  interval: null,
+  periodStart: '2026-11-02',
+  periodEnd: '2027-11-01',
+  lastPeriodStart: '2026-10-02',
+  history: [
+    {
+      id: 'k6',
+      at: '2026-11-02T09:30:00Z',
+      kind: 'billing_interval',
+      from: 'month',
+      to: null,
+      agent: STAFF_CONTRACT,
+    },
+    {
+      id: 'k5',
+      at: '2026-11-02T09:30:00Z',
+      kind: 'status',
+      from: 'past_due',
+      to: 'active',
+      agent: STAFF_CONTRACT,
+    },
+    {
+      id: 'k4',
+      at: '2026-11-02T09:30:00Z',
+      kind: 'period_end',
+      from: '2026-11-02',
+      to: '2027-11-01',
+      agent: STAFF_CONTRACT,
+    },
+    {
+      id: 'k3',
+      at: '2026-11-02T09:30:00Z',
+      kind: 'period_start',
+      from: '2026-10-02',
+      to: '2026-11-02',
+      agent: STAFF_CONTRACT,
+    },
+    {
+      id: 'k2',
+      at: '2026-10-02T06:00:00Z',
+      kind: 'status',
+      from: 'active',
+      to: 'past_due',
+      agent: null,
+    },
+    {
+      id: 'k1',
+      at: '2026-09-02T10:20:00Z',
+      kind: 'plan',
+      from: 'free',
+      to: 'enterprise',
+      agent: null,
+    },
+  ],
+  invoices: [
+    { id: 'ci4', number: '2026-11-0153', issued: '2026-11-02', total: 2_490, status: 'due' },
+    { id: 'ci3', number: '2026-11-0152', issued: '2026-11-02', total: 249, status: 'cancelled' },
+    { id: 'ci2', number: '2026-10-0145', issued: '2026-10-02', total: 249, status: 'failed' },
+    { id: 'ci1', number: '2026-09-0140', issued: '2026-09-02', total: 249, status: 'paid' },
+  ],
+  ledger: [
+    {
+      id: 'kc7',
+      at: '2026-12-10T19:20:00Z',
+      credits: -372,
+      kind: 'used',
+      channel: 'sms',
+      units: 3,
+    },
+    {
+      id: 'kc6',
+      at: '2026-12-09T17:02:00Z',
+      credits: -624,
+      kind: 'used',
+      channel: 'whatsapp',
+      units: 312,
+    },
+    { id: 'kc5', at: '2026-12-02T09:30:00Z', credits: 12, kind: 'refunded', of: 'usage' },
+    { id: 'kc4', at: '2026-11-02T09:30:00Z', credits: 3_000, kind: 'included' },
+    { id: 'kc3', at: '2026-11-02T09:30:00Z', credits: -1_180, kind: 'lapsed' },
+    { id: 'kc1', at: '2026-10-20T15:10:00Z', credits: 500, kind: 'granted' },
+  ],
+};
+
 export function sampleFor(state: SupportBillingState, org: string | null): SupportBilling | null {
   if (state === 'notFound') return null;
   if (state === 'free') return FREE;
   if (state === 'empty') return EMPTY;
+  if (state === 'contractCancelled') return CONTRACT_CANCELLED;
   if (org === IRE_WEDDINGS.id) return WEDDINGS;
+  if (org === COLLECTIVE.id) return { ...WEDDINGS, organisation: COLLECTIVE };
+  if (org === OMOTOLA.id) return { ...WEDDINGS, organisation: OMOTOLA };
 
   return FILLED;
 }
@@ -341,6 +448,8 @@ export const NONE_YET: Readonly<Record<Exclude<Section, 'account' | 'overrides'>
 
 export const PLAN_NAMES: Readonly<Record<PlanKey, string>> = {
   free: 'Free',
+  solo: 'Solo',
+  agency: 'Agency',
   enterprise: 'Enterprise',
 };
 
@@ -370,6 +479,7 @@ export const INVOICE_NAMES: Readonly<Record<InvoiceStatus, string>> = {
   due: 'Due',
   failed: 'Payment failed',
   refunded: 'Refunded',
+  cancelled: 'Cancelled',
 };
 
 export const CHANGE_NAMES: Readonly<Record<ChangeKind, string>> = {
@@ -410,6 +520,11 @@ export function whole(n: number): string {
   return numberFormat(LOCALE, {}).format(n);
 }
 
+/** sc-169217: the console's reader, in the demo's language. */
+export function wholeIn(raw: string, locale: string = LOCALE): number | null {
+  return readWhole(raw, moneyLanguage(locale));
+}
+
 export function changeValue(kind: ChangeKind, raw: string | null): string {
   if (raw == null) return 'None';
   switch (kind) {
@@ -426,6 +541,16 @@ export function changeValue(kind: ChangeKind, raw: string | null): string {
     default:
       return raw;
   }
+}
+
+/** Never on Enterprise (sc-150569): not on it now, and no plan change in its history moved onto or off it. */
+export function neverOnEnterprise(billing: SupportBilling): boolean {
+  return (
+    billing.plan !== 'enterprise' &&
+    !billing.history.some(
+      (one) => one.kind === 'plan' && (one.to === 'enterprise' || one.from === 'enterprise'),
+    )
+  );
 }
 
 /** A plan's limit for a meter kind, where it has one: SMS and WhatsApp have none, being paid in credits (sc-3928's catalogue, 0 included). */
@@ -526,6 +651,8 @@ const NAMES: Record<SupportBillingState, string> = {
   empty: 'Every section empty, each in one line',
   sectionFailed: 'Usage did not load, with Try again; the rest show',
   notFound: 'Organisation not found, and nothing else',
+  contractCancelled:
+    'A card renewal cancelled for a contract: Cancelled, no Refund, beside Payment failed (sc-174735)',
 };
 
 export const supportBillingAt = (state: SupportBillingState) =>

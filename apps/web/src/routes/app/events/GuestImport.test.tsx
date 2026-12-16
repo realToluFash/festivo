@@ -33,6 +33,7 @@ const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 const EVENT = {
   id: 'ev_1',
   organisationId: 'org_1',
+  organisationCountry: 'NG',
   name: 'Adaeze and Tunde',
   type: 'wedding',
   status: 'live',
@@ -163,7 +164,7 @@ function onImport(
 }
 
 async function choose(name: string, text: string): Promise<void> {
-  await screen.findByRole('heading', { name: 'Import guests from a spreadsheet' });
+  await screen.findByRole('heading', { name: 'Import guests' });
   const input = screen.getByTestId('import-file') as HTMLInputElement;
   fireEvent.change(input, { target: { files: [new File([text], name)] } });
 }
@@ -308,8 +309,75 @@ describe('Import guests from a spreadsheet (sc-3781)', () => {
     await screen.findByRole('heading', { name: '2 of 3 rows need a look' });
 
     expect(screen.getByText('mystery@mail.com · +44 7400 100014')).toBeTruthy();
-    fireEvent.click(within(rowOf('Bisi Adeyemi')).getByRole('button', { name: 'Add +44' }));
-    expect(within(rowOf('Bisi Adeyemi')).getByText('Phone: +44 7700 900456')).toBeTruthy();
+    const bisi = within(rowOf('Bisi Adeyemi'));
+    expect(bisi.getByText('Phone', { selector: '.gi-kind' })).toBeTruthy();
+    expect(
+      bisi.getByText('This number has no country code. Most numbers in this file start +44.'),
+    ).toBeTruthy();
+    fireEvent.click(bisi.getByRole('button', { name: 'Add +44' }));
+    expect(bisi.getByText('Phone: +44 7700 900456')).toBeTruthy();
+  });
+
+  it('uses full country names with locale-specific articles in file length warnings', async () => {
+    onImport();
+    await choose(
+      'Guests.csv',
+      [
+        'Name,Mobile',
+        'Ada,+44 7700 90',
+        'Bisi,+44 7700 900123 4567',
+        'Chidi,+234 803 11',
+        'Dami,+33 6 12',
+        'Emeka,+1 202 555',
+        'Folake,+31 6 12',
+        'Gabi,+970 12',
+        'Hana,+852 1234',
+        'Ini,+853 12345',
+      ].join('\n'),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Next · fix 9 rows' }));
+
+    expect(
+      await screen.findByText('This number is too short for the United Kingdom.'),
+    ).toBeTruthy();
+    expect(screen.getByText('This number is too long for the United Kingdom.')).toBeTruthy();
+    expect(screen.getByText('This number is too short for the United States.')).toBeTruthy();
+    expect(screen.getByText('This number is too short for the Netherlands.')).toBeTruthy();
+    expect(screen.getByText('This number is too short for Nigeria.')).toBeTruthy();
+    expect(screen.getByText('This number is too short for France.')).toBeTruthy();
+
+    await act(() => i18next.changeLanguage('es'));
+    try {
+      expect(screen.getByText('Este número es demasiado corto para el Reino Unido.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado largo para el Reino Unido.')).toBeTruthy();
+      expect(
+        screen.getByText('Este número es demasiado corto para los Estados Unidos.'),
+      ).toBeTruthy();
+      expect(
+        screen.getByText('Este número es demasiado corto para los Países Bajos.'),
+      ).toBeTruthy();
+      expect(
+        screen.getByText('Este número es demasiado corto para los Territorios Palestinos.'),
+      ).toBeTruthy();
+      expect(
+        screen.getByText('Este número es demasiado corto para la RAE de Hong Kong (China).'),
+      ).toBeTruthy();
+      expect(
+        screen.getByText('Este número es demasiado corto para la RAE de Macao (China).'),
+      ).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para Nigeria.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para Francia.')).toBeTruthy();
+
+      await act(() => i18next.changeLanguage('fr'));
+      expect(screen.getByText('Ce numéro est trop court pour ce pays : Royaume-Uni.')).toBeTruthy();
+
+      await act(() => i18next.changeLanguage('pt'));
+      expect(
+        screen.getByText('Este número é demasiado curto para este país: Reino Unido.'),
+      ).toBeTruthy();
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
   });
 
   it('with rows still open, sends nothing and puts focus on the first open row', async () => {
@@ -354,7 +422,7 @@ describe('Import guests from a spreadsheet (sc-3781)', () => {
     expect(ask.textContent).toContain('The 1 guest created from it stays in Guests.');
     fireEvent.click(within(ask).getByRole('button', { name: 'Discard them and choose a file' }));
 
-    await screen.findByRole('heading', { name: 'Import guests from a spreadsheet' });
+    await screen.findByRole('heading', { name: 'Import guests' });
     expect(window.localStorage.getItem('soirely:importKept:ev_1')).toBeNull();
   });
 
@@ -671,9 +739,7 @@ describe('An import with nothing to create (sc-127304)', () => {
     await act(async () => {
       await router?.navigate('/app/events/ev_1/guests/import');
     });
-    expect(
-      await screen.findByRole('heading', { name: 'Import guests from a spreadsheet' }),
-    ).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Import guests' })).toBeTruthy();
   });
 });
 
@@ -1290,7 +1356,7 @@ describe('The import writes its numbers as the shown language does (sc-127187)',
 
   it('writes the size of a file over 5 MB as 1300 MB in Portuguese', async () => {
     onImport();
-    await screen.findByRole('heading', { name: 'Import guests from a spreadsheet' });
+    await screen.findByRole('heading', { name: 'Import guests' });
 
     await inPortuguese(async () => {
       const big = new File(['x'], 'big.csv');
@@ -1575,7 +1641,7 @@ const OLD_RUN = {
 describe('Imports so far (sc-3783)', () => {
   it('is not shown with no runs, and the first step reads as before', async () => {
     onImport({ 'GET /api/events/ev_1/guests/imports': () => json({ runs: [] }) });
-    await screen.findByRole('heading', { name: 'Import guests from a spreadsheet' });
+    await screen.findByRole('heading', { name: 'Import guests' });
 
     expect(screen.queryByRole('heading', { name: 'Imports so far' })).toBeNull();
   });
@@ -1849,5 +1915,267 @@ describe('Fix rows applies one fix to every row like it (sc-147758)', { timeout:
     fireEvent.click(button('14:group', /^Undo all/u));
     fireEvent.click(button('15:group', 'Create a group “Friends”'));
     expect(button('15:group', 'Apply to 8 similar rows: Create a group “Friends”')).toBeTruthy();
+  });
+});
+
+describe('Import guests from a pasted list (sc-171854)', () => {
+  async function pasteBox() {
+    fireEvent.click(await screen.findByRole('button', { name: 'Or paste a list' }));
+    return screen.getByRole('textbox', { name: 'Paste the list' });
+  }
+
+  function read() {
+    fireEvent.click(screen.getByRole('button', { name: 'Read the list' }));
+  }
+
+  it('uses short country names with their English and Spanish articles in pasted length warnings', async () => {
+    onImport();
+    fireEvent.change(await pasteBox(), {
+      target: {
+        value: [
+          'Ada +44 7700 90',
+          'Bisi +44 7700 900123 4567',
+          'Chidi +1 202 555',
+          'Ife +120255501234567',
+          'Dami +234 803 11',
+          'Emeka +33 6 12',
+          'Folake +298 123',
+          'Gabi +31 6 12',
+          'Hana +63 917 12',
+          'Ini +970 12',
+          'Jide +599 71712',
+          'Kemi +246 12',
+          'Lola +852 1234',
+          'Moyo +853 12345',
+          'Ngozi +247 1234',
+          'Ola +44 1624 1234',
+          'Peju +672 3 12',
+        ].join('\n'),
+      },
+    });
+    read();
+
+    expect(await screen.findByText('This number is too short for the UK.')).toBeTruthy();
+    expect(screen.getByText('This number is too long for the UK.')).toBeTruthy();
+    expect(screen.getByText('This number is too short for the US.')).toBeTruthy();
+    expect(screen.getByText('This number is too long for the US.')).toBeTruthy();
+    expect(screen.getByText('This number is too short for the Netherlands.')).toBeTruthy();
+    expect(screen.getByText('This number is too short for Nigeria.')).toBeTruthy();
+    expect(screen.getByText('This number is too short for France.')).toBeTruthy();
+    expect(screen.getByText('This number is too short for the Faroe Islands.')).toBeTruthy();
+
+    await act(() => i18next.changeLanguage('es'));
+    try {
+      expect(screen.getByText('Este número es demasiado corto para el RU.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado largo para el RU.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para los EE. UU.')).toBeTruthy();
+      expect(
+        screen.getByText('Este número es demasiado corto para los Países Bajos.'),
+      ).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para las Filipinas.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para Palestina.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para Hong Kong.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para Macao.')).toBeTruthy();
+      expect(
+        screen.getByText('Este número es demasiado corto para la Isla de la Ascensión.'),
+      ).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para la Isla de Man.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para la Isla Norfolk.')).toBeTruthy();
+      expect(
+        screen.getByText('Este número es demasiado corto para el Caribe neerlandés.'),
+      ).toBeTruthy();
+      expect(
+        screen.getByText(
+          'Este número es demasiado corto para el Territorio Británico del Océano Índico.',
+        ),
+      ).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para Nigeria.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para Francia.')).toBeTruthy();
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
+  });
+
+  it('uses the English article in both pasted warnings for missing country codes', async () => {
+    onImport({
+      'GET /api/events/ev_1': () => json({ event: { ...EVENT, organisationCountry: 'GB' } }),
+    });
+    fireEvent.change(await pasteBox(), {
+      target: { value: 'Ada 07700 900123\nBisi 077009000000000' },
+    });
+    read();
+
+    expect(
+      await screen.findByText(/The event’s organisation is in the UK, where numbers start \+44\./u),
+    ).toBeTruthy();
+    expect(screen.getByText(/is invalid for the UK \(\+44\)\./u)).toBeTruthy();
+
+    await act(() => i18next.changeLanguage('es'));
+    try {
+      expect(screen.getByText(/es \+44 \(RU\)\./u)).toBeTruthy();
+      expect(screen.getByText(/sigue sin ser válido con el prefijo \+44 \(RU\)\./u)).toBeTruthy();
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
+  });
+
+  it('uses the US short name in both pasted warnings for missing country codes', async () => {
+    onImport({
+      'GET /api/events/ev_1': () => json({ event: { ...EVENT, organisationCountry: 'US' } }),
+    });
+    fireEvent.change(await pasteBox(), {
+      target: { value: 'Ada 202 555 0123\nBisi 20255501454567' },
+    });
+    read();
+
+    expect(
+      await screen.findByText(/The event’s organisation is in the US, where numbers start \+1\./u),
+    ).toBeTruthy();
+    expect(screen.getByText(/is invalid for the US \(\+1\)\./u)).toBeTruthy();
+  });
+
+  it('reviews every row, remembers decisions on Back and sends only guest rows', async () => {
+    const sent = onImport({
+      'POST /api/events/ev_1/guests/import': () =>
+        json({ created: ['g_new', 'g_other'], updated: 0 }, 201),
+    });
+    const box = await pasteBox();
+    expect(document.activeElement).toBe(box);
+    read();
+    expect(screen.getByRole('alert').textContent).toContain('Nothing to read.');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(box);
+
+    const input =
+      'Good morning 🙏🏾\nChief Mrs Adaeze Okonkwo 0803 123 4567\nUncle Segun\n08099887766 +2';
+    fireEvent.change(box, { target: { value: input } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    read();
+
+    await screen.findByRole('heading', { name: '2 of 3 rows need a look' });
+    expect(screen.queryByText('Columns')).toBeNull();
+    expect(within(rowOf('Uncle Segun')).getByText(/08099887766 \+2/u)).toBeTruthy();
+    fireEvent.click(
+      within(rowOf('Good morning 🙏🏾')).getByRole('button', { name: /Drop this row/u }),
+    );
+    const adaeze = within(rowOf('Chief Mrs Adaeze Okonkwo'));
+    expect(adaeze.getByText('Phone without a country code', { selector: '.gi-kind' })).toBeTruthy();
+    expect(
+      adaeze.getByText(
+        'This number has no country code. The event’s organisation is in Nigeria, where numbers start +234.',
+      ),
+    ).toBeTruthy();
+    fireEvent.click(adaeze.getByRole('button', { name: 'Add +234' }));
+    fireEvent.click(adaeze.getByRole('button', { name: /Apply to 1 similar row/u }));
+    await screen.findByRole('heading', { name: 'All 3 rows decided' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    const reopened = screen.getByRole('textbox', { name: 'Paste the list' });
+    expect(reopened).toHaveProperty('value', input);
+    read();
+    await screen.findByRole('heading', { name: 'All 3 rows decided' });
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create 2 guests' }));
+    await screen.findByRole('heading', { name: '2 guests created' });
+
+    const posted = sent.find((request) => request.line === 'POST /api/events/ev_1/guests/import');
+    expect(posted?.body).toMatchObject({
+      source: 'pasted',
+      read: 3,
+      dropped: 1,
+      rows: [
+        {
+          row: 2,
+          fullName: 'Chief Mrs Adaeze Okonkwo',
+          mobile: { countryCode: 'NG', number: '+2348031234567' },
+        },
+        {
+          row: 3,
+          fullName: 'Uncle Segun',
+          mobile: { countryCode: 'NG', number: '+2348099887766' },
+          companions: 2,
+        },
+      ],
+    });
+    expect(posted?.body).not.toHaveProperty('file');
+    expect(JSON.stringify(sent)).not.toContain('Good morning');
+    expect(window.localStorage.getItem('soirely:importKept:ev_1')).toBeNull();
+  });
+
+  it('reopens kept pasted rows and starts a fresh import only after discarding them', async () => {
+    onImport({
+      'POST /api/events/ev_1/guests/import': () => json({ created: ['g_tunde'], updated: 0 }, 201),
+    });
+    const box = await pasteBox();
+    fireEvent.change(box, { target: { value: 'Tunde Ade\nUncle Segun 08099887766' } });
+    read();
+    await screen.findByRole('heading', { name: '1 of 2 rows need a look' });
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Create the 1 decided row now, keep 1 for later' }),
+    );
+    await screen.findByRole('heading', { name: '1 guest created' });
+    cleanup();
+    vi.restoreAllMocks();
+
+    onImport();
+    await screen.findByRole('heading', { name: '1 of 1 rows need a look' });
+    expect(screen.getByText(/^Kept from your pasted list on /u)).toBeTruthy();
+    expect(rowOf('Uncle Segun')).toBeTruthy();
+    expect(screen.queryByText('Tunde Ade')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Start a new import' }));
+    const ask = await screen.findByRole('alertdialog');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Discard them and start again' }));
+
+    const fresh = await pasteBox();
+    expect(fresh).toHaveProperty('value', '');
+    expect(window.localStorage.getItem('soirely:importKept:ev_1')).toBeNull();
+    fireEvent.change(fresh, { target: { value: 'Ada Obi' } });
+    read();
+    await screen.findByRole('heading', { name: 'All 1 row decided' });
+    expect(screen.queryByText(/^Kept from your pasted list on /u)).toBeNull();
+  });
+
+  it('refuses more than 5,000 rows and keeps the pasted text ready to split', async () => {
+    onImport();
+    const box = await pasteBox();
+    const input = Array.from({ length: 5_001 }, (_, at) => `Guest ${at + 1}`).join('\n');
+    fireEvent.change(box, { target: { value: input } });
+    read();
+
+    expect(screen.getByRole('alert').textContent).toContain('Your list has 5,001 rows');
+    expect(box).toHaveProperty('value', input);
+    expect(document.activeElement).toBe(box);
+    fireEvent.click(screen.getByRole('button', { name: 'Use a file instead' }));
+    expect(screen.queryByRole('textbox', { name: 'Paste the list' })).toBeNull();
+    expect(screen.getByRole('button', { name: /Drop the file here/u })).toBeTruthy();
+  });
+
+  it('asks about the chosen number and reopens Keep one when its earlier row is dropped', async () => {
+    onImport();
+    const box = await pasteBox();
+    fireEvent.change(box, {
+      target: { value: 'Ada +234 803 111 2222\nBisi 0803 111 2222 / 0705 333 4444' },
+    });
+    read();
+
+    await screen.findByRole('heading', { name: '1 of 2 rows need a look' });
+    expect(screen.queryByText('Twice in the list')).toBeNull();
+    fireEvent.click(within(rowOf('Bisi')).getByRole('button', { name: 'Use +234 803 111 2222' }));
+    fireEvent.click(within(rowOf('Bisi')).getByRole('button', { name: 'Keep one' }));
+    expect(within(rowOf('Bisi')).getByText(/Kept as one guest/u)).toBeTruthy();
+
+    fireEvent.click(within(rowOf('Ada')).getByRole('button', { name: /Drop this row/u }));
+    expect(screen.queryByText('Twice in the list')).toBeNull();
+    fireEvent.click(within(rowOf('Ada')).getByRole('button', { name: 'Undo' }));
+    expect(within(rowOf('Bisi')).getByText(/Kept as one guest/u)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Paste the list' }), {
+      target: { value: 'Bisi 0803 111 2222 / 0705 333 4444' },
+    });
+    read();
+    expect(await screen.findByRole('button', { name: 'Use +234 705 333 4444' })).toBeTruthy();
   });
 });

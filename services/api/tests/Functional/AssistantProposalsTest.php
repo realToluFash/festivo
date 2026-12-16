@@ -211,6 +211,26 @@ final class AssistantProposalsTest extends ApiTestCase
         self::assertResponseIsSuccessful();
     }
 
+    /** sc-159250: in a country Anthropic does not serve, a proposal cannot be accepted, whatever the owner's switch; the same change by hand still can. */
+    #[Test]
+    public function anAcceptNamingACallIsRefusedWhileTheCountryIsNotServedAndTheSameChangeByHandIsNot(): void
+    {
+        $this->issueCall($this->eventTools());
+        $this->propose($this->eventTools(), [['eventId' => $this->eventId(), 'name' => 'Ada and Tunde']]);
+        $this->turnAssistant(false);
+        $this->moveTo('CN');
+
+        $body = $this->rename('Ada and Tunde', self::CALL);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame(ErrorCode::AssistantNotOffered->type(), $body['type']);
+        self::assertSame('Ada’s Wedding', $this->reload($this->event)->getName(), 'nothing changed');
+
+        $this->rename('Ada and Tunde', null);
+        self::assertResponseIsSuccessful();
+        self::assertSame('Ada and Tunde', $this->reload($this->event)->getName());
+    }
+
     #[Test]
     public function anAcceptNamingAnotherPersonsCallIsRefusedAndNothingChanges(): void
     {
@@ -321,6 +341,13 @@ final class AssistantProposalsTest extends ApiTestCase
         ]));
 
         return $this->decode();
+    }
+
+    private function moveTo(string $countryCode): void
+    {
+        $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
+        $organisation->setCountryCode($countryCode);
+        self::em()->flush();
     }
 
     private function turnAssistant(bool $on): void

@@ -2,6 +2,7 @@ import type { Lang } from './credits.ts';
 import type { Method } from './billing.ts';
 import type { DemoLink } from './settings.ts';
 import { BA_STATES, ORGS, baStartOf } from './billingAccount.ts';
+import { RATES_STATES } from './messageRates.ts';
 import { TI_STATES } from './taxInvoices.ts';
 
 export const A_STATES = [
@@ -36,6 +37,7 @@ export const A_STATES = [
   'a-arrived',
   ...TI_STATES,
   ...BA_STATES,
+  ...RATES_STATES,
 ] as const;
 
 export type AState = (typeof A_STATES)[number];
@@ -208,7 +210,7 @@ export function sampleOf(state: AState): Sample {
     case 'a-ent-full':
       return {
         ...BASE,
-        usage: { ...ENTERPRISE_USE, largest: { people: 10_000, event: 'Lagos Design Week' } },
+        usage: { ...ENTERPRISE_USE, largest: { people: 10_000, event: 'London Design Festival' } },
       };
     case 'a-ent-one':
       return {
@@ -225,6 +227,7 @@ export function sampleOf(state: AState): Sample {
     case 'a-storage-edge':
       return { ...BASE, ...free, usage: { ...FREE_USE, bytes: 1.99 * GB } };
     case 'a-rise':
+    case 'a-wa-both':
       return { ...BASE, rise: true };
     case 'a-brandless':
       return {

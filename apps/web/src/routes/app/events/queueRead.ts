@@ -120,13 +120,20 @@ export function placeLine(t: TFunction, place: QueuePlaceRead): string {
     course.due > 0
       ? t('service.queue.line.servedOf', { served: course.served, due: course.due })
       : '',
+    course.choice > 0 ? t('service.queue.line.choice', { count: course.choice }) : '',
     place.toServe > 0 ? t('service.queue.line.toServe', { count: place.toServe }) : '',
     course.onTray > 0 ? t('service.queue.line.onTray', { count: course.onTray }) : '',
     course.kitchen > 0 ? t('service.queue.line.kitchen', { count: course.kitchen }) : '',
     place.owed > 0 ? t('service.queue.line.owed', { count: place.owed }) : '',
   ]
     .filter((part) => part !== '')
-    .join(' · ');
+    .map(keptWhole)
+    .join('\u00A0· ');
+}
+
+/** A narrow line wraps between counts, never inside one, and a wrapped line ends in the dot rather than starting with it. */
+function keptWhole(count: string): string {
+  return count.replaceAll(' ', '\u00A0');
 }
 
 export function onItWords(t: TFunction, section: QueueBoardSection, line: OnItLine): string {

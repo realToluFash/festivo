@@ -13,6 +13,7 @@ import {
   allLeftOut,
   atLimit,
   chipAsked,
+  discardLine,
   discardRest,
   discardedWords,
   everyReason,
@@ -195,6 +196,14 @@ describe('undo and discard', () => {
     expect(discardedWords(discardRest(proposal))).toBe(RO.allDiscarded);
     expect(discardedWords(discardRest(after))).toBe(RO.restDiscarded);
     expect(discardRest(after).lines.map((line) => line.key)).toEqual(['cake']);
+  });
+
+  it('says every line was discarded when the last open line beside left-out lines is discarded', () => {
+    const proposal = runStart('runLeftOut').proposal;
+    if (proposal == null || proposal.leftOut.length === 0) throw new Error('runLeftOut');
+    const after = proposal.lines.reduce((now, line) => discardLine(now, line.key), proposal);
+    expect(after.lines).toHaveLength(0);
+    expect(discardedWords(after)).toBe(RO.allDiscarded);
   });
 });
 

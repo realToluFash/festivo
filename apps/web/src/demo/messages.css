@@ -1,8 +1,9 @@
 /* Messaging B · Conversations at a desk (Messaging-B-Web-1, -2, page e36): measurements are the spec's; colours are tokens. */
 
+@import url('./deliveryMark.css');
+
 .mg {
   --mgSunk: var(--colorInsetBorder);
-  --mgGreen: color-mix(in srgb, var(--optionTeal) 70%, var(--colorInk));
   --mgEdge: var(--colorControlBorder);
   --mgPop:
     0 14px 36px color-mix(in srgb, var(--colorInk) 16%, transparent),
@@ -556,6 +557,14 @@
   white-space: nowrap;
 }
 
+.mg-bit.is-prose {
+  display: block;
+  min-width: 0;
+  overflow-wrap: normal;
+  text-align: end;
+  white-space: normal;
+}
+
 .mg-stub,
 .mg-soirely {
   display: flex;
@@ -710,79 +719,6 @@
   font-weight: 600;
 }
 
-.mg-mark {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-}
-
-.mg-mark.is-delivered {
-  background: var(--mgGreen);
-  color: var(--colorInkOnDark);
-}
-
-.mg-mark.is-sent {
-  box-shadow: inset 0 0 0 2px var(--mgGreen);
-  color: var(--mgGreen);
-}
-
-.mg-mark.is-sending {
-  background: linear-gradient(90deg, var(--colorAttention) 50%, transparent 50%);
-  box-shadow: inset 0 0 0 2px var(--colorAttention);
-}
-
-.mg-mark.is-bounced {
-  box-shadow: inset 0 0 0 2px var(--colorBroken);
-  color: var(--colorBroken);
-}
-
-.mg-mark.is-notsent {
-  border-radius: var(--spaceXxs);
-  background: var(--colorBrokenTint);
-}
-
-.mg-mark.is-notsent::before {
-  width: 7px;
-  height: 2.5px;
-  border-radius: 2px;
-  background: var(--colorBroken);
-  content: '';
-}
-
-.mg-mark.is-unconfirmed {
-  box-shadow: inset 0 0 0 2px var(--colorInkSecondary);
-  color: var(--colorInkSecondary);
-}
-
-.mg-mark.is-held {
-  color: var(--colorAttentionText);
-}
-
-.mg-mark.is-optout {
-  color: var(--colorInkSecondary);
-}
-
-.mg-mark.is-none {
-  box-shadow: inset 0 0 0 2px var(--colorInkSecondary);
-}
-
-.mg-mark.is-scheduled {
-  box-shadow: inset 0 0 0 2px var(--colorInkSecondary);
-}
-
-.mg-mark.is-none::before {
-  width: 6px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--colorInkSecondary);
-  content: '';
-}
-
 .mg-receipt .mg-who {
   align-self: flex-end;
   font-size: 14px;
@@ -844,28 +780,6 @@
   border-top-color: var(--colorAccent);
   border-radius: 50%;
   animation: mg-spin 0.9s linear infinite;
-}
-
-.mg-failed {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--spaceHair);
-}
-
-.mg-failed p {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spaceXs);
-  max-width: min(86%, 500px);
-  color: var(--colorBroken);
-  font: 500 14px/1.45 var(--fontFamily);
-  text-align: right;
-}
-
-.mg-failed svg {
-  flex: none;
-  margin-top: 3px;
 }
 
 .mg-not-cancelled {
@@ -1128,7 +1042,9 @@
 }
 
 .mg-to-label {
-  width: var(--space3xl);
+  min-width: var(--space3xl);
+  flex-shrink: 0;
+  white-space: nowrap;
   color: var(--colorInkSecondary);
   font: 600 14px/1 var(--fontFamily);
 }
@@ -1144,6 +1060,77 @@
 .mg-add-at,
 .mg-bell-at {
   position: relative;
+}
+
+/* sc-162660: where the To row cannot hold everything at full width it gives way in this order: Assistant shows its sparkle alone, then the pill's words wrap inside the pill. The bell keeps the row's end. */
+.mg-to-row {
+  flex-wrap: wrap;
+}
+
+.mg-to-row > .mg-to-label {
+  flex: none;
+}
+
+.mg-to-row > .mg-to-at {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.mg-to-row .mg-to-chip {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--sizeHit);
+  padding-block: 10px;
+  line-height: 1.3;
+  white-space: normal;
+  text-align: start;
+}
+
+.mg-to-chip > svg {
+  flex: none;
+}
+
+.mg-to-row > .ap-top,
+.mg-to-row .ap-button-row {
+  display: contents;
+}
+
+/* Unavailable: its line takes a line of its own under the row, ending under Assistant and the bell. */
+.mg-to-row .ap-button-line {
+  flex-basis: 100%;
+  order: 1;
+  text-align: end;
+}
+
+.mg-to-row.is-tight:not(.is-measuring) .ap-button {
+  position: relative;
+  justify-content: center;
+  width: var(--sizeHit);
+  padding: 0;
+  overflow: hidden;
+}
+
+.mg-to-row.is-tight:not(.is-measuring) .ap-button-word {
+  position: absolute;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.mg-to-row.is-measuring {
+  flex-wrap: nowrap;
+}
+
+.mg-to-row.is-measuring > .mg-to-at {
+  flex: none;
+}
+
+.mg-to-row.is-measuring .mg-to-chip {
+  max-width: none;
+  white-space: nowrap;
+}
+
+.mg-to-row.is-measuring .ap-button-line {
+  display: none;
 }
 
 .mg-ticks {
@@ -1188,6 +1175,7 @@
 }
 
 .mg-composer {
+  container: mg-composer / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--spaceSm);
@@ -1266,6 +1254,28 @@
   color: var(--colorInkSecondary);
   font: 500 13px/1.3 var(--fontFamily);
   text-align: right;
+}
+
+.mg-whole {
+  white-space: nowrap;
+}
+
+/* sc-159620: where the composer is too narrow for the label on two lines beside its buttons, Insert and Preview keep the first row and the label steps down beside send, in whole words, at any window width. */
+@container mg-composer (width < 28rem) {
+  .mg-tools:has(> .mg-goes-page) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--spaceSm) 18px;
+  }
+
+  .mg-tools > .mg-preview-tool {
+    justify-self: start;
+  }
+
+  .mg-tools > .mg-goes-page {
+    grid-column: 1 / 3;
+    text-align: start;
+  }
 }
 
 .mg-pop {
@@ -1518,6 +1528,7 @@
 }
 
 .mg-preview {
+  container: mg-preview / inline-size;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -1532,6 +1543,13 @@
   grid-template-columns: 52% 1fr;
   align-items: start;
   gap: var(--spaceXxl);
+}
+
+/* sc-166736: where the guest's page beside what Soirely sends would leave the event's name too narrow for its words, the two stack, the page first. */
+@container mg-preview (width < 30rem) {
+  .mg-preview-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .mg-page {
@@ -1711,12 +1729,25 @@
 
 .mg-preview-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spaceXl);
+  gap: var(--spaceXs) var(--spaceXl);
   padding: var(--spaceXs) var(--spaceXs) var(--spaceXs) 14px;
   border-radius: 22px;
   background: var(--colorCard);
   box-shadow: var(--mgFloat);
+}
+
+/* sc-166736: a label too long to share the row moves down whole, and one wider than the bar breaks only between words; send keeps the right edge. */
+.mg-preview-bar > .desk-text {
+  max-width: 100%;
+  overflow-wrap: normal;
+  text-align: start;
+  white-space: normal;
+}
+
+.mg-preview-bar > .mg-send {
+  margin-left: auto;
 }
 
 .mg-in.is-reached {
@@ -2201,6 +2232,12 @@
   align-self: center;
 }
 
+.mg-pick-legend {
+  padding: 0;
+  color: var(--colorInkSecondary);
+  font: 600 13.5px/1.35 var(--fontFamily);
+}
+
 .mg-pick-name {
   display: block;
   font: 600 16px/1.3 var(--fontFamily);
@@ -2447,4 +2484,10 @@
 .mg-linked-said {
   flex: none;
   padding: 22px var(--spaceXxl) 0;
+}
+
+/* sc-178072: the Not sent line kept beside the cancelled one, in Broken red with its alert mark. */
+.mg-status.is-not-sent,
+.mg-status.is-not-sent svg {
+  color: var(--colorBroken);
 }

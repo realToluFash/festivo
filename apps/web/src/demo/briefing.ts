@@ -8,6 +8,7 @@ import {
   NW,
 } from './notices.ts';
 import type { DemoLink } from './settings.ts';
+import { textCredits } from './smsCredits.ts';
 import { type Delivered, type Trail, NOW_AT, YOU, afterCopy } from './staffLink.ts';
 import { QUIET_ENDS, TW, texting } from './staffText.ts';
 import { STATIONS_EVENT } from './stations.ts';
@@ -33,7 +34,8 @@ export interface Person extends Entry {
 
 export const RULES_MAX = 2000;
 export const RULES_COUNT_FROM = 1800;
-export const SMS_CREDITS = 62;
+/** One text to the staff's UK mobiles, priced as the Roster prices it. */
+export const SMS_CREDITS = textCredits({ parts: 1, country: 'GB' });
 export const WHATSAPP_CREDITS = 31;
 export const BALANCE = 1500;
 
@@ -424,6 +426,8 @@ export interface BriefingStart {
   open: string | null;
   /** Contact details removed after the event: every Link cell says so (sc-75033). */
   erased: boolean;
+  /** sc-156159: Soirely stopped the organisation's messages, so every send here is refused. */
+  messagesStopped: boolean;
 }
 
 /** The reminder card and the S2 lines (sc-4333), on its own states only. */
@@ -442,6 +446,8 @@ export interface NoticesStart {
   /** A page opened before End now: its sends are refused, and it reloads Finished. */
   stale: boolean;
   alreadyOver: boolean;
+  /** sc-12923: the event's clock in minutes from Saturday's midnight, or null before the day. */
+  now: number | null;
 }
 
 function start(o: Partial<BriefingStart> & Pick<BriefingStart, 'name' | 'note'>): BriefingStart {
@@ -472,6 +478,7 @@ function start(o: Partial<BriefingStart> & Pick<BriefingStart, 'name' | 'note'>)
     notices: null,
     open: null,
     erased: false,
+    messagesStopped: false,
     ...o,
   };
 }
@@ -485,7 +492,7 @@ const HELD = ['amina', 'emeka'];
 const afterShortSend = () => {
   const list = people();
   const due = dueAll(list);
-  const sent = sendTo(list, due, checkOf(due, noMobileFor(list, 'all'), 70));
+  const sent = sendTo(list, due, checkOf(due, noMobileFor(list, 'all'), 15));
 
   return sent.people;
 };
@@ -510,6 +517,7 @@ const REFUSED = 'the carrier refused the number';
 
 function onTheShift(
   id: string,
+  line: number,
   name: string,
   job: string,
   station: string,
@@ -523,7 +531,7 @@ function onTheShift(
     station,
     shift,
     more: [],
-    mobile: `+447946000${String(name.length).padStart(3, '0')}`,
+    mobile: `+447700900${line}`,
     email: null,
     link: 'sent',
     trail: null,
@@ -542,12 +550,12 @@ function onTheShift(
 /** ShiftNotices' sample, one day on Saturday, Oct 17: Kelechi goes by WhatsApp, Yusuf by text, the others briefed by push. */
 export function noticePeople(): Person[] {
   return [
-    onTheShift('dayo', 'Dayo Adeyemi', 'Floor lead', 'Floor', '14:00 to 23:00', {
+    onTheShift('dayo', 801, 'Dayo Adeyemi', 'Floor lead', 'Floor', '14:00 to 23:00', {
       brief: 'read',
       link: 'opened',
       app: true,
     }),
-    onTheShift('grace', 'Grace Okafor', 'Waiter', 'Section A', '15:00 to 23:00', {
+    onTheShift('grace', 802, 'Grace Okafor', 'Waiter', 'Section A', '15:00 to 23:00', {
       brief: 'changed',
       app: true,
       notice: {
@@ -556,24 +564,24 @@ export function noticePeople(): Person[] {
         changes: [{ field: 'start', now: '15:00', was: '17:00' }],
       },
     }),
-    onTheShift('kelechi', 'Kelechi Eze', 'Runner', 'Pass', '16:00 to 23:00', {
+    onTheShift('kelechi', 803, 'Kelechi Eze', 'Runner', 'Pass', '16:00 to 23:00', {
       brief: 'changed',
       channel: 'whatsApp',
       notice: { kind: 'quiet', day: 'Friday', at: '09:00' },
     }),
-    onTheShift('tope', 'Tope Balogun', 'Waiter', 'Section B', '17:00 to 23:00', {
+    onTheShift('tope', 804, 'Tope Balogun', 'Waiter', 'Section B', '17:00 to 23:00', {
       app: true,
       notice: { kind: 'told', on: THU, at: '15:42', by: 'push' },
     }),
-    onTheShift('chidi', 'Chidi Nwankwo', 'Waiter', 'Section B', '17:00 to 23:00', {
+    onTheShift('chidi', 805, 'Chidi Nwankwo', 'Waiter', 'Section B', '17:00 to 23:00', {
       brief: 'none',
       link: 'none',
     }),
-    onTheShift('yusuf', 'Yusuf Bello', 'Bar', 'Bar', '18:00 to 00:00', {
+    onTheShift('yusuf', 806, 'Yusuf Bello', 'Bar', 'Bar', '18:00 to 00:00', {
       brief: 'changed',
       notice: { kind: 'failed', reason: REFUSED },
     }),
-    onTheShift('amina', 'Amina Lawal', 'Waiter', 'Section A', '18:00 to 00:00', {
+    onTheShift('amina', 807, 'Amina Lawal', 'Waiter', 'Section A', '18:00 to 00:00', {
       brief: 'none',
       link: 'none',
       mobile: null,
@@ -660,9 +668,13 @@ function notices(o: Partial<NoticesStart> = {}): NoticesStart {
     removing: null,
     stale: false,
     alreadyOver: false,
+    now: null,
     ...o,
   };
 }
+
+/** Sunday 00:20: Kelechi's and Chidi's end-of-shift reminders went at 23:15 and Yusuf's at 00:15; the event runs to 01:00, so it is not yet Finished. */
+const AFTER_THE_LAST_REMINDER = 24 * 60 + 20;
 
 function noticed(
   o: Partial<BriefingStart> & Pick<BriefingStart, 'name' | 'note'>,
@@ -944,24 +956,24 @@ const STATES = {
   checkSmsShort: () =>
     start({
       name: 'The check, SMS short, with Add credits',
-      note: 'billing.manage on the web. 70 credits, everyone by SMS: one goes, 2 SMS messages will wait.',
+      note: 'billing.manage on the web. 15 credits, everyone by SMS: one goes, 2 SMS messages will wait.',
       check: 'all',
-      balance: 70,
+      balance: 15,
       people: people().map((one) => (one.id === 'emeka' ? { ...one, channel: 'sms' } : one)),
     }),
   checkWhatsAppShort: () =>
     start({
       name: 'The check, SMS and WhatsApp short, with Add credits',
-      note: '70 credits: one SMS goes; 1 SMS message and 1 WhatsApp message will wait.',
+      note: '15 credits: one SMS goes; 1 SMS message and 1 WhatsApp message will wait.',
       check: 'all',
-      balance: 70,
+      balance: 15,
     }),
   checkShortAsk: () =>
     start({
       name: 'The check, short, with Ask an owner',
       note: 'Without billing.manage.',
       check: 'all',
-      balance: 70,
+      balance: 15,
       billing: false,
     }),
   checkFailed: () =>
@@ -1040,6 +1052,12 @@ const STATES = {
       quiet: true,
       result: { lines: resultLines(0, 1, 0, 1, 2), held: [] },
     }),
+  stopped: () =>
+    start({
+      name: 'The staff briefing: the notice, and Send the briefing refused',
+      note: 'Soirely stopped Ire Events’ messages at 09:20. Press Send the briefing to 3, Send to 2 changed or a row’s Send again: no check, nothing queued, no credits move, and the refusal on the card. Copy link still copies.',
+      messagesStopped: true,
+    }),
   sendFailed: () =>
     start({
       name: 'The send failed outright',
@@ -1050,7 +1068,7 @@ const STATES = {
   noticesList: () =>
     noticed({
       name: 'The reminder card, and the lines under Briefing',
-      note: 'Next on Friday, Oct 16, to 5 people, the credits line, who is left out. Grace waits, Kelechi is held for quiet hours, Tope was told by push, Yusuf was not delivered, Amina can’t be reached. Turn the switch off and on.',
+      note: 'Next on Friday, Oct 16, to 5 people, the credits line, Up to 3 reminders at the end of shifts (Kelechi, Chidi and Yusuf have no app; Chidi counts though not briefed), who is left out. Grace waits, Kelechi is held for quiet hours, Tope was told by push, Yusuf was not delivered, Amina can’t be reached. Turn the switch off and on.',
     }),
   noticesSeveralShifts: () =>
     noticed({
@@ -1062,16 +1080,31 @@ const STATES = {
     noticed(
       {
         name: 'The reminder has gone (the eve)',
-        note: 'Sent on Friday, Oct 16, to 5 people, and nothing else: no cost line and no left-out lines. The roster still names who was not sent. Kelechi was told by WhatsApp.',
+        note: 'Sent on Friday, Oct 16, to 5 people, then Up to 3 reminders at the end of shifts: no cost line and no left-out lines. The roster still names who was not sent. Kelechi was told by WhatsApp.',
         people: eve(),
       },
       { sent: SENT_FRIDAY },
     ),
+  noticesEvePassed: () =>
+    noticed(
+      {
+        name: 'Sent, and every end-of-shift reminder time passed',
+        note: 'Sunday 00:20, the event running to 01:00: Kelechi’s and Chidi’s reminder times (23:15) and Yusuf’s (00:15) have passed, so the Sent line stands alone, with no ceiling line.',
+        people: eve(),
+      },
+      { sent: SENT_FRIDAY, now: AFTER_THE_LAST_REMINDER },
+    ),
+  noticesAllPush: () =>
+    noticed({
+      name: 'Everyone on push',
+      note: 'All seven signed in to the app with notifications allowed: no cost line and no ceiling line, as push is never counted. Chidi and Amina are not briefed.',
+      people: noticePeople().map((one) => ({ ...one, app: true })),
+    }),
   noticesReminderOff: () =>
     noticed(
       {
         name: 'The reminder switched off',
-        note: 'Nothing under what it does while it is off. Turn it on.',
+        note: 'Both sentences of what it does, and nothing under them while it is off: no ceiling line. Turn it on.',
       },
       { on: false },
     ),
@@ -1095,7 +1128,7 @@ const STATES = {
   noticesNoneBriefed: () =>
     noticed({
       name: 'Nobody briefed yet',
-      note: 'Nobody to remind yet, with 6 not briefed and 1 who can’t be reached.',
+      note: 'Nobody to remind yet, then Up to 3 reminders at the end of shifts (the end-of-shift reminder needs no briefing), with 6 not briefed and 1 who can’t be reached.',
       people: noticePeople().map((one) => ({ ...one, brief: 'none', link: 'none', notice: null })),
     }),
   noticesReadOnly: () =>
@@ -1113,7 +1146,7 @@ const STATES = {
   noticesCostCredits: () =>
     noticed({
       name: 'Cost: using credits',
-      note: 'Kelechi’s WhatsApp (31 credits) and Yusuf’s text (62). Credits only: texts have nothing included.',
+      note: 'Kelechi’s WhatsApp (31 credits) and Yusuf’s text (9). Credits only: texts have nothing included.',
     }),
   noticesNoCredits: () =>
     noticed({
@@ -1130,15 +1163,15 @@ const STATES = {
   noticesCostShort: () =>
     noticed({
       name: 'Credits short, with Add credits',
-      note: 'billing.manage. 40 credits cover Kelechi’s WhatsApp, not Yusuf’s text. Add credits opens Plan and billing.',
-      balance: 40,
+      note: 'billing.manage. 35 credits cover Kelechi’s WhatsApp, not Yusuf’s text. Add credits opens Plan and billing.',
+      balance: 35,
     }),
   noticesCostShortReadOnly: () =>
     noticed({
       name: 'Credits short, with Ask an owner',
-      note: 'staff.read, 20 credits: neither is covered. Press Ask an owner.',
+      note: 'staff.read, 5 credits: neither is covered. Press Ask an owner.',
       access: 'read',
-      balance: 20,
+      balance: 5,
       billing: false,
     }),
   noticesCostShortAsked: () =>
@@ -1147,7 +1180,7 @@ const STATES = {
         name: 'Ask an owner: sent to the owners',
         note: 'The owners have been sent the link to Plan and billing.',
         access: 'read',
-        balance: 20,
+        balance: 5,
         billing: false,
       },
       { ask: 'sent' },
@@ -1158,7 +1191,7 @@ const STATES = {
         name: 'Ask an owner: sent to the one owner',
         note: 'The owner has been sent the link to Plan and billing.',
         access: 'read',
-        balance: 20,
+        balance: 5,
         billing: false,
       },
       { ask: 'sent', owners: 1 },
@@ -1169,7 +1202,7 @@ const STATES = {
         name: 'Ask an owner: not sent',
         note: 'Not sent. Try again in a moment. Press Ask an owner again.',
         access: 'read',
-        balance: 20,
+        balance: 5,
         billing: false,
       },
       { ask: 'failed' },
@@ -1272,6 +1305,7 @@ export function briefingRosterStart(raw: string | null): RosterStart | null {
         })
       : null,
     briefing: b,
+    messagesStopped: b.messagesStopped,
   });
 }
 
@@ -1375,6 +1409,7 @@ export const BRIEFING_PAGES: readonly { name: string; states: readonly DemoLink[
         'resultHeld',
         'resultHeldRefused',
         'sendFailed',
+        'stopped',
       ] as const
     ).map(link),
   },
@@ -1405,6 +1440,23 @@ export const NOTICE_PAGES: readonly { name: string; states: readonly DemoLink[] 
         'noticesCostShortAsked',
         'noticesCostShortAskedOne',
         'noticesCostShortAskFailed',
+      ] as const
+    ).map(link),
+  },
+  {
+    name: 'The end-of-shift reminder’s sentence and ceiling line (sc-12923)',
+    states: (
+      [
+        'noticesList',
+        'noticesCostCredits',
+        'noticesCostShort',
+        'noticesCostShortReadOnly',
+        'noticesEve',
+        'noticesEvePassed',
+        'noticesNoneBriefed',
+        'noticesAllPush',
+        'noticesReminderOff',
+        'noticesFinishedSent',
       ] as const
     ).map(link),
   },

@@ -49,6 +49,7 @@ export interface Fate {
   asked: boolean;
   everAsked: boolean;
   by: 'guest' | 'lead' | null;
+  final: boolean;
 }
 
 export type Bulk = { kind: 'serve'; item: string } | { kind: 'without' } | { kind: 'ask' };
@@ -66,6 +67,8 @@ export interface RunOut {
   refused: string;
   say: string;
   earlier?: EarlierRunOut | undefined;
+  /** Offline before the panel's details ever arrived (#179336): only the alert's count is known. */
+  unloaded?: boolean | undefined;
 }
 
 /** An earlier course's item run out at its station while a plate still needs it (pm, 17 Nov): its kitchen line names its course and follows that station's items of the current course. */
@@ -147,6 +150,7 @@ function fresh(status: Status, counted: Fate['counted']): Fate {
     asked: false,
     everAsked: false,
     by: null,
+    final: false,
   };
 }
 
@@ -170,6 +174,9 @@ const DOING: Record<Doing, string> = {
   ask: 'ask',
   answer: 'record an answer',
 };
+
+export const UNLOADED_LINE =
+  'The guest list and replacement options have not loaded yet. They will appear here when the connection is back.';
 
 export function offlineLine(what: Doing): string {
   return `Needs a connection to ${DOING[what]}. Nothing is kept to send later.`;
@@ -228,16 +235,16 @@ export function askCount(ro: RunOut): { chosen: number; asked: number } | null {
 export function countLine(ro: RunOut): string {
   const c = askCount(ro);
   if (c == null) return '';
-  return c.asked === 1
-    ? `${c.chosen} of 1 guest has chosen at the table`
-    : `${c.chosen} of ${c.asked} guests have chosen at the table`;
+  return `Choices at the table: ${c.chosen} of ${c.asked}`;
 }
 
 export const ASKING = 'Asking at the table';
 export const STAY_ASKED = 'Guests already asked at their tables stay asked';
 
 export function changed(ro: RunOut): Guest[] {
-  return ro.guests.filter((x) => fateOf(ro, x.id).status === 'changed').sort(panelOrder);
+  return ro.guests
+    .filter((x) => fateOf(ro, x.id).status === 'changed' && !fateOf(ro, x.id).final)
+    .sort(panelOrder);
 }
 
 export function alertOn(ro: RunOut): boolean {
@@ -378,8 +385,7 @@ function guard(ro: RunOut, a: Access, what: Doing): RunOut | null {
 }
 
 export function openPanel(ro: RunOut, from: 'choose' | 'kitchen', a: Access): RunOut {
-  const no = guard(ro, a, 'choose');
-  if (no != null) return no;
+  if (!a.manage) return refused(ro, NO_MANAGE_LINE);
   return { ...copy(ro), panel: true, openedFrom: from, refused: '', say: '' };
 }
 
@@ -434,7 +440,7 @@ export function chooseFor(ro: RunOut, id: string, to: string | null, a: Access):
   if (no != null) return no;
   const x = guestOf(ro, id);
   const f = ro.fate[id];
-  if (x == null || f == null) return ro;
+  if (x == null || f == null || f.final) return ro;
   if (to != null && conflict(x, to) != null) return ro;
   const s = copy(ro);
   const mine = s.fate[id] as Fate;
@@ -500,9 +506,14 @@ export function markAvailable(ro: RunOut, a: Access): RunOut {
   };
 }
 
+/** A run-out starts over: guests changed in an earlier one keep their replacement for good and leave Already changed, and the count starts again (pm, 12 Dec). */
 export function markRunOutAgain(ro: RunOut): RunOut {
   const s = copy(ro);
-  for (const f of Object.values(s.fate)) if (f.status === 'back') f.status = 'waiting';
+  for (const f of Object.values(s.fate)) {
+    if (f.status === 'back') f.status = 'waiting';
+    if (f.status === 'changed') f.final = true;
+    f.everAsked = false;
+  }
   const n = Object.values(s.fate).filter((f) => f.status === 'waiting').length;
   return { ...s, available: false, stands: null, refused: '', say: n > 0 ? raisedLine(n) : '' };
 }

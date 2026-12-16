@@ -43,8 +43,8 @@ class GuestImport
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $importedAt;
 
-    #[ORM\Column(type: Types::STRING, length: self::FILE_MAXIMUM)]
-    private string $fileName;
+    #[ORM\Column(type: Types::STRING, length: self::FILE_MAXIMUM, nullable: true)]
+    private ?string $fileName;
 
     #[ORM\Column(type: Types::INTEGER)]
     private int $rowsRead;
@@ -84,7 +84,7 @@ class GuestImport
      * @param array{read: int, fixed: int, leftOut: int} $counts
      * @param list<string>                               $created
      */
-    public function __construct(Event $event, User $importedBy, string $idempotencyKey, string $fingerprint, DateTimeImmutable $importedAt, string $fileName, array $counts, array $created, int $updated)
+    public function __construct(Event $event, User $importedBy, string $idempotencyKey, string $fingerprint, DateTimeImmutable $importedAt, ?string $fileName, array $counts, array $created, int $updated)
     {
         $this->id = Uuid::v7();
         $this->event = $event;
@@ -125,7 +125,7 @@ class GuestImport
         return $this->importedAt;
     }
 
-    public function getFileName(): string
+    public function getFileName(): ?string
     {
         return $this->fileName;
     }

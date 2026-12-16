@@ -45,10 +45,18 @@ describe('Pricing (sc-131639)', () => {
       'United Kingdom',
     );
     const names = screen.getAllByRole('heading', { level: 2 }).map((one) => one.textContent);
-    expect(names).toEqual(['Free', 'Enterprise']);
+    expect(names).toEqual(['Free', 'Solo', 'Agency', 'Enterprise']);
 
     expect(lines('Free').slice(0, 1)).toEqual(['£0 a month']);
     expect(plan('Free').getByRole('link', { name: 'Get started' })).toBeDefined();
+    expect(lines('Solo')).toEqual(['£46.80 a month', 'or £468 a year', 'Prices include VAT.']);
+    expect(lines('Agency')).toEqual(['£118.80 a month', 'or £1,188 a year', 'Prices include VAT.']);
+    for (const name of ['Solo', 'Agency']) {
+      expect(plan(name).getByRole('link', { name: 'Get started' }).getAttribute('href')).toBe(
+        '/demo/create-account',
+      );
+      expect(plan(name).queryByText(/Founding offer/u)).toBeNull();
+    }
     expect(lines('Enterprise')).toEqual([
       '£238.80 a month',
       'or £2,388 a year',
@@ -65,14 +73,16 @@ describe('Pricing (sc-131639)', () => {
     );
   });
 
-  it('shows the United States before sales tax, with no tax line', async () => {
+  it('shows the United States before sales tax, with no tax line, and the founding offer (sc-158800)', async () => {
     await open('/demo/pricing?state=us');
 
-    expect(lines('Enterprise').slice(0, 4)).toEqual([
+    expect(lines('Enterprise').slice(0, 6)).toEqual([
       '$249 plus sales tax a month',
       'or $2,490 plus sales tax a year',
       'Sold by contract',
-      'support@soirely.com',
+      'Founding offer: 40% off',
+      '$149.40 plus sales tax a month',
+      'or $1,494 plus sales tax a year',
     ]);
     expect(plan('Enterprise').getByText('$249').className).toBe('pr-amount');
   });
@@ -126,7 +136,7 @@ describe('Pricing (sc-131639)', () => {
       const cells = [...document.querySelectorAll('.pr-feature')].map((cell) =>
         [...cell.querySelectorAll('.pr-mark')].map((mark) => mark.textContent),
       );
-      expect(cells).toHaveLength(2 * FEATURE_ORDER.length);
+      expect(cells).toHaveLength(4 * FEATURE_ORDER.length);
       for (const words of cells) {
         expect(words).toEqual(expect.arrayContaining(['Inclus', 'Non inclus']));
       }
@@ -134,14 +144,14 @@ describe('Pricing (sc-131639)', () => {
     }
   });
 
-  it('opens on the United States for es-419, in Spanish, with no tax line and no offer', async () => {
+  it('opens on the United States for es-419, in Spanish, with no tax line and the offer', async () => {
     await open('/demo/pricing?state=es-419', 'Precios');
 
     expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'País' }).value).toBe(
       'Estados Unidos',
     );
     expect(screen.queryByText(/incluyen/)).toBeNull();
-    expect(screen.queryByText(/Oferta fundacional/)).toBeNull();
+    expect(screen.getByText(/Oferta fundacional/)).toBeDefined();
     expect(
       lines('Enterprise')
         .slice(0, 2)
@@ -152,7 +162,7 @@ describe('Pricing (sc-131639)', () => {
     ]);
     expect(
       plan('Enterprise').getByRole('link', { name: 'Hablar con nosotros' }).getAttribute('href'),
-    ).toBe(`${SUBJECT}Soirely%20Enterprise%2C%20Estados%20Unidos`);
+    ).toBe(`${SUBJECT}Soirely%20Enterprise%2C%20oferta%20fundacional%2C%20Estados%20Unidos`);
   });
 
   it('says a country is not sold to in place of both plans’ prices and buttons, and keeps the rows', async () => {
@@ -162,6 +172,16 @@ describe('Pricing (sc-131639)', () => {
       expect(plan(name).getByText('Soirely’s plans are not sold in Russia.')).toBeDefined();
       expect(plan(name).queryByRole('link')).toBeNull();
       expect(plan(name).getByText('Live events')).toBeDefined();
+    }
+  });
+
+  it('resolves an en-IQ browser to Iraq, on Paddle’s list, and shows it neither prices nor the offer', async () => {
+    await open('/demo/pricing?state=not-sold-iq');
+
+    expect(screen.queryByText(/Founding offer/)).toBeNull();
+    for (const name of ['Free', 'Enterprise']) {
+      expect(plan(name).getByText('Soirely’s plans are not sold in Iraq.')).toBeDefined();
+      expect(plan(name).queryByRole('link')).toBeNull();
     }
   });
 
@@ -199,6 +219,12 @@ describe('Pricing (sc-131639)', () => {
     fireEvent.change(field, { target: { value: 'France' } });
     fireEvent.keyDown(field, { key: 'Enter' });
     expect(plan('Enterprise').getByText('€274.80')).toBeDefined();
+    expect(screen.getByText(/Founding offer/)).toBeDefined();
+
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'Cuba' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(plan('Enterprise').getByText('Soirely’s plans are not sold in Cuba.')).toBeDefined();
     expect(screen.queryByText(/Founding offer/)).toBeNull();
   });
 
@@ -220,6 +246,24 @@ describe('Pricing (sc-131639)', () => {
     fireEvent.keyDown(field, { key: 'Escape' });
     expect(field.value).toBe('Nigeria');
     expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('returns to the first country after typing with the first row already active', async () => {
+    await open('/demo/pricing?state=picker');
+
+    const field = screen.getByRole<HTMLInputElement>('combobox', { name: 'Country' });
+    fireEvent.change(field, { target: { value: 'a' } });
+    const list = screen.getByRole('listbox');
+    expect(screen.getByRole('option', { selected: true })).toBe(screen.getAllByRole('option')[0]);
+
+    list.scrollTop = 200;
+    fireEvent.change(field, { target: { value: 'an' } });
+    const first = screen.getByRole('option', { selected: true });
+    expect(first).toBe(screen.getAllByRole('option')[0]);
+    expect(list.scrollTop).toBe(0);
+
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field.value).toBe(first.textContent);
   });
 
   it('says no country matches what was typed, and points at no option', async () => {
@@ -254,13 +298,15 @@ describe('Pricing (sc-131639)', () => {
   it('draws each loading plan with the lines the chosen country will show', async () => {
     await open('/demo/pricing?state=loading');
 
-    const [free, enterprise] = document.querySelectorAll('.pr-plan-loading');
+    const [free, solo, agency, enterprise] = document.querySelectorAll('.pr-plan-loading');
     expect(free?.querySelector('.pr-year')).toBeNull();
+    expect(solo?.querySelector('.pr-year')).not.toBeNull();
+    expect(solo?.querySelector('.pr-offer')).toBeNull();
     expect(enterprise?.querySelector('.pr-tax')).not.toBeNull();
     expect(enterprise?.querySelector('.pr-offer')).not.toBeNull();
     const terms = (plan: Element | undefined) =>
       [...(plan?.querySelectorAll('.pr-row dt') ?? [])].map((dt) => dt.textContent);
-    const loading = [terms(free), terms(enterprise)];
+    const loading = [terms(free), terms(solo), terms(agency), terms(enterprise)];
 
     cleanup();
     await open('/demo/pricing?state=gb');
@@ -274,9 +320,9 @@ describe('Pricing (sc-131639)', () => {
     cleanup();
     await open('/demo/pricing?state=loading&browser=en-US');
 
-    const us = document.querySelectorAll('.pr-plan-loading')[1];
+    const us = document.querySelectorAll('.pr-plan-loading')[3];
     expect(us?.querySelector('.pr-tax')).toBeNull();
-    expect(us?.querySelector('.pr-offer')).toBeNull();
+    expect(us?.querySelector('.pr-offer')).not.toBeNull();
   });
 
   it('sets a before-tax month line’s words under its amount, loading and loaded (qa2 #142607)', async () => {
@@ -288,7 +334,7 @@ describe('Pricing (sc-131639)', () => {
       const words = [...document.querySelectorAll('.pr-month .pr-month-words')].map((one) =>
         one.textContent?.replace(/\s/g, ' '),
       );
-      expect(words).toEqual([' más impuesto sobre las ventas al mes']);
+      expect(words).toEqual(Array(3).fill(' más impuesto sobre las ventas al mes'));
       cleanup();
     }
 

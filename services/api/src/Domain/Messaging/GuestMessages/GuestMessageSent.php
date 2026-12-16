@@ -7,7 +7,7 @@ namespace App\Domain\Messaging\GuestMessages;
 use DateTimeImmutable;
 use Symfony\Component\Uid\Uuid;
 
-/** What Send answers: the message, and for each channel the host ticked how many deliveries it queued and how many can't be told; for one that waits, when it goes and nothing queued yet (sc-3963). */
+/** What Send answers: the message, and for each channel the host ticked how many deliveries it queued and how many can't be told; for one that waits, when it goes and nothing queued yet (sc-3963); and the time its bubble shows, so the app writes it before the conversation's read has it (sc-171771). */
 final readonly class GuestMessageSent
 {
     /**
@@ -21,6 +21,7 @@ final readonly class GuestMessageSent
         public array $notSent,
         public ?DateTimeImmutable $goesAt = null,
         public array $held = ['sms' => 0, 'whatsapp' => 0, 'guests' => 0],
+        public ?DateTimeImmutable $sentAt = null,
     ) {
     }
 }

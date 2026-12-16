@@ -55,6 +55,7 @@ const entry = (over: Partial<AuditEntry> & Pick<AuditEntry, 'id' | 'at' | 'day'>
   address: null,
   device: null,
   reference: 'c41e9a7b-2f6d-4b1e-9a53-7d0e6c2b8f14',
+  assistantProposedIn: null,
   ...over,
 });
 

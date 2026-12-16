@@ -157,7 +157,7 @@ function Choosing({
       : t('timeZone.countryWas', { country: zone.country, name: was });
   };
   const noneMatch = typed.trim() !== '' && !showingPicked && matches.length === 0;
-  const { active, setActive, onKeyDown } = useComboboxKeys({
+  const { active, setActive, close, onKeyDown, pointAt } = useComboboxKeys({
     count: matches.length,
     onPick: (index) => {
       const chosen = matches[index];
@@ -165,12 +165,13 @@ function Choosing({
     },
     onEnter: () => void save(),
     onEscape: onCancel,
+    optionIdPrefix: 'tz-opt-',
   });
 
   function pick(zone: TimeZoneOption): void {
     setPickedId(zone.id);
     setTyped(zoneLabel(zone));
-    setActive(-1);
+    close();
     setError(null);
   }
 
@@ -250,6 +251,7 @@ function Choosing({
                 className={index === active ? 'tz-option tz-option-active' : 'tz-option'}
                 role="option"
                 aria-selected={index === active}
+                {...pointAt(index)}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => pick(zone)}
                 onKeyDown={(event) => {

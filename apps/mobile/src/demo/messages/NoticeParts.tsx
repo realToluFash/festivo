@@ -42,6 +42,18 @@ export function noticeExtras(extras: readonly Extra[], name: string) {
         return (
           <SystemLine key={key} mark="group" text={sayNotice.shareNumberLast(extra.count, name)} />
         );
+      case 'byHand':
+        return (
+          <SystemLine
+            key={key}
+            glyph="tick"
+            text={
+              extra.address == null
+                ? sayNotice.matchedLineNoAddress(name, extra.by)
+                : say.matchedLine(name, extra.by, extra.address)
+            }
+          />
+        );
       default:
         return (
           <GuestBubble
@@ -49,7 +61,11 @@ export function noticeExtras(extras: readonly Extra[], name: string) {
             text={extra.text}
             where="email"
             when={extra.time}
-            more={[{ word: sayNotice.attachmentsNotKept(extra.attachments), clip: true }]}
+            more={
+              extra.attachments === 0
+                ? []
+                : [{ word: sayNotice.attachmentsNotKept(extra.attachments), clip: true }]
+            }
           />
         );
     }
@@ -138,7 +154,7 @@ export function RefusedLines({
 
 /** Ask an owner in the notice's wait, for a member without billing.manage, as sc-3963's check has it. */
 export function NoticeAsk({ start, owners = 2 }: { start: Ask; owners?: number }) {
-  const { ask, onAsk, sentRef } = useOwnerAsk(start);
+  const { ask, onAsk, sentRef, notSent } = useOwnerAsk(start);
   const sent = say.ownersAsked(owners);
 
   if (ask === 'sent')
@@ -162,7 +178,7 @@ export function NoticeAsk({ start, owners = 2 }: { start: Ask; owners?: number }
       </View>
       {ask === 'failed' && (
         <ReadOut
-          words={WW.askFailed}
+          words={notSent}
           interrupts
           accessibilityRole="alert"
           style={styles.row}
@@ -172,7 +188,7 @@ export function NoticeAsk({ start, owners = 2 }: { start: Ask; owners?: number }
             <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.3} />
           </View>
           <Text size={13.5} weight="semibold" style={[styles.grow, styles.line, styles.broken]}>
-            {WW.askFailed}
+            {notSent}
           </Text>
         </ReadOut>
       )}

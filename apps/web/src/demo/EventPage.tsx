@@ -92,6 +92,8 @@ import { MW, menuAt } from './menuServed.ts';
 import { Glyph } from '../components/Glyph.tsx';
 import { BUDGET_EVENT } from './budget.ts';
 import { BudgetEntry } from './BudgetRoutes.tsx';
+import { WhatItCosts } from './WhatItCosts.tsx';
+import { costsViewOf, showsCard } from './whatItCosts.ts';
 import {
   type NumbersState,
   guestsAt,
@@ -111,7 +113,6 @@ import {
   SAMPLE_EVENT,
   STARTS_LATER,
   TELL,
-  changeId,
   keepInbox,
   keptInbox,
   messagesStateOf,
@@ -123,11 +124,11 @@ import {
   type Figures,
   type Flow,
   type TellSeed,
-  changeFor,
   clockOfPage,
   dayStillToCome,
+  keepSent,
+  keepUntoldLater,
   kindOf,
-  mergeUntold,
   pageEvent,
   tellSeedOf,
   toldOfKind,
@@ -137,6 +138,7 @@ import { TELL_ON_MESSAGES, isTellState } from './messagesTellStates.ts';
 import { MessagesPage } from './Messages.tsx';
 import { AUTO_DRAFTS, type AutoStateName, autoStateOf } from './automaticMessages.ts';
 import { isHeldState } from './messagesHeld.ts';
+import { isCreditsWarningState } from './creditsWarning.ts';
 
 /** The Messages state the card's state stands in: a draft event, or reading without messages.manage. */
 function autoInboxState(auto: AutoStateName): string | null {
@@ -243,6 +245,7 @@ function askingOf(state: EventStateName | null): Asking | null {
     case 'duplicateNotCreated':
     case 'duplicateOverPlan':
     case 'duplicateOverPlanAsk':
+    case 'duplicateOverPlanRaised':
     case 'duplicateOverCeiling':
     case 'duplicateNoStart':
       return 'duplicate';
@@ -278,7 +281,7 @@ export function EventPage({
   const { id } = useParams();
   const [params] = useSearchParams();
   const asked = params.get('state');
-  const heldBeside = automatic && isHeldState(asked);
+  const heldBeside = automatic && (isHeldState(asked) || isCreditsWarningState(asked));
   const auto = automatic ? autoStateOf(heldBeside ? null : asked) : null;
   const raw = auto == null || heldBeside ? asked : autoInboxState(auto);
   const tabStart = params.get('tab');
@@ -619,6 +622,13 @@ function EventView({
     setUntold(next);
   }
 
+  function keepToldAs(toldAs: SampleEvent | null): void {
+    const was = keptInbox();
+
+    keepInbox({ ...was, toldAs });
+    setUntold(was.untold);
+  }
+
   function tellOf(kind: 'pause' | 'callOff' | 'resume' | 'endNow'): void {
     if (event.id === SAMPLE_EVENT) setTelling({ changes: [toldOfKind(kind)] });
   }
@@ -852,6 +862,13 @@ function EventView({
                   now={now}
                   name={AREAS.find((one) => one.area === area)?.name ?? ''}
                   line={COMING[area]}
+                  panel={
+                    area === 'reports' &&
+                    event.id === BUDGET_EVENT &&
+                    showsCard(params.get('as')) ? (
+                      <WhatItCosts event={event} view={costsViewOf(params.get('state'))} />
+                    ) : null
+                  }
                 />
                 {area === 'menu' && event.id === KITCHEN_EVENT && (
                   <>
@@ -955,6 +972,7 @@ function EventView({
               event={event}
               phase={making}
               offer={maySend(live) ? offerOf(event, live) : null}
+              stopped={live === 'makeLiveOfferStopped'}
               onLive={(host) =>
                 kept({ ...event, status: 'live', hosts: host == null ? event.hosts : [host] })
               }
@@ -984,21 +1002,16 @@ function EventView({
               before={tellMoved}
               onNotNow={() => {
                 setTelling(null);
-                keepUntold(
-                  mergeUntold(untold, telling.changes),
-                  telling.from ?? keptInbox().toldAs ?? null,
-                );
+                const toldAs = telling.from ?? keptInbox().toldAs ?? null;
+
+                keepUntoldLater(telling.changes);
+                keepToldAs(toldAs);
               }}
               onSent={(sent) => {
                 setTelling(null);
                 if (event.id !== SAMPLE_EVENT) return;
-                keepUntold(
-                  withoutTold(untold, telling.changes),
-                  null,
-                  sent.allTold
-                    ? null
-                    : changeFor(telling.changes, sent.figures, sent.note, changeId(keptInbox())),
-                );
+                keepSent(telling.changes, sent);
+                keepToldAs(null);
               }}
             />
           )}
@@ -1142,6 +1155,8 @@ function duplicateStartOf(state: EventStateName | null): DuplicateStart {
       return 'overPlan';
     case 'duplicateOverPlanAsk':
       return 'overPlanAsk';
+    case 'duplicateOverPlanRaised':
+      return 'overPlanRaised';
     case 'duplicateOverCeiling':
       return 'overCeiling';
     default:
@@ -1393,11 +1408,13 @@ function AreaPage({
   now,
   name,
   line,
+  panel = null,
 }: {
   event: SampleEvent;
   now: Date;
   name: string;
   line: string;
+  panel?: ReactNode;
 }) {
   return (
     <>
@@ -1408,10 +1425,12 @@ function AreaPage({
         <Thumb event={event} size={40} />
         <RowWords title={event.name} lines={[lineOf(event, now)]} />
       </div>
-      <div className="ev-coming">
-        <h2>{name}</h2>
-        <p className="desk-line">{line}</p>
-      </div>
+      {panel ?? (
+        <div className="ev-coming">
+          <h2>{name}</h2>
+          <p className="desk-line">{line}</p>
+        </div>
+      )}
     </>
   );
 }

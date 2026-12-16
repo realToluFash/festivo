@@ -5,6 +5,7 @@ import type { DemoLink } from './settings.ts';
 export const BILLING_STATES = [
   'none',
   'packs',
+  'packs_rates',
   'checkout_open',
   'buying',
   'buying_two',
@@ -44,6 +45,21 @@ export const BILLING_STATES = [
   'yearly',
   'scheduled',
   'downgraded',
+  'compare_yearly',
+  'buy_checkout',
+  'buy_confirming',
+  'on_solo',
+  'compare_solo',
+  'compare_elsewhere',
+  'buy_elsewhere',
+  'on_agency',
+  'compare_agency',
+  'move_up_ask',
+  'move_up_refused',
+  'moved_up',
+  'move_down_ask',
+  'move_scheduled',
+  'moved_down',
 ] as const;
 
 export type BillingState = (typeof BILLING_STATES)[number];
@@ -235,7 +251,7 @@ export const BILLING_PAGES: readonly { name: string; states: readonly DemoLink[]
   },
 ];
 
-/** Compare plans (sc-3935): at launch, Free and Enterprise sold by contract; then the test catalogue's self-serve Enterprise. */
+/** Compare plans (sc-3935): at launch, Free, Solo, Agency and Enterprise sold by contract (sc-181851); then the test catalogue's self-serve Enterprise. */
 export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
     name: 'At launch: on Free, Enterprise by contract',
@@ -266,6 +282,67 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
       at('cancel_ask', 'Cancel Enterprise?'),
       at('scheduled', 'Moving to Free on Wednesday, Dec 2'),
       at('downgraded', 'On Free after the downgrade: nothing deleted'),
+    ],
+  },
+  {
+    name: 'Solo and Agency, bought self-serve (sc-181851)',
+    states: [
+      at('compare', 'Compare plans: four plans, Buy on Solo and Agency, monthly'),
+      at('compare_yearly', 'Compare plans, yearly'),
+      at('compare', 'Compare plans in French', '&lang=fr'),
+      at('compare_yearly', 'Compare plans in pounds, yearly', '&currency=GBP'),
+      at('buy_checkout', 'Paddle’s checkout for Solo, monthly'),
+      at('buy_confirming', 'Confirming your payment for Solo…'),
+      at('on_solo', 'On Solo: its price and next renewal date'),
+      at('compare_solo', 'Compare plans on Solo: Move to Agency, Downgrade to Free'),
+    ],
+  },
+  {
+    name: 'Moving between Solo and Agency (sc-181853)',
+    states: [
+      at('compare_solo', 'Compare plans on Solo: Move to Agency…'),
+      at('move_up_ask', 'Move to Agency?: today’s prorated amount, then the next payment'),
+      at('move_up_ask', 'Move to Agency? in pounds, VAT included', '&currency=GBP'),
+      at('move_up_refused', 'Move to Agency?: the provider refuses the charge'),
+      at('moved_up', 'On Agency at once, the renewal date unchanged'),
+      at('on_agency', 'On Agency: Switch to yearly, Cancel plan'),
+      at('compare_agency', 'Compare plans on Agency: Downgrade… on Solo and Free'),
+      at('move_down_ask', 'Downgrade to Solo?: the date and what changes'),
+      at('move_scheduled', 'Moving to Solo on the period’s end, with Keep Agency'),
+      at('move_scheduled', 'Moving to Solo, as an Admin: no Keep Agency', '&as=julien'),
+      at('moved_down', 'On Solo after the move: nothing deleted'),
+    ],
+  },
+  {
+    name: 'Tier prices by the billing account’s country (sc-181855)',
+    states: [
+      at('compare', 'Nigeria, Tier C: Solo $25, Agency $65 a month, with VAT', '&country=NG'),
+      at('compare_yearly', 'Brazil, Tier B: Solo $340, Agency $890 a year', '&country=BR'),
+      at('compare', 'India, Tier C, in French', '&country=IN&lang=fr'),
+      at(
+        'compare_elsewhere',
+        'A Nigerian account with the picker on the United Kingdom: £ prices shown',
+        '&country=NG',
+      ),
+      at(
+        'compare_elsewhere',
+        'A Nigerian account with the picker on Russia: not sold, no prices',
+        '&country=NG&shown=RU',
+      ),
+      at(
+        'compare',
+        'A Russian account: Buy is refused, plans are not available there',
+        '&country=RU',
+      ),
+      at(
+        'buy_elsewhere',
+        'Buy Solo after looking at UK prices: the price for Nigeria first',
+        '&country=NG',
+      ),
+      at('buy_elsewhere', 'The same in French', '&country=NG&lang=fr'),
+      at('buy_checkout', 'Paddle’s checkout for Solo, Nigeria: $25, NG filled in', '&country=NG'),
+      at('on_solo', 'On Solo in Nigeria: Switch to yearly at $250', '&country=NG'),
+      at('compare', 'The United Kingdom: list prices, no confirmation on Buy', '&country=GB'),
     ],
   },
 ];

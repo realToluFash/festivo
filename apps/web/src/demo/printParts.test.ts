@@ -10,7 +10,7 @@ import {
   hits,
   segmentsOf,
 } from './printFeatures.ts';
-import { type Ref, LEAST_PT, refused, sheetLayout } from './printKey.ts';
+import { type Ref, LEAST_PT, refused, sheetLayout, tooNear } from './printKey.ts';
 import {
   LONG_ROOM,
   SMALL_ROOM,
@@ -98,6 +98,18 @@ describe('a floor plan on several pages (sc-124567)', () => {
         );
       });
 
+      it('keeps two references that share a line half the reference size apart (sc-158577)', () => {
+        for (const page of parts.pages)
+          page.refs.forEach((ref, at) =>
+            page.refs.slice(at + 1).forEach((other) => {
+              const share = ref.box.y0 < other.box.y1 && other.box.y0 < ref.box.y1;
+              const gap = Math.max(other.box.x0 - ref.box.x1, ref.box.x0 - other.box.x1);
+
+              if (share) expect(gap).toBeGreaterThanOrEqual(ref.px / 2);
+            }),
+          );
+      });
+
       it('turns a page landscape when its part is at least as wide as long', () => {
         const [cols, rows] = parts.grid;
         const wide = plan.room!.w / cols >= plan.room!.l / rows;
@@ -167,6 +179,22 @@ describe('a floor plan on several pages (sc-124567)', () => {
   });
 });
 
+describe('how near two references may sit (sc-158577)', () => {
+  const at = (x0: number, y0: number, w = 6, h = 7.2): Box => ({ x0, y0, x1: x0 + w, y1: y0 + h });
+
+  it('holds two references that share a line to half the reference size: 5 pt at 10 pt, 3.5 pt at 7 pt', () => {
+    expect(tooNear(at(0, 0), at(10.9, 1.5), 10)).toBe(true);
+    expect(tooNear(at(0, 0), at(11, 1.5), 10)).toBe(false);
+    expect(tooNear(at(0, 0, 4, 5), at(7.4, 4.9, 4, 5), 7)).toBe(true);
+    expect(tooNear(at(0, 0, 4, 5), at(7.5, 4.9, 4, 5), 7)).toBe(false);
+  });
+
+  it('leaves a reference wholly above or below another to the 1 pt it keeps from everything', () => {
+    expect(tooNear(at(0, 0), at(1, 8.2), 10)).toBe(false);
+    expect(tooNear(at(0, 8.2), at(1, 0), 10)).toBe(false);
+  });
+});
+
 describe('a table on the cut between two parts (sc-149337)', () => {
   const plan = cutHall();
   const parts = laid(partsLayout(plan, A4));
@@ -184,15 +212,15 @@ describe('a table on the cut between two parts (sc-149337)', () => {
     expect(pageOf('D').grey.map((item) => item.id)).toContain('q202');
   });
 
-  it('keeps every reference inside its own part, beside a table on a cut and lined to it', () => {
+  it('keeps every reference 1 pt inside its own part at a match line, beside a table on a cut and lined to it', () => {
     for (const page of parts.pages) {
       const { part, frame } = page;
 
       for (const ref of page.refs) {
-        if (frame.x0 < part.x0) expect(ref.box.x0).toBeGreaterThanOrEqual(part.x0);
-        if (frame.y0 < part.y0) expect(ref.box.y0).toBeGreaterThanOrEqual(part.y0);
-        if (frame.x1 > part.x1) expect(ref.box.x1).toBeLessThanOrEqual(part.x1);
-        if (frame.y1 > part.y1) expect(ref.box.y1).toBeLessThanOrEqual(part.y1);
+        if (frame.x0 < part.x0) expect(ref.box.x0).toBeGreaterThanOrEqual(part.x0 + 1);
+        if (frame.y0 < part.y0) expect(ref.box.y0).toBeGreaterThanOrEqual(part.y0 + 1);
+        if (frame.x1 > part.x1) expect(ref.box.x1).toBeLessThanOrEqual(part.x1 - 1);
+        if (frame.y1 > part.y1) expect(ref.box.y1).toBeLessThanOrEqual(part.y1 - 1);
       }
     }
     for (const [letter, id] of [
@@ -204,6 +232,17 @@ describe('a table on the cut between two parts (sc-149337)', () => {
       expect(ref.inside).toBe(false);
       expect(ref.leader).not.toBeNull();
     }
+  });
+
+  it('keeps 1 pt between a reference and its match line, on an upright cut and a level one (sc-155551)', () => {
+    const c = pageOf('C');
+    const a = pageOf('A');
+    const t171 = c.refs.find((one) => one.id === 'q171')!;
+    const t5 = a.refs.find((one) => one.id === 'q5')!;
+
+    expect(c.part.x1 - t171.box.x1).toBeGreaterThanOrEqual(1);
+    expect(a.part.y1 - t5.box.y1).toBeGreaterThanOrEqual(1);
+    expect(parts.pages).toHaveLength(4);
   });
 
   it('never lays a match line’s name over a reference or a reference’s line', () => {

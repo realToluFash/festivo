@@ -6,13 +6,15 @@ import {
   ANSWERS,
   DAYS,
   GUESTS,
+  MATCHES,
   type GuestKey,
   LOW_BALANCE,
   type MarkKey,
   PREVIEW,
+  READER,
   type SampleGuest,
 } from './MessagesSample.ts';
-import { type ChannelKey, W, say } from './MessagesWords.ts';
+import { CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 import { NW, sayNotice } from './NoticeWords.ts';
 import type { SmsCount } from './Sms.ts';
 import { NO_STOPS } from './StopWriting.ts';
@@ -31,10 +33,18 @@ export const NOTICE_STATES = [
   'noticeAskOwner',
   'noticeAskSent',
   'noticeAskFailed',
+  'noticeAskLimited',
   'textsBackOn',
   'attachmentsNotKept',
   'sharedNumber',
+  'severalSenders',
+  'severalSendersNoAddresses',
+  'severalSendersAlike',
   'readOnly',
+  'noChannel',
+  'unnamedGuest',
+  'unnamedNoChannel',
+  'unnamedRefused',
 ] as const;
 
 export type NoticeState = (typeof NOTICE_STATES)[number];
@@ -57,14 +67,27 @@ export type Extra =
   | { kind: 'stopped'; channel: 'sms' | 'wa'; time: string }
   | { kind: 'started'; time: string }
   | { kind: 'shared'; count: number }
+  | { kind: 'byHand'; address?: string; by: string }
   | { kind: 'later'; text: string; time: string; attachments: number };
 
-export type Asking = 'ready' | 'sent' | 'failed';
+export type Asking = 'ready' | 'sent' | 'failed' | 'limited';
 
 export interface Turn {
   channel?: ChannelKey;
+  name?: string;
+  initials?: string;
+  head?: string;
   asked?: Partial<SampleGuest['asked']>;
 }
+
+/** Without guests.manage the API leaves `address` out (AC 27), so the sender is named by its channel. */
+export type Sender = {
+  id: string;
+  address?: string;
+  channel: ChannelKey;
+  /** The time of this sender's latest message in the conversation, which tells alike senders apart (dev5, #175588). */
+  last?: string;
+} & ({ why: 'byHand' } | { why: 'shared'; count: number });
 
 export interface NoticeCase {
   key: GuestKey;
@@ -78,13 +101,21 @@ export interface NoticeCase {
   windowClosed?: boolean;
   quiet?: string;
   ask?: Asking;
-  shared?: { number: string; count: number };
+  shared?: { number?: string; count: number };
+  /** More than one sender Change guest can move: the picker asks which first (dev5, #174746). */
+  senders?: readonly Sender[];
   hidden?: boolean;
+  /** messages.manage without guests.manage: the API leaves addresses and numbers out (AC 27). */
+  noAddresses?: boolean;
+  noChannel?: boolean;
 }
 
 export const TEXTED_STOP_AT = '2026-11-02T21:40:00Z';
 export const QUIET_UNTIL = '09:00';
 export const SHARED_NUMBER = '+44 7700 900412';
+export const HAND_ADDRESS = 'kwame.mensah@outlook.com';
+export const HAND_TEXT = 'Is there parking for two cars? My brother is driving too.';
+export const ALIKE_TEXT = 'Sorry, writing from my work email. Can my brother bring his son too?';
 export const LATER_TEXT =
   'Our train gets in at 16:10. The tickets are attached, in case the shuttle can meet it. Marc';
 
@@ -157,6 +188,8 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
       return { key: 'lucia', ask: 'sent', typed: true };
     case 'noticeAskFailed':
       return { key: 'lucia', ask: 'failed', typed: true };
+    case 'noticeAskLimited':
+      return { key: 'lucia', ask: 'limited', typed: true };
     case 'textsBackOn':
       return {
         key: 'kwame',
@@ -176,8 +209,79 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         extras: [{ kind: 'shared', count: 2 }],
         shared: { number: SHARED_NUMBER, count: 2 },
       };
+    case 'severalSenders':
+      return {
+        key: 'kwame',
+        extras: [
+          { kind: 'shared', count: 2 },
+          { kind: 'today' },
+          { kind: 'byHand', address: HAND_ADDRESS, by: READER },
+          { kind: 'later', text: HAND_TEXT, time: '08:52', attachments: 0 },
+        ],
+        shared: { number: SHARED_NUMBER, count: 2 },
+        senders: [
+          { id: 'sender-1', address: HAND_ADDRESS, channel: 'email', why: 'byHand' },
+          { id: 'sender-2', address: SHARED_NUMBER, channel: 'sms', why: 'shared', count: 2 },
+        ],
+      };
+    case 'severalSendersNoAddresses':
+      return {
+        key: 'kwame',
+        extras: [
+          { kind: 'shared', count: 2 },
+          { kind: 'today' },
+          { kind: 'byHand', by: READER },
+          { kind: 'later', text: HAND_TEXT, time: '08:52', attachments: 0 },
+        ],
+        shared: { count: 2 },
+        senders: [
+          { id: 'sender-1', channel: 'email', why: 'byHand' },
+          { id: 'sender-2', channel: 'sms', why: 'shared', count: 2 },
+        ],
+        noAddresses: true,
+      };
+    case 'severalSendersAlike':
+      return {
+        key: 'kwame',
+        extras: [
+          { kind: 'today' },
+          { kind: 'byHand', by: READER },
+          { kind: 'later', text: HAND_TEXT, time: '08:52', attachments: 0 },
+          { kind: 'byHand', by: READER },
+          { kind: 'later', text: ALIKE_TEXT, time: '09:14', attachments: 0 },
+        ],
+        senders: [
+          { id: 'sender-1', channel: 'email', why: 'byHand', last: '08:52' },
+          { id: 'sender-2', channel: 'email', why: 'byHand', last: '09:14' },
+        ],
+        noAddresses: true,
+      };
     case 'readOnly':
       return { key: 'ines', hidden: true };
+    case 'noChannel':
+      return { key: 'marta', turn: { head: '' }, others: [], noChannel: true, typed: true };
+    case 'unnamedGuest':
+      return { key: 'valentina', turn: { name: '', initials: '' } };
+    case 'unnamedNoChannel':
+      return {
+        key: 'marta',
+        turn: { name: '', initials: '', head: '' },
+        others: [],
+        noChannel: true,
+        typed: true,
+      };
+    case 'unnamedRefused':
+      return {
+        key: 'valentina',
+        turn: {
+          name: '',
+          initials: '',
+          head: '+57 310 555 0142 · valentina.r@gmail.com · Spanish',
+        },
+        others: ['email'],
+        blocks: { wa: 'notAgreed' },
+        typed: true,
+      };
     default:
       return null;
   }
@@ -189,9 +293,13 @@ export function readerOf(state: string | null): string | null {
     case 'noticeAskOwner':
     case 'noticeAskSent':
     case 'noticeAskFailed':
+    case 'noticeAskLimited':
       return 'Bisi Okafor';
     case 'readOnly':
       return 'Kofi Mensah';
+    case 'severalSendersNoAddresses':
+    case 'severalSendersAlike':
+      return 'Tunde Bakare';
     default:
       return null;
   }
@@ -228,14 +336,27 @@ export function guestOf(m: Pick<Messages, 'notice'>, key: GuestKey): SampleGuest
 
   return {
     ...guest,
+    name: turn.name ?? guest.name,
+    initials: turn.initials ?? guest.initials,
+    head: turn.head ?? guest.head,
     channel: turn.channel ?? guest.channel,
     asked: { ...guest.asked, ...turn.asked },
   };
 }
 
+/** A guest with no name reads as one wherever their name would be (AC 36). */
+export function nameOf(guest: Pick<SampleGuest, 'name'>): string {
+  return guest.name === '' ? NW.unnamedGuest : guest.name;
+}
+
 /** messages.read alone: the Read-only member in a conversation (sc-3960), or reading the list (sc-32077's noManage). */
 export function readsOnly(m: Pick<Messages, 'notice' | 'noManage'>): boolean {
   return m.noManage || m.notice?.hidden === true;
+}
+
+/** Whether the reader sees no address or number: messages.read alone, or messages.manage without guests.manage (AC 27). */
+export function addressesHidden(m: Pick<Messages, 'notice' | 'noManage'>): boolean {
+  return readsOnly(m) || m.notice?.noAddresses === true;
 }
 
 /** Without guests.manage no conversation's head shows an address, only the guest's language (AC 36). */
@@ -244,11 +365,13 @@ export function headLineOf(
   key: GuestKey,
   locale = 'en',
 ): string {
-  const shared = caseFor(m, key)?.shared;
+  const kase = caseFor(m, key);
+  const shared = kase?.shared;
 
-  if (shared != null) return sayNotice.sharedBy(shared.number, shared.count);
+  if ((kase?.senders?.length ?? 0) > 1) return sayNotice.sendersToMove(kase?.senders?.length ?? 0);
+  if (shared?.number != null) return sayNotice.sharedBy(shared.number, shared.count);
 
-  return readsOnly(m) ? languageOf(key, locale) : guestOf(m, key).head;
+  return addressesHidden(m) ? languageOf(key, locale) : guestOf(m, key).head;
 }
 
 /** The guest's language named in the reader's own (l10n #45417). */
@@ -373,4 +496,136 @@ const ORDER = ['2026-10-31', '2026-11-01', DAYS.parking, DAYS.today];
 /** When a conversation's latest question came, comparable: Needs you is newest first. */
 export function stampOf(day: string, time: string): string {
   return `${String(ORDER.indexOf(day)).padStart(2, '0')} ${time}`;
+}
+
+export function noticeLineOf(
+  name: string,
+  kase: Pick<NoticeCase, 'noChannel' | 'turn'>,
+  channel: string,
+): string | undefined {
+  const unnamed = kase.turn?.name === '';
+  if (kase.noChannel === true)
+    return `${unnamed ? sayNotice.goesOnTheirPage : sayNotice.goesOnPage(name)} ${NW.noChannel}`;
+  if (unnamed) return sayNotice.answerLineNoName(channel);
+
+  return undefined;
+}
+
+export function tellsOfAnswer(answer: { untold?: true }): boolean {
+  return answer.untold !== true;
+}
+
+const SHARERS = [
+  { name: 'Kwame Mensah', line: SHARED_NUMBER },
+  { name: 'Abena Mensah', line: SHARED_NUMBER },
+] as const;
+
+type Choice = { name: string; line: string };
+
+/** What Who is this? is fed for the open conversation; without guests.manage no address reaches it (AC 37). */
+export interface MatchFeed {
+  address?: string;
+  picks: readonly Choice[];
+  first: { search: string; picked: string };
+  hinted: boolean;
+  senders: readonly Sender[];
+  /** Change guest on a shared number moves senders; Choose the guest matches the unknown sender. */
+  moves: boolean;
+}
+
+const namesOnly = (picks: readonly Choice[]) => picks.map(({ name }) => ({ name, line: '' }));
+
+/** Change guest moves this conversation's senders: a number guests share, or more than one sender. */
+export function movesSenders(kase: NoticeCase | null | undefined): kase is NoticeCase {
+  return kase?.shared != null || (kase?.senders?.length ?? 0) > 1;
+}
+
+export function matchFeedOf(m: Pick<Messages, 'notice' | 'noManage' | 'open'>): MatchFeed {
+  const kase = m.open?.kind === 'guest' ? caseFor(m, m.open.key) : null;
+  const hidden = addressesHidden(m);
+  const address = hidden ? {} : { address: GUESTS.unknown.head };
+
+  if (!movesSenders(kase))
+    return {
+      ...address,
+      picks: hidden ? namesOnly(MATCHES) : MATCHES,
+      first: { search: 'Dubois', picked: MATCHES[0]?.name ?? '' },
+      hinted: true,
+      senders: [],
+      moves: false,
+    };
+
+  return {
+    ...address,
+    picks: hidden ? namesOnly(SHARERS) : SHARERS,
+    first: { search: 'Mensah', picked: GUESTS[kase.key].name },
+    hinted: false,
+    senders: kase.senders ?? [],
+    moves: true,
+  };
+}
+
+/** The picker starts on the sender that last wrote, which is the one that prompted the move; senders stay listed in the conversation's order. */
+export function latestSenderOf(senders: readonly Sender[]): number {
+  return senders.reduce(
+    (latest, one, index) => ((one.last ?? '') > (senders[latest]?.last ?? '') ? index : latest),
+    0,
+  );
+}
+
+/** Without guests.manage the sender has no address to show (AC 27), so its channel names it, numbered in the conversation's order when another sender would read the same (#175588). */
+function senderTitle(sender: Sender, senders: readonly Sender[]): string {
+  if (sender.address != null) return sender.address;
+
+  const email = sender.channel === 'email';
+  const alike = senders.filter(
+    (one) => one.address == null && one.channel === sender.channel && one.why === sender.why,
+  );
+  if (alike.length < 2) return email ? sayNotice.senderEmail : sayNotice.senderNumber;
+  const n = alike.indexOf(sender) + 1;
+
+  return email ? sayNotice.senderEmailNth(n) : sayNotice.senderNumberNth(n);
+}
+
+function moveHintOf(sender: Sender, guest: string): string {
+  if (sender.address != null) return sayNotice.moveHint(sender.address, guest);
+
+  return sender.channel === 'email'
+    ? sayNotice.moveHintEmail(guest)
+    : sayNotice.moveHintNumber(guest);
+}
+
+/** Every word Who is this? shows for a feed, the sender and guest picked: the picker renders these and nothing else. */
+export function matchWords(feed: MatchFeed, sender: number, picked: string) {
+  const several = feed.senders.length > 1;
+  const moving = feed.senders[sender];
+  const hint = several
+    ? moving == null
+      ? null
+      : moveHintOf(moving, picked)
+    : !feed.hinted
+      ? null
+      : feed.address == null
+        ? sayNotice.matchHintNoAddress(picked)
+        : say.matchHint(feed.address, picked);
+
+  return {
+    senders: several
+      ? feed.senders.map((one) => {
+          const channel = CHANNEL_WORD[one.channel];
+
+          return {
+            id: one.id,
+            channel: one.channel,
+            title: senderTitle(one, feed.senders),
+            line: ((line) => (one.last == null ? line : sayNotice.senderLast(line, one.last)))(
+              one.why === 'byHand'
+                ? sayNotice.senderByHand(channel)
+                : sayNotice.senderShared(channel, one.count),
+            ),
+          };
+        })
+      : [],
+    hint,
+  };
 }

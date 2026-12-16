@@ -169,6 +169,11 @@
   margin-top: 2px;
 }
 
+.lr-ask .desk-error {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .lr-sent,
 .lr-ask .desk-error {
   animation: lr-in 200ms var(--motionEase) both;

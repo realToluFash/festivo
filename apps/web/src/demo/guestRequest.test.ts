@@ -8,6 +8,7 @@ import {
   THEIR_STATES,
   answerOf,
   coveredLine,
+  coveredTitle,
   coversLine,
   entryOf,
   erasedIn,
@@ -22,7 +23,7 @@ import {
 import { sampleGuests } from './guests.ts';
 
 const LOCALE = 'en-US';
-const LAGOS = 'Africa/Lagos';
+const LONDON = 'Europe/London';
 
 describe('A guest’s request and Their data (sc-30193)', () => {
   it('checks what was typed before it looks: blank, then an address or a number with its code', () => {
@@ -49,23 +50,58 @@ describe('A guest’s request and Their data (sc-30193)', () => {
 
   it('counts every record of theirs, and says what ties each to them', () => {
     expect(coversLine(COVERED)).toBe(
-      'A request covers every record of theirs in Ire Events: 4 records, on 3 events.',
+      'A request covers every record of theirs in Ire Events: 7 records, on 3 events.',
     );
     expect(coversLine(CHANGED)).toBe(
-      'A request covers every record of theirs in Ire Events: 5 records, on 4 events.',
+      'A request covers every record of theirs in Ire Events: 8 records, on 4 events.',
     );
-    expect(COVERED.map((one) => [one.name, coveredLine(one, LOCALE)])).toEqual([
+    expect(COVERED.map((one) => [coveredTitle(one, COVERED), coveredLine(one, LOCALE)])).toEqual([
       ['Dr Emeka Nwosu', 'Adaeze & Tunde’s wedding · Thursday, Nov 5'],
       ['Adanna Nwosu', 'Companion of Dr Emeka Nwosu'],
       ['Dr Emeka Nwosu', 'Ireti at 40 · Friday, Nov 13 · Same email address'],
+      ['Guest of Dr Emeka Nwosu', 'Companion of Dr Emeka Nwosu'],
+      ['Chiamaka Nwosu', 'Companion of Dr Emeka Nwosu'],
+      ['Guest of Dr Emeka Nwosu · 2', 'Companion of Dr Emeka Nwosu'],
       ['Emeka Nwosu', 'Bola’s 60th · Saturday, Aug 8 · Same mobile number'],
     ]);
     expect(COVERED.filter((one) => one.deletedEvent).map((one) => one.event)).toEqual([
       'Bola’s 60th',
     ]);
-    expect(coveredLine(CHANGED[4] ?? COVERED[0]!, LOCALE)).toBe(
+    expect(coveredLine(CHANGED[7] ?? COVERED[0]!, LOCALE)).toBe(
       'Kemi’s baby shower · Saturday, Oct 24 · Same email address',
     );
+  });
+
+  it('titles an unnamed companion as every other surface does, and keeps Erased guest for an erased name (sc-180977)', () => {
+    const at = (names: readonly (string | null)[]) => {
+      const records = [
+        { ...COVERED[0]!, id: 'h' },
+        ...names.map((name, n) => ({ ...COVERED[1]!, id: `c${n}`, name })),
+      ];
+
+      return records.slice(1).map((one) => coveredTitle(one, records));
+    };
+
+    expect(at([null, 'Hauwa Bello', '  '])).toEqual([
+      'Guest of Dr Emeka Nwosu',
+      'Hauwa Bello',
+      'Guest of Dr Emeka Nwosu · 2',
+    ]);
+    expect(at(['Ada', 'Obi', null])).toEqual(['Ada', 'Obi', 'Guest of Dr Emeka Nwosu']);
+    expect(at([null, null])).toEqual(['Guest of Dr Emeka Nwosu', 'Guest of Dr Emeka Nwosu · 2']);
+    expect(coveredTitle({ ...COVERED[0]!, name: null }, COVERED)).toBe('Erased guest');
+  });
+
+  it('reads Erased guest from the erasure, for the holder and a companion alike, never from a missing name', () => {
+    const erased = COVERED.map((one) =>
+      one.eventId === 'evt-ireti-2' ? { ...one, name: null, erased: true } : one,
+    );
+
+    expect(
+      erased.filter((one) => one.eventId === 'evt-ireti-2').map((one) => coveredTitle(one, erased)),
+    ).toEqual(['Erased guest', 'Erased guest', 'Erased guest', 'Erased guest']);
+    expect(coveredTitle({ ...COVERED[1]!, erased: true }, COVERED)).toBe('Erased guest');
+    expect(coveredTitle(COVERED[3]!, COVERED)).toBe('Guest of Dr Emeka Nwosu');
   });
 
   it('found from Data and control, gives every record but a companion its match line', () => {
@@ -75,6 +111,9 @@ describe('A guest’s request and Their data (sc-30193)', () => {
       'Adaeze & Tunde’s wedding · Thursday, Nov 5 · Same email address',
       'Companion of Dr Emeka Nwosu',
       'Ireti at 40 · Friday, Nov 13 · Same email address',
+      'Companion of Dr Emeka Nwosu',
+      'Companion of Dr Emeka Nwosu',
+      'Companion of Dr Emeka Nwosu',
     ]);
     expect(foundBy(COVERED, 'mobile').map((one) => coveredLine(one, LOCALE))).toEqual([
       'Adaeze & Tunde’s wedding · Thursday, Nov 5 · Same mobile number',
@@ -83,16 +122,16 @@ describe('A guest’s request and Their data (sc-30193)', () => {
     ]);
     expect(foundBy(CHANGED, 'mobile').map((one) => one.event)).not.toContain('Kemi’s baby shower');
     expect(coversLine(foundBy(COVERED, 'email'))).toBe(
-      'A request covers every record of theirs in Ire Events: 3 records, on 2 events.',
+      'A request covers every record of theirs in Ire Events: 6 records, on 2 events.',
     );
   });
 
   it('says how long their export lasts, and when they were erased', () => {
-    expect(readyLine(LOCALE, LAGOS)).toBe(
-      'Their export is ready. It downloads once, until Tuesday, Oct 20 at 10:20 GMT+1, and only for you.',
+    expect(readyLine(LOCALE, LONDON)).toBe(
+      'Their export is ready. It downloads once, until Tuesday, Oct 20 at 10:20 BST, and only for you.',
     );
-    expect(erasedLine(LOCALE, LAGOS)).toBe(
-      'Erased on Monday, Oct 19 at 10:12 GMT+1. Their reply, seat and place in the counts stay.',
+    expect(erasedLine(LOCALE, LONDON)).toBe(
+      'Erased on Monday, Oct 19 at 10:12 BST. Their reply, seat and place in the counts stay.',
     );
   });
 

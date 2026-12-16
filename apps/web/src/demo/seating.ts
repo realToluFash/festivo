@@ -5,6 +5,8 @@ import type { DemoLink } from './settings.ts';
 import type { Feature } from './roomFeatures.ts';
 import { NOTE_GROUP, NOTE_KEYS, NOTE_STATES } from './seatingNotes.ts';
 import { FEATURE_GROUP, FEATURE_KEYS, FEATURE_STATES } from './roomFeatureStates.ts';
+import { LAYOUT_GROUP, LAYOUT_KEYS, LAYOUT_STATES } from './seatingLayoutStates.ts';
+import { UNDO_GROUP, UNDO_KEYS, UNDO_STATES } from './floorUndo.ts';
 import { SHARE_STATES } from './shareTables.ts';
 
 export { countryName } from './taxInvoices.ts';
@@ -61,6 +63,9 @@ export interface Item {
   rot: number;
   sec: string | null;
   chairs: Chair[];
+  /** sc-5028's write path: the item's version and who last changed it, from the seating serialiser. */
+  version?: number | undefined;
+  changedBy?: string | null | undefined;
 }
 
 export interface Section {
@@ -93,6 +98,8 @@ export interface Party {
   behind?: boolean;
   /** How many of `companions`, counted from the last, came with no name of their own. */
   unnamed?: number;
+  /** sc-5223: the named guest of a household coming without them, who is not on the plan. */
+  without?: string;
 }
 
 export function freedParty(who: string): Party {
@@ -458,6 +465,29 @@ export function sampleTray(): Party[] {
   ];
 }
 
+/** sc-5223's Chief case: the household waits led by its first named companion, and its unnamed place reads as the named guest's. */
+export const CHIEF_HOUSEHOLD: Party = {
+  ...party(
+    'okonkwo',
+    'Ifeoma Okonkwo-Williams',
+    ['Kamsi Okonkwo-Williams', 'Guest of Chief Okonkwo-Williams'],
+    FAMILY,
+    'coming',
+    1,
+  ),
+  without: 'Chief Okonkwo-Williams',
+};
+
+/** Who waits once the lead is seated alone: a household without its named guest is led by its next named companion, and its unnamed places alone read as the named guest's. */
+export function restOf(party: Party): Party {
+  if (party.without == null) return { ...party, behind: true };
+  const [next, ...others] = party.companions;
+
+  return next != null && party.companions.length > (party.unnamed ?? 0)
+    ? { ...party, name: next, companions: others }
+    : { ...party, name: party.without, behind: true };
+}
+
 /** The wedding's guests who are not sure yet or have not replied (10 and 21, Guests A); the tray lists two of them, as Desk-4 does. */
 export const UNSURE_GUESTS = 31;
 
@@ -467,8 +497,41 @@ export function unsureLeft(tray: readonly Party[]): number {
 
 export const GROUP_ORDER: readonly string[] = [FAMILY, 'Friends', 'Work'];
 
+/** Who a party's Seat just seats: its lead, or the first of a seated lead's companions (sc-177723). */
+export function firstOf(party: Party): string {
+  return party.behind === true ? (party.companions[0] ?? party.name) : party.name;
+}
+
+/** The one Seat just seats, and who still waits after them; null when nobody does. */
+export function splitFirst(party: Party): { first: Party; rest: Party | null } {
+  if (party.behind !== true) return { first: { ...party, companions: [] }, rest: restOf(party) };
+  const { unnamed: _unnamed, ...plain } = party;
+  const [one, ...others] = party.companions;
+  const unnamed = party.unnamed ?? 0;
+  const left = Math.min(unnamed, others.length);
+
+  return {
+    first: {
+      ...plain,
+      companions: one == null ? [] : [one],
+      ...(unnamed >= party.companions.length && { unnamed: 1 }),
+    },
+    rest:
+      others.length === 0
+        ? null
+        : { ...plain, companions: others, ...(left > 0 && { unnamed: left }) },
+  };
+}
+
 export function peopleIn(party: Party): number {
   return (party.behind === true ? 0 : 1) + party.companions.length;
+}
+
+/** Without a seat's count: everyone in the rows it lists, the undecided too while Not sure yet is on (sc-177723). */
+export function trayPeople(tray: readonly Party[], unsure: boolean): number {
+  return tray
+    .filter((party) => unsure || party.reply === 'coming')
+    .reduce((sum, party) => sum + peopleIn(party), 0);
 }
 
 /** The summary line's numbers, as sc-103 counts them: seated and coming are Coming guests only, so a seated Not sure yet guest counts in neither. */
@@ -492,7 +555,13 @@ export function planSummary(
 }
 
 export function partyTitle(party: Party): string {
-  if (party.behind === true) return say(SW.guestOf, { name: party.name });
+  if (party.behind === true) {
+    const guestOf = say(SW.guestOf, { name: party.name });
+
+    return party.companions.length > 1
+      ? say(SW.party, { name: guestOf, n: party.companions.length - 1 })
+      : guestOf;
+  }
   return party.companions.length > 0
     ? say(SW.party, { name: party.name, n: party.companions.length })
     : party.name;
@@ -1194,7 +1263,10 @@ const REPLY_WORD: Record<Reply, string> = {
 
 export function chairWord(chair: Chair): string {
   if (chair.state === 'taken') return chair.who ?? SW.taken;
-  if (chair.proposed != null) return say(SW.proposedChair, { name: chair.proposed });
+  if (chair.proposed != null)
+    return chair.proposed.startsWith('Guest of ')
+      ? SW.proposedHeld
+      : say(SW.proposedChair, { name: chair.proposed });
   return { held: SW.held, empty: SW.empty, unusable: SW.unusable }[chair.state];
 }
 
@@ -1954,6 +2026,21 @@ export const SEATING_STATES = [
   { key: 'left', name: 'Priya Shah left', group: 'Who else is here' },
   { key: 'arriving', name: 'A colleague’s change arrives', group: 'Who else is here' },
   { key: 'seat', name: 'Seat: Without a seat 12', group: 'Seating guests' },
+  {
+    key: 'householdWithout',
+    name: 'A household coming without its named guest: Ifeoma Okonkwo-Williams + 2 (sc-5223)',
+    group: 'Seating guests',
+  },
+  {
+    key: 'householdPlaceLeft',
+    name: 'That household with only its unnamed place waiting: Guest of Chief Okonkwo-Williams',
+    group: 'Seating guests',
+  },
+  {
+    key: 'companionsLeft',
+    name: 'A lead seated with Seat just, two unnamed companions waiting: Guest of Amaka Eze + 1 (sc-177723)',
+    group: 'Seating guests',
+  },
   { key: 'picked', name: 'A party picked, every table free or Full', group: 'Seating guests' },
   {
     key: 'pickedOut',
@@ -2082,7 +2169,11 @@ export const SEATING_STATES = [
   },
   { key: 'listUndone', name: 'The List, Undone', group: 'Seating guests' },
   { key: 'print', name: 'Print', group: 'Print and paper' },
-  { key: 'printA4', name: 'Print, an organisation in Nigeria: A4', group: 'Print and paper' },
+  {
+    key: 'printA4',
+    name: 'Print, an organisation in the United Kingdom: A4',
+    group: 'Print and paper',
+  },
   {
     key: 'printLetter',
     name: 'Print, an organisation in the United States: US Letter',
@@ -2395,12 +2486,12 @@ export const SEATING_STATES = [
   },
   {
     key: 'paperCardHangul',
-    name: 'Paper: a table card, 30 Korean characters, A4, shrunk to 64 pt (sc-134110)',
+    name: 'Paper: a table card, 30 Korean characters, A4, whole at 72 pt (sc-134110)',
     group: 'Print and paper',
   },
   {
     key: 'paperCardHangulLetter',
-    name: 'Paper: a table card, 30 Korean characters, US Letter, shrunk to 64 pt (sc-134110)',
+    name: 'Paper: a table card, 30 Korean characters, US Letter, whole at 72 pt (sc-134110)',
     group: 'Print and paper',
   },
   { key: 'autoBefore', name: 'Auto-seat by group, before a run', group: AUTO_GROUP },
@@ -2429,6 +2520,8 @@ export const SEATING_STATES = [
   { key: 'autoReadOnly', name: 'Without seating.manage: no button', group: AUTO_GROUP },
   ...NOTE_KEYS.map((key) => ({ key, name: NOTE_STATES[key], group: NOTE_GROUP })),
   ...FEATURE_KEYS.map((key) => ({ key, name: FEATURE_STATES[key], group: FEATURE_GROUP })),
+  ...LAYOUT_KEYS.map((key) => ({ key, name: LAYOUT_STATES[key], group: LAYOUT_GROUP })),
+  ...UNDO_KEYS.map((key) => ({ key, name: UNDO_STATES[key], group: UNDO_GROUP })),
   { key: 'shareNotShared', name: SHARE_STATES.shareNotShared.name, group: SHARE_GROUP },
   { key: 'shareAllSeated', name: SHARE_STATES.shareAllSeated.name, group: SHARE_GROUP },
   { key: 'shareBySet', name: SHARE_STATES.shareBySet.name, group: SHARE_GROUP },

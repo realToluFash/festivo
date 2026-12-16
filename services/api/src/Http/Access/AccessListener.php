@@ -114,7 +114,8 @@ final readonly class AccessListener
         $organisationId = $this->eventDirectory->organisationOf($eventId) ?? throw self::notFound();
 
         $grants = $this->membershipDirectory->grantsOnEvent($user, $organisationId, $eventId) ?? throw $this->noGrantOn($user, $eventId, $policy);
-        $this->check($request, $grants, $policy->permission, $policy->feature, $policy->featureLocksReading);
+        $opens = null !== $policy->orHolding && $grants->holds($policy->orHolding) ? $policy->orHolding : $policy->permission;
+        $this->check($request, $grants, $opens, $policy->feature, $policy->featureLocksReading);
 
         $request->attributes->set(self::EVENT, $eventId);
     }

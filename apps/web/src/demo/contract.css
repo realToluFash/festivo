@@ -85,13 +85,6 @@
   font: var(--typeBodyStrong);
 }
 
-.ct-ring {
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--colorInkSecondary);
-  border-radius: 50%;
-}
-
 .ct-bang {
   font-weight: 800;
 }

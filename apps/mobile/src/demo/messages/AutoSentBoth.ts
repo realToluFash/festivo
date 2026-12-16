@@ -83,7 +83,7 @@ export const AUTO_SENT_BOTH = {
   parts: [
     { mark: 'delivered', word: W.reachedWord, count: REACHED.length },
     { mark: 'sending', word: W.inProgress, count: 1 },
-    { mark: 'sending', word: W.held, count: 1 },
+    { mark: 'sending', word: W.held, count: 1, held: true },
     { mark: 'bounced', word: W.failedReceipt, count: 1 },
     { mark: 'notsent', word: W.notSent, count: 1 },
     { mark: 'none', word: W.cantBeTold, count: 1 },

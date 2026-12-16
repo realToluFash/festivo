@@ -30,6 +30,7 @@ const entry = {
   linkText: null,
   linkVia: null,
   linkTextNotDeliveredAt: null,
+  linkTextNotDeliveredReason: null,
   textsStopped: false,
   briefing: 'none',
   briefingCopy: null,
@@ -377,6 +378,7 @@ describe('asStaffReminder', () => {
     sent: null,
     concluded: null,
     texts: null,
+    clockOutTexts: 0,
   };
 
   it('reads the card (sc-4333)', () => {
@@ -403,9 +405,14 @@ describe('asStaffReminder', () => {
     expect(asStaffReminder({ ...card, texts: { count: 2 } })).toBeNull();
   });
 
+  it('reads the end-of-shift texts still to come (sc-12923)', () => {
+    expect(asStaffReminder({ ...card, clockOutTexts: 3 })).toEqual({ ...card, clockOutTexts: 3 });
+  });
+
   it('refuses a shape it does not know', () => {
     expect(asStaffReminder({ ...card, concluded: 'paused' })).toBeNull();
     expect(asStaffReminder({ ...card, next: { date: '2026-10-16' } })).toBeNull();
     expect(asStaffReminder({ ...card, unreachable: undefined })).toBeNull();
+    expect(asStaffReminder({ ...card, clockOutTexts: undefined })).toBeNull();
   });
 });

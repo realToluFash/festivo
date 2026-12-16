@@ -295,7 +295,6 @@
   color: var(--colorInkSecondary);
 }
 
-.ev-option:hover,
 .ev-option.is-active {
   background: var(--evWash);
 }

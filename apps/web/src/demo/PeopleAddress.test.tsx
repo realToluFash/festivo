@@ -96,9 +96,7 @@ describe('an outsider’s address breaks after its @, never inside its domain (s
   it('leaves a mobile number and a joined name as they are', async () => {
     await people('addressShort');
 
-    expect(
-      screen.getByRole('button', { hidden: true, name: /^\+234 803 123 4567/u }),
-    ).toBeDefined();
+    expect(screen.getByRole('button', { hidden: true, name: /^\+44 7700 900601/u })).toBeDefined();
     expect(document.querySelectorAll('.whole-address')).toHaveLength(2);
   });
 });

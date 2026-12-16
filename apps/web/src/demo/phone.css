@@ -60,6 +60,22 @@
     white-space: nowrap;
   }
 
+  /* Its invitations line keeps to one line too, cut short where Assistant leaves it no room (qa2, #174292); the button's label carries it whole. */
+  .dp-bar .today-side .sw-opener-waiting,
+  .dp-fit .today-side .sw-opener-waiting {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dp-bar .today-side .sw-opener-waiting > .sw-ring,
+  .dp-fit .today-side .sw-opener-waiting > .sw-ring {
+    display: inline-block;
+    margin-inline-end: var(--spaceXs);
+    vertical-align: -1px;
+  }
+
   .dp-bar .dp-menu,
   .dp-fit .dp-menu {
     display: flex;
@@ -138,5 +154,30 @@
     min-height: 0;
     padding-bottom: 0;
     overflow: hidden;
+  }
+}
+
+/* sc-171004: the bar gives the name room in the product's three steps (sc-169519), measured by phoneBar.ts: Assistant's word (assistantPanel.css), then Menu's word, Menu keeping its border and its three-line icon and still named Menu, then the switcher's up-down mark. The tile never goes. */
+@media (width <= 40rem) {
+  :is(.dp-bar, .dp-fit) .today-side > .sw {
+    min-width: var(--sizeHit);
+  }
+
+  :is(.dp-bar, .dp-fit) .dp-menu.is-icon {
+    position: relative;
+    justify-content: center;
+    width: var(--sizeHit);
+    padding: 0;
+    overflow: hidden;
+  }
+
+  :is(.dp-bar, .dp-fit) .dp-menu.is-icon .dp-menu-word {
+    position: absolute;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  :is(.dp-bar, .dp-fit) .today-side:has(> .dp-menu.is-markless) > .sw .sw-opener > svg {
+    display: none;
   }
 }

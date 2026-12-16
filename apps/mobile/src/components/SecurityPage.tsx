@@ -339,12 +339,17 @@ export function SecurityPage({
     }
   }
 
-  async function unlink(provider: Provider, held: string): Promise<void> {
+  async function unlink(
+    provider: Provider,
+    held: string,
+    sendingSaid: () => Promise<void> = async () => {},
+  ): Promise<void> {
     setActing(true);
     setRowError(null);
 
     try {
       const { thisDevice } = await api.unlinkProvider(provider, held);
+      await sendingSaid();
       if (thisDevice) {
         onSignOutHere();
         return;
@@ -353,6 +358,7 @@ export function SecurityPage({
       done(t('waysCard.unlinkedDone', { provider: PROVIDER_NAMES[provider] }));
       readAgain();
     } catch (refusal) {
+      await sendingSaid();
       if (unlinkProofLapsed(refusal)) {
         prove('unlink', 'unlink');
         return;
@@ -364,12 +370,13 @@ export function SecurityPage({
     }
   }
 
-  async function signOut(device: DeviceView): Promise<void> {
+  async function signOut(device: DeviceView, sendingSaid: () => Promise<void>): Promise<void> {
     if (acting) return;
     setActing(true);
 
     try {
       await api.endSession(device.id);
+      await sendingSaid();
       setSessions((now) =>
         now.kind === 'ready'
           ? { kind: 'ready', value: now.value.filter((session) => session.id !== device.id) }
@@ -377,6 +384,7 @@ export function SecurityPage({
       );
       done(t('devices.ended', { name: device.name }));
     } catch {
+      await sendingSaid();
       refuseRow(device.id, t('devices.endFailedBody'));
     } finally {
       setActing(false);
@@ -441,13 +449,13 @@ export function SecurityPage({
     else void link(provider, held, true);
   }
 
-  function confirmAsk(): void {
+  function confirmAsk(sendingSaid: () => Promise<void>): void {
     switch (ask) {
       case 'unlink': {
         if (openedWay == null) return;
         const held = heldProof();
         if (held == null) prove('unlink', 'unlink');
-        else void unlink(openedWay.provider, held);
+        else void unlink(openedWay.provider, held, sendingSaid);
         return;
       }
       case 'turnOff':
@@ -456,7 +464,7 @@ export function SecurityPage({
         prove(ask, ask);
         return;
       case 'signOut':
-        if (openedDevice != null) void signOut(openedDevice);
+        if (openedDevice != null) void signOut(openedDevice, sendingSaid);
         return;
       case null:
         return;
@@ -502,6 +510,7 @@ export function SecurityPage({
         rules={rules}
         opened={opened}
         error={rowError != null && rowError.id === opened ? rowError.message : null}
+        errorAttempt={rowError}
         busy={acting}
         passwordRef={targets.password}
         linkRef={targets.link}
@@ -520,6 +529,7 @@ export function SecurityPage({
           rules={rules}
           opened={opened}
           error={rowError != null && rowError.id === opened ? rowError.message : null}
+          errorAttempt={rowError}
           setupRef={targets.setup}
           turnOffRef={targets.turnOff}
           newCodesRef={targets.newCodes}
@@ -550,6 +560,7 @@ export function SecurityPage({
           devices={devices}
           opened={opened}
           error={rowError != null && rowError.id === opened ? rowError.message : null}
+          errorAttempt={rowError}
           signOutRef={targets.signOut}
           onBlock={onBlock}
           onToggle={toggle}
@@ -875,6 +886,7 @@ function ProofStep({
       asks={asks}
       opener={opener}
       onClose={onClose}
+      blankFirst={() => !spent.current}
       onContinue={async (password, code): Promise<ConfirmSays | null> => {
         if (spent.current) {
           const next = pressAfterLimit(heldProof(), proving.codeAsked);

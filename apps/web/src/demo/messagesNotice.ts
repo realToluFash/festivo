@@ -4,6 +4,7 @@ import type { GuestLanguage } from './guests.ts';
 import { type InviteSms, THEIR_LINK, asSent } from './inviteSms.ts';
 import type { Channel, Delivery, GuestId, SampleGuest } from './messages.ts';
 import { NW } from './messagesNoticeWords.ts';
+import { warnStartOf } from './creditsWarning.ts';
 import { MW } from './messagesWords.ts';
 
 export { NW };
@@ -25,10 +26,18 @@ export const NOTICE_STATES = [
   { key: 'noticeAskOwner', name: 'Too few credits: Ask an owner' },
   { key: 'noticeAskSent', name: 'Too few credits: owners asked' },
   { key: 'noticeAskFailed', name: 'Too few credits: asking failed' },
+  { key: 'noticeAskLimited', name: 'Too few credits: asking past the hourly limit' },
   { key: 'textsBackOn', name: 'Texts back on after START' },
   { key: 'attachmentsNotKept', name: 'Attachments not kept' },
   { key: 'sharedNumber', name: 'A number two guests share' },
+  { key: 'severalSenders', name: 'Two senders Change guest can move' },
+  { key: 'severalSendersNoAddresses', name: 'Two senders, without guests.manage' },
+  { key: 'severalSendersAlike', name: 'Two alike senders, without guests.manage' },
   { key: 'readOnly', name: 'Read-only member' },
+  { key: 'noChannel', name: 'A guest no channel can tell' },
+  { key: 'unnamedGuest', name: 'A guest with no name' },
+  { key: 'unnamedNoChannel', name: 'A guest with no name no channel can tell' },
+  { key: 'unnamedRefused', name: 'Refused: a guest with no name' },
 ] as const;
 
 export type NoticeState = (typeof NOTICE_STATES)[number]['key'];
@@ -51,9 +60,27 @@ export type Extra =
   | { kind: 'stopped'; channel: 'sms' | 'whatsApp'; at: string }
   | { kind: 'started'; at: string }
   | { kind: 'shared'; count: number }
+  | { kind: 'byHand'; address?: string; by: string }
   | { kind: 'later'; text: string; at: string; attachments: number };
 
-export type Asking = 'ready' | 'sent' | 'failed';
+export type Asking = 'ready' | 'sent' | 'failed' | 'limited';
+
+/** Without guests.manage the API leaves `address` out (AC 27), so the sender is named by its channel. */
+export type Sender = {
+  id: string;
+  address?: string;
+  channel: Channel;
+  /** The time of this sender's latest message in the conversation, which tells alike senders apart (dev5, #175588). */
+  last?: string;
+} & ({ why: 'byHand' } | { why: 'shared'; count: number });
+
+/** The picker starts on the sender that last wrote, which is the one that prompted the move; senders stay listed in the conversation's order. */
+export function latestSenderOf(senders: readonly Sender[]): number {
+  return senders.reduce(
+    (latest, one, index) => ((one.last ?? '') > (senders[latest]?.last ?? '') ? index : latest),
+    0,
+  );
+}
 
 export interface NoticeCase {
   id: GuestId | 'unknown';
@@ -66,14 +93,29 @@ export interface NoticeCase {
   windowClosed?: boolean;
   quiet?: string;
   ask?: Asking;
-  shared?: { number: string; count: number };
+  shared?: { number?: string; count: number };
+  /** More than one sender Change guest can move: the picker asks which first (dev5, #174746). */
+  senders?: readonly Sender[];
   hidden?: boolean;
+  /** messages.manage without guests.manage: the API leaves addresses and numbers out (AC 27). */
+  noAddresses?: boolean;
+  /** No address or number on record: the answer goes on their page and no notice line shows. */
+  noChannel?: boolean;
+}
+
+/** Change guest moves this conversation's senders: a number guests share, or more than one sender. */
+export function movesSenders(kase: NoticeCase | null | undefined): kase is NoticeCase {
+  return kase?.shared != null || (kase?.senders?.length ?? 0) > 1;
 }
 
 export const TEXTED_STOP_AT = '2026-11-02T21:40:00Z';
 export const ZONE = 'Europe/London';
 export const QUIET_UNTIL = '09:00';
 export const SHARED_NUMBER = '+44 7700 900412';
+export const HAND_ADDRESS = 'kwame.mensah@outlook.com';
+export const HAND_TEXT = 'Is there parking for two cars? My brother is driving too.';
+export const ALIKE_TEXT = 'Sorry, writing from my work email. Can my brother bring his son too?';
+const HAND_BY = 'Folake Adeyemi';
 
 const LANGUAGES: Partial<Record<GuestId, string>> = {
   ines: 'pt',
@@ -145,6 +187,8 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
       return { id: 'lucia', ask: 'sent', typed: true };
     case 'noticeAskFailed':
       return { id: 'lucia', ask: 'failed', typed: true };
+    case 'noticeAskLimited':
+      return { id: 'lucia', ask: 'limited', typed: true };
     case 'textsBackOn':
       return {
         id: 'kwame',
@@ -169,8 +213,78 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         extras: [{ kind: 'shared', count: 2 }],
         shared: { number: SHARED_NUMBER, count: 2 },
       };
+    case 'severalSenders':
+      return {
+        id: 'kwame',
+        extras: [
+          { kind: 'shared', count: 2 },
+          { kind: 'day', day: NW.today },
+          { kind: 'byHand', address: HAND_ADDRESS, by: HAND_BY },
+          { kind: 'later', text: HAND_TEXT, at: '08:52', attachments: 0 },
+        ],
+        shared: { number: SHARED_NUMBER, count: 2 },
+        senders: [
+          { id: 'sender-1', address: HAND_ADDRESS, channel: 'email', why: 'byHand' },
+          { id: 'sender-2', address: SHARED_NUMBER, channel: 'sms', why: 'shared', count: 2 },
+        ],
+      };
+    case 'severalSendersNoAddresses':
+      return {
+        id: 'kwame',
+        extras: [
+          { kind: 'shared', count: 2 },
+          { kind: 'day', day: NW.today },
+          { kind: 'byHand', by: HAND_BY },
+          { kind: 'later', text: HAND_TEXT, at: '08:52', attachments: 0 },
+        ],
+        shared: { count: 2 },
+        senders: [
+          { id: 'sender-1', channel: 'email', why: 'byHand' },
+          { id: 'sender-2', channel: 'sms', why: 'shared', count: 2 },
+        ],
+        noAddresses: true,
+      };
+    case 'severalSendersAlike':
+      return {
+        id: 'kwame',
+        extras: [
+          { kind: 'day', day: NW.today },
+          { kind: 'byHand', by: HAND_BY },
+          { kind: 'later', text: HAND_TEXT, at: '08:52', attachments: 0 },
+          { kind: 'byHand', by: HAND_BY },
+          { kind: 'later', text: ALIKE_TEXT, at: '09:14', attachments: 0 },
+        ],
+        senders: [
+          { id: 'sender-1', channel: 'email', why: 'byHand', last: '08:52' },
+          { id: 'sender-2', channel: 'email', why: 'byHand', last: '09:14' },
+        ],
+        noAddresses: true,
+      };
     case 'readOnly':
       return { id: 'ines', hidden: true };
+    case 'noChannel':
+      return { id: 'marta', turn: { contact: '' }, noChannel: true, typed: true };
+    case 'unnamedGuest':
+      return { id: 'valentina', turn: { name: NW.unnamedGuest, initials: '' } };
+    case 'unnamedNoChannel':
+      return {
+        id: 'marta',
+        turn: { name: NW.unnamedGuest, initials: '', contact: '' },
+        noChannel: true,
+        typed: true,
+      };
+    case 'unnamedRefused':
+      return {
+        id: 'valentina',
+        turn: {
+          name: NW.unnamedGuest,
+          initials: '',
+          contact: '+57 310 555 0142 · valentina.r@gmail.com',
+          canAlso: ['email'],
+        },
+        blocks: { whatsApp: 'notAgreed' },
+        typed: true,
+      };
     default:
       return null;
   }
@@ -184,21 +298,37 @@ export interface Reader {
 
 /** Who reads the state, when it isn't the owner: Ask an owner's member without billing.manage, and the built-in Read-only role. */
 export function readerOf(state: string | null): Reader | undefined {
+  if (warnStartOf(state)?.way === 'ask')
+    return { name: 'Bisi Okafor', initials: 'BO', role: 'Admin' };
+
   switch (state) {
     case 'noticeAskOwner':
     case 'noticeAskSent':
     case 'noticeAskFailed':
+    case 'noticeAskLimited':
     case 'heldAsk':
     case 'heldAskSending':
     case 'heldAskSent':
     case 'heldAskSentOne':
     case 'heldAskFailed':
+    case 'heldAskLimited':
       return { name: 'Bisi Okafor', initials: 'BO', role: 'Admin' };
     case 'readOnly':
+    case 'manyDoneReadOnly':
       return { name: 'Kofi Mensah', initials: 'KM', role: 'Read-only' };
+    case 'severalSendersNoAddresses':
+    case 'severalSendersAlike':
+      return { name: 'Tunde Bakare', initials: 'TB', role: 'Messages' };
     default:
       return undefined;
   }
+}
+
+/** Whether the reader sees no address or number: Read-only, or messages.manage without guests.manage (AC 27). */
+export function addressesHidden(
+  kase: Pick<NoticeCase, 'hidden' | 'noAddresses'> | null | undefined,
+): boolean {
+  return kase?.hidden === true || kase?.noAddresses === true;
 }
 
 /** The guest's language named in the reader's own (l10n #45417). */

@@ -154,7 +154,7 @@ final readonly class SubscriptionChanger
     }
 
     /**
-     * Puts the subscription on a contract's term, or back on Free when one ends: each of the plan, the plans version and the period that changes writes its line (sc-613).
+     * Puts the subscription on a contract's or a trial's term, or back on Free when one ends: each of the plan, the plans version, the period and a provider's cancelled status that changes writes its line (sc-613, sc-147457).
      *
      * @param ?DateTimeImmutable $periodEnd null runs on with no end, as Free does
      * @param ?Closure(): void   $alongside written in the same transaction, such as the plan change's effects
@@ -199,6 +199,11 @@ final readonly class SubscriptionChanger
             }
 
             $this->reschedule($subscription, null, null, $by);
+
+            if (SubscriptionStatus::Cancelled === $subscription->getStatus()) {
+                $this->record($subscription, SubscriptionChangeKind::Status, $subscription->getStatus()->value, SubscriptionStatus::Active->value, $by);
+                $subscription->changeStatus(SubscriptionStatus::Active, $by->at ?? $this->clock->now());
+            }
 
             if (null !== $alongside) {
                 $alongside();

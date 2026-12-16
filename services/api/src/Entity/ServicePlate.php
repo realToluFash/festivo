@@ -26,7 +26,7 @@ use Symfony\Component\Uid\Uuid;
  * @phpstan-type Step array{stage: string, at: string, by: string}
  * @phpstan-type SentBack array{reason: string, at: string, by: string, stage: string, steps: list<Step>}
  * @phpstan-type Change array{at: string, by: ?string}
- * @phpstan-type Snapshot array{stage: string, tray: ?string, marks: array<string, string>, markedAt?: array<string, string>, choice: ?string, toFollow: list<string>, steps: list<Step>, owedReason: ?string, owedAt: ?string, sentBack: list<SentBack>}
+ * @phpstan-type Snapshot array{stage: string, tray: ?string, marks: array<string, string>, markedAt?: array<string, string>, choice: ?string, toFollow: list<string>, steps: list<Step>, owedReason: ?string, owedAt: ?string, sentBack: list<SentBack>, items?: list<Item>, course?: string, guest?: string, table?: string, order?: bool}
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'service_plates')]
@@ -351,7 +351,7 @@ class ServicePlate
         $this->moved(PlateStep::SendBack, $at, $by);
     }
 
-    /** @return Snapshot */
+    /** @return Snapshot what undo puts back, then what How service went alone reads (sc-4029) */
     public function snapshot(): array
     {
         return [
@@ -365,6 +365,11 @@ class ServicePlate
             'owedReason' => $this->owedReason?->value,
             'owedAt' => $this->owedAt?->format(\DATE_RFC3339_EXTENDED),
             'sentBack' => $this->sentBack,
+            'items' => $this->items,
+            'course' => $this->course->getId()->toRfc4122(),
+            'guest' => $this->guest->getId()->toRfc4122(),
+            'table' => $this->tableKey,
+            'order' => $this->isOrder,
         ];
     }
 

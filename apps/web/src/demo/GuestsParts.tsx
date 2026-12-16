@@ -21,6 +21,7 @@ import { GGW, type GuestGroup, groupNameOf } from './guestGroups.ts';
 import { MOST_AT_ONCE, MW } from './guestsMark.ts';
 import { GW, REPLY_WORDS, figure } from './guestsWords.ts';
 import { COUNTRIES, codeChoice } from './rules.ts';
+import { useBarWords } from './useBarWords.ts';
 import { CardStep, Chevron, Head, RowWords, TextAction } from '../components/SettingsParts.tsx';
 import './guests.css';
 
@@ -95,6 +96,8 @@ export function SelectBar({
   companions,
   pretend,
   onMark,
+  onInvite = null,
+  onRemind = null,
   onAdd,
   onAssign = null,
   onRemove,
@@ -104,27 +107,57 @@ export function SelectBar({
   companions: number;
   pretend: number | null;
   onMark: (() => void) | null;
+  /** sc-166734: with guests.manage and messages.manage, while the event can invite, and once a guest who is not a walk-in is ticked. */
+  onInvite?: (() => void) | null;
+  /** sc-3981: with messages.manage, while the event can send. */
+  onRemind?: (() => void) | null;
   onAdd: () => void;
   onAssign?: (() => void) | null;
   onRemove: () => void;
   onClear: () => void;
 }) {
+  const words = useBarWords();
+
   return (
-    <section className="gm-bar" aria-label={MW.bar}>
+    <section className="gm-bar" aria-label={words.bar} lang={words.lang}>
       <p className="gm-count">
-        <strong>{MW.selected(count)}</strong>
-        {companions > 0 && <span>{MW.withCompanions(companions)}</span>}
+        <strong>{words.selected(count)}</strong>
+        {companions > 0 && <span>{words.withCompanions(companions)}</span>}
       </p>
-      {count > MOST_AT_ONCE && <p className="desk-line gm-narrow">{MW.narrowing}</p>}
-      {pretend != null && <p className="desk-note gm-pretend">{MW.pretend(pretend)}</p>}
+      {count > MOST_AT_ONCE && <p className="desk-line gm-narrow">{words.narrowing}</p>}
+      {pretend != null && (
+        <p className="desk-note gm-pretend" lang="en">
+          {MW.pretend(pretend)}
+        </p>
+      )}
       <div className="gm-actions">
         {onMark != null && (
           <button type="button" className="gs-pill is-primary" data-focus="mark" onClick={onMark}>
-            {MW.markAsInvited}
+            {words.markAsInvited}
+          </button>
+        )}
+        {onInvite != null && (
+          <button
+            type="button"
+            className="gs-pill is-secondary"
+            data-focus="invite"
+            onClick={onInvite}
+          >
+            {words.sendInvitations}
+          </button>
+        )}
+        {onRemind != null && (
+          <button
+            type="button"
+            className="gs-pill is-secondary"
+            data-focus="remind"
+            onClick={onRemind}
+          >
+            {words.sendReminder}
           </button>
         )}
         <button type="button" className="gs-pill is-secondary" data-focus="add" onClick={onAdd}>
-          {MW.addToGroup}
+          {words.addToGroup}
         </button>
         {onAssign != null && (
           <button
@@ -133,7 +166,7 @@ export function SelectBar({
             data-focus="assign"
             onClick={onAssign}
           >
-            {MW.assignTable}
+            {words.assignTable}
           </button>
         )}
         <button
@@ -142,9 +175,9 @@ export function SelectBar({
           data-focus="remove"
           onClick={onRemove}
         >
-          {MW.remove}
+          {words.remove}
         </button>
-        <TextAction label={MW.clear} onClick={onClear} />
+        <TextAction label={words.clear} onClick={onClear} />
       </div>
     </section>
   );

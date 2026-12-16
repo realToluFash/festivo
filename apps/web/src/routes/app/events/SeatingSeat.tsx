@@ -11,10 +11,12 @@ import {
   chairStateOf,
   groupOf,
   initialsOf,
+  partyTitle,
   peopleIn,
+  peopleInParties,
+  seatingName,
   shownParties,
   takenAt,
-  unseatedComing,
   waitingParties,
 } from './seatingGuests.ts';
 import { type FloorItem, itemName } from './seatingItems.ts';
@@ -52,51 +54,41 @@ export function SeatTray({
   const switchId = useId();
   const headId = useId();
   const parties = waitingParties(plan.guests);
-  const count = unseatedComing(plan.guests).length;
+  const listed = parties.filter((party) => filter.unsure || party.lead.reply === 'coming');
   const unsure = parties
     .filter((party) => party.lead.reply !== 'coming')
     .reduce((sum, party) => sum + peopleIn(party), 0);
   const groupRank = (party: WaitingParty) => groupOf(party) ?? '';
   const matching = shownParties(parties, filter);
+  const count = peopleInParties(matching);
+  const seatedIds = new Set(
+    plan.guests.filter((guest) => guest.seat != null).map((guest) => guest.id),
+  );
+  const followsSeatedLead = ({ lead }: WaitingParty) =>
+    lead.fullName == null && lead.leadId != null && seatedIds.has(lead.leadId);
   const shown = matching
     .filter((party) => leaveOut?.has(party.lead.id) !== true)
     .sort(
       (a, b) =>
+        Number(followsSeatedLead(b)) - Number(followsSeatedLead(a)) ||
         (groupRank(a) === ''
           ? 1
           : groupRank(b) === ''
             ? -1
             : groupRank(a).localeCompare(groupRank(b))) ||
-        (a.lead.fullName ?? '').localeCompare(b.lead.fullName ?? ''),
+        seatingName(t, a.lead).localeCompare(seatingName(t, b.lead)),
     );
   const inProposal = matching.length - shown.length;
   const searching = filter.search.trim() !== '' || filter.groups.length > 0;
   const nobodySeated = plan.guests.every((guest) => guest.seat == null);
-  const groups = [
-    ...new Set(
-      parties
-        .filter((party) => filter.unsure || party.lead.reply === 'coming')
-        .map((party) => groupOf(party) ?? ''),
-    ),
-  ]
+  const groups = [...new Set(listed.map(groupRank))]
     .map((group) => ({
       group,
-      n: parties
-        .filter(
-          (party) =>
-            (filter.unsure || party.lead.reply === 'coming') && (groupOf(party) ?? '') === group,
-        )
-        .reduce((sum, party) => sum + peopleIn(party), 0),
+      n: peopleInParties(listed.filter((party) => groupRank(party) === group)),
     }))
     .sort((a, b) => (a.group === '' ? 1 : b.group === '' ? -1 : a.group.localeCompare(b.group)));
 
-  const title = (party: WaitingParty) =>
-    party.companions.length > 0
-      ? t('seating.partyTitle', {
-          name: party.lead.fullName ?? '',
-          count: party.companions.length,
-        })
-      : (party.lead.fullName ?? '');
+  const title = (party: WaitingParty) => partyTitle(t, party);
 
   return (
     <div className="st-stack is-tray">
@@ -129,7 +121,7 @@ export function SeatTray({
       {filter.unsure && unsure > 0 && (
         <p className="st-line is-strong">{t('seating.moreUnsure', { count: unsure })}</p>
       )}
-      {count === 0 && (!filter.unsure || unsure === 0) && !searching ? (
+      {listed.length === 0 && !searching ? (
         <p className="st-line" id={TRAY_SAID}>
           {nobodySeated ? t('seating.nobodyComing') : t('seating.everyoneSeated')}
         </p>
@@ -220,7 +212,7 @@ export function SeatTray({
                       onClick={() => onPick(on ? null : party.lead.id)}
                     >
                       <span className="st-avatar" aria-hidden="true">
-                        {initialsOf(party.lead.fullName ?? '')}
+                        {initialsOf(seatingName(t, party.lead))}
                       </span>
                       <span className="st-row-words">
                         <span className="st-row-name">{title(party)}</span>

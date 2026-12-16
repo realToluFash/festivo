@@ -32,6 +32,8 @@ export interface Problem {
   detail?: string;
   correlationId?: string;
   violations?: Violation[];
+  /** On a menu Cost refused 422 (sc-100): the event's currency now, which a form opened before it changed shows as the field's prefix. */
+  currency?: string;
   /** On a 429 that names its instant for the reader, such as "Sunday, Oct 18 at 17:09 WAT". */
   retryAt?: string;
   /** On a refused two-factor code after the first factor passed: send it back with the next code instead. */
@@ -41,11 +43,19 @@ export interface Problem {
   /** On `plan_limit_reached`: the organisation whose limit it is, which Ask an owner sends to, and whether it is on a contract (sc-100169). */
   organisationId?: string;
   onContract?: boolean;
+  /** On a refused approval of a credit back (sc-147455): the credits earlier credit backs have left on its line. */
+  left?: number;
+  /** On a refund Paddle refused (sc-147456): Paddle's own words. */
+  paddle?: string;
+  /** On a refund of a payment with another already in flight (sc-147456). */
+  refund?: 'in_flight';
   /** On `plan_limit_reached`: the plan's key, such as `free` (sc-3930). */
   plan?: string;
   /** On `plan_limit_reached`: how many the limit counts now, and how many the plan allows. */
   used?: number;
   allowed?: number;
+  /** On `plan_limit_reached` while Soirely support's raise is the value in force (sc-169213): the plan's own value, which applies again at `endsAt`, and the raise's last minute written for the reader, as its start email writes it. */
+  raised?: { planAllowed: number; endsAt: string; until: string } | null;
   /** On `plan_limit_reached` for people, or `event_capacity_reached`: how many people the refused change would add. */
   adding?: number;
   /** On `event_capacity_reached`: the people per event no plan lifts, and how many are on the event. */
@@ -59,6 +69,8 @@ export interface Problem {
   providerEmail?: string;
   /** On `oauth_only`, `session_timed_out`, `provider_kept_by_rule` or `two_factor_kept_by_rule`: the organisation whose rule it is (sc-69, sc-609). */
   organisation?: string;
+  /** On a support plans version move (sc-147458): `withdrawn` for a version gone since the list loaded, `already_on` for the one the subscription is on. */
+  plansVersion?: 'withdrawn' | 'already_on';
   /** On `domain_managed` (sc-563), with `organisation` naming the home organisation: the managed address's domain. */
   domain?: string;
   /** On `oauth_only`: the providers this account may sign in with instead. */
@@ -117,6 +129,10 @@ export interface Problem {
   current?: unknown;
   /** On `covered_records_changed`: Their data as a guest's request covers it now, which `asTheirDataPage` reads (sc-30193). */
   page?: unknown;
+  /** On `terms_not_accepted` (sc-158263): the effective date of the Terms in force, YYYY-MM-DD, which a press accepts by sending it back. */
+  termsInForce?: string;
+  /** On `budget_changed_since_draft` (sc-108): each cost added after the draft was made, `at` an ISO 8601 instant. */
+  added?: { lineId: string; label: string; at: string }[];
   /** On `payer_covers_costs` (sc-91): the costs the payer covers, in the budget's order, and how many. */
   lineIds?: string[];
   /** And on `menu_change_asks` (sc-3913): how many people the change asks again, for `course`, `whom` they are, and on `allergen` the added allergens they have recorded. */
@@ -124,6 +140,12 @@ export interface Problem {
   course?: { id: string; name: string };
   whom?: 'picked' | 'everyone' | 'allergen';
   allergens?: string[];
+  /** On Move's `precondition_failed` (sc-3894): the schedule as it stands now, which `asSchedule` reads. */
+  schedule?: unknown;
+  /** On Move's `move_outside`: each item the move would start outside the event's times, at that wall-clock start. */
+  movedOutside?: { id: string; title: string; startsAt: string }[];
+  /** On `move_undo_stale`: the item that changed after the move. */
+  changedItem?: string;
   /** On a night-screen press that changed nothing: the earlier press it lost to, its presser's name and when, in the event's zone (sc-3895). */
   superseded_by?: { name: string; at: string };
   /** On `paid_separately` (sc-3944): the renewal from which the organisation has paid on its own. */

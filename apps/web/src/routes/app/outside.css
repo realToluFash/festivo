@@ -38,3 +38,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+
+/* The top row ends where the event's card does, as the no-org demo and frame 23 put the Assistant button. */
+.outside-top {
+  max-width: var(--deskColumn);
+}

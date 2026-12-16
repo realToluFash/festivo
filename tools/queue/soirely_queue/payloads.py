@@ -1,6 +1,7 @@
 """The payload for each kind of work: what the role needs to act, and the commands to act
 with, filled in. Anything more is one `sq <role> <read>` away."""
 
+import subprocess
 import time
 
 from . import github, store
@@ -32,6 +33,17 @@ def next_lines(p, *commands):
     p.add("", "Next:")
     for command in commands:
         p.add(f"  {command}")
+
+
+def story_branch(story_id):
+    """The story's branch on origin, as last fetched, or None."""
+    try:
+        out = subprocess.run(["git", "branch", "-r", "--list", f"origin/*sc-{story_id}/*"],
+                             capture_output=True, text=True, timeout=10).stdout.split()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    names = [name.removeprefix("origin/") for name in out]
+    return next((name for name in names if not name.startswith("ux/")), names[0] if names else None)
 
 
 def story_for(p, db, story, kind_role):
@@ -76,7 +88,10 @@ def inbox(p, db, row, story):
             V.pr_status(p, pr, compact=True)
     p.add("", f"The story's sections: {'; '.join(h for h, _, _ in T.sections(story['description']))}"
               f" (`{SQ} {p.role} story sc-{story['id']} --section <name>`)")
-    next_lines(p, f"{SQ} {p.role} comment sc-{story['id']} --reply-to <id> --text \"…\"",
+    next_lines(p, f"{SQ} {p.role} comment sc-{story['id']} --reply-to <id> --to <asker> "
+                  "--text \"…\"   (an answer, a question, a change for them to check)",
+               f"{SQ} {p.role} comment sc-{story['id']} --reply-to <id> --untagged "
+                  "--text \"…\"   (only confirms: wakes nobody)",
                f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
 
 
@@ -115,8 +130,6 @@ def review(p, db, row, story, pr, cache):
             p.add(*[f"  {sha} {message}" for sha, message in own[-10:]])
         except github.GitHubError as error:
             p.add("", f"(no delta since {verdict['sha'][:7]}: {error})")
-    if pr["checks"] == "red":
-        p.add("", f"Checks are red: `{SQ} lead checks {pr['number']}` names them.")
     n = pr["number"]
     next_lines(p, f"{SQ} lead diff {n} <path> [<path>…]   (one file's diff; --all for every file)",
                f"{SQ} lead story sc-{story['id']} --section <name>",
@@ -156,6 +169,10 @@ def checks_red(p, pr, story, row):
         log = github.failed_log(check["link"], tail=40)
         if log:
             p.add(*["    " + line for line in log.splitlines()])
+    entry = (store.get_meta(p.db, "reran_red") or {}).get(str(pr["number"])) or {}
+    if entry.get("head") == pr["head_sha"] and entry.get("state") == "reran":
+        p.add("", "sq already reran these jobs once at this head, and they failed again: read "
+                  "the failure before rerunning it.")
     next_lines(p, f"fix it in your checkout, push; or `{SQ} {p.role} rerun {pr['number']}` "
                   "for a flaky job",
                f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
@@ -179,6 +196,9 @@ def merge(p, pr, story, row):
     elif W.design_pr(pr):
         merges = (f"merges at the passed sha once it changes only {', '.join(R.DEMO)}; "
                   f"sc-{story['id']} stays {story['state']} and no tester is told")
+        if R.DEMO_ONLY in story["labels"] and story["state"] == "Needs Design":
+            merges += (". It is demo only: once its demo is whole, move it to Ready For Dev, "
+                       "and the product manager sends it to QA")
     elif W.ops_pr(story, pr):
         merges = (f"merges at the passed sha; sc-{story['id']} is "
                   f"{R.builder_of(story['labels'])}'s story and stays {story['state']}")
@@ -202,6 +222,45 @@ def close(p, pr, story, row):
     next_lines(p, f"{SQ} {p.role} pr-close {pr['number']} --text \"sc-{story['id']} is archived: "
                   "<why, and where its change went>\"",
                f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
+
+
+def loop(p, db, row):
+    found = next((each for each in W.blocking_loops(store.stories(db))
+                  if row["story_id"] in {s["id"] for s in each}), None)
+    if not found:
+        p.add("The loop is broken already: nothing to do.")
+        return next_lines(p, f"{SQ} {p.role} done {row['id']} --note \"already broken\"")
+    ids = {s["id"] for s in found}
+    p.add("These stories block each other, so none of them is ever offered to a builder:")
+    for story in found:
+        inside = [b for b in W.blockers(story) if b in ids]
+        p.add(f"  sc-{story['id']} [{story['state']}] {story['name']} · blocked by "
+              + ", ".join(f"sc-{b}" for b in inside))
+    p.add("", "Read each one, decide which is really built first, and remove the link that "
+              "says otherwise. Move any AC that depended on it to the story that now comes after.")
+    first = found[0]
+    other = next(b for b in W.blockers(first) if b in ids)
+    return next_lines(p, f"{SQ} {p.role} story sc-{first['id']}",
+                      f"{SQ} {p.role} relate sc-{other} sc-{first['id']} --verb blocks --remove",
+                      f"{SQ} {p.role} done {row['id']} --note \"<the order you chose>\"")
+
+
+def demo_merged(p, db, row, story, pr):
+    p.add(*V.header(story))
+    if pr:
+        V.pr_status(p, pr, compact=True)
+    if p.role == "ux":
+        p.add("", "This story is demo only, so its merged demo is its whole build. Once the "
+                  "demo is whole and the Demo: line names its pull requests, hand it on: from "
+                  "Ready For Dev the product manager moves it to Ready For QA. If another "
+                  "pull request of the demo is still to come, leave it here and say so in "
+                  "the note.")
+        return next_lines(p, f"{SQ} {p.role} move sc-{story['id']} \"Ready For Dev\"",
+                          f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
+    p.add("", "This story is demo only, so its merged demo is its whole build: move it to "
+              "Ready For QA for the testers.")
+    return next_lines(p, f"{SQ} {p.role} move sc-{story['id']} \"Ready For QA\"",
+                      f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
 
 
 def stranded(p, db, row):
@@ -353,8 +412,24 @@ def render(p, db, row, cache):
         return close(p, pr, story, row)
     if kind == "stranded":
         return stranded(p, db, row)
+    if kind == "loop":
+        return loop(p, db, row)
+    if kind == "demo-merged":
+        return demo_merged(p, db, row, story, pr)
     if kind in ("pick", "sweep"):
         return digests.render(p, db, row)
+    if kind == "held" and p.role not in R.TESTERS:
+        story_for(p, db, story, p.role)
+        branch = story_branch(story["id"])
+        p.add("", f"sc-{story['id']} is In Progress under your claim with no pull request. "
+                  + (f"Its branch: {branch}." if branch else "No branch of it is on origin."),
+              "Carry on building it and open the pull request, or give it back if you cannot "
+              "build it here: with --mac if it needs an iOS simulator this machine lacks, so "
+              "a developer on the Mac claims it next.")
+        return next_lines(p, f"{SQ} {p.role} pr-create --head <branch> --title \"…\"",
+                          f"{SQ} {p.role} unclaim sc-{story['id']} [--mac] "
+                          "--text \"<why you gave it back>\"",
+                          f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
     if kind == "held":
         story_for(p, db, story, p.role)
         p.add("", "You claimed this and no report followed. Test it now if your stack answers; "

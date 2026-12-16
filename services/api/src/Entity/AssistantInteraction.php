@@ -57,8 +57,12 @@ class AssistantInteraction
     #[ORM\Column(type: Types::STRING, length: 40, nullable: true)]
     private ?string $provider;
 
+    /** The model that took the turn last: the one that answered, or the one whose failure the person was shown. */
     #[ORM\Column(type: Types::STRING, length: 80, nullable: true)]
     private ?string $model;
+
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $fellBack;
 
     #[ORM\Column(type: Types::STRING, length: 8)]
     private string $locale;
@@ -157,6 +161,7 @@ class AssistantInteraction
         int $cacheCreationInputTokens = 0,
         int $cacheReadInputTokens = 0,
         ?string $promptVersion = null,
+        bool $fellBack = false,
     ) {
         $this->id = Uuid::v7();
         $this->occurredAt = new DateTimeImmutable();
@@ -170,6 +175,7 @@ class AssistantInteraction
         $this->usageFeature = $usageFeature;
         $this->provider = $provider;
         $this->model = $model;
+        $this->fellBack = $fellBack;
         $this->locale = $locale;
         $this->outcome = $outcome;
         $this->systemPrompt = $systemPrompt;
@@ -240,6 +246,11 @@ class AssistantInteraction
     public function getModel(): ?string
     {
         return $this->model;
+    }
+
+    public function fellBack(): bool
+    {
+        return $this->fellBack;
     }
 
     public function getLocale(): string

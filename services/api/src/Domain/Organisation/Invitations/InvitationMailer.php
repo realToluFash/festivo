@@ -47,7 +47,7 @@ final readonly class InvitationMailer
 
         $paragraphs[] = $this->userMailer->line('invitation.ignore', $locale);
 
-        $this->userMailer->send(AccountMail::Invitation, $invitation->getEmail(), $locale, 'invitation.subject', $paragraphs, $parameters, source: InvitationDeliveries::source($invitation));
+        $this->userMailer->send(AccountMail::Invitation, $invitation->getEmail(), $locale, 'invitation.subject', $paragraphs, $parameters, source: InvitationDeliveries::source($invitation), organisation: $organisation->getId());
     }
 
     public function link(#[SensitiveParameter] string $token): string

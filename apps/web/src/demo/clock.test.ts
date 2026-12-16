@@ -2,9 +2,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { formatTimeOfDay } from '@soirely/domain';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { writtenTime } from './clock.ts';
+import { writtenTime, zoneName } from './clock.ts';
 
 const TWELVE_HOUR = /\b(AM|PM)\b|a\.m\.|p\.m\./u;
 
@@ -102,5 +102,31 @@ describe('every time in the web’s demo, on the 24-hour clock (sc-31722)', () =
 
     expect(files.length).toBeGreaterThan(20);
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('London in winter reads GMT in every browser (sc-169213)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('writes GMT where the browser’s ICU writes GMT+0, and leaves other offsets alone', () => {
+    const Real = Intl.DateTimeFormat;
+    vi.stubGlobal('Intl', {
+      ...Intl,
+      DateTimeFormat: function (language: string, options: Intl.DateTimeFormatOptions) {
+        const real = new Real(language, options);
+        const offset = options.timeZone === 'Africa/Lagos' ? 'GMT+1' : 'GMT+0';
+        return {
+          formatToParts: (at: Date) =>
+            real
+              .formatToParts(at)
+              .map((part) => (part.type === 'timeZoneName' ? { ...part, value: offset } : part)),
+        };
+      },
+    });
+
+    expect(zoneName('2026-12-18T23:59:00Z', 'Europe/London')).toBe('GMT');
+    expect(zoneName('2026-12-18T23:59:00Z', 'Africa/Lagos')).toBe('GMT+1');
+    expect(zoneName('2026-12-18T23:59:00Z', 'Europe/Lisbon')).toBe('GMT+0');
+    expect(zoneName('2026-12-18T23:59:00Z', 'Atlantic/Canary')).toBe('GMT+0');
   });
 });

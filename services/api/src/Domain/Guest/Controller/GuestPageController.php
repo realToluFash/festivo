@@ -77,7 +77,7 @@ final readonly class GuestPageController
         return $this->answered($this->guest($request));
     }
 
-    /** `emailLink` is true for a reply confirmed from one of the invitation email's answer links (sc-1291), which the host's list names. `whatsApp` is the ticked Send me updates on WhatsApp, with its words as shown (sc-3950), recorded only once the answer is: a refused send records no agreement. Refused 422 for an answer the page does not offer, for WhatsApp words left out, a place that is not the guest's, or one sent as unnamed that has a name (sc-48740), or a need it does not know (sc-3778), 409 `event_paused` or `event_concluded` by the event's phase, and 409 `replies_closed` from the start; answers the page as it now stands. */
+    /** `emailLink` is true for a reply confirmed from one of the invitation email's answer links (sc-1291), which the host's list names. `whatsApp` is the ticked Send me updates on WhatsApp, with its words as shown (sc-3950), recorded only once the answer is: a refused send records no agreement. Refused 422 for an answer the page does not offer, for WhatsApp words left out, a place that is not the guest's, or one sent as unnamed that has a name (sc-48740), or a need it does not know (sc-3778), and 422 `guest_not_household` for `coming` false from a guest not invited as a household (sc-5223), 409 `event_paused` or `event_concluded` by the event's phase, and 409 `replies_closed` from the start; answers the page as it now stands. */
     #[Route('/api/guest-links/reply', name: 'guest_links_reply', methods: ['POST'])]
     #[PublicAccess]
     public function reply(Request $request): JsonResponse
@@ -99,6 +99,7 @@ final readonly class GuestPageController
                 'needs' => Type\optional(Type\nullable(self::needsShape())),
             ]))),
             'whatsApp' => Type\optional(Type\nullable(WhatsAppConsents::shown())),
+            'coming' => Type\optional(Type\bool()),
         ]));
         $guest = $this->invitationLinks->guestFor($body['token']) ?? throw ApiException::notFound('access.not_found');
         $answer = GuestReply::tryFrom($body['answer']);
@@ -119,7 +120,7 @@ final readonly class GuestPageController
         $this->guestAnswers->answer(
             $guest,
             $answer,
-            $this->guestRules->pageReply($body['companions'] ?? [], $body['needs'] ?? null, $body['unnamed'] ?? []),
+            $this->guestRules->pageReply($body['companions'] ?? [], $body['needs'] ?? null, $body['unnamed'] ?? [], $body['coming'] ?? null),
             source: ($body['emailLink'] ?? false) ? GuestReplySource::EmailLink : GuestReplySource::GuestPage,
         );
 
@@ -223,6 +224,8 @@ final readonly class GuestPageController
                 ],
                 'needs' => $needsOf($guest),
                 'places' => Iter\count($places),
+                'household' => $guest->isInvitedAsHousehold(),
+                'coming' => !$guest->isInvitedAsHousehold() || !$guest->isNotComingByGuest(),
                 'companions' => Vec\map(
                     $named,
                     static fn (Guest $companion): array => [

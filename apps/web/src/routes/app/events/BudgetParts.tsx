@@ -1,6 +1,7 @@
 import { type RefObject, useId } from 'react';
 
 import { Glyph } from '../../../components/Glyph.tsx';
+import type { Pair } from './budgetArea.ts';
 
 export function MoneyField({
   label,
@@ -68,5 +69,20 @@ export function MoneyField({
         </p>
       )}
     </div>
+  );
+}
+
+/** Budget's figure pairs under a card's figure, as Budget, Against plan and Reports draw them. */
+export function Pairs({ pairs, washed = false }: { pairs: readonly Pair[]; washed?: boolean }) {
+  return (
+    <dl className={washed ? 'bt-pairs is-washed' : 'bt-pairs'}>
+      {pairs.map((one) => (
+        <div key={one.label} className="bt-pair">
+          <dt>{one.label}</dt>
+          <dd className="bt-pair-figure">{one.figure}</dd>
+          {one.sub !== '' && <dd className="bt-pair-sub">{one.sub}</dd>}
+        </div>
+      ))}
+    </dl>
   );
 }

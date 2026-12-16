@@ -554,11 +554,13 @@ const CODE = codePath();
 export function DoorCode({
   words,
   companions,
+  household,
   heading,
   cardRef,
 }: {
   words: Words;
   companions: number;
+  household: boolean;
   heading?: string;
   cardRef?: (card: HTMLDivElement | null) => void;
 }) {
@@ -580,7 +582,7 @@ export function DoorCode({
         <div ref={cardRef} className="gp-day-card">
           <p className="gp-day-door">{words.doorTitle}</p>
           {code}
-          <p className="gp-sub">{words.doorLine(companions)}</p>
+          <p className="gp-sub">{words.doorLine(companions, household)}</p>
           {wallet && <WalletButton {...wallet} />}
         </div>
         {wallet && <WalletLine {...wallet} />}
@@ -593,7 +595,7 @@ export function DoorCode({
       <h2 id="gp-door" className="gp-h2 is-19">
         {words.doorTitle}
       </h2>
-      <p className="gp-sub">{words.doorLine(companions)}</p>
+      <p className="gp-sub">{words.doorLine(companions, household)}</p>
       {code}
       {wallet && <WalletButton {...wallet} start />}
       {wallet && <WalletLine {...wallet} start />}

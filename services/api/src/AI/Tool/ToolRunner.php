@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\AI\Tool;
 
+use App\AI\Reference\ReferenceBook;
 use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
@@ -37,18 +38,19 @@ final readonly class ToolRunner
     {
         $allowed = $this->allowed($scope);
 
-        return Dict\filter($this->toolRegistry->all(), static fn (Tool $tool): bool => $tool->isIn($context) && Iter\contains($allowed, $tool->declaration->permission));
+        return Dict\filter($this->toolRegistry->all(), static fn (Tool $tool): bool => $tool->isIn($context) && Iter\contains($allowed, $tool->declaration->permission) && $tool->isOffered($scope));
     }
 
     /**
      * A tool the person may not use, or that the turn's context does not hold, is refused exactly as one that does not exist, so the refusal says nothing about what lies behind a permission or in another context. No tool may save a change, and a propose tool's answer is checked before it leaves (sc-3985).
      *
      * @param array<string, mixed> $args
-     * @param string               $locale the reasons a part is left out are worded in
+     * @param string               $locale     the reasons a part is left out are worded in
+     * @param ?ReferenceBook       $references the conversation's, for a tool that reads the guests the model names
      *
      * @return array<string, mixed>
      */
-    public function run(ToolScope $scope, AssistantContext $context, string $name, array $args, string $locale): array
+    public function run(ToolScope $scope, AssistantContext $context, string $name, array $args, string $locale, ?ReferenceBook $references = null): array
     {
         $tool = $this->available($scope, $context)[$name] ?? throw new ApiException(ErrorCode::BadRequest, 'assistant.tool_unknown', parameters: ['{tool}' => $name]);
         $connection = $this->entityManager->getConnection();
@@ -56,8 +58,8 @@ final readonly class ToolRunner
 
         try {
             $scope = $scope->running($tool->declaration->permission);
-            $result = $this->readOnlyGuard->reading(function () use ($tool, $scope, $args, $locale): array {
-                $answer = $tool->call($scope, $args);
+            $result = $this->readOnlyGuard->reading(function () use ($tool, $scope, $args, $locale, $references): array {
+                $answer = $tool->call($scope, $args, $references);
                 $this->entityManager->flush();
 
                 return match ($tool->declaration->access) {

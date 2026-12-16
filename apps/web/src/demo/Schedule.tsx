@@ -30,7 +30,23 @@ import { Wrong } from './MenuServed.tsx';
 import { keptInbox, waitingLine } from './messages.ts';
 import { MENU_EVENT, menuAt } from './menuServed.ts';
 import { MoveDialog, MoveSteps } from './RunMove.tsx';
-import { type MoveStep, type Place, MW, choose, placesFor, samePlace, undone } from './runMove.ts';
+import {
+  type MoveMade,
+  type MoveStep,
+  type NotUndone,
+  type Place,
+  MW,
+  choose,
+  moveKey,
+  movedCount,
+  notUndoneWords,
+  placesFor,
+  reorder,
+  restoreOrder,
+  samePlace,
+  touchedBy,
+  undone,
+} from './runMove.ts';
 import {
   type Course,
   type Errors,
@@ -62,6 +78,7 @@ import {
   formOf,
   fitsOn,
   formPlaces,
+  goneOf,
   headingLine,
   holderOf,
   itemOf,
@@ -70,9 +87,12 @@ import {
   lastsHelp,
   moveWindow,
   placeHelp,
+  placeHeadingId,
+  SCHEDULE_TITLE,
   placeOf,
   placesOn,
   readerOf,
+  restoredAt,
   scheduleStart,
   startsCell,
   tablesOn,
@@ -303,6 +323,7 @@ function ScheduleView({
   const [stale, setStale] = useState(first.conflict != null);
   const [asking, setAsking] = useState(first.asking);
   const [deleted, setDeleted] = useState<Item | null>(first.deleted);
+  const [deletedAt, setDeletedAt] = useState(-1);
   const [unrestored, setUnrestored] = useState(first.unrestored);
   const [picking, setPicking] = useState(first.picking);
   const [failed, setFailed] = useState(first.failed);
@@ -318,10 +339,25 @@ function ScheduleView({
   );
   const [failsNext, setFailsNext] = useState(first.failsNext);
   const [moving, setMoving] = useState(first.moving);
+  const [deletedNext, setDeletedNext] = useState(first.deletedNext);
   const [staleNext, setStaleNext] = useState(first.staleNext);
-  const [moved, setMoved] = useState(first.moved);
+  const [marksNext, setMarksNext] = useState(first.marksNext);
+  const [offlineNext, setOfflineNext] = useState(first.offlineNext);
+  const [moved, setMoved] = useState<MoveMade | null>(() =>
+    first.moved == null
+      ? null
+      : {
+          id: first.movedId ?? '',
+          title: first.items.find((one) => one.id === first.movedId)?.title ?? '',
+          changes: first.moved,
+          no: 0,
+        },
+  );
+  const [orderBefore, setOrderBefore] = useState<string[] | null>(null);
   const [changedSince, setChangedSince] = useState(first.changedSince);
-  const [notUndone, setNotUndone] = useState<string | null>(null);
+  const [undoOffline, setUndoOffline] = useState(first.undoOffline);
+  const [notUndone, setNotUndone] = useState<NotUndone | null>(null);
+  const [marks, setMarks] = useState(first.marks);
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<string | null>(null);
   const presses = useRef(0);
@@ -373,21 +409,25 @@ function ScheduleView({
   const shownPlace = picked != null && places.includes(picked) ? picked : (places[0] ?? MAIN);
   const line = headingLine(items, day, reader);
   const dayWord = dayName(day, reader);
-  const marks = first.marks;
   const movingItem = moving == null ? null : (items.find((one) => one.id === moving.id) ?? null);
   const movingTrack = movingItem == null ? [] : trackOf(items, movingItem, marks);
   const moveStep: MoveStep | null =
-    moving == null || movingItem == null
-      ? null
-      : moving.place == null
-        ? { kind: 'places' }
-        : choose(
-            movingTrack,
-            moving.id,
-            moving.place,
-            fitsOn(dayOf(movingItem.starts)),
-            moving.stale,
-          );
+    moving?.gone != null
+      ? { kind: 'deleted', title: moving.gone.title }
+      : moving == null || movingItem == null
+        ? null
+        : moving.place == null
+          ? { kind: 'places', changed: moving.stale }
+          : withOffline(
+              choose(
+                movingTrack,
+                moving.id,
+                moving.place,
+                fitsOn(dayOf(movingItem.starts)),
+                moving.stale,
+              ),
+              moving.offline === true,
+            );
   const time = (minutes: number) => timeOf(wallAt(minutes), reader);
 
   function placesOf(one: Item): Place[] {
@@ -417,21 +457,55 @@ function ScheduleView({
   }
 
   function cancelMove() {
-    const id = moving?.id;
+    const was = moving;
     setMoving(null);
-    if (id != null) focusAfter.current = `ro-grip-${id}`;
+    if (was == null) return;
+    const grip = `ro-grip-${was.id}`;
+    focusAfter.current =
+      was.gone?.back ?? (document.getElementById(grip) == null ? `ro-open-${was.id}` : grip);
+  }
+
+  /** A 412, a 409 or a live update: the list again while its place is still offered, else the places, both under the amber line. */
+  function afterChange(nextItems: Item[], nextMarks: Readonly<Record<string, Mark>>) {
+    if (moving?.place == null || movingItem == null) return;
+    setItems(nextItems);
+    setMarks(nextMarks);
+    const place = moving.place;
+    const still = placesFor(trackOf(nextItems, movingItem, nextMarks), moving.id).some((one) =>
+      samePlace(one, place),
+    );
+    setMoving({ id: moving.id, place: still ? place : null, stale: true });
   }
 
   function applyMove() {
-    if (moving == null || moveStep?.kind !== 'changes') return;
-    if (staleNext != null) {
-      setItems(staleNext);
-      setStaleNext(null);
-      setMoving({ ...moving, stale: true });
+    if (moving == null || moving.place == null || movingItem == null) return;
+    if (moveStep?.kind !== 'changes') return;
+    if (offlineNext) {
+      setOfflineNext(false);
+      setMoving({ ...moving, offline: true });
       return;
     }
-    setItems((was) => withChanges(was, moveStep.changes));
-    setMoved(moveStep.changes);
+    if (deletedNext) {
+      setDeletedNext(false);
+      setItems(items.filter((one) => one.id !== moving.id));
+      setMoving({ ...moving, place: null, stale: true, gone: goneOf(items, movingItem, marks) });
+      return;
+    }
+    if (staleNext != null || marksNext != null) {
+      afterChange(staleNext ?? items, marksNext ?? marks);
+      setStaleNext(null);
+      setMarksNext(null);
+      return;
+    }
+    const place = moving.place;
+    setOrderBefore(items.map((one) => one.id));
+    setItems((was) => reorder(withChanges(was, moveStep.changes), moving.id, place, movingTrack));
+    setMoved({
+      id: moving.id,
+      title: movingItem.title,
+      changes: moveStep.changes,
+      no: (moved?.no ?? 0) + 1,
+    });
     setChangedSince(null);
     setSaid('');
     setMoving(null);
@@ -440,14 +514,28 @@ function ScheduleView({
 
   function undoMove() {
     if (moved == null) return;
-    if (changedSince != null) {
-      setNotUndone(changedSince);
-      setChangedSince(null);
+    if (undoOffline) {
+      setUndoOffline(false);
+      setNotUndone('offline');
       focusAfter.current = 'ro-not-undone';
       return;
     }
-    setItems((was) => withChanges(was, undone(moved)));
+    if (changedSince != null) {
+      setNotUndone(changedSince);
+      setChangedSince(null);
+      setMoved(null);
+      focusAfter.current = 'ro-not-undone';
+      return;
+    }
+    setNotUndone(null);
+    setItems((was) => {
+      const back = withChanges(was, undone(moved.changes));
+
+      return orderBefore == null ? back : restoreOrder(back, orderBefore);
+    });
     setSaid(MW.undone);
+    setMoved(null);
+    focusAfter.current = `ro-grip-${moved.id}`;
   }
 
   function openAdd() {
@@ -503,9 +591,9 @@ function ScheduleView({
   }
 
   /** A move's Undo restores nothing once one of its items has changed since (sc-3894). */
-  function touch(id: string) {
-    const change = moved?.find((one) => one.id === id);
-    if (change != null) setChangedSince((was) => was ?? change.title);
+  function touch(id: string, deleted = false) {
+    const title = touchedBy(moved, id);
+    if (title != null) setChangedSince((was) => was ?? { title, deleted });
   }
 
   function keep(saved: Item, words: string) {
@@ -572,7 +660,8 @@ function ScheduleView({
 
   function remove() {
     if (editing == null) return;
-    touch(editing.id);
+    touch(editing.id, true);
+    setDeletedAt(items.findIndex((one) => one.id === editing.id));
     setItems((was) => was.filter((one) => one.id !== editing.id));
     setDeleted(editing);
     setUnrestored(null);
@@ -604,7 +693,7 @@ function ScheduleView({
   function undo() {
     if (deleted == null) return;
     const back = deleted;
-    setItems((was) => [...was, back]);
+    setItems((was) => restoredAt(was, back, deletedAt));
     setDay(dayOf(back.starts));
     setDeleted(null);
     setSaid(RW.restored(back.title));
@@ -632,7 +721,9 @@ function ScheduleView({
         <ScheduleCrumbs event={event} tell={tell} />
         <header className="gs-top ro-chrome ro-top">
           <div className="mn-head">
-            <h1 className="gs-title">{`${RW.title} · ${dayWord}`}</h1>
+            <h1 id={SCHEDULE_TITLE} className="gs-title" tabIndex={-1}>
+              {`${RW.title} · ${dayWord}`}
+            </h1>
             {line != null && <p className="mn-sub">{line}</p>}
           </div>
           {items.length > 0 && (
@@ -720,7 +811,7 @@ function ScheduleView({
         {notUndone != null && (
           <p id="ro-not-undone" className="ro-limit ro-unsaid ro-chrome" role="alert" tabIndex={-1}>
             <Broken />
-            {MW.undoRefused(notUndone)}
+            {notUndoneWords(notUndone)}
           </p>
         )}
         {unrestored != null && (
@@ -909,17 +1000,17 @@ function ScheduleView({
           }}
         />
       )}
-      {movingItem != null && moveStep != null && (
-        <MoveDialog title={movingItem.title} onCancel={cancelMove}>
+      {moving != null && moveStep != null && (
+        <MoveDialog title={moving.gone?.title ?? movingItem?.title ?? ''} onCancel={cancelMove}>
           <MoveSteps
-            title={movingItem.title}
+            title={moving.gone?.title ?? movingItem?.title ?? ''}
             lead={false}
-            places={placesOf(movingItem)}
+            places={movingItem == null ? [] : placesOf(movingItem)}
             step={moveStep}
             time={time}
             window={moveWindow(reader)}
             leave={MW.cancel}
-            onPlace={(place) => setMoving({ id: movingItem.id, place, stale: false })}
+            onPlace={(place) => setMoving({ id: moving.id, place, stale: false })}
             onMove={applyMove}
             onCancel={cancelMove}
           />
@@ -927,8 +1018,8 @@ function ScheduleView({
       )}
       {moved != null && deleted == null && (
         <Toast
-          key={moved.map((one) => `${one.id}${one.to}`).join()}
-          words={MW.moved(moved.length)}
+          key={moveKey(moved)}
+          words={MW.moved(movedCount(moved.changes, moved.id))}
           counted={{ said: MW.undoOpen }}
           onUndo={undoMove}
           onClose={() => setMoved(null)}
@@ -1023,7 +1114,7 @@ function PlaceTable({
   onOpen: (one: Item) => void;
   move: RowMove | null;
 }) {
-  const id = `ro-place-${place.replace(/\W+/g, '-').toLowerCase()}`;
+  const id = placeHeadingId(place);
   const over = (key: string) =>
     move == null
       ? {}
@@ -1831,4 +1922,8 @@ function Switch({
       </button>
     </div>
   );
+}
+
+function withOffline(step: MoveStep, offline: boolean): MoveStep {
+  return step.kind === 'changes' && offline ? { ...step, offline } : step;
 }

@@ -71,6 +71,9 @@ export const VW = {
   cost: 'Cost',
   costHelp: 'Only people who can see Budget see this.',
   pricedIn: (code: string) => `Last priced in ${code}. Set this event’s cost.`,
+  /** sc-100: the 422 for a form opened before the event's currency changed; the typed number stays. */
+  staleCurrency: (code: string) =>
+    `This event’s currency is now ${code}. Check the cost and save again.`,
   editAria: (variant: string) => `Edit ${variant}`,
   removeAria: (variant: string) => `Remove ${variant}…`,
   actionsFor: (variant: string) => `Actions for ${variant}`,
@@ -247,11 +250,11 @@ let made = 0;
 export function savedVariant(
   form: VariantForm,
   was: Variant | null,
-  { where, lang, budget }: Omit<VariantCheck, 'others'>,
+  { lang, budget }: Omit<VariantCheck, 'others'>,
 ): Variant {
   made += 1;
   const amount = form.amount.trim();
-  const currency = where === 'event' ? EVENT_CURRENCY : form.currency;
+  const currency = form.currency === '' ? EVENT_CURRENCY : form.currency;
   const read = budget && amount !== '' ? readPrice(amount, lang, currency) : null;
   const price: Price | null = !budget
     ? (was?.price ?? null)
@@ -598,7 +601,7 @@ export function libraryMoiMoi(): Variant[] {
       'everyone',
       ['eggs'],
       ['vegetarian', ...halal()],
-      priced(150000, 'NGN'),
+      priced(400, 'GBP'),
     ),
   ];
 }

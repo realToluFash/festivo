@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,13 +9,25 @@ import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
-import { Text } from '../../components/Text.tsx';
+import { Text, type TextHandle } from '../../components/Text.tsx';
 import { Toast } from '../../components/Toast.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { useModalOpen } from '../../updateRequired.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { MoveSheet } from './MoveSheet.tsx';
-import { type Change, type MoveStep, type Place, MW, choose, placesFor } from './runMove.ts';
+import {
+  type MoveMade,
+  type MoveStep,
+  type NotUndone,
+  type Place,
+  MW,
+  choose,
+  moveKey,
+  movedCount,
+  notUndoneWords,
+  placesFor,
+  touchedBy,
+} from './runMove.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { BellRow, EventFrame } from '../events/EventFrame.tsx';
@@ -42,12 +54,18 @@ import {
   type TrackView,
   NIGHT_EVENT_NAME,
   NW,
+  afterChange,
   cakeLonger,
+  danceStarted,
+  goneLandsOn,
+  goneOn,
+  withoutItem,
   dismiss,
   fitsDay,
   headerWords,
   nextSaid,
   nightAt,
+  orderOf,
   pickerTracks,
   pressDone,
   pressMove,
@@ -116,19 +134,46 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
   const [chosen, setChosen] = useState<string | null>(first.chosen);
   const [moving, setMoving] = useState(first.moving);
   const [staleNext, setStaleNext] = useState(first.staleNext);
-  const [moved, setMoved] = useState<{ trackId: string; changes: Change[] } | null>(
-    first.moved == null ? null : { trackId: 'hall', changes: first.moved },
+  const [deletedNext, setDeletedNext] = useState(first.deletedNext);
+  const [goneNext, setGoneNext] = useState(first.goneNext);
+  const [offlineNext, setOfflineNext] = useState(first.offlineNext);
+  const [undoOffline, setUndoOffline] = useState(first.undoOffline);
+  const [moved, setMoved] = useState<
+    (MoveMade & { trackId: string; order: string[]; tries: number }) | null
+  >(() =>
+    first.moved == null
+      ? null
+      : {
+          trackId: 'hall',
+          id: 'cake',
+          title:
+            first.night.tracks
+              .find((one) => one.id === 'hall')
+              ?.items.find((one) => one.id === 'cake')?.title ??
+            first.moved.find((one) => one.id === 'cake')?.title ??
+            '',
+          changes: first.moved,
+          order: first.movedOrder,
+          tries: 0,
+          no: 0,
+        },
   );
   const [changedSince, setChangedSince] = useState(first.changedSince);
-  const [notUndone, setNotUndone] = useState<string | null>(null);
+  const [notUndone, setNotUndone] = useState<NotUndone | null>(null);
+  /** The toast closes itself after Undo; an Undo that never reached the API shows it again. */
+  const undoAgain = useRef(false);
   const [menuOpen, setMenuOpen] = useState(first.menuOpen);
   const tracks = pickerTracks(night);
   const track = tracks.find((one) => one.id === trackId) ?? tracks[0];
   const view = track == null ? null : trackView(night, track, locale);
   const chosenRow = view?.later.find((row) => row.item.id === chosen) ?? null;
-  const sheetShown = useModalOpen(kind !== 'tabletLandscape' && chosenRow != null);
+  const gone = chosenRow == null ? (moving?.gone ?? null) : null;
+  const sheetWanted = kind !== 'tabletLandscape' && (chosenRow != null || gone != null);
+  const sheetShown = useModalOpen(sheetWanted);
   const rows = useRef(new Map<string, ViewInstance>());
-  const [back, setBack] = useState<{ id: string } | null>(null);
+  const laterHeading = useRef<TextHandle | null>(null);
+  /** Lands on Later's heading when `id` is null or has no row there. */
+  const [back, setBack] = useState<{ id: string | null } | null>(null);
   const [held, setHeld] = useState<HeldCards>(() => heldAtStart(first.night));
   const [pushOn, setPushOn] = useState(true);
   const [more, setMore] = useState(false);
@@ -136,7 +181,10 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
   useEffect(() => {
     if (back == null) return;
     const later = setTimeout(
-      () => moveScreenReaderFocus(rows.current.get(back.id) ?? null),
+      () =>
+        moveScreenReaderFocus(
+          (back.id == null ? undefined : rows.current.get(back.id)) ?? laterHeading.current,
+        ),
       SETTLED_MS,
     );
     return () => clearTimeout(later);
@@ -151,6 +199,12 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
     setMoving(null);
   };
   const close = () => {
+    if (moving?.gone != null) {
+      setBack({ id: goneLandsOn(view?.later ?? [], moving.gone.back) });
+      setChosen(null);
+      setMoving(null);
+      return;
+    }
     if (chosen != null) setBack({ id: chosen });
     setChosen(null);
     setMoving(null);
@@ -159,48 +213,83 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
   const slots = track == null ? [] : slotsOf(track);
   const places = chosen == null ? [] : placesFor(slots, chosen);
   const moveStep: MoveStep | null =
-    moving == null || chosen == null || track == null
-      ? null
-      : moving.place == null
-        ? { kind: 'places' }
-        : choose(slots, chosen, moving.place, fitsDay(track.day), moving.stale);
-  const leaveMove = () => setMoving(null);
+    moving?.gone != null
+      ? { kind: 'deleted', title: moving.gone.title }
+      : moving == null || chosen == null || track == null
+        ? null
+        : moving.place == null
+          ? { kind: 'places', changed: moving.changed }
+          : withOffline(
+              choose(slots, chosen, moving.place, fitsDay(track.day), moving.stale),
+              moving.offline,
+            );
+  const leaveMove = () => (moving?.gone != null ? close() : setMoving(null));
   const backOut = () => (moveStep == null ? close() : leaveMove());
   const applyMove = () => {
-    if (moving == null || moveStep?.kind !== 'changes') return;
-    if (staleNext) {
-      setNight({ ...night, tracks: cakeLonger(night.tracks) });
-      setStaleNext(false);
-      setMoving({ ...moving, stale: true });
+    if (moving == null || chosen == null || moveStep?.kind !== 'changes') return;
+    if (offlineNext) {
+      setOfflineNext(false);
+      setMoving({ ...moving, offline: true });
       return;
     }
-    setMoved({ trackId: id, changes: moveStep.changes });
+    if (deletedNext && track != null) {
+      setDeletedNext(false);
+      setNight({ ...night, tracks: withoutItem(night.tracks, chosen) });
+      setMoving({ ...moving, place: null, gone: goneOn(track, chosen) });
+      return;
+    }
+    if (staleNext || goneNext) {
+      const next = staleNext ? { ...night, tracks: cakeLonger(night.tracks) } : danceStarted(night);
+      const now = next.tracks.find((one) => one.id === id);
+      setNight(next);
+      setStaleNext(false);
+      setGoneNext(false);
+      if (now != null) setMoving({ ...afterChange(now, chosen, moveStep.place), offline: false });
+      return;
+    }
+    setMoved({
+      trackId: id,
+      id: chosen,
+      title: chosenRow?.item.title ?? '',
+      changes: moveStep.changes,
+      order: orderOf(night, id),
+      tries: 0,
+      no: (moved?.no ?? 0) + 1,
+    });
     setNotUndone(null);
     setChangedSince(null);
-    if (chosen != null) setBack({ id: chosen });
-    press(pressMove(night, id, moveStep.changes));
+    setBack({ id: chosen });
+    press(pressMove(night, id, chosen, moveStep.place, moveStep.changes));
   };
   const undoMove = () => {
     if (moved == null) return;
+    if (undoOffline) {
+      setUndoOffline(false);
+      setNotUndone('offline');
+      undoAgain.current = true;
+      setMoved({ ...moved, tries: moved.tries + 1 });
+      return;
+    }
     if (changedSince != null) {
       setNotUndone(changedSince);
       setChangedSince(null);
       return;
     }
-    setNight(pressUndoMove(night, moved.trackId, moved.changes));
+    setNotUndone(null);
+    setNight(pressUndoMove(night, moved.trackId, moved.changes, moved.order));
   };
   const move: ChosenMove = {
     places,
     step: moveStep,
     time: (minutes) => timeIn(locale, minutes),
-    onOpen: () => setMoving({ place: null, stale: false }),
-    onPlace: (place) => setMoving({ place, stale: false }),
+    onOpen: () => setMoving({ place: null, stale: false, changed: false, offline: false }),
+    onPlace: (place) => setMoving({ place, stale: false, changed: false, offline: false }),
     onMove: applyMove,
     onLeave: leaveMove,
   };
   const touch = (item: string) => {
-    const change = moved?.trackId === id ? moved.changes.find((one) => one.id === item) : undefined;
-    if (change != null) setChangedSince((was) => was ?? change.title);
+    const title = moved?.trackId === id ? touchedBy(moved, item) : null;
+    if (title != null) setChangedSince((was) => was ?? { title, deleted: false });
   };
   const acts: Acts = {
     done: (item) => {
@@ -319,7 +408,7 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
           {notUndone != null && (
             <View style={styles.alert} accessibilityRole="alert" testID="night.move.notUndone">
               <Text size={14} weight="semibold" style={[styles.attention, styles.grow]}>
-                {MW.undoRefused(notUndone)}
+                {notUndoneWords(notUndone)}
               </Text>
               <SecondaryButton
                 label={NW.dismiss}
@@ -355,6 +444,7 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
             locale={locale}
             chosen={chosen}
             acts={acts}
+            heading={laterHeading}
           />
           <DemoOnly title={NW.demoOnly}>
             <Text size={14} style={styles.secondary}>
@@ -398,16 +488,20 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
             </DemoOnly>
           )}
         </ScrollView>
-        {kind === 'tabletLandscape' && chosenRow != null && (
+        {kind === 'tabletLandscape' && (chosenRow != null || gone != null) && (
           <View style={[styles.docked, { paddingBottom: insets.bottom }]}>
-            <Chosen
-              row={chosenRow}
-              view={view}
-              manage={night.manage}
-              move={move}
-              onClose={close}
-              acts={acts}
-            />
+            {chosenRow != null ? (
+              <Chosen
+                row={chosenRow}
+                view={view}
+                manage={night.manage}
+                move={move}
+                onClose={close}
+                acts={acts}
+              />
+            ) : (
+              gone != null && <Deleted title={gone.title} move={move} onClose={close} />
+            )}
           </View>
         )}
       </View>
@@ -433,21 +527,25 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
               accessibilityElementsHidden
               importantForAccessibility="no"
             />
-            {chosenRow != null && (
+            {(chosenRow != null || gone != null) && (
               <View
                 style={[
                   phone ? styles.sheet : styles.dialog,
                   phone && { paddingBottom: insets.bottom + tokens.spaceXl },
                 ]}
               >
-                <Chosen
-                  row={chosenRow}
-                  view={view}
-                  manage={night.manage}
-                  move={move}
-                  onClose={close}
-                  acts={acts}
-                />
+                {chosenRow != null ? (
+                  <Chosen
+                    row={chosenRow}
+                    view={view}
+                    manage={night.manage}
+                    move={move}
+                    onClose={close}
+                    acts={acts}
+                  />
+                ) : (
+                  gone != null && <Deleted title={gone.title} move={move} onClose={close} />
+                )}
               </View>
             )}
           </View>
@@ -455,10 +553,13 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
       )}
       {moved != null && (
         <Toast
-          key={moved.changes.map((one) => `${one.id}${one.to}`).join()}
-          words={MW.moved(moved.changes.length)}
+          key={`${moveKey(moved)}-${moved.tries}`}
+          words={MW.moved(movedCount(moved.changes, moved.id))}
           onUndo={undoMove}
-          onClose={() => setMoved(null)}
+          onClose={() => {
+            if (undoAgain.current) undoAgain.current = false;
+            else setMoved(null);
+          }}
         />
       )}
     </EventFrame>
@@ -603,6 +704,7 @@ function Cards({
   locale,
   chosen,
   acts,
+  heading,
 }: {
   first: NightStart;
   night: Night;
@@ -611,6 +713,7 @@ function Cards({
   locale: string;
   chosen: string | null;
   acts: Acts;
+  heading: RefObject<TextHandle | null>;
 }) {
   if (first.loading) return <Skeleton layout={layout} />;
   if (view == null)
@@ -661,7 +764,9 @@ function Cards({
 
   const now = <NowCard view={view} locale={locale} manage={night.manage} acts={acts} />;
   const next = <NextCard view={view} manage={night.manage} acts={acts} />;
-  const later = <LaterCard view={view} manage={night.manage} chosen={chosen} acts={acts} />;
+  const later = (
+    <LaterCard view={view} manage={night.manage} chosen={chosen} acts={acts} heading={heading} />
+  );
 
   if (layout === 'tabletLandscape')
     return (
@@ -864,16 +969,24 @@ function LaterCard({
   manage,
   chosen,
   acts,
+  heading,
 }: {
   view: TrackView;
   manage: boolean;
   chosen: string | null;
   acts: Acts;
+  heading: RefObject<TextHandle | null>;
 }) {
   return (
     <View style={styles.card}>
       <View>
-        <Text size={13} weight="semibold" style={styles.secondary} accessibilityRole="header">
+        <Text
+          size={13}
+          weight="semibold"
+          style={styles.secondary}
+          accessibilityRole="header"
+          ref={heading}
+        >
           {NW.later.toUpperCase()}
         </Text>
         <Text size={13} style={styles.secondary}>
@@ -1046,6 +1159,33 @@ function Chosen({
           outlined
         />
       )}
+    </Panel>
+  );
+}
+
+/** A Move whose item was deleted under it (#154583): Move's own title, the line, and Leave it. */
+function Deleted({
+  title,
+  move,
+  onClose,
+}: {
+  title: string;
+  move: ChosenMove;
+  onClose: () => void;
+}) {
+  if (move.step == null) return null;
+
+  return (
+    <Panel title={`${NW.move}: ${title}`} onClose={onClose}>
+      <MoveSheet
+        title={title}
+        places={[]}
+        step={move.step}
+        time={move.time}
+        onPlace={move.onPlace}
+        onMove={move.onMove}
+        onLeave={move.onLeave}
+      />
     </Panel>
   );
 }
@@ -1387,3 +1527,7 @@ const styles = StyleSheet.create({
   boneShort: { width: '60%' },
   boneDark: { backgroundColor: tokens.colorDarkInset },
 });
+
+function withOffline(step: MoveStep, offline: boolean): MoveStep {
+  return step.kind === 'changes' && offline ? { ...step, offline } : step;
+}

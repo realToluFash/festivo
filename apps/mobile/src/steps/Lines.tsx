@@ -77,8 +77,16 @@ export function Plain({
 }
 
 /** What is wrong, in one line under the field, read out as it comes; `quiet` for a notice that is not an error. */
-export function Says({ words, quiet = false }: { words: string; quiet?: boolean }) {
-  useReadOut(words);
+export function Says({
+  words,
+  quiet = false,
+  attempt,
+}: {
+  words: string;
+  quiet?: boolean;
+  attempt?: unknown;
+}) {
+  useReadOut(words, { answer: attempt });
 
   return (
     <Text size={tokens.typeBody.size} style={[styles.says, quiet && styles.secondary]}>

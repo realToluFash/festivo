@@ -25,6 +25,12 @@ final class ServiceItemRepository extends ServiceEntityRepository
         return $this->findBy(['course' => $course]);
     }
 
+    /** @return list<ServiceItem> every item of the event with a state of its own, of any course */
+    public function findOnEvent(Event $event): array
+    {
+        return $this->findBy(['event' => $event], ['id' => 'ASC']);
+    }
+
     /** @return list<ServiceItem> every item of the event that is run out now, of any course */
     public function findRunOutOn(Event $event): array
     {

@@ -17,6 +17,12 @@ class Decide(unittest.TestCase):
     def test_changes_nobody_committed_are_never_touched(self):
         self.assertEqual(checkout.decide("lead", None, True), "leave-dirty")
 
+    def test_a_tester_s_checkout_stays_while_its_story_is_in_qa(self):
+        self.assertEqual(checkout.decide("qa8", None, False, story("In QA")), "fetch-only")
+
+    def test_a_tester_s_checkout_moves_when_its_story_is_not_in_qa(self):
+        self.assertEqual(checkout.decide("qa8", None, False, story("Passed QA")), "move-to-main")
+
     def test_a_detached_checkout_moves_to_main(self):
         self.assertEqual(checkout.decide("lead", None, False), "move-to-main")
 
@@ -127,6 +133,81 @@ class Prepare(unittest.TestCase):
         self.commit(self.origin, "b.txt", "two")
         _, note = checkout.prepare(self.role, "qa2")
         self.assertIsNone(note)
+
+    def test_a_stack_role_whose_checkout_moved_gets_its_packages_installed(self):
+        self.commit(self.origin, "b.txt", "two")
+        with mock.patch.object(checkout, "install_packages", return_value=None) as install:
+            checkout.prepare(self.role, "lead")
+        install.assert_called_once_with(self.role, "lead")
+
+    def test_a_checkout_that_did_not_move_installs_nothing(self):
+        with mock.patch.object(checkout, "install_packages", return_value=None) as install:
+            checkout.prepare(self.role, "lead")
+        install.assert_not_called()
+
+    def test_a_failed_install_is_told_to_the_worker(self):
+        self.commit(self.origin, "b.txt", "two")
+        with mock.patch.object(checkout, "install_packages", return_value="no composer"):
+            _, note = checkout.prepare(self.role, "lead")
+        self.assertEqual(note, "no composer")
+
+    def scripts(self):
+        """The checkout's install script, and a stack table that gives lead a stack."""
+        script = self.role / "scripts"
+        script.mkdir()
+        (script / "php-packages.mjs").write_text("")
+        (script / "dev-env.mjs").write_text("export const STACKS = {\n  lead: {},\n}\n")
+
+    def test_the_install_runs_the_script_only_for_a_role_with_a_stack(self):
+        self.scripts()
+        # The installed sq lives under .git, so the stacks are read from the checkout.
+        with mock.patch.object(checkout.subprocess, "Popen") as popen, \
+                mock.patch("soirely_queue.agents.REPO", self.role / ".git"):
+            self.assertIsNone(checkout.install_packages(self.role, "pm"))
+            popen.assert_not_called()
+            child = popen.return_value
+            child.communicate.return_value = ("", "")
+            child.returncode = 0
+            self.assertIsNone(checkout.install_packages(self.role, "lead"))
+        popen.assert_called_once()
+
+    def test_a_checkout_with_no_stack_table_installs_nothing_and_does_not_crash(self):
+        script = self.role / "scripts"
+        script.mkdir()
+        (script / "php-packages.mjs").write_text("")
+        with mock.patch.object(checkout.subprocess, "Popen") as popen, \
+                mock.patch("soirely_queue.agents.REPO", self.role / ".git"):
+            self.assertIsNone(checkout.install_packages(self.role, "lead"))
+        popen.assert_not_called()
+
+    def test_an_install_that_cannot_run_or_hangs_is_a_note_not_a_crash(self):
+        self.scripts()
+        with mock.patch.object(checkout.subprocess, "Popen", side_effect=FileNotFoundError("node")):
+            self.assertIn("could not be installed", checkout.install_packages(self.role, "lead"))
+
+    def test_a_hung_install_is_killed_with_everything_it_started(self):
+        self.scripts()
+        child = mock.MagicMock(pid=4242)
+        child.communicate.side_effect = [subprocess.TimeoutExpired("node", 1), ("", "")]
+        with mock.patch.object(checkout.subprocess, "Popen", return_value=child) as popen, \
+                mock.patch.object(checkout.os, "killpg") as killpg:
+            note = checkout.install_packages(self.role, "lead")
+        self.assertTrue(popen.call_args.kwargs["start_new_session"])
+        killpg.assert_called_once_with(4242, checkout.signal.SIGTERM)
+        self.assertIn("did not finish", note)
+
+    def test_an_install_nothing_can_stop_is_left_behind_not_waited_on(self):
+        self.scripts()
+        child = mock.MagicMock(pid=4242)
+        child.communicate.side_effect = subprocess.TimeoutExpired("node", 1)
+        with mock.patch.object(checkout.subprocess, "Popen", return_value=child), \
+                mock.patch.object(checkout.os, "killpg"):
+            note = checkout.install_packages(self.role, "lead")
+        calls = [call[0] for call in child.method_calls]
+        self.assertEqual(set(calls), {"communicate", "stdout.close", "stderr.close"})
+        waits = [call.kwargs.get("timeout") for call in child.communicate.call_args_list]
+        self.assertNotIn(None, waits)
+        self.assertIn("did not finish", note)
 
     def test_a_further_worker_gets_a_worktree_of_the_role_s_checkout_once(self):
         second = self.role.with_name("role-2")

@@ -142,7 +142,7 @@ describe('the form at each state', () => {
     expect(assist.said).toBe('6 fields proposed.');
     expect(assist.unread).toBe(2);
     expect(sourceLine(assist.proposals.start?.source ?? 'enquiry', 'en-US')).toBe(
-      'From the note of yesterday: “they’ve moved it to the 19th, same venue. Ceremony at 14:00 in the garden”',
+      'From the note written yesterday: “they’ve moved it to the 19th, same venue. Ceremony at 14:00 in the garden”',
     );
     expect(sourceLine(assist.proposals.timeZone?.source ?? 'enquiry', 'en-US')).toBe(
       'From the enquiry',
@@ -187,10 +187,10 @@ describe('the form at each state', () => {
 
   it('keeps a value typed while the draft is out', () => {
     const out = edited(drafting(assistFor(ADA), 'Ada Okafor'), 'venueName');
-    const mine = { ...ADA, venueName: 'Hampton Court Palace' };
+    const mine = { ...ADA, venueName: 'Palácio de Seteais' };
     const done = delivered(out, mine, ADA_ANSWER, ADA_NOTES);
 
-    expect(done.values.venueName).toBe('Hampton Court Palace');
+    expect(done.values.venueName).toBe('Palácio de Seteais');
     expect(done.assist.marks.venueName).toBe('edited');
   });
 

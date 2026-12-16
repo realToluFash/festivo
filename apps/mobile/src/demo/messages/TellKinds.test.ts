@@ -1,22 +1,33 @@
-import { init } from 'i18next';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { getFixedT, init, t } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../../i18n/locales/en.json';
+import pt from '../../i18n/locales/pt.json';
 
 import { sampleEvent } from '../events/EventsSample.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
-import { reduce, sectionsOf, startOf } from './MessagesModel.ts';
-import { W } from './MessagesWords.ts';
+import { changeToOf, reduce, sectionsOf, startOf } from './MessagesModel.ts';
+import { EVENT } from './MessagesSample.ts';
+import { receiptWordsOf } from './Reach.ts';
+import { W, say } from './MessagesWords.ts';
 import { tellChange } from './TellChange.ts';
 import {
+  NOTE_SENT,
   RUN,
   TELL_KINDS,
+  changeCardOf,
   changeTitle,
   dayStillToCome,
   eventBehind,
+  changeFollowOf,
   fieldEvents,
   figuresArrive,
+  heldWords,
   pressSend,
+  quietWords,
   runOf,
   sendingWords,
   sheetOf,
@@ -39,6 +50,113 @@ const sheet = (state: (typeof TELL_KINDS)[number]) => {
 
   return sheetOf(state, fields == null ? null : tellChange(fields.told, fields.now, 'en-US'));
 };
+
+describe('sc-4330: the change row names who it went to, by kind (pm on #178572)', () => {
+  it('says each kind’s audience, one guest by name, and a mixed send as each change’s', () => {
+    const to = (state: (typeof TELL_KINDS)[number]) => changeToOf(sheet(state));
+
+    expect(to('tellPause')).toBe('To invited guests, except those not coming');
+    expect(to('tellEndNow')).toBe('To invited guests, except those not coming');
+    expect(to('tellCallOff')).toBe('To all guests');
+    expect(to('tellResume')).toBe('To everyone told about the pause');
+    expect(to('tellTables')).toBe('To coming guests who have a table');
+    expect(to('tellMenu')).toBe('To guests who need to choose again');
+    expect(to('tellMenuOne')).toBe('To Lucía Ortega');
+    expect(to('tellLink')).toBe('To Kwame Mensah');
+    expect(to('tellMixed')).toBe('To the guests affected by each change');
+  });
+
+  it('leads the row in Messages with it', () => {
+    const m = startOf('changeRow', false);
+    expect(m.changeRow?.to).toBe('To invited guests, except those not coming');
+  });
+});
+
+describe('sc-4330: the opened change takes the guest’s subject (ux on #179093)', () => {
+  it('titles a call-off, an early end and a new link as their email did', () => {
+    expect(startOf('changeSentCallOff', false).changeRow?.subject).toBe(
+      say.calledOffSubject(EVENT),
+    );
+    expect(startOf('changeSentEndNow', false).changeRow?.subject).toBe(say.endedSubject(EVENT));
+    expect(startOf('changeSentLink', false).changeRow?.subject).toBe(say.linkSubject(EVENT));
+    expect(startOf('changeSent', false).changeRow?.subject).toBeUndefined();
+  });
+
+  it('draws the opened card with that subject, a note only when one was sent, and the gone receipt (#7198)', () => {
+    const card = (state: Parameters<typeof startOf>[0]) => changeCardOf(startOf(state, false));
+
+    expect(card('changeSentCallOff')).toEqual({
+      title: say.calledOffSubject(EVENT),
+      note: NOTE_SENT,
+      gone: false,
+    });
+    expect(card('changeSent')).toEqual({
+      title: say.changedSubject(EVENT),
+      note: NOTE_SENT,
+      gone: false,
+    });
+    expect(card('changeSentLink')).toEqual({
+      title: say.linkSubject(EVENT),
+      note: null,
+      gone: false,
+    });
+    expect(card('changeSentGone')).toEqual({
+      title: say.linkSubject(EVENT),
+      note: null,
+      gone: true,
+    });
+    expect(receiptWordsOf(1, 1, null, card('changeSentGone').gone)).toBe(
+      'No recipients remain on the guest list',
+    );
+  });
+
+  it("builds the conversation's change card from those words", () => {
+    const source = readFileSync(join(import.meta.dirname, 'Conversation.tsx'), 'utf8');
+    const change = source.slice(source.indexOf('const card = changeCardOf(m);'));
+    const stream = change.slice(0, change.indexOf('{mark.line}'));
+
+    expect(change.indexOf('const card = changeCardOf(m);')).toBe(0);
+    expect(stream).toContain('title={card.title}');
+    expect(stream).toMatch(/card\.note == null \? null : \(\s*<HostBubble\s+text=\{card\.note\}/u);
+    expect(stream).toContain('gone={card.gone}');
+    expect(stream).not.toMatch(/NOTE_SENT|changedSubject/u);
+  });
+
+  it('says a one-guest change whose guest has gone is to a guest no longer on the guest list (#179094, #179314)', () => {
+    const row = startOf('changeSentGone', false).changeRow;
+
+    expect(row?.to).toBe('To a guest no longer on the guest list');
+    expect(row?.gone).toBe(true);
+  });
+});
+
+describe('sc-179346: the gone receipt follow-up on the narrowest phone (#182466)', () => {
+  it('says To once, beside the audience alone, and is off once nobody is left', () => {
+    expect(changeFollowOf(startOf('changeSentGone', false))).toEqual({
+      to: 'A guest no longer on the guest list',
+      toWord: 'To',
+      follow: 0,
+    });
+    expect(changeFollowOf(startOf('changeSentGonePt', false))).toEqual({
+      to: 'Uma pessoa que já não está na lista de convidados',
+      toWord: 'Para',
+      follow: 0,
+    });
+    expect(changeFollowOf(startOf('changeSentLink', false))).toBeNull();
+  });
+
+  it('keeps the To wording on the row the follow-up hangs from', () => {
+    expect(startOf('changeSentGone', false).changeRow?.to).toBe(W.changeToGone);
+    expect(startOf('changeSentGonePt', false).changeRow?.to).toBe(pt.tellGuests.toGone);
+  });
+
+  it('keeps the To word whole and lets its chip wrap', () => {
+    const source = readFileSync(join(import.meta.dirname, 'Composers.tsx'), 'utf8');
+
+    expect(source).toMatch(/miniToWord: \{ flexShrink: 0,/u);
+    expect(source).toMatch(/chipWords: \{ flexShrink: 1,/u);
+  });
+});
 
 describe('sc-4330: tell guests about a change', () => {
   it('every kind is a state with its board', () => {
@@ -114,6 +232,57 @@ describe('sc-4330: tell guests about a change', () => {
     const mixed = sheet('tellMixed');
     expect(mixed.parts?.map((part) => part.item)).toEqual([W.newVenue, W.tablesShared]);
     expect(mixed.who).toBeNull();
+  });
+
+  it('the credits line names only the paid channels the audience gets (sc-171830)', () => {
+    const credits = (state: (typeof TELL_KINDS)[number]) => {
+      const figures = sheet(state).figures;
+      if (figures?.credits == null) throw new Error(`${state} has a cost.`);
+      return say.tellCredits(figures.credits, figures.sms > 0, figures.wa > 0);
+    };
+    expect(credits('tellLink')).toBe('WhatsApp messages use 5 credits.');
+    expect(credits('tellMenuOne')).toBe('WhatsApp messages use 4 credits.');
+    expect(credits('tellCallOff')).toBe('Texts and WhatsApp messages use 48 credits.');
+    expect(say.tellCredits(43, true, false)).toBe('Texts use 43 credits.');
+  });
+
+  it('the top-up line names the same paid channels as the credits line (sc-171830)', () => {
+    const held = (state: (typeof TELL_KINDS)[number]) => heldWords(sheet(state), t);
+    expect(held('tellHeld')).toBe(
+      '14 texts and WhatsApp messages will wait until you top up. Every email still goes.',
+    );
+    expect(held('tellHeldWhatsApp')).toBe(
+      '2 WhatsApp messages will wait until you top up. Every email still goes.',
+    );
+    expect(sheet('tellHeldWhatsApp').figures?.sms).toBe(0);
+    expect(held('tellHeldWhatsAppNoEmail')).toBe('2 WhatsApp messages will wait until you top up.');
+    expect(sheet('tellHeldWhatsAppNoEmail').figures?.email).toBe(0);
+    expect(heldWords({ ...sheet('tellHeldWhatsAppNoEmail'), held: 1 }, t)).toBe(
+      '1 WhatsApp message will wait until you top up.',
+    );
+  });
+
+  it.each([
+    ['tellHeld', 'bothHeld'],
+    ['tellHeldWhatsApp', 'whatsAppHeld'],
+    ['tellHeldWhatsAppNoEmail', 'whatsAppHeldNoEmail'],
+  ] as const)('reads the production family for %s', (state, key) => {
+    expect(heldWords(sheet(state), getFixedT('cimode'))).toBe(`tellGuests.${key}`);
+  });
+
+  it('shows no top-up line when nothing is held (sc-175678, #175887)', () => {
+    expect(heldWords({ ...sheet('tellHeldWhatsAppNoEmail'), held: 0 }, t)).toBeNull();
+    expect(heldWords({ ...sheet('tellHeld'), held: 0 }, t)).toBeNull();
+    expect(heldWords(sheet('tellHeldWhatsAppNoEmail'), t)).toBe(
+      '2 WhatsApp messages will wait until you top up.',
+    );
+  });
+
+  it('the quiet-hours line names the same paid channels as the credits line (sc-171830)', () => {
+    expect(quietWords(sheet('tellQuiet'))).toBe(
+      'Texts and WhatsApp messages to 3 people wait until 09:00, their time.',
+    );
+    expect(quietWords(sheet('tellLink'))).toBeNull();
   });
 
   it('Send says who it is sending to', () => {

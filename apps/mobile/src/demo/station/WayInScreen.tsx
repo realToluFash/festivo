@@ -12,7 +12,7 @@ import { wentOverviewOf, wentRowStateOf } from '../service/HowServiceWentRowBoar
 import { nightOf, rowLineOf } from '../myNight/myNightModel.ts';
 import { EVENT } from './stationModel.ts';
 import { overviewOf, wayInStateOf } from './wayInBoards.ts';
-import { ORGANISER_EVENT, type ServiceLink, type WayInOverview } from './wayInShown.ts';
+import { ORGANISER_EVENT, type ServiceLink, type WayInOverview, readsAt } from './wayInShown.ts';
 
 /** /demo/kitchen-way-in: the event's Overview with Kitchen station under Your night, or in its place (sc-95382). */
 export function WayInRoute() {
@@ -112,7 +112,14 @@ function OrganiserOverview({ shown }: { shown: Extract<WayInOverview, { page: 'o
 
   return (
     <EventsShell>
-      <EventScreen id={ORGANISER_EVENT} state={null} area={null} clock={shown.now} {...rows} />
+      <EventScreen
+        id={ORGANISER_EVENT}
+        state={null}
+        area={null}
+        clock={shown.now}
+        reader={readsAt(shown)}
+        {...rows}
+      />
     </EventsShell>
   );
 }

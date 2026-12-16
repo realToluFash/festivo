@@ -19,7 +19,7 @@ use Symfony\Component\Uid\Uuid;
 /** The outbox and the log (sc-104): one person, one channel, one send. The unique key is epic 36's idempotency key. */
 #[ORM\Entity(readOnly: true)]
 #[ORM\Table(name: 'notification_deliveries')]
-#[ORM\UniqueConstraint(name: 'uniq_notification_delivery_idempotency', columns: ['type', 'source_id', 'recipient_kind', 'recipient_id', 'channel'])]
+#[ORM\UniqueConstraint(name: 'uniq_notification_delivery_idempotency', columns: ['type', 'source_id', 'recipient_kind', 'recipient_id', 'channel', 'round'])]
 #[ORM\Index(name: 'idx_notification_delivery_next', columns: ['priority', 'next_attempt_at'], options: ['where' => "((status)::text = 'pending'::text)"])]
 #[ORM\Index(name: 'idx_notification_delivery_oldest', columns: ['next_attempt_at'], options: ['where' => "((status)::text = 'pending'::text)"])]
 #[ORM\Index(name: 'idx_notification_delivery_claimed', columns: ['claimed_at'])]
@@ -70,11 +70,19 @@ class NotificationDelivery
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $nextAttemptAt;
 
+    // @mago-expect analysis:unused-property The credit release and worker queries own this field.
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $creditReleaseSlotId = null;
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $sendBy = null;
 
     #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
     private int $attempts = 0;
+
+    /** 0 for a message's first send; each send again to a guest it did not reach takes the next (sc-3966). */
+    #[ORM\Column(type: Types::SMALLINT, options: ['default' => 0])]
+    private int $round = 0;
 
     #[ORM\Column(type: Types::STRING, length: 20, nullable: true, enumType: NotificationHold::class)]
     private ?NotificationHold $held = null;
@@ -108,7 +116,7 @@ class NotificationDelivery
     #[ORM\Column(type: Types::STRING, length: 254, nullable: true)]
     private ?string $address = null;
 
-    #[ORM\Column(type: Types::STRING, length: 20, nullable: true, enumType: DeliveryNotSentReason::class)]
+    #[ORM\Column(type: Types::STRING, length: 32, nullable: true, enumType: DeliveryNotSentReason::class)]
     private ?DeliveryNotSentReason $notSentReason = null;
 
     /** The receiving server's enhanced status code on a bounce (RFC 3463), "5.1.1" say. */
@@ -204,6 +212,11 @@ class NotificationDelivery
     public function getAttempts(): int
     {
         return $this->attempts;
+    }
+
+    public function getRound(): int
+    {
+        return $this->round;
     }
 
     public function getNextAttemptAt(): DateTimeImmutable

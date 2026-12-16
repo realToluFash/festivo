@@ -35,13 +35,26 @@ describe('a phone’s header title inside an event (sc-30413)', () => {
     expect(frame).not.toMatch(/untitled:\s*inEvent/u);
   });
 
-  it('stays on Edit details and every framed screen but the event’s Overview, a member’s page, Check-in, whose title scrolls with its list on a tablet, the night, Run view and All dates, whose body draws it under Back (sc-129079), and an enquiry that did not load, whose phone draws Back alone (sc-31226)', () => {
+  it('stays on Edit details and every framed screen but the event’s Overview, a member’s page, Check-in, whose title scrolls with its list on a tablet, the night, Run view and All dates, whose body draws it under Back (sc-129079), and an enquiry that did not load, which draws Back alone (sc-31226)', () => {
     const untitled = framed.filter((file) => frames(file).some((tag) => /\buntitled\b/u.test(tag)));
 
     expect(framed).toContain(join('app', 'events', '[id]', 'dates.tsx'));
     expect(untitled.sort()).toEqual(
       [MEMBERS_SCREEN, EVENT_SCREEN, CHECK_IN_SCREEN, ENQUIRY_SCREEN, ...PUSHED_SCREENS].sort(),
     );
+  });
+
+  it('gives an enquiry that did not load Back alone in every layout, a tablet upright and on its side included (sc-31226)', () => {
+    const frame = readFileSync(join('src', 'components', 'AppFrame.tsx'), 'utf8');
+    const screen = readFileSync(ENQUIRY_SCREEN, 'utf8');
+
+    expect(screen).toMatch(
+      /const alone = load\.kind === 'failed' \|\| load\.kind === 'notFound';/u,
+    );
+    expect(screen).toMatch(
+      /back=\{alone \? \{ \.\.\.back, overTop: true, alone: true \} : back\}/u,
+    );
+    expect(frame).toMatch(/if \(!page && back\?\.alone === true && !backHidden\)/u);
   });
 
   it('on the Overview, hands the card’s name the focus the frame’s title had', () => {

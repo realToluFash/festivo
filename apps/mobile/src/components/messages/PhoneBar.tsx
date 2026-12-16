@@ -1,4 +1,4 @@
-import { type RefObject, useState } from 'react';
+import { type ReactNode, type RefObject, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
@@ -14,6 +14,9 @@ export function PhoneBar({
   headRef,
   headFirst = false,
   testID,
+  action,
+  below,
+  detail,
 }: {
   title: string;
   onBack: () => void;
@@ -22,9 +25,16 @@ export function PhoneBar({
   /** A screen reader reads the title before the way back, as an opened conversation's focus order has it (sc-125896). */
   headFirst?: boolean;
   testID: string;
+  action?: ReactNode;
+  below?: ReactNode;
+  detail?: ReactNode;
 }) {
   const [sides, setSides] = useState({ nav: 0, left: 0, right: 0, title: 0 });
-  const place = barTitlePlace(sides, false, tokens.spaceXl);
+  const place = barTitlePlace(
+    action == null ? { ...sides, right: 0 } : sides,
+    action != null,
+    tokens.spaceXl,
+  );
   const back = (
     <View
       onLayout={(event) => setSides((now) => ({ ...now, left: event.nativeEvent.layout.width }))}
@@ -47,27 +57,50 @@ export function PhoneBar({
     </View>
   );
 
-  return (
-    <View
-      style={styles.bar}
-      onLayout={(event) => setSides((now) => ({ ...now, nav: event.nativeEvent.layout.width }))}
-    >
-      <Text
-        size={17}
-        weight="bold"
-        numberOfLines={1}
-        accessible={false}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={styles.measure}
-        onLayout={(event) => setSides((now) => ({ ...now, title: event.nativeEvent.layout.width }))}
+  const right =
+    action == null ? null : (
+      <View
+        onLayout={(event) => setSides((now) => ({ ...now, right: event.nativeEvent.layout.width }))}
+        style={place.moved ? styles.movedRight : undefined}
       >
-        {title}
-      </Text>
-      {headFirst && head}
-      {back}
-      {!headFirst && head}
-    </View>
+        {action}
+      </View>
+    );
+
+  return (
+    <>
+      <View
+        style={styles.bar}
+        onLayout={(event) => setSides((now) => ({ ...now, nav: event.nativeEvent.layout.width }))}
+      >
+        <Text
+          size={17}
+          weight="bold"
+          numberOfLines={1}
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={styles.measure}
+          onLayout={(event) =>
+            setSides((now) => ({ ...now, title: event.nativeEvent.layout.width }))
+          }
+        >
+          {title}
+        </Text>
+        {headFirst && head}
+        {back}
+        {!headFirst && head}
+        {right != null && <View style={styles.grow} />}
+        {!place.moved && right}
+      </View>
+      {below}
+      {(detail != null || place.moved) && (
+        <View style={styles.detail}>
+          {detail}
+          {place.moved && right}
+        </View>
+      )}
+    </>
   );
 }
 
@@ -86,6 +119,14 @@ const styles = StyleSheet.create({
     bottom: 0,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  grow: { flex: 1 },
+  movedRight: { alignSelf: 'flex-end' },
+  detail: {
+    paddingVertical: tokens.spaceLg,
+    paddingHorizontal: tokens.spaceXxl,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorBorder,
   },
   titleStart: { alignItems: 'flex-start' },
   measure: { position: 'absolute', top: 0, left: 0, opacity: 0 },

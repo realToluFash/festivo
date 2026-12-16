@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CHIEF_HOUSEHOLD,
+  firstOf,
+  splitFirst,
+  partyTitle,
+  restOf,
   chairMarksOf,
   chairSaid,
   chosenWords,
@@ -62,6 +67,7 @@ import {
   sampleTray,
   unsureLeft,
   peopleIn,
+  trayPeople,
   sectionDeleteWords,
   sectionLine,
   sideBySide,
@@ -71,7 +77,7 @@ import {
   endsLine,
   isTable,
 } from './seating.ts';
-import { seedOf } from './seatingSeed.ts';
+import { seatedWords, seedOf } from './seatingSeed.ts';
 
 function byId(id: string): Item {
   return sampleItems().find((item) => item.id === id)!;
@@ -92,6 +98,15 @@ describe('the sample (seating-a-spec §8)', () => {
     expect(coming.reduce((sum, party) => sum + peopleIn(party), 0)).toBe(12);
     expect(taken + 12).toBe(96);
     expect(items.filter((item) => item.kind !== 'row' && item.kind !== 'single')).toHaveLength(13);
+  });
+
+  it('counts Without a seat as the rows it lists, the undecided too while Not sure yet is on (sc-177723)', () => {
+    const tray = sampleTray();
+    const all = tray.reduce((sum, party) => sum + peopleIn(party), 0);
+
+    expect(trayPeople(tray, false)).toBe(12);
+    expect(trayPeople(tray, true)).toBe(all);
+    expect(all).toBeGreaterThan(12);
   });
 
   it('has one unusable chair, one held, and 36 seats free', () => {
@@ -294,6 +309,13 @@ describe('the room to scale (sc-4007)', () => {
     expect(chairSaid(chair)).toBe('Chidi Obi, Coming');
     expect(chairSaid({ ...chair, reply: 'notSure' as const })).toBe('Chidi Obi, Not sure yet');
     expect(chairSaid({ state: 'empty' })).toBe(chairWord({ state: 'empty' }));
+  });
+
+  it('says a proposed chair for a companion with no name is held for them, not whose guest they are', () => {
+    expect(chairWord({ state: 'empty', proposed: 'Guest of Amaka Eze' })).toBe(
+      'Proposed: held for a companion',
+    );
+    expect(chairWord({ state: 'empty', proposed: 'Amaka Eze' })).toBe('Proposed: Amaka Eze');
   });
 
   it('gives a chair the pointer only once it is a 44 target, table by table', () => {
@@ -591,10 +613,10 @@ describe('dates on paper (sc-4024)', () => {
 });
 
 describe('the states (§6)', () => {
-  it('links every state from the demo’s home, in sixteen groups', () => {
+  it('links every state from the demo’s home, in eighteen groups', () => {
     const links = SEATING_PAGES.flatMap((page) => page.states);
 
-    expect(SEATING_PAGES).toHaveLength(16);
+    expect(SEATING_PAGES).toHaveLength(18);
     expect(links).toHaveLength(SEATING_STATES.length);
     expect(links[0]?.to).toBe('/demo/events/evt-wed-4/seating');
   });
@@ -734,5 +756,69 @@ describe('countryName (sc-127585)', () => {
     ['not a code', 'en-US', 'not a code'],
   ])('%s reads %s in %s', (country, locale, name) => {
     expect(countryName(country, locale)).toBe(name);
+  });
+});
+
+describe('a household coming without its named guest in Without a seat (sc-5223)', () => {
+  it('waits led by its first named companion, the named guest neither named nor counted', () => {
+    expect(partyTitle(CHIEF_HOUSEHOLD)).toBe('Ifeoma Okonkwo-Williams + 2');
+    expect(peopleIn(CHIEF_HOUSEHOLD)).toBe(3);
+  });
+
+  it('passes to its next named companion, then reads its unnamed place as the named guest’s', () => {
+    const kamsi = restOf(CHIEF_HOUSEHOLD);
+    const place = restOf(kamsi);
+
+    expect(partyTitle(kamsi)).toBe('Kamsi Okonkwo-Williams + 1');
+    expect(partyTitle(place)).toBe('Guest of Chief Okonkwo-Williams');
+    expect(peopleIn(place)).toBe(1);
+  });
+
+  it('opens both states with the household first in Without a seat', () => {
+    expect(partyTitle(seedOf('householdWithout').tray[0]!)).toBe('Ifeoma Okonkwo-Williams + 2');
+
+    const left = seedOf('householdPlaceLeft');
+    expect(partyTitle(left.tray[0]!)).toBe('Guest of Chief Okonkwo-Williams');
+    expect(
+      left.plan.items
+        .flatMap((item) => item.chairs)
+        .filter((chair) => chair.who?.includes('Okonkwo')),
+    ).toHaveLength(2);
+  });
+});
+
+describe('a seated lead’s unnamed companions in Without a seat (sc-177723)', () => {
+  const ui = seedOf('companionsLeft');
+  const row = ui.tray[0]!;
+  const amakas = (tray: readonly { name: string }[]) =>
+    tray.filter((one) => one.name === 'Amaka Eze');
+
+  it('wait as one row of 2, Amaka Eze seated and counted once', () => {
+    expect(partyTitle(row)).toBe('Guest of Amaka Eze + 1');
+    expect(peopleIn(row)).toBe(2);
+    expect(amakas(ui.tray)).toHaveLength(1);
+    expect(
+      ui.plan.items.flatMap((item) => item.chairs).filter((chair) => chair.who === 'Amaka Eze'),
+    ).toHaveLength(1);
+  });
+
+  it('seat as a party, said as the companions, not as their lead', () => {
+    expect(firstOf(row)).toBe('Guest of Amaka Eze');
+    expect(seatedWords(row, 'Table 4', false)).toBe(
+      'Guest of Amaka Eze and 1 guest are at Table 4.',
+    );
+  });
+
+  it('at a short table, Seat just seats one and leaves Guest of Amaka Eze, then nobody', () => {
+    const { first, rest } = splitFirst(row);
+    expect(first.companions).toEqual(['Guest of Amaka Eze']);
+    expect(peopleIn(first)).toBe(1);
+    expect(partyTitle(rest!)).toBe('Guest of Amaka Eze');
+    expect(peopleIn(rest!)).toBe(1);
+    expect(splitFirst(rest!).rest).toBeNull();
+  });
+
+  it('leaves the household without its named guest as it reads today (sc-5223)', () => {
+    expect(partyTitle(restOf(restOf(CHIEF_HOUSEHOLD)))).toBe('Guest of Chief Okonkwo-Williams');
   });
 });

@@ -143,10 +143,10 @@ final class SmsKeywordsTest extends ApiTestCase
     public function anUnsignedOrWronglySignedTextIsRefusedAndStopsNothing(): void
     {
         $this->post(['From' => self::NUMBER, 'Body' => 'STOP'], null);
-        self::assertResponseStatusCodeSame(403);
+        self::assertResponseStatusCodeSame(401);
 
         $this->post(['From' => self::NUMBER, 'Body' => 'STOP'], $this->signature(['From' => self::NUMBER, 'Body' => 'HELP']));
-        self::assertResponseStatusCodeSame(403);
+        self::assertResponseStatusCodeSame(401);
 
         self::assertFalse($this->stopped($this->one));
     }

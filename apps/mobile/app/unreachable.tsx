@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../src/api.ts';
 import { PrimaryButton } from '../src/components/Buttons.tsx';
 import { LanguageChoice } from '../src/components/LanguageChoice.tsx';
+import { useSendingWords } from '../src/components/ReadOut.tsx';
 import { OnBrand, WelcomeBrand, WelcomeFrame } from '../src/components/Welcome.tsx';
 import { useLayout } from '../src/layout/useLayout.ts';
 import { tokens } from '../src/theme/tokens.ts';
@@ -20,6 +21,7 @@ export default function Unreachable() {
   const { kind } = useLayout();
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const sendingSaid = useSendingWords(retrying ? t('session.retrying') : undefined);
   const tries = useRef<Retry | null>(null);
 
   useEffect(() => {
@@ -40,9 +42,13 @@ export default function Unreachable() {
       api.health(signal).catch((error: unknown) => {
         if (error instanceof ApiUnreachableError || signal.aborted) throw error;
       });
+    let live = true;
     const current = retry(ask, {
       trying: setRetrying,
-      answered: () => router.replace(carryOn(link, to)),
+      answered: () =>
+        void sendingSaid().then(() => {
+          if (live) router.replace(carryOn(link, to));
+        }),
     });
     tries.current = current;
     const unsubscribe = connection.subscribe((change) => {
@@ -50,11 +56,12 @@ export default function Unreachable() {
     });
 
     return () => {
+      live = false;
       unsubscribe();
       current.stop();
       if (tries.current === current) tries.current = null;
     };
-  }, [link, to]);
+  }, [link, to, sendingSaid]);
 
   return (
     <WelcomeFrame
@@ -75,7 +82,8 @@ export default function Unreachable() {
       }
       choices={
         <PrimaryButton
-          label={retrying ? t('session.retrying') : t('status.retry')}
+          label={t('status.retry')}
+          busyLabel={t('session.retrying')}
           onPress={() => tries.current?.tap()}
           busy={retrying}
           testID="unreachable.retry"

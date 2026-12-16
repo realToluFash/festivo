@@ -1,0 +1,29 @@
+# sc-134695: a follow-up's check under a 2 s delay: greyed and inert while Send waits, then the countdown. Needs ${HOLD} (delay or delay8), ${METRO_URL}, ${EV1}, ${SENT}, ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- evalScript: ${http.get('http://127.0.0.1:13491/set/delay')}
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages&message=${SENT}
+- extendedWaitUntil: { visible: { id: messages.mini }, timeout: 40000 }
+- tapOn: { id: messages.mini }
+- extendedWaitUntil: { visible: { id: messages.body }, timeout: 20000 }
+- eraseText: 300
+- inputText: 'The gate code is 4512.'
+- tapOn: { id: messages.send }
+- extendedWaitUntil: { visible: { id: messages.check.go }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: messages.check.change }, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: messages.check.go, enabled: true }, timeout: 20000 }
+- evalScript: ${http.get('http://127.0.0.1:13491/set/' + HOLD)}
+- tapOn: { id: messages.check.go }
+- assertVisible: { id: messages.check.go, enabled: false }
+- takeScreenshot: waits-follow-${LAYOUT}
+- assertNotVisible: { id: messages.sending }
+- tapOn: { id: messages.check.later }
+- tapOn: { id: messages.check.change }
+- assertVisible: { id: messages.check }
+- assertNotVisible: { id: messages.countdown }
+- takeScreenshot: waits-follow-tapped-${LAYOUT}
+- extendedWaitUntil: { visible: { id: messages.countdown }, timeout: 20000 }
+- assertVisible: 'Sending in (10|9)…'
+- takeScreenshot: countdown-follow-${LAYOUT}
+- tapOn: { id: messages.countdown.cancel }
+- extendedWaitUntil: { visible: { id: messages.body }, timeout: 20000 }

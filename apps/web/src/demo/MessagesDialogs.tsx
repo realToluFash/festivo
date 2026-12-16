@@ -1,7 +1,8 @@
 import { useId, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
-import { CLOCK, ENDS, MATCHES, MW, UNKNOWN, ZONE, filled } from './messages.ts';
+import { CLOCK, ENDS, MATCHES, MW, UNKNOWN, ZONE, channelWord, filled } from './messages.ts';
+import { NW, type Sender, latestSenderOf } from './messagesNotice.ts';
 import { Dialog } from '../components/SettingsParts.tsx';
 
 const FOLD = (text: string) =>
@@ -17,14 +18,25 @@ export function MatchPicker({
   picks = MATCHES,
   first = { query: 'Dubois', picked: 'Camille Dubois' },
   hinted = true,
+  addressed = true,
+  senders = [],
+  failed = null,
 }: {
+  failed?: string | null;
   onMatch: (name: string) => void;
   onCancel: () => void;
   picks?: readonly { name: string; line: string }[];
   first?: { query: string; picked: string };
   hinted?: boolean;
+  /** False without guests.manage: the hint names no address (AC 37). */
+  addressed?: boolean;
+  senders?: readonly Sender[];
 }) {
   const search = useRef<HTMLInputElement>(null);
+  const [sender, setSender] = useState(() => latestSenderOf(senders));
+  const several = senders.length > 1;
+  const moving = senders[sender];
+  const senderName = useId();
   const [query, setQuery] = useState(first.query);
   const [picked, setPicked] = useState(first.picked);
   const name = useId();
@@ -42,6 +54,24 @@ export function MatchPicker({
       onConfirm={() => onMatch(picked)}
     >
       <div className="mg-pick">
+        {several && (
+          <fieldset className="mg-radios">
+            <legend className="mg-pick-legend">{NW.whichSender}</legend>
+            {senders.map((one, index) => (
+              <label key={one.id} className="mg-radio-row is-person">
+                <input
+                  type="radio"
+                  name={senderName}
+                  className="desk-radio"
+                  checked={index === sender}
+                  onChange={() => setSender(index)}
+                />
+                <span className="mg-pick-name">{senderTitle(one, senders)}</span>
+                <span className="mg-pick-line">{senderLine(one)}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
         <label className="mg-search">
           <Glyph name="search" size={16} />
           <input
@@ -53,7 +83,7 @@ export function MatchPicker({
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
-        <fieldset className="mg-radios" aria-describedby={hinted ? hintId : undefined}>
+        <fieldset className="mg-radios" aria-describedby={hinted || several ? hintId : undefined}>
           <legend className="desk-unseen">{MW.whoIsThis}</legend>
           {found.map((one) => (
             <label key={one.name} className="mg-radio-row is-person">
@@ -65,18 +95,56 @@ export function MatchPicker({
                 onChange={() => setPicked(one.name)}
               />
               <span className="mg-pick-name">{one.name}</span>
-              <span className="mg-pick-line">{one.line}</span>
+              {one.line !== '' && <span className="mg-pick-line">{one.line}</span>}
             </label>
           ))}
         </fieldset>
-        {hinted && (
+        {(hinted || several) && (
           <p id={hintId} className="mg-tell-hint">
-            {filled(MW.matchHint, { address: UNKNOWN.address, name: picked })}
+            {several && moving != null
+              ? moveHintOf(moving, picked)
+              : addressed
+                ? filled(MW.matchHint, { address: UNKNOWN.address, name: picked })
+                : filled(NW.matchHintNoAddress, { name: picked })}
+          </p>
+        )}
+        {failed != null && (
+          <p className="desk-error" role="alert">
+            <Glyph name="alert" size={15} weight={2.2} />
+            {failed}
           </p>
         )}
       </div>
     </Dialog>
   );
+}
+
+/** Without guests.manage the sender has no address to show (AC 27), so its channel names it, numbered in the conversation's order when another sender would read the same (#175588). */
+function senderTitle(sender: Sender, senders: readonly Sender[]): string {
+  if (sender.address != null) return sender.address;
+
+  const email = sender.channel === 'email';
+  const alike = senders.filter(
+    (one) => one.address == null && one.channel === sender.channel && one.why === sender.why,
+  );
+  if (alike.length < 2) return email ? NW.senderEmail : NW.senderNumber;
+
+  return filled(email ? NW.senderEmailNth : NW.senderNumberNth, { n: alike.indexOf(sender) + 1 });
+}
+
+function senderLine(sender: Sender): string {
+  const line =
+    sender.why === 'byHand'
+      ? filled(NW.senderByHand, { channel: channelWord(sender.channel) })
+      : filled(NW.senderShared, { channel: channelWord(sender.channel), count: sender.count });
+
+  return sender.last == null ? line : filled(NW.senderLast, { line, time: sender.last });
+}
+
+function moveHintOf(sender: Sender, name: string): string {
+  if (sender.address != null) return filled(NW.moveHint, { address: sender.address, name });
+
+  return filled(sender.channel === 'email' ? NW.moveHintEmail : NW.moveHintNumber, { name });
 }
 
 const SOONEST = Date.parse(CLOCK) + 5 * 60 * 1000;

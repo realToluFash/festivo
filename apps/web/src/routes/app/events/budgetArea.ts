@@ -4,6 +4,7 @@ import {
   type Translate,
   lineState,
   minorDigits,
+  minorMoney,
   numberFormat,
   readAmount,
   readFigure,
@@ -25,6 +26,58 @@ export {
 /** The web's `t` for the budget rules `@soirely/domain` holds, which name their words without the `budget.` before them. */
 export function budgetWords(t: TFunction): Translate {
   return (key: string, values: Record<string, string | number> = {}) => t(`budget.${key}`, values);
+}
+
+export interface Pair {
+  label: string;
+  figure: string;
+  sub: string;
+}
+
+/** The card's two per-head figures, Budget's on its card and Reports' on What it costs (sc-106). */
+export function perHeadPairs(
+  t: TFunction,
+  budget: Pick<EventBudget, 'perHead' | 'currency'>,
+  locale: string,
+): Pair[] {
+  const pair = (label: string, perHead: EventBudget['perHead']['confirmed']): Pair =>
+    perHead.amount == null
+      ? { label, figure: t('budget.noFigure'), sub: t('budget.nobodyYes') }
+      : {
+          label,
+          figure: wholeMoney(perHead.amount, budget.currency, locale),
+          sub: t('budget.coming', { count: perHead.heads }),
+        };
+
+  return [
+    pair(t('budget.perHeadSettled'), budget.perHead.confirmed),
+    pair(t('budget.perHeadIfAll'), budget.perHead.potential),
+  ];
+}
+
+/** The card's figure and the sentence under it, both from the figures as printed: one figure says replies do not change it, two say which end is which (sc-149071). */
+export function cardFigure(
+  t: TFunction,
+  budget: Pick<EventBudget, 'confirmed' | 'potential' | 'currency'>,
+  locale: string,
+): { figure: string; line: string } {
+  const figure = wholeRange(t, budget, budget.currency, locale);
+  const one = figure === wholeMoney(budget.confirmed, budget.currency, locale);
+
+  return { figure, line: t(one ? 'payers.fixedShare' : 'budget.rangeLine') };
+}
+
+/** The card's ranges in whole units (sc-92, "Picked, 7 Nov"): one figure when both ends agree. */
+export function wholeRange(
+  t: TFunction,
+  pair: Pick<EventBudget, 'confirmed' | 'potential'>,
+  currency: string,
+  locale: string,
+): string {
+  const low = wholeMoney(pair.confirmed, currency, locale);
+  const high = wholeMoney(pair.potential, currency, locale);
+
+  return low === high ? low : t('budget.range', { low, high });
 }
 
 export function currencySign(currency: string, locale: string): string {
@@ -86,6 +139,7 @@ export function basisLine(
   const count = numberFormat(locale).format(quantity.count);
 
   if (basis === 'per_staff_hour') return t('budget.basisLine.per_staff_hour');
+  if (basis === 'from_menu') return t('budget.basisLine.from_menu');
   if (basis === 'fixed') return t('budget.basisLine.fixed');
   if (quantity.count === 0) return reasonWords(budgetWords(t), quantity.reason);
   if (basis === 'per_head')
@@ -109,6 +163,13 @@ export function removedWords(t: TFunction, line: BudgetLine, locale: string): st
     name: line.label,
     amount: wholeMoney(line.cost.confirmed, line.currency, locale),
   });
+}
+
+/** sc-164563: a per head rate in a sentence, with no minor unit when it has none (£48, £12.50). */
+export function rateInSentence(rate: string, currency: string, locale: string): string {
+  return Number.isInteger(Number(rate))
+    ? wholeMoney(rate, currency, locale)
+    : minorMoney(rate, currency, locale);
 }
 
 export function sentPrice(typed: string, language: MoneyLanguage, currency: string): string | null {

@@ -37,6 +37,7 @@ import { type SeatStart, changedEight } from './seatAssistSeed.ts';
 import { useSeating } from './seatingContext.ts';
 import { type Ui, proposedUi } from './seatingSeed.ts';
 import './assistantPanel.css';
+import '../routes/app/events/seatAssist.css';
 import './seatAssist.css';
 
 const LOCALE = 'en-GB';
@@ -68,9 +69,8 @@ function Row({
   onDiscard: () => void;
 }) {
   const names = namesOf(
-    row.parties
-      .map((id) => partyOf(ui, id) ?? ui.undo?.tray.find((party) => party.id === id))
-      .filter((party): party is Party => party != null),
+    row.seated ??
+      row.parties.map((id) => partyOf(ui, id)).filter((party): party is Party => party != null),
   );
 
   if (row.at === 'discarded')
@@ -146,10 +146,10 @@ function SeatCard({ assist, fr }: { assist: SeatAssist; fr: boolean }) {
   const pending = rows.filter((row) => row.at === 'pending');
   const open = rows.filter((row) => row.at === 'pending' || row.at === 'stale');
   const guests = pending.reduce((sum, row) => sum + row.people, 0);
-  const title = (id: string) => {
-    const party = partyOf(ui, id);
+  const title = (one: { party: string; guest?: Party | undefined }) => {
+    const party = one.guest ?? partyOf(ui, one.party);
 
-    return party == null ? id : partyTitle(party);
+    return party == null ? one.party : partyTitle(party);
   };
 
   if (assist.phase === 'ended')
@@ -195,7 +195,7 @@ function SeatCard({ assist, fr }: { assist: SeatAssist; fr: boolean }) {
           <ul>
             {assist.notPlaced.map((one) => (
               <li key={one.party}>
-                <span className="sa-who">{title(one.party)}</span>
+                <span className="sa-who">{title(one)}</span>
                 <span className="sa-reason">
                   <Glyph name="warn" size={16} weight={2.2} />
                   <span>
@@ -213,7 +213,7 @@ function SeatCard({ assist, fr }: { assist: SeatAssist; fr: boolean }) {
           <ul>
             {assist.leftOut.map((one) => (
               <li key={one.party}>
-                <span className="sa-who">{title(one.party)}</span>
+                <span className="sa-who">{title(one)}</span>
                 <span className="sa-reason">
                   <Glyph name="alert" size={16} weight={2.2} />
                   <span>
@@ -289,7 +289,6 @@ export function SeatAside({
   const titleId = useId();
   const input = useRef<HTMLTextAreaElement>(null);
   const open = shared?.open ?? false;
-  const autoBy = ui.auto.by;
 
   const deliver = useEffectEvent((chip: Chip) => {
     setAnswering(null);
@@ -311,12 +310,6 @@ export function SeatAside({
       clearTimeout(done);
     };
   }, [answering]);
-
-  const end = useEffectEvent(() => set((now) => endedByAuto(now)));
-
-  useEffect(() => {
-    if (autoBy != null) end();
-  }, [autoBy]);
 
   if (shared == null || !open) return null;
 
@@ -523,7 +516,14 @@ export function SeatAside({
               <button
                 type="button"
                 className="desk-text"
-                onClick={() => set((now) => proposedUi(now, PRIYA, PROPOSED_AT))}
+                onClick={() =>
+                  set((now) =>
+                    endedByAuto(
+                      proposedUi({ ...now, bar: null, undo: null }, PRIYA, PROPOSED_AT),
+                      now.plan,
+                    ),
+                  )
+                }
               >
                 Priya runs Auto-seat by group
               </button>

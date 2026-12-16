@@ -54,7 +54,9 @@ describe('Change plans version on Billing in the support console (sc-147458)', (
     expect(subscription().getByText('2026-12-08, in force from 8 Dec 2026')).toBeDefined();
     expect(subscription().getAllByText('Plans version')).toHaveLength(3);
     expect(subscription().getByText(/By Ana Lima · Reason: Promised December/u)).toBeDefined();
-    expect(screen.getByText(/Moved to another plans version · Soirely support/u)).toBeDefined();
+    expect(
+      screen.getByText(/Moved Ìrè Events to another plans version · Soirely support/u),
+    ).toBeDefined();
   });
 
   it('refuses the version it is on and a missing reason, and sends nothing', async () => {
@@ -83,8 +85,42 @@ describe('Change plans version on Billing in the support console (sc-147458)', (
     expect(dialog().getByText('Choose a plans version.')).toBeDefined();
   });
 
+  it('says the list did not load, and lists none', async () => {
+    await billing('versionListFailed');
+
+    expect(dialog().getByRole('alert').textContent).toContain(
+      'The plans versions did not load. Close this and try again.',
+    );
+    expect(dialog().queryAllByRole('radio')).toHaveLength(0);
+  });
+
+  it('says a failed move changed nothing, keeps the choice, and Move tries again', async () => {
+    await billing('versionMoveFailed');
+
+    expect(dialog().getByRole('alert').textContent).toContain(
+      'The move did not go through, so nothing changed. Try again.',
+    );
+    expect(dialog().getByRole<HTMLInputElement>('radio', { name: /2026-12-08/u }).checked).toBe(
+      true,
+    );
+    expect(dialog().getByLabelText<HTMLInputElement>('Reason').value).not.toBe('');
+
+    fireEvent.click(dialog().getByRole('button', { name: 'Move' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain(
+      'Ìrè Events is now on plans version 2026-12-08.',
+    );
+  });
+
   it('opens from the page state only once: again, it opens with nothing chosen', async () => {
-    for (const state of ['versionChange', 'versionRefused', 'versionWithdrawn']) {
+    for (const state of [
+      'versionChange',
+      'versionRefused',
+      'versionWithdrawn',
+      'versionListFailed',
+      'versionMoveFailed',
+    ]) {
       await billing(state);
 
       fireEvent.click(dialog().getByRole('button', { name: en.settings.dialogCancel }));

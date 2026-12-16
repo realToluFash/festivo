@@ -31,11 +31,12 @@ import {
   heldCount,
   lastCell,
   meterCell,
+  neverOnEnterprise,
   paddleLink,
   sampleFor,
   supportBillingStateOf,
 } from './supportBilling.ts';
-import { type SupportCreditsState, creditsStateOf } from './supportCredits.ts';
+import { type SupportCreditsState, creditsSampleFor, creditsStateOf } from './supportCredits.ts';
 import { type SupportOverrideState, overrideStateOf } from './supportOverride.ts';
 import {
   type SupportVersionState,
@@ -47,7 +48,7 @@ import { type SupportRefundState, refundStateOf } from './supportRefund.ts';
 import { type SupportTrialState, trialSampleFor, trialStateOf } from './supportTrial.ts';
 import './billing.css';
 import './contract.css';
-import './supportBilling.css';
+import '../routes/support/supportBilling.css';
 
 const CURRENCY_NAMES: Record<Billing['currency'], string> = {
   USD: 'US dollars (USD)',
@@ -70,12 +71,13 @@ export function SupportBilling() {
         ? 'filled'
         : supportBillingStateOf(params.get('state'));
   const org = params.get('org');
-  const billing =
+  const sampled =
     trial != null
       ? trialSampleFor(trial)
       : version != null
         ? versionSampleFor(version)
         : sampleFor(state, org);
+  const billing = credits == null || sampled == null ? sampled : creditsSampleFor(credits, sampled);
   const { layers, covered, setHost } = useDeskLayers();
 
   if (
@@ -157,7 +159,7 @@ function BillingPage({
 
   const body: Record<Section, ReactNode> = {
     subscription: null,
-    account: <Account billing={billing} state={state} />,
+    account: <Account billing={billing} state={credits === 'nothingLeft' ? credits : state} />,
     rail: <Rail billing={billing} />,
     invoices: null,
     usage: <Usage billing={billing} />,
@@ -195,6 +197,7 @@ function BillingPage({
             key={section}
             org={billing.organisation.name}
             plan={billing.plan}
+            neverEnterprise={neverOnEnterprise(billing)}
             start={overrides}
             fallback={fallback(section)}
           />
@@ -345,7 +348,7 @@ function Account({ billing, state }: { billing: Billing; state: string }) {
             ) : (
               <li key={one.id}>
                 <Link
-                  className="desk-text"
+                  className="desk-text is-wraps"
                   to={`/demo/support/billing?state=${state}&org=${one.id}`}
                 >
                   {one.name}, Billing

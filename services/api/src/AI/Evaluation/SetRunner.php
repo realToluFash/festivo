@@ -6,6 +6,7 @@ namespace App\AI\Evaluation;
 
 use App\AI\Exception\CeilingUnkept;
 use App\AI\Interfaces\AssistantInterface;
+use App\AI\Model\Setting;
 use App\Enum\AssistantContext;
 use Closure;
 use Psl\Iter;
@@ -28,12 +29,12 @@ final readonly class SetRunner
      *
      * @throws CeilingUnkept when a ceiling is given for a model with no known price
      */
-    public function run(AssistantInterface $assistant, AssistantContext $context, array $questions, array $fixtures, ?Ceiling $ceiling, Closure $progress): SetRun
+    public function run(AssistantInterface $assistant, Setting $setting, AssistantContext $context, array $questions, array $fixtures, ?Ceiling $ceiling, Closure $progress): SetRun
     {
-        $price = Price::of($assistant->model());
+        $price = Price::of($setting->model);
 
         if (null !== $ceiling && null === $price) {
-            throw new CeilingUnkept(Str\format('No price is known for %s, so a ceiling cannot be kept.', $assistant->model()));
+            throw new CeilingUnkept(Str\format('No price is known for %s, so a ceiling cannot be kept.', $setting->model));
         }
 
         $runs = [];
@@ -53,7 +54,7 @@ final readonly class SetRunner
             }
 
             $progress(Str\format('Asking %s…', $question->id));
-            $run = $this->evaluator->run($assistant, $context, $question, $fixtures[$question->fixture]);
+            $run = $this->evaluator->run($assistant, $setting, $context, $question, $fixtures[$question->fixture]);
             $runs[] = $run;
             $spent += $run->usd($price) ?? 0.0;
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation;
 
+use App\Domain\Billing\Tax\CountryTable;
 use App\Domain\User\EmailAddressNormaliser;
 use App\Domain\User\TimeZone\AccountTimeZone;
 use App\Enum\ErrorCode;
@@ -20,6 +21,7 @@ final readonly class OrganisationRules
 
     public function __construct(
         private TranslatorInterface $translator,
+        private CountryTable $countryTable,
     ) {
     }
 
@@ -86,6 +88,20 @@ final readonly class OrganisationRules
         }
 
         return $checked;
+    }
+
+    /**
+     * The refusal of a country chosen for an organisation, null when it may be chosen: none is founded in or moved to a country whose countries.yaml row is not sold (sc-158854), and one already there keeps it.
+     *
+     * @return ?array{propertyPath: string, message: string, code: string}
+     */
+    public function notSold(string $countryCode, ?string $held = null): ?array
+    {
+        $country = Str\uppercase(Str\trim($countryCode));
+
+        return !$this->countryTable->of($country)->sold && $country !== $held
+            ? $this->violation('countryCode', 'validation.country_not_released')
+            : null;
     }
 
     /**

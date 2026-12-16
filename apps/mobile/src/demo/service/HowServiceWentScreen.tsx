@@ -341,6 +341,7 @@ function Block({
   cells: readonly string[];
   opts: RowOpts;
 }) {
+  const halves = useLayout().kind === 'tabletPortrait';
   const pairs = opts.person === true ? personPairs(cells) : pairsOf(cols, cells);
 
   return (
@@ -351,14 +352,16 @@ function Block({
         </Text>
         {opts.pill === true && <Pill />}
       </View>
-      {pairs.map((pair) => (
-        <View key={pair.label} style={styles.pair}>
-          <Text size={14} style={[styles.label, styles.pairLabel]}>
-            {pair.label}
-          </Text>
-          <Figure value={pair.value} strong={opts.strong === true} end />
-        </View>
-      ))}
+      <View style={styles.pairs}>
+        {pairs.map((pair) => (
+          <View key={pair.label} style={[styles.pair, halves ? styles.pairHalf : styles.pairWhole]}>
+            <Text size={14} style={[styles.label, styles.pairLabel]}>
+              {pair.label}
+            </Text>
+            <Figure value={pair.value} strong={opts.strong === true} end />
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -496,6 +499,14 @@ const styles = StyleSheet.create({
     minHeight: 24,
     alignItems: 'flex-start',
   },
+  pairs: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: tokens.spaceXl,
+    rowGap: tokens.spaceXs,
+  },
+  pairWhole: { width: '100%' },
+  pairHalf: { flexBasis: '45%', flexGrow: 1 },
   pairLabel: { flexShrink: 1 },
   valueEnd: { textAlign: 'right', marginLeft: 'auto' },
   table: { borderTopWidth: 1, borderTopColor: tokens.colorBorder },

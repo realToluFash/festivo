@@ -1,8 +1,10 @@
-import { type ReactNode, type Ref, useEffect, useState } from 'react';
+import { type ComponentProps, type ReactNode, type Ref, useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
+import { AlertLine } from '../../components/AlertLine.tsx';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
+import { FailedMessageLine } from '../../components/messages/Thread.tsx';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { ShapeMark } from '../../components/StatusMark.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -18,6 +20,7 @@ import {
 } from './MessageMarks.tsx';
 import { type MarkKey, REACH, type ReachPart, type Where } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
+import { receiptWordsOf } from './Reach.ts';
 import { ReachMark } from './ReachLineRow.tsx';
 
 const INK2 = tokens.colorInkSecondary;
@@ -310,6 +313,15 @@ export function StatusLine({ text }: { text: string }) {
   );
 }
 
+/** sc-178072: a Send or Schedule that failed while an earlier Cancel was held, kept under the cancelled line in the same shape; said when it failed, not again here. */
+export function NotSentBeside({ text }: { text: string }) {
+  return (
+    <View style={styles.status} testID="messages.notSentBeside">
+      <AlertLine text={text} />
+    </View>
+  );
+}
+
 const BAR: Record<MarkKey, string> = {
   delivered: tokens.marks.done.fill,
   sent: tokens.marks.done.fill,
@@ -377,26 +389,37 @@ export function Receipt({
   of,
   seen,
   onWho,
+  line = say.seenBy(seen),
+  bar,
+  gone = false,
 }: {
   reached: number;
   of: number;
   seen: number;
   onWho?: (() => void) | undefined;
+  /** null for a change's notice: nothing counts who saw it on their page (sc-4330, #178523). */
+  line?: string | null;
+  bar?: readonly ReachPart[];
+  /** sc-174692: everyone it went to has since been removed or erased; one line in place of the count and the bar. */
+  gone?: boolean;
 }) {
-  const words = `${say.reached(reached, of)} · ${say.seenBy(seen)}`;
+  const words = receiptWordsOf(reached, of, line, gone);
   const parts: readonly ReachPart[] =
-    of - reached === 11
+    bar ??
+    (of - reached === 11
       ? REACH
       : [
           { mark: 'delivered', word: 'Reached', count: reached },
           { mark: 'none', word: 'Can’t be told', count: of - reached },
-        ];
+        ]);
 
   return (
     <View style={styles.right}>
-      <View style={styles.receipt}>
-        <ReachBar parts={parts} height={8} label={say.reached(reached, of)} />
-      </View>
+      {!gone && (
+        <View style={styles.receipt}>
+          <ReachBar parts={parts} height={8} label={say.reached(reached, of)} />
+        </View>
+      )}
       <Text size={14} weight="semibold" style={[styles.figures, styles.rightText]}>
         {words}
       </Text>
@@ -509,31 +532,10 @@ export function SendingLine({ soFar, of }: { soFar: number; of: number }) {
 }
 
 export function FailedLine({
-  onRetry,
-  retryRef,
-}: {
-  onRetry: () => void;
-  retryRef?: Ref<ViewInstance> | undefined;
-}) {
-  return (
-    <View style={styles.right}>
-      <ReadOut words={W.failed} interrupts accessibilityRole="alert" style={styles.failed}>
-        <View style={styles.markTop}>
-          <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.2} />
-        </View>
-        <Text size={14} weight="medium" style={[styles.broken, styles.body14, styles.rightText]}>
-          {W.failed}
-        </Text>
-      </ReadOut>
-      <TextAction
-        ref={retryRef}
-        label={W.tryAgain}
-        glyph="refresh"
-        onPress={onRetry}
-        testID="messages.retry"
-      />
-    </View>
-  );
+  text = W.failed,
+  ...props
+}: Omit<ComponentProps<typeof FailedMessageLine>, 'text' | 'label'> & { text?: string }) {
+  return <FailedMessageLine {...props} text={text} label={W.tryAgain} />;
 }
 
 const NOT_CANCELLED = {

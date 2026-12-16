@@ -6,3 +6,4 @@ appId: host.exp.Exponent
     env:
       TAB: 'tab-calendar|frame.calendar'
       ROUTE: 'calendar'
+      ROW: '{{t:any:todayScreen.tab.calendar}}'

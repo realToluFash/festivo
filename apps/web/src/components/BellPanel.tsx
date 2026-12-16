@@ -15,7 +15,7 @@ export interface BellRow {
   title: string;
   lines: readonly string[];
   /** `{event} · {when}`, or the time alone for an item with no event. */
-  where: string;
+  where: string | null;
   unread: boolean;
   muted: boolean;
   /** Its More, for an item whose event is still there. */
@@ -198,7 +198,7 @@ function BellItem({
               {line}
             </span>
           ))}
-          <span className="bell-line">{row.where}</span>
+          {row.where != null && <span className="bell-line">{row.where}</span>}
           {(row.unread || row.muted) && (
             <span className="bell-marks">
               {row.unread && (

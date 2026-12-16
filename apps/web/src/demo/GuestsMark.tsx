@@ -25,6 +25,7 @@ import { SelectBar, SelectRows, SelectedSaid } from './GuestsParts.tsx';
 import { GW, HOW_INVITED, type HowInvited, REPLY_WORDS, figure } from './guestsWords.ts';
 import './guests.css';
 import './guestsMark.css';
+import './guestsMany.css';
 
 const LINE_TONE: Record<Line['kind'], 'done' | 'quiet' | 'held'> = {
   done: 'done',
@@ -152,7 +153,7 @@ function MarkPage({ event, start, tell }: { event: SampleEvent; start: MarkStart
   const failed = line?.kind === 'failed' ? line : null;
 
   return (
-    <div ref={root} className="desk-page ev-page gs">
+    <div ref={root} className="desk-page ev-page gs gb">
       <div className="ev-wide gs-page">
         <div className="ev-crumb-row">
           <nav className="ev-crumb" aria-label={GW.crumb}>

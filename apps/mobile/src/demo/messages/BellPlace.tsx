@@ -34,6 +34,15 @@ import type { RefObject } from 'react';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 
+/** sc-163882: one item per warned send, under Messages, opening Messages where its banner is. */
+export interface Warned {
+  key: string;
+  title: string;
+  when: string;
+  /** Arrived on a muted event, so marked Muted as it lands (sc-3980). */
+  muted: boolean;
+}
+
 interface BellItem {
   key: string;
   category: NotificationCategory | typeof UNKNOWN_CATEGORY;
@@ -43,14 +52,29 @@ interface BellItem {
   /** The event it belongs to, for its More; null when it has none or the event has gone. */
   event: string | null;
   gone?: boolean;
+  muted?: boolean;
 }
 
-function itemsOf(start: BellStart, allRead: boolean, older: boolean): BellItem[] {
+function itemsOf(
+  start: BellStart,
+  allRead: boolean,
+  older: boolean,
+  warned: readonly Warned[],
+): BellItem[] {
   if (start.empty) return [];
 
   const where = (event: string, when: string) => say.whereWhen(event, when);
 
   return [
+    ...warned.map((one) => ({
+      key: `credits.${one.key}`,
+      category: 'messages' as const,
+      title: one.title,
+      line: say.whereWhen(EVENT, one.when),
+      unread: !allRead,
+      event: EVENT,
+      muted: one.muted,
+    })),
     {
       key: 'replies',
       category: 'guest_replies',
@@ -160,6 +184,7 @@ export function BellPlace({
   onItem,
   onSettings,
   onClose,
+  warned = [],
 }: {
   open: boolean;
   phone: boolean;
@@ -173,6 +198,7 @@ export function BellPlace({
   onItem: (key: string) => void;
   onSettings: () => void;
   onClose: () => void;
+  warned?: readonly Warned[];
 }) {
   const insets = useSafeAreaInsets();
   const [pushing, setPushing] = useState(push);
@@ -192,7 +218,7 @@ export function BellPlace({
 
     return day;
   });
-  const items = itemsOf(start, allRead, more === 'shown');
+  const items = itemsOf(start, allRead, more === 'shown', warned);
   const read = feed !== 'loaded' || items.every((item) => !item.unread);
   const later = (then: () => void) => setTimeout(then, BUSY_MS);
   const answered = () => {
@@ -232,7 +258,7 @@ export function BellPlace({
         lines: [],
         where: item.line,
         unread: item.unread,
-        muted: mutedOf(start, item),
+        muted: item.muted === true || mutedOf(start, item),
         more:
           item.event == null
             ? null

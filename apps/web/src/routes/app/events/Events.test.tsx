@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
+import type { GuestMessageDetails } from '@soirely/api-client';
 import { connection, forgetEventsTab, serverClock } from '@soirely/domain';
 
 import { api } from '../../../api.ts';
@@ -53,6 +54,8 @@ function event(overrides: Record<string, unknown> = {}) {
 
 /** As the API answers: an organisation-wide role reads its own permissions on every event. */
 let holding: string[] = OWNER_PERMISSIONS;
+/** Reports is still coming for anyone without budget.read; with it, Reports shows What it costs (sc-106). */
+const NO_BUDGET = OWNER_PERMISSIONS.filter((permission) => permission !== 'budget.read');
 
 function signedIn(organisation = IRE, organisations = [organisation]): void {
   holding = organisation.permissions;
@@ -83,6 +86,8 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { ETag: '"1"' } });
 }
 
+const EMPTY_NOTICES = { items: [], guests: 0, name: null };
+
 function problem(status: number, code: string, extra: Record<string, unknown> = {}): Response {
   return json(
     { type: `https://soirely.com/errors/${code}`, title: 'No.', status, ...extra },
@@ -106,10 +111,12 @@ function answering(answers: Record<string, Answer>) {
     const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : null;
     sent.push({ line, body });
 
-    return (
-      (await answers[line]?.(body, url)) ??
-      (url.pathname.endsWith('/headcount') ? json({ headcount: headcountOf() }) : json({}))
-    );
+    const answer = await answers[line]?.(body, url);
+    if (answer != null) return answer;
+    if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
+    if (url.pathname.endsWith('/headcount')) return json({ headcount: headcountOf() });
+
+    return json({});
   });
 
   return sent;
@@ -1902,7 +1909,7 @@ describe("Inside an event, the navigation menu is the event's (sc-22103)", () =>
 
   it('opens an area that is not built as a panel saying it is coming, with nothing to press, and marks it current', async () => {
     signedIn();
-    answering({ 'GET /api/events/ev_1': () => json({ event: event() }) });
+    answering({ 'GET /api/events/ev_1': () => json({ event: event({ permissions: NO_BUDGET }) }) });
     at('/app/events/ev_1');
     await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });
 
@@ -1958,7 +1965,7 @@ describe("Inside an event, the navigation menu is the event's (sc-22103)", () =>
 
   it('returns to the page on Overview by Back, however many areas were chosen on the way', async () => {
     signedIn();
-    answering({ 'GET /api/events/ev_1': () => json({ event: event() }) });
+    answering({ 'GET /api/events/ev_1': () => json({ event: event({ permissions: NO_BUDGET }) }) });
     const router = createMemoryRouter(routes, {
       initialEntries: ['/app/events', '/app/events/ev_1'],
       initialIndex: 1,
@@ -2307,7 +2314,9 @@ describe("An event's Overview (sc-22103)", () => {
   it('keeps the Top above an area, with the area in a panel under it', async () => {
     const ahead = { startsAt: '2030-11-14T16:00:00+01:00', endsAt: '2030-11-15T02:00:00+01:00' };
     signedIn();
-    answering({ 'GET /api/events/ev_1': () => json({ event: event(ahead) }) });
+    answering({
+      'GET /api/events/ev_1': () => json({ event: event({ ...ahead, permissions: NO_BUDGET }) }),
+    });
     at('/app/events/ev_1/reports');
 
     await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });
@@ -2515,6 +2524,7 @@ describe("An event's venue (sc-3589)", () => {
 
       const answer = await answers[line]?.(body, new URL(String(input)));
       if (answer != null) return answer;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
 
       return new Response(JSON.stringify({ event: served }), {
         status: 200,
@@ -2740,6 +2750,7 @@ describe("An event's venue in New event (sc-3589)", () => {
 
       const answer = await answers[line]?.(body, new URL(String(input)));
       if (answer != null) return answer;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
       if (line === 'POST /api/orgs/org_1/events') return json({ event: event() }, 201);
 
       return new Response(JSON.stringify({ event: event() }), {
@@ -4408,6 +4419,7 @@ describe('The cover (sc-3590)', () => {
 
       const answer = await answers[line]?.(body, new URL(String(input)));
       if (answer != null) return answer;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
       if (line === 'POST /api/orgs/org_1/event-cover-uploads')
         return json(
           {
@@ -4997,6 +5009,7 @@ describe('A HEIC the browser cannot show, and a cover that will not load (sc-138
 
       const answer = await answers[line]?.(body, new URL(String(input)));
       if (answer != null) return answer;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
       if (line === 'POST /api/orgs/org_1/event-cover-uploads')
         return json(
           {
@@ -5802,6 +5815,8 @@ describe("An event's timeline: Coming up and All dates (sc-3624)", () => {
     expect(within(foot).getByText('You')).toBeDefined();
     expect(within(foot).getByText('Overdue')).toBeDefined();
     expect(step.getAttribute('href')).toBe('/app/events/ev_1/menu/kitchen');
+    const rowAction = steps.find((link) => link.closest('.timeline-row') != null) as HTMLElement;
+    expect(rowAction.classList).toContain('is-wraps');
   });
 
   it('names the year on a row whose date is not in the current year (sc-30413)', async () => {
@@ -6075,6 +6090,114 @@ describe("An event's timeline: Coming up and All dates (sc-3624)", () => {
     ).toBeDefined();
     expect(within(panel).queryByRole('listitem')).toBeNull();
     expect(reads).toBe(2);
+  });
+
+  describe('a save on Details that moves a date (sc-150317)', () => {
+    const LIVE = { status: 'live', phase: 'live', madeLiveAt: '2026-10-01T09:00:00+01:00' };
+    const STARTS = milestone('2026-11-14T16:00:00+01:00', 'Adaeze and Tunde starts');
+    const ENDS = milestone('2026-11-15T02:00:00+01:00', 'Adaeze and Tunde ends');
+
+    function dates(replyBy: string) {
+      return {
+        timeZone: 'Africa/Lagos',
+        milestones: [
+          milestone(`${replyBy}T23:59:59+01:00`, 'Replies close', 'automatic'),
+          STARTS,
+          ENDS,
+        ],
+      };
+    }
+
+    async function opened(reread: () => Response, saved: Record<string, unknown>) {
+      clockAt('2026-11-01T12:00:00Z');
+      signedIn();
+      let reads = 0;
+      const sent = answering({
+        'GET /api/events/ev_1': () => json({ event: event({ ...LIVE, replyBy: '2026-11-10' }) }),
+        'GET /api/events/ev_1/timeline': () =>
+          ++reads === 1 ? json(dates('2026-11-10')) : reread(),
+        'PATCH /api/events/ev_1': () =>
+          json({ event: event({ ...LIVE, replyBy: '2026-11-10', ...saved }) }),
+      });
+      at('/app/events/ev_1');
+      const panel = await comingUp();
+      await waitFor(() => expect(rows(panel)[0]).toContain('Replies close'));
+      expect(rows(panel)[0]).toContain('Nov 10');
+
+      const before = sent.length;
+      const details = screen.getByRole('region', { name: 'Details' });
+
+      return { panel, details, sent: () => sent.slice(before), reads: () => reads };
+    }
+
+    async function savedReplyBy(
+      reread: () => Response,
+      saved: Record<string, unknown> = { replyBy: '2026-11-12' },
+    ) {
+      const { details, ...read } = await opened(reread, saved);
+      fireEvent.click(within(details).getByRole('button', { name: /Reply by ·/u }));
+      const part = await within(details).findByRole('group', { name: 'Reply by' });
+      fireEvent.change(within(part).getByLabelText(/^Reply by/u), {
+        target: { value: '2026-11-12' },
+      });
+      fireEvent.click(within(part).getByRole('button', { name: 'Save' }));
+      await waitFor(() =>
+        expect(read.sent().some(({ line }) => line.startsWith('PATCH'))).toBe(true),
+      );
+
+      return read;
+    }
+
+    it('shows the new Reply by in Coming up with no reload, keeping its rows while it reads', async () => {
+      const { panel, sent, reads } = await savedReplyBy(() => json(dates('2026-11-12')));
+
+      await waitFor(() => expect(rows(panel)[0]).toContain('Nov 12'));
+      expect(within(panel).queryByText('Loading the dates…')).toBeNull();
+      expect(reads()).toBe(2);
+      expect(sent().some(({ line }) => line === 'GET /api/events/ev_1')).toBe(false);
+      expect(sent().some(({ line }) => line.startsWith('GET /api/notifications'))).toBe(false);
+    });
+
+    it.each([
+      ['a new name', { name: 'Adaeze & Tunde' }],
+      ['a start a week later', { startsAt: '2026-11-21T16:00:00+01:00' }],
+      ['an end a day later', { endsAt: '2026-11-16T02:00:00+01:00' }],
+      ['Reply by removed', { replyBy: null }],
+    ])('reads the dates again when the save answers with %s', async (_, saved) => {
+      const { reads } = await savedReplyBy(() => json(dates('2026-11-12')), saved);
+
+      await waitFor(() => expect(reads()).toBe(2));
+    });
+
+    it('reads nothing again after a Venue save', async () => {
+      const { details, sent, reads } = await opened(() => json(dates('2026-11-12')), {
+        arrivalNote: 'Doors close at 23:00.',
+      });
+      fireEvent.click(within(details).getByRole('button', { name: /Venue to be confirmed/ }));
+      fireEvent.change(await within(details).findByLabelText(/Arrival note/u), {
+        target: { value: 'Doors close at 23:00.' },
+      });
+      fireEvent.click(within(details).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(within(details).queryByLabelText(/Arrival note/u)).toBeNull());
+
+      expect(sent().some(({ line }) => line === 'PATCH /api/events/ev_1')).toBe(true);
+      await new Promise((settle) => setTimeout(settle, 50));
+      expect(reads()).toBe(1);
+    });
+
+    it('says the dates did not load when the read after the save is refused, not the rows from before it, and Try again shows the new ones', async () => {
+      let refuse = true;
+      const { panel } = await savedReplyBy(() =>
+        refuse ? problem(500, 'internal') : json(dates('2026-11-12')),
+      );
+
+      expect(await within(panel).findByText('The dates did not load.')).toBeDefined();
+      expect(within(panel).queryByText(/Nov 10/u)).toBeNull();
+
+      refuse = false;
+      fireEvent.click(within(panel).getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(rows(panel)[0]).toContain('Nov 12'));
+    });
   });
 
   it('says Loading the dates… in All dates until the dates arrive', async () => {
@@ -6647,6 +6770,7 @@ describe('A currency change refused once amounts are recorded takes focus to its
       const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
       sent.push(line);
       if (line === 'PATCH /api/events/ev_1') return saving();
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
 
       return json({ event: event() });
     });
@@ -6762,6 +6886,7 @@ describe('A part’s save notices show directly above Cancel and Save (sc-74398)
       const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
       sent.push(line);
       if (line === 'PATCH /api/events/ev_1') return saving();
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
 
       return json({ event: event() });
     });
@@ -6852,11 +6977,13 @@ describe('A part’s save notices show directly above Cancel and Save (sc-74398)
 
   it('shows the role’s refusal in Venue below the arrival note, right above Cancel and Save', async () => {
     signedIn();
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) =>
-      `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}` === 'PATCH /api/events/ev_1'
-        ? problem(403, 'permission_required')
-        : json({ event: event() }),
-    );
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
+      if (line === 'PATCH /api/events/ev_1') return problem(403, 'permission_required');
+
+      return json({ event: event() });
+    });
     at('/app/events/ev_1');
     const details = await screen.findByRole('region', { name: 'Details' });
 
@@ -6899,6 +7026,7 @@ describe('A part’s save notices show directly above Cancel and Save (sc-74398)
         const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
         sent.push(line);
         if (line === 'PATCH /api/events/ev_1') return saving();
+        if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
 
         return json({ event: event({ replyBy: '2026-11-10' }) });
       });
@@ -7011,6 +7139,39 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
   const AHEAD = { startsAt: '2030-11-14T16:00:00+01:00', endsAt: '2030-11-15T02:00:00+01:00' };
   const CHECK = '/api/events/ev_1/messages/check';
   const SEND = 'POST /api/events/ev_1/messages';
+  const INVITATION: GuestMessageDetails = {
+    id: 'msg_1',
+    subject: null,
+    firstLine: '',
+    message: '',
+    audience: 'conditions',
+    conditions: [{ type: 'notInvited' }],
+    channels: ['email', 'sms'],
+    sentBy: 'Folake Adeyemi',
+    sentAt: '2030-11-10T09:23:00+01:00',
+    reached: 0,
+    sending: true,
+    follows: null,
+    state: 'sent',
+    goes: 'now',
+    goesAt: null,
+    sendsAt: null,
+    countdownShownAt: null,
+    wentAt: '2030-11-10T09:23:00+01:00',
+    people: 11,
+    paused: false,
+    tooLateAfterHours: 24,
+    cancelledBy: null,
+    reason: null,
+    endedAt: null,
+    version: 1,
+    kind: 'invitation',
+    guestIds: [],
+    deliveries: [],
+    told: {},
+    textable: [],
+    updated: {},
+  };
   const NO_EVENTS_MANAGE_MESSAGES = membership({
     ...IRE,
     permissions: OWNER_PERMISSIONS.filter((permission) => permission !== 'messages.manage'),
@@ -7058,8 +7219,13 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
               : AHEAD,
           ),
         });
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
       if (line === 'POST /api/events/ev_1/make-live')
         return json({ event: event({ ...AHEAD, status: 'live', phase: 'live' }) });
+      if (line === 'GET /api/events/ev_1/messages')
+        return json({ messages: [{ ...INVITATION, deliveries: 0 }], automatic: [] });
+      if (line === `GET /api/events/ev_1/messages/${INVITATION.id}`)
+        return json({ message: INVITATION });
       if (line === `POST ${CHECK}`) return answer(check);
       if (line === SEND) {
         keys.push(new Headers(init?.headers).get('Idempotency-Key'));
@@ -7077,7 +7243,7 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     return { keys, lines };
   }
 
-  const sent = (id = 'msg_1') =>
+  const sent = (id = INVITATION.id) =>
     json({ id, goesAt: null, queued: { email: 8, sms: 2 }, notSent: { email: 3, sms: 1 } }, 202);
 
   it('offers every guest Not yet invited, with what the texts cost and no line about later', async () => {
@@ -7125,6 +7291,89 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     expect(within(offer).queryByText(/Credits after sending/u)).toBeNull();
   });
 
+  it.each([
+    [
+      { toldByWhatsApp: 2 },
+      'Texts and WhatsApp messages use 146 credits. Credits after sending: 104.',
+    ],
+    [
+      { toldByTexts: 0, toldByWhatsApp: 2 },
+      'WhatsApp messages use 146 credits. Credits after sending: 104.',
+    ],
+  ])(
+    'counts WhatsApp in the credits line by what the offer holds (sc-45251)',
+    async (told, line) => {
+      signedIn();
+      await madeLive(json(figures(told)));
+
+      const offer = await screen.findByRole('alertdialog', {
+        name: 'Send invitations to 11 guests now?',
+      });
+      expect(within(offer).getByText(line)).toBeDefined();
+    },
+  );
+
+  it('puts WhatsApp’s wait line first when the balance cannot cover the WhatsApp invitations (sc-45251)', async () => {
+    signedIn();
+    await madeLive(
+      json(figures({ toldByWhatsApp: 2, whatsAppHeld: 2, credits: { used: 0, after: 0 } })),
+    );
+
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+    expect(within(offer).getByText('Email goes either way.')).toBeDefined();
+    expect(within(offer).getByText('2 WhatsApp messages will wait for credits.')).toBeDefined();
+    expect(within(offer).queryByText(/SMS message/u)).toBeNull();
+  });
+
+  it('says what Reminders to answer would then take, as the credit lines’ last (sc-5937)', async () => {
+    signedIn();
+    await madeLive(json(figures({ reminders: 12 })));
+
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+    expect(within(offer).getByTestId('make-live-reminders').textContent).toBe(
+      'Reminders to answer then go out too. Their texts use up to about 12 credits if nobody answers.',
+    );
+    expect(within(offer).getByTestId('make-live-cost').lastElementChild?.textContent).toMatch(
+      /^Reminders to answer/u,
+    );
+  });
+
+  it('words one credit, and says nothing of reminders at none or with no credit lines (sc-5937)', async () => {
+    signedIn();
+    await madeLive(json(figures({ reminders: 1 })));
+    expect((await screen.findByTestId('make-live-reminders')).textContent).toBe(
+      'Reminders to answer then go out too. Their texts use up to about 1 credit if nobody answers.',
+    );
+    cleanup();
+    vi.restoreAllMocks();
+
+    signedIn();
+    await madeLive(json(figures({ reminders: 0 })));
+    await screen.findByRole('alertdialog', { name: 'Send invitations to 11 guests now?' });
+    expect(screen.queryByTestId('make-live-reminders')).toBeNull();
+    cleanup();
+    vi.restoreAllMocks();
+
+    signedIn();
+    await madeLive(
+      json(
+        figures({
+          people: 1,
+          toldByTexts: 0,
+          cantBeTold: [],
+          credits: { used: 0, after: 250 },
+          reminders: 4,
+        }),
+      ),
+    );
+    await screen.findByRole('alertdialog', { name: 'Send the invitation to 1 guest now?' });
+    expect(screen.queryByTestId('make-live-reminders')).toBeNull();
+  });
+
   it('sends at once with no note, and the toast counts only the guests a channel reaches, its Messages opening the conversation', async () => {
     signedIn();
     const { keys, lines } = await madeLive(json(figures()), [sent()]);
@@ -7142,6 +7391,7 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
       within(toast.closest('.toast') as HTMLElement).getByRole('button', { name: 'Messages' }),
     );
     await waitFor(() => expect(lines).toContain('GET /api/events/ev_1/messages'));
+    expect(await screen.findByRole('log', { name: 'Invitation' })).toBeTruthy();
   });
 
   it('keeps the offer open after a send that did not arrive, and a second Send them is the same send', async () => {
@@ -7161,6 +7411,37 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     await screen.findByText('Invitations queued. Sending to 10 guests now.');
     expect(keys).toHaveLength(2);
     expect(keys[1]).toBe(keys[0]);
+  });
+
+  it('keeps the offer open when Soirely has stopped the organisation’s messages, with the notice and the refusal (sc-156159)', async () => {
+    signedIn();
+    const stopped = () =>
+      new Response(
+        JSON.stringify({
+          type: 'https://soirely.com/errors/messages_stopped',
+          title: 'Not sent.',
+          status: 409,
+          stoppedAt: '2030-11-05T08:20:00+00:00',
+        }),
+        { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+      );
+    const { keys } = await madeLive(json(figures()), [stopped]);
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+    expect(within(offer).queryByText('Messages are stopped')).toBeNull();
+
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+
+    const refusal = await within(offer).findByText(
+      'Not sent. Soirely stopped messages from Ìrè Events, so nothing was queued and no credits were used. Your guests stay not yet invited.',
+    );
+    expect(within(offer).getByText('Messages are stopped')).toBeDefined();
+    await waitFor(() => expect(document.activeElement).toBe(refusal.closest('p')));
+
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+    expect(keys).toHaveLength(1);
+    expect(screen.queryByText('Invitations queued. Sending to 10 guests now.')).toBeNull();
   });
 
   it('makes no offer and says ✓ Live with nobody Not yet invited', async () => {

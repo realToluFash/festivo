@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  type Decisions,
   type ImportColumn,
   type ImportContext,
   type ReadSheet,
   type Refusals,
   analyse,
+  analysePastedImport,
+  applyLike,
   chooseMeaning,
   closestGroup,
   columnsMissing,
@@ -18,6 +21,7 @@ import {
   headingMeaning,
   importVerbOf,
   likelyNumbers,
+  likeProblems,
   planOf,
   readDietary,
   sheetRefusal,
@@ -29,6 +33,7 @@ import {
   withRefusals,
   addRefusals,
 } from './guestImport.ts';
+import { readPastedGuestRows } from './pastedGuestList.ts';
 
 const CONTEXT: ImportContext = {
   groups: [
@@ -583,5 +588,88 @@ describe('the small readers', () => {
         rows: Array.from({ length: 5_001 }, (_, at) => ({ row: at + 2, cells: ['x'] })),
       }),
     ).toBe('rows');
+  });
+});
+
+describe('analysePastedImport', () => {
+  const context = { ...CONTEXT, homeCountry: 'NG' };
+  const analyseList = (text: string, decisions: Decisions = {}) =>
+    analysePastedImport(readPastedGuestRows(text, 'NG'), decisions, context, new Map());
+
+  it('settles the worked example using the nameless row’s phone as pasted', () => {
+    const text = [
+      'Good morning, here is our side 🙏🏾',
+      '1. Chief Mrs Adaeze Okonkwo 0803 123 4567',
+      '2. Dr & Mrs Bello +44 7911 123456',
+      '3. Tunde Ade + 2',
+      '4) Funmi Bakare - funmi.bakare@example.com',
+      '5. 0812 345 6789',
+      '• Uncle Segun',
+      '08099887766',
+    ].join('\n');
+    const analysis = analyseList(text);
+    expect(planOf(analysis, {}, true).openRows).toEqual([2, 6, 7]);
+    expect(analysis.drafts.map(({ fullName }) => fullName)).toEqual([
+      'Good morning, here is our side 🙏🏾',
+      'Chief Mrs Adaeze Okonkwo',
+      'Dr & Mrs Bello',
+      'Tunde Ade',
+      'Funmi Bakare',
+      '',
+      'Uncle Segun',
+    ]);
+
+    const first = decide({ '1:rowDrop': 'drop' }, '2:noCode', 'addCode');
+    const similar = likeProblems(analysis.problems, first, '2:noCode');
+    expect(similar).toEqual(['6:noCode', '7:noCode']);
+    const afterCodes = applyLike(first, similar, 'addCode');
+    expect(planOf(analyseList(text, afterCodes), afterCodes, true).openRows).toEqual([6]);
+
+    const noName = analysis.problems.find(({ id }) => id === '6:noName')!;
+    const settled = decide(afterCodes, noName.id, 'usePhone');
+    expect(decidedFix(noName, analysis.problems, settled)).toMatchObject({
+      key: 'usePhone',
+      value: '0812 345 6789',
+    });
+    const plan = planOf(analyseList(text, settled), settled, true);
+    expect(plan).toMatchObject({ open: 0, dropped: 1, created: 6 });
+    expect(plan.rows).toMatchObject([
+      { row: 2, mobile: { countryCode: 'NG', number: '+2348031234567' } },
+      { row: 3, mobile: { number: '+447911123456' } },
+      { row: 4, companions: 2 },
+      { row: 5, email: 'funmi.bakare@example.com' },
+      {
+        row: 6,
+        fullName: '0812 345 6789',
+        mobile: { countryCode: 'NG', number: '+2348123456789' },
+      },
+      { row: 7, mobile: { countryCode: 'NG', number: '+2348099887766' } },
+    ]);
+  });
+
+  it('offers the event organisation’s code even when most numbers have +44', () => {
+    const analysis = analyseList('Ada +44 7700 900123\nBisi +44 7700 900124\nTunde 0803 123 4567');
+
+    expect(analysis.problems.find(({ id }) => id === '3:noCode')).toMatchObject({
+      detail: { code: '+234', country: 'NG' },
+      fixes: [
+        { key: 'addCode', value: '+234', patch: { mobile: { number: '+2348031234567' } } },
+        { key: 'phoneEmpty' },
+      ],
+    });
+  });
+
+  it('shows the first number as a length problem when none of the numbers is valid', () => {
+    const analysis = analyseList('Aunty Bisi 0803 111 / 0705 333');
+
+    expect(analysis.problems.filter(({ kind }) => kind !== 'rowDrop')).toMatchObject([
+      {
+        id: '1:phoneLength',
+        detail: { too: 'short', country: 'NG' },
+        inFile: '0803 111',
+        fixes: [{ key: 'phoneEmpty' }],
+      },
+    ]);
+    expect(planOf(analysis, {}, true).openRows).toEqual([1]);
   });
 });

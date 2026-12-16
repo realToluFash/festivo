@@ -85,6 +85,7 @@ final readonly class PlanAsks
                     $standing['used'],
                     $standing['allowed'],
                     $event,
+                    $standing['raised'],
                 );
             };
         });

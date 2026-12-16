@@ -101,9 +101,52 @@ export function companionShown(
   const name = names[at];
 
   if (!blank(name ?? null)) return (name ?? '').trim();
-  const nth = names.slice(0, at + 1).filter((one) => blank(one)).length;
+  return blankCompanionShown(t, host, blankCompanionNumber(names, at));
+}
 
+function blankCompanionNumber(names: readonly (string | null)[], at: number): number {
+  return names.slice(0, at + 1).filter(blank).length;
+}
+
+function blankCompanionShown(t: Translate, host: string, nth: number): string {
   return nth > 1 ? t('guestList.guestOfNth', { host, nth }) : t('guestList.guestOf', { host });
+}
+
+export function companionFieldWords(
+  t: Translate,
+  holder: string,
+  names: readonly string[],
+  at: number,
+  label: string,
+): { placeholder: string; removeLabel: string; shown: string } {
+  const name = names[at]?.trim() ?? '';
+  const host = holder.trim();
+
+  if (host === '') {
+    const shown = name || label;
+
+    return {
+      placeholder: '',
+      removeLabel: t('guestList.removeNamed', { name: shown }),
+      shown,
+    };
+  }
+
+  if (name !== '') {
+    return { placeholder: name, removeLabel: t('guestList.removeNamed', { name }), shown: name };
+  }
+
+  const nth = blankCompanionNumber(names, at);
+  const shown = blankCompanionShown(t, host, nth);
+
+  return {
+    placeholder: shown,
+    removeLabel:
+      nth > 1
+        ? t('guestList.removeCompanionOfNth', { host, nth })
+        : t('guestList.removeCompanionOf', { host }),
+    shown,
+  };
 }
 
 /** Record a reply starts each companion as they are, never all ticked (sc-3787). */

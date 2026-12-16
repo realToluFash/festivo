@@ -206,8 +206,8 @@ export function ListPicker({
         onShow={risen}
       >
         {Platform.OS === 'android' && <SilentWindowName />}
-        {/* The hold taken at the tap closes an open menu at a Back the screen hears. */}
-        <EscapeAsBack backBeneath leaving={!open} />
+        {/* The hold taken at the tap closes an open menu at a Back the screen hears. Under TalkBack the window keeps focus until it goes: focus handed back as it starts to leave, after a Back, went to the screen's first control or its field, not the picker (qa2 #126616). */}
+        <EscapeAsBack backBeneath leaving={!open && !readerOn} />
         {/* A full-screen modal takes the app's view out of the window, so the app's insets stop turning with it. */}
         <SafeAreaProvider>
           <Animated.View

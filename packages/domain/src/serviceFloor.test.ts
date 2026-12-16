@@ -10,6 +10,7 @@ import {
   floorTables,
   floorWord,
   inFloorOrder,
+  notSentNames,
   orderWaits,
   owesSentBack,
   sectionsMoved,
@@ -489,5 +490,54 @@ describe('undoStanding', () => {
 
   it('drops the Undo for a step the server refused or dropped', () => {
     expect(undoStanding(undo, new Set(['tap-1']))).toBeNull();
+  });
+});
+
+describe('notSentNames', () => {
+  const ITEM = { state: 'runOut' as const, readyIn: null };
+  const read = floor([
+    {
+      ...course('mains', [
+        table('4', [guest(4, order('dishing'), { id: 'tunde', name: 'Tunde Bakare' })]),
+      ]),
+      items: [
+        { key: 'chicken', name: 'Chicken', ...ITEM },
+        { key: 'beef', name: 'Beef', ...ITEM },
+        { key: 'special', name: null, ...ITEM },
+      ],
+    },
+  ]);
+
+  it('names a replaced step’s item, what was served instead and the guest from the read, never by key', () => {
+    const names = notSentNames(
+      {
+        kind: 'replaced',
+        plateId: 'p',
+        guestId: 'tunde',
+        table: '4',
+        item: 'chicken',
+        mark: 'bringAfter',
+        instead: { key: 'beef', name: null },
+      },
+      read,
+    );
+
+    expect([names.item, names.instead, names.guest?.name, names.guest?.seat]).toEqual([
+      'Chicken',
+      'Beef',
+      'Tunde Bakare',
+      4,
+    ]);
+  });
+
+  it('leaves an item with no name, or none at all, for the line to call a chef’s choice', () => {
+    expect(
+      notSentNames({ kind: 'itemNow', item: 'special', state: 'runOut', by: null }, read).item,
+    ).toBeNull();
+    expect(notSentNames({ kind: 'undoExpired' }, read)).toEqual({
+      item: null,
+      instead: null,
+      guest: null,
+    });
   });
 });

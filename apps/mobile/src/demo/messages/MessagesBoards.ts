@@ -2,12 +2,33 @@ import { MESSAGES_STATES, type MessagesState } from './MessagesModel.ts';
 import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
 import { BELL_BOARDS } from './BellStates.ts';
 import { BEFORE_SENT_BOARDS } from './BeforeSent.ts';
+import { CREDITS_BOARDS } from './CreditsWarning.ts';
+import { CANCELLED_AWAY_BOARDS, FOLLOW_UP_ON_REACHED_BOARD } from './CancelledAway.ts';
 
 /** The demo home's Messages group: each state's board as spec §7 names it, deep-linked into the wedding. */
 const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ...BELL_BOARDS,
   ...BEFORE_SENT_BOARDS,
+  ...CREDITS_BOARDS,
+  ...CANCELLED_AWAY_BOARDS,
+  ...FOLLOW_UP_ON_REACHED_BOARD,
   first: ['first time', 'No conversations; the composer waits'],
+  messagesStopped: [
+    'stopped by Soirely',
+    'Messages are stopped above the composer; Send refuses and keeps the message',
+  ],
+  messagesStoppedAtSend: [
+    'stopped by Soirely while sending',
+    'No notice yet; the check’s Send refuses, then the notice shows',
+  ],
+  messagesStoppedCaught: [
+    'stopped by Soirely, Who it reached',
+    'Not sent: messages stopped · 2, a text and a WhatsApp message read alike',
+  ],
+  messagesStoppedWhole: [
+    'stopped by Soirely, a scheduled message',
+    'Not sent · Messages stopped; cancelled by Soirely, the credits back',
+  ],
   heldList: [
     'waiting for credits',
     'Six held, in the order held; Credits cannot be added in the app',
@@ -20,6 +41,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'The owner has been sent the link to Plan and billing.',
   ],
   heldAskFailed: ['Ask an owner, not sent', 'Not sent. Try again in a moment., in an alert'],
+  heldAskLimited: [
+    'Ask an owner, past the hourly limit',
+    'Not sent. Try again at the minute, in an alert',
+  ],
   heldArrived: ['credits arrived, some went', '50 credits: the 18 went, the 124 is still first'],
   heldSent: ['after a send, held', '3 WhatsApp messages are waiting for credits'],
   heldSentOne: ['after a send, one held', '1 WhatsApp message is waiting for credits'],
@@ -48,6 +73,18 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   conversation: ['a conversation', 'Inês Duarte asked on their page'],
   replyArrived: ['a reply arriving', 'Lucía Ortega’s row arrives, the badge at 5'],
   answered: ['a reply answered', 'On their page, told by email, seen; in Done'],
+  manyNeedsYou: [
+    'a message to many in Needs you',
+    'Parking at The Landmark, Not reached: Mark as done moves it to Done',
+  ],
+  manyDone: [
+    'a message to many marked done',
+    'Done by Folake Adeyemi at 10:05. Mark as waiting puts it back in Needs you',
+  ],
+  manyDoneReadOnly: [
+    'a message to many marked done, read-only',
+    'Kofi Mensah reads Done by Folake Adeyemi at 10:05, with neither action',
+  ],
   channelReply: ['a reply by a channel', 'Kwame Mensah answered the text by SMS'],
   noticeCost: ['the notice’s cost', 'Lucía Ortega, told by WhatsApp: 4 credits, 1,496 after'],
   noticeWaits: ['too few credits', '1 WhatsApp message will wait; tell them now by email'],
@@ -119,7 +156,52 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'Cancel on its way',
     'The countdown holds at 1 until Soirely answers, then cancelled',
   ],
+  cancelThenSendFailed: [
+    'web only, not reachable in the app: cancelled, then the next Send fails',
+    'Its own bubble says Not sent, with Try again; the cancelled words stay in the box',
+  ],
+  cancelThenScheduleFailed: [
+    'web only, not reachable in the app: cancelled, then the next Schedule fails',
+    'Its own bubble names its time, with Try again; the cancelled words stay in the box',
+  ],
+  cancelThenSendFailedAgain: [
+    'web only, not reachable in the app: cancelled, then the next Send and its Try again fail',
+    'The line comes back for the second failure; the next Try again counts down',
+  ],
+  cancelThenScheduleFailedAgain: [
+    'web only, not reachable in the app: cancelled, then the next Schedule and its Try again fail',
+    'The line names its time again; the next Try again schedules it',
+  ],
+  cancelThenNewFailed: [
+    'cancelled here, while a New failed elsewhere',
+    'The New keeps its own row, Not sent, with its check; this box is untouched',
+  ],
+  cancelBesideSendOffline: [
+    'cancelled, after the next Send failed offline',
+    'Both lines over the box: Cancelled first, then Not sent. Check your connection',
+  ],
+  cancelBesideSendRefused: [
+    'cancelled, after the next Send was refused',
+    'Both lines over the box: Cancelled first, then Not sent. Try again in a moment.',
+  ],
+  cancelBesideScheduleOffline: [
+    'cancelled, after the next Schedule failed offline',
+    'Both lines over the box: Cancelled, then Not scheduled for its time',
+  ],
+  cancelBesideScheduleRefused: [
+    'cancelled, after the next Schedule was refused',
+    'Both lines over the box: Cancelled, then Not scheduled, try again in a moment',
+  ],
+  cancelBesideCleared: [
+    'both lines, then Send and Change it',
+    'The cancelled line alone over both messages’ words; the Not sent line is gone',
+  ],
+  cancelBesideNone: ['cancelled, nothing failed', 'The cancelled line alone, as sc-134137'],
   sending: ['sending', 'Reached 38 of 96 so far'],
+  sentListFirst: [
+    'sending here, already in Done',
+    'The list has it in Done; the conversation keeps its subject and To line, sending, until its read lands',
+  ],
   sent: ['sent', 'Reached 94 of 96, seen by 3 on their page'],
   failed: ['a failed send', 'No connection: nothing was sent, Try again'],
   reached: ['who it reached', 'Reached 131 of 142, and each person not reached'],
@@ -143,6 +225,30 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'Soirely’s card keeps its mail mark and its place, quiet bars and no text',
   ],
   invitedReached: ['who it reached, an invitation', 'Reached 140 of 142; the two not reached'],
+  invitedGone: [
+    'invitations sent, nobody left',
+    'Everyone it went to since removed: No recipients remain on the guest list',
+  ],
+  invitedGoneReached: [
+    'who it reached, nobody left',
+    'The same line, with no filter, no rows and no Resend',
+  ],
+  followFewer: [
+    'a follow-up, two of its guests since gone',
+    'A follow-up goes to the same 140 guests, under the composer',
+  ],
+  followGone: [
+    'a follow-up, nobody left',
+    'No recipients remain on the guest list; Write a follow-up and Send off',
+  ],
+  reachedFewer: [
+    'who it reached, two guests since gone',
+    'The count leaves out the two; the line under the title has no count',
+  ],
+  pageOnlyGoneReached: [
+    'who it reached, no channel, nobody left',
+    'To all guests · on their page · the day and time; then No recipients remain on the guest list',
+  ],
   sentReached: ['who it reached, just sent', 'Reached 38 of 96 so far, filling in'],
   notMatched: ['a sender not matched', 'm.dubois@orange.fr, and Choose the guest'],
   matchPicker: ['who is this?', 'Camille Dubois picked, This is Camille Dubois'],
@@ -205,6 +311,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   filtered: ['filtered: bounced', 'Bounced · 3, and only them'],
   resendInvited: ['a resend, an invitation', 'None of the 2 can be told yet'],
   resendSent: ['a resend, just sent', 'None of the 2 can be told yet'],
+  resendLeftOut: [
+    'a resend, one in progress and one held',
+    'Leaves out one in progress and one held; the wait line, then Credits cannot be added in the app',
+  ],
+  resendShortAsk: [
+    'a resend short of credits, Ask an owner',
+    'Bisi Okafor, Admin: the wait line, then Ask an owner; no Send without',
+  ],
   nobody: ['nobody matches', 'Coming · 0: Nobody matches, and Send opens no check'],
   longSubject: ['a subject too long', 'Shorten the subject to 150 characters or fewer'],
   longMessage: ['a message too long', 'Shorten the message to 10,000 characters or fewer'],
@@ -289,6 +403,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   askSent: ['ask an owner, sent', 'The owners have been sent the link to Plan and billing'],
   askSentOne: ['ask an owner, one owner', 'The owner has been sent the link to Plan and billing'],
   askFailed: ['ask an owner, not sent', 'Not sent. Try again in a moment.'],
+  askLimited: ['ask an owner, past the hourly limit', 'Not sent. Try again at the minute.'],
   sendWithout: ['after Send without SMS', 'The ten seconds, told by Email only'],
   noticeNoConsent: [
     'refused: has not agreed to WhatsApp',
@@ -330,15 +445,47 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'The owners have been sent the link to Plan and billing',
   ],
   noticeAskFailed: ['the notice waits: asking failed', 'Not sent. Try again in a moment.'],
+  noticeAskLimited: [
+    'the notice waits: asking past the hourly limit',
+    'Not sent. Try again at the minute.',
+  ],
   textsBackOn: ['texts back on after START', 'Kwame Mensah started texts again · 08:30'],
   attachmentsNotKept: [
     'attachments not kept',
     'Camille Dubois: a later email · 2 attachments not kept',
   ],
   sharedNumber: ['a number two guests share', '+44 7700 900412 · shared by 2 guests; Change guest'],
+  severalSenders: [
+    'two senders Change guest can move',
+    'Change guest asks Which sender? first: kwame.mensah@outlook.com or +44 7700 900412',
+  ],
+  severalSendersNoAddresses: [
+    'two senders, without guests.manage',
+    'Tunde Bakare, messages.manage without guests.manage: Which sender? names Email address or Phone number, never the address',
+  ],
+  severalSendersAlike: [
+    'two alike senders, without guests.manage',
+    'Tunde Bakare: Which sender? reads Email address 1 or Email address 2, each with the time of its last message',
+  ],
   readOnly: [
     'a Read-only member',
     'Kofi Mensah, Read-only: Only someone who can change Messages can send; Who it reached without actions',
+  ],
+  noChannel: [
+    'a guest no channel can tell',
+    'Marta Silva: No channel can tell them; after Send, no notice line',
+  ],
+  unnamedGuest: [
+    'a guest with no name',
+    'Unnamed guest, +57 310 555 0142: Your answer goes on their page. Soirely tells them by WhatsApp.',
+  ],
+  unnamedNoChannel: [
+    'a guest with no name no channel can tell',
+    'Unnamed guest: Your answer goes on their page. No channel can tell them; after Send, no notice line',
+  ],
+  unnamedRefused: [
+    'refused: a guest with no name',
+    'Unnamed guest: Your answer goes on their page. Soirely cannot tell them by WhatsApp; Tell them now by email',
   ],
   tapNotComing: [
     'A tap: Not coming, with companions',
@@ -419,6 +566,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'a text waiting for the morning',
     'Valentina Restrepo: SMS · Waiting until 09:00, their time; In progress',
   ],
+  sentPageOnly: [
+    'sent with no channel ticked',
+    'Reached 0 of 96 · 96 on their page only; each row reads On their page only, no fix',
+  ],
+  sentPageOnlyResent: [
+    'sent with no channel, then resent by email',
+    'Kwame Mensah and Marta Silva: Email · Sending…, in progress; 2 on their page only',
+  ],
   smsLine: [
     'SMS ticked: who it reaches',
     'To All guests · 142: SMS reaches 39 of 142, under the chips',
@@ -486,6 +641,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'tell guests, too few credits',
     '14 texts and WhatsApp messages will wait; Send still sends',
   ],
+  tellHeldWhatsApp: [
+    'tell guests, too few credits, WhatsApp only',
+    '2 WhatsApp messages will wait; no texts in the audience',
+  ],
+  tellHeldWhatsAppNoEmail: [
+    'tell guests, too few credits, WhatsApp only, no email',
+    '4 guests by WhatsApp alone; 2 wait, and no email line',
+  ],
   tellQuiet: ['tell guests, quiet hours', 'Texts to 3 people wait until 09:00, their time'],
   tellMerged: [
     'tell guests, two changes',
@@ -508,6 +671,17 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   changeSending: ['a change, sending', 'Sending to 130 guests.'],
   changeRow: ['a change, its row', 'Change · New start time, Not reached · 2, in Needs you'],
   changeSent: ['a change, opened', 'What Soirely sent, the note on their page, and the reach'],
+  changeSentCallOff: ['a call-off, opened', 'Called off: and the call-off line'],
+  changeSentEndNow: ['an early end, opened', 'Ended early: and the early end line'],
+  changeSentLink: ['a new link, opened', 'Your new link: for Kwame Mensah'],
+  changeSentGone: [
+    'a new link, its guest since gone',
+    'To · A guest no longer on the guest list, no recipients remain',
+  ],
+  changeSentGonePt: [
+    'a new link, its guest since gone, pt on the narrowest phone',
+    'Para stays whole; the audience chip beside it wraps',
+  ],
   changeMerged: ['a change, several sent', 'Change · 2 changes'],
   changeDone: ['a change, everyone reached', 'Change · Menu choices to make again, in Done'],
   tellMenuOne: ['tell guests, one guest', 'Tell Lucía Ortega? over a menu change'],

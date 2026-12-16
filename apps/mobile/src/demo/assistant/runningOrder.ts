@@ -89,7 +89,7 @@ export const LEFT_REASON: Record<LeftReason, string> = {
 };
 
 export const LEFT_FR = {
-  label: 'Écarté :',
+  label: 'Hors proposition :',
   outOfReach: 'concerne un élément que vous ne voyez pas ici',
 } as const;
 
@@ -549,6 +549,12 @@ export function discardRest(proposal: Proposal): Proposal {
   const kept = proposal.lines.filter((line) => line.saved != null);
 
   return { ...proposal, lines: kept, discarded: kept.length === 0 ? 'all' : 'rest' };
+}
+
+export function discardLine(proposal: Proposal, key: string): Proposal {
+  const lines = proposal.lines.filter((line) => line.key !== key);
+
+  return { ...proposal, lines, discarded: lines.length === 0 ? 'all' : proposal.discarded };
 }
 
 export function discardedWords(proposal: Proposal): string | null {

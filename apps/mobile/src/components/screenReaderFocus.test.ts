@@ -5,10 +5,16 @@ const native = vi.hoisted(() => ({
   sendAccessibilityEvent: vi.fn(),
   setAccessibilityFocus: vi.fn(),
   holds: vi.fn(),
+  watchListFocus: vi.fn(async () => undefined),
+  unwatchListFocus: vi.fn(async () => undefined),
 }));
 
 vi.mock('../../modules/screen-reader-focus/index.ts', () => ({
-  screenReaderFocusModule: { holds: native.holds },
+  screenReaderFocusModule: {
+    holds: native.holds,
+    watchListFocus: native.watchListFocus,
+    unwatchListFocus: native.unwatchListFocus,
+  },
 }));
 
 vi.mock('react-native', () => ({
@@ -22,12 +28,54 @@ vi.mock('react-native', () => ({
   findNodeHandle: () => 7,
 }));
 
-const { focusField, moveFocusBack, moveKeysBack, moveScreenReaderFocus, screenReaderHolds } =
-  await import('./screenReaderFocus.ts');
+const {
+  focusField,
+  moveFocusBack,
+  moveKeys,
+  moveKeysBack,
+  moveScreenReaderFocus,
+  screenReaderHolds,
+  watchListFocus,
+} = await import('./screenReaderFocus.ts');
 
 type Target = Parameters<typeof moveScreenReaderFocus>[0];
 const view = (isConnected: boolean, focus = vi.fn(), setNativeProps = vi.fn()) =>
   ({ isConnected, focus, setNativeProps }) as unknown as Target;
+
+describe('watching focus as a row changes lists', () => {
+  const sections = ['sending', 'scheduled', 'done'];
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('watches the Android list until its ref is detached', () => {
+    native.platform.OS = 'android';
+
+    const stop = watchListFocus(
+      view(true) as Parameters<typeof watchListFocus>[0],
+      sections,
+      'message.',
+      'title',
+    );
+    expect(native.watchListFocus).toHaveBeenCalledExactlyOnceWith(7, sections, 'message.', 'title');
+
+    stop?.();
+    expect(native.unwatchListFocus).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
+  it('leaves iOS alone', () => {
+    native.platform.OS = 'ios';
+
+    expect(
+      watchListFocus(
+        view(true) as Parameters<typeof watchListFocus>[0],
+        sections,
+        'message.',
+        'title',
+      ),
+    ).toBeUndefined();
+    expect(native.watchListFocus).not.toHaveBeenCalled();
+  });
+});
 
 describe('a focus move on a view that has gone does nothing (sc-87242)', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -75,6 +123,17 @@ describe('focus handed back once a panel or card closes (sc-146603)', () => {
     expect(setNativeProps).toHaveBeenCalledExactlyOnceWith({ hasTVPreferredFocus: true });
     vi.runAllTimers();
     expect(setNativeProps).toHaveBeenLastCalledWith({ hasTVPreferredFocus: false });
+    vi.useRealTimers();
+  });
+
+  it('on android, moving only the keys leaves TalkBack where it is (sc-157591)', () => {
+    vi.useFakeTimers();
+    native.platform.OS = 'android';
+    const setNativeProps = vi.fn();
+    moveKeys(view(true, vi.fn(), setNativeProps));
+    expect(native.sendAccessibilityEvent).not.toHaveBeenCalled();
+    expect(setNativeProps).toHaveBeenCalledWith({ hasTVPreferredFocus: true });
+    vi.runAllTimers();
     vi.useRealTimers();
   });
 

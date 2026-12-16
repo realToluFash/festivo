@@ -28,6 +28,7 @@ export function whatsAppReachWords(check: GuestMessageCheck, t: TFunction, local
   const noMobile = counted('no_address');
   const stopped = counted('opted_out');
   const notAgreed = counted('no_whatsapp_consent');
+  const usNumbers = counted('us_number');
 
   return reachWords(
     t('eventMessages.whatsAppReaches', { count: check.toldByWhatsApp, total: check.people }),
@@ -35,6 +36,7 @@ export function whatsAppReachWords(check: GuestMessageCheck, t: TFunction, local
       noMobile > 0 ? t('eventMessages.noMobile', { count: noMobile }) : null,
       stopped > 0 ? t('eventMessages.stoppedWhatsAppCount', { count: stopped }) : null,
       notAgreed > 0 ? t('eventMessages.notAgreedWhatsApp', { count: notAgreed }) : null,
+      usNumbers > 0 ? t('eventMessages.usNumbers', { count: usNumbers }) : null,
     ],
     locale,
   );

@@ -37,14 +37,14 @@ final readonly class PicksFigures
     /** @return list<Guest> the room: sc-99's coming set, named */
     public function room(Event $event): array
     {
-        return Vec\filter($this->headcountCalculator->coming($event), static fn (Guest $person): bool => null !== $person->getFullName());
+        return PicksMenu::room($this->headcountCalculator->coming($event));
     }
 
     /** @return array<string, mixed> `names` is false without guests.read: Needs the host, Who hasn't picked and Given the default are left out, and each course keeps its counts */
     public function of(Event $event, bool $names): array
     {
         $coming = $this->headcountCalculator->coming($event);
-        $room = Vec\filter($coming, static fn (Guest $person): bool => null !== $person->getFullName());
+        $room = PicksMenu::room($coming);
         $courses = $this->picksMenu->courses($event);
         $spots = $this->pickSpots->of($event, $room, $courses);
         $allergens = Dict\map($this->guestNeedsRecord->of($room), MealAllergens::of(...));
@@ -54,12 +54,7 @@ final readonly class PicksFigures
             return [$party->getId()->toRfc4122(), ['id' => $party->getId()->toRfc4122(), 'replier' => $party->getFullName() ?? '']];
         })));
         $roomSize = Iter\count($room);
-        $asking = Vec\filter($courses, static fn (array $course): bool => !PicksMenu::asksNothing($course));
-        $in = static fn (array $spot): bool => Iter\contains(['dish', 'defaulted', 'kitchen', 'skipped'], $spot['state']);
-        $answered = Iter\count(Vec\filter($room, static fn (Guest $person): bool => Iter\all(
-            $asking,
-            static fn (array $course): bool => $in($spots[$course['id']][$person->getId()->toRfc4122()]),
-        )));
+        $answered = PicksMenu::answered($courses, $spots, Vec\map($room, static fn (Guest $person): string => $person->getId()->toRfc4122()));
         $needsHost = [];
         $waiting = [];
         $given = [];

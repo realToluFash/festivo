@@ -199,7 +199,7 @@ export function HandoverAsk({
   sending: Sending;
   onPick: (to: string | null) => void;
   onKeep: () => void;
-  onConfirm: () => void;
+  onConfirm: (sendingSaid: () => Promise<void>) => void;
   testID: string;
 }) {
   const { t } = useTranslation();

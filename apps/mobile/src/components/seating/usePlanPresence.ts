@@ -20,6 +20,7 @@ import { AppState } from 'react-native';
 import { api } from '../../api.ts';
 import { config } from '../../config.ts';
 import { followTopic } from '../../followTopic.ts';
+import { useShownLanguage } from '../../i18n/index.ts';
 import { type PlanHeard, planHeard } from '../../kit/seatingLive.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import { readOut } from '../ReadOut.tsx';
@@ -77,6 +78,7 @@ function whileInFront(open: () => () => void): () => void {
 /** Who else has the plan open on a tablet, as sc-4719's desk sees them, and telling them what you have chosen: on the same token, choice endpoint and topics (sc-60716). Nobody while the app is in the background, which is leaving. The same line carries colleagues' changes to the plan (sc-5034). */
 export function usePlanPresence(eventId: string, editor: boolean, live: PlanLive): PlanPresence {
   const { t } = useTranslation();
+  const shown = useShownLanguage();
   const me = useSignedIn().account?.id ?? '';
   const [presence, setPresence] = useState<PresenceState>(NOBODY_ELSE);
   const words = useRef(t);
@@ -164,7 +166,7 @@ export function usePlanPresence(eventId: string, editor: boolean, live: PlanLive
 
   return {
     people: colleaguesOf(presence, me),
-    rings: ringsOf(presence, me),
+    rings: ringsOf(presence, me, shown),
     lost: presence.connection === 'lost',
     tell,
   };

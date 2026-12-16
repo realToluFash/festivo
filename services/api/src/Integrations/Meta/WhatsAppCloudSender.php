@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Integrations\Meta;
 
 use App\Domain\Messaging\Channel\WhatsAppPaymentRefusal;
+use App\Domain\Messaging\Interfaces\WhatsAppApprovalsInterface;
 use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
 use App\Domain\User\Interfaces\WhatsAppSenderInterface;
+use App\Enum\WhatsAppCategory;
+use Psl\Dict;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -16,8 +19,8 @@ use SensitiveParameter;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Throwable;
 
-/** Meta's WhatsApp Cloud API: an authentication template with its copy-code button, and the notice to guests (sc-110578). In development, the mock. */
-final readonly class WhatsAppCloudSender implements WhatsAppSenderInterface
+/** Meta's WhatsApp Cloud API: an authentication template with its copy-code button, the notice to guests (sc-110578), and the category each template was approved in (sc-45251). In development, the mock. */
+final readonly class WhatsAppCloudSender implements WhatsAppSenderInterface, WhatsAppApprovalsInterface
 {
     /** Meta's language codes for the template; Portuguese is Portugal's, as the app's is. */
     private const array LANGUAGES = ['en' => 'en', 'es' => 'es', 'fr' => 'fr', 'pt' => 'pt_PT'];
@@ -26,6 +29,7 @@ final readonly class WhatsAppCloudSender implements WhatsAppSenderInterface
         private HttpClientInterface $http,
         private string $apiBase,
         private string $phoneNumberId,
+        private string $businessAccountId,
         #[SensitiveParameter]
         private string $accessToken,
         private string $template,
@@ -50,24 +54,61 @@ final readonly class WhatsAppCloudSender implements WhatsAppSenderInterface
         ], $this->noticeTimeout);
     }
 
+    public function sendSessionText(string $to, string $text): string
+    {
+        return $this->post($to, ['type' => 'text', 'text' => ['body' => $text]], $this->noticeTimeout);
+    }
+
+    public function approvedCategories(string $template): array
+    {
+        $response = $this->http->request(
+            'GET',
+            Str\trim_right($this->apiBase, '/') . '/' . \rawurlencode($this->businessAccountId) . '/message_templates',
+            [
+                'auth_bearer' => $this->accessToken,
+                'query' => ['name' => $template, 'fields' => 'name,language,category,status'],
+                'timeout' => $this->noticeTimeout,
+                'max_duration' => $this->noticeTimeout,
+            ],
+        );
+        $rows = Type\shape(['data' => Type\vec(Type\shape(['name' => Type\string(), 'language' => Type\string(), 'category' => Type\string(), 'status' => Type\string()], true))], true)->coerce($response->toArray())['data'];
+        $locales = Dict\flip(self::LANGUAGES);
+        $approved = [];
+
+        foreach ($rows as $row) {
+            $locale = $locales[$row['language']] ?? null;
+            $category = WhatsAppCategory::tryFrom(Str\lowercase($row['category']));
+
+            if ($template === $row['name'] && 'APPROVED' === $row['status'] && null !== $locale && null !== $category) {
+                $approved[$locale] = $category;
+            }
+        }
+
+        return $approved;
+    }
+
     /** @param list<array<string, mixed>> $components */
     private function send(string $to, string $template, string $locale, array $components, int $timeout): string
+    {
+        return $this->post($to, [
+            'type' => 'template',
+            'template' => [
+                'name' => $template,
+                'language' => ['code' => self::LANGUAGES[$locale] ?? 'en'],
+                'components' => $components,
+            ],
+        ], $timeout);
+    }
+
+    /** @param array<string, mixed> $message */
+    private function post(string $to, array $message, int $timeout): string
     {
         $response = $this->http->request(
             'POST',
             Str\trim_right($this->apiBase, '/') . '/' . \rawurlencode($this->phoneNumberId) . '/messages',
             [
                 'auth_bearer' => $this->accessToken,
-                'json' => [
-                    'messaging_product' => 'whatsapp',
-                    'to' => $to,
-                    'type' => 'template',
-                    'template' => [
-                        'name' => $template,
-                        'language' => ['code' => self::LANGUAGES[$locale] ?? 'en'],
-                        'components' => $components,
-                    ],
-                ],
+                'json' => ['messaging_product' => 'whatsapp', 'to' => $to, ...$message],
                 'timeout' => $timeout,
                 'max_duration' => $timeout,
             ],

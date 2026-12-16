@@ -14,7 +14,7 @@ import time
 
 from . import (actions, agents, controls, dashboard, digests, github, launchd, logins, machine,
                payloads, permissions, remote, roles, runlog, runner, runtimes, sessions, settings,
-               shared, store, sync, systemd, update, work)
+               shared, store, sync, systemd, terminals, update, work)
 from . import text as T
 from . import views as V
 from .ledger import Printer
@@ -64,13 +64,16 @@ def refresh_work(db, now):
     last_sweeps = {row["pool"]: row["at"] for row in db.execute(
         "select pool, max(done_at) as at from work where kind = 'sweep' and status = 'done' "
         "group by pool")}
+    last_picks = {row["pool"]: row["at"] for row in db.execute(
+        "select pool, max(done_at) as at from work where kind in ('pick', 'sweep') "
+        "and status = 'done' group by pool")}
     items = work.derive(store.stories(db), store.prs(db), store.get_meta(db, "main_run"),
                         last_runs, busy_roles, now, store.handled(db), store.moves(db),
                         store.get_meta(db, "machine_checks"), store.get_meta(db, "epics"),
                         store.worked_on(db, "l10n"),
                         [row for row in store.waiting(db, "l10n") if row["kind"] == "unblocked"],
                         last_sweeps, store.get_meta(db, "released"),
-                        store.get_meta(db, "unlinked"), *people())
+                        store.get_meta(db, "unlinked"), *people(), last_picks=last_picks)
     store.record(db, items, now)
     return items
 
@@ -603,7 +606,8 @@ DETAILS = {
 }
 
 WRITES = [
-    ("comment", actions.comment, "post a tagged comment; --reply-to answers one",
+    ("comment", actions.comment, "post a tagged comment; --reply-to answers one, with --to "
+                                 "<asker> or --untagged",
      lambda p: (p.add_argument("story"), p.add_argument("--to"),
                 p.add_argument("--reply-to", type=int),
                 p.add_argument("--files", nargs="+", help="uploaded to the story first"),
@@ -629,8 +633,11 @@ WRITES = [
     ("report", actions.report, "QA report: upload files, comment, move to the result",
      lambda p: (p.add_argument("story"), p.add_argument("result", choices=["passed", "failed"]),
                 p.add_argument("--files", nargs="+"), body(p))),
-    ("unclaim", actions.unclaim, "give back to Ready For QA a story you hold but cannot test",
-     lambda p: (p.add_argument("story"), body(p))),
+    ("unclaim", actions.unclaim, "give back a story you hold but cannot test (to Ready For "
+     "QA) or build (to Ready For Dev; --mac when it needs a developer on the Mac)",
+     lambda p: (p.add_argument("story"), body(p),
+                p.add_argument("--mac", action="store_true",
+                               help="label it needs xcode, for a developer on the Mac"))),
     ("unhold", actions.unhold, "hand a story a person tests to the agent testers: owners, "
      "manual qa and claim released, back in Ready For QA",
      lambda p: (p.add_argument("story"), body(p))),
@@ -736,6 +743,10 @@ def clip(line, width):
     return line if len(line) <= width else line[:width - 1] + "…"
 
 
+# The live sessions `sq web` has open in a terminal, on this machine.
+TERMINALS = terminals.Desk()
+
+
 def settings_view():
     try:
         return 200, settings.read()
@@ -750,14 +761,29 @@ def control(platform, path, asked, by):
         return controls.change(home(), asked, by)
     if path == "/settings/undo":
         return controls.undo(home(), asked, by)
+    if path in terminals.PATHS and path != "/terminal/open":
+        return TERMINALS.act(path, asked)
     db = open_db()
     try:
         if path in controls.QUEUE:
             return controls.queue_act(db, home(), path, asked, by)
+        if path == "/terminal/open":
+            return open_terminal(db, platform, asked, by)
         return controls.act(db, home(), platform, str(asked.get("action") or ""),
                             asked.get("role") and str(asked["role"]), by)
     finally:
         db.close()
+
+
+def open_terminal(db, platform, asked, by):
+    session = str(asked.get("session") or "")
+    found = terminals.attach(db, home(), platform, session)
+    status, said = (409, {"error": found}) if isinstance(found, str) else \
+        TERMINALS.open(session, *found, asked.get("cols"), asked.get("rows"))
+    runlog.append(home(), controls.LOG, {
+        "at": time.time(), "action": "terminal/open", "session": session, "from": by,
+        "said": said.get("error") or "opened", "failed": status != 200})
+    return status, said
 
 
 def queue_view(role):
@@ -1006,9 +1032,12 @@ def admin(argv):
                         settings=settings_view, queue=queue_view)
     elif a.command == "run":
         try:
-            runner.run(db, home(), platform, sq_path, sys.executable, dry_run=a.dry_run)
+            with runner.time_limit(runner.TICK_SECONDS):
+                runner.run(db, home(), platform, sq_path, sys.executable, dry_run=a.dry_run)
             if not a.dry_run:
                 tell_peers(db, platform)
+        except runner.TickTooLong as stopped:
+            sys.exit(f"error: {stopped}")
         finally:
             platform.after_run()
     elif a.command == "worker":

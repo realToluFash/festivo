@@ -114,22 +114,27 @@ describe('Service on a tablet upright (sc-114849)', () => {
     );
     expect(room).toMatch(/const docked = !column && openTable != null;/u);
     expect(room).toMatch(/const dockedPanel = !docked \? null/u);
-    expect(panel).toMatch(/onPress=\{onClose\}\s*testID="room\.close"/u);
+    expect(panel).toMatch(/onPress=\{onClose\}\s*\{\.\.\.closeHeard\}\s*testID="room\.close"/u);
   });
 
   it('hands focus back to what opened the card: the tile, the List row or Go to table', () => {
-    expect(room).toMatch(/cardBack\.current = tiles\.current\.get\(openedBy\.current \?\? key/u);
+    expect(room).toMatch(/cardBack\.current = tiles\.current\.get\(closed\.keys \?\? ''\)/u);
+    expect(room).toMatch(/const next = openedPanel\(key, top, from\);[\s\S]*?setPanel\(next\);/u);
     expect(room).toMatch(/onOpen=\{\(key\) => openPanel\(key\)\}/u);
     expect(room).toMatch(/ref=\{tileRef\(`go\.\$\{alert\.id\}`\)\}/u);
-    expect(room).toMatch(/openPanel\([^;]*`go\.\$\{alert\.id\}`\)/u);
+    expect(room).toContain('onGo={(alert) => void openFromAlert(alert)}');
+    expect(room).toMatch(
+      /async function openFromAlert[^\n]*\n\s*const from = `go\.\$\{alert\.id\}`;/u,
+    );
+    expect(room).toMatch(/openPanel\(\s*alert\.table,[^;]*\bfrom,\s*true,?\s*\);/u);
   });
 
   it('keeps the view, the sort and the open table over a turn, and focus in the panel', () => {
     expect(tab).toMatch(/\{shape !== 'phone' \? \(\s*<ServiceWholeRoom[^>]*shape=\{shape\}/u);
     expect(tab).not.toMatch(/<ServiceWholeRoom[^>]*\skey=/u);
-    expect(room).toMatch(/if \(shape !== 'column' && !turned\) return;/u);
+    expect(room).toMatch(/if \(!turned\) return;/u);
     expect(room).toMatch(
-      /setTimeout\(\(\) => moveScreenReaderFocus\(heading\.current\), SETTLED_MS\);[\s\S]*?\}, \[shape, openKey\]\);/u,
+      /if \(to === 'panel'\) focusPanel\(keys, true\);[\s\S]*?\}, SETTLED_MS\);[\s\S]*?\}, \[shape, openKey\]\);/u,
     );
   });
 

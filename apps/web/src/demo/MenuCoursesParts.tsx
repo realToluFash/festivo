@@ -4,9 +4,11 @@ import {
   type CourseForm,
   type EvCourse,
   type EvDish,
+  type LibraryPrice,
   COURSE_NAME_MAX,
   CW,
   lengthOf,
+  offersLibrary,
   onCourse,
 } from './menuCourses.ts';
 import {
@@ -16,11 +18,12 @@ import {
   type LibDish,
   LW,
   dietName,
+  readPrice,
   shownDishes,
 } from './menuLibrary.ts';
 import { ContainsMark, DishFields } from './MenuLibrary.tsx';
-import { VW, hasVariants, waysName } from './dishVariants.ts';
-import { NameDescFields } from './DishVariants.tsx';
+import { VW, hasVariants, moneyLine, waysName } from './dishVariants.ts';
+import { type CostNote, CostField, NameDescFields } from './DishVariants.tsx';
 import type { Open } from './MenuCourses.tsx';
 
 export interface Told {
@@ -183,6 +186,7 @@ export function AddDishPanel({
   onTab,
   onFind,
   onAdd,
+  onSetCost,
   onStartNew,
   onPatch,
   onOnlyEvent,
@@ -200,6 +204,7 @@ export function AddDishPanel({
   onTab: (tab: 'library' | 'new') => void;
   onFind: (q: string) => void;
   onAdd: (libraryId: string) => void;
+  onSetCost: () => void;
   onStartNew: (name: string) => void;
   onPatch: (next: Partial<DishForm>) => void;
   onOnlyEvent: (onlyEvent: boolean) => void;
@@ -283,6 +288,15 @@ export function AddDishPanel({
                 </>
               )}
             </p>
+            {open.costDish != null && (
+              <button
+                type="button"
+                className="gs-pill is-secondary mc-set-cost"
+                onClick={onSetCost}
+              >
+                {CW.setTheCost}
+              </button>
+            )}
             {loading ? (
               <div className="lib-loading" aria-busy="true">
                 {[0, 1, 2].map((one) => (
@@ -382,11 +396,21 @@ export function AddDishPanel({
   );
 }
 
+/** sc-100: Edit dish's Cost section, for a member with budget.read; null without it. */
+export interface DishCost {
+  library: LibraryPrice;
+  toLibrary: boolean;
+  /** The event's currency now, once the Cost was refused for the old one. */
+  stale: string | null;
+  onToLibrary: (toLibrary: boolean) => void;
+}
+
 export function EditDishFields({
   form,
   dish,
   lang,
   errors,
+  cost = null,
   nameLock = null,
   onPatch,
 }: {
@@ -394,6 +418,7 @@ export function EditDishFields({
   dish: EvDish | null;
   lang: Lang;
   errors: FormErrors | null;
+  cost?: DishCost | null;
   nameLock?: string | null;
   onPatch: (next: Partial<DishForm>) => void;
 }) {
@@ -417,7 +442,95 @@ export function EditDishFields({
         nameLock={nameLock}
         onPatch={onPatch}
       />
+      {cost != null && dish != null && (
+        <CostSection
+          form={form}
+          dish={dish}
+          lang={lang}
+          error={errors?.amount ?? null}
+          cost={cost}
+          onPatch={onPatch}
+        />
+      )}
       <p className="lib-own-copy">{dish?.libraryId == null ? CW.eventOnly : CW.copyOnly}</p>
     </>
+  );
+}
+
+function costNotes(form: DishForm, dish: EvDish, lang: Lang): CostNote[] {
+  const typed = form.amount.trim();
+  if (dish.pricedIn != null)
+    return [
+      typed === ''
+        ? { key: 'priced-in', words: VW.pricedIn(dish.pricedIn), warn: true }
+        : { key: 'priced-in', words: CW.pricedInTyped(dish.pricedIn), warn: false },
+    ];
+  const filledFrom =
+    dish.filled === true && dish.cost != null && readPrice(typed, lang, form.currency);
+  if (filledFrom !== false && 'minor' in filledFrom && filledFrom.minor === dish.cost?.minor)
+    return [{ key: 'filled', words: CW.costFilled, warn: false }];
+
+  return typed === '' ? [{ key: 'blank', words: CW.costBlank, warn: false }] : [];
+}
+
+/** sc-100: Cost per cover after Suitable for, in the event's currency; its library checkbox only when ticking it would change the library's Last price. */
+function CostSection({
+  form,
+  dish,
+  lang,
+  error,
+  cost,
+  onPatch,
+}: {
+  form: DishForm;
+  dish: EvDish;
+  lang: Lang;
+  error: string | null;
+  cost: DishCost;
+  onPatch: (next: Partial<DishForm>) => void;
+}) {
+  const read = form.amount.trim() === '' ? null : readPrice(form.amount, lang, form.currency);
+  const typed =
+    read != null && 'minor' in read ? { minor: read.minor, currency: form.currency } : null;
+  const offers = offersLibrary(typed, cost.library);
+  const was = cost.library.price;
+
+  return (
+    <fieldset className="lib-set mc-cost">
+      <legend className="desk-label gs-label">{CW.costSection}</legend>
+      <CostField
+        id="lib-amount"
+        label={CW.costPerCover}
+        currency={form.currency}
+        amount={form.amount}
+        lang={lang}
+        error={
+          error ??
+          (cost.stale != null && form.amount.trim() !== '' ? VW.staleCurrency(cost.stale) : null)
+        }
+        notes={costNotes(form, dish, lang)}
+        help={CW.costLock}
+        placeholder={CW.noCostYet}
+        onChange={(amount) => onPatch({ amount })}
+      />
+      {offers && (
+        <div className="desk-field">
+          <label className="gs-tick lib-tick">
+            <input
+              id="mc-to-library"
+              type="checkbox"
+              className="gs-box"
+              checked={cost.toLibrary}
+              aria-describedby="mc-to-library-help"
+              onChange={() => cost.onToLibrary(!cost.toLibrary)}
+            />
+            {CW.toLibrary}
+          </label>
+          <p id="mc-to-library-help" className="desk-help">
+            {was == null ? CW.toLibraryNone : CW.toLibraryReplaces(moneyLine(was, lang))}
+          </p>
+        </div>
+      )}
+    </fieldset>
   );
 }

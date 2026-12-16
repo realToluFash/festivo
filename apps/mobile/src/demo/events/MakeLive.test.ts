@@ -59,7 +59,7 @@ function run(
 const MAKE: readonly LiveAction[] = [{ type: 'confirm', hostError: null }, { type: 'made' }];
 
 describe('Make live’s states (sc-3971)', () => {
-  it('are the board’s twenty-two, sc-45251’s two and sc-48601’s three, in its order, all on the event’s page', () => {
+  it('are the board’s twenty-two, sc-45251’s three, sc-48601’s three, sc-156159’s one and sc-163997’s one, in its order, all on the event’s page', () => {
     expect(MAKE_LIVE_STATES).toEqual([
       'makeLive',
       'makeLiveMaking',
@@ -77,6 +77,8 @@ describe('Make live’s states (sc-3971)', () => {
       'makeLiveOfferPart',
       'makeLiveOfferWhatsApp',
       'makeLiveOfferWhatsAppOnly',
+      'makeLiveOfferWhatsAppWaits',
+      'makeLiveOfferNoEmail',
       'makeLiveOfferSending',
       'makeLiveOfferSent',
       'makeLiveOfferNotYet',
@@ -89,8 +91,9 @@ describe('Make live’s states (sc-3971)', () => {
       'makeLivePlanLimit',
       'makeLiveNoOffer',
       'madeLive',
+      'makeLiveOfferMessagesStopped',
     ]);
-    expect(MAKE_LIVE_STATES).toHaveLength(28);
+    expect(MAKE_LIVE_STATES).toHaveLength(31);
     for (const state of MAKE_LIVE_STATES) expect(EVENT_STATES).toContain(state);
   });
 
@@ -127,6 +130,12 @@ describe('Make live’s states (sc-3971)', () => {
       line: 'WhatsApp messages use 8 credits. Credits after sending: 242.',
       waiting: 0,
     });
+  });
+
+  it('holds WhatsApp and the texts in sc-3963’s two lines when credits are short (sc-45251)', () => {
+    expect(
+      creditsOf(reachOf('makeLiveOfferWhatsAppWaits', eventIn('makeLiveOfferWhatsAppWaits'))),
+    ).toEqual({ line: null, waiting: 1, whatsAppWaiting: 2 });
   });
 });
 

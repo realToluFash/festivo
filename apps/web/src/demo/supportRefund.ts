@@ -1,4 +1,5 @@
 import { numberFormat } from '@soirely/domain';
+import type { TFunction } from 'i18next';
 
 import { type Currency, money } from './billing.ts';
 import type { DemoLink } from './settings.ts';
@@ -18,6 +19,11 @@ export const SUPPORT_REFUND_STATES = [
   'refundOwn',
   'refundEur',
   'refundNoBilling',
+  'refundPaddleSilent',
+  'refundApprovePaddleSilent',
+  'refundNotMade',
+  'refundSoirelySilent',
+  'refundApproveSoirelySilent',
 ] as const;
 
 export type SupportRefundState = (typeof SUPPORT_REFUND_STATES)[number];
@@ -51,7 +57,7 @@ export function usdCents(cents: number, currency: Currency, rates: EcbRates): nu
 }
 
 export function waitsForApproval(cents: number, currency: Currency, rates: EcbRates): boolean {
-  return usdCents(cents, currency, rates) > APPROVAL_ABOVE_USD * 100;
+  return Math.round(usdCents(cents, currency, rates)) > APPROVAL_ABOVE_USD * 100;
 }
 
 export function atOnceUpTo(currency: Currency, rates: EcbRates): number {
@@ -66,14 +72,26 @@ export function cash(cents: number, currency: Currency): string {
   return money(cents / 100, currency, LOCALE);
 }
 
-export type Open = 'requested' | 'awaiting' | 'declined';
+export type Open = 'requested' | 'awaiting' | 'declined' | 'unmade';
+
+/** sc-166197: a refund kept before Paddle was asked, whose answer from Paddle was lost. Soirely's settling run reads Paddle and ends it. */
+export interface OpenRefund {
+  look: Open;
+  cents: number;
+  unheard?: boolean;
+}
+
+/** A refund that ended unmade gives its amount back, and Refund… is offered again. */
+function ended(open: OpenRefund | null): boolean {
+  return open == null || open.look === 'declined' || open.look === 'unmade';
+}
 
 export interface Payment {
   invoice: Invoice;
   currency: Currency;
   taken: number;
   refunded: number;
-  open: { look: Open; cents: number } | null;
+  open: OpenRefund | null;
 }
 
 export function paymentOf(invoice: Invoice, currency: Currency): Payment {
@@ -90,22 +108,26 @@ export function paymentOf(invoice: Invoice, currency: Currency): Payment {
 
 /** What is left unrefunded: a declined refund gives its amount back. */
 export function leftOf(payment: Payment): number {
-  const held = payment.open == null || payment.open.look === 'declined' ? 0 : payment.open.cents;
+  const held = payment.open == null || ended(payment.open) ? 0 : payment.open.cents;
 
   return Math.max(0, payment.taken - payment.refunded - held);
 }
 
 export function canRefund(payment: Payment): boolean {
   if (payment.invoice.status !== 'paid' && payment.invoice.status !== 'refunded') return false;
-  if (payment.open != null && payment.open.look !== 'declined') return false;
+  if (!ended(payment.open)) return false;
 
   return leftOf(payment) > 0;
 }
 
-export type Look = 'paid' | 'due' | 'failed' | 'refunded' | 'partly' | Open;
+export type Look = 'paid' | 'due' | 'failed' | 'cancelled' | 'refunded' | 'partly' | Open;
 
 export function lookOf(payment: Payment): Look {
-  if (payment.invoice.status === 'due' || payment.invoice.status === 'failed')
+  if (
+    payment.invoice.status === 'due' ||
+    payment.invoice.status === 'failed' ||
+    payment.invoice.status === 'cancelled'
+  )
     return payment.invoice.status;
   if (payment.open != null) return payment.open.look;
   if (payment.refunded >= payment.taken) return 'refunded';
@@ -114,7 +136,7 @@ export function lookOf(payment: Payment): Look {
   return 'paid';
 }
 
-const LOOK_NAMES: Readonly<Record<Look, string>> = {
+const LOOK_NAMES: Readonly<Record<Exclude<Look, 'cancelled'>, string>> = {
   paid: 'Paid',
   due: 'Due',
   failed: 'Payment failed',
@@ -123,13 +145,18 @@ const LOOK_NAMES: Readonly<Record<Look, string>> = {
   requested: 'Refund requested',
   awaiting: 'Awaiting approval',
   declined: 'Refund declined',
+  unmade: 'Refund not made',
 };
 
-export function statusWords(payment: Payment): string {
+export function statusWords(payment: Payment, t: TFunction): string {
   const look = lookOf(payment);
+  if (look === 'cancelled') return t('planAndBilling.taxInvoices.statuses.cancelled');
   const name = LOOK_NAMES[look];
   if (look === 'partly') return `${name} · ${cash(payment.refunded, payment.currency)}`;
-  if ((look === 'requested' || look === 'awaiting' || look === 'declined') && payment.open != null)
+  if (
+    (look === 'requested' || look === 'awaiting' || look === 'declined' || look === 'unmade') &&
+    payment.open != null
+  )
     return `${name} · ${cash(payment.open.cents, payment.currency)}`;
 
   return name;
@@ -307,7 +334,42 @@ export const REFUND_WORDS = {
     `Stand-in, in the demo only: Paddle’s webhook for the refund requested on invoice ${number}.`,
   webhookConfirm: 'Paddle confirms it',
   webhookDecline: 'Paddle declines it',
+  paddleSilent: (amount: string, number: string) =>
+    `Paddle did not answer, so Soirely cannot yet tell whether it refunded ${amount} of invoice ${number}.`,
+  paddleSilentUntil: 'The payment shows Refund requested until Soirely has checked with Paddle.',
+  paddleSilentThen:
+    'Then it shows as refunded if Paddle made the refund, or as Refund not made if it did not.',
+  paddleSilentMeanwhile: 'Do not refund this payment in Paddle’s dashboard meanwhile.',
+  soirelySilent: 'Soirely did not answer, so it cannot tell whether the refund was asked.',
+  soirelySilentApprove:
+    'Soirely did not answer, so it cannot tell whether the refund was approved and asked of Paddle.',
+  reload: 'Reload the page to see where it stands.',
+  declineApproved: 'This refund was already approved, so it was not declined.',
+  settleStandIn: (number: string) =>
+    `Stand-in, in the demo only: Soirely’s settling run for the refund requested on invoice ${number}, 5 minutes or more after it was asked.`,
+  settleMade: 'Paddle made it',
+  settleNone: 'Paddle holds none',
 };
+
+/** sc-166197: the card's notice after Paddle's answer was lost, on Refund and on Approve alike. Each sentence is its own key. */
+export function paddleSilentNotice(amount: string, number: string): string {
+  return [
+    REFUND_WORDS.paddleSilent(amount, number),
+    REFUND_WORDS.paddleSilentUntil,
+    REFUND_WORDS.paddleSilentThen,
+    REFUND_WORDS.paddleSilentMeanwhile,
+  ].join(' ');
+}
+
+/** sc-166197: the line in the dialog or the confirm when Soirely's own answer was lost. */
+export function soirelySilentLine(approving: boolean): string {
+  return `${approving ? REFUND_WORDS.soirelySilentApprove : REFUND_WORDS.soirelySilent} ${REFUND_WORDS.reload}`;
+}
+
+/** sc-166197: Decline refused on a request whose approval Soirely kept, though its answer was lost. */
+export function declineApprovedLine(): string {
+  return `${REFUND_WORDS.declineApproved} ${REFUND_WORDS.reload}`;
+}
 
 /** Where a refund can be refused: saving it (the API's 409 while another is in flight), asking Paddle at once, and asking Paddle on approval. */
 export type Asking = 'saving' | 'asking' | 'approving';
@@ -335,6 +397,7 @@ export function formFor(state: SupportRefundState): RefundForm {
   switch (state) {
     case 'refund':
     case 'refundInFlight':
+    case 'refundSoirelySilent':
       return { how: 'part', amount: '60', reason: REFUND_REASONS.part };
     case 'refundInvalid':
       return { how: 'part', amount: '300', reason: '' };
@@ -354,6 +417,7 @@ export function openingOn(state: SupportRefundState | null): string | null {
     case 'refund':
     case 'refundInvalid':
     case 'refundInFlight':
+    case 'refundSoirelySilent':
       return OCTOBER;
     case 'refundRefused':
       return PACK;
@@ -377,8 +441,18 @@ export function samplePayments(
       if (state === 'refunded') return { ...payment, refunded: 6000 };
       if (state === 'refundDeclined')
         return { ...payment, open: { look: 'declined', cents: 6000 } };
-      if (state === 'refundAwaiting' || state === 'refundApproveRefused' || state === 'refundOwn')
+      if (
+        state === 'refundAwaiting' ||
+        state === 'refundApproveRefused' ||
+        state === 'refundOwn' ||
+        state === 'refundApproveSoirelySilent'
+      )
         return { ...payment, open: { look: 'awaiting', cents: payment.taken } };
+      if (state === 'refundPaddleSilent')
+        return { ...payment, open: { look: 'requested', cents: 6000, unheard: true } };
+      if (state === 'refundApprovePaddleSilent')
+        return { ...payment, open: { look: 'requested', cents: payment.taken, unheard: true } };
+      if (state === 'refundNotMade') return { ...payment, open: { look: 'unmade', cents: 6000 } };
     }
     if (invoice.id === PACK && state === 'refunded') return { ...payment, refunded: payment.taken };
 
@@ -387,7 +461,12 @@ export function samplePayments(
 }
 
 export function sampleRefundAsked(state: SupportRefundState | null): RefundAsked[] {
-  if (state !== 'refundAwaiting' && state !== 'refundApproveRefused' && state !== 'refundOwn')
+  if (
+    state !== 'refundAwaiting' &&
+    state !== 'refundApproveRefused' &&
+    state !== 'refundOwn' &&
+    state !== 'refundApproveSoirelySilent'
+  )
     return [];
 
   return [
@@ -419,7 +498,24 @@ const NAMES: Record<SupportRefundState, string> = {
   refundOwn: 'Your own refund awaiting approval: no Approve, Withdraw',
   refundEur: 'In euros: Casa Lumen’s €20 payment; above €92.23 waits (USD 100 at the ECB rate)',
   refundNoBilling: 'Staff without the billing permission: the web’s not-found page',
+  refundPaddleSilent:
+    'Paddle’s answer lost on Refund: Refund requested · $60 with the notice, no Refund (sc-166197)',
+  refundApprovePaddleSilent:
+    'Paddle’s answer lost on Approve: off Awaiting approval, Refund requested · $249 with the notice (sc-166197)',
+  refundNotMade: 'Refund not made · $60: Paddle held none, Refund offered again (sc-166197)',
+  refundSoirelySilent:
+    'Soirely’s own answer lost: the dialog stays open with its line; Refund again asks nothing twice (sc-166197)',
+  refundApproveSoirelySilent:
+    'Soirely’s own answer lost on Approve: the confirm stays open with its line (sc-166197)',
 };
+
+const UNHEARD_STATES: readonly SupportRefundState[] = [
+  'refundPaddleSilent',
+  'refundApprovePaddleSilent',
+  'refundNotMade',
+  'refundSoirelySilent',
+  'refundApproveSoirelySilent',
+];
 
 export const supportRefundAt = (state: SupportRefundState) =>
   `/demo/support/billing?state=${state}`;
@@ -427,9 +523,12 @@ export const supportRefundAt = (state: SupportRefundState) =>
 export const SUPPORT_REFUND_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
     name: 'Refunds on Billing in the support console (sc-147456)',
-    states: SUPPORT_REFUND_STATES.map((state) => ({
-      to: supportRefundAt(state),
-      name: NAMES[state],
-    })),
+    states: SUPPORT_REFUND_STATES.filter((state) => !UNHEARD_STATES.includes(state)).map(
+      (state) => ({ to: supportRefundAt(state), name: NAMES[state] }),
+    ),
+  },
+  {
+    name: 'A refund whose answer is lost (sc-166197)',
+    states: UNHEARD_STATES.map((state) => ({ to: supportRefundAt(state), name: NAMES[state] })),
   },
 ];

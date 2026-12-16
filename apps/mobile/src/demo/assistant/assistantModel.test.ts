@@ -7,19 +7,25 @@ import {
   AA,
   ANSWERED,
   ASSISTANT_STATES,
+  CUT_WORDS,
   GUESTS,
   ISSUED,
+  LONG_WORD_EVENT,
   MAX_MESSAGES,
   NOTHING,
   OUTCOMES,
   type Outcome,
   PLAIN,
   type Part,
+  STOPPED_WORDS,
+  WRITTEN_WORDS,
+  againOffered,
   areaActions,
   askable,
   assistantStateOf,
   canAsk,
   durationWords,
+  endedAt,
   formOf,
   guestWords,
   isFull,
@@ -27,12 +33,15 @@ import {
   nextOutcome,
   noticeLine,
   offersTryAgain,
+  partOf,
   partWords,
   retryLeft,
   showsStartAgain,
+  spokenAtEnd,
   spokenOf,
   startOf,
   untilWords,
+  wordsIn,
   workingLine,
 } from './assistantModel.ts';
 
@@ -189,9 +198,51 @@ describe('the conversation', () => {
 });
 
 describe('the demo’s states', () => {
-  it('opens every state but Closed, Unavailable and Off', () => {
+  it('opens every state but Closed, Unavailable, Off and the title rows', () => {
     const closed = ASSISTANT_STATES.filter((state) => !startOf(state).open);
-    expect(closed).toEqual(['closed', 'unavailable', 'off']);
+    expect(closed).toEqual([
+      'closed',
+      'unavailable',
+      'off',
+      'titleGuests',
+      'titleGuestsPt',
+      'titleMessages',
+      'titleMessagesPt',
+      'titleMessagesLinked',
+    ]);
+  });
+
+  it('opens Seating and Budget with the assistant open, for their title rows (Decided 13 Dec)', () => {
+    expect(startOf('titleSeating')).toMatchObject({ open: true, area: 'seating' });
+    expect(startOf('titleBudget')).toMatchObject({ open: true, area: 'budget' });
+  });
+
+  it('opens the title rows over Guests and Messages, in English and Portuguese (Decided 13 Dec)', () => {
+    expect(startOf('titleGuests')).toMatchObject({ area: 'guests', titleIn: 'en' });
+    expect(startOf('titleGuestsPt')).toMatchObject({ area: 'guests', titleIn: 'pt' });
+    expect(startOf('titleMessages')).toMatchObject({ area: 'messages', titleIn: 'en' });
+    expect(startOf('titleMessagesPt')).toMatchObject({ area: 'messages', titleIn: 'pt' });
+    expect(startOf('titleMessagesLinked')).toMatchObject({ area: 'messages', titleIn: 'en' });
+  });
+
+  it('opens answered over Overview with an event name holding one word wider than the header (#178945)', () => {
+    expect(startOf('knowsLongWord')).toMatchObject({
+      open: true,
+      area: 'overview',
+      eventName: LONG_WORD_EVENT,
+    });
+    expect(startOf('knowsLongWord').turns).toHaveLength(1);
+    expect(Math.max(...LONG_WORD_EVENT.split(' ').map((word) => word.length))).toBeGreaterThan(30);
+  });
+
+  it('opens empty with the French prompt, the longest of the four, for the input at the largest text (#176827)', () => {
+    expect(startOf('promptFr')).toMatchObject({
+      open: true,
+      area: 'guests',
+      promptIn: 'fr',
+      typed: '',
+    });
+    expect(startOf('empty')).toMatchObject({ promptIn: 'en' });
   });
 
   it('falls back to Closed for an unknown state', () => {
@@ -219,5 +270,63 @@ describe('the demo’s states', () => {
     expect(
       untilWords(new Date(Date.UTC(2026, 11, 1)), new Date(Date.UTC(2026, 10, 3)), 'en-GB'),
     ).toBe('1 December');
+  });
+});
+
+describe('an answer written as it arrives (sc-3988)', () => {
+  const said = (turn: ReturnType<typeof partOf>) => spokenOf(turn, ISSUED);
+
+  it('counts the no-reply answer in words, its area link as one', () => {
+    expect(wordsIn(ANSWERED)).toBe(28);
+  });
+
+  it('shows only the words written so far, and nothing not reached yet', () => {
+    const part = partOf(ANSWERED, WRITTEN_WORDS);
+    expect(part.blocks).toHaveLength(2);
+    expect(said(part)).toContain('9 were invited more');
+    expect(said(part)).not.toContain('than two weeks');
+    expect(part.lookedAt).toEqual([]);
+  });
+
+  it('keeps the text already shown when stopped or cut off, with no Looked at or cost', () => {
+    const stopped = endedAt({ ...ANSWERED, cost: null }, STOPPED_WORDS, 'stopped');
+    expect(stopped.end).toBe('stopped');
+    expect(said(stopped)).toContain('two weeks ago');
+    expect(said(stopped)).not.toContain('this week');
+    expect(stopped.cost).toBeUndefined();
+
+    const cut = endedAt(ANSWERED, CUT_WORDS, 'cutOff');
+    expect(said(cut)).toContain('5 were invited');
+    expect(said(cut)).not.toContain('this week');
+  });
+
+  it('keeps only the question when stopped before any text', () => {
+    expect(endedAt(ANSWERED, 0, 'stopped').blocks).toEqual([]);
+  });
+
+  it('reads out the whole answer once, or how it ended, never a fragment', () => {
+    expect(spokenAtEnd(ANSWERED, ISSUED)).toBe(spokenOf(ANSWERED, ISSUED));
+    expect(spokenAtEnd(endedAt(ANSWERED, 5, 'stopped'), ISSUED)).toBe(AA.stopped);
+    expect(spokenAtEnd(endedAt(ANSWERED, 5, 'cutOff'), ISSUED)).toBe(AA.cutOff);
+  });
+
+  it('offers Try again on the latest cut-off turn only, not while asking or once full', () => {
+    const cut = endedAt(ANSWERED, CUT_WORDS, 'cutOff');
+    expect(againOffered([cut], 0, null, false)).toBe(true);
+    expect(againOffered([cut, ANSWERED], 0, null, false)).toBe(false);
+    expect(againOffered([cut], 0, 'Who?', false)).toBe(false);
+    expect(againOffered([cut], 0, null, true)).toBe(false);
+    expect(againOffered([ANSWERED], 0, null, false)).toBe(false);
+  });
+
+  it('opens each stream state as drawn', () => {
+    expect(startOf('writing')).toMatchObject({
+      pending: ANSWERED.question,
+      writing: WRITTEN_WORDS,
+    });
+    expect(startOf('stopped').turns[0]?.end).toBe('stopped');
+    expect(startOf('stoppedEarly')).toMatchObject({ messages: 1 });
+    expect(startOf('cutOff').turns[0]?.end).toBe('cutOff');
+    expect(startOf('cutOffOffline')).toMatchObject({ offline: true });
   });
 });

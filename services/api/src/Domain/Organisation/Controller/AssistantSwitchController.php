@@ -47,12 +47,13 @@ final readonly class AssistantSwitchController
         return new JsonResponse($this->page($organisation));
     }
 
-    /** @return array{on: bool, ownerChanges: bool} */
+    /** @return array{on: bool, ownerChanges: bool, notOfferedIn: ?string} the saved switch, kept whatever the country (sc-159250), and the country when it is not served */
     private function page(Organisation $organisation): array
     {
         return [
             'on' => $organisation->isAssistantOn(),
             'ownerChanges' => $this->ownerCheck->holds($organisation, $this->user()),
+            'notOfferedIn' => $this->assistantSwitch->notOfferedIn($organisation->getId()),
         ];
     }
 

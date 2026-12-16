@@ -22,6 +22,8 @@ use App\Entity\BudgetMarkup;
 use App\Entity\Dish;
 use App\Entity\Event;
 use App\Entity\Guest;
+use App\Entity\MenuCourse;
+use App\Entity\MenuDish;
 use App\Entity\Organisation;
 use App\Entity\Payer;
 use App\Entity\Quote;
@@ -52,6 +54,7 @@ use App\Tests\Double\SteppingClock;
 use App\Tests\Traits\InvitesPeople;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\Migrations\DependencyFactory;
@@ -556,6 +559,74 @@ final class AuditLogTest extends ApiTestCase
     }
 
     #[Test]
+    public function aPlanChangeUsesTheReadersPlanNames(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $this->entry($organisation, 'organisation.plan_changed', $owner, '-15 minutes', changes: ['plan' => ['free', 'enterprise']]);
+        $this->signIn($owner);
+
+        foreach (['en' => 'Plan: Free', 'es' => 'Plan: Gratuito', 'fr' => "Forfait\u{00A0}: Gratuit", 'pt' => 'Plano: Gratuito'] as $locale => $from) {
+            $entries = Type\vec(Type\shape(['action' => Type\string(), 'changes' => Type\vec(Type\string())], true))
+                ->coerce($this->send('GET', $this->path($organisation) . '?locale=' . $locale)['entries']);
+            $changes = Dict\pull($entries, static fn (array $entry): array => $entry['changes'], static fn (array $entry): string => $entry['action']);
+
+            self::assertSame([$from . ' → Enterprise'], $changes['organisation.plan_changed']);
+        }
+    }
+
+    #[Test]
+    public function aCourseEditSaysItsServedAtTimeAndChooseByDateInTheReadersLanguage(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $entityManager = self::service(EntityManagerInterface::class);
+        $event = new Event($entityManager->find(Organisation::class, $organisation->getId()) ?? self::fail('no organisation'), 'Gala', EventType::Wedding, new DateTimeImmutable('+30 days'), new DateTimeImmutable('+30 days 6 hours'), 'NGN');
+        $course = new MenuCourse($event, 'Starter', '19:00', 0);
+        $dish = new MenuDish($course, null, 'Jollof rice', null, [], [], 0);
+        $entityManager->persist($event);
+        $entityManager->persist($course);
+        $entityManager->persist($dish);
+        $this->signIn($owner);
+        $chooseBy = new DateTimeImmutable('+10 days', new DateTimeZone($event->getTimeZone()));
+        $this->send('PUT', Str\format('/api/events/%s/menu/courses/%s', $event->getId()->toRfc4122(), $course->getId()->toRfc4122()), ['name' => 'By hand', 'servedAt' => '19:30', 'answer' => 'choose', 'skippable' => false, 'default' => ['dish' => $dish->getId()->toRfc4122(), 'chooseBy' => $chooseBy->format('Y-m-d')]]);
+        self::assertResponseIsSuccessful();
+        $eventId = Uuid::v7();
+        $this->entry($organisation, 'menu.course_changed', $owner, '-7 hours', $eventId, 'Gala', 'By a start', ['chooseBy' => ['2027-03-15', '2027-03-14']]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-6 hours', $eventId, 'Gala', 'Set', ['chooseBy' => [null, '2027-03-15']]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-5 hours', $eventId, 'Gala', 'Removed', ['chooseBy' => ['2027-03-15', null]]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-4 hours', $eventId, 'Gala', 'Served later', ['servedAt' => ['19:30', '20:30']]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-3 hours', $eventId, 'Gala', 'Served from none', ['servedAt' => [null, '19:30']]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-2 hours', $eventId, 'Gala', 'Served to none', ['servedAt' => ['19:30', null]]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-90 minutes', $eventId, 'Gala', 'Renamed', ['name' => ['Starter', 'Renamed'], 'servedAt' => ['19:30', '20:30'], 'chooseBy' => ['2027-03-15', '2027-03-14']]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-1 hour', $eventId, 'Gala', 'Unshown', ['answer' => ['choose', 'same'], 'skippable' => [false, true], 'ownItems' => [[], ['Cake']], 'default' => [null, ['Jollof', null, []]]]);
+
+        $this->signIn($owner);
+        $read = function () use ($organisation): array {
+            $entries = Type\vec(Type\shape(['action' => Type\string(), 'what' => Type\string(), 'changes' => Type\vec(Type\string())], true))->coerce($this->list($organisation, [])['entries']);
+
+            return Dict\pull(Vec\filter($entries, static fn (array $entry): bool => 'menu.course_changed' === $entry['action']), static fn (array $entry): array => $entry['changes'], static fn (array $entry): string => $entry['what']);
+        };
+        $changes = $read();
+
+        self::assertSame(['Name: Starter → By hand', 'Served at: 19:00 → 19:30', 'Choose by: None → ' . $chooseBy->format('M j, Y')], $changes['Changed the course By hand'], 'what the course editor records, read back');
+        self::assertSame(['Choose by: Mar 15, 2027 → Mar 14, 2027'], $changes['Changed the course By a start'], 'the date a start moved (sc-165832)');
+        self::assertSame(['Choose by: None → Mar 15, 2027'], $changes['Changed the course Set']);
+        self::assertSame(['Choose by: Mar 15, 2027 → None'], $changes['Changed the course Removed']);
+        self::assertSame(['Served at: 19:30 → 20:30'], $changes['Changed the course Served later']);
+        self::assertSame(['Served at: None → 19:30'], $changes['Changed the course Served from none']);
+        self::assertSame(['Served at: 19:30 → None'], $changes['Changed the course Served to none']);
+        self::assertSame(['Name: Starter → Renamed', 'Served at: 19:30 → 20:30', 'Choose by: Mar 15, 2027 → Mar 14, 2027'], $changes['Changed the course Renamed']);
+        self::assertSame([], $changes['Changed the course Unshown'], 'how guests answer, skipping, own items and the default gain no line');
+
+        $rows = Vec\map(Vec\filter(Str\split(Str\trim($this->export($organisation, 'jsonl')), "\n"), static fn (string $line): bool => '' !== $line), static fn (string $line): array => Type\dict(Type\string(), Type\nullable(Type\string()))->coerce(Json\decode($line)));
+        $exported = Dict\pull(Vec\filter($rows, static fn (array $row): bool => 'menu.course_changed' === $row['action']), static fn (array $row): ?string => $row['changes'], static fn (array $row): string => (string) $row['what']);
+        self::assertSame('Name: Starter → Renamed; Served at: 19:30 → 20:30; Choose by: Mar 15, 2027 → Mar 14, 2027', $exported['Changed the course Renamed']);
+
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', 'fr');
+        $french = $read();
+        self::assertSame(["Date limite de choix\u{00A0}: 15 mars 2027 → 14 mars 2027"], $french['A modifié le service By a start du menu']);
+    }
+
+    #[Test]
     public function aBillingStatusChangeReadsInTheStatusesWordsInTheLogAndItsExport(): void
     {
         [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
@@ -696,6 +767,76 @@ final class AuditLogTest extends ApiTestCase
         self::assertStringContainsString('"Format: JSON Lines; Filters: None; Entries: 12,345"', $csv);
         self::assertStringContainsString('Plan: Free → Enterprise; Reason: QA retest', $csv);
         self::assertStringNotContainsString('None →', $csv);
+    }
+
+    #[Test]
+    public function aCreditsEntrySaysHowManyWithItsBalanceAndReasonsOnScreenAndInTheFile(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $credits = static fn (int $credits, int $before, int $after, ?string $declinedBecause = null): array => [
+            'credits' => [null, $credits],
+            'balance' => [$before, $after],
+            'reason' => [null, 'Goodwill, ticket 4244'],
+            ...(null === $declinedBecause ? [] : ['declinedBecause' => [null, $declinedBecause]]),
+            'askedBy' => [null, 'Ana Lima'],
+            'decidedBy' => [null, 'Ada Okafor'],
+            'creditLine' => [null, 'used:whatsapp:2026-12-09'],
+        ];
+        $this->entry($organisation, 'organisation.credits_granted', $owner, '-20 minutes', changes: $credits(500, 96, 596));
+        $this->entry($organisation, 'organisation.credits_grant_asked', $owner, '-19 minutes', changes: $credits(15_000, 96, 96));
+        $this->entry($organisation, 'organisation.credits_grant_approved', $owner, '-18 minutes', changes: $credits(15_000, 96, 15_096));
+        $this->entry($organisation, 'organisation.credits_grant_declined', $owner, '-17 minutes', changes: $credits(15_000, 96, 96, 'Too many at once'));
+        $this->entry($organisation, 'organisation.credits_grant_withdrawn', $owner, '-16 minutes', changes: $credits(12_000, 96, 96));
+        $this->entry($organisation, 'organisation.credits_credited_back', $owner, '-15 minutes', changes: $credits(400, 96, 496));
+        $this->entry($organisation, 'organisation.credits_credit_back_asked', $owner, '-14 minutes', changes: $credits(15_000, 96, 96));
+        $this->entry($organisation, 'organisation.credits_credit_back_approved', $owner, '-13 minutes', changes: $credits(15_000, 0, 0));
+        $this->entry($organisation, 'organisation.credits_credit_back_declined', $owner, '-12 minutes', changes: $credits(15_000, 96, 96, 'Not failed'));
+        $this->entry($organisation, 'organisation.credits_credit_back_withdrawn', $owner, '-11 minutes', changes: $credits(1, 96, 96));
+
+        $this->signIn($owner);
+        $onlyCredits = static fn (array $entries): array => Vec\values(Vec\filter($entries, static fn (array $entry): bool => Str\starts_with(Type\string()->coerce($entry['action']), 'organisation.credits_')));
+        $read = fn (): array => $onlyCredits(Vec\reverse(Type\vec(Type\shape(['action' => Type\string(), 'what' => Type\string(), 'changes' => Type\vec(Type\string()), 'recorded' => Type\vec(Type\shape(['label' => Type\string(), 'value' => Type\string()]))], true))->coerce($this->send('GET', $this->path($organisation))['entries'])));
+        $entries = $read();
+        $rows = static fn (array $entry): array => Vec\map($entry['recorded'], static fn (array $row): string => $row['label'] . ': ' . $row['value']);
+
+        self::assertSame([
+            'Granted 500 credits',
+            'Asked for a grant of 15,000 credits, awaiting approval',
+            'Approved a grant of 15,000 credits',
+            'Declined a grant of 15,000 credits',
+            'Withdrew a grant of 12,000 credits',
+            'Gave 400 credits back for failed messages',
+            'Asked for a credit back of 15,000 credits for failed messages, awaiting approval',
+            'Approved a credit back of 15,000 credits for failed messages',
+            'Declined a credit back of 15,000 credits for failed messages',
+            'Withdrew a credit back of 1 credit for failed messages',
+        ], Vec\map($entries, static fn (array $entry): string => $entry['what']), 'entries recorded as sc-147455 records them read from their amount, one credit in the singular');
+        self::assertSame([
+            ['Balance 96 → 596'],
+            ['Balance 96, unchanged'],
+            ['Balance 96 → 15,096'],
+            ['Balance 96, unchanged'],
+            ['Balance 96, unchanged'],
+            ['Balance 96 → 496'],
+            ['Balance 96, unchanged'],
+            ['Balance 0 → 0'],
+            ['Balance 96, unchanged'],
+            ['Balance 96, unchanged'],
+        ], Vec\map($entries, static fn (array $entry): array => $entry['changes']), 'moved or unchanged follows the action, never Credits: None →');
+        self::assertSame(['Reason: Goodwill, ticket 4244'], $rows($entries[0]));
+        self::assertSame(['Reason: Goodwill, ticket 4244', 'Declined because: Too many at once'], $rows($entries[3]));
+        self::assertSame(['Reason: Goodwill, ticket 4244', 'Declined because: Not failed'], $rows($entries[8]));
+
+        $jsonl = $onlyCredits(Vec\reverse(Vec\map(Vec\filter(Str\split(Str\trim($this->export($organisation, 'jsonl')), "\n"), static fn (string $line): bool => '' !== $line), static fn (string $line): array => Type\dict(Type\string(), Type\nullable(Type\string()))->coerce(Json\decode($line)))));
+        self::assertSame(['Declined a grant of 15,000 credits', 'Balance 96, unchanged; Reason: Goodwill, ticket 4244; Declined because: Too many at once'], [$jsonl[3]['what'], $jsonl[3]['changes']]);
+        self::assertSame(['Granted 500 credits', 'Balance 96 → 596; Reason: Goodwill, ticket 4244'], [$jsonl[0]['what'], $jsonl[0]['changes']]);
+        self::assertStringNotContainsString('WhatsApp', Json\encode($jsonl), 'a credit back names no line');
+
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', 'fr');
+        $french = $read();
+        self::assertSame('A refusé l’octroi de 15' . "\u{202F}" . '000 crédits', $french[3]['what']);
+        self::assertSame(['Solde 96, inchangé'], $french[3]['changes']);
+        self::assertSame('A retiré sa demande de restitution de 1 crédit pour des messages en échec', $french[9]['what']);
     }
 
     #[Test]

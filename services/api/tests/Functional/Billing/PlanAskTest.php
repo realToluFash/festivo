@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Billing;
 
+use App\Domain\Billing\Catalogue\Catalogue;
+use App\Domain\Billing\Entitlements;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Organisation\Members\MembershipMachine;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Entity\CatalogueVersion;
 use App\Entity\Event;
 use App\Entity\Organisation;
 use App\Entity\Role;
+use App\Entity\SupportOverride;
 use App\Entity\User;
+use App\Enum\CatalogueLimit;
+use App\Enum\CataloguePart;
 use App\Enum\EventType;
 use App\Enum\MembershipChannel;
 use App\Enum\MembershipStatus;
@@ -31,17 +37,23 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Json;
 use Psl\Type;
 use Psl\Vec;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\Clock;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
 /** sc-100169: somebody refused by a plan limit has each owner emailed the link to Compare plans. */
 final class PlanAskTest extends ApiTestCase
 {
+    use ClockSensitiveTrait;
     use InvitesPeople;
     use OnboardsAccounts;
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
+
+    private const string RAISE_ENDS_AT = '2026-12-19T00:00:00Z';
 
     private User $owner;
 
@@ -51,9 +63,13 @@ final class PlanAskTest extends ApiTestCase
     {
         parent::setUp();
         $this->client->disableReboot();
+        self::mockTime('2026-12-14T12:00:00Z');
+        self::getContainer()->set('cache.entitlements', new ArrayAdapter(clock: new Clock()));
 
         $this->owner = $this->account('folake@ire.events', 'Folake Ade');
         self::onboard($this->owner, withOrganisation: false);
+        $this->owner->setLocale('en');
+        $this->owner->setTimezone('Europe/London');
         $this->organisation = self::service(OrganisationFounder::class)
             ->found($this->owner, 'Ire Events', 'GB', 'Europe/London');
         self::em()->flush();
@@ -64,14 +80,15 @@ final class PlanAskTest extends ApiTestCase
     {
         $second = $this->member('amelie@ire.events', 'Amelie Roux', SeededRole::Owner);
         $second->setLocale('fr');
+        $this->member('ines@ire.events', 'Inés García', SeededRole::Owner)->setLocale('es');
         $this->member('admin@ire.events', 'Tunde Bello', SeededRole::Admin);
         self::em()->flush();
 
         $this->ask($this->member('kemi@ire.events', 'Kemi Alade', SeededRole::Member), 'team_seats');
 
-        self::assertSame([200, ['owners' => 2]], $this->answer());
+        self::assertSame([200, ['owners' => 3]], $this->answer());
         $sent = $this->emails();
-        self::assertSame(['amelie@ire.events', 'folake@ire.events'], Vec\sort(Vec\keys($sent)));
+        self::assertSame(['amelie@ire.events', 'folake@ire.events', 'ines@ire.events'], Vec\sort(Vec\keys($sent)));
 
         $link =
             '/app/settings/plan-and-billing?organisation='
@@ -80,7 +97,7 @@ final class PlanAskTest extends ApiTestCase
         $english = $sent['folake@ire.events'];
         self::assertSame('Someone has asked about Ire Events\'s plan', $english['subject']);
         self::assertStringStartsWith(
-            "Kemi Alade has asked you to look at the plan.\n\nYour plan allows 3 team seats\n4 of 3 team seats · Free plan\n\nCompare plans: ",
+            "Kemi Alade has asked you to look at the plan.\n\nYour plan allows 3 team seats\n5 of 3 team seats · Free plan\n\nCompare plans: ",
             $english['body'],
         );
         self::assertStringEndsWith($link, $english['body']);
@@ -88,6 +105,8 @@ final class PlanAskTest extends ApiTestCase
         $french = $sent['amelie@ire.events'];
         self::assertSame("Ire Events\u{00A0}: une question sur le forfait", $french['subject']);
         self::assertStringContainsString("Votre forfait permet 3 places d’équipe\n", $french['body']);
+        self::assertStringContainsString('· forfait Gratuit', $french['body']);
+        self::assertStringContainsString('· plan Gratuito', $sent['ines@ire.events']['body']);
         self::assertStringContainsString("Comparer les forfaits\u{00A0}: ", $french['body']);
     }
 
@@ -107,11 +126,111 @@ final class PlanAskTest extends ApiTestCase
     }
 
     #[Test]
+    public function theRaisedLiveLimitEmailUsesEachOwnersLanguageAndTimeZone(): void
+    {
+        $second = $this->member('amelie@ire.events', 'Amelie Roux', SeededRole::Owner);
+        $second->setLocale('fr');
+        $second->setTimezone('Europe/Paris');
+        $this->raise(CatalogueLimit::LiveEvents, 4);
+        $this->seedLiveEvents();
+
+        $this->ask($this->member('kemi@ire.events', 'Kemi Alade', SeededRole::Member), 'live_events');
+
+        self::assertSame([200, ['owners' => 2]], $this->answer());
+        $emails = $this->emails();
+        self::assertSame('Someone has asked about Ire Events\'s plan', $emails['folake@ire.events']['subject']);
+        self::assertStringStartsWith(
+            "Kemi Alade has asked you to look at the plan.\n\nSoirely support raised your limit to 4 live events at once\n"
+            . "The raised limit lasts until Friday 18 Dec at 23:59 GMT. After that, your Free plan allows 2.\n"
+            . "4 of 4 live events · raised by Soirely support\n\nCompare plans: ",
+            $emails['folake@ire.events']['body'],
+        );
+        self::assertStringEndsWith('&plans=compare&limit=live_events', $emails['folake@ire.events']['body']);
+        self::assertStringContainsString('Le support Soirely a relevé votre limite à 4 événements publiés à la fois', $emails['amelie@ire.events']['body']);
+        self::assertMatchesRegularExpression('/samedi 19 déc[^\n]*00:59[^\n]*forfait Gratuit permet 2\./u', $emails['amelie@ire.events']['body']);
+    }
+
+    #[Test]
+    public function theRaisedPeopleLimitEmailKeepsTheEventBeforeItsFigure(): void
+    {
+        $this->raise(CatalogueLimit::GuestsPerEvent, 150);
+        $event = $this->event('Summer gala');
+        $this->seed($event, 150);
+
+        $this->ask($this->member('kemi@ire.events', 'Kemi Alade', SeededRole::Admin), 'guests_per_event', $event);
+
+        self::assertSame([200, ['owners' => 1]], $this->answer());
+        self::assertStringContainsString(
+            "Soirely support raised your limit to 150 people per event\n"
+            . "The raised limit lasts until Friday 18 Dec at 23:59 GMT. After that, your Free plan allows 100.\n"
+            . "Event: Summer gala\n150 of 150 people · companions count as people · raised by Soirely support\n\n",
+            $this->emails()['folake@ire.events']['body'],
+        );
+    }
+
+    #[Test]
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function theEmailReturnsToThePlansValueAfterARaiseEnds(bool $endedEarly): void
+    {
+        $override = $this->raise(CatalogueLimit::LiveEvents, 4);
+        $this->seedLiveEvents();
+        $entitlements = self::service(Entitlements::class);
+        $entitlements->of($this->organisation->getId());
+
+        if ($endedEarly) {
+            $override->setEndedAt(new DateTimeImmutable('2026-12-14T12:00:00Z'));
+            self::em()->flush();
+            $entitlements->forget($this->organisation->getId());
+        } else {
+            self::mockTime(self::RAISE_ENDS_AT);
+        }
+
+        $this->ask($this->owner, 'live_events');
+
+        self::assertSame([200, ['owners' => 1]], $this->answer());
+        self::assertStringContainsString(
+            "Your plan allows 2 live events at once\n4 of 2 live events · Free plan\n\n",
+            $this->emails()['folake@ire.events']['body'],
+        );
+    }
+
+    #[Test]
+    #[TestWith([4])]
+    #[TestWith([5])]
+    public function anActiveRaiseThePlanHasReachedOrOvertakenUsesThePlansEmail(int $allowed): void
+    {
+        $this->raise(CatalogueLimit::LiveEvents, 4);
+        $this->seedLiveEvents();
+        $subscription = self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId());
+        $terms = $subscription->getCatalogueVersion()->getTerms();
+        $free = Type\dict(Type\string(), Type\mixed())->coerce($terms['free']);
+        $limits = Type\dict(Type\string(), Type\mixed())->coerce($free['limits']);
+        $limits['live_events'] = ['kind' => 'hard', 'amount' => $allowed];
+        $terms['free'] = [...$free, 'limits' => $limits];
+        $now = new DateTimeImmutable('2026-12-14T12:00:00Z');
+        $version = new CatalogueVersion(CataloguePart::Plans, 'Expanded Free', $terms, 'Raise the plan limit', 'Soirely', $now, $now);
+        self::em()->persist($version);
+        $subscription->setCatalogueVersion($version);
+        self::em()->flush();
+        self::service(Catalogue::class)->forget();
+
+        $this->ask($this->owner, 'live_events');
+
+        self::assertSame([200, ['owners' => 1]], $this->answer());
+        self::assertStringContainsString(
+            "Your plan allows {$allowed} live events at once\n4 of {$allowed} live events · Free plan\n\n",
+            $this->emails()['folake@ire.events']['body'],
+        );
+    }
+
+    #[Test]
     public function anInviteeStillOnboardingSendsTheAcceptTitleNamingTheInvitedAddressWithNoFigures(): void
     {
         $invitee = $this->account('ada@example.com', 'Ada Obi');
         $invitee->getPrimaryEmailAddress()?->setVerifiedAt(new DateTimeImmutable());
         self::invitationTo('ada@example.com', $this->organisation);
+        $this->raise(CatalogueLimit::TeamSeats, 5);
 
         $this->ask($invitee, 'team_seats');
 
@@ -327,6 +446,43 @@ final class PlanAskTest extends ApiTestCase
         self::em()->flush();
 
         return $event->getId()->toRfc4122();
+    }
+
+    private function seedLiveEvents(): void
+    {
+        for ($number = 1; $number <= 4; ++$number) {
+            $event = new Event(
+                $this->organisation,
+                'Gala ' . $number,
+                EventType::Wedding,
+                new DateTimeImmutable('2026-12-22T12:00:00Z'),
+                new DateTimeImmutable('2026-12-22T18:00:00Z'),
+                'GBP',
+            );
+            $event->makeLive(new DateTimeImmutable('2026-12-14T12:00:00Z'));
+            self::em()->persist($event);
+        }
+
+        self::em()->flush();
+    }
+
+    private function raise(CatalogueLimit $limit, int $amount): SupportOverride
+    {
+        $override = new SupportOverride(
+            $this->organisation,
+            $limit,
+            null,
+            $amount,
+            new DateTimeImmutable(self::RAISE_ENDS_AT),
+            $this->owner,
+            'A wedding on Saturday',
+            new DateTimeImmutable('2026-12-14T11:00:00Z'),
+        );
+        self::em()->persist($override);
+        self::em()->flush();
+        self::service(Entitlements::class)->forget($this->organisation->getId());
+
+        return $override;
     }
 
     private function seed(string $event, int $people): void

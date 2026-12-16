@@ -3,6 +3,7 @@ import { cleanCode, codeProblem, formatPhone } from '@soirely/domain';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import type { TextInputInstance } from 'react-native';
+import { useFieldRefusal } from '../src/kit/fieldRefusal.ts';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../src/api.ts';
@@ -23,6 +24,7 @@ import {
 import { CodeForm } from '../src/components/CodeForm.tsx';
 import { focusChecked, keysStayDown } from '../src/components/Field.tsx';
 import { Notice } from '../src/components/Notice.tsx';
+import { AnswerInView } from '../src/components/Screen.tsx';
 import { rereadAccount } from '../src/signedIn.ts';
 import { CodeStep, NEXT_STEP_MS } from '../src/steps/CodeStep.tsx';
 import { Says } from '../src/steps/Lines.tsx';
@@ -38,7 +40,7 @@ export default function VerifyPhone() {
   const [account, setAccount] = useState<Account | 'none' | null>(null);
   const check = useCodeCheck('phone', alternative);
   const { status, setStatus, cooldown, wording, textingFailed, textedByTap } = check;
-  const [codeError, setCodeError] = useState<'blank' | 'short' | null>(null);
+  const [codeError, setCodeError, codeAttempt] = useFieldRefusal<'blank' | 'short' | null>(null);
   const codeInput = useRef<TextInputInstance>(null);
   // From the verify answer, never the list read before it: the server decides (sc-2244).
   const [madePrimary, setMadePrimary] = useState<boolean | null>(null);
@@ -76,7 +78,7 @@ export default function VerifyPhone() {
   // The step's green boxes are its only word that it worked: a number already proved goes on.
   if (onboarding && phone.verified && status.kind !== 'verified') return <Redirect href="/" />;
 
-  async function verify(typed: string): Promise<void> {
+  async function verify(typed: string, sendingSaid?: () => Promise<void>): Promise<void> {
     const problem = codeProblem(typed);
     const code = cleanCode(typed);
 
@@ -91,7 +93,7 @@ export default function VerifyPhone() {
     keysStayDown();
     setStatus({ kind: 'verifying' });
 
-    const checked = await check.verify(code);
+    const checked = await check.verify(code, sendingSaid);
     if (!checked.verified) return;
 
     setMadePrimary(checked.primary);
@@ -146,7 +148,11 @@ export default function VerifyPhone() {
               testID="verifyPhone.textInstead"
             />
           )}
-          {textingFailed != null && <Says words={t('verifyPhone.textInsteadFailed')} />}
+          {textingFailed != null && (
+            <AnswerInView answer={textingFailed}>
+              <Says words={t('verifyPhone.textInsteadFailed')} />
+            </AnswerInView>
+          )}
         </CodeStep>
       </StepScreen>
     );
@@ -192,9 +198,10 @@ export default function VerifyPhone() {
           status={status}
           cooldown={cooldown}
           error={fieldError}
+          errorAttempt={codeError == null ? undefined : codeAttempt}
           onTyped={() => setCodeError(null)}
           onLeft={() => {}}
-          onVerify={(code) => void verify(code)}
+          onVerify={(code, sendingSaid) => void verify(code, sendingSaid)}
           onResend={() => void check.resend()}
           inputRef={codeInput}
           codeLabel={wording.fromWhatsApp ? t('verifyPhone.codeLabelWhatsApp') : undefined}
@@ -207,12 +214,14 @@ export default function VerifyPhone() {
             />
           )}
           {textingFailed != null && (
-            <Notice
-              tone="broken"
-              mark={tokens.marks.broken.glyph}
-              body={t('verifyPhone.textInsteadFailed')}
-              answer={textingFailed}
-            />
+            <AnswerInView answer={textingFailed}>
+              <Notice
+                tone="broken"
+                mark={tokens.marks.broken.glyph}
+                body={t('verifyPhone.textInsteadFailed')}
+                answer={textingFailed}
+              />
+            </AnswerInView>
           )}
 
           <Footnotes>

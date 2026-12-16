@@ -13,4 +13,6 @@ enum NotificationHold: string
     case Deleted = 'deleted';
     /** Kept past the morning so a member's new time zone can find the held push, and the alert counts it as waiting from then; the unread check runs on every push regardless (sc-20494). */
     case QuietHours = 'quiet_hours';
+    /** Waiting when Soirely stopped its organisation's messages (sc-156159): cancelled, even if they go again first. */
+    case MessagesStopped = 'messages_stopped';
 }

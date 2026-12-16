@@ -8,6 +8,7 @@ use App\Entity\SeatingTable;
 use App\Repository\EmailAddressRepository;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Type;
@@ -278,7 +279,7 @@ final class RoomWaitsTest extends ServiceTestCase
         $this->post('/trays/' . Type\string()->coerce($tray['id']) . '/plates/' . $plate . '/served');
         $this->post('/plates/' . $plate . '/sent-back', ['reason' => 'allergyConcern']);
 
-        self::assertSame([['allergy', $plate, $this->guests['Adaeze Obi']->getId()->toRfc4122()]], Vec\map($this->alerts(), static fn (array $one): array => [$one['kind'], $one['plate'], $one['guestId']]));
+        self::assertSame([['allergy', $plate, ['id' => $this->guests['Adaeze Obi']->getId()->toRfc4122(), 'name' => 'Adaeze Obi']]], Vec\map($this->alerts(), static fn (array $one): array => [$one['kind'], $one['plate'], Dict\select_keys(Type\dict(Type\string(), Type\mixed())->coerce($one['guest']), ['id', 'name'])]));
 
         $again = $this->startTray();
         $this->toTheTable($again);

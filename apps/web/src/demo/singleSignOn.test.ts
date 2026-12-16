@@ -20,6 +20,7 @@ import {
   ssoStatus,
   standingOf,
   switched,
+  testedOf,
   withFault,
 } from './singleSignOn.ts';
 
@@ -157,5 +158,14 @@ describe('single sign-on’s rules (sc-610)', () => {
     expect(passwordOutcome(true, 'ade@ire.events', SAMPLE.password)).toBe('refused');
     expect(passwordOutcome(true, ' Folake@IRE.events ', SAMPLE.password)).toBe('signedIn');
     expect(passwordOutcome(false, 'ade@ire.events', SAMPLE.password)).toBe('signedIn');
+  });
+});
+
+describe('testedOf', () => {
+  it('writes the day, the date, the 24-hour time and the zone, as the product does', () => {
+    const at = new Date(Date.UTC(2026, 11, 15, 21, 43));
+
+    expect(testedOf(at, 'Africa/Lagos')).toBe('Tuesday, Dec 15 at 22:43 GMT+1');
+    expect(testedOf(at, 'Europe/London')).toBe('Tuesday, Dec 15 at 21:43 GMT');
   });
 });

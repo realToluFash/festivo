@@ -491,6 +491,8 @@ export interface QuotesStart {
   budget: Budget;
   vendors: Vendor[];
   readOnly: boolean;
+  /** A viewer without budget.manage, which no role on main reaches: the lines have no actions and no plan line shows. */
+  guard: boolean;
   quote: Opened | null;
   payment: PaymentOpen | null;
   amending: Amending | null;
@@ -626,6 +628,7 @@ export function quotesStart(
     budget: full,
     vendors,
     readOnly: false,
+    guard: false,
     quote: null,
     payment: null,
     amending: null,
@@ -685,6 +688,8 @@ export function quotesStart(
       return { ...start, earlier: true };
     case 'read_only':
       return { ...start, readOnly: true };
+    case 'switch_read_only':
+      return { ...start, readOnly: true, guard: true };
     case 'add':
       return { ...start, quote: opened('add', BLANK_QUOTE, { list: true }) };
     case 'vendor_typed':
@@ -795,14 +800,17 @@ export function budgetAt(
   viewer: BudgetViewer,
   readOnly = false,
   noCosts = false,
+  guard = false,
 ): BudgetAddresses {
-  const kept = noCosts
-    ? readOnly
-      ? '&state=empty_read_only'
-      : '&costs=none'
-    : readOnly
-      ? '&state=read_only'
-      : '';
+  const kept = guard
+    ? '&state=switch_read_only'
+    : noCosts
+      ? readOnly
+        ? '&state=empty_read_only'
+        : '&costs=none'
+      : readOnly
+        ? '&state=read_only'
+        : '';
   const as = `${viewer.key === 'folake' ? '' : `&as=${viewer.key}`}${kept}`;
 
   return {

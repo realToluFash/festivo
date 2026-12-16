@@ -30,9 +30,25 @@ export interface BudgetSources {
   groups: BudgetSourceGroup[];
 }
 
+/** A saved template on its Templates page (sc-2016): `changes` where the caller may rename or delete it. */
+export interface SavedTemplate {
+  id: string;
+  name: string;
+  costs: number;
+  currency: string;
+  changes: boolean;
+}
+
+/** `administers` for an Owner or Admin, who may change every template of the organisation. */
+export interface SavedTemplates {
+  administers: boolean;
+  templates: SavedTemplate[];
+}
+
 export type SourceFallback =
   | 'not_over'
   | 'staff_time'
+  | 'from_menu'
   | 'no_quote'
   | 'shared_quote'
   | 'never_priced'
@@ -102,6 +118,7 @@ export interface Calibration {
 const FALLBACKS: readonly SourceFallback[] = [
   'not_over',
   'staff_time',
+  'from_menu',
   'no_quote',
   'shared_quote',
   'never_priced',
@@ -254,6 +271,30 @@ export function asCalibration(value: unknown): Calibration {
           events: whole(record(row).events),
         })),
       };
+    }),
+  };
+}
+
+export function asSavedTemplates(value: unknown): SavedTemplates {
+  const one = record(value);
+
+  return {
+    administers: one.administers === true,
+    templates: list(one.templates).flatMap((raw) => {
+      const template = record(raw);
+      const id = text(template.id);
+
+      return id === ''
+        ? []
+        : [
+            {
+              id,
+              name: text(template.name),
+              costs: whole(template.costs),
+              currency: text(template.currency),
+              changes: template.changes === true,
+            },
+          ];
     }),
   };
 }

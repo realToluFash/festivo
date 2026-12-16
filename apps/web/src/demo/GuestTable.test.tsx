@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { CHIEF_CASE } from './guestHouseholdAnswer.ts';
 import { companionLine, guestTableStateOf, placeOf, shownSeat } from './guestTable.ts';
 
 const SLOW = { timeout: 15000 };
@@ -132,4 +133,100 @@ describe('Your table on the guest’s page (sc-4022)', () => {
     expect(order.slice(0, 3)).toEqual(['Your code', 'Where', 'Your table']);
     expect(card().textContent).toContain('Table 4 · Main hall');
   });
+});
+
+describe('a household Coming without its named guest (sc-5223)', () => {
+  const HOUSEHOLD = 'Where your household sits';
+  const SEATS = [
+    'Ifeoma Okonkwo-Williams: Table 4 · Main hall',
+    'Kamsi Okonkwo-Williams: Table 4 · Main hall',
+    'Your guest: Table 6 · Main hall',
+  ];
+
+  it('shows the household’s seats once shared, with no seat of the guest’s own', () => {
+    const coming = { answer: 'coming', on: '2026-10-27' } as const;
+    const seat = { kind: 'table', table: 'Table 6', section: null } as const;
+
+    expect(
+      shownSeat({ seating: { seat: null, elsewhere: [{ name: null, seat }] }, recorded: coming }),
+    ).not.toBeNull();
+    expect(shownSeat({ seating: { seat: null, elsewhere: [] }, recorded: coming })).toBeNull();
+  });
+
+  it('follows the household’s answer: a companion Not coming leaves, the named guest Coming ends it', () => {
+    const coming = { answer: 'coming', on: '2026-10-27' } as const;
+    const seat = { kind: 'table', table: 'Table 4', section: null } as const;
+    const seating = {
+      seat: null,
+      elsewhere: [
+        { name: 'Ifeoma Okonkwo-Williams', seat, who: 'ifeoma' },
+        { name: null, seat, who: 'place-3' },
+      ],
+    };
+    const without = (key: string) => ({
+      ...CHIEF_CASE,
+      people: CHIEF_CASE.people.map((one) => (one.key === key ? { ...one, coming: false } : one)),
+    });
+
+    expect(
+      shownSeat({ seating, recorded: coming, party: without('ifeoma') })?.elsewhere.map(
+        (one) => one.who,
+      ),
+    ).toEqual(['place-3']);
+    expect(
+      shownSeat({ seating, recorded: coming, party: { ...CHIEF_CASE, own: true } }),
+    ).toBeNull();
+  });
+
+  it('drops a companion the guest has just marked Not coming', { timeout: 30000 }, async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await guest('householdChiefSeated');
+    fireEvent.click(screen.getByRole('button', { name: 'Change my answer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ifeoma Okonkwo-Williams is coming' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    while (screen.queryByRole('button', { name: 'Send my answer' }) == null) {
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Send my answer' }));
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    vi.useRealTimers();
+    const lines = card(HOUSEHOLD).querySelectorAll('li');
+
+    expect([...lines].map((one) => one.textContent)).toEqual(SEATS.slice(1));
+  });
+
+  it('lists where each of them sits, under the answer', SLOW, async () => {
+    await guest('householdChiefSeated');
+    const lines = within(card(HOUSEHOLD))
+      .getAllByRole('listitem')
+      .map((one) => one.textContent);
+
+    expect(lines).toEqual(SEATS);
+    expect(screen.queryByText(/^Your (table|seat):/u)).toBeNull();
+  });
+
+  it('sits between Where and The day on the event’s day', SLOW, async () => {
+    await guest('householdChiefSeatedOnTheDay');
+    const order = screen.getAllByRole('heading', { level: 2 }).map((one) => one.textContent);
+
+    expect(order.slice(0, 3)).toEqual(['Your code', 'Where', HOUSEHOLD]);
+    expect(
+      within(card(HOUSEHOLD))
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual(SEATS);
+  });
+
+  it(
+    'answers in the household’s two lines on the event’s day, the named guest not counted',
+    SLOW,
+    async () => {
+      await guest('householdChiefSeatedOnTheDay');
+      const answer = card('Your answer');
+
+      expect(within(answer).getByText(/^Coming: Ifeoma Okonkwo-Williams/u)).toBeDefined();
+      expect(within(answer).getByText(/^Not coming: /u)).toBeDefined();
+      expect(within(answer).queryByText(/people$/u)).toBeNull();
+    },
+  );
 });

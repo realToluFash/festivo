@@ -25,11 +25,13 @@ import {
 } from '../../kit/seatingPresence.ts';
 import { CHAIRS_FROM_SCALE, chairPoints } from '../../kit/seatingRoom.ts';
 import { chairTarget } from '../../kit/seatingTap.ts';
-import { placeName, sectionWords } from '../../kit/seatingWords.ts';
+import { proposedChairSaid, proposedSeatsAt } from '../../kit/seatingProposed.ts';
+import { placeName, placeOccupancySaid, sectionWords } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
-import { SECTION_INK, presenceInk } from './SeatingMarks.tsx';
+import { ProposedLine, SECTION_INK, presenceInk } from './SeatingMarks.tsx';
 import { hidden, placeShape } from './SeatingShapes.tsx';
+import { useProposedSeats } from './proposedSeats.ts';
 import type { ShapeLabel } from '../../kit/seatingRoomWords.ts';
 
 const CARD_WIDTH = 212;
@@ -174,11 +176,16 @@ function TableCard({
     oy: DRAW_HEIGHT / 2 - row.item.one.yCm * s,
   };
   const labels: ShapeLabel[] = [];
-  const shape = placeShape({ plan, item: row.item, v, look: {}, labels });
+  const proposed = useProposedSeats();
+  const proposedSeats = proposedSeatsAt(proposed, row.id);
+  const shape = placeShape({ plan, item: row.item, v, look: { proposed: proposedSeats }, labels });
   const name = placeName(t, row);
   const section = plan.sections.find((one) => one.id === row.item.one.sectionId);
   const count = t('seating.listCount', { taken: row.taken, seats: row.seats });
-  const said = t('seating.placeSaid', { name, taken: row.taken, seats: row.seats });
+  const said = [
+    placeOccupancySaid(t, name, row),
+    ...proposedSeats.map((seat) => proposedChairSaid(t, proposed, row.id, seat, name)),
+  ].join('. ');
   const [drawnAt, setDrawnAt] = useState<{ x: number; y: number } | null>(null);
   const target =
     heldSeat == null || s < CHAIRS_FROM_SCALE
@@ -216,6 +223,7 @@ function TableCard({
             {sectionWords(t, plan, row)}
           </Text>
         </View>
+        <ProposedLine placeId={row.id} />
         <View
           style={styles.drawing}
           {...hidden}

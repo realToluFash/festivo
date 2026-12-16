@@ -5,6 +5,7 @@ import { Glyph } from '../components/Glyph.tsx';
 import { Ask, Head, type Tell, TextAction } from '../components/SettingsParts.tsx';
 import { offButton } from '../offButton.ts';
 import { offField } from '../offField.ts';
+import { InvoiceStatusWord } from '../routes/app/settings/InvoiceStatusWord.tsx';
 import type { Lang } from './credits.ts';
 import { A_WORDS } from './planBillingA.ts';
 import {
@@ -12,7 +13,6 @@ import {
   type FormLine,
   type Invoice,
   PAGE_SIZE,
-  type Status,
   tiWords,
   type TaxId,
   type TiState,
@@ -614,23 +614,6 @@ function InvoicesPart({
   );
 }
 
-const STATUS_GLYPH = { due: 'clock', failed: 'warn', refunded: 'undo' } as const;
-
-function StatusWord({ status, lang }: { status: Status; lang: Lang }) {
-  return (
-    <span className={`ti-status is-${status}`}>
-      {status === 'paid' ? (
-        <span className="ti-tick" aria-hidden="true">
-          <Glyph name="tick" size={11} weight={3} />
-        </span>
-      ) : (
-        <Glyph name={STATUS_GLYPH[status]} size={16} weight={2.3} />
-      )}
-      {tiWords(lang).statuses[status]}
-    </span>
-  );
-}
-
 function whatFor({ what }: Invoice, lang: Lang): string {
   const w = tiWords(lang);
   switch (what.kind) {
@@ -681,7 +664,7 @@ function InvoiceRows({
         <td className="is-end is-nowrap">{amount(invoice.amount, invoice.currency, locale)}</td>
         <td>
           <span className="ti-stack">
-            <StatusWord status={invoice.status} lang={lang} />
+            <InvoiceStatusWord status={invoice.status} label={w.statuses[invoice.status]} />
             {can && open && (
               <button
                 type="button"

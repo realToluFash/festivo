@@ -1,13 +1,13 @@
 import type { PricedPlan, PublicPricing } from '@soirely/api-client';
 import { numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { api } from '../../api.ts';
-import { useComboboxKeys } from '../../comboboxKeys.ts';
 import { AuthPage } from '../../components/AuthPage.tsx';
+import { CountryField } from '../../components/CountryField.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { currentLocale, dateLocale } from '../../i18n/index.ts';
 import { pageTitle, usePageTitle } from '../../pageTitle.ts';
@@ -20,7 +20,6 @@ import {
   SUPPORT,
   TAX_ADDED_IN,
   countryName,
-  countryOptions,
   lastStartWords,
   offerShowsIn,
   startCountry,
@@ -82,8 +81,10 @@ export function Pricing() {
       <div className="pr-column">
         <h1 className="pr-title">{t('pricing.title')}</h1>
         <CountryField
+          label={t('pricing.country')}
           country={country}
           onChoose={(chosen) => {
+            if (chosen === country) return;
             setCountry(chosen);
             setLoad({ kind: 'loading' });
           }}
@@ -115,119 +116,6 @@ export function Pricing() {
   );
 }
 
-/** A combobox: type to narrow the list, arrows to move, Enter or a click to choose. Leaving it puts the chosen country's name back. */
-function CountryField({
-  country,
-  onChoose,
-}: {
-  country: string;
-  onChoose: (country: string) => void;
-}) {
-  const { t } = useTranslation();
-  const locale = currentLocale();
-  const id = useId();
-  const input = useRef<HTMLInputElement>(null);
-  const [open, setOpen] = useState(false);
-  const [typed, setTyped] = useState<string | null>(null);
-  const options = useMemo(() => countryOptions(locale, typed ?? ''), [locale, typed]);
-  const shown = typed ?? countryName(country, locale);
-
-  function close() {
-    setOpen(false);
-    setTyped(null);
-  }
-
-  function choose(code: string) {
-    onChoose(code);
-    close();
-    input.current?.focus();
-  }
-
-  const keys = useComboboxKeys({
-    count: options.length,
-    onPick: (index) => {
-      const picked = options[index];
-      if (picked != null) choose(picked.code);
-    },
-    onEscape: close,
-  });
-
-  return (
-    <div className="pr-country">
-      <label className="pr-label" htmlFor={`${id}-input`}>
-        {t('pricing.country')}
-      </label>
-      <div className="pr-combo">
-        <input
-          ref={input}
-          id={`${id}-input`}
-          className="pr-combo-input"
-          role="combobox"
-          aria-expanded={open}
-          aria-controls={`${id}-list`}
-          aria-autocomplete="list"
-          aria-activedescendant={keys.active >= 0 ? `${id}-${keys.active}` : undefined}
-          autoComplete="off"
-          spellCheck={false}
-          value={shown}
-          onClick={() => setOpen(true)}
-          onFocus={(event) => event.target.select()}
-          onChange={(event) => {
-            setTyped(event.target.value);
-            setOpen(true);
-            keys.setActive(0);
-          }}
-          onKeyDown={(event) => {
-            if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-              setOpen(true);
-              return;
-            }
-            keys.onKeyDown(event);
-          }}
-          onBlur={(event) => {
-            if (!event.currentTarget.parentElement?.contains(event.relatedTarget)) close();
-          }}
-        />
-        <Glyph name="chevdown" size={18} weight={2.3} className="pr-combo-chev" />
-        {open && (
-          <ul
-            id={`${id}-list`}
-            className="pr-combo-list"
-            role="listbox"
-            aria-label={t('pricing.countries')}
-          >
-            {options.length === 0 && (
-              <li className="pr-combo-none" role="presentation">
-                {t('pricing.noCountry', { typed: typed ?? '' })}
-              </li>
-            )}
-            {options.map((option, index) => (
-              <li
-                key={option.code}
-                id={`${id}-${index}`}
-                role="option"
-                aria-selected={index === keys.active}
-                className={index === keys.active ? 'pr-combo-option is-active' : 'pr-combo-option'}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => choose(option.code)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') choose(option.code);
-                }}
-              >
-                <span>{option.name}</span>
-                {option.code === country && (
-                  <Glyph name="tick" size={18} weight={2.6} className="pr-combo-tick" />
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** A sentence of copy with its amount kept whole: the amount never breaks across two lines, the words around it may. */
 function Written({
   text,
   amount,
@@ -320,7 +208,7 @@ function Plan({ plan, pricing }: { plan: PricedPlan; pricing: PublicPricing }) {
   return (
     <section className={`pr-plan pr-plan-${plan.plan}`} aria-labelledby={id}>
       <h2 id={id} className="pr-plan-name">
-        {t(`planAndBilling.planName.${plan.plan}`)}
+        {t(`plan.name.${plan.plan}`)}
       </h2>
       {pricing.sold ? (
         <>
@@ -496,7 +384,7 @@ function LoadingPlan({
   return (
     <div className={`pr-plan pr-plan-${plan} pr-plan-loading`} aria-hidden="true">
       <p className="pr-plan-name">
-        <Bar text={t(`planAndBilling.planName.${plan}`)} />
+        <Bar text={t(`plan.name.${plan}`)} />
       </p>
       <div className="pr-price">
         <p className="pr-month">

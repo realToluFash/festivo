@@ -430,7 +430,7 @@ export default function MembersScreen() {
   }
 
   /** The verb sends the answer, or tries it again after a failure; the confirm stays open until it comes back. */
-  async function confirmRecoveryAsk(): Promise<void> {
+  async function confirmRecoveryAsk(sendingSaid: () => Promise<void>): Promise<void> {
     const ask = recoveryAsk;
     if (ask == null || recoveryAsked == null || ask.phase === 'sending' || ask.phase === 'closed')
       return;
@@ -440,10 +440,12 @@ export default function MembersScreen() {
     try {
       await (ask.answer === 'approve' ? api.approveRecovery(ask.id) : api.turnDownRecovery(ask.id));
     } catch (refusal) {
+      if (recoveryGone(refusal)) await sendingSaid();
       setRecoveryAsk({ ...ask, phase: recoveryGone(refusal) ? 'closed' : 'failed' });
       return;
     }
 
+    await sendingSaid();
     recoveryBack.current = null;
     moveOn();
     dropRecovery((one) => one.id !== ask.id);
@@ -730,7 +732,7 @@ export default function MembersScreen() {
         opener={recoveryOpener}
         {...recoveryQuestion(t, recoveryAsk, recoveryAsked?.name ?? '')}
         onKeep={keepRecoveryAsk}
-        onConfirm={() => void confirmRecoveryAsk()}
+        onConfirm={(sendingSaid) => void confirmRecoveryAsk(sendingSaid)}
         testID="members.recovery.ask"
       />
     </AppFrame>

@@ -10,6 +10,7 @@ use App\Domain\Billing\Entitlements;
 use App\Domain\Billing\HardLimits;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Billing\Meter\CreditLineReader;
+use App\Domain\Billing\Meter\MessageRates;
 use App\Domain\Billing\Meter\UsageReader;
 use App\Domain\Billing\Model\CreditLine;
 use App\Domain\Billing\Model\CreditLinesBefore;
@@ -27,6 +28,7 @@ use App\Repository\EventRepository;
 use App\Repository\SubscriptionRepository;
 use DateTimeImmutable;
 use DateTimeZone;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Math;
 use Psl\Str;
@@ -56,6 +58,7 @@ final readonly class PlanAndBillingController
         private CountryTable $countryTable,
         private CreditPacks $creditPacks,
         private CreditLineReader $creditLineReader,
+        private MessageRates $messageRates,
     ) {
     }
 
@@ -83,6 +86,9 @@ final readonly class PlanAndBillingController
             'periodEnd' => $subscription->getPeriodEnd()?->format(\DATE_ATOM),
             'timeZone' => $subscription->getOrganisation()->getTimezone(),
             'onContract' => $this->contracts->covers($subscription),
+            // A staff-given Enterprise trial, which ends at `periodEnd` (sc-147457).
+            'trial' => $this->contracts->isTrial($subscription),
+            'awaitsTerm' => $this->contracts->awaitsTerm($subscription),
             'selfServe' => $this->contracts->isSelfServe($subscription),
             // Plans are not sold where the provider cannot sell (sc-3940): Free there reads so, with Talk to us in place of Change plan.
             'sold' => $this->countryTable->of($subscription->getBillingAccount()->getCountryCode())->sold,
@@ -166,9 +172,31 @@ final readonly class PlanAndBillingController
                 'effectiveFrom' => $upcoming->effectiveFrom->format(\DATE_ATOM),
                 'units' => $rises,
             ],
+            // A loaded WhatsApp card that raises a rate a send would be charged, shown before it applies (sc-149077).
+            'whatsAppRise' => $this->messageRates->read()->whatsAppRiseFrom?->format(\DATE_ATOM),
             'timeZone' => $subscription->getOrganisation()->getTimezone(),
             'lines' => Vec\map($lines->lines, self::line(...)),
             'more' => null !== $lines->next,
+        ]);
+    }
+
+    /** What a message to each country costs now and each change loaded or published for it (sc-149077); changes nothing, so billing.read is enough. */
+    #[Route('/api/orgs/{organisationId}/billing/message-rates', name: 'orgs_billing_message_rates', methods: ['GET'])]
+    #[InOrganisation(Permission::BillingRead)]
+    public function messageRates(string $organisationId): JsonResponse
+    {
+        $organisation = $this->subscriptionRepository->findCurrentOf(Uuid::fromString($organisationId))->getOrganisation();
+        $table = $this->messageRates->read();
+
+        return new JsonResponse([
+            'country' => $organisation->getCountryCode(),
+            'timeZone' => $organisation->getTimezone(),
+            'providerMicroDollarsPerCredit' => $table->providerMicroDollarsPerCredit,
+            'rates' => Dict\map($table->rates, static fn (array $rates): array => Dict\map($rates, static fn (array $rate): array => [
+                'credits' => $rate['credits'],
+                'changes' => Vec\map($rate['changes'], static fn (array $change): array => ['from' => $change['from']->format(\DATE_ATOM), 'credits' => $change['credits']]),
+            ])),
+            'whatsAppRise' => $table->whatsAppRiseFrom?->format(\DATE_ATOM),
         ]);
     }
 

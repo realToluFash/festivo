@@ -475,6 +475,14 @@
   white-space: nowrap;
 }
 
+.mg-bit.is-prose {
+  display: block;
+  min-width: 0;
+  overflow-wrap: normal;
+  text-align: end;
+  white-space: normal;
+}
+
 .mg-receipt {
   display: flex;
   flex-direction: column;
@@ -520,85 +528,16 @@
   fill: var(--colorBroken);
 }
 
+.mg-bar-not-confirmed {
+  fill: var(--colorInkTertiary);
+}
+
 .mg-bar-opted-out {
   fill: var(--colorMarkEmpty);
 }
 
 .mg-bar-none {
   fill: var(--colorTrack);
-}
-
-.mg-mark {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-}
-
-.mg-mark.is-delivered {
-  background: var(--mgGreen);
-  color: var(--colorInkOnDark);
-}
-
-.mg-mark.is-sent {
-  box-shadow: inset 0 0 0 2px var(--mgGreen);
-  color: var(--mgGreen);
-}
-
-.mg-mark.is-sending {
-  background: linear-gradient(90deg, var(--colorAttention) 50%, transparent 50%);
-  box-shadow: inset 0 0 0 2px var(--colorAttention);
-}
-
-.mg-mark.is-bounced {
-  box-shadow: inset 0 0 0 2px var(--colorBroken);
-  color: var(--colorBroken);
-}
-
-.mg-mark.is-notsent {
-  border-radius: var(--spaceXxs);
-  background: var(--colorBrokenTint);
-}
-
-.mg-mark.is-notsent::before {
-  width: 7px;
-  height: 2.5px;
-  border-radius: 2px;
-  background: var(--colorBroken);
-  content: '';
-}
-
-.mg-mark.is-unconfirmed {
-  box-shadow: inset 0 0 0 2px var(--colorInkSecondary);
-  color: var(--colorInkSecondary);
-}
-
-.mg-mark.is-held {
-  color: var(--colorAttentionText);
-}
-
-.mg-mark.is-optout {
-  color: var(--colorInkSecondary);
-}
-
-.mg-mark.is-none {
-  box-shadow: inset 0 0 0 2px var(--colorInkSecondary);
-}
-
-.mg-mark.is-scheduled {
-  box-shadow: inset 0 0 0 2px var(--colorInkSecondary);
-}
-
-.mg-mark.is-none::before {
-  width: 6px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--colorInkSecondary);
-  content: '';
 }
 
 .mg-receipt .mg-who {
@@ -648,7 +587,8 @@
   font: 600 14.5px/1.2 var(--fontFamily);
 }
 
-.mg-status {
+.mg-status,
+.mg-stream-end > .mg-status {
   display: flex;
   align-items: flex-start;
   gap: var(--spaceSm);
@@ -785,6 +725,7 @@
 
 .mg-to-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--spaceMd);
 }
@@ -799,6 +740,69 @@
 
 .mg-to-at {
   position: relative;
+}
+
+/* sc-162660: where the To row cannot hold everything at full width it gives way in this order: Assistant shows its sparkle alone, then the pill's words wrap inside the pill. The bell keeps the row's end. */
+.mg-to-row > .mg-to-at {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.mg-to-row .mg-to-chip {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--sizeHit);
+  padding-block: 10px;
+  line-height: 1.3;
+  white-space: normal;
+  text-align: start;
+}
+
+.mg-to-chip > svg {
+  flex: none;
+}
+
+.mg-to-row > .ap-top,
+.mg-to-row .ap-button-row {
+  display: contents;
+}
+
+/* Unavailable: its line takes a line of its own under the row, ending under Assistant and the bell. */
+.mg-to-row .ap-button-line {
+  flex-basis: 100%;
+  order: 1;
+  text-align: end;
+}
+
+.mg-to-row.is-tight:not(.is-measuring) .ap-button {
+  position: relative;
+  justify-content: center;
+  width: var(--sizeHit);
+  padding: 0;
+  overflow: hidden;
+}
+
+.mg-to-row.is-tight:not(.is-measuring) .ap-button-word {
+  position: absolute;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.mg-to-row.is-measuring {
+  flex-wrap: nowrap;
+}
+
+.mg-to-row.is-measuring > .mg-to-at {
+  flex: none;
+}
+
+.mg-to-row.is-measuring .mg-to-chip {
+  max-width: none;
+  white-space: nowrap;
+}
+
+.mg-to-row.is-measuring .ap-button-line {
+  display: none;
 }
 
 .mg-compose-body {
@@ -816,6 +820,7 @@
 }
 
 .mg-composer {
+  container: mg-composer / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--spaceSm);
@@ -912,6 +917,28 @@ textarea.mg-field::placeholder {
   color: var(--colorInkSecondary);
   font: 500 13px/1.3 var(--fontFamily);
   text-align: right;
+}
+
+.mg-whole {
+  white-space: nowrap;
+}
+
+/* sc-159620: where the composer is too narrow for the label on two lines beside its buttons, Insert and Preview keep the first row and the label steps down beside send, in whole words, at any window width. */
+@container mg-composer (width < 28rem) {
+  .mg-tools:has(> .mg-goes-page) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--spaceSm) 18px;
+  }
+
+  .mg-tools > .mg-preview-tool {
+    justify-self: start;
+  }
+
+  .mg-tools > .mg-goes-page {
+    grid-column: 1 / 3;
+    text-align: start;
+  }
 }
 
 .mg-pop {
@@ -1068,7 +1095,8 @@ textarea.mg-field::placeholder {
   gap: 18px;
 }
 
-.mg .mg-go {
+.mg .mg-go,
+.mg .mg-resend {
   min-height: 48px;
   padding: 0 22px;
   border-radius: var(--radiusPill);
@@ -1197,11 +1225,11 @@ textarea.mg-field::placeholder {
   align-self: center;
 }
 
-/* sc-133431: Now working in, above both panes, its edges on the Messages title and the reading pane's content, as the demo's .mg-linked-said; the panes keep their own top. */
-.ev-msgs:has(> .mg-moved) {
+.ev-msgs:has(> :is(.mg-moved, .messages-credits-banners)) {
   flex-direction: column;
 }
 
+/* sc-133431: Now working in, above both panes, its edges on the Messages title and the reading pane's content, as the demo's .mg-linked-said; the panes keep their own top. */
 .mg-moved {
   flex: none;
   padding: 22px var(--spaceXxl) 0;
@@ -1471,7 +1499,7 @@ textarea.mg-field::placeholder {
   font: 600 15px/1.3 var(--fontFamily);
 }
 
-.mgc-chips {
+.mg .mgc-chips {
   display: flex;
   flex-wrap: wrap;
   gap: var(--spaceXs);
@@ -1486,6 +1514,48 @@ textarea.mg-field::placeholder {
 
 .mgc-more {
   margin-inline: 0;
+}
+
+/* sc-3981: who Send reminder left out, under the chosen guests: the shape, the words wrapping beside it, then Change. */
+.mg .mgc-left-line {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceSm);
+  margin: 0;
+  padding: 0 0 0 calc(var(--space3xl) + var(--spaceMd));
+  color: var(--colorInkSecondary);
+  font: 500 15px/1.45 var(--fontFamily);
+}
+
+.mgc-left-line > svg {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 3px;
+}
+
+.mgc-left-words {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mgc-left-line > .desk-text {
+  align-self: center;
+  margin-inline: 0;
+}
+
+/* sc-159052: at 320 the left-out words take the line beside their shape, and Change steps down under them, as the demo's reflow has it. */
+@media (width <= 40rem) {
+  .mg .mgc-left-line {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .mgc-left-line > .desk-text {
+    grid-column: 2;
+    justify-self: start;
+  }
 }
 
 @keyframes mg-rise {
@@ -1676,6 +1746,15 @@ textarea.mg-field::placeholder {
 
 .mg-acts.is-end {
   justify-content: flex-end;
+}
+
+.mg-acts .desk-text[data-off] {
+  color: var(--colorInkTertiary);
+  cursor: default;
+}
+
+.mg-acts .desk-text[data-off]:hover {
+  text-decoration: none;
 }
 
 .mg-danger {
@@ -2024,6 +2103,10 @@ textarea.mg-field::placeholder {
   padding: var(--spaceMd) 14px;
 }
 
+.mg-wa-bubble :where(p) + p {
+  padding-top: 0;
+}
+
 .mg-wa-bubble span {
   display: flex;
   align-items: center;
@@ -2326,6 +2409,11 @@ textarea.mg-field::placeholder {
   align-items: flex-start;
 }
 
+.mg-waits-ask .desk-error {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .mg-waits-asked {
   display: flex;
   align-items: flex-start;
@@ -2445,4 +2533,382 @@ textarea.mg-field::placeholder {
 .mg-held-line strong {
   color: var(--colorInk);
   font-weight: 600;
+}
+
+.mg-reached-said:empty {
+  margin-bottom: calc(-1 * var(--spaceSm));
+}
+
+.mg-reached-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--spaceSm);
+}
+
+.mg-reached-of {
+  font: 700 18px/1.2 var(--fontFamily);
+}
+
+.mg-reached-head .desk-menu {
+  width: 280px;
+}
+
+.mg-told-none {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceXxs);
+  padding: var(--spaceLg) 0;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+/* Try SMS instead, pressed (sc-3966): as the web demo's TrySmsCard draws it. */
+.mg-try-sms {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.mg .mg-person-updated {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: var(--spaceSm);
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.4 var(--fontFamily);
+}
+
+.mg-person-updated .mg-mark {
+  margin-top: 3px;
+}
+
+.mg-person-updated-words {
+  display: flex;
+  flex-direction: column;
+}
+
+.mg-person-updated strong {
+  color: var(--colorInk);
+  font-weight: 600;
+}
+
+.mg .mg-try-sms-wait {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: var(--colorInk);
+  font: 600 14px/1.4 var(--fontFamily);
+}
+
+.mg-answer-wait {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXs) var(--spaceLg);
+  padding: var(--spaceMd) 14px;
+  border-radius: var(--radiusInset);
+  background: var(--colorAttentionTint);
+}
+
+.mg-answer-waits {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  margin: 0;
+  color: var(--colorAttentionText);
+  font: 600 14px/1.4 var(--fontFamily);
+}
+
+.mg .mg-again {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spaceSm);
+  min-height: var(--sizeHit);
+  border-radius: var(--radiusPill);
+  font: 600 16px/1 var(--fontFamily);
+}
+
+.mg .mg-again.is-inline {
+  width: auto;
+  margin-top: 0;
+  padding: 0 22px;
+}
+
+.mg-fix {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  margin-top: var(--spaceSm);
+}
+
+.mg .mg-resend {
+  flex: none;
+  width: 100%;
+}
+
+.mg-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceLg);
+  padding-top: var(--spaceXs);
+  border-top: 1px solid var(--colorBorder);
+}
+
+.mg-keys-list {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--spaceLg);
+  color: var(--colorInkSecondary);
+  font: 500 12.5px/1.3 var(--fontFamily);
+}
+
+.mg-keys-list > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mg-keys-list kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: var(--radiusCheckbox);
+  box-shadow: inset 0 0 0 1px var(--mgEdge);
+  color: var(--colorInk);
+  font: 600 12px/1 var(--fontFamily);
+}
+
+.mg-keys-turn {
+  align-self: center;
+  font-size: 13.5px;
+}
+
+.mg-system svg,
+.mg-follow-line svg,
+.mg-info svg,
+.mg-status svg,
+.mg-answer-line svg {
+  flex: none;
+  margin-top: var(--spaceHair);
+}
+
+.mg-answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+}
+
+.mg-answer-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  color: var(--colorInkSecondary);
+  font: 500 13.5px/1.4 var(--fontFamily);
+}
+
+.mg-answer-cost {
+  margin: 0;
+  padding-left: 23px;
+  color: var(--colorInkSecondary);
+  font: 500 13.5px/1.4 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-refused-none {
+  margin: 0;
+  padding-left: 23px;
+  color: var(--colorInk);
+  font: 500 13.5px/1.4 var(--fontFamily);
+}
+
+.mg-refused-why {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  margin: 0;
+  padding-left: 23px;
+  color: var(--colorInk);
+  font: 600 14px/1.4 var(--fontFamily);
+}
+
+.mg-refused-others {
+  padding-left: 23px;
+}
+
+.mg-answer-others {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.mg-answer-others p {
+  margin: 0;
+  color: var(--colorInk);
+  font: 500 13.5px/1.4 var(--fontFamily);
+}
+
+.mg .mg-answer-other {
+  padding: var(--spaceXs) var(--spaceLg);
+}
+
+.mg .mg-refused-others .mg-answer-other {
+  min-height: var(--sizeHit);
+}
+
+.mg-answer-row,
+.mg-mini-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--spaceMd);
+}
+
+.mg-answer-field {
+  flex: 1;
+  box-sizing: border-box;
+  min-height: var(--sizeHit);
+  max-height: 160px;
+  padding: var(--spaceMd) 14px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--colorCard);
+  box-shadow: inset 0 0 0 1.5px var(--colorFieldBorder);
+  color: var(--colorInk);
+  font: 500 16px/1.45 var(--fontFamily);
+  field-sizing: content;
+  resize: none;
+}
+
+.mg-answer-field:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--colorAccent);
+}
+
+.mg-answer-field::placeholder,
+.mg-mini-field::placeholder {
+  color: var(--colorInkTertiary);
+}
+
+.mg-answer-field:disabled {
+  cursor: default;
+}
+
+.mg-match {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  padding: 14px var(--spaceXl);
+  border-radius: 18px;
+  background: var(--colorInset);
+  font: 500 14.5px/1.45 var(--fontFamily);
+}
+
+.mg .mg-choose,
+.mg .mg-again {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spaceSm);
+  min-height: var(--sizeHit);
+  border-radius: var(--radiusPill);
+  font: 600 16px/1 var(--fontFamily);
+}
+
+.mg-pick,
+.mg-later {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceLg);
+}
+
+.mg-search {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceSm);
+  height: var(--sizeHit);
+  padding: 0 var(--spaceLg);
+  border-radius: var(--radiusInset);
+  box-shadow: inset 0 0 0 1.5px var(--colorFieldBorder);
+  color: var(--colorInkSecondary);
+}
+
+.mg-search:focus-within {
+  box-shadow: inset 0 0 0 2px var(--colorAccent);
+}
+
+.mg-search input {
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--colorInk);
+  font: 500 15px/1.3 var(--fontFamily);
+}
+
+.desk .mg-search input:focus-visible {
+  box-shadow: none;
+}
+
+.mg-pick-legend {
+  padding: 0;
+  color: var(--colorInkSecondary);
+  font: 600 13.5px/1.35 var(--fontFamily);
+}
+
+.mg-pick-name {
+  display: block;
+  font: 600 16px/1.3 var(--fontFamily);
+}
+
+.mg-pick-line {
+  display: block;
+  color: var(--colorInkSecondary);
+  font: 500 13.5px/1.35 var(--fontFamily);
+}
+
+.mg-new-pane {
+  display: contents;
+}
+
+.mg-conversation-stub {
+  display: flex;
+  align-items: flex-start;
+  box-sizing: border-box;
+  max-width: min(86%, 500px);
+  gap: var(--spaceSm);
+  padding: var(--spaceSm) var(--spaceLg);
+  border-radius: var(--spaceXl);
+  color: var(--colorInkSecondary);
+  box-shadow: inset 0 0 0 1.5px var(--colorBorder);
+}
+
+.mg-conversation-stub p {
+  margin: 0;
+  color: var(--colorInk);
+  font: 600 14px/1.35 var(--fontFamily);
+}
+
+.mg-answer-window {
+  color: var(--colorBroken);
+}
+
+.mg-answer-window p + p {
+  color: var(--colorInkSecondary);
+}
+
+.mg-status.is-not-sent,
+.mg-status.is-not-sent svg {
+  color: var(--colorBroken);
 }

@@ -51,6 +51,11 @@ describe("HostRows' moves and removals go through @soirely/domain (sc-82892)", (
     expect(rows).toMatch(/ref=\{addButton\}/u);
   });
 
+  it('shows and reads the first host’s error before the enquiry proposal (sc-31233)', () => {
+    expect(rows).toContain('[ids.head, ids.name, ids.moves, ids.error, ids.afterName]');
+    expect(rows).toMatch(/nativeID=\{ids\?\.error\}[\s\S]*nativeID=\{ids\?\.afterName\}/u);
+  });
+
   it('leaves no second Hosted by list in the app', () => {
     expect(existsSync(join('src', 'components', 'HostsSection.tsx'))).toBe(false);
   });

@@ -182,9 +182,16 @@ export function noticeLines(
 
 export type ReminderCardLines =
   | { kind: 'finished'; line: string }
-  | { kind: 'open'; top: string | null; cost: string | null; short: number; left: string[] };
+  | {
+      kind: 'open';
+      top: string | null;
+      cost: string | null;
+      short: number;
+      ceiling: string | null;
+      left: string[];
+    };
 
-/** Once the event is Finished, only the Sent line or why none goes; while the switch is off, nothing under what it does; once the last day's has gone, the Sent line alone. The cost of the next one's texts, or in its place how many the credits do not cover (sc-96965). */
+/** Once the event is Finished, only the Sent line or why none goes; while the switch is off, nothing under what it does; once the last day's has gone, the Sent line alone. The cost of the next one's texts, or in its place how many the credits do not cover (sc-96965). The end-of-shift ceiling shows with the switch on, under the cost, the shortfall, the Sent line or Nobody to remind yet (sc-12923). */
 export function reminderLines(
   card: StaffReminder,
   locale: string,
@@ -202,8 +209,10 @@ export function reminderLines(
         sent ??
         (card.concluded === 'called_off' ? t('notices.noneCalledOff') : t('notices.noneEnded')),
     };
-  if (!card.on) return { kind: 'open', top: null, cost: null, short: 0, left: [] };
-  if (sent != null) return { kind: 'open', top: sent, cost: null, short: 0, left: [] };
+  if (!card.on) return { kind: 'open', top: null, cost: null, short: 0, ceiling: null, left: [] };
+  const ceiling =
+    card.clockOutTexts > 0 ? t('notices.ceiling', { count: card.clockOutTexts }) : null;
+  if (sent != null) return { kind: 'open', top: sent, cost: null, short: 0, ceiling, left: [] };
   const texts = card.next == null ? null : card.texts;
 
   return {
@@ -217,6 +226,7 @@ export function reminderLines(
         ? null
         : t('notices.cost', { count: texts.count, credits: texts.credits }),
     short: texts?.short ?? 0,
+    ceiling,
     left: [
       ...(card.notBriefed > 0 ? [t('notices.notBriefed', { count: card.notBriefed })] : []),
       ...(card.unreachable > 0 ? [t('notices.cannotReach', { count: card.unreachable })] : []),

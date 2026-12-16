@@ -681,6 +681,22 @@ describe('Tax and invoices (sc-3940)', () => {
     expect(screen.getByRole('button', { name: 'Pay now, invoice INV-5' })).toBeTruthy();
   });
 
+  it('keeps the download on a Cancelled renewal and Pay now on a Failed renewal', async () => {
+    answering({
+      invoices: () =>
+        json({ invoices: [invoice(1, 'cancelled'), invoice(2, 'failed')], more: false, any: true }),
+    });
+    show();
+
+    const cancelled = within(await screen.findByRole('row', { name: /INV-1/ }));
+    expect(cancelled.getByText('Cancelled')).toBeTruthy();
+    expect(cancelled.getByRole('button', { name: /download/i })).toBeTruthy();
+    expect(cancelled.queryByRole('button', { name: /pay now/i })).toBeNull();
+    const failed = within(screen.getByRole('row', { name: /INV-2/ }));
+    expect(failed.getByText('Failed')).toBeTruthy();
+    expect(failed.getByRole('button', { name: /pay now/i })).toBeTruthy();
+  });
+
   it('offers Try again when the card does not load', async () => {
     let fails = true;
     answering({ 'tax-id': () => (fails ? problem(500, {}) : json(NONE)) });

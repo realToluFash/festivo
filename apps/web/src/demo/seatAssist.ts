@@ -69,6 +69,8 @@ export const SEAT_WORDS = {
   lookedWithout_other: '{{count}} guests without a seat',
   lookedOver: '{{sent}} of {{count}} guests without a seat',
   plusUnnamed: '{{names}} + {{n}}',
+  guestsOf_one: '1 guest of {{name}}',
+  guestsOf_other: '{{count}} guests of {{name}}',
 } as const;
 
 export const SA = SEAT_WORDS;
@@ -94,7 +96,7 @@ export const LEFT_OUT = {
 export type LeftOutReason = keyof typeof LEFT_OUT;
 
 export const LEFT_OUT_FR = {
-  label: 'Écarté :',
+  label: 'Hors proposition :',
   outOfReach: 'concerne un élément que vous ne voyez pas ici',
 } as const;
 
@@ -295,6 +297,8 @@ export interface SeatRow {
   at: RowAt;
   parties: readonly string[];
   people: number;
+  /** An accepted row's guests, kept here because accepting takes them out of the tray. */
+  seated?: readonly Party[];
 }
 
 /** The asker's own proposal, in their conversation (Groomed, 10 Dec), never the event's. Its chairs are marked on the plan and stamped as Auto-seat stamps them, so a changed table is refused the same way. */
@@ -302,12 +306,15 @@ export interface SeatAssist {
   phase: 'card' | 'ended';
   asked: Chip;
   rows: readonly SeatRow[];
-  notPlaced: Proposal['notPlaced'];
-  leftOut: Proposal['leftOut'];
+  /** Each with its guest, kept because seating them by hand takes them out of the tray. */
+  notPlaced: readonly (Proposal['notPlaced'][number] & { guest?: Party | undefined })[];
+  leftOut: readonly (Proposal['leftOut'][number] & { guest?: Party | undefined })[];
   /** Without a seat over sc-3984's bound: the first `sent` of `total` went as rows. */
   over: { sent: number; total: number } | null;
   /** Everyone sent with the ask, fixed when the card arrives: the m of "A plan for n of m". */
   sent: number;
+  /** The guests in its rows when the card arrives: the n of "A plan for n of m", fixed too (Decided, 14 Dec). */
+  planned: number;
   said: string | null;
 }
 
@@ -326,43 +333,68 @@ function markedWith(item: Item, party: Party, chairs: readonly number[]): Item {
   };
 }
 
-function noOne(id: string): Party {
-  return { id, name: id, companions: [], group: null, reply: 'coming' };
+/** A party keeps its place only while every chair proposed for it is still empty, so no row splits a party or counts a guest with no dashed chair. */
+function fits(item: Item, chairs: readonly number[]): boolean {
+  return chairs.every((index) => item.chairs[index]?.state === 'empty');
+}
+
+function inTray<T extends { party: string }>(
+  ones: readonly T[],
+  parties: ReadonlyMap<string, Party>,
+): (T & { guest: Party })[] {
+  return ones.flatMap((one) => {
+    const guest = parties.get(one.party);
+
+    return guest == null ? [] : [{ ...one, guest }];
+  });
 }
 
 export function proposedOn(ui: Ui, asked: Chip, over: SeatAssist['over'] = null): Ui {
   const proposal = PROPOSALS[asked];
   const parties = new Map(ui.tray.map((party) => [party.id, party]));
-  let plan: Plan = withoutProposal(ui.plan);
+  const cleared: Plan = withoutProposal(ui.plan);
+  const placed = new Map(
+    proposal.tables.map((one) => {
+      const item = cleared.items.find((each) => each.id === one.table);
 
-  for (const one of proposal.tables)
-    plan = {
-      ...plan,
-      items: plan.items.map((item) =>
-        item.id !== one.table
-          ? item
-          : one.seats.reduce((now, seat) => {
-              const party = parties.get(seat.party);
+      return [
+        one.table,
+        one.seats.flatMap((seat) => {
+          const party = parties.get(seat.party);
 
-              return party == null ? now : markedWith(now, party, seat.chairs);
-            }, item),
+          return party == null || item == null || !fits(item, seat.chairs)
+            ? []
+            : [{ party, chairs: seat.chairs }];
+        }),
+      ] as const;
+    }),
+  );
+  const plan: Plan = {
+    ...cleared,
+    items: cleared.items.map((item) =>
+      (placed.get(item.id) ?? []).reduce(
+        (now, seat) => markedWith(now, seat.party, seat.chairs),
+        item,
       ),
-    };
+    ),
+  };
   const rows: SeatRow[] = readingOrder(
     plan.items.filter((item) => proposal.tables.some((one) => one.table === item.id)),
-  ).map((item) => {
-    const one = proposal.tables.find((table) => table.table === item.id);
-    const ids = (one?.seats ?? []).map((seat) => seat.party);
+  )
+    .map((item) => {
+      const one = proposal.tables.find((table) => table.table === item.id);
+      const held = (placed.get(item.id) ?? []).map((seat) => seat.party);
 
-    return {
-      table: item.id,
-      name: item.name,
-      why: one?.why ?? '',
-      at: 'pending',
-      parties: ids,
-      people: ids.reduce((sum, id) => sum + peopleIn(parties.get(id) ?? noOne(id)), 0),
-    };
-  });
+      return {
+        table: item.id,
+        name: item.name,
+        why: one?.why ?? '',
+        at: 'pending' as const,
+        parties: held.map((party) => party.id),
+        people: held.reduce((sum, party) => sum + peopleIn(party), 0),
+      };
+    })
+    .filter((row) => row.parties.length > 0);
 
   return {
     ...ui,
@@ -379,10 +411,11 @@ export function proposedOn(ui: Ui, asked: Chip, over: SeatAssist['over'] = null)
       phase: 'card',
       asked,
       rows,
-      notPlaced: proposal.notPlaced,
-      leftOut: proposal.leftOut,
+      notPlaced: inTray(proposal.notPlaced, parties),
+      leftOut: inTray(proposal.leftOut, parties),
       over,
       sent: over?.sent ?? comingWithout(ui.tray),
+      planned: rows.reduce((sum, row) => sum + row.people, 0),
       said: null,
     },
   };
@@ -406,11 +439,16 @@ export function pendingRows(assist: SeatAssist | null | undefined): SeatRow[] {
     : assist.rows.filter((row) => row.at === 'pending' || row.at === 'stale');
 }
 
-export function assistPending(ui: Pick<Ui, 'assist'>): boolean {
-  return pendingRows(ui.assist).length > 0;
+/** A row still holding a guest as the plan has it now; a row emptied since the card arrived has nobody to accept or to end. */
+export function hasPending(plan: Plan, assist: SeatAssist | null | undefined): boolean {
+  return pendingRows(assist).some((row) => liveRow(plan, row).people > 0);
 }
 
-export function tableProposedWords(ui: Pick<Ui, 'assist' | 'auto'>): string {
+export function assistPending(ui: Pick<Ui, 'assist' | 'plan'>): boolean {
+  return hasPending(ui.plan, ui.assist);
+}
+
+export function tableProposedWords(ui: Pick<Ui, 'assist' | 'auto' | 'plan'>): string {
   return ui.auto.by == null && assistPending(ui) ? SA.tableProposed : SW.tableProposed;
 }
 
@@ -420,20 +458,32 @@ export function acceptable(assist: SeatAssist): number {
     .reduce((sum, row) => sum + row.people, 0);
 }
 
-export function planned(assist: SeatAssist): number {
-  return assist.rows.reduce((sum, row) => sum + row.people, 0);
-}
-
 function withRows(assist: SeatAssist, change: (row: SeatRow) => SeatRow): SeatAssist {
   return { ...assist, rows: assist.rows.map(change) };
+}
+
+function seatedRow(now: Ui, row: SeatRow): SeatRow {
+  const live = liveRow(now.plan, row);
+
+  return {
+    ...live,
+    at: 'accepted',
+    seated: live.parties
+      .map((id) => now.tray.find((party) => party.id === id))
+      .filter((party): party is Party => party != null),
+  };
 }
 
 export function acceptSeats(now: Ui, ids: readonly string[] | null): Ui {
   const assist = now.assist;
   if (assist?.phase !== 'card') return now;
   const asked = assist.rows.filter(
-    (row) => row.at === 'pending' && (ids == null || ids.includes(row.table)),
+    (row) =>
+      row.at === 'pending' &&
+      (ids == null || ids.includes(row.table)) &&
+      liveRow(now.plan, row).people > 0,
   );
+  if (asked.length === 0) return now;
   const changed = asked.filter((row) => {
     const item = now.plan.items.find((one) => one.id === row.table);
 
@@ -442,11 +492,7 @@ export function acceptSeats(now: Ui, ids: readonly string[] | null): Ui {
   const ok = asked.filter((row) => !changed.includes(row));
   const refusal = changed.map((row) => say(SA.changed, { table: row.name })).join(' ');
   const next = withRows(assist, (row) =>
-    changed.includes(row)
-      ? { ...row, at: 'stale' }
-      : ok.includes(row)
-        ? { ...row, at: 'accepted' }
-        : row,
+    changed.includes(row) ? { ...row, at: 'stale' } : ok.includes(row) ? seatedRow(now, row) : row,
   );
 
   if (ok.length === 0) return { ...now, assist: next, bar: null, undo: null, spoken: refusal };
@@ -529,29 +575,44 @@ export function discardSeats(now: Ui, id: string | null): Ui {
   };
 }
 
-export function endedByAuto(now: Ui): Ui {
+/** `before` is the plan as it was until Auto-seat's proposal replaced it, so the rows are read without Auto-seat's own chairs. A card with no row left holding a guest stays, its open rows cleared so they never read Auto-seat's chairs as their own. */
+export function endedByAuto(now: Ui, before: Plan = now.plan): Ui {
   const assist = now.assist;
-  if (assist?.phase !== 'card' || pendingRows(assist).length === 0) return now;
+  if (assist?.phase !== 'card') return now;
+  if (hasPending(before, assist))
+    return { ...now, assist: { ...assist, phase: 'ended' }, spoken: SA.autoEnded };
 
-  return { ...now, assist: { ...assist, phase: 'ended' }, spoken: SA.autoEnded };
+  return {
+    ...now,
+    assist: withRows(assist, (row) =>
+      row.at === 'pending' || row.at === 'stale' ? { ...row, at: 'cleared', people: 0 } : row,
+    ),
+  };
 }
 
 export function firstName(name: string): string {
   return name.split(/\s+/u)[0] ?? name;
 }
 
-/** First names, as the client resolves them from data.references; a companion with no name of their own is counted, not named. */
+/** First names, as the client resolves them from data.references; a companion with no name of their own is counted after the guest they came with ("Amaka + 2 and Imran"), or, with that guest seated elsewhere or not coming, by their full name, as the tray does ("2 guests of Amaka Eze"). */
 export function namesOf(parties: readonly Party[]): string {
   const named: string[] = [];
-  let unnamed = 0;
 
-  for (const party of parties)
-    for (const who of membersOf(party))
-      if (who.startsWith('Guest of ')) unnamed += 1;
-      else named.push(firstName(who));
-  const names = listed(named);
+  for (const party of parties) {
+    const who = membersOf(party);
+    const unnamed = who.filter((one) => one.startsWith('Guest of ')).length;
+    const [lead, ...rest] = who.filter((one) => !one.startsWith('Guest of ')).map(firstName);
 
-  return unnamed === 0 ? names : say(SA.plusUnnamed, { names, n: unnamed });
+    const theirs = party.without ?? (party.behind === true ? party.name : null);
+
+    if (theirs != null) {
+      named.push(...(lead == null ? [] : [lead]), ...rest);
+      if (unnamed > 0) named.push(many('guestsOf', unnamed, { name: theirs }));
+    } else if (lead != null)
+      named.push(unnamed === 0 ? lead : say(SA.plusUnnamed, { names: lead, n: unnamed }), ...rest);
+  }
+
+  return listed(named);
 }
 
 export function lookedAtSeats(
@@ -568,5 +629,5 @@ export function lookedAtSeats(
 }
 
 export function planLine(assist: SeatAssist): string {
-  return say(SA.planFor, { n: planned(assist), m: assist.sent });
+  return say(SA.planFor, { n: assist.planned, m: assist.sent });
 }

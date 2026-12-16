@@ -122,7 +122,7 @@ function Hub({ viewer, state, tell }: { viewer: Viewer; state: string; tell: Tel
       focusWhenFree(() => said.current);
     } else if (step === 'seeRecord') open('emailDomains', 'ed_record');
     else if (step === 'prove') open('emailDomains', 'ed_add');
-    else open('deleteGuestData', 'rt_held');
+    else open('deleteGuestData', view.plan === 'fixed' ? 'rt_fixed' : 'rt_held');
   };
   const card = hubCard(view, viewer, locale);
   const shown = card.step;

@@ -103,4 +103,24 @@ describe('Billing in the support console (sc-3952)', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Ìrè Weddings, Billing' }));
     expect(await screen.findByText('Ìrè Weddings', { selector: '.sb-org' })).toBeDefined();
   });
+
+  it('lets a long organisation name wrap in the Billing account card, as one link to its Billing', async () => {
+    await open('filled');
+
+    for (const name of [
+      'Hospitality and Events Collectives of Greater Manchester Ltd',
+      'OmotolaCelebrationsAndHospitalityLagosNG',
+    ]) {
+      expect(screen.getByRole('link', { name: `${name}, Billing` }).className).toBe(
+        'desk-text is-wraps',
+      );
+    }
+
+    fireEvent.click(
+      screen.getByRole('link', { name: 'OmotolaCelebrationsAndHospitalityLagosNG, Billing' }),
+    );
+    expect(
+      await screen.findByText('OmotolaCelebrationsAndHospitalityLagosNG', { selector: '.sb-org' }),
+    ).toBeDefined();
+  });
 });

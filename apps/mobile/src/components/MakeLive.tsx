@@ -20,7 +20,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
-import { creditLines } from '../kit/checkCredits.ts';
+import { creditLines, remindersFigure } from '../kit/checkCredits.ts';
 import { type EditPart } from '../kit/eventNav.ts';
 import { useSignedIn } from '../signedIn.ts';
 import {
@@ -39,7 +39,14 @@ import { PrimaryButton } from './Buttons.tsx';
 import { LimitRefusalSheet } from './LimitRefusal.tsx';
 import { ReadOnlyRefusalSheet } from './ReadOnlyRefusal.tsx';
 import { MakeLiveAlert } from './MakeLiveAlert.tsx';
-import { readOut } from './ReadOut.tsx';
+import {
+  MessagesStopNotice,
+  StopRefusalLine,
+  refusedByStop,
+  useMessagesStop,
+  useStopRefusal,
+} from './MessagesStop.tsx';
+import { onceSendingSaid, readOut } from './ReadOut.tsx';
 import { type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { Glyph } from './Glyph.tsx';
 import { DeliveryMark } from './MessageMarks.tsx';
@@ -114,12 +121,17 @@ export function useMakeLive({
   const [asking, setAsking] = useState<LiveAsking | null>(null);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const [refusedReadOnly, setRefusedReadOnly] = useState<ReadOnlyRefusal | null>(null);
+  const stop = useMessagesStop();
+  const stopRefusal = useStopRefusal('notInvited');
+  const [stopPress, setStopPress] = useState(0);
   const { organisation } = useSignedIn();
   const pending =
     (asking?.kind === 'confirm' && asking.pending) || (asking?.kind === 'offer' && asking.sending);
 
   function close(): void {
-    if (!pending) setAsking(null);
+    if (pending) return;
+    setAsking(null);
+    setStopPress(0);
   }
 
   /** The version the save sends: read as the alert opens, since the page may have come from the list. */
@@ -176,6 +188,7 @@ export function useMakeLive({
     }
 
     const step = await makeLiveWithHost(api, base, current.typed);
+    if (step.kind !== 'hostRefused') await onceSendingSaid(t('eventLive.making'));
 
     if (step.kind === 'live') {
       changed(step.tagged);
@@ -257,9 +270,26 @@ export function useMakeLive({
 
   async function send(offer: LiveOffer): Promise<void> {
     setAsking({ ...offer, sending: true, failed: false });
-    const sent = await sendInvitationOffer(api, event.id, offer.key);
+    let stopped = false;
+    const sent = await sendInvitationOffer(
+      {
+        invitationOfferCheck: (eventId) => api.invitationOfferCheck(eventId),
+        sendInvitationOffer: (...asked) =>
+          api.sendInvitationOffer(...asked).catch((error: unknown) => {
+            stopped = refusedByStop(error);
+            throw error;
+          }),
+      },
+      event.id,
+      offer.key,
+      offer.check.rates,
+    );
+    if (!stopped && sent.kind !== 'failed') await onceSendingSaid(t('eventLive.sending'));
 
-    if (sent.kind === 'sent') {
+    if (stopped) {
+      setAsking({ ...offer, sending: false, failed: false });
+      setStopPress((n) => n + 1);
+    } else if (sent.kind === 'sent') {
       setAsking(null);
       say(
         t('eventLive.queued', { count: offer.reached }),
@@ -297,7 +327,9 @@ export function useMakeLive({
     if (asking?.kind === 'confirm') {
       if (!asking.pending) void go(asking);
     } else if (asking?.kind === 'offer') {
-      if (!asking.sending) void send(asking);
+      if (asking.sending) return;
+      if (stop != null) setStopPress((n) => n + 1);
+      else void send(asking);
     } else if (asking?.kind === 'told' && asking.changeDates && onEdit != null) {
       setAsking(null);
       onEdit('dates');
@@ -310,8 +342,21 @@ export function useMakeLive({
         alert={liveAlertOf(asking, event, t, onEdit != null)}
         typed={asking?.kind === 'confirm' ? asking.typed : ''}
         hostRef={host}
+        errorAttempt={asking?.kind === 'confirm' ? asking : undefined}
         opener={opener}
-        extra={asking?.kind === 'offer' ? <OfferCost offer={asking} /> : undefined}
+        extra={
+          asking?.kind === 'offer' ? (
+            <>
+              <MessagesStopNotice timeZone={event.timeZone} testID="events.makeLive.stop.notice" />
+              <OfferCost offer={asking} />
+              <StopRefusalLine
+                refusal={stopRefusal}
+                press={stopPress}
+                testID="events.makeLive.stop.refused"
+              />
+            </>
+          ) : undefined
+        }
         onTyped={(typed) => {
           if (asking?.kind === 'confirm') setAsking({ ...asking, typed, error: null });
         }}
@@ -343,12 +388,14 @@ export function useMakeLive({
   };
 }
 
-/** What the texts cost, as Messaging B's check says it: the credits and Credits after sending, or sc-3963's wait lines in its place; nothing when every guest is sent it by email (sc-3971). */
+/** What the texts and WhatsApp messages cost, as Messaging B's check says it: the credits and Credits after sending, or sc-3963's wait lines in its place; nothing when every guest is sent it by email (sc-3971). */
 function OfferCost({ offer }: { offer: LiveOffer }) {
   const { t } = useTranslation();
-  const lines = creditLines(offer.check, ['email', 'sms']).filter(
+  const lines = creditLines(offer.check, ['email', 'sms', 'whatsapp']).filter(
     (line) => line.kind !== 'emailEitherWay' || offer.check.toldByEmail > 0,
   );
+
+  const reminders = remindersFigure(offer.check, lines);
 
   if (lines.length === 0) return null;
 
@@ -380,6 +427,11 @@ function OfferCost({ offer }: { offer: LiveOffer }) {
             </Text>
           </View>
         ) : null,
+      )}
+      {reminders != null && (
+        <Text size={13.5} weight="medium" style={styles.small} testID="events.makeLive.reminders">
+          {t('eventMessages.remindersLine', { count: reminders })}
+        </Text>
       )}
     </View>
   );

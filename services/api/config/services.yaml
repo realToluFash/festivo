@@ -82,6 +82,10 @@ services:
         arguments:
             $taxPreviewsCache: '@cache.tax_previews'
 
+    App\Domain\Billing\Meter\SmsPriceBook:
+        arguments:
+            $smsPriceFailuresCache: '@cache.sms_price_failures'
+
     # One adapter behind the port. Have I Been Pwned is the only corpus worth
     # querying and swapping it is this line plus a class.
     App\Domain\User\Interfaces\BreachedPasswordCheckerInterface: '@App\Integrations\Hibp\HibpBreachedPasswordChecker'
@@ -115,6 +119,11 @@ services:
         arguments:
             $ssoServiceOrigin: '%env(SSO_SERVICE_ORIGIN)%'
 
+    # Soirely's own organisations (staff and test), left out of the count of people in Nigeria (sc-150600) and of organisations by country (sc-158866).
+    App\Domain\Organisation\OwnOrganisations:
+        arguments:
+            $ids: '%env(default::SOIRELY_OWN_ORGANISATIONS)%'
+
     # Critical lines on to Sentry (sc-86645), from production's log only (monolog.yaml); no DSN sends nothing.
     App\Integrations\Sentry\SentryHandler:
         arguments:
@@ -143,6 +152,13 @@ services:
             $keySid: '%env(SMS_EVENTS_API_KEY_SID)%'
             $keySecret: '%env(SMS_EVENTS_API_KEY_SECRET)%'
             $from: '%env(SMS_EVENTS_FROM)%'
+    # The price list of the account that sends what organisations pay for (sc-148721).
+    App\Integrations\Twilio\TwilioPriceList:
+        arguments:
+            $apiBase: '%env(SMS_PRICING_API_BASE)%'
+            $keySid: '%env(SMS_EVENTS_API_KEY_SID)%'
+            $keySecret: '%env(SMS_EVENTS_API_KEY_SECRET)%'
+    App\Domain\Billing\Meter\Interfaces\SmsPriceListInterface: '@App\Integrations\Twilio\TwilioPriceList'
     App\Domain\User\Interfaces\TextMessageSenderInterface $soirelyTexts: '@sms.soirely'
     App\Domain\User\Interfaces\TextMessageSenderInterface $organisationTexts: '@sms.organisation'
 
@@ -165,10 +181,12 @@ services:
         arguments:
             $apiBase: '%env(WHATSAPP_API_BASE)%'
             $phoneNumberId: '%env(WHATSAPP_PHONE_NUMBER_ID)%'
+            $businessAccountId: '%env(WHATSAPP_BUSINESS_ACCOUNT_ID)%'
             $accessToken: '%env(WHATSAPP_ACCESS_TOKEN)%'
             $template: '%env(WHATSAPP_CODE_TEMPLATE)%'
             $noticeTimeout: !php/const App\Domain\Messaging\Command\WorkNotificationsCommand::PROVIDER_CALL_LIMIT
     App\Domain\User\Interfaces\WhatsAppSenderInterface: '@App\Integrations\Meta\WhatsAppCloudSender'
+    App\Domain\Messaging\Interfaces\WhatsAppApprovalsInterface: '@App\Integrations\Meta\WhatsAppCloudSender'
     App\Domain\User\Verification\PhoneCodeChannels:
         arguments:
             $whatsAppEnabled: '%env(bool:WHATSAPP_ENABLED)%'
@@ -177,13 +195,27 @@ services:
     App\Domain\Messaging\Controller\MailWebhookController:
         arguments:
             $secret: '%env(MAIL_WEBHOOK_SECRET)%'
+    App\Domain\Messaging\Webhook\MailProviderGate:
+        arguments:
             $allowedRanges: '%env(MAIL_WEBHOOK_ALLOWED_RANGES)%'
+    App\Domain\Messaging\Controller\MailInboundController:
+        arguments:
+            $secret: '%env(MAIL_INBOUND_SECRET)%'
     # Paddle's sandbox until epic 552 sets production keys; an empty secret refuses every webhook (sc-3933).
     App\Integrations\Paddle\PaddleApi:
         arguments:
             $apiBase: '%env(PADDLE_API_BASE)%'
             $apiKey: '%env(PADDLE_API_KEY)%'
+    App\Integrations\Paddle\PaddleDashboard:
+        arguments:
+            $apiBase: '%env(PADDLE_API_BASE)%'
     App\Domain\Billing\Interfaces\PaymentProviderInterface: '@App\Integrations\Paddle\PaddleApi'
+    # The ECB's euro reference rates, for a euro or pound refund against the catalogue's USD (sc-147456).
+    App\Integrations\Ecb\EcbEuroRates:
+        arguments:
+            $ratesUrl: 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml'
+    App\Domain\Billing\Refund\Interfaces\EuroRatesInterface: '@App\Integrations\Ecb\EcbEuroRates'
+    App\Domain\Billing\Interfaces\ProviderDashboardInterface: '@App\Integrations\Paddle\PaddleDashboard'
     App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface: '@App\Integrations\Paddle\PaddleApi'
     App\Integrations\Paddle\PaddleWebhookController:
         arguments:
@@ -297,6 +329,9 @@ services:
     App\Domain\Organisation\SignInRules\SignInRulesMailer:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
+    App\Domain\Billing\Support\Mail\SupportOverrideNotice:
+        arguments:
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Domain\User\TwoFactor\Recovery\NotMeLink:
         arguments:
             $secret: '%kernel.secret%'
@@ -343,7 +378,10 @@ services:
     App\AI\Interfaces\ReachedEventLoaderInterface: '@App\Domain\Event\Assistant\ReachedEventLoader'
     App\AI\Interfaces\GuestNamesInterface: '@App\Domain\Guest\Assistant\GuestNames'
     App\AI\Interfaces\DraftMeterInterface: '@App\Domain\Billing\Meter\AssistantDraftMeter'
+    App\AI\Interfaces\CostWithoutBudgetInterface: '@App\Domain\Budget\Assistant\CostWithoutBudget'
     App\AI\Interfaces\AssistantSwitchInterface: '@App\Domain\Organisation\Assistant\AssistantSwitch'
+    App\AI\Interfaces\AskerConnectionInterface:
+        class: App\AI\Stream\PhpConnection
     App\Http\Access\Interfaces\PlanFeaturesInterface: '@App\Domain\Billing\PlanFeatures'
 
     App\Domain\Billing\Interfaces\HardLimitsInterface: '@App\Domain\Billing\HardLimits'
@@ -376,6 +414,12 @@ when@dev:
 
 when@test:
     services:
+        App\Tests\Double\Billing\ScriptedEuroRates:
+            public: true
+        App\Domain\Billing\Refund\Interfaces\EuroRatesInterface: '@App\Tests\Double\Billing\ScriptedEuroRates'
+        App\Tests\Double\Billing\ScriptedSmsPriceList:
+            public: true
+        App\Domain\Billing\Meter\Interfaces\SmsPriceListInterface: '@App\Tests\Double\Billing\ScriptedSmsPriceList'
         # Assistant tools only the suite has: a read tool that writes (sc-79), propose tools (sc-3985), and read tools naming contexts (sc-77).
         App\Tests\Double\Assistant\WritingReadTool:
             autowire: true
@@ -671,6 +715,7 @@ when@test:
         App\Domain\User\Verification\RecordingWhatsAppSender:
             public: true
         App\Domain\User\Interfaces\WhatsAppSenderInterface: '@App\Domain\User\Verification\RecordingWhatsAppSender'
+        App\Domain\Messaging\Interfaces\WhatsAppApprovalsInterface: '@App\Domain\User\Verification\RecordingWhatsAppSender'
         # Pinned off, as the container's environment wins over .env.test: codes are texted in the
         # suite as before sc-750, and the WhatsApp tests replace this with WhatsApp first.
         App\Domain\User\Verification\PhoneCodeChannels:

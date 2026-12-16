@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { Footnote, PrimaryButton, QuietButton } from '../components/Buttons.tsx';
 import { focusChecked, focusRefused, keysStayDown } from '../components/Field.tsx';
 import { Notice } from '../components/Notice.tsx';
+import { AnswerInView } from '../components/Screen.tsx';
 import { dateLocale } from '../i18n/index.ts';
 import { type CodeMode, codeRefusal, typedCodeProblem } from '../kit/twoFactor.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -160,13 +161,15 @@ export function TwoFactorStep({
 
       {status.kind === 'paused' && (
         <View style={styles.notice}>
-          <Notice
-            tone="attention"
-            mark="!"
-            title={t('twoFactor.pausedTitle')}
-            body={t('twoFactor.pausedBody', { time: status.time })}
-            answer={status}
-          />
+          <AnswerInView answer={status}>
+            <Notice
+              tone="attention"
+              mark="!"
+              title={t('twoFactor.pausedTitle')}
+              body={t('twoFactor.pausedBody', { time: status.time })}
+              answer={status}
+            />
+          </AnswerInView>
           <Footnote
             question={t('twoFactor.notYou')}
             action={t('twoFactor.resetPassword')}
@@ -181,13 +184,15 @@ export function TwoFactorStep({
       )}
       {status.kind === 'failed' && (
         <View style={styles.notice}>
-          <Notice
-            tone="broken"
-            mark={tokens.marks.broken.glyph}
-            title={failedTitle}
-            body={failedBody}
-            answer={status}
-          />
+          <AnswerInView answer={status}>
+            <Notice
+              tone="broken"
+              mark={tokens.marks.broken.glyph}
+              title={failedTitle}
+              body={failedBody}
+              answer={status}
+            />
+          </AnswerInView>
         </View>
       )}
 
@@ -215,7 +220,13 @@ export function TwoFactorStep({
               testID="twoFactor.code"
             />
           </Animated.View>
-          {said != null ? <Says words={said} /> : <Plain>{t('twoFactor.recoveryShape')}</Plain>}
+          {said != null ? (
+            <AnswerInView answer={status}>
+              <Says words={said} />
+            </AnswerInView>
+          ) : (
+            <Plain>{t('twoFactor.recoveryShape')}</Plain>
+          )}
         </>
       ) : (
         status.kind !== 'paused' && (
@@ -233,7 +244,11 @@ export function TwoFactorStep({
               line={said != null && code === '' ? said : null}
               testID="twoFactor.code"
             />
-            {said != null && code === '' && <Says words={said} />}
+            {said != null && code === '' && (
+              <AnswerInView answer={status}>
+                <Says words={said} />
+              </AnswerInView>
+            )}
             {done && <Confirmed words={t('twoFactor.signedIn')} />}
           </View>
         )

@@ -3,9 +3,13 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Glyph } from '../components/Glyph.tsx';
 import { HostOneField } from '../components/HostOneField.tsx';
 import { Ask, AskAlert } from '../components/SettingsParts.tsx';
-import type { SampleEvent } from './events.ts';
+import { type SampleEvent, ORGANISATION } from './events.ts';
 import { type Offer, type Phase, LW, costOf, hostTyped, lw } from './makeLive.ts';
 import { MW } from './messagesWords.ts';
+import { rosterStoppedWhen } from './rosterStopped.ts';
+import { RemindersTickBox } from './RemindersTick.tsx';
+import { refusalWords } from './sendingStopped.ts';
+import { StoppedNotice, StoppedRefusal } from './SendingStopped.tsx';
 import './messagesWaits.css';
 import './makeLive.css';
 
@@ -22,7 +26,11 @@ export interface MakeLiveProps {
   onMadeLive: () => void;
   onSent: (offer: Offer) => void;
   onChangeDates: () => void;
+  /** sc-156159: Soirely has stopped the organisation's messages, and the page knows. */
+  stopped?: boolean;
 }
+
+const INVITE_REFUSAL = refusalWords('invitations', ORGANISATION);
 
 /** Make live in the product's dialog (sc-3971): the question, then, once the event is live, the same dialog turned into the offer to send the invitations. */
 export function MakeLiveAsk({
@@ -34,6 +42,7 @@ export function MakeLiveAsk({
   onMadeLive,
   onSent,
   onChangeDates,
+  stopped = false,
 }: MakeLiveProps) {
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
@@ -42,6 +51,8 @@ export function MakeLiveAsk({
   const [asksHost] = useState(event.hosts.length === 0);
   const [typed, setTyped] = useState('');
   const [blank, setBlank] = useState(first.at === 'ask' && first.blank);
+  const [refusals, setRefusals] = useState(0);
+  const [ticked, setTicked] = useState(false);
   const asking = phase.at === 'ask' || phase.at === 'making';
   const told = phase.at === 'told' ? phase.why : null;
   const busy = phase.at === 'making' || phase.at === 'sending';
@@ -72,6 +83,10 @@ export function MakeLiveAsk({
 
   function send(): void {
     if (busy || offer == null) return;
+    if (stopped) {
+      setRefusals((was) => was + 1);
+      return;
+    }
     setPhase({ at: 'sending' });
     timer.current = window.setTimeout(() => onSent(offer), MAKING_MS);
   }
@@ -121,6 +136,9 @@ export function MakeLiveAsk({
       onKeep={onClose}
       onGo={told === 'endPassed' ? onChangeDates : asking ? makeLive : send}
     >
+      {turned && stopped && phase.at === 'offer' && (
+        <StoppedNotice organisation={ORGANISATION} when={rosterStoppedWhen(event.timeZone)} />
+      )}
       {turned &&
         (phase.at === 'cannot' ? (
           <AskAlert>{cannotLine(phase.why, count)}</AskAlert>
@@ -134,15 +152,27 @@ export function MakeLiveAsk({
                   {cost.either}
                 </p>
               )}
-              {cost.waits != null && (
-                <p className="mg-waits-line">
+              {cost.waits?.map((line) => (
+                <p key={line} className="mg-waits-line">
                   <Glyph name="clock" size={15} weight={2.2} />
-                  {cost.waits}
+                  {line}
                 </p>
+              ))}
+              {cost.reminders != null && <p className="ml-credits">{cost.reminders}</p>}
+              {cost.tick != null && (
+                <RemindersTickBox
+                  tick={cost.tick}
+                  ticked={ticked}
+                  onTick={setTicked}
+                  disabled={phase.at === 'sending'}
+                />
               )}
             </div>
           )
         ))}
+      {refusals > 0 && phase.at === 'offer' && (
+        <StoppedRefusal key={refusals} words={INVITE_REFUSAL} />
+      )}
       {asksHost && asking && (
         <HostOneField
           id={id}

@@ -13,7 +13,6 @@ use App\Entity\BudgetTemplate;
 use App\Entity\BudgetTemplateLine;
 use App\Entity\Event;
 use App\Entity\User;
-use App\Enum\CostBasis;
 use App\Enum\Permission;
 use App\Enum\PlanFeature;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
@@ -157,7 +156,7 @@ final readonly class BudgetSources
             ? [null, null, null, null]
             : [$line->getMarkupTenths(), $line->getClientPriceMinor(), ...BudgetMargin::sourceOf($line->getClientPriceMinor(), $line->getMarkupTenths(), $line->getCategory(), $markups)];
 
-        if (CostBasis::PerStaffHour === $line->getBasis()) {
+        if (!$line->getBasis()->isPriced()) {
             return new SourceLine($line->getLabel(), $line->getCategory(), $line->getBasis(), null, null, false, $same ? $fallback : null, $own, $price, $source, $tenths);
         }
 

@@ -188,6 +188,22 @@ final class BudgetTemplatesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aMenuLineComesAcrossWithNoRateFromATemplateAndFromAConcludedEventAndSaysWhy(): void
+    {
+        $source = $this->newEvent('Summer wedding', 'wedding', '2027-06-12');
+        $this->line($source, 'Wedding menu', 'catering', 'from_menu');
+        $template = $this->saveTemplate($source, 'Wedding, London');
+        $this->conclude($source);
+
+        $preview = $this->preview('event', $source);
+
+        self::assertSame([['Wedding menu', 'from_menu', false, 'from_menu']], Vec\map(self::lines($preview), static fn (array $line): array => [$line['label'], $line['basis'], $line['actual'], $line['fallback']]));
+        self::assertSame([['Wedding menu', null, null]], Vec\map(self::budgetLines($this->start('event', $source)), static fn (array $line): array => [$line['label'], $line['rate'], $line['amount']]));
+        $winter = $this->newEvent('Winter wedding', 'wedding', '2027-12-12');
+        self::assertSame([['Wedding menu', null, null]], Vec\map(self::budgetLines($this->start('template', $template, $winter)), static fn (array $line): array => [$line['label'], $line['rate'], $line['amount']]));
+    }
+
+    #[Test]
     public function aBudgetWithACostIsNotStartedFromAnotherAndNothingIsAdded(): void
     {
         $source = $this->newEvent('Summer wedding', 'wedding', '2027-06-12');

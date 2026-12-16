@@ -1,11 +1,18 @@
 import { CLOCK, ORG, dayOf } from './dataControl.ts';
-import { writtenTime } from './clock.ts';
-import { type ReaderZone, zoneWord } from './dataSettings.ts';
+import { writtenTime, zoneName } from './clock.ts';
+import { type ReaderZone } from './dataSettings.ts';
 import { SAMPLE } from './rules.ts';
 import { VIEWERS } from './settings.ts';
 import { areaPath } from './handoff.ts';
 import { guestsAt } from './guests.ts';
 import { LIBRARY_PATH } from './menuLibrary.ts';
+import {
+  type CreditRecord,
+  balanceWords,
+  creditRows,
+  creditWhat,
+  supportWords,
+} from './auditCredits.ts';
 import en from '../i18n/locales/en.json';
 import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
@@ -103,11 +110,14 @@ export interface Entry {
   on?: { name: string; link?: string; gone?: boolean };
   /** The event it belongs to, for the Event filter; an organisation's dish has none. */
   event?: string;
-  changes?: string;
+  /** One line per field the edit changed, in the product's order (sc-170306: Name, Served at, Choose by). */
+  changes?: string | readonly string[];
   /** What an entry recorded beside any change, each a row of its own: an export's format, filters and count, or a plan change's reason. */
   recorded?: readonly { label: string; value: string }[];
   address?: string;
   device?: string;
+  /** Support's grants and credit backs (sc-169428): the line, the balance and the reasons are read from what the entry recorded, in the reader's language. */
+  credits?: CreditRecord;
   /** Accepted from an assistant proposal (sc-3985's entry names the person and that the assistant proposed it); the interaction's id stays in the API and the export, never on screen. */
   assisted?: true;
 }
@@ -143,6 +153,22 @@ const section = (
 const FOLAKE = VIEWERS.folake.name;
 const JULIEN = VIEWERS.julien.name;
 const ADDRESS = '203.0.113.17';
+const OUTAGE = 'Goodwill after the outage on Oct 13, ticket 4248';
+const TWICE = 'Pack bought twice, ticket 4252';
+const SMS_OUTAGE = 'SMS outage on Oct 14, ticket 4256';
+
+const credit = (id: string, at: string, record: CreditRecord, reference: string): Entry => ({
+  id,
+  at,
+  what: creditWhat(record),
+  who: SUPPORT,
+  type: 'Organisation',
+  action: `organisation.credits_${record.action}`,
+  reference,
+  changes: balanceWords(record),
+  recorded: creditRows(record),
+  credits: record,
+});
 
 /** Newest first, as the boards list them; the seconds, codes and references the spec leaves out are the sample's. */
 export const ENTRIES: readonly Entry[] = [
@@ -266,6 +292,18 @@ export const ENTRIES: readonly Entry[] = [
     reference: '6d3a8f05-2b71-4e9c-b4d6-7a0e1c5f3b28',
     on: section('Guests', 'guests'),
     event: WEDDING,
+  },
+  {
+    id: 'courseChanged',
+    at: '2026-10-18T10:15:36+01:00',
+    what: 'Changed the course Starter',
+    who: JULIEN,
+    type: 'Menu',
+    action: 'menu.course_changed',
+    reference: '2a6f9c14-7e3b-4d58-b0a2-c9e1d4f7b386',
+    on: section('Menu', 'menu'),
+    event: WEDDING,
+    changes: ['Served at: 19:30 → 20:30', 'Choose by: Mar 15, 2027 → Mar 14, 2027'],
   },
   {
     id: 'guestGone',
@@ -398,6 +436,86 @@ export const ENTRIES: readonly Entry[] = [
     recorded: [{ label: 'Reason', value: 'QA retest' }],
   },
   {
+    id: 'overrideEnded',
+    at: '2026-10-15T23:59:00Z',
+    what: `An override for ${ORG} ended`,
+    who: SYSTEM,
+    type: 'Organisation',
+    action: 'organisation.override_lapsed',
+    reference: '5c7d2e90-8a1b-4f36-b0e4-2d9f6c1a7b58',
+    changes: 'Live events: 4 → 2',
+  },
+  credit(
+    'creditBackApproved',
+    '2026-10-15T09:40:12Z',
+    { action: 'credit_back_approved', credits: 15_000, balance: [996, 15_996], reason: SMS_OUTAGE },
+    'a3d9e1f7-5c28-4b64-9e0a-7f2c8d1b6e45',
+  ),
+  credit(
+    'creditBackAsked',
+    '2026-10-15T09:00:41Z',
+    { action: 'credit_back_asked', credits: 15_000, balance: [996, 996], reason: SMS_OUTAGE },
+    '91c4f2a8-6d07-4e3b-8a5f-d2e9b1c7f063',
+  ),
+  credit(
+    'creditedBack',
+    '2026-10-15T08:30:05Z',
+    {
+      action: 'credited_back',
+      credits: 400,
+      balance: [596, 996],
+      reason: 'WhatsApp messages failed on Oct 14, ticket 4255',
+    },
+    '6e2b8f04-9d13-4a7c-b5e1-0c4f7a2d9b86',
+  ),
+  credit(
+    'grantWithdrawn',
+    '2026-10-14T10:08:33Z',
+    { action: 'grant_withdrawn', credits: 12_000, balance: [596, 596], reason: TWICE },
+    'c8f1a6d2-3e7b-4f95-a0c4-9b2e5d8f1a37',
+  ),
+  credit(
+    'grantAskedTwice',
+    '2026-10-14T10:00:19Z',
+    { action: 'grant_asked', credits: 12_000, balance: [596, 596], reason: TWICE },
+    '5f8a2c6e-0b49-4d71-9c3e-a7d1f4b8e296',
+  ),
+  credit(
+    'granted',
+    '2026-10-14T09:12:50Z',
+    { action: 'granted', credits: 500, balance: [96, 596], reason: OUTAGE },
+    '2d7c4e91-8b5a-4f03-9e6d-1a3f8c0b7e52',
+  ),
+  credit(
+    'grantDeclined',
+    '2026-10-14T09:05:27Z',
+    {
+      action: 'grant_declined',
+      credits: 15_000,
+      balance: [96, 96],
+      reason: OUTAGE,
+      declinedBecause: 'More than the outage cost. Grant 500 instead.',
+    },
+    'f4b0c7e3-1a96-4d28-8c5f-6e9d2b7a0f14',
+  ),
+  credit(
+    'grantAsked',
+    '2026-10-14T08:20:03Z',
+    { action: 'grant_asked', credits: 15_000, balance: [96, 96], reason: OUTAGE },
+    'e7a3d1b9-4c62-4f08-b5d4-3c8f0e6a2b91',
+  ),
+  credit(
+    'grantedOne',
+    '2026-10-09T08:12:36Z',
+    {
+      action: 'granted',
+      credits: 1,
+      balance: [95, 96],
+      reason: 'Rounding after a refund, ticket 4190',
+    },
+    '0b5e9c27-4f8d-4a13-b7e6-2c1d9f4a8e70',
+  ),
+  {
     id: 'proved',
     at: '2026-10-06T11:02:00+01:00',
     what: 'Proved ire.events',
@@ -483,6 +601,15 @@ export const ASSISTED_WORDS: Record<TypeLang, string> = {
   pt: 'Proposto pelo assistente',
 };
 
+/** The row's and Entry's line: a credits entry's from what it recorded, in the reader's language; any other as the API wrote it. */
+export function whatOf(entry: Entry, lang: TypeLang = 'en'): string {
+  return entry.credits == null ? entry.what : creditWhat(entry.credits, lang);
+}
+
+export function whoOf(entry: Entry, lang: TypeLang = 'en'): string {
+  return entry.who === SUPPORT ? supportWords(lang) : entry.who;
+}
+
 export const FORMATS = ['CSV', 'JSON Lines'] as const;
 export type Format = (typeof FORMATS)[number];
 
@@ -512,7 +639,7 @@ export function datesFault(from: string, to: string): string | null {
 export function matching(
   entries: readonly Entry[],
   filters: Filters,
-  zone: ReaderZone = 'Africa/Lagos',
+  zone: ReaderZone = 'Europe/London',
 ): Entry[] {
   return entries.filter(
     (entry) =>
@@ -594,13 +721,13 @@ export function factsOf(
   lang: TypeLang = 'en',
 ): Fact[] {
   const seconds = String(new Date(entry.at).getUTCSeconds()).padStart(2, '0');
-  const stamp = `${dayOf(entry.at, locale, zone, true)} at ${timeOf(entry, locale, zone)}:${seconds} ${zoneWord(entry.at, zone)}`;
+  const stamp = `${dayOf(entry.at, locale, zone, true)} at ${timeOf(entry, locale, zone)}:${seconds} ${zoneName(entry.at, zone)}`;
   const person = PEOPLE.find((one) => one.name === entry.who);
-  const who = person == null ? entry.who : `${entry.who} · ${person.email}`;
+  const who = person == null ? whoOf(entry, lang) : `${entry.who} · ${person.email}`;
   const facts: Fact[] = [
     { label: AUDIT_WORDS.when, value: stamp },
     { label: AUDIT_WORDS.who, value: entry.assisted === true ? [who, ASSISTED_WORDS[lang]] : who },
-    { label: AUDIT_WORDS.what, value: entry.what },
+    { label: AUDIT_WORDS.what, value: whatOf(entry, lang) },
   ];
 
   if (entry.on != null)
@@ -609,8 +736,12 @@ export function factsOf(
       value: entry.on.gone === true ? `${entry.on.name} · ${AUDIT_WORDS.gone}` : entry.on.name,
       ...(entry.on.link == null || entry.on.gone === true ? {} : { link: entry.on.link }),
     });
-  if (entry.changes != null) facts.push({ label: AUDIT_WORDS.changes, value: entry.changes });
-  for (const row of entry.recorded ?? []) facts.push(row);
+  const changes = entry.credits == null ? entry.changes : balanceWords(entry.credits, lang);
+  if (changes != null) facts.push({ label: AUDIT_WORDS.changes, value: changes });
+  for (const row of entry.credits == null
+    ? (entry.recorded ?? [])
+    : creditRows(entry.credits, lang))
+    facts.push(row);
   facts.push({
     label: AUDIT_WORDS.typeAndAction,
     value: `${TYPE_WORDS[lang][entry.type]} · ${entry.action}`,
@@ -665,8 +796,10 @@ export const AUDIT_STATES = [
   'detail_dish',
   'detail_export',
   'detail_plan',
+  'detail_override_ended',
   'detail_message',
   'detail_service',
+  'detail_course',
   'list_assisted',
   'list_assisted_es',
   'list_assisted_fr',
@@ -674,6 +807,16 @@ export const AUDIT_STATES = [
   'detail_assisted',
   'detail_assisted_left',
   'detail_assisted_es',
+  'list_credits',
+  'list_credits_fr',
+  'detail_credits_granted',
+  'detail_credits_asked',
+  'detail_credits_declined',
+  'detail_credits_declined_fr',
+  'detail_credits_withdrawn',
+  'detail_credits_back',
+  'detail_credits_back_approved',
+  'detail_credits_one',
   'export',
   'export_small',
   'export_preparing',
@@ -696,11 +839,23 @@ const DETAILS: Record<string, string> = {
   detail_dish: 'dish',
   detail_export: 'exported',
   detail_plan: 'planChanged',
+  detail_override_ended: 'overrideEnded',
   detail_message: 'messageSent',
   detail_service: 'courseFired',
+  detail_course: 'courseChanged',
   detail_assisted: 'created',
   detail_assisted_left: 'createdLeft',
+  detail_credits_granted: 'granted',
+  detail_credits_asked: 'grantAsked',
+  detail_credits_declined: 'grantDeclined',
+  detail_credits_withdrawn: 'grantWithdrawn',
+  detail_credits_back: 'creditedBack',
+  detail_credits_back_approved: 'creditBackApproved',
+  detail_credits_one: 'grantedOne',
 };
+
+/** Oct 9 to Oct 15: support's grants and credit backs, and nothing else. */
+const CREDIT_DAYS = { from: '2026-10-09', to: '2026-10-15' };
 
 export function auditStart(state: string): AuditStart {
   const start: AuditStart = {
@@ -734,6 +889,17 @@ export function auditStart(state: string): AuditStart {
       return { ...start, scrollTo: 'created', lang: state.slice(-2) as TypeLang };
     case 'detail_assisted_es':
       return { ...start, detail: 'created', lang: 'es' };
+    case 'list_credits':
+      return { ...start, filters: { ...NO_FILTERS, ...CREDIT_DAYS } };
+    case 'list_credits_fr':
+      return { ...start, filters: { ...NO_FILTERS, ...CREDIT_DAYS }, lang: 'fr' };
+    case 'detail_credits_declined_fr':
+      return {
+        ...start,
+        detail: 'grantDeclined',
+        filters: { ...NO_FILTERS, ...CREDIT_DAYS },
+        lang: 'fr',
+      };
     case 'filter_event':
       return { ...start, menu: 'event' };
     case 'dates':
@@ -764,6 +930,12 @@ export function auditStart(state: string): AuditStart {
     case 'failed':
       return { ...start, load: state };
     default:
-      return { ...start, detail: DETAILS[state] ?? null };
+      return {
+        ...start,
+        detail: DETAILS[state] ?? null,
+        ...(state.startsWith('detail_credits_')
+          ? { filters: { ...NO_FILTERS, ...CREDIT_DAYS } }
+          : {}),
+      };
   }
 }

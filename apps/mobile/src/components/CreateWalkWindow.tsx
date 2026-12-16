@@ -1,4 +1,4 @@
-import { deviceRegion, newOrganisationEntered } from '@soirely/domain';
+import { deviceRegion, isNotSold, newOrganisationEntered } from '@soirely/domain';
 import { getCalendars, getLocales } from 'expo-localization';
 import { useIsFocused } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
@@ -20,7 +20,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { focusChecked, focusRefused } from './Field.tsx';
-import { putKeysAway, raiseKeysOn, useKeysUp } from './keyboardWatch.ts';
+import { putKeysAway, raiseKeysOn, useKeysUp, useWindowKeysCover } from './keyboardWatch.ts';
 import { useSendingWords } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import {
@@ -63,7 +63,10 @@ import {
   typed,
   scrollsToPick,
 } from '../kit/createWalk.ts';
-import { Bars, NavAction, Progress, WalkButton } from './CreateWalkParts.tsx';
+import { Bars, NavAction, Progress, Refusal, WalkButton } from './CreateWalkParts.tsx';
+import { notReleasedLine } from '../kit/notReleased.ts';
+import { TermsLine } from './TermsLine.tsx';
+import { TermsRefused } from './TermsRefused.tsx';
 import {
   Brings,
   type CardFrame,
@@ -113,6 +116,7 @@ export function CreateWalkWindow<Made>({
   statusBar,
   currencies,
   managedBanner,
+  terms = null,
   create,
   onCancel,
   onCreated,
@@ -124,6 +128,8 @@ export function CreateWalkWindow<Made>({
   currencies: Currencies | null;
   /** sc-563's refusal, in place of the steps when the walk is `managed`. */
   managedBanner?: ReactNode;
+  /** The effective date of the Terms in force, whose line Ready to create it? shows over Create organisation (sc-150522); null while they are not published, or unread, until a refusal names them (sc-158263). */
+  terms?: string | null;
   create: (walk: Walk) => Promise<WalkAnswer<Made>>;
   onCancel: () => void;
   onCreated: (made: Made) => void;
@@ -134,6 +140,7 @@ export function CreateWalkWindow<Made>({
   const accessibilitySizes = useAccessibilitySizes();
   const phone = kind === 'phone';
   const keysUp = useKeysUp();
+  const [windowHeight, setWindowHeight] = useState<number | null>(null);
   const sideways = onItsSideTyping({ phone, width, height, keysUp });
   const look = useMemo<Look>(
     () => ({ phone, large: phone && accessibilitySizes, sideways }),
@@ -156,11 +163,14 @@ export function CreateWalkWindow<Made>({
   const [answer, setAnswer] = useState<object | undefined>(undefined);
   const [scrolled, setScrolled] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
+  // A country not sold chosen by a tap since the step opened: its line is said; opened on it from the device, it is not.
+  const [linePicked, setLinePicked] = useState(false);
   const [landed, setLanded] = useState(false);
   const [present, setPresent] = useState(open);
   if (open && !present) setPresent(true);
   const wanted = phone ? open : present;
   const { shown, gone } = useWindowTurn(useModalOpen(wanted && here));
+  const keysCover = useWindowKeysCover(shown && !phone ? windowHeight : null, keysUp);
   const [onScreen, setOnScreen] = useState(false);
   if (!shown && onScreen) setOnScreen(false);
   const readerOn = useScreenReaderOn();
@@ -190,6 +200,7 @@ export function CreateWalkWindow<Made>({
   const focusing = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holding = useRef<TextInputInstance | null>(null);
   const creating = walk.sent === 'creating';
+  const [termsTold, setTermsTold] = useState<object | undefined>(undefined);
   const searching = walk.query.trim() !== '';
   const leaves = useLeaveAsk(
     open && !creating && newOrganisationEntered(walk),
@@ -201,7 +212,7 @@ export function CreateWalkWindow<Made>({
   useOpenSheet(open, onCancel, creating);
 
   useFocusBack(open || landed, opening.opener ?? nobody);
-  useSendingWords(creating ? t('createOrganisation.creating') : undefined);
+  const sendingSaid = useSendingWords(creating ? t('createOrganisation.creating') : undefined);
 
   useEffect(() => {
     if (open && !here && !landed) onCancel();
@@ -346,6 +357,7 @@ export function CreateWalkWindow<Made>({
     setTurning((now) => turnTo(now, next));
     setScrolled(false);
     setSearchFocused(false);
+    setLinePicked(false);
     playing.current = 'waiting';
     move.setValue(0);
     // Android can lose a native glide's end, which kept the step it left on screen (qa3, #39178).
@@ -367,15 +379,20 @@ export function CreateWalkWindow<Made>({
   useEffect(() => {
     if (!creating) return;
     let live = true;
-    void create(walk).then((answer) => {
+    void create(walk).then(async (answer) => {
       // Once the server has made it, it is joined even if the walk has gone.
       if (answer.kind === 'created') {
+        await sendingSaid();
         setLanded(true);
         onCreated(answer.made);
         return;
       }
       if (!live) return;
-      goTo(answered(walk, answer));
+      if (answer.kind === 'termsRefused') setTermsTold({});
+      const next = answered(walk, answer);
+      goTo(next);
+      // An app whose list is older than the API's sends a country not sold: back on step 2, the line is said as it returns.
+      if (next.step === 2 && isNotSold(next.country)) setLinePicked(true);
     });
 
     return () => {
@@ -420,6 +437,7 @@ export function CreateWalkWindow<Made>({
     setWalk(() => next);
     setAnswer({});
     if (walk.step === 1) focusChecked(field);
+    else if (isNotSold(walk.country)) search.current?.focus();
     else focusRefused(search);
   };
 
@@ -433,28 +451,39 @@ export function CreateWalkWindow<Made>({
           width: CARD,
           height: frame.panel,
         };
-  const primaryLabel =
-    walk.step === 3
-      ? creating
-        ? t('createOrganisation.creating')
-        : t('createOrganisation.create')
-      : t('steps.continue');
+  const primaryLabel = walk.step === 3 ? t('createOrganisation.create') : t('steps.continue');
   const placed = footPlace({ phone, width, height, keysUp, step: walk.step });
+  const lined = walk.step === 3 && (walk.termsNamed ?? terms) != null;
+  const told = walk.step === 3 && walk.sent === 'terms';
+  const line = walk.step === 2 ? notReleasedLine(walk.country, t) : null;
   const phoneFoot = (
     <View
       style={[
         walk.managed && styles.hidden,
         styles.foot,
+        lined && styles.footLined,
         { paddingBottom: keysUp ? tokens.spaceLg : insets.bottom + tokens.spaceSm },
         placed === 'scrolls' && styles.footScrolled,
       ]}
     >
-      {walk.step === 2 && walk.country != null && !(searchFocused && keysUp) && (
+      {line != null && (
+        <Refusal
+          words={line}
+          size={14}
+          answer={walk.country}
+          announce={linePicked}
+          testID="createWalk.notAvailable"
+        />
+      )}
+      {line == null && walk.step === 2 && walk.country != null && !(searchFocused && keysUp) && (
         <Brings walk={walk} naming={naming} />
       )}
+      {told && <TermsRefused answer={termsTold} gap="sm" />}
+      {lined && <TermsLine name={walk.name.trim()} testID="createWalk.terms" />}
       <WalkButton
         takesFocus={!talkBack}
         label={primaryLabel}
+        busyLabel={t('createOrganisation.creating')}
         busy={creating}
         reduced={reduced}
         height={look.large ? 64 : tokens.sizeHitPhoneHero}
@@ -493,8 +522,13 @@ export function CreateWalkWindow<Made>({
           field={live ? search : spare}
           toPick={scrollsToPick(shownWalk.toPick, opening.toPick, { phone, readerOn })}
           quiet={live && quiet && opening.focus === 'search'}
+          line={notReleasedLine(shownWalk.country, t)}
+          announce={linePicked}
           onQuery={(query) => setWalk((now) => ({ ...now, query }))}
-          onPick={(code) => setWalk((now) => picked(now, code))}
+          onPick={(code) => {
+            setWalk((now) => picked(now, code));
+            setLinePicked(true);
+          }}
           onSearchFocused={(focused) => {
             setSearchFocused(focused);
             if (focused && live) taken();
@@ -520,7 +554,13 @@ export function CreateWalkWindow<Made>({
           onLayout={live ? () => play(turn) : undefined}
           style={
             live
-              ? [styles.step, { opacity: move, transform: [{ translateX: slide(dir * shift, 0) }] }]
+              ? leaving == null
+                ? // A keyboard's layout animation re-sends the props React last gave this view, and a native glide's opacity is not one of them: a settled step held as the glide left it stayed at 0 (sc-149666).
+                  styles.step
+                : [
+                    styles.step,
+                    { opacity: move, transform: [{ translateX: slide(dir * shift, 0) }] },
+                  ]
               : [
                   StyleSheet.absoluteFill,
                   {
@@ -644,7 +684,11 @@ export function CreateWalkWindow<Made>({
               testID="createWalk.scrim"
             />
           </Animated.View>
-          <KeyboardAvoidingView behavior="padding" style={styles.fill} pointerEvents="box-none">
+          <View
+            style={[styles.fill, { paddingBottom: keysCover }]}
+            onLayout={(event) => setWindowHeight(event.nativeEvent.layout.height)}
+            pointerEvents="box-none"
+          >
             <View
               style={[styles.room, roomPadding(kind === 'tabletLandscape', keysUp)]}
               pointerEvents="box-none"
@@ -696,36 +740,43 @@ export function CreateWalkWindow<Made>({
                       {managed ? refusal : steps}
                     </View>
                     <View style={[styles.wideFoot, managed && styles.hidden]}>
-                      {!creating && walk.step > 1 && (
+                      {told && <TermsRefused answer={termsTold} />}
+                      {lined && (
+                        <TermsLine name={walk.name.trim()} testID="createWalk.terms" flush />
+                      )}
+                      <View style={styles.pair}>
+                        {!creating && walk.step > 1 && (
+                          <WalkButton
+                            takesFocus={!talkBack}
+                            label={t('steps.back')}
+                            kind="secondary"
+                            reduced={reduced}
+                            height={tokens.sizeHitPhonePrimary}
+                            size={15}
+                            full={false}
+                            onPress={goBack}
+                            testID="createWalk.back"
+                          />
+                        )}
                         <WalkButton
                           takesFocus={!talkBack}
-                          label={t('steps.back')}
-                          kind="secondary"
+                          label={primaryLabel}
+                          busyLabel={t('createOrganisation.creating')}
+                          busy={creating}
                           reduced={reduced}
                           height={tokens.sizeHitPhonePrimary}
                           size={15}
                           full={false}
-                          onPress={goBack}
-                          testID="createWalk.back"
+                          onPress={onPrimary}
+                          testID="createWalk.primary"
                         />
-                      )}
-                      <WalkButton
-                        takesFocus={!talkBack}
-                        label={primaryLabel}
-                        busy={creating}
-                        reduced={reduced}
-                        height={tokens.sizeHitPhonePrimary}
-                        size={15}
-                        full={false}
-                        onPress={onPrimary}
-                        testID="createWalk.primary"
-                      />
+                      </View>
                     </View>
                   </View>
                 </View>
               </Animated.View>
             </View>
-          </KeyboardAvoidingView>
+          </View>
         </>
       )}
       {walk.asking && (
@@ -756,8 +807,9 @@ function roomPadding(landscape: boolean, keysUp: boolean) {
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  shrink: { flexGrow: 0, flexShrink: 1 },
+  // flexShrink: 1 is the fix: flex: 1 shrinks by 0, so after a search the list kept its content height and ran past the card's foot (sc-149666).
+  fill: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
+  shrink: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
   clip: { overflow: 'hidden' },
   screen: { backgroundColor: tokens.colorCard },
   step: { flexGrow: 1, flexShrink: 1 },
@@ -778,7 +830,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
     backgroundColor: tokens.colorCard,
   },
-  footScrolled: { paddingTop: 0, paddingBottom: 0, paddingHorizontal: 0 },
+  footLined: {
+    gap: tokens.spaceSm,
+    paddingTop: tokens.spaceSm,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colorBorder,
+  },
+  footScrolled: { paddingTop: 0, paddingBottom: 0, paddingHorizontal: 0, borderTopWidth: 0 },
   scrim: { backgroundColor: tokens.scrimDialog },
   room: {
     flex: 1,
@@ -818,11 +876,6 @@ const styles = StyleSheet.create({
   hidden: { display: 'none' },
   refusal: { paddingTop: tokens.spaceXs },
   refusalPhone: { paddingTop: tokens.spaceXl, paddingHorizontal: tokens.spaceXxl },
-  wideFoot: {
-    marginTop: 'auto',
-    paddingTop: tokens.spaceXs,
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: tokens.spaceLg,
-  },
+  wideFoot: { marginTop: 'auto', paddingTop: tokens.spaceXs, gap: tokens.spaceXl },
+  pair: { flexDirection: 'row', justifyContent: 'flex-end', gap: tokens.spaceLg },
 });

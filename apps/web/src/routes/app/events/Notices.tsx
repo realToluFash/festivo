@@ -102,7 +102,7 @@ export function ReminderCard({
         ) : (
           <>
             <p id="sv-does" className="mn-sub">
-              {t('notices.does', { time: card.time })}
+              {t('notices.does', { time: card.time })} {t('notices.doesAtEnd')}
             </p>
             {notSaved && (
               <p className="rs-missed" role="alert">
@@ -110,7 +110,7 @@ export function ReminderCard({
                 {card.on ? t('notices.notSavedOn') : t('notices.notSavedOff')}
               </p>
             )}
-            {(lines.top != null || lines.left.length > 0) && (
+            {(lines.top != null || lines.ceiling != null || lines.left.length > 0) && (
               <div className="sv-lines">
                 {lines.top != null && <p className="sv-next">{lines.top}</p>}
                 {lines.cost != null && <p className="sv-line">{lines.cost}</p>}
@@ -132,6 +132,7 @@ export function ReminderCard({
                     )}
                   </div>
                 )}
+                {lines.ceiling != null && <p className="sv-line">{lines.ceiling}</p>}
                 {lines.left.map((line) => (
                   <p key={line} className="sv-line">
                     {line}

@@ -29,10 +29,13 @@ final readonly class QuantityResolver
 
     public const string NO_STAFF_HOURS = 'no_staff_hours';
 
+    public const string NO_MENU = 'no_menu';
+
     public function __construct(
         private HeadcountCalculator $headcountCalculator,
         private SeatingNumbers $seatingNumbers,
         private StaffCosts $staffCosts,
+        private MenuCosting $menuCosting,
     ) {
     }
 
@@ -50,6 +53,7 @@ final readonly class QuantityResolver
             EventDayCount::of($event->getStartsAt(), $event->getEndsAt(), new DateTimeZone($event->getTimeZone())),
             HeadcountCalculator::ifAllCome($counts),
             $staff->totalMinor,
+            $this->menuCosting->of($event, $counts),
         );
     }
 
@@ -71,6 +75,11 @@ final readonly class QuantityResolver
                 : new Quantity($facts->staffHours, QuantitySource::StaffHours),
             CostBasis::PerDay => new Quantity($facts->eventDays, QuantitySource::EventDays),
             CostBasis::Fixed => new Quantity(1, QuantitySource::Fixed),
+            CostBasis::FromMenu => match (true) {
+                null === $facts->menu || !$facts->menu->hasMenu() => new Quantity(0, QuantitySource::Accepted, self::NO_MENU),
+                0 === $facts->accepted => new Quantity(0, QuantitySource::Accepted, self::NONE_ACCEPTED),
+                default => new Quantity($facts->accepted, QuantitySource::Accepted),
+            },
         };
     }
 }

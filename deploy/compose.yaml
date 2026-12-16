@@ -24,6 +24,8 @@ x-api-environment: &api-environment
   # alone: the mail webhook's IP ranges are checked against it (sc-4332).
   SYMFONY_TRUSTED_PROXIES: 172.30.0.2
   SERVER_NAME: ':80'
+  # The render service, on the internal network (sc-151237).
+  RENDER_URL: ${RENDER_URL:-http://render:8000}
   # What each critical line's Sentry event names as its environment (sc-86645).
   SENTRY_ENVIRONMENT: ${API_HOST:?}
 
@@ -34,13 +36,12 @@ x-api-volumes: &api-volumes
   - ../guest-language.json:/guest-language.json:ro
   - ./secrets/jwt:/app/config/jwt:ro
 
-# Every line stays here, capped so it cannot fill the disk, whatever Sentry and the log shipper do.
+# Every line goes to the host's journal, which deletes it 30 days after it is written, or sooner
+# at 3 GB for the whole journal; preflight.sh refuses a host whose journal is not set so
+# (sc-154706). Docker adds each label as a journal field, which the log shipper filters on.
 x-logging: &logging
-  driver: json-file
+  driver: journald
   options:
-    max-size: 50m
-    max-file: '5'
-    # Written into each line, so the log shipper knows whose line it is.
     labels: com.docker.compose.project,com.docker.compose.service
 
 services:
@@ -147,6 +148,8 @@ services:
       redis:
         condition: service_healthy
       mercure:
+        condition: service_healthy
+      render:
         condition: service_healthy
     healthcheck:
       test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://localhost/api/health']
@@ -279,14 +282,16 @@ services:
   # turns on): every line the API's containers and the backup write, to AXIOM_URL.
   log-shipper:
     profiles: [axiom]
-    image: timberio/vector:0.54.0-alpine
+    image: timberio/vector:0.54.0-debian
     environment:
       AXIOM_URL: ${AXIOM_URL:-}
       AXIOM_TOKEN: ${AXIOM_TOKEN:-}
       SHIPPER_ENVIRONMENT: ${API_HOST:?}
     volumes:
       - ./log-shipper/vector.yaml:/etc/vector/vector.yaml:ro
-      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/log/journal:/var/log/journal:ro
+      - /run/log/journal:/run/log/journal:ro
+      - /etc/machine-id:/etc/machine-id:ro
       - log-shipper-data:/var/lib/vector
     logging: *logging
     restart: unless-stopped
@@ -304,6 +309,28 @@ services:
       - axiom-stand-in-data:/records
     logging: *logging
 
+  # Turns the API's HTML into tagged PDFs (sc-5635). Internal: no published port, no volume,
+  # no secret. Sized as compose.yaml and CI's render job size it: keep the three together (README).
+  render:
+    build:
+      context: ../services/render
+    image: soirely-render:${DEPLOY_SHA:?}
+    mem_limit: 1g
+    cpus: 1
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else 1)
+      interval: 60s
+      timeout: 3s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+    logging: *logging
+    restart: unless-stopped
+
   web:
     build:
       context: ..
@@ -320,6 +347,7 @@ services:
       SOIRELY_APPLE_AUTHORIZE_URL: https://appleid.apple.com/auth/authorize
       SOIRELY_APPLE_CLIENT_ID: ${OAUTH_APPLE_WEB_CLIENT_ID:-}
       SOIRELY_SCHEME: ${SOIRELY_SCHEME:-}
+      SOIRELY_PADDLE_CLIENT_TOKEN: ${PADDLE_CLIENT_TOKEN:-}
       SOIRELY_SUPPORT_EMAIL: ${SUPPORT_EMAIL:?}
       SOIRELY_ANDROID_CERT_SHA256: ${SOIRELY_ANDROID_CERT_SHA256:-}
       SOIRELY_ANDROID_PACKAGE: ${SOIRELY_ANDROID_PACKAGE:-com.soirely.app}

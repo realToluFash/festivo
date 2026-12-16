@@ -17,14 +17,22 @@ from . import machine
 
 FILE = "tools/queue/permissions.json"
 RULE = re.compile(r"^([A-Za-z]+)(?:\((.+)\))?$")
+# A whole MCP server (`mcp__playwright`) or one of its tools (`mcp__playwright__browser_click`).
+MCP_RULE = re.compile(r"^mcp__[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*(?:__[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*)?$")
 # Tools a rule must narrow: bare, or with only wildcards, each grants the whole tool.
 NARROW = {"Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "WebFetch"}
 WILDCARD = re.compile(r"^[\s*:/~.]*$")
 WHOLE_TLD = re.compile(r"^\*+\.?[^.]+$")
+# A grant Codex can take too: the first words of one command, which its rules match by prefix.
+CODEX_RULE = re.compile(r"^Bash\(([A-Za-z0-9][\w./-]*(?: [\w./-]+)*):\*\)$")
 
 
 class Invalid(RuntimeError):
     pass
+
+
+def valid(rule):
+    return isinstance(rule, str) and bool(RULE.match(rule) or MCP_RULE.match(rule))
 
 
 def applied_path():
@@ -42,11 +50,11 @@ def parse(text, where):
     from . import roles
     for entry in rules:
         rule, names = entry.get("rule"), entry.get("roles")
-        match = RULE.match(rule) if isinstance(rule, str) else None
-        if not match:
+        if not valid(rule):
             raise Invalid(f"{where}: {rule!r} is not a permission rule such as "
-                                   "Bash(xcrun simctl boot:*)")
-        tool, scope = match.group(1), match.group(2) or ""
+                                   "Bash(xcrun simctl boot:*) or mcp__playwright")
+        match = RULE.match(rule)
+        tool, scope = match.group(1) if match else "", (match.group(2) or "") if match else ""
         if tool == "WebFetch":
             scope = scope.removeprefix("domain:")
             if WILDCARD.match(scope) or WHOLE_TLD.match(scope):
@@ -60,6 +68,9 @@ def parse(text, where):
             raise Invalid(f"{where}: {rule} names no roles, or one sq does not know")
         if not isinstance(entry.get("ask"), int):
             raise Invalid(f"{where}: {rule} names no ask (its comment on sc-4992)")
+        if entry.get("codex") and not CODEX_RULE.match(rule):
+            raise Invalid(f"{where}: {rule} is marked codex, which takes only a command's "
+                          "first words, such as Bash(xcrun simctl install:*)")
     return rules
 
 
@@ -73,6 +84,16 @@ def applied():
 def installed(home):
     path = home / "sq" / "permissions.json"
     return parse(path.read_text(), path) if path.exists() else []
+
+
+def for_codex(rules):
+    """The grants marked `codex`, as the words each command starts with. Codex runs a command
+    its rules allow outside its sandbox, where a Claude worker's grant only skips a prompt: so
+    only a grant the sandbox itself refuses (the simulator's service, on macOS) is marked.
+    Codex reads one rules file per home, which every Codex role on it shares, so a grant marked
+    `codex` reaches each of them, whatever roles it names."""
+    return [CODEX_RULE.match(entry["rule"]).group(1).split()
+            for entry in rules if entry.get("codex")]
 
 
 def for_role(rules, role):

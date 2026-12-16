@@ -93,12 +93,20 @@ final class Catalogue
     /** The next published rise not yet in force, for the notice on Plan and billing (sc-3934). */
     public function upcomingUnitCosts(): ?UnitCosts
     {
+        return Iter\first($this->pendingUnitCosts());
+    }
+
+    /**
+     * Every unit-cost version published and not yet in force, soonest first.
+     *
+     * @return list<UnitCosts>
+     */
+    public function pendingUnitCosts(): array
+    {
         $now = $this->clock->now()->getTimestamp();
         $later = Vec\filter($this->versions(), static fn (array $version): bool => CataloguePart::UnitCosts->value === $version['part'] && $version['effectiveFrom'] > $now);
 
-        $next = Iter\first($later);
-
-        return null === $next ? null : $this->costs($next['id']);
+        return Vec\map($later, fn (array $version): UnitCosts => $this->costs($version['id']));
     }
 
     public function forget(): void

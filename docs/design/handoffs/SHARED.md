@@ -326,7 +326,9 @@ A desktop web board is not done until it works there:
 
 **The pull request.** Build on a branch `ux/sc-N-<slug>` from `origin/main`, with commits per
 outcome (`making-commits`). Open the pull request with `sq ux pr-create`, its body in
-`create-pr`'s shape. The lead reviews it. Answer the lead's threads with `sq ux pr-reply`.
+`create-pr`'s shape. **Do not wait for its checks**: the story keeps its state, the lead is
+handed the pull request once they are green, and sq wakes you if they go red, so open it
+and take your next work. Answer the lead's threads with `sq ux pr-reply`.
 Fix red checks and run them again with `sq ux rerun`. Once the lead has passed it at its
 head, its threads are resolved and its checks are green, merge it with `sq ux merge`. The
 merge refuses a pull request that changes anything outside the two demos

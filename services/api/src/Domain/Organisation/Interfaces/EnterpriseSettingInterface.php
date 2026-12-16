@@ -17,4 +17,7 @@ interface EnterpriseSettingInterface
     public function feature(): PlanFeature;
 
     public function isConfigured(Organisation $organisation): bool;
+
+    /** False when the organisation's plan already gives it what a support override of this setting would (sc-150569). */
+    public function canBeOverridden(Organisation $organisation): bool;
 }

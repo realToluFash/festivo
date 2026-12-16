@@ -1,8 +1,8 @@
-import { callingCode, phoneE164, phoneFields } from '@soirely/domain';
+import { callingCode, phoneE164 } from '@soirely/domain';
 
 import { CUE_ORGANISATION, type CueStateName, type CueWorld, ownerKey } from './cueLinks.ts';
 import { type Mark, LIVE_MARKS, liveStarts } from './guestProgramme.ts';
-import { numberLine } from './rules.ts';
+import { numberLine, sampleFields } from './rules.ts';
 import type { DemoLink } from './settings.ts';
 
 export const TEXT_AHEAD_MINUTES = 10;
@@ -88,7 +88,7 @@ export function tooCloseAt(upcoming: readonly Upcoming[], at: string): NoText[] 
 }
 
 export function maskedNumber(e164: string, typedIn = ''): string {
-  const country = phoneFields(e164)?.country ?? typedIn;
+  const country = sampleFields(e164)?.country ?? typedIn;
 
   return `${callingCode(country) ?? ''}\u00a0••••\u00a0${e164.slice(-4)}`.trim();
 }
@@ -212,10 +212,10 @@ export interface TextMeState {
   card: CardStart;
 }
 
-export const TEXT_COUNTRY = 'NG';
-const TYPED = '0803 555 0142';
-const NUMBER = '+2348035550142';
-const NEW_NUMBER = '+2348091230677';
+export const TEXT_COUNTRY = 'GB';
+const TYPED = '07700 900142';
+const NUMBER = '+447700900142';
+const NEW_NUMBER = '+447700900677';
 
 const ON = { e164: NUMBER, channel: 'whatsapp' as const, noText: [], noCredits: [] };
 
@@ -241,21 +241,24 @@ export const TEXT_ME_STATES = {
     { step: 'off' },
     { cue: 'runningNote' },
   ),
-  entering: state('3 Entering, the country picker on the venue’s country', {
-    step: 'entering',
-  }),
+  entering: state(
+    '3 Entering, the country picker on the United Kingdom, the organisation’s country',
+    {
+      step: 'entering',
+    },
+  ),
   blank: state('3 Entering: Send code with the number blank', {
     step: 'entering',
     check: true,
   }),
-  short: state('3 Entering: too short for Nigeria', {
+  short: state('3 Entering: too short for the United Kingdom', {
     step: 'entering',
-    typed: '0803 555',
+    typed: '07700 9',
     check: true,
   }),
-  long: state('3 Entering: too long for Nigeria', {
+  long: state('3 Entering: too long for the United Kingdom', {
     step: 'entering',
-    typed: '0803 555 0142 999999',
+    typed: '07700 900142 999999',
     check: true,
   }),
   sms: state('3 Entering in an SMS-only country (United States): the channel line', {
@@ -320,7 +323,7 @@ export const TEXT_ME_STATES = {
     pending: NUMBER,
     opening: 'exhausted',
   }),
-  on: state('6 On: We’ll text +234 •••• 0142, Change number, Stop texts', { step: 'on', on: ON }),
+  on: state('6 On: We’ll text +44 •••• 0142, Change number, Stop texts', { step: 'on', on: ON }),
   onTooClose: state(
     '6b On, with the next cue too close for a text',
     {
@@ -342,10 +345,10 @@ export const TEXT_ME_STATES = {
     step: 'code',
     on: ON,
     changing: true,
-    typed: '0809 123 0677',
+    typed: '07700 900677',
     pending: NEW_NUMBER,
   }),
-  kept: state('7c Change number refused for credits: Keep +234 •••• 0142', {
+  kept: state('7c Change number refused for credits: Keep +44 •••• 0142', {
     step: 'kept',
     on: ON,
     changing: true,

@@ -1,5 +1,4 @@
 import type {
-  ApiError,
   OrganisationEvent,
   Seating,
   SeatingArrangement,
@@ -15,7 +14,9 @@ import {
   type SaveLine,
   arranged,
   chairChosen,
+  floorItemName,
   itemChosen,
+  refusedStepWords,
   savingListener,
   snapper,
 } from '../../kit/seatingArrange.ts';
@@ -32,7 +33,8 @@ export type PanelShows =
 
 export interface Said {
   words: string;
-  tone: 'done' | 'amber';
+  tone: 'done' | 'amber' | 'tint';
+  mark?: 'tick';
 }
 
 /** The iPad's building of the room (sc-5033): one write at a time, in order, each saved or refused and saying why. */
@@ -40,18 +42,24 @@ export function useSeatingArrange({
   event,
   seating,
   rows,
+  offline,
   adopt,
   reload,
   tell,
   onSaving,
+  onAdded,
 }: {
   event: OrganisationEvent;
   seating: Seating | null;
   rows: readonly ListRow[];
+  /** Placing stops, and a drag the drop interrupted sends nothing when it ends (sc-5034). */
+  offline: boolean;
   adopt: (seating: Seating) => void;
   reload: () => void;
   tell: (said: Said | null) => void;
   onSaving: () => void;
+  /** An item added is chosen, and the tablet's panel moves to Arrange to show it (Decided, 12 Dec 2026). */
+  onAdded: () => void;
 }) {
   const { t } = useTranslation();
   const [choice, setChoice] = useState<ArrangeChoice>(itemChosen(null));
@@ -59,9 +67,10 @@ export function useSeatingArrange({
   const [snapOn, setSnapOn] = useState(true);
   const [save, setSave] = useState<SaveLine>('saved');
   const [placing, setPlacing] = useState<Placing>(null);
+  if (offline && placing != null) setPlacing(null);
   const [another, setAnother] = useState(false);
   const [shows, setShows] = useState<PanelShows>({ kind: 'room' });
-  const [refusals, setRefusals] = useState<Record<string, string>>({});
+  const [refusals, setRefusals] = useState<Record<string, { words: string }>>({});
   const system = seating?.measurementSystem ?? 'metric';
   const plan = seating?.plan ?? null;
   const snap = useMemo(() => snapper(system, snapOn), [system, snapOn]);
@@ -69,20 +78,12 @@ export function useSeatingArrange({
   const chosenRow = rows.find((row) => row.id === chosen) ?? null;
 
   const refuse = (field: string, words: string) =>
-    setRefusals((was) => ({ ...was, [field]: words }));
+    setRefusals((was) => ({ ...was, [field]: { words } }));
   const clearRefusal = (field: string) =>
     setRefusals((was) => {
       const { [field]: _gone, ...rest } = was;
       return rest;
     });
-
-  const changedWords = (error: ApiError, item: FloorItem | null) => {
-    const name = error.problem.changedBy;
-    if (name == null) return t('seating.notSaved');
-    if (item?.kind === 'row') return t('seating.changedRow', { name });
-    if (item?.kind === 'seat') return t('seating.changedSeat', { name });
-    return t('seating.changedTable', { name });
-  };
 
   const [writer] = useState(() => seatingWriter(quiet));
   useEffect(
@@ -91,7 +92,7 @@ export function useSeatingArrange({
         adopt,
         saveLine: savingListener(setSave, onSaving),
         changed: (error, item) => {
-          tell({ tone: 'amber', words: changedWords(error, item) });
+          tell({ tone: 'amber', words: refusedStepWords(t, error.problem.changedBy, item) });
           reload();
         },
         refused: (error, field) => {
@@ -103,17 +104,17 @@ export function useSeatingArrange({
           if (field != null) clearRefusal(field);
         },
       }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
     [writer, adopt, reload, tell, onSaving, t],
   );
   useEffect(() => writer.seen(seating), [writer, seating]);
 
   const step = (item: FloorItem, change: Parameters<typeof arranged>[2], field?: string) => {
-    if (plan == null) return;
+    if (plan == null || offline) return;
     const placement: SeatingArrangement | null = arranged(plan, item, change);
 
     if (placement == null) {
-      const words = t('seating.outside', { name: itemName(item) });
+      const words = t('seating.outside', { name: floorItemName(t, item) });
       if (field != null) refuse(field, words);
       else tell({ tone: 'amber', words });
       return;
@@ -130,9 +131,6 @@ export function useSeatingArrange({
       { field, item },
     );
   };
-
-  const itemName = (item: FloorItem) =>
-    item.kind === 'row' ? t('seating.rowName', { label: item.one.label }) : item.one.name;
 
   const add = (kind: 'row' | 'seat' | { shape: TableShape }, at: [number, number] | null) => {
     const made = async (): Promise<{ seating: Seating; id: string }> => {
@@ -152,9 +150,10 @@ export function useSeatingArrange({
       const added = findRow(now, id);
       setChoice(itemChosen(id));
       setShows({ kind: 'room' });
+      onAdded();
       if (added == null) return null;
       if (at == null || now.plan == null) {
-        tell({ tone: 'done', words: t('seating.addedNearest', { name: itemName(added) }) });
+        tell({ tone: 'done', words: t('seating.addedNearest', { name: floorItemName(t, added) }) });
         return null;
       }
       const placement = arranged(now.plan, added, { xCm: snap(at[0]), yCm: snap(at[1]) });

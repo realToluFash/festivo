@@ -6,6 +6,8 @@ export const SUPPORT_VERSION_STATES = [
   'versionChange',
   'versionRefused',
   'versionWithdrawn',
+  'versionListFailed',
+  'versionMoveFailed',
   'versionMoved',
   'versionNoBilling',
 ] as const;
@@ -100,8 +102,8 @@ export function moved(
   };
 }
 
-export function auditLine(from: string, to: string, reason: string): string {
-  return `Moved to another plans version · Soirely support · ${from} → ${to} · Reason: ${reason}`;
+export function auditLine(org: string, from: string, to: string, reason: string): string {
+  return `Moved ${org} to another plans version · Soirely support · ${from} → ${to} · Reason: ${reason}`;
 }
 
 const VERSION_FORMS: Partial<Record<SupportVersionState, VersionForm>> = {
@@ -114,6 +116,10 @@ const VERSION_FORMS: Partial<Record<SupportVersionState, VersionForm>> = {
     to: WITHDRAWN_MEANWHILE,
     reason: 'Moved to 2026-10-19 by mistake on 1 Dec, ticket 4319',
   },
+  versionMoveFailed: {
+    to: '2026-12-08',
+    reason: 'Promised December’s terms before their renewal, ticket 4311',
+  },
 };
 
 export function versionFormFor(state: SupportVersionState | null): VersionForm {
@@ -122,8 +128,9 @@ export function versionFormFor(state: SupportVersionState | null): VersionForm {
 
 export const OPENS_REFUSED: readonly SupportVersionState[] = ['versionRefused', 'versionWithdrawn'];
 
-/** The list as the page loaded it: `?state=versionWithdrawn` opens after the API refused, so the withdrawn version is already gone. */
+/** The list as the page loaded it: `?state=versionWithdrawn` opens after the API refused, so the withdrawn version is already gone, and `?state=versionListFailed` loaded none. */
 export function publishedOnOpen(state: SupportVersionState | null): readonly PlansVersion[] {
+  if (state === 'versionListFailed') return [];
   const answered = state === 'versionWithdrawn' ? answer(WITHDRAWN_MEANWHILE, PUBLISHED) : null;
 
   return answered?.kind === 'withdrawn' ? answered.left : PUBLISHED;
@@ -133,6 +140,8 @@ export const OPENS_DIALOG: readonly SupportVersionState[] = [
   'versionChange',
   'versionRefused',
   'versionWithdrawn',
+  'versionListFailed',
+  'versionMoveFailed',
 ];
 
 export function versionSampleFor(state: SupportVersionState): SupportBilling {
@@ -156,7 +165,12 @@ export function versionToldFor(
 
   return {
     words: VERSION_WORDS.movedNotice(billing.organisation.name, billing.plansVersion.name),
-    audit: auditLine(last?.from ?? '', billing.plansVersion.name, last?.agent?.reason ?? ''),
+    audit: auditLine(
+      billing.organisation.name,
+      last?.from ?? '',
+      billing.plansVersion.name,
+      last?.agent?.reason ?? '',
+    ),
   };
 }
 
@@ -181,6 +195,8 @@ export const VERSION_WORDS = {
   enterReason: 'Enter a reason.',
   withdrawn: (name: string) =>
     `${name} has been withdrawn since this list loaded, so nothing changed. Choose another version.`,
+  listFailed: 'The plans versions did not load. Close this and try again.',
+  moveFailed: 'The move did not go through, so nothing changed. Try again.',
   movedNotice: (org: string, to: string) => `${org} is now on plans version ${to}.`,
 };
 
@@ -189,6 +205,10 @@ const NAMES: Record<SupportVersionState, string> = {
     'Change plans version: every published version, In force and This subscription is on it marked, and a reason',
   versionRefused: 'Refused before it sends: the version it is on, and no reason',
   versionWithdrawn: 'Refused by the API: the version was withdrawn while the dialog was open',
+  versionListFailed:
+    'The list did not load: an alert at the top, no versions, and closing and opening again loads them',
+  versionMoveFailed:
+    'The move failed for a reason other than a refusal: an alert at the top, the choice and reason kept, and Move tries again',
   versionMoved: 'Moved: one Plans version line in History, with the agent and the reason',
   versionNoBilling: 'Staff without the billing permission: the web’s not-found page',
 };

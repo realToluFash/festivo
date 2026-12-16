@@ -8,6 +8,7 @@ use App\Domain\Budget\Model\BudgetSource;
 use App\Domain\Budget\Model\CalibrationFigures;
 use App\Domain\Budget\Model\SourceLine;
 use App\Domain\Budget\Model\Variance;
+use App\Entity\BudgetTemplate;
 use App\Entity\Event;
 use App\Enum\EventType;
 use App\Locale\Money;
@@ -19,6 +20,7 @@ use Psl\Vec;
 /**
  * @phpstan-type Source array{kind: string, id: string, name: string, type: string, startsOn: ?string, city: ?string, costs: int, currency: string}
  * @phpstan-type Group array{kind: string, sources: list<Source>}
+ * @phpstan-type Saved array{id: string, name: string, costs: int, currency: string, changes: bool}
  * @phpstan-type Charge array{source: string, markup: ?string, price: ?string, charged: ?string}
  * @phpstan-type Line array{label: string, category: string, basis: string, rate: ?string, planned: ?string, actual: bool, fallback: ?string, charge: ?Charge}
  */
@@ -54,6 +56,26 @@ final readonly class BudgetSourcesSerialiser
         }
 
         return ['typed' => $typed, 'groups' => $shown];
+    }
+
+    /**
+     * @param array<string, int>            $counts  each template's count of costs, by its id
+     * @param Closure(BudgetTemplate): bool $changes whether the caller may rename or delete it
+     *
+     * @return array{administers: bool, templates: list<Saved>}
+     */
+    public function templates(bool $administers, array $counts, Closure $changes, BudgetTemplate ...$templates): array
+    {
+        return [
+            'administers' => $administers,
+            'templates' => Vec\map($templates, static fn (BudgetTemplate $template): array => [
+                'id' => $template->getId()->toRfc4122(),
+                'name' => $template->getName(),
+                'costs' => $counts[$template->getId()->toRfc4122()] ?? 0,
+                'currency' => $template->getCurrency(),
+                'changes' => $changes($template),
+            ]),
+        ];
     }
 
     /**

@@ -9,7 +9,13 @@ export interface TaxIdRead {
   countries: { code: string; taxName: TaxName }[];
 }
 
-export type InvoiceStatus = 'due' | 'failed' | 'paid' | 'refunded';
+const INVOICE_STATUSES = ['due', 'failed', 'paid', 'refunded', 'cancelled'] as const;
+
+export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
+
+export function invoiceStatusOf(value: unknown): InvoiceStatus | null {
+  return INVOICE_STATUSES.find((status) => status === value) ?? null;
+}
 
 export type InvoiceFilter = 'all' | 'open' | 'paid';
 
@@ -41,7 +47,6 @@ export interface InvoicePage {
 }
 
 const TAX_NAMES: readonly TaxName[] = ['vat', 'gst', 'iva', 'sales_tax'];
-const STATUSES: readonly InvoiceStatus[] = ['due', 'failed', 'paid', 'refunded'];
 
 const record = (value: unknown): Record<string, unknown> =>
   value != null && typeof value === 'object' ? (value as Record<string, unknown>) : {};
@@ -111,7 +116,7 @@ export function asInvoicePage(raw: unknown): InvoicePage {
     invoices: body.invoices.flatMap((one): Invoice[] => {
       const invoice = record(one);
       const total = record(invoice.total);
-      const status = STATUSES.find((known) => known === invoice.status);
+      const status = invoiceStatusOf(invoice.status);
       const whatFor = whatForOf(invoice.whatFor);
       if (
         typeof invoice.id !== 'string' ||

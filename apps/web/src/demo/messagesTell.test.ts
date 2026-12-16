@@ -1,16 +1,34 @@
+import { t } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import { sampleEvent } from './events.ts';
 import { GROUPS } from './messagesTo.ts';
-import { NEW_PLACE, STARTS_LATER, changed, rowsInOrder, sectionsOf, seedOf } from './messages.ts';
+import {
+  NEW_PLACE,
+  STARTS_LATER,
+  type Told,
+  changeToOf,
+  changed,
+  keepInbox,
+  keptInbox,
+  resetInbox,
+  rowsInOrder,
+  sectionsOf,
+  seedOf,
+} from './messages.ts';
 import {
   READY,
+  STANDARD,
   byName,
+  creditsWords,
   dayStillToCome,
   failed,
   figuresArrive,
+  heldWords,
+  keepSent,
   mergeUntold,
   pressSend,
+  quietWords,
   sheetOf,
   tellSeedOf,
   titleOf,
@@ -48,6 +66,64 @@ describe('Tell guests, every kind (sc-4330)', () => {
     expect(sheetOf([toldOfKind('tables')]).hints).toContain(
       'Each guest’s own table is added under your message.',
     );
+  });
+
+  it('names only the paid channels the audience gets in the credits line (sc-171830)', () => {
+    expect(creditsWords(sheetOf([toldOfKind('link')]).figures)).toBe(
+      'WhatsApp messages use 5 credits.',
+    );
+    const menuOne = tellSeedOf('tellMenuOne')?.figures;
+
+    expect(menuOne && creditsWords(menuOne)).toBe('WhatsApp messages use 4 credits.');
+    expect(creditsWords(sheetOf([toldOfKind('callOff')]).figures)).toBe(
+      'Texts and WhatsApp messages use 48 credits.',
+    );
+    const noWhatsApp = STANDARD.pills.filter((pill) => pill.channel !== 'whatsApp');
+
+    expect(creditsWords({ ...STANDARD, pills: noWhatsApp })).toBe('Texts use 43 credits.');
+  });
+
+  it('names the same paid channels in the quiet-hours line (sc-171830)', () => {
+    const quiet = tellSeedOf('tellQuiet')?.figures;
+
+    expect(quiet && quietWords(quiet)).toBe(
+      'Texts and WhatsApp messages to 3 people wait until 09:00, their time.',
+    );
+    expect(quietWords(STANDARD)).toBeNull();
+  });
+
+  it('names the same paid channels in the top-up line (sc-171830)', () => {
+    const both = tellSeedOf('tellHeld')?.figures;
+    const whatsApp = tellSeedOf('tellHeldWhatsApp')?.figures;
+
+    expect(both && heldWords(both, t)).toBe(
+      '14 texts and WhatsApp messages will wait until you top up. Every email still goes.',
+    );
+    expect(whatsApp && heldWords(whatsApp, t)).toBe(
+      '2 WhatsApp messages will wait until you top up. Every email still goes.',
+    );
+    expect(whatsApp && creditsWords(whatsApp)).toBe('WhatsApp messages use 10 credits.');
+    expect(heldWords(STANDARD, t)).toBeNull();
+  });
+
+  it('says every email still goes only when email is in the audience (sc-171830, #175688)', () => {
+    const noEmail = tellSeedOf('tellHeldWhatsAppNoEmail')?.figures;
+
+    expect(noEmail && heldWords(noEmail, t)).toBe(
+      '2 WhatsApp messages will wait until you top up.',
+    );
+    expect(noEmail?.pills.map((pill) => pill.channel)).toEqual(['whatsApp']);
+    expect(heldWords({ ...STANDARD, pills: [{ channel: 'sms', count: 1 }], held: 1 }, t)).toBe(
+      '1 SMS message will wait for credits.',
+    );
+  });
+
+  it('shows no top-up line when nothing is held (sc-175678, #175887)', () => {
+    const noEmail = tellSeedOf('tellHeldWhatsAppNoEmail')?.figures;
+    const withEmail = tellSeedOf('tellHeldWhatsApp')?.figures;
+
+    expect(noEmail && heldWords({ ...noEmail, held: 0 }, t)).toBeNull();
+    expect(withEmail && heldWords({ ...withEmail, held: 0 }, t)).toBeNull();
   });
 
   it('puts changes for different guests each under its item, counting each guest once', () => {
@@ -131,7 +207,7 @@ describe('Tell guests, every kind (sc-4330)', () => {
   it('seeds every state that opens a sheet with its changes', () => {
     const keys = TELL_STATES.map((one) => one.key);
 
-    expect(keys).toHaveLength(39);
+    expect(keys).toHaveLength(45);
     expect(tellSeedOf('tellHeld')?.figures?.held).toBe(14);
     expect(tellSeedOf('sendOffline')?.note).toBe('Dinner is still at 20:00.');
     expect(tellSeedOf('untoldEvent')?.changes).toBeNull();
@@ -162,7 +238,7 @@ describe('Tell guests, every kind (sc-4330)', () => {
 
     expect(row).toMatchObject({
       title: 'Change · New start time',
-      line: '2 people didn’t get it',
+      line: 'To invited guests, except those not coming · Folake Adeyemi · Email, SMS and WhatsApp · Reached 128 of 130',
       when: '09:41',
       tag: { word: 'Not reached · 2' },
     });
@@ -172,10 +248,47 @@ describe('Tell guests, every kind (sc-4330)', () => {
 
     expect(done).toMatchObject({
       title: 'Change · Menu choices to make again',
-      line: 'Reached 6 of 6',
+      line: 'To guests who need to choose again · Folake Adeyemi · Email · Reached 6 of 6',
     });
     expect(
       sectionsOf(changed(seedOf('changeRow'), { kind: 'open', id: 'change' }), GROUPS).needs[0]?.id,
     ).toBe('change');
+  });
+});
+
+describe('the change row names who it went to, by kind (sc-4330, pm on #178572)', () => {
+  it('says each kind’s audience, one guest by name, and a mixed send as each change’s', () => {
+    const to = (...changes: Told[]) => changeToOf(changes);
+
+    expect(to(STARTS_LATER, NEW_PLACE)).toBe('To invited guests, except those not coming');
+    expect(to(toldOfKind('pause'))).toBe('To invited guests, except those not coming');
+    expect(to(toldOfKind('endNow'))).toBe('To invited guests, except those not coming');
+    expect(to(toldOfKind('callOff'))).toBe('To all guests');
+    expect(to(toldOfKind('resume'))).toBe('To everyone told about the pause');
+    expect(to(toldOfKind('tables'))).toBe('To coming guests who have a table');
+    expect(to(toldOfKind('menu'))).toBe('To guests who need to choose again');
+    expect(to(toldOfKind('link', 'Kwame Mensah'))).toBe('To Kwame Mensah');
+    expect(to(toldOfKind('link', 'Kwame Mensah'), toldOfKind('link', 'Kwame Mensah'))).toBe(
+      'To Kwame Mensah',
+    );
+    expect(to(toldOfKind('link', 'Kwame Mensah'), toldOfKind('link', 'Ada Obi'))).toBe(
+      'To the guests affected by each change',
+    );
+    expect(to(STARTS_LATER, toldOfKind('menu'))).toBe('To the guests affected by each change');
+    expect(to(STARTS_LATER, toldOfKind('callOff'))).not.toMatch(/chosen/u);
+  });
+});
+
+describe('Send that finds every change told (sc-4330)', () => {
+  it('takes the told changes off the banner and leaves no new row', () => {
+    resetInbox();
+    const was = seedOf(null);
+    keepInbox({ ...was, untold: [STARTS_LATER, toldOfKind('tables')] });
+
+    keepSent([STARTS_LATER], { allTold: true, note: '', figures: STANDARD });
+
+    expect(keptInbox().untold).toEqual([toldOfKind('tables')]);
+    expect(keptInbox().outs).toEqual(was.outs);
+    resetInbox();
   });
 });

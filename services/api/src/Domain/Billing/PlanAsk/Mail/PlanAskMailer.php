@@ -12,19 +12,23 @@ use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\AccountMail;
 use App\Enum\CatalogueLimit;
+use App\Enum\Plan;
+use DateTimeImmutable;
 use Psl\Str;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** `plan_ask`: one owner's copy of Ask an owner, in their language, in the refusal's own words and the server's figures (sc-100169). */
 final readonly class PlanAskMailer
 {
     public function __construct(
         private UserMailer $userMailer,
+        private TranslatorInterface $translator,
         #[Autowire(env: 'CORS_WEB_ORIGIN')]
         private string $webOrigin,
     ) {
     }
 
+    /** @param ?array{planAllowed: int, endsAt: DateTimeImmutable} $raised */
     public function send(
         User $owner,
         string $address,
@@ -35,25 +39,30 @@ final readonly class PlanAskMailer
         int $used,
         int $allowed,
         ?Event $event,
+        ?array $raised,
     ): void {
         $locale = $this->userMailer->localeFor($owner);
-        $named = ['organisation' => $organisation->getName()];
 
-        // An invitee's refusal gives a title naming the organisation and no figure line.
-        $refusal = $asker->invitee
-            ? [$this->userMailer->line('planAsk.title.accept', $locale, $named)]
-            : [
-                $this->userMailer->line('planAsk.title.' . $limit->value, $locale, ['allowed' => $allowed]),
+        if ($asker->invitee) {
+            $refusal = $this->userMailer->line('planAsk.title.accept', $locale, ['organisation' => $organisation->getName()]);
+        } else {
+            $prefix = null === $raised ? 'planAsk.' : 'planAsk.raised.';
+            $planName = Plan::from($plan)->label($this->translator, $locale);
+            $figure = ['used' => $used, 'allowed' => $allowed];
+            $refusal = Str\join([
+                $this->userMailer->line($prefix . 'title.' . $limit->value, $locale, ['allowed' => $allowed]),
+                ...(null === $raised ? [] : [$this->userMailer->line('planAsk.raised.until', $locale, [
+                    'until' => $this->userMailer->deadline($raised['endsAt']->modify('-1 minute'), $owner, $locale),
+                    'plan' => $planName,
+                    'planAllowed' => $raised['planAllowed'],
+                ])]),
                 ...(null === $event ? [] : [$this->userMailer->line('planAsk.event', $locale, ['event' => $event->getName()])]),
-                $this->userMailer->line('planAsk.figure.' . $limit->value, $locale, [
-                    'used' => $used,
-                    'allowed' => $allowed,
-                    'plan' => Str\capitalize($plan),
-                ]),
-            ];
+                $this->userMailer->line($prefix . 'figure.' . $limit->value, $locale, null === $raised ? [...$figure, 'plan' => $planName] : $figure),
+            ], "\n");
+        }
 
         // The limit goes with the link so Compare plans shows the same card Change plan does.
-        $this->deliver($owner, $address, $organisation, $asker->name, Str\join($refusal, "\n"), $limit->value);
+        $this->deliver($owner, $address, $organisation, $asker->name, $refusal, $limit->value);
     }
 
     /** One owner's copy of Ask an owner from a locked Enterprise page, naming the page (sc-72241). */

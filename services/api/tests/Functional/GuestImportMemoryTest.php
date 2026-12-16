@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Billing\UnpaidForAccountRemover;
 use App\Domain\Guest\Import\GuestImportRules;
 use App\Tests\FunctionalTestCase;
 use Doctrine\DBAL\DriverManager;
@@ -44,6 +45,7 @@ final class GuestImportMemoryTest extends FunctionalTestCase
             $elsewhere->executeStatement("DELETE FROM scheduled_notifications WHERE audience->'conditions'->>'address' = ?", [$made['address']]);
         }
         self::$made = [];
+        new UnpaidForAccountRemover($elsewhere)->remove();
         $elsewhere->close();
         parent::tearDown();
     }

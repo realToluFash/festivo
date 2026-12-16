@@ -29,6 +29,7 @@ const TITLE: Record<ServiceStateName, string> = {
   runOutAvailable: 'Run out · available again',
   runOutNoManage: 'Run out · without service.manage',
   runOutOffline: 'Run out · no connection',
+  runOutOfflineUnloaded: 'Run out · no connection, nothing loaded',
   runOutEarlier: 'Run out · an earlier course’s item',
   runOutAskConfirm: 'Run out · Ask 9 guests at their tables?',
   runOutAskOne: 'Run out · Ask one guest',

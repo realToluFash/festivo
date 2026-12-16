@@ -7,8 +7,19 @@ import {
   withGroup,
 } from './guestGroups.ts';
 import { type Removed, arrivedIn, putBack, staysBecause } from './guestRemove.ts';
-import { type Choice, type Guest, type ListView, WEDDING, sampleGuests } from './guests.ts';
+import type { EventState } from '@soirely/domain';
+
+import {
+  type Choice,
+  DRAFT,
+  type Guest,
+  type ListView,
+  WALK_IN,
+  WEDDING,
+  sampleGuests,
+} from './guests.ts';
 import { MOST_AT_ONCE } from './guestsMark.ts';
+import { type LeftOut, nobodyWords, reminderOf } from './guestsRemind.ts';
 import { figure } from './guestsWords.ts';
 import type { DemoLink } from './settings.ts';
 
@@ -20,13 +31,20 @@ function counted(count: number, one: string, many: string): string {
 
 const guests = (count: number) => counted(count, 'guest', 'guests');
 const companions = (count: number) => counted(count, 'companion', 'companions');
-const haveArrived = (names: readonly string[]) =>
-  `${LIST.format(names)} ${names.length === 1 ? 'has' : 'have'} arrived`;
+/** A guest who stays on Remove from the list, and why: they arrived, or a companion of theirs did (sc-1454). */
+export interface Stay {
+  name: string;
+  why: 'arrived' | 'companionArrived';
+}
+
+const hasArrived = (one: Stay) =>
+  one.why === 'arrived' ? `${one.name} has arrived` : `a companion of ${one.name} has arrived`;
 
 /** sc-3776's English, kept in the demo; [en] owns the words and the developer puts them in the four locales. */
 export const MMW = {
   heldNote: 'Companions are selected with their guest, on the All tab.',
   markTheirOwn: 'Mark as invited is sc-46880’s, in its own demo at /demo/guests/select.',
+  assignTheirOwn: 'Assign table is sc-4025’s, in its own demo at /demo/guests/seating.',
   cleared: 'Selection cleared.',
   clearedWhy: 'The list changed, so nothing hidden stays selected.',
   groupTitle: (count: number) =>
@@ -51,17 +69,21 @@ export const MMW = {
       : `${figure(count)} of them have replied. Their replies go too.`,
   companionsGo: (count: number) =>
     count === 1 ? '1 companion goes with them.' : `${figure(count)} companions go with them.`,
-  stays: (names: readonly string[]) => `${haveArrived(names)}, so they stay on the list.`,
+  stays: (one: Stay) =>
+    one.why === 'arrived'
+      ? `${one.name} has arrived, so they stay on the list.`
+      : `A companion of ${one.name} has arrived, so they stay on the list.`,
   nothingSent: 'Nothing is sent to them.',
   keep: 'Keep on the list',
   go: (count: number) => `Remove ${figure(count)}`,
   nothingToRemove: 'Nothing removed.',
+  backToSelection: 'Back to the selection',
   removed: (count: number, with_: number) =>
     with_ === 0
       ? `${guests(count)} removed.`
       : `${guests(count)} and ${companions(with_)} removed.`,
-  notChangedArrived: (names: readonly string[]) =>
-    `${figure(names.length)} not changed: ${haveArrived(names)}.`,
+  notChangedArrived: (stays: readonly Stay[]) =>
+    `${figure(stays.length)} not changed: ${LIST.format(stays.map(hasArrived))}.`,
   undoNote: 'Undo puts them all back as they were.',
   undoOpen: 'Undo is open for 10 seconds.',
   undone: (count: number) =>
@@ -78,9 +100,11 @@ export type Action = { kind: 'move'; to: Target } | { kind: 'remove' };
 
 export type Line =
   | { kind: 'moved'; moved: number; already: number; removed: number; group: string }
-  | { kind: 'removed'; guests: number; companions: number; stayed: string[] }
-  | { kind: 'nothingRemoved'; stayed: string[] }
+  | { kind: 'removed'; guests: number; companions: number; stayed: Stay[] }
+  | { kind: 'nothingRemoved'; stayed: Stay[] }
   | { kind: 'undone'; guests: number }
+  /** sc-3981: every selected guest left out, so Send reminder opened nothing; the selection stays. */
+  | ({ kind: 'nobody' } & LeftOut)
   | { kind: 'failed'; action: Action };
 
 export function lineWords(line: Line): string[] {
@@ -98,9 +122,11 @@ export function lineWords(line: Line): string[] {
         MMW.undoNote,
       ];
     case 'nothingRemoved':
-      return [MMW.nothingToRemove, MMW.stays(line.stayed)];
+      return [MMW.nothingToRemove, ...line.stayed.map(MMW.stays)];
     case 'undone':
       return [MMW.undone(line.guests)];
+    case 'nobody':
+      return nobodyWords(line);
     case 'failed':
       return ['Nothing changed. We could not reach Soirely.'];
   }
@@ -157,7 +183,7 @@ export interface RemoveQuestion {
   goes: number;
   companions: number;
   replied: number;
-  stays: string[];
+  stays: Stay[];
 }
 
 /** What Remove from the list asks: {n} counts only the guests it can remove; who has arrived (or whose companion has) is named and stays (sc-1454). */
@@ -172,7 +198,11 @@ export function removeQuestion(
     goes: goes.length,
     companions: goes.reduce((sum, one) => sum + one.companions.length, 0),
     replied: goes.filter((one) => one.reply !== 'noReply' && one.reply !== 'notYet').length,
-    stays: picked.filter((one) => staysBecause(one) != null).map((one) => one.name),
+    stays: picked.flatMap((one) => {
+      const why = staysBecause(one);
+
+      return why == null ? [] : [{ name: one.name, why }];
+    }),
   };
 }
 
@@ -232,6 +262,14 @@ export interface ManyStart {
   line: Line | null;
   undo: Removed[] | null;
   meanwhile: string[];
+  /** sc-3981: messages.manage, which Send reminder needs beside guests.manage. */
+  messages: boolean;
+  /** The sample event the page is on; sc-3981's can't-send state is on a Draft. */
+  event: string;
+  /** sc-166734: the event's state put over the sample's, for a paused or finished event. */
+  status: EventState | null;
+  /** sc-4025: seating.manage on an event with a seat plan, so the bar carries Assign table. */
+  seats: boolean;
 }
 
 export const MANY_STATES = [
@@ -261,17 +299,127 @@ export const MANY_STATES = [
     key: 'removedAllFiltered',
     name: 'Everyone removed with a group filter on: Undo turns it back on, a save clears it (sc-50772)',
   },
+  {
+    key: 'removedFiltered',
+    name: 'Everyone in a filtered group removed, other guests kept: No guests match above the line (sc-178168)',
+  },
   { key: 'undone', name: 'Undone: back on the list, as they were' },
   { key: 'nothingRemoved', name: 'Only arrived guests selected: nothing removed' },
+  {
+    key: 'nothingRemovedTwelve',
+    name: 'Twelve arrived guests selected: nothing removed, the line kept to half the window at 320 (sc-173674)',
+  },
+  {
+    key: 'removedTwelveKept',
+    name: 'Removed with Undo, twelve arrived guests named and kept: the line kept to half the window at 320 (sc-173674)',
+  },
   { key: 'failed', name: 'Not saved: Nothing changed, with Try again' },
   { key: 'over', name: 'Over 2,000 selected: the narrowing line' },
   { key: 'viewOnly', name: 'Without guests.manage: no boxes and no bar' },
+  { key: 'remind', name: 'Send reminder: a mix selected, four with no reply (sc-3981)' },
+  {
+    key: 'remindNobody',
+    name: 'Send reminder with only replied and uninvited guests selected: nobody to remind',
+  },
+  {
+    key: 'remindNoMessages',
+    name: 'guests.manage without messages.manage: the bar without Send reminder or Send invitations',
+  },
+  {
+    key: 'remindCantSend',
+    name: 'An event that can’t send (Draft, deleted, finished over 30 days): no Send reminder',
+  },
 ] as const;
 
-export type ManyState = (typeof MANY_STATES)[number]['key'];
+/** sc-166734: the bar's Send invitations, where it shows and where it does not. */
+export const BAR_INVITE_STATES = [
+  {
+    key: 'invite',
+    name: 'Send invitations: two not yet invited, one invited, one who answered by the link, and a walk-in',
+  },
+  { key: 'inviteSix', name: 'Every action: six pills and Clear, Mark as invited the primary' },
+  { key: 'inviteWalkIns', name: 'Only a walk-in selected: no Send invitations' },
+  { key: 'invitePaused', name: 'A paused event: no Send invitations and no Mark as invited' },
+  { key: 'inviteFinished', name: 'A finished event: no Send invitations' },
+] as const;
+
+/** sc-3981: Send reminder pressed, New message open; the line in it says who was left out and why. */
+export const REMIND_OPEN = [
+  { key: 'remindAll', name: 'New message: four chosen, nobody left out, no line' },
+  { key: 'remindReplied', name: 'New message: left out, 3 who have replied' },
+  { key: 'remindNotInvited', name: 'New message: left out, 2 never sent an invitation' },
+  { key: 'remindBoth', name: 'New message: left out, for both reasons' },
+] as const;
+
+export type RemindOpen = (typeof REMIND_OPEN)[number]['key'];
+
+export function remindOpenOf(raw: string | null): RemindOpen | null {
+  return REMIND_OPEN.find((one) => one.key === raw)?.key ?? null;
+}
+
+const NO_REPLY = ['emeka', 'tomas', 'nadia', 'seun'];
+const REPLIED = ['sophie', 'folasade', 'camille'];
+const UNINVITED = ['bisi', 'yusuf'];
+
+/** The selection each New message state starts from, the bar's Send reminder pressed on it. */
+export function remindSelection(state: RemindOpen): string[] {
+  switch (state) {
+    case 'remindAll':
+      return NO_REPLY;
+    case 'remindReplied':
+      return [...NO_REPLY, ...REPLIED];
+    case 'remindNotInvited':
+      return [...NO_REPLY, ...UNINVITED];
+    case 'remindBoth':
+      return [...NO_REPLY, ...REPLIED, ...UNINVITED];
+  }
+}
+
+/** sc-166734: the bar's Send invitations pressed, New message open on the invitation. */
+export const INVITE_OPEN = [
+  {
+    key: 'inviteOpen',
+    name: 'New message: the invitation, Who gets it on Choose guests holding the four chosen',
+  },
+  {
+    key: 'inviteOpenCheck',
+    name: 'The check: two already have their invitation, Leave them out or Send again',
+  },
+  {
+    key: 'inviteOpenAgain',
+    name: 'The check with nobody Not yet invited: no choice, Send sends it again',
+  },
+] as const;
+
+export type InviteOpen = (typeof INVITE_OPEN)[number]['key'];
+
+export function inviteOpenOf(raw: string | null): InviteOpen | null {
+  return INVITE_OPEN.find((one) => one.key === raw)?.key ?? null;
+}
+
+const TO_INVITE = ['bisi', 'yusuf', 'sophie', 'ngozi', WALK_IN.id];
+const ALREADY = ['sophie', 'ngozi'];
+
+/** The selection each invitation state starts from, the bar's Send invitations pressed on it, and the step it opens at. */
+export function inviteSelection(state: InviteOpen): {
+  selection: string[];
+  step: 'write' | 'check';
+} {
+  switch (state) {
+    case 'inviteOpen':
+      return { selection: TO_INVITE, step: 'write' };
+    case 'inviteOpenCheck':
+      return { selection: TO_INVITE, step: 'check' };
+    case 'inviteOpenAgain':
+      return { selection: ALREADY, step: 'check' };
+  }
+}
+
+export type ManyState =
+  (typeof MANY_STATES)[number]['key'] | (typeof BAR_INVITE_STATES)[number]['key'];
 
 export function manyStateOf(raw: string | null): ManyState {
-  return MANY_STATES.find((one) => one.key === raw)?.key ?? 'none';
+  return [...MANY_STATES, ...BAR_INVITE_STATES].find((one) => one.key === raw)?.key ?? 'none';
 }
 
 export const MANY_AT = '/demo/guests/many';
@@ -281,12 +429,36 @@ export const MANY_PAGES: readonly { name: string; states: readonly DemoLink[] }[
     name: 'Select many guests: Add to group, Remove from the list · sc-3776 · desk and 320',
     states: MANY_STATES.map((one) => ({ to: `${MANY_AT}?state=${one.key}`, name: one.name })),
   },
+  {
+    name: 'Send reminder from the bar: New message with the chosen guests · sc-3981 · desk and 320',
+    states: REMIND_OPEN.map((one) => ({ to: `${MANY_AT}?state=${one.key}`, name: one.name })),
+  },
+  {
+    name: 'Send invitations from the bar: the invitation to just the ticked guests · sc-166734 · desk and 320',
+    states: [
+      ...BAR_INVITE_STATES.map((one) => ({ to: `${MANY_AT}?state=${one.key}`, name: one.name })),
+      { to: `${MANY_AT}?state=inviteSix&locale=fr`, name: 'Every action, in French' },
+      { to: `${MANY_AT}?state=inviteSix&locale=pt`, name: 'Every action, in Portuguese' },
+      ...INVITE_OPEN.map((one) => ({ to: `${MANY_AT}?state=${one.key}`, name: one.name })),
+    ],
+  },
 ];
 
 const SOME = ['sophie', 'tomas', 'nadia', 'seun'];
 const NO_COMPANIONS = ['tomas', 'nadia', 'seun'];
 const REMOVING = ['kwame', 'tomas', 'nadia', 'sophie'];
 const ARRIVED = 'kwame';
+const TWELVE = 12;
+
+/** The first twelve guests on the list arrived, for the tallest line the dock holds (sc-173674). */
+function twelveArrived(list: readonly Guest[]): { list: Guest[]; arrived: string[] } {
+  const arrived = list.slice(0, TWELVE).map((one) => one.id);
+
+  return {
+    list: arrived.reduce<Guest[]>((now, id) => arrivedIn(now, id, '18:05'), [...list]),
+    arrived,
+  };
+}
 
 export function manyStart(state: ManyState): ManyStart {
   const list = groupedWedding(sampleGuests(WEDDING));
@@ -306,6 +478,10 @@ export function manyStart(state: ManyState): ManyStart {
     line: null,
     undo: null,
     meanwhile: [],
+    messages: true,
+    event: WEDDING,
+    status: null,
+    seats: false,
   };
   const some = { ...start, selected: SOME };
   const arrived = arrivedIn(list, ARRIVED, '18:05');
@@ -380,6 +556,18 @@ export function manyStart(state: ManyState): ManyStart {
         undo: done.removed,
       };
     }
+    case 'removedFiltered': {
+      const work = list.filter((one) => one.group === 'g-work').map((one) => one.id);
+      const done = removeMany(list, new Set(work));
+
+      return {
+        ...start,
+        list: done.list,
+        groupFilters: ['g-work'],
+        line: done.line,
+        undo: done.removed,
+      };
+    }
     case 'undone':
       return { ...start, list: arrived, line: { kind: 'undone', guests: REMOVING.length - 1 } };
     case 'nothingRemoved':
@@ -387,8 +575,21 @@ export function manyStart(state: ManyState): ManyStart {
         ...start,
         list: arrived,
         selected: [ARRIVED],
-        line: { kind: 'nothingRemoved', stayed: ['Kwame Mensah'] },
+        line: { kind: 'nothingRemoved', stayed: [{ name: 'Kwame Mensah', why: 'arrived' }] },
       };
+    case 'nothingRemovedTwelve': {
+      const twelve = twelveArrived(list);
+      const done = removeMany(twelve.list, new Set(twelve.arrived));
+
+      return { ...start, list: twelve.list, selected: twelve.arrived, line: done.line };
+    }
+    case 'removedTwelveKept': {
+      const twelve = twelveArrived(list);
+      const picked = [...twelve.arrived, ...list.slice(TWELVE, TWELVE + 4).map((one) => one.id)];
+      const done = removeMany(twelve.list, new Set(picked));
+
+      return { ...start, list: done.list, line: done.line, undo: done.removed };
+    }
     case 'failed':
       return {
         ...some,
@@ -398,5 +599,36 @@ export function manyStart(state: ManyState): ManyStart {
       return { ...start, selected: list.map((one) => one.id), pretend: 2140 };
     case 'viewOnly':
       return { ...start, manages: false };
+    case 'remind':
+      return { ...start, selected: [...NO_REPLY, ...REPLIED, ...UNINVITED] };
+    case 'remindNobody': {
+      const selected = new Set([...REPLIED, ...UNINVITED]);
+      const left = reminderOf(list, selected);
+
+      return { ...start, selected: [...selected], line: { kind: 'nobody', ...left } };
+    }
+    case 'remindNoMessages':
+      return { ...some, messages: false };
+    case 'invite':
+      return { ...start, list: [...list, WALK_IN], selected: TO_INVITE };
+    case 'inviteSix':
+      return { ...start, list: [...list, WALK_IN], selected: TO_INVITE, seats: true };
+    case 'inviteWalkIns':
+      return { ...start, list: [...list, WALK_IN], selected: [WALK_IN.id] };
+    case 'invitePaused':
+      return { ...start, selected: TO_INVITE.slice(0, 4), status: 'paused' };
+    case 'inviteFinished':
+      return { ...start, selected: TO_INVITE.slice(0, 4), status: 'ended' };
+    case 'remindCantSend': {
+      const draft = sampleGuests(DRAFT);
+
+      return {
+        ...start,
+        event: DRAFT,
+        list: draft,
+        groups: [],
+        selected: draft.slice(0, 4).map((one) => one.id),
+      };
+    }
   }
 }

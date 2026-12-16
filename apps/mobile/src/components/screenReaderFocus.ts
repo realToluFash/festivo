@@ -55,6 +55,38 @@ export function screenReaderHolds(view: ScreenReaderTarget | null): Promise<bool
   return screenReaderFocusModule.holds(tag).catch(() => false);
 }
 
+export async function takeScreenReaderFocus(
+  view: ScreenReaderTarget | null,
+): Promise<boolean | null> {
+  const tag = view == null || !view.isConnected ? null : findNodeHandle(view);
+  if (tag == null) return false;
+  if (screenReaderFocusModule?.focus == null) return null;
+
+  try {
+    return await screenReaderFocusModule.focus(tag);
+  } catch {
+    return false;
+  }
+}
+
+export function watchListFocus(
+  view: ViewInstance | null,
+  sectionIds: readonly string[],
+  rowPrefix: string,
+  titleId: string,
+): (() => void) | undefined {
+  const module = screenReaderFocusModule;
+  if (Platform.OS !== 'android' || view == null || module?.watchListFocus == null) return;
+
+  const tag = findNodeHandle(view);
+  if (tag == null) return;
+
+  void module.watchListFocus(tag, sectionIds, rowPrefix, titleId).catch(() => undefined);
+  return () => {
+    void module.unwatchListFocus?.(tag).catch(() => undefined);
+  };
+}
+
 /** Hands focus back to `view` once what covered it has gone. On Android a keyboard's focus goes to the window's first view when the focused one unmounts, so it is moved as well as TalkBack's. */
 export function moveFocusBack(view: ScreenReaderTarget | null): void {
   moveScreenReaderFocus(view);
@@ -64,6 +96,11 @@ export function moveFocusBack(view: ScreenReaderTarget | null): void {
 /** As `moveFocusBack`, for a tablet's keyboard: the view is left focusable in touch mode for good, so a phone's sheet never calls this (sc-146603). */
 export function moveKeysBack(view: ScreenReaderTarget | null): void {
   moveScreenReaderFocus(view);
+  moveKeys(view);
+}
+
+/** Moves keyboard focus on Android. TalkBack can follow it, so hand off accessibility focus after the keyboard move (sc-164578). */
+export function moveKeys(view: ScreenReaderTarget | null): void {
   if (Platform.OS === 'android' && view != null && view.isConnected) takeKeys(view);
 }
 

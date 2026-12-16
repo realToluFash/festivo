@@ -1,5 +1,5 @@
 .desk-dialog:has(.cp) {
-  --deskDialog: 760px;
+  --deskDialog: 1040px;
 }
 
 .cp {
@@ -62,7 +62,63 @@
 }
 
 .cp-corner {
-  width: 38%;
+  width: 28%;
+}
+
+/* Monthly or yearly (sc-181851): two choices, each a 44 px target, the chosen one ticked as well as filled. */
+.cp-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceMd);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.cp-period-legend {
+  float: left;
+  padding: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeBodyStrong);
+}
+
+.cp-period-choices {
+  display: inline-flex;
+  border: var(--borderCard);
+  border-radius: var(--radiusPill);
+  overflow: hidden;
+}
+
+.cp-period-one {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  min-height: var(--sizeHit);
+  padding: 0 var(--spaceLg);
+  color: var(--colorInk);
+  font: var(--typeBodyStrong);
+  cursor: pointer;
+}
+
+.cp-period-one + .cp-period-one {
+  border-inline-start: var(--borderDivider);
+}
+
+.cp-period-one input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cp-period-one.is-on {
+  background: var(--colorAccentTint);
+  color: var(--colorAccentText);
+}
+
+.cp-period-one:has(input:focus-visible) {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: -2px;
 }
 
 .cp-head {
@@ -310,6 +366,14 @@ body:has(.cp-plan.is-refused) .desk-ask-pair .desk-ask-keep {
     border-top: 0;
   }
 
+  /* Four plans two by two: each cell names its plan, since the heads no longer sit over it. */
+  .cp-table tbody td::before {
+    content: attr(data-plan);
+    display: block;
+    color: var(--colorInkSecondary);
+    font: var(--typeSmall);
+  }
+
   .cp-go {
     align-self: stretch;
   }
@@ -325,4 +389,42 @@ body:has(.cp-plan.is-refused) .desk-ask-pair .desk-ask-keep {
     min-height: var(--sizeHit);
     margin-inline: 0;
   }
+}
+
+/* The country the prices are for, beside Billed (sc-181855): the line under them says why it matters. */
+.cp-for {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spaceSm) var(--spaceXl);
+}
+
+.cp-country {
+  flex: 0 1 320px;
+  min-width: 0;
+}
+
+.cp-billing-line,
+.cp-not-sold {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeBody);
+}
+
+.cp-not-sold {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  color: var(--colorInk);
+}
+
+.cp-price-for {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.cp-price-for p {
+  margin: 0;
 }

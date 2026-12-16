@@ -62,8 +62,13 @@ export interface ServiceFreshness {
   /** Any message on the service topic; a `phase` message carries the phase it changed to, and turns the switch on or off at once. */
   message(kind: 'heartbeat' | 'data' | 'phase', phase?: ServicePhase): void;
   read(phase: ServicePhase): void;
+  /** A view's own read went unanswered or failed on the server's side: No connection while service is on, until a read or a send answers. */
+  readFailed(): void;
+  /** The device says it has no network: only deviceOnline undoes it, since a stream the browser keeps open past that proves nothing. */
   deviceOffline(): void;
   deviceOnline(): void;
+  /** The topic's stream dropped: the next message undoes it, as the line back (qa's #116899). */
+  streamDropped(): void;
   /** A kept tap's send has gone out: unanswered for 20 seconds, it turns the strip as a send with no answer does (sc-106642). */
   sending(): void;
   /** A kept tap's send came back: answered is false for no answer, a 5xx or a 401, which a heartbeat does not undo; only a send or a read answered does. */
@@ -87,6 +92,8 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
   let heard = false;
   let opening = true;
   let offline = false;
+  let dropped = false;
+  let unread = false;
   let lastReadFailed = false;
   let kept = 0;
   let silence: unknown = null;
@@ -100,8 +107,9 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
   const current = (): Freshness => {
     const noConnection = { state: 'noConnection' as const, asOf: known, waiting: kept };
 
-    if (offline || (unanswered && kept > 0)) return noConnection;
-    if (phase === 'on') return heard ? { state: 'connected', asOf: known ?? now() } : noConnection;
+    if (offline || dropped || (unanswered && kept > 0)) return noConnection;
+    if (phase === 'on')
+      return heard && !unread ? { state: 'connected', asOf: known ?? now() } : noConnection;
     if (lastReadFailed || phase === null) return noConnection;
     if (phase === 'notStarted') return { state: 'notStarted' };
 
@@ -126,7 +134,7 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
   const opened = (answered: ServicePhase) => {
     if (!opening) return;
     opening = false;
-    if (answered === 'on' && !offline) heard = true;
+    if (answered === 'on' && !offline && !dropped) heard = true;
   };
 
   const clearSilence = () => {
@@ -198,6 +206,7 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
 
       if (!running) return;
       lastReadFailed = false;
+      unread = false;
       unanswered = false;
       learnt();
       opened(answered);
@@ -238,30 +247,49 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
     },
     message(kind, next) {
       if (!running) return;
-      learnt();
       heard = true;
-      offline = false;
+      dropped = false;
       opening = false;
       lastReadFailed = false;
+      // The heartbeat has its own worker, so it says nothing of whether the API answers (sc-34107).
+      if (kind !== 'heartbeat') unread = false;
+      if (!unread) learnt();
       attempt = 0;
-      clearRefetch();
+      if (!unread) clearRefetch();
       if (kind === 'phase' && next != null) enter(next);
       else if (kind === 'heartbeat' && phase !== 'on') enter('on');
       if (phase === 'on') listen();
       else schedule(SERVICE_OFF_READ_MS);
+      if (unread && refetch == null) schedule(refetchDelay(attempt));
       tell();
     },
     read(answered) {
       if (!running) return;
       lastReadFailed = false;
+      unread = false;
       unanswered = false;
       learnt();
       opened(answered);
       enter(answered);
       tell();
     },
+    readFailed() {
+      if (!running) return;
+      unread = true;
+      if (phase === 'on' && refetch == null) {
+        attempt += 1;
+        schedule(refetchDelay(attempt));
+      }
+      tell();
+    },
     deviceOffline() {
       offline = true;
+      heard = false;
+      opening = false;
+      tell();
+    },
+    streamDropped() {
+      dropped = true;
       heard = false;
       opening = false;
       tell();
@@ -285,6 +313,7 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
       clearSendOut();
       if (!running) return;
       unanswered = !answered;
+      if (answered) unread = false;
       tell();
     },
     waiting(count) {

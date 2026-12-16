@@ -51,8 +51,10 @@ a board is not done until it works in the app's design demo (`apps/mobile/src/de
 `apps/mobile/app/demo/`). That means every phone and tablet frame, its states and its
 interactions, on sample data, sending nothing to the API, built from the app's own
 components and tokens, and passing the app's guard tests in CI. You open its pull request on
-`ux/sc-N-<slug>` with `sq ux pr-create`, and merge it with `sq ux merge` once the lead has
-passed it.
+`ux/sc-N-<slug>` with `sq ux pr-create`. Once the lead passes it, sq merges it itself; you
+merge it with `sq ux merge` only when sq could not (it says why), or when the story is demo
+only and in Needs Design, since moving it on is yours. Do not wait for its checks after opening it: the lead is handed it once they are
+green, sq wakes you if they go red, and you take your next board meanwhile.
 
 **And from 4 Nov (sc-29077)**, in the same step: a desktop web board is not done until it
 works in the web's design demo (`apps/web/src/demo/`). That means every 1280 × 800 frame,

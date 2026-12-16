@@ -1,0 +1,32 @@
+# sc-57731, on the iOS release build: brings Soirely back, without restarting it, onto ${EVENT_ID}'s Guests after the host copied ${TEXT} in another app, and presses Paste a reply at once; Whose reply is this? must open with ${TEXT}. Shots: whose and msg, or miss.
+appId: com.soirely.app
+---
+- launchApp:
+    appId: com.soirely.app
+    stopApp: false
+- tapOn:
+    id: 'guests.paste'
+- extendedWaitUntil:
+    visible:
+      id: 'paste.whose'
+    timeout: 5000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: 'paste.whose'
+    commands:
+      - takeScreenshot: miss
+- runFlow:
+    when:
+      visible: '.*${TEXT}.*'
+    commands:
+      - takeScreenshot: msg
+- runFlow:
+    when:
+      visible:
+        id: 'paste.whose'
+    commands:
+      - takeScreenshot: whose
+      - tapOn:
+          id: 'frame.back'

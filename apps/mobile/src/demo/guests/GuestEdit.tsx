@@ -26,6 +26,11 @@ import {
   type EditState,
   type RecordState,
   companionsAfterEdit,
+  companionsChanged,
+  namedBlanks,
+  placeholderOf,
+  removeNameOf,
+  unnamedCompanion,
   emailCheck,
   nameProblem,
   phoneCheck,
@@ -60,6 +65,14 @@ import {
   useNeedsRefs,
 } from './GuestNeedsParts.tsx';
 import { groupNeedsStart } from './GuestNeedsStart.ts';
+import {
+  HW,
+  householdTicks,
+  isHousehold,
+  recordRefusal,
+  recordedHousehold,
+  removeRefusal,
+} from './Household.ts';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 
@@ -97,6 +110,7 @@ export function GuestField({
   autoFocus = false,
   keyboard = 'default',
   fieldRef,
+  placeholder,
   testID,
 }: {
   label: string;
@@ -109,6 +123,7 @@ export function GuestField({
   autoFocus?: boolean;
   keyboard?: 'default' | 'email-address';
   fieldRef?: RefObject<TextInputInstance | null>;
+  placeholder?: string;
   testID: string;
 }) {
   return (
@@ -117,6 +132,7 @@ export function GuestField({
         grows={grows || undefined}
         ref={fieldRef}
         value={value}
+        placeholder={placeholder}
         wrong={error != null}
         autoFocus={autoFocus}
         keyboardType={keyboard}
@@ -214,12 +230,8 @@ export function languageOver(
 
 function startCompanions(state: EditState | null, g: SampleGuest): string[] {
   if (state === 'editCompanions') return ['Hauwa Bello'];
-  if (state === 'editMax')
-    return [
-      'Hauwa Bello',
-      ...Array.from({ length: MAX - 1 }, (_, i) => `Guest of ${g.name} · ${i + 2}`),
-    ];
-  return g.companions.map((c) => c.name);
+  if (state === 'editMax') return ['Hauwa Bello', ...Array.from({ length: MAX - 1 }, () => '')];
+  return g.companions.map((c) => (unnamedCompanion(g, c.name) ? '' : c.name));
 }
 
 /** Each field's companion as the guest has them, so a seat or a meal is known; a field added or prefilled here has none. */
@@ -265,9 +277,10 @@ export function EditGuest({
   const [companions, setCompanions] = useState(() => startCompanions(start, g));
   const [seats, setSeats] = useState(() => startSeats(start, g));
   const [removing, setRemoving] = useState<number | null>(start === 'editSeated' ? 0 : null);
+  const [kept, setKept] = useState<number | null>(start === 'editHouseholdRefused' ? 0 : null);
   const [shownAll, setShownAll] = useState(false);
   const [removed, setRemoved] = useState<string | null>(
-    start === 'editCompanions' ? `${g.companions[0]?.name ?? ''} · 2` : null,
+    start === 'editCompanions' ? (g.companions[0]?.name ?? '') : null,
   );
   const [greetAs, setGreetAs] = useState(
     start === 'greetAsLong' ? LONG_GREET_AS : (g.greetAs ?? ''),
@@ -310,7 +323,7 @@ export function EditGuest({
     language !== (g.language ?? null) ||
     group.name !== (g.group ?? null) ||
     JSON.stringify(savedNeeds(needs)) !== JSON.stringify(savedNeeds(g.needs ?? NO_NEEDS)) ||
-    companions.join() !== g.companions.map((c) => c.name).join();
+    companionsChanged(companions, g);
   const lines = needsChecked ? needsLines(needs) : {};
   const companionLines = companionNeeds.map((one) => (needsChecked ? needsLines(one) : {}));
 
@@ -323,10 +336,12 @@ export function EditGuest({
     language,
     group: group.name,
     needs: savedNeeds(needs),
-    companions: companionsAfterEdit(companions, seats, g.kind).map((c, at) => ({
-      ...c,
-      needs: savedNeeds(companionNeeds[at] ?? NO_NEEDS),
-    })),
+    companions: companionsAfterEdit(namedBlanks(companions, name.trim()), seats, g.kind).map(
+      (c, at) => ({
+        ...c,
+        needs: savedNeeds(companionNeeds[at] ?? NO_NEEDS),
+      }),
+    ),
   });
   const save = (anyway = false) => {
     const problems = {
@@ -382,8 +397,13 @@ export function EditGuest({
         width: ASK_WIDTH,
       }
     : null;
+  const shownName = (at: number) =>
+    companions[at]?.trim() ||
+    placeholderOf(companions, name, at) ||
+    say.companionNameOf(at + 1, companions.length);
   const drop = (index: number) => {
-    setRemoved(companions[index] ?? '');
+    setKept(null);
+    setRemoved(shownName(index));
     setCompanions(companions.filter((_, i) => i !== index));
     setSeats(seats.filter((_, i) => i !== index));
     setCompanionNeeds(companionNeeds.filter((_, i) => i !== index));
@@ -392,7 +412,7 @@ export function EditGuest({
     );
   };
   const seat = removing == null ? null : (seats[removing] ?? null);
-  const seatedName = removing == null ? '' : (companions[removing] ?? '');
+  const seatedName = removing == null ? '' : shownName(removing);
   const removeSeated: AskProps | null =
     removing != null && seat != null
       ? {
@@ -553,41 +573,61 @@ export function EditGuest({
         {shown.map((c, index) => {
           const arrived = seats[index]?.arrived != null;
           const stays = say.companionStays(
-            c.trim() !== '' ? c.trim() : say.guestOf(name.trim() !== '' ? name.trim() : g.name),
+            namedBlanks(companions, name.trim() !== '' ? name.trim() : g.name)[index]?.trim() ?? '',
           );
 
           return (
             <View key={`${index}`} style={styles.companionBlock}>
-              <View style={styles.companion}>
-                <View style={styles.grow}>
-                  <TextField
-                    value={c}
-                    onChangeText={(text) =>
-                      setCompanions(companions.map((one, i) => (i === index ? text : one)))
-                    }
-                    accessibilityLabel={W.companionName}
-                    {...(arrived ? { accessibilityHint: stays } : {})}
-                    testID={`guest.edit.companion.${index}`}
-                  />
-                </View>
-                {!arrived && (
-                  <TextAction
-                    label={W.remove}
-                    plain
-                    onPress={() => {
-                      const held = seats[index];
-                      if (held != null && (held.table != null || held.meal === true)) {
-                        setRemoving(index);
-                        return;
+              <Field label={say.companionNameOf(index + 1, companions.length)}>
+                <View style={styles.companion}>
+                  <View style={styles.grow}>
+                    <TextField
+                      value={c}
+                      placeholder={placeholderOf(companions, name, index)}
+                      onChangeText={(text) =>
+                        setCompanions(companions.map((one, i) => (i === index ? text : one)))
                       }
-                      drop(index);
-                    }}
-                    accessibilityLabel={`${W.remove} ${c}`}
-                    testID={`guest.edit.remove.${index}`}
-                  />
-                )}
-              </View>
+                      accessibilityLabel={say.companionNameOf(index + 1, companions.length)}
+                      {...(arrived ? { accessibilityHint: stays } : {})}
+                      testID={`guest.edit.companion.${index}`}
+                    />
+                  </View>
+                  {!arrived && (
+                    <TextAction
+                      label={W.remove}
+                      onPress={() => {
+                        const refusal = removeRefusal(
+                          g,
+                          seats.map(
+                            (one) => one?.kind ?? (g.kind === 'coming' ? 'coming' : 'held'),
+                          ),
+                          index,
+                        );
+                        if (refusal != null) {
+                          setKept(index);
+                          readOut(refusal, { interrupts: true });
+                          return;
+                        }
+                        const held = seats[index];
+                        if (held != null && (held.table != null || held.meal === true)) {
+                          setRemoving(index);
+                          return;
+                        }
+                        drop(index);
+                      }}
+                      accessibilityLabel={removeNameOf(
+                        companions,
+                        name,
+                        index,
+                        say.companionNameOf(index + 1, companions.length),
+                      )}
+                      testID={`guest.edit.remove.${index}`}
+                    />
+                  )}
+                </View>
+              </Field>
               {arrived && <DoneLine text={stays} size={14} reads={false} />}
+              {kept === index && <AlertLine text={HW.comingWithout(g.name)} />}
               <NeedsSection
                 title={NW.theirNeeds}
                 needs={companionNeeds[index] ?? NO_NEEDS}
@@ -824,6 +864,7 @@ export function RecordReply({
   onClose,
   onSaved,
   message = null,
+  offline = false,
 }: {
   open: boolean;
   guest: SampleGuest;
@@ -833,32 +874,66 @@ export function RecordReply({
   onClose: () => void;
   onSaved: (next: SampleGuest) => void;
   message?: FromMessage | null;
+  offline?: boolean;
 }) {
+  const household = isHousehold(g);
+  const opensComing =
+    start === 'recordComing' ||
+    start === 'recordHousehold' ||
+    start === 'recordHouseholdRefused' ||
+    start === 'recordHouseholdOffline';
   const [answer, setAnswer] = useState<Answer | null>(
-    start === 'recordComing' || message?.start === 'offline' ? 'coming' : null,
+    opensComing || message?.start === 'offline' ? 'coming' : null,
   );
   const [how, setHow] = useState<string | null>(
-    message != null ? PW.byMessage : start === 'recordComing' ? HOW_TOLD[0] : null,
+    message != null ? PW.byMessage : opensComing ? HOW_TOLD[0] : null,
   );
-  const [ticked, setTicked] = useState<boolean[]>(() => startTicks(g));
-  const [checked, setChecked] = useState(start === 'recordRefused' || message?.start === 'blank');
+  const [ticked, setTicked] = useState<boolean[]>(() =>
+    !household
+      ? startTicks(g)
+      : start === 'recordHouseholdRefused'
+        ? householdTicks(g).map(() => false)
+        : householdTicks(g),
+  );
+  const [checked, setChecked] = useState(
+    start === 'recordRefused' || start === 'recordHouseholdRefused' || message?.start === 'blank',
+  );
+  const [nobody, setNobody] = useState(start === 'recordHouseholdRefused');
   const [asking, setAsking] = useState(start === 'recordReplace');
   const [failed, setFailed] = useState(start === 'recordNotSaved');
-  const [refused, setRefused] = useState(message?.start === 'offline');
+  const [refused, setRefused] = useState(
+    message?.start === 'offline' || start === 'recordHouseholdOffline',
+  );
   const [all, setAll] = useState(false);
   const first = useRef<ViewInstance>(null);
   const save = () => {
     setChecked(true);
     if (answer == null || how == null) return;
+    const refusal = household ? recordRefusal(answer, ticked) : null;
+    if (refusal != null) {
+      setNobody(true);
+      readOut(refusal, { interrupts: true });
+      return;
+    }
     setFailed(false);
-    if (message?.offline === true) {
+    if (message?.offline === true || offline) {
       setRefused(true);
       readOut(`${W.offline} ${W.offlineLine}`, { interrupts: true });
       return;
     }
-    onSaved(recorded(g, answer, how, ticked, TODAY));
+    onSaved(
+      household
+        ? recordedHousehold(g, answer, how, ticked, TODAY)
+        : recorded(g, answer, how, ticked, TODAY),
+    );
   };
-  const comps = answer === 'coming' && g.companions.length > 0;
+  const toggle = (index: number) => {
+    setNobody(false);
+    setTicked(ticked.map((one, i) => (i === index ? !one : one)));
+  };
+  const comps = answer === 'coming' && !household && g.companions.length > 0;
+  const people =
+    answer === 'coming' && household ? [g.name, ...g.companions.map((c) => c.name)] : [];
 
   return (
     <FocusedScreen
@@ -869,6 +944,7 @@ export function RecordReply({
       onCancel={onClose}
       cancelTestID="guest.record.cancel"
       opener={opener}
+      docked
       gap={18}
       testID="guest.record"
     >
@@ -944,10 +1020,32 @@ export function RecordReply({
               key={c.name}
               label={c.name}
               on={ticked[index] !== false}
-              onPress={() => setTicked(ticked.map((one, i) => (i === index ? !one : one)))}
+              onPress={() => toggle(index)}
               testID={`guest.record.companion.${index}`}
             />
           ))}
+        </View>
+      )}
+      {people.length > 0 && (
+        <View style={styles.tight} testID="guest.record.household">
+          <Legend text={HW.whoComing} />
+          <Text size={14} weight="medium" style={[styles.secondary, styles.lines]}>
+            {HW.whoComingLine(ticked.filter(Boolean).length, people.length)}
+          </Text>
+          {people.map((name, index) => {
+            const word = REPLY_WORD[ticked[index] === false ? 'notcoming' : 'coming'];
+            return (
+              <CheckRow
+                key={`${index}`}
+                label={name}
+                line={index === 0 ? HW.holderLine(word) : word}
+                on={ticked[index] !== false}
+                onPress={() => toggle(index)}
+                testID={index === 0 ? 'guest.record.holder' : `guest.record.companion.${index - 1}`}
+              />
+            );
+          })}
+          {nobody && <AlertLine text={HW.tickWhoIsComing} />}
         </View>
       )}
       {!asking && (

@@ -1,7 +1,6 @@
 import type { Membership, SingleSignOnPage } from '@soirely/api-client';
 import { ssoLiveOf, ssoProviderLine } from '@soirely/domain';
 import { Redirect, router } from 'expo-router';
-import { openAuthSessionAsync } from 'expo-web-browser';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,15 +30,17 @@ import {
 import { Text, type TextHandle } from '../../../src/components/Text.tsx';
 import { currentLocale } from '../../../src/i18n/index.ts';
 import { DATA_HREF, DESTINATION_HREF, SECTION_HREF } from '../../../src/kit/appNav.ts';
-import { ssoStatus } from '../../../src/kit/singleSignOn.ts';
+import { ssoStatus, type TestPhase } from '../../../src/kit/singleSignOn.ts';
 import { settingsListBeside, useLayout } from '../../../src/layout/useLayout.ts';
 import { useOffline } from '../../../src/offline.ts';
 import { useSignedIn } from '../../../src/signedIn.ts';
+import { runSingleSignOnTest } from '../../../src/ssoSignIn.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
 
-const RETURN = 'soirely://sign-in/sso';
-
-type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; page: SingleSignOnPage };
+type Load =
+  | { kind: 'loading' }
+  | { kind: 'failed' }
+  | { kind: 'loaded'; page: SingleSignOnPage; testing?: TestPhase };
 type Asked = 'required' | 'change' | 'remove';
 type Refusal = 'untested' | 'removeRequired' | 'offRequired';
 
@@ -63,31 +64,37 @@ function SingleSignOn({ organisation }: { organisation: Membership }) {
   const [changing, setChanging] = useState(false);
   const [ask, setAsk] = useState<Asked | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const [testing, setTesting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const busy = useRef(false);
+  const testInFlight = useRef(false);
+  const pageRead = useRef<AbortController>(null);
   const title = useRef<TextHandle>(null);
   const opener = useRef<ViewInstance>(null) as RefObject<ViewInstance | null>;
+  const testing = load.kind === 'loaded' ? load.testing : undefined;
+  const showingResult = load.kind === 'loaded' && testing == null;
   const { watch, stale, refreshing } = useOffline({
-    loaded: load.kind === 'loaded',
-    reload: () => setAttempt((n) => n + 1),
+    loaded: showingResult,
+    reload: () => {
+      if (showingResult && !testInFlight.current) setAttempt((n) => n + 1);
+    },
     focusTitle: () => moveScreenReaderFocus(title.current),
   });
 
   useEffect(() => {
-    let live = true;
-    watch(api.singleSignOn(organisation.id)).then(
+    if (testInFlight.current) return;
+    const read = new AbortController();
+    pageRead.current = read;
+    watch(api.singleSignOn(organisation.id, { signal: read.signal })).then(
       (page) => {
-        if (live) setLoad({ kind: 'loaded', page });
+        if (!read.signal.aborted) setLoad({ kind: 'loaded', page });
       },
       () => {
-        if (live) setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'failed' }));
+        if (!read.signal.aborted)
+          setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'failed' }));
       },
     );
 
-    return () => {
-      live = false;
-    };
+    return () => read.abort();
   }, [organisation.id, attempt, watch]);
 
   const toRules = () => {
@@ -111,20 +118,34 @@ function SingleSignOn({ organisation }: { organisation: Membership }) {
     }
   }
 
-  /** The provider in the system browser (RFC 8252); the result is on the page's next read, however the browser closed. */
-  async function test(): Promise<void> {
-    if (testing) return;
+  async function test(page: SingleSignOnPage): Promise<void> {
+    if (testInFlight.current || busy.current) return;
+    testInFlight.current = true;
+    pageRead.current?.abort();
     setRefusal(null);
-    setTesting(true);
+    setLoad({ kind: 'loaded', page, testing: 'browser' });
+
+    const settle = (next: Load) =>
+      setLoad((current) =>
+        current.kind === 'loaded' && current.page === page && current.testing != null
+          ? next
+          : current,
+      );
 
     try {
-      const { authorizationUrl } = await api.testSingleSignOn(organisation.id, true);
-      await openAuthSessionAsync(authorizationUrl, RETURN);
+      await runSingleSignOnTest(organisation.id, async (result) => {
+        settle({ kind: 'loaded', page, testing: 'reading' });
+        try {
+          settle({ kind: 'loaded', page: await watch(result) });
+        } catch {
+          settle({ kind: 'failed' });
+        }
+      });
     } catch {
       setToast(t('sso.failed'));
     } finally {
-      setTesting(false);
-      setAttempt((n) => n + 1);
+      settle({ kind: 'loaded', page });
+      testInFlight.current = false;
     }
   }
 
@@ -166,20 +187,22 @@ function SingleSignOn({ organisation }: { organisation: Membership }) {
               ...(page.staying == null ? [] : [t('sso.staying', { provider: page.staying.name })]),
             ]
           : status.lines.slice(1);
+    const stepKind =
+      !page.ownerChanges || status?.step == null || status.step === 'plans' ? null : status.step;
     const step =
-      !page.ownerChanges || status?.step == null || status.step === 'plans'
+      stepKind == null
         ? null
         : {
             label: t(
-              status.step === 'prove'
+              stepKind === 'prove'
                 ? 'sso.proveDomain'
-                : status.step === 'test'
+                : stepKind === 'test'
                   ? 'sso.test'
                   : 'sso.testAgain',
             ),
             onPress: () => {
-              if (status.step === 'prove') router.push(DATA_HREF.emailDomains);
-              else void test();
+              if (stepKind === 'prove') router.push(DATA_HREF.emailDomains);
+              else void test(page);
             },
             testID: 'sso.step',
           };
@@ -201,7 +224,7 @@ function SingleSignOn({ organisation }: { organisation: Membership }) {
           <TextAction
             label={t(which === 'untested' ? 'sso.test' : 'sso.turnOffRequired')}
             onPress={() => {
-              if (which === 'untested') void test();
+              if (which === 'untested') void test(page);
               else flip('required', false, () => which === 'removeRequired' && setAsk('remove'));
             }}
             testID={`sso.refused.${which}`}
@@ -214,7 +237,7 @@ function SingleSignOn({ organisation }: { organisation: Membership }) {
         {!form && status != null && says != null && (
           <SummaryCard
             size={kind === 'tabletPortrait' ? 'wide' : 'page'}
-            height={step == null ? 170 : 210}
+            height={stepKind == null ? 170 : 210}
             step={step}
             testID="sso.card"
           >
@@ -277,8 +300,10 @@ function SingleSignOn({ organisation }: { organisation: Membership }) {
                           on={page.on}
                           label={t('sso.title')}
                           locked={!page.ownerChanges}
+                          busy={testing != null}
                           stacked={kind === 'phone'}
                           onChange={(to) => {
+                            if (testInFlight.current) return;
                             if (!to && page.required) setRefusal('offRequired');
                             else if (to && page.test !== 'passed') setRefusal('untested');
                             else flip('on', to);
@@ -324,7 +349,8 @@ function SingleSignOn({ organisation }: { organisation: Membership }) {
                 {(page.test === 'passed' || page.on) && (
                   <TextAction
                     label={t('sso.testAgain')}
-                    onPress={() => void test()}
+                    off={testing != null}
+                    onPress={() => void test(page)}
                     testID="sso.testAgain"
                   />
                 )}

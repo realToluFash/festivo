@@ -22,13 +22,22 @@ import {
   readerZoneOf,
 } from '@soirely/domain';
 import { type Href, Redirect, router } from 'expo-router';
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
+import { fieldRefusal, type FieldRefusal, useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { DESTINATION_HREF } from '../kit/appNav.ts';
 import {
   BEST_WAY_KEYS,
@@ -48,8 +57,15 @@ import {
   shortDay,
   whatsAppUrl,
 } from '../kit/enquiries.ts';
+import {
+  type FilledFromEnquiry,
+  enquiryEventParts,
+  filledFromEnquiry,
+  staleChangeKey,
+} from '../kit/enquiryEvent.ts';
+import { eventHref } from '../kit/eventNav.ts';
 import { useServerNow } from '../kit/serverNow.ts';
-import { useLayout } from '../layout/useLayout.ts';
+import { useAccessibilitySizes, useLayout } from '../layout/useLayout.ts';
 import { useOffline } from '../offline.ts';
 import { afterFailedLoad } from '../offlineLoad.ts';
 import { useSignedIn } from '../signedIn.ts';
@@ -69,18 +85,22 @@ import { Fact, PagePart, StatusLine, StatusShape } from './EnquiryParts.tsx';
 import { EnquiryFormScreen } from './EnquiryFormScreen.tsx';
 import { EventsFailed } from './Events.tsx';
 import { Choices, NoteBox, SelectBox } from './EventEdits.tsx';
+import { EventNotice } from './EventNotice.tsx';
 import { Field, FieldError, TextField } from './Field.tsx';
 import { OverFrame } from './FrameOverlay.tsx';
 import { SheetBody, SheetLayer } from './FormLayers.tsx';
 import { Glyph } from './Glyph.tsx';
 import { type ListAndPageSpacing, ListAndPage, useListAndPageLayout } from './ListAndPage.tsx';
 import { LIST_EDGES, LIST_GAP } from './listFrame.ts';
+import { NewEventScreen } from './NewEvent.tsx';
 import { Notice } from './Notice.tsx';
+import { SETTLED_MS, ScreenScroll } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Pair, Pill } from './SettingsParts.tsx';
 import { LoadingBlock, PageToast, TextAction } from './Summary.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 import { phoneTabBarClearance } from './TodayCover.tsx';
+import { useSystemBack } from './useSystemBack.ts';
 
 type Telling =
   { kind: 'tell'; id: string } | { kind: 'offer'; id: string; saved: ConsultationTold };
@@ -187,7 +207,7 @@ export function EnquiryScreen({
         <LoadingBlock words={t('pending.loading')} />
       );
 
-    const alone = kind === 'phone' && (load.kind === 'failed' || load.kind === 'notFound');
+    const alone = load.kind === 'failed' || load.kind === 'notFound';
 
     return (
       <AppFrame
@@ -237,6 +257,25 @@ export function EnquiryScreen({
   );
 }
 
+function NotOpenNotice({
+  words,
+  titleRef,
+}: {
+  words: string;
+  titleRef: RefObject<TextHandle | null>;
+}) {
+  const scroll = useContext(ScreenScroll);
+
+  useEffect(() => {
+    scroll?.ref.current?.scrollTo({ y: 0, animated: true });
+    const focus = setTimeout(() => moveScreenReaderFocus(titleRef.current), SETTLED_MS);
+
+    return () => clearTimeout(focus);
+  }, [scroll, titleRef]);
+
+  return <EventNotice tone="broken" words={words} />;
+}
+
 function EnquiryLoaded({
   organisation,
   enquiry,
@@ -277,11 +316,17 @@ function EnquiryLoaded({
   const [assignees, setAssignees] = useState<readonly EnquiryPerson[]>([]);
   const [editOpen, setEditOpen] = useState(false);
   const [edits, setEdits] = useState(0);
-  const [notOpen, setNotOpen] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
   const [asking, setAsking] = useState<DeleteAsking | null>(null);
+  const [raceEvent, setRaceEvent] = useState<Enquiry['event']>(null);
+  const [making, setMaking] = useState<{ n: number; filled: FilledFromEnquiry } | null>(null);
+  const [newOpen, setNewOpen] = useState(false);
   const editOpener = useRef<ViewInstance>(null);
+  const createOpener = useRef<ViewInstance>(null);
+  const parts = enquiryEventParts(enquiry);
   const wide = layout !== 'phone';
   const docked = layout === 'tabletLandscape';
+  const inHead = !useAccessibilitySizes() && docked;
   const lost = enquiry.lost;
   const won = enquiry.status === 'won';
   const erased = enquiry.erasedAt != null;
@@ -293,7 +338,7 @@ function EnquiryLoaded({
         : t(won ? 'enquiries.tabs.won' : 'enquiries.open');
   const mayEdit = enquiry.may.edit;
 
-  const remove = () => {
+  const remove = (sendingSaid: () => Promise<void>) => {
     if (asking === 'deleting') return;
     if (stale != null) {
       setAsking('offline');
@@ -301,13 +346,38 @@ function EnquiryLoaded({
     }
     setAsking('deleting');
     api.deleteEnquiry(organisation.id, enquiry.id).then(
-      () => {
+      async () => {
+        await sendingSaid();
         markEnquiryDeleted();
         router.dismissTo(ENQUIRIES_HREF as Href);
       },
-      (error: unknown) => setAsking(deleteRefusal(error)),
+      async (error: unknown) => {
+        const refusal = deleteRefusal(error);
+        if (refusal === 'race') await sendingSaid();
+        setAsking(refusal);
+        if (refusal === 'race')
+          api.enquiry(organisation.id, enquiry.id).then(
+            (next) => setRaceEvent(next.event),
+            () => undefined,
+          );
+      },
     );
   };
+  const eventLink = (event: Enquiry['event'], testID: string) =>
+    event != null && (
+      <View style={styles.start}>
+        <TextAction
+          label={event.name}
+          after="chevron"
+          wraps
+          onPress={() => {
+            setAsking(null);
+            router.push(eventHref(event.id));
+          }}
+          testID={testID}
+        />
+      </View>
+    );
   const deleteSheet = asking != null && (
     <DeleteSheet
       asking={asking}
@@ -316,11 +386,12 @@ function EnquiryLoaded({
           ? t('enquiries.delete.bodyErased')
           : t('enquiries.delete.body', { client: enquiry.clientName ?? '' })
       }
-      won={<WonNote />}
+      won={<WonNote after={eventLink(raceEvent, 'enquiry.delete.event')} />}
       onKeep={() => setAsking(null)}
       onDelete={remove}
       onCloseRace={() => {
         setAsking(null);
+        setRaceEvent(null);
         reload();
       }}
     />
@@ -328,6 +399,18 @@ function EnquiryLoaded({
   const deleteFoot = enquiry.may.delete && (
     <DeleteFoot erased={erased} onPress={() => setAsking('confirm')} />
   );
+
+  const told =
+    telling == null ? null : (enquiry.consultations.find((one) => one.id === telling.id) ?? null);
+  const closePanel =
+    booking != null
+      ? () => setBooking(null)
+      : telling != null && told != null
+        ? () => setTelling(null)
+        : closing
+          ? () => setClosing(false)
+          : null;
+  useSystemBack(docked && !erased && closePanel != null, () => closePanel?.());
 
   if (erased)
     return (
@@ -354,11 +437,32 @@ function EnquiryLoaded({
 
       return true;
     } catch (error) {
+      const answered =
+        error instanceof ApiError && (error.status === 422 || error.is('enquiry_has_event'));
       if (error instanceof ApiError && error.status === 404) onGone();
-      else if (!(error instanceof ApiError && error.status === 422))
-        tell(t('enquiries.page.notChanged'));
+      else if (!answered) tell(t('enquiries.page.notChanged'));
       throw error;
     }
+  };
+  const reloadSaying = (words: string) => {
+    changed(api.enquiry(organisation.id, enquiry.id)).then(
+      () => setRefused(words),
+      () => undefined,
+    );
+  };
+  const stayedWon = (error: unknown, change: 'reopen' | 'close'): boolean => {
+    const key = staleChangeKey(error, change);
+    if (key != null) reloadSaying(t(key));
+
+    return key != null;
+  };
+  const createEvent = () => {
+    setRefused(null);
+    setMaking((was) => ({
+      n: (was?.n ?? 0) + 1,
+      filled: filledFromEnquiry(organisation, enquiry, (type) => t(`eventTypes.${type}`)),
+    }));
+    setNewOpen(true);
   };
 
   const openAssign = () => {
@@ -404,8 +508,6 @@ function EnquiryLoaded({
     ],
   ];
 
-  const told =
-    telling == null ? null : (enquiry.consultations.find((one) => one.id === telling.id) ?? null);
   /** After a save, the offer to tell the client in place of the toast, while there is something to tell. */
   const offer = (next: Enquiry, id: string | undefined, saved: ConsultationTold, said: string) => {
     onEnquiry(next);
@@ -438,10 +540,7 @@ function EnquiryLoaded({
         }}
         onNotOpen={() => {
           setBooking(null);
-          changed(api.enquiry(organisation.id, enquiry.id)).then(
-            () => setNotOpen(true),
-            () => undefined,
-          );
+          reloadSaying(t('enquiries.consultations.notOpen'));
         }}
       />
     ) : telling != null && told != null ? (
@@ -472,15 +571,30 @@ function EnquiryLoaded({
           cancels={cancelledByLost(enquiry.consultations)}
           onKeep={() => setClosing(false)}
           onConfirm={async (reason, line) => {
-            await changed(
-              api.closeEnquiryAsLost(organisation.id, enquiry.id, reason, line),
-              t('enquiries.closed'),
-            );
+            try {
+              await changed(
+                api.closeEnquiryAsLost(organisation.id, enquiry.id, reason, line),
+                t('enquiries.closed'),
+              );
+            } catch (error) {
+              if (!stayedWon(error, 'close')) throw error;
+            }
             setClosing(false);
           }}
         />
       )
     );
+
+  const createButton = (
+    <Pill
+      ref={createOpener}
+      label={t('enquiries.event.create')}
+      onPress={createEvent}
+      height={inHead ? tokens.sizeHit : tokens.sizeHitPhonePrimary}
+      full={!inHead}
+      testID="enquiry.createEvent"
+    />
+  );
 
   const page = (
     <>
@@ -492,13 +606,32 @@ function EnquiryLoaded({
           </Text>
         </View>
       )}
-      {notOpen && (
-        <Notice
-          tone="broken"
-          mark={tokens.marks.broken.glyph}
-          body={t('enquiries.consultations.notOpen')}
-          announce
-        />
+      {refused != null && <NotOpenNotice words={refused} titleRef={titleRef} />}
+      {parts.creates && !inHead && createButton}
+      {parts.memberLine && (
+        <View style={styles.memberLine} testID="enquiry.event.memberLine">
+          <Glyph name="info" size={18} ink={tokens.colorInkSecondary} />
+          <Text size={15} weight="medium" style={[styles.secondary, styles.grow]}>
+            {t('enquiries.event.memberLine')}
+          </Text>
+        </View>
+      )}
+      {parts.eventDeleted && <EventNotice tone="quiet" words={t('enquiries.event.eventDeleted')} />}
+      {parts.became != null && (
+        <View style={styles.banner} testID="enquiry.won">
+          <Text size={17} weight="bold" accessibilityRole="header">
+            {t('enquiries.tabs.won')}
+          </Text>
+          <View style={styles.start}>
+            <TextAction
+              label={t('enquiries.event.became', { event: parts.became.name })}
+              after="chevron"
+              wraps
+              onPress={() => router.push(eventHref(parts.became?.id ?? ''))}
+              testID="enquiry.won.event"
+            />
+          </View>
+        </View>
       )}
       {enquiry.readsAsLeader && <LeaderReadsNotice enquiry={enquiry} />}
       {enquiry.erasesOn != null && (
@@ -509,7 +642,7 @@ function EnquiryLoaded({
       {lost != null && (
         <View style={styles.banner} testID="enquiry.lost">
           <View style={styles.bannerHead}>
-            <StatusShape lost />
+            <StatusShape status="lost" />
             <Text size={17} weight="bold" accessibilityRole="header" style={styles.grow}>
               {status}
             </Text>
@@ -527,7 +660,7 @@ function EnquiryLoaded({
                   void changed(
                     api.reopenEnquiry(organisation.id, enquiry.id),
                     t('enquiries.reopened'),
-                  ).catch(() => undefined)
+                  ).catch((error: unknown) => stayedWon(error, 'reopen'))
                 }
                 testID="enquiry.reopen"
               />
@@ -615,17 +748,18 @@ function EnquiryLoaded({
       </PagePart>
 
       <ConsultationsPart
+        wide={wide}
         enquiry={enquiry}
         arrived={arrived?.id ?? null}
         onBook={() => {
           setClosing(false);
-          setNotOpen(false);
+          setRefused(null);
           setTelling(null);
           setBooking({ change: null });
         }}
         onChange={(change) => {
           setClosing(false);
-          setNotOpen(false);
+          setRefused(null);
           setTelling(null);
           setBooking({ change });
         }}
@@ -667,7 +801,9 @@ function EnquiryLoaded({
           />
         </View>
       )}
-      {won && enquiry.may.assign && <WonNote />}
+      {won && enquiry.may.assign && (
+        <WonNote after={eventLink(enquiry.event, 'enquiry.won.deleteEvent')} />
+      )}
       {deleteFoot}
     </>
   );
@@ -693,7 +829,8 @@ function EnquiryLoaded({
       titleRef={titleRef}
       offline={stale}
       back={{ ...back, overTop: true }}
-      underTitle={<StatusLine lost={enquiry.status === 'lost'} words={status} />}
+      underTitle={<StatusLine status={enquiry.status} words={status} />}
+      besideTitle={parts.creates && inHead ? createButton : undefined}
       listUnderTabs
     >
       {docked && panel !== false ? (
@@ -778,6 +915,25 @@ function EnquiryLoaded({
           onOpenSame={(other) => {
             setEditOpen(false);
             router.push(enquiryHref(other) as Href);
+          }}
+        />
+      )}
+      {making != null && (
+        <NewEventScreen
+          key={making.n}
+          open={newOpen}
+          organisation={organisation}
+          opener={createOpener}
+          filled={making.filled}
+          onClose={() => setNewOpen(false)}
+          onCreated={(eventId) => {
+            setNewOpen(false);
+            reload();
+            router.push(eventHref(eventId));
+          }}
+          onNotOpen={() => {
+            setNewOpen(false);
+            reloadSaying(t('enquiries.event.notOpen'));
           }}
         />
       )}
@@ -892,7 +1048,7 @@ function ErasedEnquiry({
       titleRef={titleRef}
       offline={stale}
       back={{ ...back, overTop: true }}
-      underTitle={<StatusLine lost words={status} />}
+      underTitle={<StatusLine status="lost" words={status} />}
       listUnderTabs
     >
       <ListAndPage
@@ -931,6 +1087,7 @@ function Notes({
   const { t } = useTranslation();
   const [typed, setTyped] = useState('');
   const [tried, setTried] = useState(false);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const [editing, setEditing] = useState<{
@@ -938,6 +1095,7 @@ function Notes({
     text: string;
     tried: boolean;
     refused: string | null;
+    attempt?: FieldRefusal<undefined>;
   } | null>(null);
   const words = (problem: 'blank' | 'long' | null) =>
     problem == null
@@ -958,7 +1116,11 @@ function Notes({
 
   const add = () => {
     setTried(true);
-    if (busy || enquiryNoteProblem(typed) != null) return;
+    if (busy) return;
+    if (enquiryNoteProblem(typed) != null) {
+      reportRefusal();
+      return;
+    }
     setBusy(true);
     onAdd(typed.trim()).then(
       () => {
@@ -969,6 +1131,7 @@ function Notes({
       },
       (error: unknown) => {
         setRefused(serverSaid(error));
+        reportRefusal();
         setBusy(false);
       },
     );
@@ -976,7 +1139,7 @@ function Notes({
   const saveEdit = () => {
     if (editing == null || busy) return;
     if (enquiryNoteProblem(editing.text) != null) {
-      setEditing({ ...editing, tried: true });
+      setEditing({ ...editing, tried: true, attempt: fieldRefusal(undefined) });
       return;
     }
     setBusy(true);
@@ -986,7 +1149,11 @@ function Notes({
         setBusy(false);
       },
       (error: unknown) => {
-        setEditing((before) => (before == null ? null : { ...before, refused: serverSaid(error) }));
+        setEditing((before) =>
+          before == null
+            ? null
+            : { ...before, refused: serverSaid(error), attempt: fieldRefusal(undefined) },
+        );
         setBusy(false);
       },
     );
@@ -1003,6 +1170,7 @@ function Notes({
           <Field
             label={t('enquiries.page.addNote')}
             error={addProblem}
+            errorAttempt={errorAttempt}
             {...(length >= NOTE_COUNTER_FROM
               ? {
                   help: t('enquiries.form.counter', {
@@ -1041,7 +1209,11 @@ function Notes({
       {notes.map((note) =>
         editing?.id === note.id ? (
           <View key={note.id} style={styles.note} testID={`enquiry.note.${note.id}.editing`}>
-            <Field label={t('enquiries.page.notes', { count: notes.length })} error={editProblem}>
+            <Field
+              label={t('enquiries.page.notes', { count: notes.length })}
+              error={editProblem}
+              errorAttempt={editing.attempt}
+            >
               <NoteBox
                 accessibilityLabel={t('enquiries.page.notes', { count: notes.length })}
                 value={editing.text}
@@ -1119,6 +1291,7 @@ function CloseAsLost({
   const [reason, setReason] = useState<EnquiryLostReason | null>(null);
   const [line, setLine] = useState('');
   const [tried, setTried] = useState(false);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const reasonProblem = tried && reason == null ? t('enquiries.refusal.reason') : null;
@@ -1129,14 +1302,20 @@ function CloseAsLost({
       : null);
   const confirm = () => {
     setTried(true);
-    if (busy || reason == null || enquiryLostLineTooLong(line)) return;
+    if (busy) return;
+    if (reason == null || enquiryLostLineTooLong(line)) {
+      reportRefusal();
+      return;
+    }
     setBusy(true);
     onConfirm(reason, enquiryLostLine(line)).then(
       () => setBusy(false),
       (error: unknown) => {
         setBusy(false);
-        if (error instanceof ApiError && error.status === 422)
+        if (error instanceof ApiError && error.status === 422) {
           setRefused(error.fieldErrors().line ?? null);
+          reportRefusal();
+        }
       },
     );
   };
@@ -1166,12 +1345,13 @@ function CloseAsLost({
           onPick={setReason}
           testID="enquiry.close.reason"
         />
-        {reasonProblem != null && <FieldError message={reasonProblem} />}
+        {reasonProblem != null && <FieldError message={reasonProblem} attempt={errorAttempt} />}
       </View>
       <Field
         label={t('enquiries.page.anythingToAdd')}
         pill={t('enquiries.form.optional')}
         error={lineProblem}
+        errorAttempt={errorAttempt}
       >
         <TextField
           accessibilityLabel={t('enquiries.page.anythingToAdd')}
@@ -1238,6 +1418,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   bannerHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  memberLine: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   facts: { gap: tokens.spaceMd },
   factsWide: { flexDirection: 'row', flexWrap: 'wrap', rowGap: tokens.spaceMd },
   factWide: { width: '50%', paddingRight: tokens.spaceLg },

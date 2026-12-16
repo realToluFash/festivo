@@ -54,7 +54,8 @@ export type PersonKey =
   | 'mateo'
   | 'lea'
   | 'joao'
-  | 'ngozi';
+  | 'ngozi'
+  | `before${number}`;
 export type ManyKey = 'parking' | 'invite' | 'receipts' | 'change' | 'auto';
 export type ToGroup = 'all' | 'coming' | 'notReplied';
 export type Token = 'Greeting' | 'Event' | 'Date' | 'Hosts';
@@ -140,6 +141,7 @@ export const ANSWERS: Partial<Record<GuestKey, string>> = {
   kwame: 'Formal: suits and long dresses are welcome.',
   lucia: 'Yes: free parking under the hotel, entrance on Calle Mayor.',
   valentina: 'Yes. It leaves the hotel at 17:00 and again at 17:30.',
+  marta: 'You are welcome, Marta. See you on Thursday.',
 };
 
 /** What Soirely's notice to each guest costs, by channel: sc-3928's table for their number's country, an SMS by the part (sc-3946). */
@@ -476,6 +478,10 @@ export type GroupKey =
   | 'skipped'
   | 'none'
   | 'cant'
+  | 'stopped'
+  | 'pageOnly'
+  | 'noEmail'
+  | 'tooLate'
   | 'reached';
 
 export interface ReachGroup {
@@ -959,17 +965,6 @@ export const PLACE = {
   name: 'Rosewood London',
   address: '252 High Holborn, London WC1V 7EN',
   place: 'Rosewood London, London',
-};
-
-export const RESEND = {
-  count: 3,
-  unconfirmed: 2,
-  stillCant: 8,
-  names: [
-    `Joaquín Ruiz · ${W.noEmail} · ${W.noPhone}`,
-    `Sophie Laurent · ${W.unsubscribed} · ${W.stoppedTexts}`,
-  ],
-  credits: 2,
 };
 
 export const TELL = {

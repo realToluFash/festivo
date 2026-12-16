@@ -19,6 +19,7 @@ use Psl\Vec;
  * @phpstan-type GuestVariant array{id: string, name: string, allergens: list<string>, diets: list<string>}
  * @phpstan-type GuestDish array{id: string, name: string, description: ?string, allergens: ?list<string>, diets: list<string>, variants: list<GuestVariant>, choices: list<GuestChoice>}
  * @phpstan-type GuestCourse array{id: string, name: string, answer: string, skippable: bool, picksClose: array{at: string, source: string, closed: bool}, default: ?CourseDefault, dishes: list<GuestDish>}
+ * @phpstan-type OfferedCourse array{id: string, name: string, answer: string, skippable: bool, picksClose: ?array{at: string, source: string, closed: bool}, default: ?CourseDefault, dishes: list<GuestDish>}
  */
 final readonly class GuestMenu
 {
@@ -29,6 +30,22 @@ final readonly class GuestMenu
 
     /** @return list<GuestCourse> each course that asks, with only what a guest is offered (sc-3907) */
     public function menu(Event $event): array
+    {
+        $asked = [];
+
+        foreach ($this->offered($event) as $course) {
+            $close = $course['picksClose'];
+
+            if (null !== $close && [] !== $course['dishes']) {
+                $asked[] = [...$course, 'picksClose' => $close];
+            }
+        }
+
+        return $asked;
+    }
+
+    /** @return list<OfferedCourse> every course, asking or not, with only what a guest is offered */
+    public function offered(Event $event): array
     {
         $courses = Type\vec(Type\shape([
             'id' => Type\string(),
@@ -53,10 +70,9 @@ final readonly class GuestMenu
         $choiceShape = Type\shape(['id' => Type\string(), 'question' => Type\string(), 'pick' => Type\int(), 'required' => Type\bool(), 'draft' => Type\bool(), 'options' => Type\vec(Type\mixed_dict())], true);
         $optionShape = Type\shape(['id' => Type\string(), 'name' => Type\string(), 'allergens' => Type\vec(Type\string())], true);
 
-        $asked = [];
+        $offered = [];
 
         foreach ($courses as $course) {
-            $close = $course['picksClose'];
             $dishes = [];
 
             foreach ($course['dishes'] as $sent) {
@@ -109,22 +125,18 @@ final readonly class GuestMenu
                 ];
             }
 
-            if (null === $close || [] === $dishes) {
-                continue;
-            }
-
-            $asked[] = [
+            $offered[] = [
                 'id' => $course['id'],
                 'name' => $course['name'],
                 'answer' => $course['answer'],
                 'skippable' => $course['skippable'],
-                'picksClose' => $close,
+                'picksClose' => $course['picksClose'],
                 'default' => $course['default'],
                 'dishes' => $dishes,
             ];
         }
 
-        return $asked;
+        return $offered;
     }
 
     /**

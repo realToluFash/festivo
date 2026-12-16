@@ -32,6 +32,7 @@ import {
 } from '../notificationsUnread.ts';
 import { tokens } from '../theme/tokens.ts';
 import { type BellRowData, BellBody, BellFrame, BellMute } from './BellParts.tsx';
+import { bellRowContext } from './bellRowContext.ts';
 import { useEventMute } from './MuteEventCard.tsx';
 import { Notice } from './Notice.tsx';
 import { OfflineBand } from './OfflineBand.tsx';
@@ -291,10 +292,9 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
       category: item.category,
       title: item.title,
       lines: item.lines,
-      where:
-        item.eventName == null
-          ? when(item.createdAt)
-          : t('notifications.whereWhen', { event: item.eventName, when: when(item.createdAt) }),
+      where: bellRowContext(item, when, (event, time) =>
+        t('notifications.whereWhen', { event, when: time }),
+      ),
       unread: !item.read,
       muted: item.muted,
       more:

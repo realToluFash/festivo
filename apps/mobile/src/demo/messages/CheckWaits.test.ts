@@ -5,11 +5,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type Ask,
-  WAITS_STARTS,
   askAnswered,
+  notSentWords,
   pressAsk,
   sendWithout,
   toldLineOf,
+  WAITS_STARTS,
   waitsCheckOf,
 } from './CheckWaits.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
@@ -36,7 +37,7 @@ const CHECKS = [
   'checkWaitsNoEmail',
   'checkWaitsOnly',
 ] as const;
-const ASKS = ['askOwner', 'askSent', 'askSentOne', 'askFailed'] as const;
+const ASKS = ['askOwner', 'askSent', 'askSentOne', 'askFailed', 'askLimited'] as const;
 
 function viewOf(m: Messages) {
   return waitsCheckOf(m.draft ?? blankDraft(), m.balance);
@@ -185,6 +186,23 @@ describe('the check with credits enough (pm #36950)', () => {
   });
 });
 
+describe('past the hourly limit (sc-171229)', () => {
+  it('says when on the reader’s clock, and in a moment when the 429 could not say', () => {
+    const at = Date.parse('2026-12-14T10:27:00Z');
+
+    expect(notSentWords(at, 'en-GB', 'Europe/London')).toBe('Not sent. Try again at 10:27.');
+    expect(notSentWords(at, 'en-GB', 'Africa/Lagos')).toBe('Not sent. Try again at 11:27.');
+    expect(notSentWords(null)).toBe('Not sent. Try again in a moment.');
+  });
+
+  it('can be pressed again, and a second press while sending sends nothing more', () => {
+    const again = pressAsk('limited');
+    expect(again).toEqual({ ask: 'asking', sends: true });
+    expect(pressAsk(again.ask).sends).toBe(false);
+    expect(askAnswered(again.ask, false)).toBe('failed');
+  });
+});
+
 describe('who reads it', () => {
   it('gives Folake Adeyemi, Owner, the app’s line, and Bisi Okafor, Admin, Ask an owner', () => {
     for (const state of CHECKS) expect(startOf(state, false).waits?.canBill).toBe(true);
@@ -194,6 +212,7 @@ describe('who reads it', () => {
       'sent',
       'sent',
       'failed',
+      'limited',
     ]);
     expect(startOf('askSentOne', false).waits?.owners).toBe(1);
     expect(say.ownersAsked(2)).toBe('The owners have been sent the link to Plan and billing.');
@@ -262,7 +281,7 @@ describe('the demo home', () => {
       [...CHECKS, ...ASKS, 'sendWithout'].includes(board.state as never),
     ).map((board) => board.href);
 
-    expect(hrefs).toHaveLength(10);
+    expect(hrefs).toHaveLength(11);
     expect(hrefs[0]).toBe('/demo/events/evt-wed-4?area=messages&state=checkWaitsWa');
   });
 });

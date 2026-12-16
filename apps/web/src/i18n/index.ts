@@ -15,6 +15,7 @@
 import {
   DEFAULT_LOCALE,
   LOCALE_CODES,
+  PLAN_NAMES,
   followNumberLocales,
   followPluralLocales,
   followValueStops,
@@ -32,7 +33,12 @@ import pt from './locales/pt.json';
 
 export const LANGUAGE_KEY = 'soirely:language';
 
-const RESOURCES = { en, es, fr, pt } as const;
+export const RESOURCES = {
+  en: { ...en, plan: { name: PLAN_NAMES.en } },
+  es: { ...es, plan: { name: PLAN_NAMES.es } },
+  fr: { ...fr, plan: { name: PLAN_NAMES.fr } },
+  pt: { ...pt, plan: { name: PLAN_NAMES.pt } },
+} as const;
 
 export async function initI18n(): Promise<void> {
   await i18next

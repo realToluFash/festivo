@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -124,6 +125,33 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
     expect(within(dialog).queryByRole('alert')).toBeNull();
   });
 
+  it.each([
+    ['tellHeld', 'Tell 130 guests?', 'bothHeld'],
+    ['tellHeldWhatsApp', 'Tell 130 guests?', 'whatsAppHeld'],
+    ['tellHeldWhatsAppNoEmail', 'Tell 4 guests?', 'whatsAppHeldNoEmail'],
+  ])('uses the production hold family in %s', async (state, title, key) => {
+    const dialog = await sheet(state, title);
+
+    try {
+      await act(() => i18next.changeLanguage('cimode'));
+      expect(within(dialog).getByText(`tellGuests.${key}`)).toBeDefined();
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
+  });
+
+  it.each([
+    ['tellHeld', 'Tell 130 guests?', false],
+    ['tellDates', 'Tell 130 guests?', true],
+  ])(
+    'in %s shows the balance after sending only while nothing waits',
+    async (state, title, shows) => {
+      const dialog = await sheet(state, title);
+
+      expect(within(dialog).queryByText(/Balance after sending/) != null).toBe(shows);
+    },
+  );
+
   it('opens See who in place, in alphabetical order, and closes it again', SLOW, async () => {
     const dialog = await sheet('tellSeeWho');
     const who = within(dialog).getByRole('button', { name: 'See who' });
@@ -193,12 +221,36 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
     expect(screen.getByText('130 guests · Email, SMS and WhatsApp')).toBeDefined();
     expect(screen.getByText('Changed: Adaeze & Tunde’s wedding')).toBeDefined();
     expect(screen.getAllByText(/Reached 128 of 130/u).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/seen by/iu)).toBeNull();
+  });
+
+  it.each([
+    ['changeSentCallOff', 'Called off: Adaeze & Tunde’s wedding'],
+    ['changeSentEndNow', 'Ended early: Adaeze & Tunde’s wedding'],
+    ['changeSentLink', 'Your new link: Adaeze & Tunde’s wedding'],
+  ] as const)('titles %s’s opened card with the guest’s subject', SLOW, async (state, subject) => {
+    open(state);
+
+    expect(await screen.findByText(subject, {}, WAIT)).toBeDefined();
+    expect(screen.queryByText('Changed: Adaeze & Tunde’s wedding')).toBeNull();
+  });
+
+  it('says a new link’s guest is no longer on the guest list once removed', SLOW, async () => {
+    open('changeSentGone');
+
+    expect(
+      await screen.findByText('No recipients remain on the guest list', {}, WAIT),
+    ).toBeDefined();
+    expect(screen.getAllByText(/To a guest no longer on the guest list/u).length).toBeGreaterThan(
+      0,
+    );
+    expect(screen.queryByText(/To Kwame Mensah/u)).toBeNull();
   });
 
   it('opens Tell Kwame Mensah over Guests after Replace link', SLOW, async () => {
     const dialog = await sheet('tellLink', 'Tell Kwame Mensah?');
 
     expect(within(dialog).queryByText('Invited guests, except those not coming.')).toBeNull();
-    expect(within(dialog).getByText(/Texts and WhatsApp messages use 5 credits\./u)).toBeDefined();
+    expect(within(dialog).getByText(/^WhatsApp messages use 5 credits\./u)).toBeDefined();
   });
 });

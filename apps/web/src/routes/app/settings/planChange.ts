@@ -51,7 +51,7 @@ export function roomierPlan(comparison: PlanComparison, met: string | null): Pla
 }
 
 export function planName(plan: string, t: TFunction): string {
-  return t(`planAndBilling.planName.${plan}`);
+  return t(`plan.name.${plan}`);
 }
 
 export function amountWords(amount: PlanAmount, key: LimitKey, t: TFunction, locale: string) {

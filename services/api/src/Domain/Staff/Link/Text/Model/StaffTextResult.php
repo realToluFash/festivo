@@ -22,7 +22,7 @@ final readonly class StaffTextResult
         return new self(0, 0, 0, null, 0, 0);
     }
 
-    /** @param ?array{0: 'sending'|'held'|'waits', 1: ?string} $outcome null for a person passed by */
+    /** @param ?array{0: 'sending'|'held'|'waits'|'unpriced', 1: ?string} $outcome null for a person passed by; one with no price to send at is on none of the lines, and their row says why */
     public function with(?array $outcome): self
     {
         return match ($outcome[0] ?? null) {

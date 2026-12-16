@@ -93,10 +93,12 @@ def command(values, folder, name, prompt, allowed=(), denied=(), extra=None, rea
     # The tool lists take every word after them, so `--` keeps the prompt out of the last one.
     argv += ["--", prompt]
     env = runner.account_env(folder)
-    env.update(extra or {})
     # A daemon `claude --bg` starts would pass the mark to every session under the account,
     # and the run's end would stop them all; the session gets it through --settings.
+    env.update({key: value for key, value in (extra or {}).items()
+                if key not in leftovers.RUN_KEYS})
     env.pop(leftovers.MARK, None)
+    env.pop(leftovers.SHELLS, None)
     return argv, env
 
 

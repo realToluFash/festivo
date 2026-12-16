@@ -36,7 +36,7 @@ class TwoFactorFactor
 
     /** The newest time step a code was accepted for: one at or before it is a replay. */
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
-    private ?string $lastAcceptedStep = null;
+    private ?int $lastAcceptedStep = null;
 
     public function __construct(User $user, #[SensitiveParameter] string $encryptedSecret)
     {
@@ -72,11 +72,11 @@ class TwoFactorFactor
 
     public function getLastAcceptedStep(): ?int
     {
-        return null === $this->lastAcceptedStep ? null : (int) $this->lastAcceptedStep;
+        return $this->lastAcceptedStep;
     }
 
     public function accepted(int $step): void
     {
-        $this->lastAcceptedStep = (string) $step;
+        $this->lastAcceptedStep = $step;
     }
 }

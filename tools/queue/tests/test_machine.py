@@ -352,3 +352,20 @@ class WorkerTools(unittest.TestCase):
         maestro = pathlib.Path(self.folder.name) / ".maestro" / "bin"
         maestro.mkdir(parents=True)
         self.assertEqual(machine.tool_folders(), [node, str(maestro)])
+
+    def test_dockers_own_folder_is_added_only_when_it_is_there(self):
+        self.assertEqual(machine.tool_folders(), [])
+        docker = pathlib.Path(self.folder.name) / ".docker" / "bin"
+        docker.mkdir(parents=True)
+        self.assertEqual(machine.tool_folders(), [str(docker)])
+
+    def test_node_then_maestro_then_docker_when_all_three_are_there(self):
+        self.install("v22.18.0")
+        self.alias("default", "22")
+        node = str(self.nvm / "versions" / "node" / "v22.18.0" / "bin")
+        home = pathlib.Path(self.folder.name)
+        maestro = home / ".maestro" / "bin"
+        docker = home / ".docker" / "bin"
+        maestro.mkdir(parents=True)
+        docker.mkdir(parents=True)
+        self.assertEqual(machine.tool_folders(), [node, str(maestro), str(docker)])

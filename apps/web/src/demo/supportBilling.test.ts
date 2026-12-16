@@ -5,16 +5,40 @@ import {
   lastCell,
   limitOf,
   meterCell,
+  neverOnEnterprise,
   paddleLink,
   sampleFor,
   signedCredits,
   supportBillingStateOf,
+  wholeIn,
 } from './supportBilling.ts';
 
 describe('Billing in the support console (sc-3952)', () => {
   it('falls back to every section filled for an unknown state', () => {
     expect(supportBillingStateOf('nope')).toBe('filled');
     expect(supportBillingStateOf('notFound')).toBe('notFound');
+  });
+
+  it('knows an organisation never on Enterprise from its plan changes (sc-150569)', () => {
+    const free = sampleFor('free', null);
+    if (free == null) throw new Error('no Free sample');
+    expect(neverOnEnterprise(free)).toBe(true);
+    const left = {
+      ...free,
+      history: [
+        ...free.history,
+        {
+          id: 'x',
+          at: '2026-11-01T00:00:00Z',
+          kind: 'plan' as const,
+          from: 'enterprise',
+          to: 'free',
+          agent: null,
+        },
+      ],
+    };
+    expect(neverOnEnterprise(left)).toBe(false);
+    expect(neverOnEnterprise({ ...free, plan: 'enterprise' })).toBe(false);
   });
 
   it('has no organisation when it is not found', () => {
@@ -55,5 +79,23 @@ describe('Billing in the support console (sc-3952)', () => {
   it('signs credits with a true minus', () => {
     expect(signedCredits(-1_180)).toBe('−1,180');
     expect(signedCredits(3_000)).toBe('+3,000');
+  });
+});
+
+describe('a whole number in the console’s language (sc-169217)', () => {
+  it('reads in the locale it is given', () => {
+    expect(wholeIn('4,000', 'en-GB')).toBe(4000);
+    expect(wholeIn('4.000', 'es-ES')).toBe(4000);
+    expect(wholeIn('4,000', 'es-ES')).toBeNull();
+  });
+});
+
+describe('the contract-cancelled sample (sc-174735)', () => {
+  it('credits its period on 2 Nov, when the contract began, and never on a 14th', () => {
+    const ledger = sampleFor('contractCancelled', null)?.ledger ?? [];
+    const renewal = ledger.filter((entry) => entry.kind === 'included' || entry.kind === 'lapsed');
+
+    expect(renewal.map((entry) => entry.at.slice(0, 10))).toEqual(['2026-11-02', '2026-11-02']);
+    expect(ledger.some((entry) => entry.at.startsWith('2026-11-14'))).toBe(false);
   });
 });

@@ -30,7 +30,7 @@ import {
 } from './supportOverride.ts';
 import '../components/SettingsParts.css';
 import '../components/desk.css';
-import './supportOverride.css';
+import '../routes/support/supportOverrides.css';
 
 const ADDING: readonly SupportOverrideState[] = [
   'overrideAdd',
@@ -48,11 +48,13 @@ interface Told {
 export function OverridesCard({
   org,
   plan,
+  neverEnterprise,
   start,
   fallback,
 }: {
   org: string;
   plan: PlanKey;
+  neverEnterprise: boolean;
   start: SupportOverrideState | null;
   fallback: ReactNode;
 }) {
@@ -152,6 +154,7 @@ export function OverridesCard({
         <AddDialog
           org={org}
           plan={plan}
+          neverEnterprise={neverEnterprise}
           start={start ?? 'overrides'}
           active={active}
           nextId={`o${String(list.length + 1)}`}
@@ -231,6 +234,7 @@ const SHOWN_AT_START: readonly SupportOverrideState[] = [
 function AddDialog({
   org,
   plan,
+  neverEnterprise,
   start,
   active,
   nextId,
@@ -239,6 +243,7 @@ function AddDialog({
 }: {
   org: string;
   plan: PlanKey;
+  neverEnterprise: boolean;
   start: SupportOverrideState;
   active: readonly Override[];
   nextId: string;
@@ -248,7 +253,9 @@ function AddDialog({
   const [form, setForm] = useState<OverrideForm>(formFor(start));
   const [pressed, setPressed] = useState(SHOWN_AT_START.includes(start));
   const [errors, setErrors] = useState<OverrideErrors>(() =>
-    SHOWN_AT_START.includes(start) ? checkOverride(formFor(start), plan, TODAY, active) : {},
+    SHOWN_AT_START.includes(start)
+      ? checkOverride(formFor(start), plan, TODAY, active, neverEnterprise)
+      : {},
   );
   const [focusFirst, setFocusFirst] = useState(0);
   const first = useRef<HTMLSelectElement>(null);
@@ -266,7 +273,7 @@ function AddDialog({
   const change = (next: OverrideForm) => {
     setForm(next);
     if (!pressed) return;
-    const now = checkOverride(next, plan, TODAY, active);
+    const now = checkOverride(next, plan, TODAY, active, neverEnterprise);
     setErrors((shown) => {
       const kept: OverrideErrors = {};
       for (const key of Object.keys(now) as OverrideField[]) {
@@ -279,14 +286,14 @@ function AddDialog({
   };
 
   const save = () => {
-    const found = checkOverride(form, plan, TODAY, active);
+    const found = checkOverride(form, plan, TODAY, active, neverEnterprise);
     setPressed(true);
     setErrors(found);
     if (Object.keys(found).length > 0) {
       setFocusFirst((n) => n + 1);
       return;
     }
-    const made = overrideOf(form, plan, nextId);
+    const made = overrideOf(form, plan, nextId, neverEnterprise);
     if (made != null) onAdd(made);
   };
 
@@ -295,6 +302,7 @@ function AddDialog({
       <WhatField
         selectRef={first}
         plan={plan}
+        neverEnterprise={neverEnterprise}
         value={form.target}
         error={errors.target ?? null}
         onChange={(picked) => change({ ...form, target: picked })}
@@ -344,18 +352,20 @@ function FieldError({ id, error }: { id: string; error: string | null }) {
 function WhatField({
   selectRef,
   plan,
+  neverEnterprise,
   value,
   error,
   onChange,
 }: {
   selectRef: RefObject<HTMLSelectElement | null>;
   plan: PlanKey;
+  neverEnterprise: boolean;
   value: string;
   error: string | null;
   onChange: (value: string) => void;
 }) {
   const id = useId();
-  const { limits, features } = liftable(plan);
+  const { limits, features } = liftable(plan, neverEnterprise);
 
   return (
     <div className="desk-field">

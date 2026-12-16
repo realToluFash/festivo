@@ -102,7 +102,7 @@ final readonly class Report
             ...([] === $run->verdicts ? [] : [
                 '| Property | Result |',
                 '| -------- | ------ |',
-                ...Vec\map($run->verdicts, static fn (array $verdict): string => Str\format('| %s | %s |', Str\replace($verdict[0]->label(), '|', '\|'), $verdict[1] ? 'pass' : '**fail**')),
+                ...Vec\map($run->verdicts, static fn (array $verdict): string => Str\format('| %s | %s |', Str\replace($verdict[0]->label(), '|', '\|'), $verdict[1]->value)),
                 '',
             ]),
             '| Response | Input | Output | Cache written | Cache read | USD |',
@@ -131,7 +131,7 @@ final readonly class Report
             '',
             '| Property | Passed |',
             '| -------- | ------ |',
-            ...Vec\map_with_key($byCheck, static fn (string $check, array $all): string => Str\format('| %s | %d of %d |', $check, Iter\count(Vec\filter($all, static fn (array $verdict): bool => $verdict[1])), Iter\count($all))),
+            ...Vec\map_with_key($byCheck, static fn (string $check, array $all): string => Str\format('| %s | %d of %d |', $check, Iter\count(Vec\filter($all, static fn (array $verdict): bool => $verdict[1]->passed())), Iter\count($all))),
             '',
             '## Tokens',
             '',

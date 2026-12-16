@@ -5,11 +5,20 @@ import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { shared } from './HowItsGoingParts.tsx';
+import { Glyph } from '../queue/QueueParts.tsx';
+import { PATHS, shared } from './HowItsGoingParts.tsx';
+import { OFFLINE_LINE } from './ServiceFireModel.ts';
 import type { View as RoomView } from './ServiceRoomModel.ts';
-import { viewsA11y, viewsFor } from './serviceUprightLayout.ts';
+import { fireParts, viewsA11y, viewsFor } from './serviceUprightLayout.ts';
 
 const NOTE = 'Firing and moving the room on are sc-4009’s, in their own demo (/demo/service-fire).';
+
+const COURSES_IN_ALL = 4;
+
+const MAINS_FIRED_AT = '20:12';
+
+const underWayLine = (course: string, number: number) =>
+  `Service · ${course} · course ${number} of ${COURSES_IN_ALL} since ${MAINS_FIRED_AT}`;
 
 const VIEW_WORDS: Record<RoomView, string> = {
   going: 'How it’s going',
@@ -53,26 +62,61 @@ export function ViewButtons({
   );
 }
 
-export function FireControls({ course, testPrefix }: { course: string; testPrefix: string }) {
+/** sc-4009's service line once started, for everyone who reads Service: a lead with service.manage also gets Fire and Next course, offline both stay drawn and off, the line under them saying why. */
+export function FireControls({
+  course,
+  number,
+  manage,
+  online,
+  wide,
+  testPrefix,
+}: {
+  course: string;
+  number: number;
+  manage: boolean;
+  online: boolean;
+  wide: boolean;
+  testPrefix: string;
+}) {
   const [pressed, setPressed] = useState(0);
+  const press = () => setPressed((n) => n + 1);
+  const parts = fireParts(course, manage, online);
   useReadOut(pressed === 0 ? null : NOTE, { answer: pressed });
   return (
-    <View style={styles.fire}>
-      <View style={styles.controls}>
-        <PrimaryButton
-          label={`Fire ${course}`}
-          grow
-          onPress={() => setPressed((n) => n + 1)}
-          testID={`${testPrefix}.fire`}
-        />
-        <SecondaryButton
-          label="Next course"
-          grow
-          onPress={() => setPressed((n) => n + 1)}
-          testID={`${testPrefix}.next`}
-        />
+    <View style={styles.fire} testID={`${testPrefix}.bar`}>
+      <View style={styles.line}>
+        <View style={styles.phase} />
+        <Text size={16} weight="semibold" style={[shared.grow, styles.number]}>
+          {underWayLine(course, number)}
+        </Text>
       </View>
-      {pressed > 0 && (
+      {parts.buttons && (
+        <View style={styles.controls}>
+          <PrimaryButton
+            label={parts.label}
+            off={!online}
+            grow={!wide}
+            onPress={press}
+            testID={`${testPrefix}.fire`}
+          />
+          <SecondaryButton
+            label="Next course"
+            off={!online}
+            grow={!wide}
+            onPress={press}
+            testID={`${testPrefix}.next`}
+          />
+        </View>
+      )}
+      {parts.offline && (
+        <View style={styles.line} testID={`${testPrefix}.offline`}>
+          <Glyph paths={PATHS.offline} ink={tokens.colorInk} side={16} />
+          <Text size={14} weight="semibold" style={shared.grow}>
+            {OFFLINE_LINE}
+          </Text>
+        </View>
+      )}
+      {online && pressed > 0 && (
         <Text size={14} style={shared.secondary}>
           {NOTE}
         </Text>
@@ -101,4 +145,7 @@ const styles = StyleSheet.create({
   viewOn: { backgroundColor: tokens.colorCard },
   fire: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
+  line: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, minHeight: 24 },
+  phase: { width: 12, height: 12, borderRadius: 6, backgroundColor: tokens.colorAccent },
+  number: { fontVariant: ['tabular-nums'] },
 });

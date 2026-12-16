@@ -1,3 +1,5 @@
+import { liveCounted, usesKey } from '../events/EventsWords.ts';
+
 /** Messaging B's English, as board/messaging-b-spec.md §9 lists it with its sources, and pm's 7 Nov calls (Hasn’t replied, Mark as done). */
 export const W = {
   messages: 'Messages',
@@ -64,6 +66,7 @@ export const W = {
   notCancelledWent: 'Not cancelled. It went before your Cancel reached Soirely.',
   sending: 'Sending…',
   whoItReached: 'Who it reached',
+  noRecipientsLeft: 'No recipients remain on the guest list',
   failed: 'Nothing was sent. There is no connection; your message is still here.',
   nothingWasSent: 'Nothing was sent',
   tryAgain: 'Try again',
@@ -83,6 +86,7 @@ export const W = {
   save: 'Save',
   saved: 'Saved',
   alreadyOnPage: 'The message is already on their page. Soirely tells them again by:',
+  alreadyOnPageFirst: 'The message is already on their page. Soirely tells them by:',
   filter: 'Filter',
   closeFilter: 'Close Filter',
   back: 'Back',
@@ -145,6 +149,13 @@ export const W = {
   today: 'Today',
   reachedWord: 'Reached',
   toAllGuests: 'To all guests',
+  changeToInvited: 'To invited guests, except those not coming',
+  changeToPaused: 'To everyone told about the pause',
+  changeToTables: 'To coming guests who have a table',
+  changeToMenu: 'To guests who need to choose again',
+  changeToEach: 'To the guests affected by each change',
+  changeToGone: 'To a guest no longer on the guest list',
+  goneAudience: 'A guest no longer on the guest list',
   londonTime: 'London time',
   chooseGuest: 'Choose the guest',
   whoIsThis: 'Who is this?',
@@ -200,6 +211,7 @@ export const W = {
   notConfirmed2: 'Not confirmed',
   optedOut: 'Opted out',
   noEmailOrPhone: 'No email or phone',
+  pageOnly: 'On their page only',
   nobodyMatches: 'Nobody matches',
   closedDraft: 'This event is a draft. Make it live to write to your guests.',
   closedEnded:
@@ -260,6 +272,7 @@ function countParts(waiting: number, notMatched: number): string[] {
 }
 
 export const say = {
+  askLimited: (time: string) => `Not sent. Try again at ${time}.`,
   section: (word: string, count: number) => `${word} · ${count}`,
   where: (where: string, text: string) => `${where} · ${text}`,
   automaticRow: (name: string) => `Automatic · ${name}`,
@@ -268,6 +281,7 @@ export const say = {
   doneBy: (name: string, time: string) =>
     `Done by ${name} at ${time}. It comes back to Needs you if they write again.`,
   doneByShort: (name: string) => `Done by ${name}`,
+  doneByMany: (name: string, time: string) => `Done by ${name} at ${time}.`,
   badgeName: (waiting: number, notMatched: number) =>
     ['Messages', ...countParts(waiting, notMatched)].join(', '),
   counts: (waiting: number, notMatched: number) => countParts(waiting, notMatched).join(' · '),
@@ -324,13 +338,24 @@ export const say = {
   sendTo: (count: number) => (count === 1 ? 'Send to 1 person' : `Send to ${count} people`),
   sendingIn: (seconds: number) => `Sending in ${seconds}…`,
   soFar: (reached: number, of: number) => `Reached ${reached} of ${of} so far`,
-  queued: (count: number) => `Message queued. Sending to ${count} people now.`,
+  queued: (count: number) =>
+    count === 1
+      ? 'Message queued. Sending to 1 person now.'
+      : `Message queued. Sending to ${count} people now.`,
   reached: (reached: number, of: number) => `Reached ${reached} of ${of}`,
   seenBy: (count: number) => `seen by ${count} on their page`,
   seenByStart: (count: number) => `Seen by ${count} on their page`,
   resend: (count: number) => `Resend to the ${count} not reached`,
   wasAddress: (address: string, bounced: boolean) =>
     bounced ? `Was ${address}, which bounced.` : `Was ${address}.`,
+  leftOutInProgress: (count: number) =>
+    count === 1
+      ? 'Leaves out one guest whose delivery is still in progress.'
+      : `Leaves out ${count} guests whose delivery is still in progress.`,
+  leftOutHeld: (count: number) =>
+    count === 1
+      ? 'Leaves out one guest whose delivery is held for credits.'
+      : `Leaves out ${count} guests whose delivery is held for credits.`,
   includesUnconfirmed: (count: number) =>
     count === 1
       ? 'Includes one guest whose delivery was not confirmed. They may already have this message.'
@@ -346,7 +371,8 @@ export const say = {
   seeAll: (count: number) => `See all ${count}`,
   tell: (count: number) => `Tell ${count} guests?`,
   cannotBeReached: (count: number) => `${count} guests cannot be reached.`,
-  tellCredits: (count: number) => `Texts and WhatsApp messages use ${count} credits.`,
+  tellCredits: (count: number, texts: boolean, whatsApp: boolean) =>
+    liveCounted(usesKey(texts, whatsApp), count),
   balanceAfter: (after: string) => `Balance after sending: ${after} credits.`,
   startMoved: (now: string, was: string) => `The start time is now ${now} (was ${was}).`,
   dateMoved: (now: string, was: string) => `The date is now ${now} (was ${was}).`,
@@ -356,6 +382,7 @@ export const say = {
   venueGone: (was: string) => `The venue is to be confirmed (was ${was}).`,
   addressAt: (venue: string, address: string) => `${venue} is at ${address}.`,
   tellName: (name: string) => `Tell ${name}?`,
+  changeToName: (name: string) => `To ${name}`,
   sendingTo: (count: number) => `Sending to ${count} guests.`,
   guestsCount: (count: number) => `${count} guests`,
   sendingToName: (name: string) => `Sending to ${name}.`,
@@ -370,10 +397,6 @@ export const say = {
   newLinkSent: (event: string) =>
     `Your hosts have sent you a new link for ${event}. Your old link no longer works.`,
   newLinkFor: (name: string) => `New link for ${name}`,
-  held: (count: number) =>
-    count === 1
-      ? '1 text or WhatsApp message will wait until you top up. Every email still goes.'
-      : `${count} texts and WhatsApp messages will wait until you top up. Every email still goes.`,
   quietWait: (count: number, time: string) =>
     count === 1
       ? `The text to 1 person waits until ${time}, their time.`
@@ -381,6 +404,13 @@ export const say = {
   change: (what: string) => `Change · ${what}`,
   changes: (count: number) => `${count} changes`,
   changedSubject: (event: string) => `Changed: ${event}`,
+  pausedSubject: (event: string) => `Paused: ${event}`,
+  resumedSubject: (event: string) => `Back on: ${event}`,
+  calledOffSubject: (event: string) => `Called off: ${event}`,
+  endedSubject: (event: string) => `Ended early: ${event}`,
+  tablesSubject: (event: string) => `Your table: ${event}`,
+  menuSubject: (event: string) => `Please choose again: ${event}`,
+  linkSubject: (event: string) => `Your new link: ${event}`,
   inviteTitle: (event: string, hosts: string) => `${event}: an invitation from ${hosts}`,
   noteFrom: (hosts: string) => `A note from ${hosts}`,
   invitedTo: (event: string, date: string) => `You are invited to ${event} on ${date}.`,
@@ -405,6 +435,10 @@ export const say = {
     `At least 5 minutes from now, and before the event ends on ${day} at ${time}.`,
   scheduleFor: (day: string, time: string) => `Schedule for ${day}, ${time}`,
   scheduledSaid: (day: string, time: string) => `Scheduled for ${day} at ${time}.`,
+  notScheduledOffline: (day: string, time: string) =>
+    `Not scheduled for ${day} at ${time}. Check your connection and try again.`,
+  notScheduledRefused: (day: string, time: string) =>
+    `Not scheduled for ${day} at ${time}. Try again in a moment.`,
   editing: (day: string, time: string) =>
     `Editing. It still goes ${day} at ${time} unless you change when.`,
   instead: (day: string, time: string) =>
@@ -430,6 +464,7 @@ export const say = {
   cantBeToldCount: (count: number) => `${count} can’t be told`,
   failedCount: (count: number) => `${count} failed`,
   skippedCount: (count: number) => `${count} skipped`,
+  pageOnlyCount: (count: number) => `${count} on their page only`,
   heldCount: (count: number) => `${count} held`,
   smsCount: (parts: number, encoding: string, chars: number) =>
     `SMS · ${parts} ${parts === 1 ? 'part' : 'parts'} · ${encoding} · ${chars.toLocaleString('en-US')} characters`,

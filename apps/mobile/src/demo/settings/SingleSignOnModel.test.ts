@@ -10,6 +10,7 @@ import {
   OKTA,
   picked,
   providerOf,
+  readSettled,
   removeAsked,
   removed,
   requiredConfirmed,
@@ -33,6 +34,7 @@ import {
   STANDINGS,
   switched,
   testCame,
+  testReading,
   testStarted,
   withSaved,
 } from './SingleSignOnModel.ts';
@@ -291,5 +293,44 @@ describe('signing in through the organisation’s provider', () => {
     expect(signInOutcome('sso_required', ' Folake@IRE.events ', SAMPLE.password)).toBe('signedIn');
     expect(signInOutcome('sso_handoff', 'priya@ire.events', SAMPLE.password)).toBe('signedIn');
     expect(signInOutcome(null, 'priya@ire.events', SAMPLE.password)).toBe('signedIn');
+  });
+});
+
+describe('after the browser closes on a finished test (sc-177136)', () => {
+  const afterWorked = begin('test_passed').model;
+
+  it('waits on Testing sign-on… with no browser line, never the last result', () => {
+    const waiting = testReading(testStarted(afterWorked), 'failed');
+    const card = ssoCard(waiting);
+
+    expect(card).toMatchObject({ mark: 'turning', word: W.testing, step: null });
+    expect(card?.lines).not.toContain(W.testingLine('Okta'));
+    expect(card?.word).not.toBe(W.passed);
+    expect(readSettled(waiting, AT)).toMatchObject({ test: 'failed', pending: null });
+  });
+
+  it('leaves the switch as it was while the card waits', () => {
+    const waiting = testReading(testStarted(afterWorked), 'worked');
+
+    expect(switched(waiting, true)).toBe(waiting);
+  });
+
+  it('ends a read that fails on the load-failed state, and Try again shows what the test recorded', () => {
+    const unread = readSettled(testReading(testStarted(begin('saved').model), 'worked', true), AT);
+
+    expect(unread.test).toBe('unread');
+    expect(readSettled(unread, AT)).toMatchObject({ test: 'passed', testedAt: AT });
+  });
+
+  it('takes nothing from a browser closed without signing in', () => {
+    const saved = begin('saved').model;
+
+    expect(testReading(saved, 'worked')).toBe(saved);
+  });
+
+  it('holds the waiting states it opens on', () => {
+    expect(begin('test_reading').model).toMatchObject({ test: 'reading', pending: null });
+    expect(readSettled(begin('test_reading').model, AT).test).toBe('reading');
+    expect(begin('test_read_failed').model.test).toBe('unread');
   });
 });

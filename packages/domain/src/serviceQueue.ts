@@ -30,14 +30,17 @@ export interface QueuePlaceRead {
   name: string | null;
   seats: string[];
   seated: number;
-  /** Guests whose order is To serve and isn't held or on a tray, of any course. */
+  /** Next would offer an order here. Not the same as `toServe` above 0: a guest who took What's ready, now still goes on a tray while the line counts them in `choice`. */
+  offered: boolean;
+  /** Guests whose order is To serve and isn't held, on a tray or waiting for a choice, of any course. */
   toServe: number;
   owed: number;
   owedSince: string | null;
   /** At least one order this event, every one of them Served. */
   served: boolean;
   trays: { id: string; name: string }[];
-  course: { due: number; served: number; onTray: number; kitchen: number };
+  /** `choice`: guests of the current course waiting for a choice on an item run out (sc-148469), in none of the line's other counts. */
+  course: { due: number; served: number; choice: number; onTray: number; kitchen: number };
   flags: ServiceFlags[];
 }
 
@@ -89,9 +92,9 @@ export function queueFocusAfter(move: QueueMove, index: number, count: number): 
   return order.find((one) => queueMoveDrawn(one, index, count)) ?? null;
 }
 
-/** The table Next offers the section from the queue: the first with a guest to serve. Owed plates go ahead of it, and are tagged so. */
+/** The table Next offers the section from the queue: the first with an order a tray can take. Owed plates go ahead of it, and are tagged so. */
 export function queueUpNext(section: Pick<QueueBoardSection, 'places'>): string | null {
-  return section.places.find((place) => place.toServe > 0)?.key ?? null;
+  return section.places.find((place) => place.offered)?.key ?? null;
 }
 
 /** What a tray from the section would take next: its oldest owed table first, then the queue's order. */

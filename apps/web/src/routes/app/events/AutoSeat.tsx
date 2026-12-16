@@ -16,7 +16,7 @@ import {
   replacesLine,
   TRAY_SAID,
 } from './autoSeat.ts';
-import { groupOf, initialsOf, peopleIn, unseatedComing } from './seatingGuests.ts';
+import { groupOf, initialsOf, peopleIn, seatingName, unseatedComing } from './seatingGuests.ts';
 import './autoSeat.css';
 
 export interface AutoSeatActs {
@@ -150,11 +150,11 @@ export function ProposalTray({
                         onClick={() => onPick(picked === party.lead.id ? null : party.lead.id)}
                       >
                         <span className="st-avatar is-proposed" aria-hidden="true">
-                          {initialsOf(party.lead.fullName ?? '')}
+                          {initialsOf(seatingName(t, party.lead))}
                         </span>
                         <span className="st-row-words">
                           <span className="st-row-name">
-                            {partyLine(party.lead.fullName ?? '', party.companions.length)}
+                            {partyLine(seatingName(t, party.lead), party.companions.length)}
                           </span>
                           <span className="st-row-line">
                             {t('autoSeat.proposed')} · {groupOf(party) ?? t('seating.noGroup')}
@@ -222,7 +222,7 @@ export function ProposalTray({
                   <Glyph name="warn" size={15} weight={2.2} />
                   <span className="st-row-words">
                     <span className="st-row-name">
-                      {partyLine(party.lead.fullName ?? '', party.companions.length)}
+                      {partyLine(seatingName(t, party.lead), party.companions.length)}
                     </span>
                     <span className="st-row-line is-amber">
                       {t('autoSeat.notPlaced')} {reasonWords(t, reason, party)}

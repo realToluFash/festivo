@@ -131,7 +131,7 @@ final class GuestLinksTest extends ApiTestCase
 
         self::assertSame(200, $this->statusCode());
         self::assertSame([
-            'guest' => ['fullName' => self::ADAEZE, 'reply' => null, 'needs' => ['allergies' => [], 'diet' => [], 'access' => [], 'otherAllergy' => null, 'otherDiet' => null, 'otherAccess' => null, 'changed' => null], 'places' => 0, 'companions' => [], 'unnamed' => []],
+            'guest' => ['fullName' => self::ADAEZE, 'reply' => null, 'needs' => ['allergies' => [], 'diet' => [], 'access' => [], 'otherAllergy' => null, 'otherDiet' => null, 'otherAccess' => null, 'changed' => null], 'places' => 0, 'household' => false, 'coming' => true, 'companions' => [], 'unnamed' => []],
             'language' => ['chosen' => null, 'host' => null, 'organisation' => 'en'],
             'event' => ['id' => $this->eventId, 'name' => "Amara & Tobi's wedding", 'type' => 'wedding', 'cover' => null, 'hosts' => ['Funmi Adeyemi'], 'organisation' => 'Ìrè Events', 'thankYou' => null, 'startsAt' => '2030-11-14T16:00:00+01:00', 'timeZone' => 'Africa/Lagos', 'venue' => null, 'arrivalNote' => null, 'replyBy' => null],
             'phase' => 'live',

@@ -30,6 +30,11 @@ import {
   ASK_OWNER_STATES,
   cardWords,
   companionsAfterEdit,
+  companionsChanged,
+  namedBlanks,
+  placeholderOf,
+  removeNameOf,
+  unnamedCompanion,
   countsFrom,
   countsOf,
   doorMatches,
@@ -49,11 +54,13 @@ import {
   markedInvited,
   markedNotInvited,
   OVER_LIMIT_STATES,
+  RAISED_STATES,
   PLAN_STATES,
   nameProblem,
   phoneCheck,
   planRoom,
   recorded,
+  replacedLine,
   startTicks,
   replyLine,
   reviewProblems,
@@ -71,6 +78,7 @@ import {
   GUEST_LANGUAGES,
   ORGANISATION_LANGUAGE,
   PAUSED_GUESTS,
+  PLAN_RAISED,
   PLAN_SAMPLES,
   REPLY_BY,
   WALK_IN,
@@ -92,7 +100,7 @@ describe('the states, as guests-a-spec §15 names them', () => {
     expect(
       GUESTS_STATES.filter((state) => (DOOR_STATES as readonly string[]).includes(state)),
     ).toEqual([]);
-    expect(GUESTS_STATES).toHaveLength(195);
+    expect(GUESTS_STATES).toHaveLength(238);
     expect(DOOR_STATES).toHaveLength(13);
   });
 
@@ -156,6 +164,10 @@ describe('the states, as guests-a-spec §15 names them', () => {
       replaced: true,
       focus: 'replace',
     });
+    expect(areaStart('replaced')).toMatchObject({ replaced: true, replacedSent: false });
+    expect(areaStart('replacedSent')).toMatchObject({ replaced: true, replacedSent: true });
+    expect(replacedLine(false)).toBe('They still hold the old one until you send the new link.');
+    expect(replacedLine(true)).toBe('The old link no longer works.');
     expect(areaStart('flaggedNotReplaced')).toMatchObject({
       flagged: ['emeka'],
       notReplaced: 'notice',
@@ -218,7 +230,31 @@ describe('the guest’s Language (sc-3790)', () => {
     });
 
     expect(added).toMatchObject({ name: 'Lucas Moreau', kind: 'notyet', language: 'fr' });
-    expect(added.companions).toEqual([{ name: 'Chloé Moreau', kind: 'notyet' }]);
+    expect(added.companions).toEqual([
+      { name: 'Guest of Lucas Moreau', kind: 'notyet' },
+      { name: 'Chloé Moreau', kind: 'notyet' },
+    ]);
+  });
+
+  it('keeps a blank place before a named one on Add guest, each where its placeholder stood', () => {
+    const typed = ['', ' Bo ', ' ', ''];
+    const added = addedGuest('added-2', {
+      name: 'Ada',
+      email: '',
+      phone: null,
+      language: null,
+      companions: typed,
+    });
+
+    expect(added.companions.map((c) => c.name)).toEqual([
+      'Guest of Ada',
+      'Bo',
+      'Guest of Ada · 2',
+      'Guest of Ada · 3',
+    ]);
+    expect(added.companions.map((c) => c.name)).toEqual(
+      typed.map((c, at) => c.trim() || placeholderOf(typed, 'Ada', at)),
+    );
   });
 
   it('holds the host’s Language and the guest’s own choice on the sample', () => {
@@ -784,6 +820,29 @@ describe('From contacts and the plan limit (sc-7579, sc-3930)', () => {
     expect(isIn(OVER_LIMIT_STATES, 'roomLeft')).toBe(false);
   });
 
+  it('past a limit raised by Soirely support, counts against 150 and names the end and Free’s 100 (sc-169213)', () => {
+    expect(RAISED_STATES.every((state) => isIn(OVER_LIMIT_STATES, state))).toBe(true);
+    expect(RAISED_STATES.some((state) => isIn(ASK_OWNER_STATES, state))).toBe(false);
+    const raised = PLAN_RAISED;
+    expect(planRoom(raised.listed, raised.picked + raised.places, raised.limit)).toEqual({
+      after: 152,
+      room: -2,
+      over: true,
+    });
+    expect(planRoom(raised.listed, 1, raised.limit)).toEqual({ after: 150, room: 0, over: false });
+    expect(raised.rows).toHaveLength(raised.picked);
+    expect(say.raisedTitle).toBe('Soirely support raised your limit to 150 people per event');
+    expect(say.raisedUntil).toBe(
+      'The raised limit lasts until Friday 18 Dec at 23:59 GMT. After that, your Free plan allows 100.',
+    );
+    expect(say.peopleOfRaised(152)).toBe(
+      '152 of 150 people · companions count as people · raised by Soirely support',
+    );
+    expect(say.makeRoom(149, 2)).toBe(
+      'Ireti at 40 has 149 on its list. Make room for 2 more to add these:',
+    );
+  });
+
   it('the app plan line is sc-3930’s (sc-7579)', () => {
     expect(W.planInApp).toBe('The plan cannot be changed in the app.');
   });
@@ -813,6 +872,71 @@ describe('a companion with a seat and a meal (sc-3773)', () => {
       name: '',
       kind: 'coming',
     });
+  });
+
+  it('names a blank place Guest of its host, numbered from the second blank', () => {
+    const host = 'Chief Mrs Folasade Okonkwo-Williams';
+
+    expect(namedBlanks(['Hauwa Bello', 'Musa Bello', ' '], host)).toEqual([
+      'Hauwa Bello',
+      'Musa Bello',
+      `Guest of ${host}`,
+    ]);
+    expect(namedBlanks(['', 'Hauwa Bello', ''], host)).toEqual([
+      `Guest of ${host}`,
+      'Hauwa Bello',
+      `Guest of ${host} · 2`,
+    ]);
+  });
+
+  it('gives a blank field the name that place gets once saved (sc-172313)', () => {
+    const host = 'Chief Okonkwo-Williams';
+    const of = (names: readonly string[]) => names.map((_, at) => placeholderOf(names, host, at));
+
+    expect(of(['', 'Kamsi', ''])[2]).toBe(`Guest of ${host} · 2`);
+    expect(of(['Adaeze', 'Kamsi', ''])[2]).toBe(`Guest of ${host}`);
+    expect(of(['', ''])).toEqual([`Guest of ${host}`, `Guest of ${host} · 2`]);
+    expect(of(['Adaeze', ''])[1]).toBe(`Guest of ${host}`);
+    expect(of(['', ''].map((one, at) => (at === 0 ? 'Adaeze' : one)))[1]).toBe(`Guest of ${host}`);
+    expect(placeholderOf(['', ''], ' ', 1)).toBe('');
+  });
+
+  it('names Remove by the placeholder’s count, a named place by its name (sc-172313)', () => {
+    const host = 'Chief Okonkwo-Williams';
+    const of = (names: readonly string[], holder = host) =>
+      names.map((_, at) => removeNameOf(names, holder, at, `Companion’s full name, ${at + 1}`));
+
+    expect(of(['', 'Kamsi', ''])).toEqual([
+      `Remove ${host}’s guest`,
+      'Remove Kamsi',
+      `Remove ${host}’s guest · 2`,
+    ]);
+    expect(of(['Adaeze', 'Kamsi', ''])[2]).toBe(`Remove ${host}’s guest`);
+    expect(of(['', ''])).toEqual([`Remove ${host}’s guest`, `Remove ${host}’s guest · 2`]);
+    expect(of(['Adaeze', ''])).toEqual(['Remove Adaeze', `Remove ${host}’s guest`]);
+    expect(of(['', ''], ' ')).toEqual([
+      'Remove Companion’s full name, 1',
+      'Remove Companion’s full name, 2',
+    ]);
+  });
+
+  it('reads a place named for its host, or not named at all, as unnamed', () => {
+    const musa = byKey('musa');
+
+    expect(unnamedCompanion(musa, `Guest of ${musa.name}`)).toBe(true);
+    expect(unnamedCompanion(musa, `Guest of ${musa.name} · 2`)).toBe(true);
+    expect(unnamedCompanion(musa, '')).toBe(true);
+    expect(unnamedCompanion(musa, 'Hauwa Bello')).toBe(false);
+  });
+
+  it('counts removing an only unnamed place, or adding a blank one, as a change', () => {
+    const musa = byKey('musa');
+    const amaka = byKey('amaka');
+
+    expect(companionsChanged([''], musa)).toBe(false);
+    expect(companionsChanged([], musa)).toBe(true);
+    expect(companionsChanged([], amaka)).toBe(false);
+    expect(companionsChanged([''], amaka)).toBe(true);
   });
 });
 
