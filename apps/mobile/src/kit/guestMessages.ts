@@ -23,6 +23,7 @@ import {
   emailFailed,
   eventFormat,
   formatEventClock,
+  formatEventMoment,
   formatEventShortDay,
   formatWallClock,
   listFormat,
@@ -523,6 +524,35 @@ export function headLine(
         });
 
   return `${to} · ${numberFormat(locale).format(message.people)} · ${page}`;
+}
+
+export function reachedHeaderLine(
+  t: TFunction,
+  message: Pick<
+    GuestMessageSummary,
+    | 'audience'
+    | 'conditions'
+    | 'kind'
+    | 'changeAudience'
+    | 'channels'
+    | 'state'
+    | 'sentAt'
+    | 'wentAt'
+    | 'goesAt'
+  >,
+  timeZone: string,
+  locale: string,
+): string {
+  const channels =
+    message.channels.length === 0
+      ? t('eventMessages.headOnTheirPage')
+      : listFormat(locale, { type: 'conjunction' }).format(
+          message.channels.map((channel) => t(CHANNEL_WORD[channel])),
+        );
+
+  return [toWords(t, message), channels, formatEventMoment(messageDayAt(message), timeZone, locale)]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /** "To Coming · 96 · Email and SMS", the one line a phone's check shows in place of To and its chips, as the app demo has it (sc-126757). */

@@ -231,7 +231,14 @@ import {
   shownBy,
   stepped,
 } from './floorHistory.ts';
-import { type KeptStep, forgetKept, forgetStep, keepStep, keptSteps } from './floorKept.ts';
+import {
+  type KeptStep,
+  forgetKept,
+  forgetStep,
+  keepStep,
+  keptSteps,
+  updateKeptSteps,
+} from './floorKept.ts';
 import {
   CHAIRS_FROM_SCALE,
   SMALL_MAP_FROM_SCALE,
@@ -877,6 +884,7 @@ function Plan({
   const [heard, setHeard] = useState('');
   const unsaved = useRef<UnsavedStep | null>(null);
   const queued = useRef<Record<string, Placement>>({});
+  const waitingToSave = useRef(new Set<string>());
   const sentFor = useRef<Map<string, number> | null>(null);
   const [histShown, setHistShown] = useState<{ of: string | null; h: History }>({
     of: null,
@@ -1501,12 +1509,7 @@ function Plan({
       const answer = await sent;
       const now = seatingOf(answer);
 
-      for (const [id, version] of reads) {
-        const saved = savedVersion(id, now.plan);
-
-        if (saved != null && saved !== version) ownSteps.current.set(`${id}@${version}`, saved);
-      }
-
+      rememberSavedVersions(reads, now.plan);
       newest.current = now.plan;
       onSeating(now);
       setHist({ ...saw(histNow(), read, now.plan), future: [] });
@@ -1629,7 +1632,7 @@ function Plan({
     });
   };
 
-  const baseOf = (item: Placement): number => {
+  const baseOf = (item: Pick<Placement, 'id' | 'version'>): number => {
     let version = item.version;
 
     for (let to = ownSteps.current.get(`${item.id}@${version}`); to != null;) {
@@ -1637,6 +1640,38 @@ function Plan({
       to = ownSteps.current.get(`${item.id}@${version}`);
     }
     return version;
+  };
+
+  const withSavedVersion = <I extends Pick<Placement, 'id' | 'version'>>(item: I): I => ({
+    ...item,
+    version: baseOf(item),
+  });
+
+  const rememberSavedVersions = (
+    sent: Iterable<readonly [string, number]>,
+    plan: SeatingPlan | null,
+    savedToken?: string,
+  ) => {
+    for (const [id, version] of sent) {
+      const saved = savedVersion(id, plan);
+
+      if (saved != null && saved !== version) ownSteps.current.set(`${id}@${version}`, saved);
+    }
+    if (savedToken == null && waitingToSave.current.size === 0) return;
+    updateKeptSteps(event.id, userId, (steps) =>
+      steps
+        .filter((step) => step.token !== savedToken)
+        .map((step) =>
+          waitingToSave.current.has(step.token)
+            ? { ...step, items: step.items.map(withSavedVersion) }
+            : step,
+        ),
+    );
+  };
+
+  const showPlacements = (items: Placement[], token: string) => {
+    keepStep(event.id, userId, { token, items: items.map(withSavedVersion) });
+    setPlacements((was) => ({ ...was, ...Object.fromEntries(items.map((one) => [one.id, one])) }));
   };
 
   const sendStep = async (
@@ -1648,22 +1683,19 @@ function Plan({
     token: string,
     room = false,
   ): Promise<void> => {
-    const versioned = items.map((item) => ({ ...item, version: baseOf(item) }));
+    const versioned = items.map(withSavedVersion);
     const forget = () => forgetStep(event.id, userId, token);
 
-    keepStep(event.id, userId, { token, items: versioned });
+    waitingToSave.current.delete(token);
     for (let tries = 1; ; tries += 1) {
       try {
         const now = await api.arrangeSeating(event.id, versioned);
 
-        forget();
-
-        for (const item of versioned) {
-          const saved = savedVersion(item.id, now.plan);
-
-          if (saved != null && saved !== item.version)
-            ownSteps.current.set(`${item.id}@${item.version}`, saved);
-        }
+        rememberSavedVersions(
+          versioned.map(({ id, version }) => [id, version] as const),
+          now.plan,
+          token,
+        );
         newest.current = now.plan;
         onSeating(now);
         setHist(
@@ -1748,7 +1780,8 @@ function Plan({
     const step = given === undefined ? placeStep(onScreen, items, nameById) : given;
 
     for (const item of items) queued.current[item.id] = item;
-    setPlacements((was) => ({ ...was, ...Object.fromEntries(items.map((one) => [one.id, one])) }));
+    waitingToSave.current.add(token);
+    showPlacements(items, token);
     unsaved.current = null;
     setSave('saving');
     if (tool) setBar(null);
@@ -1985,11 +2018,9 @@ function Plan({
 
         if (ready.acts.length === 1 && only?.act === 'place') {
           const items = only.items.map((one) => ({ ...one, version: versionOf(one.id) }));
+          const token = stepToken();
 
-          setPlacements((was) => ({
-            ...was,
-            ...Object.fromEntries(items.map((one) => [one.id, one])),
-          }));
+          showPlacements(items, token);
           unsaved.current = null;
           setSave('saving');
           await sendStep(
@@ -1998,7 +2029,7 @@ function Plan({
             () => finishRoom(ready, from),
             undoing.current,
             null,
-            stepToken(),
+            token,
             true,
           );
           return;

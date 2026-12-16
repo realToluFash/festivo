@@ -2,10 +2,13 @@ import type { ReactNode } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { BILLING_WORDS as W, type Currency, type Pack, creditsWord, money } from './billing.ts';
-import { CATALOGUE } from './comparePlans.ts';
+import { CATALOGUE, COMPARE_WORDS, type PaidKey, type Period } from './comparePlans.ts';
 import './billing.css';
 
-export type Hosted = { kind: 'pack'; pack: Pack } | { kind: 'plan' } | { kind: 'update' };
+export type Hosted =
+  | { kind: 'pack'; pack: Pack }
+  | { kind: 'plan'; plan?: PaidKey; period?: Period }
+  | { kind: 'update' };
 
 export function WaitInset({
   look,
@@ -66,7 +69,7 @@ export function HostedStandIn({
       ? ['The customer: Ire Events’ billing account', 'The subscription']
       : hosted.kind === 'plan'
         ? [
-            `The catalogue item: ${W.enterprise}, ${money(CATALOGUE.enterprise.prices[currency].month, currency, locale)} a month`,
+            `The catalogue item: ${COMPARE_WORDS.en.names[hosted.plan ?? 'enterprise']}, ${(hosted.period === 'year' ? COMPARE_WORDS.en.perYear : COMPARE_WORDS.en.perMonth)(money(CATALOGUE[hosted.plan ?? 'enterprise'].prices[currency][hosted.period ?? 'month'], currency, locale))}`,
             `The currency: ${currency}`,
             'The customer: Ire Events’ billing account',
             'The organisation: Ire Events',

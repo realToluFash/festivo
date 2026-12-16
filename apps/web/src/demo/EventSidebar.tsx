@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 
 import { Brand } from '../components/Brand.tsx';
-import { type Area, type Card, type SampleEvent, cardOf } from './events.ts';
+import { type Area, type SampleEvent, cardOf, whenOf } from './events.ts';
 import { eventAreas, type Listed } from './eventAreas.ts';
 import { EventSideCard } from '../components/EventSideCard.tsx';
 import { Glyph } from '../components/Glyph.tsx';
@@ -29,10 +29,6 @@ interface Reader {
 }
 
 const OWNER: Reader = { name: SAMPLE.name, initials: 'FA', role: 'Owner' };
-
-function whenOf(card: Card): string {
-  return card.tags.map((tag) => tag.word).join(' · ');
-}
 
 /** ‹ Events and the event's card, at the sidebar's head and under Menu's sheet's Soirely, as the product's EventNav draws both. */
 export function SheetEventHead({

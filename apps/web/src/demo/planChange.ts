@@ -7,8 +7,10 @@ import {
   type Meter,
   NEXT_MONTH,
   NEXT_YEAR,
+  type PaidKey,
   PERIOD_END,
   type Period,
+  SOLO_METER,
 } from './comparePlans.ts';
 
 /** sc-3935's states, drawn on sc-3934's Plan and billing (qa2, #122771). */
@@ -32,6 +34,11 @@ export const PLAN_CHANGE_STATES = [
   'yearly',
   'scheduled',
   'downgraded',
+  'compare_yearly',
+  'buy_checkout',
+  'buy_confirming',
+  'on_solo',
+  'compare_solo',
 ] as const satisfies readonly BillingState[];
 
 export type PlanChangeState = (typeof PLAN_CHANGE_STATES)[number];
@@ -46,7 +53,13 @@ export interface PlanChangeStart {
   buyer: Buyer;
 }
 
-export type Plan = 'free' | 'confirming' | 'enterprise';
+export type Plan = 'free' | 'confirming' | PaidKey;
+
+/** What Buy opened Paddle's checkout for (sc-181851), kept while the payment is confirmed. */
+export interface Buying {
+  plan: PaidKey;
+  period: Period;
+}
 
 export interface Start {
   plan: Plan;
@@ -65,6 +78,9 @@ export interface Start {
   declined: boolean;
   checkout: boolean;
   talk: Talk;
+  /** Compare plans' interval when it opens. */
+  comparePeriod: Period;
+  buying: Buying | null;
 }
 
 /** Whether the state starts on Enterprise, so Plan and billing reads sc-3934's Enterprise sample under it. */
@@ -91,7 +107,11 @@ function startOf(state: PlanChangeState, now: number): Start {
     declined: false,
     checkout: false,
     talk: { lastAt: null, say: null },
+    comparePeriod: 'month',
+    buying: null,
   };
+  const buyingSolo: Buying = { plan: 'solo', period: 'month' };
+  const onSolo: Start = { ...base, plan: 'solo', meter: SOLO_METER };
   const selfServe = { ...base, selfServe: true };
   const onEnterprise: Start = {
     ...selfServe,
@@ -139,6 +159,16 @@ function startOf(state: PlanChangeState, now: number): Start {
       return { ...onEnterprise, scheduled: true };
     case 'downgraded':
       return { ...onEnterprise, plan: 'free', downgraded: true };
+    case 'compare_yearly':
+      return { ...base, compare: true, comparePeriod: 'year' };
+    case 'buy_checkout':
+      return { ...base, checkout: true, buying: buyingSolo };
+    case 'buy_confirming':
+      return { ...base, plan: 'confirming', paidAgo: 4000, buying: buyingSolo };
+    case 'on_solo':
+      return onSolo;
+    case 'compare_solo':
+      return { ...onSolo, compare: true };
   }
 }
 
@@ -154,5 +184,6 @@ export function startFor(state: PlanChangeState, manages: boolean, now: number):
     compare: false,
     ask: null,
     checkout: false,
+    buying: start.plan === 'confirming' ? null : start.buying,
   };
 }

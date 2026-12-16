@@ -97,6 +97,7 @@ export function AssistantButton({
       kind={assistant.unavailable ? 'off' : 'secondary'}
       full={false}
       height={tokens.sizeHit}
+      grows
       onPress={() => assistant.setOpen(!assistant.open)}
       testID="assistant.button"
     />
