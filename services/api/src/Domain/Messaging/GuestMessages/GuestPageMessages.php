@@ -8,6 +8,7 @@ use App\Domain\Messaging\ChangeNotices\ChangeLine;
 use App\Domain\Messaging\ChangeNotices\ChangeNoticeWording;
 use App\Domain\Messaging\EventGate;
 use App\Entity\Guest;
+use App\Entity\GuestMessage;
 use App\Enum\GuestMessageKind;
 use App\Locale\SupportedLocales;
 use App\Repository\GuestMessageRepository;
@@ -28,25 +29,16 @@ final readonly class GuestPageMessages
     public function of(Guest $guest): array
     {
         $event = $guest->getEvent();
-        if (null !== EventGate::hostMessagesClosed($event, $this->clock->now())) {
-            return [];
-        }
-
         $entries = [];
 
-        foreach ($this->guestMessages->sentTo($guest, GuestMessageNotice::NAME) as $message) {
+        foreach ($this->messagesFor($guest) as $message) {
             $wentAt = $message->getWentAt();
             $kind = $message->getKind();
-            $text = $message->getBody();
-            $note = GuestMessageKind::Invitation === $kind || GuestMessageKind::Change === $kind;
-            if (null === $wentAt || ($note && '' === Str\trim($text))) {
+            if (null === $wentAt) {
                 continue;
             }
 
             $lines = GuestMessageKind::Change === $kind ? ChangeLine::toldBy($message, $guest->getId()->toRfc4122()) : [];
-            if (GuestMessageKind::Change === $kind && [] === $lines) {
-                continue;
-            }
 
             $prepared = [];
             if ([] !== $lines) {
@@ -60,11 +52,52 @@ final readonly class GuestPageMessages
                 'at' => $wentAt->format(DateTimeInterface::ATOM),
                 'follows' => $message->getFollows()?->getId()->toRfc4122(),
                 'kind' => $kind->value,
-                'text' => $text,
+                'text' => $message->getBody(),
                 'lines' => $prepared,
             ];
         }
 
         return $entries;
+    }
+
+    /** @return list<GuestMessage> */
+    public function messagesFor(Guest $guest): array
+    {
+        if (null !== EventGate::hostMessagesClosed($guest->getEvent(), $this->clock->now())) {
+            return [];
+        }
+
+        return $this->onPage($guest, $this->guestMessages->sentTo($guest, GuestMessageNotice::NAME));
+    }
+
+    /**
+     * @param list<GuestMessage> $sent
+     *
+     * @return list<GuestMessage>
+     */
+    public function onPage(Guest $guest, array $sent): array
+    {
+        $guestId = $guest->getId()->toRfc4122();
+        $messages = [];
+        foreach ($sent as $message) {
+            if (($message->isInvitation() || $message->isChange()) && '' === Str\trim($message->getBody())) {
+                continue;
+            }
+            if ($message->isChange() && [] === ($message->getChangeDetails()[$guestId] ?? [])) {
+                continue;
+            }
+
+            $messages[$message->getId()->toRfc4122()] = $message;
+        }
+
+        $visible = [];
+        foreach ($messages as $message) {
+            $follows = $message->getFollows()?->getId()->toRfc4122();
+            if (null === $follows || isset($messages[$follows])) {
+                $visible[] = $message;
+            }
+        }
+
+        return $visible;
     }
 }

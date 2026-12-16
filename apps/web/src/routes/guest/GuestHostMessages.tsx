@@ -1,4 +1,4 @@
-import type { GuestPage, GuestPageHostMessage } from '@soirely/api-client';
+import { ApiError, type GuestPage, type GuestPageHostMessage } from '@soirely/api-client';
 import {
   fillMessage,
   formatEventClock,
@@ -7,7 +7,9 @@ import {
   tokenValues,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
+import { useEffect } from 'react';
 
+import { api } from '../../api.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { currentLocale, dateLocale } from '../../i18n/index.ts';
 import { readerZone } from './GuestParts.tsx';
@@ -47,7 +49,15 @@ export function HostMessage({
   );
 }
 
-export function GuestHostMessages({ page, hosts }: { page: GuestPage; hosts: string }) {
+export function GuestHostMessages({
+  page,
+  hosts,
+  token,
+}: {
+  page: GuestPage;
+  hosts: string;
+  token?: string | undefined;
+}) {
   const { t } = useTranslation();
   const locale = dateLocale();
   const zone = readerZone() ?? page.event.timeZone;
@@ -58,6 +68,37 @@ export function GuestHostMessages({ page, hosts }: { page: GuestPage; hosts: str
     day: 'numeric',
   });
   const entries = inMessageOrder(page.hostMessages ?? []);
+  const shownIds = entries.map((message) => message.id).join(' ');
+  useEffect(() => {
+    if (token == null || shownIds === '') return;
+    let closed = false;
+    let recording = false;
+
+    async function record() {
+      if (document.visibilityState !== 'visible' || recording || token == null) return;
+      recording = true;
+      try {
+        try {
+          await api.me();
+        } catch (error) {
+          if (!(error instanceof ApiError) || error.status !== 401) throw error;
+        }
+        if (!closed && document.visibilityState === 'visible') {
+          await api.markGuestMessagesSeen(token, shownIds.split(' '));
+          document.removeEventListener('visibilitychange', record);
+        }
+      } catch {
+        recording = false;
+      }
+    }
+
+    document.addEventListener('visibilitychange', record);
+    void record();
+    return () => {
+      closed = true;
+      document.removeEventListener('visibilitychange', record);
+    };
+  }, [token, shownIds]);
   if (entries.length === 0) return null;
 
   function textOf(message: GuestPageHostMessage): string {

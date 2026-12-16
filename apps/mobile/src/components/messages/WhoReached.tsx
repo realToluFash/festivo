@@ -1,4 +1,10 @@
-import { type AddressFix, type Show, type WhoGroup, numberFormat } from '@soirely/domain';
+import {
+  type AddressFix,
+  type Show,
+  type WhoGroup,
+  formatTimeOfDay,
+  numberFormat,
+} from '@soirely/domain';
 import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -10,7 +16,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 
-import { currentLocale } from '../../i18n/index.ts';
+import { currentLocale, dateLocale } from '../../i18n/index.ts';
 import {
   ACTION_WORD,
   EMPTY_SHOW,
@@ -447,6 +453,15 @@ function Person({
                 details: [],
               }}
             />
+          )}
+          {person.pageSeenAt !== undefined && (
+            <Text size={13} wholeLines={1.4}>
+              {person.pageSeenAt === null
+                ? t('eventMessages.pageNotSeen')
+                : t('eventMessages.pageSeenAt', {
+                    time: formatTimeOfDay(person.pageSeenAt, dateLocale()),
+                  })}
+            </Text>
           )}
         </View>
         {person.updated.length > 0 && <UpdatedLine person={person} />}

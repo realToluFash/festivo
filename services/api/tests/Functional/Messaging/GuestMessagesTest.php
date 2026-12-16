@@ -1556,6 +1556,53 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aGuestWhoSeesTheMessageOnTheirPageIsReachedAfterTheirOnlyDeliveryBounces(): void
+    {
+        $ada = $this->add('Ada', 'ada@example.test');
+        $bisi = $this->add('Bisi', 'bisi@example.test');
+        $this->changeMobile($ada, '+2348031234567');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => ['email']])['id']);
+        $this->work();
+        foreach ([$ada => 'ada', $bisi => 'bisi'] as $guest => $name) {
+            $email = $name . '@example.test';
+            self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => $email, 'Metadata' => ['delivery' => $this->deliveryOf($id, $email)]]);
+            $this->changeEmail($guest, $name . '.new@example.test');
+        }
+
+        $before = $this->shown($id);
+        self::assertSame([['Ada', 'bounced', null], ['Bisi', 'bounced', null]], $this->states($id));
+        self::assertSame([0, 2, [], [$ada]], [$before['reached'], $before['people'], $before['pageSeen'], $before['textable']]);
+        $resend = $this->messages() . '/' . $id . '/resend';
+        $channels = ['channels' => ['email']];
+        $check = $this->as($this->owner, 'POST', $resend . '/check', $channels);
+        self::assertSame([200, 2, 2], [$this->statusCode(), $check['people'], $check['of']]);
+
+        $look = ['token' => $this->pageToken($ada), 'messages' => [$id]];
+        $this->as($this->owner, 'POST', '/api/guest-links/messages/seen', $look);
+        self::assertSame(204, $this->statusCode());
+        self::assertSame([], $this->shown($id)['pageSeen']);
+
+        $this->client->jsonRequest('POST', '/api/guest-links/messages/seen', $look);
+        self::assertSame(204, $this->statusCode());
+
+        $after = $this->shown($id);
+        self::assertSame([$ada => '2026-11-21T13:20:00+00:00'], $after['pageSeen']);
+        self::assertSame([1, 2], [$after['reached'], $after['people']]);
+        self::assertSame([], $after['textable']);
+        $summary = $this->listed();
+        self::assertSame([1, 2], [$summary['reached'], $summary['deliveries']]);
+        $check = $this->as($this->owner, 'POST', $resend . '/check', $channels);
+        self::assertSame([200, 1, 1], [$this->statusCode(), $check['people'], $check['of']]);
+        $this->as($this->owner, 'POST', $resend . '/check', [...$channels, 'guestId' => $ada]);
+        self::assertSame(409, $this->statusCode());
+
+        $sent = $this->as($this->owner, 'POST', $resend, $channels);
+        self::assertSame([202, ['email' => 1]], [$this->statusCode(), $sent['queued']]);
+        $queued = Vec\filter($this->deliveries($id), static fn (array $delivery): bool => 'queued' === $delivery['state']);
+        self::assertSame([$bisi], Vec\map($queued, static fn (array $delivery): mixed => $delivery['guestId']));
+    }
+
+    #[Test]
     public function resendLeavesOutTheReachedTheToldAndThoseInProgressAndIncludesTheNotConfirmed(): void
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');

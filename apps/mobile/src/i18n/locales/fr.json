@@ -5787,6 +5787,8 @@
     "loadFailed": "Les messages ne se sont pas chargés.",
     "tryAgain": "Réessayer",
     "onTheirPage": "Sur leur page",
+    "pageSeenAt": "Seen {{time}}",
+    "pageNotSeen": "Not seen yet",
     "dayToday": "Aujourd’hui",
     "headOnTheirPage": "sur leur page",
     "headToldBy": "sur leur page · prévenus par {{channels}}",

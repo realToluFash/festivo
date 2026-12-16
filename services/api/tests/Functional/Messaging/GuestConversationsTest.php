@@ -126,6 +126,35 @@ final class GuestConversationsTest extends ApiTestCase
     }
 
     #[Test]
+    public function onlyTheGuestsVisiblePageKeepsTheFirstLook(): void
+    {
+        $guest = $this->add('Emeka Nwosu', null);
+        $this->answer($guest, ['channels' => []]);
+        $answer = Type\shape(['id' => Type\string()], true)->coerce($this->items($guest)[0]);
+        $link = $this->as($this->owner, 'GET', '/api/events/' . $this->eventId . '/guests/' . $guest . '/link');
+        $token = Str\after(Type\string()->coerce($link['url'] ?? null), '/i/') ?? self::fail('no token');
+        $body = ['token' => $token, 'messages' => [$answer['id']]];
+        $seen = '/api/guest-links/messages/seen';
+
+        $this->client->request('POST', '/api/guest-links/page', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['token' => $token]));
+        self::assertSame(200, $this->statusCode());
+        self::assertNull($this->items($guest)[0]['pageSeenAt']);
+
+        $this->as($this->owner, 'POST', $seen, $body);
+        self::assertSame(204, $this->statusCode());
+        self::assertNull($this->items($guest)[0]['pageSeenAt']);
+
+        $this->client->request('POST', $seen, server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode($body));
+        self::assertSame(204, $this->statusCode());
+        $first = Type\string()->coerce($this->items($guest)[0]['pageSeenAt']);
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T16:20:00+00:00'));
+        $this->client->request('POST', $seen, server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode($body));
+        self::assertSame(204, $this->statusCode());
+        self::assertSame($first, $this->items($guest)[0]['pageSeenAt']);
+    }
+
+    #[Test]
     public function htmlOnlyMailKeepsPlainTextAndOnlyTheAttachmentCount(): void
     {
         $guest = $this->add('Emeka Nwosu', 'emeka@example.test');

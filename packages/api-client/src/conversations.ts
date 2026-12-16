@@ -81,6 +81,7 @@ export interface HostsAnswer {
   sentBy: string;
   at: string;
   deliveries: GuestMessageDelivery[];
+  pageSeenAt?: string | null;
 }
 
 export type ConversationItem = TheirWords | HostsAnswer;

@@ -8463,6 +8463,10 @@ export class ApiClient {
     );
   }
 
+  async markGuestMessagesSeen(token: string, messages: readonly string[]): Promise<void> {
+    await this.post<undefined>('/api/guest-links/messages/seen', { token, messages });
+  }
+
   /** Records the guest's answer, and with Coming each place by its id, named (sc-3779) or left unnamed, Coming or Not coming (sc-48740), with the needs of the guest and each person (sc-3778), `emailLink` for one confirmed from an email answer link (sc-1291), `whatsApp` for Send me updates on WhatsApp ticked, with its words as shown (sc-3950), and `coming` for a household's named guest's own toggle (sc-5223), and answers the page as it now stands (sc-1439). Refused 422 for an answer the page does not offer, a place that is not the guest's or one sent as unnamed that the reply names, a need the API does not know, 422 `guest_not_household` for `coming` false from a guest who isn't a household, 409 `event_paused` or `event_concluded` by the event's phase, 409 `replies_closed` from the start, and `not_found` as the page is. */
   async sendGuestAnswer(
     token: string,

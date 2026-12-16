@@ -193,6 +193,7 @@ final class OrganisationExportTest extends ApiTestCase
         'guest_suppressions' => 'a keyed hash only, in no export: the guest\'s details show the opt-outs of the addresses on record (pm, 25 Nov, sc-3942; sc-3969)',
         'guest_whatsapp_consents' => 'a keyed hash only, in no export: the guest\'s details show the agreement in force on the number on record (sc-3950)',
         'guest_reply_looks' => "notifications: one person's, or deliveries",
+        'guest_message_looks' => 'notifications: first-open receipts for messages delivered on a guest page (sc-3978)',
         'guest_message_tolds' => 'notifications: deliveries, a guest marked as told in person standing for one (sc-3966)',
         'proposed_seats' => "Auto-seat's proposal: working state nobody has accepted, read as free chairs (sc-4019)",
         'seat_proposals' => "Auto-seat's proposal: working state nobody has accepted, read as free chairs (sc-4019)",

@@ -13,6 +13,7 @@ import {
   DELIVERY_STATE_KEY,
   dayLineWords,
   formatEventClock,
+  formatTimeOfDay,
   matchEmailHint,
   moveSenderHint,
   notSentOnKey,
@@ -25,7 +26,7 @@ import { api } from '../../../api.ts';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Dialog } from '../../../components/SettingsParts.tsx';
-import { currentLocale } from '../../../i18n/index.ts';
+import { currentLocale, dateLocale } from '../../../i18n/index.ts';
 import { newestMarkedInView } from '../../../newestInView.ts';
 import { offButton } from '../../../offButton.ts';
 import { useServerNow } from '../../../serverNow.ts';
@@ -384,6 +385,13 @@ function Item({
       </>
     );
 
+  const pageLine =
+    item.pageSeenAt === undefined
+      ? null
+      : item.pageSeenAt === null
+        ? t('eventMessages.pageNotSeen')
+        : t('eventMessages.pageSeenAt', { time: formatTimeOfDay(item.pageSeenAt, dateLocale()) });
+
   if (item.notice != null)
     return (
       <>
@@ -399,6 +407,7 @@ function Item({
                   {deliveryWords(delivery, t, language)}
                 </span>
               ))}
+              {pageLine != null && <span className="mg-meta">{pageLine}</span>}
             </div>
           </div>
         </li>
@@ -432,6 +441,9 @@ function Item({
             </span>
           </p>
         ))}
+        {pageLine != null && item.deliveries.length > 0 && (
+          <p className="mg-meta is-end">{pageLine}</p>
+        )}
       </li>
     </>
   );

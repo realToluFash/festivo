@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Conversations;
 
+use App\Domain\Messaging\GuestMessages\GuestMessageLooks;
 use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
+use App\Domain\Messaging\GuestMessages\GuestPageMessages;
 use App\Entity\ConversationSender;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -21,6 +23,7 @@ use App\Repository\InboundMessageRepository;
 use DateTimeInterface;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
@@ -36,6 +39,8 @@ final readonly class ConversationReader
         private GuestMessageRepository $guestMessageRepository,
         private GuestMessageSerialiser $guestMessageSerialiser,
         private ConversationList $conversationList,
+        private GuestMessageLooks $guestMessageLooks,
+        private GuestPageMessages $guestPageMessages,
     ) {
     }
 
@@ -44,10 +49,13 @@ final readonly class ConversationReader
     {
         $inbound = $this->entityManager->getRepository(InboundMessage::class)->findBy(['event' => $event, 'guest' => $guest], ['receivedAt' => 'ASC', 'id' => 'ASC']);
         $sent = $this->guestMessageRepository->sentTo($guest, GuestMessageNotice::NAME);
+        $pageIds = Vec\map($this->guestPageMessages->onPage($guest, $sent), static fn (GuestMessage $message): string => $message->getId()->toRfc4122());
+        $onPage = Dict\flip($pageIds);
+        $seen = $this->guestMessageLooks->on($pageIds);
         $items = Vec\sort_by(
             [
                 ...Vec\map($inbound, fn (InboundMessage $message): array => $this->inbound($message, $addresses)),
-                ...Vec\map($sent, fn (GuestMessage $message): array => $this->outbound($message, $guest, $addresses)),
+                ...Vec\map($sent, fn (GuestMessage $message): array => $this->outbound($message, $guest, $addresses, $onPage, $seen)),
             ],
             static fn (array $item): string => Type\string()->coerce($item['at']),
         );
@@ -174,19 +182,26 @@ final readonly class ConversationReader
         ];
     }
 
-    /** @return array<string, mixed> */
-    private function outbound(GuestMessage $message, Guest $guest, bool $addresses): array
+    /**
+     * @param array<string, int>                   $onPage
+     * @param array<string, array<string, string>> $seen
+     *
+     * @return array<string, mixed>
+     */
+    private function outbound(GuestMessage $message, Guest $guest, bool $addresses, array $onPage, array $seen): array
     {
         $reply = GuestMessageKind::Answer === $message->getKind();
         $title = $message->getSubject() ?? Iter\first(Str\split($message->getBody(), "\n")) ?? '';
+        $id = $message->getId()->toRfc4122();
 
         return [
-            'id' => $message->getId()->toRfc4122(),
+            'id' => $id,
             'type' => 'answer',
             ...($reply ? [] : ['notice' => $message->getKind()->value]),
             'text' => $reply ? $message->getBody() : $title,
             'sentBy' => $message->getCreatedByName(),
             'at' => ($message->getWentAt() ?? $message->getCreatedAt())->format(DateTimeInterface::ATOM),
+            ...(isset($onPage[$id]) ? ['pageSeenAt' => $seen[$id][$guest->getId()->toRfc4122()] ?? null] : []),
             'deliveries' => Vec\filter(
                 $this->guestMessageSerialiser->presentDeliveries($message, $addresses),
                 static fn (array $delivery): bool => $guest->getId()->toRfc4122() === $delivery['guestId'],

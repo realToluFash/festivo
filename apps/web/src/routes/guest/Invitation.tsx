@@ -1587,7 +1587,11 @@ export function Card({
             onKitchenAfter={kitchenAfter}
           />
           {comingBack}
-          <GuestHostMessages page={page} hosts={hosts} />
+          <GuestHostMessages
+            page={page}
+            hosts={hosts}
+            token={preview == null ? token : undefined}
+          />
           {page.calendar != null && <AddToCalendar calendar={page.calendar} />}
         </div>
       )}
@@ -1659,7 +1663,11 @@ export function Card({
           )}
           {tell.kind === 'card' &&
             (view.kind === 'answer' || view.kind === 'recorded' || view.kind === 'closed') && (
-              <GuestHostMessages page={page} hosts={hosts} />
+              <GuestHostMessages
+                page={page}
+                hosts={hosts}
+                token={preview == null ? token : undefined}
+              />
             )}
           {tell.kind === 'card' && forTheDay(page, view) && page.checkInCode != null && (
             <DoorCode qrSvg={page.checkInCode.qrSvg} line={t(doorLine(page))} />

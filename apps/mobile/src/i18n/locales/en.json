@@ -5447,6 +5447,8 @@
     "loadFailed": "The messages did not load.",
     "tryAgain": "Try again",
     "onTheirPage": "On their page",
+    "pageSeenAt": "Seen {{time}}",
+    "pageNotSeen": "Not seen yet",
     "dayToday": "Today",
     "headOnTheirPage": "on their page",
     "headToldBy": "on their page · told by {{channels}}",
