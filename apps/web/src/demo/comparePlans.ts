@@ -5,7 +5,7 @@ import { viewerOf } from './budgetSample.ts';
 import { ORG } from './dataControl.ts';
 import { size } from './planBillingA.ts';
 
-export type PlanKey = 'free' | 'enterprise';
+export type PlanKey = 'free' | 'solo' | 'agency' | 'enterprise';
 export type Sales = 'self_serve' | 'contract';
 export type Period = 'month' | 'year';
 type Amount = number | 'unlimited';
@@ -51,9 +51,13 @@ const FREE_FEATURES: readonly Feature[] = [
   'sms_channel',
   'whatsapp_channel',
   'assistant',
+  'guest_data_deletion',
 ];
 
-/** sc-3928's plans of 19 Oct (migration Version20261119180000). */
+/** What the paid plans add to Free (sc-181851): Agency adds Branding to them. */
+const SOLO_FEATURES: readonly Feature[] = [...FREE_FEATURES, 'margin', 'enquiries'];
+
+/** sc-3928's plans of 19 Oct (migration Version20261119180000), with sc-181851's Solo and Agency between Free and Enterprise, and Guest data deletion on Free. */
 export const CATALOGUE: Readonly<Record<PlanKey, PlanTerms>> = {
   free: {
     key: 'free',
@@ -75,6 +79,46 @@ export const CATALOGUE: Readonly<Record<PlanKey, PlanTerms>> = {
     },
     features: FREE_FEATURES,
   },
+  solo: {
+    key: 'solo',
+    sales: 'self_serve',
+    fromLine: false,
+    limits: {
+      liveEvents: 10,
+      peoplePerEvent: 'unlimited',
+      seats: 3,
+      emails: 10000,
+      assistant: 25,
+      storageGb: 20,
+      credits: 500,
+    },
+    prices: {
+      USD: { month: 49, year: 490 },
+      EUR: { month: 45, year: 450 },
+      GBP: { month: 39, year: 390 },
+    },
+    features: SOLO_FEATURES,
+  },
+  agency: {
+    key: 'agency',
+    sales: 'self_serve',
+    fromLine: false,
+    limits: {
+      liveEvents: 30,
+      peoplePerEvent: 'unlimited',
+      seats: 10,
+      emails: 30000,
+      assistant: 50,
+      storageGb: 50,
+      credits: 1500,
+    },
+    prices: {
+      USD: { month: 129, year: 1290 },
+      EUR: { month: 119, year: 1190 },
+      GBP: { month: 99, year: 990 },
+    },
+    features: [...SOLO_FEATURES, 'branding'],
+  },
   enterprise: {
     key: 'enterprise',
     sales: 'contract',
@@ -93,20 +137,12 @@ export const CATALOGUE: Readonly<Record<PlanKey, PlanTerms>> = {
       EUR: { month: 229, year: 2290 },
       GBP: { month: 199, year: 1990 },
     },
-    features: [
-      ...FREE_FEATURES,
-      'email_domains',
-      'audit_log',
-      'guest_data_deletion',
-      'margin',
-      'branding',
-      'api',
-      'enquiries',
-    ],
+    features: [...SOLO_FEATURES, 'branding', 'email_domains', 'audit_log', 'api'],
   },
 };
 
-export const PLAN_ORDER: readonly PlanKey[] = ['free', 'enterprise'];
+export const PLAN_ORDER: readonly PlanKey[] = ['free', 'solo', 'agency', 'enterprise'];
+export type PaidKey = Exclude<PlanKey, 'free'>;
 export const LIMIT_ORDER: readonly LimitKey[] = [
   'liveEvents',
   'peoplePerEvent',
@@ -116,13 +152,23 @@ export const LIMIT_ORDER: readonly LimitKey[] = [
   'storageGb',
   'credits',
 ];
-export const FEATURE_ORDER: readonly Feature[] = CATALOGUE.enterprise.features;
+export const FEATURE_ORDER: readonly Feature[] = [
+  ...FREE_FEATURES,
+  'margin',
+  'enquiries',
+  'branding',
+  'email_domains',
+  'audit_log',
+  'api',
+];
 
 export type Catalogue = Readonly<Record<PlanKey, PlanTerms>>;
 
 export function catalogueOf(selfServe: boolean, fromLine = true): Catalogue {
   return {
     free: CATALOGUE.free,
+    solo: CATALOGUE.solo,
+    agency: CATALOGUE.agency,
     enterprise: {
       ...CATALOGUE.enterprise,
       sales: selfServe ? 'self_serve' : 'contract',
@@ -135,13 +181,16 @@ function rankOf(plan: PlanKey): number {
   return PLAN_ORDER.indexOf(plan);
 }
 
-export type BoxStep = 'current' | 'talk' | 'upgrade' | 'downgrade';
+/** `buy` is sc-181851's Paddle checkout for Solo or Agency from Free; `elsewhere` is a move between two paid plans, which is its own story and has no step here. */
+export type BoxStep = 'current' | 'talk' | 'upgrade' | 'buy' | 'downgrade' | 'elsewhere';
 
 export function stepOf(target: PlanTerms, current: PlanKey): BoxStep {
   if (target.key === current) return 'current';
-  if (rankOf(target.key) < rankOf(current)) return 'downgrade';
+  if (target.key === 'free') return 'downgrade';
+  if (target.sales === 'contract') return 'talk';
+  if (current !== 'free') return 'elsewhere';
 
-  return target.sales === 'contract' ? 'talk' : 'upgrade';
+  return target.key === 'enterprise' ? 'upgrade' : 'buy';
 }
 
 export interface Meter {
@@ -161,6 +210,9 @@ export const ENTERPRISE_METER: Meter = {
   seats: 6,
   settings: ['email_domains'],
 };
+
+/** On Solo (sc-181851): four live events and one over Free's 100 people, so Downgrade has something to say. */
+export const SOLO_METER: Meter = { liveEvents: 4, overPeople: 1, seats: 3, settings: [] };
 
 export const TODAY = '2026-11-28';
 export const PERIOD_END = '2026-12-02';
@@ -299,6 +351,25 @@ export function priceLines(
   };
 }
 
+/** Compare plans' head for the interval chosen (sc-181851): a self-serve paid plan shows that interval's price alone; Free and a contract plan read as before. */
+export function periodLines(
+  plan: PlanTerms,
+  period: Period,
+  currency: Currency,
+  locale: string,
+  lang: Lang,
+  buyer: Buyer = buyerOf(currency, false),
+): PriceLines {
+  const price = plan.prices[currency];
+  if (plan.sales === 'contract' || price.year === 0) {
+    return priceLines(plan, currency, locale, lang, buyer);
+  }
+  const w = COMPARE_WORDS[lang];
+  const text = priceText(price[period], currency, buyer, locale, lang);
+
+  return { main: period === 'month' ? w.perMonth(text) : w.perYear(text), under: null };
+}
+
 function limitOf(plan: PlanTerms, key: LimitKey): number | null {
   const amount = plan.limits[key];
 
@@ -337,16 +408,28 @@ export function changesFor(
     }
     if (seats != null && meter.seats > seats) lines.push(w.seatsOver(n(meter.seats), n(seats)));
   } else {
+    const was = w.names[current.key];
+    const raised = (now: number | null, then: number | null, have: number) =>
+      then != null && have >= then && (now == null || now > then);
     const eventsWas = limitOf(current, 'liveEvents');
-    if (events == null && eventsWas != null && meter.liveEvents >= eventsWas) {
-      lines.push(w.eventsFreed(n(meter.liveEvents), n(eventsWas)));
+    if (raised(events, eventsWas, meter.liveEvents)) {
+      lines.push(
+        w.eventsFreed(
+          n(meter.liveEvents),
+          n(eventsWas ?? 0),
+          was,
+          events == null ? null : n(events),
+        ),
+      );
     }
-    if (people == null && meter.overPeople > 0) {
+    if (people == null && limitOf(current, 'peoplePerEvent') != null && meter.overPeople > 0) {
       lines.push(w.peopleFreed(meter.overPeople, n(meter.overPeople)));
     }
     const seatsWas = limitOf(current, 'seats');
-    if (seats == null && seatsWas != null && meter.seats >= seatsWas) {
-      lines.push(w.seatsFreed(n(meter.seats), n(seatsWas)));
+    if (raised(seats, seatsWas, meter.seats)) {
+      lines.push(
+        w.seatsFreed(n(meter.seats), n(seatsWas ?? 0), was, seats == null ? null : n(seats)),
+      );
     }
   }
 
@@ -354,7 +437,9 @@ export function changesFor(
 
   if (down) {
     const off = meter.settings.filter((one) => includes(current, one) && !includes(target, one));
-    if (off.length > 0) lines.push(w.settingsOff(off.map((one) => w.features[one]).join(', ')));
+    if (off.length > 0) {
+      lines.push(w.settingsOff(w.names[current.key], off.map((one) => w.features[one]).join(', ')));
+    }
   } else {
     const back = meter.settings.filter((one) => includes(target, one) && !includes(current, one));
     if (back.length > 0) lines.push(w.settingsBack(back.map((one) => w.features[one]).join(', ')));
@@ -382,7 +467,9 @@ export const COMPARE_WORDS = {
     close: 'Close',
     caption: 'The plans, their limits and what each includes',
     yourPlan: 'Your plan',
-    names: { free: 'Free', enterprise: 'Enterprise' } as Readonly<Record<PlanKey, string>>,
+    names: { free: 'Free', solo: 'Solo', agency: 'Agency', enterprise: 'Enterprise' } as Readonly<
+      Record<PlanKey, string>
+    >,
     perMonth: (price: string) => `${price} a month`,
     perYear: (price: string) => `${price} a year`,
     orYear: (price: string) => `or ${price} a year`,
@@ -438,18 +525,18 @@ export const COMPARE_WORDS = {
         : `${shown} of your events have more than ${limit} people. They keep every guest; you can’t add more to them.`,
     seatsOver: (have: string, allows: string) =>
       `You have ${have} team seats; this plan allows ${allows}. Everyone keeps their seat; you can’t invite anyone until you’re under ${allows}.`,
-    eventsFreed: (have: string, allowed: string) =>
-      `You have ${have} live events; Free allows ${allowed}. This plan has no limit.`,
+    eventsFreed: (have: string, allowed: string, plan: string, now: string | null) =>
+      `You have ${have} live events; ${plan} allows ${allowed}. ${now == null ? 'This plan has no limit.' : `This plan allows ${now}.`}`,
     peopleFreed: (n: number, shown: string) =>
       n === 1
         ? '1 of your events has more than 100 people. This plan has no limit, so you can add to it again.'
         : `${shown} of your events have more than 100 people. This plan has no limit, so you can add to them again.`,
-    seatsFreed: (have: string, allowed: string) =>
-      `You use ${have} team seats; Free allows ${allowed}. This plan has no limit.`,
+    seatsFreed: (have: string, allowed: string, plan: string, now: string | null) =>
+      `You use ${have} team seats; ${plan} allows ${allowed}. ${now == null ? 'This plan has no limit.' : `This plan allows ${now}.`}`,
     monthly: (now: Monthly, was: string) =>
       `Each month includes ${now[0]} emails, ${now[1]} assistant requests, ${now[2]} of storage and ${now[3]} credits, instead of ${was}.`,
-    settingsOff: (names: string) =>
-      `These Enterprise settings switch off and keep their values: ${names}.`,
+    settingsOff: (plan: string, names: string) =>
+      `These ${plan} settings switch off and keep their values: ${names}.`,
     settingsBack: (names: string) =>
       `These settings come back on with the values they kept: ${names}.`,
     adds: (names: string) => `Adds ${names}.`,
@@ -460,6 +547,13 @@ export const COMPARE_WORDS = {
     already: (when: string) =>
       `Already sent ${when}, so nothing more was sent. We’ll reply within one working day.`,
     upgrade: 'Upgrade',
+    interval: 'Billed',
+    monthlyChoice: 'Monthly',
+    yearlyChoice: 'Yearly',
+    buy: (plan: string) => `Buy ${plan}`,
+    buyLine: (price: string) =>
+      `Opens the payment provider’s checkout at ${price}. The plan starts once the payment is confirmed.`,
+    elsewhere: 'Moving between paid plans is not offered here yet.',
     previewing: 'Getting today’s amount from the payment provider…',
     dueToday: 'Due today',
     newPeriod: (date: string) =>
@@ -498,7 +592,12 @@ export const COMPARE_WORDS = {
     close: 'Fermer',
     caption: 'Les forfaits, leurs limites et ce que chacun comprend',
     yourPlan: 'Votre forfait',
-    names: { free: 'Gratuit', enterprise: 'Enterprise' } as Readonly<Record<PlanKey, string>>,
+    names: {
+      free: 'Gratuit',
+      solo: 'Solo',
+      agency: 'Agency',
+      enterprise: 'Enterprise',
+    } as Readonly<Record<PlanKey, string>>,
     perMonth: (price: string) => `${price} par mois`,
     perYear: (price: string) => `${price} par an`,
     orYear: (price: string) => `ou ${price} par an`,
@@ -554,18 +653,18 @@ export const COMPARE_WORDS = {
         : `${shown} de vos événements comptent plus de ${limit} personnes. Ils gardent tous leurs invités ; vous ne pourrez pas en ajouter.`,
     seatsOver: (have: string, allows: string) =>
       `Vous avez ${have} places dans l’équipe ; ce forfait en permet ${allows}. Chacun garde sa place ; vous ne pourrez inviter personne avant d’être sous ${allows}.`,
-    eventsFreed: (have: string, allowed: string) =>
-      `Vous avez ${have} événements actifs ; Gratuit en permet ${allowed}. Ce forfait n’a pas de limite.`,
+    eventsFreed: (have: string, allowed: string, plan: string, now: string | null) =>
+      `Vous avez ${have} événements actifs ; ${plan} en permet ${allowed}. ${now == null ? 'Ce forfait n’a pas de limite.' : `Ce forfait en permet ${now}.`}`,
     peopleFreed: (n: number, shown: string) =>
       n === 1
         ? '1 de vos événements compte plus de 100 personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.'
         : `${shown} de vos événements comptent plus de 100 personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.`,
-    seatsFreed: (have: string, allowed: string) =>
-      `Vous utilisez ${have} places dans l’équipe ; Gratuit en permet ${allowed}. Ce forfait n’a pas de limite.`,
+    seatsFreed: (have: string, allowed: string, plan: string, now: string | null) =>
+      `Vous utilisez ${have} places dans l’équipe ; ${plan} en permet ${allowed}. ${now == null ? 'Ce forfait n’a pas de limite.' : `Ce forfait en permet ${now}.`}`,
     monthly: (now: Monthly, was: string) =>
       `Chaque mois comprend ${now[0]} e-mails, ${now[1]} demandes à l’assistant, ${now[2]} de stockage et ${now[3]} crédits, au lieu de ${was}.`,
-    settingsOff: (names: string) =>
-      `Ces réglages Enterprise se désactivent et gardent leurs valeurs : ${names}.`,
+    settingsOff: (plan: string, names: string) =>
+      `Ces réglages ${plan} se désactivent et gardent leurs valeurs : ${names}.`,
     settingsBack: (names: string) =>
       `Ces réglages se réactivent avec les valeurs qu’ils ont gardées : ${names}.`,
     adds: (names: string) => `Ajoute ${names}.`,
@@ -576,6 +675,13 @@ export const COMPARE_WORDS = {
     already: (when: string) =>
       `Déjà envoyé ${when} : rien de plus n’a été envoyé. Nous vous répondrons sous un jour ouvré.`,
     upgrade: 'Passer à ce forfait',
+    interval: 'Facturation',
+    monthlyChoice: 'Mensuelle',
+    yearlyChoice: 'Annuelle',
+    buy: (plan: string) => `Acheter ${plan}`,
+    buyLine: (price: string) =>
+      `Ouvre la page de paiement du prestataire à ${price}. Le forfait commence une fois le paiement confirmé.`,
+    elsewhere: 'Le passage d’un forfait payant à un autre n’est pas encore proposé ici.',
     previewing: 'Montant du jour demandé au prestataire de paiement…',
     dueToday: 'À payer aujourd’hui',
     newPeriod: (date: string) =>

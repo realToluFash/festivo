@@ -151,7 +151,14 @@ export const LIMIT_KEYS: Readonly<Record<LimitKey, string>> = {
 export { FEATURE_ORDER, LIMIT_ORDER };
 export type { Feature, LimitKey, PlanKey };
 
-export const PLANS: readonly PlanKey[] = ['free', 'enterprise'];
+/** Lowest first (sc-181851): Solo and Agency between Free and Enterprise. */
+export const PLANS: readonly PlanKey[] = ['free', 'solo', 'agency', 'enterprise'];
+
+/** Solo and Agency are names, the same in every locale (sc-181851); Free and Enterprise keep their translated names. */
+export const NAMED_PLANS: Readonly<Partial<Record<PlanKey, string>>> = {
+  solo: 'Solo',
+  agency: 'Agency',
+};
 
 export function limitText(plan: PlanKey, key: LimitKey, locale: string): string | null {
   const amount = CATALOGUE[plan].limits[key];

@@ -45,6 +45,11 @@ export const BILLING_STATES = [
   'yearly',
   'scheduled',
   'downgraded',
+  'compare_yearly',
+  'buy_checkout',
+  'buy_confirming',
+  'on_solo',
+  'compare_solo',
 ] as const;
 
 export type BillingState = (typeof BILLING_STATES)[number];
@@ -236,7 +241,7 @@ export const BILLING_PAGES: readonly { name: string; states: readonly DemoLink[]
   },
 ];
 
-/** Compare plans (sc-3935): at launch, Free and Enterprise sold by contract; then the test catalogue's self-serve Enterprise. */
+/** Compare plans (sc-3935): at launch, Free, Solo, Agency and Enterprise sold by contract (sc-181851); then the test catalogue's self-serve Enterprise. */
 export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
     name: 'At launch: on Free, Enterprise by contract',
@@ -267,6 +272,19 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
       at('cancel_ask', 'Cancel Enterprise?'),
       at('scheduled', 'Moving to Free on Wednesday, Dec 2'),
       at('downgraded', 'On Free after the downgrade: nothing deleted'),
+    ],
+  },
+  {
+    name: 'Solo and Agency, bought self-serve (sc-181851)',
+    states: [
+      at('compare', 'Compare plans: four plans, Buy on Solo and Agency, monthly'),
+      at('compare_yearly', 'Compare plans, yearly'),
+      at('compare', 'Compare plans in French', '&lang=fr'),
+      at('compare_yearly', 'Compare plans in pounds, yearly', '&currency=GBP'),
+      at('buy_checkout', 'Paddle’s checkout for Solo, monthly'),
+      at('buy_confirming', 'Confirming your payment for Solo…'),
+      at('on_solo', 'On Solo: its price and next renewal date'),
+      at('compare_solo', 'Compare plans on Solo: Downgrade to Free, Talk to us'),
     ],
   },
 ];

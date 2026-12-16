@@ -45,10 +45,18 @@ describe('Pricing (sc-131639)', () => {
       'United Kingdom',
     );
     const names = screen.getAllByRole('heading', { level: 2 }).map((one) => one.textContent);
-    expect(names).toEqual(['Free', 'Enterprise']);
+    expect(names).toEqual(['Free', 'Solo', 'Agency', 'Enterprise']);
 
     expect(lines('Free').slice(0, 1)).toEqual(['£0 a month']);
     expect(plan('Free').getByRole('link', { name: 'Get started' })).toBeDefined();
+    expect(lines('Solo')).toEqual(['£46.80 a month', 'or £468 a year', 'Prices include VAT.']);
+    expect(lines('Agency')).toEqual(['£118.80 a month', 'or £1,188 a year', 'Prices include VAT.']);
+    for (const name of ['Solo', 'Agency']) {
+      expect(plan(name).getByRole('link', { name: 'Get started' }).getAttribute('href')).toBe(
+        '/demo/create-account',
+      );
+      expect(plan(name).queryByText(/Founding offer/u)).toBeNull();
+    }
     expect(lines('Enterprise')).toEqual([
       '£238.80 a month',
       'or £2,388 a year',
@@ -128,7 +136,7 @@ describe('Pricing (sc-131639)', () => {
       const cells = [...document.querySelectorAll('.pr-feature')].map((cell) =>
         [...cell.querySelectorAll('.pr-mark')].map((mark) => mark.textContent),
       );
-      expect(cells).toHaveLength(2 * FEATURE_ORDER.length);
+      expect(cells).toHaveLength(4 * FEATURE_ORDER.length);
       for (const words of cells) {
         expect(words).toEqual(expect.arrayContaining(['Inclus', 'Non inclus']));
       }
@@ -290,13 +298,15 @@ describe('Pricing (sc-131639)', () => {
   it('draws each loading plan with the lines the chosen country will show', async () => {
     await open('/demo/pricing?state=loading');
 
-    const [free, enterprise] = document.querySelectorAll('.pr-plan-loading');
+    const [free, solo, agency, enterprise] = document.querySelectorAll('.pr-plan-loading');
     expect(free?.querySelector('.pr-year')).toBeNull();
+    expect(solo?.querySelector('.pr-year')).not.toBeNull();
+    expect(solo?.querySelector('.pr-offer')).toBeNull();
     expect(enterprise?.querySelector('.pr-tax')).not.toBeNull();
     expect(enterprise?.querySelector('.pr-offer')).not.toBeNull();
     const terms = (plan: Element | undefined) =>
       [...(plan?.querySelectorAll('.pr-row dt') ?? [])].map((dt) => dt.textContent);
-    const loading = [terms(free), terms(enterprise)];
+    const loading = [terms(free), terms(solo), terms(agency), terms(enterprise)];
 
     cleanup();
     await open('/demo/pricing?state=gb');
@@ -310,7 +320,7 @@ describe('Pricing (sc-131639)', () => {
     cleanup();
     await open('/demo/pricing?state=loading&browser=en-US');
 
-    const us = document.querySelectorAll('.pr-plan-loading')[1];
+    const us = document.querySelectorAll('.pr-plan-loading')[3];
     expect(us?.querySelector('.pr-tax')).toBeNull();
     expect(us?.querySelector('.pr-offer')).not.toBeNull();
   });
@@ -324,7 +334,7 @@ describe('Pricing (sc-131639)', () => {
       const words = [...document.querySelectorAll('.pr-month .pr-month-words')].map((one) =>
         one.textContent?.replace(/\s/g, ' '),
       );
-      expect(words).toEqual([' más impuesto sobre las ventas al mes']);
+      expect(words).toEqual(Array(3).fill(' más impuesto sobre las ventas al mes'));
       cleanup();
     }
 
