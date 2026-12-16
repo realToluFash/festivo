@@ -7,6 +7,7 @@ import { createInstance } from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import en from '../../i18n/locales/en.json';
+import { arrivalFocusKey } from '../../kit/focusAtZero.ts';
 import {
   confirmNewMessage,
   conversationMessage,
@@ -190,6 +191,31 @@ describe('New’s countdown (sc-176552)', () => {
     );
     expect(listColumn).toMatch(
       /if \(!showListRows\) setList\(\{ kind: 'loading' \}\);\s*again\(\);/,
+    );
+  });
+});
+
+describe('focus when a New countdown opens the conversation (sc-180438)', () => {
+  it('skips the heading move both before and after the New conversation read lands', () => {
+    const key = `message.${answer.id}`;
+    expect(arrivalFocusKey(key, false, true)).toBe('');
+    expect(arrivalFocusKey(key, true, true)).toBe('');
+  });
+
+  it('keeps the regular heading arrival when the host opens a sent conversation from the list', () => {
+    const key = `message.${answer.id}`;
+    const loaded = arrivalFocusKey(key, true, false);
+    expect(loaded).not.toBe('');
+    expect(loaded).not.toBe(arrivalFocusKey(key, false, false));
+    expect(page).toContain("setOpen({ kind: 'message', id: first.id });");
+  });
+
+  it('uses the send opening for Cancel and skips the heading timer for that opening', () => {
+    expect(page).toMatch(
+      /setOpen\(\{ kind: 'message', id: answer\.id, openedOnCancel: answer\.goesAt != null \}\);\s*setTimeout\(\(\) => moveScreenReaderFocus\(cancelRefOf\(answer\.id\)\.current\), SETTLED_MS\);/,
+    );
+    expect(page).toMatch(
+      /const arrived = arrivalFocusKey\(\s*backKey,\s*detail\?\.id === openId,\s*open\?\.kind === 'message' && open\.openedOnCancel === true,\s*\);\s*useEffect\(\(\) => \{\s*if \(arrived === ''\) return undefined;[\s\S]*?moveScreenReaderFocus\(headRef\.current \?\? chipRef\.current\);[\s\S]*?\}, \[arrived, focusMessage\]\);/,
     );
   });
 });

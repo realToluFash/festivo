@@ -134,7 +134,7 @@ import {
   type Unloaded,
   unloadedOf,
 } from '../../kit/guestMessages.ts';
-import { forgetFocusAtZero } from '../../kit/focusAtZero.ts';
+import { arrivalFocusKey, forgetFocusAtZero } from '../../kit/focusAtZero.ts';
 import { forgetQueued } from '../../kit/queuedAtZero.ts';
 import { refusesAtOnce } from '../../kit/messagesStop.ts';
 import {
@@ -314,6 +314,7 @@ type Open =
   | {
       kind: 'message';
       id: string;
+      openedOnCancel?: boolean;
       resend?: { id: string; channels: GuestMessageChannel[] } | undefined;
     }
   /** Who it reached of one message, `of` the conversation it is in. */
@@ -1154,7 +1155,11 @@ export function EventMessages({
   useSystemBack(goesBack && open != null, () => back?.());
   const swipe = useEdgeSwipeBack(goesBack && open != null, () => back?.());
 
-  const arrived = backKey === '' ? '' : `${backKey}.${String(detail?.id === openId)}`;
+  const arrived = arrivalFocusKey(
+    backKey,
+    detail?.id === openId,
+    open?.kind === 'message' && open.openedOnCancel === true,
+  );
 
   useEffect(() => {
     if (arrived === '') return undefined;
@@ -1510,7 +1515,7 @@ export function EventMessages({
           setWaitingNews((was) => was.filter((one) => one.draft.request !== requestKey));
           setDraft((was) => (was?.request === requestKey ? null : was));
           if (opening) {
-            setOpen({ kind: 'message', id: answer.id });
+            setOpen({ kind: 'message', id: answer.id, openedOnCancel: answer.goesAt != null });
             setTimeout(() => moveScreenReaderFocus(cancelRefOf(answer.id).current), SETTLED_MS);
           }
         } else if (
