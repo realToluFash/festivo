@@ -3048,6 +3048,37 @@ describe('englishMatchers', () => {
     ).toEqual([{ line: 5, key: 'a.save' }]);
   });
 
+  it('finds English text in inline maps', () => {
+    expect(
+      englishMatchers(
+        flow(
+          "- assertVisible: { text: 'Save' }",
+          "- extendedWaitUntil: { visible: { text: 'Save' }, timeout: 40000 }",
+          "- assertVisible: 'Save'",
+        ),
+        catalogues,
+      ),
+    ).toEqual([
+      { line: 3, key: 'a.save' },
+      { line: 4, key: 'a.save' },
+      { line: 5, key: 'a.save' },
+    ]);
+  });
+
+  it('passes inline maps with {{t:}} text or an id', () => {
+    expect(
+      englishMatchers(
+        flow(
+          "- assertVisible: { text: '{{t:a.save}}' }",
+          "- extendedWaitUntil: { visible: { text: '{{t:a.save}}' }, timeout: 40000 }",
+          '- assertVisible: { id: frame.back }',
+          "- assertVisible: '{{t:a.save}}'",
+        ),
+        catalogues,
+      ),
+    ).toEqual([]);
+  });
+
   it('passes {{t:}} text, ids, values, every-language patterns and words no language changes', () => {
     expect(
       englishMatchers(
