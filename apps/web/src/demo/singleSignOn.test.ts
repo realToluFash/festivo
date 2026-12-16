@@ -17,10 +17,10 @@ import {
   saved,
   ssoDomainOf,
   ssoStart,
-  testedOf,
   ssoStatus,
   standingOf,
   switched,
+  testedOf,
   withFault,
 } from './singleSignOn.ts';
 
@@ -163,8 +163,9 @@ describe('single sign-on’s rules (sc-610)', () => {
 
 describe('testedOf', () => {
   it('writes the day, the date, the 24-hour time and the zone, as the product does', () => {
-    expect(testedOf(new Date(2026, 11, 15, 22, 43))).toMatch(
-      /^Tuesday, Dec 15 at 22:43 GMT([+-]\d{1,2}(:\d{2})?)?$/u,
-    );
+    const at = new Date(Date.UTC(2026, 11, 15, 21, 43));
+
+    expect(testedOf(at, 'Africa/Lagos')).toBe('Tuesday, Dec 15 at 22:43 GMT+1');
+    expect(testedOf(at, 'Europe/London')).toBe('Tuesday, Dec 15 at 21:43 GMT');
   });
 });

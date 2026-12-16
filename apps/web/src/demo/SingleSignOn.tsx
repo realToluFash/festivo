@@ -43,11 +43,11 @@ import {
   rulesFor,
   saved,
   ssoStart,
-  testedOf,
   ssoStatus,
   standingOf,
   stayingNote,
   switched,
+  testedOf,
 } from './singleSignOn.ts';
 
 /** Sign-in rules › Single sign-on (sc-610): an owner connects the identity provider, tests it, then switches it on. */

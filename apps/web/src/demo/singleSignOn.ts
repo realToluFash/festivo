@@ -1,3 +1,6 @@
+import { formatDay } from '@soirely/domain';
+
+import { writtenTime, zoneName } from './clock.ts';
 import { PROVED_DOMAIN } from './dataControl.ts';
 import { SAMPLE } from './rules.ts';
 import { type DemoLink, VIEWERS, type Viewer } from './settings.ts';
@@ -471,28 +474,12 @@ export function removed(sso: Sso): Sso {
   };
 }
 
-export function clockOf(at: Date): string {
-  const two = (value: number) => String(value).padStart(2, '0');
-
-  return `${two(at.getHours())}:${two(at.getMinutes())}`;
-}
-
-/** When a test worked, as the server writes it for the page: "Tuesday, Dec 15 at 22:43 GMT+1". */
-export function testedOf(at: Date): string {
-  const day = new Intl.DateTimeFormat('en-US', {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric',
-  }).format(at);
-  const east = -at.getTimezoneOffset();
-  const hours = Math.floor(Math.abs(east) / 60);
-  const minutes = Math.abs(east) % 60;
-  const zone =
-    east === 0
-      ? 'GMT'
-      : `GMT${east > 0 ? '+' : '-'}${hours}${minutes === 0 ? '' : `:${String(minutes).padStart(2, '0')}`}`;
-
-  return `${day} at ${clockOf(at)} ${zone}`;
+/** When a test worked, as the server writes it for the page: "Tuesday, Dec 15 at 22:43 GMT+1" in Lagos. */
+export function testedOf(
+  at: Date,
+  zone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+): string {
+  return `${formatDay(at, 'en-US', zone)} at ${writtenTime(at, 'en-GB', zone)} ${zoneName(at, zone)}`;
 }
 
 export type Standing = 'none' | 'saved' | 'on' | 'required' | 'free';

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { formatTimeOfDay } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
-import { writtenSecond, writtenTime } from './clock.ts';
+import { writtenMoment, writtenSecond, writtenTime, zoneName } from './clock.ts';
 
 const TWELVE_HOUR = /\b(AM|PM)\b|a\.m\.|p\.m\./u;
 
@@ -109,5 +109,19 @@ describe('every time in the app’s demo, on the 24-hour clock (sc-31722)', () =
 
     expect(files.length).toBeGreaterThan(20);
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('writtenMoment', () => {
+  const at = new Date(Date.UTC(2026, 11, 15, 21, 43));
+
+  it('writes the day, the date, the 24-hour time and the zone, as the server writes them', () => {
+    expect(writtenMoment(at, 'Africa/Lagos')).toBe('Tuesday, Dec 15 at 22:43 GMT+1');
+    expect(writtenMoment(at, 'Europe/London')).toBe('Tuesday, Dec 15 at 21:43 GMT');
+  });
+
+  it('names a zone as the web’s demo does, and UTC when there is none', () => {
+    expect(zoneName(new Date(Date.UTC(2026, 6, 1, 12)), 'Europe/London')).toBe('BST');
+    expect(zoneName(at, null)).toBe('UTC');
   });
 });
