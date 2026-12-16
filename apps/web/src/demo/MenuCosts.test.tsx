@@ -174,14 +174,21 @@ describe('Costs (sc-164045)', () => {
     const first = field('c-pepper');
     const refused = field('c-jollof/v-veg');
 
-    first.focus();
-    expect(scrolled.mock.contexts.at(-1)).toBe(first.closest('.mcost-field'));
-    expect(scrolled).toHaveBeenLastCalledWith({ block: 'nearest' });
+    try {
+      first.focus();
+      expect(scrolled.mock.contexts.at(-1)).toBe(first.closest('.mcost-field'));
+      expect(scrolled).toHaveBeenLastCalledWith({ block: 'nearest' });
 
-    refused.focus();
-    expect(scrolled.mock.contexts.at(-1)).toBe(refused.closest('.mcost-field'));
-    expect(scrolled).toHaveBeenLastCalledWith({ block: 'nearest' });
-    scrolled.mockRestore();
+      refused.focus();
+      const wrapper = refused.closest('.mcost-field');
+      expect(scrolled.mock.contexts.slice(-2)).toEqual([
+        wrapper,
+        wrapper?.querySelector('.mcost-error'),
+      ]);
+      expect(scrolled).toHaveBeenLastCalledWith({ block: 'nearest' });
+    } finally {
+      scrolled.mockRestore();
+    }
   });
 
   it('scrolls a focused field when Save costs grows over it', SLOW, async () => {
@@ -262,6 +269,30 @@ describe('Costs (sc-164045)', () => {
     save();
     expect(said()).toBe(CSW.saved(3));
   });
+
+  it(
+    'brings the last row’s input and its whole API refusal into view together (sc-181282)',
+    SLOW,
+    async () => {
+      const top = vi.spyOn(HTMLInputElement.prototype, 'getBoundingClientRect');
+      top.mockReturnValue(new DOMRect(0, -18, 288, 52));
+      const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+      try {
+        await open('costsRefusedLast');
+        expect(said()).toBe(CSW.kept);
+        expect(document.activeElement?.id).toBe(fieldId('c-pie'));
+        const error = document.getElementById(`${fieldId('c-pie')}-error`);
+        expect(error?.textContent).toBe(CSW.notSaved);
+        const calls = scrolled.mock.contexts.map((at, n) => [at, scrolled.mock.calls[n]?.[0]]);
+        expect(calls).toContainEqual([error, { block: 'end' }]);
+        expect(calls).toContainEqual([field('c-pie'), { block: 'start' }]);
+      } finally {
+        vi.restoreAllMocks();
+      }
+      save();
+      expect(said()).toBe(CSW.saved(4));
+    },
+  );
 
   it('keeps the numbers and shows the new code after a currency change', SLOW, async () => {
     await open('costsCurrency');
