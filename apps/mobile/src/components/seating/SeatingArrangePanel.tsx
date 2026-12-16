@@ -1124,6 +1124,7 @@ function SectionForm({
   const [colour, setColour] = useState<SectionColour | null>(editing?.colour ?? null);
   const [asking, setAsking] = useState(false);
   const opener = useRef<ViewInstance>(null);
+  const adding = useRef(false);
   const checked = (typed: string): string | null => {
     const trimmed = typed.trim();
     if (trimmed === '') return t('seating.sectionBlank');
@@ -1138,6 +1139,27 @@ function SectionForm({
     return null;
   };
   const back = () => arrange.setShows({ kind: 'room' });
+  const addSection = () => {
+    if (off || adding.current) return;
+    const refused = checked(name);
+    if (refused != null) {
+      arrange.refuse('section', refused);
+      return;
+    }
+    adding.current = true;
+    void arrange
+      .write(
+        () =>
+          api.addSeatingSection(event.id, {
+            name: name.trim(),
+            ...(colour == null ? {} : { colour }),
+          }),
+        { field: 'section', done: back },
+      )
+      .finally(() => {
+        adding.current = false;
+      });
+  };
   const changeSection = (changes: { name?: string; colour?: SectionColour }) => {
     if (editing == null) return;
     arrange.write(
@@ -1177,6 +1199,9 @@ function SectionForm({
             if (refused != null) arrange.refuse('section', refused);
             else changeSection({ name: name.trim() });
           }}
+          returnKeyType="done"
+          submitBehavior="blurAndSubmit"
+          onSubmitEditing={editing == null ? addSection : undefined}
           accessibilityLabel={t('seating.name')}
           testID="seating.field.section"
         />
@@ -1207,21 +1232,7 @@ function SectionForm({
         <TextAction
           label={t('seating.addSection')}
           off={off}
-          onPress={() => {
-            const refused = checked(name);
-            if (refused != null) {
-              arrange.refuse('section', refused);
-              return;
-            }
-            arrange.write(
-              () =>
-                api.addSeatingSection(event.id, {
-                  name: name.trim(),
-                  ...(colour == null ? {} : { colour }),
-                }),
-              { field: 'section', done: back },
-            );
-          }}
+          onPress={addSection}
           testID="seating.section.add"
         />
       ) : (
