@@ -649,6 +649,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'tell guests, too few credits, WhatsApp only, no email',
     '4 guests by WhatsApp alone; 2 wait, and no email line',
   ],
+  tellHeldTexts: [
+    'tell guests, too few credits, texts only',
+    '10 texts will wait; every email still goes',
+  ],
+  tellHeldTextsNoEmail: [
+    'tell guests, too few credits, texts only, no email',
+    '4 guests by text alone; 1 waits, and no email line',
+  ],
   tellQuiet: ['tell guests, quiet hours', 'Texts to 3 people wait until 09:00, their time'],
   tellMerged: [
     'tell guests, two changes',

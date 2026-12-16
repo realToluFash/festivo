@@ -74,7 +74,7 @@ import {
   OTHER_CHANNELS,
   ORG,
 } from './MessagesSample.ts';
-import { changeCardOf, changeFollowOf, changeTitle } from './TellKinds.ts';
+import { changeCardOf, changeFollowOf, changeLineOf, changeTitle } from './TellKinds.ts';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 import { Preview } from './Preview.tsx';
 import { previewOf, previewOffOf } from './PreviewModel.ts';
@@ -1333,7 +1333,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       line:
         own?.writing === true
           ? undefined
-          : `${say.guestsCount(row.of)} · ${channelsWords(['email', 'sms', 'wa'], talk.locale)}`,
+          : changeLineOf(row, channelsWords(['email', 'sms', 'wa'], talk.locale)),
       lead: <GroupTile side={44} />,
       right: own?.writing === true ? undefined : mark.right,
       head: own?.writing === true ? own.head : undefined,
