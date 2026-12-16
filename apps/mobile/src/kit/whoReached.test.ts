@@ -159,6 +159,32 @@ describe('Who it reached: the sum, the Filter and Resend to the {n} not reached 
     ]);
   });
 
+  it('times only a line that arrived, as the demo draws it (qa #182652)', () => {
+    const view = whoView(
+      t,
+      {
+        ...message(),
+        deliveries: [
+          line('ada', 'Ada Obi', { state: 'bounced', code: '5.1.1' }),
+          line('sue', 'Sue Ama', { state: 'not_sent', reason: 'unsubscribed' }),
+          line('fem', 'Femi Ojo', { state: 'sent', at: '2026-11-29T09:41:00Z' }),
+          line('dee', 'Dee Ola'),
+        ],
+      },
+      { picked: 'everyone', now: NOW, can: EVERYTHING, when: () => 'AT', locale: 'en' },
+    );
+    const details = Object.fromEntries(
+      view.sections.flatMap(({ people }) =>
+        people.map((person) => [person.guestId, person.lines.flatMap((one) => one.details)]),
+      ),
+    );
+
+    expect(details.ada).not.toContain('AT');
+    expect(details.sue).not.toContain('AT');
+    expect(details.fem).not.toContain('AT');
+    expect(details.dee).toContain('AT');
+  });
+
   it.each([
     { before: false, reason: 'us_number' },
     { before: true, reason: 'no_whatsapp_consent' },
