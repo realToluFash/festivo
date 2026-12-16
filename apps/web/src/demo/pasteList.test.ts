@@ -107,7 +107,7 @@ describe('what a pasted row needs, with the organisation’s code', () => {
     const bisi = pasteRows(TWO_NUMBERS, NIGERIA)[7];
 
     expect(bisi?.name).toBe('Aunty Bisi');
-    expect(bisi?.issues[0]?.sentence).toMatch(/holds 2 numbers/u);
+    expect(bisi?.issues[0]?.sentence).toMatch(/has 2 phone numbers/u);
     expect(bisi?.issues[0]?.fixes.map((fix) => fix.label)).toEqual([
       'Use +234 803 111 2222',
       'Use +234 705 333 4444',

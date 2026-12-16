@@ -131,7 +131,7 @@ describe('Or paste a list, on Import in the web’s demo (sc-171854)', () => {
   it('offers Use for each of Aunty Bisi’s two numbers, the code added', async () => {
     await opened('pasteTwo');
 
-    expect(within(row(8)).getByText(/holds 2 numbers/u)).toBeDefined();
+    expect(within(row(8)).getByText(/has 2 phone numbers/u)).toBeDefined();
     expect(within(row(8)).getByRole('button', { name: 'Use +234 803 111 2222' })).toBeDefined();
     expect(within(row(8)).getByRole('button', { name: 'Use +234 705 333 4444' })).toBeDefined();
   });
