@@ -2,7 +2,16 @@ import type { TwoFactorStatus } from '@soirely/api-client';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
-import { factorRows, offersAddApp, offersAddPasskey, passkeyChoice } from './passkeyFactors.ts';
+import {
+  codeStep,
+  factorRows,
+  heldFactors,
+  offersAddApp,
+  offersAddPasskey,
+  passkeyChoice,
+  secondStep,
+  turnOnStep,
+} from './passkeyFactors.ts';
 
 const t = ((key: string, values?: Record<string, unknown>) =>
   values == null ? key : `${key} ${JSON.stringify(values)}`) as unknown as TFunction;
@@ -79,5 +88,48 @@ describe('the passkey choice', () => {
     expect(passkeyChoice('faceId', t).title).toBe('passkey.faceId');
     expect(passkeyChoice('touchId', t).title).toBe('passkey.touchId');
     expect(passkeyChoice('none', t).title).toBe('passkey.use');
+  });
+});
+
+describe('the step that takes a second factor', () => {
+  const appOnly = { app: true, passkeys: false };
+  const passkeysOnly = { app: false, passkeys: true };
+  const both = { app: true, passkeys: true };
+
+  it('opens the sheet for a member with a passkey, on a build that offers one', () => {
+    expect(secondStep(passkeysOnly, true)).toBe('passkey');
+    expect(secondStep(both, true)).toBe('passkey');
+  });
+
+  it('asks for the code of a member with only the app', () => {
+    expect(secondStep(appOnly, true)).toBe('app');
+    expect(secondStep(appOnly, false)).toBe('app');
+  });
+
+  it('gives what Use a code instead gives on a build with no relying party', () => {
+    expect(secondStep(both, false)).toBe('app');
+    expect(secondStep(passkeysOnly, false)).toBe('recovery');
+  });
+
+  it('has Use a code instead go to Enter a recovery code with passkeys only', () => {
+    expect(codeStep(both)).toBe('app');
+    expect(codeStep(appOnly)).toBe('app');
+    expect(codeStep(passkeysOnly)).toBe('recovery');
+  });
+
+  it('reads what the card lists as what the member holds', () => {
+    expect(heldFactors(status([passkey('p1', '2026-11-20T10:00:00Z')]))).toEqual(passkeysOnly);
+    expect(heldFactors(status([{ kind: 'app', addedAt: '2026-10-12T10:00:00Z' }]))).toEqual(
+      appOnly,
+    );
+  });
+});
+
+describe('Turn on two-factor', () => {
+  it('asks how only where this build and the API both offer passkeys', () => {
+    expect(turnOnStep(status([]), true)).toBe('choose');
+    expect(turnOnStep(status([]), false)).toBe('app');
+    expect(turnOnStep({ ...status([]), passkeysOffered: false }, true)).toBe('app');
+    expect(turnOnStep(null, true)).toBe('app');
   });
 });

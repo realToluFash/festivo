@@ -4,7 +4,12 @@ import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { Biometry } from '../../modules/passkey/index.ts';
-import { type FactorRow, factorRows, passkeyChoice } from '../kit/passkeyFactors.ts';
+import {
+  type FactorRow,
+  factorRows,
+  passkeyChoice,
+  TURN_OFF_BLOCK,
+} from '../kit/passkeyFactors.ts';
 import { codesLine, type SecurityRules } from '../kit/securityPage.ts';
 import { tokens } from '../theme/tokens.ts';
 import { LEAD_INSET, LineIcon } from './AccountCard.tsx';
@@ -36,6 +41,7 @@ export function PasskeyFactorsSection({
   rules,
   opened,
   error,
+  turnOffError,
   errorAttempt,
   addPasskey,
   addApp,
@@ -58,6 +64,8 @@ export function PasskeyFactorsSection({
   rules: SecurityRules;
   opened: string | null;
   error: string | null;
+  /** What the server said to Turn off two-factor… at the card's end, which sits in no row. */
+  turnOffError: string | null;
   errorAttempt?: unknown;
   addPasskey: boolean;
   addApp: boolean;
@@ -68,14 +76,14 @@ export function PasskeyFactorsSection({
   onBlock: (id: string, block: ViewInstance | null) => void;
   onToggle: (id: string) => void;
   onRemove: (row: FactorRow) => void;
-  onTurnOff: () => void;
+  onTurnOff: (block: string) => void;
   onNewCodes: () => void;
   onAddPasskey: () => void;
   onAddApp: () => void;
 }) {
   const { t } = useTranslation();
   const rows = factorRows(factors, locale, t);
-  const turnOff =
+  const turnOff = (block: string) =>
     rules.twoFactor != null ? (
       <TextAction
         label={t('twoFactorCard.turnOff')}
@@ -89,7 +97,7 @@ export function PasskeyFactorsSection({
         ref={turnOffRef}
         label={t('twoFactorCard.turnOffAsks')}
         removes
-        onPress={onTurnOff}
+        onPress={() => onTurnOff(block)}
         consequence={
           rows.length > 1
             ? t('passkey.turnOffNote', { email })
@@ -162,7 +170,7 @@ export function PasskeyFactorsSection({
                   testID={`security.${row.id}.remove`}
                 />
               ) : (
-                turnOff
+                turnOff(row.id)
               ),
             ),
           ),
@@ -184,7 +192,24 @@ export function PasskeyFactorsSection({
             : []),
           ...(addApp ? [adding('addApp', t('passkey.addApp'), onAddApp)] : []),
           ...(rows.length > 1
-            ? [{ key: 'turnOff', inset: 0, row: <View style={styles.turnOff}>{turnOff}</View> }]
+            ? [
+                {
+                  key: TURN_OFF_BLOCK,
+                  inset: 0,
+                  row: (
+                    <View
+                      ref={(block) => onBlock(TURN_OFF_BLOCK, block)}
+                      collapsable={false}
+                      style={styles.turnOff}
+                    >
+                      {turnOff(TURN_OFF_BLOCK)}
+                      {turnOffError != null && (
+                        <FieldError message={turnOffError} attempt={errorAttempt} />
+                      )}
+                    </View>
+                  ),
+                },
+              ]
             : []),
         ]}
       />
@@ -311,6 +336,7 @@ export function PasskeyScreen({
           ]}
         />
         {sheet && <Waiting />}
+        {refused != null && <FieldError message={refused} />}
       </FocusedScreen>
     );
 

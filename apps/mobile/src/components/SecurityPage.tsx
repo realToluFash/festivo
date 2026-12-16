@@ -58,12 +58,16 @@ import {
 } from '../kit/securityPage.ts';
 import { codeHelp, pressAfterLimit, proveIntro, unlinkProofLapsed } from '../kit/waysProof.ts';
 import {
+  codeStep,
   type FactorRow,
-  holdsApp,
+  heldFactors,
   offersAddApp,
   offersAddPasskey,
   passkeyCount,
   removeAsk,
+  secondStep,
+  TURN_OFF_BLOCK,
+  turnOnStep,
 } from '../kit/passkeyFactors.ts';
 import type { Biometry } from '../../modules/passkey/index.ts';
 import { askPasskey, makePasskey, passkeyKind, passkeysHere } from '../passkey.ts';
@@ -179,6 +183,7 @@ export function SecurityPage({
   const [removing, setRemoving] = useState<FactorRow | null>(null);
   const [addingApp, setAddingApp] = useState(false);
   const making = useRef<PasskeyOptions | null>(null);
+  const turnOffFrom = useRef<string>('authenticator');
   const [biometry] = useState(passkeyKind);
   const [visit, setVisit] = useState(0);
   const [statusTries, setStatusTries] = useState(0);
@@ -236,8 +241,9 @@ export function SecurityPage({
   const on = twoFactor?.on ?? false;
   const here = passkeysHere();
   const passkeys = twoFactor == null ? 0 : passkeyCount(twoFactor);
-  // With passkeys and no app, the code a member holds is a recovery code.
-  const recoveryOnly = twoFactor != null && passkeys > 0 && !holdsApp(twoFactor);
+  const factorsHeld = twoFactor == null ? null : heldFactors(twoFactor);
+  const passkeyProof = factorsHeld != null && secondStep(factorsHeld, here) === 'passkey';
+  const recoveryOnly = factorsHeld != null && codeStep(factorsHeld) === 'recovery';
   const factorsShown =
     on && twoFactor != null && (passkeys > 0 || (here && twoFactor.passkeysOffered));
   const listed = sessions.kind === 'ready' ? sessions.value : null;
@@ -327,7 +333,7 @@ export function SecurityPage({
   function prove(next: Proof, target: Target): void {
     setAsk(null);
     setProof(next);
-    if (isChange(next) && passkeys > 0 && here) {
+    if (isChange(next) && passkeyProof) {
       setPasskeyMode('proof');
       show('passkey', target);
       return;
@@ -446,7 +452,11 @@ export function SecurityPage({
     } catch (refusal) {
       if (refusal instanceof ApiError && refusal.is('two_factor_kept_by_rule')) {
         refuseRow(
-          which === 'remove' ? (removing?.id ?? 'codes') : 'codes',
+          which === 'remove'
+            ? (removing?.id ?? 'codes')
+            : which === 'turnOff'
+              ? turnOffFrom.current
+              : 'codes',
           t('twoFactorCard.keptByRule', { organisation: refusal.problem.organisation ?? '' }),
         );
         return null;
@@ -462,6 +472,12 @@ export function SecurityPage({
     setRowError(null);
     setAsk(question);
     bringIntoView(blocks.current[block], screenScroll?.ref.current ?? null, clear, true);
+  }
+
+  /** A refusal of Turn off two-factor… shows in the row it was pressed from, or at the card's end. */
+  function turnOff(block: string): void {
+    turnOffFrom.current = block;
+    asking('turnOff', block, 'turnOff');
   }
 
   function done(words: string): void {
@@ -597,7 +613,7 @@ export function SecurityPage({
   }
 
   function setUp(target: Target): void {
-    if (here && twoFactor?.passkeysOffered === true && screen !== 'passkey') {
+    if (turnOnStep(twoFactor, here) === 'choose' && screen !== 'passkey') {
       setPasskeyMode('choose');
       show('passkey', target);
       return;
@@ -715,6 +731,7 @@ export function SecurityPage({
           rules={rules}
           opened={opened}
           error={rowError != null && rowError.id === opened ? rowError.message : null}
+          turnOffError={rowError?.id === TURN_OFF_BLOCK ? rowError.message : null}
           errorAttempt={rowError}
           addPasskey={offersAddPasskey(twoFactor, here)}
           addApp={offersAddApp(twoFactor)}
@@ -728,7 +745,7 @@ export function SecurityPage({
             setRemoving(row);
             asking('remove', row.id, 'remove');
           }}
-          onTurnOff={() => asking('turnOff', opened ?? 'codes', 'turnOff')}
+          onTurnOff={(block) => turnOff(block)}
           onNewCodes={() => asking('newCodes', 'codes', 'newCodes')}
           onAddPasskey={() => prove('addPasskey', 'add')}
           onAddApp={() => prove('addApp', 'add')}
@@ -749,7 +766,7 @@ export function SecurityPage({
           onSetup={() => setUp('setup')}
           onBlock={onBlock}
           onToggle={toggle}
-          onTurnOff={() => asking('turnOff', 'authenticator', 'turnOff')}
+          onTurnOff={() => turnOff('authenticator')}
           onNewCodes={() => asking('newCodes', 'codes', 'newCodes')}
         />
       )}
@@ -899,7 +916,7 @@ export function SecurityPage({
           account={account}
           acting={acted?.provider ?? 'google'}
           twoFactorOn={on}
-          passkeyAfter={passkeys > 0 && here}
+          passkeyAfter={passkeyProof}
           biometry={biometry}
           email={email}
           opener={opener}

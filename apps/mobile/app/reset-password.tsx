@@ -15,6 +15,7 @@ import { sayOnLanding } from '../src/components/LandingToast.tsx';
 import { Pending } from '../src/components/Pending.tsx';
 import { useSendingWords } from '../src/components/ReadOut.tsx';
 import { SecondFactorStep } from '../src/components/SecondFactorStep.tsx';
+import { codeStep, secondStep } from '../src/kit/passkeyFactors.ts';
 import { ruleRefusal, signInRoute } from '../src/kit/signInRules.ts';
 import { askPasskey, passkeysHere } from '../src/passkey.ts';
 import { deadFrom, readFailure } from '../src/resetLink.ts';
@@ -199,7 +200,7 @@ export default function ResetPassword() {
   if (status.kind === 'code') {
     const { email, factors } = status;
 
-    if (factors.passkeys && passkeysHere() && !status.codeInstead)
+    if (secondStep(factors, passkeysHere()) === 'passkey' && !status.codeInstead)
       return (
         <PasskeyStep
           title={t('waysCard.proveTitle')}
@@ -228,10 +229,10 @@ export default function ResetPassword() {
 
     return (
       <SecondFactorStep
-        recoveryOnly={factors.passkeys && !factors.app}
+        recoveryOnly={codeStep(factors) === 'recovery'}
         intro={t('recovery.codeIntro', { email })}
         recoveryIntro={
-          factors.passkeys && !factors.app
+          codeStep(factors) === 'recovery'
             ? t('passkey.recoveryLead')
             : t('recovery.codeRecoveryIntro')
         }

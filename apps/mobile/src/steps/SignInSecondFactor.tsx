@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { carryOnAfter, challengeCarryOn, heldChallenge, nextAfterSignIn } from '../challenge.ts';
+import { codeStep, type SecondStep, secondStep } from '../kit/passkeyFactors.ts';
 import { askPasskey, passkeysHere } from '../passkey.ts';
 import { codePassed } from '../providerSignIn.ts';
 import { backToSignIn } from './backToSignIn.ts';
@@ -19,15 +20,8 @@ export function SignInSecondFactor({ recovery = false }: { recovery?: boolean })
   const challenge = heldChallenge();
   const carryOn = challengeCarryOn();
   const here = useRef<(() => Promise<void>) | null>(null);
-  // A member with a passkey gets the sheet first; one with passkeys and no app, or a build with none, a code.
-  const [step, setStep] = useState<'passkey' | 'app' | 'recovery'>(() =>
-    recovery
-      ? 'recovery'
-      : challenge?.factors.passkeys === true && passkeysHere()
-        ? 'passkey'
-        : challenge?.factors.passkeys === true && !challenge.factors.app
-          ? 'recovery'
-          : 'app',
+  const [step, setStep] = useState<SecondStep>(() =>
+    recovery || challenge == null ? 'recovery' : secondStep(challenge.factors, passkeysHere()),
   );
 
   if (challenge == null) return <Redirect href="/sign-in" />;
@@ -75,7 +69,7 @@ export function SignInSecondFactor({ recovery = false }: { recovery?: boolean })
             return { refusal };
           }
         }}
-        onCodeInstead={() => setStep(challenge.factors.app ? 'app' : 'recovery')}
+        onCodeInstead={() => setStep(codeStep(challenge.factors))}
         onExpired={leaveTimedOutSignIn}
         onBack={backToSignIn}
       />

@@ -1,4 +1,4 @@
-import type { TwoFactorFactor, TwoFactorStatus } from '@soirely/api-client';
+import type { HeldFactors, TwoFactorFactor, TwoFactorStatus } from '@soirely/api-client';
 import { formatDay } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -45,6 +45,30 @@ export function factorRows(
         removable,
       };
     });
+}
+
+/** Where Turn off two-factor… sits once two or more factors are listed: in no factor's row. */
+export const TURN_OFF_BLOCK = 'turnOff';
+
+export type SecondStep = 'passkey' | 'app' | 'recovery';
+
+/** The sheet where a passkey is held and this build offers one; otherwise what Use a code instead gives. */
+export function secondStep(factors: HeldFactors, here: boolean): SecondStep {
+  return factors.passkeys && here ? 'passkey' : codeStep(factors);
+}
+
+/** Use a code instead: Enter your code, or with passkeys only, Enter a recovery code. */
+export function codeStep(factors: HeldFactors): 'app' | 'recovery' {
+  return factors.passkeys && !factors.app ? 'recovery' : 'app';
+}
+
+export function heldFactors(status: TwoFactorStatus): HeldFactors {
+  return { app: holdsApp(status), passkeys: passkeyCount(status) > 0 };
+}
+
+/** Turn on two-factor asks how only where this build and the API both offer passkeys. */
+export function turnOnStep(status: TwoFactorStatus | null, here: boolean): 'choose' | 'app' {
+  return here && status?.passkeysOffered === true ? 'choose' : 'app';
 }
 
 export function passkeyCount(status: TwoFactorStatus): number {
