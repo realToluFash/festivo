@@ -1,0 +1,27 @@
+# sc-176168: on the release build, opens the conversation whose row is ROW (a message id) in EV's Messages, writes a follow-up TEXT and stops on its check, for a TalkBack pass to confirm it and go back to the list while it counts.
+appId: com.soirely.app
+---
+- openLink: soirely://events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${ROW}'
+    timeout: 20000
+- tapOn:
+    id: 'messages.row.${ROW}'
+- extendedWaitUntil:
+    visible: 'Write a follow-up'
+    timeout: 15000
+- tapOn: 'Write a follow-up'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: '${TEXT}'
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 15000
