@@ -105,6 +105,7 @@ import {
   type RoomPanel,
   closedPanel,
   focusAfterTurn,
+  focusDockedAlertPanel,
   focusOnOpen,
   keysLeft,
   keysOn,
@@ -427,7 +428,11 @@ function Room({
   const [giveFirst, setGiveFirst] = useState<string | null>(null);
   const [tablePanel, setPanel] = useState<RoomPanel>(NO_PANEL);
   const open = tablePanel.open;
-  const [alertInHandoff, setAlertInHandoff] = useState<RoomPanel['open']>(null);
+  const [alertInHandoff, setAlertInHandoff] = useState<{
+    open: RoomPanel['open'];
+    keys: boolean;
+  } | null>(null);
+  const [laidOutDock, setLaidOutDock] = useState<RoomPanel['open']>(null);
   const [sort, setSort] = useState<RoomSort>({ key: 'table', reversed: false });
   const [lines, setLines] = useState<Record<string, RequestLine>>({});
   const [offline, setOffline] = useState(false);
@@ -450,7 +455,7 @@ function Room({
   const kept = useRef(tablePanel);
   const cardBack = useRef<ViewInstance | null>(null);
   const column = shape === 'column';
-  const keepAlerts = !column && open != null && alertInHandoff === open;
+  const keepAlerts = !column && open != null && alertInHandoff?.open === open;
   const started = phase !== 'notStarted';
   const alerts = read.manage && started ? roomAlerts(read) : [];
   const openTable = tables.find((one) => one.key === open?.key) ?? null;
@@ -488,13 +493,9 @@ function Room({
         moveScreenReaderFocus(title);
         return;
       }
-      if (screenReaderNow() === false) {
-        if (alertInHandoff != null) releaseAlerts();
-        return;
-      }
+      if (screenReaderNow() === false) return;
       void takeScreenReaderFocus(title).then((focused) => {
         if (!focused && heading.current === title) moveScreenReaderFocus(title);
-        if (alertInHandoff != null) releaseAlerts();
       });
     };
     // TalkBack follows Android's keyboard focus event and drops moves issued before its tree catches up (sc-9950).
@@ -503,6 +504,25 @@ function Room({
   });
 
   useEffect(() => () => clearTimeout(panelFocus.current), []);
+
+  useEffect(() => {
+    if (!keepAlerts || laidOutDock !== open) return;
+    return focusDockedAlertPanel({
+      moveKeysToClose: alertInHandoff.keys
+        ? () => moveKeys(tiles.current.get(PANEL_CLOSE) ?? null)
+        : null,
+      panelHasKeys: () => focusedPanelStop.current != null,
+      focusHeading: async (active) => {
+        if (screenReaderNow() === false) return;
+        const title = heading.current;
+        const focused = await takeScreenReaderFocus(title);
+        if (active() && !focused && heading.current === title) moveScreenReaderFocus(title);
+      },
+      releaseAlert: () => {
+        setAlertInHandoff((pending) => (pending === alertInHandoff ? null : pending));
+      },
+    });
+  }, [alertInHandoff, keepAlerts, laidOutDock, open]);
 
   const cancelDockedFocus = useCallback(() => {
     const pending = dockedFocus.current;
@@ -541,6 +561,7 @@ function Room({
     if (turned) {
       turnedAt.current = Date.now();
       clearTimeout(panelFocus.current);
+      setAlertInHandoff(null);
     }
     if (openKey != null) cardBack.current = null;
     if (!turned) return;
@@ -574,10 +595,6 @@ function Room({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alertIds]);
 
-  function releaseAlerts(): void {
-    setAlertInHandoff((pending) => (pending === open ? null : pending));
-  }
-
   function announce(words: string): void {
     setSay(words);
     setSaid((n) => n + 1);
@@ -591,19 +608,18 @@ function Room({
   ): void {
     const next = openedPanel(key, top, from);
     const reader = screenReaderNow();
+    const keys = movePanelKeys(reader, focusedStop.current === from);
     // Removing the alert before the panel takes focus sends TalkBack to the first page control.
-    setAlertInHandoff(
-      byAlert && !column && view === 'plan' && Platform.OS === 'android' && reader !== false
-        ? next.open
-        : null,
-    );
+    const holdAlert =
+      byAlert && !column && view === 'plan' && Platform.OS === 'android' && reader !== false;
+    setAlertInHandoff(holdAlert ? { open: next.open, keys } : null);
     setPanel(next);
     setRefusedInCard(false);
-    const keys = movePanelKeys(reader, focusedStop.current === from);
-    focusTo.current = focusOnOpen(keys, column || byAlert);
+    focusTo.current = holdAlert ? null : focusOnOpen(keys, column || byAlert);
   }
 
   async function openFromAlert(alert: RoomAlertRead & { table: string }): Promise<void> {
+    if (keepAlerts) return;
     const from = `go.${alert.id}`;
     const top = alert.kind === 'request' ? alert.request : null;
     const native = screenReaderFocusModule;
@@ -647,7 +663,7 @@ function Room({
     focusedPanelStop.current = null;
     const closed = closedPanel(tablePanel, column);
     setPanel(closed);
-    releaseAlerts();
+    setAlertInHandoff(null);
     setRefusedInCard(false);
     if (!column) {
       focusTo.current = closed.keys;
@@ -1046,7 +1062,6 @@ function Room({
         },
         onBlur: () => {
           clearTimeout(panelFocus.current);
-          if (keepAlerts) releaseAlerts();
           shutSoon(PANEL_BACK);
           closeAtEnd.onBlur();
         },
@@ -1058,6 +1073,7 @@ function Room({
       floor={floor}
       lines={lines}
       heading={heading}
+      onHeadingLayout={keepAlerts ? () => setLaidOutDock(open) : undefined}
       onClose={closePanel}
       onTake={(request) =>
         floor.takeRequest(request.id).then((answer) => {
@@ -1773,6 +1789,7 @@ function Panel({
   floor,
   lines,
   heading,
+  onHeadingLayout,
   onClose,
   onTake,
   onDone,
@@ -1793,6 +1810,7 @@ function Panel({
   floor: Floor;
   lines: Readonly<Record<string, RequestLine>>;
   heading: React.RefObject<ViewInstance | null>;
+  onHeadingLayout?: (() => void) | undefined;
   onClose: () => void;
   onTake: (request: GuestRequestRead) => Promise<RequestTaken>;
   onDone: (request: GuestRequestRead) => Promise<RequestClosing>;
@@ -1818,7 +1836,7 @@ function Panel({
   };
 
   const head = (
-    <View style={styles.panelHead}>
+    <View style={styles.panelHead} onLayout={onHeadingLayout}>
       <View
         ref={heading}
         accessible

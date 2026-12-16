@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   NO_PANEL,
@@ -8,6 +8,7 @@ import {
   type RoomPanel,
   closedPanel,
   focusAfterTurn,
+  focusDockedAlertPanel,
   focusOnOpen,
   keysAfterPress,
   keysLeft,
@@ -227,7 +228,9 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
   it('leaves the keys on a table, or a row in List, that docks its panel on its side', () => {
     expect(room.match(/onOpen=\{\(key\) => openPanel\(key\)\}/gu)).toHaveLength(2);
     expect(room).toMatch(/byAlert = false,/u);
-    expect(room).toMatch(/focusTo\.current = focusOnOpen\(keys, column \|\| byAlert\);/u);
+    expect(room).toContain(
+      'focusTo.current = holdAlert ? null : focusOnOpen(keys, column || byAlert);',
+    );
   });
 
   it('keeps a touch-only TalkBack opening on the heading upright and on its side', () => {
@@ -278,33 +281,97 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
 });
 
 describe('TalkBack going to a table from Plan on its side (sc-180876)', () => {
+  afterEach(() => vi.useRealTimers());
+
   it('keeps the activated alert mounted while the panel docks over the page', () => {
     expect(room).toMatch(
-      /setAlertInHandoff\(\s*byAlert && !column && view === 'plan' && Platform\.OS === 'android' && reader !== false\s*\? next\.open\s*:\s*null,?\s*\);\s*setPanel\(next\);/u,
+      /const holdAlert\s*=\s*byAlert && !column && view === 'plan' && Platform\.OS === 'android' && reader !== false;\s*setAlertInHandoff\(holdAlert \? \{ open: next\.open, keys \} : null\);\s*setPanel\(next\);/u,
     );
-    expect(room).toMatch(/const keepAlerts = !column && open != null && alertInHandoff === open;/u);
     expect(room).toMatch(/\(openTable == null \|\| keepAlerts\) && read\.manage && alertsCard/u);
     expect(room).toMatch(/style=\{\[styles\.docked, keepAlerts && styles\.docking\]\}/u);
+    expect(room).toContain('onHeadingLayout={keepAlerts ? () => setLaidOutDock(open) : undefined}');
+    expect(room).toContain('onLayout={onHeadingLayout}');
   });
 
-  it('hands focus straight to the panel before removing the alert that would send focus to Fire main', () => {
+  it('wires the laid-out dock to Close and the heading as its only focus targets', () => {
     const handoff = room.slice(
-      room.indexOf('const focusPanel = useEffectEvent('),
-      room.indexOf('useEffect(() => () => clearTimeout(panelFocus.current)'),
+      room.indexOf('if (!keepAlerts || laidOutDock !== open) return;'),
+      room.indexOf('const cancelDockedFocus'),
     );
+    expect(handoff).toContain('return focusDockedAlertPanel({');
+    expect(handoff.match(/moveKeys\([^\n]+/gu)).toEqual([
+      'moveKeys(tiles.current.get(PANEL_CLOSE) ?? null)',
+    ]);
+    expect(handoff).toContain('const title = heading.current;');
+    expect(handoff.match(/(?:take|move)ScreenReaderFocus\([^\n]+/gu)).toEqual([
+      'takeScreenReaderFocus(title);',
+      'moveScreenReaderFocus(title);',
+    ]);
+  });
 
-    expect(focusOnOpen(movePanelKeys(true, true), true)).toBe('panelKeys');
-    expect(focusOnOpen(movePanelKeys(true, false), true)).toBe('panel');
-    expect(room).toMatch(/const keys = to === 'panelKeys';[\s\S]*?else focusPanel\(keys\);/u);
-    expect(handoff).toMatch(
-      /if \(keys\) moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);\s*const title = heading\.current;/u,
-    );
-    expect(handoff).toMatch(
-      /takeScreenReaderFocus\(title\)\.then\(\(focused\) => \{\s*if \(!focused && heading\.current === title\) moveScreenReaderFocus\(title\);\s*if \(alertInHandoff != null\) releaseAlerts\(\);/u,
-    );
-    expect(room).toMatch(
-      /setAlertInHandoff\(\(pending\) => \(pending === open \? null : pending\)\);/u,
-    );
+  it('retries a missed keyboard move and keeps the opener until both focus moves have run', async () => {
+    vi.useFakeTimers();
+    const stops: string[] = [];
+    let keys = 'Go to table';
+    let attempts = 0;
+    focusDockedAlertPanel({
+      moveKeysToClose: () => {
+        stops.push('try Close');
+        if (++attempts === 2) keys = 'Close';
+      },
+      panelHasKeys: () => keys === 'Close',
+      focusHeading: () => {
+        stops.push('heading');
+        return Promise.resolve();
+      },
+      releaseAlert: () => stops.push('remove Go to table'),
+    });
+
+    expect(stops).toEqual(['try Close']);
+    expect(keys).toBe('Go to table');
+    await vi.runAllTimersAsync();
+    expect(keys).toBe('Close');
+    expect(stops).toEqual(['try Close', 'try Close', 'heading', 'remove Go to table']);
+  });
+
+  it('keeps Go to table mounted when every keyboard move misses', async () => {
+    vi.useFakeTimers();
+    const moveKeysToClose = vi.fn();
+    const focusHeading = vi.fn(() => Promise.resolve());
+    const releaseAlert = vi.fn();
+    focusDockedAlertPanel({
+      moveKeysToClose,
+      panelHasKeys: () => false,
+      focusHeading,
+      releaseAlert,
+    });
+
+    await vi.runAllTimersAsync();
+    expect(moveKeysToClose).toHaveBeenCalledTimes(8);
+    expect(focusHeading).toHaveBeenCalledOnce();
+    expect(releaseAlert).not.toHaveBeenCalled();
+  });
+
+  it('moves only the reader for touch and cancels release when the dock closes during the move', async () => {
+    vi.useFakeTimers();
+    const releaseAlert = vi.fn();
+    const focusHeading = vi.fn(async (active: () => boolean) => {
+      expect(active()).toBe(true);
+      cancel();
+      expect(active()).toBe(false);
+    });
+    const panelHasKeys = vi.fn();
+    const cancel = focusDockedAlertPanel({
+      moveKeysToClose: null,
+      panelHasKeys,
+      focusHeading,
+      releaseAlert,
+    });
+
+    await vi.runAllTimersAsync();
+    expect(panelHasKeys).not.toHaveBeenCalled();
+    expect(focusHeading).toHaveBeenCalledOnce();
+    expect(releaseAlert).not.toHaveBeenCalled();
   });
 });
 
