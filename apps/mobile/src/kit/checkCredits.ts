@@ -65,7 +65,6 @@ export function tellCreditLines(
   return [...lines, { kind: 'tellWaits', ...hold }];
 }
 
-/** What Reminders to answer would then take for the guests an invitation texts, if nobody answers (sc-5937): the last of the credit lines, so only with them, and never at 0. */
 /** Also send Reminders to answer by SMS (sc-163997): in the reminders line's place while their SMS is off, with the credit lines, and never at 0. */
 export function remindersTextsOffer(
   check: Pick<GuestMessageCheck, 'remindersTexts'>,
@@ -77,6 +76,7 @@ export function remindersTextsOffer(
   return shown && offer != null && offer.credits > 0 ? offer : null;
 }
 
+/** What Reminders to answer would then take for the guests an invitation texts, if nobody answers (sc-5937): the last of the credit lines, so only with them, and never at 0. */
 export function remindersFigure(
   check: Pick<GuestMessageCheck, 'reminders'>,
   lines: readonly CreditLine[],
