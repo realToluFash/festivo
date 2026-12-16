@@ -60,6 +60,46 @@ class TabCycleTest {
   }
 
   @Test
+  fun `cycles through Team sections kitchen and the tab bar in both directions`() {
+    activity.setContentView(root)
+    val page = group(root, "page")
+    val scroll = ScrollView(activity).also { page.addView(it) }
+    val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    scroll.addView(body)
+    val back = stop(body)
+    val sections = group(body, "sections")
+    val garden = group(sections, "garden")
+    val gardenRow = stop(garden)
+    val moveToGarden = stop(garden)
+    val kitchen = group(body, "kitchen")
+    val pass = group(kitchen, "pass")
+    val passRow = stop(pass)
+    val moveToPass = stop(pass)
+    val grill = group(kitchen, "grill")
+    val grillRow = stop(grill)
+    val moveToGrill = stop(grill)
+    val bar = group(root, "bar")
+    val next = stop(bar)
+    val floor = stop(bar)
+    val service = stop(bar)
+    val team = stop(bar)
+    val order = listOf(
+      back, gardenRow, moveToGarden, passRow, moveToPass, grillRow, moveToGrill,
+      next, floor, service, team,
+    )
+
+    assertTrue(back.requestFocus())
+    for (target in order.drop(1) + back) {
+      assertTrue(cycle.move(root, root.findFocus(), tab()))
+      assertSame(target, root.findFocus())
+    }
+    for (target in order.drop(1).asReversed() + back) {
+      assertTrue(cycle.move(root, root.findFocus(), tab(KeyEvent.META_SHIFT_ON)))
+      assertSame(target, root.findFocus())
+    }
+  }
+
+  @Test
   fun `reads the mounted controls on each Tab and leaves other keys and views alone`() {
     activity.setContentView(root)
     val page = group(root, "page")
