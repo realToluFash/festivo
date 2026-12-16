@@ -573,8 +573,8 @@ export function pickWords(party: Party): string {
   const others = peopleIn(party) - 1;
 
   return others === 0
-    ? say(SW.pickOne, { name: party.name })
-    : many('pickParty', others, { name: party.name });
+    ? say(SW.pickOne, { name: firstOf(party) })
+    : many('pickParty', others, { name: firstOf(party) });
 }
 
 const NEW_SPOT: Point = [1200, 1440];
