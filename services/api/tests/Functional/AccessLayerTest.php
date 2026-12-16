@@ -16,6 +16,7 @@ use App\Http\Access\Interfaces\EventDirectoryInterface;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\PolicedRouteLoader;
 use App\Http\Access\PolicyReader;
+use App\Repository\MembershipRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Fixtures\Access\FixtureDirectories;
 use App\Tests\Fixtures\Access\FixtureTable;
@@ -24,6 +25,7 @@ use App\Tests\Traits\OnboardsAccounts;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use LogicException;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -48,13 +50,15 @@ final class AccessLayerTest extends ApiTestCase
     {
         parent::setUp();
 
-        $this->organisation = Uuid::v7();
         $this->otherOrganisation = Uuid::v7();
         $this->event = Uuid::v7();
         $this->otherEvent = Uuid::v7();
 
         $user = self::service(UserRegistrar::class)->register('member@example.com', 'Member', self::PASSWORD)->user;
         self::onboard($user);
+        $membership = Iter\first(self::service(MembershipRepository::class)->findActiveFor($user))
+            ?? self::fail('The onboarded account has no organisation.');
+        $this->organisation = $membership->getOrganisation()->getId();
 
         $this->client->setServerParameter(
             'HTTP_AUTHORIZATION',
@@ -222,6 +226,7 @@ final class AccessLayerTest extends ApiTestCase
         self::assertResponseHeaderSame('Content-Type', 'application/problem+json');
         self::assertSame(ErrorCode::PlanRequired->type(), $body['type']);
         self::assertSame(PlanFeature::EmailDomains->value, $body['feature']);
+        self::assertSame(Plan::Enterprise->value, $body['availableOn']);
     }
 
     #[Test]

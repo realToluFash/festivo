@@ -57,6 +57,8 @@ export interface Problem {
   used?: number;
   allowed?: number;
   lift?: { plan: Plan; allowed: number | null } | null;
+  /** On `plan_required`, the lowest plan in the organisation's catalogue that unlocks the feature. */
+  availableOn?: Plan;
   /** On `plan_limit_reached` while Soirely support's raise is the value in force (sc-169213): the plan's own value, which applies again at `endsAt`, and the raise's last minute written for the reader, as its start email writes it. */
   raised?: { planAllowed: number; endsAt: string; until: string } | null;
   /** On `plan_limit_reached` for people, or `event_capacity_reached`: how many people the refused change would add. */

@@ -6,6 +6,7 @@ namespace App\Domain\Billing\Catalogue\Model;
 
 use App\Enum\CatalogueLimit;
 use App\Enum\Plan;
+use App\Enum\PlanFeature;
 use LogicException;
 use Psl\Iter;
 use Psl\Vec;
@@ -31,6 +32,14 @@ final readonly class PlanCatalogue
     public function plan(Plan $plan): PlanTerms
     {
         return $this->plans[$plan->value] ?? throw new LogicException('A catalogue version lacks the ' . $plan->value . ' plan.');
+    }
+
+    public function featureLift(Plan $current, PlanFeature $feature): ?Plan
+    {
+        return Iter\first(Vec\filter(
+            $this->plans(),
+            fn (Plan $plan): bool => $current->isBelow($plan) && $this->plan($plan)->unlocks($feature),
+        ));
     }
 
     /** @return ?array{plan: string, allowed: ?int} */

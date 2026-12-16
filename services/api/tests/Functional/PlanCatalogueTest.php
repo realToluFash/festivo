@@ -111,6 +111,21 @@ final class PlanCatalogueTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function eachFeatureLockNamesTheFirstHigherPlanThatIncludesIt(): void
+    {
+        $catalogue = $this->catalogue->inForce();
+
+        self::assertSame(Plan::Solo, $catalogue->featureLift(Plan::Free, PlanFeature::Margin));
+        self::assertSame(Plan::Solo, $catalogue->featureLift(Plan::Free, PlanFeature::Enquiries));
+        self::assertSame(Plan::Agency, $catalogue->featureLift(Plan::Free, PlanFeature::Branding));
+        self::assertSame(Plan::Agency, $catalogue->featureLift(Plan::Solo, PlanFeature::Branding));
+        self::assertSame(Plan::Enterprise, $catalogue->featureLift(Plan::Agency, PlanFeature::EmailDomains));
+        self::assertSame(Plan::Enterprise, $catalogue->featureLift(Plan::Agency, PlanFeature::AuditLog));
+        self::assertSame(Plan::Enterprise, $catalogue->featureLift(Plan::Agency, PlanFeature::Api));
+        self::assertNull($catalogue->featureLift(Plan::Enterprise, PlanFeature::Api));
+    }
+
+    #[Test]
     public function unlimitedIsAValueOfItsOwnAndCoversAnyCount(): void
     {
         $allowance = $this->catalogue->inForce()->plan(Plan::Enterprise)->limit(CatalogueLimit::GuestsPerEvent)->allowance;
