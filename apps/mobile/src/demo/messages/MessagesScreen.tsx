@@ -115,6 +115,7 @@ import { guestOf, matchFeedOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NoManageCard } from './NoticeParts.tsx';
 import { StopActions, StopAsk } from '../../components/messages/StopWritingParts.tsx';
 import { HoldTop } from './HoldTop.tsx';
+import { heldAt } from './heldAt.ts';
 import { useCreditsBanners } from './CreditsBanners.tsx';
 import { CreditsMarks } from './CreditsWarning.ts';
 import { markLooked } from '../guests/ChangedSince.ts';
@@ -1436,14 +1437,10 @@ function PhoneConversation({
     else page.current?.scrollToEnd({ animated: false });
   }, [subjectRef]);
   const settle = useCallback(() => {
-    const { content, height, held } = view.current;
     if (pageView.current.on) return;
-    if (held == null || height === 0) stream.current?.scrollToEnd({ animated: false });
-    else
-      stream.current?.scrollTo({
-        y: Math.min(held, Math.max(content - height, 0)),
-        animated: false,
-      });
+    const at = heldAt(view.current);
+    if (at === 'end') stream.current?.scrollToEnd({ animated: false });
+    else stream.current?.scrollTo({ y: at, animated: false });
   }, []);
   const hold = useCallback(
     (y: number | null) => {
@@ -1615,6 +1612,26 @@ function PaneConversation({
 }) {
   const parts = partsOf(talk, open);
   const stream = useRef<ScrollViewInstance>(null);
+  const view = useRef<{ content: number; height: number; held: number | null }>({
+    content: 0,
+    height: 0,
+    held: null,
+  });
+  const toEnd = parts.align === 'end';
+  // With the keys up on an iPad on its side the stream is shorter than the check, which opened at its foot with its
+  // heading under Let them know by; a held block opens at its top, as on the phone (sc-184034).
+  const settle = useCallback(() => {
+    const at = heldAt(view.current);
+    if (at === 'end') stream.current?.scrollToEnd({ animated: false });
+    else stream.current?.scrollTo({ y: at, animated: false });
+  }, []);
+  const hold = useCallback(
+    (y: number | null) => {
+      view.current.held = y;
+      if (y != null && toEnd) settle();
+    },
+    [settle, toEnd],
+  );
 
   return (
     <KeysClear style={styles.fill}>
@@ -1654,11 +1671,16 @@ function PaneConversation({
           parts.align === 'end' ? styles.toFoot : styles.toTop,
         ]}
         keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => {
-          if (parts.align === 'end') stream.current?.scrollToEnd({ animated: false });
+        onLayout={(event) => {
+          view.current.height = event.nativeEvent.layout.height;
+          if (toEnd) settle();
+        }}
+        onContentSizeChange={(_, height) => {
+          view.current.content = height;
+          if (toEnd) settle();
         }}
       >
-        {parts.stream}
+        <HoldTop.Provider value={hold}>{parts.stream}</HoldTop.Provider>
       </ScrollView>
       {parts.foot != null && <View style={styles.paneFoot}>{parts.foot}</View>}
     </KeysClear>
