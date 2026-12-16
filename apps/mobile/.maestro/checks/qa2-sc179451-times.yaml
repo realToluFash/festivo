@@ -1,4 +1,4 @@
-# sc-179451: every Messages time with a two-digit hour. ${EV} the event, ${M1} a message at 00:30 today, ${M2} one at 09:05 on 14 Dec, ${DAY} an automatic send's day, ${G} a guest with a reply receipt.
+# sc-179451: every Messages time with a two-digit hour. ${EV} the event, ${M1} a message at 00:30 today, ${M2} one at 09:05 on 14 Dec, ${DAY} an automatic send's day.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=messages
