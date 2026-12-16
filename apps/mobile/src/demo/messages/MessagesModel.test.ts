@@ -79,8 +79,8 @@ beforeAll(() =>
 const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
-  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 23, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, its two sent on their page only and its resend that left some out, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s nine, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends and sc-172092’s two switched off, sc-31556’s 28, sc-152467’s three invitations, sc-174692’s two with nobody left, sc-156159’s four stops, sc-163882’s fifteen warnings, sc-171229’s five past the hourly limit ux #172989’s five New messages cancelled elsewhere, sc-172489’s follow-up cancelled on Who it reached and sc-171830’s two WhatsApp-only waits and dev3 #177051’s two and #177348’s one for a message to many marked done, sc-178072’s six failed while a Cancel was held, and sc-178356’s two follow-ups counting only guests still on the list, and sc-176552’s one sending beside its row in Done, and sc-174692’s two Who it reached with guests since gone, and sc-179346’s gone guest’s follow-up in pt, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(342);
+  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 23, sc-46343’s 16, sc-3978’s, sc-3946’s, sc-3966’s seven, its two sent on their page only and its resend that left some out, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s nine, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends and sc-172092’s two switched off, sc-31556’s 28, sc-152467’s three invitations, sc-174692’s two with nobody left, sc-156159’s four stops, sc-163882’s fifteen warnings, sc-171229’s five past the hourly limit ux #172989’s five New messages cancelled elsewhere, sc-172489’s follow-up cancelled on Who it reached and sc-171830’s two WhatsApp-only waits and dev3 #177051’s two and #177348’s one for a message to many marked done, sc-178072’s six failed while a Cancel was held, and sc-178356’s two follow-ups counting only guests still on the list, and sc-176552’s one sending beside its row in Done, and sc-174692’s two Who it reached with guests since gone, and sc-179346’s gone guest’s follow-up in pt, by both demos’ names', () => {
+    expect(MESSAGES_STATES).toHaveLength(346);
     expect(MESSAGES_STATES.slice(-21, -4)).toEqual([...CREDITS_STATES]);
     expect(MESSAGES_STATES.slice(-79, -75)).toEqual([...SOIRELY_STOP_STATES]);
     expect(MESSAGES_STATES.slice(-HELD_STATES.length - 29, -29)).toEqual([...HELD_STATES]);
@@ -110,7 +110,7 @@ describe('the states', () => {
     expect(MESSAGES_STATES.slice(MESSAGES_STATES.indexOf('sendWithout') + 1).slice(0, 27)).toEqual([
       ...NOTICE_STATES,
     ]);
-    expect(MESSAGES_STATES.slice(140, 147)).toEqual([...SMS_STATES]);
+    expect(MESSAGES_STATES.slice(144, 151)).toEqual([...SMS_STATES]);
     expect(MESSAGES_STATES.slice(81, 84)).toEqual([
       'whatsAppLine',
       'checkWhatsApp',
