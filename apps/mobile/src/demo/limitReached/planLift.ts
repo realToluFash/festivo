@@ -6,8 +6,6 @@ export type Lifter = 'Solo' | 'Agency' | 'Enterprise';
 
 export type LimitKind = 'live' | 'people' | 'seats';
 
-export type LockedFeature = 'margin' | 'enquiries' | 'branding' | 'emailDomains' | 'auditLog';
-
 export const PLAN_NAME: Record<OrgPlan, string> = { free: 'Free', solo: 'Solo', agency: 'Agency' };
 
 const ABOVE: Record<OrgPlan, readonly Lifter[]> = {
@@ -36,30 +34,6 @@ export function lifterOf(kind: LimitKind, on: OrgPlan, needed: number): Lifter {
   );
 }
 
-const FEATURE_FROM: Record<LockedFeature, Lifter> = {
-  margin: 'Solo',
-  enquiries: 'Solo',
-  branding: 'Agency',
-  emailDomains: 'Enterprise',
-  auditLog: 'Enterprise',
-};
-
-const RANK: Record<OrgPlan | Lifter, number> = {
-  free: 0,
-  solo: 1,
-  Solo: 1,
-  agency: 2,
-  Agency: 2,
-  Enterprise: 3,
-};
-
-/** The plan a locked feature names, or null where this plan has it and shows no lock. */
-export function featureLifterOf(feature: LockedFeature, on: OrgPlan): Lifter | null {
-  const from = FEATURE_FROM[feature];
-
-  return RANK[on] >= RANK[from] ? null : from;
-}
-
 const NOUN: Record<LimitKind, { one: string; many: string; none: string }> = {
   live: { one: 'live event at once', many: 'live events at once', none: 'live events' },
   people: { one: 'person per event', many: 'people per event', none: 'people per event' },
@@ -77,5 +51,3 @@ export function liftLine(kind: LimitKind, plan: Lifter): string {
     ? `${plan} has no limit on ${noun.none}.`
     : `${plan} allows ${NUMBER.format(allows)} ${allows === 1 ? noun.one : noun.many}.`;
 }
-
-export const lockedLine = (plan: Lifter): string => `Available on ${plan}`;
