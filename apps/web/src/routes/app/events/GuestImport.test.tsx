@@ -99,6 +99,18 @@ const FILE = [
   'Emeka Obi,,+44 7700 900789,,,',
 ].join('\n');
 
+const PHONE_LENGTH_WARNINGS = [
+  ['UK short', '+44770090', 'This number is too short for the UK.'],
+  ['UK long', '+44770090012345', 'This number is too long for the UK.'],
+  ['US short', '+120255501', 'This number is too short for the US.'],
+  ['US long', '+1202555012345', 'This number is too long for the US.'],
+  ['Nigeria short', '+23480312345', 'This number is too short for Nigeria.'],
+  ['Nigeria long', '+234803123456789012', 'This number is too long for Nigeria.'],
+  ['Netherlands short', '00316123', 'This number is too short for the Netherlands.'],
+  ['Unknown short', '+999123456', 'This number is too short.'],
+  ['Unknown long', '+800123456789', 'This number is too long.'],
+] as const;
+
 function signedIn(): void {
   const session: Session = {
     name: 'Folake Adeyemi',
@@ -196,6 +208,21 @@ afterEach(() => {
 });
 
 describe('Import guests from a spreadsheet (sc-3781)', () => {
+  it('names the country in both phone length warnings when it can', async () => {
+    onImport();
+    await choose(
+      'Guests.csv',
+      ['Name,Mobile', ...PHONE_LENGTH_WARNINGS.map(([name, number]) => `${name},${number}`)].join(
+        '\n',
+      ),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Next · fix 9 rows' }));
+
+    for (const [name, , warning] of PHONE_LENGTH_WARNINGS) {
+      expect(within(rowOf(name)).getByText(warning)).toBeTruthy();
+    }
+  });
+
   it('shows Import beside Add guest for guests.manage only', async () => {
     onImport({}, OWNER_PERMISSIONS, '/app/events/ev_1/guests');
     expect(await screen.findByRole('link', { name: 'Import' })).toBeTruthy();
@@ -1865,6 +1892,53 @@ describe('Import guests from a pasted list (sc-171854)', () => {
   function read() {
     fireEvent.click(screen.getByRole('button', { name: 'Read the list' }));
   }
+
+  it('uses the same phone length warnings as spreadsheet import', async () => {
+    onImport();
+    fireEvent.change(await pasteBox(), {
+      target: {
+        value: PHONE_LENGTH_WARNINGS.map(([name, number]) => `${name} ${number}`).join('\n'),
+      },
+    });
+    read();
+    await screen.findByRole('heading', { name: '9 of 9 rows need a look' });
+
+    for (const [name, , warning] of PHONE_LENGTH_WARNINGS) {
+      expect(within(rowOf(name)).getByText(warning)).toBeTruthy();
+    }
+  });
+
+  it.each([
+    ['GB', 'the UK', '+44', '07700900123'],
+    ['US', 'the US', '+1', '2025550123'],
+    ['NG', 'Nigeria', '+234', '08031234567'],
+  ])(
+    'names the %s organisation country whether Add is available or not',
+    async (country, name, code, number) => {
+      onImport({
+        'GET /api/events/ev_1': () => json({ event: { ...EVENT, organisationCountry: country } }),
+      });
+      fireEvent.change(await pasteBox(), {
+        target: { value: `Ada Okafor ${number}\nBisi Bello 12345678901234567` },
+      });
+      read();
+      await screen.findByRole('heading', { name: '2 of 2 rows need a look' });
+
+      const add = within(rowOf('Ada Okafor'));
+      expect(
+        add.getByText(
+          `This number has no country code. The event’s organisation is in ${name}, where numbers start ${code}.`,
+        ),
+      ).toBeTruthy();
+      expect(add.getByRole('button', { name: `Add ${code}` })).toBeTruthy();
+
+      const invalid = within(rowOf('Bisi Bello'));
+      expect(
+        invalid.getByText(`This number has no country code and is invalid for ${name} (${code}).`),
+      ).toBeTruthy();
+      expect(invalid.queryByRole('button', { name: `Add ${code}` })).toBeNull();
+    },
+  );
 
   it('reviews every row, remembers decisions on Back and sends only guest rows', async () => {
     const sent = onImport({

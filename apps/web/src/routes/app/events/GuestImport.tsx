@@ -1498,17 +1498,53 @@ function useInFile() {
   };
 }
 
+const ENGLISH_COUNTRIES_WITH_ARTICLE = new Set([
+  'AE',
+  'AX',
+  'BQ',
+  'BS',
+  'CC',
+  'CD',
+  'CF',
+  'CG',
+  'CK',
+  'DO',
+  'FK',
+  'FO',
+  'GM',
+  'IM',
+  'IO',
+  'KM',
+  'KY',
+  'MH',
+  'MP',
+  'MV',
+  'NL',
+  'PH',
+  'PS',
+  'SB',
+  'SC',
+  'TC',
+  'VG',
+  'VI',
+]);
+
 function useSentence(pasted = false) {
   const { t } = useTranslation();
+  const locale = currentLocale();
   const region = (code: string | null | undefined) => {
     if (code == null) return null;
+    if (locale === 'en' && code === 'GB') return 'the UK';
+    if (locale === 'en' && code === 'US') return 'the US';
+
     try {
-      return (
-        new Intl.DisplayNames([currentLocale()], {
-          type: 'region',
-          ...(pasted ? { style: 'short' as const } : {}),
-        }).of(code) ?? null
-      );
+      const name = new Intl.DisplayNames([locale], {
+        type: 'region',
+        ...(pasted ? { style: 'short' as const } : {}),
+      }).of(code);
+      if (name == null) return null;
+
+      return locale === 'en' && ENGLISH_COUNTRIES_WITH_ARTICLE.has(code) ? `the ${name}` : name;
     } catch {
       return null;
     }
