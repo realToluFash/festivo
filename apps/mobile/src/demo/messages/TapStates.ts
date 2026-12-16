@@ -82,7 +82,7 @@ export const sayTap = {
     `Answers closed on ${date}. Contact your host if something has changed.`,
 };
 
-/** pm, 16 Dec on dev2's #183567: one undated message for a tap the paused event refused; l10n's (9) replaces these words when it lands. */
+/** pm, 16 Dec on dev2's #183567: one undated message for a tap the paused event refused, in l10n's (9). */
 const PAUSED: Record<TapLanguage, string> = {
   en: 'Answers are closed while the event is paused. Your answer has not changed.',
   es: 'No se pueden enviar respuestas mientras el evento está en pausa. Su respuesta no ha cambiado.',
@@ -233,7 +233,7 @@ function noticeFor(state: TapState, key: TapCase['key']): NoticeCase {
     key,
     turn: { asked: { where: 'wa' } },
     blocks: { wa: 'stoppedWhatsApp' },
-    extras: [{ kind: 'stopped', channel: 'wa', time: '08:15' }],
+    extras: [{ kind: 'stopped', channel: 'wa' }],
   };
 }
 

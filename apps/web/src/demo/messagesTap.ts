@@ -15,7 +15,7 @@ export const TAPW = {
 
 const tapw = demoWords(TAPW);
 
-/** Soirely's one message after a tap (l10n's (2) to (5), and (9) for a paused event, held here until l10n writes it), in the guest's language: never typed by anyone. */
+/** Soirely's one message after a tap (l10n's (2) to (5), and (9) for a paused event), in the guest's language: never typed by anyone. */
 const GUEST_WORDS = {
   en: {
     notComing: 'Thank you. We have told {{hosts}} that you are not coming.',
@@ -163,7 +163,7 @@ export function tapCaseOf(state: string | null): TapCase | null {
       return {
         ...LUCIA,
         turn: { where: 'whatsApp' },
-        extras: [{ kind: 'stopped', channel: 'whatsApp', at: '08:15' }],
+        extras: [{ kind: 'stopped', channel: 'whatsApp' }],
         blocks: { whatsApp: 'stoppedWhatsApp' },
         taps: one({ answer: 'notComing', kind: 'recorded', notSent: 'stopped' }),
       };

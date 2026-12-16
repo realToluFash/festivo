@@ -71,6 +71,7 @@ describe('answers in one tap in WhatsApp, at a desk (sc-46343)', () => {
     const log = screen.getByRole('log', { name: 'Lucía Ortega' });
 
     expect(within(log).getByText('Not sent · Stopped WhatsApp')).toBeTruthy();
+    expect(within(log).getByText('Lucía Ortega stopped WhatsApp')).toBeTruthy();
     expect(within(log).queryByText(/Gracias/u)).toBeNull();
   });
 

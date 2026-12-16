@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
 import { MESSAGES_STATES, type Messages, badgeOf, sectionsOf, startOf } from './MessagesModel.ts';
 import { guestOf } from './NoticeStates.ts';
+import { sayNotice } from './NoticeWords.ts';
 import {
   TAP_STATES,
   type TapItem,
@@ -80,8 +81,9 @@ describe('a WhatsApp tap in a guest’s conversation (sc-46343)', () => {
     expect(guestOf(kwame, 'kwame').asked.text).toBe('What is the dress code?');
     expect(startOf('tapNeedsYou', false).open).toEqual({ kind: 'guest', key: 'lucia' });
     expect(startOf('tapStopped', false).notice?.extras).toEqual([
-      { kind: 'stopped', channel: 'wa', time: '08:15' },
+      { kind: 'stopped', channel: 'wa' },
     ]);
+    expect(sayNotice.stoppedWhatsApp('Lucía Ortega')).toBe('Lucía Ortega stopped WhatsApp');
   });
 
   it('says each tap as its line, with the time after a middle dot', () => {
