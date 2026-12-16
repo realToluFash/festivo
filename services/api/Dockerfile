@@ -92,7 +92,7 @@ ARG VERAPDF_VERSION=1.30.4
 COPY docker/verapdf/auto-install.xml /tmp/verapdf-auto-install.xml
 RUN mkdir -p /usr/share/man/man1 \
     && apt-get update \
-    && apt-get install -y --no-install-recommends default-jre-headless \
+    && apt-get install -y --no-install-recommends default-jre-headless socat \
     && rm -rf /var/lib/apt/lists/* \
     && curl -fsSLo /tmp/verapdf.zip \
       "https://software.verapdf.org/releases/${VERAPDF_VERSION%.*}/verapdf-greenfield-${VERAPDF_VERSION}-installer.zip" \
