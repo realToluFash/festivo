@@ -166,6 +166,7 @@ import {
   adbAnnouncement,
   shouldAnnounce,
   keepAnnounced,
+  lostSessionReason,
   reannounceEmulator,
   pickPlayImage,
   missingRemoteTools,
@@ -2714,6 +2715,35 @@ describe('an emulator on another computer', () => {
     keepAnnounced({ remote: false, online: () => false, announce: () => {}, timers: local })();
   });
 
+  it('is not announced again once its ssh session has ended, and the run is told why', () => {
+    const timers = {
+      setInterval(fn) {
+        this.fn = fn;
+        return 9;
+      },
+      clearInterval(id) {
+        this.cleared = id;
+      },
+    };
+    let announced = 0;
+    let told = 0;
+    keepAnnounced({
+      remote: true,
+      online: () => false,
+      announce: () => announced++,
+      session: () => false,
+      lost: () => told++,
+      timers,
+    });
+    timers.fn();
+    expect(announced).toBe(0);
+    expect(told).toBe(1);
+    expect(timers.cleared).toBe(9);
+    expect(lostSessionReason('tolu-win', 5578)).toBe(
+      'the emulator on tolu-win is gone: its ssh session, which forwards adb on ports 5578 and 5579, ended',
+    );
+  });
+
   it('is found and stopped by its console port alone', () => {
     expect(remoteEmulatorScript(5578)).toContain("-like '*-port 5578*'");
     expect(remoteEmulatorScript(5578)).not.toContain('Stop-Process');
@@ -4937,6 +4967,18 @@ describe('the time a Maestro run is given', () => {
     clearInterval(beat);
     expect(ok).toBe(true);
     expect(stall.stalled).toBeUndefined();
+  });
+
+  it('stops a run at once when its device is lost', async () => {
+    const lost = new AbortController();
+    const started = Date.now();
+    setTimeout(() => lost.abort('the emulator on host is gone'), 100);
+    const ok = await runAsync(process.execPath, ['-e', 'setInterval(() => {}, 1e3)'], {
+      timeoutMs: 60_000,
+      signal: lost.signal,
+    });
+    expect(ok).toBe(false);
+    expect(Date.now() - started).toBeLessThan(5_000);
   });
 });
 

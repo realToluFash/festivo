@@ -3077,14 +3077,27 @@ function seeRemoteEmulator(tools, { again = false } = {}) {
   for (let i = 0; i < 20 && !emulatorOnline(tools); i++) spawnSync('sleep', ['0.25']);
 }
 
-// The announcement is made once; when adb drops the serial mid-flow (airplane mode on the
-// emulator's side), nothing rescans a remote one, so a flow that ran past it lost adb for good.
-// A serial that comes back has lost its reverses too, so announce is awaited and puts them back.
-export function keepAnnounced({ remote, online, announce, every = 1000, timers = globalThis }) {
+// The announcement is made once, so a serial adb drops mid-flow is announced again, with its
+// reverses. The ssh session carries the adb forwards and the emulator both: once it ends, no
+// announcement brings the serial back, and the run is told why at once.
+export function keepAnnounced({
+  remote,
+  online,
+  announce,
+  session = () => true,
+  lost = () => {},
+  every = 1000,
+  timers = globalThis,
+}) {
   if (!remote) return () => {};
   let busy = false;
   const timer = timers.setInterval(async () => {
     if (busy || online()) return;
+    if (!session()) {
+      timers.clearInterval(timer);
+      lost();
+      return;
+    }
     busy = true;
     try {
       await announce();
@@ -3097,12 +3110,22 @@ export function keepAnnounced({ remote, online, announce, every = 1000, timers =
   return () => timers.clearInterval(timer);
 }
 
-// The batch and the single flow keep the same serial and the same reverses.
-function keepEmulatorReachable(tools, onAndroid) {
+export function lostSessionReason(hostName, port) {
+  return `the emulator on ${hostName} is gone: its ssh session, which forwards adb on ports ${port} and ${port + 1}, ended`;
+}
+
+function keepEmulatorReachable(
+  tools,
+  onAndroid,
+  { lost = (why) => console.error(`\n  ${why}`) } = {},
+) {
+  const host = onAndroid ? remoteHost() : null;
   return keepAnnounced({
-    remote: onAndroid && Boolean(remoteHost()),
+    remote: Boolean(host),
     online: () => emulatorOnline(tools),
     announce: () => reannounceEmulator(tools),
+    session: () => unitState(`${CONFIG.project}-emulator`) === 'active',
+    lost: () => lost(lostSessionReason(host.name, CONFIG.emulatorPort)),
   });
 }
 
@@ -4367,7 +4390,8 @@ async function maestro(args) {
   if (onAndroid) warnUnauthorized(androidTools());
 
   const tools = onAndroid ? androidTools() : null;
-  const stopKeeping = keepEmulatorReachable(tools, onAndroid);
+  const lost = new AbortController();
+  const stopKeeping = keepEmulatorReachable(tools, onAndroid, { lost: (why) => lost.abort(why) });
   const ok = await runAsync(
     maestroBin() ?? 'maestro',
     [
@@ -4382,6 +4406,7 @@ async function maestro(args) {
       cwd: root,
       env: maestroEnv(onAndroid),
       timeoutMs: maestroBudgetMs(1, driverStartupMs(onAndroid, remoteHost(), process.env)),
+      signal: lost.signal,
     },
   );
   stopKeeping();
@@ -5875,7 +5900,7 @@ export async function holdClocks(heard, work) {
 export const heldFor = (heard, now = Date.now()) =>
   (heard.heldMs ?? 0) + (heard.holdSince ? now - heard.holdSince : 0);
 
-export function runAsync(command, args, { cwd, env, timeoutMs, stall }) {
+export function runAsync(command, args, { cwd, env, timeoutMs, stall, signal }) {
   return new Promise((done) => {
     const child = spawn(command, args, { cwd, stdio: 'inherit', env: { ...process.env, ...env } });
     const stop = (why) => {
@@ -5905,7 +5930,10 @@ export function runAsync(command, args, { cwd, env, timeoutMs, stall }) {
         },
         Math.min(stall.ms, 10_000),
       );
+    const abort = () => stop(`lost its device (${signal.reason})`);
+    signal?.addEventListener('abort', abort, { once: true });
     const finish = (ok) => {
+      signal?.removeEventListener('abort', abort);
       clearInterval(timer);
       clearInterval(watchdog);
       done(ok);
