@@ -4219,9 +4219,9 @@
         "pause": "Bandeja en pausa",
         "carryOn": "Bandeja reanudada"
       },
-      "stepsWaiting_one": "{{count, number}} step waiting to send. It sends when the connection is back.",
-      "stepsWaiting_many": "{{count, number}} steps waiting to send. They send when the connection is back.",
-      "stepsWaiting_other": "{{count, number}} steps waiting to send. They send when the connection is back.",
+      "stepsWaiting_one": "{{count, number}} acción pendiente de enviar. Envío automático cuando vuelva la conexión.",
+      "stepsWaiting_many": "{{count, number}} de acciones pendientes de enviar. Envío automático cuando vuelva la conexión.",
+      "stepsWaiting_other": "{{count, number}} acciones pendientes de enviar. Envío automático cuando vuelva la conexión.",
       "givenYou": "Bandeja para usted",
       "givenLine": "La bandeja de {{table}}, que {{lead}} le ha dado."
     },
