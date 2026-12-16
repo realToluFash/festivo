@@ -87,7 +87,7 @@ final readonly class SupportOverrides
 
         return [
             'limits' => Vec\filter(CatalogueLimit::cases(), static fn (CatalogueLimit $limit): bool => !Iter\contains(self::NEVER_OFFERED, $limit) && !$terms->limit($limit)->allowance->isUnlimited()),
-            'features' => Vec\filter(PlanFeature::cases(), fn (PlanFeature $feature): bool => !$terms->unlocks($feature) && $this->enterpriseSettings->canBeOverridden($organisation, $feature)),
+            'features' => Vec\filter(PlanFeature::cases(), fn (PlanFeature $feature): bool => !$terms->unlocksSetting($feature) && $this->enterpriseSettings->canBeOverridden($organisation, $feature)),
         ];
     }
 

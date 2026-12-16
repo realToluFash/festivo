@@ -10222,6 +10222,18 @@
       "soldByContract": "Vendu sur contrat",
       "fromMonth": "À partir de {{price}} par mois",
       "perMonth": "{{price}} par mois",
+      "interval": "Facturation",
+      "period": {
+        "month": "Mensuelle",
+        "year": "Annuelle"
+      },
+      "perYear": "{{price}} par an",
+      "buy": "Acheter {{plan}}",
+      "buyLine": "Ouvre la page de paiement du prestataire à {{price}}. Le forfait commence une fois le paiement confirmé.",
+      "eventsRaised_one": "Vous avez {{count, number}} événement en cours ; {{plan}} en permet {{allowed, number}}. Ce forfait en permet {{next, number}}.",
+      "eventsRaised_other": "Vous avez {{count, number}} événements en cours ; {{plan}} en permet {{allowed, number}}. Ce forfait en permet {{next, number}}.",
+      "seatsRaised_one": "Vous utilisez {{count, number}} place dans l’équipe ; {{plan}} en permet {{allowed, number}}. Ce forfait en permet {{next, number}}.",
+      "seatsRaised_other": "Vous utilisez {{count, number}} places dans l’équipe ; {{plan}} en permet {{allowed, number}}. Ce forfait en permet {{next, number}}.",
       "orYear": "ou {{price}} par an",
       "taxIncluded": {
         "vat": "Les prix incluent la TVA.",

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
@@ -145,6 +145,8 @@ type Answers = Partial<
     | 'credit-packs'
     | 'credit-pack'
     | 'message-rates'
+    | 'plans'
+    | 'checkout'
     | 'enquiry'
     | 'account/organisations',
     () => Response
@@ -155,6 +157,8 @@ function answering(answers: Answers = {}) {
   const sent: string[] = [];
   const all: Required<Answers> = {
     plan: () => json(PLAN),
+    plans: () => json({}),
+    checkout: () => json({ checkout: { transactionId: 'txn_agency' } }, 201),
     usage: () => json(USAGE),
     credits: () => json(CREDITS),
     'billing-account': () => json(ACCOUNT),
@@ -302,6 +306,54 @@ describe('Plan and billing (sc-3934)', () => {
         '3 organisations share this account’s payment method and credits, all in USD.',
       ),
     ).toBeTruthy();
+  });
+
+  it('buys Agency at the selected yearly price and waits for payment confirmation', async () => {
+    signedIn();
+    answering({
+      plan: () => json({ ...PLAN, plan: 'free', interval: null, price: null, periodEnd: null }),
+      plans: () =>
+        json({
+          current: 'free',
+          currency: 'USD',
+          tax: { name: 'sales_tax', shown: 'plus' },
+          features: [],
+          plans: [
+            {
+              plan: 'agency',
+              sales: 'self_serve',
+              step: 'buy',
+              price: { month: 12900, year: 129000 },
+              limits: {},
+              features: [],
+              changes: null,
+            },
+          ],
+        }),
+    });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Change plan' }));
+    const dialogue = await screen.findByRole('dialog', { name: 'Compare plans' });
+    fireEvent.click(await within(dialogue).findByRole('radio', { name: 'Yearly' }));
+    expect(within(dialogue).getByText('$1,290 plus sales tax a year')).toBeTruthy();
+    fireEvent.click(within(dialogue).getByRole('button', { name: 'Buy Agency' }));
+
+    await vi.waitFor(() =>
+      expect(openHostedCheckout).toHaveBeenCalledWith(
+        'txn_agency',
+        expect.any(Function),
+        expect.any(Function),
+      ),
+    );
+    const checkout = vi
+      .mocked(fetch)
+      .mock.calls.find(([input]) => String(input).endsWith('/billing/checkout'));
+    expect(JSON.parse(String(checkout?.[1]?.body))).toEqual({ plan: 'agency', interval: 'year' });
+
+    const paid = vi.mocked(openHostedCheckout).mock.lastCall?.[2];
+    expect(paid).toBeDefined();
+    act(() => paid?.());
+    expect(await screen.findByText('Confirming your payment…')).toBeTruthy();
   });
 
   it('where plans are not sold, says so, offers Talk to us for Change plan and needs no payment method (sc-3940)', async () => {

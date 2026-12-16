@@ -85,6 +85,15 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'Domain/Billing/HardLimits.php: public const int EVENT_CAPACITY = 10_000;',
         'Entity/GuestMessage.php: public const int BODY_MAXIMUM = 10000;',
         'Entity/InboundMessage.php: public const int BODY_MAXIMUM = 20000;',
+        'Enum/ErrorCode.php: return $status >= 500 ? self::InternalError : self::BadRequest;',
+        'Domain/Guest/GuestRules.php: public const int NOTE_MAXIMUM = 500;',
+        'Domain/Messaging/GuestReplies/GuestReplyRecorder.php: $page = $this->memberAudienceResolver->resolve($audience, Iter\\last($members), 500);',
+        'Domain/Messaging/EventChanges/EventChangeRecorder.php: $page = $this->memberAudienceResolver->resolve($audience, Iter\\last($members), 500);',
+        'Entity/ScheduleItem.php: public const int NOTE_MAXIMUM = 500;',
+        'Entity/BudgetLine.php: public const int NOTE_MAXIMUM = 500;',
+        'Entity/Quote.php: public const int COVERS_MAXIMUM = 500;',
+        'Entity/Event.php: public const int ARRIVAL_NOTE_MAXIMUM = 500;',
+        'Entity/DoorCode.php: public const int USE_CAP_MOST = 500;',
     ];
 
     #[Test]
