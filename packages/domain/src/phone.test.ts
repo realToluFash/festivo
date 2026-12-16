@@ -37,7 +37,11 @@ describe('the phone check before sending', () => {
     expect(phoneOutOfLength('+31 6 1234 5678 9012')).toBe('long');
     expect(phoneOutOfLength('+31 6 1234 5678')).toBeNull();
     expect(phoneOutOfLength('+44 7911 123456')).toBeNull();
-    expect(phoneOutOfLength('+44 7700 900123')).toBe('short');
+  });
+
+  it('leaves a number of a length its country uses that no longer number would make one (sc-183962)', () => {
+    expect(phoneOutOfLength('+44 7700 900123')).toBeNull();
+    expect(phoneOutOfLength('07700 900123', 'GB')).toBeNull();
   });
 
   it('checks only presence for a country it has no lengths for', () => {

@@ -29,7 +29,7 @@ export function phoneLengthProblem(typed: string, country: string): PhoneLengthP
   }
 }
 
-/** Whether a number is too short or too long to be one: a length the country uses can still be no number, as +31 6 1234 is, which the API refuses (sc-183962). */
+/** Whether a number is too short or too long to be one: a length the country uses can still be too short, as +31 6 1234 is for a Dutch mobile (sc-183962). */
 export function phoneOutOfLength(typed: string, country?: string): 'short' | 'long' | null {
   const region = country != null && isPhoneCountry(country) ? country : undefined;
   const length = validatePhoneNumberLength(typed, region);
@@ -38,8 +38,24 @@ export function phoneOutOfLength(typed: string, country?: string): 'short' | 'lo
   if (length != null) return 'short';
   if (parsePhoneNumberFromString(typed, region)?.isValid() === true) return null;
 
-  return 'short';
+  return becomesValidLonger(typed, region) ? 'short' : null;
 }
+
+function becomesValidLonger(typed: string, region: CountryCode | undefined): boolean {
+  for (let extra = 1; extra <= 17; extra += 1) {
+    const longer = DIGITS.map((digit) => `${typed}${digit.repeat(extra)}`);
+    if (longer.some((number) => parsePhoneNumberFromString(number, region)?.isValid() === true)) {
+      return true;
+    }
+    if (longer.every((number) => validatePhoneNumberLength(number, region) === 'TOO_LONG')) {
+      return false;
+    }
+  }
+
+  return false;
+}
+
+const DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
 /** "+234" for Nigeria, for the code beside the number. */
 export function callingCode(country: string): string | null {
