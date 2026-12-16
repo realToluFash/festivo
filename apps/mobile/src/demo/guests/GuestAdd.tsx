@@ -20,7 +20,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ContactsRaisedDetails } from '../../components/ContactsRaisedDetails.tsx';
-import { focusChecked } from '../../components/Field.tsx';
+import { Field, TextField, focusChecked } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import { readOut, useReadOut } from '../../components/ReadOut.tsx';
@@ -502,39 +502,42 @@ export function AddGuest({
         />
         {companions.map((c, index) => (
           <View key={`${index}`} style={styles.companionBlock}>
-            <View style={styles.companion}>
-              <View style={styles.grow}>
-                <GuestField
-                  label={say.companionNameOf(index + 1, companions.length)}
-                  value={c}
-                  placeholder={placeholderOf(companions, name, index)}
-                  onChange={(text) =>
-                    setCompanions(companions.map((one, i) => (i === index ? text : one)))
-                  }
-                  error={null}
-                  testID={`guests.add.companion.${index}`}
+            <Field label={say.companionNameOf(index + 1, companions.length)}>
+              <View style={styles.companion}>
+                <View style={styles.grow}>
+                  <TextField
+                    value={c}
+                    placeholder={placeholderOf(companions, name, index)}
+                    autoCapitalize="words"
+                    autoCorrect={false}
+                    onChangeText={(text) =>
+                      setCompanions(companions.map((one, i) => (i === index ? text : one)))
+                    }
+                    accessibilityLabel={say.companionNameOf(index + 1, companions.length)}
+                    testID={`guests.add.companion.${index}`}
+                  />
+                </View>
+                <TextAction
+                  label={W.remove}
+                  onPress={() => {
+                    setCompanions(companions.filter((_, at) => at !== index));
+                    setCompanionNeeds(companionNeeds.filter((_, at) => at !== index));
+                    setCompanionOpen(
+                      companionOpen
+                        .filter((at) => at !== index)
+                        .map((at) => (at > index ? at - 1 : at)),
+                    );
+                  }}
+                  accessibilityLabel={removeNameOf(
+                    companions,
+                    name,
+                    index,
+                    say.companionNameOf(index + 1, companions.length),
+                  )}
+                  testID={`guests.add.companion.${index}.remove`}
                 />
               </View>
-              <TextAction
-                label={W.remove}
-                onPress={() => {
-                  setCompanions(companions.filter((_, at) => at !== index));
-                  setCompanionNeeds(companionNeeds.filter((_, at) => at !== index));
-                  setCompanionOpen(
-                    companionOpen
-                      .filter((at) => at !== index)
-                      .map((at) => (at > index ? at - 1 : at)),
-                  );
-                }}
-                accessibilityLabel={removeNameOf(
-                  companions,
-                  name,
-                  index,
-                  say.companionNameOf(index + 1, companions.length),
-                )}
-                testID={`guests.add.companion.${index}.remove`}
-              />
-            </View>
+            </Field>
             <NeedsSection
               title={NW.theirNeeds}
               needs={companionNeeds[index] ?? NO_NEEDS}
@@ -1333,7 +1336,7 @@ const styles = StyleSheet.create({
   footParts: { gap: 8 },
   rule: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   ruleLine: { flex: 1, height: 1, backgroundColor: tokens.colorBorder },
-  companion: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
+  companion: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   companionBlock: { gap: 4 },
   stepper: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center', gap: 10 },
   round: {
