@@ -8638,7 +8638,7 @@
     "onlyOurs": "Solo se traducen las palabras de Soirely. Las suyas aparecen en la página del invitado tal como las escribió.",
     "typedBraces": "Lo que escriba entre llaves aparece tal cual. Para rellenar algo para cada invitado, use Insertar.",
     "nothingToFill": "No hay nada que rellenar, así que todos los invitados reciben exactamente este texto.",
-    "guestListFailed": "The guest list did not load.",
+    "guestListFailed": "No se ha podido cargar la lista de invitados.",
     "nobodyToPreview": "Aún no ha elegido invitados, así que no hay nadie para la vista previa.",
     "whatSoirelySends": "Lo que envía Soirely",
     "emailFrom": "Correo electrónico · de {{organisation}} vía Soirely",
