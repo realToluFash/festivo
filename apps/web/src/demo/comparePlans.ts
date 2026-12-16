@@ -274,7 +274,6 @@ export function moveDue(
   return { due: Math.round((difference * Math.min(days, length)) / length) / 100, days };
 }
 
-/** The renewal after the one a scheduled move takes effect at: a month or a year on. */
 export function renewalAfter(iso: string, period: Period): string {
   const at = new Date(`${iso}T00:00:00Z`);
   if (period === 'year') at.setUTCFullYear(at.getUTCFullYear() + 1);
