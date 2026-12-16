@@ -13,6 +13,7 @@ import {
   DELIVERY_STATE_KEY,
   dayLineWords,
   formatEventClock,
+  formatTimeOfDay,
   matchEmailHint,
   moveSenderHint,
   notSentOnKey,
@@ -25,12 +26,13 @@ import { api } from '../../../api.ts';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Dialog } from '../../../components/SettingsParts.tsx';
-import { currentLocale } from '../../../i18n/index.ts';
+import { currentLocale, dateLocale } from '../../../i18n/index.ts';
 import { newestMarkedInView } from '../../../newestInView.ts';
 import { offButton } from '../../../offButton.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { DeliveryMark } from './DeliveryMark.tsx';
 import { MessagesActionFailure, MessagesFailureAlert } from './MessagesActionFailure.tsx';
+import { useGuestWritingControls } from './useGuestWritingControls.tsx';
 import { useConversationMark } from './useConversationMark.ts';
 import { PaneBell } from './MessagesBellRow.tsx';
 import { Bones } from './MessagesBones.tsx';
@@ -109,6 +111,27 @@ export function ConversationPane({
     };
   }, [eventId, conversationKey, ask]);
 
+  const current = load.kind === 'loaded' ? load.conversation : null;
+  const sender = current?.kind === 'sender';
+  const name = sender
+    ? (current.address ?? t('eventMessages.unknownSender'))
+    : (current?.name ?? t('eventMessages.guestNoName'));
+  const writing = useGuestWritingControls({
+    eventId,
+    conversationKey,
+    name,
+    timeZone: desk.timeZone,
+    manage: current?.guestId != null && desk.manage,
+    stop: current?.pageWritingStop ?? null,
+    onSaved: (stop) =>
+      setLoad((now) =>
+        now.kind === 'loaded'
+          ? { ...now, conversation: { ...now.conversation, pageWritingStop: stop } }
+          : now,
+      ),
+    say: desk.say,
+  });
+
   if (load.kind === 'loading') return <Bones bubbles={4} />;
   if (load.kind === 'failed')
     return (
@@ -118,10 +141,6 @@ export function ConversationPane({
     );
 
   const conversation = load.conversation;
-  const sender = conversation.kind === 'sender';
-  const name = sender
-    ? (conversation.address ?? t('eventMessages.unknownSender'))
-    : (conversation.name ?? t('eventMessages.guestNoName'));
   const initials = initialsOf(conversation.name ?? null);
   const done = conversation.done != null;
 
@@ -197,8 +216,11 @@ export function ConversationPane({
         </div>
         {change}
         {action}
+        {writing.more}
         <PaneBell />
       </header>
+      {writing.inset}
+      {writing.dialog}
       {mark.failed != null && (
         <MessagesActionFailure
           action={{ kind: mark.failed.done ? 'done' : 'waiting' }}
@@ -384,6 +406,13 @@ function Item({
       </>
     );
 
+  const pageLine =
+    item.pageSeenAt === undefined
+      ? null
+      : item.pageSeenAt === null
+        ? t('eventMessages.pageNotSeen')
+        : t('eventMessages.pageSeenAt', { time: formatTimeOfDay(item.pageSeenAt, dateLocale()) });
+
   if (item.notice != null)
     return (
       <>
@@ -399,6 +428,7 @@ function Item({
                   {deliveryWords(delivery, t, language)}
                 </span>
               ))}
+              {pageLine != null && <span className="mg-meta">{pageLine}</span>}
             </div>
           </div>
         </li>
@@ -432,6 +462,7 @@ function Item({
             </span>
           </p>
         ))}
+        {pageLine != null && <p className="mg-meta is-end">{pageLine}</p>}
       </li>
     </>
   );

@@ -13,6 +13,7 @@ use App\Domain\Messaging\GuestMessages\GuestMessageCheckSerialiser;
 use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestMessageSender;
+use App\Domain\Messaging\GuestMessages\GuestPageWriting;
 use App\Domain\Messaging\GuestMessages\GuestReach;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -51,6 +52,7 @@ final readonly class ConversationsController
         private ConversationList $conversationList,
         private ConversationReader $conversationReader,
         private ConversationEditor $conversationEditor,
+        private GuestPageWriting $guestPageWriting,
         private GuestMessageSender $guestMessageSender,
         private GuestMessageNotice $guestMessageNotice,
         private GuestReach $guestReach,
@@ -88,7 +90,7 @@ final readonly class ConversationsController
     {
         $event = $this->event($eventId);
 
-        return new JsonResponse($this->conversationReader->guest($event, $this->guestOn($event, $guestId), $this->holds($event, Permission::GuestsManage)));
+        return new JsonResponse($this->conversationReader->guest($event, $this->guestOn($event, $guestId), $this->holds($event, Permission::GuestsManage), $this->user()));
     }
 
     #[Route('/api/events/{eventId}/conversations/sender:{senderId}', name: 'conversations_sender', methods: ['GET'], requirements: ['senderId' => '[0-9a-f-]{36}'])]
@@ -98,6 +100,18 @@ final readonly class ConversationsController
         $event = $this->event($eventId);
 
         return new JsonResponse($this->conversationReader->sender($event, $this->senderOn($event, $senderId), $this->holds($event, Permission::GuestsManage)));
+    }
+
+    #[Route('/api/events/{eventId}/conversations/guest:{guestId}/page-writing', name: 'conversation_page_writing_set', methods: ['PUT'], requirements: ['guestId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function setGuestWriting(Request $request, string $eventId, string $guestId): JsonResponse
+    {
+        $guest = $this->guestOn($this->event($eventId), $guestId);
+        $stopped = Input::body($request, Type\shape(['stopped' => Type\bool()]))['stopped'];
+        $user = $this->user();
+        $this->guestPageWriting->setForGuest($guest, $user, $stopped);
+
+        return new JsonResponse(['stop' => GuestPageWriting::stopOf($guest, $user)]);
     }
 
     #[Route('/api/events/{eventId}/conversations/{key}/done', name: 'conversations_done', methods: ['PUT'], requirements: ['key' => self::KEY])]

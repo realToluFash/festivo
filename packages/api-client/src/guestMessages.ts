@@ -159,6 +159,7 @@ export interface GuestMessageDetails extends GuestMessageSummary {
   untold?: { guestId: string; name: string | null }[];
   /** The guests the hosts marked as told about it, by guest id: who marked them and when (sc-3966). */
   told: Record<string, { by: string; at: string }>;
+  pageSeen?: Record<string, string>;
   /** The guests Try SMS instead is offered to (sc-3966); none for a member without messages.manage. */
   textable: string[];
   /** Updated · not sent yet (sc-3966): by guest id, each address changed or added since the message's last delivery to them on that channel. */

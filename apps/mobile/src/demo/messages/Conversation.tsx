@@ -74,7 +74,7 @@ import {
   ORG,
 } from './MessagesSample.ts';
 import { changeCardOf, changeFollowOf, changeLineOf, changeTitle } from './TellKinds.ts';
-import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
+import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, STOP, W, say } from './MessagesWords.ts';
 import { Preview } from './Preview.tsx';
 import { previewOf, previewOffOf } from './PreviewModel.ts';
 import { RefusedSave } from './RefusedSave.tsx';
@@ -108,7 +108,7 @@ import {
 import { NW, sayNotice } from './NoticeWords.ts';
 import { tapParts } from './TapParts.tsx';
 import { tapFor, tapItemsOf } from './TapStates.ts';
-import { MoreActions, StoppedInset } from './StopWritingParts.tsx';
+import { MoreActions, StoppedInset } from '../../components/messages/StopWritingParts.tsx';
 import { Held } from './HoldTop.tsx';
 import {
   type Bit,
@@ -467,7 +467,12 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
       <View style={styles.withMore}>
         {change}
         {doneOrWaiting}
-        <MoreActions open={stop.menu} onPress={talk.onActions} buttonRef={talk.moreRef} />
+        <MoreActions
+          open={stop.menu}
+          onPress={talk.onActions}
+          buttonRef={talk.moreRef}
+          label={STOP.moreActions}
+        />
       </View>
     ) : (
       doneOrWaiting
@@ -488,6 +493,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
     under:
       stopped == null ? undefined : (
         <StoppedInset
+          words={STOP}
           line={stoppedLine(stopped, talk.locale)}
           manage={stop.manage}
           saving={stop.saving === 'letAgain'}
