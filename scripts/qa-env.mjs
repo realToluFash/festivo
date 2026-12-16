@@ -4732,6 +4732,17 @@ export function refuseBareScreenshots(source, name, flow) {
 const MATCHER =
   /^\s*-?\s*(?:visible|notVisible|text|assertVisible|assertNotVisible|tapOn|doubleTapOn|longPressOn):[ \t]*(?:'((?:[^']|'')*)'|"((?:[^"\\]|\\.)*)"|([^'"\s#{[][^#\n]*?))\s*$/;
 
+const INLINE_MATCHER =
+  /[{,]\s*(?:visible|notVisible|text)\s*:[ \t]*(?:'((?:[^']|'')*)'|"((?:[^"\\]|\\.)*)"|([^'"\s,}{#][^,}#\n]*?))\s*(?=[,}])/g;
+
+const matcherValues = (line) => {
+  const match = MATCHER.exec(line);
+  if (match) return [match[1]?.replaceAll("''", "'") ?? match[2] ?? match[3]];
+  return [...line.matchAll(INLINE_MATCHER)].map(
+    (inline) => inline[1]?.replaceAll("''", "'") ?? inline[2] ?? inline[3],
+  );
+};
+
 const leaves = (node, path = []) =>
   typeof node === 'string'
     ? [[path.join('.'), node]]
@@ -4750,25 +4761,26 @@ export function englishMatchers(flow, catalogues) {
   const strings = LEAVES.get(en);
   const found = [];
   flow.split('\n').forEach((line, index) => {
-    const match = MATCHER.exec(line);
-    if (!match) return;
-    const value = match[1]?.replaceAll("''", "'") ?? match[2] ?? match[3];
-    if (!value || value.includes('{{') || value.includes('${')) return;
-    let pattern;
-    try {
-      pattern = new RegExp(`^(?:${value})$`, 's');
-    } catch {
-      return;
+    for (const value of matcherValues(line)) {
+      if (!value || value.includes('{{') || value.includes('${')) continue;
+      let pattern;
+      try {
+        pattern = new RegExp(`^(?:${value})$`, 's');
+      } catch {
+        continue;
+      }
+      const key = strings.find(
+        ([name, text]) =>
+          pattern.test(sampled(text)) &&
+          Object.values(others).some((catalogue) => {
+            const other = name.split('.').reduce((node, part) => node?.[part], catalogue);
+            return typeof other === 'string' && !pattern.test(sampled(other));
+          }),
+      )?.[0];
+      if (key && !found.some((hit) => hit.line === index + 1 && hit.key === key)) {
+        found.push({ line: index + 1, key });
+      }
     }
-    const key = strings.find(
-      ([name, text]) =>
-        pattern.test(sampled(text)) &&
-        Object.values(others).some((catalogue) => {
-          const other = name.split('.').reduce((node, part) => node?.[part], catalogue);
-          return typeof other === 'string' && !pattern.test(sampled(other));
-        }),
-    )?.[0];
-    if (key) found.push({ line: index + 1, key });
   });
   return found;
 }
