@@ -4855,7 +4855,7 @@
     "removedWith_other": "Se ha quitado a {{guests}} de la lista, junto con {{companions}}.",
     "removedWith_many": "Se ha quitado a {{guests}} de la lista, junto con {{companions}}.",
     "nothingRemoved": "No se ha quitado a nadie.",
-    "backToSelection": "Back to the selection",
+    "backToSelection": "Volver a la selección",
     "undoNote": "Si deshace, todos vuelven tal como estaban.",
     "undone_one": "{{count, number}} invitado vuelve a estar en la lista, tal como estaba.",
     "undone_other": "{{count, number}} invitados vuelven a estar en la lista, tal como estaban.",

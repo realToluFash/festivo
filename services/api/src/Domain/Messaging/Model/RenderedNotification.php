@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Model;
 
 use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
+use App\Enum\DeliveryNotSentReason;
+use App\Enum\WhatsAppCategory;
 
 /** What one channel sends one person, already in their language. Only the bell draws `lines` as rows, opens `place` and keeps a `thread`. */
 final readonly class RenderedNotification
@@ -49,6 +51,16 @@ final readonly class RenderedNotification
         public bool $headed = false,
         public bool $accountMail = false,
         public ?string $preview = null,
+        public ?string $replyTo = null,
+        public bool $whatsAppSession = false,
+        public ?WhatsAppCategory $whatsAppRate = null,
+        public ?DeliveryNotSentReason $notSent = null,
     ) {
+    }
+
+    /** The same email answered to the event's reply address, where its guests' replies land (sc-3976). */
+    public function withReplyTo(?string $replyTo): self
+    {
+        return new self($this->subject, $this->body, $this->lines, $this->place, $this->thread, $this->threadFrom, $this->quiet, $this->silent, $this->unsubscribe, $this->reopens, $this->senderName, $this->notYetUrgent, $this->whatsApp, $this->actions, $this->attachment, $this->html, $this->code, $this->headed, $this->accountMail, $this->preview, $replyTo, $this->whatsAppSession, $this->whatsAppRate, $this->notSent);
     }
 }

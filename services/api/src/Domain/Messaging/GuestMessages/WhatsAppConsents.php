@@ -109,12 +109,19 @@ final readonly class WhatsAppConsents
         };
     }
 
-    /** STOP sent to Soirely's WhatsApp number opts it out of every organisation it agreed to; only the guest's own word agrees again (sc-110578). */
+    /** STOP covers organisations that know the number, including sessions opened without consent (sc-3976). */
     public function stopEverywhere(string $number): void
     {
         $organisations = Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
-            'SELECT DISTINCT organisation_id FROM guest_whatsapp_consents WHERE number_hash = :hash',
-            ['hash' => $this->guestSuppressions->hashOf($number)],
+            <<<'SQL'
+                SELECT organisation_id FROM guest_whatsapp_consents WHERE number_hash = :hash
+                UNION
+                SELECT e.organisation_id
+                FROM guests g
+                JOIN events e ON e.id = g.event_id AND e.deleted_at IS NULL
+                WHERE g.mobile = :number AND g.removed_at IS NULL
+                SQL,
+            ['hash' => $this->guestSuppressions->hashOf($number), 'number' => $number],
         ));
 
         foreach ($organisations as $organisation) {

@@ -882,6 +882,11 @@ export function cardOf(event: SampleEvent, now: Date): Card {
   }
 }
 
+/** The event card's line, its tags in order, as the event's sidebar and People's head card both read it. */
+export function whenOf(card: Card): string {
+  return card.tags.map((tag) => tag.word).join(' · ');
+}
+
 function soonTag(soon: string | null): Card['tags'] {
   return soon == null ? [] : [{ kind: null, word: soon }];
 }

@@ -69,7 +69,7 @@ export function HostedStandIn({
       ? ['The customer: Ire Events’ billing account', 'The subscription']
       : hosted.kind === 'plan'
         ? [
-            `The catalogue item: ${COMPARE_WORDS.en.names[hosted.plan ?? 'enterprise']}, ${money(CATALOGUE[hosted.plan ?? 'enterprise'].prices[currency][hosted.period ?? 'month'], currency, locale)} a ${hosted.period ?? 'month'}`,
+            `The catalogue item: ${COMPARE_WORDS.en.names[hosted.plan ?? 'enterprise']}, ${(hosted.period === 'year' ? COMPARE_WORDS.en.perYear : COMPARE_WORDS.en.perMonth)(money(CATALOGUE[hosted.plan ?? 'enterprise'].prices[currency][hosted.period ?? 'month'], currency, locale))}`,
             `The currency: ${currency}`,
             'The customer: Ire Events’ billing account',
             'The organisation: Ire Events',

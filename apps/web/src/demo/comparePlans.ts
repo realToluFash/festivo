@@ -473,7 +473,7 @@ export function changesFor(
         ),
       );
     }
-    if (people == null && meter.overPeople > 0) {
+    if (people == null && limitOf(current, 'peoplePerEvent') != null && meter.overPeople > 0) {
       lines.push(w.peopleFreed(meter.overPeople, n(meter.overPeople)));
     }
     const seatsWas = limitOf(current, 'seats');

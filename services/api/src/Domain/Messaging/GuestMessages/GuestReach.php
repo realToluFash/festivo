@@ -11,17 +11,21 @@ use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Domain\Messaging\Sms\SmsQuietHours;
 use App\Domain\Messaging\Sms\SmsRecipientZoneResolver;
+use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\EventPhase;
 use App\Enum\GuestChannel;
 use App\Enum\GuestMessageKind;
+use App\Enum\InboundChannel;
 use App\Enum\MailProviderReport;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
+use App\Locale\GuestLanguage;
 use App\Repository\EventRepository;
 use App\Repository\GuestRepository;
+use App\Repository\InboundMessageRepository;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -45,17 +49,23 @@ final readonly class GuestReach
     public function __construct(
         private GuestAudienceResolver $guestAudienceResolver,
         private GuestRepository $guestRepository,
+        private InboundMessageRepository $inboundMessages,
         private GuestSuppressions $guestSuppressions,
         private EmailSuppressions $emailSuppressions,
         private WhatsAppConsents $whatsAppConsents,
+        private WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
         private EventRepository $eventRepository,
         private Connection $connection,
         private ClockInterface $clock,
     ) {
     }
 
-    /** @return list<PlannedDelivery> one per guest in the audience, in the resolver's order */
-    public function plan(Event $event, Audience $audience): array
+    /**
+     * @param array<string, string> $replyAddresses
+     *
+     * @return list<PlannedDelivery> one per guest in the audience, in the resolver's order
+     */
+    public function plan(Event $event, Audience $audience, array $replyAddresses = []): array
     {
         $ids = [];
         $after = null;
@@ -66,15 +76,16 @@ final readonly class GuestReach
             $after = Iter\last($chunk);
         } while (self::CHUNK === Iter\count($chunk));
 
-        return $this->deliveries($event->getOrganisation()->getId(), $ids);
+        return $this->deliveries($event->getOrganisation()->getId(), $ids, $replyAddresses);
     }
 
     /**
-     * @param list<Uuid> $ids
+     * @param array<string, string> $replyAddresses
+     * @param list<Uuid>            $ids
      *
      * @return list<PlannedDelivery> one per guest still on the event, in the order given
      */
-    public function deliveries(Uuid $organisation, array $ids): array
+    public function deliveries(Uuid $organisation, array $ids, array $replyAddresses = []): array
     {
         if ([] === $ids) {
             return [];
@@ -84,23 +95,23 @@ final readonly class GuestReach
             Type\vec(Type\instance_of(Guest::class))->coerce($this->guestRepository->findBy(['id' => $ids])),
             static fn (Guest $guest): array => [$guest->getId()->toRfc4122(), $guest],
         ));
-        $addresses = Vec\filter_nulls(Vec\map(Vec\values($guests), static fn (Guest $guest): ?string => $guest->getEmail()));
+        $addresses = Vec\filter_nulls(Vec\map(Vec\values($guests), static fn (Guest $guest): ?string => $replyAddresses[$guest->getId()->toRfc4122()] ?? $guest->getEmail()));
         $stopped = $this->guestSuppressions->among($organisation, GuestChannel::Email, $addresses);
         $suppressed = $this->emailSuppressions->reasonsAmong($addresses);
 
-        return Vec\filter_nulls(Vec\map($ids, static function (Uuid $id) use ($guests, $stopped, $suppressed): ?PlannedDelivery {
+        return Vec\filter_nulls(Vec\map($ids, static function (Uuid $id) use ($guests, $stopped, $suppressed, $replyAddresses): ?PlannedDelivery {
             $guest = $guests[$id->toRfc4122()] ?? null;
 
             if (null === $guest || $guest->isErased()) {
                 return null;
             }
 
-            $address = $guest->getEmail();
+            $address = $replyAddresses[$id->toRfc4122()] ?? $guest->getEmail();
             $report = null === $address ? null : ($suppressed[EmailAddressHash::normalised($address)] ?? null);
             $reason = match (true) {
                 null === $address || '' === $address => DeliveryNotSentReason::NoAddress,
                 MailProviderReport::Complained === $report => DeliveryNotSentReason::Complained,
-                $guest->isEmailBouncing() || MailProviderReport::Bounced === $report => DeliveryNotSentReason::Bouncing,
+                MailProviderReport::Bounced === $report || ($guest->isEmailBouncing() && Str\lowercase($address) === Str\lowercase($guest->getEmail() ?? '')) => DeliveryNotSentReason::Bouncing,
                 isset($stopped[$address]) => $stopped[$address]->notSent(),
                 default => null,
             };
@@ -193,14 +204,15 @@ final readonly class GuestReach
     }
 
     /**
-     * @param list<PlannedDelivery> $emails the guests the message is for, from plan()
-     * @param list<string>          $atOnce the guests whose text goes whatever the hour, as a change that is a call-off does (sc-4330)
+     * @param list<PlannedDelivery> $emails       the guests the message is for, from plan()
+     * @param array<string, string> $replyNumbers
+     * @param list<string>          $atOnce       the guests whose text goes whatever the hour, as a change that is a call-off does (sc-4330)
      *
      * @return list<PlannedDelivery> one text per guest, in the same order: queued to their mobile, or Not sent with why (no mobile, stopped texts)
      */
-    public function texts(Event $event, array $emails, array $atOnce = []): array
+    public function texts(Event $event, array $emails, array $atOnce = [], array $replyNumbers = []): array
     {
-        $numbers = $this->mobiles($emails);
+        $numbers = $replyNumbers + $this->mobiles($emails);
         $stopped = $this->guestSuppressions->among($event->getOrganisation()->getId(), GuestChannel::Texts, Vec\values(Vec\filter_nulls($numbers)));
         $quiet = $this->quietHoursBut($event, $atOnce);
 
@@ -219,31 +231,56 @@ final readonly class GuestReach
     /**
      * Each guest counted once, in this order: no mobile, stopped WhatsApp (by STOP or the switch), not agreed (sc-110578).
      *
-     * @param list<PlannedDelivery> $emails the guests the message is for, from plan()
-     * @param list<string>          $atOnce the guests whose message goes whatever the hour
+     * @param list<PlannedDelivery> $emails       the guests the message is for, from plan()
+     * @param array<string, string> $replyNumbers
+     * @param list<string>          $atOnce       the guests whose message goes whatever the hour
      *
      * @return list<PlannedDelivery> one WhatsApp message per guest, in the same order: queued to their mobile, or Not sent with why
      */
-    public function whatsApp(Event $event, array $emails, array $atOnce = []): array
+    public function whatsApp(Event $event, array $emails, array $atOnce = [], array $replyNumbers = [], bool $answer = false): array
     {
         $organisation = $event->getOrganisation()->getId();
-        $numbers = $this->mobiles($emails);
+        $numbers = $replyNumbers + $this->mobiles($emails);
         $known = Vec\values(Vec\filter_nulls($numbers));
         $stopped = $this->guestSuppressions->among($organisation, GuestChannel::WhatsApp, $known);
         $agreed = $this->whatsAppConsents->recordedAmong($organisation, $known);
         $quiet = $this->quietHoursBut($event, $atOnce);
 
-        return Vec\map($emails, static function (PlannedDelivery $delivery) use ($numbers, $stopped, $agreed, $quiet): PlannedDelivery {
+        return Vec\map($emails, function (PlannedDelivery $delivery) use ($event, $numbers, $stopped, $agreed, $quiet, $answer): PlannedDelivery {
             $number = $numbers[$delivery->recipientId->toRfc4122()] ?? null;
+            $session = $answer && null !== $number && $this->whatsAppSessionOpen($event, $delivery->recipientId, $number);
             $reason = match (true) {
                 null === $number => DeliveryNotSentReason::NoAddress,
                 isset($stopped[$number]) => DeliveryNotSentReason::OptedOut,
-                !isset($agreed[$number]) => DeliveryNotSentReason::NoWhatsAppConsent,
+                !isset($agreed[$number]) && !$session => DeliveryNotSentReason::NoWhatsAppConsent,
+                $answer && !$session && !$this->answerTemplateAvailable($event, $delivery->recipientId) => DeliveryNotSentReason::WhatsAppNoticeUnavailable,
                 default => null,
             };
 
             return new PlannedDelivery($delivery->recipientId, $delivery->name, $number, $reason, null === $reason && null !== $number ? $quiet($delivery->recipientId, $number) : null);
         });
+    }
+
+    private function answerTemplateAvailable(Event $event, Uuid $guestId): bool
+    {
+        $guest = $this->guestRepository->findOneInEvent($event->getId(), $guestId);
+
+        return null !== $guest && $this->whatsAppNoticeTemplate->available(GuestLanguage::forMessage($guest));
+    }
+
+    public function answerSessionOpen(Event $event, Guest $guest): bool
+    {
+        $question = $this->inboundMessages->latestQuestion($event, $guest->getId());
+        $number = InboundChannel::WhatsApp === $question?->getChannel() ? $question->getSender() : $guest->getMobile();
+
+        return null !== $number && $this->whatsAppSessionOpen($event, $guest->getId(), $number);
+    }
+
+    public function whatsAppSessionOpen(Event $event, Uuid $guest, string $number): bool
+    {
+        $ends = $this->inboundMessages->whatsAppSessionEnds($event, $guest, $number);
+
+        return null !== $ends && $this->clock->now() < $ends;
     }
 
     /** Read again as a text or a WhatsApp message is handed over, since a number can stop them while it waits (sc-3946). A number that is no guest agreed by its own code (sc-14611). */

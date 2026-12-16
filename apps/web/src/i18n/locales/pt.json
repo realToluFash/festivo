@@ -4855,7 +4855,7 @@
     "removedWith_other": "Removeu {{guests}} da lista, juntamente com {{companions}}.",
     "removedWith_many": "Removeu {{guests}} da lista, juntamente com {{companions}}.",
     "nothingRemoved": "Ninguém foi removido.",
-    "backToSelection": "Back to the selection",
+    "backToSelection": "Voltar à seleção",
     "undoNote": "«Anular» repõe todos tal como estavam.",
     "undone_one": "{{count, number}} convidado voltou à lista, tal como estava.",
     "undone_other": "{{count, number}} convidados voltaram à lista, tal como estavam.",
