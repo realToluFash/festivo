@@ -1466,8 +1466,6 @@ export function servicesAfterMigrations(services) {
     .map(([name]) => name);
 }
 
-// ── The machine's shared services (sc-158892) ───────────────────────────────────────────────
-
 export function sharedDatabaseName(project) {
   const name = project.replace(/-/g, '_');
   if (!/^[a-z][a-z0-9_]{0,40}$/.test(name)) throw new Error(`no database name for ${project}`);
@@ -1593,9 +1591,8 @@ export function sharedCompose(root) {
   ];
 }
 
-// Laid over the stack's compose.yaml: its own postgres and oidc only under a profile, and what
-// reaches them on the shared network, where the shared ones answer to the same names. Made from
-// the services the checkout has, since an older branch has fewer.
+// Its own postgres and oidc go under a profile; the shared ones answer to the same names on the
+// shared network. Made from the checkout's services, since an older branch has fewer.
 export function sharedOverlay(services, network) {
   const overlay = {
     services: {
