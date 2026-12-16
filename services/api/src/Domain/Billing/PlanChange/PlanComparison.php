@@ -10,9 +10,11 @@ use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Tax\CountryTable;
 use App\Domain\Billing\Tax\PricesWithTax;
 use App\Entity\Subscription;
+use App\Enum\ErrorCode;
 use App\Enum\Plan;
 use App\Enum\PlanFeature;
 use App\Enum\PlanSales;
+use App\Http\Exception\ApiException;
 use Psl\Vec;
 use Throwable;
 
@@ -35,6 +37,17 @@ final readonly class PlanComparison
             : $this->catalogue->inForce();
 
         return $catalogue->plan($plan);
+    }
+
+    public function paidMovePrice(Subscription $subscription, Plan $plan): Price
+    {
+        $terms = $this->termsOf($subscription, $plan);
+        if (PlanSales::SelfServe !== $terms->sales) {
+            throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
+        }
+
+        return $terms->price($subscription->getBillingAccount()->getCurrency())
+            ?? throw new ApiException(ErrorCode::PlanNotPriced, 'billing.plan_not_priced');
     }
 
     /** @return array<string, mixed> */
@@ -125,7 +138,6 @@ final readonly class PlanComparison
             PlanSales::Contract === $target->sales => 'talk',
             Plan::Free === $current && Plan::Enterprise === $target->plan => 'upgrade',
             Plan::Free === $current && $sold => 'buy',
-            Plan::Solo === $current && Plan::Agency === $target->plan && PlanSales::SelfServe === $target->sales => 'move_up',
             (Plan::Solo === $current || Plan::Agency === $current)
                 && (Plan::Solo === $target->plan || Plan::Agency === $target->plan) => 'elsewhere',
             default => 'compare_only',

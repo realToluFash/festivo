@@ -15,6 +15,7 @@ use App\Domain\Billing\Contract\Model\ProviderInvoiceState;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
+use App\Domain\Billing\PlanChange\Exception\RenewalInProgress;
 use App\Domain\Billing\Refund\Exception\RefundRefused;
 use App\Domain\Billing\Refund\Model\ProviderRefund;
 use App\Domain\Billing\Tax\Exception\TaxIdRejected;
@@ -308,16 +309,32 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         ];
     }
 
-    public function upgradeToAgency(Subscription $subscription, Price $price, BillingInterval $interval): SubscriptionState
+    public function scheduleSolo(Subscription $subscription, Price $price, BillingInterval $interval, DateTimeImmutable $at): SubscriptionState
     {
-        $updated = $this->call(
-            'PATCH',
-            $this->subscriptionPath($subscription),
-            $this->agencyUpgrade($subscription, $price, $interval),
-        );
+        $updated = $this->call('PATCH', $this->subscriptionPath($subscription), [
+            'items' => self::items(Plan::Solo, $price, $interval, $subscription->getBillingAccount()->getCurrency()),
+            'custom_data' => [
+                ...self::subscriptionData($subscription, Plan::Agency),
+                'solo_at' => $at->format(\DATE_ATOM),
+            ],
+            'proration_billing_mode' => 'do_not_bill',
+        ]);
 
         return $this->paddleSubscriptions->state($updated) ?? throw new RuntimeException(
-            'Paddle returned an unknown subscription state after the upgrade.',
+            'Paddle returned an unknown subscription state after scheduling Solo.',
+        );
+    }
+
+    public function keepAgency(Subscription $subscription, Price $price, BillingInterval $interval): SubscriptionState
+    {
+        $updated = $this->call('PATCH', $this->subscriptionPath($subscription), [
+            'items' => self::items(Plan::Agency, $price, $interval, $subscription->getBillingAccount()->getCurrency()),
+            'custom_data' => [...self::subscriptionData($subscription, Plan::Agency), 'solo_at' => null],
+            'proration_billing_mode' => 'do_not_bill',
+        ]);
+
+        return $this->paddleSubscriptions->state($updated) ?? throw new RuntimeException(
+            'Paddle returned an unknown subscription state after keeping Agency.',
         );
     }
 
@@ -354,13 +371,14 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     {
         $customer = $this->customer($to);
         $interval = $subscription->getBillingInterval();
+        $plan = Plan::Solo === $subscription->getScheduledPlan() ? Plan::Solo : $subscription->getPlan();
 
         $this->call('PATCH', $this->subscriptionPath($subscription), [
             'customer_id' => $customer,
             'address_id' => $this->address($customer, $to->getCountryCode()),
             'business_id' => $to->getProviderTaxRef(),
             'currency_code' => $to->getCurrency(),
-            ...(null === $price || null === $interval ? [] : ['items' => self::items($subscription->getPlan(), $price, $interval, $to->getCurrency())]),
+            ...(null === $price || null === $interval ? [] : ['items' => self::items($plan, $price, $interval, $to->getCurrency())]),
             'proration_billing_mode' => 'do_not_bill',
         ]);
     }
@@ -369,7 +387,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     {
         $reference = $subscription->getExternalRef();
 
-        return null === $reference ? null : $this->paddleSubscriptions->state($this->call('GET', '/subscriptions/' . \rawurlencode($reference)));
+        return null === $reference ? null : $this->paddleSubscriptions->state($this->call('GET', '/subscriptions/' . \rawurlencode($reference)), occurredAt: $this->clock->now());
     }
 
     /** Those whose last attempt was in the day before this nightly run, so each is reported once. Paddle's own retries end within two days of the first (Webhooks, "Retry policy"). */
@@ -630,12 +648,18 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     {
         return [
             'items' => self::items(Plan::Agency, $price, $interval, $subscription->getBillingAccount()->getCurrency()),
-            'custom_data' => [
-                'organisation_id' => $subscription->getOrganisation()->getId()->toRfc4122(),
-                'plan' => Plan::Agency->value,
-            ],
+            'custom_data' => self::subscriptionData($subscription, Plan::Agency),
             'proration_billing_mode' => 'prorated_immediately',
             'on_payment_failure' => 'prevent_change',
+        ];
+    }
+
+    /** @return array{organisation_id: string, plan: string} */
+    private static function subscriptionData(Subscription $subscription, Plan $plan): array
+    {
+        return [
+            'organisation_id' => $subscription->getOrganisation()->getId()->toRfc4122(),
+            'plan' => $plan->value,
         ];
     }
 
@@ -821,6 +845,13 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
                 && self::PAYMENT_DECLINED === self::errorCode($response->toArray(false))
             ) {
                 throw new PaymentRefused('Paddle refused the charge on ' . $endpoint . '.');
+            }
+
+            if (409 === $status && Iter\contains(
+                ['subscription_locked_renewal', 'subscription_locked_processing'],
+                self::errorCode($response->toArray(false)),
+            )) {
+                throw new RenewalInProgress('Paddle is processing the renewal.');
             }
 
             if ($refusable && $status >= 400 && $status < 500) {

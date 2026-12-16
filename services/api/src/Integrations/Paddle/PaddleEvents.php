@@ -115,7 +115,7 @@ final readonly class PaddleEvents
     private function subscription(string $eventId, string $type, DateTimeImmutable $occurredAt, mixed $data): void
     {
         $organisationId = self::organisationOf($data);
-        $state = $this->paddleSubscriptions->state($data, 'subscription.created' === $type);
+        $state = $this->paddleSubscriptions->state($data, 'subscription.created' === $type, $occurredAt);
 
         // A contract's term took over from it, and it no longer says how the organisation pays (sc-170199).
         if (null === $organisationId || null === $state || $this->contractCardCancelRepository->isCancelled($state->externalRef)) {

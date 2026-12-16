@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing;
 
+use App\Audit\Auditor;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\Model\SubscriptionState;
+use App\Domain\Billing\PlanChange\ScheduledChanges;
 use App\Domain\Organisation\Plan\PlanChangeEffects;
+use App\Domain\Organisation\Plan\PlanChanger;
 use App\Entity\Subscription;
 use App\Enum\Plan;
 use App\Enum\SubscriptionStatus;
@@ -22,6 +25,7 @@ final readonly class ProviderStates
         private StatusChangeEffects $statusChangeEffects,
         private ClockInterface $clock,
         private Catalogue $catalogue,
+        private Auditor $auditor,
     ) {
     }
 
@@ -46,7 +50,23 @@ final readonly class ProviderStates
         $planEffects = $subscription->getPlan() === $plan ? null : $this->planChangeEffects->of($subscription, $plan, $by, destination: $purchase)[1];
         $statusEffects = $this->statusChangeEffects->of($subscription, $state->status, $by, $state->retryAt);
 
-        return $this->subscriptionChanger->apply($subscription, $state, $by, static function () use ($planEffects, $statusEffects): void {
+        $scheduled = $subscription->getScheduledPlan();
+        $schedulesSolo = Plan::Solo !== $scheduled && Plan::Solo === $state->scheduledPlan;
+        $keepsAgency = Plan::Solo === $scheduled && null === $state->scheduledPlan && Plan::Agency === $plan;
+
+        return $this->subscriptionChanger->apply($subscription, $state, $by, function () use ($subscription, $by, $schedulesSolo, $keepsAgency, $planEffects, $statusEffects): void {
+            if ($schedulesSolo || $keepsAgency) {
+                $this->auditor->record(
+                    $schedulesSolo ? ScheduledChanges::SCHEDULED : ScheduledChanges::UNDONE,
+                    PlanChanger::SUBJECT,
+                    $subscription->getOrganisation()->getId(),
+                    $by->actorType,
+                    $by->actorId,
+                    $by->actorLabel,
+                    ['plan' => $schedulesSolo ? [Plan::Agency->value, Plan::Solo->value] : [Plan::Solo->value, Plan::Agency->value]],
+                );
+            }
+
             if (null !== $planEffects) {
                 $planEffects();
             }

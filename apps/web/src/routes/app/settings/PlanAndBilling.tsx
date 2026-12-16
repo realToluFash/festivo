@@ -271,11 +271,6 @@ function BillingDesk({
           <TitleRow title={t('planAndBilling.title')} />
           {switchedTo != null && <Switched name={switchedTo} />}
           <p className="pb-status-line" role="status">
-            {planChange.movedUp && (
-              <span className="cp-hidden">
-                {t('planAndBilling.compare.movedUp', { plan: t('plan.name.agency') })}
-              </span>
-            )}
             {(first || (shown && pending > 0)) && (
               <>
                 <span className="pb-ring" aria-hidden="true" />

@@ -171,6 +171,10 @@ final readonly class BillingAccountMoves
             return null;
         }
 
+        if (Plan::Solo === $subscription->getScheduledPlan()) {
+            return $this->catalogue->inForce()->plan(Plan::Solo)->price($account->getCurrency());
+        }
+
         return $this->catalogue->soldTo($subscription)->plan($subscription->getPlan())->price($account->getCurrency());
     }
 

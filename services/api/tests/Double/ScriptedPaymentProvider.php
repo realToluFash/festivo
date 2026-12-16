@@ -16,6 +16,7 @@ use App\Entity\Invoice;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
 use App\Enum\Plan;
+use DateTimeImmutable;
 use LogicException;
 use Psl\Math;
 use Psl\Vec;
@@ -90,14 +91,14 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
         ]);
     }
 
-    public function upgradeToAgency(Subscription $subscription, Price $price, BillingInterval $interval): SubscriptionState
+    public function scheduleSolo(Subscription $subscription, Price $price, BillingInterval $interval, DateTimeImmutable $at): SubscriptionState
     {
-        $this->answer('upgradeToAgency', null);
-        if ($this->refuses) {
-            throw new PaymentRefused('The charge was refused.');
-        }
+        return $this->answer('scheduleSolo', $this->held ?? throw new LogicException('No scheduled subscription was scripted.'));
+    }
 
-        return $this->held ?? throw new LogicException('No updated subscription was scripted.');
+    public function keepAgency(Subscription $subscription, Price $price, BillingInterval $interval): SubscriptionState
+    {
+        return $this->answer('keepAgency', $this->held ?? throw new LogicException('No updated subscription was scripted.'));
     }
 
     public function cancelAtPeriodEnd(Subscription $subscription): ?SubscriptionState

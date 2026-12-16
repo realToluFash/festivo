@@ -1,7 +1,6 @@
 import {
   ApiError,
   type Plan,
-  type PaidUpgradePreview,
   type PlanComparison,
   type UpgradePreview,
   type YearlyPreview,
@@ -14,7 +13,7 @@ import { Ask } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
 import { money } from './planAndBilling.ts';
-import { changeLines, longDay, planName, priceWithTax } from './planChange.ts';
+import { changeLines, longDay, planName } from './planChange.ts';
 import './comparePlans.css';
 
 interface Organisation {
@@ -120,131 +119,6 @@ export function UpgradeAsk({
           </>
         )}
         <ChangeList organisation={organisation} comparison={comparison} plan={plan} />
-      </div>
-    </Ask>
-  );
-}
-
-export function MoveToAgencyAsk({
-  organisation,
-  comparison,
-  interval,
-  onKeep,
-  onMoved,
-  onUpdate,
-}: {
-  organisation: Organisation;
-  comparison: PlanComparison;
-  interval: 'month' | 'year';
-  onKeep: () => void;
-  onMoved: () => void;
-  onUpdate: () => void;
-}) {
-  const { t } = useTranslation();
-  const locale = dateLocale();
-  const listId = useId();
-  const solo = planName('solo', t);
-  const agency = planName('agency', t);
-  const title = t('planAndBilling.compare.askMove', { plan: agency });
-  const keep = t('planAndBilling.compare.keep', { plan: solo });
-  const move = t('planAndBilling.compare.goMove', { plan: agency });
-  const preview = usePreview<PaidUpgradePreview>(() =>
-    api.paidUpgradePreview(organisation.id, interval),
-  );
-  const [openedAt] = useState(() => Date.now());
-  const [sending, setSending] = useState(false);
-  const [refused, setRefused] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const ready = preview != null && preview !== 'failed';
-
-  if (refused) {
-    return (
-      <Ask
-        title={title}
-        line={t('planAndBilling.compare.moveRefused', {
-          organisation: organisation.name,
-          plan: solo,
-        })}
-        told
-        keep={keep}
-        go={t('planAndBilling.compare.updateMethod')}
-        red={false}
-        wraps
-        titleFirst
-        onKeep={onKeep}
-        onGo={onUpdate}
-      />
-    );
-  }
-
-  const go = () => {
-    if (!ready || sending) return;
-    setSending(true);
-    setFailed(false);
-    api.moveToAgency(organisation.id, interval).then(onMoved, (error: unknown) => {
-      setSending(false);
-      if (error instanceof ApiError && error.is('payment_refused')) setRefused(true);
-      else setFailed(true);
-    });
-  };
-
-  const shown = (total: number, beforeTax: number) =>
-    priceWithTax(
-      comparison.tax.shown === 'plus' ? beforeTax : total,
-      ready ? preview.currency : comparison.currency,
-      t,
-      locale,
-      comparison.tax,
-    );
-  const days = ready
-    ? Math.max(0, Math.ceil((Date.parse(preview.nextPaymentAt) - openedAt) / 86_400_000))
-    : 0;
-
-  return (
-    <Ask
-      title={title}
-      line={preview == null ? t('planAndBilling.compare.previewing') : undefined}
-      keep={keep}
-      go={move}
-      red={false}
-      off={!ready}
-      busy={sending ? move : undefined}
-      wraps
-      failed={
-        preview === 'failed'
-          ? t('planAndBilling.compare.noAmount')
-          : failed
-            ? t('planAndBilling.compare.notChanged')
-            : undefined
-      }
-      describedBy={listId}
-      onKeep={onKeep}
-      onGo={go}
-    >
-      <div id={listId} className="cp-ask">
-        {ready && (
-          <>
-            <p className="cp-due">
-              <span>{t('planAndBilling.compare.dueToday')}</span>
-              <span className="cp-due-amount">{shown(preview.due, preview.dueBeforeTax)}</span>
-            </p>
-            <p>{t('planAndBilling.compare.moveDays', { count: days, plan: agency })}</p>
-            <p>
-              {t('planAndBilling.compare.moveNext', {
-                date: longDay(preview.nextPaymentAt, locale),
-                price: t(
-                  interval === 'month'
-                    ? 'planAndBilling.compare.perMonth'
-                    : 'planAndBilling.compare.perYear',
-                  {
-                    price: shown(preview.next, preview.nextBeforeTax),
-                  },
-                ),
-              })}
-            </p>
-          </>
-        )}
-        <ChangeList organisation={organisation} comparison={comparison} plan="agency" />
       </div>
     </Ask>
   );

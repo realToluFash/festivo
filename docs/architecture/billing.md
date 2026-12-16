@@ -265,14 +265,17 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   force) and what would change in the organisation's numbers; the web words those facts, and the
   Talk to us email to `SUPPORT_EMAIL` words the same ones in English. Talk to us sends once in 24
   hours (`subscriptions.enquiry_sent_at`, under a row lock).
-- No call here changes a plan. An upgrade opens the hosted checkout, Switch to yearly charges the
-  saved payment method (`on_payment_failure=prevent_change`, a decline answered
-  `payment_refused`), and the webhook applies both. A switch from monthly to yearly moves the
-  period start to the new billing period's; a change on the current cycle keeps it (sc-3929).
-- A downgrade or cancellation is Paddle's scheduled cancellation, held on the subscription
-  (`scheduled_plan`, `scheduled_at`) until `subscription.canceled` moves it to **Free**, with no
-  period end and no interval, its status `cancelled`. Only Free is below any plan today; a
-  second paid plan needs a scheduled plan change of its own, which Paddle does not hold.
+- Checkout starts a paid plan and Switch to yearly charges the saved payment method. The webhook
+  applies both. A switch from monthly to yearly moves the period start to the new billing period's.
+  Solo to Agency can preview Paddle's prorated charge in the current interval. Confirmation refreshes
+  the quote and leaves the subscription on Solo until the provider can guarantee the confirmed charge.
+- Moving to Free is Paddle's scheduled cancellation. The subscription holds `scheduled_plan` and
+  `scheduled_at` until `subscription.canceled` moves it to Free with no period end or interval.
+- Agency to Solo replaces the recurring item with Solo's price using `do_not_bill`. Paddle's
+  `custom_data.solo_at` identifies the renewal at which Soirely switches the plan. Before then
+  Soirely grants Agency, even though Paddle already has the new item for renewal. Keep Agency
+  restores the Agency item with `do_not_bill`. Paid-plan moves and Keep Agency stop 30 minutes
+  before renewal and wait for an active subscription in its next billing period.
 - A provider's plan change is audited, and switching settings off emails the administrators, as
   staff's `app:set-plan` does (`ProviderStates`).
 - A contract organisation (invoiced, or put by hand on a plan sold by contract) never opens

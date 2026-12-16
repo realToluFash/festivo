@@ -9,7 +9,7 @@ import { AskAlert, CardStep, OnCard } from '../../../components/SettingsParts.ts
 import { dateLocale } from '../../../i18n/index.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
 import { ComparePlans } from './ComparePlans.tsx';
-import { DowngradeAsk, MoveToAgencyAsk, UpgradeAsk, YearlyAsk } from './PlanAsk.tsx';
+import { DowngradeAsk, UpgradeAsk, YearlyAsk } from './PlanAsk.tsx';
 import { longDay, planName } from './planChange.ts';
 import {
   type PlanPayment,
@@ -27,13 +27,10 @@ type Asking =
   | { kind: 'upgrade'; plan: Plan }
   | { kind: 'downgrade'; plan: Plan; cancels: boolean }
   | { kind: 'yearly' }
-  | { kind: 'move_up' }
   | null;
 
 export interface PlanChange {
   comparing: boolean;
-  movedUp: boolean;
-  moved: () => void;
   /** The limit a refusal met, whose first roomier plan Compare plans brings into view (sc-100169). */
   met: string | null;
   comparison: PlanComparison | 'failed' | null;
@@ -70,7 +67,6 @@ export function usePlanChange({
   const [params, setParams] = useSearchParams();
   const [opened, setOpened] = useState(false);
   const [comparison, setComparison] = useState<PlanComparison | 'failed' | null>(null);
-  const [movedUp, setMovedUp] = useState(false);
   const [asking, setAsking] = useState<Asking>(null);
   const [payment, setPayment] = useState(() => readPlanPayment(organisationId));
   const [now, setNow] = useState(() => Date.now());
@@ -147,19 +143,8 @@ export function usePlanChange({
     if (linked) unlink();
   };
 
-  const onAgency = movedUp && plan?.plan === 'agency';
-  useEffect(() => {
-    if (onAgency) planTitle.current?.focus();
-  }, [onAgency]);
-
   const change: PlanChange = {
     comparing,
-    movedUp: onAgency,
-    moved: () => {
-      setMovedUp(true);
-      shut();
-      refresh();
-    },
     met: linked ? params.get('limit') : met,
     comparison,
     asking,
@@ -355,10 +340,9 @@ export function PlanChangeLayers({
           organisation={organisation}
           comparison={comparison}
           met={change.met}
+          billed={plan?.interval ?? null}
           onPaid={change.paid}
           onRefresh={change.refresh}
-          billed={plan?.interval ?? null}
-          onMoveUp={() => change.ask({ kind: 'move_up' })}
           onUpgrade={(target) => change.ask({ kind: 'upgrade', plan: target.plan })}
           onDowngrade={(target) =>
             change.ask({ kind: 'downgrade', plan: target.plan, cancels: false })
@@ -375,16 +359,6 @@ export function PlanChangeLayers({
           onOpened={() => change.ask(null)}
           onPaid={() => change.paid({ plan: asking.plan, interval: 'month' })}
           onClosed={change.refresh}
-        />
-      )}
-      {asking?.kind === 'move_up' && loaded != null && plan?.interval != null && (
-        <MoveToAgencyAsk
-          organisation={organisation}
-          comparison={loaded}
-          interval={plan.interval}
-          onKeep={keep}
-          onMoved={change.moved}
-          onUpdate={updateMethod}
         />
       )}
       {asking?.kind === 'yearly' && plan != null && (
