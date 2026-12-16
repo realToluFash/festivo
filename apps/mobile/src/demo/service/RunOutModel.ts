@@ -12,7 +12,7 @@ export const ASKING = 'Asking at the table';
 export const STAY_ASKED = 'Guests already asked at their tables stay asked';
 export const NOT_BUILT = 'AC, not yet built';
 export const UNLOADED_LINE =
-  'Who’s waiting and what they can have instead hasn’t loaded. It shows here once the connection is back.';
+  'The guest list and replacement options have not loaded yet. They will appear here when the connection is back.';
 
 export const COURSE_ITEMS: readonly string[] = ['Jollof rice', 'Chicken', 'Beef', 'Grilled fish'];
 
