@@ -96,6 +96,7 @@ function answering(asks: (() => Response | Promise<Response>)[] = []) {
       body: typeof init?.body === 'string' ? init.body : null,
     });
     if (path.endsWith('/billing/plans')) return json(COMPARISON);
+    if (path.endsWith('/billing/enquiry')) return json({ sent: true });
     const next = path.endsWith('/plan-asks') ? asks.shift() : undefined;
     if (next != null) return next();
     throw new TypeError('Failed to fetch');
@@ -262,21 +263,43 @@ describe('a plan limit’s Change plan (sc-100169)', () => {
       );
   });
 
-  it('opens Compare plans with the Enterprise card in view, and gives focus back when it closes', async () => {
+  it.each([
+    ['guestAdded', {}, 'Enterprise has no limit on people per event.'],
+    [
+      'makeLive',
+      {
+        limit: 'live_events',
+        plan: 'agency',
+        used: 30,
+        allowed: 30,
+        lift: { plan: 'enterprise', allowed: null },
+      },
+      'Enterprise has no limit on live events.',
+    ],
+  ] as const)('opens Compare plans with Enterprise in view from %s', async (at, members, line) => {
     signedIn(OWNER_PERMISSIONS);
     const sent = answering();
-    render(<Page at="guestAdded" />);
+    render(<Page at={at} members={members} />);
 
-    expect(screen.getByText('Enterprise has no limit on people per event.')).toBeTruthy();
+    expect(screen.getByText(line)).toBeTruthy();
     expect(button('Ask an owner')).toBeNull();
     const change = screen.getByRole('button', { name: 'Change plan' });
     change.focus();
     fireEvent.click(change);
 
     const compare = await screen.findByRole('dialog', { name: 'Compare plans' });
-    await within(compare).findByRole('button', { name: 'Talk to us' });
+    const talk = await within(compare).findByRole('button', { name: 'Talk to us' });
     expect(scrolled.map((card) => card.getAttribute('aria-label'))).toEqual([
       expect.stringContaining('Enterprise'),
+    ]);
+    expect(sent.filter(({ call }) => !call.startsWith('GET '))).toHaveLength(0);
+    fireEvent.click(talk);
+    await within(compare).findByRole('status');
+    expect(sent.filter(({ call }) => !call.startsWith('GET '))).toEqual([
+      {
+        call: 'POST /api/orgs/org_1/billing/enquiry',
+        body: JSON.stringify({ plan: 'enterprise' }),
+      },
     ]);
 
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -284,7 +307,6 @@ describe('a plan limit’s Change plan (sc-100169)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Compare plans' })).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(change));
     expect(asked(sent)).toHaveLength(0);
-    expect(sent.filter(({ call }) => !call.startsWith('GET '))).toHaveLength(0);
   });
 });
 
