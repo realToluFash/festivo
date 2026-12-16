@@ -153,9 +153,17 @@ describe('select many guests (sc-3776)', () => {
     await open('nothingRemoved');
     expect(page()).toContain('Nothing removed.');
     expect(screen.queryByRole('region', { name: 'Selected guests' })).toBeNull();
+    const before = screen.getByRole<HTMLInputElement>('checkbox', {
+      name: /^Select all \d+ shown$/u,
+    });
+    const was = { checked: before.checked, indeterminate: before.indeterminate };
     fireEvent.click(screen.getByRole('button', { name: 'Back to the selection' }));
 
     await waitFor(() => expect(page()).not.toContain('Nothing removed.'));
+    const all = screen.getByRole<HTMLInputElement>('checkbox', { name: /^Select all \d+ shown$/u });
+    await waitFor(() => expect(document.activeElement).toBe(all));
+    expect({ checked: all.checked, indeterminate: all.indeterminate }).toEqual(was);
+    expect(was).toEqual({ checked: false, indeterminate: true });
     expect(bar().textContent).toContain('1 selected');
     expect(within(bar()).getByRole('button', { name: 'Remove from the list' })).toBeTruthy();
     expect(within(bar()).getByRole('button', { name: 'Clear' })).toBeTruthy();
