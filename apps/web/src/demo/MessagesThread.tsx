@@ -935,7 +935,11 @@ function ManyHead({ id, action }: { id: ConvoId; action?: ReactNode }) {
           countOf(to, event.book.groups, world),
           id === 'invite' ? listed([MW.email, MW.sms]) : toldWords(wentOnOf(inbox, id)),
         ]
-      : [first.change.to, first.change.count, toldWords(wentOnOf(inbox, id))];
+      : [
+          first.change.to,
+          first.change.gone === true ? null : first.change.count,
+          toldWords(wentOnOf(inbox, id)),
+        ];
   const line = parts.filter((part) => part != null && part !== '').join(' · ');
 
   return (

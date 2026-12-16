@@ -1333,7 +1333,9 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       line:
         own?.writing === true
           ? undefined
-          : `${say.guestsCount(row.of)} · ${channelsWords(['email', 'sms', 'wa'], talk.locale)}`,
+          : m.changeRow?.gone === true
+            ? channelsWords(['email', 'sms', 'wa'], talk.locale)
+            : `${say.guestsCount(row.of)} · ${channelsWords(['email', 'sms', 'wa'], talk.locale)}`,
       lead: <GroupTile side={44} />,
       right: own?.writing === true ? undefined : mark.right,
       head: own?.writing === true ? own.head : undefined,

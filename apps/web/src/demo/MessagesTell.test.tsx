@@ -249,6 +249,7 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
       0,
     );
     expect(screen.queryByText(/To Kwame Mensah/u)).toBeNull();
+    expect(screen.queryByText(/To a guest no longer on the guest list · 1 ·/u)).toBeNull();
   });
 
   it('opens Tell Kwame Mensah over Guests after Replace link', SLOW, async () => {
