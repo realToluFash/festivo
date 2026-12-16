@@ -3079,7 +3079,8 @@ function seeRemoteEmulator(tools, { again = false } = {}) {
 
 // The announcement is made once, so a serial adb drops mid-flow is announced again, with its
 // reverses. The ssh session carries the adb forwards and the emulator both: once it ends, no
-// announcement brings the serial back, and the run is told why at once.
+// announcement brings the serial back, and the run is told why at once. A serial that stays
+// gone while the session is up is the emulator's own network: maestro cannot reach it either.
 export function keepAnnounced({
   remote,
   online,
@@ -3087,17 +3088,24 @@ export function keepAnnounced({
   session = () => true,
   lost = () => {},
   every = 1000,
+  patience = 20,
   timers = globalThis,
 }) {
   if (!remote) return () => {};
   let busy = false;
+  let missed = 0;
+  const give = (cause) => {
+    timers.clearInterval(timer);
+    lost(cause);
+  };
   const timer = timers.setInterval(async () => {
-    if (busy || online()) return;
-    if (!session()) {
-      timers.clearInterval(timer);
-      lost();
+    if (busy) return;
+    if (online()) {
+      missed = 0;
       return;
     }
+    if (!session()) return give('session');
+    if (++missed > patience) return give('silent');
     busy = true;
     try {
       await announce();
@@ -3114,18 +3122,29 @@ export function lostSessionReason(hostName, port) {
   return `the emulator on ${hostName} is gone: its ssh session, which forwards adb on ports ${port} and ${port + 1}, ended`;
 }
 
+export function silentEmulatorReason(hostName, seconds) {
+  return `the emulator on ${hostName} stopped answering adb for ${seconds} s while its ssh session stayed up: its own network dropped adb`;
+}
+
 function keepEmulatorReachable(
   tools,
   onAndroid,
   { lost = (why) => console.error(`\n  ${why}`) } = {},
 ) {
   const host = onAndroid ? remoteHost() : null;
+  const patience = 20;
   return keepAnnounced({
     remote: Boolean(host),
     online: () => emulatorOnline(tools),
     announce: () => reannounceEmulator(tools),
     session: () => unitState(`${CONFIG.project}-emulator`) === 'active',
-    lost: () => lost(lostSessionReason(host.name, CONFIG.emulatorPort)),
+    patience,
+    lost: (cause) =>
+      lost(
+        cause === 'session'
+          ? lostSessionReason(host.name, CONFIG.emulatorPort)
+          : silentEmulatorReason(host.name, patience),
+      ),
   });
 }
 
