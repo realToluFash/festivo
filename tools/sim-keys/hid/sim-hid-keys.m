@@ -13,9 +13,10 @@ static NSDictionary<NSString *, NSNumber *> *Modifiers(void) {
   return @{@"shift": @0xE1, @"ctrl": @0xE0, @"alt": @0xE2, @"cmd": @0xE3};
 }
 
-// Xcode 27.2's simulator drops key events aimed at the keyboard target (0x64) without an error;
-// they land only when aimed at the main display (0x32), yet Full Keyboard Access moves focus only
-// when they stay at 0x64 (sc-164484): SIM_KEYS_KEEP_KEYBOARD_TARGET=1 leaves them there. Offsets are IndigoHIDMessageStruct's.
+// Full Keyboard Access moves focus only for keys aimed at the keyboard target (0x64), and on
+// Xcode 27.2 and 27.3 they type there too (sc-164484, #183482). An earlier simulator dropped them
+// there and took them only at the main display (0x32): SIM_KEYS_MAIN_DISPLAY_TARGET=1 retargets
+// them to it. Offsets are IndigoHIDMessageStruct's.
 static const size_t SourceOffset = 0x30, TargetOffset = 0x38;
 static const uint32_t KeyboardSource = 0x2710, KeyboardTarget = 0x64, MainDisplayTarget = 0x32;
 
@@ -28,8 +29,8 @@ static void *KeyMessage(IndigoKeyFn indigoKey, uint32_t usage, uint32_t directio
     fprintf(stderr, "IndigoHIDMessageForKeyboardArbitrary built source 0x%x target 0x%x, not 0x%x 0x%x: this Xcode changed the message, so recheck the driver\n", source, target, KeyboardSource, KeyboardTarget);
     exit(1);
   }
-  const char *keepTarget = getenv("SIM_KEYS_KEEP_KEYBOARD_TARGET");
-  if (keepTarget == NULL || strcmp(keepTarget, "1") != 0) {
+  const char *mainDisplay = getenv("SIM_KEYS_MAIN_DISPLAY_TARGET");
+  if (mainDisplay != NULL && strcmp(mainDisplay, "1") == 0) {
     memcpy(message + TargetOffset, &MainDisplayTarget, sizeof MainDisplayTarget);
   }
   return message;

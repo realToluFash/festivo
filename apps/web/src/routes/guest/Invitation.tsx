@@ -47,6 +47,7 @@ import { InvalidInvitation } from './InvalidInvitation.tsx';
 import { AskAgain } from './AskAgain.tsx';
 import { Programme } from './Programme.tsx';
 import { YourTable } from './YourTable.tsx';
+import { GuestHostMessages } from './GuestHostMessages.tsx';
 import { useHubTopics } from '../app/events/useHubTopics.ts';
 import {
   KITCHEN_SAVED_ID,
@@ -1586,6 +1587,11 @@ export function Card({
             onKitchenAfter={kitchenAfter}
           />
           {comingBack}
+          <GuestHostMessages
+            page={page}
+            hosts={hosts}
+            token={preview == null ? token : undefined}
+          />
           {page.calendar != null && <AddToCalendar calendar={page.calendar} />}
         </div>
       )}
@@ -1655,6 +1661,14 @@ export function Card({
           {tell.kind === 'card' && (view.kind === 'recorded' || view.kind === 'closed') && (
             <YourTable page={page} />
           )}
+          {tell.kind === 'card' &&
+            (view.kind === 'answer' || view.kind === 'recorded' || view.kind === 'closed') && (
+              <GuestHostMessages
+                page={page}
+                hosts={hosts}
+                token={preview == null ? token : undefined}
+              />
+            )}
           {tell.kind === 'card' && forTheDay(page, view) && page.checkInCode != null && (
             <DoorCode qrSvg={page.checkInCode.qrSvg} line={t(doorLine(page))} />
           )}

@@ -61,6 +61,7 @@ export function CountdownLine({
   onCancel,
   onOver,
   cancelRef,
+  countdownFocus,
   cancelOut = false,
 }: {
   eventId: string;
@@ -71,6 +72,7 @@ export function CountdownLine({
   /** Its ten seconds are over on the host's clock (sc-134174). */
   onOver?: (() => void) | undefined;
   cancelRef?: RefObject<ViewInstance | null> | undefined;
+  countdownFocus?: string | undefined;
 }) {
   const { t } = useTranslation();
   const reduced = useReducedMotion();
@@ -109,7 +111,7 @@ export function CountdownLine({
 
   // A Cancel that goes once the ten seconds are over hands the screen reader's focus to the message (sc-147622).
   useEffect(() => {
-    if (!reading) return undefined;
+    if (!reading || countdownFocus != null) return undefined;
     let gone = false;
     const timer = setInterval(() => {
       if (wentOver.current) return;
@@ -122,7 +124,7 @@ export function CountdownLine({
       gone = true;
       clearInterval(timer);
     };
-  }, [reading, cancel]);
+  }, [reading, cancel, countdownFocus]);
 
   // Soirely's word that it went can come before this device's 0, and the Cancel goes with it (sc-147622).
   useEffect(
@@ -242,6 +244,7 @@ export function CountdownLine({
           holdCountdown(message, shown, NO_ANSWER_MS);
           onCancel();
         }}
+        nativeID={countdownFocus == null ? undefined : `${countdownFocus}.cancel`}
         testID="messages.countdown.cancel"
       />
     </View>

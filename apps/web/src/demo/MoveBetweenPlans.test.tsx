@@ -114,3 +114,24 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
     expect(within(yourPlan()).queryByRole('button', { name: 'Keep Agency' })).toBeNull();
   });
 });
+
+describe('Compare plans on Solo or Agency before the move between them (sc-181851)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+  it.each([
+    ['compare_solo_before_move', 'Agency'],
+    ['compare_agency_before_move', 'Solo'],
+  ])(
+    '%s: the other paid plan says not yet, with no step; Free keeps Downgrade',
+    async (state, other) => {
+      await billing(`?state=${state}`);
+      const theirs = box(other);
+      expect(
+        within(theirs).getByText('Moving between paid plans is not offered here yet.'),
+      ).toBeDefined();
+      expect(within(theirs).queryByRole('button')).toBeNull();
+      expect(within(box('Free')).getByRole('button', { name: 'Downgrade…' })).toBeDefined();
+      cleanup();
+    },
+  );
+});

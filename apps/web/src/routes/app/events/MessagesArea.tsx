@@ -90,6 +90,7 @@ import {
   receiptGroups,
   type Show,
   type WhoItReached,
+  formatTimeOfDay,
   showAfter,
   addressFixesOf,
   emailFailed,
@@ -136,7 +137,7 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { STOPPED_FOCUS, StoppedNotice, StoppedSlot } from '../../../components/MessagesStopped.tsx';
 import { SearchField } from '../../../components/SearchField.tsx';
 import { Menu, Tag } from '../../../components/SettingsParts.tsx';
-import { currentLocale } from '../../../i18n/index.ts';
+import { currentLocale, dateLocale } from '../../../i18n/index.ts';
 import {
   refusalWords as stoppedRefusalWords,
   stoppedAtOf,
@@ -5833,7 +5834,7 @@ function ReachedPane({
 
 type ReachMessage = Pick<
   GuestMessageDetails,
-  'channels' | 'deliveries' | 'untold' | 'noRecipientsLeft'
+  'channels' | 'deliveries' | 'untold' | 'noRecipientsLeft' | 'pageSeen'
 > &
   Partial<Pick<GuestMessageDetails, 'textable' | 'told' | 'updated'>> &
   Pick<AutomaticSendDetails, 'noEmailGuests' | 'recoveryGuests'>;
@@ -5896,6 +5897,7 @@ function ReachedList({
           noEmail: message.noEmailGuests,
           now: now.getTime(),
           told: message.told,
+          pageSeen: message.pageSeen,
           untold: message.untold,
         });
   const shown =
@@ -6141,6 +6143,8 @@ function ReachedList({
                 {guests.map(({ guestId, name: named, lines }) => {
                   const name = named ?? '';
                   const told = message.told?.[guestId];
+                  const pageSeen = message.pageSeen;
+                  const seenAt = pageSeen?.[guestId];
                   const updated = message.updated?.[guestId] ?? [];
                   const notReached = group !== 'reached' && group !== 'told';
                   const suppressedHere =
@@ -6221,6 +6225,17 @@ function ReachedList({
                                     when: whenWords(told.at, desk.event.timeZone),
                                   })}
                                 </strong>
+                              </span>
+                            </li>
+                          )}
+                          {pageSeen != null && (
+                            <li>
+                              <span>
+                                {seenAt == null
+                                  ? t('eventMessages.pageNotSeen')
+                                  : t('eventMessages.pageSeenAt', {
+                                      time: formatTimeOfDay(seenAt, dateLocale()),
+                                    })}
                               </span>
                             </li>
                           )}
