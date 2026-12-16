@@ -5,9 +5,12 @@ import {
   type ConvoId,
   type Out,
   type Told,
+  DAY_LATER_FOR_TWO,
   EVENT_NAME,
   MW,
+  MIXED_GUESTS,
   NEW_PLACE,
+  NEW_PLACE_FOR_ALL,
   ROSEWOOD,
   SAMPLE_EVENT,
   STARTS_LATER,
@@ -53,7 +56,7 @@ export interface Figures {
 export interface Part {
   heading: string;
   lines: readonly string[];
-  who: string;
+  guests: number;
 }
 
 export interface Sheet {
@@ -163,6 +166,21 @@ const WHATSAPP_ONLY: Figures = {
   credits: 20,
 };
 
+/** The guests named on a send's changes: one by email and WhatsApp, one by text (sc-183315). */
+function namedFigures(count: number): Figures {
+  return {
+    count,
+    pills: [
+      { channel: 'email', count },
+      { channel: 'sms', count: Math.min(1, count) },
+      { channel: 'whatsApp', count: Math.min(1, count) },
+    ],
+    unreachable: [],
+    credits: 6,
+    balance: BALANCE,
+  };
+}
+
 /** Texts and email, no WhatsApp: the SMS-only hold (sc-4330, #182411). */
 const TEXTS_ONLY: Figures = {
   ...STANDARD,
@@ -243,16 +261,31 @@ function widest(kinds: readonly TellKind[]): Figures {
     .reduce((most, one) => (one.count > most.count ? one : most), FIGURES.menu);
 }
 
-/** One message for one kind, its lines a field each in the copy's order; changes for different guests each under their item with who gets them. */
+const groupOf = (told: Told): string => `${kindOf(told)}:${told.guests?.join('|') ?? ''}`;
+
+function guestsOf(told: Told): number {
+  return told.guests?.length ?? FIGURES[kindOf(told)].count;
+}
+
+/** Every guest a send's changes name, each once; null unless every change names its guests. */
+function namedOf(changes: readonly Told[]): Set<string> | null {
+  return changes.length > 0 && changes.every((told) => told.guests != null)
+    ? new Set(changes.flatMap((told) => told.guests ?? []))
+    : null;
+}
+
+/** One message for one audience, its lines a field each in the copy's order; changes for different guests each under their item with how many it is for. */
 export function sheetOf(changes: readonly Told[], figures: Figures | null = null): Sheet {
   const kinds = [...new Set(changes.map(kindOf))];
+  const groups = [...new Set(inOrder(changes).map(groupOf))];
+  const named = namedOf(changes);
   const hints = [
     MW.eachLanguage,
     ...(changes.some((told) => told.venue === true) ? [MW.addressAdded] : []),
     ...(kinds.includes('tables') ? [MW.tableAdded] : []),
   ];
 
-  if (kinds.length <= 1) {
+  if (groups.length <= 1) {
     const kind = kinds[0] ?? 'fields';
 
     return {
@@ -260,25 +293,30 @@ export function sheetOf(changes: readonly Told[], figures: Figures | null = null
       lines: inOrder(changes).map((told) => told.line),
       parts: null,
       hints,
-      figures: figures ?? FIGURES[kind],
+      figures: figures ?? (named == null ? FIGURES[kind] : namedFigures(named.size)),
     };
   }
 
   return {
     who: null,
     lines: [],
-    parts: kinds.map((kind) => {
-      const of = inOrder(changes.filter((told) => kindOf(told) === kind));
+    parts: groups.map((group) => {
+      const of = inOrder(changes.filter((told) => groupOf(told) === group));
+      const [first] = of;
 
       return {
         heading: of.map((told) => told.item).join(', '),
         lines: of.map((told) => told.line),
-        who: WHO[kind] ?? '',
+        guests: first == null ? 0 : guestsOf(first),
       };
     }),
     hints,
-    figures: figures ?? widest(kinds),
+    figures: figures ?? (named == null ? widest(kinds) : namedFigures(named.size)),
   };
+}
+
+export function guestsAffected(count: number | null): string {
+  return count == null ? MW.audienceUnknown : many('guestsAffected', count);
 }
 
 export function titleOf(figures: Figures | null): string {
@@ -443,6 +481,7 @@ export interface TellSeed {
 const START = STARTS_LATER;
 const PLACE = NEW_PLACE;
 const NOTE = 'Dinner is still at 20:00.';
+const DAY_ONE: Told = { ...DAY_LATER_FOR_TWO, guests: MIXED_GUESTS.slice(0, 1) };
 
 const SEEDS: Partial<Record<TellState, TellSeed>> = {
   tellPause: { page: 'paused', changes: [toldOfKind('pause')] },
@@ -487,8 +526,13 @@ const SEEDS: Partial<Record<TellState, TellSeed>> = {
   tellMerged: { page: 'merged', changes: [PLACE, START], untold: [START, PLACE] },
   tellMixed: {
     page: 'mixed',
-    changes: [PLACE, toldOfKind('tables')],
-    untold: [PLACE, toldOfKind('tables')],
+    changes: [DAY_LATER_FOR_TWO, NEW_PLACE_FOR_ALL],
+    untold: [DAY_LATER_FOR_TWO, NEW_PLACE_FOR_ALL],
+  },
+  tellMixedOne: {
+    page: 'mixed',
+    changes: [DAY_ONE, NEW_PLACE_FOR_ALL],
+    untold: [DAY_ONE, NEW_PLACE_FOR_ALL],
   },
   untoldEvent: { page: 'moved', changes: null, untold: [START] },
   untoldPaused: { page: 'paused', changes: null, untold: [toldOfKind('pause')] },
@@ -561,12 +605,15 @@ export function mergeUntold(untold: readonly Told[], changes: readonly Told[]): 
   return [...withoutTold(untold, changes), ...changes];
 }
 
+/** The receipt keeps each change's own count, as it was at Send, when the changes went to different guests (sc-183315). */
 export function changeFor(
   changes: readonly Told[],
   figures: Figures,
   note: string,
   thread: ConvoId,
 ): Out {
+  const mixed = sheetOf(changes, figures).parts != null;
+
   return changeOutOf(
     changes,
     {
@@ -574,6 +621,7 @@ export function changeFor(
       reached: figures.count - figures.unreachable.length,
       channels: figures.pills.map((pill) => pill.channel),
       note: note.trim(),
+      audiences: mixed ? changes.map(guestsOf) : undefined,
     },
     thread,
   );
@@ -588,8 +636,14 @@ export function pageEvent(page: Page, event: SampleEvent): SampleEvent {
     case 'dateTime':
       return { ...event, startsAt: '2026-11-06T17:00:00Z', endsAt: '2026-11-06T23:00:00Z' };
     case 'venueAdded':
-    case 'mixed':
       return { ...event, venue: ROSEWOOD };
+    case 'mixed':
+      return {
+        ...event,
+        startsAt: dayLater(event.startsAt),
+        endsAt: dayLater(event.endsAt),
+        venue: ROSEWOOD,
+      };
     case 'venueGone':
       return { ...event, venue: null };
     case 'merged':
@@ -604,6 +658,8 @@ export function pageEvent(page: Page, event: SampleEvent): SampleEvent {
       return event;
   }
 }
+
+const dayLater = (iso: string): string => new Date(Date.parse(iso) + 86_400_000).toISOString();
 
 export function clockOfPage(page: Page): Date | null {
   return page === 'finished' ? CLOCKS.now : null;
