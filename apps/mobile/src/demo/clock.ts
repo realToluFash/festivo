@@ -22,16 +22,34 @@ export function writtenSecond(at: string | Date, locale: string, timeZone: strin
   }).format(new Date(at));
 }
 
-/** A zone named as CLDR names it on that date, as the web's demo names it (sc-138899): GMT in winter and BST in summer for London, GMT+1 for Lagos; UTC for an account with no zone. */
+function offsetMinutes(at: Date, zone: string): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: zone,
+  }).formatToParts(at);
+  const part = (type: Intl.DateTimeFormatPartTypes): number =>
+    Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const wall = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'));
+
+  return Math.round((wall - Math.floor(at.getTime() / 60_000) * 60_000) / 60_000);
+}
+
+/** From the offset, not Intl's short name: Hermes names Lagos "GMT" where the web names it "GMT+1". */
 export function zoneName(at: string | Date, zone: string | null): string {
-  if (zone == null) return 'UTC';
+  if (zone == null || zone === 'UTC' || zone === 'Etc/UTC') return 'UTC';
 
-  const name =
-    new Intl.DateTimeFormat('en-GB', { timeZone: zone, timeZoneName: 'short' })
-      .formatToParts(new Date(at))
-      .find((part) => part.type === 'timeZoneName')?.value ?? 'UTC';
+  const offset = offsetMinutes(new Date(at), zone);
+  if (zone === 'Europe/London') return offset === 0 ? 'GMT' : 'BST';
 
-  return name === 'GMT+0' && zone === 'Europe/London' ? 'GMT' : name;
+  const hours = Math.floor(Math.abs(offset) / 60);
+  const minutes = Math.abs(offset) % 60;
+
+  return `GMT${offset < 0 ? '-' : '+'}${hours}${minutes === 0 ? '' : `:${String(minutes).padStart(2, '0')}`}`;
 }
 
 /** A day, a 24-hour time and the zone, as the server writes a moment for a page: "Tuesday, Dec 15 at 22:43 GMT+1" in Lagos. */

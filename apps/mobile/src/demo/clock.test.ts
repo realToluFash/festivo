@@ -124,4 +124,13 @@ describe('writtenMoment', () => {
     expect(zoneName(new Date(Date.UTC(2026, 6, 1, 12)), 'Europe/London')).toBe('BST');
     expect(zoneName(at, null)).toBe('UTC');
   });
+
+  it('names a zone from its offset, not from Intl’s short name, which Hermes gets wrong for Lagos', () => {
+    expect(zoneName(at, 'Africa/Lagos')).toBe('GMT+1');
+    expect(zoneName(at, 'Europe/Lisbon')).toBe('GMT+0');
+    expect(zoneName(at, 'America/New_York')).toBe('GMT-5');
+    expect(zoneName(at, 'Asia/Kolkata')).toBe('GMT+5:30');
+    expect(zoneName(at, 'UTC')).toBe('UTC');
+    expect(readFileSync(join('src', 'demo', 'clock.ts'), 'utf8')).not.toMatch(/timeZoneName\s*:/u);
+  });
 });
