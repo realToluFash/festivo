@@ -117,7 +117,7 @@ describe("Make live's offer while messages are stopped (sc-156159)", () => {
 
   it('reads notice, cost, then the refusal, ending at not yet invited', () => {
     const notice = live.indexOf('testID="events.makeLive.stop.notice"');
-    const cost = live.indexOf('<OfferCost offer={asking} />');
+    const cost = live.indexOf('<OfferCost\n');
     const refused = live.indexOf('testID="events.makeLive.stop.refused"');
     expect(notice).toBeGreaterThan(0);
     expect(notice).toBeLessThan(cost);
