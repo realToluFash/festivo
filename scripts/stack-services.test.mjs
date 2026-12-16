@@ -62,9 +62,9 @@ describe('compose.yaml', () => {
     expect(Object.keys(stack).filter((name) => name.endsWith('-smocker-loopback'))).toEqual([]);
     expect(stack.api.environment.SMOCKER_LOOPBACK_PORT).toContain('SMOCKER_MOCK_PORT');
     expect(stack.scheduler.environment).toBe(stack.api.environment);
-    expect(readFileSync('services/api/bin/docker-entrypoint', 'utf8')).toContain(
-      'SMOCKER_LOOPBACK_PORT',
-    );
+    expect(
+      readFileSync(new URL('../services/api/bin/docker-entrypoint', import.meta.url), 'utf8'),
+    ).toMatch(/^\s*socat "TCP6-LISTEN:\$\{SMOCKER_LOOPBACK_PORT\}[^"]*" TCP:smocker:8080 &$/m);
   });
 
   it('puts the published port into the mocks before either loader posts them', () => {
