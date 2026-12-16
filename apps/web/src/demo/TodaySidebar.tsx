@@ -40,6 +40,8 @@ const PLACE_PATHS: Readonly<Record<string, string>> = {
   'Menu library': '/demo/menu-library',
 };
 
+const LOCKED_NAME = 'Enquiries, available on Solo';
+
 /** Two-factor overdue grants nothing, so only the places that need no permission stay, as the product's sidebar has it (sc-609, sc-93443). */
 const OPEN_TO_ALL: readonly string[] = ['Today', 'Events', 'Calendar'];
 
@@ -84,7 +86,7 @@ export function TodaySidebar({
   phone?: boolean;
   /** On Enquiries, which an Enterprise organisation has right after Events (sc-31226). */
   enquiries?: boolean;
-  /** A Free organisation has no Enquiries; every other screen of the sample is Enterprise and lists it, and `?plan=free` shows any of them as Free (sc-31226). */
+  /** A Free organisation keeps Enquiries with a padlock after the word, opening its locked page (pm, 17 Dec, reversing sc-31226 on the web); every other screen of the sample is Enterprise, and `?plan=free` shows any of them as Free. */
   free?: boolean;
   /** At 40rem and under on Settings, the bell at the bar's end, after Menu, as the product's shell has it (sc-13413). */
   bell?: ReactNode;
@@ -93,8 +95,13 @@ export function TodaySidebar({
   const shown = usePaused() ? { ...person, role: null } : person;
   const listed = sideEvents(events, params.get('sidebar'));
   const { overdue } = useWhere();
-  const offered = free || params.get('plan') === 'free' ? PLACES : WITH_ENQUIRIES;
-  const places = overdue ? offered.filter(([label]) => OPEN_TO_ALL.includes(label)) : offered;
+  const onFree = free || params.get('plan') === 'free';
+  const places = overdue
+    ? WITH_ENQUIRIES.filter(([label]) => OPEN_TO_ALL.includes(label))
+    : WITH_ENQUIRIES;
+  const locked = (label: string): boolean => onFree && label === 'Enquiries';
+  const pathOf = (label: string): string =>
+    locked(label) ? '/demo/enquiries?plan=free' : (PLACE_PATHS[label] ?? '/demo/today');
   const shownPlaces = places.filter(([label]) => !hideLibrary || label !== 'Menu library');
   const bar = usePhoneBar();
   const placeOn = (label: string): boolean =>
@@ -145,12 +152,14 @@ export function TodaySidebar({
                   <li key={label}>
                     <Link
                       className={on ? 'today-place is-on' : 'today-place'}
-                      to={PLACE_PATHS[label] ?? '/demo/today'}
+                      to={pathOf(label)}
                       aria-current={on ? 'page' : undefined}
+                      aria-label={locked(label) ? LOCKED_NAME : undefined}
                       onClick={close}
                     >
                       <Glyph name={glyph} />
                       {label}
+                      {locked(label) && <Glyph name="lock" size={14} />}
                     </Link>
                   </li>
                 );
@@ -180,11 +189,13 @@ export function TodaySidebar({
               ) : (
                 <Link
                   className={on ? 'today-place is-on' : 'today-place'}
-                  to={PLACE_PATHS[label] ?? '/demo/today'}
+                  to={pathOf(label)}
                   aria-current={on ? 'page' : undefined}
+                  aria-label={locked(label) ? LOCKED_NAME : undefined}
                 >
                   <Glyph name={glyph} />
                   {label}
+                  {locked(label) && <Glyph name="lock" size={14} />}
                 </Link>
               )}
             </li>

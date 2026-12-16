@@ -7,7 +7,14 @@ import { EventsLoading } from '../components/EventsList.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Refreshing } from '../components/OfflineBand.tsx';
 import { SearchField } from '../components/SearchField.tsx';
-import { Chevron, Head, RowWords, TextAction, type Tell } from '../components/SettingsParts.tsx';
+import {
+  Chevron,
+  Head,
+  RowWords,
+  TextAction,
+  type Tell,
+  TitleRow,
+} from '../components/SettingsParts.tsx';
 import type { DeskPerson } from '../components/DeskSidebar.tsx';
 import { dateLocale } from '../i18n/index.ts';
 import { nextFor, openOrder, relativeWords } from './consultations.ts';
@@ -43,6 +50,8 @@ import {
 import { formStart, formStateOf } from './enquiryForm.ts';
 import { LIST, NEW, pageStart, pageStateOf } from './enquiryPage.ts';
 import { useStore } from './enquiryStore.ts';
+import { PlanLockCard } from './PlanLock.tsx';
+import { freeLockOf } from './planLock.ts';
 import { TodaySidebar } from './TodaySidebar.tsx';
 import '../routes/app/enquiries/enquiries.css';
 import './enquiryErase.css';
@@ -99,6 +108,25 @@ export function EnquiriesArea() {
   const viewer = viewerAt(pathname, asked);
 
   if (pathname === LIST && state !== listState) setListState(state);
+
+  if (params.get('plan') === 'free')
+    return (
+      <EventsShell
+        fit
+        renderSide={(tell, covered) => (
+          <TodaySidebar phone events={[]} tell={tell} enquiries free inert={covered} />
+        )}
+      >
+        {(tell) => (
+          <div className="desk-page">
+            <div className="desk-column">
+              <TitleRow title={W.enquiries} />
+              <PlanLockCard {...freeLockOf('enquiries', params)} tell={tell} />
+            </div>
+          </div>
+        )}
+      </EventsShell>
+    );
 
   return (
     <EventsShell
