@@ -587,7 +587,8 @@
   font: 600 14.5px/1.2 var(--fontFamily);
 }
 
-.mg-status {
+.mg-status,
+.mg-stream-end > .mg-status {
   display: flex;
   align-items: flex-start;
   gap: var(--spaceSm);
