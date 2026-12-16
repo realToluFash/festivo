@@ -1,0 +1,53 @@
+# sc-107444: Settings scrolled from top to foot at the device's text size, a screenshot per screenful. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/settings
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 7000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { text: '{{t:settings.organisationHeading}}.*' }, timeout: 15000 }
+- takeScreenshot: r0
+- swipe: { start: '50%, 80%', end: '50%, 25%', duration: 700 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { text: '.*{{t:settings.title}}.*' }, timeout: 5000 }
+- takeScreenshot: r1
+- swipe: { start: '50%, 80%', end: '50%, 25%', duration: 700 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { text: '.*{{t:settings.title}}.*' }, timeout: 5000 }
+- takeScreenshot: r2
+- swipe: { start: '50%, 80%', end: '50%, 25%', duration: 700 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { text: '.*{{t:settings.title}}.*' }, timeout: 5000 }
+- takeScreenshot: r3
+- swipe: { start: '50%, 80%', end: '50%, 25%', duration: 700 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { text: '.*{{t:settings.title}}.*' }, timeout: 5000 }
+- takeScreenshot: r4
+- swipe: { start: '50%, 80%', end: '50%, 25%', duration: 700 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { text: '.*{{t:settings.title}}.*' }, timeout: 5000 }
+- takeScreenshot: r5
+- swipe: { start: '50%, 80%', end: '50%, 25%', duration: 700 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { text: '.*{{t:settings.title}}.*' }, timeout: 5000 }
+- takeScreenshot: r6
+- swipe: { start: '50%, 80%', end: '50%, 25%', duration: 700 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { text: '.*{{t:settings.title}}.*' }, timeout: 5000 }
+- takeScreenshot: r7
+- swipe: { start: '50%, 80%', end: '50%, 25%', duration: 700 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { text: '.*{{t:settings.title}}.*' }, timeout: 5000 }
+- takeScreenshot: r8
+- swipe: { start: '50%, 80%', end: '50%, 25%', duration: 700 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { text: '.*{{t:settings.title}}.*' }, timeout: 5000 }
+- takeScreenshot: r9
+- swipe: { start: '50%, 80%', end: '50%, 25%', duration: 700 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { text: '.*{{t:settings.title}}.*' }, timeout: 5000 }
+- takeScreenshot: r10
+- scrollUntilVisible:
+    { element: { text: '.*{{t:settings.signOut}}.*' }, direction: DOWN, timeout: 30000 }
+- extendedWaitUntil: { visible: { text: '.*{{t:settings.signOut}}.*' }, timeout: 5000 }
+- takeScreenshot: signout

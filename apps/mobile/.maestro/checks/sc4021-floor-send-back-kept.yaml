@@ -1,0 +1,10 @@
+# sc-4021: on an open table, send seat SB's plate back as Not right and shoot what shows (SHOT names it).
+appId: host.exp.Exponent
+---
+- scrollUntilVisible: { element: { id: 'floor.sendBack.${SB}' }, timeout: 10000 }
+- tapOn: { id: 'floor.sendBack.${SB}' }
+- extendedWaitUntil: { visible: { id: floor.sendBack.sheet }, timeout: 10000 }
+- tapOn: { id: floor.reason.notRight }
+- tapOn: { id: floor.sendBack.send }
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 2000, optional: true }
+- takeScreenshot: ${SHOT}

@@ -1,0 +1,10 @@
+# sc-1361: a fresh open of Next on ${EV}, left at its top, for reading the screen's tree.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.next'
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: top

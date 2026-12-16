@@ -1,0 +1,41 @@
+# sc-108272: an event opened by a link while Who's here shows: ‹ reads Who's here and goes back to it; the edge swipe goes there too. Needs ${A} and ${B}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${A}/whos-here
+- extendedWaitUntil:
+    visible:
+      id: 'whosHere.page'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: whos-here
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: over-whos-here
+- assertVisible:
+    id: frame.back
+    text: '.*{{t:any:whosHere.title}}.*|.*{{t:any:whosHere.back}}.*'
+- tapOn:
+    id: frame.back
+- assertVisible:
+    id: 'whosHere.page'
+- waitForAnimationToEnd
+- takeScreenshot: back-tapped
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- waitForAnimationToEnd
+- swipe:
+    start: '1%,50%'
+    end: '80%,50%'
+    duration: 400
+- assertVisible:
+    id: 'whosHere.page'
+- waitForAnimationToEnd
+- takeScreenshot: swiped

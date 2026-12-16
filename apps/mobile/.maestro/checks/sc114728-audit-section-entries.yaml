@@ -1,0 +1,41 @@
+# sc-114728: the audit log's Type menu and a Guests entry's detail, in the account's language.
+# Needs: signed in as the owner of an Enterprise organisation whose log holds a guest's flagged invitation link entry.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: log
+- tapOn:
+    id: 'audit.filter.type'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'audit.menu.type.guests'
+- takeScreenshot: type-menu
+- scrollUntilVisible:
+    element:
+      id: 'audit.menu.type.budget'
+    timeout: 8000
+    optional: true
+- assertVisible:
+    id: 'audit.menu.type.budget'
+- takeScreenshot: type-menu-end
+- tapOn:
+    id: 'audit.menu.type.all'
+    optional: true
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: '.*(wrong person|otra persona|reçu par erreur|outra pessoa).*'
+    timeout: 20000
+- assertVisible: '.*(wrong person|otra persona|reçu par erreur|outra pessoa).*'
+- takeScreenshot: flagged-row
+- tapOn: '.*(wrong person|otra persona|reçu par erreur|outra pessoa).*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.on'
+    timeout: 15000
+- takeScreenshot: flagged-detail

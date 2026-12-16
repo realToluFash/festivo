@@ -1,0 +1,56 @@
+# sc-147449: with a proposal pending in Seating, open the assistant from AREA and read the card from its top to Accept all and Discard, a screenshot per screenful. Pass EVENT, AREA (seating, guests, …), SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=${AREA}
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.sheet
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-0
+- scrollUntilVisible:
+    element:
+      id: seat.card
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    id: seat.card
+- takeScreenshot: ${SHOT}-1
+- scroll
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-2
+- scroll
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-3
+- scroll
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-4
+- scrollUntilVisible:
+    element:
+      id: seat.acceptAll
+    direction: DOWN
+    timeout: 20000
+- assertVisible:
+    id: seat.acceptAll
+- takeScreenshot: ${SHOT}-foot
+- tapOn:
+    id: assistant.close
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: ${SHOT}-closed

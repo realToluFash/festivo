@@ -1,0 +1,15 @@
+# sc-1361 (in ${ORIENT}): Next of ${EV} once it says No connection (stop api, mercure and service-heartbeat from outside first): the strip, for its glyph, its words and what a screen reader reads.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'floor.strip'
+    timeout: 40000
+- extendedWaitUntil:
+    visible:
+      text: 'No connection.*'
+    timeout: 240000
+- waitForAnimationToEnd
+- takeScreenshot: next-offline

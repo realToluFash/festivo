@@ -1,0 +1,109 @@
+# sc-170311: Seating's assistant proposes chairs held for companions (!seat on the scripted stack): the card, the bar, the List row and its chairs, the Tables card. Pass EVENT, TABLE, SHOT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 20000
+- runFlow:
+    when: { visible: { id: assistant.startAgain } }
+    commands:
+      - tapOn: { id: assistant.startAgain }
+- tapOn:
+    id: assistant.input
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=off
+- eraseText: 60
+- inputText: '!seat'
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    id: assistant.ask
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when:
+      notVisible:
+        id: seat.acceptAll
+    commands:
+      - tapOn:
+          id: assistant.ask
+      - waitForAnimationToEnd:
+          timeout: 3000
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: ${SHOT}-card
+- swipe:
+    start: 50%, 30%
+    end: 50%, 50%
+- swipe:
+    start: 50%, 30%
+    end: 50%, 50%
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.card
+- takeScreenshot: ${SHOT}-card-top
+- tapOn:
+    id: assistant.close
+- extendedWaitUntil:
+    visible:
+      id: seat.bar
+    timeout: 15000
+- takeScreenshot: ${SHOT}-bar
+- runFlow:
+    when: { visible: { id: seating.view.list } }
+    commands:
+      - tapOn:
+          id: seating.view.list
+      - extendedWaitUntil:
+          visible:
+            id: 'seating\.row\.${TABLE}'
+          timeout: 15000
+      - takeScreenshot: ${SHOT}-list
+- runFlow:
+    when: { visible: { id: seating.view.tables } }
+    commands:
+      - tapOn:
+          id: seating.view.tables
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - assertVisible:
+          id: seat.bar
+      - takeScreenshot: ${SHOT}-tables
+- runFlow:
+    when: { notVisible: { id: seating.view.list } }
+    commands:
+      - swipe:
+          start: 50%, 55%
+          end: 50%, 20%
+      - waitForAnimationToEnd
+      - swipe:
+          start: 50%, 55%
+          end: 50%, 20%
+      - waitForAnimationToEnd
+      - tapOn:
+          id: 'seating\.act\.${TABLE}'
+      - extendedWaitUntil:
+          visible:
+            id: seating.chair.8
+          timeout: 10000
+      - takeScreenshot: ${SHOT}-chairs

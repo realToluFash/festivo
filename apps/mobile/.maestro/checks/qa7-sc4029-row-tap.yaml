@@ -1,0 +1,22 @@
+# sc-4029: the How service went row on Overview, in view, tapped by its words, opens the page.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}
+- extendedWaitUntil:
+    visible:
+      id: 'events.page|outside.overview'
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: 'events.went'
+    timeout: 30000
+- takeScreenshot: row
+- tapOn:
+    text: '.*{{t:howServiceWent.title}}.*'
+    index: 0
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil:
+    visible:
+      id: 'went.header'
+    timeout: 20000
+- takeScreenshot: opened

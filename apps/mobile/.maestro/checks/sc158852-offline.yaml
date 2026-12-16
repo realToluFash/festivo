@@ -1,0 +1,30 @@
+# sc-158852: ${EV}, ${ORIENT}: list open with ${LAYOUT} chosen, the connection drops: list and choice stay, Use off; then the card offline.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+---
+- runFlow: sc158852-orient.yaml
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.startFromLayout' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'seating\.startFromLayout' }
+- extendedWaitUntil: { visible: { id: 'seating\.layouts\.cards' }, timeout: 15000 }
+- tapOn: { id: 'seating\.layout\.${LAYOUT}' }
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=offline' } }
+- extendedWaitUntil: { visible: '{{t:seating.changesNeedConnection}}', timeout: 60000 }
+- waitForAnimationToEnd
+- takeScreenshot: list-offline
+- assertVisible: { id: 'seating\.layouts\.use' }
+- tapOn: { id: 'seating\.layouts\.use' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.layouts\.cards' }
+- takeScreenshot: list-offline-tapped
+- tapOn: { id: 'seating\.layouts\.cancel' }
+- extendedWaitUntil: { visible: { id: 'seating\.noPlan\.offline' }, timeout: 10000 }
+- takeScreenshot: card-offline
+- assertVisible: { id: 'seating\.noPlan\.offline' }
+- assertNotVisible: { id: 'seating\.startFromLayout' }
+- assertNotVisible: { id: 'seating\.startPlan' }
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+- extendedWaitUntil: { visible: { id: 'seating\.startFromLayout' }, timeout: 60000 }
+- takeScreenshot: card-back

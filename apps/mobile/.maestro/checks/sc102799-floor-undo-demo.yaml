@@ -1,0 +1,29 @@
+# sc-102799, sc-105569: /demo/floor's Undo states: the list with no step, offline, the table with no step, undo, the kept step, from the top. L names the layout; LAND=1 turns the tablet sideways, PORT=1 upright.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : (typeof PORT !== 'undefined' && PORT ? http.get(HELPER_URL + '/portrait').body : '')}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/demo/floor?state=yours
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: list-${L}-empty-demo
+- openLink: ${METRO_URL}/--/demo/floor?state=offline
+- extendedWaitUntil: { visible: { text: 'No connection.*' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: offline-${L}-demo
+- openLink: ${METRO_URL}/--/demo/floor?state=table
+- extendedWaitUntil: { visible: { id: floor.table }, timeout: 15000 }
+- extendedWaitUntil: { notVisible: { text: 'No connection.*' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: table-${L}-empty-demo
+- openLink: ${METRO_URL}/--/demo/floor?state=undo
+- extendedWaitUntil: { visible: { id: floor.undo }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: table-${L}-undo-demo
+- runFlow:
+    when: { visible: { id: floor.table.back } }
+    commands:
+      - tapOn: { id: floor.table.back }
+      - extendedWaitUntil: { visible: { id: floor.list }, timeout: 10000 }
+      - waitForAnimationToEnd: { timeout: 3000 }
+      - takeScreenshot: list-${L}-undo-demo

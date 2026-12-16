@@ -1,0 +1,16 @@
+# sc-155560: Hoxton typed on the iPhone SE, then three slow swipes up over the form: how far can it scroll with the list showing? Run `keys on --se` first.
+appId: host.exp.Exponent
+---
+- runFlow: qa7-sc155560/at-rest.yaml
+- swipe: { start: '187,330', end: '187,110', duration: 2000 }
+- evalScript: ${(function(){var t=Date.now()+800;while(Date.now()<t){}return 0})()}
+- assertVisible: { id: 'eventForm.venue.suggestion.Hoxton Market' }
+- takeScreenshot: swipe1
+- swipe: { start: '187,330', end: '187,110', duration: 2000 }
+- evalScript: ${(function(){var t=Date.now()+800;while(Date.now()<t){}return 0})()}
+- assertVisible: { id: 'eventForm.venue.suggestion.Hoxton Market' }
+- takeScreenshot: swipe2
+- swipe: { start: '187,330', end: '187,110', duration: 400 }
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- assertVisible: { id: 'eventForm.venue.suggestion.Hoxton Market' }
+- takeScreenshot: swipe3-fast
