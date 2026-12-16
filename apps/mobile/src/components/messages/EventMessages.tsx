@@ -4460,6 +4460,7 @@ function NewPage({
       >
         {bar}
         <OfflineBand stale={offline} inFront={inFront} />
+        {preview == null && toFolded && <CheckToBand chip={miniTo} channels={written.channels} />}
         {page}
       </View>
     ) : (
@@ -4493,10 +4494,8 @@ function NewPage({
 
   const compose = (
     <>
-      {toFolded ? (
-        <CheckToBand chip={miniTo} channels={written.channels} />
-      ) : (
-        toFixed && <View style={phone ? styles.underBar : styles.toRuled}>{toHead}</View>
+      {!toFolded && toFixed && (
+        <View style={phone ? styles.underBar : styles.toRuled}>{toHead}</View>
       )}
       <ScrollView
         ref={stream}
