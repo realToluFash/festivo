@@ -295,7 +295,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
   });
 
   it('offers no Alerts and no request action without service.manage', () => {
-    expect(source).toMatch(/openTable == null && read\.manage && alertsCard/u);
+    expect(source).toMatch(/\(openTable == null \|\| keepAlerts\) && read\.manage && alertsCard/u);
     expect(source).toMatch(/columnOrder\(view, \{[^}]*manage: read\.manage \}\)/u);
     expect(source).toMatch(/const alerts = read\.manage && started \? roomAlerts\(read\) : \[\];/u);
     expect(source).toMatch(/room=\{\{ top, manage: read\.manage, keysToClose \}\}/u);
