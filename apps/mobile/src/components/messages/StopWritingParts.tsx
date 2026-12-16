@@ -2,26 +2,24 @@ import { type Ref, type RefObject, useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { AlertLine } from '../../components/AlertLine.tsx';
-import { Glyph } from '../../components/Glyph.tsx';
-import { useReadOut } from '../../components/ReadOut.tsx';
-import {
-  type ScreenReaderTarget,
-  moveScreenReaderFocus,
-} from '../../components/screenReaderFocus.ts';
-import { Pair, Pill } from '../../components/SettingsParts.tsx';
-import { Sheet } from '../../components/Sheet.tsx';
-import {
-  type Anchor,
-  AnchoredMenu,
-  Row,
-  TextAction,
-  TurningMark,
-} from '../../components/Summary.tsx';
-import { Text, type TextHandle } from '../../components/Text.tsx';
-import type { CoverLayout } from '../../components/TodayCover.tsx';
+import { AlertLine } from '../AlertLine.tsx';
+import { Glyph } from '../Glyph.tsx';
+import { useReadOut } from '../ReadOut.tsx';
+import { type ScreenReaderTarget, moveScreenReaderFocus } from '../screenReaderFocus.ts';
+import { Pair, Pill } from '../SettingsParts.tsx';
+import { Sheet } from '../Sheet.tsx';
+import { type Anchor, AnchoredMenu, Row, TextAction, TurningMark } from '../Summary.tsx';
+import { Text, type TextHandle } from '../Text.tsx';
+import type { CoverLayout } from '../TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { STOP, sayStop } from './MessagesWords.ts';
+export interface StopWritingWords {
+  moreActions: string;
+  letThemWriteAgain: string;
+  line: string;
+  stop: string;
+  notSaved: string;
+  cancel: string;
+}
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 
@@ -29,10 +27,12 @@ export function MoreActions({
   open,
   onPress,
   buttonRef,
+  label,
 }: {
   open: boolean;
   onPress: () => void;
   buttonRef: Ref<ViewInstance>;
+  label: string;
 }) {
   return (
     <Pressable
@@ -40,7 +40,7 @@ export function MoreActions({
       onPress={onPress}
       style={({ pressed }) => [styles.more, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={STOP.moreActions}
+      accessibilityLabel={label}
       accessibilityState={{ expanded: open }}
       testID="messages.moreActions"
     >
@@ -51,7 +51,11 @@ export function MoreActions({
 
 function NoEntry() {
   return (
-    <View style={styles.markTop} accessibilityElementsHidden importantForAccessibility="no">
+    <View
+      style={styles.markTop}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
       <Svg width={18} height={18} viewBox="0 0 24 24">
         <Circle
           cx={12}
@@ -98,6 +102,7 @@ export function StoppedInset({
   failed,
   lineRef,
   onLetAgain,
+  words,
 }: {
   line: string;
   manage: boolean;
@@ -105,8 +110,9 @@ export function StoppedInset({
   failed: boolean;
   lineRef: Ref<TextHandle>;
   onLetAgain: () => void;
+  words: Pick<StopWritingWords, 'letThemWriteAgain' | 'notSaved'>;
 }) {
-  useReadOut(failed ? STOP.notSaved : null, { quietAtMount: true });
+  useReadOut(failed ? words.notSaved : null, { quietAtMount: true });
 
   return (
     <View style={styles.inset} testID="messages.stopped">
@@ -119,15 +125,15 @@ export function StoppedInset({
       {manage && (
         <View style={styles.insetActions}>
           {saving ? (
-            <BusyAction label={STOP.letThemWriteAgain} testID="messages.letAgain" />
+            <BusyAction label={words.letThemWriteAgain} testID="messages.letAgain" />
           ) : (
             <TextAction
-              label={STOP.letThemWriteAgain}
+              label={words.letThemWriteAgain}
               onPress={onLetAgain}
               testID="messages.letAgain"
             />
           )}
-          {failed && <AlertLine text={STOP.notSaved} />}
+          {failed && <AlertLine text={words.notSaved} />}
         </View>
       )}
     </View>
@@ -143,6 +149,7 @@ export function StopActions({
   opener,
   onChoose,
   onClose,
+  cancel,
 }: {
   open: boolean;
   phone: boolean;
@@ -151,6 +158,7 @@ export function StopActions({
   opener: Opener;
   onChoose: () => void;
   onClose: () => void;
+  cancel: string;
 }) {
   const itemRef = useRef<ViewInstance>(null);
 
@@ -177,14 +185,14 @@ export function StopActions({
       <Sheet
         open={open}
         onClose={onClose}
-        scrimLabel={STOP.cancel}
+        scrimLabel={cancel}
         opener={opener}
         testID="messages.actionsSheet"
       >
         <View style={styles.sheetBody} accessibilityRole="menu">
           {row}
           <View style={styles.rule} />
-          <TextAction label={STOP.cancel} onPress={onClose} testID="messages.actions.cancel" />
+          <TextAction label={cancel} onPress={onClose} testID="messages.actions.cancel" />
         </View>
       </Sheet>
     );
@@ -208,8 +216,9 @@ export function StopActions({
 /** Asked once: a bottom sheet on the phone, a centred card on the iPad; Escape, the scrim and Back keep them writing. */
 export function StopAsk({
   open,
-  name,
+  title,
   layout,
+  words,
   saving,
   failed,
   opener,
@@ -217,7 +226,8 @@ export function StopAsk({
   onKeep,
 }: {
   open: boolean;
-  name: string;
+  title: string;
+  words: Pick<StopWritingWords, 'line' | 'stop' | 'cancel' | 'notSaved'>;
   layout: CoverLayout;
   saving: boolean;
   failed: boolean;
@@ -227,7 +237,7 @@ export function StopAsk({
 }) {
   const titleRef = useRef<TextHandle>(null);
   const phone = layout === 'phone';
-  useReadOut(open && failed ? STOP.notSaved : null, { quietAtMount: true });
+  useReadOut(open && failed ? words.notSaved : null, { quietAtMount: true });
 
   useEffect(() => {
     if (!open) return undefined;
@@ -240,7 +250,7 @@ export function StopAsk({
     <Sheet
       open={open}
       onClose={onKeep}
-      scrimLabel={STOP.cancel}
+      scrimLabel={words.cancel}
       held={saving}
       opener={opener}
       headingTakesFocus
@@ -254,19 +264,19 @@ export function StopAsk({
           accessibilityRole="header"
           style={styles.askTitle}
         >
-          {sayStop.title(name)}
+          {title}
         </Text>
         <Text size={15} weight="medium" style={[styles.secondary, styles.askLine]}>
-          {STOP.line}
+          {words.line}
         </Text>
-        {failed && <AlertLine text={STOP.notSaved} />}
+        {failed && <AlertLine text={words.notSaved} />}
         <View style={styles.askActions}>
           <Pair
             layout={layout}
             dismiss={
               <View style={phone ? styles.dismissPhone : undefined}>
                 <TextAction
-                  label={STOP.cancel}
+                  label={words.cancel}
                   onPress={onKeep}
                   off={saving}
                   testID="messages.stopAsk.keep"
@@ -275,7 +285,7 @@ export function StopAsk({
             }
             confirm={
               <Pill
-                label={STOP.stop}
+                label={words.stop}
                 busy={saving}
                 full={phone}
                 height={phone ? tokens.sizeHitPhoneHero : tokens.sizeHit}

@@ -220,6 +220,10 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'inviteListFailed':
     case 'inviteListFailedAgain':
       return 'preview';
+    case 'composeListFailed':
+    case 'composeListFailedAgain':
+    case 'composeListFailedNobody':
+      return 'body';
     case 'invitePreview':
     case 'invitePreviewNote':
     case 'invitePreviewSms':

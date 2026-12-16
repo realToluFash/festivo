@@ -1190,3 +1190,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 - **Factures annulées** (sc-175107, `web:planAndBilling.taxInvoices.statuses.cancelled`). Le statut
   « Annulée » s’accorde avec « facture » dans les deux tableaux de facturation.
+
+- **16 déc. 2026. Les messages depuis la page des invités** (sc-182260 pour sc-3978,
+  `web|mobile:eventMessages.pageSeenAt|pageNotSeen`, `guestPageWriting.*`). « Vu à
+  {{time}} » et « Pas encore vu » indiquent si la page qui affichait le message a été ouverte.
+  « Empêcher {{guest}} d’écrire depuis sa page » vise les envois depuis cette page.

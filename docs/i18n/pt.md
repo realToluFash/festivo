@@ -1144,3 +1144,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 - **Faturas anuladas** (sc-175107, `web:planAndBilling.taxInvoices.statuses.cancelled`). O estado
   «Anulada» concorda com «fatura» nas duas tabelas de faturação.
+
+- **16 dez. 2026. Mensagens pela página dos convidados** (sc-182260 para sc-3978,
+  `web|mobile:eventMessages.pageSeenAt|pageNotSeen`, `guestPageWriting.*`). «Vista às
+  {{time}}» e «Ainda não vista» concordam com a mensagem e indicam se a página onde
+  aparecia foi aberta. O controlo de escrita refere-se à «própria página» do convidado.

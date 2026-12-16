@@ -163,9 +163,11 @@ export function RunOutPanel({
                       {TITLE}
                     </Text>
                   </View>
-                  <Text size={14} weight="medium" style={shared.secondary}>
-                    {MARKED}
-                  </Text>
+                  {r.unloaded !== true && (
+                    <Text size={14} weight="medium" style={shared.secondary}>
+                      {MARKED}
+                    </Text>
+                  )}
                 </View>
                 <Pressable
                   onPress={close}

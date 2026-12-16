@@ -45,6 +45,11 @@ export const DEVELOPMENT_PORTS = {
   AGENT_GATEWAY_PORT: 8095,
 };
 
+export const SHARED_PROJECT = 'soirely-shared';
+export const SHARED_OIDC_PORTS = { developers: 8189, testers: 8190 };
+export const STACK_DATABASE_PASSWORD = 'STACK_DATABASE_PASSWORD';
+const PASSWORD_SLOT = `{{${STACK_DATABASE_PASSWORD}}}`;
+
 export const TESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 
 // At 5000, Mercure's 8000 was another project's on this machine. 5300 is developer 5's. From tester 7, n×10000 is past the last port.
@@ -97,7 +102,7 @@ export function stackConfig(
   project,
   offset,
   address = '127.0.0.1',
-  { secure = false, browserHost = null } = {},
+  { secure = false, browserHost = null, shared = null } = {},
 ) {
   const scheme = secure ? 'https' : 'http';
   const HOST = `${scheme}://${address}`;
@@ -106,6 +111,7 @@ export function stackConfig(
   const ports = Object.fromEntries(
     Object.entries(DEVELOPMENT_PORTS).map(([key, port]) => [key, port + offset]),
   );
+  if (shared) ports.OIDC_PORT = SHARED_OIDC_PORTS[shared];
   const urls = {
     api: `${HOST}:${ports.API_PORT}`,
     web: `${BROWSER}:${ports.WEB_PORT}`,
@@ -149,6 +155,7 @@ export function stackConfig(
     WEBAUTHN_RP_ID: browserHost ?? address,
     CORS_EXPO_WEB_ORIGIN: `${PLAIN}:${ports.METRO_PORT}`,
     MAILPIT_URL: urls.mailpit,
+    ...(shared ? sharedOverrides(project, shared) : {}),
   };
   // Expo reads these when the bundler starts, not from the stack's .env.
   const app = {
@@ -193,7 +200,7 @@ export function qaConfig(
     lan ? 'soirely-qa-lan' : tester === 1 ? 'soirely-qa' : `soirely-qa${tester}`,
     lan ? LAN_OFFSET : testerOffset(tester),
     lan ? (address ?? lanAddress()) : '127.0.0.1',
-    { secure: lan, browserHost: host },
+    { secure: lan, browserHost: host, shared: lan ? null : 'testers' },
   );
   // The person brings the phone: setup makes none of its simulators or emulators.
   // The lan stack kept slot 4 when tester 4 came.
@@ -526,7 +533,7 @@ export function renderQaEnv(
   previous = '',
   keptKeys = KEPT_SECRETS,
 ) {
-  const remaining = new Map(Object.entries(overrides));
+  const remaining = new Map(Object.entries(withStackPassword(overrides, previous)));
   for (const key of keptKeys) {
     const line = previous.split('\n').find((l) => l.startsWith(`${key}=`));
     if (line !== undefined && !remaining.has(key)) remaining.set(key, line.slice(key.length + 1));
@@ -1459,6 +1466,375 @@ export function servicesAfterMigrations(services) {
     .map(([name]) => name);
 }
 
+export function sharedDatabaseName(project) {
+  const name = project.replace(/-/g, '_');
+  if (!/^[a-z][a-z0-9_]{0,40}$/.test(name)) throw new Error(`no database name for ${project}`);
+  return name;
+}
+
+export function sharedOverrides(project, network) {
+  if (!Object.hasOwn(SHARED_OIDC_PORTS, network)) throw new Error(`no shared network ${network}`);
+  const name = sharedDatabaseName(project);
+  return {
+    SHARED_NETWORK: `soirely-shared-${network}`,
+    DATABASE_URL: `postgresql://${name}:${PASSWORD_SLOT}@postgres:5432/${name}?serverVersion=17&charset=utf8`,
+  };
+}
+
+export function withStackPassword(
+  overrides,
+  previous,
+  fresh = () => randomBytes(24).toString('hex'),
+) {
+  if (!Object.values(overrides).some((value) => String(value).includes(PASSWORD_SLOT))) {
+    return overrides;
+  }
+  const kept = new RegExp(`^${STACK_DATABASE_PASSWORD}=([0-9a-f]{16,})$`, 'm').exec(previous)?.[1];
+  const password = kept ?? fresh();
+  const filled = Object.fromEntries(
+    Object.entries(overrides).map(([key, value]) => [
+      key,
+      String(value).replaceAll(PASSWORD_SLOT, password),
+    ]),
+  );
+  return { ...filled, [STACK_DATABASE_PASSWORD]: password };
+}
+
+export function stackDatabase(envText) {
+  if (!envValue(envText, 'SHARED_NETWORK')) return null;
+  const url = new URL(envValue(envText, 'DATABASE_URL'));
+  const name = url.pathname.slice(1);
+  if (url.username !== name || !/^[0-9a-f]{16,}$/.test(url.password)) {
+    throw new Error(`DATABASE_URL is not a shared stack's: role ${url.username}, database ${name}`);
+  }
+  sharedDatabaseName(name);
+  return { name, password: url.password };
+}
+
+// A database the role makes later (a reset, the test setup) stays open to connect until `lock` runs.
+export const MOVING = 'soirely: moving';
+export const MOVED = 'soirely: moved';
+
+export function lockSql(name) {
+  return `SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC', datname) FROM pg_database
+  WHERE datdba = (SELECT oid FROM pg_roles WHERE rolname = '${name}')\\gexec
+`;
+}
+
+// A database still marked as moving was left half-read by an interrupted move, so it is made again.
+export function provisionSql({ name, password }) {
+  return `DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${name}') THEN CREATE ROLE "${name}"; END IF;
+END $$;
+ALTER ROLE "${name}" WITH LOGIN CREATEDB NOSUPERUSER NOCREATEROLE PASSWORD '${password}';
+SELECT format('DROP DATABASE %I WITH (FORCE)', datname) FROM pg_database
+  WHERE datname = '${name}' AND shobj_description(oid, 'pg_database') = '${MOVING}'\\gexec
+SELECT 'created' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '${name}');
+SELECT format('CREATE DATABASE %I OWNER %I', '${name}', '${name}'),
+  format('COMMENT ON DATABASE %I IS %L', '${name}', '${MOVING}')
+  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '${name}')\\gexec
+${lockSql(name)}`;
+}
+
+export function emptySql({ name, password }) {
+  return `SELECT format('DROP DATABASE %I WITH (FORCE)', datname) FROM pg_database
+  WHERE datdba = (SELECT oid FROM pg_roles WHERE rolname = '${name}')\\gexec
+${provisionSql({ name, password })}COMMENT ON DATABASE "${name}" IS '${MOVED}';
+`;
+}
+
+export function sharedDbMoves(compose, name) {
+  const psql = (sql) => [
+    ...compose,
+    'exec',
+    '-T',
+    'postgres',
+    'psql',
+    '-U',
+    'postgres',
+    '-qAt',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-c',
+    sql,
+  ];
+  return {
+    down: psql(
+      `ALTER DATABASE "${name}" ALLOW_CONNECTIONS false; SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '${name}'`,
+    ),
+    up: psql(`ALTER DATABASE "${name}" ALLOW_CONNECTIONS true`),
+  };
+}
+
+const SHARED_SOURCES = ['infra/shared', 'infra/oidc'];
+
+function sharedDir(root) {
+  return join(resolve(root, git(['rev-parse', '--git-common-dir'], root)), 'soirely-shared');
+}
+
+// From origin/main, so stacks on older branches never recreate it under each other.
+export function syncSharedFiles(root) {
+  const dir = sharedDir(root);
+  const ref = ['origin/main', 'HEAD'].find(
+    (candidate) =>
+      spawnSync('git', ['cat-file', '-e', `${candidate}:infra/shared/compose.yaml`], { cwd: root })
+        .status === 0,
+  );
+  if (!ref) throw new Error('neither origin/main nor this checkout has infra/shared/compose.yaml');
+  const names = git(['ls-tree', '-r', '--name-only', ref, '--', ...SHARED_SOURCES], root);
+  for (const name of names.split('\n').filter(Boolean)) {
+    const content = spawnSync('git', ['show', `${ref}:${name}`], { cwd: root }).stdout;
+    const target = join(dir, name);
+    if (existsSync(target) && readFileSync(target).equals(content)) continue;
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, content);
+  }
+  const envFile = join(dir, '.env');
+  if (!existsSync(envFile)) {
+    writeSecretEnv(envFile, `SHARED_POSTGRES_PASSWORD=${randomBytes(24).toString('hex')}\n`);
+  }
+  return dir;
+}
+
+export function sharedCompose(root) {
+  const dir = sharedDir(root);
+  if (!existsSync(join(dir, '.env'))) syncSharedFiles(root);
+  return [
+    '-p',
+    SHARED_PROJECT,
+    '-f',
+    join(dir, 'infra/shared/compose.yaml'),
+    '--env-file',
+    join(dir, '.env'),
+  ];
+}
+
+// Made from the checkout's services, since an older branch has fewer.
+export function sharedOverlay(services, network) {
+  const overlay = {
+    services: {
+      postgres: { profiles: ['own-postgres'] },
+      oidc: { profiles: ['own-oidc'] },
+    },
+    networks: { shared: { external: true, name: network } },
+  };
+  for (const [name, service] of Object.entries(services)) {
+    if (!Object.hasOwn(service.depends_on ?? {}, 'postgres')) continue;
+    overlay.services[name] = {
+      depends_on: { postgres: { condition: 'service_healthy', required: false } },
+      networks: ['default', 'shared'],
+    };
+  }
+  return overlay;
+}
+
+export function withComposeFile(envText, value) {
+  const line = `COMPOSE_FILE=${value}`;
+  if (/^COMPOSE_FILE=.*$/m.test(envText)) return envText.replace(/^COMPOSE_FILE=.*$/m, line);
+  return `${envText.replace(/\n*$/, '\n')}${line}\n`;
+}
+
+// Run after every write of a shared stack's .env, which leaves its COMPOSE_FILE out.
+export function pinSharedOverlay(root) {
+  const env = stackEnvText(root);
+  if (!stackDatabase(env)) return null;
+  const dir = syncSharedFiles(root);
+  const config = spawnSync('docker', ['compose', '--profile', '*', 'config', '--format', 'json'], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, COMPOSE_FILE: 'compose.yaml' },
+  });
+  if (config.status !== 0) throw new Error(`docker compose config failed: ${config.stderr}`);
+  const project = envValue(env, 'COMPOSE_PROJECT_NAME');
+  const file = join(dir, 'stacks', `${project}.yaml`);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(
+    file,
+    `${JSON.stringify(sharedOverlay(JSON.parse(config.stdout).services, envValue(env, 'SHARED_NETWORK')), null, 2)}\n`,
+  );
+  const pinned = withComposeFile(env, `compose.yaml:${file}`);
+  if (pinned !== env) writeSecretEnv(join(root, '.env'), pinned);
+  return file;
+}
+
+export function stackEnvText(root) {
+  return existsSync(join(root, '.env')) ? readFileSync(join(root, '.env'), 'utf8') : '';
+}
+
+export function ownServices(names, services) {
+  return names.filter((name) => Object.hasOwn(services, name));
+}
+
+function sharedServer(root, quiet) {
+  const shared = sharedCompose(root);
+  const up = spawnSync('docker', ['compose', ...shared, 'up', '-d', '--wait', '--quiet-pull'], {
+    stdio: quiet ? 'pipe' : 'inherit',
+  });
+  if (up.status !== 0) throw new Error(`the shared services did not come up: ${up.stderr ?? ''}`);
+  const run = (sql) => {
+    const done = spawnSync(
+      'docker',
+      [...superPsql(shared), '-d', 'postgres', '-qAt', '-v', 'ON_ERROR_STOP=1'],
+      { input: sql, encoding: 'utf8' },
+    );
+    if (done.status !== 0) throw new Error(`the shared server refused: ${done.stderr.trim()}`);
+    return done.stdout.trim();
+  };
+  return { shared, run };
+}
+
+function superPsql(shared) {
+  return ['compose', ...shared, 'exec', '-T', 'postgres', 'psql', '-U', 'postgres'];
+}
+
+// The first time, the stack's own Postgres is read into its new database; its volume stays (sc-46141).
+export function ensureShared(root, { quiet = false } = {}) {
+  const database = stackDatabase(stackEnvText(root));
+  if (!database) return false;
+  pinSharedOverlay(root);
+  const say = (line) => quiet || console.log(`  ${line}`);
+  const { shared, run } = sharedServer(root, quiet);
+  if (run(provisionSql(database)) === 'created') {
+    say(`database ${database.name} made on the shared server`);
+    moveOwnDatabase(root, shared, database, say);
+    run(`COMMENT ON DATABASE "${database.name}" IS '${MOVED}';`);
+  }
+  removeOwnContainers(root, say);
+  return true;
+}
+
+export function lockShared(root) {
+  const database = stackDatabase(stackEnvText(root));
+  if (!database) return false;
+  sharedServer(root, true).run(lockSql(database.name));
+  return true;
+}
+
+// The old volume is kept for going back (sc-46141).
+export function downHardShared(root) {
+  const database = stackDatabase(stackEnvText(root));
+  if (!database) return false;
+  sharedServer(root, true).run(emptySql(database));
+  const project = envValue(stackEnvText(root), 'COMPOSE_PROJECT_NAME');
+  const listed = spawnSync(
+    'docker',
+    ['volume', 'ls', '-q', '--filter', `label=com.docker.compose.project=${project}`],
+    { encoding: 'utf8' },
+  );
+  const volumes = listed.stdout
+    .split('\n')
+    .filter((volume) => volume && volume !== `${project}_postgres-data`);
+  if (volumes.length > 0) spawnSync('docker', ['volume', 'rm', ...volumes], { stdio: 'inherit' });
+  return true;
+}
+
+export function stackPsql(root) {
+  const database = stackDatabase(stackEnvText(root));
+  if (!database)
+    return ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'soirely', '-d', 'soirely'];
+  return [
+    'compose',
+    ...sharedCompose(root),
+    'exec',
+    '-T',
+    'postgres',
+    'psql',
+    '-U',
+    database.name,
+    '-d',
+    database.name,
+  ];
+}
+
+function stackDbMoves(root) {
+  const database = stackDatabase(stackEnvText(root));
+  return database ? sharedDbMoves(sharedCompose(root), database.name) : DB_MOVES;
+}
+
+const OWN = ['compose', '--profile', 'own-postgres', '--profile', 'own-oidc'];
+
+function ownVolume(root) {
+  const project = envValue(stackEnvText(root), 'COMPOSE_PROJECT_NAME');
+  const volume = `${project}_postgres-data`;
+  const found = spawnSync('docker', ['volume', 'inspect', volume], { stdio: 'ignore' });
+  return found.status === 0 ? volume : null;
+}
+
+function moveOwnDatabase(root, shared, { name }, say) {
+  const volume = ownVolume(root);
+  if (!volume) return say('no database of its own to move: the stack migrates from nothing');
+  const env = stackEnvText(root);
+  const user = envValue(env, 'POSTGRES_USER') || 'soirely';
+  const db = envValue(env, 'POSTGRES_DB') || 'soirely';
+  const started = spawnSync('docker', [...OWN, 'up', '-d', '--wait', '--no-deps', 'postgres'], {
+    cwd: root,
+    stdio: 'inherit',
+  });
+  const dump =
+    started.status === 0 &&
+    spawnSync(
+      'docker',
+      [
+        ...OWN,
+        'exec',
+        '-T',
+        'postgres',
+        'pg_dump',
+        '-U',
+        user,
+        '-d',
+        db,
+        '--no-owner',
+        '--no-privileges',
+        '--exclude-extension=*',
+      ],
+      { cwd: root, encoding: 'utf8', maxBuffer: 4 * 1024 ** 3 },
+    );
+  const restored =
+    dump?.status === 0 &&
+    spawnSync(
+      'docker',
+      [
+        'compose',
+        ...shared,
+        'exec',
+        '-T',
+        'postgres',
+        'psql',
+        '-q',
+        '-U',
+        name,
+        '-d',
+        name,
+        '-v',
+        'ON_ERROR_STOP=1',
+      ],
+      { input: dump.stdout, encoding: 'utf8', maxBuffer: 64 * 1024 ** 2 },
+    );
+  if (restored?.status === 0) return say(`${volume} read into ${name}; the volume stays`);
+  say(`${volume} could not be read into ${name}, so it starts empty and migrates as a reset would`);
+  const reason = (restored || dump || started).stderr;
+  if (reason) say(String(reason).trim().split('\n').slice(-3).join('\n  '));
+  const again = [...superPsql(shared), '-qAt', '-v', 'ON_ERROR_STOP=1'];
+  spawnSync('docker', [...again, '-c', `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`], {
+    stdio: 'inherit',
+  });
+  spawnSync('docker', [...again, '-d', 'postgres'], {
+    input: provisionSql({ name, password: stackDatabase(env).password }),
+    stdio: ['pipe', 'ignore', 'inherit'],
+  });
+}
+
+function removeOwnContainers(root, say) {
+  const standing = spawnSync('docker', [...OWN, 'ps', '-aq', 'postgres', 'oidc'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  if (!standing.stdout?.trim()) return;
+  spawnSync('docker', [...OWN, 'rm', '-sf', 'postgres', 'oidc'], { cwd: root, stdio: 'ignore' });
+  say('its own postgres and oidc removed; the shared ones stand in');
+}
+
 export function composeServices(cwd) {
   const result = spawnSync('docker', ['compose', 'config', '--format', 'json'], {
     cwd,
@@ -1631,6 +2007,7 @@ function browserHost([asked]) {
   );
   assertQaStack(root);
   step('The stack, on the new environment');
+  ensureShared(root);
   run('docker', ['compose', 'up', '-d'], { cwd: root });
   console.log(`\nWeb ${CONFIG.urls.web}, API ${CONFIG.browser.api} from a browser.`);
   console.log(`The app stays on ${CONFIG.urls.api}.`);
@@ -1664,9 +2041,10 @@ export function stepFailure(result, { command, args, optional = false, timeout, 
   return null;
 }
 
-function capture(command, args, options = {}) {
+export function capture(command, args, { stderr = false, ...options } = {}) {
   const result = spawnSync(command, args, { encoding: 'utf8', ...options });
-  return result.status === 0 ? result.stdout.trim() : null;
+  if (result.status !== 0) return null;
+  return (stderr ? `${result.stdout}${result.stderr}` : result.stdout).trim();
 }
 
 function hashOf(path) {
@@ -2010,6 +2388,7 @@ function checkout(args) {
     ),
   );
   assertQaStack(root);
+  pinSharedOverlay(root);
   console.log(`  .env for compose project ${CONFIG.project}`);
   if (CONFIG.simulated) {
     const marker = join(root, REAL_PUSH_FILE);
@@ -2045,6 +2424,7 @@ function checkout(args) {
 
   step('The stack, rebuilt from this commit');
   // A scheduler left up by an earlier story stays up through a rebuild; each story turns it on itself.
+  ensureShared(root);
   run('docker', SCHEDULER_OFF, { cwd: root });
   run('docker', REBUILD, { cwd: root });
   run(
@@ -2167,7 +2547,7 @@ QA environment, tester ${CONFIG.tester} — ${root}
   App          ${CONFIG.urls.metro}   (node .qa/bin/qa-env.mjs ios, or android)
   Mailpit      ${CONFIG.urls.mailpit}
   Smocker      ${CONFIG.urls.smocker}
-  Postgres     docker compose exec postgres psql -U soirely -d soirely   (from the worktree)`);
+  Postgres     docker ${stackPsql(root).join(' ')}   (from the worktree)`);
   const stackEnv = existsSync(join(root, '.env')) ? readFileSync(join(root, '.env'), 'utf8') : '';
   const pushBase = stackEnv.match(/^EXPO_PUSH_API_BASE=(.+)$/m)?.[1].trim();
   console.log(
@@ -3114,6 +3494,11 @@ function emulatorSerial() {
 function adbOut(tools, args) {
   seeRemoteEmulator(tools);
   return capture(tools.adb, ['-s', emulatorSerial(), ...args], { env: tools.env });
+}
+
+function adbSaid(tools, args) {
+  seeRemoteEmulator(tools);
+  return capture(tools.adb, ['-s', emulatorSerial(), ...args], { env: tools.env, stderr: true });
 }
 
 function emulatorOnline(tools) {
@@ -4285,8 +4670,10 @@ function buildIosRelease(root, app) {
   }
 }
 
+// A shared sandbox stays up: the other stacks sign in through it.
 function stopAppServices(root) {
-  run('docker', ['compose', 'stop', ...APP_SERVICES], { cwd: root });
+  const own = ownServices(APP_SERVICES, composeServices(root));
+  run('docker', ['compose', 'stop', ...own], { cwd: root });
 }
 
 const lines = (out) =>
@@ -4331,8 +4718,10 @@ export function startServices(
 }
 
 function startAppServices(root) {
-  startServices(APP_SERVICES, {
-    needs: ['postgres', 'redis'],
+  ensureShared(root, { quiet: true });
+  const services = composeServices(root);
+  startServices(ownServices(APP_SERVICES, services), {
+    needs: ownServices(['postgres', 'redis'], services),
     served: (name) =>
       lines(
         capture('docker', [
@@ -4726,6 +5115,17 @@ export function refuseBareScreenshots(source, name, flow) {
 const MATCHER =
   /^\s*-?\s*(?:visible|notVisible|text|assertVisible|assertNotVisible|tapOn|doubleTapOn|longPressOn):[ \t]*(?:'((?:[^']|'')*)'|"((?:[^"\\]|\\.)*)"|([^'"\s#{[][^#\n]*?))\s*$/;
 
+const INLINE_MATCHER =
+  /[{,]\s*(?:visible|notVisible|text)\s*:[ \t]*(?:'((?:[^']|'')*)'|"((?:[^"\\]|\\.)*)"|([^'"\s,}{#][^,}#\n]*?))\s*(?=[,}])/g;
+
+const matcherValues = (line) => {
+  const match = MATCHER.exec(line);
+  if (match) return [match[1]?.replaceAll("''", "'") ?? match[2] ?? match[3]];
+  return [...line.matchAll(INLINE_MATCHER)].map(
+    (inline) => inline[1]?.replaceAll("''", "'") ?? inline[2] ?? inline[3],
+  );
+};
+
 const leaves = (node, path = []) =>
   typeof node === 'string'
     ? [[path.join('.'), node]]
@@ -4744,25 +5144,26 @@ export function englishMatchers(flow, catalogues) {
   const strings = LEAVES.get(en);
   const found = [];
   flow.split('\n').forEach((line, index) => {
-    const match = MATCHER.exec(line);
-    if (!match) return;
-    const value = match[1]?.replaceAll("''", "'") ?? match[2] ?? match[3];
-    if (!value || value.includes('{{') || value.includes('${')) return;
-    let pattern;
-    try {
-      pattern = new RegExp(`^(?:${value})$`, 's');
-    } catch {
-      return;
+    for (const value of matcherValues(line)) {
+      if (!value || value.includes('{{') || value.includes('${')) continue;
+      let pattern;
+      try {
+        pattern = new RegExp(`^(?:${value})$`, 's');
+      } catch {
+        continue;
+      }
+      const key = strings.find(
+        ([name, text]) =>
+          pattern.test(sampled(text)) &&
+          Object.values(others).some((catalogue) => {
+            const other = name.split('.').reduce((node, part) => node?.[part], catalogue);
+            return typeof other === 'string' && !pattern.test(sampled(other));
+          }),
+      )?.[0];
+      if (key && !found.some((hit) => hit.line === index + 1 && hit.key === key)) {
+        found.push({ line: index + 1, key });
+      }
     }
-    const key = strings.find(
-      ([name, text]) =>
-        pattern.test(sampled(text)) &&
-        Object.values(others).some((catalogue) => {
-          const other = name.split('.').reduce((node, part) => node?.[part], catalogue);
-          return typeof other === 'string' && !pattern.test(sampled(other));
-        }),
-    )?.[0];
-    if (key) found.push({ line: index + 1, key });
   });
   return found;
 }
@@ -5350,13 +5751,14 @@ function pressEnterOnEmulator() {
 // and the paste key goes to the focused field.
 const KEYCODE_PASTE = '279';
 // API 36 images have no `cmd clipboard`; the address is typed by one adb call per attempt.
-// It says so on stderr with exit 0, and capture() keeps only stdout, so 2>&1 runs on the device.
+// It says so on stderr with exit 0, which a device-side 2>&1 does not always fold into stdout
+// (sc-180596), so the host reads both streams instead.
 const NO_CLIPBOARD_COMMAND = 'No shell command implementation.';
 export const pastable = (text) => /^[\w.+@-]{1,120}$/.test(text ?? '');
-export function pasteOnEmulator(text, { adb = (args) => adbOut(androidTools(), args) } = {}) {
+export function pasteOnEmulator(text, { adb = (args) => adbSaid(androidTools(), args) } = {}) {
   if (!pastable(text)) throw new Error(`paste what? /paste?text=<an address> gave ${text}`);
-  const said = adb(['shell', 'cmd', 'clipboard', 'set-text', `'${text}'`, '2>&1']);
-  if (said !== null && said.trim() === NO_CLIPBOARD_COMMAND) {
+  const said = adb(['shell', 'cmd', 'clipboard', 'set-text', `'${text}'`]);
+  if (said !== null && said.includes(NO_CLIPBOARD_COMMAND)) {
     adb(['shell', 'input', 'text', `'${text}'`]);
     return true;
   }
@@ -5514,6 +5916,7 @@ export function apiControl({
   load = hostLoad,
   unreached = (moves) => moves(),
   workers = () => [],
+  dbMoves = DB_MOVES,
 }) {
   let state;
   let dbHeld = false;
@@ -5532,7 +5935,7 @@ export function apiControl({
     const restored = to === 'up' && dbHeld;
     // Held before the stop runs: one that half works still has to be undone.
     if (to === 'down') dbHeld = true;
-    await compose(DB_MOVES[to]);
+    await compose(dbMoves[to]);
     const services = restored ? workers() : [];
     if (services.length) {
       await compose(['restart', ...services]);
@@ -5636,6 +6039,7 @@ const composeApi = (root, onAndroid) =>
         mercure: () => mercureHealthy(root, ms),
       }),
     workers: () => servicesAfterMigrations(composeServices(root)),
+    dbMoves: stackDbMoves(root),
     read: () =>
       ['api', 'mercure'].map(
         (service) =>
@@ -6179,7 +6583,7 @@ async function batch(args) {
     ownerOf: (asked) => organisationOwner(root, asked),
     alone: () => accountAlone(root),
     sql: async (statement) => {
-      const psql = ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'soirely', '-d', 'soirely'];
+      const psql = stackPsql(root);
       const answer = capture('docker', [...psql, '-v', 'ON_ERROR_STOP=1', '-c', statement], {
         cwd: root,
       });
@@ -6805,7 +7209,7 @@ export const CURRENT_PLANS_SQL = `SELECT terms FROM catalogue_versions WHERE par
   effective_from ASC, published_at DESC LIMIT 1`;
 
 function stackSql(root, statement) {
-  const psql = ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'soirely', '-d', 'soirely'];
+  const psql = stackPsql(root);
   const answer = spawnSync('docker', [...psql, '-v', 'ON_ERROR_STOP=1', '-At', '-c', statement], {
     cwd: root,
     encoding: 'utf8',

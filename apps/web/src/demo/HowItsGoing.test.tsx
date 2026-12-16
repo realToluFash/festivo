@@ -453,10 +453,12 @@ describe('/demo/how-its-going with guests asked at the table (sc-59426)', () => 
 
   it('fills the unloaded panel in place on Back online', async () => {
     await open('runOutOfflineUnloaded');
+    expect(within(panel()).queryByText(/^Marked by /)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Back online' }));
     const p = panel();
     expect(within(p).queryByText(UNLOADED_LINE)).toBeNull();
     expect(within(p).getByRole('heading', { name: 'Waiting for a choice · 9' })).toBeTruthy();
+    expect(within(p).getByText(/^Marked by /)).toBeTruthy();
     expect(within(p).getAllByRole('button', { name: /Choose for/ }).length).toBeGreaterThan(0);
   });
 

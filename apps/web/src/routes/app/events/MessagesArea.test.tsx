@@ -8131,6 +8131,7 @@ describe('The answer line for a guest with or without a name (sc-3976)', () => {
             sentBy: 'Ana Silva',
             at: '2026-12-14T13:00:00Z',
             deliveries: [],
+            pageSeenAt: null,
           };
           return json({ id: 'answer', queued: {}, notSent: {}, held: false }, 202);
         },
@@ -8158,7 +8159,10 @@ describe('The answer line for a guest with or without a name (sc-3976)', () => {
       const sent = (await conversation.findByText('There is space for one car.')).closest('li')!;
       expect(within(sent).getByText('On their page')).toBeTruthy();
       expect(within(sent).getByText(/^Ana Silva ·/u)).toBeTruthy();
-      expect(sent.querySelectorAll('.mg-meta')).toHaveLength(1);
+      expect(Array.from(sent.querySelectorAll('.mg-meta'), (line) => line.textContent)).toEqual([
+        expect.stringMatching(/^On their page·Ana Silva ·/u),
+        'Not seen yet',
+      ]);
     }
   });
 
@@ -8254,6 +8258,73 @@ describe('Guest conversation review cases (sc-3976)', () => {
       '/app/events/ev_1/messages?guest=g_1',
     );
   }
+
+  it('shows the first look below a page-only answer without a notice line', async () => {
+    openGuest(
+      {
+        [guestPath]: () =>
+          json({
+            ...guest,
+            items: [
+              {
+                id: 'answer',
+                type: 'answer',
+                at,
+                text: draft,
+                sentBy: 'Ana Silva',
+                deliveries: [],
+                pageSeenAt: '2026-12-14T13:11:00Z',
+              },
+            ],
+          }),
+        [checkPath]: () => json({ ...check, channels: [] }),
+      },
+      [],
+    );
+
+    const answer = (await screen.findByText(draft)).closest('li')!;
+    expect(Array.from(answer.querySelectorAll('.mg-meta'), (line) => line.textContent)).toEqual([
+      expect.stringMatching(/^On their page·Ana Silva ·/u),
+      expect.stringMatching(/^Seen \d{2}:11$/u),
+    ]);
+  });
+
+  it('asks before stopping page writing and lets the guest write again immediately', async () => {
+    const path = 'PUT /api/events/ev_1/conversations/guest%3Ag_1/page-writing';
+    const requests = openGuest(
+      {
+        [checkPath]: () => json({ ...check, channels: [] }),
+        [path]: (body) =>
+          json({
+            stop: (body as { stopped: boolean }).stopped
+              ? { at, by: 'Ana Silva', byYou: true }
+              : null,
+          }),
+      },
+      [],
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    fireEvent.click(
+      screen.getByRole('menuitem', { name: 'Stop Marta Silva writing from their page…' }),
+    );
+    const confirm = within(
+      await screen.findByRole('alertdialog', { name: 'Stop Marta Silva writing from their page?' }),
+    );
+    expect(requests.some(({ line }) => line === path)).toBe(false);
+    fireEvent.click(confirm.getByRole('button', { name: 'Stop' }));
+    expect(await screen.findByText(/^You stopped them writing from their page on/u)).toBeTruthy();
+    expect(answerField()).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Let them write again' }));
+    await waitFor(() =>
+      expect(screen.queryByText(/^You stopped them writing from their page on/u)).toBeNull(),
+    );
+    expect(requests.filter(({ line }) => line === path).map(({ body }) => body)).toEqual([
+      { stopped: true },
+      { stopped: false },
+    ]);
+  });
 
   it.each([
     [500, 'Not sent. Try again in a moment.'],
@@ -8897,10 +8968,14 @@ describe('New message filled by the assistant’s draft (sc-3994)', () => {
 });
 
 describe('New message’s To row at a desk too narrow for it (sc-162660)', () => {
+  const ASSISTANT_ON = {
+    'GET /api/orgs/org_1/assistant': () => json({ on: true, ownerChanges: true }),
+  };
+
   it('shows Assistant’s sparkle alone where the row has no room, still named Assistant, the bell kept in the row', async () => {
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(1200);
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(420);
-    onMessages();
+    onMessages(ASSISTANT_ON);
     fireEvent.click(await screen.findByRole('button', { name: 'New' }));
 
     const row = await waitFor(() => {
@@ -8910,14 +8985,14 @@ describe('New message’s To row at a desk too narrow for it (sc-162660)', () =>
     });
     expect(row.querySelector('.mg-to-chip .mg-to-words')?.textContent).toMatch(/^All guests/);
 
+    const assistant = await within(row).findByRole('button', { name: 'Assistant' });
     await waitFor(() => expect(row.classList.contains('is-tight')).toBe(true));
-    const assistant = within(row).getByRole('button', { name: 'Assistant' });
     expect(assistant.classList.contains('ap-button')).toBe(true);
     expect(row.querySelector(':scope > .ap-top')).toBe(assistant.closest('.ap-top'));
   });
 
   it('keeps Assistant’s word where the row has room', async () => {
-    onMessages();
+    onMessages(ASSISTANT_ON);
     fireEvent.click(await screen.findByRole('button', { name: 'New' }));
 
     const row = await waitFor(() => {
@@ -8927,8 +9002,8 @@ describe('New message’s To row at a desk too narrow for it (sc-162660)', () =>
     });
     expect(row.querySelector('.mg-to-chip .mg-to-words')?.textContent).toMatch(/^All guests/);
 
+    expect(await within(row).findByRole('button', { name: 'Assistant' })).toBeTruthy();
     expect(row.classList.contains('is-tight')).toBe(false);
-    expect(within(row).getByRole('button', { name: 'Assistant' })).toBeTruthy();
   });
 });
 

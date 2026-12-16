@@ -6,6 +6,7 @@ import { arrivedIn } from './guestRemove.ts';
 import { type Reply, WEDDING, sampleGuests, viewOf } from './guests.ts';
 import {
   MMW,
+  emptyRevealBy,
   lineWords,
   manyStart,
   moveMany,
@@ -147,5 +148,21 @@ describe('the docked line keeps to half the window and scrolls within (sc-173674
 
     expect(said).toContain('max-height: 50dvh;');
     expect(said).toContain('overflow-y: auto;');
+  });
+});
+
+describe('the window after a removal empties the event at 320 (sc-178168, #182972)', () => {
+  it('moves up from the foot so Add guest rests just above the line, the heading’s top at the window’s top', () => {
+    expect(emptyRevealBy(-180, -300, -188, 118, 8)).toBe(-300);
+    expect(emptyRevealBy(-180, -296, -188, 118, 8)).toBe(-298);
+  });
+
+  it('keeps the heading’s top at the window’s top when both cannot fit', () => {
+    expect(emptyRevealBy(-40, -256.5, -144, 118, 8)).toBe(-256.5);
+  });
+
+  it('leaves the window still while any of the card shows, even with Add guest under the line', () => {
+    expect(emptyRevealBy(400, 4, 100, 118, 8)).toBe(0);
+    expect(emptyRevealBy(420, 300, 412, 118, 8)).toBe(0);
   });
 });
