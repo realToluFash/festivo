@@ -1511,16 +1511,36 @@ export function stackDatabase(envText) {
   return { name, password: url.password };
 }
 
-// Nobody else may connect to the stack's database, and its role drops only the databases it owns.
+// Only the stack's role connects to the databases it owns. One it makes itself later (a reset, the
+// test setup) stays open to connect, not to read, until `lock` runs after it.
+export const MOVING = 'soirely: moving';
+export const MOVED = 'soirely: moved';
+
+export function lockSql(name) {
+  return `SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC', datname) FROM pg_database
+  WHERE datdba = (SELECT oid FROM pg_roles WHERE rolname = '${name}')\\gexec
+`;
+}
+
+// A database still marked as moving was left half-read by an interrupted move, so it is made again.
 export function provisionSql({ name, password }) {
   return `DO $$ BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${name}') THEN CREATE ROLE "${name}"; END IF;
 END $$;
 ALTER ROLE "${name}" WITH LOGIN CREATEDB NOSUPERUSER NOCREATEROLE PASSWORD '${password}';
+SELECT format('DROP DATABASE %I WITH (FORCE)', datname) FROM pg_database
+  WHERE datname = '${name}' AND shobj_description(oid, 'pg_database') = '${MOVING}'\\gexec
 SELECT 'created' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '${name}');
-SELECT format('CREATE DATABASE %I OWNER %I', '${name}', '${name}')
+SELECT format('CREATE DATABASE %I OWNER %I', '${name}', '${name}'),
+  format('COMMENT ON DATABASE %I IS %L', '${name}', '${MOVING}')
   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '${name}')\\gexec
-REVOKE ALL ON DATABASE "${name}" FROM PUBLIC;
+${lockSql(name)}`;
+}
+
+export function emptySql({ name, password }) {
+  return `SELECT format('DROP DATABASE %I WITH (FORCE)', datname) FROM pg_database
+  WHERE datdba = (SELECT oid FROM pg_roles WHERE rolname = '${name}')\\gexec
+${provisionSql({ name, password })}COMMENT ON DATABASE "${name}" IS '${MOVED}';
 `;
 }
 
@@ -1592,7 +1612,8 @@ export function sharedCompose(root) {
 }
 
 // Its own postgres and oidc go under a profile; the shared ones answer to the same names on the
-// shared network. Made from the checkout's services, since an older branch has fewer.
+// shared network. Made from the checkout's services, since an older branch has fewer. Every
+// stack's api and workers join it under their names, so `api` there answers from any stack.
 export function sharedOverlay(services, network) {
   const overlay = {
     services: {
@@ -1648,40 +1669,68 @@ export function ownServices(names, services) {
   return names.filter((name) => Object.hasOwn(services, name));
 }
 
+function sharedServer(root, quiet) {
+  const shared = sharedCompose(root);
+  const up = spawnSync('docker', ['compose', ...shared, 'up', '-d', '--wait', '--quiet-pull'], {
+    stdio: quiet ? 'pipe' : 'inherit',
+  });
+  if (up.status !== 0) throw new Error(`the shared services did not come up: ${up.stderr ?? ''}`);
+  const run = (sql) => {
+    const done = spawnSync(
+      'docker',
+      [...superPsql(shared), '-d', 'postgres', '-qAt', '-v', 'ON_ERROR_STOP=1'],
+      { input: sql, encoding: 'utf8' },
+    );
+    if (done.status !== 0) throw new Error(`the shared server refused: ${done.stderr.trim()}`);
+    return done.stdout.trim();
+  };
+  return { shared, run };
+}
+
+function superPsql(shared) {
+  return ['compose', ...shared, 'exec', '-T', 'postgres', 'psql', '-U', 'postgres'];
+}
+
 // The first time, the stack's own Postgres is read into its new database; its volume stays (sc-46141).
 export function ensureShared(root, { quiet = false } = {}) {
   const database = stackDatabase(stackEnvText(root));
   if (!database) return false;
   pinSharedOverlay(root);
-  const shared = sharedCompose(root);
   const say = (line) => quiet || console.log(`  ${line}`);
-  const up = spawnSync('docker', ['compose', ...shared, 'up', '-d', '--wait', '--quiet-pull'], {
-    stdio: quiet ? 'pipe' : 'inherit',
-  });
-  if (up.status !== 0) throw new Error(`the shared services did not come up: ${up.stderr ?? ''}`);
-  const psql = [
-    'compose',
-    ...shared,
-    'exec',
-    '-T',
-    'postgres',
-    'psql',
-    '-U',
-    'postgres',
-    '-d',
-    'postgres',
-    '-qAt',
-    '-v',
-    'ON_ERROR_STOP=1',
-  ];
-  const made = spawnSync('docker', psql, { input: provisionSql(database), encoding: 'utf8' });
-  if (made.status !== 0)
-    throw new Error(`could not make the stack's database: ${made.stderr.trim()}`);
-  if (made.stdout.trim() === 'created') {
+  const { shared, run } = sharedServer(root, quiet);
+  if (run(provisionSql(database)) === 'created') {
     say(`database ${database.name} made on the shared server`);
     moveOwnDatabase(root, shared, database, say);
+    run(`COMMENT ON DATABASE "${database.name}" IS '${MOVED}';`);
   }
   removeOwnContainers(root, say);
+  return true;
+}
+
+// After the stack's role has made a database itself.
+export function lockShared(root) {
+  const database = stackDatabase(stackEnvText(root));
+  if (!database) return false;
+  sharedServer(root, true).run(lockSql(database.name));
+  return true;
+}
+
+// `just down-hard`: the stack's databases are emptied on the shared server, and its old volume,
+// kept for going back (sc-46141), is the one volume left.
+export function downHardShared(root) {
+  const database = stackDatabase(stackEnvText(root));
+  if (!database) return false;
+  sharedServer(root, true).run(emptySql(database));
+  const project = envValue(stackEnvText(root), 'COMPOSE_PROJECT_NAME');
+  const listed = spawnSync(
+    'docker',
+    ['volume', 'ls', '-q', '--filter', `label=com.docker.compose.project=${project}`],
+    { encoding: 'utf8' },
+  );
+  const volumes = listed.stdout
+    .split('\n')
+    .filter((volume) => volume && volume !== `${project}_postgres-data`);
+  if (volumes.length > 0) spawnSync('docker', ['volume', 'rm', ...volumes], { stdio: 'inherit' });
   return true;
 }
 
@@ -1772,19 +1821,7 @@ function moveOwnDatabase(root, shared, { name }, say) {
   say(`${volume} could not be read into ${name}, so it starts empty and migrates as a reset would`);
   const reason = (restored || dump || started).stderr;
   if (reason) say(String(reason).trim().split('\n').slice(-3).join('\n  '));
-  const again = [
-    'compose',
-    ...shared,
-    'exec',
-    '-T',
-    'postgres',
-    'psql',
-    '-U',
-    'postgres',
-    '-qAt',
-    '-v',
-    'ON_ERROR_STOP=1',
-  ];
+  const again = [...superPsql(shared), '-qAt', '-v', 'ON_ERROR_STOP=1'];
   spawnSync('docker', [...again, '-c', `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`], {
     stdio: 'inherit',
   });

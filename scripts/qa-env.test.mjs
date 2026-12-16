@@ -292,6 +292,10 @@ import {
   clearEmulatorUnit,
   ownServices,
   provisionSql,
+  lockSql,
+  emptySql,
+  MOVING,
+  MOVED,
   SHARED_OIDC_PORTS,
   sharedOverlay,
   withComposeFile,
@@ -7776,7 +7780,36 @@ describe('the machine’s shared services (sc-158892)', () => {
     expect(sql).toContain('ALTER ROLE "soirely_qa3" WITH LOGIN CREATEDB NOSUPERUSER NOCREATEROLE');
     expect(sql).toContain("format('CREATE DATABASE %I OWNER %I', 'soirely_qa3', 'soirely_qa3')");
     expect(sql).toContain('\\gexec');
-    expect(sql).toContain('REVOKE ALL ON DATABASE "soirely_qa3" FROM PUBLIC');
+    expect(sql).toContain(
+      "format('REVOKE ALL ON DATABASE %I FROM PUBLIC', datname) FROM pg_database\n  WHERE datdba = (SELECT oid FROM pg_roles WHERE rolname = 'soirely_qa3')\\gexec",
+    );
+  });
+
+  it('closes every database the stack’s role owns, not only the one it was given', () => {
+    expect(lockSql('soirely_qa3')).toContain(
+      "WHERE datdba = (SELECT oid FROM pg_roles WHERE rolname = 'soirely_qa3')",
+    );
+    expect(lockSql('soirely_qa3')).not.toContain("datname = 'soirely_qa3'");
+  });
+
+  it('marks a new database as moving, and makes one still marked so again', () => {
+    const sql = provisionSql({ name: 'soirely_qa3', password: 'ab'.repeat(24) });
+    expect(sql).toContain(`format('COMMENT ON DATABASE %I IS %L', 'soirely_qa3', '${MOVING}')`);
+    expect(sql).toContain(
+      `WHERE datname = 'soirely_qa3' AND shobj_description(oid, 'pg_database') = '${MOVING}'`,
+    );
+    expect(sql.indexOf('DROP DATABASE')).toBeLessThan(sql.indexOf("SELECT 'created'"));
+  });
+
+  it('empties every database of the stack’s role and marks its own as moved, so the old volume is not read back', () => {
+    const sql = emptySql({ name: 'soirely_qa3', password: 'ab'.repeat(24) });
+    expect(sql.split('\n')[0]).toContain("format('DROP DATABASE %I WITH (FORCE)', datname)");
+    expect(sql).toContain(
+      "WHERE datdba = (SELECT oid FROM pg_roles WHERE rolname = 'soirely_qa3')",
+    );
+    expect(sql.trimEnd().split('\n').at(-1)).toBe(
+      `COMMENT ON DATABASE "soirely_qa3" IS '${MOVED}';`,
+    );
   });
 
   it('takes one stack’s database down without stopping the server', () => {
