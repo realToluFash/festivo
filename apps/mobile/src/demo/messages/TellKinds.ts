@@ -41,6 +41,7 @@ export const TELL_KINDS = [
   'changeSentEndNow',
   'changeSentLink',
   'changeSentGone',
+  'changeSentGonePt',
   'changeMerged',
   'changeDone',
   'tellMenuOne',
@@ -117,6 +118,26 @@ export function changeCardOf(m: Pick<Messages, 'changeRow'>): {
     gone: m.changeRow?.gone === true,
   };
 }
+
+/** The opened change's follow-up: To beside the audience alone, off once nobody it reached is left (sc-179346, pm on #182573). */
+export function changeFollowOf(m: Pick<Messages, 'changeRow'>): {
+  to: string;
+  toWord: string;
+  follow: number | undefined;
+} | null {
+  const row = m.changeRow;
+
+  return row?.gone === true
+    ? { to: row.chip ?? row.to, toWord: row.toWord ?? W.to, follow: 0 }
+    : null;
+}
+
+/** pt's To, its gone row and its audience-only chip, the longest pair of the four, for the narrowest phone (sc-179346, l10n on #182596). */
+export const GONE_PT = {
+  toWord: 'Para',
+  to: 'Para uma pessoa que já não está na lista de convidados',
+  chip: 'Uma pessoa que já não está na lista de convidados',
+} as const;
 
 const LANDMARK = 'The Landmark';
 const LANDMARK_AT = '222 Marylebone Road, London NW1 6JQ';
