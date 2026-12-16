@@ -3135,6 +3135,19 @@ describe('the English baseline', () => {
       'fresh: text in English, which a batch in another language never shows: line 3 ({{t:eventMessages.writeFollowUp}})',
     );
   });
+
+  it('refuses a new check that names English text in an inline map', () => {
+    expect(() =>
+      refuseEnglishMatchers(
+        source,
+        'fresh',
+        "appId: x\n---\n- assertVisible: { text: 'Write a follow-up' }\n",
+        catalogues,
+      ),
+    ).toThrow(
+      'fresh: text in English, which a batch in another language never shows: line 3 ({{t:eventMessages.writeFollowUp}})',
+    );
+  });
 });
 
 describe('refuseBareScreenshots', () => {
