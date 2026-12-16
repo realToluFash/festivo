@@ -1,0 +1,35 @@
+# sc-184323: on ${EV}'s Seating, Arrange, on a tablet upright (PORT=1) or on its side (LAND=1): Add a section opens its form, Close (the X) leaves it, and Cancel leaves it the same way; each time the Sections list's Add a section shows again. Signed in as someone who can change ${EV}'s seating; ${EV} has a floor plan below the section limit. Vars: METRO_URL, EV, PORT or LAND, and HELPER_URL from the harness.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : (typeof PORT !== 'undefined' && PORT ? http.get(HELPER_URL + '/portrait').body : '')}"
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.arrange' }
+- scrollUntilVisible:
+    element: { id: 'seating\.addSection' }
+    direction: DOWN
+    timeout: 15000
+- waitForAnimationToEnd
+- tapOn: { id: 'seating\.addSection' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.section' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: form
+- tapOn: { id: 'seating\.section\.close' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.field\.section' }
+- scrollUntilVisible:
+    element: { id: 'seating\.addSection' }
+    direction: DOWN
+    timeout: 15000
+- takeScreenshot: closed
+- tapOn: { id: 'seating\.addSection' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.section' }, timeout: 10000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'seating\.section\.cancel' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.field\.section' }
+- scrollUntilVisible:
+    element: { id: 'seating\.addSection' }
+    direction: DOWN
+    timeout: 15000
+- takeScreenshot: cancelled
