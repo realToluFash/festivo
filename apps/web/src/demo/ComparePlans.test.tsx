@@ -34,7 +34,7 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
     expect(within(dialog).getByText('From $249 plus sales tax a month')).toBeDefined();
     expect(within(dialog).getByText('$0 a month')).toBeDefined();
-    expect(within(dialog).queryByText(/^Prices /u)).toBeNull();
+    expect(within(dialog).queryByText(/^Prices include/u)).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Upgrade' })).toBeNull();
     expect(
       within(box('Enterprise')).getByText(
@@ -59,7 +59,7 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
     expect(within(dialog).getByText('From £199 plus VAT a month')).toBeDefined();
     expect(within(dialog).getByText('£0 a month')).toBeDefined();
-    expect(within(dialog).queryByText(/^Prices /u)).toBeNull();
+    expect(within(dialog).queryByText(/^Prices include/u)).toBeNull();
   });
 
   it('asks the same buyer the same prices the table showed (sc-3940, 2 Dec)', async () => {

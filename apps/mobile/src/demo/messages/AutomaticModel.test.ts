@@ -21,6 +21,8 @@ import {
   planned,
   press,
   pressPaid,
+  pressRemindersSms,
+  remindersTick,
   publish,
   reminderParts,
   reminderSms,
@@ -239,7 +241,7 @@ describe('Before you come (sc-4329)', () => {
     expect(rowOf(seed('live'), 'before').paid?.on).toBe(false);
     expect(rowOf(seed('draft'), 'before').paid).toBeNull();
     expect(rowOf(confirmOff(press(seed('live'), 'before')), 'before').paid).toBeNull();
-    expect(rowOf(seed('live'), 'reminders').paid).toBeNull();
+    expect(rowOf(seed('live'), 'reminders').paid?.name).toBe('Also by SMS');
   });
 
   it('shows the figure whether the switch is on or off: off, what turning it on would add', () => {
@@ -322,20 +324,19 @@ describe('Reminders to answer’s own figure (sc-5937), as the web’s', () => {
     );
     expect(reminderParts(words)).toBe(2);
     expect(remindersCredits(live.plan, cardAbout(live.plan))).toBe(2 * 124 + 2 * 4);
-    expect(rowOf(live, 'reminders').credits).toBe('About 256 credits');
+    expect(rowOf(live, 'reminders').paid?.credits).toBe('About 256 credits');
   });
 
   it('shows no figure switched off, with nothing paid to send, or while it cannot go', () => {
-    expect(rowOf(seed('oneOff'), 'reminders').credits).toBeNull();
-    expect(rowOf(seed('nextOne'), 'reminders').credits).toBeNull();
-    expect(rowOf(seed('draft'), 'reminders').credits).toBeNull();
-    expect(rowOf(seed('unavailable'), 'reminders').credits).toBeNull();
+    expect(rowOf(seed('oneOff'), 'reminders').paid?.credits ?? null).toBeNull();
+    expect(rowOf(seed('nextOne'), 'reminders').paid?.credits ?? null).toBeNull();
+    expect(rowOf(seed('draft'), 'reminders').paid?.credits ?? null).toBeNull();
+    expect(rowOf(seed('unavailable'), 'reminders').paid?.credits ?? null).toBeNull();
   });
 
   it('keeps Before you come’s figure beside its own switch, never on its row', () => {
-    expect(rowOf(live, 'before').credits).toBeNull();
     expect(rowOf(live, 'before').paid?.credits).toBe('About 56 credits');
-    expect(rowOf(seed('bycPaidOn'), 'reminders').credits).toBe('About 256 credits');
+    expect(rowOf(seed('bycPaidOn'), 'reminders').paid?.credits).toBe('About 256 credits');
   });
 
   it('changes as a guest answers, and has no figure with no reply-by when only Femi, reminded by email, is left to ask', () => {
@@ -344,7 +345,7 @@ describe('Reminders to answer’s own figure (sc-5937), as the web’s', () => {
     const coming = withGuests(live.plan, [{ ...kemi, answer: 'coming' }, ...rest]);
 
     expect(remindersCredits(coming, cardAbout(coming))).toBe(256 - 2 * 124);
-    expect(rowOf(seed('noReplyBy'), 'reminders').credits).toBeNull();
+    expect(rowOf(seed('noReplyBy'), 'reminders').paid?.credits ?? null).toBeNull();
   });
 
   it('counts an invitee texted in a country with no WhatsApp rate, at its SMS rate', () => {
@@ -386,11 +387,16 @@ describe('Reminders to answer’s own figure (sc-5937), as the web’s', () => {
     expect(remindersCredits(plan, cardAbout(plan), true)).toBe(one);
 
     const paidOnly: AutoState = { ...live, plan, paid: true };
-    expect(rowOf(paidOnly, 'reminders').credits).toBe(`About ${one} credits`);
-    expect(rowOf({ ...paidOnly, on: { ...live.on, before: false } }, 'reminders').credits).toBe(
-      `About ${2 * one} credits`,
+    expect(rowOf(paidOnly, 'reminders').paid?.credits).toBe(`About ${one} credits`);
+    expect(
+      rowOf({ ...paidOnly, on: { ...live.on, before: false } }, 'reminders').paid?.credits,
+    ).toBe(`About ${2 * one} credits`);
+    expect(
+      rowOf({ ...paidOnly, paid: false, remindersSms: true }, 'before').paid?.credits,
+    ).toBeNull();
+    expect(rowOf({ ...paidOnly, paid: false }, 'before').paid?.credits).toBe(
+      creditsWords(paidCredits(plan)),
     );
-    expect(rowOf({ ...paidOnly, paid: false }, 'before').paid?.credits).toBeNull();
 
     const tayo: Guest = {
       id: 2,
@@ -405,9 +411,9 @@ describe('Reminders to answer’s own figure (sc-5937), as the web’s', () => {
     const onTotal = remindersCredits(two, cardAbout(two), true) + paidCredits(two, true);
     expect(onTotal - offTotal).toBeGreaterThan(0);
     expect(onTotal - offTotal).toBeLessThan(paidCredits(two, true));
-    expect(rowOf({ ...paidOnly, plan: two, paid: false }, 'before').paid?.credits).toBe(
-      creditsWords(onTotal - offTotal),
-    );
+    expect(
+      rowOf({ ...paidOnly, plan: two, paid: false, remindersSms: true }, 'before').paid?.credits,
+    ).toBe(creditsWords(onTotal - offTotal));
 
     const remindersOff: AutoState = {
       ...paidOnly,
@@ -426,5 +432,56 @@ describe('Reminders to answer’s own figure (sc-5937), as the web’s', () => {
     );
     expect(remindersLine(0)).toBeNull();
     expect(remindersLine(292, false)).toBeNull();
+  });
+});
+
+describe('Reminders to answer by SMS only when the host ticks it (sc-163997)', () => {
+  it('starts off, with what switching it on would add beside its own switch', () => {
+    const live = seed('live');
+    const sms = rowOf(live, 'reminders').paid;
+    expect(live.remindersSms).toBe(false);
+    expect(sms?.on).toBe(false);
+    expect(sms?.credits).toBe('About 256 credits');
+    expect(rowOf(seed('remindersSmsOn'), 'reminders').paid?.credits).toBe('About 256 credits');
+  });
+
+  it('shows the switch with no figure at 0, and no switch while the main one is off', () => {
+    const none = rowOf(seed('remindersSmsNone'), 'reminders').paid;
+    expect(none?.on).toBe(true);
+    expect(none?.credits).toBeNull();
+    expect(rowOf(seed('oneOff'), 'reminders').paid).toBeNull();
+  });
+
+  it('turns on and off with no confirm, saying only which, and not on a draft', () => {
+    const on = pressRemindersSms(seed('live'));
+    expect(on.remindersSms).toBe(true);
+    expect(on.confirm).toBeNull();
+    expect(on.said).toBe('Also by SMS is on.');
+    expect(pressRemindersSms(on).said).toBe('Also by SMS is off.');
+    expect(pressRemindersSms(seed('draft')).remindersSms).toBe(false);
+  });
+
+  it('words the checkbox in its two plural families, the second left out at 0', () => {
+    expect(remindersTick(1, 0, true, false)).toEqual({
+      label: 'Also send Reminders to answer by SMS',
+      cost: 'Up to about 1 credit if nobody answers.',
+      missed: null,
+    });
+    expect(remindersTick(292, 1, true, false)?.missed).toBe(
+      'Without SMS, 1 guest with no email address will miss these reminders.',
+    );
+    expect(remindersTick(292, 3, true, false)).toEqual({
+      label: 'Also send Reminders to answer by SMS',
+      cost: 'Up to about 292 credits if nobody answers.',
+      missed: 'Without SMS, 3 guests with no email address will miss these reminders.',
+    });
+  });
+
+  it('shows no checkbox while the setting is on, with Reminders to answer off, or at 0, and sc-5937’s line only while it is on', () => {
+    expect(remindersTick(292, 1, true, true)).toBeNull();
+    expect(remindersTick(292, 1, false, false)).toBeNull();
+    expect(remindersTick(0, 1, true, false)).toBeNull();
+    expect(remindersLine(292, true, false)).toBeNull();
+    expect(remindersLine(292, true, true)).not.toBeNull();
   });
 });

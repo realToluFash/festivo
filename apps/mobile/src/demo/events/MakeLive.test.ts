@@ -59,7 +59,7 @@ function run(
 const MAKE: readonly LiveAction[] = [{ type: 'confirm', hostError: null }, { type: 'made' }];
 
 describe('Make live’s states (sc-3971)', () => {
-  it('are the board’s twenty-two, sc-45251’s three, sc-48601’s three and sc-156159’s one, in its order, all on the event’s page', () => {
+  it('are the board’s twenty-two, sc-45251’s three, sc-48601’s three, sc-156159’s one and sc-163997’s one, in its order, all on the event’s page', () => {
     expect(MAKE_LIVE_STATES).toEqual([
       'makeLive',
       'makeLiveMaking',
@@ -78,6 +78,7 @@ describe('Make live’s states (sc-3971)', () => {
       'makeLiveOfferWhatsApp',
       'makeLiveOfferWhatsAppOnly',
       'makeLiveOfferWhatsAppWaits',
+      'makeLiveOfferNoEmail',
       'makeLiveOfferSending',
       'makeLiveOfferSent',
       'makeLiveOfferNotYet',
@@ -92,7 +93,7 @@ describe('Make live’s states (sc-3971)', () => {
       'madeLive',
       'makeLiveOfferMessagesStopped',
     ]);
-    expect(MAKE_LIVE_STATES).toHaveLength(30);
+    expect(MAKE_LIVE_STATES).toHaveLength(31);
     for (const state of MAKE_LIVE_STATES) expect(EVENT_STATES).toContain(state);
   });
 

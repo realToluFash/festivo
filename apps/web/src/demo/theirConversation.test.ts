@@ -59,6 +59,13 @@ describe('Their conversation’s row on a guest (sc-3976, #172495)', () => {
     ).toBe('Yes. · Email and SMS · Not sent');
   });
 
+  it('shows Soirely’s message after a first WhatsApp tap as the latest (sc-46343)', () => {
+    expect(conversationRowOf(THEIR_CONVERSATIONS.conversationTapFirst)).toEqual({
+      title: '2 messages',
+      line: 'Thank you. We have told Adaeze Obi and Tunde Bakare that you are not coming. · WhatsApp · Read',
+    });
+  });
+
   it('says Sending and Not sent, Not sent when every channel failed', () => {
     const answer = (got: 'sending' | 'notSent') =>
       conversationRowOf({

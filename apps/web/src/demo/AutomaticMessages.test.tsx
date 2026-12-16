@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -229,6 +229,10 @@ describe('The way in from the Messages list (sc-3974, #107681)', () => {
     fireEvent.click(reminders);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(reminders.getAttribute('aria-checked')).toBe('true');
+    const sms = toggle('Also by SMS');
+    expect(sms.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(sms);
+    expect(sms.getAttribute('aria-checked')).toBe('false');
   });
 });
 
@@ -545,24 +549,46 @@ describe('A day’s Before you come, sent (sc-4329)', () => {
   });
 });
 
-describe('Reminders to answer’s figure (sc-5937)', () => {
+describe('Reminders to answer’s Also by SMS and its figure (sc-5937, sc-163997)', () => {
   const words = () => document.getElementById('am-reminders-when');
+  const sms = () => toggle('Also by SMS');
 
-  it('shows what its sends still to go would take under its description, and nothing once off', async () => {
+  it('shows the second switch off, with what turning it on would add beside it, not under the description', async () => {
     await open('live');
-    expect(words()?.textContent).toContain('About 256 credits');
-    expect(toggle('Reminders to answer').getAttribute('aria-describedby')).toContain(
-      'am-reminders-when',
+    expect(sms().getAttribute('aria-checked')).toBe('false');
+    expect(words()?.textContent).not.toContain('credits');
+    const figure = document.getElementById(
+      (sms().getAttribute('aria-describedby') ?? '').split(' ')[0] ?? '',
     );
+    expect(figure?.textContent).toBe('About 256 credits');
   });
 
-  it('shows none once switched off', async () => {
+  it('turns on and off without asking, keeps focus, and says it', async () => {
+    await open('live');
+    sms().focus();
+    fireEvent.click(sms());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sms().getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(sms());
+    expect(screen.getByText('Also by SMS is on.')).toBeTruthy();
+    fireEvent.click(sms());
+    expect(screen.getByText('Also by SMS is off.')).toBeTruthy();
+  });
+
+  it('shows the figure on, and none at 0 with the switch still there', async () => {
+    await open('remindersSmsOn');
+    expect(sms().getAttribute('aria-checked')).toBe('true');
+    expect(document.getElementById('am-reminders-paid-credits')?.textContent).toBe(
+      'About 256 credits',
+    );
+    cleanup();
+    await open('remindersSmsNone');
+    expect(sms().getAttribute('aria-checked')).toBe('true');
+    expect(document.getElementById('am-reminders-paid-credits')).toBeNull();
+  });
+
+  it('has no second switch once Reminders to answer is off', async () => {
     await open('oneOff');
-    expect(words()?.textContent).not.toContain('credits');
-  });
-
-  it('shows none when nobody owing is texted', async () => {
-    await open('nextOne');
-    expect(words()?.textContent).not.toContain('credits');
+    expect(screen.queryByRole('switch', { name: 'Also by SMS' })).toBeNull();
   });
 });

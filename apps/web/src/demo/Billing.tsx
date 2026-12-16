@@ -28,6 +28,9 @@ import {
 } from './billing.ts';
 import { type Hosted, HostedStandIn, WaitInset } from './BillingStandIns.tsx';
 import { buyerOf } from './comparePlans.ts';
+import { rowOf } from './countryRows.ts';
+import { buyerIn, providerRate } from './pricing.ts';
+import { countryOfCurrency } from './priceTier.ts';
 import { CardLedger, LedgerBones } from './Credits.tsx';
 import {
   CREDITS_WORDS,
@@ -48,7 +51,12 @@ import { MessageRates } from './MessageRates.tsx';
 import { ORG_COUNTRY, RATES_WORDS, TODAY } from './messageRates.ts';
 import { OfflineBox } from './DemoOffline.tsx';
 import { aStateOf } from './planBillingA.ts';
-import { planChangeOf, startsOnEnterprise } from './planChange.ts';
+import {
+  type PlanChangeStart,
+  type PlanChangeState,
+  planChangeOf,
+  startsOnEnterprise,
+} from './planChange.ts';
 import { Settings } from './Settings.tsx';
 import { EventsShell } from './EventParts.tsx';
 import { SIDEBAR_EVENTS, viewerOf } from './settings.ts';
@@ -163,6 +171,39 @@ function startOf(state: BillingState, now: number): Start {
   }
 }
 
+const COUNTRY = /^[A-Z]{2}$/;
+
+/** A plan change for the billing account's country (`?country=`, sc-181855), whose row sets the currency and the tax; with none, the country the sample currency stands for. */
+function changeStart(
+  state: PlanChangeState,
+  params: URLSearchParams,
+  currency: Currency,
+  taxId: boolean,
+): PlanChangeStart {
+  const given = params.get('country');
+  const shownRaw = params.get('shown');
+  const shown = shownRaw != null && COUNTRY.test(shownRaw) ? shownRaw : null;
+  if (given == null || !COUNTRY.test(given)) {
+    return {
+      state,
+      currency,
+      buyer: buyerOf(currency, taxId),
+      country: countryOfCurrency(currency),
+      shown,
+    };
+  }
+  const row = rowOf(given);
+  const buyer = buyerIn(row, providerRate(given));
+
+  return {
+    state,
+    currency: row.currency,
+    buyer: taxId ? { ...buyer, withTax: false } : buyer,
+    country: given,
+    shown,
+  };
+}
+
 /** Settings › Plan and billing (Billing.dc.html, page 37), Tweak checkout (sc-3933), on sample data. */
 export function Billing() {
   const [params] = useSearchParams();
@@ -184,7 +225,7 @@ export function Billing() {
         billing={{
           state: startsOnEnterprise(change) ? 'a' : 'a-free',
           lang,
-          change: { state: change, currency, buyer: buyerOf(currency, taxId) },
+          change: changeStart(change, params, currency, taxId),
         }}
       />
     );

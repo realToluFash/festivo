@@ -105,13 +105,16 @@ function PricingBoard({ state, browser }: { state: PricingState; browser: string
       <main id="content" className="demo-page-main pr-main">
         <div className="pr-column">
           <h1 className="pr-title">{w.title}</h1>
-          <CountryPicker
-            lang={lang}
-            label={w.country}
-            country={country}
-            startOpen={state.picker === true}
-            onChoose={setCountry}
-          />
+          <div className="pr-for">
+            <CountryPicker
+              lang={lang}
+              label={w.country}
+              country={country}
+              startOpen={state.picker === true}
+              onChoose={setCountry}
+            />
+            <p className="pr-billing-line">{w.billingLine}</p>
+          </div>
           <Plans state={state} lang={lang} dateLocale={locale} country={country} />
         </div>
       </main>
@@ -210,7 +213,7 @@ function Plan({
   const id = useId();
   const locale = numberTag(lang);
   const row = rowOf(country);
-  const price = planPrice(plan, row, providerRate(country, providerSays), published);
+  const price = planPrice(plan, row, providerRate(country, providerSays), published, country);
   const enterprise = plan === 'enterprise';
   const paid = plan !== 'free';
   const offer = enterprise && offerShows(country, today);
