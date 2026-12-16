@@ -65,6 +65,7 @@ import {
   passkeyCount,
   removeAsk,
 } from '../kit/passkeyFactors.ts';
+import type { Biometry } from '../../modules/passkey/index.ts';
 import { askPasskey, makePasskey, passkeyKind, passkeysHere } from '../passkey.ts';
 import { PROVIDER_NAMES, confirmWithProvider } from '../providerSignIn.ts';
 import { heldProof } from '../recentProof.ts';
@@ -898,6 +899,8 @@ export function SecurityPage({
           account={account}
           acting={acted?.provider ?? 'google'}
           twoFactorOn={on}
+          passkeyAfter={passkeys > 0 && here}
+          biometry={biometry}
           email={email}
           opener={opener}
           onClose={() => setScreen(null)}
@@ -1015,10 +1018,15 @@ function ProofStep({
   onClose,
   onProved,
   recoveryOnly,
+  passkeyAfter,
+  biometry,
   onCode,
 }: {
   open: boolean;
   proof: Proof;
+  /** With a passkey, the step after the password or the provider is the sheet, with a code instead. */
+  passkeyAfter: boolean;
+  biometry: Biometry;
   /** Passkeys and no app: the code it takes is a recovery code. */
   recoveryOnly: boolean;
   account: Account;
@@ -1037,7 +1045,12 @@ function ProofStep({
     proof === 'everywhere'
       ? confirmWith(account.hasPassword, account.providers)
       : proveWith(account.hasPassword, account.providers, acting);
-  const proving = useProof(codeOnly ? 'password' : via, twoFactorOn);
+  const proving = useProof(
+    codeOnly ? 'password' : via,
+    twoFactorOn && !(passkeyAfter && !codeOnly),
+  );
+  const [stage, setStage] = useState<'first' | 'passkey' | 'code'>('first');
+  const typed = useRef('');
   const tripVia = codeOnly || via === 'password' || via == null ? null : via;
   const provider = tripVia == null ? null : PROVIDER_NAMES[tripVia];
   const [limitedUntil, setLimitedUntil] = useState<Date | null>(null);
@@ -1101,73 +1114,108 @@ function ProofStep({
           ? t('twoFactorCard.offEmail', { email })
           : proof === 'everywhere'
             ? t('devices.everywhereCodeHelp')
-            : codeHelp(t, stepTwo),
+            : stage === 'code' && recoveryOnly
+              ? t('passkey.recoveryHelp')
+              : codeHelp(t, stepTwo),
     instead: provider,
     trip: tripVia == null ? undefined : { provider: tripVia, signedIn: proving.signedIn },
     limited,
   };
 
   return (
-    <ConfirmScreen
-      open={open}
-      asks={asks}
-      opener={opener}
-      onClose={onClose}
-      blankFirst={() => !spent.current}
-      onContinue={async (password, code): Promise<ConfirmSays | null> => {
-        if (spent.current) {
-          const next = pressAfterLimit(heldProof(), proving.codeAsked);
-          if (typeof next === 'object') {
-            const said = await onProved(next.resend, false);
-            if (said?.limitedUntil == null) return said;
+    <>
+      <PasskeyScreen
+        open={open && stage === 'passkey'}
+        mode="proof"
+        biometry={biometry}
+        lead={t('passkey.confirmLead')}
+        startSheet
+        opener={opener}
+        onSheet={async () => {
+          try {
+            const answer = await askPasskey(await api.passkeyOptions('proof'));
+            if (answer == null) return 'closed';
+            const outcome = await proving.submit(typed.current, { passkey: answer });
+            if (outcome.kind === 'proved') {
+              await onProved(outcome.proof, true);
+              return 'done';
+            }
+
+            return outcome.kind === 'refused' ? { refused: outcome.refusal.message } : 'closed';
+          } catch (refusal) {
+            return { refused: codeRefusal(refusal, t, dateLocale()) };
+          }
+        }}
+        onCancel={onClose}
+        onCodeInstead={() => setStage('code')}
+      />
+      <ConfirmScreen
+        open={open && stage !== 'passkey'}
+        asks={asks}
+        opener={opener}
+        onClose={onClose}
+        blankFirst={() => !spent.current}
+        onContinue={async (password, code): Promise<ConfirmSays | null> => {
+          if (spent.current) {
+            const next = pressAfterLimit(heldProof(), proving.codeAsked);
+            if (typeof next === 'object') {
+              const said = await onProved(next.resend, false);
+              if (said?.limitedUntil == null) return said;
+              setLimitedUntil(said.limitedUntil);
+
+              return { password: null, code: null, checked: false };
+            }
+            spent.current = false;
+            if (next === 'startOver') {
+              proving.lapse();
+
+              return { password: null, code: null, checked: false };
+            }
+            proving.startOver();
+          }
+          const blank = {
+            password: asks.password && password === '' ? t('waysCard.passwordBlank') : null,
+            code: asks.code && code.trim() === '' ? t('waysCard.codeBlank') : null,
+          };
+          if (blank.password != null || blank.code != null) return { ...blank, checked: true };
+          if (codeOnly) {
+            const refused = await onCode(code.trim());
+
+            return refused == null ? null : { password: null, code: refused, checked: false };
+          }
+          const outcome = await proving.submit(password, code);
+          if (outcome.kind === 'codeAsked' && passkeyAfter && stage === 'first') {
+            typed.current = password;
+            setStage('passkey');
+
+            return { password: null, code: null, checked: false };
+          }
+          if (outcome.kind === 'proved') {
+            const said = await onProved(outcome.proof, outcome.codeSpent);
+            if (said?.limitedUntil == null || tripVia == null) return said;
+            spent.current = true;
             setLimitedUntil(said.limitedUntil);
 
             return { password: null, code: null, checked: false };
           }
-          spent.current = false;
-          if (next === 'startOver') {
-            proving.lapse();
+          if (outcome.kind !== 'refused') return { password: null, code: null, checked: false };
+          const { field, message, until } = outcome.refusal;
+          if (proof === 'everywhere' && tripVia != null && until != null) {
+            setLimitedUntil(until);
 
             return { password: null, code: null, checked: false };
           }
-          proving.startOver();
-        }
-        const blank = {
-          password: asks.password && password === '' ? t('waysCard.passwordBlank') : null,
-          code: asks.code && code.trim() === '' ? t('waysCard.codeBlank') : null,
-        };
-        if (blank.password != null || blank.code != null) return { ...blank, checked: true };
-        if (codeOnly) {
-          const refused = await onCode(code.trim());
 
-          return refused == null ? null : { password: null, code: refused, checked: false };
-        }
-        const outcome = await proving.submit(password, code);
-        if (outcome.kind === 'proved') {
-          const said = await onProved(outcome.proof, outcome.codeSpent);
-          if (said?.limitedUntil == null || tripVia == null) return said;
-          spent.current = true;
-          setLimitedUntil(said.limitedUntil);
-
-          return { password: null, code: null, checked: false };
-        }
-        if (outcome.kind !== 'refused') return { password: null, code: null, checked: false };
-        const { field, message, until } = outcome.refusal;
-        if (proof === 'everywhere' && tripVia != null && until != null) {
-          setLimitedUntil(until);
-
-          return { password: null, code: null, checked: false };
-        }
-
-        return {
-          password: field === 'password' ? message : null,
-          code: field === 'code' ? message : null,
-          checked: false,
-          other: field === 'failed' ? message : null,
-        };
-      }}
-      testID="security.confirm"
-    />
+          return {
+            password: field === 'password' ? message : null,
+            code: field === 'code' ? message : null,
+            checked: false,
+            other: field === 'failed' ? message : null,
+          };
+        }}
+        testID="security.confirm"
+      />
+    </>
   );
 }
 
