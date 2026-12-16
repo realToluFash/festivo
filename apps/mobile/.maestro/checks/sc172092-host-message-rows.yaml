@@ -1,0 +1,43 @@
+# sc-172092: a message a host sends (${TITLE}) on ${EV}, its Who it reached top to foot, so its rows can be compared with Before you come's. ${SHOT} names the screenshots.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: '.*${TITLE}.*'
+    timeout: 30000
+- tapOn: '.*${TITLE}.*'
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.whoItReached}}.*'
+    timeout: 15000
+- tapOn: '{{t:eventMessages.whoItReached}}.*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 10000
+- tapOn: '{{t:eventMessages.who.filter}}.*'
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.receipt.reached}}\W+9'
+    timeout: 10000
+- tapOn: '{{t:eventMessages.receipt.reached}}\W+9'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 10000
+- takeScreenshot: ${SHOT}-1
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 10000
+- takeScreenshot: ${SHOT}-2
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 10000
+- takeScreenshot: ${SHOT}-3
