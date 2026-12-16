@@ -6,6 +6,9 @@ export const AUTO_STATES = [
   'live',
   'bycEmailOnly',
   'bycPaidOn',
+  'bycPaidOnEs',
+  'bycPaidOnFr',
+  'bycPaidOnPt',
   'alreadyGone',
   'alreadyGonePaid',
   'alreadyGoneRecovery',
@@ -34,6 +37,12 @@ export const AUTO_STATE_WHAT: Record<AutoStateName, string> = {
   bycEmailOnly:
     'Before you come by email only: Also by SMS and WhatsApp off, with what it would add',
   bycPaidOn: 'Before you come also by SMS and WhatsApp: 12 guests, with its credits',
+  bycPaidOnEs:
+    'The same in Spanish: Por SMS y WhatsApp, Activado, Aproximadamente 56 créditos, the estimate below on a phone',
+  bycPaidOnFr:
+    'The same in French: Par SMS et WhatsApp, Activé, Environ 56 crédits, WhatsApp kept whole',
+  bycPaidOnPt:
+    'The same in Portuguese: Por SMS e WhatsApp, Ativado, Cerca de 56 créditos, WhatsApp kept whole',
   alreadyGone:
     'The day’s Before you come has gone: Sent on, and what texting the guests with no email would take',
   alreadyGonePaid:
@@ -106,6 +115,38 @@ export type AutoState = {
   said: string;
   /** Before you come's recovery texts and WhatsApps still waiting from Who it reached (sc-172092): Turn off counts and cancels them. */
   recovering?: number;
+  /** The paid-texts row in another locale, for its narrow layout (sc-183125): the rest of the card stays English. */
+  lang?: PaidLang;
+};
+
+export type PaidLang = 'es' | 'fr' | 'pt';
+
+/** eventMessages.automatic's beforeTexts, credits and on/off, word for word from the app's catalogues. */
+const PAID_WORDS: Record<
+  PaidLang,
+  { name: string; one: string; other: string; on: string; off: string }
+> = {
+  es: {
+    name: 'Por SMS y WhatsApp',
+    one: 'Aproximadamente {count} crédito',
+    other: 'Aproximadamente {count} créditos',
+    on: 'Activado',
+    off: 'Desactivado',
+  },
+  fr: {
+    name: 'Par SMS et WhatsApp',
+    one: 'Environ {count} crédit',
+    other: 'Environ {count} crédits',
+    on: 'Activé',
+    off: 'Désactivé',
+  },
+  pt: {
+    name: 'Por SMS e WhatsApp',
+    one: 'Cerca de {count} crédito',
+    other: 'Cerca de {count} créditos',
+    on: 'Ativado',
+    off: 'Desativado',
+  },
 };
 
 export const EVENT = 'Adaeze and Tobi’s wedding';
@@ -520,7 +561,13 @@ export function creditsWords(count: number): string {
   return count === 1 ? fill(AW.credits_one, { count }) : fill(AW.credits_other, { count });
 }
 
-export type PaidView = { name: string; on: boolean; live: boolean; credits: string | null };
+export type PaidView = {
+  name: string;
+  on: boolean;
+  live: boolean;
+  credits: string | null;
+  words: { on: string; off: string };
+};
 
 export type RowView = {
   key: AutoKey;
@@ -570,6 +617,7 @@ function remindersPaidOf(s: AutoState): PaidView {
     on: s.remindersSms,
     live: s.plan.published,
     credits: credits > 0 ? creditsWords(credits) : null,
+    words: { on: AW.on, off: AW.off },
   };
 }
 
@@ -581,12 +629,18 @@ function paidOf(s: AutoState): PaidView {
       ? 0
       : remindersCredits(s.plan, about, false) - remindersCredits(s.plan, about, true);
   const credits = paidCredits(s.plan, s.paid) - overlap;
+  const words = s.lang == null ? null : PAID_WORDS[s.lang];
+  const figure =
+    words == null
+      ? creditsWords(credits)
+      : fill(credits === 1 ? words.one : words.other, { count: credits });
 
   return {
-    name: AW.paid,
+    name: words?.name ?? AW.paid,
     on: s.paid,
     live: s.plan.published,
-    credits: credits > 0 ? creditsWords(credits) : null,
+    credits: credits > 0 ? figure : null,
+    words: words ?? { on: AW.on, off: AW.off },
   };
 }
 
@@ -781,6 +835,12 @@ export function seed(name: AutoStateName): AutoState {
       };
     case 'bycPaidOn':
       return { ...base, paid: true };
+    case 'bycPaidOnEs':
+      return { ...base, paid: true, lang: 'es' };
+    case 'bycPaidOnFr':
+      return { ...base, paid: true, lang: 'fr' };
+    case 'bycPaidOnPt':
+      return { ...base, paid: true, lang: 'pt' };
     case 'alreadyGone':
       return {
         ...base,

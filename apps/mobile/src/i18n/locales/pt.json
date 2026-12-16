@@ -4219,9 +4219,9 @@
         "pause": "Tabuleiro em pausa",
         "carryOn": "Tabuleiro retomado"
       },
-      "stepsWaiting_one": "{{count, number}} step waiting to send. It sends when the connection is back.",
-      "stepsWaiting_many": "{{count, number}} steps waiting to send. They send when the connection is back.",
-      "stepsWaiting_other": "{{count, number}} steps waiting to send. They send when the connection is back.",
+      "stepsWaiting_one": "{{count, number}} ação por enviar. Envio automático quando a ligação voltar.",
+      "stepsWaiting_many": "{{count, number}} de ações por enviar. Envio automático quando a ligação voltar.",
+      "stepsWaiting_other": "{{count, number}} ações por enviar. Envio automático quando a ligação voltar.",
       "givenYou": "Tabuleiro para si",
       "givenLine": "O tabuleiro de {{table}}, que {{lead}} lhe passou."
     },

@@ -81,33 +81,33 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
   it('has the spec’s 42 states, the notice’s 3, Who it reached’s 8, sc-3942’s 3, sc-3960’s 13, sc-3963’s 9, sc-3950’s 3, sc-3954’s 6, sc-3976’s 24, sc-3971’s 16, sc-3946’s 7, sc-3966’s 7 more, sc-45251’s 14, sc-3978’s 6, sc-4330’s 45 with sc-171830’s 2 WhatsApp-only waits and #182411’s 2 texts-only waits, sc-46343’s 19, sc-3942’s 5 refusals, its 10 Choose guests and sc-3974’s list that did not load and its 4 automatic send states, sc-83081’s bell with its 11 and sc-84143’s one, sc-115363’s 3, sc-3932’s 15, sc-134137’s 9, sc-134174’s 7, sc-4329’s 4 Before you come sends, sc-156159’s 5 stopped states, sc-162660’s 2 To row states, sc-163882’s 15 credits warnings, sc-3966’s 2 resends, one that left some out and one short of credits for Ask an owner, its 2 sent on their page only, sc-171229’s 5 past the hourly limit, ux #172989’s 5 New messages cancelled elsewhere, sc-172092’s 2 with Before you come switched off, sc-174692’s 2 with nobody left, sc-3976’s 3 for a message to many marked done, sc-178356’s 2 follow-ups counting only guests still on the list, sc-178811’s 2 Invitation states with a guest list that did not load, sc-163997’s check with the reminders’ SMS box, and #179022’s 8 requests that did not go, in order, each linked once from the demo home', () => {
     const keys = MESSAGE_STATES.map((one) => one.key);
 
-    expect(keys).toHaveLength(396);
-    expect(keys.slice(271, 276)).toEqual(REFUSAL_STATES.map((one) => one.key));
-    expect(keys.slice(276, 286)).toEqual(CHOOSE_STATES.map((one) => one.key));
-    expect(keys[286]).toBe('notLoaded');
-    expect(keys.slice(287, 291)).toEqual([
+    expect(keys).toHaveLength(398);
+    expect(keys.slice(273, 278)).toEqual(REFUSAL_STATES.map((one) => one.key));
+    expect(keys.slice(278, 288)).toEqual(CHOOSE_STATES.map((one) => one.key));
+    expect(keys[288]).toBe('notLoaded');
+    expect(keys.slice(289, 293)).toEqual([
       'automaticSent',
       'automaticSentOpen',
       'automaticSentLoading',
       'automaticSentBoth',
     ]);
-    expect(keys.slice(291, 304)).toEqual(['bell', ...BELL_STATES.map((one) => one.key)]);
-    expect(keys.slice(304, 320)).toEqual(HELD_STATES.map((one) => one.key));
-    expect(keys.slice(320, 329)).toEqual(SLOW_ANSWER_STATES.map((one) => one.key));
-    expect(keys.slice(329, 336)).toEqual(NOT_CANCELLED_STATES.map((one) => one.key));
-    expect(keys.slice(336, 340)).toEqual(BEFORE_SENT_STATES.map((one) => one.key));
-    expect(keys.slice(340, 345)).toEqual(STOPPED_STATES.map((one) => one.key));
-    expect(keys.slice(345, 347)).toEqual(['toRowAll', 'toRowSaved']);
-    expect(keys.slice(347, 364)).toEqual(CREDITS_WARNING_STATES.map((one) => one.key));
-    expect(keys.slice(364, 366)).toEqual(['resendLeftOut', 'resendShortAsk']);
-    expect(keys.slice(366, 368)).toEqual(['sentPageOnly', 'sentPageOnlyResent']);
-    expect(keys.slice(368, 373)).toEqual(CANCELLED_AWAY_STATES.map((one) => one.key));
-    expect(keys.slice(373, 375)).toEqual(BEFORE_OFF_STATES.map((one) => one.key));
-    expect(keys.slice(375, 377)).toEqual(['invitedGone', 'invitedGoneReached']);
-    expect(keys.slice(377, 380)).toEqual(['manyNeedsYou', 'manyDone', 'manyDoneReadOnly']);
-    expect(keys.slice(380, 386)).toEqual(CANCEL_BESIDE_STATES.map((one) => one.key));
-    expect(keys.slice(386, 388)).toEqual(['followFewer', 'followGone']);
-    expect(keys.slice(388, 396)).toEqual(FAILED_STATES.map((one) => one.key));
+    expect(keys.slice(293, 306)).toEqual(['bell', ...BELL_STATES.map((one) => one.key)]);
+    expect(keys.slice(306, 322)).toEqual(HELD_STATES.map((one) => one.key));
+    expect(keys.slice(322, 331)).toEqual(SLOW_ANSWER_STATES.map((one) => one.key));
+    expect(keys.slice(331, 338)).toEqual(NOT_CANCELLED_STATES.map((one) => one.key));
+    expect(keys.slice(338, 342)).toEqual(BEFORE_SENT_STATES.map((one) => one.key));
+    expect(keys.slice(342, 347)).toEqual(STOPPED_STATES.map((one) => one.key));
+    expect(keys.slice(347, 349)).toEqual(['toRowAll', 'toRowSaved']);
+    expect(keys.slice(349, 366)).toEqual(CREDITS_WARNING_STATES.map((one) => one.key));
+    expect(keys.slice(366, 368)).toEqual(['resendLeftOut', 'resendShortAsk']);
+    expect(keys.slice(368, 370)).toEqual(['sentPageOnly', 'sentPageOnlyResent']);
+    expect(keys.slice(370, 375)).toEqual(CANCELLED_AWAY_STATES.map((one) => one.key));
+    expect(keys.slice(375, 377)).toEqual(BEFORE_OFF_STATES.map((one) => one.key));
+    expect(keys.slice(377, 379)).toEqual(['invitedGone', 'invitedGoneReached']);
+    expect(keys.slice(379, 382)).toEqual(['manyNeedsYou', 'manyDone', 'manyDoneReadOnly']);
+    expect(keys.slice(382, 388)).toEqual(CANCEL_BESIDE_STATES.map((one) => one.key));
+    expect(keys.slice(388, 390)).toEqual(['followFewer', 'followGone']);
+    expect(keys.slice(390, 398)).toEqual(FAILED_STATES.map((one) => one.key));
     expect(keys.slice(101, 104)).toEqual(['whatsAppLine', 'checkWhatsApp', 'whatsAppRead']);
     expect(keys.slice(104, 110)).toEqual([
       'channelsWrite',
@@ -133,10 +133,10 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       'tallFollowUp',
     ]);
     expect(keys.slice(123, 134)).toEqual(WAITS_STATES.map((one) => one.key));
-    expect(keys.slice(134, 159)).toEqual(NOTICE_STATES.map((one) => one.key));
-    expect(keys.slice(159, 178)).toEqual(INVITE_STATES.map((one) => one.key));
-    expect(keys.slice(178, 185)).toEqual(SMS_STATES.map((one) => one.key));
-    expect(keys.slice(205, 252)).toEqual(TELL_STATES.map((one) => one.key));
+    expect(keys.slice(134, 161)).toEqual(NOTICE_STATES.map((one) => one.key));
+    expect(keys.slice(161, 180)).toEqual(INVITE_STATES.map((one) => one.key));
+    expect(keys.slice(180, 187)).toEqual(SMS_STATES.map((one) => one.key));
+    expect(keys.slice(207, 254)).toEqual(TELL_STATES.map((one) => one.key));
     expect(keys.slice(0, 3)).toEqual(['first', 'loading', 'inUse']);
     expect(keys.slice(6, 10)).toEqual([
       'channelReply',
@@ -165,7 +165,7 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       'editCancelled',
       'editTooLate',
     ]);
-    expect(new Set(keys).size).toBe(396);
+    expect(new Set(keys).size).toBe(398);
     expect(
       MESSAGES_PAGES.flatMap((page) => page.states.map((one) => one.to)).filter(
         (to) => !to.includes('/messages/automatic'),
