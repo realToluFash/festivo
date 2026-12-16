@@ -639,6 +639,7 @@ export function EventMessages({
   const alertRef = useRef<ViewInstance>(null);
   /** A Cancel on its way for each message, so one never blocks another's (lead's #171748 on sc-134137). */
   const stopping = useRef(new Set<string>());
+  const backInTheBoxOnce = useRef(new Set<string>());
   const [cancelOut, setCancelOut] = useState<ReadonlySet<string>>(() => new Set());
   const key = useRef<SendKey | null>(null);
   const headRef = useRef<TextHandle>(null);
@@ -1636,6 +1637,7 @@ export function EventMessages({
     cancelAnswered(
       gate.write(() => api.stopGuestMessageCountdown(event.id, id)),
       () => countdownRunOut(counting),
+      { late: () => stopped(message, id) },
     )
       .then(
         () => stopped(message, id),
@@ -1661,6 +1663,10 @@ export function EventMessages({
           ? null
           : { written: writtenOf(message), follows: message.follows, sentAt: message.sentAt };
 
+    if (message?.goes !== 'later') {
+      if (backInTheBoxOnce.current.has(id)) return;
+      backInTheBoxOnce.current.add(id);
+    }
     setSent((one) => (one?.id === id ? null : one));
     setNewMessages((was) => was.filter((one) => one.id !== id));
     setMissed((one) => (one?.id === id ? null : one));

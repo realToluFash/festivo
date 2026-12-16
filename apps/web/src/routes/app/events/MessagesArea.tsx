@@ -31,9 +31,11 @@ import {
 } from '@soirely/api-client';
 import type { TFunction } from 'i18next';
 import {
+  type Dispatch,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
+  type SetStateAction,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -373,7 +375,7 @@ interface Desk {
   say: (words: string, then?: () => void) => void;
   /** The Cancel that did not stop a message, said with it until the next send (sc-134174). */
   missed: Missed | null;
-  miss: (missed: Missed | null) => void;
+  miss: Dispatch<SetStateAction<Missed | null>>;
 }
 
 /** Which message, its line, and how many Cancels have failed on it, so a repeat with the same words is said again. */
@@ -4826,6 +4828,7 @@ function MessagePane({
   const counted = counts.at(-1)?.id ?? null;
   /** A Cancel on its way for each message, so one never blocks another's. */
   const stopping = useRef(new Set<string>());
+  const backInTheBoxOnce = useRef(new Set<string>());
   const goneWithFocus = useRef<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
@@ -4835,8 +4838,11 @@ function MessagePane({
   /** Nothing went: a follow-up or New goes back in the box, and a Send now is Scheduled again with focus on its Send now. */
   function stopped(one: GuestMessageDetails, restored?: MessageRead): void {
     if (desk.missed?.id === one.id) desk.miss(null);
-    if (one.goes !== 'later') onCancelled(one);
-    else {
+    if (one.goes !== 'later') {
+      if (backInTheBoxOnce.current.has(one.id)) return;
+      backInTheBoxOnce.current.add(one.id);
+      onCancelled(one);
+    } else {
       if (restored == null) setOver((n) => n + 1);
       else onRead(restored);
       if (restored == null || restored.message.state === 'scheduled')
@@ -4853,20 +4859,23 @@ function MessagePane({
     const stop = () => api.stopGuestMessageCountdown(desk.event.id, one.id);
     const cancelOutsideGate = one.kind === 'message' && one.goes !== 'later';
     const answer = cancelOutsideGate ? stop() : gate.write(stop);
-    cancelAnswered(answer, () => countdownRunOut(one))
-      .then(
-        (restored) => {
-          if (one.goes !== 'later' || restored != null) holdCountdown(one, null);
-          stopped(one, restored == null ? undefined : { message: restored, at: Date.now() });
-        },
-        (error: unknown) => {
-          const refusal = cancelRefusal(error, countdownRunOut(one));
-          if (one.goes !== 'later' || refusal !== 'cancelled') holdCountdown(one, null);
-          if (refusal === 'cancelled') return stopped(one);
-          desk.miss({ id: one.id, line: refusal, tries: tries + 1 });
-          setOver((n) => n + 1);
-        },
-      )
+    const confirmed = (restored: GuestMessageDetails | undefined) => {
+      if (one.goes !== 'later' || restored != null) holdCountdown(one, null);
+      stopped(one, restored == null ? undefined : { message: restored, at: Date.now() });
+    };
+    cancelAnswered(answer, () => countdownRunOut(one), {
+      late: (restored) => {
+        desk.miss((missed) => (missed?.id === one.id ? null : missed));
+        confirmed(restored);
+      },
+    })
+      .then(confirmed, (error: unknown) => {
+        const refusal = cancelRefusal(error, countdownRunOut(one));
+        if (one.goes !== 'later' || refusal !== 'cancelled') holdCountdown(one, null);
+        if (refusal === 'cancelled') return stopped(one);
+        desk.miss({ id: one.id, line: refusal, tries: tries + 1 });
+        setOver((n) => n + 1);
+      })
       .finally(() => {
         stopping.current.delete(one.id);
       });
