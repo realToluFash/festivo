@@ -31,6 +31,10 @@ function retry(): HTMLElement {
   return screen.getByRole('button', { name: 'Try again' });
 }
 
+async function ms(count: number): Promise<void> {
+  await act(() => vi.advanceTimersByTime(count));
+}
+
 async function seconds(count: number): Promise<void> {
   for (let second = 0; second < count; second += 1) await act(() => vi.advanceTimersByTime(1000));
 }
@@ -82,6 +86,20 @@ describe('Write it once when the guest list did not load (sc-182975)', () => {
     expect(preview().getAttribute('aria-disabled')).toBe('false');
     fireEvent.click(preview());
     expect(await screen.findByRole('heading', { level: 3, name: /will see it$/u })).toBeDefined();
+  });
+
+  it('a second press while busy neither asks again nor starts the ask over', SLOW, async () => {
+    await messages('composeListFailedAgain');
+    pressRetry();
+    await ms(500);
+    fireEvent.click(retry());
+    await ms(500);
+
+    expect(retry().getAttribute('aria-busy')).not.toBe('true');
+    expect(screen.getByRole('alert').textContent).toContain(FAILED);
+    pressRetry();
+    await seconds(2);
+    expect(screen.queryByText(FAILED)).toBeNull();
   });
 
   it('keeps the line and focus on Try again when it fails once more', SLOW, async () => {

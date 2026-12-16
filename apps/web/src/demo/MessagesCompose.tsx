@@ -110,8 +110,12 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   const listLater = useLater();
   const [listTries, setListTries] = useState(0);
   const [listChecking, setListChecking] = useState(false);
+  const latest = useRef(draft);
 
   useEffect(() => viewed(), [viewed]);
+  useEffect(() => {
+    latest.current = draft;
+  });
 
   if (draft == null) return null;
 
@@ -123,7 +127,8 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
     setListChecking(true);
     listLater(INVITE_LIST_FILL_MS, () => {
       setListChecking(false);
-      const fails = current.listFails ?? 0;
+      const now = latest.current ?? current;
+      const fails = now.listFails ?? 0;
 
       if (fails > 0) {
         act({ kind: 'draft', draft: { listFails: fails - 1 } });
@@ -134,7 +139,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
 
       act({ kind: 'draft', draft: { listFails: undefined } });
       if (!onRetry) return;
-      focus((countOf(current.to, event.book.groups) ?? 0) === 0 ? 'to-chip' : 'preview');
+      focus((countOf(now.to, event.book.groups) ?? 0) === 0 ? 'to-chip' : 'preview');
     });
   }
   const following = !isNew(draft.thread) || outsIn(inbox, draft.thread).length > 0;
