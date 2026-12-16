@@ -12,5 +12,9 @@ appId: host.exp.Exponent
     visible:
       text: 'Hello'
     timeout: 60000
+- extendedWaitUntil:
+    visible:
+      text: '{{t:eventMessages.noRecipientsLeft}}'
+    timeout: 10000
 - waitForAnimationToEnd
 - takeScreenshot: no-recipients-${LAYOUT}

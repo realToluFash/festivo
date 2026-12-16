@@ -1,4 +1,4 @@
-# sc-178379: FIRST on EV, with a follow-up typed while its last recipient is still on the list; the tester removes that guest during the pause, then Send. What the app says to the 409.
+# sc-178379: FIRST on EV, with a follow-up typed while its last recipient GUEST is still on the list; qa7-sc178379-remove.js then removes GUEST as EMAIL through ${API_URL}, and Send gets the 409, whose detail the app shows in each locale. Needs ${METRO_URL}, ${API_URL}, ${EV}, ${FIRST}, ${GUEST}, ${EMAIL}, ${PASSWORD}, ${ORIENT}, ${LAYOUT}.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -22,27 +22,18 @@ appId: host.exp.Exponent
     id: messages.body
 - inputText: And parking
 - assertVisible:
-    id: messages.body
+    id: messages.send
 - takeScreenshot: race-typed-${LAYOUT}
-- extendedWaitUntil:
-    visible:
-      id: never-there
-    timeout: 25000
-    optional: true
-- assertVisible:
-    id: messages.body
-- takeScreenshot: race-after-removal-${LAYOUT}
+- runScript:
+    file: qa7-sc178379-remove.js
+    env:
+      API_URL: ${API_URL}
+      EMAIL: ${EMAIL}
+      PASSWORD: ${PASSWORD}
+      EV: ${EV}
+      GUEST: ${GUEST}
 - tapOn:
     id: messages.send
-    optional: true
-- extendedWaitUntil:
-    visible:
-      id: never-there
-    timeout: 6000
-    optional: true
-- assertVisible:
-    id: 'messages\..*'
-- takeScreenshot: race-sent-${LAYOUT}
 - runFlow:
     when:
       visible:
@@ -50,11 +41,8 @@ appId: host.exp.Exponent
     commands:
       - tapOn:
           id: messages.check.go
-      - extendedWaitUntil:
-          visible:
-            id: never-there
-          timeout: 6000
-          optional: true
-      - assertVisible:
-          id: 'messages\..*'
-      - takeScreenshot: race-go-${LAYOUT}
+- extendedWaitUntil:
+    visible:
+      text: '.*(?:There is nobody left to send a follow-up to\.|No queda nadie a quien enviar el seguimiento\.|Il ne reste personne à qui envoyer le message de suivi\.|Já não há ninguém a quem enviar a mensagem de seguimento\.).*'
+    timeout: 15000
+- takeScreenshot: race-refused-${LAYOUT}
