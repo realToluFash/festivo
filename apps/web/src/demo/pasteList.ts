@@ -285,6 +285,7 @@ export interface PasteRow extends PastedRow {
   issues: readonly Issue[];
   phone: string | null;
   drop?: string;
+  named?: string;
 }
 
 export const PW = {
@@ -988,6 +989,7 @@ export function planInLang(rows: readonly PasteRow[], lang: PlanLang): PasteRow[
     return {
       ...row,
       drop: words.drop,
+      named: words.row(row.row),
       issues: row.issues.map((issue) =>
         issue === at
           ? {

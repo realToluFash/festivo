@@ -288,7 +288,7 @@ function PastedRowItem({
           <button
             type="button"
             className="desk-text is-red"
-            aria-label={`${row.drop ?? PW.drop}: ${IW.row(row.row)}`}
+            aria-label={`${row.drop ?? PW.drop}: ${row.named ?? IW.row(row.row)}`}
             onClick={() => acts.onDecide(row.row, 'row', 'drop')}
           >
             {row.drop ?? PW.drop}

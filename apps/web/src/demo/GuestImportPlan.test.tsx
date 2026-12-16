@@ -38,7 +38,8 @@ describe('Fix rows with numbers outside their plan, in the web’s demo (sc-1839
   it('shows the warnings and both actions in Portuguese with ?locale=pt, in paste and spreadsheet', async () => {
     await opened('state=pastePlan&locale=pt');
     expect(row(4).textContent).toContain('Não é possível usar nenhum destes números de telefone.');
-    expect(screen.getByRole('button', { name: 'Excluir esta linha: Row 6' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Excluir esta linha: Linha 4' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Excluir esta linha: Linha 6' })).toBeDefined();
   });
 
   it('keeps the spreadsheet’s invalid row open after Apply to 1 similar row', async () => {

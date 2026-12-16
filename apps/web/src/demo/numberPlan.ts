@@ -39,6 +39,7 @@ export interface PlanWords {
   drop: string;
   none: string;
   one: string;
+  row: (row: number) => string;
 }
 
 /** The pill and both actions as the product ships them in each language; only the rows sc-183965 adds take them. */
@@ -49,6 +50,7 @@ export function planWords(lang: PlanLang): PlanWords {
     pill: shipped.kinds.noCode,
     leave: shipped.fix.phoneEmpty,
     drop: shipped.fix.drop,
+    row: (row) => shipped.row.replace('{{row, number}}', new Intl.NumberFormat(lang).format(row)),
     ...SETTLED[lang],
   };
 }
