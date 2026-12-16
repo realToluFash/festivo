@@ -67,6 +67,8 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'kwame',
       'ines',
       'marta',
+      'marta',
+      'marta',
       'valentina',
       'marta',
       'valentina',
@@ -265,6 +267,15 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     expect(sent.answers.marta?.untold).toBe(true);
     expect(tellsOfAnswer(sent.answers.marta ?? {})).toBe(false);
     expect(sent.balance).toBe(m.balance);
+  });
+
+  it('opens an answer no channel told with its page line, Not seen yet or Seen', () => {
+    const notSeen = startOf('noChannelNotSeen', false).answers.marta;
+    const seen = startOf('noChannelSeen', false).answers.marta;
+
+    expect(notSeen).toMatchObject({ seen: null, untold: true, time: '09:20' });
+    expect(seen).toMatchObject({ seen: '09:31', untold: true, time: '09:20' });
+    expect(tellsOfAnswer(seen ?? {})).toBe(false);
   });
 
   it('names a guest with no name Unnamed guest, and keeps their number', () => {

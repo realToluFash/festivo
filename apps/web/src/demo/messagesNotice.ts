@@ -35,6 +35,8 @@ export const NOTICE_STATES = [
   { key: 'severalSendersAlike', name: 'Two alike senders, without guests.manage' },
   { key: 'readOnly', name: 'Read-only member' },
   { key: 'noChannel', name: 'A guest no channel can tell' },
+  { key: 'noChannelNotSeen', name: 'A guest no channel can tell, answered: Not seen yet' },
+  { key: 'noChannelSeen', name: 'A guest no channel can tell, answered: Seen' },
   { key: 'unnamedGuest', name: 'A guest with no name' },
   { key: 'unnamedNoChannel', name: 'A guest with no name no channel can tell' },
   { key: 'unnamedRefused', name: 'Refused: a guest with no name' },
@@ -101,6 +103,8 @@ export interface NoticeCase {
   noAddresses?: boolean;
   /** No address or number on record: the answer goes on their page and no notice line shows. */
   noChannel?: boolean;
+  /** The answer already on their page, with its page line: no time for Not seen yet. */
+  answered?: { seen?: string };
 }
 
 /** Change guest moves this conversation's senders: a number guests share, or more than one sender. */
@@ -264,6 +268,10 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
       return { id: 'ines', hidden: true };
     case 'noChannel':
       return { id: 'marta', turn: { contact: '' }, noChannel: true, typed: true };
+    case 'noChannelNotSeen':
+      return { id: 'marta', turn: { contact: '' }, noChannel: true, answered: {} };
+    case 'noChannelSeen':
+      return { id: 'marta', turn: { contact: '' }, noChannel: true, answered: { seen: '09:31' } };
     case 'unnamedGuest':
       return { id: 'valentina', turn: { name: NW.unnamedGuest, initials: '' } };
     case 'unnamedNoChannel':

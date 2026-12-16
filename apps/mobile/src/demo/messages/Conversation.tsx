@@ -457,12 +457,8 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
           bits={[
             { word: W.onTheirPage, where: 'page' },
             { word: say.byAt(reader, answer.time) },
-            ...(tellsOfAnswer(answer)
-              ? [
-                  noticeBit(answer),
-                  { word: answer.seen == null ? W.notSeenYet : say.seenAt(answer.seen) },
-                ]
-              : []),
+            ...(tellsOfAnswer(answer) ? [noticeBit(answer)] : []),
+            { word: answer.seen == null ? W.notSeenYet : say.seenAt(answer.seen) },
           ]}
         />
       )}

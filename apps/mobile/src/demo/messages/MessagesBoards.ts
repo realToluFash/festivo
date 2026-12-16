@@ -475,6 +475,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'a guest no channel can tell',
     'Marta Silva: No channel can tell them; after Send, no notice line',
   ],
+  noChannelNotSeen: [
+    'a guest no channel can tell, answered',
+    'Marta Silva: On their page · Folake Adeyemi · 09:20 · Not seen yet, no notice line',
+  ],
+  noChannelSeen: [
+    'a guest no channel can tell, answer seen',
+    'Marta Silva: On their page · Folake Adeyemi · 09:20 · Seen 09:31, no notice line',
+  ],
   unnamedGuest: [
     'a guest with no name',
     'Unnamed guest, +57 310 555 0142: Your answer goes on their page. Soirely tells them by WhatsApp.',
