@@ -1,0 +1,72 @@
+# sc-178356: write a follow-up on EV/MSG, start its countdown, while .qa/sc178356/watch.mjs removes guests, cancel; screenshots cancel-${STATE}-<n>.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 30000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${MSG}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 45000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 3000
+    optional: true
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 6000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: messages.body
+    commands:
+      - tapOn:
+          text: '{{t:eventMessages.writeFollowUp}}'
+          index: 0
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'Kept'
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 15000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown
+    timeout: 10000
+- takeScreenshot: cancel-${STATE}-0-countdown-shown
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 2000
+    optional: true
+- takeScreenshot: cancel-${STATE}-1-after-removal
+- tapOn:
+    id: messages.countdown.cancel
+    optional: true
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 1000
+    optional: true
+- takeScreenshot: cancel-${STATE}-2-cancelled
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 10000
+    optional: true
+- takeScreenshot: cancel-${STATE}-3-after
