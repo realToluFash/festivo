@@ -83,6 +83,8 @@ describe('Compare plans with Solo and Agency (sc-181851)', () => {
     expect(within(box('Solo')).getByText('Your plan')).toBeDefined();
     expect(within(box('Free')).getByRole('button', { name: 'Downgrade…' })).toBeDefined();
     expect(within(box('Agency')).queryByRole('button')).toBeNull();
+    expect(within(box('Agency')).queryByText(/more than 100 people/)).toBeNull();
+    expect(within(box('Enterprise')).queryByText(/more than 100 people/)).toBeNull();
     expect(within(box('Enterprise')).getByRole('button', { name: 'Talk to us' })).toBeDefined();
     cleanup();
   });
