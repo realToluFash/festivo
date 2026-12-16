@@ -350,6 +350,8 @@
     "messagesCounts:audit.format.jsonl",
     "messagesCounts:audit.filter.type",
     "messagesCounts:audit.filter.dates",
+    "plan:plan.name.solo",
+    "plan:plan.name.agency",
     "plan:plan.name.enterprise",
     "mobile:dataAndControl.enterprise",
     "web:budget.margin.enterprise",
