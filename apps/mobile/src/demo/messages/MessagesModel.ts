@@ -3096,9 +3096,9 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
       case 'countdown':
         return say.sendingIn(draft.seconds);
       case 'sending':
-        return say.soFar(result.soFar, result.count);
+        return `${say.toGroup(toWordsOf(draft))} · ${say.soFar(result.soFar, result.count)}`;
       case 'sent':
-        return say.reached(result.reached, result.count);
+        return `${say.toGroup(toWordsOf(draft))} · ${say.reached(result.reached, result.count)}`;
       case 'failed':
         return W.nothingWasSent;
       default:

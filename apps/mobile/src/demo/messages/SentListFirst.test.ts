@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  blankDraft,
+  draftLine,
   type Messages,
   ownThreads,
   reduce,
@@ -49,5 +51,13 @@ describe('the list reads New as sent before its conversation does (sc-176552, #1
     expect(sectionsOf(m).done).not.toContainEqual({ kind: 'draft', id: m.thread?.id });
     expect(ownThreads(m).find((one) => one.id === m.thread?.id)?.draft.step).toBe('write');
     expect(sectionsOf(m).done).toContainEqual(row);
+  });
+});
+
+describe('the demo reads as the product does (#184006)', () => {
+  it('starts the Done row with who it went to, then how far it got', () => {
+    const m = startOf('sentListFirst', true);
+
+    expect(draftLine(ownThreads(m)[0]?.draft ?? blankDraft())).toBe('To Coming · Reached 94 of 96');
   });
 });

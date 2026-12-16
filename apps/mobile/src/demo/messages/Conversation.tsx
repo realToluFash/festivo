@@ -707,8 +707,9 @@ function SentMessage({
     last || draft.step === 'sending'
       ? []
       : [{ word: pageOnly ? reached : `${reached} · ${say.seenBy(result.seen)}` }];
+  const held = last && draft.step === 'sending' && talk.m.listSent === talk.m.thread?.id;
   const bits: Bit[] =
-    draft.step === 'sending' || draft.step === 'sent'
+    !held && (draft.step === 'sending' || draft.step === 'sent')
       ? [{ word: W.onTheirPage, where: 'page' }, { word: time }, ...reach]
       : [{ word: draft.time }];
 
@@ -930,6 +931,9 @@ function ownParts(talk: Talk, followUp: string): Own {
         placeholder={followUp}
         locked
         off={draft.step !== 'sent' && draft.step !== 'sending'}
+        follow={
+          draft.step === 'sent' || draft.step === 'sending' ? resultOf(draft).count : undefined
+        }
         onOpen={() => talk.onFollowUp(thread.base)}
       />
     ),

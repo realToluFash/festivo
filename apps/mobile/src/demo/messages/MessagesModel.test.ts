@@ -384,12 +384,12 @@ describe('the ten seconds', () => {
 
     const gone = ticks(counting, 10);
     expect(gone.draft).toMatchObject({ step: 'sending', seconds: 0 });
-    expect(draftLine(gone.draft ?? blankDraft())).toBe('Reached 38 of 96 so far');
+    expect(draftLine(gone.draft ?? blankDraft())).toBe('To Coming · Reached 38 of 96 so far');
     expect(ticks(gone, 2).draft?.step).toBe('sending');
 
     const sent = ticks(gone, 3);
     expect(sent.draft?.step).toBe('sent');
-    expect(draftLine(sent.draft ?? blankDraft())).toBe('Reached 94 of 96');
+    expect(draftLine(sent.draft ?? blankDraft())).toBe('To Coming · Reached 94 of 96');
     expect(draftTitle(sent.draft ?? blankDraft())).toBe('Parking and the dress code');
   });
 
@@ -773,7 +773,7 @@ describe('Write a follow-up', () => {
 
     expect(line('countdown')).toMatch(/^Follow-up · /);
     expect(line('sending')).toMatch(/^Follow-up · /);
-    expect(line('sent')).toBe('Reached 94 of 96');
+    expect(line('sent')).toBe('To Coming · Reached 94 of 96');
   });
 
   it('follows up a sample message in its own conversation', () => {
@@ -987,7 +987,7 @@ describe('pm’s three calls, as states', () => {
     expect(m.thread?.earlier).toHaveLength(1);
     expect(m.draft).toMatchObject({ step: 'sending', soFar: 20, time: '10:05' });
     expect(draftLine(m.draft ?? blankDraft(), m.thread)).toBe(
-      'Follow-up · Reached 20 of 96 so far',
+      'Follow-up · To Coming · Reached 20 of 96 so far',
     );
   });
 
