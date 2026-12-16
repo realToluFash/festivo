@@ -1225,6 +1225,14 @@ export function EventMessages({
     change((was) => {
       if (waits(was.step)) return was;
       const written = { ...was.written, ...next };
+      if (
+        was.follows == null &&
+        next.to == null &&
+        next.channels == null &&
+        written.subject === was.written.subject &&
+        written.message === was.written.message
+      )
+        return was;
       const still = overLimits(written.subject, written.message);
       const refused = { ...was.refused };
 
@@ -3058,6 +3066,7 @@ export function EventMessages({
       <NewPage
         key={draft.rowId}
         phone={phone}
+        landscape={kind === 'tabletLandscape'}
         offline={offline}
         onBack={() => latestBack.current?.()}
         backLabel={backLabel}
@@ -4175,6 +4184,7 @@ function CheckToBand({
 
 function NewPage({
   phone,
+  landscape,
   offline,
   onBack,
   backLabel,
@@ -4214,6 +4224,7 @@ function NewPage({
   to,
 }: {
   phone: boolean;
+  landscape: boolean;
   offline: Stale | null;
   onBack: () => void;
   backLabel: string;
@@ -4339,6 +4350,11 @@ function NewPage({
         animated: false,
       });
   }, [heldAtTop, sideways, reduced, subjectRef]);
+
+  useLayoutEffect(() => {
+    if (landscape && checking) return afterMount(settle);
+    return undefined;
+  }, [checking, settle, landscape]);
 
   useLayoutEffect(() => {
     hold.current = holdAfter(hold.current, { kind: 'holdChanged' });
