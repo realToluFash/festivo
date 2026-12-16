@@ -58,6 +58,8 @@ import {
   beforeAddressFixesAllowed,
   beforeLineOf,
   changeAudienceWords,
+  changeAudienceCountWords,
+  changeItemAudience,
   beforeLines,
   SUBJECT_MAXIMUM,
   bounceKey,
@@ -235,6 +237,7 @@ import { WaysPast } from './MessagesWaysPast.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
 import { FailedMessageLine } from './FailedMessageLine.tsx';
 import { type Editing, type Held, EditBox, NotSentLine, Unsent } from './MessagesScheduled.tsx';
+import { ChangeReceiptItems } from './ChangeNoticeItems.tsx';
 import {
   InvitationCard,
   InviteCard,
@@ -242,7 +245,7 @@ import {
   inviteRemindersOffer,
   NoteBox,
 } from './MessagesInvite.tsx';
-import { ChangeMessageLines, TellSheet, UntoldBanner } from './TellGuests.tsx';
+import { TellSheet, UntoldBanner } from './TellGuests.tsx';
 import { stillHeld } from '../../../layers.ts';
 import { useAskedTell, useTellTexts } from './useTellWhatsApp.ts';
 import { useUntold } from './useUntold.ts';
@@ -5110,6 +5113,7 @@ function MessagePane({
     );
 
   const title = titleOf(message, t);
+  const changePreview = message.changePreview;
   const people = message.people ?? reachedOf(message).of;
   const followRecipients = followUpRecipientCount(message, people);
   const writingFollow = followRecipients === 0 ? undefined : follow;
@@ -5165,14 +5169,30 @@ function MessagePane({
           ref={newestMarkedInView}
         >
           {dayRule(message)}
-          {message.changePreview != null && (
+          {changePreview != null && (
             <li className="mg-said is-host">
               <div className="mg-soirely">
                 <Glyph name="mail" size={16} />
                 <div className="mg-soirely-words">
-                  <p className="mg-soirely-title">{message.changePreview.title}</p>
-                  <ChangeMessageLines figures={message.changePreview} />
-                  <p>{message.changePreview.openYourPage}</p>
+                  <p className="mg-soirely-title">{changePreview.title}</p>
+                  {message.changeAudience?.mixed === true ? (
+                    <ChangeReceiptItems
+                      items={changePreview.items.map((item) => {
+                        const audience = changeItemAudience(item, changePreview.items.length);
+                        return {
+                          key: item.kind,
+                          line: item.line,
+                          audience:
+                            audience.who == null
+                              ? changeAudienceCountWords(audience.count, t)
+                              : t(audience.who, { name: audience.name }),
+                        };
+                      })}
+                    />
+                  ) : (
+                    changePreview.items.map(({ kind, line }) => <p key={kind}>{line}</p>)
+                  )}
+                  <p>{changePreview.openYourPage}</p>
                 </div>
               </div>
               <p className="mg-meta is-end">

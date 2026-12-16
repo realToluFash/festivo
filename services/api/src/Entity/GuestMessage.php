@@ -175,6 +175,10 @@ class GuestMessage
     #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
     private ?array $changeDetails = null;
 
+    /** @var ?array<string, int|null> */
+    #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
+    private ?array $changeAudienceCounts = null;
+
     public function getId(): Uuid
     {
         return $this->id;
@@ -346,6 +350,12 @@ class GuestMessage
     public function getChangeDetails(): ?array
     {
         return $this->changeDetails;
+    }
+
+    /** @return ?array<string, int|null> */
+    public function getChangeAudienceCounts(): ?array
+    {
+        return $this->changeAudienceCounts;
     }
 
     public function turnsOnReminderTexts(): bool
