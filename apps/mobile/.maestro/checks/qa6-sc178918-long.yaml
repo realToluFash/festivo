@@ -1,0 +1,8 @@
+# sc-178918 (qa6): the hashtag event's Overview assistant with a question asked, through sc178918/head.yaml. Vars: EV (the event named Wedding of #AdaezeAndOluwatobiForeverAndAlways2027).
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc178918/head.yaml
+    env:
+      AREA: overview
+      SHOT: long

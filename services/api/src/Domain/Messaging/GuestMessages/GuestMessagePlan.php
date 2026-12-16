@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\GuestMessages;
 
 use App\Domain\Messaging\Model\PlannedDelivery;
+use App\Enum\DeliveryNotSentReason;
 use App\Enum\GuestChannel;
 use Psl\Dict;
 use Psl\Iter;
@@ -183,10 +184,22 @@ final readonly class GuestMessagePlan
     public function untoldOnResend(): array
     {
         if ([] !== $this->channels) {
-            return $this->untold();
+            return Vec\map($this->untold(), static fn (array $guest): array => ['reasons' => Vec\map($guest['reasons'], self::noWhatsAppNumberAsNotAgreed(...))] + $guest);
         }
 
         return Vec\map($this->deliveries, static fn (PlannedDelivery $delivery): array => ['guestId' => $delivery->recipientId->toRfc4122(), 'name' => $delivery->name, 'reasons' => [], 'smsOff' => false]);
+    }
+
+    /**
+     * @param array{channel: string, reason: ?string} $reason
+     *
+     * @return array{channel: string, reason: ?string}
+     */
+    private static function noWhatsAppNumberAsNotAgreed(array $reason): array
+    {
+        return 'whatsapp' === $reason['channel'] && DeliveryNotSentReason::NoAddress->value === $reason['reason']
+            ? ['channel' => 'whatsapp', 'reason' => DeliveryNotSentReason::NoWhatsAppConsent->value]
+            : $reason;
     }
 
     /** How many texts wait for quiet hours: each goes at 09:00 their time, so one figure says it. */

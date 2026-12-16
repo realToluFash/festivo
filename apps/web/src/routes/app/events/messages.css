@@ -587,7 +587,8 @@
   font: 600 14.5px/1.2 var(--fontFamily);
 }
 
-.mg-status {
+.mg-status,
+.mg-stream-end > .mg-status {
   display: flex;
   align-items: flex-start;
   gap: var(--spaceSm);
@@ -1745,6 +1746,15 @@ textarea.mg-field::placeholder {
 
 .mg-acts.is-end {
   justify-content: flex-end;
+}
+
+.mg-acts .desk-text[data-off] {
+  color: var(--colorInkTertiary);
+  cursor: default;
+}
+
+.mg-acts .desk-text[data-off]:hover {
+  text-decoration: none;
 }
 
 .mg-danger {

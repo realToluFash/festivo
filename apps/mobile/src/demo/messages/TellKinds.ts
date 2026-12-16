@@ -27,6 +27,8 @@ export const TELL_KINDS = [
   'tellHeld',
   'tellHeldWhatsApp',
   'tellHeldWhatsAppNoEmail',
+  'tellHeldTexts',
+  'tellHeldTextsNoEmail',
   'tellQuiet',
   'tellMerged',
   'tellMixed',
@@ -41,6 +43,7 @@ export const TELL_KINDS = [
   'changeSentEndNow',
   'changeSentLink',
   'changeSentGone',
+  'changeSentGonePt',
   'changeMerged',
   'changeDone',
   'tellMenuOne',
@@ -93,6 +96,8 @@ const FIGURES = {
   held: { ...STANDARD, credits: 20, balance: 20 },
   heldWhatsApp: { ...STANDARD, email: 128, sms: 0, wa: 4, credits: 10, balance: 10 },
   heldWhatsAppNoEmail: { count: 4, email: 0, sms: 0, wa: 4, cannot: 0, credits: 10, balance: 10 },
+  heldTexts: { ...STANDARD, sms: 30, wa: 0, credits: 30, balance: 20 },
+  heldTextsNoEmail: { count: 4, email: 0, sms: 4, wa: 0, cannot: 0, credits: 4, balance: 3 },
 } satisfies Record<string, TellFigures>;
 
 /** See who's people, A to Z, each with the email's reason then the phone's (pm, 13 Nov, #45227). */
@@ -117,6 +122,31 @@ export function changeCardOf(m: Pick<Messages, 'changeRow'>): {
     gone: m.changeRow?.gone === true,
   };
 }
+
+/** The opened change's follow-up: To beside the audience alone, off once nobody it reached is left (sc-179346, pm on #182573). */
+export function changeFollowOf(m: Pick<Messages, 'changeRow'>): {
+  to: string;
+  toWord: string;
+  follow: number | undefined;
+} | null {
+  const row = m.changeRow;
+
+  return row?.gone === true
+    ? { to: row.chip ?? row.to, toWord: row.toWord ?? W.to, follow: 0 }
+    : null;
+}
+
+/** The opened change's header line: the guests it went to and how, without the count once the one guest has gone (#7337). */
+export function changeLineOf(row: { of: number; gone?: boolean }, channels: string): string {
+  return row.gone === true ? channels : `${say.guestsCount(row.of)} · ${channels}`;
+}
+
+/** pt's To, its gone row and its audience-only chip, the longest pair of the four, for the narrowest phone (sc-179346, l10n on #182596). */
+export const GONE_PT = {
+  toWord: 'Para',
+  to: 'Para uma pessoa que já não está na lista de convidados',
+  chip: 'Uma pessoa que já não está na lista de convidados',
+} as const;
 
 const LANDMARK = 'The Landmark';
 const LANDMARK_AT = '222 Marylebone Road, London NW1 6JQ';
@@ -170,6 +200,8 @@ const STARTS_LATER: readonly string[] = [
   'tellHeld',
   'tellHeldWhatsApp',
   'tellHeldWhatsAppNoEmail',
+  'tellHeldTexts',
+  'tellHeldTextsNoEmail',
   'tellQuiet',
   'untoldEvent',
   'changeSending',
@@ -270,6 +302,10 @@ export function sheetOf(state: TellKind, fields: TellChange | null): TellChange 
       return { ...field, figures: FIGURES.heldWhatsApp, held: 2 };
     case 'tellHeldWhatsAppNoEmail':
       return { ...field, figures: FIGURES.heldWhatsAppNoEmail, held: 2 };
+    case 'tellHeldTexts':
+      return { ...field, figures: FIGURES.heldTexts, held: 10 };
+    case 'tellHeldTextsNoEmail':
+      return { ...field, figures: FIGURES.heldTextsNoEmail, held: 1 };
     case 'tellQuiet':
       return { ...field, quiet: { count: 3, time: '09:00' } };
     case 'tellMixed':
@@ -408,7 +444,7 @@ export function heldWords(change: TellChange, t: Translate): string | null {
 
   if (hold != null) return t(`tellGuests.${hold.key}`, { count: hold.count });
 
-  return sms > 0 ? t('eventMessages.smsHeld', { count }) : null;
+  return sms > 0 ? say.textsHeld(count, email > 0) : null;
 }
 
 /** The quiet-hours line names exactly the paid channels in the audience (sc-171830). */

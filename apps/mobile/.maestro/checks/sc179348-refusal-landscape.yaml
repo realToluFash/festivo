@@ -1,0 +1,101 @@
+# sc-179348: an Admin on New event over the enquiry ${ENQ} is made a Member, then presses Create event: the API answers 404 (not assigned) or 403 (assigned), and New event shows "{{t:enquiries.event.forbidden}}", never "{{t:eventForm.notCreated}}". Typing clears the line; pressing Create event again shows it again. Needs ${METRO_URL}, ${ENQ}, ${API}, ${ORG}, ${MEMBERSHIP}, ${OWNER_EMAIL}, ${OWNER_PASSWORD}, ${MEMBER_ROLE}, ${ADMIN_ROLE}.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runScript:
+    file: ../sc179348-role.js
+    env:
+      ROLE: ${ADMIN_ROLE}
+- openLink: ${METRO_URL}/--/enquiries/${ENQ}
+- extendedWaitUntil:
+    visible:
+      id: 'enquiry.createEvent'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'enquiry.createEvent'
+    centerElement: true
+- tapOn:
+    id: 'enquiry.createEvent'
+- extendedWaitUntil:
+    visible:
+      id: 'eventForm.name'
+    timeout: 20000
+- takeScreenshot: form-open
+- scrollUntilVisible:
+    element:
+      id: 'eventForm.startTime'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'eventForm.startTime'
+- extendedWaitUntil:
+    visible:
+      id: 'events.pick.done'
+    timeout: 10000
+- tapOn:
+    id: 'events.pick.done'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'eventForm.endTime'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'eventForm.endTime'
+- extendedWaitUntil:
+    visible:
+      id: 'events.pick.done'
+    timeout: 10000
+- tapOn:
+    id: 'events.pick.done'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'eventForm.endTime'
+- takeScreenshot: filled
+- runScript:
+    file: ../sc179348-role.js
+    env:
+      ROLE: ${MEMBER_ROLE}
+- assertTrue: ${output.roleStatus == 204}
+- scrollUntilVisible:
+    element:
+      id: 'eventForm.send'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'eventForm.send'
+- extendedWaitUntil:
+    visible: '{{t:enquiries.event.forbidden}}'
+    timeout: 15000
+- assertNotVisible: '{{t:eventForm.notCreated}}'
+- assertVisible:
+    id: 'eventForm.send'
+- takeScreenshot: refusal
+- scrollUntilVisible:
+    element:
+      id: 'eventForm.arrivalNote'
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: 'eventForm.arrivalNote'
+- inputText: 'Side gate'
+- tapOn: '{{t:eventForm.zoneHeading}}'
+- assertNotVisible: '{{t:enquiries.event.forbidden}}'
+- takeScreenshot: typed-clears
+- scrollUntilVisible:
+    element:
+      id: 'eventForm.send'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'eventForm.send'
+- extendedWaitUntil:
+    visible: '{{t:enquiries.event.forbidden}}'
+    timeout: 15000
+- assertNotVisible: '{{t:eventForm.notCreated}}'
+- takeScreenshot: press-again
+- runScript:
+    file: ../sc179348-role.js
+    env:
+      ROLE: ${ADMIN_ROLE}

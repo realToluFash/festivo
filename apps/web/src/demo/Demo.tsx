@@ -40,6 +40,8 @@ import { USAGE_WARNING_PAGES } from './usageWarning.ts';
 import { LimitReached } from './LimitReached.tsx';
 import { ReadOnly } from './ReadOnly.tsx';
 import { LIMIT_PAGES } from './limitReached.ts';
+import { PlanLock } from './PlanLock.tsx';
+import { PLAN_LOCK_PAGES } from './planLock.ts';
 import { READ_ONLY_PAGES } from './readOnly.ts';
 import { Calendar } from './Calendar.tsx';
 import { Consultations } from './Consultations.tsx';
@@ -460,6 +462,7 @@ export default function Demo() {
       <Route path="contract-email" element={<ContractEmail />} />
       <Route path="usage-warning" element={<UsageWarning />} />
       <Route path="limit-reached" element={<LimitReached />} />
+      <Route path="plan-lock" element={<PlanLock />} />
       <Route path="read-only" element={<ReadOnly />} />
       <Route path="settings/payment-reminders" element={<Settings open="vendors" reminders />} />
       <Route path="people" element={<People />} />
@@ -1013,6 +1016,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             at 320
           </h3>
           <BoardPages pages={LIMIT_PAGES} />
+          <h3>A locked feature names the lowest plan that has it (sc-181860) · desktop</h3>
+          <BoardPages pages={PLAN_LOCK_PAGES} />
           <h3>
             A failed payment makes new work wait, never a live event (sc-3937) · desktop, and the
             desk reflowed at 320

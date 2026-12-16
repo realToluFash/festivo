@@ -218,7 +218,11 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
     const head = await screen.findByRole('heading', { name: 'Change · New start time' }, WAIT);
 
     expect(head).toBeDefined();
-    expect(screen.getByText('130 guests · Email, SMS and WhatsApp')).toBeDefined();
+    expect(
+      screen.getByText(
+        'To invited guests, except those not coming · 130 · on their page · told by Email and SMS',
+      ),
+    ).toBeDefined();
     expect(screen.getByText('Changed: Adaeze & Tunde’s wedding')).toBeDefined();
     expect(screen.getAllByText(/Reached 128 of 130/u).length).toBeGreaterThan(0);
     expect(screen.queryByText(/seen by/iu)).toBeNull();
@@ -245,6 +249,7 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
       0,
     );
     expect(screen.queryByText(/To Kwame Mensah/u)).toBeNull();
+    expect(screen.queryByText(/To a guest no longer on the guest list · 1 ·/u)).toBeNull();
   });
 
   it('opens Tell Kwame Mensah over Guests after Replace link', SLOW, async () => {

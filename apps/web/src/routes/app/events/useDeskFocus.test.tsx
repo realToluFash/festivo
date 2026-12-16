@@ -13,6 +13,11 @@ function Page({ covered }: { covered: boolean }) {
         Back to the message
       </button>
       <div ref={root} inert={covered}>
+        <div hidden>
+          <button type="button" data-focus="send">
+            Send from a parked draft
+          </button>
+        </div>
         <button type="button" data-focus="send">
           Send
         </button>
@@ -52,6 +57,14 @@ function Desk({ ready }: { ready: Promise<void> }) {
 afterEach(cleanup);
 
 describe('useDeskFocus (sc-3937)', () => {
+  it('focuses the active composer when a parked draft has the same focus key', () => {
+    render(<Page covered={false} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the message' }));
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Send' }));
+  });
+
   it('waits while the page is inert under a closing dialog, and lands once it is not', () => {
     const { rerender } = render(<Page covered />);
     const send = screen.getByRole('button', { name: 'Send', hidden: true });

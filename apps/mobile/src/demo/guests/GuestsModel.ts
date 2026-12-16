@@ -140,6 +140,7 @@ export const GUEST_STATES = [
   'askAgain',
   'askAgainWont',
   'replyFromLink',
+  'replyFromWhatsApp',
   'receiptSending',
   'receiptSent',
   'receiptDelivered',
@@ -1547,6 +1548,13 @@ export function guestsAt(state: GuestsState | null): SampleGuest[] {
       return swap('lucia', (g) => ({ ...g, askAgain: { kind: 'wont' } }));
     case 'replyFromLink':
       return swap('sophie', (g) => ({ ...g, via: 'emailLink' }));
+    case 'replyFromWhatsApp':
+      return GUESTS.map((g) => {
+        if (g.key === 'kwame')
+          return { ...g, kind: 'notcoming', when: TODAY, receipts: [], via: 'whatsAppButton' };
+        if (g.key === 'sophie') return { ...g, via: 'whatsAppLink' };
+        return g;
+      });
     case 'receiptSending':
     case 'receiptSent':
     case 'receiptDelivered':
@@ -1774,6 +1782,8 @@ export function guestOf(state: GuestsState | null): string | null {
     case 'languageSet':
     case 'replyFromLink':
       return 'sophie';
+    case 'replyFromWhatsApp':
+      return 'kwame';
     case 'receiptNoEmail':
     case 'conversationTold':
     case 'conversationMixed':

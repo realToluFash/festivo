@@ -27,7 +27,7 @@ export function useDeskFocus<T extends HTMLElement>() {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['inert'],
+      attributeFilter: ['hidden', 'inert'],
     });
 
     return () => watch.disconnect();
@@ -40,9 +40,10 @@ function land(root: HTMLElement, pending: { current: Pending | null }): boolean 
   if (pending.current == null) return true;
   const { key, stay } = pending.current;
 
-  const target = root.querySelector<HTMLElement>(`[data-focus="${key}"]`);
-  // A closing dialog's page stays inert until the render after, and focus() does nothing there.
-  if (target == null || target.closest('[inert]') != null) return false;
+  const target = [...root.querySelectorAll<HTMLElement>(`[data-focus="${key}"]`)].find(
+    (element) => element.closest('[hidden], [inert]') == null,
+  );
+  if (target == null) return false;
   pending.current = null;
   target.focus({ preventScroll: stay });
   if (target instanceof HTMLTextAreaElement)

@@ -125,6 +125,7 @@ import {
   type Groups,
   deletedGroups,
   groupsOf,
+  listSection,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useMatch, useNavigate } from 'react-router';
@@ -184,7 +185,6 @@ import {
   leftOutWords,
   sameIds,
   type LeftOut,
-  listSection,
   type ListItem,
   newestFirst,
   noteTooLong,
@@ -368,6 +368,8 @@ interface Desk {
   guestRetry: { attempt: number; pending: boolean };
   retryGuests: () => void;
   whyOff: string | undefined;
+  /** The words `whyOff` names, said again above Who it reached's Resend as the demo's `closedReached` draws them. */
+  whyOffWords: string | undefined;
   focus: (key: string, options?: { stay?: boolean }) => void;
   /** A part a pane loads by itself has come in, so a focus waiting for it lands now. */
   shown: () => void;
@@ -642,6 +644,7 @@ export function MessagesArea({
     guestRetry,
     retryGuests,
     whyOff: closed == null ? undefined : whyId,
+    whyOffWords: closed == null ? undefined : t(`eventMessages.${closed}`),
     focus,
     shown,
     say,
@@ -5256,8 +5259,8 @@ function headWords(message: GuestMessageDetails, t: TFunction): string {
   const [channels] = channelsWords(message.channels, t, HEAD_CHANNEL_KEY);
   const page =
     channels == null
-      ? t('eventMessages.headOnTheirPage')
-      : t('eventMessages.headToldBy', { channels });
+      ? t('eventMessages.headOnTheirPage', { count: message.people })
+      : t('eventMessages.headToldBy', { count: message.people, channels });
 
   return [to, count, page].filter(Boolean).join(' · ');
 }
@@ -6374,6 +6377,9 @@ function ReachedList({
           );
         })}
       </div>
+      {sends && desk.manage && resendable > 0 && desk.whyOffWords != null && (
+        <WhyNot words={desk.whyOffWords} />
+      )}
       {sends && desk.manage && resendable > 0 && halt.stop != null && (
         <StoppedNotice
           organisation={halt.stop.organisation}

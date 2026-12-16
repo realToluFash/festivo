@@ -123,6 +123,23 @@ final class ScheduledMessagesTest extends ApiTestCase
         self::assertSame(0, $this->deliveryCount());
     }
 
+    /** sc-182578: the app's list reads a follow-up's Cancel from the list itself, so the cancelled follow-up leaves it and the original's row is the conversation again. */
+    #[Test]
+    public function aCancelledFollowUpLeavesTheListToItsOriginal(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $original = $this->id($this->send(['audience' => 'all', 'message' => 'Dinner at seven.']));
+        $followUp = $this->id($this->send(['audience' => 'all', 'message' => 'And parking.', 'follows' => $original, 'goes' => 'countdown']));
+        $this->startCountdown($followUp);
+
+        $this->as($this->owner, 'DELETE', $this->messages() . '/' . $followUp . '/countdown');
+        self::assertSame(204, $this->statusCode());
+
+        self::em()->clear();
+        $rows = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages())['messages'] ?? null);
+        self::assertSame([[$original, null]], Vec\map($rows, static fn (array $row): array => [$row['id'], $row['follows']]));
+    }
+
     /** sc-134137: due_at keeps whole seconds, so a countdown shown part way through one goes at the next, never the one before. */
     #[Test]
     public function aCountdownShownPartWayThroughASecondKeepsAllTenSeconds(): void

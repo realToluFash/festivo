@@ -10,6 +10,10 @@ export const MAKE_LIVE_STATES = [
   { key: 'makeLiveOffer', name: 'The offer, with what the texts cost' },
   { key: 'makeLiveOfferEmail', name: 'The offer, everyone by email: no cost' },
   { key: 'makeLiveOfferOne', name: 'The offer, one guest by email' },
+  {
+    key: 'makeLiveOfferNoEmail',
+    name: 'The offer, a guest by SMS with no email: who would miss the reminders (sc-163997)',
+  },
   { key: 'makeLiveOfferWaits', name: 'The offer, too few credits' },
   { key: 'makeLiveOfferPart', name: 'The offer, credits for some texts' },
   { key: 'makeLiveOfferWhatsApp', name: 'The offer, texts and WhatsApp at marketing (sc-45251)' },

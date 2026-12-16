@@ -85,7 +85,9 @@ export function useRevealAfterRemoval(
     const top = scroller?.getBoundingClientRect().top ?? 0;
     const dockTop = dock.getBoundingClientRect().top;
     const bounds = target.getBoundingClientRect();
-    if (dockTop <= top || bounds.bottom > top || bounds.height <= 0) return;
+    // Scroll clamping can leave a fraction of a device pixel above the reserved room.
+    const visibleAtTop = bounds.bottom - top >= 1 / window.devicePixelRatio;
+    if (dockTop <= top || visibleAtTop || bounds.height <= 0) return;
 
     const firstWord = target.querySelector('.gs-card-inner > :first-child');
     const firstStep = target.querySelector('.gs-card-inner .desk-step');
