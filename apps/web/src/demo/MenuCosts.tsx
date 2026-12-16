@@ -309,7 +309,22 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
     const held = bar.current;
     const room = form.current;
     if (held == null || room == null) return undefined;
-    const measure = () => room.style.setProperty('--mcostBar', `${held.offsetHeight}px`);
+    let height = 0;
+    const measure = () => {
+      const nextHeight = held.offsetHeight;
+      const growth = height === 0 ? 0 : nextHeight - height;
+      height = nextHeight;
+      room.style.setProperty('--mcostBar', `${height}px`);
+      if (growth <= 0) return;
+
+      const field = document.activeElement?.closest('.mcost-field');
+      if (field == null || !room.contains(field)) return;
+      const barTop = held.getBoundingClientRect().top;
+      const fieldBottom = field.getBoundingClientRect().bottom;
+      if (fieldBottom > barTop && fieldBottom <= barTop + growth) {
+        field.scrollIntoView?.({ block: 'nearest' });
+      }
+    };
     measure();
     if (typeof ResizeObserver === 'undefined') return undefined;
     const watch = new ResizeObserver(measure);
@@ -392,7 +407,15 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
     .filter((course) => course.rows.length > 0);
 
   return (
-    <form ref={form} className="mcost-form" noValidate onSubmit={save}>
+    <form
+      ref={form}
+      className="mcost-form"
+      noValidate
+      onSubmit={save}
+      onFocus={(event) => {
+        event.target.closest('.mcost-field')?.scrollIntoView?.({ block: 'nearest' });
+      }}
+    >
       <Link id="mcost-back" className="mcost-back" to={MENU_AT}>
         <Glyph name="back" size={16} weight={2.4} />
         {CSW.backToMenu}
