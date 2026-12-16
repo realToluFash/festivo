@@ -1551,9 +1551,9 @@ const SPANISH_COUNTRY_ARTICLES = new Map([
 ]);
 
 const SPANISH_FULL_COUNTRY_ARTICLES = new Map([
-  ['HK', 'la'],
-  ['MO', 'la'],
-  ['PS', 'los'],
+  ['RAE de Hong Kong (China)', 'la'],
+  ['RAE de Macao (China)', 'la'],
+  ['Territorios Palestinos', 'los'],
 ]);
 
 function useSentence(pasted = false) {
@@ -1563,15 +1563,15 @@ function useSentence(pasted = false) {
     try {
       const locale = currentLocale();
       const spanishLength = locale === 'es' && kind === 'phoneLength';
+      const short = pasted && !(locale === 'fr' && kind === 'noCode');
       const name = new Intl.DisplayNames([locale], {
         type: 'region',
-        style: pasted ? 'short' : 'long',
+        style: short ? 'short' : 'long',
       }).of(code);
       if (name == null) return null;
       if (spanishLength) {
         const article =
-          (pasted ? undefined : SPANISH_FULL_COUNTRY_ARTICLES.get(code)) ??
-          SPANISH_COUNTRY_ARTICLES.get(code);
+          SPANISH_FULL_COUNTRY_ARTICLES.get(name) ?? SPANISH_COUNTRY_ARTICLES.get(code);
         return article == null ? name : `${article} ${name}`;
       }
       if (locale !== 'en') return name;

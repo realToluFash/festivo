@@ -172,16 +172,52 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
     expect(who.getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('puts changes for different guests each under its item', SLOW, async () => {
-    const dialog = await sheet('tellMixed');
+  it(
+    'puts changes for different guests each under its item, with its count (sc-183315)',
+    SLOW,
+    async () => {
+      const dialog = await sheet('tellMixed', 'Tell 3 guests?');
+      const parts = [...dialog.querySelectorAll('.mg-tell-change')].map((part) =>
+        [...part.querySelectorAll('.mg-tell-head, .mg-tell-hint')].map((one) => one.textContent),
+      );
 
-    expect(within(dialog).queryByText('Invited guests, except those not coming.')).not.toBeNull();
-    expect(within(dialog).getByText('Tables shared')).toBeDefined();
-    expect(within(dialog).getByText('Coming guests who have a table.')).toBeDefined();
-    expect(
-      within(dialog).getByText('Each guest’s own table is added under your message.'),
-    ).toBeDefined();
+      expect(parts).toEqual([
+        ['New date', '2 guests affected'],
+        ['New venue', '3 guests affected'],
+      ]);
+      expect(within(dialog).queryByText('Invited guests, except those not coming.')).toBeNull();
+    },
+  );
+
+  it('says 1 guest where a change is for one person (sc-183315)', SLOW, async () => {
+    const dialog = await sheet('tellMixedOne', 'Tell 3 guests?');
+
+    expect(within(dialog).getByText('1 guest affected')).toBeDefined();
+    expect(within(dialog).getByText('3 guests affected')).toBeDefined();
   });
+
+  it.each([
+    ['changeMixed', ['2 guests affected', '3 guests affected']],
+    ['changeMixedPartial', ['Audience count unavailable', '3 guests affected']],
+  ] as const)(
+    'reads each change in %s’s receipt with its own count (sc-183315)',
+    SLOW,
+    async (state, counts) => {
+      open(state);
+      await screen.findByRole('heading', { name: 'Change · 2 changes' }, WAIT);
+      const items = screen.getByText(/^The dates are now/u).closest('ul');
+
+      if (items == null) throw new Error('The receipt lists its changes.');
+      expect(
+        within(items)
+          .getAllByRole('listitem')
+          .map((one) => one.textContent),
+      ).toEqual([
+        `The dates are now Fri, Nov 6 – Sun, Nov 8 (was Thu, Nov 5 – Sat, Nov 7).${counts[0]}`,
+        `The venue is now Rosewood London (was The Landmark).${counts[1]}`,
+      ]);
+    },
+  );
 
   it('words each kind’s sheet: call off, the menu, one guest', SLOW, async () => {
     const callOff = await sheet('tellCallOff', 'Tell 142 guests?');

@@ -388,6 +388,7 @@ export const say = {
   changeToName: (name: string) => `To ${name}`,
   sendingTo: (count: number) => `Sending to ${count} guests.`,
   guestsCount: (count: number) => `${count} guests`,
+  guestsAffected: (count: number) => `${count} ${count === 1 ? 'guest' : 'guests'} affected`,
   sendingToName: (name: string) => `Sending to ${name}.`,
   pausedFor: (event: string) =>
     `${event} is paused for now. Your hosts will tell you when it is back on.`,

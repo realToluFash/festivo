@@ -380,6 +380,38 @@ describe('Import guests from a spreadsheet (sc-3781)', () => {
     }
   });
 
+  it('uses bare Spanish country names when the browser returns them for file warnings', async () => {
+    const engineOf = Intl.DisplayNames.prototype.of;
+    const browserNames = new Map([
+      ['PS', 'Palestina'],
+      ['HK', 'Hong Kong'],
+      ['MO', 'Macao'],
+    ]);
+    const displayName = vi.spyOn(Intl.DisplayNames.prototype, 'of').mockImplementation(function (
+      this: Intl.DisplayNames,
+      code,
+    ) {
+      return this.resolvedOptions().locale === 'es'
+        ? (browserNames.get(String(code)) ?? engineOf.call(this, code))
+        : engineOf.call(this, code);
+    });
+    try {
+      onImport();
+      await choose('Guests.csv', 'Name,Mobile\nGabi,+970 12\nHana,+852 1234\nIni,+853 12345');
+      fireEvent.click(await screen.findByRole('button', { name: 'Next · fix 3 rows' }));
+      await act(() => i18next.changeLanguage('es'));
+
+      expect(
+        await screen.findByText('Este número es demasiado corto para Palestina.'),
+      ).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para Hong Kong.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para Macao.')).toBeTruthy();
+    } finally {
+      displayName.mockRestore();
+      await act(() => i18next.changeLanguage('en'));
+    }
+  });
+
   it('with rows still open, sends nothing and puts focus on the first open row', async () => {
     const sent = onImport();
     await toFixRows();
@@ -1929,7 +1961,9 @@ describe('Import guests from a pasted list (sc-171854)', () => {
   }
 
   it('uses short country names with their English and Spanish articles in pasted length warnings', async () => {
-    onImport();
+    onImport({
+      'GET /api/events/ev_1': () => json({ event: { ...EVENT, organisationCountry: 'GB' } }),
+    });
     fireEvent.change(await pasteBox(), {
       target: {
         value: [
@@ -2032,6 +2066,37 @@ describe('Import guests from a pasted list (sc-171854)', () => {
       await screen.findByText(/The event’s organisation is in the US, where numbers start \+1\./u),
     ).toBeTruthy();
     expect(screen.getByText(/is invalid for the US \(\+1\)\./u)).toBeTruthy();
+  });
+
+  it('spells out États-Unis in both French pasted warnings for missing country codes', async () => {
+    onImport({
+      'GET /api/events/ev_1': () => json({ event: { ...EVENT, organisationCountry: 'US' } }),
+    });
+    fireEvent.change(await pasteBox(), {
+      target: { value: 'Ada Test 202 555 0123\nCamille Test 202 555 012' },
+    });
+    read();
+    await screen.findByText(/The event’s organisation is in the US, where numbers start \+1\./u);
+
+    await act(() => i18next.changeLanguage('fr'));
+    try {
+      const ada = within(rowOf('Ada Test'));
+      expect(
+        ada.getByText(
+          'Il manque l’indicatif du pays. Pays de l’organisation de l’événement : États-Unis (indicatif +1).',
+        ),
+      ).toBeTruthy();
+      expect(ada.getByRole('button', { name: 'Ajouter +1' })).toBeTruthy();
+      const camille = within(rowOf('Camille Test'));
+      expect(
+        camille.getByText(
+          'Il manque l’indicatif du pays. Ce numéro reste invalide avec l’indicatif +1 (États-Unis).',
+        ),
+      ).toBeTruthy();
+      expect(camille.queryByRole('button', { name: 'Ajouter +1' })).toBeNull();
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
   });
 
   it('reviews every row, remembers decisions on Back and sends only guest rows', async () => {

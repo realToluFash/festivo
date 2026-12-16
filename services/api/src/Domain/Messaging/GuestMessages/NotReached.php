@@ -104,12 +104,26 @@ final readonly class NotReached
     {
         $candidates = Vec\keys(Dict\filter($this->groups($message, recovery: true), self::offersText(...)));
 
-        if ([] === $candidates) {
-            return [];
-        }
+        return [] === $candidates ? [] : $this->withLiveNumbers($message, $candidates);
+    }
 
+    /** @return list<string> The guests Tell on WhatsApp is offered to (sc-115363): every one not reached, as Mark as told in person is, with a mobile number that has not stopped texts. */
+    public function whatsAppable(GuestMessage $message): array
+    {
+        $candidates = Vec\keys(Dict\filter($this->groups($message), static fn (array $guest): bool => self::REACHED !== $guest['group']));
+
+        return [] === $candidates ? [] : $this->withLiveNumbers($message, $candidates);
+    }
+
+    /**
+     * @param list<string> $guestIds
+     *
+     * @return list<string> those of them with a mobile number that has not stopped texts (sc-3946)
+     */
+    private function withLiveNumbers(GuestMessage|Event $message, array $guestIds): array
+    {
         $event = $message instanceof Event ? $message : $message->getEvent();
-        $texts = $this->guestReach->texts($event, $this->guestReach->deliveries($event->getOrganisation()->getId(), Vec\map($candidates, Uuid::fromString(...))));
+        $texts = $this->guestReach->texts($event, $this->guestReach->deliveries($event->getOrganisation()->getId(), Vec\map($guestIds, Uuid::fromString(...))));
 
         return Vec\map(
             Vec\filter($texts, static fn (PlannedDelivery $text): bool => null === $text->notSent && null !== $text->address),

@@ -8,6 +8,7 @@ use App\Domain\Messaging\Audience\MemberAudienceResolver;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\Trigger;
 use App\Domain\Messaging\NotificationScheduler;
+use App\Entity\Event;
 use App\Entity\Guest;
 use App\Enum\GuestChangeKind;
 use App\Enum\GuestReply;
@@ -58,6 +59,13 @@ final readonly class GuestReplyRecorder
     public function flagged(Guest $guest): void
     {
         $this->record($guest, GuestChangeKind::Flagged, null);
+    }
+
+    public function pageMessage(Event $event, DateTimeImmutable $at): void
+    {
+        $organisationId = $event->getOrganisation()->getId();
+        $audience = Audience::membersOfEvent($organisationId, $event->getId(), Permission::GuestsRead);
+        $this->summariesFor($organisationId, $this->members($audience), $at);
     }
 
     private function record(Guest $guest, GuestChangeKind $kind, ?GuestReply $answer): void
@@ -143,6 +151,11 @@ final readonly class GuestReplyRecorder
             $day = $dueAt->setTimezone(new DateTimeZone($zone ?? 'UTC'))->format('Y-m-d');
             $due[GuestRepliesSummary::NAME . ':' . $organisationId->toRfc4122() . ':' . $member->toRfc4122() . ':' . $day] = [$member, $dueAt];
         }
+
+        $this->connection->executeStatement(
+            'SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))',
+            ['key' => GuestRepliesSummary::NAME . ':' . $organisationId->toRfc4122()],
+        );
 
         $queued = Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
             'SELECT cancellation_key FROM scheduled_notifications WHERE cancellation_key IN (:keys) AND status = :pending',

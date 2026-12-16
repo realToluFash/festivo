@@ -692,7 +692,11 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   tellMixed: [
     'tell guests, changes for different guests',
-    'A new venue and tables shared, each with who gets it',
+    'New dates for 2 guests and the venue for all 3, each with how many it is for',
+  ],
+  tellMixedOne: [
+    'tell guests, changes for different guests, one of them alone',
+    'New dates for 1 guest and the venue for all 3: 1 guest affected',
   ],
   untoldEvent: [
     'not told yet, on the event’s page',

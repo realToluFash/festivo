@@ -435,6 +435,9 @@ export const MW = {
   sendingTo_one: 'Sending to {{count, number}} guest.',
   sendingTo_other: 'Sending to {{count, number}} guests.',
   sendingToName: 'Sending to {{name}}.',
+  guestsAffected_one: '{{count, number}} guest affected',
+  guestsAffected_other: '{{count, number}} guests affected',
+  audienceUnknown: 'Audience count unavailable',
   failOffline: 'Not sent. Check your connection and try again.',
   failUnconfirmed:
     'Soirely could not confirm this was sent. Press Send again. Nobody is told twice.',
