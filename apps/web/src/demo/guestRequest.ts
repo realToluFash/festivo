@@ -1,6 +1,6 @@
 import { CLOCK, ORG, plusDays, when } from './dataControl.ts';
 import type { ReaderZone } from './dataSettings.ts';
-import type { Guest } from './guests.ts';
+import { type Guest, placeName } from './guests.ts';
 
 export const EMEKA = {
   id: 'emeka',
@@ -11,18 +11,19 @@ export const EMEKA = {
 
 export interface Covered {
   id: string;
-  name: string;
+  name: string | null;
   event: string;
   eventId: string;
   date: string;
   match: 'email' | 'mobile' | null;
   companionOf: string | null;
   deletedEvent: boolean;
+  erased: boolean;
 }
 
 const record = (
   id: string,
-  name: string,
+  name: string | null,
   event: string,
   eventId: string,
   date: string,
@@ -36,16 +37,22 @@ const record = (
   match: null,
   companionOf: null,
   deletedEvent: false,
+  erased: false,
   ...more,
 });
 
-/** Every record of Dr Emeka Nwosu's in Ire Events: 4 records, on 3 events, one on a deleted event. */
+const IRETI = ['Ireti at 40', 'evt-ireti-2', '2026-11-13'] as const;
+
+/** Every record of Dr Emeka Nwosu's in Ire Events: 7 records, on 3 events, one on a deleted event; at Ireti at 40 his household is [blank, Chiamaka Nwosu, blank]. */
 export const COVERED: readonly Covered[] = [
   record('wed', EMEKA.name, 'Adaeze & Tunde’s wedding', 'evt-wed-4', '2026-11-05'),
   record('wed-c1', 'Adanna Nwosu', 'Adaeze & Tunde’s wedding', 'evt-wed-4', '2026-11-05', {
     companionOf: EMEKA.name,
   }),
-  record('ireti', EMEKA.name, 'Ireti at 40', 'evt-ireti-2', '2026-11-13', { match: 'email' }),
+  record('ireti', EMEKA.name, ...IRETI, { match: 'email' }),
+  record('ireti-c1', null, ...IRETI, { companionOf: EMEKA.name }),
+  record('ireti-c2', 'Chiamaka Nwosu', ...IRETI, { companionOf: EMEKA.name }),
+  record('ireti-c3', '  ', ...IRETI, { companionOf: EMEKA.name }),
   record('bola', 'Emeka Nwosu', 'Bola’s 60th', 'evt-bola-60', '2026-08-08', {
     match: 'mobile',
     deletedEvent: true,
@@ -105,6 +112,26 @@ export const THEIR_WORDS = {
 
 export function companionOf(name: string): string {
   return `Companion of ${name}`;
+}
+
+/** A record's title: an erased record reads Erased guest because the erasure says so, not because its name is missing; an unnamed companion is named as everywhere else (sc-180977), counting its household's blank places in order. */
+export function coveredTitle(one: Covered, records: readonly Covered[]): string {
+  if (one.erased) return THEIR_WORDS.erasedName;
+
+  const name = one.name?.trim() ?? '';
+
+  if (name !== '') return name;
+  if (one.companionOf == null) return THEIR_WORDS.erasedName;
+
+  const household = records.filter(
+    (other) => other.eventId === one.eventId && other.companionOf === one.companionOf,
+  );
+
+  return placeName(
+    one.companionOf,
+    household.map((other) => other.name),
+    household.indexOf(one),
+  );
 }
 
 export function coversLine(records: readonly Covered[]): string {
