@@ -30,8 +30,15 @@ describe('a Cancel that stops a follow-up shows it was cancelled, as New’s doe
 
   it('shows it only once Soirely has answered the Cancel', () => {
     expect(page).toMatch(
-      /cancelAnswered\(\s*gate\.write\(\(\) => api\.stopGuestMessageCountdown\(event\.id, id\)\),\s*\(\) => countdownRunOut\(counting\),\s*\)\s*\.then\(\s*\(\) => stopped\(message, id\),/,
+      /cancelAnswered\(\s*gate\.write\(\(\) => api\.stopGuestMessageCountdown\(event\.id, id\)\),\s*\(\) => countdownRunOut\(counting\),\s*\{ late: \(\) => stopped\(message, id\) \},\s*\)\s*\.then\(\s*\(\) => stopped\(message, id\),/,
     );
+  });
+
+  it('puts it back once, also when Soirely answers yes after the Cancel stopped waiting (sc-182335)', () => {
+    expect(page).toMatch(
+      /const stopped = \(message: GuestMessageDetails \| null, id: string\) => \{\s*if \(!firstStopped\(backInTheBoxOnce\.current, message, id\)\) return;\s*const snapshot =/,
+    );
+    expect(page).toMatch(/if \(readAsStopped\(found\)\) stopped\(message, id\);/);
     expect(page).toContain('onCancel={() => stopCountdown(null, pendingFollow)}');
   });
 
