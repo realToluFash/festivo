@@ -212,7 +212,8 @@ final class InvitationByWhatsAppTest extends ApiTestCase
         self::em()->flush();
         $this->agreed($this->add('Chloé Tremblay', self::NIGERIAN));
         self::service(RecordingWhatsAppSender::class)->approved = [
-            'soirely_invitation_no_date' => ['en' => WhatsAppCategory::Marketing, 'fr' => WhatsAppCategory::Utility],
+            'soirely_invitation_no_date' => ['en' => WhatsAppCategory::Utility, 'fr' => WhatsAppCategory::Marketing],
+            'soirely_invitation_answers_no_date' => ['fr' => WhatsAppCategory::Utility],
         ];
 
         self::assertSame(2, $this->used(['whatsapp']));
@@ -220,7 +221,7 @@ final class InvitationByWhatsAppTest extends ApiTestCase
         $this->work();
 
         $message = self::service(RecordingWhatsAppSender::class)->templates[0]['message'];
-        self::assertSame(['fr', WhatsAppCategory::Utility], [$message->language, $message->category]);
+        self::assertSame(['soirely_invitation_answers_no_date', 'fr', WhatsAppCategory::Utility], [$message->name, $message->language, $message->category]);
     }
 
     #[Test]
@@ -287,7 +288,7 @@ final class InvitationByWhatsAppTest extends ApiTestCase
     public function atMarketingAUsNumberIsTextedInsteadAndACanadianOneIsSentIt(): void
     {
         self::putStandIn();
-        $this->approve(WhatsAppCategory::Marketing);
+        self::service(RecordingWhatsAppSender::class)->approved['soirely_invitation_answers_no_date'] = ['en' => WhatsAppCategory::Marketing];
         $lina = $this->agreed($this->add('Lina Saleh', self::AMERICAN));
         $usTextCredits = $this->used(['sms']);
         self::assertSame($usTextCredits, $this->used(['email', 'sms', 'whatsapp']));
@@ -414,7 +415,7 @@ final class InvitationByWhatsAppTest extends ApiTestCase
     #[TestWith([1, GuestReply::Maybe])]
     public function aReplyButtonIsForItsInvitationNumberAndStartsOneDoneConversation(int $button, GuestReply $reply): void
     {
-        $emeka = $this->agreed($this->add('Emeka Nwosu', self::NIGERIAN));
+        $emeka = $this->agreed($this->add('Emeka Nwosu', self::NIGERIAN, companions: ['Ada Nwosu']));
         $this->agreed($this->add('Lucia Diaz', self::BRITISH, 'es'));
         $sender = self::service(RecordingWhatsAppSender::class);
         $sender->approved['soirely_invitation_answers_no_date'] = ['en' => WhatsAppCategory::Utility];
@@ -450,6 +451,10 @@ final class InvitationByWhatsAppTest extends ApiTestCase
         self::assertSame($reply, $this->guest($emeka)->getReply());
         self::assertSame(GuestReplySource::WhatsAppButton, $this->guest($emeka)->getReplySource());
         self::assertCount(1, $sender->sessionTexts);
+        self::assertStringContainsString(
+            GuestReply::NotComing === $reply ? 'Your companions won’t be coming either.' : 'Your companions are on hold until you decide.',
+            $sender->sessionTexts[0]['text'],
+        );
         self::assertStringContainsString('the buttons in the invitation still work', $sender->sessionTexts[0]['text']);
         $this->report($sender->sessionTexts[0]['id'], 'read', null);
         self::assertSame($credits - 2, $this->credits());
@@ -475,6 +480,21 @@ final class InvitationByWhatsAppTest extends ApiTestCase
         $this->tap('repeat-three', self::NIGERIAN, $answer->quickReplies[$button]);
         $this->work();
         self::assertCount(3, $sender->sessionTexts);
+
+        $other = GuestReply::NotComing === $reply ? GuestReply::Maybe : GuestReply::NotComing;
+        $this->tap('changed-answer', self::NIGERIAN, $answer->quickReplies[1 - $button]);
+        $this->work();
+        self::em()->clear();
+        self::assertSame($other, $this->guest($emeka)->getReply());
+        self::assertSame(GuestReplySource::WhatsAppButton, $this->guest($emeka)->getReplySource());
+        self::assertCount(4, $sender->sessionTexts);
+        self::assertStringContainsString(
+            GuestReply::NotComing === $other ? 'Your companions won’t be coming either.' : 'Your companions are on hold until you decide.',
+            $sender->sessionTexts[3]['text'],
+        );
+        $guests = $this->as('GET', '/api/events/' . $this->eventId . '/guests');
+        $row = Vec\filter(self::rows($guests['guests']), static fn (array $row): bool => $emeka === $row['id'])[0];
+        self::assertSame('held', self::rows($row['companions'])[0]['state']);
     }
 
     #[Test]
@@ -569,7 +589,7 @@ final class InvitationByWhatsAppTest extends ApiTestCase
         self::assertCount(1, $sender->sessionTexts);
         self::assertStringContainsString(match ($case) {
             'coming' => 'You’re down as Coming',
-            'closed' => 'Answers closed on',
+            'closed' => 'Answers closed on 21 November 2026.',
             default => 'Thank you.',
         }, $sender->sessionTexts[0]['text']);
         $base = '/api/events/' . $this->eventId . '/conversations';

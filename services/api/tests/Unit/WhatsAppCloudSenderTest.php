@@ -61,6 +61,8 @@ final class WhatsAppCloudSenderTest extends TestCase
             ['name' => 'soirely_invitation', 'language' => 'en', 'category' => 'MARKETING', 'status' => 'APPROVED'],
             ['name' => 'soirely_invitation', 'language' => 'pt_PT', 'category' => 'UTILITY', 'status' => 'APPROVED'],
             ['name' => 'soirely_invitation', 'language' => 'fr', 'category' => 'UTILITY', 'status' => 'PENDING'],
+            ['name' => 'soirely_invitation', 'language' => 'fr', 'category' => 'UTILITY', 'status' => 'PAUSED'],
+            ['name' => 'soirely_invitation', 'language' => 'es', 'category' => 'UTILITY', 'status' => 'DISABLED'],
             ['name' => 'soirely_invitation_other', 'language' => 'es', 'category' => 'UTILITY', 'status' => 'APPROVED'],
         ]]);
 
