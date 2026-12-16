@@ -34,6 +34,7 @@ setup:
 up:
     node scripts/migrate-storage-key.mjs
     node scripts/php-packages.mjs
+    node scripts/shared-services.mjs up
     {{COMPOSE}} up -d --remove-orphans
     services="$(node scripts/stack-services.mjs)" && {{COMPOSE}} up -d --wait --no-recreate $services
 
@@ -73,7 +74,7 @@ keypair:
 
 # A psql prompt on the development database.
 psql:
-    {{COMPOSE}} exec postgres psql -U soirely -d soirely
+    node scripts/shared-services.mjs psql
 
 # ── Databases ────────────────────────────────────────────────────────────────
 

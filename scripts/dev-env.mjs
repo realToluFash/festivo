@@ -6,6 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   composeServices,
+  ensureShared,
   keptSecretSource,
   renderQaEnv,
   writeSecretEnv,
@@ -34,7 +35,11 @@ export function roleConfig(role) {
   if (!Object.hasOwn(STACKS, role)) {
     throw new Error(`no stack for ${role}: one of ${Object.keys(STACKS)}`);
   }
-  return { role, ...stackConfig(`soirely-${role}`, STACKS[role]) };
+  // On the machine's shared Postgres and sign-in sandbox (sc-158892).
+  return {
+    role,
+    ...stackConfig(`soirely-${role}`, STACKS[role], undefined, { shared: 'developers' }),
+  };
 }
 
 export function devConfig(developer) {
@@ -163,6 +168,7 @@ function setup(config) {
 
 export function startStack(root, env = {}) {
   ensurePhpPackages(root);
+  ensureShared(root);
   run('docker', ['compose', 'up', '-d', '--build'], root, env);
   run(
     'docker',
