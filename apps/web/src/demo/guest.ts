@@ -704,6 +704,14 @@ const STATES = {
     name: 'Nothing from the hosts yet: the guest has written first',
     starts: { asksFirst: true, mine: [SENT_MINE] },
   },
+  writeFirstAnswered: {
+    name: 'Nothing from the hosts yet: the box alone, after an answer',
+    starts: { asksFirst: true, recorded: COMING, view: RECORDED },
+  },
+  noteNoBox: {
+    name: 'No box: the invitation’s note alone in Messages',
+    starts: { asksFirst: true, box: 'none', notes: [INVITATION_NOTE] },
+  },
   noBox: {
     name: 'No box: stopped, or guests can’t write',
     starts: { ...MESSAGED, box: 'none' },
@@ -983,6 +991,8 @@ export const GUEST_PAGES: readonly { name: string; states: readonly DemoLink[] }
         'followUps',
         'writeFirst',
         'writeFirstSent',
+        'writeFirstAnswered',
+        'noteNoBox',
       ] as const
     ).map(link),
   },
