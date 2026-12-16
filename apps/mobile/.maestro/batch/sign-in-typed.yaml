@@ -32,8 +32,12 @@ appId: host.exp.Exponent
           commands:
             - tapOn:
                 id: 'signIn.email'
-            # The tap can land mid-field and erase only deletes backwards: the cursor goes to the end first (sc-41359).
-            - pressKey: Remote Dpad Down
+            # The tap can land mid-field and erase only deletes backwards: the caret goes to the end
+            # first, by End, since Dpad Down at the end moves focus to the next field (sc-41359).
+            - evalScript: ${output.end = http.get(HELPER_URL + '/end')}
+            - assertTrue:
+                condition: ${output.end.ok}
+                label: the harness's /end refused
             - eraseText: 120
             - evalScript: ${output.paste = http.get(HELPER_URL + '/paste?text=' + encodeURIComponent(EMAIL))}
             - assertTrue:
@@ -108,7 +112,10 @@ appId: host.exp.Exponent
           commands:
             - tapOn:
                 id: 'signIn.password'
-            - pressKey: Remote Dpad Down
+            - evalScript: ${output.end = http.get(HELPER_URL + '/end')}
+            - assertTrue:
+                condition: ${output.end.ok}
+                label: the harness's /end refused
             - eraseText: 120
             - inputText: ${PASSWORD}
             - copyTextFrom:

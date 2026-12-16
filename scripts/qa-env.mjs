@@ -5746,6 +5746,12 @@ function pressEnterOnEmulator() {
     throw new Error('adb could not press Enter');
 }
 
+// Dpad Down moves focus to the next field when the caret is already at the end (sc-41359).
+function pressEndOnEmulator() {
+  if (adbOut(androidTools(), ['shell', 'input', 'keyevent', 'KEYCODE_MOVE_END']) === null)
+    throw new Error('adb could not press End');
+}
+
 // Maestro's setClipboard only fills its own memory and pasteText types the text again, over the
 // same adb link that doubled it (sc-83909). So the address goes onto the device's clipboard here
 // and the paste key goes to the focused field.
@@ -6195,6 +6201,7 @@ export function startHelper({
   landscape = landscapeOnEmulator,
   paste = pasteOnEmulator,
   pressEnter = pressEnterOnEmulator,
+  pressEnd = pressEndOnEmulator,
   keyboard = connectHardwareKeyboard,
   typeKeys = typeHardwareKeys,
   shoot = (file) => screenshotDevice(device, onAndroid, file),
@@ -6290,6 +6297,11 @@ export function startHelper({
       if (url.pathname === '/enter') {
         if (!onAndroid) throw new Error('/enter is for an Android emulator');
         pressEnter();
+        return reply(200, {});
+      }
+      if (url.pathname === '/end') {
+        if (!onAndroid) throw new Error('/end is for an Android emulator');
+        pressEnd();
         return reply(200, {});
       }
       if (url.pathname === '/landscape') {
