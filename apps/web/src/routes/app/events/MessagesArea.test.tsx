@@ -8101,6 +8101,43 @@ describe('Guest conversation review cases (sc-3976)', () => {
     );
   }
 
+  it('asks before stopping page writing and lets the guest write again immediately', async () => {
+    const path = 'PUT /api/events/ev_1/conversations/guest%3Ag_1/page-writing';
+    const requests = openGuest(
+      {
+        [checkPath]: () => json({ ...check, channels: [] }),
+        [path]: (body) =>
+          json({
+            stop: (body as { stopped: boolean }).stopped
+              ? { at, by: 'Ana Silva', byYou: true }
+              : null,
+          }),
+      },
+      [],
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    fireEvent.click(
+      screen.getByRole('menuitem', { name: 'Stop Marta Silva writing from their page…' }),
+    );
+    const confirm = within(
+      await screen.findByRole('alertdialog', { name: 'Stop Marta Silva writing from their page?' }),
+    );
+    expect(requests.some(({ line }) => line === path)).toBe(false);
+    fireEvent.click(confirm.getByRole('button', { name: 'Stop' }));
+    expect(await screen.findByText(/^You stopped them writing from their page on/u)).toBeTruthy();
+    expect(answerField()).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Let them write again' }));
+    await waitFor(() =>
+      expect(screen.queryByText(/^You stopped them writing from their page on/u)).toBeNull(),
+    );
+    expect(requests.filter(({ line }) => line === path).map(({ body }) => body)).toEqual([
+      { stopped: true },
+      { stopped: false },
+    ]);
+  });
+
   it.each([
     [500, 'Not sent. Try again in a moment.'],
     [403, 'Nothing was sent. Your role does not include the permission this needs.'],

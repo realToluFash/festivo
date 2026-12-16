@@ -54,6 +54,7 @@ import {
 } from './EventOverview.tsx';
 import { useShownPhase } from './Events.tsx';
 import { useMakeLive } from './MakeLive.tsx';
+import { GuestsPage } from './GuestsPage.tsx';
 import { useEventMute } from './MuteEventCard.tsx';
 import { useResume } from './PauseEvent.tsx';
 import { ThankYouCard, ThankYouScreen } from './ThankYou.tsx';
@@ -368,6 +369,14 @@ export function EventPage({
   const yourNight = tonight.length === 0 ? null : <RowList items={tonight} />;
   const numbers = <EventGuestNumbers event={event} onOpen={onGuests} />;
   const people = <EventPeopleCard event={event} onOpen={onPeople} />;
+  const guestsPage = (
+    <GuestsPage
+      key={`${event.id}:${event.guestsCanWrite}`}
+      eventId={event.id}
+      enabled={event.guestsCanWrite !== false}
+      manage={event.permissions.includes('messages.manage')}
+    />
+  );
   const forYou = (
     <JustForYou
       words={{
@@ -440,6 +449,7 @@ export function EventPage({
             {yourNight}
             {numbers}
             {people}
+            {guestsPage}
             {forYou}
             {manage}
           </>
@@ -456,6 +466,7 @@ export function EventPage({
             {needsYou}
             {comingUp}
             {nameCover}
+            {guestsPage}
             {forYou}
             {manage}
           </>

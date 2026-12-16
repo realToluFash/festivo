@@ -7926,6 +7926,25 @@
     "passkeyRemoved": "Passkey removed. It stays in {{place}} until you delete it there. We emailed {{email}} to say so.",
     "appRemoved": "Authenticator app removed. We emailed {{email}} to say so."
   },
+  "guestPageWriting": {
+    "heading": "Guests’ page",
+    "preview": "Preview the guests’ page",
+    "previewLine": "What somebody you invite sees, before they reply",
+    "switch": "Guests can write from their page",
+    "switchLine": "Changes it for everyone on this event. Texts and emails still arrive.",
+    "readOnly": "Only members who manage messages can change this.",
+    "more": "More actions",
+    "stopAction": "Stop {{guest}} writing from their page…",
+    "stopTitle": "Stop {{guest}} writing from their page?",
+    "stopBody": "The box to write to you leaves their page. Their texts, emails and WhatsApp messages still reach you here, and they are not told.",
+    "stop": "Stop",
+    "cancel": "Cancel",
+    "stoppedByMember": "{{member}} stopped them writing from their page on {{date}}.",
+    "stoppedByYou": "You stopped them writing from their page on {{date}}.",
+    "letAgain": "Let them write again",
+    "resumed": "{{guest}} can write from their page again.",
+    "notSaved": "Not saved. Try again."
+  },
   "eventMessages": {
     "whatsAppNoticeUnavailableDelivery": "WhatsApp message unavailable in {{language}}",
     "whatsAppNoticeUnavailable": "Soirely’s WhatsApp message cannot be sent in {{language}} at the moment.",

@@ -46,6 +46,7 @@ import { OnlySendCard } from './Composer.tsx';
 import { PhoneBar } from './PhoneBar.tsx';
 import { ReplyComposer } from './ReplyComposer.tsx';
 import { SystemLine } from './Unsent.tsx';
+import { useGuestWritingControls } from './useGuestWritingControls.tsx';
 
 export function PersonConversation({
   conversationKey,
@@ -150,6 +151,16 @@ export function PersonConversation({
     }
   };
 
+  const writing = useGuestWritingControls({
+    eventId,
+    conversationKey,
+    name,
+    timeZone,
+    manage: manages && conversation?.guestId != null,
+    stop: conversation?.pageWritingStop ?? null,
+    onSaved: (stop) =>
+      setConversation((now) => (now == null ? now : { ...now, pageWritingStop: stop })),
+  });
   const actions = conversation != null && (
     <>
       {manages && latestId != null && (
@@ -169,6 +180,7 @@ export function PersonConversation({
           testID="messages.conversation.done"
         />
       )}
+      {writing.more}
     </>
   );
 
@@ -228,6 +240,7 @@ export function PersonConversation({
             {!phone && actions}
           </View>
           {phone && manages && <View style={styles.actions}>{actions}</View>}
+          {writing.inset}
           <ScrollView
             ref={stream}
             onContentSizeChange={() => {
@@ -393,6 +406,7 @@ export function PersonConversation({
           )}
         </>
       )}
+      {writing.overlays}
       {picking != null && (
         <MatchGuest
           phone={phone}

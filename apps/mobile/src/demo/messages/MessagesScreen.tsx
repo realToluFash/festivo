@@ -99,7 +99,7 @@ import {
   INVITE_TIME,
   PARKING_TIME,
 } from './MessagesSample.ts';
-import { CHANNEL_WORD, W, say, sayStop } from './MessagesWords.ts';
+import { CHANNEL_WORD, STOP, W, say, sayStop } from './MessagesWords.ts';
 import { waitsCheckOf } from './CheckWaits.ts';
 import { SW, refusalLine } from './ScheduledSave.ts';
 import { outsideToken, tokenText } from './TokenText.ts';
@@ -121,7 +121,7 @@ import {
 } from './StopWriting.ts';
 import { guestOf, matchFeedOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NoManageCard } from './NoticeParts.tsx';
-import { StopActions, StopAsk } from './StopWritingParts.tsx';
+import { StopActions, StopAsk } from '../../components/messages/StopWritingParts.tsx';
 import { HoldTop } from './HoldTop.tsx';
 import { useCreditsBanners } from './CreditsBanners.tsx';
 import { CreditsMarks } from './CreditsWarning.ts';
@@ -1059,6 +1059,7 @@ export function MessagesScreen({
       <StopActions
         open={stop.menu && stopKey != null && (phone ? sheetSettled : actionsAt != null)}
         phone={phone}
+        cancel={STOP.cancel}
         at={stop.menu ? actionsAt : null}
         item={stopKey == null ? '' : itemLabel(stop, stopKey, stopName)}
         opener={moreRef}
@@ -1067,7 +1068,8 @@ export function MessagesScreen({
       />
       <StopAsk
         open={stop.asking && stopKey != null}
-        name={stopName}
+        title={sayStop.title(stopName)}
+        words={STOP}
         layout={shell.layout}
         saving={stop.saving === 'stop'}
         failed={stop.failed === 'stop'}

@@ -5698,6 +5698,25 @@
     "title": "Não tem acesso a isto",
     "body": "A sua conta não tem permissão para esta página. Se considera que deveria ter, fale com alguém que administre esta organização."
   },
+  "guestPageWriting": {
+    "heading": "Guests’ page",
+    "preview": "Preview the guests’ page",
+    "previewLine": "What somebody you invite sees, before they reply",
+    "switch": "Guests can write from their page",
+    "switchLine": "Changes it for everyone on this event. Texts and emails still arrive.",
+    "readOnly": "Only members who manage messages can change this.",
+    "more": "More actions",
+    "stopAction": "Stop {{guest}} writing from their page…",
+    "stopTitle": "Stop {{guest}} writing from their page?",
+    "stopBody": "The box to write to you leaves their page. Their texts, emails and WhatsApp messages still reach you here, and they are not told.",
+    "stop": "Stop",
+    "cancel": "Cancel",
+    "stoppedByMember": "{{member}} stopped them writing from their page on {{date}}.",
+    "stoppedByYou": "You stopped them writing from their page on {{date}}.",
+    "letAgain": "Let them write again",
+    "resumed": "{{guest}} can write from their page again.",
+    "notSaved": "Not saved. Try again."
+  },
   "eventMessages": {
     "whatsAppNoticeUnavailableDelivery": "Mensagem de WhatsApp indisponível em {{language}}",
     "whatsAppNoticeUnavailable": "De momento, a Soirely não pode enviar a sua mensagem de WhatsApp em {{language}}.",
