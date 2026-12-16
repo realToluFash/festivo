@@ -10,26 +10,31 @@ export const SHOWN_EVENT = 'shown';
 /** The route param through which the night's end card asks the event's page to open End now's confirmation (sc-3895). */
 export const ASKS_END = 'ask';
 
+const EVENT_PAGE = 'events/[id]/index';
+
+/** The event's page, or Events showing it: by the page's own route as well as `shown`, as a page a link opened can be behind with no `shown` (sc-169463). */
+function shows(route: { name?: string; params?: unknown } | undefined, eventId: string): boolean {
+  const params = route?.params;
+  if (typeof params !== 'object' || params == null) return false;
+  if (SHOWN_EVENT in params && params[SHOWN_EVENT] === eventId) return true;
+
+  return route?.name === EVENT_PAGE && 'id' in params && params.id === eventId;
+}
+
 /** All dates' ‹ Event (sc-18776) and a save on Edit details (sc-21336) end on the event's page, not wherever history leads: back only when the screen directly behind shows this event; otherwise the event is opened in their place. */
 export function upToEvent(
-  routes: readonly { params?: unknown }[],
+  routes: readonly { name?: string; params?: unknown }[],
   index: number,
   eventId: string,
 ): UpToEvent {
-  const behind = index > 0 ? routes[index - 1]?.params : undefined;
-
-  return typeof behind === 'object' &&
-    behind != null &&
-    SHOWN_EVENT in behind &&
-    behind[SHOWN_EVENT] === eventId
-    ? 'back'
-    : 'open';
+  return index > 0 && shows(routes[index - 1], eventId) ? 'back' : 'open';
 }
 
 /** Takes the way `upToEvent` gives, so All dates and Edit details cannot drift apart. */
 export function goUpToEvent(
   navigation: {
-    getState: () => { routes: readonly { params?: unknown }[]; index: number } | undefined;
+    getState: () =>
+      { routes: readonly { name?: string; params?: unknown }[]; index: number } | undefined;
   },
   router: { back: () => void; replace: (href: `/events/${string}`) => void },
   eventId: string,
@@ -42,7 +47,7 @@ export function goUpToEvent(
 
 /** A menu area chosen on All dates or Edit details pops back to the event's page with its params kept, since a pop replaces them: losing `shown` sends a later way up to a second copy of the page, and losing Happening now changes the tab Back lands on. */
 export function areaParams(
-  routes: readonly { params?: unknown }[],
+  routes: readonly { name?: string; params?: unknown }[],
   index: number,
   eventId: string,
   area: EventPlace,
@@ -55,8 +60,7 @@ export function areaParams(
       params != null &&
       'id' in params &&
       params.id === eventId &&
-      SHOWN_EVENT in params &&
-      params[SHOWN_EVENT] === eventId
+      shows(routes[at], eventId)
     ) {
       const kept: Record<string, string> = {};
 
@@ -73,7 +77,8 @@ export function areaParams(
 
 export function goToArea(
   navigation: {
-    getState: () => { routes: readonly { params?: unknown }[]; index: number } | undefined;
+    getState: () =>
+      { routes: readonly { name?: string; params?: unknown }[]; index: number } | undefined;
   },
   router: { dismissTo: (href: Href) => void },
   eventId: string,
@@ -87,7 +92,8 @@ export function goToArea(
 /** The night's End now: the event's Overview with End now's own confirmation already open (sc-3895). */
 export function goToEndNow(
   navigation: {
-    getState: () => { routes: readonly { params?: unknown }[]; index: number } | undefined;
+    getState: () =>
+      { routes: readonly { name?: string; params?: unknown }[]; index: number } | undefined;
   },
   router: { dismissTo: (href: Href) => void },
   eventId: string,
