@@ -13,6 +13,7 @@ import {
   THEIR_WORDS as W,
   type TheirStart,
   coveredLine,
+  coveredTitle,
   coversLine,
   eraseTitle,
   foundBy,
@@ -167,7 +168,7 @@ function CoveredRows({
             />
           )}
           <RowWords
-            title={one.name}
+            title={coveredTitle(one, records)}
             tag={one.deletedEvent && <Tag kind="ended" word={W.deletedEvent} />}
             lines={[coveredLine(one, locale)]}
           />
