@@ -16,6 +16,7 @@ import {
   changeFor,
   creditsWords,
   figuresArrive,
+  guestsAffected,
   heldWords,
   lineWords,
   pressSend,
@@ -183,7 +184,7 @@ export function TellDialog({
               <div key={part.heading} className="mg-tell-change">
                 <p className="mg-tell-head">{part.heading}</p>
                 <TellBox lines={part.lines} />
-                <p className="mg-tell-hint">{part.who}</p>
+                <p className="mg-tell-hint">{guestsAffected(part.guests)}</p>
               </div>
             ))
           )}

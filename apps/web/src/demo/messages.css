@@ -611,6 +611,19 @@
   font: 600 15px/1.35 var(--fontFamily);
 }
 
+.mg-soirely-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mg-soirely-audience {
+  font: 500 13.5px/1.45 var(--fontFamily);
+}
+
 .mg-system,
 .mg-follow-line,
 .mg-info {
