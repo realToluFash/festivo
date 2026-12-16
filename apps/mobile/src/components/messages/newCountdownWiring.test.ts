@@ -13,10 +13,12 @@ import {
   conversationMessage,
   followAudience,
   headLine,
+  keepSentNew,
   messagePeople,
   messageTitle,
   rowLine,
   rowsWithNewMessages,
+  sendingAfterCountdown,
 } from '../../kit/guestMessages.ts';
 import { keepsNewCountdown } from './keepsNewCountdown.ts';
 
@@ -239,6 +241,52 @@ describe('New’s list reads sent before its open conversation (sc-180450)', () 
     expect(
       conversationsOf(rowsWithNewMessages(listed, confirmNewMessage(remaining, sent))),
     ).toEqual(before);
+  });
+
+  it('keeps the Done row when a retry reports the original send as still in progress', () => {
+    const done: GuestMessageRow = {
+      ...answer,
+      state: 'sent',
+      sendsAt: null,
+      deliveries: 12,
+      reached: 12,
+      version: 2,
+    };
+    const sending = { ...done, reached: 0, sending: true };
+    const countdown = { ...answer, deliveries: 0 };
+
+    for (const retry of [countdown, sending]) {
+      const row = keepSentNew(retry, done);
+      expect(row).toBe(done);
+      expect(rowLine(t, row)).toContain('Reached 12 of 12');
+    }
+
+    const newer = { ...sending, version: 3 };
+    const other = { ...sending, id: 'another' };
+    expect(keepSentNew(newer, done)).toBe(newer);
+    expect(keepSentNew(other, done)).toBe(other);
+    expect(keepSentNew(sending, undefined)).toBe(sending);
+  });
+
+  it('keeps the detail pending until its own completed read and rejects a regression after that', () => {
+    const sending = { ...answer, state: 'sent' as const, sending: true, sendsAt: null };
+    const sent = { ...sending, sending: false, reached: 12 };
+
+    expect(keepSentNew(sending, undefined)).toBe(sending);
+    expect(keepSentNew(sent, undefined)).toBe(sent);
+    expect(keepSentNew(sending, sent)).toBe(sent);
+  });
+
+  it('retries an expired countdown or a sent message still sending', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-15T09:00:02Z') });
+    countdownShows(answer);
+    expect(sendingAfterCountdown(answer)).toBe(false);
+    vi.advanceTimersByTime(10_000);
+    expect(sendingAfterCountdown(answer)).toBe(true);
+
+    const sending = { ...answer, state: 'sent' as const, sending: true, sendsAt: null };
+    expect(sendingAfterCountdown(sending)).toBe(true);
+    expect(sendingAfterCountdown({ ...sending, sending: false })).toBe(false);
   });
 });
 

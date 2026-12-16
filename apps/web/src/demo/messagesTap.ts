@@ -15,7 +15,7 @@ export const TAPW = {
 
 const tapw = demoWords(TAPW);
 
-/** Soirely's one message after a tap (l10n's (2) to (5)), in the guest's language: never typed by anyone. */
+/** Soirely's one message after a tap (l10n's (2) to (5), and (9) for a paused event), in the guest's language: never typed by anyone. */
 const GUEST_WORDS = {
   en: {
     notComing: 'Thank you. We have told {{hosts}} that you are not coming.',
@@ -29,6 +29,7 @@ const GUEST_WORDS = {
     statusNotComing: 'Not coming',
     statusNotSure: 'Not sure yet',
     closed: 'Answers closed on {{date}}. Contact your host if something has changed.',
+    paused: 'Answers are closed while the event is paused. Your answer has not changed.',
   },
   es: {
     notComing: 'Gracias. Hemos avisado a {{hosts}} de que no viene.',
@@ -43,6 +44,8 @@ const GUEST_WORDS = {
     statusNotSure: 'Por confirmar',
     closed:
       'El plazo para responder terminó el {{date}}. Si algo ha cambiado, contacte con quien organiza el evento.',
+    paused:
+      'No se pueden enviar respuestas mientras el evento está en pausa. Su respuesta no ha cambiado.',
   },
 } as const;
 
@@ -65,6 +68,11 @@ export const TAP_STATES = [
   { key: 'tapRepeatAgain', name: 'A further repeat: no line' },
   { key: 'tapClosed', name: 'A tap after answers closed' },
   { key: 'tapFirst', name: 'A tap from a guest with no conversation: one starts in Done' },
+  { key: 'tapPaused', name: 'A tap while the event is paused' },
+  { key: 'tapPausedNeedsYou', name: 'A tap while paused, under a question that waits' },
+  { key: 'tapPausedNoCredits', name: 'A tap while paused, not enough credits' },
+  { key: 'tapPausedFirst', name: 'A tap while paused from a guest with no conversation' },
+  { key: 'tapPausedStopped', name: 'A tap while paused, the guest stopped WhatsApp' },
 ] as const;
 
 export type TapState = (typeof TAP_STATES)[number]['key'];
@@ -73,11 +81,16 @@ export function isTapState(key: string | null): key is TapState {
   return TAP_STATES.some((one) => one.key === key);
 }
 
+/** The event is paused behind these, on every page the host walks to (pm, 16 Dec on dev2's #183567). */
+export function isTapPaused(key: string | null): boolean {
+  return isTapState(key) && key.startsWith('tapPaused');
+}
+
 export type TapAnswer = 'notComing' | 'notSure';
 export type Receipt = 'sent' | 'delivered' | 'read' | 'failed';
 export type NotSent = 'credits' | 'stopped';
-/** What the tap did: recorded the answer, or nothing, and why (pm, 'Decided, 13 Nov (pm, on ux's #46492)'). */
-export type TapKind = 'recorded' | 'coming' | 'repeat' | 'closed';
+/** What the tap did: recorded the answer, or nothing, and why (pm, 13 Nov on ux's #46492; paused, 16 Dec on dev2's #183567). */
+export type TapKind = 'recorded' | 'coming' | 'repeat' | 'closed' | 'paused';
 
 export interface Tap {
   answer: TapAnswer;
@@ -156,7 +169,7 @@ export function tapCaseOf(state: string | null): TapCase | null {
       return {
         ...LUCIA,
         turn: { where: 'whatsApp' },
-        extras: [{ kind: 'stopped', channel: 'whatsApp', at: '08:15' }],
+        extras: [{ kind: 'stopped', channel: 'whatsApp' }],
         blocks: { whatsApp: 'stoppedWhatsApp' },
         taps: one({ answer: 'notComing', kind: 'recorded', notSent: 'stopped' }),
       };
@@ -177,6 +190,29 @@ export function tapCaseOf(state: string | null): TapCase | null {
         first: true,
         turn: {},
         taps: one({ answer: 'notComing', kind: 'recorded', receipt: 'read' }),
+      };
+    case 'tapPaused':
+      return { ...KWAME, taps: one({ answer: 'notSure', kind: 'paused', receipt: 'read' }) };
+    case 'tapPausedNeedsYou':
+      return { ...LUCIA, taps: one({ answer: 'notComing', kind: 'paused', receipt: 'sent' }) };
+    case 'tapPausedNoCredits':
+      return { ...KWAME, taps: one({ answer: 'notComing', kind: 'paused', notSent: 'credits' }) };
+    case 'tapPausedFirst':
+      return {
+        id: 'valentina',
+        language: 'es',
+        done: true,
+        first: true,
+        turn: {},
+        taps: one({ answer: 'notSure', kind: 'paused', receipt: 'delivered' }),
+      };
+    case 'tapPausedStopped':
+      return {
+        ...LUCIA,
+        turn: { where: 'whatsApp' },
+        extras: [{ kind: 'stopped', channel: 'whatsApp' }],
+        blocks: { whatsApp: 'stoppedWhatsApp' },
+        taps: one({ answer: 'notComing', kind: 'paused', notSent: 'stopped' }),
       };
     default:
       return null;
@@ -214,6 +250,8 @@ export function tapMessage(
           answer: tap.answer === 'notComing' ? words.statusNotComing : words.statusNotSure,
         }),
       ];
+    case 'paused':
+      return [words.paused];
     case 'closed':
       return [
         fill(words.closed, {

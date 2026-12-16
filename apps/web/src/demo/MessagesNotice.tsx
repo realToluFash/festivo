@@ -14,7 +14,12 @@ export function NoticeExtras({ extras, name }: { extras: readonly Extra[]; name:
       case 'stopped':
         return (
           <SystemLine key={index} glyph="slash">
-            {`${filled(extra.channel === 'sms' ? NW.stoppedTexts : NW.stoppedWhatsApp, { guest: name })} · ${extra.at}`}
+            {[
+              filled(extra.channel === 'sms' ? NW.stoppedTexts : NW.stoppedWhatsApp, {
+                guest: name,
+              }),
+              ...(extra.at == null ? [] : [extra.at]),
+            ].join(' · ')}
           </SystemLine>
         );
       case 'started':
