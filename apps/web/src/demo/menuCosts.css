@@ -164,6 +164,7 @@
 }
 
 .mcost-field,
+.mcost-field .desk-error,
 .mcost-field input {
   scroll-margin-bottom: calc(var(--mcostBar) + var(--spaceSm));
 }
@@ -221,6 +222,7 @@
 /* At a desk the page scrolls, and the bar stops at its 48 px bottom padding (SettingsParts.css, .desk-page), so the clearance is the padding as well as the bar, as the product's. */
 @media (width > 40rem) {
   .mcost-field,
+  .mcost-field .desk-error,
   .mcost-field input {
     scroll-margin-bottom: calc(var(--mcostBar) + var(--spaceSm) + 48px);
   }

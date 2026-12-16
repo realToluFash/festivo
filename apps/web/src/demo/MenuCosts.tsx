@@ -224,6 +224,17 @@ interface Page {
   answer: Answer;
 }
 
+/** The whole field when it fits; when it does not (320 px, a refusal over two lines), the input and its refusal, giving up the caption. */
+function reveal(field: Element) {
+  field.scrollIntoView?.({ block: 'nearest' });
+  const error = field.querySelector('.desk-error');
+  const input = field.querySelector('input');
+  if (error == null || input == null) return;
+  const cut = () => input.getBoundingClientRect().top < 0;
+  error.scrollIntoView?.({ block: cut() ? 'end' : 'nearest' });
+  if (cut()) input.scrollIntoView?.({ block: 'start' });
+}
+
 const dayOf = (at: string): string =>
   new Intl.DateTimeFormat('en', {
     weekday: 'long',
@@ -315,15 +326,15 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
       const growth = height === 0 ? 0 : nextHeight - height;
       height = nextHeight;
       room.style.setProperty('--mcostBar', `${height}px`);
-      if (growth <= 0) return;
+      if (growth === 0) return;
 
       const field = document.activeElement?.closest('.mcost-field');
       if (field == null || !room.contains(field)) return;
       const barTop = held.getBoundingClientRect().top;
-      const fieldBottom = field.getBoundingClientRect().bottom;
-      if (fieldBottom > barTop && fieldBottom <= barTop + growth) {
-        field.scrollIntoView?.({ block: 'nearest' });
-      }
+      const { top, bottom } = field.getBoundingClientRect();
+      const was =
+        growth > 0 ? bottom > barTop && bottom <= barTop + growth : bottom > 0 && top < barTop;
+      if (was) reveal(field);
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return undefined;
@@ -345,7 +356,7 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
       return;
     }
     target.focus({ preventScroll: true });
-    field.scrollIntoView?.({ block: 'nearest' });
+    reveal(field);
   });
 
   useEffect(() => {
@@ -413,7 +424,8 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
       noValidate
       onSubmit={save}
       onFocus={(event) => {
-        event.target.closest('.mcost-field')?.scrollIntoView?.({ block: 'nearest' });
+        const field = event.target.closest('.mcost-field');
+        if (field != null) reveal(field);
       }}
     >
       <Link id="mcost-back" className="mcost-back" to={MENU_AT}>
