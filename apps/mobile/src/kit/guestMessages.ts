@@ -23,6 +23,7 @@ import {
   emailFailed,
   eventFormat,
   formatEventClock,
+  formatEventShortDay,
   formatWallClock,
   listFormat,
   messageDayAt,
@@ -40,6 +41,7 @@ import {
   conditionKey,
   untoldKeys,
   type Who,
+  wallDay,
   whatsAppFailed,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -69,6 +71,17 @@ export function sentMessageTime(
   return dayLineWords(messageDayAt(message), now, locale, timeZone) === null
     ? formatEventClock(message.sentAt, timeZone, locale)
     : messageDateTime(message.sentAt, timeZone, locale);
+}
+
+export function beforeDeliveryWhen(
+  at: string,
+  now: Date,
+  timeZone: string,
+  locale: string,
+): string {
+  return wallDay(at, timeZone) === wallDay(now, timeZone)
+    ? formatEventClock(at, timeZone, locale)
+    : formatEventShortDay(at, timeZone, locale);
 }
 
 export const TO_CHOICES = ['all', 'coming', 'notReplied'] as const;
