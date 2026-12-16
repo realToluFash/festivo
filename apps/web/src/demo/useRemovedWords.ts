@@ -1,4 +1,4 @@
-import { narrowLocale } from '@soirely/domain';
+import { listFormat, narrowLocale } from '@soirely/domain';
 import { type TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -55,7 +55,7 @@ export function useRemovedWords(): RemovedWords {
 }
 
 /** The removal lines in the product's keys, as guestSelect.ts words them; null for any other line. */
-function removalWords(t: TFunction, lng: string, line: Line): string[] | null {
+export function removalWords(t: TFunction, lng: string, line: Line): string[] | null {
   switch (line.kind) {
     case 'removed': {
       const words = {
@@ -90,7 +90,7 @@ function removalWords(t: TFunction, lng: string, line: Line): string[] | null {
 
 function notChanged(t: TFunction, lng: string, stays: readonly Stay[]): string[] {
   if (stays.length === 0) return [];
-  const list = new Intl.ListFormat(lng, { style: 'long', type: 'conjunction' });
+  const list = listFormat(lng, { type: 'conjunction' });
 
   return [
     t('guestSelect.notChanged', {
