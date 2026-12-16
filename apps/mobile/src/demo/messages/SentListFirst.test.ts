@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Messages, ownThreads, reduce, sectionsOf, startOf } from './MessagesModel.ts';
+import {
+  type Messages,
+  ownThreads,
+  reduce,
+  sameOpen,
+  sectionsOf,
+  startOf,
+} from './MessagesModel.ts';
 
 const row = { kind: 'draft', id: 'new-1' } as const;
 
@@ -25,6 +32,22 @@ describe('the list reads New as sent before its conversation does (sc-176552, #1
     const m = ticks(startOf('sentListFirst', true), 3);
 
     expect(m.draft?.step).toBe('sent');
+    expect(sectionsOf(m).done).toContainEqual(row);
+  });
+
+  it('keeps the row selected while it sends and after its read lands (#180445)', () => {
+    const m = startOf('sentListFirst', true);
+
+    expect(sameOpen(m, row)).toBe(true);
+    expect(sameOpen(ticks(m, 3), row)).toBe(true);
+  });
+
+  it('lists a New pressed after the read lands as a draft being written, not as sent', () => {
+    const m = reduce(ticks(startOf('sentListFirst', true), 3), { type: 'newMessage' });
+
+    expect(m.draft?.step).toBe('write');
+    expect(sectionsOf(m).done).not.toContainEqual({ kind: 'draft', id: m.thread?.id });
+    expect(ownThreads(m).find((one) => one.id === m.thread?.id)?.draft.step).toBe('write');
     expect(sectionsOf(m).done).toContainEqual(row);
   });
 });
