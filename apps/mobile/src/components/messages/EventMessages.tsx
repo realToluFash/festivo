@@ -2491,6 +2491,7 @@ export function EventMessages({
                 id: first.id,
                 nativeID: messageRowFocusId(row.id),
                 title: messageTitle(t, first),
+                titleLines: first.kind === 'change' ? 0 : 1,
                 ...shownAt(counting, heard),
                 ref,
                 selected,
