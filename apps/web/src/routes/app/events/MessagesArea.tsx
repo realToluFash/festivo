@@ -162,6 +162,7 @@ import {
 } from './InviteGuestListFailure.tsx';
 import { MessagesFrame } from './MessagesFrame.tsx';
 import { AskOwner } from './MessagesWaysPast.tsx';
+import { TellLink, TellQuestion } from './MessagesTellWhatsApp.tsx';
 import { TrySmsCard } from './MessagesTrySms.tsx';
 import { AgainOffer, FixForm, UpdatedLine } from './MessagesFix.tsx';
 import { ResendCard } from './MessagesResend.tsx';
@@ -237,6 +238,7 @@ import { type Editing, type Held, EditBox, NotSentLine, Unsent } from './Message
 import { InvitationCard, InviteCard, InviteInset, NoteBox } from './MessagesInvite.tsx';
 import { ChangeMessageLines, TellSheet, UntoldBanner } from './TellGuests.tsx';
 import { stillHeld } from '../../../layers.ts';
+import { useAskedTell, useTellTexts } from './useTellWhatsApp.ts';
 import { useUntold } from './useUntold.ts';
 import { WholeWords } from './WholeWords.tsx';
 import { INVITE_CHANNELS, type InviteStep, unreachableOf } from './messagesInvite.ts';
@@ -5836,7 +5838,7 @@ type ReachMessage = Pick<
   GuestMessageDetails,
   'channels' | 'deliveries' | 'untold' | 'noRecipientsLeft' | 'pageSeen'
 > &
-  Partial<Pick<GuestMessageDetails, 'textable' | 'told' | 'updated'>> &
+  Partial<Pick<GuestMessageDetails, 'textable' | 'told' | 'updated' | 'whatsAppable'>> &
   Pick<AutomaticSendDetails, 'noEmailGuests' | 'recoveryGuests'>;
 
 function ReachedList({
@@ -5906,6 +5908,34 @@ function ReachedList({
       : showAfter(who, show ?? (before ? 'everyone' : firstShow(who)));
 
   if (who != null && shown !== show) setShow(shown);
+
+  const whatsAppable =
+    before || message == null || message === 'failed' ? [] : (message.whatsAppable ?? []);
+  const texts = useTellTexts(desk.event.id, id, whatsAppable, desk.whyOff == null);
+  const [asked, ask] = useAskedTell(`${desk.event.id}:reached:${id}`);
+
+  /** A person reached before the host answers takes their question with them; focus in it goes to their name, or to the heading once their row has left the list. */
+  useEffect(() => {
+    if (who == null || asked.size === 0) return;
+    const open = new Set(
+      who.groups
+        .filter(({ group }) => group !== 'reached' && group !== 'told')
+        .flatMap(({ guests }) => guests.map(({ guestId }) => guestId)),
+    );
+    const gone = [...asked].filter((guestId) => !open.has(guestId));
+
+    if (gone.length === 0) return;
+    const listed = new Set(
+      shownGroups(who, shown).flatMap(({ guests }) => guests.map(({ guestId }) => guestId)),
+    );
+    for (const guestId of gone) {
+      const question = document.querySelector(`[data-focus="told:${guestId}"]`);
+
+      if (question?.contains(document.activeElement) === true)
+        desk.focus(listed.has(guestId) ? `person:${guestId}` : 'not-reached');
+    }
+    ask(gone, false);
+  });
 
   if (message === 'failed')
     return (
@@ -6060,6 +6090,35 @@ function ReachedList({
       .finally(() => setBusy(null));
   }
 
+  /** Tell on WhatsApp's question answered: Mark as told is the mark itself, and a mark that fails keeps the question. */
+  function answer(guestId: string, name: string, told: boolean): void {
+    if (!told) {
+      ask([guestId], false);
+      desk.focus(`wa:${guestId}`);
+      return;
+    }
+    if (busy != null) return;
+    setBusy(guestId);
+    api
+      .markGuestMessageTold(desk.event.id, id, guestId)
+      .then(
+        () => {
+          ask([guestId], false);
+          setStatus(t('eventMessages.who.markedSaid', { name }));
+          refresh();
+          desk.focus('not-reached');
+        },
+        (error: unknown) => {
+          if (error instanceof ApiError && error.status === 403) {
+            ask([guestId], false);
+            refresh();
+            desk.focus(`person:${guestId}`);
+          } else setStatus(t('eventMessages.who.markNotSaved', { name }));
+        },
+      )
+      .finally(() => setBusy(null));
+  }
+
   return (
     <div className="mg-in is-reached">
       {head}
@@ -6164,6 +6223,8 @@ function ReachedList({
                       ? offered
                       : null;
                   const tryingHere = sends && desk.manage && notReached && trying === guestId;
+                  const askedHere = desk.manage && notReached && asked.has(guestId);
+                  const tells = desk.manage && notReached && whatsAppable.includes(guestId);
 
                   return (
                     <li key={guestId} className="mg-person">
@@ -6321,8 +6382,17 @@ function ReachedList({
                             }}
                           />
                         )}
+                        {askedHere && !tryingHere && fixingHere == null && offeredHere == null && (
+                          <TellQuestion
+                            guestId={guestId}
+                            name={name}
+                            busy={busy === guestId}
+                            onAnswer={(told) => answer(guestId, name, told)}
+                          />
+                        )}
                         {(desk.manage || fixes.length > 0) &&
                           group !== 'reached' &&
+                          !askedHere &&
                           !tryingHere &&
                           fixingHere == null &&
                           offeredHere == null && (
@@ -6363,6 +6433,20 @@ function ReachedList({
                                   {t(`eventMessages.who.${fix}`)}
                                 </button>
                               ))}
+                              {tells && (
+                                <TellLink
+                                  guestId={guestId}
+                                  name={name}
+                                  told={texts?.[guestId]}
+                                  whyOff={desk.whyOff}
+                                  onPress={() => {
+                                    setTrying(null);
+                                    setOffered(null);
+                                    ask([guestId], true);
+                                    desk.focus(`told:${guestId}`);
+                                  }}
+                                />
+                              )}
                               {desk.manage && (
                                 <button
                                   type="button"

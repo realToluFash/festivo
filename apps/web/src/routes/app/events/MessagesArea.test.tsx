@@ -10549,3 +10549,231 @@ describe('New messages cancelled elsewhere (sc-173263)', () => {
     expect(screen.queryByRole('button', { name: /^New message,.*not sent yet/ })).toBeNull();
   });
 });
+
+describe('Tell on WhatsApp in Who it reached (sc-115363)', () => {
+  const line = (guestId: string, name: string, state: string, reason: string | null = null) => ({
+    guestId,
+    name,
+    channel: 'email',
+    state,
+    held: null,
+    reason,
+    code: null,
+    at: '2026-10-26T15:00:00+00:00',
+  });
+  const NOTICE = 'Folake has news about Adaeze and Tunde. Read it: https://soirely.test/i/tok_olu';
+  const marked = { g_olu: { by: 'Folake Adeyemi', at: '2026-10-26T16:00:00+00:00' } };
+  const sentWith = (told: Record<string, unknown>, more: Record<string, unknown> = {}) => ({
+    ...SENT,
+    reached: 1 + Object.keys(told).length,
+    deliveries: [
+      line('g_ada', 'Ada Obi', 'delivered'),
+      line('g_olu', 'Olu Bello', 'bounced'),
+      line('g_tomas', 'Tomás Ferreira', 'not_sent', 'no_address'),
+    ],
+    told,
+    textable: [],
+    whatsAppable: Object.keys(told).includes('g_olu') ? [] : ['g_olu'],
+    ...more,
+  });
+  const tellAnswer = () =>
+    json({ guests: { g_olu: { mobile: '+234 803 123 4567', text: NOTICE } } });
+
+  async function openWho(answers: Record<string, Answer>, event: Record<string, unknown> = {}) {
+    const sent = onMessages(
+      {
+        'GET /api/events/ev_1/messages': () =>
+          json({ messages: [{ ...sentWith({}), message: undefined, deliveries: 3 }] }),
+        'GET /api/events/ev_1/messages/m_1/whatsapp': tellAnswer,
+        ...answers,
+      },
+      event,
+    );
+
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: /Dinner starts at seven/ }))[0] as HTMLElement,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+    await screen.findByRole('heading', { name: /^Reached/, level: 2 });
+
+    return sent;
+  }
+
+  const row = (name: string) => screen.getByText(name).closest('li') as HTMLElement;
+  const tellLink = () =>
+    waitFor(() => {
+      const link = within(row('Olu Bello')).getByRole('link', {
+        name: 'Tell on WhatsApp, Olu Bello',
+      });
+      expect(link.getAttribute('href')).not.toBeNull();
+      return link;
+    });
+  const offLink = () =>
+    within(row('Olu Bello')).findByRole('link', { name: 'Tell on WhatsApp, Olu Bello' });
+
+  beforeEach(() => sessionStorage.clear());
+
+  it('offers it to whom the API names, before Mark as told in person, opening the host’s WhatsApp with the notice', async () => {
+    const sent = await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
+    });
+    const link = await tellLink();
+
+    expect(link.getAttribute('href')).toBe(
+      `whatsapp://send?phone=2348031234567&text=${encodeURIComponent(NOTICE)}`,
+    );
+    expect(link.textContent).toBe('Tell on WhatsApp');
+    expect(
+      [...row('Olu Bello').querySelectorAll('.mg-acts > *')].map((one) => one.textContent),
+    ).toEqual(['Fix email address', 'Tell on WhatsApp', 'Mark as told in person']);
+    expect(
+      within(row('Tomás Ferreira')).queryByRole('link', { name: /Tell on WhatsApp/ }),
+    ).toBeNull();
+    expect(sent.every((one) => !/whatsapp\.com|wa\.me/u.test(one.line))).toBe(true);
+  });
+
+  it('asks on the row once pressed; Not sent records nothing and goes back to the press', async () => {
+    const sent = await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
+    });
+    fireEvent.click(await tellLink());
+
+    const question = await within(row('Olu Bello')).findByRole('group', {
+      name: 'Told Olu Bello on WhatsApp?',
+    });
+    await waitFor(() => expect(document.activeElement).toBe(question));
+    expect(question.getAttribute('aria-describedby')).not.toBeNull();
+    expect(question.textContent).toContain(
+      'If WhatsApp didn’t open, use Mark as told in person once you’ve told them another way.',
+    );
+    expect(
+      within(row('Olu Bello')).queryByRole('button', { name: 'Mark as told in person' }),
+    ).toBeNull();
+    expect(row('Olu Bello').textContent).toContain('Bounced');
+
+    fireEvent.click(within(question).getByRole('button', { name: 'Not sent' }));
+
+    const again = await tellLink();
+    await waitFor(() => expect(document.activeElement).toBe(again));
+    expect(sent.some((one) => one.line.startsWith('PUT '))).toBe(false);
+  });
+
+  it('marks them told from Mark as told, counts them reached, and moves focus to the list’s heading', async () => {
+    let told: Record<string, unknown> = {};
+    const sent = await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith(told) }),
+      'PUT /api/events/ev_1/messages/m_1/told/g_olu': () => {
+        told = marked;
+        return new Response(null, { status: 204 });
+      },
+    });
+    fireEvent.click(await tellLink());
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark as told' }));
+
+    expect(await screen.findByText('Olu Bello is marked as told.')).toBeTruthy();
+    expect(sent.some((one) => one.line === 'PUT /api/events/ev_1/messages/m_1/told/g_olu')).toBe(
+      true,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Reached 2 of 3', level: 2 })).toBeTruthy(),
+    );
+    const heading = screen.getByRole('heading', { name: 'Not reached · 1', level: 3 });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(screen.queryByText('Olu Bello')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Marked as told/ }));
+    expect(row('Olu Bello').textContent).toMatch(/Marked as told by Folake Adeyemi at /);
+    expect(screen.queryByRole('group', { name: /on WhatsApp\?/ })).toBeNull();
+  });
+
+  it('keeps the question when the mark fails, and drops it on a 403 with focus on their name', async () => {
+    let refuse = 503;
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
+      'PUT /api/events/ev_1/messages/m_1/told/g_olu': () => problem('nope', refuse),
+    });
+    fireEvent.click(await tellLink());
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark as told' }));
+
+    expect(
+      await screen.findByText('Not saved. Olu Bello is still not reached. Try again.'),
+    ).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Told Olu Bello on WhatsApp?' })).toBeTruthy();
+
+    refuse = 403;
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as told' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'Told Olu Bello on WhatsApp?' })).toBeNull(),
+    );
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByText('Olu Bello')));
+  });
+
+  it('keeps the question through a reload of the tab', async () => {
+    await openWho({ 'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }) });
+    fireEvent.click(await tellLink());
+    await screen.findByRole('group', { name: 'Told Olu Bello on WhatsApp?' });
+    cleanup();
+
+    await openWho({ 'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }) });
+    expect(await screen.findByRole('group', { name: 'Told Olu Bello on WhatsApp?' })).toBeTruthy();
+  });
+
+  it('drops the question, recording nothing, once the person is reached meanwhile', async () => {
+    let tomas: Record<string, unknown> = {};
+    let olu = false;
+    const sent = await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: sentWith({ ...tomas, ...(olu ? marked : {}) }) }),
+      'PUT /api/events/ev_1/messages/m_1/told/g_tomas': () => {
+        tomas = { g_tomas: { by: 'Kemi Bello', at: '2026-10-26T16:00:00+00:00' } };
+        olu = true;
+        return new Response(null, { status: 204 });
+      },
+    });
+    fireEvent.click(await tellLink());
+    await screen.findByRole('group', { name: 'Told Olu Bello on WhatsApp?' });
+
+    fireEvent.click(
+      within(row('Tomás Ferreira')).getByRole('button', { name: 'Mark as told in person' }),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'Told Olu Bello on WhatsApp?' })).toBeNull(),
+    );
+    expect(sent.some((one) => one.line === 'PUT /api/events/ev_1/messages/m_1/told/g_olu')).toBe(
+      false,
+    );
+    await waitFor(() =>
+      expect(sessionStorage.getItem('soirely:whatsapp-asked:ev_1:reached:m_1')).toBeNull(),
+    );
+  });
+
+  it('is unavailable, with no address, on an event that can’t send, while Mark as told in person works', async () => {
+    const sent = await openWho(
+      {
+        'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
+        'PUT /api/events/ev_1/messages/m_1/told/g_olu': () => new Response(null, { status: 204 }),
+      },
+      { phase: 'draft', status: 'draft' },
+    );
+    const off = await offLink();
+
+    expect(off.getAttribute('href')).toBeNull();
+    expect(off.getAttribute('aria-disabled')).toBe('true');
+    expect(off.getAttribute('tabindex')).toBe('0');
+    expect(off.getAttribute('aria-describedby')).not.toBeNull();
+    fireEvent.click(off);
+    expect(screen.queryByRole('group', { name: /on WhatsApp\?/ })).toBeNull();
+    expect(sent.some((one) => one.line.endsWith('/whatsapp'))).toBe(false);
+
+    fireEvent.click(
+      within(row('Olu Bello')).getByRole('button', { name: 'Mark as told in person' }),
+    );
+    await waitFor(() =>
+      expect(sent.some((one) => one.line === 'PUT /api/events/ev_1/messages/m_1/told/g_olu')).toBe(
+        true,
+      ),
+    );
+  });
+});
