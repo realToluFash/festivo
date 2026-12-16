@@ -330,6 +330,11 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
         '&country=NG&shown=RU',
       ),
       at(
+        'compare',
+        'A Russian account: Buy is refused, plans are not available there',
+        '&country=RU',
+      ),
+      at(
         'buy_elsewhere',
         'Buy Solo after looking at UK prices: the price for Nigeria first',
         '&country=NG',

@@ -57,5 +57,33 @@ describe('Compare plans at the billing country’s tier (sc-181855)', () => {
     const dialog = await compare('?state=compare&country=GB');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Buy Solo' }));
     expect(screen.queryByRole('alertdialog', { name: /^The price for/u })).toBeNull();
+    const checkout = await screen.findByRole('dialog', {
+      name: 'Paddle’s hosted checkout, not ours',
+    });
+    expect(
+      within(checkout).getByText('The address country: United Kingdom, filled in'),
+    ).toBeDefined();
+  });
+
+  it('goes straight to checkout with Kenya shown on a Nigerian account, as the tier is the same', async () => {
+    const dialog = await compare('?state=compare&country=NG&shown=KE');
+    expect(within(dialog).getByRole('combobox', { name: 'Country' })).toHaveProperty(
+      'value',
+      'Kenya',
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Buy Solo' }));
+    expect(screen.queryByRole('alertdialog', { name: /^The price for/u })).toBeNull();
+    const checkout = await screen.findByRole('dialog', {
+      name: 'Paddle’s hosted checkout, not ours',
+    });
+    expect(within(checkout).getByText('The address country: Nigeria, filled in')).toBeDefined();
+  });
+
+  it('refuses checkout for a billing account where plans are not sold, without asking', async () => {
+    const dialog = await compare('?state=compare&country=RU');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Buy Solo' }));
+    expect(screen.queryByRole('alertdialog', { name: /^The price for/u })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Paddle’s hosted checkout, not ours' })).toBeNull();
+    expect(screen.getByText('Plans are not available in your country yet.')).toBeDefined();
   });
 });

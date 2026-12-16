@@ -19,7 +19,7 @@ import {
 import { CREDITS_WORDS, type Lang } from './credits.ts';
 import { A_WORDS, shortDate } from './planBillingA.ts';
 import { type Buying, type PlanChangeStart, startFor } from './planChange.ts';
-import { priceDiffers, tieredCatalogue } from './priceTier.ts';
+import { priceDiffers, tierOf, tieredCatalogue } from './priceTier.ts';
 
 /** Your plan on sc-3934's card, with what sc-3935 adds: Change plan, Switch to yearly, Cancel plan, the waits and the scheduled move, and the dialogs they open. */
 export function PlanChange({
@@ -143,6 +143,14 @@ export function PlanChange({
   };
 
   const buy = (target: PaidKey, on: Period, seen: string) => {
+    if (tierOf(country) == null) {
+      setConfirm(null);
+      setCompare(false);
+      setShown(country);
+      setSaid(w.notSold);
+      focusLater(() => changePlan.current);
+      return;
+    }
     if (priceDiffers(listed, target, on, country, seen)) {
       setShown(seen);
       setConfirm({ plan: target, period: on });
