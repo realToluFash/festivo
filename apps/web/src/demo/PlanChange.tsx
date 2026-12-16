@@ -62,7 +62,14 @@ export function PlanChange({
   const [listed] = useState(() => catalogueOf(start.selfServe, start.fromLine));
   const catalogue = tieredCatalogue(listed, country);
   const [confirm, setConfirm] = useState<Buying | null>(start.confirm);
-  const [shown, setShown] = useState(from.shown ?? start.browsed ?? country);
+  const [lookup] = useState(() =>
+    start.lookup == null || from.shown == null
+      ? start.lookup
+      : { ...start.lookup, country: from.shown },
+  );
+  const [shown, setShown] = useState(
+    start.lookup == null ? (from.shown ?? start.browsed ?? country) : country,
+  );
   const planName = useRef<HTMLSpanElement>(null);
   const changePlan = useRef<HTMLButtonElement>(null);
   const keepPlan = useRef<HTMLButtonElement>(null);
@@ -347,6 +354,7 @@ export function PlanChange({
           billingCountry={country}
           shown={shown}
           onShow={setShown}
+          lookup={lookup}
           period={onPlan == null ? start.comparePeriod : period}
           billed={period}
           moves={start.moves}

@@ -40,9 +40,18 @@ import { tieredCatalogue } from './priceTier.ts';
 import './comparePlans.css';
 
 const PREVIEW_MS = 900;
+const LOOKUP_MS = 900;
 const SEND_MS = 700;
 
 export type TalkSay = 'thanks' | { already: number; at: number } | null;
+
+/** A country chosen on the picker whose prices are still being looked up, or whose lookup failed (sc-181855). */
+export interface Lookup {
+  country: string;
+  failed: boolean;
+  /** The demo's state holds the lookup in flight, so it can be looked at; a choice on the picker answers after LOOKUP_MS. */
+  held?: boolean;
+}
 
 export interface Talk {
   lastAt: number | null;
@@ -71,6 +80,7 @@ export function ComparePlans({
   billingCountry,
   shown,
   onShow,
+  lookup: startLookup = null,
   period: startPeriod = 'month',
   billed = startPeriod,
   moves = true,
@@ -88,6 +98,8 @@ export function ComparePlans({
   /** The country the picker shows: the billing account's when Compare plans opens, unless the buyer browsed another. */
   shown: string;
   onShow: (country: string) => void;
+  /** A country change whose prices are still loading, or did not load, when Compare plans opens. */
+  lookup?: Lookup | null;
   period?: Period;
   /** The interval a paid organisation is billed in: a move between Solo and Agency is offered only in it (sc-181853). */
   billed?: Period;
@@ -104,11 +116,33 @@ export function ComparePlans({
   const w = COMPARE_WORDS[lang];
   const captionId = useId();
   const [period, setPeriod] = useState<Period>(startPeriod);
+  const [lookup, setLookup] = useState<Lookup | null>(startLookup);
   const own = shown === billingCountry;
   const row = rowOf(shown);
   const shownBuyer = own ? buyer : buyerIn(row, providerRate(shown));
   const shownCurrency = own ? currency : row.currency;
-  const tax = row.sold ? taxLine(shownBuyer, lang) : null;
+  const priced = row.sold && lookup == null;
+  const tax = priced ? taxLine(shownBuyer, lang) : null;
+  const asked = lookup == null ? null : countryName(lookup.country, lang);
+
+  useEffect(() => {
+    if (lookup == null || lookup.failed || lookup.held === true) return;
+    const timer = setTimeout(() => {
+      setLookup(null);
+      onShow(lookup.country);
+    }, LOOKUP_MS);
+
+    return () => clearTimeout(timer);
+  }, [lookup, onShow]);
+
+  const choose = (country: string) => {
+    if (country === billingCountry) {
+      setLookup(null);
+      onShow(country);
+      return;
+    }
+    setLookup({ country, failed: false });
+  };
   const plans = PLAN_ORDER.map((key) => tieredCatalogue(catalogue, shown)[key]);
   const selfServe = plans.some((plan) => plan.key !== 'free' && plan.sales === 'self_serve');
 
@@ -120,13 +154,33 @@ export function ComparePlans({
           <CountryPicker
             lang={lang}
             label={w.country}
-            country={shown}
+            country={lookup?.country ?? shown}
             className="cp-country"
-            onChoose={onShow}
+            onChoose={choose}
           />
           <PeriodChoice period={period} lang={lang} onChoose={setPeriod} />
           <p className="cp-billing-line">{w.billingLine}</p>
-          {!row.sold && (
+          {lookup != null && asked != null && !lookup.failed && (
+            <p className="cp-lookup" role="status">
+              {w.pricesLoading(asked)}
+            </p>
+          )}
+          {lookup != null && asked != null && lookup.failed && (
+            <div className="cp-lookup is-failed" role="alert">
+              <p className="cp-not-sold">
+                <Glyph name="info" size={18} weight={2.2} />
+                <span>{w.pricesFailed(asked)}</span>
+              </p>
+              <button
+                type="button"
+                className="button cp-retry"
+                onClick={() => setLookup({ country: lookup.country, failed: false })}
+              >
+                {w.tryAgain}
+              </button>
+            </div>
+          )}
+          {lookup == null && !row.sold && (
             <p className="cp-not-sold">
               <Glyph name="info" size={18} weight={2.2} />
               <span>{w.notSold(countryName(shown, lang))}</span>
@@ -147,7 +201,7 @@ export function ComparePlans({
                     period={period}
                     currency={shownCurrency}
                     buyer={shownBuyer}
-                    sold={row.sold}
+                    sold={priced}
                     lang={lang}
                     locale={locale}
                   />
@@ -208,7 +262,8 @@ export function ComparePlans({
               moves={moves}
               currency={shownCurrency}
               buyer={shownBuyer}
-              sold={row.sold}
+              sold={priced}
+              offered={lookup == null}
               lang={lang}
               locale={locale}
               talk={talk}
@@ -307,6 +362,7 @@ function PlanBox({
   currency,
   buyer,
   sold,
+  offered,
   lang,
   locale,
   talk,
@@ -322,6 +378,8 @@ function PlanBox({
   moves: boolean;
   buyer: Buyer;
   sold: boolean;
+  /** Whether Buy is offered: not while the prices for a country just chosen are loading or did not load (sc-181855). */
+  offered: boolean;
   talk: Talk;
   onTalk: (talk: Talk) => void;
   onUpgrade: () => void;
@@ -354,7 +412,7 @@ function PlanBox({
           {w.upgrade}
         </button>
       )}
-      {step === 'buy' && paid != null && (
+      {step === 'buy' && paid != null && offered && (
         <>
           {sold && (
             <p className="cp-talk-line">

@@ -86,4 +86,33 @@ describe('Compare plans at the billing country’s tier (sc-181855)', () => {
     expect(screen.queryByRole('dialog', { name: 'Paddle’s hosted checkout, not ours' })).toBeNull();
     expect(screen.getByText('Plans are not available in your country yet.')).toBeDefined();
   });
+
+  it('loads the prices for a country chosen on the picker, with no prices or Buy meanwhile', async () => {
+    const dialog = await compare('?state=compare_lookup&country=NG');
+    expect(within(dialog).getByRole('combobox', { name: 'Country' })).toHaveProperty(
+      'value',
+      'Brazil',
+    );
+    expect(within(dialog).getByRole('status')).toHaveProperty(
+      'textContent',
+      'Loading the prices for Brazil…',
+    );
+    expect(within(dialog).queryByText('$26.88 a month')).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Buy Solo' })).toBeNull();
+  });
+
+  it('says the prices did not load, and Try again loads them', async () => {
+    const dialog = await compare('?state=compare_lookup_failed&country=NG');
+    expect(within(dialog).getByRole('alert').textContent).toContain(
+      'The prices for Brazil did not load. Try again, or choose another country.',
+    );
+    expect(within(dialog).queryByRole('button', { name: 'Buy Solo' })).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
+    expect(within(dialog).getByText('Loading the prices for Brazil…')).toBeDefined();
+    expect(
+      await within(dialog).findByRole('button', { name: 'Buy Solo' }, { timeout: 3000 }),
+    ).toBeDefined();
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+  });
 });
