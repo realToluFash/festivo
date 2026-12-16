@@ -1,0 +1,39 @@
+# sc-176454: the app's check before Send and its See all, with guests on the email stop list, at ${ORIENT}. Needs ${EV}, ${LAYOUT}, ${ORIENT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 30000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'Parking is behind the hall.'
+- tapOn:
+    id: messages.send
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: check-${LAYOUT}
+- scrollUntilVisible:
+    element:
+      id: messages.check.seeAll
+    timeout: 10000
+- tapOn:
+    id: messages.check.seeAll
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 10000
+- takeScreenshot: check-seeall-${LAYOUT}

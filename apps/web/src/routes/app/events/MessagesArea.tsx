@@ -5254,6 +5254,7 @@ const BAR: Record<ReceiptGroup, string> = {
   skipped: 'not-sent',
   noEmail: 'none',
   cant: 'none',
+  cantBeTold: 'none',
   pageOnly: 'none',
   reached: 'reached',
 };
@@ -6127,6 +6128,7 @@ const RECEIPT_MARK: Record<ReceiptGroup, Mark> = {
   skipped: 'notsent',
   noEmail: 'none',
   cant: 'none',
+  cantBeTold: 'none',
   pageOnly: 'none',
   reached: 'delivered',
 };
