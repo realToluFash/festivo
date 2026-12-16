@@ -1,0 +1,31 @@
+.rt-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+}
+
+.rt-check {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceSm);
+  min-height: var(--sizeHit);
+  color: var(--colorInk);
+  font: 500 14px/1.4 var(--fontFamily);
+  cursor: pointer;
+}
+
+.rt-check > input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--colorAccent);
+}
+
+.rt-box p.rt-line {
+  margin: 0;
+  padding-left: calc(22px + var(--spaceSm));
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+  font-variant-numeric: tabular-nums;
+}
