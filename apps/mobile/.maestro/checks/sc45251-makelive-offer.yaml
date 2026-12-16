@@ -1,0 +1,32 @@
+# sc-45251: the Make live offer's credits lines in the app, beside the app demo. ${EV} a draft with a host (made live by this run, so one draft per run), ${STATE} the demo state, ${SHOT} the screenshot prefix, ${ORIENT} PORTRAIT or LANDSCAPE_LEFT, ${METRO_URL} the bundler.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil:
+    visible:
+      id: 'events.card.step'
+    timeout: 60000
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn:
+    id: 'events.card.step'
+- extendedWaitUntil:
+    visible: '{{t:eventLive.notYet}}'
+    timeout: 15000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: ${SHOT}-question
+- tapOn:
+    text: '{{t:eventLive.makeLive}}'
+    rightOf: '{{t:eventLive.notYet}}'
+- extendedWaitUntil:
+    visible:
+      id: 'events.makeLive.cost'
+    timeout: 20000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: ${SHOT}-product
+- openLink: ${METRO_URL}/--/demo/events/evt-draft-4?state=${STATE}
+- extendedWaitUntil:
+    visible: '{{t:eventLive.sendThem_other}}'
+    timeout: 60000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: ${SHOT}-demo
