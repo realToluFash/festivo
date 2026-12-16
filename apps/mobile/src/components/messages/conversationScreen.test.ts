@@ -144,9 +144,9 @@ describe('Who it reached on a phone (sc-3966, ux #131070)', () => {
     expect(reached.indexOf('styles.reachedTitle')).toBeLessThan(reached.indexOf('{reachedLine}'));
   });
 
-  it('shows the sent metadata only in the phone’s nobody-left receipt header', () => {
+  it('shows the sent metadata in the phone’s Who it reached header regardless of who is left', () => {
     expect(opened).toMatch(
-      /const reachedLine =\s*phone && open\.kind === 'reached' && shown\?\.noRecipientsLeft === true\s*\? reachedHeaderLine\(t, shown, zone, locale\)\s*: line;/,
+      /const reachedLine =\s*phone && open\.kind === 'reached' && shown != null\s*\? reachedHeaderLine\(t, shown, zone, locale\)\s*: line;/,
     );
     expect(reached).toMatch(/<Text size=\{15\}[^>]*>\s*\{reachedLine\}/);
   });

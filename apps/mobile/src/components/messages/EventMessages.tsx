@@ -3621,7 +3621,7 @@ export function EventMessages({
 
     const noRecipientsLeft = shown?.noRecipientsLeft === true;
     const reachedLine =
-      phone && open.kind === 'reached' && shown?.noRecipientsLeft === true
+      phone && open.kind === 'reached' && shown != null
         ? reachedHeaderLine(t, shown, zone, locale)
         : line;
     const reachedHead = phone ? (
