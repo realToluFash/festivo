@@ -9018,7 +9018,7 @@
     "toldByEmail": "Notification par e-mail",
     "toldBySms": "Notification par SMS",
     "toldByWhatsApp": "Notification par WhatsApp",
-    "notSentWord": "Non envoyé",
+    "noticeNotSentWithReason": "Non envoyé : {{reason}}",
     "noticeWhatsAppUses_one": "Ce message WhatsApp utilise {{count, number}} crédit.",
     "noticeWhatsAppUses_other": "Ce message WhatsApp utilise {{count, number}} crédits.",
     "noticeWhatsAppUses_many": "Ce message WhatsApp utilise {{count, number}} de crédits.",

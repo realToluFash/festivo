@@ -8416,6 +8416,73 @@ describe('Guest conversation review cases (sc-3976)', () => {
   });
 
   it.each([
+    ['email', 'bouncing', 'Not sent: Address is bouncing'],
+    ['email', 'complained', 'Not sent: Reported an earlier email as spam'],
+    ['email', 'unsubscribed', 'Not sent: Unsubscribed'],
+    ['sms', 'opted_out', 'Not sent: Stopped texts'],
+    ['whatsapp', 'no_whatsapp_consent', 'Not sent: Has not agreed to WhatsApp'],
+    ['whatsapp', 'opted_out', 'Not sent: Stopped WhatsApp'],
+    [
+      'whatsapp',
+      'whatsapp_notice_unavailable',
+      'Not sent: WhatsApp message unavailable in Portuguese',
+    ],
+  ])(
+    'shows the full delivery line after Send when %s refuses the notice (%s)',
+    async (channel, reason, line) => {
+      const channels = [channel];
+      let sent = false;
+      openGuest(
+        {
+          [guestPath]: () =>
+            json({
+              ...guest,
+              language: 'pt',
+              noticeChannels: channels,
+              items: sent
+                ? [
+                    {
+                      id: 'answer',
+                      type: 'answer',
+                      at,
+                      text: draft,
+                      sentBy: 'Ana Silva',
+                      deliveries: [{ channel, state: 'not_sent', reason }],
+                    },
+                  ]
+                : [],
+            }),
+          [checkPath]: (body) =>
+            json(
+              (body as { channels?: string[] }).channels == null
+                ? {
+                    ...check,
+                    channels,
+                    cantBeTold: [{ guestId: guest.guestId, reasons: [{ channel, reason }] }],
+                  }
+                : { ...check, channels: [] },
+            ),
+          [answerPath]: () => {
+            sent = true;
+            return json({ id: 'answer', queued: {}, notSent: { [channel]: 1 } }, 202);
+          },
+        },
+        channels,
+      );
+
+      await screen.findByText(
+        'No other channel can tell them now. They see your answer when they next open their page.',
+      );
+      fireEvent.change(answerField(), { target: { value: draft } });
+      send();
+
+      const answer = (await stream().findByText(draft)).closest('li')!;
+      expect(within(answer).getByText('On their page')).toBeTruthy();
+      expect(within(answer).getByText(line)).toBeTruthy();
+    },
+  );
+
+  it.each([
     ['email', 'bouncing', 'Address is bouncing', 'WhatsApp', 'toldByWhatsApp'],
     ['sms', 'opted_out', 'Stopped texts', 'email', 'toldByEmail'],
     ['whatsapp', 'opted_out', 'Stopped WhatsApp', 'email', 'toldByEmail'],
