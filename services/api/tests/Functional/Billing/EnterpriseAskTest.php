@@ -12,11 +12,13 @@ use App\Domain\User\UserRegistrar;
 use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
+use App\Enum\CataloguePart;
 use App\Enum\MembershipChannel;
 use App\Enum\MembershipStatus;
 use App\Enum\Plan;
 use App\Enum\SeededRole;
 use App\Enum\SubscriptionSource;
+use App\Repository\CatalogueVersionRepository;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
@@ -86,7 +88,6 @@ final class EnterpriseAskTest extends ApiTestCase
         $titles = [
             'data_and_control' => 'Data and control is available on Enterprise',
             'email_domains' => 'Email domains are available on Enterprise',
-            'guest_data_deletion' => 'Deleting guest data after an event is available on Enterprise',
         ];
 
         foreach ($titles as $page => $title) {
@@ -97,6 +98,29 @@ final class EnterpriseAskTest extends ApiTestCase
             self::assertSame([200, ['sent' => true, 'owners' => 1]], $this->answer());
             self::assertStringContainsString("\n\n{$title}\n\n", $this->emails()['folake@ire.events']['body']);
         }
+    }
+
+    #[Test]
+    public function freeDoesNotAskForGuestDataDeletionWhenItsPlanIncludesIt(): void
+    {
+        $this->ask($this->member('kemi@ire.events', 'Kemi Alade', SeededRole::Admin), 'guest_data_deletion');
+
+        self::assertSame(403, $this->client->getResponse()->getStatusCode());
+        self::assertSame(0, $this->sentCount());
+    }
+
+    #[Test]
+    public function freeOnAnOlderCatalogueCanStillAskAboutGuestDataDeletion(): void
+    {
+        $version = self::service(CatalogueVersionRepository::class)->findOneByName(CataloguePart::Plans, '2026-12-13 enterprise trial') ?? self::fail('The older plans version is missing.');
+        $subscription = self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId());
+        self::service(SubscriptionChanger::class)->moveToCatalogueVersion([$subscription], $version, ChangedBy::staff('Ada at Soirely', 'For this test'));
+        self::em()->flush();
+
+        $this->ask($this->member('kemi@ire.events', 'Kemi Alade', SeededRole::Admin), 'guest_data_deletion');
+
+        self::assertSame([200, ['sent' => true, 'owners' => 1]], $this->answer());
+        self::assertStringContainsString('Deleting guest data after an event is available on Enterprise', $this->emails()['folake@ire.events']['body']);
     }
 
     #[Test]

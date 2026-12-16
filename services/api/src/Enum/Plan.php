@@ -10,6 +10,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 enum Plan: string
 {
     case Free = 'free';
+    case Solo = 'solo';
+    case Agency = 'agency';
     case Enterprise = 'enterprise';
 
     public function label(TranslatorInterface $translator, ?string $locale = null): string
@@ -20,6 +22,16 @@ enum Plan: string
     /** The cases are declared lowest first. */
     public function isBelow(self $other): bool
     {
-        return $this !== $other && self::Free === $this;
+        foreach (self::cases() as $plan) {
+            if ($plan === $other) {
+                return false;
+            }
+
+            if ($plan === $this) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

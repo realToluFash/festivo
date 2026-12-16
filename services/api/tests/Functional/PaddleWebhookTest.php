@@ -313,6 +313,69 @@ final class PaddleWebhookTest extends ApiTestCase
     }
 
     #[Test]
+    public function aFreeOrganisationCanBuyAgencyYearlyAndOnlyTheWebhookChangesItsPlan(): void
+    {
+        $account = $this->subscription()->getBillingAccount();
+        $account->setCurrency('GBP');
+        self::em()->flush();
+        /** @var Ref<list<array{0: string, 1: mixed}>> $sent */
+        $sent = new Ref([]);
+        $this->client->disableReboot();
+        self::getContainer()->set(PaddleApi::class, $this->paddleAnswering(
+            $sent,
+            ['data' => []],
+            ['data' => ['id' => 'ctm_new']],
+            ['data' => [['id' => 'add_gb', 'country_code' => 'GB']]],
+            ['data' => ['id' => 'txn_agency']],
+        ));
+        $path = '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/billing';
+
+        $this->signIn($this->owner);
+        $this->client->jsonRequest('POST', $path . '/checkout', ['plan' => 'agency', 'interval' => 'year']);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(Plan::Free, $this->subscription()->getPlan());
+        $transaction = Type\shape([
+            'currency_code' => Type\string(),
+            'items' => Type\vec(Type\shape([
+                'price' => Type\shape([
+                    'unit_price' => Type\shape(['amount' => Type\string(), 'currency_code' => Type\string()]),
+                    'billing_cycle' => Type\shape(['interval' => Type\string(), 'frequency' => Type\int()]),
+                ], true),
+            ], true)),
+        ], true)->coerce($sent->value[3][1]);
+        self::assertSame('GBP', $transaction['currency_code']);
+        self::assertSame(['amount' => '99000', 'currency_code' => 'GBP'], $transaction['items'][0]['price']['unit_price']);
+        self::assertSame(['interval' => 'year', 'frequency' => 1], $transaction['items'][0]['price']['billing_cycle']);
+
+        $this->deliver($this->subscriptionEvent('evt_agency', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2028-01-31T09:00:00Z', 'year', Plan::Agency));
+        self::assertSame(Plan::Agency, $this->subscription()->getPlan());
+
+        foreach ([Plan::Solo, Plan::Agency] as $target) {
+            $this->client->jsonRequest('POST', $path . '/checkout', ['plan' => $target->value, 'interval' => 'month']);
+            self::assertSame([409, ErrorCode::PlanChangeUnavailable->type()], $this->refusal());
+        }
+        self::assertCount(4, $sent->value);
+    }
+
+    #[Test]
+    public function anOrganisationOnManualAgencyCannotStartASoloCheckout(): void
+    {
+        $this->subscription()->changePlan(Plan::Agency, SubscriptionSource::Manual);
+        self::em()->flush();
+
+        /** @var Ref<list<array{0: string, 1: mixed}>> $sent */
+        $sent = new Ref([]);
+        $this->client->disableReboot();
+        self::getContainer()->set(PaddleApi::class, $this->paddleAnswering($sent));
+
+        $this->signIn($this->owner);
+        $this->client->jsonRequest('POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/billing/checkout', ['plan' => 'solo', 'interval' => 'month']);
+
+        self::assertSame([], $sent->value);
+        self::assertSame([409, ErrorCode::PlanChangeUnavailable->type()], $this->refusal());
+    }
+
+    #[Test]
     public function aPaymentMethodPageIsTheProvidersOwnTransactionForTheSubscriptionAndWritesNothing(): void
     {
         $this->deliver($this->subscriptionEvent('evt_created', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z'));
@@ -473,7 +536,7 @@ final class PaddleWebhookTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function subscriptionEvent(string $id, string $type, string $occurredAt, string $status, ?string $startsAt, ?string $endsAt, ?string $interval = null): array
+    private function subscriptionEvent(string $id, string $type, string $occurredAt, string $status, ?string $startsAt, ?string $endsAt, ?string $interval = null, Plan $plan = Plan::Enterprise): array
     {
         return [
             'event_id' => $id,
@@ -484,7 +547,7 @@ final class PaddleWebhookTest extends ApiTestCase
                 'id' => 'sub_1',
                 'status' => $status,
                 'customer_id' => 'ctm_1',
-                'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => 'enterprise'],
+                'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => $plan->value],
                 'current_billing_period' => null === $startsAt ? null : ['starts_at' => $startsAt, 'ends_at' => $endsAt],
                 ...(null === $interval ? [] : ['billing_cycle' => ['interval' => $interval, 'frequency' => 1]]),
             ],

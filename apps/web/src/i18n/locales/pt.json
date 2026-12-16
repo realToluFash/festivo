@@ -10238,6 +10238,21 @@
       "soldByContract": "Vendido por contrato",
       "fromMonth": "A partir de {{price}} por mês",
       "perMonth": "{{price}} por mês",
+      "interval": "Faturação",
+      "period": {
+        "month": "Mensal",
+        "year": "Anual"
+      },
+      "perYear": "{{price}} por ano",
+      "buy": "Comprar {{plan}}",
+      "elsewhere": "Ainda não é possível passar de um plano pago para outro aqui.",
+      "buyLine": "Abre a página de pagamento do prestador por {{price}}. O plano começa assim que o pagamento for confirmado.",
+      "eventsRaised_one": "Tem {{count, number}} evento ativo. O plano {{plan}} permite {{allowed, number}} e este plano permite {{next, number}}.",
+      "eventsRaised_other": "Tem {{count, number}} eventos ativos. O plano {{plan}} permite {{allowed, number}} e este plano permite {{next, number}}.",
+      "eventsRaised_many": "Tem {{count, number}} de eventos ativos. O plano {{plan}} permite {{allowed, number}} e este plano permite {{next, number}}.",
+      "seatsRaised_one": "Utiliza {{count, number}} lugar na equipa. O plano {{plan}} permite {{allowed, number}} e este plano permite {{next, number}}.",
+      "seatsRaised_other": "Utiliza {{count, number}} lugares na equipa. O plano {{plan}} permite {{allowed, number}} e este plano permite {{next, number}}.",
+      "seatsRaised_many": "Utiliza {{count, number}} de lugares de equipa. O plano {{plan}} permite {{allowed, number}} e este plano permite {{next, number}}.",
       "orYear": "ou {{price}} por ano",
       "taxIncluded": {
         "vat": "Os preços incluem o IVA.",

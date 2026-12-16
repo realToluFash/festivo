@@ -73,6 +73,7 @@ export function priceLines(
   t: TFunction,
   locale: string,
   tax?: PlanComparison['tax'],
+  period?: 'month' | 'year',
 ): PriceLines {
   const price = plan.price;
   const shown = (amount: number) => {
@@ -97,6 +98,16 @@ export function priceLines(
   if (price == null || month == null) return { main: '', under: null };
   const main = t('planAndBilling.compare.perMonth', { price: month });
   if (price.year === 0) return { main, under: null };
+
+  if (period != null) {
+    return {
+      main:
+        period === 'month'
+          ? main
+          : t('planAndBilling.compare.perYear', { price: shown(price.year) }),
+      under: null,
+    };
+  }
 
   return {
     main,
@@ -178,11 +189,17 @@ export function changeLines(
   }
   if (eventsFreed != null) {
     lines.push(
-      t('planAndBilling.compare.eventsFreed', {
-        count: eventsFreed.have,
-        allowed: eventsFreed.allowed,
-        plan: own,
-      }),
+      t(
+        changes.eventsAllowed != null
+          ? 'planAndBilling.compare.eventsRaised'
+          : 'planAndBilling.compare.eventsFreed',
+        {
+          count: eventsFreed.have,
+          allowed: eventsFreed.allowed,
+          next: changes.eventsAllowed,
+          plan: own,
+        },
+      ),
     );
   }
   if (peopleFreed != null) {
@@ -195,11 +212,17 @@ export function changeLines(
   }
   if (seatsFreed != null) {
     lines.push(
-      t('planAndBilling.compare.seatsFreed', {
-        count: seatsFreed.have,
-        allowed: seatsFreed.allowed,
-        plan: own,
-      }),
+      t(
+        changes.seatsAllowed != null
+          ? 'planAndBilling.compare.seatsRaised'
+          : 'planAndBilling.compare.seatsFreed',
+        {
+          count: seatsFreed.have,
+          allowed: seatsFreed.allowed,
+          next: changes.seatsAllowed,
+          plan: own,
+        },
+      ),
     );
   }
 
