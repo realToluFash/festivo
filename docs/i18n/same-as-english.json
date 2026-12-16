@@ -553,6 +553,8 @@
     "web:eventMessages.triageFailure",
     "mobile:guestList.conversationMessages_one",
     "mobile:guestList.conversationMessages_other",
+    "web:guestList.conversationMessages_one",
+    "web:guestList.conversationMessages_other",
     "mobile:seating.layouts.tables_one",
     "mobile:seating.layouts.tables_other",
     "messagesCounts:guest.programme",
