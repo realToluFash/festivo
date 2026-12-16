@@ -523,6 +523,8 @@ export interface ChangeRow {
   noNote?: boolean;
   /** The follow-up's To word, when the row's words are another locale's (sc-179346). */
   toWord?: string;
+  /** The follow-up chip's audience, without the row's To (pm on #182573). */
+  chip?: string;
 }
 
 /** How Soirely's notice of an answer went: told, held for credits (sc-3932), or held 48 hours and not sent (sc-3950). */
@@ -984,7 +986,7 @@ function tellStart(state: TellKind, open: Open): Messages {
     case 'changeSentGonePt': {
       const sent = sentOf(sheetOf('tellLink', null));
       const row = { ...(sent.changeRow ?? START_ROW), noNote: true };
-      const gone = { ...row, to: W.changeToGone, gone: true };
+      const gone = { ...row, to: W.changeToGone, chip: W.goneAudience, gone: true };
 
       return {
         ...sent,
