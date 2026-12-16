@@ -1,0 +1,28 @@
+# sc-147449 (qa6): with a proposal pending, open Seating's assistant and Accept one table's row, leaving it accepted (no Undo), so its "Seated · n people" header can be read at another text size. Pass EVENT, TABLE, SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: 'seat\.accept\.${TABLE}'
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: 'seat\.accept\.${TABLE}'
+- scrollUntilVisible:
+    element:
+      id: seat.undo
+    direction: DOWN
+    timeout: 15000
+- takeScreenshot: ${SHOT}-accepted
