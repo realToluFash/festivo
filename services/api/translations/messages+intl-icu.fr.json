@@ -867,6 +867,7 @@
     "validation.guest_message_without_everything": "Gardez au moins un canal coché pour que le message parvienne aux invités.",
     "validation.guest_message_no_guests": "Cet événement n’a encore aucun invité à qui écrire.",
     "guest_message.idempotency_key_invalid": "Envoyez une Idempotency-Key de 1 à 100 caractères, ou aucune.",
+    "guest_message.no_follow_up_recipients": "There is nobody left to send a follow-up to.",
     "guest_message.not_resendable": "Il ne reste personne à qui renvoyer ce message.",
     "guest_message.idempotency_key_reused": "Cette Idempotency-Key a déjà été utilisée pour un autre message. Rien n’a été envoyé.",
     "guest_message.version_required": "Envoyez dans If-Match la version du message que vous avez lue.",

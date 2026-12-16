@@ -125,6 +125,13 @@ final readonly class GuestMessageSerialiser
             [] !== $deliveries || [] !== $untold,
             $this->changeRecipientNames([$message]),
         );
+        $followUpRecipients = null;
+        if (self::SENT === $summary['state'] && null === $message->getFollows()) {
+            $recipients = $this->guestMessageSender->recipientsOf($message);
+            if (null !== $message->getWentTo() || [] !== $recipients) {
+                $followUpRecipients = Iter\count($this->notRemoved($recipients));
+            }
+        }
 
         return [
             ...$summary,
@@ -133,6 +140,7 @@ final readonly class GuestMessageSerialiser
                 self::COUNTDOWN, self::SCHEDULED => $this->guestMessageSender->people($message),
                 default => null,
             },
+            'followUpRecipients' => $followUpRecipients,
             'message' => $message->getBody(),
             ...($message->isChange() ? ['changePreview' => $this->changeNoticeWording->preview($message, $this->locale->getLocale(), $this->untoldChanges->itemsWithNames(self::changeLines($message)))] : []),
             'guestIds' => $message->getChosenGuestIds(),

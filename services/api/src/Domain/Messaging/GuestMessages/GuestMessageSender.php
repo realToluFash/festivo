@@ -120,7 +120,7 @@ final readonly class GuestMessageSender
     {
         $this->billingReadOnly->requireNewWorkOn($event);
         $this->assertCanSend($event, $kind);
-        [$choice, $guestIds, , $violations] = $this->audience($event, $choice, $guestIds, GuestMessageKind::Message !== $kind ? null : $follows, $conditions);
+        [$choice, $guestIds, $conversation, $violations] = $this->audience($event, $choice, $guestIds, GuestMessageKind::Message !== $kind ? null : $follows, $conditions);
         $violations = [...$violations, ...$this->invitationViolations($kind, $channels, GuestMessage::NOW)];
 
         if ([] !== $violations) {
@@ -128,7 +128,7 @@ final readonly class GuestMessageSender
         }
 
         $approvals = $this->invitationApprovals($event, $kind, ...$channels);
-        $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, kind: $kind, again: $again, approvals: $approvals, atOnce: $atOnce, changeLines: $changeLines);
+        $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, kind: $kind, again: $again, approvals: $approvals, atOnce: $atOnce, changeLines: $changeLines, followUp: null !== $conversation);
         $this->assertReachable($plan, $kind);
 
         if ([] === $channels || Iter\contains($channels, GuestChannel::Texts)) {
@@ -152,7 +152,7 @@ final readonly class GuestMessageSender
         $channels = Vec\filter_nulls(Vec\map($message->getChannels(), GuestChannel::tryFrom(...)));
         $approvals = $this->invitationApprovals($event, $message->getKind(), ...$channels);
 
-        return $this->plan($event, $choice, $guestIds, $conditions, $channels, kind: $message->getKind(), again: $message->isAgain(), approvals: $approvals);
+        return $this->plan($event, $choice, $guestIds, $conditions, $channels, kind: $message->getKind(), again: $message->isAgain(), approvals: $approvals, followUp: null !== $message->getFollows());
     }
 
     /**
@@ -430,7 +430,7 @@ final readonly class GuestMessageSender
     private function insert(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, GuestMessageKind $kind, bool $again, array $rates, ?array $approvals, ?array $changeDetails): GuestMessageSent
     {
         return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $kind, $again, $rates, $approvals, $changeDetails): GuestMessageSent {
-            $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, atOnce: $this->atOnceOf($event, $kind, $changeDetails), changeLines: self::changeLines($changeDetails));
+            $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, atOnce: $this->atOnceOf($event, $kind, $changeDetails), changeLines: self::changeLines($changeDetails), followUp: null !== $conversation);
             $this->assertReachable($plan, $kind);
             $now = $this->clock->now();
             $audience = GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions);
@@ -486,7 +486,7 @@ final readonly class GuestMessageSender
     private function insertDue(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, string $goes, ?DateTimeImmutable $at, GuestMessageKind $kind, bool $again, ?DateTimeImmutable $pressedAt, array $rates, ?array $approvals): GuestMessageSent
     {
         return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again, $pressedAt, $rates, $approvals): GuestMessageSent {
-            $this->assertReachable($this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals), $kind);
+            $this->assertReachable($this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, followUp: null !== $conversation), $kind);
             $now = $this->clock->now();
             $dueAt = GuestMessage::LATER === $goes && null !== $at ? $at : self::unshownUntil($now, $pressedAt);
             $due = $this->notificationScheduler->schedule(
@@ -693,9 +693,15 @@ final readonly class GuestMessageSender
      * @param list<string>                                 $atOnce
      * @param array<string, list<ChangeLine>>              $changeLines
      */
-    private function plan(Event $event, string $choice, array $guestIds, array $conditions, array $channels, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, array $rates = [], ?array $approvals = null, bool $before = false, array $atOnce = [], ?GuestMessage $sentMessage = null, array $changeLines = []): GuestMessagePlan
+    private function plan(Event $event, string $choice, array $guestIds, array $conditions, array $channels, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, array $rates = [], ?array $approvals = null, bool $before = false, array $atOnce = [], ?GuestMessage $sentMessage = null, array $changeLines = [], bool $followUp = false): GuestMessagePlan
     {
-        return $this->planOf($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, $before, $atOnce, $sentMessage, $changeLines) ?? throw ApiException::validation([match ($choice) {
+        $plan = $this->planOf($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, $before, $atOnce, $sentMessage, $changeLines);
+
+        if (null === $plan && $followUp) {
+            throw ApiException::conflict('guest_message.no_follow_up_recipients');
+        }
+
+        return $plan ?? throw ApiException::validation([match ($choice) {
             GuestMessage::ALL => $this->violation('audience', 'validation.guest_message_no_guests', code: 'no_guests'),
             GuestMessage::CONDITIONS => $this->violation('conditions', 'validation.guest_message_nobody_matches', code: 'nobody_matches'),
             default => $this->violation('guestIds', 'validation.guest_message_choose_guests'),
@@ -1066,7 +1072,7 @@ final readonly class GuestMessageSender
     }
 
     /** @return list<string> a follow-up goes to whom the conversation's first message went, not to its audience worked out again */
-    private function recipientsOf(GuestMessage $first): array
+    public function recipientsOf(GuestMessage $first): array
     {
         $wentTo = $first->getWentTo();
 

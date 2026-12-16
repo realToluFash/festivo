@@ -30,6 +30,13 @@ export function compareCreditsWarnings(a: CreditsWarning, b: CreditsWarning): nu
 
 export type Closed = 'closedDraft' | 'closedEnded';
 
+export function followUpRecipientCount(
+  message: { followUpRecipients?: number | null; noRecipientsLeft?: boolean },
+  people: number,
+): number {
+  return message.followUpRecipients ?? (message.noRecipientsLeft ? 0 : people);
+}
+
 /** Why nothing can be sent on this event: a Draft, or more than 30 days after it finished; a paused one can, so the host can say why. */
 export function closedOf(
   event: { phase: string; concludedAt: string | null; endsAt: string },
