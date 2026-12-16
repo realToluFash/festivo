@@ -1,6 +1,7 @@
-import { ApiError } from '@soirely/api-client';
+import { ApiError, type KeptServiceTap } from '@soirely/api-client';
 import type {
   AskCount,
+  FloorRead,
   GoingCounts,
   HeldChoice,
   NextHeld,
@@ -8,6 +9,7 @@ import type {
   RunOutGuest,
   RunOutPanelRead,
   ServiceFlags,
+  ServicePlateRead,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -241,6 +243,38 @@ export function heldRunOutLine(t: TFunction, items: readonly (string | null)[]):
   return items
     .map((item) => t('service.runOut.held', { item: item ?? t('service.floor.chefsChoice') }))
     .join(' · ');
+}
+
+export function keptRunOutSteps(kept: readonly KeptServiceTap[], read: FloorRead): number {
+  if (kept.length === 0) return 0;
+  const orders = new Set<string>();
+  const plates = new Map<string, ServicePlateRead>();
+  for (const course of read.courses) {
+    for (const table of course.tables) {
+      for (const { order } of table.guests) {
+        if (order == null) continue;
+        if (order.waitingForChoice?.length) orders.add(encodeURIComponent(order.id));
+        for (const plate of [order, ...order.owed]) plates.set(encodeURIComponent(plate.id), plate);
+      }
+    }
+  }
+
+  return kept.filter(({ kind, path, body }) => {
+    const [, , target, , takenOff] = path.split('/');
+    if (kind === 'choice') return target != null && orders.has(target);
+    if (kind === 'takeOff')
+      return (
+        takenOff != null && plates.get(takenOff)?.items.some((item) => item.state === 'runOut')
+      );
+    if (kind !== 'mark' || typeof body.plateId !== 'string') return false;
+    const plate = plates.get(encodeURIComponent(body.plateId));
+
+    return (
+      plate != null &&
+      (plate.trayId == null || target === encodeURIComponent(plate.trayId)) &&
+      plate.items.some((item) => item.key === body.item && item.state === 'runOut')
+    );
+  }).length;
 }
 
 export function runOutRest(held: NextHeld): (string | null)[] {

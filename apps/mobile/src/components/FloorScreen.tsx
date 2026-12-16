@@ -496,11 +496,11 @@ export function FloorScreen({
     reverses: FloorReversed,
   ) => {
     const expected = { plates: { [plate.id]: plate.stage } };
-    void floor.tap(step, expected).then((tapKey) => {
-      if (tapKey == null) return;
+    void floor.tap(step, expected).then((tap) => {
+      if (tap == null) return;
       setOffered({
         subject: plate.id,
-        tapKey,
+        tapKey: tap.key,
         reverses,
         stage: stageLeftBy(plate, reverses),
         line,

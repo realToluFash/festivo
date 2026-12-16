@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { KeptStepChip } from '../../components/ServiceOffline.tsx';
 import { Text } from '../../components/Text.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
@@ -238,9 +239,7 @@ function Held({ r, s, setS, z }: { r: HeldRow; s: RunOutState; setS: SetS; z: Z 
         {r.where}
       </Text>
       <Flags g={r.guest} />
-      {isKept(s, r.guest.id, ['held', 'takeOff']) && (
-        <Chip word="Waiting to send" paths={PATHS.send} tone="outline" />
-      )}
+      {isKept(s, r.guest.id, ['held', 'takeOff']) && <KeptStepChip word="Waiting to send" />}
       <View style={styles.waitLine}>
         <Glyph paths={PATHS.clock} ink={tokens.colorAttentionText} side={15} circle />
         <Text size={15} weight="semibold" style={styles.attention}>
@@ -462,7 +461,7 @@ function StopRow({ l, s, setS, z }: { l: StopLine; s: RunOutState; setS: SetS; z
             <Chip word={`New · instead of ${l.instead ?? ''}`} paths={PATHS.given} tone="accent" />
           )}
           {l.item === RUN_OUT && isKept(s, l.guest.id, ['notOn', 'bringAfter']) && (
-            <Chip word="Waiting to send" paths={PATHS.send} tone="outline" />
+            <KeptStepChip word="Waiting to send" />
           )}
         </View>
         {runOut ? (
