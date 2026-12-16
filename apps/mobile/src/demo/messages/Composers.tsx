@@ -19,6 +19,7 @@ import { ReadOutAlertLine } from '../../components/AlertLine.tsx';
 import { FieldError, TextField, type TextFieldProps } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Text } from '../../components/Text.tsx';
+import { MiniTo, ToChip } from '../../components/messages/ComposerAudience.tsx';
 import { MeasuredWords } from '../../components/Title.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
@@ -72,76 +73,6 @@ export function SendButton({
         ink={on ? tokens.colorInkOnDark : tokens.colorInkTertiary}
         weight={2.4}
       />
-    </Pressable>
-  );
-}
-
-/** A follow-up's To, the first message's audience: the chip with no mark, and nothing to open. */
-export function FixedToChip({
-  text,
-  ref,
-  toWord = W.to,
-}: {
-  text: string;
-  ref?: Ref<ViewInstance> | undefined;
-  toWord?: string | undefined;
-}) {
-  return (
-    <View
-      ref={ref}
-      style={styles.toChip}
-      accessible
-      accessibilityLabel={`${toWord}, ${text}`}
-      testID="messages.to"
-    >
-      <Text
-        size={14}
-        weight="semibold"
-        accessible={false}
-        style={[styles.accent, styles.figures, styles.chipWords]}
-      >
-        {text}
-      </Text>
-    </View>
-  );
-}
-
-/** To's chip: the group and how many it reaches, with a mark that says it opens a choice. */
-export function ToChip({
-  text,
-  onPress,
-  ref,
-  open = false,
-  off = false,
-  toWord = W.to,
-}: {
-  text: string;
-  onPress: () => void;
-  ref?: Ref<ViewInstance> | undefined;
-  open?: boolean;
-  off?: boolean;
-  toWord?: string | undefined;
-}) {
-  return (
-    <Pressable
-      ref={ref}
-      onPress={off ? undefined : onPress}
-      disabled={off}
-      style={({ pressed }) => [styles.toChip, pressed && styles.pressed]}
-      accessibilityRole="button"
-      accessibilityLabel={`${toWord}, ${text}`}
-      accessibilityState={{ expanded: open, disabled: off }}
-      testID="messages.to"
-    >
-      <Text
-        size={14}
-        weight="semibold"
-        accessible={false}
-        style={[styles.accent, styles.figures, styles.chipWords]}
-      >
-        {text}
-      </Text>
-      <Glyph name="down" size={14} ink={tokens.colorAccentText} weight={2.6} />
     </Pressable>
   );
 }
@@ -215,9 +146,9 @@ export function ToHead({
           </Text>
         </View>
         {locked ? (
-          <FixedToChip ref={toRef} text={chip} />
+          <ToChip ref={toRef} text={chip} toWord={W.to} />
         ) : (
-          <ToChip ref={toRef} text={chip} onPress={onTo} open={picking} />
+          <ToChip ref={toRef} text={chip} toWord={W.to} onPress={onTo} open={picking} />
         )}
         {matchesNobody(draft) && (
           <View style={styles.nobody} testID="messages.nobody">
@@ -704,18 +635,13 @@ export function MiniComposer({
   return (
     <View style={styles.mini}>
       {closed && <WhyNot words={reason} />}
-      <View style={styles.miniTo}>
-        <View style={styles.miniToWord}>
-          <Text size={13.5} weight="semibold" style={styles.secondary}>
-            {toWord}
-          </Text>
-        </View>
+      <MiniTo toWord={toWord}>
         {locked ? (
-          <FixedToChip text={to} toWord={toWord} />
+          <ToChip text={to} toWord={toWord} />
         ) : (
           <ToChip text={to} toWord={toWord} off={off || closed} onPress={() => onOpen(true)} />
         )}
-      </View>
+      </MiniTo>
       <View style={styles.miniRow}>
         <Pressable
           onPress={shut ? undefined : () => onOpen(false)}
@@ -800,7 +726,6 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: INK2 },
   accent: { color: tokens.colorAccentText },
-  figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },
   placeholder: { color: tokens.colorInkTertiary },
   line: { lineHeight: 13.5 * 1.4 },
@@ -814,18 +739,6 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorAccent,
   },
   sendOff: { backgroundColor: tokens.colorInsetBorder },
-  toChip: {
-    minHeight: tokens.sizeHit,
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    flexShrink: 1,
-    gap: tokens.spaceXs,
-    paddingLeft: 14,
-    paddingRight: tokens.spaceLg,
-    borderRadius: 22,
-    backgroundColor: tokens.colorAccentTint,
-  },
   head: { gap: tokens.spaceSm },
   headRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   toWord: { minWidth: 24, flexShrink: 0, minHeight: tokens.sizeHit, justifyContent: 'center' },
@@ -925,9 +838,6 @@ const styles = StyleSheet.create({
     ...tokens.elevationNative.popover.ios,
     elevation: tokens.elevationNative.popover.android.elevation,
   },
-  miniTo: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
-  miniToWord: { flexShrink: 0, minHeight: tokens.sizeHit, justifyContent: 'center' },
-  chipWords: { flexShrink: 1, paddingVertical: tokens.spaceSm },
   miniRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   miniField: { flex: 1, minHeight: tokens.sizeHit, justifyContent: 'center' },
   miniFollow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },

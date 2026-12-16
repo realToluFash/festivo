@@ -1113,6 +1113,19 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
       followChip(t, { audience: 'conditions', conditions: [{ type: 'notReplied' }] }, 1, 'en'),
     ).toBe('eventMessages.hasntReplied · 1');
   });
+
+  it('shows only the audience in the chip for a removed or erased guest', () => {
+    const change = {
+      ...first,
+      kind: 'change',
+      audience: 'chosen',
+      changeAudience: { kind: 'link', name: null, mixed: false, gone: true },
+    } as const;
+    const translate = vi.fn(t);
+
+    expect(followChip(translate, change, 1, 'en')).toBe('tellGuests.goneAudience');
+    expect(translate).toHaveBeenCalledExactlyOnceWith('tellGuests.goneAudience');
+  });
 });
 
 describe('a list To could not read (sc-31556, #148975)', () => {

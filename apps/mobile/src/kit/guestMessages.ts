@@ -854,6 +854,10 @@ export function followChip(
   people: number,
   locale: string,
 ): string {
+  if (first.kind === 'change' && first.changeAudience?.gone === true) {
+    return t('tellGuests.goneAudience');
+  }
+
   const only = first.conditions?.length === 1 ? first.conditions[0]?.type : undefined;
   const audience =
     first.audience === 'all'

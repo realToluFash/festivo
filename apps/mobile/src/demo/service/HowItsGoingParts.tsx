@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg';
 
 import { ReadOut } from '../../components/ReadOut.tsx';
+import { ServiceOfflineNotice } from '../../components/ServiceOffline.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../queue/QueueParts.tsx';
@@ -33,7 +34,6 @@ export const PATHS = {
     'M12 20h.01',
   ],
   sentBack: ['M9 14 4 9l5-5', 'M4 9h10.5a5.5 5.5 0 0 1 0 11H11'],
-  send: ['M12 19V5', 'm6 11 6-6 6 6'],
   request: ['M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'],
   flag: ['M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z', 'M4 22v-7'],
   given: ['M5 12h14', 'm12 5 7 7-7 7'],
@@ -179,14 +179,7 @@ export function Strip({ online, refused }: { online: boolean; refused: string })
           {status}
         </Text>
       </ReadOut>
-      {refused !== '' && (
-        <View accessibilityRole="alert" style={styles.notice}>
-          <Glyph paths={PATHS.offline} ink={tokens.colorInk} side={18} />
-          <Text size={15} weight="semibold" style={styles.grow}>
-            {refused}
-          </Text>
-        </View>
-      )}
+      {refused !== '' && <ServiceOfflineNotice line={refused} />}
     </View>
   );
 }
@@ -316,14 +309,6 @@ const styles = StyleSheet.create({
   stripWrap: { gap: tokens.spaceSm },
   strip: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.colorAccent },
-  notice: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    padding: tokens.spaceMd,
-    borderRadius: 12,
-    backgroundColor: tokens.colorInset,
-  },
   initials: {
     width: 28,
     height: 28,
