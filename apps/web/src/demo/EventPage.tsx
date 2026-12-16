@@ -40,6 +40,7 @@ import {
 import { EndNowAsk, ThankYouCard } from './ThankYou.tsx';
 import { HowServiceWentRow } from './HowServiceWent.tsx';
 import { eventWhile } from './messagesScheduled.ts';
+import { isTapPaused } from './messagesTap.ts';
 import { TY_WORDS, cardOf, cardShown, endFieldOf, type EndField } from './thankYou.ts';
 import { type DuplicateStart, DeleteByName, DuplicateDialog, RefusedAsk } from './EventDialogs.tsx';
 import {
@@ -426,6 +427,7 @@ function EventAt({
 
     if (seed?.untold != null && base != null)
       keepInbox({ ...keptInbox(), untold: seed.untold, toldAs: base });
+    if (isTapPaused(said) && base != null) keepChange({ ...base, status: 'paused' });
 
     const event = withEnquiry(raw, sampleEvent(id));
     const named = messages ? null : eventStateOf(raw);
