@@ -245,8 +245,28 @@ describe('sc-4330: tell guests about a change', () => {
     expect(sheet('tellLink').who).toBeNull();
     expect(sheet('tellTables').tables).toBe(true);
     const mixed = sheet('tellMixed');
-    expect(mixed.parts?.map((part) => part.item)).toEqual([W.newVenue, W.tablesShared]);
+    expect(mixed.parts?.map((part) => part.item)).toEqual([W.newDate, W.newVenue]);
     expect(mixed.who).toBeNull();
+  });
+
+  it('gives each change for different guests its own count, the totals each guest once (sc-183315)', () => {
+    const parts = (state: (typeof TELL_KINDS)[number]) =>
+      sheet(state).parts?.map((part) => [part.item, ...part.lines, part.who]);
+
+    expect(parts('tellMixed')).toEqual([
+      [
+        W.newDate,
+        'The dates are now Friday, Nov 6 to Sunday, Nov 8 (was Thursday, Nov 5 to Saturday, Nov 7).',
+        '2 guests affected',
+      ],
+      [W.newVenue, expect.stringContaining('Rosewood London'), '3 guests affected'],
+    ]);
+    expect(parts('tellMixedOne')?.map((part) => part.at(-1))).toEqual([
+      '1 guest affected',
+      '3 guests affected',
+    ]);
+    expect(tellTitle(sheet('tellMixed'), RUN)).toBe('Tell 3 guests?');
+    expect(sheet('tellMixed').figures).toMatchObject({ email: 3, sms: 1, wa: 1, credits: 6 });
   });
 
   it('the credits line names only the paid channels the audience gets (sc-171830)', () => {
