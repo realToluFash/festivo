@@ -9,7 +9,7 @@ appId: com.soirely.app
     id: sso.switch
 - extendedWaitUntil:
     visible:
-      id: sso.switch
+      id: sso.required
     timeout: 10000
 - takeScreenshot: switched-on
 - scrollUntilVisible:

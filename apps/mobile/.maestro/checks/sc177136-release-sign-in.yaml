@@ -10,11 +10,23 @@ appId: com.soirely.app
     id: 'signIn.email'
 - eraseText: 120
 - inputText: ${EMAIL}
+- copyTextFrom:
+    id: 'signIn.email'
+- assertTrue: ${maestro.copiedText == EMAIL}
 - hideKeyboard
+- tapOn:
+    id: 'signIn.password.reveal'
 - tapOn:
     id: 'signIn.password'
 - inputText: ${PASSWORD}
-- pressKey: Enter
+- copyTextFrom:
+    id: 'signIn.password'
+- assertTrue: ${maestro.copiedText == PASSWORD}
+- tapOn:
+    id: 'signIn.password.reveal'
+- hideKeyboard
+- tapOn:
+    id: 'signIn.submit'
 - waitForAnimationToEnd
 - openLink: soirely://settings/sign-in-rules/single-sign-on
 - extendedWaitUntil:
