@@ -1,0 +1,31 @@
+# sc-6973: a suspended member's page, with the events they lead under Hand over now, and the Hand over step opened then cancelled. Needs MEMBER_ID and ORIENT (PORTRAIT, or LANDSCAPE_LEFT for an iPad on its side). Changes nothing.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/members
+- extendedWaitUntil:
+    visible:
+      id: 'members.row.${MEMBER_ID}'
+    timeout: 30000
+- tapOn:
+    id: 'members.row.${MEMBER_ID}'
+- scrollUntilVisible:
+    element:
+      id: 'members.handOverNow'
+    centerElement: true
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: leads
+- tapOn:
+    id: 'members.handOverNow'
+- extendedWaitUntil:
+    visible:
+      id: 'members.handOver.ask.taker'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ask
+- tapOn:
+    id: 'members.handOver.cancel'

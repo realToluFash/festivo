@@ -1,0 +1,227 @@
+# sc-147449: the app's design demo, each seating-proposal state, for side-by-side pairs. Pass LAYOUT and ORIENT (PORTRAIT or LANDSCAPE_LEFT): the check turns the device to ORIENT, and LAYOUT only names the pictures. Each state waits on what only it shows, so a link that did not land fails here (the demo's words are English, so a word wait uses {{t:any:}} or the English itself).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatEmpty
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.chips'
+    timeout: 20000
+- takeScreenshot: demo-seatEmpty-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatEmptyCredits
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.chips'
+    timeout: 20000
+- extendedWaitUntil:
+    visible: '{{t:any:assistant.draftCosts}}'
+    timeout: 20000
+- takeScreenshot: demo-seatEmptyCredits-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatTyped
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.chips'
+    timeout: 20000
+- extendedWaitUntil:
+    visible: '(?s).*Seat everyone, families together, Adaeze near a door.*'
+    timeout: 20000
+- takeScreenshot: demo-seatTyped-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatProposed
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.card'
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.notPlaced'
+    timeout: 20000
+- takeScreenshot: demo-seatProposed-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatAccepted
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.card'
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.said'
+    timeout: 20000
+- takeScreenshot: demo-seatAccepted-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatStale
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.card'
+    timeout: 20000
+- extendedWaitUntil:
+    visible: '{{t:any:seatAssist.changed_one}}'
+    timeout: 20000
+- takeScreenshot: demo-seatStale-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatAllOneRefused
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.card'
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.said'
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.undo'
+    timeout: 20000
+- takeScreenshot: demo-seatAllOneRefused-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatRowDiscarded
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.card'
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.acceptAll'
+    timeout: 20000
+- takeScreenshot: demo-seatRowDiscarded-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatCardDiscarded
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.card'
+    timeout: 20000
+- extendedWaitUntil:
+    visible: '(?s).*This proposal is discarded.*'
+    timeout: 20000
+- takeScreenshot: demo-seatCardDiscarded-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatCardDiscardedRest
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.card'
+    timeout: 20000
+- extendedWaitUntil:
+    visible: '(?s).*The rest of this proposal is discarded.*'
+    timeout: 20000
+- takeScreenshot: demo-seatCardDiscardedRest-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatLeftLive
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.card'
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.acceptAll'
+    timeout: 20000
+- takeScreenshot: demo-seatLeftLive-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatAutoEnded
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.card'
+    timeout: 20000
+- extendedWaitUntil:
+    visible: '{{t:any:seatAssist.autoEnded}}'
+    timeout: 20000
+- takeScreenshot: demo-seatAutoEnded-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatNobody
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.offer.nobody'
+    timeout: 20000
+- takeScreenshot: demo-seatNobody-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatAutoHas
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.offer.autoHas'
+    timeout: 20000
+- takeScreenshot: demo-seatAutoHas-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatQuestionsOnly
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'assistant.questionsOnly'
+    timeout: 20000
+- takeScreenshot: demo-seatQuestionsOnly-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatQuestionsOnlyAsk
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'assistant.questionsOnly'
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: 'assistant.askOwner'
+    timeout: 20000
+- takeScreenshot: demo-seatQuestionsOnlyAsk-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatExplainsOnly
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible: '{{t:any:assistant.explainsOnly}}'
+    timeout: 20000
+- takeScreenshot: demo-seatExplainsOnly-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatOver500
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.card'
+    timeout: 20000
+- extendedWaitUntil:
+    visible: '{{t:any:seatAssist.askRest}}'
+    timeout: 20000
+- takeScreenshot: demo-seatOver500-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatOffline
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.card'
+    timeout: 20000
+- extendedWaitUntil:
+    visible: '{{t:any:seating.changesNeedConnection}}'
+    timeout: 20000
+- takeScreenshot: demo-seatOffline-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatClosed
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.bar|seat.banner'
+    timeout: 20000
+- takeScreenshot: demo-seatClosed-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatLeftOutFr
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.card'
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.leftOut'
+    timeout: 20000
+- takeScreenshot: demo-seatLeftOutFr-${LAYOUT}

@@ -1,0 +1,5 @@
+# sc-177136: turns the device to landscape.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd

@@ -1,0 +1,21 @@
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control
+- extendedWaitUntil:
+    visible:
+      id: 'dataAndControl.enterprise.ask'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'dataAndControl.enterprise.ask'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'dataAndControl.enterprise.ask'
+- extendedWaitUntil:
+    visible:
+      id: 'dataAndControl.enterprise.asked'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: asked-dc

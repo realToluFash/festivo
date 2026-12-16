@@ -1,0 +1,34 @@
+# EV is a test event with a sent message FIRST. API_URL and API_TOKEN give the same host's read access.
+appId: host.exp.Exponent
+---
+- evalScript: ${output.followUp = 'Keyboard follow-up ' + Date.now()}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+      text: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 90000
+- tapOn:
+    id: messages.mini
+    text: '{{t:eventMessages.writeFollowUp}}'
+- tapOn:
+    id: messages.body
+- inputText: ${output.followUp}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 20000
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 15000
+- assertVisible: '(Sending in|Envío en|Envoi dans|Envio dentro de) [0-9]+…'
+- assertVisible:
+    id: messages.countdown.cancel
+- retry:
+    maxRetries: 2
+    commands:
+      - runScript: sc180596-follow-go-countdown.js

@@ -1,0 +1,21 @@
+# sc-111447 side by side: the Design demo, 12 typed, keys down, Turn on. Then a device picture, and another 3 s later.
+appId: host.exp.Exponent
+---
+- runFlow: sc111447/open-demo.yaml
+- tapOn:
+    id: 'security.setup.code'
+- inputText: '12'
+- pressKey: back
+- waitForAnimationToEnd
+- tapOn:
+    id: 'security.setup.turnOn'
+- evalScript: ${(function(){var t=Date.now()+2500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=now
+- evalScript: ${(function(){var t=Date.now()+3000;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=later

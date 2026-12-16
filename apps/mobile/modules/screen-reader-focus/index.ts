@@ -1,0 +1,34 @@
+import { requireNativeView, requireOptionalNativeModule } from 'expo';
+import type { ComponentType } from 'react';
+import { Platform, type ViewProps } from 'react-native';
+
+interface ScreenReaderFocus {
+  hasTabCycleView?: boolean;
+  /** Whether VoiceOver's or TalkBack's focus is on the view with this tag, or inside it. */
+  holds(viewTag: number): Promise<boolean>;
+  /** Android only, absent on older builds. Resolves true if TalkBack takes focus or already has focus on or inside the view, and false if the view is hidden or focus fails. */
+  focus?: (viewTag: number) => Promise<boolean>;
+  watchListFocus?: (
+    viewTag: number,
+    sectionIds: readonly string[],
+    rowPrefix: string,
+    titleId: string,
+  ) => Promise<void>;
+  unwatchListFocus?: (viewTag: number) => Promise<void>;
+  /** Android only, absent on older builds. Resolves true when the input's Tab link is set. */
+  setInputNextFocusForward?: (viewTag: number, nextTag: number) => Promise<boolean>;
+  beginDockedPanelFocus?: (openerTag: number) => Promise<boolean>;
+  finishDockedPanelFocus?: (openerTag: number, stops: readonly number[]) => Promise<boolean>;
+  cancelDockedPanelFocus?: (openerTag: number) => Promise<void>;
+}
+
+/** Absent from a build made before it was added. */
+export const screenReaderFocusModule =
+  requireOptionalNativeModule<ScreenReaderFocus>('ScreenReaderFocus');
+
+type TabCycle = readonly [page: string, bar: string];
+
+export const TabCycleView: ComponentType<ViewProps & { cycle?: TabCycle }> | null =
+  Platform.OS === 'android' && screenReaderFocusModule?.hasTabCycleView === true
+    ? requireNativeView('ScreenReaderFocus', 'TabCycleView')
+    : null;

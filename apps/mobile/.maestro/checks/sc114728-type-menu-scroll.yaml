@@ -1,0 +1,31 @@
+# sc-114728: the audit log's Type menu, scrolled to its last rows, on a short phone.
+# Needs: signed in as the owner of an Enterprise organisation.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'audit.filter.type'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'audit.menu.type.guests'
+- swipe:
+    start: 30%, 40%
+    end: 30%, 10%
+    duration: 600
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'audit.menu.type'
+- takeScreenshot: scrolled
+- swipe:
+    start: 30%, 40%
+    end: 30%, 10%
+    duration: 600
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'audit.menu.type'
+- takeScreenshot: scrolled-more

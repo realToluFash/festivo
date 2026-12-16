@@ -1,0 +1,29 @@
+# sc-134695: after an offline failure, the host types on in the held-then-released message field and sends; what the bubble says. Needs ${METRO_URL}, ${EV1}.
+appId: host.exp.Exponent
+---
+- evalScript: ${http.get('http://127.0.0.1:13491/set/pass')}
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages
+- extendedWaitUntil: { visible: { id: messages.mini }, timeout: 40000 }
+- tapOn: { id: messages.mini }
+- extendedWaitUntil: { visible: { id: messages.body }, timeout: 20000 }
+- inputText: 'Raffle at ten.'
+- tapOn: { id: messages.send }
+- extendedWaitUntil: { visible: { id: messages.check.go, enabled: true }, timeout: 30000 }
+- evalScript: ${http.get('http://127.0.0.1:13491/set/offline')}
+- tapOn: { id: messages.check.go }
+- extendedWaitUntil: { visible: { id: messages.check.notSent }, timeout: 30000 }
+- evalScript: ${http.get('http://127.0.0.1:13491/set/pass')}
+- tapOn: { id: messages.body }
+- inputText: ' Wear red.'
+- assertVisible: { id: messages.body }
+- takeScreenshot: a1-typed-after-fail
+- tapOn: { id: messages.send }
+- extendedWaitUntil: { visible: { id: messages.check.go, enabled: true }, timeout: 30000 }
+- assertVisible: { id: messages.check }
+- takeScreenshot: a2-check
+- tapOn: { id: messages.check.go }
+- extendedWaitUntil: { visible: { id: messages.countdown }, timeout: 30000 }
+- takeScreenshot: a3-countdown
+- extendedWaitUntil: { notVisible: { id: messages.countdown }, timeout: 40000 }
+- assertVisible: { id: messages.mini }
+- takeScreenshot: a4-sent

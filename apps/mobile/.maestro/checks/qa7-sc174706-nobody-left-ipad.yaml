@@ -1,0 +1,153 @@
+# sc-174706: on the iPad turned to ${ORIENT} for each shot, the no-recipients line in Messages for ${EV} (every original recipient removed or erased): the All messages rows, then each message's receipt (${M1} Invitation, ${M2} email, ${M3} page-only) and its Who it reached; ${EV2}'s ${M4} has one guest left and still counts.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${M1}'
+    timeout: 30000
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.*'
+- takeScreenshot: list
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.${M1}'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'messages.row.${M1}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 20000
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.*'
+- takeScreenshot: receipt-invitation
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.who'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 20000
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.*'
+- assertNotVisible:
+    id: 'messages.reached.status'
+- takeScreenshot: who-invitation
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${M2}'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.${M2}'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'messages.row.${M2}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 20000
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.*'
+- takeScreenshot: receipt-email
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.who'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 20000
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.*'
+- assertNotVisible:
+    id: 'messages.reached.status'
+- takeScreenshot: who-email
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${M3}'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.${M3}'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'messages.row.${M3}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 20000
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.*'
+- takeScreenshot: receipt-page
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.who'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 20000
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.*'
+- assertNotVisible:
+    id: 'messages.reached.status'
+- takeScreenshot: who-page
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV2}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${M4}'
+    timeout: 30000
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.*'
+- takeScreenshot: oneleft-list
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.${M4}'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'messages.row.${M4}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 20000
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.*'
+- takeScreenshot: oneleft-receipt
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd

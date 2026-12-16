@@ -1,0 +1,59 @@
+# sc-107455: the demo's eight states, for the side-by-side pairs
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/sign-in-rules/single-sign-on
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'sso\..*'
+    timeout: 30000
+- takeScreenshot: none-demo
+- openLink: ${METRO_URL}/--/demo/settings/sign-in-rules/single-sign-on?state=saml_form
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'sso\..*'
+    timeout: 30000
+- takeScreenshot: saml_form-demo
+- openLink: ${METRO_URL}/--/demo/settings/sign-in-rules/single-sign-on?state=saml_blank
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'sso\..*'
+    timeout: 30000
+- takeScreenshot: saml_blank-demo
+- openLink: ${METRO_URL}/--/demo/settings/sign-in-rules/single-sign-on?state=saml_invalid
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'sso\..*'
+    timeout: 30000
+- takeScreenshot: saml_invalid-demo
+- openLink: ${METRO_URL}/--/demo/settings/sign-in-rules/single-sign-on?state=saml_bad_metadata
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'sso\..*'
+    timeout: 30000
+- takeScreenshot: saml_bad_metadata-demo
+- openLink: ${METRO_URL}/--/demo/settings/sign-in-rules/single-sign-on?state=test_failed
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'sso\..*'
+    timeout: 30000
+- takeScreenshot: test_failed-demo
+- openLink: ${METRO_URL}/--/demo/settings/sign-in-rules/single-sign-on?state=test_failed_checks
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'sso\..*'
+    timeout: 30000
+- takeScreenshot: test_failed_checks-demo
+- openLink: ${METRO_URL}/--/demo/settings/sign-in-rules/single-sign-on?state=test_passed
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'sso\..*'
+    timeout: 30000
+- takeScreenshot: test_passed-demo

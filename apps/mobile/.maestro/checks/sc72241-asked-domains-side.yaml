@@ -1,0 +1,28 @@
+# sc-72241, the tablet on its side: within 24 hours, Ask an owner on Email domains is replaced by the asked line, drawn in words.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape # the harness turns it (sc-50565)
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/data-and-control/email-domains
+- extendedWaitUntil:
+    visible:
+      id: 'emailDomains.card'
+    timeout: 40000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'emailDomains.enterprise.ask'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'emailDomains.enterprise.ask'
+- extendedWaitUntil:
+    visible:
+      id: 'emailDomains.enterprise.asked'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: sc72241-asked-domains-side

@@ -1,0 +1,15 @@
+# sc-59384: the app demo's how-its-going runOutEarlier, scrolled to The kitchen and on to Alerts, tagged ${L}. Needs ${METRO_URL}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutEarlier
+- extendedWaitUntil: { visible: { text: 'Service' }, timeout: 30000 }
+- scrollUntilVisible: { element: { text: 'The kitchen' }, timeout: 30000 }
+- swipe: { direction: UP, duration: 600 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { text: '.*' }, timeout: 5000 }
+- takeScreenshot: going-${L}-runOutEarlier-kitchen-demo
+- swipe: { direction: UP, duration: 600 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { text: '.*' }, timeout: 5000 }
+- takeScreenshot: going-${L}-runOutEarlier-kitchen2-demo
