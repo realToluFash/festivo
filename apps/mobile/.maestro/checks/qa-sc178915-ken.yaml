@@ -1,0 +1,25 @@
+# sc-178915: step 2, "ken" typed, keyboard down, left on screen.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-create-organisation.yaml
+- tapOn:
+    id: 'createWalk.name'
+- inputText: 'QA Walk App'
+- hideKeyboard:
+    optional: true
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible: '{{t:createOrganisation.whereTitle}}'
+    timeout: 10000
+- tapOn:
+    id: 'createWalk.search'
+- inputText: 'ken'
+- hideKeyboard:
+    optional: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.countries'
+    timeout: 10000
+- takeScreenshot: step2-${LAYOUT}-ken-product
