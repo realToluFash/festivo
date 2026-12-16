@@ -21,6 +21,16 @@ describe('Write a follow-up in the app (sc-129290)', () => {
     );
   });
 
+  it('uses the same confirmation for keyboard Go and the phone check button', () => {
+    expect(page).toContain(
+      'const confirmFollowUp = () => confirmCheckedFollowUp(draft, confirmedFollowUp, send);',
+    );
+    expect(page).toContain('onGo={phone ? confirmFollowUp : () => send(draft.written)}');
+    expect(page).toContain(
+      "onConfirm={phone && draft.step.kind === 'check' ? confirmFollowUp : undefined}",
+    );
+  });
+
   it('opens a follow-up’s row at its conversation', () => {
     expect(page).toContain('(rows.find((row) => row.id === open.id)?.follows ?? open.id)');
     const messageRow = page.slice(
