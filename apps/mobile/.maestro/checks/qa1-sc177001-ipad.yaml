@@ -1,0 +1,34 @@
+# sc-177001 (qa1) regression on the iPad, ${ORIENT}: a follow-up's check open keeps the To chip row, with no one-line band. EV is an event with a sent message FIRST; ORIENT is PORTRAIT or LANDSCAPE_LEFT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+      text: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+    text: '{{t:eventMessages.writeFollowUp}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'Doors open at five'
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.to
+- assertNotVisible:
+    id: messages.check.to
+- takeScreenshot: ipad-${ORIENT}-follow-check

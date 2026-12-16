@@ -1,0 +1,49 @@
+# sc-177001 (qa1), WhatsApp ticked first: a follow-up's check on a phone, run with keys off (keys down) or on: the To line, ticks changing it, a tap on it doing nothing, Change it bringing the chip row back. EV is an event with a sent message FIRST; KEYTO is on or off and KEYS names it in the screenshots.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+      text: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+    text: '{{t:eventMessages.writeFollowUp}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=${KEYTO}
+- inputText: 'Doors open at five'
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.send
+- takeScreenshot: f-written-${KEYS}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.to
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.to
+- takeScreenshot: f-check-${KEYS}
+- tapOn:
+    id: messages.check.whatsapp
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.to
+- takeScreenshot: f-wa-first-${KEYS}
