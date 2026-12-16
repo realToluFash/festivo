@@ -72,10 +72,19 @@ export function keepStep(eventId: string, userId: string, step: KeptStep, now = 
 }
 
 export function forgetStep(eventId: string, userId: string, token: string, now = Date.now()): void {
+  updateKeptSteps(eventId, userId, (steps) => steps.filter((step) => step.token !== token), now);
+}
+
+export function updateKeptSteps(
+  eventId: string,
+  userId: string,
+  update: (steps: readonly KeptStep[]) => KeptStep[],
+  now = Date.now(),
+): void {
   const kept = read(eventId, userId, now);
 
   if (kept == null) return;
-  write(eventId, userId, { ...kept, steps: kept.steps.filter((one) => one.token !== token) });
+  write(eventId, userId, { ...kept, steps: update(kept.steps) });
 }
 
 export function forgetKept(eventId: string, userId: string): void {
