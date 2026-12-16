@@ -16,6 +16,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psl\Encoding\Base64;
+use Psl\Str;
 use RuntimeException;
 
 final class CeremoniesTest extends TestCase
@@ -128,6 +129,45 @@ final class CeremoniesTest extends TestCase
         self::assertNull(new RelyingParty('localhost', 'http://127.0.0.1:45173')->id);
         self::assertSame('qa2.localhost', new RelyingParty('qa2.localhost', 'http://qa2.localhost:25173')->id);
         self::assertSame('soirely.com', new RelyingParty('soirely.com', 'https://app.soirely.com')->id);
+    }
+
+    /** @return iterable<string, array{0: string}> */
+    public static function appOrigins(): iterable
+    {
+        yield 'the iOS app' => ['https://soirely.test'];
+        yield 'the Android app, by its signing certificate' => ['android:apk-key-hash:' . Base64\encode(Str\repeat("\xAB", 32), Base64\Variant::UrlSafe, padding: false)];
+    }
+
+    #[DataProvider('appOrigins')]
+    #[Test]
+    public function theAppsPasskeyIsTheRelyingPartys(string $origin): void
+    {
+        $this->party = new RelyingParty('soirely.test', 'https://app.soirely.test', Str\repeat('AB:', 31) . 'AB, 0000000000000000000000000000000000000000000000000000000000000001');
+        $this->authenticator->origin = $origin;
+
+        $credential = $this->register('first');
+
+        self::assertSame(1, $this->assertWith($this->authenticator->get('second'), 'second', $credential->publicKeyPem, 0)->signCount);
+    }
+
+    #[Test]
+    public function anotherAndroidAppsPasskeyIsRefused(): void
+    {
+        $this->party = new RelyingParty('soirely.test', 'https://app.soirely.test', Str\repeat('AB', 32));
+        $this->authenticator->origin = 'android:apk-key-hash:' . Base64\encode(Str\repeat("\xCD", 32), Base64\Variant::UrlSafe, padding: false);
+
+        $this->expectException(CeremonyRefused::class);
+        $this->register('first');
+    }
+
+    #[Test]
+    public function noRelyingPartyAcceptsNoAppOrigin(): void
+    {
+        $party = new RelyingParty('', 'http://localhost:5173', Str\repeat('AB', 32));
+
+        self::assertTrue($party->accepts('http://localhost:5173'));
+        self::assertFalse($party->accepts('https://'));
+        self::assertFalse($party->accepts('android:apk-key-hash:' . Base64\encode(Str\repeat("\xAB", 32), Base64\Variant::UrlSafe, padding: false)));
     }
 
     #[Test]

@@ -28,6 +28,7 @@ interface Extra {
   appleServicesId?: string;
   appleAppLink?: string;
   appStoreId?: string;
+  relyingParty?: string;
   eas?: { projectId?: string };
 }
 
@@ -81,5 +82,7 @@ export const config = {
   },
   /** Soirely's numeric App Store id, for Update (sc-22620); unset until the app is listed, iOS searches the App Store. */
   appStoreId: extra.appStoreId === '' ? undefined : extra.appStoreId,
+  /** The passkeys' relying party; unset, this build offers no passkey anywhere (sc-86888). */
+  relyingParty: extra.relyingParty === '' ? undefined : extra.relyingParty,
   easProjectId: extra.eas?.projectId === '' ? undefined : extra.eas?.projectId,
 } as const;
