@@ -77,12 +77,12 @@ describe('Compare plans with Solo and Agency (sc-181851)', () => {
     expect(within(yourPlan()).getByText(/^\$49 a month, renews /u)).toBeDefined();
   });
 
-  it('on Solo, offers Downgrade on Free and nothing on Agency, which is its own story', async () => {
+  it('on Solo, offers Downgrade on Free and Move to Agency (sc-181853)', async () => {
     await billing('?state=compare_solo');
     await screen.findByRole('dialog', { name: 'Compare plans' });
     expect(within(box('Solo')).getByText('Your plan')).toBeDefined();
     expect(within(box('Free')).getByRole('button', { name: 'Downgrade…' })).toBeDefined();
-    expect(within(box('Agency')).queryByRole('button')).toBeNull();
+    expect(within(box('Agency')).getByRole('button', { name: 'Move to Agency…' })).toBeDefined();
     expect(within(box('Enterprise')).getByRole('button', { name: 'Talk to us' })).toBeDefined();
     cleanup();
   });
