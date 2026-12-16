@@ -16,11 +16,16 @@ export function forwarder(target, name) {
       },
       (answer) => {
         answer.pause();
+        let released = false;
         const release = setTimeout(() => {
+          released = true;
           res.writeHead(answer.statusCode ?? 502, answer.headers);
           answer.pipe(res);
         }, hold);
-        res.on('close', () => clearTimeout(release));
+        res.on('close', () => {
+          clearTimeout(release);
+          if (!released) answer.destroy();
+        });
       },
     );
     out.on('error', (error) => {
