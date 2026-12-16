@@ -1,0 +1,14 @@
+# sc-177136: on the stack's provider page (Android Custom Tab), signs in as WHO, then waits for Single sign-on to settle on a result or the load-failed block.
+appId: host.exp.Exponent
+---
+- tapOn:
+    point: 65%,16%
+- eraseText: 80
+- inputText: ${WHO}
+- hideKeyboard
+- tapOn: 'Sign in'
+- extendedWaitUntil:
+    visible: '(Test worked|Test did not work|We could not load the sign-in rules.)'
+    timeout: 45000
+- waitForAnimationToEnd
+- takeScreenshot: settled

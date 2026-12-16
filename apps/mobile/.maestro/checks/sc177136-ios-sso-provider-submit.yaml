@@ -1,0 +1,8 @@
+# sc-177136 on iOS: on the stack's provider page, signs in as WHO and returns at once.
+appId: host.exp.Exponent
+---
+- tapOn:
+    text: owner-a
+- inputText: ${WHO}
+- tapOn:
+    text: Sign in

@@ -1,0 +1,8 @@
+# sc-177136 on iOS, iPad landscape: on the stack's provider sheet, signs in as WHO by position and returns at once.
+appId: host.exp.Exponent
+---
+- tapOn:
+    point: 35%,29%
+- inputText: ${WHO}
+- tapOn:
+    text: Sign in
