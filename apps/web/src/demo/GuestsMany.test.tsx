@@ -149,6 +149,22 @@ describe('select many guests (sc-3776)', () => {
     await waitFor(() => expect(page()).toContain('4 moved to Bride’s side.'));
   });
 
+  it('takes Nothing removed away with the selection as it was (sc-181699)', SLOW, async () => {
+    await open('nothingRemoved');
+    expect(page()).toContain('Nothing removed.');
+    expect(screen.queryByRole('region', { name: 'Selected guests' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the selection' }));
+
+    await waitFor(() => expect(page()).not.toContain('Nothing removed.'));
+    expect(bar().textContent).toContain('1 selected');
+    expect(within(bar()).getByRole('button', { name: 'Remove from the list' })).toBeTruthy();
+    expect(within(bar()).getByRole('button', { name: 'Clear' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: /^Kwame Mensah/u })).toHaveProperty(
+      'checked',
+      true,
+    );
+  });
+
   it('shows the empty event under Undo once everyone is removed (sc-50772)', SLOW, async () => {
     await open('removedAll');
     expect(page()).toContain('removed.');

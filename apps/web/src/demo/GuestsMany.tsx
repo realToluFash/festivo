@@ -369,6 +369,12 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
     done({ kind: 'undone', guests: undo.length });
   }
 
+  /** sc-181699: Nothing removed goes without touching the selection, and the bar is back as it was before the press. */
+  function backToSelection(): void {
+    setLine(null);
+    focus('all');
+  }
+
   function gone(): void {
     setUndo(null);
     setLine(null);
@@ -405,7 +411,14 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
 
   const asked = asking ? removeQuestion(list, selected) : null;
   const said = (
-    <Said line={line} undo={undoing ? undo : null} onUndo={undone} onGone={gone} onRetry={act} />
+    <Said
+      line={line}
+      undo={undoing ? undo : null}
+      onUndo={undone}
+      onGone={gone}
+      onRetry={act}
+      onBack={backToSelection}
+    />
   );
   const bar = manages && selected.size > 0 && (line == null || line.kind === 'undone');
 
@@ -661,6 +674,7 @@ function Said({
   onUndo: () => void;
   onGone: () => void;
   onRetry: (action: Action) => void;
+  onBack: () => void;
 }) {
   const focused = useRef(false);
   const pointed = useRef(false);
@@ -702,6 +716,7 @@ function ResultLine({
   onUndo,
   onGone,
   onRetry,
+  onBack,
 }: {
   line: Line;
   held: () => boolean;
@@ -709,6 +724,7 @@ function ResultLine({
   onUndo: () => void;
   onGone: () => void;
   onRetry: (action: Action) => void;
+  onBack: () => void;
 }) {
   const [left, setLeft] = useState(UNDO_SECONDS);
   const end = useRef(onGone);
@@ -755,6 +771,9 @@ function ResultLine({
       )}
       {line.kind === 'failed' && (
         <TextAction label={MW.tryAgain} onClick={() => onRetry(line.action)} />
+      )}
+      {line.kind === 'nothingRemoved' && (
+        <TextAction label={MMW.backToSelection} onClick={onBack} />
       )}
     </div>
   );
