@@ -185,6 +185,16 @@ describe('the rows a paste must not let through (sc-171854, review of PR #6919)'
     expect(pasteRows('Dr & Mrs Bello +44 7911 123456', NIGERIA)[0]?.issues).toEqual([]);
   });
 
+  it('names the US and the Netherlands with “the”, as sc-181268 asks', () => {
+    expect(at(8).name).toBe('Mark Lee');
+    expect(sentence(8, 'phoneLength')).toBe('This number is too short for the US.');
+    expect(at(9).name).toBe('Sanne de Vries');
+    expect(sentence(9, 'phoneLength')).toBe('This number is too short for the Netherlands.');
+    expect(pasteRows('Mark +1 202 555 0123 4567', NIGERIA)[0]?.issues[0]?.sentence).toBe(
+      'This number is too long for the US.',
+    );
+  });
+
   it('carries a joined line’s companions into its row', () => {
     expect(at(5).name).toBe('Tunde Ade');
     expect(at(5).companions).toBe(2);

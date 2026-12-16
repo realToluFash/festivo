@@ -34,6 +34,8 @@ export const CHECKS = [
   '+234 803 123 4567 +2',
   'ada@nodot 0805 222 3333',
   '0803 444 5555 / 0705 666 7777',
+  'Mark Lee +1 202 555',
+  'Sanne de Vries +31 6 1234',
 ].join('\n');
 
 /** sc-3781's existing guests, for a paste to meet: the event's list as the demo has it. Sample, not spec. */
@@ -168,7 +170,8 @@ const COUNTRIES: readonly { code: string; country: string; digits: number }[] = 
   { code: '234', country: 'Nigeria', digits: 10 },
   { code: '233', country: 'Ghana', digits: 9 },
   { code: '44', country: 'the UK', digits: 10 },
-  { code: '1', country: 'the US and Canada', digits: 10 },
+  { code: '1', country: 'the US', digits: 10 },
+  { code: '31', country: 'the Netherlands', digits: 9 },
 ];
 
 export function codedLength(written: string): {
