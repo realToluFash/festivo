@@ -113,8 +113,8 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     await sendInvitationOffer(offer, 'ev', 'key-1', 'sealed');
 
     expect(send.mock.calls).toEqual([
-      ['ev', 'key-1', 'sealed'],
-      ['ev', 'key-1', 'sealed'],
+      ['ev', 'key-1', 'sealed', false],
+      ['ev', 'key-1', 'sealed', false],
     ]);
   });
 });

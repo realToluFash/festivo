@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { creditLines, remindersFigure, tellCreditLines } from './checkCredits.ts';
+import {
+  creditLines,
+  remindersFigure,
+  remindersTextsOffer,
+  tellCreditLines,
+} from './checkCredits.ts';
 
 const check = (used: number, after: number, textsHeld = 0, whatsAppHeld = 0) => ({
   credits: { used, after },
@@ -83,6 +88,24 @@ describe('what Reminders to answer would then take (sc-5937)', () => {
     expect(
       remindersFigure({ reminders: 12 }, creditLines(check(0, 40), ['email', 'sms'])),
     ).toBeNull();
+  });
+});
+
+describe('Also send Reminders to answer by SMS (sc-163997)', () => {
+  const uses = creditLines(check(6, 94), ['email', 'sms']);
+
+  it('is offered with the credit lines, while the check gives a figure above none', () => {
+    expect(remindersTextsOffer({ remindersTexts: { credits: 12, noEmail: 3 } }, uses)).toEqual({
+      credits: 12,
+      noEmail: 3,
+    });
+    expect(remindersTextsOffer({ remindersTexts: { credits: 0, noEmail: 3 } }, uses)).toBeNull();
+    expect(remindersTextsOffer({ remindersTexts: null }, uses)).toBeNull();
+    expect(remindersTextsOffer({}, uses)).toBeNull();
+  });
+
+  it('is left out with no credit lines', () => {
+    expect(remindersTextsOffer({ remindersTexts: { credits: 12, noEmail: 0 } }, [])).toBeNull();
   });
 });
 

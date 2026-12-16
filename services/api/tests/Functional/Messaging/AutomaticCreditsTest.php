@@ -82,7 +82,7 @@ final class AutomaticCreditsTest extends ApiTestCase
         $reminders = Type\positive_int()->coerce($this->check(['email', 'sms'])['reminders']);
 
         $this->invite(['email', 'sms']);
-        self::assertSame($reminders, $this->row('reminders')['credits'], 'the check before the invitation is the row after it');
+        self::assertSame($reminders, $this->row('reminders')['textsCredits'], 'the check before the invitation is the row after it');
         $spent = $this->spent();
 
         foreach (self::REPLY_DAYS as $day) {
@@ -113,20 +113,20 @@ final class AutomaticCreditsTest extends ApiTestCase
     {
         $this->add('Chidi Eze', 'chidi@example.test', '+447700900003');
         $this->invite(['email']);
-        self::assertNull($this->row('reminders')['credits'], 'a guest reminded by email alone takes nothing');
+        self::assertNull($this->row('reminders')['textsCredits'], 'a guest reminded by email alone takes nothing');
 
         $this->add('Ada Obi', 'ada@example.test', '+2348031234567');
         $this->add('Bisi Bello', null, '+12025550123');
         $this->invite(['email', 'sms']);
-        $credits = Type\positive_int()->coerce($this->row('reminders')['credits']);
+        $credits = Type\positive_int()->coerce($this->row('reminders')['textsCredits']);
         $spent = $this->spent();
 
         $this->sendAt(self::REPLY_DAYS[0]);
-        self::assertSame($credits, $this->spent() - $spent + Type\positive_int()->coerce($this->row('reminders')['credits']), 'what went and what is left add up to the figure before');
+        self::assertSame($credits, $this->spent() - $spent + Type\positive_int()->coerce($this->row('reminders')['textsCredits']), 'what went and what is left add up to the figure before');
 
         $this->sendAt(self::REPLY_DAYS[1]);
         self::assertSame($credits, $this->spent() - $spent);
-        self::assertNull($this->row('reminders')['credits'], 'nothing is left to send');
+        self::assertNull($this->row('reminders')['textsCredits'], 'nothing is left to send');
     }
 
     #[Test]
@@ -135,19 +135,19 @@ final class AutomaticCreditsTest extends ApiTestCase
         $this->add('Ada Obi', 'ada@example.test', '+2348031234567');
         $bisi = $this->add('Bisi Bello', null, '+12025550123');
         $this->invite(['email', 'sms']);
-        $both = Type\positive_int()->coerce($this->row('reminders')['credits']);
+        $both = Type\positive_int()->coerce($this->row('reminders')['textsCredits']);
         self::assertNull($this->row('beforeYouCome')['textsCredits'], 'nobody is coming yet');
 
         $this->reply($bisi, 'coming');
 
-        $adaAlone = Type\positive_int()->coerce($this->row('reminders')['credits']);
+        $adaAlone = Type\positive_int()->coerce($this->row('reminders')['textsCredits']);
         self::assertLessThan($both, $adaAlone);
         $before = Type\positive_int()->coerce($this->row('beforeYouCome')['textsCredits']);
 
         $this->as('PUT', $this->beforePath() . '/texts', ['on' => true]);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         self::assertSame($before, $this->row('beforeYouCome')['textsCredits'], 'on, its texts; off, what switching them on adds');
-        self::assertSame($adaAlone, $this->row('reminders')['credits'], 'no Before you come setting gates Reminders to answer');
+        self::assertSame($adaAlone, $this->row('reminders')['textsCredits'], 'no Before you come setting gates Reminders to answer');
     }
 
     #[Test]
@@ -229,10 +229,10 @@ final class AutomaticCreditsTest extends ApiTestCase
         $this->reply($chidi, 'maybe');
 
         self::assertSame(0, $this->again([$ada])['reminders'], 'a guest who has answered is reminded of nothing');
-        self::assertSame($this->row('reminders')['credits'], $this->again([$ada, $bisi, $chidi])['reminders'], 'Bisi on each reply day, Chidi on the Not sure yet day');
+        self::assertSame($this->row('reminders')['textsCredits'], $this->again([$ada, $bisi, $chidi])['reminders'], 'Bisi on each reply day, Chidi on the Not sure yet day');
 
         $this->sendAt(self::REPLY_DAYS[0]);
-        self::assertSame($this->row('reminders')['credits'], $this->again([$bisi, $chidi])['reminders'], 'a guest already reminded has used one of their days');
+        self::assertSame($this->row('reminders')['textsCredits'], $this->again([$bisi, $chidi])['reminders'], 'a guest already reminded has used one of their days');
     }
 
     #[Test]
@@ -294,11 +294,11 @@ final class AutomaticCreditsTest extends ApiTestCase
         $this->invite(['sms']);
         $this->reply($funke, 'coming');
 
-        $remindersOff = Type\positive_int()->coerce($this->row('reminders')['credits']);
+        $remindersOff = Type\positive_int()->coerce($this->row('reminders')['textsCredits']);
         $beforeOff = Type\nullable(Type\positive_int())->coerce($this->row('beforeYouCome')['textsCredits']) ?? 0;
         $this->as('PUT', $this->beforePath() . '/texts', ['on' => true]);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
-        $remindersOn = Type\positive_int()->coerce($this->row('reminders')['credits']);
+        $remindersOn = Type\positive_int()->coerce($this->row('reminders')['textsCredits']);
         $beforeOn = Type\positive_int()->coerce($this->row('beforeYouCome')['textsCredits']);
 
         self::assertLessThan($remindersOff, $remindersOn, 'texted by Before you come on the 18th, her meals reminder that day is not counted again');
@@ -447,6 +447,7 @@ final class AutomaticCreditsTest extends ApiTestCase
         self::em()->clear();
         $this->as('POST', '/api/events/' . $id . '/make-live');
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::connection()->executeStatement('UPDATE events SET answer_reminder_texts = true WHERE id = :id', ['id' => $id]);
 
         return $id;
     }

@@ -111,6 +111,8 @@ export interface LiveOffer {
   key: string;
   sending: boolean;
   failed: boolean;
+  /** Also send Reminders to answer by SMS (sc-163997). */
+  ticked: boolean;
 }
 
 /** The offer's place taken by why nothing can be sent. */

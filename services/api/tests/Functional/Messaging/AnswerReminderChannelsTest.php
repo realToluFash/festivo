@@ -514,6 +514,7 @@ final class AnswerReminderChannelsTest extends ApiTestCase
         self::em()->clear();
         $this->as('POST', '/api/events/' . $id . '/make-live');
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::connection()->executeStatement('UPDATE events SET answer_reminder_texts = true WHERE id = :id', ['id' => $id]);
 
         return $id;
     }
