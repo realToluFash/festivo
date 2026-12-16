@@ -5347,8 +5347,16 @@ const KEYCODE_PASTE = '279';
 // API 36 images have no `cmd clipboard`; the address is typed by one adb call per attempt.
 const NO_CLIPBOARD_COMMAND = 'No shell command implementation.';
 export const pastable = (text) => /^[\w.+@-]{1,120}$/.test(text ?? '');
-export function pasteOnEmulator(text, { adb = (args) => adbOut(androidTools(), args) } = {}) {
+export function pasteOnEmulator(
+  text,
+  { adb = (args) => adbOut(androidTools(), args), type = false } = {},
+) {
   if (!pastable(text)) throw new Error(`paste what? /paste?text=<an address> gave ${text}`);
+  // Some images take the clipboard text and then ignore the paste key, leaving the field empty.
+  if (type) {
+    adb(['shell', 'input', 'text', `'${text}'`]);
+    return true;
+  }
   const said = adb(['shell', 'cmd', 'clipboard', 'set-text', `'${text}'`]);
   if (said !== null && said.trim() === NO_CLIPBOARD_COMMAND) {
     adb(['shell', 'input', 'text', `'${text}'`]);
@@ -5874,7 +5882,11 @@ export function startHelper({
       }
       if (url.pathname === '/paste') {
         if (!onAndroid) throw new Error('/paste is for an Android emulator; iOS types');
-        return reply(200, { pasted: paste(url.searchParams.get('text')) });
+        return reply(200, {
+          pasted: paste(url.searchParams.get('text'), {
+            type: url.searchParams.get('type') === '1',
+          }),
+        });
       }
       if (url.pathname === '/landscape') {
         return reply(200, { rotation: onAndroid ? landscape() : null });

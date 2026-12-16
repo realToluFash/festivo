@@ -36,6 +36,18 @@ appId: host.exp.Exponent
             - evalScript: ${http.get(HELPER_URL + '/paste?text=' + encodeURIComponent(EMAIL))}
             - copyTextFrom:
                 id: 'signIn.email'
+            # Some images take the clipboard and ignore the paste key, leaving the field empty
+            # (sc-173977); the address is then typed by adb, which those images accept.
+            - runFlow:
+                when:
+                  true: ${maestro.copiedText != EMAIL}
+                commands:
+                  - tapOn:
+                      id: 'signIn.email'
+                  - eraseText: 120
+                  - evalScript: ${http.get(HELPER_URL + '/paste?type=1&text=' + encodeURIComponent(EMAIL))}
+                  - copyTextFrom:
+                      id: 'signIn.email'
             - assertTrue: ${maestro.copiedText == EMAIL}
 # An address at a domain with single sign-on shows the handoff (Continue to the provider, Sign in
 # another way) with the password field hidden until Sign in another way is tapped. sc-610.
