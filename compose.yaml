@@ -85,10 +85,6 @@ services:
     # One tag for every service built from this Dockerfile. Left to compose, each gets a tag of
     # its own, and a build that misses the cache stores the same 1.8 GB again under each.
     image: &api-image ${COMPOSE_PROJECT_NAME:-soirely}-api
-    # The mocked invoice PDF is served at smocker.localhost on Smocker's published port, which a browser on this
-    # machine resolves to itself. The containers that fetch it reach the same address through the host.
-    extra_hosts: &smocker-host
-      - 'smocker.localhost:host-gateway'
     # Shared with the notification worker by anchor, so the two cannot drift.
     environment: &api-environment
       APP_ENV: ${APP_ENV:-dev}
@@ -241,7 +237,6 @@ services:
   notification-worker:
     build: *api-build
     image: *api-image
-    extra_hosts: *smocker-host
     environment: *api-environment
     volumes: *api-volumes
     command:
@@ -316,7 +311,6 @@ services:
   scheduler:
     build: *api-build
     image: *api-image
-    extra_hosts: *smocker-host
     environment: *api-environment
     volumes: *api-volumes
     profiles: [scheduler]
@@ -521,6 +515,35 @@ services:
       start_period: 60s
       start_interval: 2s
     restart: unless-stopped
+
+  # The mocked invoice PDF is served at smocker.localhost on Smocker's published port, which a browser on this
+  # machine resolves to itself. libcurl resolves every *.localhost name to the container's own loopback and
+  # never reads /etc/hosts, so each container that fetches the PDF gets a forwarder on its loopback instead
+  # (sc-118997).
+  api-smocker-loopback: &smocker-loopback
+    image: alpine/socat:1.8.0.3
+    network_mode: 'service:api'
+    command:
+      ['TCP6-LISTEN:${SMOCKER_MOCK_PORT:-8086},ipv6-v6only=0,fork,reuseaddr', 'TCP:smocker:8080']
+    depends_on:
+      - api
+      - smocker
+    restart: unless-stopped
+
+  notification-worker-smocker-loopback:
+    <<: *smocker-loopback
+    network_mode: 'service:notification-worker'
+    depends_on:
+      - notification-worker
+      - smocker
+
+  scheduler-smocker-loopback:
+    <<: *smocker-loopback
+    network_mode: 'service:scheduler'
+    profiles: [scheduler]
+    depends_on:
+      - scheduler
+      - smocker
 
   # Reloads the provider mock definitions, then exits. `docker compose up smocker-init`
   # after editing infra/smocker/mocks.yml.
