@@ -395,9 +395,7 @@ function Item({
       <>
         {line}
         {stoppedAt != null && (
-          <WhatsAppTapLine
-            line={`${t('eventMessages.stoppedWhatsAppLine', { name })} · ${formatEventClock(stoppedAt, timeZone, currentLocale())}`}
-          />
+          <WhatsAppTapLine line={t('eventMessages.stoppedWhatsAppLine', { name })} />
         )}
         <WhatsAppTapLine id={item.id} line={`${whatsAppTapLine(item, name, t)} · ${time}`} />
         <WhatsAppTapMessage
