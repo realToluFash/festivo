@@ -1,0 +1,29 @@
+# sc-178915: the demo at ?create=country-not-available, scrolled to the top, left on screen.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/today?create=country-not-available
+- extendedWaitUntil:
+    visible: '{{t:createOrganisation.whereTitle}}'
+    timeout: 30000
+- hideKeyboard:
+    optional: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.countries'
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: 'createWalk.country.AF'
+    direction: UP
+    timeout: 30000
+- swipe:
+    from:
+      id: 'createWalk.countries'
+    direction: DOWN
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.countries'
+    timeout: 10000
+- takeScreenshot: step2-${LAYOUT}-top-demo
