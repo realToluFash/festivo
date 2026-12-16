@@ -1,6 +1,8 @@
 import { type RefObject, useEffect, useLayoutEffect } from 'react';
 import type { RemovedTogether } from '@soirely/api-client';
 
+const EMPTY_EVENT_DOCK_GAP = 8;
+
 export function useGuestDockFocus(
   page: RefObject<HTMLDivElement | null>,
   dockRef: RefObject<HTMLDivElement | null>,
@@ -89,18 +91,17 @@ export function useRevealAfterRemoval(
     const visibleAtTop = bounds.bottom - top >= 1 / window.devicePixelRatio;
     if (dockTop <= top || visibleAtTop || bounds.height <= 0) return;
 
-    const firstWord = target.querySelector('.gs-card-inner > :first-child');
-    const firstStep = target.querySelector('.gs-card-inner .desk-step');
-    const start = bounds.top - top;
-    const end =
-      firstWord != null && firstStep != null
+    const heading = target.querySelector('.gs-says');
+    const action = target.querySelector('.ev-card-foot .desk-step');
+    const distance =
+      heading != null && action != null
         ? Math.min(
-            firstStep.getBoundingClientRect().bottom - dockTop,
-            firstWord.getBoundingClientRect().top - top,
+            action.getBoundingClientRect().bottom + EMPTY_EVENT_DOCK_GAP - dockTop,
+            heading.getBoundingClientRect().top - top,
           )
-        : bounds.bottom - dockTop;
+        : Math.max(bounds.top - top, bounds.bottom - dockTop);
 
-    scrollBy(scroller, Math.max(start, end));
+    scrollBy(scroller, distance);
   }, [page, dockRef, removal]);
 }
 

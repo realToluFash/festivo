@@ -5036,7 +5036,12 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     });
   }
 
-  function removalLayout(target: string, content: { top: number; height: number }, docked = true) {
+  function removalLayout(
+    target: string,
+    content: { top: number; height: number },
+    docked = true,
+    headingHeight = 55,
+  ) {
     const dockTop = 256 - 10 - 128;
     let scroll = 0;
     const computedStyle = window.getComputedStyle.bind(window);
@@ -5053,8 +5058,10 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     ) {
       const top = content.top - scroll;
       if (this.matches('.gm-dock')) return new DOMRect(10, dockTop, 300, 128);
-      if (this.matches('.gs-card-inner > :first-child')) return new DOMRect(10, top + 18, 200, 28);
-      if (this.matches('.gs-card-inner .desk-step')) return new DOMRect(10, top + 86, 110, 44);
+      if (this.matches('.gs-says')) return new DOMRect(10, top + 18, 200, headingHeight);
+      if (this.matches('.gs-card-inner .desk-step')) {
+        return new DOMRect(10, top + 18 + headingHeight + 13, 110, 44);
+      }
       if (this.matches(target)) return new DOMRect(10, top, 300, content.height);
 
       return new DOMRect();
@@ -5104,9 +5111,10 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
         ? screen.getByText('No guests yet').closest<HTMLElement>('.gs-card')!
         : [...document.querySelectorAll<HTMLElement>('.gs-list .gs-row')].at(-1)!;
       if (everyone) {
+        const heading = within(target).getByText('No guests yet');
         const add = within(target).getByRole('button', { name: 'Add guest' });
-        expect(add.getBoundingClientRect().bottom).toBeLessThanOrEqual(dockTop);
-        expect(add.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+        expect(heading.getBoundingClientRect().top).toBe(0);
+        expect(add.getBoundingClientRect().bottom).toBe(112);
       }
       if (moves) expect(scrollBy).toHaveBeenCalledTimes(1);
       else expect(scrollBy).not.toHaveBeenCalled();
@@ -5116,6 +5124,22 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
       }
     },
   );
+
+  it('leaves eight pixels between Add guest and the dock when the empty heading fits on one line', async () => {
+    await selecting({
+      'POST /api/events/ev_1/guests/removals': () =>
+        json({ removal: 'rm_1', guests: 3, companions: 3, gone: 0 }),
+    });
+    const confirm = await confirmRemoval('Select all 3 shown', 3);
+    const { dockTop } = removalLayout('.gs-card.is-page', { top: -196, height: 150 }, true, 28);
+
+    fireEvent.click(confirm);
+    const heading = await screen.findByText('No guests yet');
+    const card = heading.closest<HTMLElement>('.gs-card')!;
+    const add = within(card).getByRole('button', { name: 'Add guest' });
+    expect(heading.getBoundingClientRect().top).toBeGreaterThan(0);
+    expect(add.getBoundingClientRect().bottom).toBe(dockTop - 8);
+  });
 
   it('brings back a guest with Undo without scrolling again after a docked removal', async () => {
     let listed = grouped();
