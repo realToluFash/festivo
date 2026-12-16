@@ -1,0 +1,98 @@
+# sc-175678: the Tell guests sheet's credit-hold notice for the tablet's fixtures, held in landscape. ${EV} an event with an untold change; QA_API_URL the proxy.
+appId: host.exp.Exponent
+onFlowComplete:
+  - setOrientation: PORTRAIT
+  - runScript:
+      file: sc175678/fixture.js
+      env:
+        FX: 'real'
+---
+- setOrientation: LANDSCAPE_LEFT
+- runScript:
+    file: sc175678/fixture.js
+    env:
+      FX: 'whatsAppHeldNoEmail-1000000'
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil: { visible: { id: 'messages.untold.tell' }, timeout: 30000 }
+- tapOn: { id: 'messages.untold.tell' }
+- extendedWaitUntil: { visible: { id: 'messages.tell.cost' }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'messages.tell.cost' }, direction: DOWN, timeout: 10000, centerElement: true }
+- waitForAnimationToEnd
+- assertVisible: { id: 'messages.tell.cost' }
+- takeScreenshot: tell-whatsAppHeldNoEmail-1000000
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- runScript:
+    file: sc175678/fixture.js
+    env:
+      FX: 'whatsAppHeld-1000000'
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil: { visible: { id: 'messages.untold.tell' }, timeout: 30000 }
+- tapOn: { id: 'messages.untold.tell' }
+- extendedWaitUntil: { visible: { id: 'messages.tell.cost' }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'messages.tell.cost' }, direction: DOWN, timeout: 10000, centerElement: true }
+- waitForAnimationToEnd
+- assertVisible: { id: 'messages.tell.cost' }
+- takeScreenshot: tell-whatsAppHeld-1000000
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- runScript:
+    file: sc175678/fixture.js
+    env:
+      FX: 'bothHeldNoEmail-1000000'
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil: { visible: { id: 'messages.untold.tell' }, timeout: 30000 }
+- tapOn: { id: 'messages.untold.tell' }
+- extendedWaitUntil: { visible: { id: 'messages.tell.cost' }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'messages.tell.cost' }, direction: DOWN, timeout: 10000, centerElement: true }
+- waitForAnimationToEnd
+- assertVisible: { id: 'messages.tell.cost' }
+- takeScreenshot: tell-bothHeldNoEmail-1000000
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- runScript:
+    file: sc175678/fixture.js
+    env:
+      FX: 'bothHeld-1000000'
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil: { visible: { id: 'messages.untold.tell' }, timeout: 30000 }
+- tapOn: { id: 'messages.untold.tell' }
+- extendedWaitUntil: { visible: { id: 'messages.tell.cost' }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'messages.tell.cost' }, direction: DOWN, timeout: 10000, centerElement: true }
+- waitForAnimationToEnd
+- assertVisible: { id: 'messages.tell.cost' }
+- takeScreenshot: tell-bothHeld-1000000
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- runScript:
+    file: sc175678/fixture.js
+    env:
+      FX: 'bothHeld-1'
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil: { visible: { id: 'messages.untold.tell' }, timeout: 30000 }
+- tapOn: { id: 'messages.untold.tell' }
+- extendedWaitUntil: { visible: { id: 'messages.tell.cost' }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'messages.tell.cost' }, direction: DOWN, timeout: 10000, centerElement: true }
+- waitForAnimationToEnd
+- assertVisible: { id: 'messages.tell.cost' }
+- takeScreenshot: tell-bothHeld-1
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- runScript:
+    file: sc175678/fixture.js
+    env:
+      FX: 'bothHeld-0'
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil: { visible: { id: 'messages.untold.tell' }, timeout: 30000 }
+- tapOn: { id: 'messages.untold.tell' }
+- extendedWaitUntil: { visible: { id: 'messages.tell.title' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'messages.tell.title' }
+- takeScreenshot: tell-bothHeld-0
+- back
+- waitForAnimationToEnd: { timeout: 3000 }

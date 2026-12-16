@@ -1,0 +1,14 @@
+# sc-175678 (qa2): sign in by typing, for when the harness's clipboard paste misses on Android.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/sign-in
+- extendedWaitUntil: { visible: { id: 'signIn.email' }, timeout: 60000 }
+- tapOn: { id: 'signIn.email' }
+- eraseText: 120
+- inputText: ${EMAIL}
+- tapOn: { id: 'signIn.password' }
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn: { id: 'signIn.submit' }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: _qa2-signed-in
