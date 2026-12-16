@@ -1188,3 +1188,8 @@ startedToday|calledOffOn|showMore|moreShown|moreFailed`, `eventsScreen.*` the sa
 
 - **Cancelled invoices** (sc-175107, `web:planAndBilling.taxInvoices.statuses.cancelled`). Use
   “Cancelled” for the invoice in both Invoices and payments and Support Billing.
+
+- **16 Dec 2026. Guest-page messages and page opens** (sc-182260 for sc-3978,
+  `web|mobile:eventMessages.pageSeenAt|pageNotSeen`, `guestPageWriting.*`). Use "Seen {{time}}"
+  and "Not seen yet" on both host surfaces. The timestamp records when the guest opened a page
+  showing the message. Use "write from their page" for the writing controls so the scope is clear.

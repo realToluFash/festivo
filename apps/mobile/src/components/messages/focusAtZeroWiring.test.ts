@@ -16,7 +16,7 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
   it('asks where the screen reader’s focus is only while one is on', () => {
     expect(countdown).toContain('const reading = useScreenReaderOn();');
     expect(countdown).toMatch(
-      /if \(!reading\) return undefined;[\s\S]*?screenReaderHolds\(cancel\.current\)/,
+      /if \(!reading \|\| countdownFocus != null\) return undefined;[\s\S]*?screenReaderHolds\(cancel\.current\)/,
     );
   });
 

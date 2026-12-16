@@ -6,7 +6,9 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   composeServices,
+  ensureShared,
   keptSecretSource,
+  pinSharedOverlay,
   renderQaEnv,
   writeSecretEnv,
   servicesAfterMigrations,
@@ -34,7 +36,11 @@ export function roleConfig(role) {
   if (!Object.hasOwn(STACKS, role)) {
     throw new Error(`no stack for ${role}: one of ${Object.keys(STACKS)}`);
   }
-  return { role, ...stackConfig(`soirely-${role}`, STACKS[role]) };
+  // On the machine's shared Postgres and sign-in sandbox (sc-158892).
+  return {
+    role,
+    ...stackConfig(`soirely-${role}`, STACKS[role], undefined, { shared: 'developers' }),
+  };
 }
 
 export function devConfig(developer) {
@@ -110,6 +116,7 @@ export function writeEnv(root, config) {
   const previous = keptSecretSource(root);
   const rendered = renderDevEnv(readFileSync(join(root, '.env.example'), 'utf8'), config, previous);
   writeSecretEnv(join(root, '.env'), rendered);
+  pinSharedOverlay(root);
   console.log(`  .env for compose project ${config.project}`);
 }
 
@@ -163,6 +170,7 @@ function setup(config) {
 
 export function startStack(root, env = {}) {
   ensurePhpPackages(root);
+  ensureShared(root);
   run('docker', ['compose', 'up', '-d', '--build'], root, env);
   run(
     'docker',

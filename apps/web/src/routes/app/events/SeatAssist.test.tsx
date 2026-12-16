@@ -266,7 +266,7 @@ function Area({ permissions }: { permissions: string[] }) {
   );
 }
 
-function open(permissions = MANAGE, seating: SeatingPlan = plan()) {
+async function open(permissions = MANAGE, seating: SeatingPlan = plan()) {
   sharePlan('e1', seating);
   render(
     <MemoryRouter>
@@ -275,7 +275,7 @@ function open(permissions = MANAGE, seating: SeatingPlan = plan()) {
       </AssistantProvider>
     </MemoryRouter>,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
 }
 
 const EXPLAINS = 'I can answer questions here, but I do not draft or change anything.';
@@ -308,7 +308,7 @@ afterEach(() => {
 describe('asking from Seating (sc-3993)', () => {
   it('offers the three chips and the cost line, and a chip asks in the Seating context', async () => {
     const made = spies();
-    open();
+    await open();
 
     expect(await screen.findByRole('button', { name: 'Seat the Family' })).toBeTruthy();
     expect(chip('Seat everyone without a seat')).toBeTruthy();
@@ -331,7 +331,7 @@ describe('asking from Seating (sc-3993)', () => {
 
   it('leaves out Seat the {group} when no group has anyone without a seat', async () => {
     spies({ tools: ['propose_seats'], drafting: { ...DRAFTING, includedLeft: 0 } });
-    open(MANAGE, plan(GUESTS.map((one) => ({ ...one, groupName: null }))));
+    await open(MANAGE, plan(GUESTS.map((one) => ({ ...one, groupName: null }))));
 
     expect(
       await screen.findByRole('button', { name: 'Seat everyone without a seat' }),
@@ -342,7 +342,7 @@ describe('asking from Seating (sc-3993)', () => {
 
   it('says everyone has a seat in the chips’ place when nobody is left to seat', async () => {
     spies({ tools: [], drafting: DRAFTING });
-    open(MANAGE, plan(GUESTS.map((one) => ({ ...one, seat: SEATED }))));
+    await open(MANAGE, plan(GUESTS.map((one) => ({ ...one, seat: SEATED }))));
 
     expect(await screen.findByText('Everyone who is coming has a seat.')).toBeTruthy();
     expect(chip('Seat everyone without a seat')).toBeNull();
@@ -351,7 +351,7 @@ describe('asking from Seating (sc-3993)', () => {
 
   it('gives way to an Auto-seat proposal on the plan', async () => {
     spies({ tools: [], drafting: DRAFTING });
-    open(MANAGE, plan(GUESTS, { by: 'Priya', at: '', tables: [], leftOver: [] }));
+    await open(MANAGE, plan(GUESTS, { by: 'Priya', at: '', tables: [], leftOver: [] }));
 
     expect(
       await screen.findByText(
@@ -363,7 +363,7 @@ describe('asking from Seating (sc-3993)', () => {
 
   it('is Explains only without seating.manage: no chips, no cost line, no tools asked for', async () => {
     const made = spies();
-    open(['events.read', 'seating.read']);
+    await open(['events.read', 'seating.read']);
 
     expect(screen.getByText(EXPLAINS)).toBeTruthy();
     await act(async () => undefined);
@@ -373,7 +373,7 @@ describe('asking from Seating (sc-3993)', () => {
 
   it('shows Questions only with drafting off', async () => {
     spies({ tools: [], drafting: { ...DRAFTING, on: false, backOn: '2027-01-01' } });
-    open();
+    await open();
 
     expect(
       await screen.findByText(/^Drafting is off until .*2027, or sooner if credits are added\.$/),
@@ -385,7 +385,7 @@ describe('asking from Seating (sc-3993)', () => {
 describe('the seating proposal (sc-3993)', () => {
   it('shows a row per table with first names and Why, then Not placed and Left out by name', async () => {
     const made = spies();
-    open();
+    await open();
     await proposed(made);
 
     const eight = screen.getByRole('heading', { name: 'Table 8' }).closest('li') as HTMLElement;
@@ -426,7 +426,7 @@ describe('the seating proposal (sc-3993)', () => {
   it('accepts one table, says so on the message bar with Undo, and Undo puts the row back', async () => {
     const made = spies();
     made.accept.mockResolvedValue(accepted(['t8'], []));
-    open();
+    await open();
     await proposed(made);
 
     fireEvent.click(screen.getByRole('button', { name: 'Accept Table 8' }));
@@ -459,7 +459,7 @@ describe('the seating proposal (sc-3993)', () => {
   it('names on a seated row only the guests it seated', async () => {
     const made = spies();
     made.accept.mockResolvedValue(accepted(['t8'], [], 2));
-    open();
+    await open();
     await proposed(made);
     act(() =>
       sharePlan(
@@ -486,7 +486,7 @@ describe('the seating proposal (sc-3993)', () => {
         new Response(null, { status: 409 }),
       ),
     );
-    open();
+    await open();
     await proposed(made);
 
     fireEvent.click(screen.getByRole('button', { name: 'Accept Table 8' }));
@@ -502,7 +502,7 @@ describe('the seating proposal (sc-3993)', () => {
   it('seats every unchanged table on Accept all and names the one refused', async () => {
     const made = spies();
     made.accept.mockResolvedValue(accepted(['t4'], ['t8'], 2));
-    open();
+    await open();
     await proposed(made);
 
     fireEvent.click(screen.getByRole('button', { name: 'Accept all (5 guests)' }));
@@ -516,7 +516,7 @@ describe('the seating proposal (sc-3993)', () => {
 
   it('discards a row, its guests back under Without a seat, with no Undo', async () => {
     const made = spies();
-    open();
+    await open();
     await proposed(made);
 
     fireEvent.click(screen.getByRole('button', { name: 'Discard Table 4' }));
@@ -528,7 +528,7 @@ describe('the seating proposal (sc-3993)', () => {
 
   it('discards the card in one line, saying “The rest” once a table was accepted', async () => {
     const made = spies();
-    open();
+    await open();
     await proposed(made);
 
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
@@ -545,7 +545,7 @@ describe('the seating proposal (sc-3993)', () => {
   it('keeps an accepted row’s line when the rest is discarded, and records it partly accepted', async () => {
     const made = spies();
     made.accept.mockResolvedValue(accepted(['t8'], []));
-    open();
+    await open();
     await proposed(made);
 
     fireEvent.click(screen.getByRole('button', { name: 'Accept Table 8' }));
@@ -565,7 +565,7 @@ describe('the seating proposal (sc-3993)', () => {
   it('records accepted once every table is seated', async () => {
     const made = spies();
     made.accept.mockResolvedValue(accepted(['t4', 't8'], [], 5));
-    open();
+    await open();
     await proposed(made);
 
     fireEvent.click(screen.getByRole('button', { name: 'Accept all (5 guests)' }));
@@ -575,7 +575,7 @@ describe('the seating proposal (sc-3993)', () => {
 
   it('loses a guest a colleague seated, without a reload', async () => {
     const made = spies();
-    open();
+    await open();
     await proposed(made);
 
     act(() =>
@@ -609,7 +609,7 @@ describe('the seating proposal (sc-3993)', () => {
 
   it('ends when an Auto-seat proposal arrives while rows are pending', async () => {
     const made = spies();
-    open();
+    await open();
     await proposed(made);
 
     act(() => sharePlan('e1', plan(GUESTS, { by: 'Priya', at: '', tables: [], leftOver: [] })));
