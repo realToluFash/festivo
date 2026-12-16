@@ -387,7 +387,7 @@ final class AssistantGuestReferencesTest extends ApiTestCase
         $body = $this->chat($this->organisationChat(), 'How many?', [$this->guestsUri()]);
         self::assertResponseIsSuccessful();
         self::assertCount(500, $this->sent()[$this->guestsUri()]['guests']);
-        self::assertSame(['500 guests'], $body['data']['lookedAt']);
+        self::assertSame(["500\u{00A0}guests"], $body['data']['lookedAt']);
 
         $body = $this->chat($this->organisationChat(), 'How many?', [$largerUri]);
         self::assertResponseIsSuccessful();
@@ -395,7 +395,7 @@ final class AssistantGuestReferencesTest extends ApiTestCase
         self::assertSame(501, $counts['people']);
         self::assertSame(501, $counts['reply']['noReply']);
         self::assertSame(['seated' => 0, 'unseated' => 501], ['seated' => $counts['seated'], 'unseated' => $counts['unseated']]);
-        self::assertSame(['counts only: 501 guests'], $body['data']['lookedAt']);
+        self::assertSame(["counts only: 501\u{00A0}guests"], $body['data']['lookedAt']);
 
         $small = $this->anEvent($this->organisation);
         $this->guests($small, 1);
@@ -404,7 +404,7 @@ final class AssistantGuestReferencesTest extends ApiTestCase
         self::assertResponseIsSuccessful();
         self::assertArrayHasKey('guests', $this->sent()[$this->guestsUri()]);
         self::assertArrayHasKey('counts', $this->sent()[$smallUri], 'the first used the 500');
-        self::assertSame(['500 guests', 'counts only: 1 guest'], $body['data']['lookedAt']);
+        self::assertSame(["500\u{00A0}guests", "counts only: 1\u{00A0}guest"], $body['data']['lookedAt']);
     }
 
     #[Test]
@@ -416,15 +416,15 @@ final class AssistantGuestReferencesTest extends ApiTestCase
         $body = $this->chat(self::eventChat($this->event), 'What?', [$eventUri, $this->guestsUri()]);
         self::assertResponseIsSuccessful();
         self::assertSame([$eventUri, $this->guestsUri()], $body['data']['resources']);
-        self::assertSame(['the event’s details', 'counts only: 1,200 guests'], $body['data']['lookedAt']);
+        self::assertSame(['the event’s details', "counts only: 1,200\u{00A0}guests"], $body['data']['lookedAt']);
 
         $body = $this->chat($this->organisationChat(), 'What?', [$this->guestsUri(), $eventUri]);
-        self::assertSame(['counts only: 1,200 guests', 'details of Ada’s Wedding'], $body['data']['lookedAt']);
+        self::assertSame(["counts only: 1,200\u{00A0}guests", 'details of Ada’s Wedding'], $body['data']['lookedAt']);
 
         $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', 'fr');
         $body = $this->chat(self::eventChat($this->event), 'Quoi ?', [$eventUri, $this->guestsUri()]);
         self::assertResponseIsSuccessful();
-        self::assertSame(['les détails de l’événement', "totaux seulement\u{00A0}: 1\u{202f}200 invités"], $body['data']['lookedAt']);
+        self::assertSame(['les détails de l’événement', "totaux seulement\u{00A0}: 1\u{202f}200\u{00A0}invités"], $body['data']['lookedAt']);
 
         $body = $this->chat(self::eventChat($this->event), 'Quoi ?', null);
         self::assertSame([], $body['data']['lookedAt']);

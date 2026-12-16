@@ -52,7 +52,6 @@ import { type Anchor, useAnchorFollowsTurn } from '../../components/Summary.tsx'
 import { MiniComposer } from './Composers.tsx';
 import { KeysClear } from './KeysClear.tsx';
 import { Resend, type Talk, partsOf } from './Conversation.tsx';
-import { parkingWentOn } from './ReasonsSample.ts';
 import { MessagesList, rowName } from './MessagesList.tsx';
 import { onConfirmPress, onSendPress } from './SoirelyStop.ts';
 import {
@@ -66,14 +65,10 @@ import {
   anyOnItsWay,
   holding,
   badgeShown,
-  blankDraft,
-  channelsWords,
   checkOf,
   dayWords,
-  draftChip,
   draftTitle,
   bookOf,
-  isRich,
   matchesNobody,
   overOf,
   resendRefusedOff,
@@ -95,15 +90,12 @@ import {
   NOT_REACHED,
   PARKING,
   SCHEDULE_AT,
-  DAYS,
-  INVITE_TIME,
-  PARKING_TIME,
 } from './MessagesSample.ts';
-import { CHANNEL_WORD, W, say, sayStop } from './MessagesWords.ts';
+import { CHANNEL_WORD, STOP, W, say, sayStop } from './MessagesWords.ts';
 import { waitsCheckOf } from './CheckWaits.ts';
 import { SW, refusalLine } from './ScheduledSave.ts';
 import { outsideToken, tokenText } from './TokenText.ts';
-import { type ReachPerson, emailBounced, fixKindOf, reachViewOf } from './Reach.ts';
+import { type ReachPerson, emailBounced, fixKindOf, reachViewOf, reachedLine } from './Reach.ts';
 import { ContactEdit, type RowActions, WhoReached } from './WhoReached.tsx';
 import { InsertMenu } from './WriteItOnce.tsx';
 import {
@@ -121,7 +113,7 @@ import {
 } from './StopWriting.ts';
 import { guestOf, matchFeedOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NoManageCard } from './NoticeParts.tsx';
-import { StopActions, StopAsk } from './StopWritingParts.tsx';
+import { StopActions, StopAsk } from '../../components/messages/StopWritingParts.tsx';
 import { HoldTop } from './HoldTop.tsx';
 import { useCreditsBanners } from './CreditsBanners.tsx';
 import { CreditsMarks } from './CreditsWarning.ts';
@@ -145,31 +137,6 @@ import {
 const ASK_AFTER_MS = 800;
 
 const MENU_AFTER_MS = 300;
-
-function reachedLine(m: Messages, of: ReachedOf, locale: string): string {
-  if (of === 'parking' || of === 'receipts')
-    return [
-      W.allGuests,
-      say.onPageTold(
-        channelsWords(of === 'receipts' ? ['email', 'wa'] : parkingWentOn(m.sample), locale),
-      ),
-      say.dayTime(dayWords(DAYS.parking, locale), PARKING_TIME),
-    ].join(' · ');
-  if (of === 'invite')
-    return [
-      W.toAllGuests,
-      channelsWords(['email', 'sms'], locale),
-      say.dayTime(dayWords(DAYS.invite, locale), INVITE_TIME),
-    ].join(' · ');
-  const draft = m.draft ?? blankDraft();
-  const ticked = (['email', 'sms', 'wa'] as const).filter((key) => draft.channels[key]);
-
-  return [
-    say.toGroup(isRich(draft) ? draftChip(draft) : toChip(draft.to)),
-    say.onPageTold(channelsWords(ticked, locale)),
-    draft.time,
-  ].join(' · ');
-}
 
 function reachedTitle(m: Messages, of: ReachedOf): string {
   if (of === 'before') return beforeSentOf(m.autoBefore ?? 'emailOnly').title;
@@ -539,6 +506,13 @@ export function MessagesScreen({
   }, [m.bell, phone]);
   useAnchorFollowsTurn(bellRef, m.bell && !phone && bellAt != null, setBellAt);
 
+  const focusAwayBody = (sameKey: boolean) => {
+    if (!sameKey) {
+      focusBody.current = true;
+      return;
+    }
+    setTimeout(() => bodyRef.current?.focus(), 400);
+  };
   const open = (id: RowId) => {
     setHeldOpen(false);
     setAutoOpen(false);
@@ -547,10 +521,12 @@ export function MessagesScreen({
       ownDesign(W.notMatched);
       return;
     }
+    const away = id.kind === 'draft' && isAway(m, id.id);
+    if (!phone && !away) Keyboard.dismiss();
     if (id.kind === 'draft') {
-      const away = isAway(m, id.id);
       dispatch({ type: 'openThread', id: id.id });
       if (away && phone) dispatch({ type: 'told', words: W.cancelled });
+      if (away && !phone) focusAwayBody(m.open?.kind === 'draft');
     } else dispatch({ type: 'open', open: id });
   };
   const onNew = (picking: boolean) => {
@@ -1059,6 +1035,7 @@ export function MessagesScreen({
       <StopActions
         open={stop.menu && stopKey != null && (phone ? sheetSettled : actionsAt != null)}
         phone={phone}
+        cancel={STOP.cancel}
         at={stop.menu ? actionsAt : null}
         item={stopKey == null ? '' : itemLabel(stop, stopKey, stopName)}
         opener={moreRef}
@@ -1067,7 +1044,8 @@ export function MessagesScreen({
       />
       <StopAsk
         open={stop.asking && stopKey != null}
-        name={stopName}
+        title={sayStop.title(stopName)}
+        words={STOP}
         layout={shell.layout}
         saving={stop.saving === 'stop'}
         failed={stop.failed === 'stop'}
@@ -1104,7 +1082,7 @@ export function MessagesScreen({
             {m.open != null && !autoSentOpen && (
               <Pushed key={m.open.kind === 'draft' ? 'draft' : JSON.stringify(m.open)}>
                 {m.open.kind === 'reached' ? (
-                  <View style={[styles.fill, { paddingTop: insets.top }]}>
+                  <View style={[styles.fill, styles.phoneReached, { paddingTop: insets.top }]}>
                     {reached(
                       m.open.of,
                       <View style={styles.reachedTop}>
@@ -1248,6 +1226,7 @@ export function MessagesScreen({
               style={[styles.listPane, { width: landscape ? 330 : 320 }]}
               contentContainerStyle={styles.listBody}
               showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
             >
               {list}
             </ScrollView>
@@ -1780,6 +1759,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   footFloat: { paddingHorizontal: 14, paddingTop: tokens.spaceXs },
+  phoneReached: { paddingHorizontal: tokens.spaceXxl },
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   beforeResend: { gap: tokens.spaceXl },
   reachedTitle: { gap: tokens.spaceXxs },

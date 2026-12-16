@@ -323,14 +323,14 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     ).toBe(true);
     expect(
       within(picker).getByText(
-        'Messages from this email address, and later ones, move to Kwame Mensah in this event. Their own contact details don’t change.',
+        'Existing and future messages from this email address will move to Kwame Mensah in this event. The guest’s contact details stay the same.',
       ),
     ).toBeDefined();
     fireEvent.click(within(which).getByRole('radio', { name: /Phone number/ }));
 
     expect(
       within(picker).getByText(
-        'Messages from this phone number, and later ones, move to Kwame Mensah in this event. Their own contact details don’t change.',
+        'Existing and future messages from this phone number will move to Kwame Mensah in this event. The guest’s contact details stay the same.',
       ),
     ).toBeDefined();
     expect(document.body.textContent).not.toMatch(/kwame\.mensah@outlook\.com|\+44 7700 900412/);
@@ -346,9 +346,13 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     const radios = within(which).getAllByRole('radio');
 
     expect(within(which).getByText('Email address 1')).toBeDefined();
-    expect(within(which).getByText('Email · matched by hand · last message 08:52')).toBeDefined();
+    expect(
+      within(which).getByText('Email · matched by hand · last message at 08:52'),
+    ).toBeDefined();
     expect(within(which).getByText('Email address 2')).toBeDefined();
-    expect(within(which).getByText('Email · matched by hand · last message 09:14')).toBeDefined();
+    expect(
+      within(which).getByText('Email · matched by hand · last message at 09:14'),
+    ).toBeDefined();
     expect(radios.map((one) => (one as HTMLInputElement).checked)).toEqual([false, true]);
     expect(document.body.textContent).not.toMatch(/kwame\.mensah@outlook\.com/);
   });
@@ -414,7 +418,24 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
 
     expect(within(log).getByText('You are welcome, Marta. See you on Thursday.')).toBeDefined();
     expect(within(log).queryByText(/Told by|Not sent/)).toBeNull();
+    expect(within(log).getByText(/Not seen yet/)).toBeDefined();
     await vi.waitFor(() => expect(said()).toContain('Your answer to Marta Silva: On their page.'));
+  });
+
+  it('reads Seen under an answer no channel told once they have looked', SLOW, async () => {
+    await messages('noChannelSeen');
+    const seen = screen.getByRole('log', { name: 'Marta Silva' });
+
+    expect(within(seen).getByText(/Seen 09:31/)).toBeDefined();
+    expect(within(seen).queryByText(/Told by|Not sent|Not seen yet/)).toBeNull();
+  });
+
+  it('reads Not seen yet under an answer no channel told before a first look', SLOW, async () => {
+    await messages('noChannelNotSeen');
+    const notSeen = screen.getByRole('log', { name: 'Marta Silva' });
+
+    expect(within(notSeen).getByText(/Not seen yet/)).toBeDefined();
+    expect(within(notSeen).queryByText(/Told by|Not sent|Seen 09/)).toBeNull();
   });
 
   it('names a guest with no name Unnamed guest, and their page as theirs', SLOW, async () => {
@@ -453,7 +474,8 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
 
       send();
 
-      expect(within(log).queryByText(/Told by|Not sent|Not seen yet|Seen/)).toBeNull();
+      expect(within(log).queryByText(/Told by|Not sent/)).toBeNull();
+      expect(within(log).getByText(/Not seen yet/)).toBeDefined();
       await vi.waitFor(() =>
         expect(said()).toContain('Your answer to Unnamed guest: On their page.'),
       );

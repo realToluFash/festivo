@@ -114,8 +114,25 @@ describe('Tell guests, every kind (sc-4330)', () => {
     );
     expect(noEmail?.pills.map((pill) => pill.channel)).toEqual(['whatsApp']);
     expect(heldWords({ ...STANDARD, pills: [{ channel: 'sms', count: 1 }], held: 1 }, t)).toBe(
-      '1 SMS message will wait for credits.',
+      '1 text will wait until you top up.',
     );
+  });
+
+  it('reads an SMS-only hold as one line, with and without email (#182411)', () => {
+    const texts = tellSeedOf('tellHeldTexts')?.figures;
+    const noEmail = tellSeedOf('tellHeldTextsNoEmail')?.figures;
+
+    expect(texts && heldWords(texts, t)).toBe(
+      '10 texts will wait until you top up. Every email still goes.',
+    );
+    expect(texts && heldWords({ ...texts, held: 1 }, t)).toBe(
+      '1 text will wait until you top up. Every email still goes.',
+    );
+    expect(noEmail && heldWords(noEmail, t)).toBe('1 text will wait until you top up.');
+    expect(noEmail && heldWords({ ...noEmail, held: 3 }, t)).toBe(
+      '3 texts will wait until you top up.',
+    );
+    expect(texts && creditsWords(texts)).toBe('Texts use 30 credits.');
   });
 
   it('shows no top-up line when nothing is held (sc-175678, #175887)', () => {
@@ -207,7 +224,7 @@ describe('Tell guests, every kind (sc-4330)', () => {
   it('seeds every state that opens a sheet with its changes', () => {
     const keys = TELL_STATES.map((one) => one.key);
 
-    expect(keys).toHaveLength(45);
+    expect(keys).toHaveLength(47);
     expect(tellSeedOf('tellHeld')?.figures?.held).toBe(14);
     expect(tellSeedOf('sendOffline')?.note).toBe('Dinner is still at 20:00.');
     expect(tellSeedOf('untoldEvent')?.changes).toBeNull();
@@ -238,7 +255,7 @@ describe('Tell guests, every kind (sc-4330)', () => {
 
     expect(row).toMatchObject({
       title: 'Change · New start time',
-      line: 'To invited guests, except those not coming · Folake Adeyemi · Email, SMS and WhatsApp · Reached 128 of 130',
+      line: 'To invited guests, except those not coming · Folake Adeyemi · Email and SMS · Reached 128 of 130',
       when: '09:41',
       tag: { word: 'Not reached · 2' },
     });

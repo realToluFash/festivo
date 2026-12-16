@@ -73,6 +73,9 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'Entity/Organisation.php: public const int PAYMENT_REMINDER_DAYS_MAXIMUM = 30;',
         'Domain/Service/RoomWaits.php: public const int REQUEST_ALERT_MINUTES = 5;',
         'Domain/Messaging/GuestMessages/GuestMessageSender.php: public const int LATER_AHEAD_MINUTES = 5;',
+        'Domain/Messaging/GuestMessages/GuestPageMessageSender.php: private const int TOKEN_LIMIT = 5;',
+        'Domain/Messaging/GuestMessages/GuestPageMessageSender.php: private const int EVENT_LIMIT = 100;',
+        'Domain/Messaging/GuestMessages/GuestPageMessageSender.php: private const int BODY_LIMIT = 1000;',
         'Domain/Seating/Print/ReferencePlacement.php: $h = $px * self::CAP / 2;',
         'Entity/SeatingTable.php: public const int SIZE_MAXIMUM_CM = 1000;',
         'Integrations/Anthropic/AnthropicAssistant.php: private int $maxTokens = 16000,',
@@ -81,6 +84,7 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'Domain/Billing/Contract/ContractPrice.php: return null === $discountBasisPoints ? $price : (int) Math\\round($price * (10_000 - $discountBasisPoints) / 10_000);',
         'Domain/Billing/HardLimits.php: public const int EVENT_CAPACITY = 10_000;',
         'Entity/GuestMessage.php: public const int BODY_MAXIMUM = 10000;',
+        'Entity/InboundMessage.php: public const int BODY_MAXIMUM = 20000;',
     ];
 
     #[Test]

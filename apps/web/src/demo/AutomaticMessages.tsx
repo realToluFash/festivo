@@ -89,7 +89,11 @@ export function AutomaticPane({
         </p>
         <p>
           Reminders to answer’s figure is AC, not yet built (sc-5937): what its sends still to go
-          would take by SMS and WhatsApp, as things stand.
+          would take by SMS, as things stand.
+        </p>
+        <p>
+          Reminders to answer’s Also by SMS is AC, not yet built (sc-163997): off for an event
+          published after it ships, on for one published before, and refused while a draft.
         </p>
         {!manage && <p>{`Without messages.manage, under the heading: “${NO_SWITCH}”`}</p>}
         {draft != null && manage && (
@@ -207,16 +211,10 @@ function Row({
         <p className="am-line">{row.when}</p>
         {row.limit != null && <p className="am-line">{row.limit}</p>}
         <p className="am-line">{row.time}</p>
-        {row.credits != null && (
-          <p className="am-line am-row-credits">
-            <Coin />
-            {row.credits}
-          </p>
-        )}
-        {k === 'reminders' && <RowMark k={k} id="am-reminders-short" />}
       </div>
-      {row.paid != null && <Paid s={s} paid={row.paid} act={act} manage={manage} />}
-      {row.paid != null && <RowMark k={k} id="am-before-short" />}
+      {row.paid != null && <Paid s={s} k={k} paid={row.paid} act={act} manage={manage} />}
+      {k === 'reminders' && <RowMark k={k} id="am-reminders-short" />}
+      {row.paid != null && k === 'before' && <RowMark k={k} id="am-before-short" />}
       {row.gone != null && (
         <p className="am-inset am-next">
           <Glyph name="tick" size={16} weight={2.4} />
@@ -239,24 +237,28 @@ function Row({
   );
 }
 
-/** Before you come's own SMS and WhatsApp (sc-4329): pressed either way it asks nothing, and its figure is what it adds or would add. */
+/** A row's own paid channels, Before you come's SMS and WhatsApp (sc-4329) and Reminders to answer's SMS (sc-163997): pressed either way it asks nothing, and its figure is what it adds or would add. */
 function Paid({
   s,
+  k,
   paid,
   act,
   manage,
 }: {
   s: AutoState;
+  k: AutoKey;
   paid: PaidView;
   act: (next: AutoState, focus?: string) => void;
   manage: boolean;
 }) {
   const off = !paid.live || !manage;
-  const short = useRowMarked('before');
+  const short = useRowMarked(k);
+  const switchAt = k === 'before' ? 'switch-paid' : 'switch-reminders-paid';
+  const creditsId = k === 'before' ? 'am-paid-credits' : 'am-reminders-paid-credits';
   const told = [
     manage ? null : 'am-why',
-    paid.credits == null ? null : 'am-paid-credits',
-    short ? 'am-before-short' : null,
+    paid.credits == null ? null : creditsId,
+    short ? `am-${k}-short` : null,
   ]
     .filter(Boolean)
     .join(' ');
@@ -269,10 +271,10 @@ function Paid({
         className="general-switch am-switch am-paid-switch"
         aria-checked={paid.on}
         aria-describedby={told === '' ? undefined : told}
-        data-am="switch-paid"
+        data-am={switchAt}
         data-dim={off || undefined}
         {...offButton(off, { dim: false })}
-        onClick={() => act(pressPaid(s), '[data-am="switch-paid"]')}
+        onClick={() => act(pressPaid(s, k), `[data-am="${switchAt}"]`)}
       >
         <span className="am-paid-name">{paid.name}</span>
         <span className="am-paid-control" aria-hidden="true">
@@ -283,7 +285,7 @@ function Paid({
         </span>
       </button>
       {paid.credits != null && (
-        <span id="am-paid-credits" className="am-paid-credits">
+        <span id={creditsId} className="am-paid-credits">
           <Coin />
           {paid.credits}
         </span>

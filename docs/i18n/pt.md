@@ -50,6 +50,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **16 dez. 2026. Cabeçalho de uma alteração enviada** (sc-182576). Para uma pessoa, «na sua página», com «· aviso por {{channels}}» quando houve aviso. O texto ao lado de «Para» no campo de seguimento é «Uma pessoa que já não está na lista de convidados».
+
+- **16 dez. 2026. Indicativos em listas coladas** (sc-181236, `web:guestImport.paste.noCode|noCodeInvalid`). Nos avisos de uma lista colada, o nome do país aparece entre parênteses depois do indicativo. Assim, o nome pode aparecer como é fornecido, sem depender de um artigo.
+
 - **15 dez. 2026. Conversas com convidados em Mensagens** (sc-173030 para sc-3976). Uma nova resposta devolve a conversa à secção «Precisa de si». Um remetente fica «associado» a um convidado. «Mudar de convidado» move as mensagens no evento e preserva os dados de contacto. A resposta aparece na página da pessoa convidada e a Soirely envia um «aviso» pelo canal escolhido.
 
 - **15 dez. 2026. A espera no aviso aos convidados** (sc-175678, `web|mobile:tellGuests`). Para os dois canais pagos, «SMS ou mensagem de WhatsApp» no singular e «mensagens por SMS e WhatsApp» no plural. «Os e-mails serão enviados na mesma.» aparece se o envio incluir e-mails.
@@ -1140,3 +1144,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 - **Faturas anuladas** (sc-175107, `web:planAndBilling.taxInvoices.statuses.cancelled`). O estado
   «Anulada» concorda com «fatura» nas duas tabelas de faturação.
+
+- **16 dez. 2026. Mensagens pela página dos convidados** (sc-182260 para sc-3978,
+  `web|mobile:eventMessages.pageSeenAt|pageNotSeen`, `guestPageWriting.*`). «Vista às
+  {{time}}» e «Ainda não vista» concordam com a mensagem e indicam se a página onde
+  aparecia foi aberta. O controlo de escrita refere-se à «própria página» do convidado.

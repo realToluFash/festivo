@@ -70,6 +70,7 @@ import {
   portraitRotation,
   landscapeRotation,
   pasteOnEmulator,
+  capture,
   ANDROID_START,
   startParts,
   iosExpoGoStops,
@@ -290,6 +291,21 @@ import {
   emulatorUnitStopper,
   waitForEmulatorStop,
   clearEmulatorUnit,
+  ownServices,
+  provisionSql,
+  lockSql,
+  emptySql,
+  MOVING,
+  MOVED,
+  SHARED_OIDC_PORTS,
+  sharedOverlay,
+  withComposeFile,
+  sharedDbMoves,
+  sharedOverrides,
+  stackConfig,
+  stackDatabase,
+  STACK_DATABASE_PASSWORD,
+  withStackPassword,
 } from './qa-env.mjs';
 
 // A port left at its development default is two stacks fighting over it, and a
@@ -381,9 +397,13 @@ describe('the QA .env', () => {
     expect(out).toMatch(/^OAUTH_GOOGLE_WEB_CLIENT_SECRET=s$/m);
   });
 
-  it('carries every override', () => {
+  it('carries every override, the database password filled in', () => {
+    const password = values[STACK_DATABASE_PASSWORD];
+    expect(password).toMatch(/^[0-9a-f]{48}$/);
     for (const [key, value] of Object.entries(QA_OVERRIDES)) {
-      expect(values[key], key).toBe(String(value));
+      expect(values[key], key).toBe(
+        String(value).replace(/\{\{STACK_DATABASE_PASSWORD\}\}/, password),
+      );
     }
   });
 });
@@ -396,6 +416,8 @@ describe('the QA .env against compose.yaml', () => {
   const readByTheHarness = [
     'COMPOSE_PROJECT_NAME',
     'COMPOSE_PROFILES',
+    'SHARED_NETWORK',
+    STACK_DATABASE_PASSWORD,
     'MAILPIT_URL',
     'METRO_PORT',
     'AGENT_GATEWAY_PORT',
@@ -2421,7 +2443,12 @@ describe('the QA testers', () => {
   it('share no port with each other or with development', () => {
     const example = readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
     const development = [...example.matchAll(/^[A-Z_]+_PORT=(\d+)/gm)].map(([, p]) => Number(p));
-    const all = [...development, ...configs.flatMap((c) => Object.values(c.ports))];
+    const own = (c) => Object.entries(c.ports).filter(([key]) => key !== 'OIDC_PORT');
+    const all = [
+      ...development,
+      ...Object.values(SHARED_OIDC_PORTS),
+      ...configs.flatMap((c) => own(c).map(([, port]) => port)),
+    ];
     const lan = qaConfig(LAN, '192.168.1.40');
     for (const key of ['chromePort', 'driverPort', 'helperPort']) {
       expect(
@@ -3048,6 +3075,37 @@ describe('englishMatchers', () => {
     ).toEqual([{ line: 5, key: 'a.save' }]);
   });
 
+  it('finds English text in inline maps', () => {
+    expect(
+      englishMatchers(
+        flow(
+          "- assertVisible: { text: 'Save' }",
+          "- extendedWaitUntil: { visible: { text: 'Save' }, timeout: 40000 }",
+          "- assertVisible: 'Save'",
+        ),
+        catalogues,
+      ),
+    ).toEqual([
+      { line: 3, key: 'a.save' },
+      { line: 4, key: 'a.save' },
+      { line: 5, key: 'a.save' },
+    ]);
+  });
+
+  it('passes inline maps with {{t:}} text or an id', () => {
+    expect(
+      englishMatchers(
+        flow(
+          "- assertVisible: { text: '{{t:a.save}}' }",
+          "- extendedWaitUntil: { visible: { text: '{{t:a.save}}' }, timeout: 40000 }",
+          '- assertVisible: { id: frame.back }',
+          "- assertVisible: '{{t:a.save}}'",
+        ),
+        catalogues,
+      ),
+    ).toEqual([]);
+  });
+
   it('passes {{t:}} text, ids, values, every-language patterns and words no language changes', () => {
     expect(
       englishMatchers(
@@ -3097,6 +3155,19 @@ describe('the English baseline', () => {
         source,
         'fresh',
         "appId: x\n---\n- tapOn: 'Write a follow-up'\n",
+        catalogues,
+      ),
+    ).toThrow(
+      'fresh: text in English, which a batch in another language never shows: line 3 ({{t:eventMessages.writeFollowUp}})',
+    );
+  });
+
+  it('refuses a new check that names English text in an inline map', () => {
+    expect(() =>
+      refuseEnglishMatchers(
+        source,
+        'fresh',
+        "appId: x\n---\n- assertVisible: { text: 'Write a follow-up' }\n",
         catalogues,
       ),
     ).toThrow(
@@ -4191,6 +4262,24 @@ describe('the batch helper', () => {
     }
   });
 
+  it('sends Enter once on Android and refuses it on iOS', async () => {
+    const pressEnter = vi.fn();
+    const android = await helperFor('running', undefined, { onAndroid: true, pressEnter });
+    const ios = await helperFor('running', undefined, { onAndroid: false, pressEnter });
+    try {
+      expect(await android.ask('/enter')).toEqual({});
+      expect(await ios.ask('/enter')).toEqual({ error: '/enter is for an Android emulator' });
+      expect(pressEnter).toHaveBeenCalledTimes(1);
+      pressEnter.mockImplementation(() => {
+        throw new Error('adb could not press Enter');
+      });
+      expect(await android.ask('/enter')).toEqual({ error: 'adb could not press Enter' });
+    } finally {
+      android.server.close();
+      ios.server.close();
+    }
+  });
+
   it('answers keys off only once iOS has had time to take the keyboard, and keys on at once', async () => {
     const ios = await helperFor('running', undefined, {
       onAndroid: false,
@@ -5257,7 +5346,7 @@ describe('the flows a batch runs', () => {
       const signInForm = readFileSync(join(target, 'batch/sign-in-form.yaml'), 'utf8');
       expect(signInForm).toContain('- runFlow: sign-in-typed.yaml');
       expect(readFileSync(join(target, 'batch/sign-in-typed.yaml'), 'utf8')).toMatch(
-        /platform: Android\s+commands:\s+- retry:[\s\S]*?evalScript: \${http\.get\(HELPER_URL \+ '\/paste\?text=' \+ encodeURIComponent\(EMAIL\)\)}\s+- copyTextFrom:\s+id: 'signIn\.email'\s+- assertTrue: \$\{maestro\.copiedText == EMAIL\}/,
+        /platform: Android\s+commands:\s+- retry:[\s\S]*?evalScript: \${output\.paste = http\.get\(HELPER_URL \+ '\/paste\?text=' \+ encodeURIComponent\(EMAIL\)\)}\s+- assertTrue:\s+condition: \${output\.paste\.ok}\s+label: [^\n]*\s+- copyTextFrom:\s+id: 'signIn\.email'\s+- assertTrue: \$\{maestro\.copiedText == EMAIL\}/,
       );
       expect(readFileSync(join(target, 'batch/sign-in-typed.yaml'), 'utf8')).toMatch(
         /tapOn:\s+id: 'signIn\.password\.reveal'\s+- retry:[\s\S]*?inputText: \$\{PASSWORD\}\s+- copyTextFrom:\s+id: 'signIn\.password'\s+- assertTrue: \$\{maestro\.copiedText == PASSWORD\}/,
@@ -7658,6 +7747,21 @@ describe('an emulator unit that will not stop (sc-69546)', () => {
   });
 });
 
+describe('capture', () => {
+  const say =
+    "process.stdout.write('out\\n'); process.stderr.write('No shell command implementation.\\n')";
+
+  it('keeps stderr when asked, where API 36 says it has no clipboard command', () => {
+    expect(capture(process.execPath, ['-e', say], { stderr: true })).toBe(
+      'out\nNo shell command implementation.',
+    );
+  });
+
+  it('keeps only stdout by default', () => {
+    expect(capture(process.execPath, ['-e', say])).toBe('out');
+  });
+});
+
 describe('pasteOnEmulator', () => {
   it('puts the address on the device clipboard, then sends the paste key', () => {
     const sent = [];
@@ -7691,7 +7795,174 @@ describe('pasteOnEmulator', () => {
     ]);
   });
 
+  it('types the address when the missing clipboard command comes with other output', () => {
+    const sent = [];
+    const adb = (args) => (
+      sent.push(args),
+      args[2] === 'clipboard' ? '\nNo shell command implementation.\nlinker: warning' : ''
+    );
+    expect(pasteOnEmulator('a@soirely.test', { adb })).toBe(true);
+    expect(sent.at(-1)).toEqual(['shell', 'input', 'text', "'a@soirely.test'"]);
+  });
+
   it('refuses text the shell would read as more than the address', () => {
     expect(() => pasteOnEmulator("a'; reboot; '@x", { adb: () => '' })).toThrow(/paste what/);
+  });
+});
+
+describe('the machine’s shared services (sc-158892)', () => {
+  const tester = qaConfig(3);
+
+  it('puts every agent QA stack on the testers’ shared sandbox and its own database', () => {
+    expect(tester.ports.OIDC_PORT).toBe(SHARED_OIDC_PORTS.testers);
+    expect(tester.overrides.SHARED_NETWORK).toBe('soirely-shared-testers');
+    expect(tester.overrides.DATABASE_URL).toBe(
+      'postgresql://soirely_qa3:{{STACK_DATABASE_PASSWORD}}@postgres:5432/soirely_qa3?serverVersion=17&charset=utf8',
+    );
+    expect(tester.overrides.OAUTH_GOOGLE_ISSUERS.split(',')).toContain(
+      `http://127.0.0.1:${SHARED_OIDC_PORTS.testers}/google`,
+    );
+    expect(tester.overrides.SOIRELY_GOOGLE_AUTHORIZE_URL).toBe(
+      `http://127.0.0.1:${SHARED_OIDC_PORTS.testers}/google/authorize`,
+    );
+    expect(tester.overrides.OIDC_CONFIG).toBe('interactive.json');
+  });
+
+  it('leaves the lan stack and a stack with no shared network on its own', () => {
+    expect(qaConfig(LAN, '192.168.1.40').overrides.SHARED_NETWORK).toBeUndefined();
+    expect(stackConfig('soirely-x', 100).overrides.SHARED_NETWORK).toBeUndefined();
+    expect(stackConfig('soirely-x', 100).ports.OIDC_PORT).toBe(8189);
+    expect(() => sharedOverrides('soirely-x', 'everyone')).toThrow(/no shared network/);
+    expect(() => sharedOverrides('Soirely x', 'testers')).toThrow(/no database name/);
+  });
+
+  it('keeps the stack’s database password across a rewrite, and makes one the first time', () => {
+    const overrides = sharedOverrides('soirely-qa2', 'testers');
+    const first = renderQaEnv('DATABASE_URL=x\n', overrides, 'soirely-qa2');
+    const password = /^STACK_DATABASE_PASSWORD=(.+)$/m.exec(first)[1];
+    expect(first).toContain(`DATABASE_URL=postgresql://soirely_qa2:${password}@postgres:5432/`);
+    const again = renderQaEnv('DATABASE_URL=x\n', overrides, 'soirely-qa2', undefined, first);
+    expect(again).toContain(`soirely_qa2:${password}@`);
+    expect(renderQaEnv('DATABASE_URL=x\n', overrides, 'soirely-qa2')).not.toContain(password);
+    expect(withStackPassword({ A: '1' }, '')).toEqual({ A: '1' });
+  });
+
+  it('reads a shared stack’s database from its .env, and refuses one that names another role', () => {
+    const env = renderQaEnv('', sharedOverrides('soirely-lead', 'developers'), 'soirely-lead');
+    expect(stackDatabase(env)).toEqual({
+      name: 'soirely_lead',
+      password: /^STACK_DATABASE_PASSWORD=(.+)$/m.exec(env)[1],
+    });
+    expect(
+      stackDatabase('DATABASE_URL=postgresql://soirely:soirely@postgres:5432/soirely\n'),
+    ).toBeNull();
+    expect(() =>
+      stackDatabase(
+        `SHARED_NETWORK=soirely-shared-testers\nDATABASE_URL=postgresql://soirely_qa2:${'a'.repeat(48)}@postgres:5432/soirely_qa3\n`,
+      ),
+    ).toThrow(/not a shared stack/);
+  });
+
+  it('makes a role that owns its database, makes test databases, and lets nobody else connect', () => {
+    const sql = provisionSql({ name: 'soirely_qa3', password: 'ab'.repeat(24) });
+    expect(sql).toContain('ALTER ROLE "soirely_qa3" WITH LOGIN CREATEDB NOSUPERUSER NOCREATEROLE');
+    expect(sql).toContain("format('CREATE DATABASE %I OWNER %I', 'soirely_qa3', 'soirely_qa3')");
+    expect(sql).toContain('\\gexec');
+    expect(sql).toContain(
+      "format('REVOKE ALL ON DATABASE %I FROM PUBLIC', datname) FROM pg_database\n  WHERE datdba = (SELECT oid FROM pg_roles WHERE rolname = 'soirely_qa3')\\gexec",
+    );
+  });
+
+  it('closes every database the stack’s role owns, not only the one it was given', () => {
+    expect(lockSql('soirely_qa3')).toContain(
+      "WHERE datdba = (SELECT oid FROM pg_roles WHERE rolname = 'soirely_qa3')",
+    );
+    expect(lockSql('soirely_qa3')).not.toContain("datname = 'soirely_qa3'");
+  });
+
+  it('marks a new database as moving, and makes one still marked so again', () => {
+    const sql = provisionSql({ name: 'soirely_qa3', password: 'ab'.repeat(24) });
+    expect(sql).toContain(`format('COMMENT ON DATABASE %I IS %L', 'soirely_qa3', '${MOVING}')`);
+    expect(sql).toContain(
+      `WHERE datname = 'soirely_qa3' AND shobj_description(oid, 'pg_database') = '${MOVING}'`,
+    );
+    expect(sql.indexOf('DROP DATABASE')).toBeLessThan(sql.indexOf("SELECT 'created'"));
+  });
+
+  it('empties every database of the stack’s role and marks its own as moved, so the old volume is not read back', () => {
+    const sql = emptySql({ name: 'soirely_qa3', password: 'ab'.repeat(24) });
+    expect(sql.split('\n')[0]).toContain("format('DROP DATABASE %I WITH (FORCE)', datname)");
+    expect(sql).toContain(
+      "WHERE datdba = (SELECT oid FROM pg_roles WHERE rolname = 'soirely_qa3')",
+    );
+    expect(sql.trimEnd().split('\n').at(-1)).toBe(
+      `COMMENT ON DATABASE "soirely_qa3" IS '${MOVED}';`,
+    );
+  });
+
+  it('takes one stack’s database down without stopping the server', () => {
+    const moves = sharedDbMoves(['-p', 'soirely-shared'], 'soirely_qa3');
+    expect(moves.down.join(' ')).toContain('ALTER DATABASE "soirely_qa3" ALLOW_CONNECTIONS false');
+    expect(moves.down.join(' ')).toContain(
+      "pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = 'soirely_qa3'",
+    );
+    expect(moves.up.join(' ')).toContain('ALTER DATABASE "soirely_qa3" ALLOW_CONNECTIONS true');
+    for (const move of Object.values(moves)) expect(move).not.toContain('stop');
+  });
+
+  it('stops and starts only the services a stack runs itself', () => {
+    expect(
+      ownServices(['api', 'mercure', 'storage', 'oidc'], { api: {}, mercure: {}, storage: {} }),
+    ).toEqual(['api', 'mercure', 'storage']);
+  });
+
+  it('lays the shared postgres and oidc over the stack’s own, from the services it has', () => {
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    const read = (env, profiles = ['--profile', '*']) =>
+      spawnSync('docker', ['compose', ...profiles, 'config', '--format', 'json'], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, ...env },
+      });
+    const own = read({ COMPOSE_FILE: 'compose.yaml' });
+    if (own.error) return;
+    expect(own.status, own.stderr).toBe(0);
+    const overlay = sharedOverlay(JSON.parse(own.stdout).services, 'soirely-shared-testers');
+    expect(Object.keys(overlay.services).sort()).toEqual(
+      ['api', 'notification-worker', 'oidc', 'postgres', 'scheduler', 'service-heartbeat'].sort(),
+    );
+    const file = join(mkdtempSync(join(tmpdir(), 'overlay-')), 'stack.yaml');
+    writeFileSync(file, JSON.stringify(overlay));
+    const laid = read({ COMPOSE_FILE: `compose.yaml:${file}` }, ['--profile', 'scheduler']);
+    expect(laid.status, laid.stderr).toBe(0);
+    const { services, networks } = JSON.parse(laid.stdout);
+    expect(services.postgres).toBeUndefined();
+    expect(services.oidc).toBeUndefined();
+    expect(services.api.depends_on.postgres.required).toBe(false);
+    expect(services.api.depends_on.redis.required).toBe(true);
+    expect(Object.keys(services.scheduler.networks)).toEqual(['default', 'shared']);
+    expect(networks.shared).toMatchObject({ external: true, name: 'soirely-shared-testers' });
+  });
+
+  it('leaves out a service an older checkout does not have', () => {
+    const overlay = sharedOverlay(
+      { api: { depends_on: { postgres: {} } }, web: {}, redis: {} },
+      'soirely-shared-developers',
+    );
+    expect(Object.keys(overlay.services)).toEqual(['postgres', 'oidc', 'api']);
+  });
+
+  it('pins the overlay in the stack’s .env, replacing one it had', () => {
+    expect(withComposeFile('A=1\n', 'compose.yaml:/x.yaml')).toBe(
+      'A=1\nCOMPOSE_FILE=compose.yaml:/x.yaml\n',
+    );
+    expect(withComposeFile('COMPOSE_FILE=old\nA=1\n', 'new')).toBe('COMPOSE_FILE=new\nA=1\n');
+  });
+
+  it('runs the image main’s compose.yaml names', () => {
+    const shared = readFileSync(new URL('../infra/shared/compose.yaml', import.meta.url), 'utf8');
+    const own = readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8');
+    const image = /\n {2}postgres:\n(?: +#.*\n)* +image: (\S+)/;
+    expect(image.exec(shared)[1]).toBe(image.exec(own)[1]);
   });
 });

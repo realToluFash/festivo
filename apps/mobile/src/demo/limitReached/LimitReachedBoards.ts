@@ -14,7 +14,11 @@ const at = (state: LimitStateName, title: string, what: string): LimitBoard => (
 
 /** The app does not invite (Members) or import guests, so neither has a refusal here; Duplicate is web only. */
 export const LIMIT_BOARDS: readonly LimitBoard[] = [
-  at('liveManage', 'Live events · billing.manage', 'The plan cannot be changed in the app.'),
+  at(
+    'liveManage',
+    'Live events · billing.manage',
+    'Solo allows 10, the plan cannot be changed in the app',
+  ),
   at('liveOther', 'Live events · anyone else', 'Ask an owner: sending, then sent'),
   at(
     'liveSending',
@@ -29,7 +33,7 @@ export const LIMIT_BOARDS: readonly LimitBoard[] = [
     'Live events · past the hourly limit',
     'Not sent. Try again at the minute, read out',
   ),
-  at('guestManage', 'A guest added · billing.manage', 'The form kept, Remove a guest'),
+  at('guestManage', 'A guest added · billing.manage', 'The form kept, Remove a guest, Solo named'),
   at('guestOther', 'A guest added · anyone else', 'The form kept, Ask an owner'),
   at('accept', 'An invitation accepted', 'No figure, Ask an owner and Not now'),
   at('acceptSent', 'An invitation accepted · sent', 'The owners sent the link'),
@@ -49,6 +53,9 @@ export const LIMIT_BOARDS: readonly LimitBoard[] = [
     'Live events · the raise has ended over the plan',
     '4 of 2 live, Ask an owner, no go-live line',
   ),
+  at('liveSolo', 'Solo at 10 live events · billing.manage', 'Agency allows 30, nothing bought'),
+  at('liveSoloOther', 'Solo at 10 live events · anyone else', 'Agency named, Ask an owner'),
+  at('liveAgency', 'Agency at 30 live events · billing.manage', 'Enterprise has no limit'),
   at(
     'guestRaised',
     'A guest added · raised by Soirely support',

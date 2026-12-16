@@ -75,6 +75,7 @@
     "guest_not_household": "This invitation changed while you were answering. Reload it to see it as it is now.",
     "reply_is_theirs": "They replied themselves. Confirm to replace their reply.",
     "reply_changed": "Your answer has changed since you opened this page.",
+    "whatsapp_window_closed": "The WhatsApp reply window closed.",
     "whatsapp_opted_out": "Only the guest can agree to WhatsApp again once they have stopped it.",
     "guest_replied": "They have replied, so they stay invited.",
     "guest_not_marked_by_hand": "Only an invitation marked by hand can be undone.",

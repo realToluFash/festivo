@@ -461,6 +461,7 @@ function SectionForm({ m, go }: { m: Seating; go: Go }) {
         off={off}
         onText={(name) => go({ type: 'sectionName', name })}
         onDone={() => (adding ? undefined : go({ type: 'sectionApply' }))}
+        onSubmit={adding ? () => go({ type: 'sectionAdd' }) : undefined}
         testID="seating.section.name"
       />
       <Text size={tokens.typeButton.size} weight="medium">

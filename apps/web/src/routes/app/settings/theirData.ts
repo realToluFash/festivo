@@ -1,5 +1,11 @@
 import type { CoveredRecord, TheirDataPage } from '@soirely/api-client';
-import { formatDay, formatTimeOfDay, hourContext, zoneDeviceCanFormat } from '@soirely/domain';
+import {
+  companionShown,
+  formatDay,
+  formatTimeOfDay,
+  hourContext,
+  zoneDeviceCanFormat,
+} from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 /** How often Their data is asked again while an export prepares or an erasure runs. */
@@ -27,6 +33,25 @@ export function coversLine(t: TFunction, page: TheirDataPage, organisation: stri
     records: t('theirData.records', { count: page.records.length }),
     events: t('theirData.events', { count: page.events }),
   });
+}
+
+export function coveredTitles(t: TFunction, page: TheirDataPage): string[] {
+  const titles: string[] = [];
+  // The API lists each holder immediately before their companions in position order.
+  const companionNames: (string | null)[] = [];
+
+  for (const record of page.records) {
+    if (record.companionOf == null) companionNames.length = 0;
+
+    if (page.erasing || record.companionOf == null) {
+      titles.push(record.name ?? t('theirData.erasedGuest'));
+    } else {
+      companionNames.push(record.name);
+      titles.push(companionShown(t, record.companionOf, companionNames, companionNames.length - 1));
+    }
+  }
+
+  return titles;
 }
 
 /** A covered record's line: its event and day, then what ties it to them; a companion's says whose. */

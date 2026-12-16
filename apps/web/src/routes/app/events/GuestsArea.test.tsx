@@ -219,6 +219,7 @@ function addButton(): HTMLElement {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('Guests (sc-1468)', () => {
@@ -1423,6 +1424,47 @@ async function openNgozi(answers: Record<string, Answer> = {}, permissions?: str
 
   return sent;
 }
+
+describe('Their conversation on the guest record (sc-3976)', () => {
+  const path = 'GET /api/events/ev_1/conversations/guest%3Ag_1';
+  const message = {
+    id: 'inbound',
+    type: 'theirs',
+    kind: 'message',
+    channel: 'email',
+    text: 'Can I park?',
+    attachmentsDropped: 0,
+    at: '2026-12-14T13:00:00Z',
+  };
+  const response = (items: unknown[]) =>
+    json({ key: 'guest:g_1', kind: 'guest', guestId: 'g_1', items, done: null });
+
+  it('opens the guest’s conversation in Messages', async () => {
+    await openNgozi({ [path]: () => response([message]) });
+    const region = within(await screen.findByRole('region', { name: 'Their conversation' }));
+    const link = region.getByRole('link', { name: /1 message/u });
+    expect(link.getAttribute('href')).toBe('/app/events/ev_1/messages?guest=g_1');
+    expect(link.textContent).toContain('Can I park?');
+  });
+
+  it.each(['messages.read', 'guests.manage'])(
+    'omits the row and request without %s',
+    async (missing) => {
+      const sent = await openNgozi(
+        { [path]: () => response([message]) },
+        OWNER_PERMISSIONS.filter((permission) => permission !== missing),
+      );
+      expect(screen.queryByRole('region', { name: 'Their conversation' })).toBeNull();
+      expect(sent.some(({ line }) => line === path)).toBe(false);
+    },
+  );
+
+  it('omits the row when the guest has no messages', async () => {
+    const sent = await openNgozi({ [path]: () => response([]) });
+    await waitFor(() => expect(sent.some(({ line }) => line === path)).toBe(true));
+    expect(screen.queryByRole('region', { name: 'Their conversation' })).toBeNull();
+  });
+});
 
 async function editNgozi(answers: Record<string, Answer> = {}) {
   const sent = await openNgozi(answers);
@@ -4994,7 +5036,12 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     });
   }
 
-  function removalLayout(target: string, content: { top: number; height: number }, docked = true) {
+  function removalLayout(
+    target: string,
+    content: { top: number; height: number },
+    docked = true,
+    headingHeight = 55,
+  ) {
     const dockTop = 256 - 10 - 128;
     let scroll = 0;
     const computedStyle = window.getComputedStyle.bind(window);
@@ -5011,8 +5058,10 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     ) {
       const top = content.top - scroll;
       if (this.matches('.gm-dock')) return new DOMRect(10, dockTop, 300, 128);
-      if (this.matches('.gs-card-inner > :first-child')) return new DOMRect(10, top + 18, 200, 28);
-      if (this.matches('.gs-card-inner .desk-step')) return new DOMRect(10, top + 86, 110, 44);
+      if (this.matches('.gs-says')) return new DOMRect(10, top + 18, 200, headingHeight);
+      if (this.matches('.gs-card-inner .desk-step')) {
+        return new DOMRect(10, top + 18 + headingHeight + 13, 110, 44);
+      }
       if (this.matches(target)) return new DOMRect(10, top, 300, content.height);
 
       return new DOMRect();
@@ -5022,13 +5071,19 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
   }
 
   it.each([
-    { everyone: true, docked: true, contentTop: -196, moves: true },
-    { everyone: false, docked: true, contentTop: -120, moves: true },
-    { everyone: false, docked: true, contentTop: -20, moves: false },
-    { everyone: false, docked: false, contentTop: -120, moves: false },
+    { everyone: true, docked: true, contentTop: -196, pixelRatio: 1, moves: true },
+    { everyone: true, docked: true, contentTop: -149.875, pixelRatio: 1, moves: true },
+    { everyone: false, docked: true, contentTop: -120, pixelRatio: 1, moves: true },
+    { everyone: false, docked: true, contentTop: -51.875, pixelRatio: 1, moves: true },
+    { everyone: false, docked: true, contentTop: -51, pixelRatio: 1, moves: false },
+    { everyone: false, docked: true, contentTop: -51.625, pixelRatio: 2, moves: true },
+    { everyone: false, docked: true, contentTop: -51.5, pixelRatio: 2, moves: false },
+    { everyone: false, docked: true, contentTop: -20, pixelRatio: 1, moves: false },
+    { everyone: false, docked: false, contentTop: -120, pixelRatio: 1, moves: false },
   ])(
-    'reveals removed list content only past its end (everyone: $everyone, docked: $docked, top: $contentTop)',
-    async ({ everyone, docked, contentTop, moves }) => {
+    'reveals removed list content only past its end (everyone: $everyone, docked: $docked, top: $contentTop, DPR: $pixelRatio)',
+    async ({ everyone, docked, contentTop, pixelRatio, moves }) => {
+      vi.stubGlobal('devicePixelRatio', pixelRatio);
       await selecting({
         'POST /api/events/ev_1/guests/removals': () =>
           json({
@@ -5056,9 +5111,10 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
         ? screen.getByText('No guests yet').closest<HTMLElement>('.gs-card')!
         : [...document.querySelectorAll<HTMLElement>('.gs-list .gs-row')].at(-1)!;
       if (everyone) {
+        const heading = within(target).getByText('No guests yet');
         const add = within(target).getByRole('button', { name: 'Add guest' });
-        expect(add.getBoundingClientRect().bottom).toBeLessThanOrEqual(dockTop);
-        expect(add.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+        expect(heading.getBoundingClientRect().top).toBe(0);
+        expect(add.getBoundingClientRect().bottom).toBe(112);
       }
       if (moves) expect(scrollBy).toHaveBeenCalledTimes(1);
       else expect(scrollBy).not.toHaveBeenCalled();
@@ -5068,6 +5124,22 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
       }
     },
   );
+
+  it('leaves eight pixels between Add guest and the dock when the empty heading fits on one line', async () => {
+    await selecting({
+      'POST /api/events/ev_1/guests/removals': () =>
+        json({ removal: 'rm_1', guests: 3, companions: 3, gone: 0 }),
+    });
+    const confirm = await confirmRemoval('Select all 3 shown', 3);
+    const { dockTop } = removalLayout('.gs-card.is-page', { top: -196, height: 150 }, true, 28);
+
+    fireEvent.click(confirm);
+    const heading = await screen.findByText('No guests yet');
+    const card = heading.closest<HTMLElement>('.gs-card')!;
+    const add = within(card).getByRole('button', { name: 'Add guest' });
+    expect(heading.getBoundingClientRect().top).toBeGreaterThan(0);
+    expect(add.getBoundingClientRect().bottom).toBe(dockTop - 8);
+  });
 
   it('brings back a guest with Undo without scrolling again after a docked removal', async () => {
     let listed = grouped();
@@ -5117,7 +5189,7 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
       }),
     );
     const confirm = await confirmRemoval('Select the 1 shown', 1);
-    const { dockTop, scrollBy } = removalLayout('.gs-none', { top: -196, height: 52 });
+    const { dockTop, scrollBy } = removalLayout('.gs-none', { top: -51.875, height: 52 });
 
     fireEvent.click(confirm);
     const heading = await screen.findByRole('heading', { name: 'No guests match' });
@@ -5462,23 +5534,63 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     expect(await screen.findByRole('alertdialog', { name: 'Remove 1 guest?' })).toBeDefined();
   });
 
-  it('asks nothing and sends nothing when every guest selected has arrived, and says who stays (sc-1454, #81075)', async () => {
+  it('keeps guests ticked and sends nothing when they or their companions have arrived', async () => {
     const arrived = { ...KEMI, arrival: { at: '2030-11-14T15:10:00Z', by: 'Door' } };
+    const withArrival = {
+      ...NGOZI,
+      companions: NGOZI.companions.map((companion, index) =>
+        index === 0 ? { ...companion, arrival: arrived.arrival } : companion,
+      ),
+    };
     const sent = await selecting({
       'GET /api/events/ev_1/guests': () =>
-        json({ ...listOf([NGOZI, AMAKA, arrived]), groups: [BRIDE] }),
+        json({ ...listOf([withArrival, AMAKA, arrived]), groups: [BRIDE] }),
     });
+    fireEvent.click(box('Select Ngozi Eze'));
     fireEvent.click(box('Select Kemi Bello'));
+    expect(within(bar()).getByText('2 selected')).toBeDefined();
 
     fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
 
     await waitFor(() => expect(said()[0]).toBe('Nothing removed.'));
     expect(screen.getByText('Kemi Bello has arrived, so they stay on the list.')).toBeDefined();
     expect(
+      screen.getByText('A companion of Ngozi Eze has arrived, so they stay on the list.'),
+    ).toBeDefined();
+    expect(box('Select Ngozi Eze').checked).toBe(true);
+    expect(box('Select Kemi Bello').checked).toBe(true);
+    expect(box('Select Chief Amaka Obi').checked).toBe(false);
+    expect(box('Select all 3 shown').indeterminate).toBe(true);
+    expect(
       document.querySelector('.gm-said .gm-line.is-quiet svg > circle[r="10"]'),
     ).not.toBeNull();
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Selected guests' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the selection' }));
+    await waitFor(() => expect(document.activeElement).toBe(box('Select all 3 shown')));
+    expect(said()).toEqual([]);
+    expect(within(bar()).getByText('2 selected')).toBeDefined();
+    expect(box('Select all 3 shown').indeterminate).toBe(true);
+    expect(box('Select Ngozi Eze').checked).toBe(true);
+    expect(box('Select Kemi Bello').checked).toBe(true);
+
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
+    await waitFor(() => expect(said()[0]).toBe('Nothing removed.'));
+    fireEvent.click(box('Select Ngozi Eze'));
+    expect(said()).toEqual([]);
+    expect(within(bar()).getByText('1 selected')).toBeDefined();
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
+    await waitFor(() => expect(said()[0]).toBe('Nothing removed.'));
+    expect(box('Select Kemi Bello').checked).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the selection' }));
+    expect(within(bar()).getByText('1 selected')).toBeDefined();
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Clear' }));
+    expect(box('Select all 3 shown').indeterminate).toBe(false);
+    expect(box('Select Ngozi Eze').checked).toBe(false);
+    expect(box('Select Kemi Bello').checked).toBe(false);
     expect(sent.some((one) => one.line.startsWith('POST /api/events/ev_1/guests/removals'))).toBe(
       false,
     );
@@ -5503,6 +5615,8 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
         'Kemi Bello has arrived, so they stay on the list.',
       ]),
     );
+    expect(box('Select Kemi Bello').checked).toBe(true);
+    expect(box('Select all 3 shown').indeterminate).toBe(true);
     expect(
       document.querySelector('.gm-said .gm-line.is-quiet svg > circle[r="10"]'),
     ).not.toBeNull();
@@ -5514,12 +5628,52 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
         'No se ha quitado a nadie.',
         'Kemi Bello ya ha llegado, así que se queda en la lista.',
       ]);
+      expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(1);
       expect(
         document.querySelector('.gm-said .gm-line.is-quiet svg > circle[r="10"]'),
       ).not.toBeNull();
+      fireEvent.click(
+        screen.getByRole('button', { name: i18next.t('guestSelect.backToSelection') }),
+      );
+      expect(said()).toEqual([]);
+      const restored = screen.getByRole('region', { name: 'Invitados seleccionados' });
+      expect(within(restored).getByText('1 seleccionado')).toBeDefined();
+      expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(1);
     } finally {
       await act(() => i18next.changeLanguage('en'));
     }
+  });
+
+  it('clears the selection and offers Undo when the removal takes one guest and leaves another', async () => {
+    const arrived = { ...KEMI, arrival: { at: '2030-11-14T15:10:00Z', by: 'Door' } };
+    await selecting({
+      'GET /api/events/ev_1/guests': () =>
+        json({ ...listOf([NGOZI, AMAKA, arrived]), groups: [BRIDE] }),
+      'POST /api/events/ev_1/guests/removals': () =>
+        json({
+          removal: 'rm_1',
+          guests: 1,
+          companions: 0,
+          gone: 0,
+          stayed: [{ id: KEMI.id, fullName: KEMI.fullName, why: 'arrived' }],
+        }),
+    });
+    fireEvent.click(box('Select Chief Amaka Obi'));
+    fireEvent.click(box('Select Kemi Bello'));
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove 1' }),
+    );
+
+    await waitFor(() =>
+      expect(said()).toEqual([
+        '1 guest removed.',
+        '1 not changed: Kemi Bello has arrived.',
+        'Undo puts them all back as they were.',
+      ]),
+    );
+    expect(box('Select Kemi Bello').checked).toBe(false);
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
   });
 
   it('holds Undo while the result itself has focus and erases the removal after focus leaves', async () => {

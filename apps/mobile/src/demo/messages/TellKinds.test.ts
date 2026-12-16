@@ -5,10 +5,11 @@ import { getFixedT, init, t } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../../i18n/locales/en.json';
+import pt from '../../i18n/locales/pt.json';
 
 import { sampleEvent } from '../events/EventsSample.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
-import { changeToOf, reduce, sectionsOf, startOf } from './MessagesModel.ts';
+import { changeToOf, channelsWords, reduce, sectionsOf, startOf } from './MessagesModel.ts';
 import { EVENT } from './MessagesSample.ts';
 import { receiptWordsOf } from './Reach.ts';
 import { W, say } from './MessagesWords.ts';
@@ -21,6 +22,8 @@ import {
   changeTitle,
   dayStillToCome,
   eventBehind,
+  changeFollowOf,
+  changeLineOf,
   fieldEvents,
   figuresArrive,
   heldWords,
@@ -128,6 +131,48 @@ describe('sc-4330: the opened change takes the guest’s subject (ux on #179093)
   });
 });
 
+describe('sc-179346: the gone receipt follow-up on the narrowest phone (#182466)', () => {
+  it('says To once, beside the audience alone, and is off once nobody is left', () => {
+    expect(changeFollowOf(startOf('changeSentGone', false))).toEqual({
+      to: 'A guest no longer on the guest list',
+      toWord: 'To',
+      follow: 0,
+    });
+    expect(changeFollowOf(startOf('changeSentGonePt', false))).toEqual({
+      to: 'Uma pessoa que já não está na lista de convidados',
+      toWord: 'Para',
+      follow: 0,
+    });
+    expect(changeFollowOf(startOf('changeSentLink', false))).toBeNull();
+  });
+
+  it('leaves the count out of the header once the one guest has gone, and keeps it otherwise (#7337)', () => {
+    const channels = channelsWords(['email', 'sms', 'wa'], 'en-US');
+    const gone = startOf('changeSentGone', false).changeRow ?? { of: -1 };
+    const link = startOf('changeSentLink', false).changeRow ?? { of: -1 };
+
+    expect(gone.of).toBe(1);
+    expect(changeLineOf(gone, channels)).toBe('Email, SMS and WhatsApp');
+    expect(changeLineOf(link, channels)).toBe(
+      `${say.guestsCount(link.of)} · Email, SMS and WhatsApp`,
+    );
+  });
+
+  it("builds the opened change's header line from changeLineOf", () => {
+    const source = readFileSync(join(import.meta.dirname, 'Conversation.tsx'), 'utf8');
+    const change = source.slice(source.indexOf("if (key === 'change') {"));
+    const head = change.slice(0, change.indexOf('stream:'));
+
+    expect(head).toContain("changeLineOf(row, channelsWords(['email', 'sms', 'wa'], talk.locale))");
+    expect(head).not.toContain('say.guestsCount');
+  });
+
+  it('keeps the To wording on the row the follow-up hangs from', () => {
+    expect(startOf('changeSentGone', false).changeRow?.to).toBe(W.changeToGone);
+    expect(startOf('changeSentGonePt', false).changeRow?.to).toBe(pt.tellGuests.toGone);
+  });
+});
+
 describe('sc-4330: tell guests about a change', () => {
   it('every kind is a state with its board', () => {
     const states = MESSAGES_BOARDS.map((board) => board.state);
@@ -230,6 +275,22 @@ describe('sc-4330: tell guests about a change', () => {
     expect(heldWords({ ...sheet('tellHeldWhatsAppNoEmail'), held: 1 }, t)).toBe(
       '1 WhatsApp message will wait until you top up.',
     );
+  });
+
+  it('an SMS-only hold reads one clock line, with and without email (#182411)', () => {
+    const held = (state: (typeof TELL_KINDS)[number]) => heldWords(sheet(state), t);
+    expect(held('tellHeldTexts')).toBe(
+      '10 texts will wait until you top up. Every email still goes.',
+    );
+    expect(heldWords({ ...sheet('tellHeldTexts'), held: 1 }, t)).toBe(
+      '1 text will wait until you top up. Every email still goes.',
+    );
+    expect(held('tellHeldTextsNoEmail')).toBe('1 text will wait until you top up.');
+    expect(heldWords({ ...sheet('tellHeldTextsNoEmail'), held: 3 }, t)).toBe(
+      '3 texts will wait until you top up.',
+    );
+    expect(sheet('tellHeldTexts').figures?.wa).toBe(0);
+    expect(sheet('tellHeldTextsNoEmail').figures?.email).toBe(0);
   });
 
   it.each([

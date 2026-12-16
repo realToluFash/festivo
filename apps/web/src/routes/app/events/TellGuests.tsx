@@ -5,7 +5,7 @@ import {
   tellLineAlerts,
   tellSendFailed,
   tellSheetParts,
-  tellWhatsAppHold,
+  tellHold,
   untoldKeys as reasonKeys,
 } from '@soirely/domain';
 import { useCallback, type RefObject, useEffect, useId, useRef, useState } from 'react';
@@ -125,7 +125,7 @@ export function TellSheet({
   }, [fetchFigures]);
 
   const shown = typeof figures === 'object' ? figures : null;
-  const hold = shown == null ? null : tellWhatsAppHold(shown);
+  const hold = shown == null ? null : tellHold(shown);
   const say = (next: TellSendLine) =>
     setLine((was) => ({ line: next, presses: (was?.presses ?? 0) + 1 }));
 
@@ -337,40 +337,47 @@ function byName<T extends { name: string }>(people: readonly T[]): T[] {
   return [...people].sort((one, other) => order.compare(one.name, other.name));
 }
 
-export function TellMessage({
-  figures,
-}: {
-  figures: Pick<UntoldChanges, 'items' | 'guests'> | null;
-}) {
+function TellMessage({ figures }: { figures: Pick<UntoldChanges, 'items' | 'guests'> | null }) {
   const { t } = useTranslation();
-  const sheet = figures == null ? null : tellSheetParts(figures);
 
   return (
     <div className="mg-tell-part">
       <p className="mg-tell-label">{t('tellGuests.message')}</p>
-      {sheet == null ? (
+      {figures == null ? (
         <p className="mg-bone-text" aria-hidden="true" />
       ) : (
-        sheet.parts.map((part) =>
-          sheet.mixed ? (
-            <div key={part.item} className="mg-tell-change">
-              <p className="mg-tell-head">{t(part.item)}</p>
-              <p className="mg-tell-box">{part.line}</p>
-              {part.who != null && (
-                <p className="mg-tell-hint">{t(part.who, { name: part.name })}</p>
-              )}
-            </div>
-          ) : (
-            <p key={part.item} className="mg-tell-box">
-              {part.line}
-            </p>
-          ),
-        )
+        <ChangeMessageLines figures={figures} inset />
       )}
       <p className="mg-tell-hint">{t('tellGuests.eachLanguage')}</p>
       {figures?.items.some(({ kind }) => kind === 'tables') === true && (
         <p className="mg-tell-hint">{t('tellGuests.ownTable')}</p>
       )}
     </div>
+  );
+}
+
+export function ChangeMessageLines({
+  figures,
+  inset = false,
+}: {
+  figures: Pick<UntoldChanges, 'items' | 'guests'>;
+  inset?: boolean;
+}) {
+  const { t } = useTranslation();
+  const { parts, mixed } = tellSheetParts(figures);
+  const lineClass = inset ? 'mg-tell-box' : undefined;
+
+  return parts.map((part) =>
+    mixed ? (
+      <div key={part.item} className="mg-tell-change">
+        <p className="mg-tell-head">{t(part.item)}</p>
+        <p className={lineClass}>{part.line}</p>
+        {part.who != null && <p className="mg-tell-hint">{t(part.who, { name: part.name })}</p>}
+      </div>
+    ) : (
+      <p key={part.item} className={lineClass}>
+        {part.line}
+      </p>
+    ),
   );
 }

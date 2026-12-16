@@ -4,6 +4,11 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Switch } from '../components/GeneralParts.tsx';
+import {
+  measureSaveBar,
+  observeSaveBar,
+  revealCostField,
+} from '../routes/app/events/costSaveBar.ts';
 import { NotFound } from '../routes/public/NotFound.tsx';
 import { AssistantAside, AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
 import { panelStateOf, startOf } from './assistantPanel.ts';
@@ -309,13 +314,7 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
     const held = bar.current;
     const room = form.current;
     if (held == null || room == null) return undefined;
-    const measure = () => room.style.setProperty('--mcostBar', `${held.offsetHeight}px`);
-    measure();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const watch = new ResizeObserver(measure);
-    watch.observe(held);
-
-    return () => watch.disconnect();
+    return observeSaveBar(room, held);
   }, [hasBar]);
 
   useEffect(() => {
@@ -329,8 +328,9 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
 
       return;
     }
+    measureSaveBar(form.current, bar.current);
     target.focus({ preventScroll: true });
-    field.scrollIntoView?.({ block: 'nearest' });
+    revealCostField(field);
   });
 
   useEffect(() => {
@@ -392,7 +392,16 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
     .filter((course) => course.rows.length > 0);
 
   return (
-    <form ref={form} className="mcost-form" noValidate onSubmit={save}>
+    <form
+      ref={form}
+      className="mcost-form"
+      noValidate
+      onSubmit={save}
+      onFocus={(event) => {
+        const field = event.target.closest('.mcost-field');
+        if (field != null) revealCostField(field);
+      }}
+    >
       <Link id="mcost-back" className="mcost-back" to={MENU_AT}>
         <Glyph name="back" size={16} weight={2.4} />
         {CSW.backToMenu}
@@ -578,7 +587,7 @@ function CostLine({
           </div>
         </div>
         {error != null && (
-          <p id={`${id}-error`} className="desk-error">
+          <p id={`${id}-error`} className="desk-error mcost-error">
             <Glyph name="alert" size={15} weight={2.2} />
             {error}
           </p>

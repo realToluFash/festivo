@@ -6,6 +6,9 @@ export const AUTO_STATES = [
   'live',
   'bycEmailOnly',
   'bycPaidOn',
+  'bycPaidOnEs',
+  'bycPaidOnFr',
+  'bycPaidOnPt',
   'alreadyGone',
   'alreadyGonePaid',
   'alreadyGoneRecovery',
@@ -23,6 +26,8 @@ export const AUTO_STATES = [
   'confirmBefore',
   'confirmBeforeOne',
   'viewOnly',
+  'remindersSmsOn',
+  'remindersSmsNone',
 ] as const;
 
 export type AutoStateName = (typeof AUTO_STATES)[number];
@@ -32,6 +37,12 @@ export const AUTO_STATE_WHAT: Record<AutoStateName, string> = {
   bycEmailOnly:
     'Before you come by email only: Also by SMS and WhatsApp off, with what it would add',
   bycPaidOn: 'Before you come also by SMS and WhatsApp: 12 guests, with its credits',
+  bycPaidOnEs:
+    'The same in Spanish: Por SMS y WhatsApp, Activado, Aproximadamente 56 créditos, the estimate below on a phone',
+  bycPaidOnFr:
+    'The same in French: Par SMS et WhatsApp, Activé, Environ 56 crédits, WhatsApp kept whole',
+  bycPaidOnPt:
+    'The same in Portuguese: Por SMS e WhatsApp, Ativado, Cerca de 56 créditos, WhatsApp kept whole',
   alreadyGone:
     'The day’s Before you come has gone: Sent on, and what texting the guests with no email would take',
   alreadyGonePaid:
@@ -52,6 +63,8 @@ export const AUTO_STATE_WHAT: Record<AutoStateName, string> = {
   confirmBefore: 'Turning off Before you come, many waiting (9 it can reach by email)',
   confirmBeforeOne: 'Turning off Before you come, one waiting',
   viewOnly: 'Without messages.manage: the switches show On or Off and cannot be pressed',
+  remindersSmsOn: 'Reminders to answer also by SMS: its credits beside the switch',
+  remindersSmsNone: 'Also by SMS with nothing to count: no figure, the switch still shows',
 };
 
 export function autoStateOf(raw: string | null | undefined): AutoStateName {
@@ -95,11 +108,45 @@ export type AutoState = {
   on: Record<AutoKey, boolean>;
   /** Before you come's own SMS and WhatsApp setting, off by default: Make live's checkbox, and the row's second switch (sc-4329, sc-5937). */
   paid: boolean;
+  /** Reminders to answer's own SMS setting, off by default: the invitation's checkbox, and the row's second switch (sc-163997). */
+  remindersSms: boolean;
   loading: boolean;
   confirm: AutoKey | null;
   said: string;
   /** Before you come's recovery texts and WhatsApps still waiting from Who it reached (sc-172092): Turn off counts and cancels them. */
   recovering?: number;
+  /** The paid-texts row in another locale, for its narrow layout (sc-183125): the rest of the card stays English. */
+  lang?: PaidLang;
+};
+
+export type PaidLang = 'es' | 'fr' | 'pt';
+
+/** eventMessages.automatic's beforeTexts, credits and on/off, word for word from the app's catalogues. */
+const PAID_WORDS: Record<
+  PaidLang,
+  { name: string; one: string; other: string; on: string; off: string }
+> = {
+  es: {
+    name: 'Por SMS y WhatsApp',
+    one: 'Aproximadamente {count} crédito',
+    other: 'Aproximadamente {count} créditos',
+    on: 'Activado',
+    off: 'Desactivado',
+  },
+  fr: {
+    name: 'Par SMS et WhatsApp',
+    one: 'Environ {count} crédit',
+    other: 'Environ {count} crédits',
+    on: 'Activé',
+    off: 'Désactivé',
+  },
+  pt: {
+    name: 'Por SMS e WhatsApp',
+    one: 'Cerca de {count} crédito',
+    other: 'Cerca de {count} créditos',
+    on: 'Ativado',
+    off: 'Desativado',
+  },
 };
 
 export const EVENT = 'Adaeze and Tobi’s wedding';
@@ -144,6 +191,12 @@ export const AW = {
   turnOff: 'Turn off',
   keepOn: 'Keep it on',
   paid: 'Also by SMS and WhatsApp',
+  remindersPaid: 'Also by SMS',
+  tick: 'Also send Reminders to answer by SMS',
+  tickCost_one: 'Up to about {count} credit if nobody answers.',
+  tickCost_other: 'Up to about {count} credits if nobody answers.',
+  tickMissed_one: 'Without SMS, {n} guest with no email address will miss these reminders.',
+  tickMissed_other: 'Without SMS, {n} guests with no email address will miss these reminders.',
   remindersLine_one:
     'Reminders to answer then go out too. Their texts use up to about {count} credit if nobody answers.',
   remindersLine_other:
@@ -456,11 +509,32 @@ function ratedPhone(country: string | undefined, by: Phone['by']): Phone | null 
     : null;
 }
 
-/** The line under Make live's and an invitation's credit lines (sc-5937): left out at 0 or with Reminders to answer off. */
-export function remindersLine(count: number, on = true): string | null {
-  if (!on || count <= 0) return null;
+/** The line under Make live's and an invitation's credit lines (sc-5937): left out at 0, with Reminders to answer off, and while its SMS setting is off (sc-163997). */
+export function remindersLine(count: number, on = true, sms = true): string | null {
+  if (!on || !sms || count <= 0) return null;
 
   return fill(count === 1 ? AW.remindersLine_one : AW.remindersLine_other, { count });
+}
+
+export type RemindersTick = { label: string; cost: string; missed: string | null };
+
+/** sc-163997's checkbox in that line's place while the setting is off: {count} what ticking it adds, {missed} the SMS guests with no email address, left out at 0. */
+export function remindersTick(
+  count: number,
+  missed: number,
+  on: boolean,
+  sms: boolean,
+): RemindersTick | null {
+  if (!on || sms || count <= 0) return null;
+
+  return {
+    label: AW.tick,
+    cost: fill(count === 1 ? AW.tickCost_one : AW.tickCost_other, { count }),
+    missed:
+      missed <= 0
+        ? null
+        : fill(missed === 1 ? AW.tickMissed_one : AW.tickMissed_other, { n: missed }),
+  };
 }
 
 export function smsDateOf(at: Date, timeZone = 'UTC'): string {
@@ -487,7 +561,13 @@ export function creditsWords(count: number): string {
   return count === 1 ? fill(AW.credits_one, { count }) : fill(AW.credits_other, { count });
 }
 
-export type PaidView = { name: string; on: boolean; live: boolean; credits: string | null };
+export type PaidView = {
+  name: string;
+  on: boolean;
+  live: boolean;
+  credits: string | null;
+  words: { on: string; off: string };
+};
 
 export type RowView = {
   key: AutoKey;
@@ -500,8 +580,6 @@ export type RowView = {
   next: string | null;
   gone: string | null;
   unavailable: string | null;
-  /** Reminders to answer's own figure under its description (sc-5937); Before you come's sits beside its second switch instead. */
-  credits: string | null;
   paid: PaidView | null;
 };
 
@@ -526,31 +604,43 @@ export function rowOf(s: AutoState, key: AutoKey): RowView {
     next: shownOn ? nextLine(plan, key, key === 'before' && s.paid) : null,
     gone: shownOn && key === 'before' ? goneLine(plan, s.paid) : null,
     unavailable: gone ? AW.unavailable : null,
-    credits: shownOn && key === 'reminders' ? remindersFigure(s) : null,
-    paid: shownOn && key === 'before' ? paidOf(s) : null,
+    paid: !shownOn ? null : key === 'before' ? paidOf(s) : remindersPaidOf(s),
   };
 }
 
-function remindersFigure(s: AutoState): string | null {
+/** Switched on, the row's figure; off, what switching it on would add, which is the same count (sc-163997). */
+function remindersPaidOf(s: AutoState): PaidView {
   const credits = remindersCredits(s.plan, cardAbout(s.plan), s.on.before && s.paid);
 
-  return credits > 0 ? creditsWords(credits) : null;
+  return {
+    name: AW.remindersPaid,
+    on: s.remindersSms,
+    live: s.plan.published,
+    credits: credits > 0 ? creditsWords(credits) : null,
+    words: { on: AW.on, off: AW.off },
+  };
 }
 
 /** Switched off, the difference switching it on makes: its texts, less the eve reminders a working Reminders to answer would then stop counting. */
 function paidOf(s: AutoState): PaidView {
   const about = cardAbout(s.plan);
   const overlap =
-    s.paid || !s.on.reminders || unavailable(s.plan, 'reminders')
+    s.paid || !s.on.reminders || !s.remindersSms || unavailable(s.plan, 'reminders')
       ? 0
       : remindersCredits(s.plan, about, false) - remindersCredits(s.plan, about, true);
   const credits = paidCredits(s.plan, s.paid) - overlap;
+  const words = s.lang == null ? null : PAID_WORDS[s.lang];
+  const figure =
+    words == null
+      ? creditsWords(credits)
+      : fill(credits === 1 ? words.one : words.other, { count: credits });
 
   return {
-    name: AW.paid,
+    name: words?.name ?? AW.paid,
     on: s.paid,
     live: s.plan.published,
-    credits: credits > 0 ? creditsWords(credits) : null,
+    credits: credits > 0 ? figure : null,
+    words: words ?? { on: AW.on, off: AW.off },
   };
 }
 
@@ -562,6 +652,17 @@ export function pressPaid(s: AutoState): AutoState {
     ...s,
     paid,
     said: fill(paid ? SAID_WORDS.isOn : SAID_WORDS.isOff, { name: AW.paid }),
+  };
+}
+
+export function pressRemindersSms(s: AutoState): AutoState {
+  if (rowOf(s, 'reminders').paid?.live !== true) return s;
+  const remindersSms = !s.remindersSms;
+
+  return {
+    ...s,
+    remindersSms,
+    said: fill(remindersSms ? SAID_WORDS.isOn : SAID_WORDS.isOff, { name: AW.remindersPaid }),
   };
 }
 
@@ -684,6 +785,7 @@ export function seed(name: AutoStateName): AutoState {
     plan: PLAN,
     on: { reminders: true, before: true },
     paid: false,
+    remindersSms: false,
     loading: false,
     confirm: null,
     said: '',
@@ -733,6 +835,12 @@ export function seed(name: AutoStateName): AutoState {
       };
     case 'bycPaidOn':
       return { ...base, paid: true };
+    case 'bycPaidOnEs':
+      return { ...base, paid: true, lang: 'es' };
+    case 'bycPaidOnFr':
+      return { ...base, paid: true, lang: 'fr' };
+    case 'bycPaidOnPt':
+      return { ...base, paid: true, lang: 'pt' };
     case 'alreadyGone':
       return {
         ...base,
@@ -788,6 +896,10 @@ export function seed(name: AutoStateName): AutoState {
         },
         'before',
       );
+    case 'remindersSmsOn':
+      return { ...base, remindersSms: true };
+    case 'remindersSmsNone':
+      return { ...seed('nextNone'), remindersSms: true };
     case 'viewOnly':
     case 'live':
     case 'bycEmailOnly':

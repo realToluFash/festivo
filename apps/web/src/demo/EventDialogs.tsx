@@ -12,6 +12,7 @@ import { Glyph } from '../components/Glyph.tsx';
 import { LayersContext, useDeskDialog } from '../layers.ts';
 import { AskOwner, AskSwitches } from './LimitAsk.tsx';
 import { type Owners } from './limitReached.ts';
+import { liftLine, lifterOf, planButtonLabel, planButtonOf } from './planLift.ts';
 import { Ask, Dialog } from '../components/SettingsParts.tsx';
 import {
   type Refusal,
@@ -426,6 +427,8 @@ function Refusal({
         : DW.planTitle(plan.limit);
   const [offline, setOffline] = useState(false);
   const [owners, setOwners] = useState<Owners>('several');
+  // sc-181860: the sample is on Free; a raised limit names no plan.
+  const lifter = plan == null || raised != null ? null : lifterOf('people', 'free', plan.count);
 
   return (
     <Dialog title={title} verb={null} dismiss={DW.backToForm} onDismiss={onBack} onConfirm={onBack}>
@@ -454,9 +457,10 @@ function Refusal({
         {DW.kept}
       </p>
       <p className="ev-copy-untick">{DW.untick}</p>
+      {lifter != null && <p className="desk-line is-ink">{liftLine('people', lifter)}</p>}
       {plan != null && billing && (
         <button type="button" className="button">
-          {DW.changePlan}
+          {planButtonLabel(planButtonOf(lifter, 'free', true))}
         </button>
       )}
       {plan != null && !billing && (

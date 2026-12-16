@@ -4,37 +4,33 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Controller;
 
+use App\Domain\Messaging\Webhook\MailProviderGate;
 use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Http\Access\Policy\PublicAccess;
-use Psl\Iter;
 use Psl\Json;
-use Psl\Str;
 use Psl\Type;
-use Psl\Vec;
 use SensitiveParameter;
-use Symfony\Component\HttpFoundation\IpUtils;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Throwable;
 
-/** Postmark signs nothing: a report needs HTTPS, the basic-auth credentials and an address in the ranges, and an unset secret or unset ranges refuse every one. */
+/** Postmark's delivery reports (sc-4332), admitted by MailProviderGate. */
 #[PublicAccess]
 final readonly class MailWebhookController
 {
     public function __construct(
         private MailWebhook $mailWebhook,
+        private MailProviderGate $mailProviderGate,
         #[SensitiveParameter]
         private string $secret,
-        private string $allowedRanges,
-        private string $appEnv,
     ) {
     }
 
     #[Route('/api/webhooks/mail', name: 'webhook_mail', methods: ['POST'])]
     public function report(Request $request): Response
     {
-        if (!$this->admits($request)) {
+        if (!$this->mailProviderGate->admits($request, $this->secret)) {
             return new Response(null, Response::HTTP_UNAUTHORIZED, ['WWW-Authenticate' => 'Basic realm="mail webhook"']);
         }
 
@@ -46,18 +42,5 @@ final readonly class MailWebhookController
         }
 
         return new Response(null, Response::HTTP_OK);
-    }
-
-    private function admits(Request $request): bool
-    {
-        $ranges = Vec\filter(Vec\map(Str\split($this->allowedRanges, ','), Str\trim(...)), static fn (string $range): bool => '' !== $range);
-        $address = $request->getClientIp();
-
-        return ($request->isSecure() || Iter\contains(['dev', 'test'], $this->appEnv))
-            && '' !== $this->secret
-            && \hash_equals($this->secret, ($request->getUser() ?? '') . ':' . ($request->getPassword() ?? ''))
-            && [] !== $ranges
-            && null !== $address
-            && IpUtils::checkIp($address, $ranges);
     }
 }

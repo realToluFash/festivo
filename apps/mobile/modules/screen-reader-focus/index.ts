@@ -8,6 +8,8 @@ interface ScreenReaderFocus {
   holds(viewTag: number): Promise<boolean>;
   /** Android only, absent on older builds. Resolves true if TalkBack takes focus or already has focus on or inside the view, and false if the view is hidden or focus fails. */
   focus?: (viewTag: number) => Promise<boolean>;
+  watchFocusHandoff?: (tag: number, key: string, stops: readonly [string, string]) => Promise<void>;
+  stopFocusHandoff?: (key: string) => Promise<void>;
   watchListFocus?: (
     viewTag: number,
     sectionIds: readonly string[],
@@ -17,6 +19,9 @@ interface ScreenReaderFocus {
   unwatchListFocus?: (viewTag: number) => Promise<void>;
   /** Android only, absent on older builds. Resolves true when the input's Tab link is set. */
   setInputNextFocusForward?: (viewTag: number, nextTag: number) => Promise<boolean>;
+  beginDockedPanelFocus?: (openerTag: number) => Promise<boolean>;
+  finishDockedPanelFocus?: (openerTag: number, stops: readonly number[]) => Promise<boolean>;
+  cancelDockedPanelFocus?: (openerTag: number) => Promise<void>;
 }
 
 /** Absent from a build made before it was added. */

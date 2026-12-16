@@ -36,7 +36,7 @@ import { AlertLine } from './AlertLine.tsx';
 import { EventField } from './EventEdits.tsx';
 import { TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
-import { DeliveryMark, MessageGlyph } from './MessageMarks.tsx';
+import { MessageGlyph } from './MessageMarks.tsx';
 import {
   MessagesStopNotice,
   StopRefusalLine,
@@ -50,6 +50,7 @@ import { Pill } from './SettingsParts.tsx';
 import { Sheet } from './Sheet.tsx';
 import { FocusedScreen, TextAction } from './Summary.tsx';
 import { Text } from './Text.tsx';
+import { MessageSheetHead } from './messages/MessageSheetHead.tsx';
 
 type Figures = Extract<ChangeNoticeCheck, { allTold: false }>;
 
@@ -605,15 +606,13 @@ function TellSheet({
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
       >
-        <Text
-          size={22}
-          weight="bold"
-          accessibilityRole="header"
-          style={styles.title}
-          testID="messages.tell.title"
-        >
-          {title}
-        </Text>
+        <MessageSheetHead
+          title={title}
+          close={t('tellGuests.notNow')}
+          onClose={() => onClose(null)}
+          busy={busy}
+          titleTestID="messages.tell.title"
+        />
         {parts}
         <Pill
           label={t('tellGuests.send')}
@@ -708,32 +707,26 @@ function TellCost({ figures }: { figures: Figures }) {
     <View style={styles.cost} testID="messages.tell.cost">
       {lines.map((one) =>
         one.kind === 'uses' ? (
-          <Text key={one.kind} size={14} weight="medium" style={[styles.line14, styles.figures]}>
-            {one.after == null
-              ? t(`eventMessages.${one.key}`, { count: one.count })
-              : `${t(`eventMessages.${one.key}`, { count: one.count })} ${t('eventMessages.creditsAfter', { count: one.after })}`}
-          </Text>
-        ) : one.kind === 'emailEitherWay' ? (
-          <View key={one.kind} style={styles.info}>
-            <View style={styles.markTop}>
-              <Glyph name="mail" size={15} ink={tokens.colorInkSecondary} weight={2} />
-            </View>
-            <Text size={14} weight="medium" style={[styles.grow, styles.line14]}>
-              {t('eventMessages.emailEitherWay')}
+          <View key={one.kind}>
+            <Text size={14} weight="medium" style={[styles.line14, styles.figures]}>
+              {t(`eventMessages.${one.key}`, { count: one.count })}
             </Text>
+            {one.after != null && (
+              <Text size={14} weight="medium" style={[styles.line14, styles.figures]}>
+                {t('tellGuests.balanceAfter', { count: one.after })}
+              </Text>
+            )}
           </View>
-        ) : one.kind === 'waits' || one.kind === 'tellWaits' ? (
+        ) : (
           <View key={one.key} style={styles.info} testID="messages.tell.held">
             <View style={styles.markTop}>
-              <DeliveryMark mark="sending" side={15} />
+              <Glyph name="clock" size={15} ink={tokens.colorAttentionText} weight={2.2} />
             </View>
-            <Text size={14} weight="semibold" style={[styles.grow, styles.line14, styles.held]}>
-              {t(one.kind === 'tellWaits' ? `tellGuests.${one.key}` : `eventMessages.${one.key}`, {
-                count: one.count,
-              })}
+            <Text size={14} weight="medium" style={[styles.grow, styles.line14, styles.held]}>
+              {t(`tellGuests.${one.key}`, { count: one.count })}
             </Text>
           </View>
-        ) : null,
+        ),
       )}
       {wait != null && (
         <View style={styles.info} testID="messages.tell.quiet">
@@ -764,7 +757,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
     paddingBottom: tokens.spaceXl,
   },
-  title: { letterSpacing: 22 * -0.015, lineHeight: 22 * 1.2 },
   block: { gap: 7 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   pill: {

@@ -15,8 +15,11 @@ import {
   formatReceiptMoment,
   rowWhen,
 } from '@soirely/domain';
-import type { TFunction } from 'i18next';
+import { createInstance, type TFunction } from 'i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import en from '../i18n/locales/en.json';
+import fr from '../i18n/locales/fr.json';
 
 import {
   ALL_GUESTS,
@@ -31,9 +34,10 @@ import {
   countedFor,
   deliveryLines,
   firstOver,
-  followChip,
+  followAudience,
   followFoot,
   headLine,
+  reachedHeaderLine,
   inputOf,
   latestAsks,
   messageTitle,
@@ -98,6 +102,32 @@ describe('the time below a sent host message (sc-176555)', () => {
     const message = sent('2026-12-15T07:59:55Z', '2026-12-15T08:00:05Z');
 
     expect(sentMessageTime(message, now, timeZone, 'en')).toBe('23:59');
+  });
+});
+
+describe('the subtitle above the nobody-left receipt (sc-174692)', () => {
+  const invitation = {
+    audience: 'all',
+    conditions: null,
+    kind: 'invitation',
+    state: 'sent',
+    sentAt: '2026-10-12T08:59:50Z',
+    wentAt: '2026-10-12T09:00:00Z',
+    goesAt: null,
+    people: 3,
+  } as const;
+  const zone = 'Africa/Lagos';
+
+  it('names the original audience and channels and shows when it went in the event zone', () => {
+    expect(reachedHeaderLine(t, { ...invitation, channels: ['email', 'sms'] }, zone, 'en')).toBe(
+      'eventMessages.toAll · eventMessages.email and eventMessages.sms · Mon, Oct 12, 10:00',
+    );
+  });
+
+  it('shows the page label and time for a send without channels or a separate dispatch time', () => {
+    expect(reachedHeaderLine(t, { ...invitation, channels: [], wentAt: null }, zone, 'en')).toBe(
+      'eventMessages.toAll · eventMessages.headOnTheirPage · Mon, Oct 12, 09:59',
+    );
   });
 });
 
@@ -362,25 +392,24 @@ describe('the limits (sc-32077)', () => {
 });
 
 describe('the line a phone’s check shows for To (sc-126757, qa3’s #131502)', () => {
-  const words = ((key: string, values?: Record<string, unknown>) =>
+  const words = ((key: string) =>
     ({
-      'eventMessages.toAudience': `To ${String(values?.audience)}`,
       'eventMessages.headEmail': 'Email',
       'eventMessages.sms': 'SMS',
       'eventMessages.whatsApp': 'WhatsApp',
     })[key] ?? key) as unknown as TFunction;
 
   it('folds To, its chip and what is ticked into one line, as the demo has it', () => {
-    expect(checkLine(words, 'Coming · 96', ['email', 'sms'], 'en')).toBe(
+    expect(checkLine(words, 'To Coming · 96', ['email', 'sms'], 'en')).toBe(
       'To Coming · 96 · Email and SMS',
     );
-    expect(checkLine(words, 'All guests · 96', ['email', 'sms', 'whatsapp'], 'en')).toBe(
+    expect(checkLine(words, 'To All guests · 96', ['email', 'sms', 'whatsapp'], 'en')).toBe(
       'To All guests · 96 · Email, SMS and WhatsApp',
     );
   });
 
   it('names only who it goes to when nothing is ticked', () => {
-    expect(checkLine(words, 'Coming · 96', [], 'en')).toBe('To Coming · 96');
+    expect(checkLine(words, 'To Coming · 96', [], 'en')).toBe('To Coming · 96');
   });
 });
 
@@ -426,6 +455,42 @@ describe('the head of an opened message (sc-117928)', () => {
       '130 guests · Email, SMS and WhatsApp',
     );
   });
+
+  it.each([
+    [1, 1, false],
+    [1, 1, true],
+    [4, 4, false],
+    [4, 4, true],
+    [1, 0, false],
+    [1, 0, true],
+  ])(
+    'uses the original change audience of %i with %i remaining and channels %s',
+    (people, followUpRecipients, toldByChannels) => {
+      const translate = vi.fn(words);
+      const channels: Parameters<typeof headLine>[1]['channels'] = toldByChannels
+        ? ['email', 'sms']
+        : [];
+      const receipt = {
+        ...sent,
+        kind: 'change' as const,
+        channels,
+        people,
+        followUpRecipients,
+        noRecipientsLeft: followUpRecipients === 0,
+      };
+
+      headLine(translate as unknown as TFunction, receipt, 'en');
+
+      if (toldByChannels) {
+        expect(translate).toHaveBeenCalledWith('eventMessages.headToldBy', {
+          count: people,
+          channels: 'Email and SMS',
+        });
+      } else {
+        expect(translate).toHaveBeenCalledWith('eventMessages.headOnTheirPage', { count: people });
+      }
+    },
+  );
 
   it.each([
     ['one channel', ['email'], 'To all guests · 96 · on their page · told by Email'],
@@ -1045,10 +1110,45 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
   });
 
   it('locks To to the first message’s audience and how many it went to', () => {
-    expect(followChip(t, first, 7, 'en')).toBe('eventMessages.allGuests · 7');
+    expect(followAudience(t, first, 7, 'en').chip).toBe('eventMessages.allGuests · 7');
     expect(
-      followChip(t, { audience: 'conditions', conditions: [{ type: 'notReplied' }] }, 1, 'en'),
+      followAudience(t, { audience: 'conditions', conditions: [{ type: 'notReplied' }] }, 1, 'en')
+        .chip,
     ).toBe('eventMessages.hasntReplied · 1');
+  });
+
+  it.each([
+    ['en', en, 'To Guests who… Has an email address · 6 · Email'],
+    ['fr', fr, 'À : Invités qui… A une adresse e-mail · 6 · e-mail'],
+  ] as const)(
+    'labels a conditions audience once in a %s follow-up check',
+    async (locale, translation, expected) => {
+      const words = await createInstance().init({
+        lng: locale,
+        resources: { [locale]: { translation } },
+      });
+      const audience = followAudience(
+        words,
+        { audience: 'conditions', conditions: [{ type: 'hasEmail' }] },
+        6,
+        locale,
+      );
+
+      expect(checkLine(words, audience.to, ['email'], locale)).toBe(expected);
+    },
+  );
+
+  it('shows only the audience in the chip for a removed or erased guest', () => {
+    const change = {
+      ...first,
+      kind: 'change',
+      audience: 'chosen',
+      changeAudience: { kind: 'link', name: null, mixed: false, gone: true },
+    } as const;
+    const translate = vi.fn(t);
+
+    expect(followAudience(translate, change, 1, 'en').chip).toBe('tellGuests.goneAudience');
+    expect(translate).toHaveBeenCalledWith('tellGuests.goneAudience');
   });
 });
 

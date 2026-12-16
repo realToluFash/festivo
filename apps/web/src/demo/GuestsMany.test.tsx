@@ -149,6 +149,30 @@ describe('select many guests (sc-3776)', () => {
     await waitFor(() => expect(page()).toContain('4 moved to Bride’s side.'));
   });
 
+  it('takes Nothing removed away with the selection as it was (sc-181699)', SLOW, async () => {
+    await open('nothingRemoved');
+    expect(page()).toContain('Nothing removed.');
+    expect(screen.queryByRole('region', { name: 'Selected guests' })).toBeNull();
+    const before = screen.getByRole<HTMLInputElement>('checkbox', {
+      name: /^Select all \d+ shown$/u,
+    });
+    const was = { checked: before.checked, indeterminate: before.indeterminate };
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the selection' }));
+
+    await waitFor(() => expect(page()).not.toContain('Nothing removed.'));
+    const all = screen.getByRole<HTMLInputElement>('checkbox', { name: /^Select all \d+ shown$/u });
+    await waitFor(() => expect(document.activeElement).toBe(all));
+    expect({ checked: all.checked, indeterminate: all.indeterminate }).toEqual(was);
+    expect(was).toEqual({ checked: false, indeterminate: true });
+    expect(bar().textContent).toContain('1 selected');
+    expect(within(bar()).getByRole('button', { name: 'Remove from the list' })).toBeTruthy();
+    expect(within(bar()).getByRole('button', { name: 'Clear' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: /^Kwame Mensah/u })).toHaveProperty(
+      'checked',
+      true,
+    );
+  });
+
   it('shows the empty event under Undo once everyone is removed (sc-50772)', SLOW, async () => {
     await open('removedAll');
     expect(page()).toContain('removed.');
@@ -347,5 +371,27 @@ describe('select many guests (sc-3776)', () => {
     await open('viewOnly');
     expect(screen.queryAllByRole('checkbox')).toEqual([]);
     expect(screen.queryByRole('region', { name: 'Selected guests' })).toBeNull();
+  });
+});
+
+describe('the empty event in French beside the line at its cap (sc-178168, #182972)', () => {
+  it('says the removal, No guests yet and Add guest in the product’s French', SLOW, async () => {
+    await open('removedAll&locale=fr');
+
+    expect(cardSays()).toBe('Aucun invité pour l’instant');
+    expect(screen.getByRole('button', { name: 'Ajouter un invité' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Annuler' })).toBeTruthy();
+    expect(page()).toContain(
+      'Vous avez retiré 101 invités de la liste, ainsi que 55 accompagnants.',
+    );
+  });
+
+  it('words the line with guests kept and its seconds in French too', SLOW, async () => {
+    await open('removedTwelveKept&locale=fr');
+
+    const said = document.querySelector('.gm-line p');
+    expect(said?.getAttribute('lang')).toBe('fr');
+    expect(said?.textContent).not.toMatch(/not changed|has arrived/);
+    expect(said?.textContent).toMatch(/12 invités inchangés\s:\sarrivée enregistrée pour/);
   });
 });

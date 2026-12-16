@@ -309,6 +309,20 @@ describe('The credits warning on Messages (sc-163882)', () => {
     expect(document.getElementById('am-reminders-when')?.contains(mark)).toBe(true);
   });
 
+  it('marks Before you come below the paid-channel inset and describes its switch', async () => {
+    at(`${MESSAGES}/automatic`, {
+      [CARD_PATH]: () => json(card([BEFORE_WARNING])),
+    });
+
+    const mark = await screen.findByText('Not enough credits to send on Thursday, Nov 14 at 10:00');
+    const texts = screen.getByRole('switch', { name: 'Also by SMS and WhatsApp' });
+    const inset = texts.closest('.am-paid');
+
+    expect(inset?.nextElementSibling).toBe(mark);
+    expect(texts.getAttribute('aria-describedby')?.split(' ')).toContain(mark.id);
+    expect(mark.closest('a, button')).toBeNull();
+  });
+
   it(
     'raises and clears the banner and the row mark on an open page without a reload',
     { timeout: 15_000 },
@@ -327,16 +341,17 @@ describe('The credits warning on Messages (sc-163882)', () => {
         });
         await waitFor(() => expect(banners()).toHaveLength(1));
         await screen.findByText('Not enough credits to send on Sunday, Nov 10 at 10:00');
-        const hub = () =>
-          [...StubSource.made]
-            .reverse()
-            .find((one) =>
-              decodeURIComponent(String(one.url)).includes(realtimeTopic('EventMessages', 'ev_1')),
-            );
-        await waitFor(() => expect(hub()).toBeDefined());
+        const topic = realtimeTopic('EventMessages', 'ev_1');
+        const listeners = () =>
+          StubSource.made.filter(
+            (source) =>
+              source.readyState !== StubSource.CLOSED &&
+              new URL(source.url).searchParams.getAll('topic').includes(topic),
+          );
+        await waitFor(() => expect(listeners().length).toBeGreaterThan(0));
 
         now = [];
-        hub()?.publish();
+        for (const source of listeners()) source.publish();
         await waitFor(
           () =>
             expect(
@@ -349,7 +364,7 @@ describe('The credits warning on Messages (sc-163882)', () => {
         await waitFor(() => expect(document.querySelector('.credits-warning-banner')).toBeNull());
 
         now = [{ ...REMINDERS, id: 'w_3' }, BEFORE_WARNING];
-        hub()?.publish();
+        for (const source of listeners()) source.publish();
         await waitFor(() => expect(banners()).toHaveLength(2), { timeout: HUB_READS_APART });
         expect(banners().map((one) => one.classList.contains('is-arriving'))).toEqual([true, true]);
         expect(screen.getAllByText(/^Not enough credits to send on /u)).toHaveLength(2);

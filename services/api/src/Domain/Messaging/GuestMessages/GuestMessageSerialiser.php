@@ -63,6 +63,7 @@ final readonly class GuestMessageSerialiser
         private ClockInterface $clock,
         private GuestMessageSender $guestMessageSender,
         private GuestMessageTolds $guestMessageTolds,
+        private GuestMessageLooks $guestMessageLooks,
         private ChangeNoticeWording $changeNoticeWording,
         private UntoldChanges $untoldChanges,
         private LocaleSwitcher $locale,
@@ -81,10 +82,13 @@ final readonly class GuestMessageSerialiser
         }
 
         $ids = Vec\map($messages, static fn (GuestMessage $message): string => $message->getId()->toRfc4122());
-        $tolds = $this->guestMessageTolds->guestsOn($ids);
-        $present = Dict\flip($this->notRemoved(Vec\unique([...Vec\flat_map($messages, static fn (GuestMessage $message): array => $message->getWentTo() ?? []), ...Vec\flatten(Vec\values($tolds))])));
+        $knownReached = $this->guestMessageTolds->guestsOn($ids);
+        foreach ($this->guestMessageLooks->on($ids) as $id => $guests) {
+            $knownReached[$id] = [...$knownReached[$id] ?? [], ...Vec\keys($guests)];
+        }
+        $present = Dict\flip($this->notRemoved(Vec\unique([...Vec\flat_map($messages, static fn (GuestMessage $message): array => $message->getWentTo() ?? []), ...Vec\flatten(Vec\values($knownReached))])));
         $isPresent = static fn (string $guestId): bool => isset($present[$guestId]);
-        $counts = $this->counts(GuestMessageNotice::NAME, $ids, NotificationDeliveryStatus::cases(), Dict\map($tolds, static fn (array $guests): array => Vec\filter($guests, $isPresent)), true);
+        $counts = $this->counts(GuestMessageNotice::NAME, $ids, NotificationDeliveryStatus::cases(), Dict\map($knownReached, static fn (array $guests): array => Vec\filter($guests, $isPresent)), true);
 
         $shown = $this->guestConditions->shownEach($messages[0]->getEvent(), Vec\map($messages, static fn (GuestMessage $message): array => $message->getConditions() ?? []));
         $dues = $this->dues(Vec\map($messages, static fn (GuestMessage $message): string => $message->getId()->toRfc4122()));
@@ -116,6 +120,8 @@ final readonly class GuestMessageSerialiser
         $deliveries = $this->presentDeliveries($message, $addresses);
         $told = $this->guestMessageTolds->on($id);
         $told = Dict\select_keys($told, $this->notRemoved(Vec\keys($told)));
+        $seen = $this->guestMessageLooks->on([$id])[$id] ?? [];
+        $seen = Dict\select_keys($seen, $this->notRemoved(Vec\keys($seen)));
         $untold = $this->untold($message, $deliveries);
         $summary = $this->summary(
             $message,
@@ -125,6 +131,13 @@ final readonly class GuestMessageSerialiser
             [] !== $deliveries || [] !== $untold,
             $this->changeRecipientNames([$message]),
         );
+        $followUpRecipients = null;
+        if (self::SENT === $summary['state'] && null === $message->getFollows()) {
+            $recipients = $this->guestMessageSender->recipientsOf($message);
+            if (null !== $message->getWentTo() || [] !== $recipients) {
+                $followUpRecipients = Iter\count($this->notRemoved($recipients));
+            }
+        }
 
         return [
             ...$summary,
@@ -133,13 +146,15 @@ final readonly class GuestMessageSerialiser
                 self::COUNTDOWN, self::SCHEDULED => $this->guestMessageSender->people($message),
                 default => null,
             },
+            'followUpRecipients' => $followUpRecipients,
             'message' => $message->getBody(),
             ...($message->isChange() ? ['changePreview' => $this->changeNoticeWording->preview($message, $this->locale->getLocale(), $this->untoldChanges->itemsWithNames(self::changeLines($message)))] : []),
             'guestIds' => $message->getChosenGuestIds(),
-            'reached' => self::reached($deliveries, Vec\keys($told)),
+            'reached' => self::reached($deliveries, [...Vec\keys($told), ...Vec\keys($seen)]),
             'deliveries' => $deliveries,
             'untold' => $untold,
             'told' => [] === $told ? new stdClass() : $told,
+            'pageSeen' => [] === $seen ? new stdClass() : $seen,
             'updated' => $this->updated($id) ?: new stdClass(),
             'sending' => self::sending($deliveries),
         ];

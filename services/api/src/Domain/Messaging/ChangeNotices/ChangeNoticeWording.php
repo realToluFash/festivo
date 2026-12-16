@@ -86,24 +86,9 @@ final readonly class ChangeNoticeWording
      *
      * @return list<string>
      */
-    public function lines(Event $event, array $lines, string $locale, bool $sms = false): array
+    public function pageLines(Event $event, array $lines, string $locale): array
     {
-        $several = Iter\count(self::kindsOf($lines)) > 1;
-        $read = [];
-
-        foreach ($lines as $line) {
-            if ($several) {
-                $read[] = $this->trans('change_notice.item.' . $line->kind, [], $locale);
-            }
-
-            $read[] = $this->line($event, $line, $locale, $sms);
-
-            if (!$sms && ChangeLine::TABLES === $line->kind && null !== $line->detail) {
-                $read[] = $this->trans('change_notice.table', ['table' => $line->detail], $locale);
-            }
-        }
-
-        return $read;
+        return $this->lines($event, $lines, $locale, delivery: false);
     }
 
     /** @param non-empty-list<ChangeLine> $lines */
@@ -115,7 +100,7 @@ final readonly class ChangeNoticeWording
             '',
             $this->trans('guest_message.notice.dear', ['greeting' => $guest->greeting()], $locale),
             '',
-            ...$this->lines($event, $lines, $locale),
+            ...$this->lines($event, $lines, $locale, delivery: true),
         ];
         $address = $this->newAddress($lines);
 
@@ -162,10 +147,10 @@ final readonly class ChangeNoticeWording
     /** @param non-empty-list<ChangeLine> $lines */
     public function whatsAppParameter(Event $event, array $lines, string $locale): string
     {
-        return WhatsAppParameter::of(Str\join($this->lines($event, $lines, $locale), "\n"));
+        return WhatsAppParameter::of(Str\join($this->lines($event, $lines, $locale, delivery: true), "\n"));
     }
 
-    public function line(Event $event, ChangeLine $line, string $locale, bool $sms = false): string
+    public function line(Event $event, ChangeLine $line, string $locale, bool $sms = false, bool $delivery = false): string
     {
         $was = $line->was;
         $is = $line->is;
@@ -175,8 +160,34 @@ final readonly class ChangeNoticeWording
             ChangeLine::START_TIME => $this->trans('change_notice.line.startTime', ['new' => $is->startTime, 'old' => $was->startTime], $locale),
             ChangeLine::VENUE, ChangeLine::VENUE_ADDED, ChangeLine::VENUE_GONE => $this->venueLine($was, $is, $locale),
             ChangeLine::VENUE_ADDRESS_ADDED => $this->trans('change_notice.line.venueAddressAdded', ['venue' => $is->venueName ?? '', 'address' => $is->venueAddress ?? ''], $locale),
+            ChangeLine::CALLED_OFF, ChangeLine::ENDED_EARLY => $this->trans('change_notice.line.' . $line->kind, ['event' => $event->getName(), 'punctuation' => $sms || $delivery ? 'plain' : 'typographic'], $locale),
             default => $this->trans('change_notice.line.' . $line->kind, ['event' => $event->getName()], $locale),
         };
+    }
+
+    /**
+     * @param non-empty-list<ChangeLine> $lines
+     *
+     * @return list<string>
+     */
+    private function lines(Event $event, array $lines, string $locale, bool $delivery): array
+    {
+        $headings = $delivery && Iter\count(self::kindsOf($lines)) > 1;
+        $read = [];
+
+        foreach ($lines as $line) {
+            if ($headings) {
+                $read[] = $this->trans('change_notice.item.' . $line->kind, [], $locale);
+            }
+
+            $read[] = $this->line($event, $line, $locale, delivery: $delivery);
+
+            if (ChangeLine::TABLES === $line->kind && null !== $line->detail) {
+                $read[] = $this->trans('change_notice.table', ['table' => $line->detail], $locale);
+            }
+        }
+
+        return $read;
     }
 
     /** @param list<ChangeLine> $lines */

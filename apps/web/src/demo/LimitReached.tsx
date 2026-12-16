@@ -22,6 +22,13 @@ import {
   refusalOf,
   refusedOn,
 } from './limitReached.ts';
+import {
+  type OrgPlan,
+  PLAN_NAME,
+  planButtonLabel,
+  planButtonOf,
+  planButtonTell,
+} from './planLift.ts';
 import { SIDEBAR_EVENTS } from './settings.ts';
 import { TodaySidebar } from './TodaySidebar.tsx';
 import { SAMPLE_RETRY_AFTER, limitEndsAt } from './askLimited.ts';
@@ -55,6 +62,8 @@ function LimitPage({
   override,
   firstToEnd,
   limited = false,
+  on = 'free',
+  sold = true,
   tell,
 }: {
   limit: Limit;
@@ -63,10 +72,12 @@ function LimitPage({
   limited?: boolean;
   override?: Override;
   firstToEnd?: FirstToEnd;
+  on?: OrgPlan;
+  sold?: boolean;
   tell: Tell;
 }) {
   const [open, setOpen] = useState(true);
-  const refusal = refusalOf(limit, override, firstToEnd);
+  const refusal = refusalOf(limit, override, firstToEnd, on);
 
   return (
     <div className="desk-page">
@@ -79,7 +90,9 @@ function LimitPage({
         <div className="lr-demo-only">
           <p>
             In the demo only. Role:{' '}
-            <strong>{role === 'manage' ? 'billing.manage' : 'anyone else'}</strong>.{' '}
+            <strong>{role === 'manage' ? 'billing.manage' : 'anyone else'}</strong>. Plan:{' '}
+            <strong>{PLAN_NAME[on]}</strong>
+            {sold ? '' : ', paid plans not sold here'}.{' '}
             <Link to="/demo#demo-page-37">All the refusal’s states</Link>
           </p>
           {!open && (
@@ -95,6 +108,8 @@ function LimitPage({
           role={role}
           start={ask}
           limited={limited}
+          on={on}
+          sold={sold}
           tell={tell}
           onBack={() => {
             setOpen(false);
@@ -112,18 +127,24 @@ export function LimitRefusal({
   role,
   start,
   limited = false,
+  on = 'free',
+  sold = true,
   tell,
   onBack,
 }: {
   refusal: Refusal;
   role: Role;
   start: Ask;
+  on?: OrgPlan;
+  sold?: boolean;
   /** Opens past the hourly limit, its line already naming the minute (sc-171229). */
   limited?: boolean;
   tell: Tell;
   onBack: () => void;
 }) {
   const planWay = planWayOf(refusal, role);
+  // A raised limit names no plan, so its button stays Change plan.
+  const button = planButtonOf(refusal.plan?.line == null ? null : refusal.plan.lifter, on, sold);
   const [offline, setOffline] = useState(false);
   const [owners, setOwners] = useState<Owners>(start.now === 'sent' ? start.owners : 'several');
   const [opened] = useState(Date.now);
@@ -153,17 +174,18 @@ export function LimitRefusal({
         )}
         {planWay === 'change' && (
           <div className="lr-plan">
-            {refusal.plan?.enterprise != null && (
-              <p className="desk-line is-ink">{refusal.plan.enterprise}</p>
-            )}
+            {refusal.plan?.line != null && <p className="desk-line is-ink">{refusal.plan.line}</p>}
             <button
               type="button"
               className="button button-primary"
-              onClick={() => tell('Compare plans opens, as sc-3935 draws it.')}
+              onClick={() => tell(planButtonTell(button))}
             >
-              <span className="button-label">{LW.changePlan}</span>
+              <span className="button-label">{planButtonLabel(button)}</span>
             </button>
           </div>
+        )}
+        {planWay === 'ask' && refusal.plan?.line != null && (
+          <p className="desk-line is-ink">{refusal.plan.line}</p>
         )}
         {planWay === 'ask' && (
           <AskOwner start={first} offline={offline} owners={owners} limitUntil={limitUntil} />

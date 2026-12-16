@@ -483,6 +483,7 @@ export function FieldBox({
   off = false,
   onText,
   onDone,
+  onSubmit,
   maxLength,
   testID,
 }: {
@@ -496,6 +497,7 @@ export function FieldBox({
   off?: boolean;
   onText: (text: string) => void;
   onDone: () => void;
+  onSubmit?: (() => void) | undefined;
   maxLength?: number | undefined;
   testID: string;
 }) {
@@ -513,7 +515,7 @@ export function FieldBox({
           maxLength={maxLength}
           onChangeText={onText}
           onBlur={onDone}
-          onSubmitEditing={onDone}
+          onSubmitEditing={onSubmit ?? onDone}
           accessibilityHint={unit}
           accessibilityLabel={label}
           style={[unit != null && styles.withUnit, off === true && styles.offInk]}

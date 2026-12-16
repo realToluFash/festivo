@@ -36,6 +36,24 @@ class Permissions(unittest.TestCase):
                          ["Bash(maestro test:*)"])
         self.assertEqual(permissions.applied_path().stat().st_mode & 0o777, 0o600)
 
+    def test_a_grant_marked_codex_reaches_codex_as_the_words_its_command_starts_with(self):
+        rules = permissions.parse(json.dumps({"rules": [
+            {"rule": "Bash(xcrun simctl install:*)", "roles": ["dev5"], "ask": 1, "codex": True},
+            {"rule": "Bash(maestro test:*)", "roles": ["all"], "ask": 2}]}), "here")
+        self.assertEqual(permissions.for_codex(rules), [["xcrun", "simctl", "install"]])
+
+    def test_codex_takes_only_a_commands_first_words(self):
+        for rule in ("Bash(xcrun simctl install)", "Edit(~/x/**)", "Bash(xcrun *:*)",
+                     "mcp__playwright"):
+            with self.assertRaises(permissions.Invalid):
+                permissions.parse(json.dumps({"rules": [
+                    {"rule": rule, "roles": ["dev"], "ask": 1, "codex": True}]}), "here")
+
+    def test_the_repositorys_grants_parse_and_give_codex_the_simulator(self):
+        text = (pathlib.Path(__file__).parents[1] / "permissions.json").read_text()
+        self.assertEqual(permissions.for_codex(permissions.parse(text, "permissions.json")),
+                         [["xcrun", "simctl", verb] for verb in ("install", "list", "boot")])
+
     def test_anything_but_yes_applies_nothing(self):
         self.assertEqual(self.apply("y"), 1)
         self.assertEqual(permissions.applied(), [])

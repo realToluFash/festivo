@@ -482,7 +482,7 @@ final class GuestWhatsAppTest extends ApiTestCase
     {
         $this->webhook(['messages' => [['from' => '34612345678', 'id' => 'wamid.in', 'type' => 'text', 'text' => ['body' => 'STOP']]]], 'not-the-secret');
 
-        self::assertSame(403, $this->statusCode());
+        self::assertSame(401, $this->statusCode());
     }
 
     /** @param list<string> $channels */

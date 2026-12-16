@@ -160,7 +160,7 @@ export function Settings({
                 </div>
               ) : open === 'billing' && billing != null ? (
                 <PlanBillingA
-                  key={`${viewer.key}:${billing.state}:${billing.lang}:${billing.change?.state ?? ''}:${billing.change?.currency ?? ''}:${String(billing.change?.buyer.withTax ?? '')}`}
+                  key={`${viewer.key}:${billing.state}:${billing.lang}:${billing.change?.state ?? ''}:${billing.change?.currency ?? ''}:${billing.change?.country ?? ''}:${billing.change?.shown ?? ''}:${String(billing.change?.buyer.withTax ?? '')}`}
                   state={billing.state}
                   lang={billing.lang}
                   change={billing.change}

@@ -74,6 +74,16 @@ describe('what a pasted row needs, with the organisation’s code', () => {
     expect(rows[2]?.phone).toBe('+44 7911 123456');
   });
 
+  it('says a number with no code that +234 cannot save is invalid for Nigeria (sc-181257)', () => {
+    const issue = pasteRows('Ada 0803 111', NIGERIA)[0]?.issues.find(
+      (one) => one.kind === 'noCode',
+    );
+
+    expect(issue?.sentence).toBe(
+      'This number has no country code and is invalid for Nigeria (+234).',
+    );
+  });
+
   it('names row 6, with no name and no email, by its number as pasted', () => {
     const name = pasteRows(WORKED, NIGERIA)[5]?.issues[0];
 
@@ -97,7 +107,7 @@ describe('what a pasted row needs, with the organisation’s code', () => {
     const bisi = pasteRows(TWO_NUMBERS, NIGERIA)[7];
 
     expect(bisi?.name).toBe('Aunty Bisi');
-    expect(bisi?.issues[0]?.sentence).toMatch(/holds 2 numbers/u);
+    expect(bisi?.issues[0]?.sentence).toMatch(/has 2 phone numbers/u);
     expect(bisi?.issues[0]?.fixes.map((fix) => fix.label)).toEqual([
       'Use +234 803 111 2222',
       'Use +234 705 333 4444',
@@ -173,6 +183,16 @@ describe('the rows a paste must not let through (sc-171854, review of PR #6919)'
       'This number is too short for the UK.',
     );
     expect(pasteRows('Dr & Mrs Bello +44 7911 123456', NIGERIA)[0]?.issues).toEqual([]);
+  });
+
+  it('names the US and the Netherlands with “the”, as sc-181268 asks', () => {
+    expect(at(8).name).toBe('Mark Lee');
+    expect(sentence(8, 'phoneLength')).toBe('This number is too short for the US.');
+    expect(at(9).name).toBe('Sanne de Vries');
+    expect(sentence(9, 'phoneLength')).toBe('This number is too short for the Netherlands.');
+    expect(pasteRows('Mark +1 202 555 0123 4567', NIGERIA)[0]?.issues[0]?.sentence).toBe(
+      'This number is too long for the US.',
+    );
   });
 
   it('carries a joined line’s companions into its row', () => {

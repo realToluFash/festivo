@@ -745,4 +745,22 @@ describe('where a reply came from (sc-1291)', () => {
     expect(line('camille')).toBe('Not coming · replied Oct 20');
     expect(line('kwame')).toBe('Coming · replied Oct 2');
   });
+
+  it('names the WhatsApp button and the WhatsApp link (sc-46343)', () => {
+    const { list, pane } = guestsStart('replyFromWhatsApp', new URLSearchParams());
+    const line = (id: string) => {
+      const one = list.find((guest) => guest.id === id);
+      if (one == null) throw new Error(id);
+
+      return replyLine(one, '2026-11-04');
+    };
+
+    expect(line('kwame')).toBe('Not coming · replied Nov 3 · from the WhatsApp button');
+    expect(line('sophie')).toBe('Coming · replied Oct 12 · from the WhatsApp link');
+    expect(line('camille')).toBe('Not coming · replied Oct 20');
+    expect(pane.kind === 'guest' ? [pane.id, pane.conversation?.messages] : null).toEqual([
+      'kwame',
+      2,
+    ]);
+  });
 });

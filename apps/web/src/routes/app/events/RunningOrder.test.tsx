@@ -319,7 +319,7 @@ function Area({ permissions }: { permissions: string[] }) {
   );
 }
 
-function open(permissions = MANAGE) {
+async function open(permissions = MANAGE) {
   render(
     <MemoryRouter>
       <AssistantProvider eventId="e1">
@@ -327,7 +327,7 @@ function open(permissions = MANAGE) {
       </AssistantProvider>
     </MemoryRouter>,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
 }
 
 const EXPLAINS = 'I can answer questions here, but I do not draft or change anything.';
@@ -365,7 +365,7 @@ afterEach(() => {
 describe('asking from Schedule (sc-3995)', () => {
   it('offers both chips over the cost line, which describes each, and a chip asks in the Schedule context', async () => {
     const spied = spies();
-    open();
+    await open();
 
     const draft = await screen.findByRole('button', { name: DRAFT });
     const cost = screen.getByText('12 of 100 included drafts left this month');
@@ -388,7 +388,7 @@ describe('asking from Schedule (sc-3995)', () => {
       tools: ['propose_running_order'],
       drafting: { ...DRAFTING, includedLeft: 0 },
     });
-    open();
+    await open();
 
     expect(await screen.findByText('A draft costs 13 credits · 240 credits left')).toBeTruthy();
     await proposed(spied);
@@ -400,7 +400,7 @@ describe('asking from Schedule (sc-3995)', () => {
       tools: ['propose_running_order'],
       drafting: { ...DRAFTING, includedTotal: 'unlimited', includedLeft: 'unlimited' },
     });
-    open();
+    await open();
 
     expect(await screen.findByRole('button', { name: DRAFT })).toBeTruthy();
     expect(screen.queryByText(/drafts left|A draft costs/)).toBeNull();
@@ -408,7 +408,7 @@ describe('asking from Schedule (sc-3995)', () => {
 
   it('is Explains only with run_of_show.read alone: no chips, no cost line, no tools asked for', async () => {
     const spied = spies();
-    open(['events.read', 'run_of_show.read']);
+    await open(['events.read', 'run_of_show.read']);
 
     expect(screen.getByText(EXPLAINS)).toBeTruthy();
     await act(async () => undefined);
@@ -419,7 +419,7 @@ describe('asking from Schedule (sc-3995)', () => {
 
   it('shows Questions only with drafting off, and no chips', async () => {
     spies({ tools: [], drafting: { ...DRAFTING, on: false, backOn: '2027-01-01' } });
-    open();
+    await open();
 
     expect(
       await screen.findByText(/^Drafting is off until .*2027, or sooner if credits are added\.$/),
@@ -437,7 +437,7 @@ describe('asking from Schedule (sc-3995)', () => {
         toolCall: null,
       }),
     );
-    open();
+    await open();
 
     fireEvent.click(await screen.findByRole('button', { name: SPEECH }));
     expect(
@@ -453,7 +453,7 @@ describe('asking from Schedule (sc-3995)', () => {
 describe('the running order card (sc-3995)', () => {
   it('lists new and changed lines in time order, then what was left out', async () => {
     const spied = spies();
-    open();
+    await open();
     await proposed(spied);
 
     expect(screen.getByText('Fri, Nov 6')).toBeTruthy();
@@ -498,7 +498,7 @@ describe('the running order card (sc-3995)', () => {
   it('shows Nothing to accept, not charged, when every line was left out', async () => {
     const spied = spies();
     spied.call.mockResolvedValue({ parts: [], leftOut: RESULT.leftOut });
-    open();
+    await open();
 
     fireEvent.click(await screen.findByRole('button', { name: DRAFT }));
     expect(await screen.findByRole('heading', { name: 'Nothing to accept' })).toBeTruthy();
@@ -510,7 +510,7 @@ describe('the running order card (sc-3995)', () => {
 
   it('accepts a new item naming the call, shows it on the page, and moves to the next Accept', async () => {
     const spied = spies();
-    open();
+    await open();
     await proposed(spied);
 
     fireEvent.click(button('Accept Signing the register, 14:45'));
@@ -538,7 +538,7 @@ describe('the running order card (sc-3995)', () => {
 
   it('accepts a change with the version it was proposed from, every other field as it was', async () => {
     const spied = spies();
-    open();
+    await open();
     await proposed(spied);
 
     fireEvent.click(button('Accept Photos, 15:05'));
@@ -565,7 +565,7 @@ describe('the running order card (sc-3995)', () => {
 
   it('reads the schedule again when the page holds an older version than the line', async () => {
     const spied = spies();
-    open();
+    await open();
     await proposed(spied);
     const older = { ...PHOTOS, version: 2, note: 'Couple first', fixedTime: true };
     shareSchedule('e1', schedule([older, SPEECHES]));
@@ -600,7 +600,7 @@ describe('the running order card (sc-3995)', () => {
   ])('refuses a %i alone, keeping its Discard', async (code, type, title, accept, words) => {
     const spied = spies();
     (title === 'Photos' ? spied.change : spied.add).mockRejectedValueOnce(problem(code, type));
-    open();
+    await open();
     await proposed(spied);
 
     fireEvent.click(button(accept));
@@ -621,7 +621,7 @@ describe('the running order card (sc-3995)', () => {
     async (_, error) => {
       const spied = spies();
       spied.add.mockRejectedValueOnce(error);
-      open();
+      await open();
       await proposed(spied);
 
       const accept = button('Accept Signing the register, 14:45');
@@ -643,7 +643,7 @@ describe('the running order card (sc-3995)', () => {
   it('says Not saved under each line Accept all could not save, and saves the rest', async () => {
     const spied = spies();
     spied.change.mockRejectedValueOnce(problem(422, 'validation_failed'));
-    open();
+    await open();
     await proposed(spied);
 
     fireEvent.click(button('Accept all'));
@@ -658,7 +658,7 @@ describe('the running order card (sc-3995)', () => {
   it('saves every open line on Accept all in time order, keeping the refused one', async () => {
     const spied = spies();
     spied.change.mockRejectedValueOnce(problem(412, 'precondition_failed'));
-    open();
+    await open();
     await proposed(spied);
 
     fireEvent.click(button('Accept all'));
@@ -681,7 +681,7 @@ describe('the running order card (sc-3995)', () => {
 
   it('records accepted once every line is saved', async () => {
     const spied = spies();
-    open();
+    await open();
     await proposed(spied);
 
     fireEvent.click(button('Accept all'));
@@ -692,7 +692,7 @@ describe('the running order card (sc-3995)', () => {
 
   it('discards a line, changing nothing, and moves to the next Accept', async () => {
     const spied = spies();
-    open();
+    await open();
     await proposed(spied);
 
     fireEvent.click(button('Discard Photos, 15:05'));
@@ -706,7 +706,7 @@ describe('the running order card (sc-3995)', () => {
 
   it('discards the card with nothing saved in one line, records discarded, and goes to the input', async () => {
     const spied = spies();
-    open();
+    await open();
     await proposed(spied);
 
     fireEvent.click(button('Discard'));
@@ -722,7 +722,7 @@ describe('the running order card (sc-3995)', () => {
 
   it('keeps a saved line when the rest is discarded', async () => {
     const spied = spies();
-    open();
+    await open();
     await proposed(spied);
 
     fireEvent.click(button('Accept Speeches, 19:10'));
@@ -739,7 +739,7 @@ describe('the running order card (sc-3995)', () => {
 
   it('opens each line again on Undo, with no call named, and accepts again with the version Undo left', async () => {
     const spied = spies();
-    open();
+    await open();
     await proposed(spied);
 
     fireEvent.click(button('Accept all'));
@@ -768,7 +768,7 @@ describe('the running order card (sc-3995)', () => {
   it('leaves a line Added when its undo is refused, and says so', async () => {
     const spied = spies();
     spied.remove.mockRejectedValueOnce(problem(404, 'not_found'));
-    open();
+    await open();
     await proposed(spied);
 
     fireEvent.click(button('Accept Signing the register, 14:45'));

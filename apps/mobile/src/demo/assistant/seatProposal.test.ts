@@ -379,6 +379,13 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     expect(labelled).toContain('stacked && styles.labelledStacked');
     expect(demo).toContain("labelledStacked: { flexDirection: 'column' },");
   });
+
+  it('renders the demo table header and pending status with the product components', () => {
+    const row = demo.slice(demo.indexOf('function RowView('), demo.indexOf('function Out('));
+    expect(demo).toContain("from '../../components/assistant/SeatRowHeading.tsx'");
+    expect(row).toContain('<SeatRowHeading');
+    expect(row).toContain('<SeatProposedStatus label={words.proposed} />');
+  });
 });
 
 describe('the phone’s room card draws no proposed chair (sc-147449, sc-4027)', () => {

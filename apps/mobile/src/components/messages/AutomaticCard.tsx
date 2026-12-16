@@ -447,7 +447,7 @@ function BeforeRow({
       {view.texts != null && (
         <View style={[styles.inset, styles.paid]} testID="auto.paid">
           <View style={styles.paidTop}>
-            <Text size={15} weight="semibold" style={styles.grow}>
+            <Text size={15} weight="semibold" style={styles.paidName}>
               {view.texts.name}
             </Text>
             <OnOffSwitch
@@ -469,9 +469,9 @@ function BeforeRow({
               </Text>
             </View>
           )}
-          {marked != null && <CreditsRowMark warning={marked} />}
         </View>
       )}
+      {marked != null && <CreditsRowMark warning={marked} />}
       {view.gone != null && (
         <View style={styles.inset} testID="auto.gone.beforeYouCome">
           <Glyph name="tick" size={16} ink={tokens.colorInk} weight={2.6} />
@@ -620,6 +620,7 @@ const styles = StyleSheet.create({
   boneLine: { width: '80%', height: 14 },
   boneInset: { width: '100%', height: 44 },
   sheet: { gap: tokens.spaceMd, padding: tokens.spaceXl },
+  /** The estimate sits beside the label and switch only while the label reads on one line beside both; otherwise it wraps below them (sc-183125). */
   paid: { flexWrap: 'wrap', rowGap: tokens.spaceXs, columnGap: tokens.spaceMd },
   paidTop: {
     flexDirection: 'row',
@@ -627,8 +628,8 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
     flexGrow: 1,
     flexShrink: 1,
-    flexBasis: 200,
   },
+  paidName: { flexGrow: 1, flexShrink: 1 },
   coinLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   sheetActions: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
   why: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },

@@ -2,6 +2,7 @@
 
 import { askLiftsAt, liftsAtWords } from './askLimited.ts';
 import { writtenTime, zoneName } from './clock.ts';
+import { type Lifter, type OrgPlan, PLAN_NAME, allowsOn, liftLine, lifterOf } from './planLift.ts';
 
 export const LIMITS = [
   'liveEvents',
@@ -187,9 +188,6 @@ export const LW = {
   withdrawLine: 'An invitation not yet accepted holds a seat.',
   removeMember: 'Remove a member',
   removeMemberLine: 'A member removed frees their seat.',
-  enterpriseLive: 'Enterprise has no limit on live events.',
-  enterprisePeople: 'Enterprise has no limit on people per event.',
-  enterpriseSeats: 'Enterprise has no limit on team seats.',
   changePlan: 'Change plan',
   askOwner: 'Ask an owner',
   sent: {
@@ -221,7 +219,8 @@ export interface Refusal {
   firstToEnd: FirstToEnd | null;
   safe: string;
   ways: readonly Way[];
-  plan: { enterprise: string | null } | null;
+  /** The lowest plan that lifts it (sc-181860), and its line; a raised limit and an accept name no line. */
+  plan: { lifter: Lifter | null; line: string | null } | null;
   /** Ask an owner whatever the role: an invitee holds no permission yet. */
   asksAlways: boolean;
   back: string;
@@ -232,17 +231,27 @@ export function refusalOf(
   limit: Limit,
   override: Override = 'none',
   first: FirstToEnd = SAMPLE.firstToEnd,
+  on: OrgPlan = 'free',
 ): Refusal {
   const raised = override === 'raised';
-  const tail = raised ? LW.ofSupport : LW.ofPlan(PLAN);
-  const live = {
-    used: liveUsedOf(override),
-    allowed: raised ? RAISED.live.allowed : SAMPLE.live.allowed,
-  };
+  const tail = raised ? LW.ofSupport : LW.ofPlan(PLAN_NAME[on]);
+  const atPlan = (kind: 'live' | 'seats') => allowsOn(kind, on) ?? 0;
+  const live =
+    on === 'free'
+      ? { used: liveUsedOf(override), allowed: raised ? RAISED.live.allowed : SAMPLE.live.allowed }
+      : { used: atPlan('live'), allowed: atPlan('live') };
   const firstToEnd = goLiveOf(first, live.used, override);
   const guestAdded = raised ? RAISED.guestAdded : SAMPLE.guestAdded;
   const guestImport = raised ? RAISED.guestImport : SAMPLE.guestImport;
-  const seats = raised ? RAISED.seats : SAMPLE.seats;
+  const seats = raised
+    ? RAISED.seats
+    : on === 'free'
+      ? SAMPLE.seats
+      : { used: atPlan('seats'), allowed: atPlan('seats') };
+  const lift = (kind: 'live' | 'people' | 'seats', needed: number) => {
+    const lifter = lifterOf(kind, on, needed);
+    return { lifter, line: raised ? null : liftLine(kind, lifter) };
+  };
   const until = (planAllows: number) =>
     raised ? LW.raisedUntil(untilOf(RAISED.endsAt, RAISED.timeZone), PLAN, planAllows) : null;
 
@@ -256,7 +265,7 @@ export function refusalOf(
         firstToEnd,
         safe: LW.liveKept,
         ways: firstToEnd == null ? [] : ['goLive'],
-        plan: { enterprise: LW.enterpriseLive },
+        plan: lift('live', live.used + 1),
         asksAlways: false,
         back: LW.back.liveEvents,
       };
@@ -271,7 +280,7 @@ export function refusalOf(
         firstToEnd: null,
         safe: LW.formKept,
         ways: ['removeGuest'],
-        plan: { enterprise: LW.enterprisePeople },
+        plan: lift('people', guestAdded.on + 1),
         asksAlways: false,
         back: LW.back.guestAdded,
       };
@@ -286,7 +295,7 @@ export function refusalOf(
         firstToEnd: null,
         safe: LW.fileKept,
         ways: ['removeGuest'],
-        plan: { enterprise: LW.enterprisePeople },
+        plan: lift('people', guestImport.on + guestImport.inFile),
         asksAlways: false,
         back: LW.back.guestImport,
       };
@@ -299,7 +308,7 @@ export function refusalOf(
         firstToEnd: null,
         safe: LW.inviteKept,
         ways: ['withdraw', 'removeMember'],
-        plan: { enterprise: LW.enterpriseSeats },
+        plan: lift('seats', seats.used + 1),
         asksAlways: false,
         back: LW.back.seatInvite,
       };
@@ -312,7 +321,7 @@ export function refusalOf(
         firstToEnd: null,
         safe: LW.acceptKept,
         ways: [],
-        plan: { enterprise: null },
+        plan: { lifter: null, line: null },
         asksAlways: true,
         back: LW.back.seatAccept,
       };
@@ -402,6 +411,10 @@ export interface LimitState {
   firstToEnd?: FirstToEnd;
   /** The server stand-in starts past the hourly limit (sc-171229). */
   limited?: boolean;
+  /** The organisation's plan (sc-181860); Free when unset. */
+  on?: OrgPlan;
+  /** False where the organisation's country is `sold: false` in countries.yaml. */
+  sold?: boolean;
 }
 
 const STATES = {
@@ -438,6 +451,19 @@ const STATES = {
   guestRaised: { limit: 'guestAdded', role: 'other', ask: { now: 'ready' }, override: 'raised' },
   importRaised: { limit: 'guestImport', role: 'manage', ask: { now: 'ready' }, override: 'raised' },
   inviteRaised: { limit: 'seatInvite', role: 'other', ask: { now: 'ready' }, override: 'raised' },
+  liveSolo: { limit: 'liveEvents', role: 'manage', ask: { now: 'ready' }, on: 'solo' },
+  liveSoloOther: { limit: 'liveEvents', role: 'other', ask: { now: 'ready' }, on: 'solo' },
+  liveAgency: { limit: 'liveEvents', role: 'manage', ask: { now: 'ready' }, on: 'agency' },
+  inviteSolo: { limit: 'seatInvite', role: 'manage', ask: { now: 'ready' }, on: 'solo' },
+  inviteAgency: { limit: 'seatInvite', role: 'manage', ask: { now: 'ready' }, on: 'agency' },
+  liveNotSold: { limit: 'liveEvents', role: 'manage', ask: { now: 'ready' }, sold: false },
+  inviteSoloNotSold: {
+    limit: 'seatInvite',
+    role: 'manage',
+    ask: { now: 'ready' },
+    on: 'solo',
+    sold: false,
+  },
 } as const satisfies Record<string, LimitState>;
 
 export type LimitStateName = keyof typeof STATES;
@@ -487,6 +513,21 @@ export const LIMIT_PAGES: readonly {
       at('inviteOther', 'An invitation sent, anyone else'),
       at('accept', 'An invitation accepted: Ask an owner and Not now'),
       at('acceptSent', 'An invitation accepted, the owners sent the link'),
+    ],
+  },
+  {
+    name: 'The lowest plan that lifts it, on Solo and Agency, and where paid plans are not sold (sc-181860)',
+    states: [
+      at('liveManage', 'Free at 2 live events, billing.manage: Solo allows 10, Buy Solo'),
+      at('guestManage', 'Free at 100 people: Solo has no limit, Buy Solo'),
+      at('inviteManage', 'Free at 3 team seats: Agency allows 10, Buy Agency'),
+      at('liveSolo', 'Solo at 10 live events, billing.manage: Agency allows 30, Move to Agency…'),
+      at('liveSoloOther', 'Solo at 10 live events, anyone else: Agency named, Ask an owner'),
+      at('inviteSolo', 'Solo at 3 team seats: Agency allows 10, Move to Agency…'),
+      at('liveAgency', 'Agency at 30 live events: Enterprise, Change plan'),
+      at('inviteAgency', 'Agency at 10 team seats: Enterprise, Change plan'),
+      at('liveNotSold', 'Free, paid plans not sold here: Solo named, Talk to us'),
+      at('inviteSoloNotSold', 'Solo, paid plans not sold here: Agency named, Talk to us'),
     ],
   },
   {

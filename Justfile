@@ -34,6 +34,7 @@ setup:
 up:
     node scripts/migrate-storage-key.mjs
     node scripts/php-packages.mjs
+    node scripts/shared-services.mjs up
     {{COMPOSE}} up -d --remove-orphans
     services="$(node scripts/stack-services.mjs)" && {{COMPOSE}} up -d --wait --no-recreate $services
 
@@ -41,9 +42,12 @@ up:
 down:
     {{COMPOSE}} down
 
-# Stop everything and delete the volumes. The databases do not survive.
+# Stop everything and delete the volumes. The databases do not survive. On a
+# stack using the shared server, its databases there are emptied instead, and
+# its old Postgres volume stays until sc-46141's watch closes.
 down-hard:
-    {{COMPOSE}} down -v
+    {{COMPOSE}} down
+    node scripts/shared-services.mjs down-hard
 
 ps:
     {{COMPOSE}} ps
@@ -73,7 +77,7 @@ keypair:
 
 # A psql prompt on the development database.
 psql:
-    {{COMPOSE}} exec postgres psql -U soirely -d soirely
+    node scripts/shared-services.mjs psql
 
 # ── Databases ────────────────────────────────────────────────────────────────
 
@@ -95,6 +99,7 @@ reset-database-dev:
     services="$(node scripts/stack-services.mjs --after-migrations)" && {{COMPOSE}} stop $services
     {{CONSOLE}} doctrine:database:drop --if-exists --force
     {{CONSOLE}} doctrine:database:create
+    node scripts/shared-services.mjs lock
     {{CONSOLE}} doctrine:migrations:migrate --no-interaction --allow-no-migration
     services="$(node scripts/stack-services.mjs --after-migrations)" && {{COMPOSE}} up -d --wait --force-recreate $services
 

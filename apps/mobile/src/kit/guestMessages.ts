@@ -23,6 +23,8 @@ import {
   emailFailed,
   eventFormat,
   formatEventClock,
+  formatEventMoment,
+  formatEventShortDay,
   formatWallClock,
   listFormat,
   messageDayAt,
@@ -40,6 +42,7 @@ import {
   conditionKey,
   untoldKeys,
   type Who,
+  wallDay,
   whatsAppFailed,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -69,6 +72,24 @@ export function sentMessageTime(
   return dayLineWords(messageDayAt(message), now, locale, timeZone) === null
     ? formatEventClock(message.sentAt, timeZone, locale)
     : messageDateTime(message.sentAt, timeZone, locale);
+}
+
+/** A channel line's time: alone today, with its date on an earlier day ("Dec 13, 12:31"), today being the event's. */
+export function reachWhen(at: string, now: Date, timeZone: string, locale: string): string {
+  return wallDay(at, timeZone) === wallDay(now, timeZone)
+    ? formatEventClock(at, timeZone, locale)
+    : messageDateTime(at, timeZone, locale);
+}
+
+export function beforeDeliveryWhen(
+  at: string,
+  now: Date,
+  timeZone: string,
+  locale: string,
+): string {
+  return wallDay(at, timeZone) === wallDay(now, timeZone)
+    ? formatEventClock(at, timeZone, locale)
+    : formatEventShortDay(at, timeZone, locale);
 }
 
 export const TO_CHOICES = ['all', 'coming', 'notReplied'] as const;
@@ -284,6 +305,30 @@ export function answering(going: Going | undefined): boolean {
   return going?.notSent === null;
 }
 
+type FollowUpDraft = {
+  written: Written;
+  step:
+    | { kind: 'write' | 'checking' }
+    | { kind: 'check'; channels: readonly GuestMessageChannel[]; going?: Going | undefined };
+};
+
+export function confirmCheckedFollowUp<Draft extends FollowUpDraft>(
+  draft: Draft | null,
+  confirmed: { current: Draft | null },
+  send: (written: Written) => void,
+): void {
+  if (
+    draft?.step.kind !== 'check' ||
+    answering(draft.step.going) ||
+    !countedFor(draft.step.channels, draft.written.channels) ||
+    confirmed.current === draft
+  )
+    return;
+
+  confirmed.current = draft;
+  send(draft.written);
+}
+
 /** A refusal in its words: the app's own line, or Soirely's when it names a conflict. */
 export function refusalWords(
   problem: Extract<SendProblem, { kind: 'refused' }>,
@@ -342,13 +387,14 @@ export function conversationMessage(
   detail: GuestMessageDetails | null,
   openId: string | null,
   newMessages: readonly GuestMessageDetails[],
+  newCountdown?: GuestMessageDetails,
 ): GuestMessageDetails | null {
   if (openId == null) return null;
   const known = newMessages.find((message) => message.id === openId) ?? null;
   if (detail?.id === openId && (detail.state !== 'countdown' || known?.state !== 'sent'))
     return detail;
 
-  return known;
+  return known ?? (newCountdown?.id === openId ? newCountdown : null);
 }
 
 export function messagePeople(message: GuestMessageDetails | null): number {
@@ -477,8 +523,9 @@ export function headLine(
 
   const page =
     message.channels.length === 0
-      ? t('eventMessages.headOnTheirPage')
+      ? t('eventMessages.headOnTheirPage', { count: message.people })
       : t('eventMessages.headToldBy', {
+          count: message.people,
           channels: listFormat(locale, { type: 'conjunction' }).format(
             message.channels.map((channel) => t(HEAD_CHANNEL_WORD[channel])),
           ),
@@ -487,15 +534,42 @@ export function headLine(
   return `${to} · ${numberFormat(locale).format(message.people)} · ${page}`;
 }
 
+export function reachedHeaderLine(
+  t: TFunction,
+  message: Pick<
+    GuestMessageSummary,
+    | 'audience'
+    | 'conditions'
+    | 'kind'
+    | 'changeAudience'
+    | 'channels'
+    | 'state'
+    | 'sentAt'
+    | 'wentAt'
+    | 'goesAt'
+  >,
+  timeZone: string,
+  locale: string,
+): string {
+  const channels =
+    message.channels.length === 0
+      ? t('eventMessages.headOnTheirPage')
+      : listFormat(locale, { type: 'conjunction' }).format(
+          message.channels.map((channel) => t(CHANNEL_WORD[channel])),
+        );
+
+  return [toWords(t, message), channels, formatEventMoment(messageDayAt(message), timeZone, locale)]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 /** "To Coming · 96 · Email and SMS", the one line a phone's check shows in place of To and its chips, as the app demo has it (sc-126757). */
 export function checkLine(
   t: TFunction,
-  chip: string,
+  to: string,
   channels: readonly GuestMessageChannel[],
   locale: string,
 ): string {
-  const to = t('eventMessages.toAudience', { audience: chip });
-
   return channels.length === 0
     ? to
     : `${to} · ${listFormat(locale, { type: 'conjunction' }).format(
@@ -582,6 +656,15 @@ function waitsForMorning(delivery: GuestMessageDelivery): boolean {
   return delivery.state === 'queued' && delivery.waitsForMorning === true;
 }
 
+function arrived(delivery: GuestMessageDelivery, now: number | undefined): boolean {
+  return (
+    (delivery.state === 'sent' && !unconfirmed(delivery, now)) ||
+    delivery.state === 'delivered' ||
+    delivery.state === 'read' ||
+    delivery.state === 'reported_as_spam'
+  );
+}
+
 function unconfirmed(delivery: GuestMessageDelivery, now: number | undefined): boolean {
   return delivery.state === 'sent' && receiptGroupOf(delivery, now) === 'notConfirmed';
 }
@@ -591,6 +674,8 @@ export interface ReadAt {
   now?: number | undefined;
   locale: string;
   showAddress?: boolean;
+  /** Who it reached times only a line that arrived; a line that did not carries its reason alone (ux, Settled 15 Dec on sc-3966). */
+  arrivedOnly?: boolean;
 }
 
 function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
@@ -670,7 +755,7 @@ export function deliveryLines(
   t: TFunction,
   delivery: GuestMessageDelivery,
   when: (at: string) => string,
-  { now, locale, showAddress = true }: ReadAt,
+  { now, locale, showAddress = true, arrivedOnly = false }: ReadAt,
 ): string[] {
   if (receiptGroupOf(delivery) === 'stopped') return [];
 
@@ -684,6 +769,7 @@ export function deliveryLines(
         ? t('eventMessages.deliveryNotConfirmed')
         : whyWords(t, delivery),
     delivery.at == null ||
+    (arrivedOnly && !arrived(delivery, now)) ||
     waits ||
     notConfirmed ||
     (delivery.state === 'not_sent' && delivery.reason === 'no_address') ||
@@ -758,21 +844,26 @@ export function followFoot(
   return newest.state === 'countdown' ? 'off' : 'on';
 }
 
-/** The locked To of a follow-up: the first message's audience and how many it went to. */
-export function followChip(
+export function followAudience(
   t: TFunction,
   first: Pick<GuestMessageSummary, 'audience' | 'conditions'> &
     Partial<Pick<GuestMessageSummary, 'kind' | 'changeAudience'>>,
   people: number,
   locale: string,
-): string {
+): { chip: string; to: string } {
+  if (first.kind === 'change' && first.changeAudience?.gone === true) {
+    const chip = t('tellGuests.goneAudience');
+    return { chip, to: t('eventMessages.toAudience', { audience: chip }) };
+  }
+
   const only = first.conditions?.length === 1 ? first.conditions[0]?.type : undefined;
-  const audience =
+  const chipWord =
     first.audience === 'all'
       ? t('eventMessages.allGuests')
       : first.audience === 'conditions' && (only === 'coming' || only === 'notReplied')
         ? t(TO_WORD[only])
-        : toWords(t, first);
+        : null;
+  const chip = `${chipWord ?? toWords(t, first)} · ${numberFormat(locale).format(people)}`;
 
-  return `${audience} · ${numberFormat(locale).format(people)}`;
+  return { chip, to: chipWord == null ? chip : t('eventMessages.toAudience', { audience: chip }) };
 }

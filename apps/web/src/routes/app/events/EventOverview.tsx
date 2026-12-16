@@ -66,6 +66,7 @@ import { PHASE_WORD } from './eventWords.ts';
 import { typeLabel } from './eventTypes.ts';
 import { GuestNumbers } from './GuestNumbers.tsx';
 import { HowServiceWentRow } from './HowServiceWentRow.tsx';
+import { GuestsPage } from './GuestsPage.tsx';
 import { MuteEvent } from './MuteEvent.tsx';
 import { OutcomeLine } from './OutcomeLine.tsx';
 import { PauseButton, useResume } from './PauseEvent.tsx';
@@ -384,6 +385,13 @@ export function Overview({
         <div className="ev-right">
           <HowServiceWentRow event={event} />
           {canOn(event, 'guests.read') && <GuestNumbers event={event} beside={beside.read} />}
+          <GuestsPage
+            key={event.id}
+            eventId={event.id}
+            enabled={event.guestsCanWrite !== false}
+            manage={canOn(event, 'messages.manage')}
+            onSaved={(next) => onChange(next.event, next.tag)}
+          />
           <MuteEvent eventId={event.id} />
           {(creates || manages) && (
             <ManageList title={t('eventPage.manage')}>

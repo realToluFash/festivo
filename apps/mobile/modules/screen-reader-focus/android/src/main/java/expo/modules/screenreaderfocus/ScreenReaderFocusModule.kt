@@ -16,6 +16,7 @@ import com.facebook.react.bridge.UIManager
 import com.facebook.react.common.annotations.UnstableReactNativeAPI
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.common.UIManagerType
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -26,6 +27,8 @@ import java.lang.ref.WeakReference
 class ScreenReaderFocusModule : Module() {
   private val keeper = FocusKeeper()
   private val listFocus = ListFocusHandoff()
+  private val countdownFocus = CountdownFocusHandoff()
+  private val dockedPanelFocus = DockedPanelFocus()
   private var uiManager: UIManager? = null
   private var application: Context? = null
   private var fontScale = Float.NaN
@@ -56,6 +59,7 @@ class ScreenReaderFocusModule : Module() {
   private val windowFocus = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
     val activity = appContext.currentActivity ?: return@OnWindowFocusChangeListener
     if (!hasFocus) {
+      dockedPanelFocus.cancel()
       if (!paused) keeper.keep(activity)
     } else if (scaledUnderShade) {
       scaledUnderShade = false
@@ -85,6 +89,16 @@ class ScreenReaderFocusModule : Module() {
     watched = WeakReference(null)
   }
 
+  private fun watchMounts(): Boolean {
+    if (uiManager != null) return true
+    val context = appContext.reactContext as? ReactContext ?: return false
+    val manager = UIManagerHelper.getUIManager(context, UIManagerType.FABRIC) ?: return false
+    manager.addUIManagerEventListener(listFocus)
+    manager.addUIManagerEventListener(countdownFocus.listener)
+    uiManager = manager
+    return true
+  }
+
   override fun definition() = ModuleDefinition {
     Name("ScreenReaderFocus")
 
@@ -109,7 +123,9 @@ class ScreenReaderFocusModule : Module() {
       application = null
       unwatchWindow()
       keeper.stop()
+      dockedPanelFocus.cancel()
       uiManager?.removeUIManagerEventListener(listFocus)
+      uiManager?.removeUIManagerEventListener(countdownFocus.listener)
       uiManager = null
     }
 
@@ -139,14 +155,17 @@ class ScreenReaderFocusModule : Module() {
       FocusKeeper.focusedIn(view) != null
     }.runOnQueue(Queues.MAIN)
 
+    AsyncFunction("watchFocusHandoff") { tag: Int, key: String, stops: List<String> ->
+      val root = appContext.findView<View>(tag)?.rootView ?: return@AsyncFunction
+      if (stops.size == 2 && watchMounts()) countdownFocus.watch(root, key, stops[0], stops[1])
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("stopFocusHandoff") { key: String ->
+      countdownFocus.stop(key)
+    }.runOnQueue(Queues.MAIN)
+
     AsyncFunction("watchListFocus") { tag: Int, sectionIds: List<String>, rowPrefix: String, titleId: String ->
-      if (uiManager == null) {
-        val context = appContext.reactContext as? ReactContext ?: return@AsyncFunction
-        val manager = UIManagerHelper.getUIManager(context, UIManagerType.FABRIC) ?: return@AsyncFunction
-        manager.addUIManagerEventListener(listFocus)
-        uiManager = manager
-      }
-      listFocus.watch(tag, sectionIds, rowPrefix, titleId)
+      if (watchMounts()) listFocus.watch(tag, sectionIds, rowPrefix, titleId)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("unwatchListFocus") { tag: Int ->
@@ -157,6 +176,21 @@ class ScreenReaderFocusModule : Module() {
       val input = appContext.findView<View>(viewTag) as? EditText ?: return@AsyncFunction false
       input.nextFocusForwardId = nextTag
       true
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("beginDockedPanelFocus") { openerTag: Int ->
+      val window = appContext.currentActivity?.window ?: return@AsyncFunction false
+      val opener = appContext.findView<View>(openerTag) ?: return@AsyncFunction false
+      if (FocusKeeper.talkBackOn(opener.context)) return@AsyncFunction false
+      dockedPanelFocus.begin(window, opener)
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("finishDockedPanelFocus") { openerTag: Int, stops: List<Int>, promise: Promise ->
+      dockedPanelFocus.finish(openerTag, stops) { promise.resolve(it) }
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("cancelDockedPanelFocus") { openerTag: Int ->
+      dockedPanelFocus.cancel(openerTag)
     }.runOnQueue(Queues.MAIN)
   }
 }

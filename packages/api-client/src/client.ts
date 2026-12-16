@@ -79,6 +79,7 @@ import {
   type AskAgainWhen,
   type GuestAskAgain,
   type GuestPage,
+  type GuestPageHostMessage,
   type GuestMeals,
   type Headcount,
   type MealAnswer,
@@ -158,6 +159,7 @@ import type {
   Conversation,
   ConversationCounts,
   ConversationList,
+  PageWritingStop,
 } from './conversations.ts';
 import type {
   AudienceBook,
@@ -1129,6 +1131,7 @@ export type EventStatus = EventState;
 
 /** `startsAt` and `endsAt` carry the offset in force at that moment in `timeZone` (sc-1486). */
 export interface OrganisationEvent {
+  guestsCanWrite?: boolean;
   id: string;
   organisationId: string;
   organisationCountry?: string;
@@ -6209,6 +6212,16 @@ export class ApiClient {
     );
   }
 
+  setConversationPageWriting(
+    eventId: string,
+    key: string,
+    stopped: boolean,
+  ): Promise<{ stop: PageWritingStop | null }> {
+    return this.put(`${this.conversationsPath(eventId)}/${encodeURIComponent(key)}/page-writing`, {
+      stopped,
+    });
+  }
+
   /** Mark as done, and with `false` Mark as waiting; 403 without messages.manage. */
   async markConversationDone(eventId: string, key: string, done = true): Promise<void> {
     const path = `${this.conversationsPath(eventId)}/${encodeURIComponent(key)}/done`;
@@ -7705,6 +7718,15 @@ export class ApiClient {
     );
   }
 
+  async setGuestPageWriting(eventId: string, enabled: boolean): Promise<TaggedEvent> {
+    return this.tagged(
+      await this.exchange<{ event?: unknown }>(
+        `/api/events/${encodeURIComponent(eventId)}/guest-page-writing`,
+        { method: 'PUT', body: { enabled } },
+      ),
+    );
+  }
+
   /** Refused 412 when somebody saved since `tag`, 404 once the guest is gone, and as addGuest. */
   async updateGuest(
     eventId: string,
@@ -8460,6 +8482,18 @@ export class ApiClient {
       await this.post<unknown>('/api/guest-links/page', { token }, { anonymous: true }),
       'POST /api/guest-links/page',
     );
+  }
+
+  async sendGuestPageMessage(token: string, body: string): Promise<{ receivedAt: string }> {
+    return this.post<{ receivedAt: string }>(
+      '/api/guest-links/messages',
+      { token, body },
+      { anonymous: true },
+    );
+  }
+
+  async markGuestMessagesSeen(token: string, messages: readonly string[]): Promise<void> {
+    await this.post<undefined>('/api/guest-links/messages/seen', { token, messages });
   }
 
   /** Records the guest's answer, and with Coming each place by its id, named (sc-3779) or left unnamed, Coming or Not coming (sc-48740), with the needs of the guest and each person (sc-3778), `emailLink` for one confirmed from an email answer link (sc-1291), `whatsApp` for Send me updates on WhatsApp ticked, with its words as shown (sc-3950), and `coming` for a household's named guest's own toggle (sc-5223), and answers the page as it now stands (sc-1439). Refused 422 for an answer the page does not offer, a place that is not the guest's or one sent as unnamed that the reply names, a need the API does not know, 422 `guest_not_household` for `coming` false from a guest who isn't a household, 409 `event_paused` or `event_concluded` by the event's phase, 409 `replies_closed` from the start, and `not_found` as the page is. */
@@ -10648,6 +10682,7 @@ function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
     cover,
     venue,
     arrivalNote,
+    guestsCanWrite: candidate.guestsCanWrite !== false,
     hosts: hosts as string[],
     thankYou,
     madeLiveAt,
@@ -10708,6 +10743,8 @@ function asGuestPage(raw: unknown): GuestPage | null {
     askAgain,
     language,
     programme,
+    hostMessages,
+    canWrite,
     seating,
     checkInCode,
     meals,
@@ -10755,6 +10792,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
   return {
     guest: {
       fullName: who.fullName,
+      greetAs: typeof who.greetAs === 'string' ? who.greetAs : null,
       reply:
         reply == null || answer == null
           ? null
@@ -10786,6 +10824,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
       thankYou: typeof what.thankYou === 'string' ? what.thankYou : null,
       organisation: typeof what.organisation === 'string' ? what.organisation : '',
       startsAt: what.startsAt,
+      endsAt: typeof what.endsAt === 'string' ? what.endsAt : what.startsAt,
       timeZone: what.timeZone,
       venue:
         venue == null
@@ -10806,6 +10845,10 @@ function asGuestPage(raw: unknown): GuestPage | null {
     answersOpen,
     calendar: null,
     programme: items.filter((one) => one != null),
+    canWrite: canWrite !== false,
+    hostMessages: Array.isArray(hostMessages)
+      ? hostMessages.map(asGuestPageHostMessage).filter((one) => one != null)
+      : [],
     seating: asGuestSeating(seating),
     checkInCode: door == null ? null : { code: door.code as string, qrSvg: door.qrSvg as string },
     meals: asGuestMeals(meals),
@@ -10815,6 +10858,39 @@ function asGuestPage(raw: unknown): GuestPage | null {
         whatsApp != null &&
         (whatsApp as { offered?: unknown }).offered === true,
     },
+  };
+}
+
+function asGuestPageHostMessage(raw: unknown): GuestPageHostMessage | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+  const { id, at, follows, kind, text, lines } = raw as Record<string, unknown>;
+  if (
+    typeof id !== 'string' ||
+    typeof at !== 'string' ||
+    !Number.isFinite(Date.parse(at)) ||
+    (kind !== 'message' && kind !== 'answer' && kind !== 'invitation' && kind !== 'change') ||
+    typeof text !== 'string'
+  )
+    return null;
+
+  const prepared =
+    lines == null || typeof lines !== 'object' || Array.isArray(lines)
+      ? []
+      : Object.entries(lines as Record<string, unknown>);
+
+  return {
+    id,
+    at,
+    follows: typeof follows === 'string' ? follows : null,
+    kind,
+    text,
+    lines: Object.fromEntries(
+      prepared.flatMap(([locale, list]) =>
+        Array.isArray(list) && list.every((line): line is string => typeof line === 'string')
+          ? [[locale, list]]
+          : [],
+      ),
+    ),
   };
 }
 

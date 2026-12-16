@@ -81,7 +81,7 @@ final class AssistantOverviewTest extends ApiTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSame(self::uris($this->event, ...self::SIX), $body['data']['resources']);
-        self::assertSame(['the event’s details', 'counts only: 0 guests', 'the room in numbers'], Vec\slice(Type\vec(Type\string())->coerce($body['data']['lookedAt']), 0, 3));
+        self::assertSame(['the event’s details', "counts only: 0\u{00A0}guests", 'the room in numbers'], Vec\slice(Type\vec(Type\string())->coerce($body['data']['lookedAt']), 0, 3));
         self::assertSame(['message counts', 'the budget’s totals'], Vec\slice(Type\vec(Type\string())->coerce($body['data']['lookedAt']), 4));
         $section = $this->section();
         self::assertStringContainsString("## Not shown with this organiser's access", $section);
@@ -162,7 +162,7 @@ final class AssistantOverviewTest extends ApiTestCase
         self::assertStringNotContainsString('"guests"', $section);
         self::assertStringNotContainsString('Guest 1', $section);
         self::assertNull(Regex\first_match($section, '/(?<![\p{L}\p{N}_])g\d+(?![\p{L}\p{N}_])/u'), 'no guest reference');
-        self::assertSame([Str\format('counts only: %s %s', Str\format_number($guests), 1 === $guests ? 'guest' : 'guests')], $body['data']['lookedAt']);
+        self::assertSame([Str\format("counts only: %s\u{00A0}%s", Str\format_number($guests), 1 === $guests ? 'guest' : 'guests')], $body['data']['lookedAt']);
     }
 
     /** @return iterable<string, array{string, array<string, array<string, string>>}> */
@@ -358,11 +358,11 @@ final class AssistantOverviewTest extends ApiTestCase
         $label = static fn (int $count, string $locale): string => $translator->trans('assistant.looked_at.timeline', ['count' => $count], null, $locale);
 
         self::assertSame('no dates', $label(0, 'en'));
-        self::assertSame('1 date', $label(1, 'en'));
-        self::assertSame('1,500 dates', $label(1500, 'en'));
-        self::assertNotSame('', $label(0, 'fr'));
-        self::assertStringContainsString('1', $label(1, 'fr'));
-        self::assertStringContainsString("1\u{202F}500", $label(1500, 'fr'), 'French groups thousands with a narrow space');
+        self::assertSame("1\u{00A0}date", $label(1, 'en'));
+        self::assertSame("1,500\u{00A0}dates", $label(1500, 'en'));
+        self::assertSame('aucune date', $label(0, 'fr'));
+        self::assertSame("1\u{00A0}date", $label(1, 'fr'));
+        self::assertSame("1\u{202F}500\u{00A0}dates", $label(1500, 'fr'));
     }
 
     /** @return list<string> */

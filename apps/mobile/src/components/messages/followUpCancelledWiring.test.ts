@@ -20,18 +20,25 @@ const followUp = between('} else if (snapshot.follows != null) {', '} else {');
 describe('a Cancel that stops a follow-up shows it was cancelled, as New’s does (sc-161764)', () => {
   it('shows the banner on a phone and the line above the field on a tablet', () => {
     expect(followUp).toMatch(
-      /follows: \{ id: follows, people: followPeople \},\s*cancelled: !phone,/,
+      /follows: \{ id: follows, people: recipients \},\s*cancelled: !phone,/,
     );
     expect(followUp).toContain("if (phone) tell(t('eventMessages.cancelledBack'));");
     expect(page).toMatch(
-      /<FollowLine count=\{draft\.follows\?\.people \?\? followPeople\} \/>\s*\{draft\.cancelled === true && draft\.step\.kind === 'write' && \(\s*<StatusLine words=\{t\('eventMessages\.cancelledBack'\)\} \/>/,
+      /<FollowLine count=\{followRecipients \?\? draft\.follows\?\.people \?\? 0\} \/>\s*\{draft\.cancelled === true && draft\.step\.kind === 'write' && \(\s*<StatusLine words=\{t\('eventMessages\.cancelledBack'\)\} \/>/,
     );
   });
 
   it('shows it only once Soirely has answered the Cancel', () => {
     expect(page).toMatch(
-      /cancelAnswered\(\s*gate\.write\(\(\) => api\.stopGuestMessageCountdown\(event\.id, id\)\),\s*\(\) => countdownRunOut\(counting\),\s*\)\s*\.then\(\s*\(\) => stopped\(message, id\),/,
+      /cancelAnswered\(\s*gate\.write\(\(\) => api\.stopGuestMessageCountdown\(event\.id, id\)\),\s*\(\) => countdownRunOut\(counting\),\s*\{ late: \(\) => stopped\(message, id\) \},\s*\)\s*\.then\(\s*\(\) => stopped\(message, id\),/,
     );
+  });
+
+  it('puts it back once, also when Soirely answers yes after the Cancel stopped waiting (sc-182335)', () => {
+    expect(page).toMatch(
+      /const stopped = \(message: GuestMessageDetails \| null, id: string\) => \{\s*if \(!firstStopped\(backInTheBoxOnce\.current, message, id\)\) return;\s*const snapshot =/,
+    );
+    expect(page).toMatch(/if \(readAsStopped\(found\)\) stopped\(message, id\);/);
     expect(page).toContain('onCancel={() => stopCountdown(null, pendingFollow)}');
   });
 
@@ -111,7 +118,7 @@ describe('a follow-up Cancel answered away from its conversation (sc-172489)', (
   });
 
   it('can open a previously read sent conversation while Cancel holds its read', () => {
-    const openRow = between('const cached =', "setOpen({ kind: 'message', id: first.id });");
+    const openRow = between('const cached =', 'setOpen((was) => ({');
     expect(openRow).toMatch(
       /first\.state === 'sent' && stopping\.current\.size > 0\s*\? sentDetails\.current\.get\(first\.id\)/,
     );
@@ -120,7 +127,7 @@ describe('a follow-up Cancel answered away from its conversation (sc-172489)', (
 
   it('opens the restored box from its own row and shows the banner there on a phone', () => {
     expect(page).toMatch(
-      /restoreFollowUp\(first\.id\);\s*setOpen\(\{ kind: 'message', id: first\.id \}\);/,
+      /restoreFollowUp\(first\.id\);\s*setOpen\(\(was\) => \(\{\s*kind: 'message',\s*id: first\.id,/,
     );
     const restore = between('const restoreFollowUp =', 'const backFromReached =');
     expect(restore).toContain('restored.current.set(id, { ...saved, awaitingOpen: false });');

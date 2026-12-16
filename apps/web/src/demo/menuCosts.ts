@@ -495,6 +495,14 @@ const STATES = {
       pressed: true,
       answer: { kind: 'refuse', rows: { 'c-chinchin': 'other' } },
     }),
+  costsRefusedLast: () =>
+    start({
+      name: 'The API refuses the last cost',
+      note: 'Meat pie, the last row, is refused: nothing is saved, focus on Meat pie, and its field and the whole refusal sit above Save costs, at 320 px too (1280 × 800 at 400%).',
+      typed: { ...QUOTE, 'c-pie': '4.00' },
+      pressed: true,
+      answer: { kind: 'refuse', rows: { 'c-pie': 'other' } },
+    }),
   costsSaved: () =>
     start({
       name: 'Costs saved',
@@ -590,6 +598,7 @@ export const MENU_COSTS_PAGES: readonly { name: string; states: readonly DemoLin
         'costsNoChange',
         'costsInvalid',
         'costsRefused',
+        'costsRefusedLast',
         'costsSaved',
         'costsCurrency',
         'costsRemovedOffline',

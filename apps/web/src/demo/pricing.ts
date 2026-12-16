@@ -15,6 +15,7 @@ import {
 import { count } from './credits.ts';
 import { size } from './planBillingA.ts';
 import { type CountryRow, rowOf } from './countryRows.ts';
+import { tieredPlan } from './priceTier.ts';
 import type { DemoLink } from './settings.ts';
 
 export { type CountryRow, DEFAULT_ROW, rowOf } from './countryRows.ts';
@@ -151,7 +152,14 @@ export const LIMIT_KEYS: Readonly<Record<LimitKey, string>> = {
 export { FEATURE_ORDER, LIMIT_ORDER };
 export type { Feature, LimitKey, PlanKey };
 
-export const PLANS: readonly PlanKey[] = ['free', 'enterprise'];
+/** Lowest first (sc-181851): Solo and Agency between Free and Enterprise. */
+export const PLANS: readonly PlanKey[] = ['free', 'solo', 'agency', 'enterprise'];
+
+/** Solo and Agency are names, the same in every locale (sc-181851); Free and Enterprise keep their translated names. */
+export const NAMED_PLANS: Readonly<Partial<Record<PlanKey, string>>> = {
+  solo: 'Solo',
+  agency: 'Agency',
+};
 
 export function limitText(plan: PlanKey, key: LimitKey, locale: string): string | null {
   const amount = CATALOGUE[plan].limits[key];
@@ -199,9 +207,10 @@ export function planPrice(
   row: CountryRow,
   rate: number | null,
   published: boolean,
+  country = 'US',
 ): PlanPrice | null {
   if (plan === 'enterprise' && !published) return null;
-  const price = CATALOGUE[plan].prices[row.currency];
+  const price = tieredPlan(CATALOGUE[plan], country).prices[row.currency];
   const buyer = buyerIn(row, rate);
 
   return { month: shown(price.month, buyer), year: shown(price.year, buyer) };
@@ -242,6 +251,7 @@ export const PRICING_WORDS = {
     subject: 'Soirely Enterprise',
     subjectOffer: 'founding offer',
     country: 'Country',
+    billingLine: 'Prices depend on the country of your billing address.',
     countries: 'Countries',
     noCountry: (typed: string) => `No country matches “${typed}”.`,
     offerTitle: (off: string) => `Founding offer: ${off} off`,
@@ -257,6 +267,7 @@ export const PRICING_WORDS = {
     subject: 'Soirely Enterprise',
     subjectOffer: 'oferta fundacional',
     country: 'País',
+    billingLine: 'Los precios dependen del país de su dirección de facturación.',
     countries: 'Países',
     noCountry: (typed: string) => `Ningún país coincide con «${typed}».`,
     offerTitle: (off: string) => `Oferta fundacional: ${off} de descuento`,
@@ -272,6 +283,7 @@ export const PRICING_WORDS = {
     subject: 'Soirely Enterprise',
     subjectOffer: 'offre fondateurs',
     country: 'Pays',
+    billingLine: 'Les prix dépendent du pays de votre adresse de facturation.',
     countries: 'Pays',
     noCountry: (typed: string) => `Aucun pays ne correspond à « ${typed} ».`,
     offerTitle: (off: string) => `Offre fondateurs : ${off} de réduction`,
@@ -288,6 +300,7 @@ export const PRICING_WORDS = {
     subject: 'Soirely Enterprise',
     subjectOffer: 'oferta de fundador',
     country: 'País',
+    billingLine: 'Os preços dependem do país do seu endereço de faturação.',
     countries: 'Países',
     noCountry: (typed: string) => `Nenhum país corresponde a «${typed}».`,
     offerTitle: (off: string) => `Oferta de fundador: ${off} de desconto`,
@@ -337,6 +350,16 @@ export const PRICING_STATES: readonly PricingState[] = [
   {
     key: 'pt',
     name: 'pt-BR: Brazil in Portuguese, the default row, plus sales tax (try it at 320 px)',
+    browser: 'pt-BR',
+  },
+  {
+    key: 'ng-tier',
+    name: 'en-NG: Nigeria, Tier C: Solo $25 and Agency $65 a month before VAT (sc-181855)',
+    browser: 'en-NG',
+  },
+  {
+    key: 'br-tier',
+    name: 'pt-BR: Brazil, Tier B: Solo $34 and Agency $89 a month (sc-181855)',
     browser: 'pt-BR',
   },
   { key: 'not-sold', name: 'ru-RU: Russia, not sold', browser: 'ru-RU' },

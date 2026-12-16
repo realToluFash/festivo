@@ -2,10 +2,20 @@ import type { ReactNode } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { BILLING_WORDS as W, type Currency, type Pack, creditsWord, money } from './billing.ts';
-import { CATALOGUE } from './comparePlans.ts';
+import {
+  CATALOGUE,
+  COMPARE_WORDS,
+  type Catalogue,
+  type PaidKey,
+  type Period,
+} from './comparePlans.ts';
+import { countryName } from './pricing.ts';
 import './billing.css';
 
-export type Hosted = { kind: 'pack'; pack: Pack } | { kind: 'plan' } | { kind: 'update' };
+export type Hosted =
+  | { kind: 'pack'; pack: Pack }
+  | { kind: 'plan'; plan?: PaidKey; period?: Period }
+  | { kind: 'update' };
 
 export function WaitInset({
   look,
@@ -49,6 +59,8 @@ export function WaitInset({
 export function HostedStandIn({
   hosted,
   currency,
+  catalogue = CATALOGUE,
+  country,
   locale,
   onPay,
   onFail,
@@ -56,6 +68,10 @@ export function HostedStandIn({
 }: {
   hosted: Hosted;
   currency: Currency;
+  /** The catalogue at the billing account's country's prices (sc-181855). */
+  catalogue?: Catalogue;
+  /** The billing account's country, which Paddle's checkout opens with filled in. */
+  country?: string;
   locale: string;
   onPay: () => void;
   onFail: () => void;
@@ -66,8 +82,11 @@ export function HostedStandIn({
       ? ['The customer: Ire Events’ billing account', 'The subscription']
       : hosted.kind === 'plan'
         ? [
-            `The catalogue item: ${W.enterprise}, ${money(CATALOGUE.enterprise.prices[currency].month, currency, locale)} a month`,
+            `The catalogue item: ${COMPARE_WORDS.en.names[hosted.plan ?? 'enterprise']}, ${(hosted.period === 'year' ? COMPARE_WORDS.en.perYear : COMPARE_WORDS.en.perMonth)(money(catalogue[hosted.plan ?? 'enterprise'].prices[currency][hosted.period ?? 'month'], currency, locale))}`,
             `The currency: ${currency}`,
+            ...(country == null
+              ? []
+              : [`The address country: ${countryName(country, 'en')}, filled in`]),
             'The customer: Ire Events’ billing account',
             'The organisation: Ire Events',
           ]

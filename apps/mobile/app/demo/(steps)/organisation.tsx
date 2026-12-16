@@ -419,7 +419,7 @@ function Managed({ step, short }: { step: ReturnType<typeof managedStep>; short:
 const styles = StyleSheet.create({
   foot: { gap: tokens.spaceXs },
   first: { marginTop: tokens.space3xl },
-  next: { marginTop: tokens.spaceXxl },
+  next: { marginTop: tokens.spaceXl },
   line: { marginTop: tokens.spaceSm },
   form: { gap: tokens.space3xl },
   fields: { gap: tokens.spaceXl },

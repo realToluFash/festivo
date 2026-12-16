@@ -19,7 +19,7 @@ vi.mock('./useHubTopics.ts', () => ({
     _subscribe: unknown,
     onMessage: (data: unknown) => void,
   ) => {
-    hub.heard.set(topics.join(' '), onMessage);
+    for (const topic of topics) hub.heard.set(topic, onMessage);
   },
 }));
 

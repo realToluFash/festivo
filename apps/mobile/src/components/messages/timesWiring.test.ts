@@ -14,7 +14,9 @@ describe('every time in Messages is in the event’s zone, as its day lines are 
   it('counts a sent message’s time in the zone it is given', () => {
     expect(thread).toContain('export function whenWords(at: string, timeZone: string): string');
     expect(thread).toContain('${sentMessageTime(message, now, timeZone, currentLocale())}');
-    expect(who).toContain('when: (at) => whenWords(at, event.timeZone),');
+    expect(who).toMatch(
+      /when: \(at, group\) =>\s+before && group === 'reached'\s+\? beforeDeliveryWhen\(at, now, event\.timeZone, currentLocale\(\)\)\s+: before\s+\? whenWords\(at, event\.timeZone\)\s+: reachWhen\(at, now, event\.timeZone, currentLocale\(\)\)/,
+    );
     expect(who).toContain('timeOf={(at) => whenWords(at, event.timeZone)}');
   });
 

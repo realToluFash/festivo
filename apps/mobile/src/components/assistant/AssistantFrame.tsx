@@ -195,6 +195,7 @@ function Sheet({ assistant }: { assistant: EventAssistantShared }) {
             assistant={{ ...assistant, onArea, onDates }}
             onClose={() => close()}
             title={title}
+            keysUp={keys > 0}
             grabber={
               <View style={styles.grip} {...drag.panHandlers}>
                 <View style={styles.grabber} />
@@ -254,6 +255,7 @@ function Panel({ assistant }: { assistant: EventAssistantShared }) {
           backToButton();
         }}
         title={title}
+        keysUp={keys > 0}
       />
     </View>
   );

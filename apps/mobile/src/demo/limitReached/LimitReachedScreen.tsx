@@ -33,6 +33,7 @@ import {
   refusalOf,
   refusedOn,
 } from './limitRules.ts';
+import { PLAN_NAME } from './planLift.ts';
 
 const SENDING_MS = 900;
 const LINES_FLOOR = 140;
@@ -46,13 +47,14 @@ export function LimitReachedScreen({
   override,
   firstToEnd,
   limited = false,
+  on = 'free',
 }: LimitState) {
   const insets = useSafeAreaInsets();
   const { kind } = useLayout();
   const [open, setOpen] = useState(true);
   const [times, setTimes] = useState(0);
   const [told, setTold] = useState<string | null>(null);
-  const refusal = refusalOf(limit, override, firstToEnd);
+  const refusal = refusalOf(limit, override, firstToEnd, on);
   const opener = useRef<ScreenReaderTarget>(null);
   const close = () => {
     setOpen(false);
@@ -71,7 +73,7 @@ export function LimitReachedScreen({
         <DemoOnly
           title={
             told ??
-            `Role: ${role === 'manage' ? 'billing.manage' : 'anyone else'}. In the app no refusal says where plans are changed.`
+            `Role: ${role === 'manage' ? 'billing.manage' : 'anyone else'}. Plan: ${PLAN_NAME[on]}. In the app no refusal says where plans are changed.`
           }
         >
           {!open && (
@@ -175,6 +177,9 @@ function LimitRefusal({
         {refusal.ways.map((way) => (
           <WayPast key={way} way={way} firstToEnd={refusal.firstToEnd} tell={tell} />
         ))}
+        {planWay != null && refusal.plan?.line != null && (
+          <Text size={15.5}>{refusal.plan.line}</Text>
+        )}
         {planWay === 'inApp' && (
           <Text size={15} weight="medium">
             {LW.inApp}

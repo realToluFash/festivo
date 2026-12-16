@@ -28,14 +28,14 @@ export const NW = {
   moveHint:
     'Messages from {{address}}, and later ones, move to {{name}} in this event. Their own contact details don’t change.',
   moveHintEmail:
-    'Messages from this email address, and later ones, move to {{name}} in this event. Their own contact details don’t change.',
+    'Existing and future messages from this email address will move to {{name}} in this event. The guest’s contact details stay the same.',
   moveHintNumber:
-    'Messages from this phone number, and later ones, move to {{name}} in this event. Their own contact details don’t change.',
+    'Existing and future messages from this phone number will move to {{name}} in this event. The guest’s contact details stay the same.',
   senderEmail: 'Email address',
   senderNumber: 'Phone number',
   senderEmailNth: 'Email address {{n, number}}',
   senderNumberNth: 'Phone number {{n, number}}',
-  senderLast: '{{line}} · last message {{time}}',
+  senderLast: '{{line}} · last message at {{time}}',
   matchHintNoAddress:
     'Later emails from this sender land on {{name}} in this event. Their own contact details don’t change.',
   matchedLineNoAddress: 'Matched to {{name}} by {{by}}. Later emails from this sender land here.',

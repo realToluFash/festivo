@@ -2024,6 +2024,7 @@ describe("An event's Overview (sc-22103)", () => {
       'Coming up',
       'Name and cover',
       'Guests',
+      'Guests’ page',
       'Just for you',
       'Manage',
     ]);

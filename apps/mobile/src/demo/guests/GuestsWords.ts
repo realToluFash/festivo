@@ -303,6 +303,8 @@ export const say = {
   group: (word: string, count: number) => `${word} · ${count}`,
   repliedOn: (when: string) => `replied ${when}`,
   emailLink: 'from the email link',
+  whatsAppButton: 'from the WhatsApp button',
+  whatsAppLink: 'from the WhatsApp link',
   askedBy: (date: string) => `asked to decide by ${date}`,
   willBeAskedAgain: (date: string) => `will be asked again ${date}`,
   askedAgain: (date: string) => `asked again ${date}`,

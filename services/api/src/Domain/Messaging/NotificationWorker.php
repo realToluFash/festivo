@@ -676,9 +676,10 @@ final class NotificationWorker implements StopsReleasedInterface
             default => null,
         };
         $refused = null !== $organisation && null !== $guestChannel && null !== $recipient->emailAddress
-            ? $this->guestReach->refusalAtHandOver($organisation, $guestChannel, $recipient->emailAddress, $type->isGuestMessage())
+            ? $this->guestReach->refusalAtHandOver($organisation, $guestChannel, $recipient->emailAddress, $type->isGuestMessage() && !$rendered->whatsAppSession)
             : null;
 
+        $refused ??= $rendered->notSent;
         if (null === $refused && true === $rendered->whatsApp?->categoryConfirmed && WhatsAppInvitationTemplate::excludesUsNumber($rendered->whatsApp->category, $recipient->emailAddress)) {
             $refused = DeliveryNotSentReason::UsNumber;
         }
@@ -699,7 +700,7 @@ final class NotificationWorker implements StopsReleasedInterface
             $line = $type instanceof UsageLineInterface ? $type->usageLine(self::dict($row['payload'])) : UsageLine::Other;
             $use = NotificationChannel::Sms === $channel
                 ? SmsMeteredUse::of($recipient->emailAddress, SmsSegmentCounter::count($rendered->body)->parts, $line, SmsMeteredUse::checkedRates(self::dict($row['payload'])))
-                : WhatsAppMeteredUse::of($recipient->emailAddress, $rendered->whatsApp?->category ?? $this->whatsAppNoticeTemplate->category, $line);
+                : WhatsAppMeteredUse::of($recipient->emailAddress, $rendered->whatsAppRate ?? $rendered->whatsApp?->category ?? $this->whatsAppNoticeTemplate->category, $line);
 
             if (null === $use) {
                 $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'a message with no country to price it by', attempted: true);

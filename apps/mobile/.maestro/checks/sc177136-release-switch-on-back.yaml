@@ -1,0 +1,25 @@
+# sc-177136, release build, regression (sc-173226): on Single sign-on after a test that worked, turns the switch on, then Back goes to Sign-in rules.
+appId: com.soirely.app
+---
+- scrollUntilVisible:
+    element:
+      id: sso.switch
+    visibilityPercentage: 100
+- tapOn:
+    id: sso.switch
+- extendedWaitUntil:
+    visible:
+      id: sso.required
+    timeout: 10000
+- takeScreenshot: switched-on
+- scrollUntilVisible:
+    element:
+      id: frame.back
+    direction: UP
+- tapOn:
+    id: frame.back
+- extendedWaitUntil:
+    visible:
+      id: signInRules.card
+    timeout: 10000
+- takeScreenshot: back
