@@ -44,6 +44,7 @@ import { Pill } from '../SettingsParts.tsx';
 import { TextAction } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { MeasuredWords } from '../Title.tsx';
+import { keptFollowUp } from './keptFollowUp.ts';
 import { LetThemKnowBy, ReachLines } from './LetThemKnowBy.tsx';
 
 const INK2 = tokens.colorInkSecondary;
@@ -620,7 +621,7 @@ export function MiniComposer({
   onOpen: (picking: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const shown = followRecipients === 0 && kept != null && kept !== '' ? kept : undefined;
+  const shown = keptFollowUp(followRecipients, kept);
   const unavailable = followRecipients === 0 ? t('eventMessages.noRecipientsLeft') : undefined;
   const off = held || reason != null || unavailable != null;
   const placeholder = words ?? t('eventMessages.writeToGuests');

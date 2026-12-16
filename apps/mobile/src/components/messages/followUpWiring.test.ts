@@ -107,6 +107,7 @@ describe('Write a follow-up in the app (sc-129290)', () => {
     expect(mini).toContain('const off = held || reason != null || unavailable != null;');
     expect(mini).toContain('disabled={off}');
     expect(mini).toContain('accessibilityHint={unavailable}');
+    expect(mini).toContain('const shown = keptFollowUp(followRecipients, kept);');
     expect(mini).toContain('{shown ?? placeholder}');
     expect(mini).toContain(
       "unavailable ?? t('eventMessages.followLine', { count: followRecipients })",
