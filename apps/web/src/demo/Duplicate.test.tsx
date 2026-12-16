@@ -184,7 +184,8 @@ describe('Duplicate copies the guest list on request (sc-3656)', () => {
         within(refused).getByText('156 people · companions count as people · Free plan'),
       ).toBeDefined();
       expect(within(refused).getByText(DW.untick)).toBeDefined();
-      expect(within(refused).getByRole('button', { name: 'Change plan' })).toBeDefined();
+      expect(within(refused).getByText('Solo has no limit on people per event.')).toBeDefined();
+      expect(within(refused).getByRole('button', { name: 'Buy Solo' })).toBeDefined();
       expect(within(refused).queryByRole('button', { name: /Remove a guest/ })).toBeNull();
 
       fireEvent.click(within(refused).getByRole('button', { name: 'Back to the form' }));
@@ -214,7 +215,8 @@ describe('Duplicate copies the guest list on request (sc-3656)', () => {
       const ceiling = dialog('An event can have up to 10,000 people');
 
       expect(within(ceiling).getByText('10,214 people · companions count as people')).toBeDefined();
-      expect(within(ceiling).queryByRole('button', { name: 'Change plan' })).toBeNull();
+      expect(within(ceiling).queryByRole('button', { name: /Change plan|Buy/u })).toBeNull();
+      expect(within(ceiling).queryByText(/has no limit/u)).toBeNull();
       expect(within(ceiling).queryByRole('button', { name: 'Ask an owner' })).toBeNull();
     },
   );
