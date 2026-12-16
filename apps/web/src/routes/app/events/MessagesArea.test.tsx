@@ -8074,6 +8074,7 @@ describe('The answer line for a guest with or without a name (sc-3976)', () => {
             sentBy: 'Ana Silva',
             at: '2026-12-14T13:00:00Z',
             deliveries: [],
+            pageSeenAt: null,
           };
           return json({ id: 'answer', queued: {}, notSent: {}, held: false }, 202);
         },
@@ -8101,7 +8102,10 @@ describe('The answer line for a guest with or without a name (sc-3976)', () => {
       const sent = (await conversation.findByText('There is space for one car.')).closest('li')!;
       expect(within(sent).getByText('On their page')).toBeTruthy();
       expect(within(sent).getByText(/^Ana Silva ·/u)).toBeTruthy();
-      expect(sent.querySelectorAll('.mg-meta')).toHaveLength(1);
+      expect(Array.from(sent.querySelectorAll('.mg-meta'), (line) => line.textContent)).toEqual([
+        expect.stringMatching(/^On their page·Ana Silva ·/u),
+        'Not seen yet',
+      ]);
     }
   });
 
@@ -8197,6 +8201,36 @@ describe('Guest conversation review cases (sc-3976)', () => {
       '/app/events/ev_1/messages?guest=g_1',
     );
   }
+
+  it('shows the first look below a page-only answer without a notice line', async () => {
+    openGuest(
+      {
+        [guestPath]: () =>
+          json({
+            ...guest,
+            items: [
+              {
+                id: 'answer',
+                type: 'answer',
+                at,
+                text: draft,
+                sentBy: 'Ana Silva',
+                deliveries: [],
+                pageSeenAt: '2026-12-14T13:11:00Z',
+              },
+            ],
+          }),
+        [checkPath]: () => json({ ...check, channels: [] }),
+      },
+      [],
+    );
+
+    const answer = (await screen.findByText(draft)).closest('li')!;
+    expect(Array.from(answer.querySelectorAll('.mg-meta'), (line) => line.textContent)).toEqual([
+      expect.stringMatching(/^On their page·Ana Silva ·/u),
+      expect.stringMatching(/^Seen \d{2}:11$/u),
+    ]);
+  });
 
   it('asks before stopping page writing and lets the guest write again immediately', async () => {
     const path = 'PUT /api/events/ev_1/conversations/guest%3Ag_1/page-writing';

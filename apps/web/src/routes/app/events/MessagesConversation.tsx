@@ -462,9 +462,7 @@ function Item({
             </span>
           </p>
         ))}
-        {pageLine != null && item.deliveries.length > 0 && (
-          <p className="mg-meta is-end">{pageLine}</p>
-        )}
+        {pageLine != null && <p className="mg-meta is-end">{pageLine}</p>}
       </li>
     </>
   );

@@ -345,9 +345,7 @@ export function PersonConversation({
                           language={conversation.language}
                         />
                       ))}
-                    {item.type === 'answer' && item.deliveries.length > 0 && (
-                      <PageSeenLine at={item.pageSeenAt} />
-                    )}
+                    {item.type === 'answer' && <PageSeenLine at={item.pageSeenAt} />}
                   </View>
                 )}
               </Fragment>
