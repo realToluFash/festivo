@@ -390,7 +390,10 @@ function Line({
   );
 }
 
+/** From the accessibility sizes the table's name takes its own line, its count under it, and the dashed mark sits over its word, so no word breaks (sc-147449, QA #181883). */
 function RowView({ row, seat, off }: { row: Row; seat: SeatAssist; off: boolean }) {
+  const { fontScale } = useWindowDimensions();
+  const stacked = atAccessibilitySizes(fontScale);
   const live = liveMarks(seat.plan, row);
   const people = row.at === 'pending' || row.at === 'stale' ? live.length : row.people;
   if (row.at === 'discarded')
@@ -400,38 +403,41 @@ function RowView({ row, seat, off }: { row: Row; seat: SeatAssist; off: boolean 
       </View>
     );
   const names = namesOf(row.at === 'accepted' ? row.marks : live);
+  const words = seat.start.fr ? SP_FR : SP;
 
   return (
     <View
       style={[styles.row, row.at === 'pending' ? styles.rowOpen : styles.rowSettled]}
       testID={`seat.row.${row.table}`}
     >
-      <View style={styles.rowHead}>
+      <View style={[styles.rowHead, stacked && styles.rowHeadStacked]}>
         <Text
           size={16}
           weight="bold"
           accessibilityRole="header"
-          style={[styles.title, styles.ink, styles.grow]}
+          style={[styles.title, styles.ink, !stacked && styles.grow]}
         >
           {row.name}
         </Text>
         {row.at === 'accepted' ? (
           <View style={styles.seated}>
             <Glyph name="tick" size={15} ink={tokens.colorInk} weight={2.6} />
-            <Small strong>{SP.seatedRow(row.people)}</Small>
+            <View style={styles.shrink}>
+              <Small strong>{words.seatedRow(row.people)}</Small>
+            </View>
           </View>
         ) : (
-          <Small strong>{SP.people(people)}</Small>
+          <Small strong>{words.people(people)}</Small>
         )}
       </View>
       {names !== '' && <Small>{names}</Small>}
       {row.at === 'pending' && (
-        <View style={styles.proposed}>
+        <View style={[styles.proposed, stacked && styles.proposedStacked]}>
           <StateMark state="proposed" side={16} />
-          <Small strong>{SP.proposed}</Small>
+          <Small strong>{words.proposed}</Small>
         </View>
       )}
-      <Labelled label={seat.start.fr ? SP_FR.why : SP.why} words={row.why} />
+      <Labelled label={words.why} words={row.why} />
       {row.at === 'stale' && <Line glyph="alert" words={SP.changed(row.name)} tone="refused" />}
       {(row.at === 'pending' || row.at === 'stale') && (
         <View style={styles.acts}>
@@ -801,7 +807,10 @@ const styles = StyleSheet.create({
     columnGap: tokens.spaceSm,
   },
   seated: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
+  rowHeadStacked: { flexDirection: 'column', alignItems: 'flex-start' },
   proposed: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
+  proposedStacked: { flexDirection: 'column', alignItems: 'flex-start' },
+  shrink: { flexShrink: 1 },
   status: {
     flexDirection: 'row',
     alignItems: 'flex-start',
