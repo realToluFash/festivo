@@ -88,4 +88,15 @@ describe('Compare plans with Solo and Agency (sc-181851)', () => {
     expect(within(box('Enterprise')).getByRole('button', { name: 'Talk to us' })).toBeDefined();
     cleanup();
   });
+
+  it('on Enterprise, compares Solo and Agency with no step and no “yet” line, and keeps Downgrade on Free', async () => {
+    await billing('?state=compare_enterprise');
+    await screen.findByRole('dialog', { name: 'Compare plans' });
+    expect(within(box('Free')).getByRole('button', { name: 'Downgrade…' })).toBeDefined();
+    for (const plan of ['Solo', 'Agency']) {
+      expect(within(box(plan)).queryByRole('button')).toBeNull();
+      expect(within(box(plan)).queryByText(/not offered here/u)).toBeNull();
+    }
+    cleanup();
+  });
 });
