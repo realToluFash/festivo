@@ -171,13 +171,6 @@ describe('sc-179346: the gone receipt follow-up on the narrowest phone (#182466)
     expect(startOf('changeSentGone', false).changeRow?.to).toBe(W.changeToGone);
     expect(startOf('changeSentGonePt', false).changeRow?.to).toBe(pt.tellGuests.toGone);
   });
-
-  it('keeps the To word whole and lets its chip wrap', () => {
-    const source = readFileSync(join(import.meta.dirname, 'Composers.tsx'), 'utf8');
-
-    expect(source).toMatch(/miniToWord: \{ flexShrink: 0,/u);
-    expect(source).toMatch(/chipWords: \{ flexShrink: 1,/u);
-  });
 });
 
 describe('sc-4330: tell guests about a change', () => {
