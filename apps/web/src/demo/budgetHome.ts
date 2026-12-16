@@ -17,6 +17,7 @@ import { NO_COSTS_STATES, exampleIn, typedMinor } from './quotes.ts';
 import {
   ADD_MENU_STATES,
   MENU_LINE_PAGES,
+  MENU_SAMPLES,
   MENU_STATES,
   MW,
   figuresOf,
@@ -181,7 +182,9 @@ export function lineAmounts(line: CostLine, heads: Heads): { settled: number; if
       return { settled: staff, ifAll: staff };
     }
     case 'fromMenu': {
-      const menu = figuresOf(sampleOf(line));
+      // The NGN sample shows the menu line's own figures; the budget around it stays the sample wedding's, in pounds.
+      const sample = sampleOf(line);
+      const menu = figuresOf(sample.currency == null ? sample : MENU_SAMPLES.average);
 
       return { settled: menu.confirmed, ifAll: menu.potential };
     }

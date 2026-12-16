@@ -67,10 +67,10 @@ export function MenuLine({
         {noMenu ? (
           <span className="mnl-end">
             <MarkWord mark={<OpenMark />} word={MW.noMenu} />
-            <Amount value={money(0)} />
+            <Amount value={money(0, sample.currency)} />
           </span>
         ) : (
-          <Amount value={money(figures.confirmed)} />
+          <Amount value={money(figures.confirmed, sample.currency)} />
         )}
       </div>
       {average != null && (
@@ -113,7 +113,12 @@ export function MenuLine({
           {open && (
             <>
               {figures.tables.map((table) => (
-                <CourseTableView key={table.name} table={table} canSet={canSet} />
+                <CourseTableView
+                  key={table.name}
+                  table={table}
+                  canSet={canSet}
+                  currency={sample.currency}
+                />
               ))}
               {waitingLine(sample.waiting) != null && (
                 <p className="desk-note">{waitingLine(sample.waiting)}</p>
@@ -126,7 +131,15 @@ export function MenuLine({
   );
 }
 
-function CourseTableView({ table, canSet }: { table: CourseTable; canSet: boolean }) {
+function CourseTableView({
+  table,
+  canSet,
+  currency,
+}: {
+  table: CourseTable;
+  canSet: boolean;
+  currency: string | undefined;
+}) {
   const why = captionWhy(table);
   const children = !table.average.priced && table.average.why === 'children';
 
@@ -159,7 +172,12 @@ function CourseTableView({ table, canSet }: { table: CourseTable; canSet: boolea
       </thead>
       <tbody>
         {table.rows.map((row, index) => (
-          <Row key={`${row.kind}-${row.name}-${index}`} row={row} canSet={canSet} />
+          <Row
+            key={`${row.kind}-${row.name}-${index}`}
+            row={row}
+            canSet={canSet}
+            currency={currency}
+          />
         ))}
       </tbody>
       <tfoot>
@@ -168,7 +186,7 @@ function CourseTableView({ table, canSet }: { table: CourseTable; canSet: boolea
           <td>{table.guests}</td>
           <td />
           <td>
-            <MenuTableMoney value={money(table.subtotal)} />
+            <MenuTableMoney value={money(table.subtotal, currency)} />
           </td>
         </tr>
       </tfoot>
@@ -176,7 +194,15 @@ function CourseTableView({ table, canSet }: { table: CourseTable; canSet: boolea
   );
 }
 
-function Row({ row, canSet }: { row: TableRow; canSet: boolean }) {
+function Row({
+  row,
+  canSet,
+  currency,
+}: {
+  row: TableRow;
+  canSet: boolean;
+  currency: string | undefined;
+}) {
   if (row.kind === 'group')
     return (
       <tr className="mnl-group">
@@ -216,11 +242,11 @@ function Row({ row, canSet }: { row: TableRow; canSet: boolean }) {
       ) : (
         <>
           <td>
-            <MenuTableMoney value={money(Math.round(row.cost ?? 0))} />
+            <MenuTableMoney value={money(Math.round(row.cost ?? 0), currency)} />
             {atAverage && <span className="mnl-under">{MW.theAverage}</span>}
           </td>
           <td>
-            <MenuTableMoney value={money(row.subtotal ?? 0)} />
+            <MenuTableMoney value={money(row.subtotal ?? 0, currency)} />
           </td>
         </>
       )}

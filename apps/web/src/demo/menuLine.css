@@ -94,7 +94,8 @@
 .mnl-table th:first-child {
   padding-inline-start: 0;
   text-align: start;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 .mnl-table td:nth-child(2),
@@ -138,5 +139,26 @@
 
   .mnl-table thead th:first-child {
     width: 100%;
+  }
+}
+
+/* #180041: an NGN event's whole amounts at 320 leave the Dish column its longest word, so the money columns give the room back. */
+@media (width <= 360px) {
+  .mnl-table th,
+  .mnl-table td {
+    padding-inline-start: 0;
+  }
+
+  .mnl-table thead th {
+    font-size: 12px;
+  }
+
+  .mnl-table td:nth-child(n + 3),
+  .mnl-table thead th:nth-child(n + 3) {
+    padding-inline-start: 5px;
+  }
+
+  .mnl-table td .menu-table-money-group {
+    font-size: 12px;
   }
 }
