@@ -49,7 +49,10 @@ appId: com.soirely.app
                   - tapOn:
                       id: 'signIn.email'
                   - eraseText: 120
-                  - evalScript: ${http.get(HELPER_URL + '/paste?type=1&text=' + encodeURIComponent(EMAIL))}
+                  - evalScript: ${output.paste = http.get(HELPER_URL + '/paste?text=' + encodeURIComponent(EMAIL))}
+                  - assertTrue:
+                      condition: ${output.paste.ok}
+                      label: the harness's /paste refused the address
                   - copyTextFrom:
                       id: 'signIn.email'
                   - assertTrue: ${maestro.copiedText == EMAIL}
