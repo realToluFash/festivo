@@ -3116,6 +3116,15 @@ function adbOut(tools, args) {
   return capture(tools.adb, ['-s', emulatorSerial(), ...args], { env: tools.env });
 }
 
+function adbSaid(tools, args) {
+  seeRemoteEmulator(tools);
+  const result = spawnSync(tools.adb, ['-s', emulatorSerial(), ...args], {
+    encoding: 'utf8',
+    env: tools.env,
+  });
+  return result.status === 0 ? `${result.stdout}${result.stderr}`.trim() : null;
+}
+
 function emulatorOnline(tools) {
   return (capture(tools.adb, ['devices'], { env: tools.env }) ?? '').includes(
     `${emulatorSerial()}\tdevice`,
@@ -5345,13 +5354,14 @@ const landscapeOnEmulator = () => turnEmulator(landscapeRotation);
 // and the paste key goes to the focused field.
 const KEYCODE_PASTE = '279';
 // API 36 images have no `cmd clipboard`; the address is typed by one adb call per attempt.
-// It says so on stderr with exit 0, and capture() keeps only stdout, so 2>&1 runs on the device.
+// It says so on stderr with exit 0, and the device's 2>&1 does not always fold it into stdout
+// (sc-180596), so the host reads both streams.
 const NO_CLIPBOARD_COMMAND = 'No shell command implementation.';
 export const pastable = (text) => /^[\w.+@-]{1,120}$/.test(text ?? '');
-export function pasteOnEmulator(text, { adb = (args) => adbOut(androidTools(), args) } = {}) {
+export function pasteOnEmulator(text, { adb = (args) => adbSaid(androidTools(), args) } = {}) {
   if (!pastable(text)) throw new Error(`paste what? /paste?text=<an address> gave ${text}`);
   const said = adb(['shell', 'cmd', 'clipboard', 'set-text', `'${text}'`, '2>&1']);
-  if (said !== null && said.trim() === NO_CLIPBOARD_COMMAND) {
+  if (said !== null && said.includes(NO_CLIPBOARD_COMMAND)) {
     adb(['shell', 'input', 'text', `'${text}'`]);
     return true;
   }

@@ -7691,6 +7691,16 @@ describe('pasteOnEmulator', () => {
     ]);
   });
 
+  it('types the address when the missing clipboard command comes with other output', () => {
+    const sent = [];
+    const adb = (args) => (
+      sent.push(args),
+      args[2] === 'clipboard' ? '\nNo shell command implementation.\nlinker: warning' : ''
+    );
+    expect(pasteOnEmulator('a@soirely.test', { adb })).toBe(true);
+    expect(sent.at(-1)).toEqual(['shell', 'input', 'text', "'a@soirely.test'"]);
+  });
+
   it('refuses text the shell would read as more than the address', () => {
     expect(() => pasteOnEmulator("a'; reboot; '@x", { adb: () => '' })).toThrow(/paste what/);
   });
