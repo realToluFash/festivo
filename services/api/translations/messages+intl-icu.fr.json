@@ -729,6 +729,8 @@
     "guestReplies.email.waitingForCreditsNote": "Messages aux invités qui partiront dès l’ajout de crédits.",
     "guestReplies.email.notSeated": "Sans place : {count, number, ::group-auto}",
     "guestReplies.email.noMealChosen": "Sans choix de menu : {count, number, ::group-auto}",
+    "guestReplies.email.waitingForAnswer": "En attente de votre réponse : {count, number, ::group-auto}",
+    "guestReplies.email.openMessages": "Ouvrir Messages",
     "guestReplies.email.openGuestList": "Ouvrir la liste des invités",
     "guestReplies.email.footer": "Vous recevez ce message parce que vous pouvez voir les invités de ces événements dans l’organisation {organisation}.",
     "guestReplies.email.turnOff": "Désactiver les e-mails sur les réponses des invités",
