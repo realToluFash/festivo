@@ -5340,6 +5340,11 @@ function turnEmulator(rotationFor) {
 const portraitOnEmulator = () => turnEmulator(portraitRotation);
 const landscapeOnEmulator = () => turnEmulator(landscapeRotation);
 
+function pressEnterOnEmulator() {
+  if (adbOut(androidTools(), ['shell', 'input', 'keyevent', 'KEYCODE_ENTER']) === null)
+    throw new Error('adb could not press Enter');
+}
+
 // Maestro's setClipboard only fills its own memory and pasteText types the text again, over the
 // same adb link that doubled it (sc-83909). So the address goes onto the device's clipboard here
 // and the paste key goes to the focused field.
@@ -5785,6 +5790,7 @@ export function startHelper({
   portrait = portraitOnEmulator,
   landscape = landscapeOnEmulator,
   paste = pasteOnEmulator,
+  pressEnter = pressEnterOnEmulator,
   keyboard = connectHardwareKeyboard,
   typeKeys = typeHardwareKeys,
   shoot = (file) => screenshotDevice(device, onAndroid, file),
@@ -5876,6 +5882,11 @@ export function startHelper({
       if (url.pathname === '/paste') {
         if (!onAndroid) throw new Error('/paste is for an Android emulator; iOS types');
         return reply(200, { pasted: paste(url.searchParams.get('text')) });
+      }
+      if (url.pathname === '/enter') {
+        if (!onAndroid) throw new Error('/enter is for an Android emulator');
+        pressEnter();
+        return reply(200, {});
       }
       if (url.pathname === '/landscape') {
         return reply(200, { rotation: onAndroid ? landscape() : null });

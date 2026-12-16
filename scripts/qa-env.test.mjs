@@ -4191,6 +4191,24 @@ describe('the batch helper', () => {
     }
   });
 
+  it('sends Enter once on Android and refuses it on iOS', async () => {
+    const pressEnter = vi.fn();
+    const android = await helperFor('running', undefined, { onAndroid: true, pressEnter });
+    const ios = await helperFor('running', undefined, { onAndroid: false, pressEnter });
+    try {
+      expect(await android.ask('/enter')).toEqual({});
+      expect(await ios.ask('/enter')).toEqual({ error: '/enter is for an Android emulator' });
+      expect(pressEnter).toHaveBeenCalledTimes(1);
+      pressEnter.mockImplementation(() => {
+        throw new Error('adb could not press Enter');
+      });
+      expect(await android.ask('/enter')).toEqual({ error: 'adb could not press Enter' });
+    } finally {
+      android.server.close();
+      ios.server.close();
+    }
+  });
+
   it('answers keys off only once iOS has had time to take the keyboard, and keys on at once', async () => {
     const ios = await helperFor('running', undefined, {
       onAndroid: false,
