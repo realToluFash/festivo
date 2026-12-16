@@ -4,15 +4,24 @@ import { useEffect, useState } from 'react';
 import { api } from '../../../api.ts';
 import { keepAsked, keptAsked } from './whatsAppSend.ts';
 
-/** Each offered guest's number and notice, read before the press, since the address has to be whole when it is pressed. */
+/** Each offered guest's number and notice, read before the press, since the address has to be whole when it is pressed; read again with each read of the message and when the window comes back, so a link replaced meanwhile is the one pressed. */
 export function useTellTexts(
   eventId: string,
   messageId: string,
   guestIds: readonly string[],
   on: boolean,
+  read: unknown,
 ): GuestMessageWhatsApp | null {
   const [texts, setTexts] = useState<GuestMessageWhatsApp | null>(null);
+  const [back, setBack] = useState(0);
   const who = guestIds.join(',');
+
+  useEffect(() => {
+    const again = () => setBack((value) => value + 1);
+
+    window.addEventListener('focus', again);
+    return () => window.removeEventListener('focus', again);
+  }, []);
 
   useEffect(() => {
     if (!on || who === '') return;
@@ -26,7 +35,7 @@ export function useTellTexts(
     return () => {
       current = false;
     };
-  }, [eventId, messageId, who, on]);
+  }, [eventId, messageId, who, on, read, back]);
 
   return on ? texts : null;
 }

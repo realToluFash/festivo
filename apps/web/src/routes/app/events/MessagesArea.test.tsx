@@ -10687,6 +10687,73 @@ describe('Tell on WhatsApp in Who it reached (sc-115363)', () => {
     expect(screen.queryByRole('group', { name: /on WhatsApp\?/ })).toBeNull();
   });
 
+  it('marks them told with a filter on: they leave the filtered list, the filter stays, and focus goes to the heading', async () => {
+    let told: Record<string, unknown> = {};
+    const withKemi = () => {
+      const message = sentWith(told);
+      return {
+        ...message,
+        deliveries: [...message.deliveries, line('g_kemi', 'Kemi Bello', 'bounced')],
+      };
+    };
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: withKemi() }),
+      'PUT /api/events/ev_1/messages/m_1/told/g_olu': () => {
+        told = marked;
+        return new Response(null, { status: 204 });
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /^Bounced/ }));
+    fireEvent.click(await tellLink());
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark as told' }));
+
+    expect(await screen.findByText('Olu Bello is marked as told.')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('Olu Bello')).toBeNull());
+    const heading = document.querySelector('[data-focus="not-reached"]');
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(row('Kemi Bello')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    expect(
+      screen.getByRole('menuitemradio', { name: /^Bounced/ }).getAttribute('aria-checked'),
+    ).toBe('true');
+  });
+
+  it.each([
+    ['Everyone', 'their name, while their row stays listed', () => screen.getByText('Olu Bello')],
+    [
+      'Not reached',
+      'the heading, once their row has left the list',
+      () => document.querySelector('[data-focus="not-reached"]'),
+    ],
+  ])(
+    'moves focus from a question that goes by itself, with %s shown, to %s',
+    async (show, _where, target) => {
+      let olu = false;
+      await openWho({
+        'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith(olu ? marked : {}) }),
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+      fireEvent.click(
+        await screen.findByRole('menuitemradio', { name: new RegExp(`^${show}`, 'u') }),
+      );
+      fireEvent.click(await tellLink());
+      const question = await within(row('Olu Bello')).findByRole('group', {
+        name: 'Told Olu Bello on WhatsApp?',
+      });
+      await waitFor(() => expect(document.activeElement).toBe(question));
+
+      olu = true;
+      act(() => hubMessage(realtimeTopic('EventMessages', 'ev_1'))?.({ type: 'told' }));
+
+      await waitFor(() =>
+        expect(screen.queryByRole('group', { name: 'Told Olu Bello on WhatsApp?' })).toBeNull(),
+      );
+      await waitFor(() => expect(document.activeElement).toBe(target()));
+      expect(document.activeElement).not.toBe(document.body);
+    },
+  );
+
   it('keeps the question when the mark fails, and drops it on a 403 with focus on their name', async () => {
     let refuse = 503;
     await openWho({
@@ -10707,6 +10774,27 @@ describe('Tell on WhatsApp in Who it reached (sc-115363)', () => {
       expect(screen.queryByRole('group', { name: 'Told Olu Bello on WhatsApp?' })).toBeNull(),
     );
     await waitFor(() => expect(document.activeElement).toBe(screen.getByText('Olu Bello')));
+  });
+
+  it('reads the notice again when the window comes back, so a link replaced meanwhile is the one pressed', async () => {
+    let notice = NOTICE;
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
+      'GET /api/events/ev_1/messages/m_1/whatsapp': () =>
+        json({ guests: { g_olu: { mobile: '+234 803 123 4567', text: notice } } }),
+    });
+    await tellLink();
+
+    notice = 'Folake has news about Adaeze and Tunde. Read it: https://soirely.test/i/tok_new';
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    await waitFor(async () =>
+      expect((await tellLink()).getAttribute('href')).toBe(
+        `whatsapp://send?phone=2348031234567&text=${encodeURIComponent(notice)}`,
+      ),
+    );
   });
 
   it('keeps the question through a reload of the tab', async () => {
