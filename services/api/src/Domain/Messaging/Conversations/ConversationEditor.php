@@ -11,6 +11,7 @@ use App\Entity\Guest;
 use App\Entity\GuestMessage;
 use App\Entity\InboundMessage;
 use App\Entity\User;
+use App\Enum\InboundKind;
 use App\Enum\RealtimeTopic;
 use App\Http\Exception\ApiException;
 use App\Realtime\RealtimePublisher;
@@ -86,7 +87,9 @@ final readonly class ConversationEditor
         $messages = $this->entityManager->getRepository(InboundMessage::class)->findBy(['event' => $event, 'sender' => $sender, 'guest' => $from]);
 
         foreach ($messages as $message) {
-            $message->setGuest($to);
+            if (!$message->getKind()->isWhatsAppAnswer() && InboundKind::TapSilent !== $message->getKind()) {
+                $message->setGuest($to);
+            }
         }
 
         $remembered = $this->entityManager->getRepository(ConversationSender::class)->findOneBy(['event' => $event, 'sender' => $sender]);
@@ -106,7 +109,11 @@ final readonly class ConversationEditor
     {
         $message = Uuid::isValid($id) ? $this->entityManager->getRepository(InboundMessage::class)->findOneBy(['event' => $event, 'id' => $id]) : null;
 
-        return $message ?? throw ApiException::notFound('access.not_found');
+        if (null === $message || $message->getKind()->isWhatsAppAnswer() || InboundKind::TapSilent === $message->getKind()) {
+            throw ApiException::notFound('access.not_found');
+        }
+
+        return $message;
     }
 
     /** A key names a guest, a sender not matched or a message to many of this event, or nothing at all. */

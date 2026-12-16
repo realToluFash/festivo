@@ -258,7 +258,7 @@ final readonly class GuestMessagesController
             'notices' => [
                 ['channel' => 'email', 'subject' => $email->subject, 'text' => $email->body, ...$invitation ? ['from' => $email->senderName] : []],
                 ...null === $sms ? [] : [['channel' => 'sms', 'subject' => null, 'text' => $sms->text, 'parts' => $sms->count->parts, 'unicode' => $sms->count->unicode, 'characters' => $sms->count->characters, 'firstText' => $sms->first]],
-                ...null === $whatsApp ? [] : [['channel' => 'whatsapp', 'subject' => null, 'text' => $whatsApp->body, 'button' => $whatsApp->subject]],
+                ...null === $whatsApp ? [] : [['channel' => 'whatsapp', 'subject' => null, 'text' => $whatsApp->body, 'button' => $whatsApp->subject, ...null === $whatsApp->whatsApp?->answerLabels ? [] : ['answers' => $whatsApp->whatsApp->answerLabels]]],
             ],
         ]);
     }

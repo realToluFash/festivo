@@ -77,34 +77,37 @@ final readonly class ConversationList
             'channel' => Type\nullable(Type\string()),
             'line' => Type\nullable(Type\string()),
             'last_at' => Type\string(),
+            'kind' => Type\nullable(Type\string()),
         ]))->coerce($this->connection->fetchAllAssociative(<<<'SQL'
             WITH people AS (
-                SELECT guest_id FROM inbound_messages WHERE event_id = :event AND guest_id IS NOT NULL
+                SELECT guest_id FROM inbound_messages WHERE event_id = :event AND guest_id IS NOT NULL AND kind <> :silent
                 UNION
                 SELECT (chosen_guest_ids->>0)::uuid FROM guest_messages WHERE event_id = :event AND kind = :answer
             )
             SELECT g.id::text AS guest_id, g.full_name, g.email, g.mobile,
                    (SELECT MAX(i.received_at) FROM inbound_messages i WHERE i.guest_id = g.id AND i.event_id = :event AND i.kind = :words)::text AS wrote_at,
                    (SELECT MAX(m.created_at) FROM guest_messages m WHERE m.event_id = :event AND m.kind = :answer AND m.chosen_guest_ids->>0 = g.id::text)::text AS answered_at,
-                   latest.channel, latest.line, latest.at::text AS last_at
+                   latest.channel, latest.line, latest.at::text AS last_at, latest.kind
               FROM people p
               JOIN guests g ON g.id = p.guest_id AND g.removed_at IS NULL
               CROSS JOIN LATERAL (
                   SELECT * FROM (
-                      SELECT i.channel, i.body AS line, i.received_at AS at, i.id::text AS id
+                      SELECT i.channel, i.body AS line, i.received_at AS at, i.id::text AS id, i.kind
                         FROM inbound_messages i
-                       WHERE i.guest_id = g.id AND i.event_id = :event
+                       WHERE i.guest_id = g.id AND i.event_id = :event AND i.kind <> :silent
                       UNION ALL
-                      SELECT 'page', m.body, m.created_at, m.id::text
+                      SELECT 'page', m.body, m.created_at, m.id::text, NULL
                         FROM guest_messages m
                        WHERE m.event_id = :event AND m.kind = :answer AND m.chosen_guest_ids->>0 = g.id::text
                   ) items
                   ORDER BY at DESC, id DESC
                   LIMIT 1
               ) latest
-            SQL, ['event' => $eventId, 'answer' => GuestMessageKind::Answer->value, 'words' => InboundKind::Message->value]));
+            SQL, ['event' => $eventId, 'answer' => GuestMessageKind::Answer->value, 'words' => InboundKind::Message->value, 'silent' => InboundKind::TapSilent->value]));
 
         return Vec\map($rows, static function (array $row) use ($done, $addresses): array {
+            $kind = InboundKind::tryFrom($row['kind'] ?? '');
+            $tap = true === $kind?->isWhatsAppAnswer();
             $key = 'guest:' . $row['guest_id'];
             $mark = $done[$key] ?? null;
             $wroteAt = null === $row['wrote_at'] ? null : new DateTimeImmutable($row['wrote_at']);
@@ -118,7 +121,8 @@ final readonly class ConversationList
                 ...($addresses ? ['address' => $row['email'] ?? $row['mobile']] : []),
                 'channel' => $row['channel'],
                 'firstLine' => self::firstLine($row['line'] ?? ''),
-                'at' => self::atom(null !== $wroteAt && ConversationSection::NeedsYou === $section ? $wroteAt : new DateTimeImmutable($row['last_at'])),
+                ...$tap ? ['tap' => ['answer' => $row['line'], 'recorded' => InboundKind::TapReply === $kind]] : [],
+                'at' => self::atom(!$tap && null !== $wroteAt && ConversationSection::NeedsYou === $section ? $wroteAt : new DateTimeImmutable($row['last_at'])),
                 'section' => $section->value,
                 'tag' => null,
                 'done' => self::done(ConversationSection::Done === $section && null !== $mark && null !== $wroteAt && $mark['at'] >= $wroteAt ? $mark : null),

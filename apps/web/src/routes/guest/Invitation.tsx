@@ -303,14 +303,12 @@ function focused(): { on: string | null; was: Element } | null {
 }
 
 /** The guest's own page in A · The cover card (sc-1526). Opening it records nothing; only an answer sent does (sc-1439). */
-export function Invitation() {
+export function Invitation({ fromWhatsApp = false }: { fromWhatsApp?: boolean }) {
   const token = useOutletContext<string>();
   const [search] = useSearchParams();
-  const [{ linked, whatsAppLink }] = useState(() => {
-    const linked = GUEST_ANSWERS.find((one) => one === search.get('answer')) ?? null;
-
-    return { linked, whatsAppLink: linked === 'coming' && search.get('source') === 'whatsapp' };
-  });
+  const [linked] = useState(() =>
+    fromWhatsApp ? 'coming' : (GUEST_ANSWERS.find((one) => one === search.get('answer')) ?? null),
+  );
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [retrying, setRetrying] = useState(false);
@@ -355,7 +353,7 @@ export function Invitation() {
 
   if (load.kind === 'loading') return <PageLoading />;
 
-  return <Card token={token} first={load.page} linked={linked} whatsAppLink={whatsAppLink} />;
+  return <Card token={token} first={load.page} linked={linked} whatsAppLink={fromWhatsApp} />;
 }
 
 export function PageUnreachable({ retrying, onRetry }: { retrying: boolean; onRetry: () => void }) {

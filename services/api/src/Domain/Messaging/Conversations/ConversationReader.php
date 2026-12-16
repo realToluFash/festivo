@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\Conversations;
 
 use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
+use App\Domain\Messaging\WhatsApp\WhatsAppTapNotice;
 use App\Entity\ConversationSender;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -14,6 +15,7 @@ use App\Entity\InboundMessage;
 use App\Enum\GuestChannel;
 use App\Enum\GuestMessageKind;
 use App\Enum\InboundChannel;
+use App\Enum\InboundKind;
 use App\Enum\NotificationDeliveryStatus;
 use App\Locale\GuestLanguage;
 use App\Repository\GuestMessageRepository;
@@ -42,7 +44,10 @@ final readonly class ConversationReader
     /** @return array<string, mixed> */
     public function guest(Event $event, Guest $guest, bool $addresses): array
     {
-        $inbound = $this->entityManager->getRepository(InboundMessage::class)->findBy(['event' => $event, 'guest' => $guest], ['receivedAt' => 'ASC', 'id' => 'ASC']);
+        $inbound = Vec\filter(
+            $this->inboundMessageRepository->findBy(['event' => $event, 'guest' => $guest], ['receivedAt' => 'ASC', 'id' => 'ASC']),
+            static fn (InboundMessage $message): bool => InboundKind::TapSilent !== $message->getKind(),
+        );
         $sent = $this->sentTo($event, $guest);
         $items = Vec\sort_by(
             [
@@ -133,7 +138,7 @@ final readonly class ConversationReader
         $latest = [];
 
         foreach ($inbound as $message) {
-            if (InboundChannel::Page !== $message->getChannel()) {
+            if (InboundChannel::Page !== $message->getChannel() && !$message->getKind()->isWhatsAppAnswer()) {
                 $latest[$message->getSender()] = $message;
             }
         }
@@ -162,6 +167,27 @@ final readonly class ConversationReader
     /** @return array<string, mixed> */
     private function inbound(InboundMessage $message, bool $addresses): array
     {
+        if ($message->getKind()->isWhatsAppAnswer()) {
+            $id = $message->getId()->toRfc4122();
+            $payload = $this->connection->fetchAssociative(
+                "SELECT payload::jsonb->>'text' AS text, payload::jsonb->>'locale' AS locale, payload::jsonb->>'stoppedAt' AS stopped_at FROM scheduled_notifications WHERE type = :type AND source_id = :source",
+                ['type' => WhatsAppTapNotice::NAME, 'source' => $id],
+            );
+            $receipt = $this->guestMessageSerialiser->deliveries(WhatsAppTapNotice::NAME, $id, false, NotificationDeliveryStatus::cases())[0] ?? null;
+
+            return [
+                'id' => $id,
+                'type' => 'whatsappTap',
+                'answer' => $message->getBody(),
+                'recorded' => InboundKind::TapReply === $message->getKind(),
+                'at' => $message->getReceivedAt()->format(DateTimeInterface::ATOM),
+                'text' => false === $payload ? '' : $payload['text'],
+                'language' => false === $payload ? null : $payload['locale'],
+                'receipt' => $receipt,
+                'stoppedAt' => false === $payload ? null : $payload['stopped_at'],
+            ];
+        }
+
         return [
             'id' => $message->getId()->toRfc4122(),
             'type' => 'theirs',

@@ -3,12 +3,14 @@ import type {
   GuestMessageDelivery,
   OrganisationEvent,
   PickableGuest,
+  WhatsAppTapItem,
 } from '@soirely/api-client';
 import {
   channelWord,
   type ConversationSenderChoice,
   conversationSenders,
   dayLineWords,
+  doneBeforeTap,
   formatEventClock,
   conversationInitials,
   movedSenderLine,
@@ -16,6 +18,9 @@ import {
   moveSenderHint,
   notSentOnKey,
   withDayLines,
+  whatsAppTapLine,
+  whatsAppTapReceipt,
+  whatsAppStoppedLine,
 } from '@soirely/domain';
 import { Fragment, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -45,6 +50,7 @@ import { OnlySendCard } from './Composer.tsx';
 import { PhoneBar } from './PhoneBar.tsx';
 import { ReplyComposer } from './ReplyComposer.tsx';
 import { SystemLine } from './Unsent.tsx';
+import { WhatsAppTapLine, WhatsAppTapMessage } from './WhatsAppTap.tsx';
 
 export function PersonConversation({
   conversationKey,
@@ -171,6 +177,18 @@ export function PersonConversation({
     </>
   );
 
+  const doneAt = conversation == null ? -1 : doneBeforeTap(conversation);
+  const doneLine =
+    conversation?.done == null ? null : (
+      <SystemLine
+        glyph="tick"
+        text={t('eventMessages.doneBy', {
+          name: conversation.done.by,
+          time: clock(conversation.done.at),
+        })}
+      />
+    );
+
   return (
     <View
       style={[
@@ -238,8 +256,9 @@ export function PersonConversation({
             contentContainerStyle={styles.stream}
             keyboardShouldPersistTaps="handled"
           >
-            {withDayLines(conversation.items, timeZone).map(({ item, dayLine }) => (
+            {withDayLines(conversation.items, timeZone).map(({ item, dayLine }, index) => (
               <Fragment key={item.id}>
+                {doneAt === index && doneLine}
                 {dayLine && (
                   <View style={styles.day}>
                     <View style={styles.rule} />
@@ -249,14 +268,24 @@ export function PersonConversation({
                     <View style={styles.rule} />
                   </View>
                 )}
-                {item.type === 'theirs' && item.kind !== 'message' ? (
+                {item.type === 'whatsappTap' ? (
+                  <Tap
+                    item={item}
+                    name={name}
+                    timeZone={timeZone}
+                    locale={locale}
+                    stoppedAt={whatsAppStoppedLine(conversation.items, item)}
+                  />
+                ) : item.type === 'theirs' && item.kind !== 'message' ? (
                   <View style={styles.system}>
                     {item.kind === 'stopped' && <DeliveryMark mark="optout" />}
                     <Text size={13.5} style={styles.secondary}>
                       {t(
-                        item.kind === 'stopped'
-                          ? 'eventMessages.stoppedTextsLine'
-                          : 'eventMessages.startedTexts',
+                        item.kind === 'started'
+                          ? 'eventMessages.startedTexts'
+                          : item.channel === 'whatsapp'
+                            ? 'eventMessages.stoppedWhatsAppLine'
+                            : 'eventMessages.stoppedTextsLine',
                         { name },
                       ) + ` · ${clock(item.at)}`}
                     </Text>
@@ -334,15 +363,7 @@ export function PersonConversation({
                 )}
               </Fragment>
             ))}
-            {conversation.done != null && (
-              <SystemLine
-                glyph="tick"
-                text={t('eventMessages.doneBy', {
-                  name: conversation.done.by,
-                  time: clock(conversation.done.at),
-                })}
-              />
-            )}
+            {doneAt < 0 && doneLine}
             {sender && (
               <>
                 <Text size={14.5} style={styles.secondary}>
@@ -403,6 +424,47 @@ export function PersonConversation({
         />
       )}
     </View>
+  );
+}
+
+function Tap({
+  item,
+  name,
+  timeZone,
+  locale,
+  stoppedAt,
+}: {
+  item: WhatsAppTapItem;
+  stoppedAt: string | null;
+  name: string;
+  timeZone: string;
+  locale: string;
+}) {
+  const { t } = useTranslation();
+  const receipt = whatsAppTapReceipt(item.receipt, t);
+  const at = formatEventClock(item.at, timeZone, locale);
+  const read =
+    item.receipt?.state === 'read' && item.receipt.at != null
+      ? formatEventClock(item.receipt.at, timeZone, locale)
+      : null;
+
+  return (
+    <>
+      {stoppedAt != null && (
+        <WhatsAppTapLine
+          line={`${t('eventMessages.stoppedWhatsAppLine', { name })} · ${formatEventClock(stoppedAt, timeZone, locale)}`}
+        />
+      )}
+      <WhatsAppTapLine line={`${whatsAppTapLine(item, name, t)} · ${at}`} />
+      <WhatsAppTapMessage
+        lines={receipt.sent ? item.text.split(/\n\n/u) : []}
+        language={item.language ?? undefined}
+        receipt={{
+          mark: receipt.mark,
+          word: read == null ? receipt.word : `${receipt.word} · ${read}`,
+        }}
+      />
+    </>
   );
 }
 

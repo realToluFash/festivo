@@ -9,6 +9,7 @@ use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\WhatsApp\WhatsAppMeteredUse;
 use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
+use App\Domain\Messaging\WhatsApp\WhatsAppTapNotice;
 use App\Enum\MailProviderReport;
 use App\Enum\NotificationChannel;
 use App\Enum\WhatsAppCategory;
@@ -36,7 +37,7 @@ final readonly class WhatsAppStatusWebhook
     public function receive(string $messageId, string $status, ?string $billed, ?string $errorCode): void
     {
         $delivery = '' === $messageId ? false : $this->connection->fetchAssociative(
-            'SELECT id, address, provider_report, usage_reservation_id FROM notification_deliveries WHERE provider_message_id = :id AND channel = :whatsapp',
+            'SELECT id, type, address, provider_report, usage_reservation_id FROM notification_deliveries WHERE provider_message_id = :id AND channel = :whatsapp',
             ['id' => $messageId, 'whatsapp' => NotificationChannel::WhatsApp->value],
         );
 
@@ -46,7 +47,13 @@ final readonly class WhatsAppStatusWebhook
 
         $id = Type\string()->coerce($delivery['id']);
         $failed = 'failed' === $status;
-        $this->charge($id, Type\nullable(Type\string())->coerce($delivery['usage_reservation_id']), Type\nullable(Type\string())->coerce($delivery['address']), $failed, $billed);
+        $tap = WhatsAppTapNotice::NAME === $delivery['type'];
+        $category = match (true) {
+            !$tap => $billed,
+            'delivered' === $status, 'read' === $status => WhatsAppCategory::Utility->value,
+            default => null,
+        };
+        $this->charge($id, Type\nullable(Type\string())->coerce($delivery['usage_reservation_id']), Type\nullable(Type\string())->coerce($delivery['address']), $failed, $category);
 
         $said = match ($status) {
             'delivered' => MailProviderReport::Delivered,

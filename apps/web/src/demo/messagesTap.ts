@@ -1,6 +1,6 @@
 import { demoWords } from './demoWords.ts';
-import type { Delivery, SampleGuest } from './messages.ts';
-import type { Bit } from './messagesContext.ts';
+import type { Mark } from '../routes/app/events/DeliveryMark.tsx';
+import type { SampleGuest } from './messages.ts';
 import type { Extra, NoticeCase } from './messagesNotice.ts';
 import { MW } from './messagesWords.ts';
 
@@ -237,19 +237,19 @@ export function tapMessage(
   }
 }
 
-const RECEIPT: Record<Receipt, { mark: Delivery; word: string }> = {
+const RECEIPT: Record<Receipt, { mark: Mark; word: string }> = {
   sent: { mark: 'sent', word: MW.sent },
   delivered: { mark: 'delivered', word: MW.delivered },
   read: { mark: 'delivered', word: MW.read },
   failed: { mark: 'bounced', word: MW.failedReceipt },
 };
 
-export function receiptBit(receipt: Receipt): Bit {
+export function receiptBit(receipt: Receipt): { mark: Mark; words: string } {
   return { words: `${MW.whatsApp} · ${RECEIPT[receipt].word}`, mark: RECEIPT[receipt].mark };
 }
 
 /** Nothing went: the not-sent mark for credits, the opted-out mark for a guest who stopped WhatsApp. */
-export function notSentBit(why: NotSent): Bit {
+export function notSentBit(why: NotSent): { mark: Mark; words: string } {
   return why === 'credits'
     ? { words: `${MW.notSent} · ${TAPW.notEnoughCredits}`, mark: 'notsent' }
     : { words: `${MW.notSent} · ${MW.stoppedWhatsApp}`, mark: 'optout' };

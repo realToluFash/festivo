@@ -70,11 +70,11 @@ function api(answers: Record<string, Answer[]>): { sent: { path: string; body: u
   return { sent };
 }
 
-function open(answer: string, source = '') {
+function open(answer: string, fromWhatsApp = false) {
   return render(
     <RouterProvider
       router={createMemoryRouter(routes, {
-        initialEntries: [`/i/${TOKEN}?answer=${answer}${source}`],
+        initialEntries: [fromWhatsApp ? `/i/whatsapp/${TOKEN}` : `/i/${TOKEN}?answer=${answer}`],
       })}
     />,
   );
@@ -159,7 +159,7 @@ describe('an answer link from the invitation (sc-1291)', () => {
       '/api/guest-links/page': [{ status: 200, body: PAGE }],
       '/api/guest-links/reply': [{ status: 200, body: answered('coming') }],
     });
-    open('coming', '&source=whatsapp');
+    open('coming', true);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Carry on' }));
     fireEvent.click(screen.getByRole('button', { name: 'Nothing to add' }));

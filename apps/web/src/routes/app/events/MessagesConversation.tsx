@@ -12,14 +12,18 @@ import {
   conversationSenders,
   DELIVERY_STATE_KEY,
   dayLineWords,
+  doneBeforeTap,
   formatEventClock,
   matchEmailHint,
   moveSenderHint,
   notSentOnKey,
   receiptRowOf,
+  whatsAppTapLine,
+  whatsAppTapReceipt,
+  whatsAppStoppedLine,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../api.ts';
 import { WaysPast } from './MessagesWaysPast.tsx';
@@ -30,6 +34,7 @@ import { newestMarkedInView } from '../../../newestInView.ts';
 import { offButton } from '../../../offButton.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { DeliveryMark } from './DeliveryMark.tsx';
+import { WhatsAppTapLine, WhatsAppTapMessage } from './WhatsAppTap.tsx';
 import { MessagesActionFailure, MessagesFailureAlert } from './MessagesActionFailure.tsx';
 import { useConversationMark } from './useConversationMark.ts';
 import { PaneBell } from './MessagesBellRow.tsx';
@@ -173,6 +178,20 @@ export function ConversationPane({
     </button>
   ) : null;
 
+  const doneAt = doneBeforeTap(conversation);
+  const doneLine =
+    conversation.done == null ? null : (
+      <li className="mg-system">
+        <Glyph name="tick" size={15} weight={2.1} />
+        <p>
+          {t('eventMessages.doneBy', {
+            name: conversation.done.by,
+            time: formatEventClock(conversation.done.at, desk.timeZone, currentLocale()),
+          })}
+        </p>
+      </li>
+    );
+
   return (
     <div className="mg-in">
       <header className="mg-head">
@@ -212,15 +231,20 @@ export function ConversationPane({
         ref={newestMarkedInView}
         aria-label={name}
       >
-        {withDayLines(conversation.items, desk.timeZone).map(({ item, dayLine }) => (
-          <Item
-            key={item.id}
-            item={item}
-            dayLine={dayLine}
-            name={name}
-            language={conversation.language}
-            timeZone={desk.timeZone}
-          />
+        {withDayLines(conversation.items, desk.timeZone).map(({ item, dayLine }, index) => (
+          <Fragment key={item.id}>
+            {doneAt === index && doneLine}
+            <Item
+              item={item}
+              dayLine={dayLine}
+              name={name}
+              language={conversation.language}
+              timeZone={desk.timeZone}
+              stoppedAt={
+                item.type === 'whatsappTap' ? whatsAppStoppedLine(conversation.items, item) : null
+              }
+            />
+          </Fragment>
         ))}
         {sender && (
           <li className="mg-match">
@@ -241,17 +265,7 @@ export function ConversationPane({
             )}
           </li>
         )}
-        {conversation.done != null && (
-          <li className="mg-system">
-            <Glyph name="tick" size={15} weight={2.1} />
-            <p>
-              {t('eventMessages.doneBy', {
-                name: conversation.done.by,
-                time: formatEventClock(conversation.done.at, desk.timeZone, currentLocale()),
-              })}
-            </p>
-          </li>
-        )}
+        {doneAt < 0 && doneLine}
       </ol>
       {!desk.manage ? (
         <p className="mg-manage">
@@ -335,8 +349,10 @@ function Item({
   name,
   language,
   timeZone,
+  stoppedAt,
 }: {
   item: ConversationItem;
+  stoppedAt: string | null;
   dayLine: boolean;
   name: string;
   language?: string | undefined;
@@ -346,6 +362,34 @@ function Item({
   const time = formatEventClock(item.at, timeZone, currentLocale());
   const line = dayLine ? <DayLine at={item.at} timeZone={timeZone} /> : null;
 
+  if (item.type === 'whatsappTap') {
+    const receipt = whatsAppTapReceipt(item.receipt, t);
+    const receiptAt =
+      item.receipt?.state === 'read' && item.receipt.at != null
+        ? formatEventClock(item.receipt.at, timeZone, currentLocale())
+        : null;
+
+    return (
+      <>
+        {line}
+        {stoppedAt != null && (
+          <WhatsAppTapLine
+            line={`${t('eventMessages.stoppedWhatsAppLine', { name })} · ${formatEventClock(stoppedAt, timeZone, currentLocale())}`}
+          />
+        )}
+        <WhatsAppTapLine id={item.id} line={`${whatsAppTapLine(item, name, t)} · ${time}`} />
+        <WhatsAppTapMessage
+          lines={receipt.sent ? item.text.split(/\n\n/u) : []}
+          language={item.language ?? undefined}
+          receipt={{
+            mark: receipt.mark,
+            word: receiptAt == null ? receipt.word : `${receipt.word} · ${receiptAt}`,
+          }}
+        />
+      </>
+    );
+  }
+
   if (item.type === 'theirs' && item.kind !== 'message')
     return (
       <>
@@ -354,7 +398,11 @@ function Item({
           <Glyph name="sms" size={15} weight={2.1} />
           <p>
             {t(
-              item.kind === 'stopped' ? 'eventMessages.stoppedTexts' : 'eventMessages.startedTexts',
+              item.kind === 'started'
+                ? 'eventMessages.startedTexts'
+                : item.channel === 'whatsapp'
+                  ? 'eventMessages.stoppedWhatsAppLine'
+                  : 'eventMessages.stoppedTexts',
               {
                 name,
               },

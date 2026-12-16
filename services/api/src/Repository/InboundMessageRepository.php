@@ -29,7 +29,7 @@ final class InboundMessageRepository extends ServiceEntityRepository
     public function whatsAppSessionEnds(Event $event, Uuid $guest, string $number): ?DateTimeImmutable
     {
         return $this->findOneBy(
-            ['event' => $event, 'guest' => $guest, 'kind' => InboundKind::Message, 'channel' => InboundChannel::WhatsApp, 'sender' => $number],
+            ['event' => $event, 'guest' => $guest, 'kind' => [InboundKind::Message, InboundKind::TapReply, InboundKind::TapNoop, InboundKind::TapRepeat, InboundKind::TapSilent], 'channel' => InboundChannel::WhatsApp, 'sender' => $number],
             ['receivedAt' => 'DESC', 'id' => 'DESC'],
         )?->getReceivedAt()->modify('+24 hours') ?: null;
     }
