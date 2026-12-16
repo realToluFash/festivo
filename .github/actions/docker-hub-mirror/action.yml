@@ -1,0 +1,23 @@
+name: Docker Hub through a mirror
+description: >-
+  Pulls from Docker Hub go through mirror.gcr.io, for both the Docker daemon
+  and a buildx docker-container builder created after this step. CI pulls
+  anonymously, so a runner's shared IP otherwise inherits everyone's Docker Hub
+  rate limit. An image the mirror lacks still comes from Docker Hub.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        daemon=/etc/docker/daemon.json
+        sudo test -s "$daemon" || echo '{}' | sudo tee "$daemon" > /dev/null
+        sudo jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' "$daemon" \
+          > "$RUNNER_TEMP/daemon.json"
+        sudo cp "$RUNNER_TEMP/daemon.json" "$daemon"
+        sudo systemctl restart docker
+        until docker info > /dev/null 2>&1; do sleep 1; done
+        mkdir -p ~/.docker/buildx
+        printf '[registry."docker.io"]\n  mirrors = ["mirror.gcr.io"]\n' \
+          > ~/.docker/buildx/buildkitd.default.toml
+        docker info --format '{{.RegistryConfig.Mirrors}}'
