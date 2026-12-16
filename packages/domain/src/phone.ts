@@ -38,7 +38,7 @@ export function phoneOutOfLength(typed: string, country?: string): 'short' | 'lo
   if (length != null) return 'short';
   if (parsePhoneNumberFromString(typed, region)?.isValid() === true) return null;
 
-  return validatePhoneNumberLength(`${typed}0`, region) === 'TOO_LONG' ? 'long' : 'short';
+  return 'short';
 }
 
 /** "+234" for Nigeria, for the code beside the number. */

@@ -37,6 +37,7 @@ describe('the phone check before sending', () => {
     expect(phoneOutOfLength('+31 6 1234 5678 9012')).toBe('long');
     expect(phoneOutOfLength('+31 6 1234 5678')).toBeNull();
     expect(phoneOutOfLength('+44 7911 123456')).toBeNull();
+    expect(phoneOutOfLength('+44 7700 900123')).toBe('short');
   });
 
   it('checks only presence for a country it has no lengths for', () => {
