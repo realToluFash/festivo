@@ -571,13 +571,17 @@ function CardView({
   );
 }
 
-/** The message after Accept or Accept all, inline under the card, so Undo can be off offline as the card's buttons are. */
+/** The message after Accept or Accept all, inline under the card, so Undo can be off offline as the card's buttons are; from the accessibility sizes Undo takes its own line under the message (sc-147449, QA #184981). */
 function SaidView({ said, seat, off }: { said: Said; seat: SeatAssist; off: boolean }) {
+  const { fontScale } = useWindowDimensions();
+  const stacked = atAccessibilitySizes(fontScale);
   return (
-    <View style={styles.said} testID="seat.said">
-      <Glyph name="tick" size={16} ink={tokens.colorInk} weight={2.4} />
-      <View style={styles.grow}>
-        <Small strong>{said.words}</Small>
+    <View style={[styles.said, stacked && styles.saidStacked]} testID="seat.said">
+      <View style={[styles.saidWords, !stacked && styles.grow]}>
+        <Glyph name="tick" size={16} ink={tokens.colorInk} weight={2.4} />
+        <View style={styles.grow}>
+          <Small strong>{said.words}</Small>
+        </View>
       </View>
       {said.key != null && (
         <TextAction label={SP.undo} off={off} onPress={seat.undo} testID="seat.undo" />
@@ -821,6 +825,13 @@ const styles = StyleSheet.create({
     padding: tokens.spaceMd,
     borderRadius: tokens.radiusRow,
     backgroundColor: tokens.colorInset,
+  },
+  saidStacked: { flexDirection: 'column', alignItems: 'flex-start' },
+  saidWords: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    alignSelf: 'stretch',
   },
   chips: { gap: tokens.spaceXxs, alignItems: 'flex-start' },
   bar: {

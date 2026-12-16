@@ -380,6 +380,17 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     expect(demo).toContain("labelledStacked: { flexDirection: 'column' },");
   });
 
+  it('puts Undo on its own line under the message after Accept from the accessibility sizes', () => {
+    const said = demo.slice(
+      demo.indexOf('function SaidView('),
+      demo.indexOf('export function SeatTalk('),
+    );
+    expect(said).toContain('const stacked = atAccessibilitySizes(fontScale);');
+    expect(said).toContain('stacked && styles.saidStacked');
+    expect(said).toContain('!stacked && styles.grow');
+    expect(demo).toContain("saidStacked: { flexDirection: 'column', alignItems: 'flex-start' },");
+  });
+
   it('renders the demo table header and pending status with the product components', () => {
     const row = demo.slice(demo.indexOf('function RowView('), demo.indexOf('function Out('));
     expect(demo).toContain("from '../../components/assistant/SeatRowHeading.tsx'");
