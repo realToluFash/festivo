@@ -39,6 +39,30 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
     }
 
     /**
+     * @param list<string> $ids
+     *
+     * @return list<Guest> those of them on this event's list, in one query
+     */
+    public function findManyInEvent(Uuid $eventId, array $ids): array
+    {
+        $valid = Vec\filter($ids, Uuid::isValid(...));
+
+        if ([] === $valid) {
+            return [];
+        }
+
+        /** @var list<Guest> */
+        return $this->createQueryBuilder('g')
+            ->where('g.event = :event')
+            ->andWhere('g.removedAt IS NULL')
+            ->andWhere('g.id IN (:ids)')
+            ->setParameter('event', $eventId, 'uuid')
+            ->setParameter('ids', Vec\map($valid, static fn (string $id): string => Uuid::fromString($id)->toRfc4122()))
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
      * Search's guests (sc-39534): the hosts on the lists of the events the caller may open their guests on, by name.
      *
      * @param list<Uuid>|null $within those events; null for every event of the organisation
