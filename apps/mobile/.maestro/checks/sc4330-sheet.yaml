@@ -1,0 +1,23 @@
+# sc-4330: Tell them opens the sheet, See who opens in place. Needs ${METRO_URL}, ${EVENT_ID} (an event with an untold change).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.untold\.tell'
+    timeout: 40000
+- tapOn:
+    id: 'messages\.untold\.tell'
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.tell\.send'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: sheet-phone-tellVenue-product
+- tapOn:
+    id: 'messages\.tell\.seeWho'
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.tell\.seeWhoList'
+    timeout: 10000
+- takeScreenshot: sheet-phone-seewho-product
