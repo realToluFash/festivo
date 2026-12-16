@@ -1,0 +1,25 @@
+# sc-173977: the Audit log's refund request entry and its detail, in any language. Needs that entry in the signed-in owner's organisation.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- waitForAnimationToEnd: { timeout: 8000 }
+- scrollUntilVisible:
+    {
+      element: '.*(Asked Paddle to refund|Pidió a Paddle|A demandé à Paddle|Pediu à Paddle).*',
+      timeout: 30000,
+      centerElement: true,
+    }
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    {
+      visible: '.*(Asked Paddle to refund|Pidió a Paddle|A demandé à Paddle|Pediu à Paddle).*',
+      timeout: 5000,
+    }
+- takeScreenshot: refund-list
+- tapOn: '.*(Asked Paddle to refund|Pidió a Paddle|A demandé à Paddle|Pediu à Paddle).*'
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*refund_requested.*', timeout: 15000 }
+- takeScreenshot: refund-detail
+- scrollUntilVisible: { element: '.*refund_requested.*', timeout: 5000 }
+- extendedWaitUntil: { visible: '.*refund_requested.*', timeout: 5000 }
+- takeScreenshot: refund-detail-foot
