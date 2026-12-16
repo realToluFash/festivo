@@ -1112,3 +1112,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 - **Facturas anuladas** (sc-175107, `web:planAndBilling.taxInvoices.statuses.cancelled`). Use
   «Anulada» en las dos tablas de facturación. La etiqueta concuerda con «factura».
+
+- **16 dic. 2026. Mensajes desde la página de invitados** (sc-182260 para sc-3978,
+  `web|mobile:eventMessages.pageSeenAt|pageNotSeen`, `guestPageWriting.*`). «Visto a
+  las {{time}}» y «Aún no se ha visto» indican si se ha abierto la página con el mensaje.
+  La opción «Impedir que {{guest}} escriba desde su página» afecta al envío desde esa página.
