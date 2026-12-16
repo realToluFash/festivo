@@ -14,6 +14,7 @@ const HEADER =
 const MARKER = /^(?:\d+[.)]|[-–•*·])\s+/u;
 const EMAIL = /[^\s,;:|/<>()[\]]*@[^\s,;:|/<>()[\]]*/u;
 const NUMBER_RUN = /(?:\+|\()?\d(?:[\s\-.()]*\d){6,}\)?/gu;
+const WRITTEN_NUMBER_RUN = /(?:\+\d(?:[\s\-.()]*\d){4,}|\(?\d(?:[\s\-.()]*\d){6,})\)?/gu;
 const NUMBER_GROUP = /\d+/gu;
 const COMPANIONS = /\+\s*(\d+)$/u;
 const OUTER_SEPARATORS = /^[\s\-–,;:/|]+|[\s\-–,;:/|]+$/gu;
@@ -33,7 +34,7 @@ function validNumber(written: string, country: string): string | null {
   return match?.startsAt === 0 && match.endsAt === text.length ? match.number.number : null;
 }
 
-function numbersIn(run: string, country: string): NumberSpan[] {
+function numbersIn(run: string, country: string, numberRun: RegExp): NumberSpan[] {
   const groups = [...run.matchAll(NUMBER_GROUP)];
   const spans: NumberSpan[] = [];
   for (let first = 0; first < groups.length; first += 1) {
@@ -63,7 +64,7 @@ function numbersIn(run: string, country: string): NumberSpan[] {
   const found: NumberSpan[] = [];
   let end = 0;
   for (const span of [...spans, { start: run.length, end: run.length, number: '' }]) {
-    for (const invalid of run.slice(end, span.start).matchAll(NUMBER_RUN)) {
+    for (const invalid of run.slice(end, span.start).matchAll(numberRun)) {
       const start = end + invalid.index;
       found.push({ start, end: start + invalid[0].length, number: invalid[0] });
     }
@@ -100,8 +101,9 @@ function readLine(
   const numbers: string[] = [];
   let name = '';
   let end = 0;
-  for (const run of rest.matchAll(NUMBER_RUN)) {
-    for (const span of numbersIn(run[0], country)) {
+  const numberRun = written ? WRITTEN_NUMBER_RUN : NUMBER_RUN;
+  for (const run of rest.matchAll(numberRun)) {
+    for (const span of numbersIn(run[0], country, numberRun)) {
       const between = rest.slice(end, run.index + span.start);
       name +=
         (written && numbers.length > 0 ? between.replace(OUTER_SEPARATORS, '') : between) + ' ';
