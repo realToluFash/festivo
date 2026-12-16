@@ -5345,11 +5345,12 @@ const landscapeOnEmulator = () => turnEmulator(landscapeRotation);
 // and the paste key goes to the focused field.
 const KEYCODE_PASTE = '279';
 // API 36 images have no `cmd clipboard`; the address is typed by one adb call per attempt.
+// It says so on stderr with exit 0, and capture() keeps only stdout, so 2>&1 runs on the device.
 const NO_CLIPBOARD_COMMAND = 'No shell command implementation.';
 export const pastable = (text) => /^[\w.+@-]{1,120}$/.test(text ?? '');
 export function pasteOnEmulator(text, { adb = (args) => adbOut(androidTools(), args) } = {}) {
   if (!pastable(text)) throw new Error(`paste what? /paste?text=<an address> gave ${text}`);
-  const said = adb(['shell', 'cmd', 'clipboard', 'set-text', `'${text}'`]);
+  const said = adb(['shell', 'cmd', 'clipboard', 'set-text', `'${text}'`, '2>&1']);
   if (said !== null && said.trim() === NO_CLIPBOARD_COMMAND) {
     adb(['shell', 'input', 'text', `'${text}'`]);
     return true;

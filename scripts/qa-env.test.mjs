@@ -7664,7 +7664,7 @@ describe('pasteOnEmulator', () => {
     const adb = (args) => (sent.push(args), '');
     expect(pasteOnEmulator('a.b+c@soirely.test', { adb })).toBe(true);
     expect(sent).toEqual([
-      ['shell', 'cmd', 'clipboard', 'set-text', "'a.b+c@soirely.test'"],
+      ['shell', 'cmd', 'clipboard', 'set-text', "'a.b+c@soirely.test'", '2>&1'],
       ['shell', 'input', 'keyevent', '279'],
     ]);
   });
@@ -7686,7 +7686,7 @@ describe('pasteOnEmulator', () => {
     );
     expect(pasteOnEmulator('a@soirely.test', { adb })).toBe(true);
     expect(sent).toEqual([
-      ['shell', 'cmd', 'clipboard', 'set-text', "'a@soirely.test'"],
+      ['shell', 'cmd', 'clipboard', 'set-text', "'a@soirely.test'", '2>&1'],
       ['shell', 'input', 'text', "'a@soirely.test'"],
     ]);
   });
