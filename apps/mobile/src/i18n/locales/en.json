@@ -5657,6 +5657,7 @@
       "heldNoCredits": "No credits left. It goes once you add credits, if that is before the event starts.",
       "tooLateNoCredits": "No credits left when the event started. It was not charged.",
       "beforeTexts": "Also by SMS and WhatsApp",
+      "remindersTexts": "Also by SMS",
       "credits_one": "About {{count, number}} credit",
       "credits_other": "About {{count, number}} credits",
       "beforeTitle": "Turn off Before you come?",
@@ -5794,6 +5795,13 @@
     "textsUse_other": "Texts use {{count, number}} credits.",
     "remindersLine_one": "Reminders to answer then go out too. Their texts use up to about {{count, number}} credit if nobody answers.",
     "remindersLine_other": "Reminders to answer then go out too. Their texts use up to about {{count, number}} credits if nobody answers.",
+    "remindersTexts": {
+      "label": "Also send Reminders to answer by SMS",
+      "credits_one": "Up to about {{count, number}} credit if nobody answers.",
+      "credits_other": "Up to about {{count, number}} credits if nobody answers.",
+      "noEmail_one": "Without SMS, {{count, number}} guest with no email address will miss these reminders.",
+      "noEmail_other": "Without SMS, {{count, number}} guests with no email address will miss these reminders."
+    },
     "whatsAppUse_one": "WhatsApp messages use {{count, number}} credit.",
     "whatsAppUse_other": "WhatsApp messages use {{count, number}} credits.",
     "textsAndWhatsAppUse_one": "Texts and WhatsApp messages use {{count, number}} credit.",

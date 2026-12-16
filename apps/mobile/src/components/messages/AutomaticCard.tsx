@@ -23,6 +23,7 @@ import {
   rowView,
   saidWords,
   switchRefusal,
+  type TextsView,
 } from '../../kit/automaticMessages.ts';
 import { PHASE_WORD } from '../../kit/makeLive.ts';
 import { meshFor } from '../../kit/today.ts';
@@ -99,21 +100,23 @@ export function AutomaticCard({
   const row = card == null ? null : remindersOf(card);
   const before = card == null ? null : beforeOf(card);
 
-  const send = (on: boolean, key: RowKey | 'beforeYouComeTexts' = 'reminders') => {
+  const send = (
+    on: boolean,
+    key: RowKey | 'remindersTexts' | 'beforeYouComeTexts' = 'reminders',
+  ) => {
     setBusy(true);
     setRefused(null);
     const call =
       key === 'reminders'
         ? api.switchAnswerReminders(eventId, on)
-        : key === 'beforeYouCome'
-          ? api.switchBeforeYouCome(eventId, on)
-          : api.switchBeforeYouComeTexts(eventId, on);
-    const name =
-      key === 'reminders'
-        ? t(`${KEY}.reminders`)
-        : key === 'beforeYouCome'
-          ? t(`${KEY}.before`)
-          : t(`${KEY}.beforeTexts`);
+        : key === 'remindersTexts'
+          ? api.switchAnswerReminderTexts(eventId, on)
+          : key === 'beforeYouCome'
+            ? api.switchBeforeYouCome(eventId, on)
+            : api.switchBeforeYouComeTexts(eventId, on);
+    const name = t(
+      `${KEY}.${{ reminders: 'reminders', remindersTexts: 'remindersTexts', beforeYouCome: 'before', beforeYouComeTexts: 'beforeTexts' }[key]}`,
+    );
     call.then(
       (next) => {
         setBusy(false);
@@ -183,6 +186,9 @@ export function AutomaticCard({
               busy={busy}
               switchRef={switchRef}
               onPress={() => press(row)}
+              onTexts={() => {
+                if (manages && row.available) send(!row.texts, 'remindersTexts');
+              }}
               onReplyBy={onReplyBy}
             />
           )}
@@ -302,6 +308,7 @@ function Row({
   busy,
   switchRef,
   onPress,
+  onTexts,
   onReplyBy,
 }: {
   row: AutomaticMessageRow;
@@ -310,12 +317,13 @@ function Row({
   busy: boolean;
   switchRef: RefObject<ViewInstance | null>;
   onPress: () => void;
+  onTexts: () => void;
   onReplyBy: ((opener: RefObject<ViewInstance | null>) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const view = rowView(t, row, dateLocale(), manages);
   const linkRef = useRef<ViewInstance>(null);
-  const marked = view.shownOn && warning != null ? warning : null;
+  const marked = view.texts?.on === true && warning != null ? warning : null;
   const mark =
     marked == null ? null : t('eventMessages.creditsWarning.rowMark', { date: sendsOn(marked, t) });
 
@@ -330,7 +338,7 @@ function Row({
           on={view.shownOn}
           words={{ on: t(`${KEY}.on`), off: t(`${KEY}.off`) }}
           label={view.name}
-          hint={mark == null ? view.hint : `${view.hint} ${mark}`}
+          hint={view.hint}
           disabled={view.disabled}
           busy={busy}
           onChange={onPress}
@@ -346,13 +354,15 @@ function Row({
       <Text size={14} style={styles.secondary}>
         {view.time}
       </Text>
-      {view.credits != null && (
-        <View style={styles.coinLine} testID="auto.credits.reminders">
-          <Glyph name="coin" size={16} ink={tokens.colorInkSecondary} weight={2.2} />
-          <Text size={14} weight="semibold" style={styles.figures}>
-            {view.credits}
-          </Text>
-        </View>
+      {view.texts != null && (
+        <TextsInset
+          texts={view.texts}
+          mark={mark}
+          disabled={view.disabled}
+          busy={busy}
+          onTexts={onTexts}
+          id="remindersSms"
+        />
       )}
       {marked != null && <CreditsRowMark warning={marked} />}
       {view.next != null && (
@@ -418,7 +428,6 @@ function BeforeRow({
   const marked = view.texts?.on === true && warning != null ? warning : null;
   const mark =
     marked == null ? null : t('eventMessages.creditsWarning.rowMark', { date: sendsOn(marked, t) });
-  const textsHint = [view.texts?.hint ?? null, mark].filter((one) => one != null).join(' ');
 
   return (
     <View style={styles.row} testID="auto.row.beforeYouCome">
@@ -445,31 +454,14 @@ function BeforeRow({
         {view.time}
       </Text>
       {view.texts != null && (
-        <View style={[styles.inset, styles.paid]} testID="auto.paid">
-          <View style={styles.paidTop}>
-            <Text size={15} weight="semibold" style={styles.grow}>
-              {view.texts.name}
-            </Text>
-            <OnOffSwitch
-              on={view.texts.on}
-              words={words}
-              label={view.texts.name}
-              {...(textsHint === '' ? {} : { hint: textsHint })}
-              disabled={view.disabled}
-              busy={busy}
-              onChange={onTexts}
-              testID="auto.switch.paid"
-            />
-          </View>
-          {view.texts.credits != null && (
-            <View style={styles.coinLine} testID="auto.paid.credits">
-              <Glyph name="coin" size={16} ink={tokens.colorInk} weight={2.2} />
-              <Text size={14} weight="semibold" style={styles.figures}>
-                {view.texts.credits}
-              </Text>
-            </View>
-          )}
-        </View>
+        <TextsInset
+          texts={view.texts}
+          mark={mark}
+          disabled={view.disabled}
+          busy={busy}
+          onTexts={onTexts}
+          id="paid"
+        />
       )}
       {marked != null && <CreditsRowMark warning={marked} />}
       {view.gone != null && (
@@ -485,6 +477,54 @@ function BeforeRow({
           <MessageGlyph name="clock" size={16} ink={tokens.colorInk} weight={2.4} />
           <Text size={14} weight="semibold" style={[styles.grow, styles.figures]}>
             {view.next}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** A row's Also by SMS switch, its estimate beside it while the name reads on one line next to both (sc-183125, sc-163997). */
+function TextsInset({
+  texts,
+  mark,
+  disabled,
+  busy,
+  onTexts,
+  id,
+}: {
+  texts: TextsView;
+  mark: string | null;
+  disabled: boolean;
+  busy: boolean;
+  onTexts: () => void;
+  id: 'paid' | 'remindersSms';
+}) {
+  const { t } = useTranslation();
+  const hint = [texts.hint, mark].filter((one) => one != null).join(' ');
+
+  return (
+    <View style={[styles.inset, styles.paid]} testID={`auto.${id}`}>
+      <View style={styles.paidTop}>
+        <Text size={15} weight="semibold" style={styles.paidName}>
+          {texts.name}
+        </Text>
+        <OnOffSwitch
+          on={texts.on}
+          words={{ on: t(`${KEY}.on`), off: t(`${KEY}.off`) }}
+          label={texts.name}
+          {...(hint === '' ? {} : { hint })}
+          disabled={disabled}
+          busy={busy}
+          onChange={onTexts}
+          testID={`auto.switch.${id}`}
+        />
+      </View>
+      {texts.credits != null && (
+        <View style={styles.coinLine} testID={`auto.${id}.credits`}>
+          <Glyph name="coin" size={16} ink={tokens.colorInk} weight={2.2} />
+          <Text size={14} weight="semibold" style={styles.figures}>
+            {texts.credits}
           </Text>
         </View>
       )}
@@ -620,6 +660,7 @@ const styles = StyleSheet.create({
   boneLine: { width: '80%', height: 14 },
   boneInset: { width: '100%', height: 44 },
   sheet: { gap: tokens.spaceMd, padding: tokens.spaceXl },
+  /** The estimate sits beside the label and switch only while the label reads on one line beside both; otherwise it wraps below them (sc-183125). */
   paid: { flexWrap: 'wrap', rowGap: tokens.spaceXs, columnGap: tokens.spaceMd },
   paidTop: {
     flexDirection: 'row',
@@ -627,8 +668,8 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
     flexGrow: 1,
     flexShrink: 1,
-    flexBasis: 200,
   },
+  paidName: { flexGrow: 1, flexShrink: 1 },
   coinLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   sheetActions: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
   why: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },

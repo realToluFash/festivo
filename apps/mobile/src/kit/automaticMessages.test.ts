@@ -39,6 +39,7 @@ const ROW: AutomaticMessageRow = {
   time: '10:00',
   next: { date: '2026-12-04', count: 61 },
   waiting: 130,
+  texts: false,
 };
 
 const BEFORE: BeforeYouComeRow = {
@@ -243,18 +244,22 @@ describe('Before you come’s row (sc-4329)', () => {
 });
 
 describe('what the automatic messages will take (sc-5937)', () => {
-  it('puts Reminders to answer’s figure last in its description, and in its switch’s hint', () => {
-    const view = rowView(t, { ...ROW, credits: 18 }, 'en', true);
-    expect(view.credits).toBe('About 18 credits');
-    expect(view.hint.endsWith(' About 18 credits')).toBe(true);
-    expect(rowView(t, { ...ROW, credits: 1 }, 'en', true).credits).toBe('About 1 credit');
+  it('puts Reminders to answer’s figure beside its Also by SMS switch, on or off (sc-163997)', () => {
+    const texts = rowView(t, { ...ROW, textsCredits: 18 }, 'en', true).texts;
+    expect(texts).toMatchObject({ name: 'Also by SMS', on: false, credits: 'About 18 credits' });
+    expect(texts?.hint).toBe('About 18 credits');
+    expect(rowView(t, { ...ROW, texts: true, textsCredits: 1 }, 'en', true).texts).toMatchObject({
+      on: true,
+      credits: 'About 1 credit',
+    });
+    expect(rowView(t, { ...ROW, textsCredits: 18 }, 'en', true).hint).not.toContain('credit');
   });
 
-  it('shows no figure at none, when the card gives none, or while off', () => {
-    expect(rowView(t, { ...ROW, credits: 0 }, 'en', true).credits).toBeNull();
-    expect(rowView(t, ROW, 'en', true).credits).toBeNull();
-    const off = rowView(t, { ...ROW, on: false, credits: 18 }, 'en', true);
-    expect(off.credits).toBeNull();
+  it('shows no figure at none or when the card gives none, and no SMS switch while off', () => {
+    expect(rowView(t, { ...ROW, textsCredits: 0 }, 'en', true).texts?.credits).toBeNull();
+    expect(rowView(t, ROW, 'en', true).texts?.credits).toBeNull();
+    const off = rowView(t, { ...ROW, on: false, textsCredits: 18 }, 'en', true);
+    expect(off.texts).toBeNull();
     expect(off.hint).not.toContain('credit');
   });
 
