@@ -23,6 +23,8 @@ MCP_RULE = re.compile(r"^mcp__[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*(?:__[A-Za-z0-9]+
 NARROW = {"Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "WebFetch"}
 WILDCARD = re.compile(r"^[\s*:/~.]*$")
 WHOLE_TLD = re.compile(r"^\*+\.?[^.]+$")
+# A grant Codex can take too: the first words of one command, which its rules match by prefix.
+CODEX_RULE = re.compile(r"^Bash\(([A-Za-z0-9][\w./-]*(?: [\w./-]+)*):\*\)$")
 
 
 class Invalid(RuntimeError):
@@ -66,6 +68,9 @@ def parse(text, where):
             raise Invalid(f"{where}: {rule} names no roles, or one sq does not know")
         if not isinstance(entry.get("ask"), int):
             raise Invalid(f"{where}: {rule} names no ask (its comment on sc-4992)")
+        if entry.get("codex") and not CODEX_RULE.match(rule):
+            raise Invalid(f"{where}: {rule} is marked codex, which takes only a command's "
+                          "first words, such as Bash(xcrun simctl install:*)")
     return rules
 
 
@@ -79,6 +84,16 @@ def applied():
 def installed(home):
     path = home / "sq" / "permissions.json"
     return parse(path.read_text(), path) if path.exists() else []
+
+
+def for_codex(rules):
+    """The grants marked `codex`, as the words each command starts with. Codex runs a command
+    its rules allow outside its sandbox, where a Claude worker's grant only skips a prompt: so
+    only a grant the sandbox itself refuses (the simulator's service, on macOS) is marked.
+    Codex reads one rules file per home, which every Codex role on it shares, so a grant marked
+    `codex` reaches each of them, whatever roles it names."""
+    return [CODEX_RULE.match(entry["rule"]).group(1).split()
+            for entry in rules if entry.get("codex")]
 
 
 def for_role(rules, role):

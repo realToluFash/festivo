@@ -806,7 +806,8 @@ def in_codex(db, home, name, entry, values, folder, text, cwd, ids, scratch, run
     argv, env = codex.command(values, folder, cwd, scratch,
                               [home, *git_folders(cwd)])
     env.update(leftovers.run_env(scratch))
-    codex.install_rules(folder, home / "sq" / "sq")
+    codex.install_rules(folder, home / "sq" / "sq",
+                        permissions.for_codex(permissions.applied()))
     def begun(session):
         entry["session"] = session
         sessions.begin(db, name, entry)

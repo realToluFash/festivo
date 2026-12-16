@@ -26,6 +26,24 @@
       "ask": 105121
     },
     {
+      "rule": "Bash(xcrun simctl install:*)",
+      "roles": ["dev", "dev2", "dev3", "dev4", "dev5"],
+      "ask": 165500,
+      "codex": true
+    },
+    {
+      "rule": "Bash(xcrun simctl list:*)",
+      "roles": ["dev", "dev2", "dev3", "dev4", "dev5"],
+      "ask": 173816,
+      "codex": true
+    },
+    {
+      "rule": "Bash(xcrun simctl boot:*)",
+      "roles": ["dev", "dev2", "dev3", "dev4", "dev5"],
+      "ask": 175215,
+      "codex": true
+    },
+    {
       "rule": "Bash(sq lead review:*)",
       "roles": ["lead"],
       "ask": 72264

@@ -268,6 +268,12 @@ A role whose `runtime` is `codex` runs on the Codex CLI in place of Claude Code:
   `rules/soirely.rules` in the Codex home, which forbids the owner's commands (`sq start`,
   `sq stop`, `just agents`, `systemctl --user` and the like). `permissions.json` grants are
   Claude's and are not passed on: what Codex's sandbox holds back, its own reviewer decides.
+  The exception is a grant marked `"codex": true`, for a command the sandbox itself refuses
+  (on macOS, `xcrun simctl install`, which needs the simulator's service): once applied, sq
+  writes it into `soirely.rules` as an allow rule, and Codex runs that command **outside its
+  sandbox** with no review. The file is one per Codex home, so a marked grant reaches every
+  Codex role on that home, whatever roles it names. Mark only a command's first words
+  (`Bash(xcrun simctl install:*)`), and only what is safe unsandboxed.
 - On `sq web`, a role's Settings has **Runs on** and **Codex home** beside its model, and a
   Save that would leave the role refused writes nothing. Logins lists each Codex home with
   its roles, its plan and the limits its last session heard; **Log in** on a home's row
