@@ -63,6 +63,7 @@ import {
   sectionName,
 } from '../kit/floorRequestWords.ts';
 import { KEY_FLAGGED, KEY_REQUEST, keyLine, keyWords } from '../kit/roomKey.ts';
+import { SERVICE_GOING_PAGE } from '../kit/serviceTabs.ts';
 import { SETTLED_MS } from '../kit/keyboard.ts';
 import {
   PANEL_BACK,
@@ -373,12 +374,19 @@ interface PageProps {
   contentStyle: StyleProp<ViewStyle>;
   body: ReactNode;
   docked: ReactNode;
+  tabCycle?: boolean;
 }
 
-function Page({ top, contentStyle, body, docked }: PageProps) {
+function Page({ top, contentStyle, body, docked, tabCycle }: PageProps) {
   return (
-    <View style={[styles.grow, styles.row]}>
-      <ScrollView style={styles.grow} contentContainerStyle={contentStyle} testID="service.room">
+    <View nativeID={tabCycle ? SERVICE_GOING_PAGE : undefined} style={[styles.grow, styles.row]}>
+      <ScrollView
+        // TabCycle needs native descendants even before they have scrolled into view.
+        removeClippedSubviews={tabCycle ? false : undefined}
+        style={styles.grow}
+        contentContainerStyle={contentStyle}
+        testID="service.room"
+      >
         {top}
         {body}
       </ScrollView>
@@ -1079,9 +1087,14 @@ function Room({
       }}
     />
   );
+  const tabCycle = Platform.OS === 'android' && view === 'going';
   const dockedPanel = !docked ? null : (
     <View style={[styles.docked, keepAlerts && styles.docking]} testID="room.docked">
-      <ScrollView contentContainerStyle={styles.dockedBody} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.dockedBody}
+        keyboardShouldPersistTaps="handled"
+        removeClippedSubviews={tabCycle ? false : undefined}
+      >
         {panel}
         {panelEnd}
       </ScrollView>
@@ -1090,7 +1103,7 @@ function Room({
 
   return (
     <>
-      <Page {...page} body={body} docked={dockedPanel} />
+      <Page {...page} body={body} docked={dockedPanel} tabCycle={tabCycle} />
       <RunOutPanel {...choice.panel} stamp={read} />
       {column && (
         <Sheet

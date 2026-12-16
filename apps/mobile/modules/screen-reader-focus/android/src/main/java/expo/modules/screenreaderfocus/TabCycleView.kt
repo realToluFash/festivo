@@ -43,7 +43,7 @@ internal class TabCycle(
   }
 
   private fun MutableList<View>.addStops(view: View) {
-    if (!view.isShown) return
+    if (!view.isShown || view.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) return
     if (view.isFocusable && view.isEnabled && view !is ScrollView) add(view)
     if (view is ViewGroup) {
       for (index in 0 until view.childCount) addStops(view.getChildAt(index))
