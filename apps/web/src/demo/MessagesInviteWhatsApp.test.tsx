@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { cssRule, stylesheet } from '../test-styles.ts';
 import { resetSample } from './events.ts';
 import { resetInbox } from './messages.ts';
 
@@ -121,4 +122,20 @@ describe('the invitation by WhatsApp, at a desk (sc-45251)', () => {
     expect(screen.getAllByRole('button', { name: 'Try SMS instead' }).length).toBe(3);
     expect(screen.getAllByText(/Has a US number/u).length).toBeGreaterThan(0);
   });
+
+  it(
+    'lays a preview with no note out in one column, so the email card spans the pane as in the product',
+    SLOW,
+    async () => {
+      const invite = stylesheet(import.meta.dirname, 'messagesInvite.css');
+      expect(cssRule('.mg-preview-cols.mgi-cols-one', invite)).toContain(
+        'grid-template-columns: 1fr;',
+      );
+
+      await messages('invitePreviewWhatsApp');
+      const heading = await screen.findByRole('heading', { name: 'What Soirely sends' }, WAIT);
+
+      expect(heading.closest('.mg-preview-cols')?.classList.contains('mgi-cols-one')).toBe(true);
+    },
+  );
 });

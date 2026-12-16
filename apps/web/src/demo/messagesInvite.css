@@ -79,7 +79,7 @@
   flex-direction: column;
 }
 
-.mgi-cols-one {
+.mg-preview-cols.mgi-cols-one {
   grid-template-columns: 1fr;
 }
 
