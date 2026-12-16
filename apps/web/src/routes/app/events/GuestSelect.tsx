@@ -179,6 +179,7 @@ export function ResultLine({
   onUndo,
   onGone,
   onRetry,
+  onBackToSelection,
 }: {
   region: RefObject<HTMLDivElement | null>;
   line: Line;
@@ -186,6 +187,7 @@ export function ResultLine({
   onUndo: () => void;
   onGone: () => void;
   onRetry: (action: Action) => void;
+  onBackToSelection: (() => void) | null;
 }) {
   const { t } = useTranslation();
   const [left, setLeft] = useState(COUNTED_SECONDS);
@@ -238,6 +240,9 @@ export function ResultLine({
       )}
       {line.kind === 'failed' && (
         <TextAction label={t('guestSelect.tryAgain')} onClick={() => onRetry(line.action)} />
+      )}
+      {appearance === 'nothingRemoved' && onBackToSelection != null && (
+        <TextAction label={t('guestSelect.backToSelection')} onClick={onBackToSelection} />
       )}
     </div>
   );
