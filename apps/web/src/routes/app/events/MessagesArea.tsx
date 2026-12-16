@@ -5911,10 +5911,22 @@ function ReachedList({
 
   const whatsAppable =
     before || message == null || message === 'failed' ? [] : (message.whatsAppable ?? []);
-  const texts = useTellTexts(desk.event.id, id, whatsAppable, desk.whyOff == null);
+  const texts = useTellTexts(desk.event.id, id, whatsAppable, desk.whyOff == null, message);
   const [asked, ask] = useAskedTell(`${desk.event.id}:reached:${id}`);
 
-  /** A person reached before the host answers takes their question with them; focus in it goes to their name, or to the heading once their row has left the list. */
+  const inQuestion = useRef<string | null>(null);
+
+  useEffect(() => {
+    const seen = () => {
+      const holder = document.activeElement?.closest('[data-focus^="told:"]');
+      inQuestion.current = holder?.getAttribute('data-focus')?.slice('told:'.length) ?? null;
+    };
+
+    document.addEventListener('focusin', seen);
+    return () => document.removeEventListener('focusin', seen);
+  }, []);
+
+  /** A person reached before the host answers takes their question with them; focus in it goes to their name, or to the heading once their row has left the list. The question has left the page by the time this runs, so where focus was is kept as it moves. */
   useEffect(() => {
     if (who == null || asked.size === 0) return;
     const open = new Set(
@@ -5928,11 +5940,13 @@ function ReachedList({
     const listed = new Set(
       shownGroups(who, shown).flatMap(({ guests }) => guests.map(({ guestId }) => guestId)),
     );
-    for (const guestId of gone) {
-      const question = document.querySelector(`[data-focus="told:${guestId}"]`);
+    const dropped = document.activeElement == null || document.activeElement === document.body;
 
-      if (question?.contains(document.activeElement) === true)
+    for (const guestId of gone) {
+      if (dropped && inQuestion.current === guestId) {
+        inQuestion.current = null;
         desk.focus(listed.has(guestId) ? `person:${guestId}` : 'not-reached');
+      }
     }
     ask(gone, false);
   });
