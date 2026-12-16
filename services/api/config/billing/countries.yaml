@@ -1,0 +1,80 @@
+# sc-3940's per-country table: what Soirely bills in, what each country calls its tax, and how
+# prices are shown there. A row is configuration, reviewed by [ops], and never needs a code
+# change. A country with no row uses `default`.
+#
+#   currency    ISO 4217, one of the catalogue's (USD, EUR, GBP)
+#   tax_name    vat, gst, iva or sales_tax; each client words it in the reader's language
+#   with_tax    prices shown to a buyer with no tax ID include the tax
+#   tax_id      a business may add a tax ID
+#   sold        the provider can sell plans there
+
+default: { currency: USD, tax_name: sales_tax, with_tax: true, tax_id: false, sold: true }
+
+countries:
+    # The eurozone, Bulgaria since 1 Jan 2026.
+    AT: { currency: EUR, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    BE: { currency: EUR, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    BG: { currency: EUR, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    CY: { currency: EUR, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    DE: { currency: EUR, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    EE: { currency: EUR, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    ES: { currency: EUR, tax_name: iva, with_tax: true, tax_id: true, sold: true }
+    FI: { currency: EUR, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    FR: { currency: EUR, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    GR: { currency: EUR, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    HR: { currency: EUR, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    IE: { currency: EUR, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    IT: { currency: EUR, tax_name: iva, with_tax: true, tax_id: true, sold: true }
+    LT: { currency: EUR, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    LU: { currency: EUR, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    LV: { currency: EUR, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    MT: { currency: EUR, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    NL: { currency: EUR, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    PT: { currency: EUR, tax_name: iva, with_tax: true, tax_id: true, sold: true }
+    SI: { currency: EUR, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    SK: { currency: EUR, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    # The rest of the EU, billed in USD.
+    CZ: { currency: USD, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    DK: { currency: USD, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    HU: { currency: USD, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    PL: { currency: USD, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    RO: { currency: USD, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    SE: { currency: USD, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    GB: { currency: GBP, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    AU: { currency: USD, tax_name: gst, with_tax: true, tax_id: true, sold: true }
+    IN: { currency: USD, tax_name: gst, with_tax: true, tax_id: true, sold: true }
+    NZ: { currency: USD, tax_name: gst, with_tax: true, tax_id: true, sold: true }
+    SG: { currency: USD, tax_name: gst, with_tax: true, tax_id: true, sold: true }
+    CA: { currency: USD, tax_name: gst, with_tax: false, tax_id: true, sold: true }
+    NG: { currency: USD, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    US: { currency: USD, tax_name: sales_tax, with_tax: false, tax_id: false, sold: true }
+    # Not sold to, and no organisation is founded in or moved to one (sc-158854): the countries
+    # under comprehensive sanctions, and those on Paddle's help-centre list, "Which countries are
+    # supported by Paddle?", under "Unsupported Countries", read on 12 Dec 2026. The Netherlands
+    # Antilles are CW, SX and BQ. Its GET /countries, read with the live key, says which others
+    # it does not sell to.
+    BY: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    CU: { currency: USD, tax_name: sales_tax, with_tax: true, tax_id: false, sold: false }
+    IR: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    KP: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    RU: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    SY: { currency: USD, tax_name: sales_tax, with_tax: true, tax_id: false, sold: false }
+    AF: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    AQ: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    MM: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    CF: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    CD: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    HT: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    IQ: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    LY: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    ML: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    NI: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    SO: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    SS: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    SD: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    VE: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    YE: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    ZW: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    CW: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    SX: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    BQ: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }

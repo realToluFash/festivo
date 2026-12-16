@@ -1,0 +1,153 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+const messages = readFileSync(join('src', 'components', 'messages', 'EventMessages.tsx'), 'utf8');
+const pushed = readFileSync(join('src', 'components', 'messages', 'Pushed.tsx'), 'utf8');
+const overlay = readFileSync(join('src', 'components', 'FrameOverlay.tsx'), 'utf8');
+const frame = readFileSync(join('src', 'components', 'AppFrame.tsx'), 'utf8');
+const bar = readFileSync(join('src', 'components', 'messages', 'PhoneBar.tsx'), 'utf8');
+const edgeSwipe = readFileSync(join('src', 'components', 'useEdgeSwipeBack.ts'), 'utf8');
+const opened = messages.slice(
+  messages.indexOf("else if (open != null && open.kind !== 'new') {"),
+  messages.indexOf('const whenItGoes ='),
+);
+const foot = messages.slice(
+  messages.indexOf('function FootStream('),
+  messages.indexOf('function NewPage('),
+);
+
+describe('An opened message on its own screen (sc-125896)', () => {
+  it('leaves the frame’s header, list and tab bar as they were under it on a phone, as ux has it on #129742', () => {
+    expect(messages).toContain("const ownBar = phone && open?.kind === 'new';");
+  });
+
+  it('is laid over the whole frame, as the demo’s EventFrame overlay, and goes with Back', () => {
+    expect(messages).toMatch(
+      /\{pushedOpen \? \(\s*<OverFrame>\s*\{pushed\}\s*\{toast\}\s*<\/OverFrame>/,
+    );
+    expect(overlay).toContain('useEffect(() => () => store?.set(null), [store]);');
+    expect(frame.indexOf('<FrameOverlayHost store={overlay} />')).toBeGreaterThan(
+      frame.indexOf('<TabBar inEvent={inEvent} />'),
+    );
+    expect(frame.indexOf('<FrameOverlayHost store={overlay} />')).toBeLessThan(
+      frame.indexOf('{edgeSwipe != null && ('),
+    );
+    expect(frame).toContain(
+      "importantForAccessibility={overlaid ? 'no-hide-descendants' : 'auto'}",
+    );
+  });
+
+  it('draws ‹ Messages and the title on one row, its line under them above a rule', () => {
+    const phone = opened.slice(opened.indexOf("if (open.kind === 'message' && phone)"));
+    expect(phone).toMatch(
+      /<PhoneBar\s+title=\{title\}\s+onBack=\{\(\) => latestBack\.current\?\.\(\)\}\s+backLabel=\{backLabel\}\s+headRef=\{headRef\}\s+headFirst/,
+    );
+    expect(phone).toMatch(/detail=\{[\s\S]*?<Text[^>]*>\s*\{line\}/);
+    expect(bar.indexOf('{below}')).toBeLessThan(bar.indexOf('style={styles.detail}'));
+    expect(bar).toContain('{!place.moved && right}');
+    expect(bar).toMatch(/style=\{styles\.detail\}>\s*\{detail\}\s*\{place\.moved && right\}/);
+  });
+
+  it('reads the title before the way back, then the line', () => {
+    expect(bar.indexOf('{headFirst && head}')).toBeLessThan(bar.indexOf('{back}'));
+    expect(bar.indexOf('{back}')).toBeLessThan(bar.indexOf('{!headFirst && head}'));
+  });
+
+  it('holds the stream to the foot and opens it at its last message', () => {
+    expect(opened).toMatch(
+      /<FootStream\s+phone=\{phone\}\s+least=\{footShrinks \? CHECK_FOOT : 0\}[^>]*>\s*\{firstDayAt != null && <DayRule/,
+    );
+    expect(foot).toContain('styles.stream');
+    expect(messages).toMatch(/ {2}stream: \{ flexGrow: 1, justifyContent: 'flex-end'/);
+    expect(foot).toContain('onLayout={toEnd}');
+    expect(foot).toContain('onContentSizeChange={toEnd}');
+    expect(foot).toContain('scrollToEnd({ animated: false })');
+  });
+
+  it('is pushed over the list, which stays mounted and silent under it', () => {
+    expect(messages).toMatch(
+      /const pushed = pushedOpen \? \(\s*<Pushed key=\{openId\} drag=\{swipe\.taking \? swipe\.shift : undefined\}>\s*\{page\}\s*<\/Pushed>/,
+    );
+    expect(messages).toContain('{page != null && !pushedOpen ? (');
+    expect(messages).toContain(
+      "importantForAccessibility={pushedOpen ? 'no-hide-descendants' : 'auto'}",
+    );
+  });
+
+  it('defers the open follow-up check on Android phones, keys up or down', () => {
+    expect(opened).toContain('const footShrinks = phone && !keysUp;');
+    expect(opened).toMatch(
+      /revealCheck=\{\s*Platform\.OS === 'android' && phone && followingOpen && draft\?\.step\.kind === 'check'\s*\}/,
+    );
+    expect(foot).toContain('const reveal = revealCheck || revealCountdown;');
+    expect(foot).toContain('const toEnd = reveal ? revealAfterMount : scrollToEnd;');
+    expect(foot).toContain('pendingScroll.current = afterMount(');
+  });
+
+  it('cancels a pending reveal on drag and reveals the error after a failed press', () => {
+    expect(opened).toContain("going={draft?.step.kind === 'check' ? draft.step.going : undefined}");
+    expect(foot).toMatch(/draggedCheck\.current = true;\s*cancelScroll\(\);/);
+    expect(foot).toMatch(
+      /if \(!revealCheck \|\| going\?\.notSent == null\) return;\s*draggedCheck\.current = false;\s*cancelScroll\(\);\s*revealAfterMount\(\);\s*\}, \[cancelScroll, going, revealAfterMount, revealCheck\]\);/,
+    );
+  });
+
+  it('starts the tablet’s header with the message’s 44px tile', () => {
+    const pane = opened.slice(opened.indexOf("else if (open.kind === 'message')"));
+    expect(pane).toMatch(
+      /<View style=\{styles\.paneHead\}>\s*<GroupLead eventId=\{event\.id\} side=\{44\} \/>/,
+    );
+  });
+
+  it('takes the left-edge swipe from the stack while a page is pushed, and the page follows it back', () => {
+    expect(messages).toContain(
+      'const swipe = useEdgeSwipeBack(goesBack && open != null, () => back?.());',
+    );
+    expect(pushed).toContain('Animated.add(shift, drag)');
+  });
+
+  it('springs a swipe released part way back on the native driver, as the push it joins runs there (QA #131466)', () => {
+    expect(pushed).toMatch(/Animated\.timing\(shift, \{[^}]*useNativeDriver: true/);
+    expect(edgeSwipe).toMatch(/Animated\.spring\(shift, \{[^}]*useNativeDriver: true/);
+    expect(edgeSwipe).not.toContain('useNativeDriver: false');
+  });
+
+  it('lays the pushed page on the card ground, as the demo does', () => {
+    expect(pushed).toContain('backgroundColor: tokens.colorCard,');
+    expect(pushed).not.toContain('colorPage');
+  });
+});
+
+describe('Who it reached on a phone (sc-3966, ux #131070)', () => {
+  const reached = opened.slice(
+    opened.indexOf('const reachedHead = phone ? ('),
+    opened.indexOf('<FootStream'),
+  );
+
+  it('is laid over the whole frame as an opened message is', () => {
+    expect(messages).toMatch(
+      /const pushedOpen =\s*phone &&\s*page != null &&\s*\(open\?\.kind === 'message' \|\| open\?\.kind === 'reached' \|\| open\?\.kind === 'person'\)/,
+    );
+  });
+
+  it('has its own top row, Back then the title and its line, clear of both safe areas', () => {
+    expect(reached).toContain('marginTop: insets.top');
+    expect(reached).toContain('Math.max(insets.bottom, tokens.spaceLg)');
+    expect(reached).toMatch(
+      /<View style=\{styles\.reachedTop\}>\s*<Back\s+label=\{backLabel\}\s+onPress=\{\(\) => latestBack\.current\?\.\(\)\}/,
+    );
+    expect(reached.indexOf('styles.reachedTop')).toBeLessThan(
+      reached.indexOf('styles.reachedTitle'),
+    );
+    expect(reached.indexOf('styles.reachedTitle')).toBeLessThan(reached.indexOf('{reachedLine}'));
+  });
+
+  it('shows the sent metadata in the phone’s Who it reached header regardless of who is left', () => {
+    expect(opened).toMatch(
+      /const reachedLine =\s*phone && open\.kind === 'reached' && shown != null\s*\? reachedHeaderLine\(t, shown, zone, locale\)\s*: line;/,
+    );
+    expect(reached).toMatch(/<Text size=\{15\}[^>]*>\s*\{reachedLine\}/);
+  });
+});

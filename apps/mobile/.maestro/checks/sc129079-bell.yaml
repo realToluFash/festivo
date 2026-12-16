@@ -1,0 +1,98 @@
+# sc-129079 / sc-84453, iPad upright: on A's night, the bell opens B over it; B reads ‹ Event; B's night keeps ‹ Event; ‹ returns to A's night as left; then the same by the edge swipe.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd:
+    timeout: 5000
+- openLink: ${METRO_URL}/--/events/${A}?area=schedule
+- extendedWaitUntil:
+    visible:
+      id: events.schedule.night
+    timeout: 30000
+- tapOn:
+    id: events.schedule.night
+- extendedWaitUntil:
+    visible:
+      id: night.back
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: a-night
+- tapOn:
+    id: frame.bell
+- extendedWaitUntil:
+    visible:
+      id: notifications.item.${N}
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: bell-over-a-night
+- tapOn:
+    id: notifications.item.${N}
+- extendedWaitUntil:
+    visible: '.*Kemi birthday dinner.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: frame.back
+- takeScreenshot: b-over-a-night
+- tapOn:
+    id: frame.back
+- extendedWaitUntil:
+    visible:
+      id: night.back
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible: '.*Ada and Tunde wedding.*'
+- takeScreenshot: back-on-a-night
+- openLink: ${METRO_URL}/--/events/${A}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: frame.bell
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: frame.bell
+- extendedWaitUntil:
+    visible:
+      id: notifications.item.${N}
+    timeout: 20000
+- tapOn:
+    id: notifications.item.${N}
+- extendedWaitUntil:
+    visible: '.*Kemi birthday dinner.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: frame.back
+    text: '.*{{t:timeline.backToEvent}}'
+- takeScreenshot: b-over-a-guests
+- tapOn:
+    id: frame.bell
+- extendedWaitUntil:
+    visible:
+      id: notifications.item.${N}
+    timeout: 20000
+- tapOn:
+    id: notifications.item.${N}
+- extendedWaitUntil:
+    visible: '.*Kemi birthday dinner.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- runFlow:
+    file: sc129079-open-here.yaml
+    env:
+      AREA: schedule
+      OPEN: events.schedule.night
+      BACK: night.back
+- assertVisible:
+    id: frame.back
+- takeScreenshot: b-night-chevron
+- swipe:
+    start: 0%, 50%
+    end: 75%, 50%
+    duration: 400
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible: '.*'
+- takeScreenshot: b-night-swiped

@@ -1,0 +1,34 @@
+# iOS: Expo Go relaunched with notifications denied (the state Don't Allow leaves): Settings › Notifications shows the push-off line and Open device settings, and the bell offers no Turn on push card (sc-113227).
+# Maestro sets the iOS permission through applesimutils; without it the deny is skipped silently.
+appId: host.exp.Exponent
+---
+- launchApp:
+    appId: host.exp.Exponent
+    stopApp: true
+    permissions:
+      notifications: deny
+- openLink: ${METRO_URL}
+- extendedWaitUntil:
+    visible:
+      id: 'home.openSettings'
+    timeout: 90000
+- openLink: ${METRO_URL}/--/settings/notifications
+- extendedWaitUntil:
+    visible: 'Push is off on this device, so pushes will not reach you here.'
+    timeout: 60000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible:
+    id: notifications.step
+    text: 'Open device settings'
+- assertNotVisible: 'Turn on push'
+- takeScreenshot: ios-settings-push-denied
+- openLink: ${METRO_URL}/--/notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.markAllRead
+    timeout: 30000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: notifications.pushAsk
+- takeScreenshot: ios-bell-push-denied

@@ -1,0 +1,32 @@
+# sc-93 qa3: a cost changed through the API shows on the open Budget within 5 seconds.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=budget
+- extendedWaitUntil:
+    visible:
+      id: 'budget.card'
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: before
+- runScript:
+    file: qa3-93-live.js
+    env:
+      TOKEN: ${TOKEN}
+      EVENT_ID: ${EVENT_ID}
+      LINE_ID: ${LINE_ID}
+      AMOUNT: ${AMOUNT}
+- extendedWaitUntil:
+    visible: '.*${EXPECT}.*'
+    timeout: 5000
+- takeScreenshot: after
+- scrollUntilVisible:
+    element:
+      id: 'budget.cost.${LINE_ID}'
+    direction: DOWN
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: 'budget.cost.${LINE_ID}'
+    timeout: 3000
+- takeScreenshot: line

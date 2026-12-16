@@ -1,0 +1,21 @@
+# sc-117893: Settings › Your account › Name, a change typed, then Cancel; the ask with the keys down, then Keep editing. The product half of the pair beside the demo.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runFlow: sc108268-talkback-name-typed.yaml
+- tapOn:
+    id: 'account.name.cancel'
+- extendedWaitUntil:
+    visible:
+      id: 'account.name.keep'
+    timeout: 10000
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: ask
+- tapOn:
+    id: 'account.name.keep'
+- extendedWaitUntil:
+    notVisible:
+      id: 'account.name.keep'
+    timeout: 10000
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: kept

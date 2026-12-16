@@ -1,0 +1,45 @@
+# sc-171229 (ORIENT: PORTRAIT or LANDSCAPE_LEFT): the app demo's limited states for the five Ask an owner screens, one screenshot each.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=liveLimited
+- extendedWaitUntil:
+    {
+      visible: { text: '.*(Not sent|Não foi possível enviar|No se ha enviado|Envoi impossible).*' },
+      timeout: 20000,
+    }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: limit-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=askLimited
+- extendedWaitUntil:
+    {
+      visible: { text: '.*(Not sent|Não foi possível enviar|No se ha enviado|Envoi impossible).*' },
+      timeout: 20000,
+    }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: check-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=heldAskLimited
+- extendedWaitUntil:
+    {
+      visible: { text: '.*(Not sent|Não foi possível enviar|No se ha enviado|Envoi impossible).*' },
+      timeout: 20000,
+    }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: held-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=noticeAskLimited
+- extendedWaitUntil:
+    {
+      visible: { text: '.*(Not sent|Não foi possível enviar|No se ha enviado|Envoi impossible).*' },
+      timeout: 20000,
+    }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: notice-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=creditsWarningTwoAskLimited
+- extendedWaitUntil:
+    {
+      visible: { text: '.*(Not sent|Não foi possível enviar|No se ha enviado|Envoi impossible).*' },
+      timeout: 20000,
+    }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: banner-two-demo

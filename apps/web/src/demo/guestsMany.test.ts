@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest';
+
+import { cssRule, stylesheet } from '../test-styles.ts';
+import { WEDDING_GROUPS, groupedWedding } from './guestGroups.ts';
+import { arrivedIn } from './guestRemove.ts';
+import { type Reply, WEDDING, sampleGuests, viewOf } from './guests.ts';
+import {
+  MMW,
+  emptyRevealBy,
+  lineWords,
+  manyStart,
+  moveMany,
+  onlyCompanions,
+  over,
+  removeMany,
+  removeQuestion,
+  shownGuests,
+  undoMany,
+} from './guestsMany.ts';
+
+const list = () => groupedWedding(sampleGuests(WEDDING));
+const groups = [...WEDDING_GROUPS];
+const EVERY_REPLY: ReadonlySet<Reply> = new Set<Reply>([
+  'coming',
+  'notSure',
+  'noReply',
+  'notComing',
+  'notYet',
+  'held',
+  'walkIn',
+]);
+
+describe('select many guests (sc-3776)', () => {
+  it('selects only the guests a filter shows, never a companion on their own', () => {
+    const { view } = viewOf(list(), 'all', '', EVERY_REPLY, null, true, false, ['g-work']);
+    const ids = shownGuests(view);
+
+    expect(ids.length).toBeGreaterThan(0);
+    expect(ids.every((id) => list().find((one) => one.id === id)?.group === 'g-work')).toBe(true);
+  });
+
+  it('says on the Held tab that companions are selected with their guest', () => {
+    const { view } = viewOf(list(), 'held', '', EVERY_REPLY, null);
+
+    expect(shownGuests(view)).toEqual([]);
+    expect(onlyCompanions(view)).toBe(true);
+  });
+
+  it('moves every selected guest, counting one already there and one removed meanwhile', () => {
+    const picked = new Set(['sophie', 'tomas', 'emeka', 'joaquin']);
+    const done = moveMany(list(), picked, groups, 'g-bride', ['joaquin']);
+
+    expect(lineWords(done.line)).toEqual([
+      '2 moved to Bride’s side.',
+      '1 was already in Bride’s side.',
+      '1 not changed: someone else removed them.',
+    ]);
+    expect(done.list.find((one) => one.id === 'sophie')?.group).toBe('g-bride');
+    expect(done.list.some((one) => one.id === 'joaquin')).toBe(false);
+  });
+
+  it('asks for only the guests it can remove, and names who has arrived', () => {
+    const now = arrivedIn(list(), 'kwame', '18:05');
+    const asked = removeQuestion(now, new Set(['kwame', 'tomas', 'nadia', 'sophie']));
+
+    expect(asked).toEqual({
+      goes: 3,
+      companions: 1,
+      replied: 1,
+      stays: [{ name: 'Kwame Mensah', why: 'arrived' }],
+    });
+    expect(MMW.removeTitle(asked.goes, asked.companions)).toBe(
+      'Remove 3 guests and their 1 companion?',
+    );
+    expect(MMW.removeTitle(3, 0)).toBe('Remove 3 guests?');
+  });
+
+  it('removes as one action, leaves the arrived, and Undo puts them all back as they were', () => {
+    const now = arrivedIn(list(), 'kwame', '18:05');
+    const done = removeMany(now, new Set(['kwame', 'tomas', 'nadia', 'sophie']));
+
+    expect(lineWords(done.line)).toEqual([
+      '3 guests and 1 companion removed.',
+      '1 not changed: Kwame Mensah has arrived.',
+      'Undo puts them all back as they were.',
+    ]);
+    expect(done.list.some((one) => one.id === 'kwame')).toBe(true);
+    expect(undoMany(done.list, done.removed).map((one) => one.id)).toEqual(
+      now.map((one) => one.id),
+    );
+  });
+
+  it('removes nothing when everyone selected has arrived, and says so', () => {
+    const now = arrivedIn(list(), 'kwame', '18:05');
+    const done = removeMany(now, new Set(['kwame']));
+
+    expect(done.removed).toEqual([]);
+    expect(lineWords(done.line)).toEqual([
+      'Nothing removed.',
+      'Kwame Mensah has arrived, so they stay on the list.',
+    ]);
+  });
+
+  it('acts on up to 2,000 at once', () => {
+    expect(over(2000)).toBe(false);
+    expect(over(2001)).toBe(true);
+  });
+
+  it('starts every state', () => {
+    expect(manyStart('viewOnly').manages).toBe(false);
+    expect(manyStart('removed').undo?.length).toBe(3);
+  });
+
+  it('names twelve arrived guests on the tallest lines the dock holds (sc-173674)', () => {
+    const nothing = manyStart('nothingRemovedTwelve');
+    const kept = manyStart('removedTwelveKept');
+
+    expect(nothing.line).toMatchObject({ kind: 'nothingRemoved' });
+    expect(nothing.line?.kind === 'nothingRemoved' && nothing.line.stayed).toHaveLength(12);
+    expect(kept.line).toMatchObject({ kind: 'removed', guests: 4 });
+    expect(kept.line?.kind === 'removed' && kept.line.stayed).toHaveLength(12);
+    expect(kept.undo).toHaveLength(4);
+  });
+
+  it("says Nothing removed with one sentence per guest who stays, in sc-1454's words", () => {
+    const line = {
+      kind: 'nothingRemoved',
+      stayed: [
+        { name: 'Kwame Mensah', why: 'arrived' },
+        { name: 'Ada Obi', why: 'companionArrived' },
+      ],
+    } as const;
+
+    expect(lineWords({ ...line, stayed: [...line.stayed] })).toEqual([
+      'Nothing removed.',
+      'Kwame Mensah has arrived, so they stay on the list.',
+      'A companion of Ada Obi has arrived, so they stay on the list.',
+    ]);
+    expect(MMW.notChangedArrived(line.stayed)).toBe(
+      '2 not changed: Kwame Mensah has arrived and a companion of Ada Obi has arrived.',
+    );
+  });
+});
+
+describe('the docked line keeps to half the window and scrolls within (sc-173674)', () => {
+  it('caps the line and lets it scroll', () => {
+    const said = cssRule('.gb .gm-said', stylesheet(import.meta.dirname, 'guestsMany.css'));
+
+    expect(said).toContain('max-height: 50dvh;');
+    expect(said).toContain('overflow-y: auto;');
+  });
+});
+
+describe('the window after a removal empties the event at 320 (sc-178168, #182972)', () => {
+  it('moves up from the foot so Add guest rests just above the line, the heading’s top at the window’s top', () => {
+    expect(emptyRevealBy(-180, -300, -188, 118, 8)).toBe(-300);
+    expect(emptyRevealBy(-180, -296, -188, 118, 8)).toBe(-298);
+  });
+
+  it('keeps the heading’s top at the window’s top when both cannot fit', () => {
+    expect(emptyRevealBy(-40, -256.5, -144, 118, 8)).toBe(-256.5);
+  });
+
+  it('leaves the window still while any of the card shows, even with Add guest under the line', () => {
+    expect(emptyRevealBy(400, 4, 100, 118, 8)).toBe(0);
+    expect(emptyRevealBy(420, 300, 412, 118, 8)).toBe(0);
+  });
+});

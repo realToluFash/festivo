@@ -1,0 +1,33 @@
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=write
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(new|send)'
+    timeout: 30000
+- runFlow:
+    when:
+      notVisible:
+        id: messages.send
+    commands:
+      - tapOn:
+          id: messages.new
+      - extendedWaitUntil:
+          visible:
+            id: messages.subject
+          timeout: 10000
+      - tapOn:
+          id: messages.subject
+      - inputText: Parking and the dress code
+      - tapOn:
+          id: messages.body
+      - inputText: Parking is on Marylebone Road.
+- hideKeyboard
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- waitForAnimationToEnd

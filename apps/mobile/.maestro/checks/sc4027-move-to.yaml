@@ -1,0 +1,48 @@
+# sc-4027: on ${EV}'s Seating, Seats on ${TABLE}, Move to... on seat 1, the guest moved to ${DEST}, then Undo. Success is told from refusal by eye on the 'undone' screenshot, so the check runs in any language.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.summary'
+    timeout: 40000
+- scrollUntilVisible:
+    element:
+      id: 'seating\.act\.${TABLE}'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'seating\.act\.${TABLE}'
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.sheet'
+    timeout: 10000
+- tapOn:
+    id: 'seating\.chair\.1'
+- tapOn:
+    id: 'seating\.sheet\.moveTo'
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.move\.${DEST}'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: move-sheet
+- tapOn:
+    id: 'seating\.move\.${DEST}'
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.bar\.undo'
+    timeout: 10000
+- takeScreenshot: moved
+- tapOn:
+    id: 'seating\.bar\.undo'
+- extendedWaitUntil:
+    notVisible:
+      id: 'seating\.bar\.undo'
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.bar'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: undone
