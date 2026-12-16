@@ -99,6 +99,7 @@ final readonly class PlanComparison
 
     /**
      * @param list<Plan> $plans
+     *
      * @return array<string, Price>
      */
     private function taxed(Subscription $subscription, string $currency, array $plans): array
@@ -124,6 +125,8 @@ final readonly class PlanComparison
             PlanSales::Contract === $target->sales => 'talk',
             Plan::Free === $current && Plan::Enterprise === $target->plan => 'upgrade',
             Plan::Free === $current && $sold => 'buy',
+            (Plan::Solo === $current || Plan::Agency === $current)
+                && (Plan::Solo === $target->plan || Plan::Agency === $target->plan) => 'elsewhere',
             default => 'compare_only',
         };
     }

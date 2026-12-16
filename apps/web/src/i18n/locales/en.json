@@ -9576,6 +9576,7 @@
       },
       "perYear": "{{price}} a year",
       "buy": "Buy {{plan}}",
+      "elsewhere": "Moving between paid plans is not offered here yet.",
       "buyLine": "Opens the payment provider’s checkout at {{price}}. The plan starts once the payment is confirmed.",
       "eventsRaised_one": "You have {{count, number}} live event; {{plan}} allows {{allowed, number}}. This plan allows {{next, number}}.",
       "eventsRaised_other": "You have {{count, number}} live events; {{plan}} allows {{allowed, number}}. This plan allows {{next, number}}.",

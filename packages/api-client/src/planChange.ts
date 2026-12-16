@@ -42,7 +42,8 @@ export interface PlanDifference {
   seatsAllowed?: PlanAmount;
 }
 
-export type PlanStep = 'current' | 'talk' | 'upgrade' | 'downgrade' | 'buy' | 'compare_only';
+export type PlanStep =
+  'current' | 'talk' | 'upgrade' | 'downgrade' | 'buy' | 'compare_only' | 'elsewhere';
 
 export interface ComparedPlan {
   plan: Plan;

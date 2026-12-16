@@ -264,6 +264,9 @@ function Compared({
                 </button>
               </>
             )}
+            {plan.step === 'elsewhere' && (
+              <p className="cp-talk-line">{t('planAndBilling.compare.elsewhere')}</p>
+            )}
             {plan.step === 'upgrade' && (
               <button
                 type="button"
