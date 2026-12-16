@@ -340,6 +340,8 @@ export function PlanChangeLayers({
           organisation={organisation}
           comparison={comparison}
           met={change.met}
+          onPaid={change.paid}
+          onRefresh={change.refresh}
           onUpgrade={(target) => change.ask({ kind: 'upgrade', plan: target.plan })}
           onDowngrade={(target) =>
             change.ask({ kind: 'downgrade', plan: target.plan, cancels: false })

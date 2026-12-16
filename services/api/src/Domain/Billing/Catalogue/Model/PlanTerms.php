@@ -87,6 +87,13 @@ final readonly class PlanTerms
         return Iter\contains($this->features, $feature);
     }
 
+    /** Guest data deletion includes automatic erasure below Enterprise. Its controls are an Enterprise setting (sc-181851). */
+    public function unlocksSetting(PlanFeature $feature): bool
+    {
+        return $this->unlocks($feature)
+            && (PlanFeature::GuestDataDeletion !== $feature || Plan::Enterprise === $this->plan);
+    }
+
     /** @return list<PlanFeature> */
     public function features(): array
     {

@@ -1,5 +1,11 @@
-import type { Plan } from './client.ts';
 import type { TaxName } from './taxAndInvoices.ts';
+
+export const PLANS = ['free', 'solo', 'agency', 'enterprise'] as const;
+export type Plan = (typeof PLANS)[number];
+
+export function isPlan(value: unknown): value is Plan {
+  return PLANS.some((plan) => plan === value);
+}
 
 /** A hard limit or a monthly amount a plan allows; null is unlimited. */
 export type PlanAmount = number | null;
@@ -32,9 +38,12 @@ export interface PlanDifference {
   settingsOff: string[];
   settingsBack: string[];
   adds: string[];
+  eventsAllowed?: PlanAmount;
+  seatsAllowed?: PlanAmount;
 }
 
-export type PlanStep = 'current' | 'talk' | 'upgrade' | 'downgrade';
+export type PlanStep =
+  'current' | 'talk' | 'upgrade' | 'downgrade' | 'buy' | 'compare_only' | 'elsewhere';
 
 export interface ComparedPlan {
   plan: Plan;

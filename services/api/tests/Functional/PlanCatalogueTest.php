@@ -41,8 +41,8 @@ final class PlanCatalogueTest extends FunctionalTestCase
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
 
-    /** The plans version a new subscription is sold on: the one Version20261213180000 published. */
-    private const string IN_FORCE = '2026-12-13 enterprise trial';
+    /** The plans version a new subscription is sold on: the one Version20261216130000 published. */
+    private const string IN_FORCE = '2026-12-16 solo and agency';
 
     private Catalogue $catalogue;
     private CatalogueKeeper $keeper;
@@ -76,6 +76,7 @@ final class PlanCatalogueTest extends FunctionalTestCase
             ],
             self::limits(Plan::Free),
         );
+        self::assertTrue($free->unlocks(PlanFeature::GuestDataDeletion));
         self::assertSame([PlanSales::SelfServe, 0, 0], [$free->sales, $free->price('USD')?->monthly, $free->price('USD')?->yearly]);
     }
 
@@ -467,7 +468,7 @@ final class PlanCatalogueTest extends FunctionalTestCase
             INSERT INTO catalogue_versions (id, part, name, terms, note, published_by, published_at, effective_from)
             SELECT gen_random_uuid(), part, 'behind its back', terms, note, published_by, published_at + INTERVAL '1 second', effective_from + INTERVAL '1 second'
             FROM   catalogue_versions
-            WHERE  part = 'plans' AND name = '2026-12-13 enterprise trial'
+            WHERE  part = 'plans' AND name = '2026-12-16 solo and agency'
             SQL);
 
         self::assertSame(self::IN_FORCE, $this->catalogue->inForce()->name, 'read again without the database');

@@ -1,6 +1,6 @@
 /* Compare plans and its confirms (sc-3935), as the web demo draws them. */
 .desk-dialog:has(.cp) {
-  --deskDialog: 760px;
+  --deskDialog: 1040px;
 }
 
 .cp {
@@ -54,6 +54,61 @@
 
 .cp-corner {
   width: 38%;
+}
+
+.cp-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceMd);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.cp-period-legend {
+  float: left;
+  padding: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeBodyStrong);
+}
+
+.cp-period-choices {
+  display: inline-flex;
+  border: var(--borderCard);
+  border-radius: var(--radiusPill);
+  overflow: hidden;
+}
+
+.cp-period-one {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  min-height: var(--sizeHit);
+  padding: 0 var(--spaceLg);
+  color: var(--colorInk);
+  font: var(--typeBodyStrong);
+  cursor: pointer;
+}
+
+.cp-period-one + .cp-period-one {
+  border-inline-start: var(--borderDivider);
+}
+
+.cp-period-one input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cp-period-one.is-on {
+  background: var(--colorAccentTint);
+  color: var(--colorAccentText);
+}
+
+.cp-period-one:has(input:focus-visible) {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: -2px;
 }
 
 .cp-head {
@@ -280,6 +335,13 @@
 
   .cp-table tbody td {
     border-top: 0;
+  }
+
+  .cp-table tbody td::before {
+    content: attr(data-plan);
+    display: block;
+    color: var(--colorInkSecondary);
+    font: var(--typeSmall);
   }
 
   .cp-go {

@@ -1,0 +1,25 @@
+name: Docker Hub through a mirror
+description: >-
+  Shared runners pull Docker Hub anonymously and are refused with 429. Points
+  the Docker daemon, and any docker-container buildx builder, at Google's
+  Docker Hub mirror, which falls back to Docker Hub for what it does not hold.
+outputs:
+  buildkitd-config:
+    description: A buildkitd.toml naming the mirror, for `docker buildx create --config`.
+    value: ${{ steps.mirror.outputs.buildkitd-config }}
+runs:
+  using: composite
+  steps:
+    - id: mirror
+      shell: bash
+      env:
+        MIRROR: https://mirror.gcr.io
+      run: |
+        daemon=/etc/docker/daemon.json
+        current="$(sudo cat "$daemon" 2>/dev/null || echo '{}')"
+        jq --arg m "$MIRROR" '.["registry-mirrors"] = [$m]' <<<"$current" | sudo tee "$daemon" >/dev/null
+        sudo systemctl restart docker
+        docker info --format '{{json .RegistryConfig.Mirrors}}'
+        config="$RUNNER_TEMP/buildkitd.toml"
+        printf '[registry."docker.io"]\n  mirrors = ["%s"]\n' "${MIRROR#https://}" > "$config"
+        echo "buildkitd-config=$config" >> "$GITHUB_OUTPUT"

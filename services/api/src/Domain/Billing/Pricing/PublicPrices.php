@@ -45,7 +45,7 @@ final readonly class PublicPrices
         $catalogue = $this->catalogue->inForce();
         $country = $this->countryTable->of($countryCode);
         $currency = $country->currency;
-        $terms = Dict\from_entries(Vec\map(Plan::cases(), static fn (Plan $plan): array => [$plan->value, $catalogue->plan($plan)]));
+        $terms = Dict\from_entries(Vec\map($catalogue->plans(), static fn (Plan $plan): array => [$plan->value, $catalogue->plan($plan)]));
         $prices = [];
 
         foreach ($country->sold ? $terms : [] as $plan => $planTerms) {
@@ -94,7 +94,7 @@ final readonly class PublicPrices
                 : null,
             'plans' => Vec\map($terms, static function (PlanTerms $plan) use ($prices, $offer): array {
                 $price = $prices[$plan->plan->value] ?? null;
-                $founding = $offer && PlanSales::Contract === $plan->sales && null !== $price
+                $founding = $offer && Plan::Enterprise === $plan->plan && PlanSales::Contract === $plan->sales && null !== $price
                     ? FoundingOffer::priceFrom($price)
                     : null;
 
