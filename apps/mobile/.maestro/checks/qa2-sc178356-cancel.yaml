@@ -1,4 +1,8 @@
-# sc-178356: write a follow-up on EV/MSG, start its countdown, while .qa/sc178356/watch.mjs removes guests, cancel; screenshots cancel-${STATE}-<n>.
+# sc-178356: write a follow-up on EV/MSG, start its countdown, remove guests while it counts down, cancel; screenshots cancel-${STATE}-<n>.
+# The removal is not in this flow: qa2 ran .qa/sc178356/watch.mjs (gitignored, on qa2's machine only) in the background.
+# To rebuild it: poll GET /api/events/${EV}/messages until the new follow-up has countdownShownAt, then
+# DELETE /api/events/${EV}/guests/{guestId} for every recipient of MSG (or every one but one), within about 5 s.
+# Without it, cancel-${STATE}-1-after-removal shows nobody removed.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -59,7 +63,8 @@ appId: host.exp.Exponent
 - takeScreenshot: cancel-${STATE}-1-after-removal
 - tapOn:
     id: messages.countdown.cancel
-    optional: true
+- assertNotVisible:
+    id: messages.countdown
 - extendedWaitUntil:
     visible: 'zz-settle-never-shown'
     timeout: 1000
