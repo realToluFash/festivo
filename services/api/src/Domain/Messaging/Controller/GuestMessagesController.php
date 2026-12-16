@@ -173,17 +173,18 @@ final readonly class GuestMessagesController
         }
         $this->guestMessageSender->assertCanSend($event);
 
-        $guests = [];
-        foreach ($this->notReached->whatsAppable($message) as $guestId) {
-            $guest = $this->guestOn($event, $guestId);
-            $text = $this->guestMessageNotice->smsText($message, $guest, GuestLanguage::forMessage($guest));
+        $guests = $this->guestRepository->findManyInEvent($event->getId(), $this->notReached->whatsAppable($message));
+        $texts = $this->guestMessageNotice->smsTexts($message, $guests);
+        $told = [];
+        foreach ($guests as $guest) {
+            $text = $texts[$guest->getId()->toRfc4122()] ?? null;
 
             if (null !== $text) {
-                $guests[$guestId] = ['mobile' => $guest->getMobile(), 'text' => $text];
+                $told[$guest->getId()->toRfc4122()] = ['mobile' => $guest->getMobile(), 'text' => $text];
             }
         }
 
-        return new JsonResponse(['guests' => (object) $guests]);
+        return new JsonResponse(['guests' => (object) $told]);
     }
 
     /** Mark as told in person (sc-3966): it records something on the message, so it needs messages.manage, and it sends nothing, so it works on an event that can't send. */

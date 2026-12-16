@@ -41,6 +41,7 @@ use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
 use App\Enum\UsageLine;
 use App\Enum\WhatsAppCategory;
+use App\Locale\GuestLanguage;
 use App\Repository\GuestMessageRepository;
 use App\Repository\GuestRepository;
 use Closure;
@@ -369,18 +370,24 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         return new SmsPreview($this->smsBody($event, $guest, $locale, $number, $first, true, $kind, $message, $lines), SmsSegmentCounter::count($sent), $first);
     }
 
-    /** The text Try SMS instead would send this guest about the message, their own link whole: what Tell on WhatsApp writes in the host's WhatsApp (sc-115363). */
-    public function smsText(GuestMessage $message, Guest $guest, string $locale): ?string
+    /**
+     * @param list<Guest> $guests
+     *
+     * @return array<string, string> by guest id, the text Try SMS instead would send each one with a mobile number about the message, their own link whole: what Tell on WhatsApp writes in the host's WhatsApp (sc-115363)
+     */
+    public function smsTexts(GuestMessage $message, array $guests): array
     {
-        $number = $guest->getMobile();
+        $event = $message->getEvent();
+        $numbered = Vec\filter($guests, static fn (Guest $guest): bool => null !== $guest->getMobile() && '' !== $guest->getMobile());
+        $first = $this->firstTexts->among($event->getOrganisation()->getId(), Vec\map($numbered, static fn (Guest $guest): string => (string) $guest->getMobile()));
+        $texts = [];
 
-        if (null === $number || '' === $number) {
-            return null;
+        foreach ($numbered as $guest) {
+            $number = (string) $guest->getMobile();
+            $texts[$guest->getId()->toRfc4122()] = $this->smsBody($event, $guest, GuestLanguage::forMessage($guest), $number, $first[$number] ?? true, false, $message->getKind(), $message);
         }
 
-        $event = $message->getEvent();
-
-        return $this->smsBody($event, $guest, $locale, $number, $this->firstTexts->isFirst($event->getOrganisation()->getId(), $number), false, $message->getKind(), $message);
+        return $texts;
     }
 
     /** @param ?list<ChangeLine> $lines */
