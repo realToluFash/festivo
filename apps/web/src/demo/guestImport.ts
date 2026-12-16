@@ -28,6 +28,7 @@ import {
   pasteRows,
   planInLang,
   refusePasteGone,
+  withCode,
   workedApplied,
 } from './pasteList.ts';
 
@@ -834,22 +835,28 @@ export function planImport(lang: PlanLang = 'en'): Import {
     done: 'Phone left empty',
     outcome: 'create',
   };
-  const local = (row: number, name: string, digits: string): Problem => ({
-    row,
-    name,
-    kind: 'noCode',
-    sentence: `This number has no country code. Most numbers in this file start ${code}.`,
-    inFile: `202 555 ${digits}`,
-    fixes: [
-      {
-        key: 'code',
-        label: `Add ${code}`,
-        done: `Phone: ${code} 202 555 ${digits}`,
-        outcome: 'create',
-      },
-      leave,
-    ],
-  });
+  const org: Org = { ...US, code };
+  const local = (row: number, name: string, inFile: string): Problem => {
+    const added = withCode(inFile, org);
+
+    return {
+      row,
+      name,
+      kind: 'noCode',
+      sentence:
+        added == null
+          ? 'This number has no country code.'
+          : `This number has no country code. Most numbers in this file start ${code}.`,
+      inFile,
+      fixes:
+        added == null
+          ? [leave]
+          : [
+              { key: 'code', label: `Add ${code}`, done: `Phone: ${added}`, outcome: 'create' },
+              leave,
+            ],
+    };
+  };
   const words = lang === 'en' ? null : planWords(lang);
 
   return {
@@ -857,16 +864,9 @@ export function planImport(lang: PlanLang = 'en'): Import {
     rows: 8,
     fine: 4,
     problems: [
-      local(6, 'Ben Carter', '0134'),
-      local(7, 'Cara Diaz', '0135'),
-      {
-        row: 8,
-        name: 'Dele Evans',
-        kind: 'noCode',
-        sentence: 'This number has no country code.',
-        inFile: '123 456 7890',
-        fixes: [leave],
-      },
+      local(6, 'Ben Carter', '202 555 0134'),
+      local(7, 'Cara Diaz', '202 555 0135'),
+      local(8, 'Dele Evans', '123 456 7890'),
       {
         row: 9,
         name: 'Kofi Lamb',
@@ -1776,7 +1776,11 @@ function planStart(state: ImportState, base: ImportStart, lang: PlanLang): Impor
         held: 6,
         filter: 'open',
         bulks: { 6: { key: 'code', rows } },
-        said: IW.liked('Add +1', rows.length, summaryOf(on, decisions).open),
+        said: IW.liked(
+          on.problems.find((one) => one.row === 6)?.fixes[0]?.label ?? '',
+          rows.length,
+          summaryOf(on, decisions).open,
+        ),
       };
     }
     case 'pastePlan':
