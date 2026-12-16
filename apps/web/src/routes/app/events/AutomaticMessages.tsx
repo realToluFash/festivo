@@ -123,7 +123,7 @@ export function AutomaticCard({
   whyId: string;
   asking: Asking | null;
   onPress: (row: AutomaticMessageRow | BeforeYouComeRow) => void;
-  onPressTexts: (row: BeforeYouComeRow) => void;
+  onPressTexts: (row: AutomaticMessageRow | BeforeYouComeRow) => void;
   onKeep: () => void;
   onTurnOff: () => void;
   onAgain: () => void;
@@ -184,6 +184,7 @@ export function AutomaticCard({
             manage={manage}
             whyId={whyId}
             onPress={onPress}
+            onPressTexts={onPressTexts}
           />
           {before != null && (
             <BeforeRow
@@ -232,6 +233,7 @@ function RemindersRow({
   manage,
   whyId,
   onPress,
+  onPressTexts,
 }: {
   eventId: string;
   row: AutomaticMessageRow;
@@ -239,11 +241,13 @@ function RemindersRow({
   manage: boolean;
   whyId: string;
   onPress: (row: AutomaticMessageRow) => void;
+  onPressTexts: (row: AutomaticMessageRow) => void;
 }) {
   const { t } = useTranslation();
   const name = t('eventMessages.automatic.reminders');
   const on = shownOn(row);
   const off = !row.available || !manage;
+  const marked = on && row.texts && warning != null ? warning : null;
 
   return (
     <li className="am-row">
@@ -279,14 +283,20 @@ function RemindersRow({
         <p className="am-line">
           {t('eventMessages.automatic.time', { time: formatWallClock(row.time, dateLocale()) })}
         </p>
-        {on && row.credits != null && row.credits > 0 && (
-          <p className="am-line am-row-credits" data-testid="am-reminders-credits">
-            <Glyph name="coin" size={16} weight={2.2} />
-            {t('eventMessages.automatic.credits', { count: row.credits })}
-          </p>
-        )}
-        {on && warning != null && <CreditsRowMark warning={warning} id="am-reminders-mark" />}
       </div>
+      {on && (
+        <TextsSwitch
+          name={t('eventMessages.automatic.remindersTexts')}
+          on={row.texts}
+          credits={row.textsCredits}
+          creditsId="am-reminders-paid-credits"
+          focusAt="switch:remindersTexts"
+          told={[manage ? null : whyId, marked == null ? null : 'am-reminders-mark']}
+          off={off}
+          onPress={() => onPressTexts(row)}
+        />
+      )}
+      {marked != null && <CreditsRowMark warning={marked} id="am-reminders-mark" />}
       {on && row.next != null && (
         <p className="am-inset am-next">
           <Glyph name="clock" size={16} weight={2.2} />
@@ -308,6 +318,63 @@ function RemindersRow({
   );
 }
 
+/** A row's second switch, its paid channels (sc-4329, sc-163997): pressed either way it asks nothing, and its figure is what it adds or would add. */
+function TextsSwitch({
+  name,
+  on,
+  credits,
+  creditsId,
+  focusAt,
+  told,
+  off,
+  onPress,
+}: {
+  name: string;
+  on: boolean;
+  credits: number | null | undefined;
+  creditsId: string;
+  focusAt: string;
+  told: (string | null)[];
+  off: boolean;
+  onPress: () => void;
+}) {
+  const { t } = useTranslation();
+  const shown = credits != null && credits > 0 ? credits : null;
+  const describedBy = [...told, shown == null ? null : creditsId].filter(Boolean).join(' ');
+
+  return (
+    <div className="am-inset am-paid">
+      <button
+        type="button"
+        role="switch"
+        className="general-switch am-switch am-paid-switch"
+        aria-checked={on}
+        aria-describedby={describedBy === '' ? undefined : describedBy}
+        data-focus={focusAt}
+        data-dim={off || undefined}
+        {...offButton(off, { dim: false })}
+        onClick={onPress}
+      >
+        <span className="am-paid-name">{name}</span>
+        <span className="am-paid-control" aria-hidden="true">
+          <span className="general-track">
+            <span className="general-knob" />
+          </span>
+          <span className="general-word">
+            {on ? t('eventMessages.automatic.on') : t('eventMessages.automatic.off')}
+          </span>
+        </span>
+      </button>
+      {shown != null && (
+        <span id={creditsId} className="am-paid-credits">
+          <Glyph name="coin" size={16} weight={2.2} />
+          {t('eventMessages.automatic.credits', { count: shown })}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** Before you come (sc-4329): its second switch asks nothing either way and shows only while the row is on; it keeps its value while the row is off. */
 function BeforeRow({
   row,
@@ -326,18 +393,9 @@ function BeforeRow({
 }) {
   const { t } = useTranslation();
   const name = t('eventMessages.automatic.before');
-  const texts = t('eventMessages.automatic.beforeTexts');
   const on = shownOn(row);
   const off = !row.available || !manage;
-  const credits = row.textsCredits != null && row.textsCredits > 0 ? row.textsCredits : null;
   const marked = on && row.texts && warning != null ? warning : null;
-  const told = [
-    manage ? null : whyId,
-    credits == null ? null : 'am-paid-credits',
-    marked == null ? null : 'am-before-mark',
-  ]
-    .filter(Boolean)
-    .join(' ');
 
   return (
     <li className="am-row">
@@ -370,35 +428,16 @@ function BeforeRow({
         </p>
       </div>
       {on && (
-        <div className="am-inset am-paid">
-          <button
-            type="button"
-            role="switch"
-            className="general-switch am-switch am-paid-switch"
-            aria-checked={row.texts}
-            aria-describedby={told === '' ? undefined : told}
-            data-focus="switch:beforeYouComeTexts"
-            data-dim={off || undefined}
-            {...offButton(off, { dim: false })}
-            onClick={() => onPressTexts(row)}
-          >
-            <span className="am-paid-name">{texts}</span>
-            <span className="am-paid-control" aria-hidden="true">
-              <span className="general-track">
-                <span className="general-knob" />
-              </span>
-              <span className="general-word">
-                {row.texts ? t('eventMessages.automatic.on') : t('eventMessages.automatic.off')}
-              </span>
-            </span>
-          </button>
-          {credits != null && (
-            <span id="am-paid-credits" className="am-paid-credits">
-              <Glyph name="coin" size={16} weight={2.2} />
-              {t('eventMessages.automatic.credits', { count: credits })}
-            </span>
-          )}
-        </div>
+        <TextsSwitch
+          name={t('eventMessages.automatic.beforeTexts')}
+          on={row.texts}
+          credits={row.textsCredits}
+          creditsId="am-paid-credits"
+          focusAt="switch:beforeYouComeTexts"
+          told={[manage ? null : whyId, marked == null ? null : 'am-before-mark']}
+          off={off}
+          onPress={() => onPressTexts(row)}
+        />
       )}
       {marked != null && <CreditsRowMark warning={marked} id="am-before-mark" />}
       {on && row.sent != null && (

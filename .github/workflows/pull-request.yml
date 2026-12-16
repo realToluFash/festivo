@@ -193,7 +193,8 @@ jobs:
   # runners, each with a PDF service of its own, took a quarter of that file's
   # tests. They are off for now, at the owner's word (sc-184415): the four other
   # runners still leave the seating prints out, so no runner runs that file.
-  # Putting "seating print 1/4" to "4/4" back in the matrix turns them on again.
+  # Putting "seating print 1/4" to "4/4" back in the matrix, and removing `off` from
+  # their entry in scripts/api-test-shard.mjs, turns them on again.
   # The checks that are not tests have a job of their own.
   api:
     name: API ${{ matrix.part }}
