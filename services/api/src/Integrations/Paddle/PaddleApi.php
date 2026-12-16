@@ -86,7 +86,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
             ...(null === $account->getProviderTaxRef() ? [] : ['business_id' => $account->getProviderTaxRef()]),
             'currency_code' => $account->getCurrency(),
             'custom_data' => ['organisation_id' => $subscription->getOrganisation()->getId()->toRfc4122(), 'plan' => $plan->value],
-            'items' => self::items($plan, $price, $interval, $account->getCurrency()),
+            'items' => self::items($plan, $price, $interval, $account->getCurrency(), $account->getCountryCode()),
         ]);
 
         return Type\shape(['id' => Type\string()], true)->coerce($transaction)['id'];
@@ -312,13 +312,18 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     {
         $customer = $this->customer($to);
         $interval = $subscription->getBillingInterval();
+        $plan = $subscription->getPlan();
+        $keepsPrice = (Plan::Solo === $plan || Plan::Agency === $plan)
+            && $to->getCurrency() === $subscription->getBillingAccount()->getCurrency();
 
         $this->call('PATCH', $this->subscriptionPath($subscription), [
             'customer_id' => $customer,
             'address_id' => $this->address($customer, $to->getCountryCode()),
             'business_id' => $to->getProviderTaxRef(),
             'currency_code' => $to->getCurrency(),
-            ...(null === $price || null === $interval ? [] : ['items' => self::items($subscription->getPlan(), $price, $interval, $to->getCurrency())]),
+            ...(null === $price || null === $interval || $keepsPrice ? [] : [
+                'items' => self::items($plan, $price, $interval, $to->getCurrency(), $to->getCountryCode()),
+            ]),
             'proration_billing_mode' => 'do_not_bill',
         ]);
     }
@@ -592,17 +597,23 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
                 $price,
                 BillingInterval::Year,
                 $subscription->getBillingAccount()->getCurrency(),
+                $subscription->getBillingAccount()->getCountryCode(),
             ),
             'proration_billing_mode' => 'prorated_immediately',
         ];
     }
 
     /** @return list<array<string, mixed>> */
-    private static function items(Plan $plan, Price $price, BillingInterval $interval, string $currency): array
+    private static function items(Plan $plan, Price $price, BillingInterval $interval, string $currency, ?string $country = null): array
     {
+        $purchase = null !== $country && (Plan::Solo === $plan || Plan::Agency === $plan)
+            ? ['custom_data' => ['purchased_price' => ['country' => $country, 'currency' => $currency, 'month' => $price->monthly, 'year' => $price->yearly]]]
+            : [];
+
         return [[
             'quantity' => 1,
             'price' => [
+                ...$purchase,
                 'description' => $plan->value . ' ' . $interval->value,
                 'unit_price' => [
                     'amount' => (string) (BillingInterval::Month === $interval ? $price->monthly : $price->yearly),

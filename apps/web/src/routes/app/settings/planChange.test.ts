@@ -56,6 +56,7 @@ function selfServe(month: number, year: number): ComparedPlan {
     sales: 'self_serve',
     listPricePublished: true,
     price: { month, year },
+    basePrice: { month, year },
     limits: {
       liveEvents: null,
       peoplePerEvent: null,

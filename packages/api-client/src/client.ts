@@ -3062,8 +3062,17 @@ export class ApiClient {
   }
 
   /** Compare plans (sc-3935), for billing.manage; refused on a contract. */
-  async planComparison(organisationId: string): Promise<PlanComparison> {
-    return asPlanComparison(await this.get<unknown>(this.billingPath(organisationId, 'plans')));
+  async planComparison(
+    organisationId: string,
+    country?: string,
+    signal?: AbortSignal,
+  ): Promise<PlanComparison> {
+    return asPlanComparison(
+      await this.get<unknown>(this.billingPath(organisationId, 'plans'), {
+        ...(country == null ? {} : { query: { country } }),
+        ...(signal == null ? {} : { signal }),
+      }),
+    );
   }
 
   /** Ask an owner: how many owners were emailed the link to Compare plans, which can be none (sc-100169). */

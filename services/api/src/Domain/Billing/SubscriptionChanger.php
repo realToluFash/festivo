@@ -38,6 +38,7 @@ final readonly class SubscriptionChanger
     {
         $this->entityManager->wrapInTransaction(function () use ($subscription, $plan, $source, $by, $alongside): void {
             if ($subscription->getPlan() !== $plan) {
+                $subscription->setPurchasedPrice(null);
                 $this->record($subscription, SubscriptionChangeKind::Plan, $subscription->getPlan()->value, $plan->value, $by);
             }
 
@@ -79,6 +80,16 @@ final readonly class SubscriptionChanger
 
         $this->entityManager->wrapInTransaction(function () use ($subscription, $state, $by, $at, $alongside, $ended, $purchase): void {
             $plan = self::planUnder($state);
+
+            if (Plan::Solo === $plan || Plan::Agency === $plan) {
+                if (null !== $state->purchasedPrice || $subscription->getPlan() !== $plan
+                    || ($state->interval ?? $subscription->getBillingInterval()) !== $subscription->getBillingInterval()
+                ) {
+                    $subscription->setPurchasedPrice($state->purchasedPrice);
+                }
+            } else {
+                $subscription->setPurchasedPrice(null);
+            }
 
             if ($subscription->getPlan() !== $plan) {
                 $this->record($subscription, SubscriptionChangeKind::Plan, $subscription->getPlan()->value, $plan->value, $by);

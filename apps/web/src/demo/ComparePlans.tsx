@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 
+import { BillingCountryConfirmation } from '../components/BillingCountryConfirmation.tsx';
+import { ComparePriceLookup } from '../components/ComparePriceLookup.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Ask, Dialog } from '../components/SettingsParts.tsx';
 import type { Currency } from './billing.ts';
@@ -160,25 +162,18 @@ export function ComparePlans({
           />
           <PeriodChoice period={period} lang={lang} onChoose={setPeriod} />
           <p className="cp-billing-line">{w.billingLine}</p>
-          {lookup != null && asked != null && !lookup.failed && (
-            <p className="cp-lookup" role="status">
-              {w.pricesLoading(asked)}
-            </p>
-          )}
-          {lookup != null && asked != null && lookup.failed && (
-            <div className="cp-lookup is-failed" role="alert">
-              <p className="cp-not-sold">
-                <Glyph name="info" size={18} weight={2.2} />
-                <span>{w.pricesFailed(asked)}</span>
-              </p>
-              <button
-                type="button"
-                className="button cp-retry"
-                onClick={() => setLookup({ country: lookup.country, failed: false })}
-              >
-                {w.tryAgain}
-              </button>
-            </div>
+          {lookup != null && asked != null && (
+            <ComparePriceLookup
+              message={lookup.failed ? w.pricesFailed(asked) : w.pricesLoading(asked)}
+              retry={
+                lookup.failed
+                  ? {
+                      label: w.tryAgain,
+                      run: () => setLookup({ country: lookup.country, failed: false }),
+                    }
+                  : undefined
+              }
+            />
           )}
           {lookup == null && !row.sold && (
             <p className="cp-not-sold">
@@ -788,30 +783,18 @@ export function PriceForAsk({
   const billing = countryName(billingCountry, lang);
   const terms = tieredCatalogue(catalogue, billingCountry)[plan];
   const price = priceText(terms.prices[currency][period], currency, buyer, locale, lang);
-  const listId = useId();
 
   return (
-    <Ask
+    <BillingCountryConfirmation
       title={w.priceFor}
+      line={w.priceForLine(billing, countryName(shown, lang))}
+      youPay={`${w.youPay}: ${w.names[plan]}`}
+      amount={period === 'month' ? w.perMonth(price) : w.perYear(price)}
+      billingLine={w.billingLine}
       keep={w.backToPlans}
       go={w.toPayment}
-      red={false}
-      describedBy={listId}
-      onKeep={onBack}
+      onBack={onBack}
       onGo={onGo}
-    >
-      <div id={listId} className="cp-ask cp-price-for">
-        <p>{w.priceForLine(billing, countryName(shown, lang))}</p>
-        <p className="cp-due">
-          <span>
-            {w.youPay}: {w.names[plan]}
-          </span>
-          <span className="cp-due-amount">
-            {period === 'month' ? w.perMonth(price) : w.perYear(price)}
-          </span>
-        </p>
-        <p>{w.billingLine}</p>
-      </div>
-    </Ask>
+    />
   );
 }
