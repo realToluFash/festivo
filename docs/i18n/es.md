@@ -50,6 +50,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **16 dic. 2026. Encabezado de un cambio enviado** (sc-182576). Para una persona, «en su página», con «· aviso por {{channels}}» cuando hubo aviso. El texto junto a «Para» en la respuesta de seguimiento es «Una persona que ya no está en la lista de invitados».
+
 - **16 dic. 2026. Prefijos en listas pegadas** (sc-181236, `web:guestImport.paste.noCode|noCodeInvalid`). En los avisos de una lista pegada, el nombre del país va entre paréntesis después del prefijo. Así se puede mostrar el nombre tal como llega, con independencia del artículo que lleve en una frase.
 
 - **15 dic. 2026. Conversaciones de invitados en Mensajes** (sc-173030 para sc-3976). «Pendiente de usted» es el nombre de la sección a la que vuelve la conversación cuando llega otra respuesta. Un remitente queda «vinculado» a un invitado. «Cambiar de invitado» mueve los mensajes en este evento y conserva los datos de contacto. En el editor, la respuesta aparece en la página y Soirely envía un «aviso» por el canal elegido.
