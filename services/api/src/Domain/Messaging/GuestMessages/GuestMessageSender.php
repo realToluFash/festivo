@@ -1143,7 +1143,7 @@ final readonly class GuestMessageSender
     }
 
     /** An invitation goes only while the event's phase allows invite (sc-3788). */
-    private function assertCanSend(Event $event, GuestMessageKind $kind = GuestMessageKind::Message): void
+    public function assertCanSend(Event $event, GuestMessageKind $kind = GuestMessageKind::Message): void
     {
         if (GuestMessageKind::Invitation === $kind) {
             $this->guestInvitations->assertInvitable($event);

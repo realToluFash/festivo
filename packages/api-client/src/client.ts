@@ -182,6 +182,7 @@ import type {
   GuestMessageList,
   GuestMessageSent,
   TrySmsCheck,
+  GuestMessageWhatsApp,
   ResendCheck,
   HeldMessage,
   PickableGuest,
@@ -5866,6 +5867,15 @@ export class ApiClient {
     );
 
     return body.message;
+  }
+
+  /** Tell on WhatsApp's numbers and texts (sc-115363); 403 without guests.manage, 409 on an event that can't send. */
+  async guestMessageWhatsApp(eventId: string, messageId: string): Promise<GuestMessageWhatsApp> {
+    const body = await this.get<{ guests: GuestMessageWhatsApp }>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/whatsapp`,
+    );
+
+    return body.guests;
   }
 
   /** Mark as told in person (sc-3966): it sends nothing, so it works on an event that can't send; 403 without messages.manage. */

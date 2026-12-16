@@ -162,6 +162,8 @@ export interface GuestMessageDetails extends GuestMessageSummary {
   pageSeen?: Record<string, string>;
   /** The guests Try SMS instead is offered to (sc-3966); none for a member without messages.manage. */
   textable: string[];
+  /** The guests Tell on WhatsApp is offered to (sc-115363): not reached, with a mobile number that takes texts; none without both guests.manage and messages.manage. */
+  whatsAppable?: string[];
   /** Updated · not sent yet (sc-3966): by guest id, each address changed or added since the message's last delivery to them on that channel. */
   updated: Record<string, ('emailChanged' | 'emailAdded' | 'phoneAdded')[]>;
 }
@@ -174,6 +176,9 @@ export interface ResendCheck extends GuestMessageCheck {
   leftOutHeld: number;
   notConfirmed: number;
 }
+
+/** Tell on WhatsApp (sc-115363): by guest id, their mobile number and the text Try SMS instead would send them, with their own link. */
+export type GuestMessageWhatsApp = Record<string, { mobile: string; text: string }>;
 
 /** Try SMS instead's check (sc-3966): the guest's text counted and priced, even when it waits for credits. */
 export interface TrySmsCheck extends GuestMessageCheck {
