@@ -232,6 +232,22 @@ describe('sc-4330: tell guests about a change', () => {
     );
   });
 
+  it('an SMS-only hold reads one clock line, with and without email (#182411)', () => {
+    const held = (state: (typeof TELL_KINDS)[number]) => heldWords(sheet(state), t);
+    expect(held('tellHeldTexts')).toBe(
+      '10 texts will wait until you top up. Every email still goes.',
+    );
+    expect(heldWords({ ...sheet('tellHeldTexts'), held: 1 }, t)).toBe(
+      '1 text will wait until you top up. Every email still goes.',
+    );
+    expect(held('tellHeldTextsNoEmail')).toBe('1 text will wait until you top up.');
+    expect(heldWords({ ...sheet('tellHeldTextsNoEmail'), held: 3 }, t)).toBe(
+      '3 texts will wait until you top up.',
+    );
+    expect(sheet('tellHeldTexts').figures?.wa).toBe(0);
+    expect(sheet('tellHeldTextsNoEmail').figures?.email).toBe(0);
+  });
+
   it.each([
     ['tellHeld', 'bothHeld'],
     ['tellHeldWhatsApp', 'whatsAppHeld'],
