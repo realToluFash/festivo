@@ -1,4 +1,14 @@
-/** sc-181860: the lowest plan that lifts a wall, by sc-181851's catalogue, and what the wall's button does on the web. */
+/** sc-181860: the lowest plan that lifts a wall, read from sc-181851's catalogue, and what the wall's button does on the web. */
+
+import {
+  CATALOGUE,
+  COMPARE_WORDS,
+  type Feature,
+  type LimitKey,
+  PLAN_ORDER,
+  type PlanKey,
+  stepOf,
+} from './comparePlans.ts';
 
 export type OrgPlan = 'free' | 'solo' | 'agency';
 
@@ -6,58 +16,55 @@ export type Lifter = 'Solo' | 'Agency' | 'Enterprise';
 
 export type LimitKind = 'live' | 'people' | 'seats';
 
-export type LockedFeature = 'margin' | 'enquiries' | 'branding' | 'emailDomains' | 'auditLog';
+export type LockedFeature = Extract<
+  Feature,
+  'margin' | 'enquiries' | 'branding' | 'email_domains' | 'audit_log'
+>;
 
-export const PLAN_NAME: Record<OrgPlan, string> = { free: 'Free', solo: 'Solo', agency: 'Agency' };
+const WORDS = COMPARE_WORDS.en;
 
-const ABOVE: Record<OrgPlan, readonly Lifter[]> = {
-  free: ['Solo', 'Agency', 'Enterprise'],
-  solo: ['Agency', 'Enterprise'],
-  agency: ['Enterprise'],
+export const PLAN_NAME: Record<OrgPlan, string> = {
+  free: WORDS.names.free,
+  solo: WORDS.names.solo,
+  agency: WORDS.names.agency,
 };
 
-/** sc-181851's hard limits; null is no limit. */
-export const ALLOWS: Record<LimitKind, Record<OrgPlan | 'enterprise', number | null>> = {
-  live: { free: 2, solo: 10, agency: 30, enterprise: null },
-  people: { free: 100, solo: null, agency: null, enterprise: null },
-  seats: { free: 3, solo: 3, agency: 10, enterprise: null },
+const LIMIT_OF: Record<LimitKind, LimitKey> = {
+  live: 'liveEvents',
+  people: 'peoplePerEvent',
+  seats: 'seats',
 };
 
-const allowsOn = (kind: LimitKind, plan: Lifter): number | null =>
-  ALLOWS[kind][plan === 'Enterprise' ? 'enterprise' : plan === 'Solo' ? 'solo' : 'agency'];
+const keyOf = (lifter: Lifter): PlanKey =>
+  PLAN_ORDER.find((key) => WORDS.names[key] === lifter) ?? 'enterprise';
+
+const lifterNamed = (key: PlanKey): Lifter => WORDS.names[key] as Lifter;
+
+const above = (on: OrgPlan): readonly PlanKey[] => PLAN_ORDER.slice(PLAN_ORDER.indexOf(on) + 1);
+
+/** What the catalogue lets this plan have of a limit; null is no limit. */
+export function allowsOn(kind: LimitKind, plan: PlanKey): number | null {
+  const amount = CATALOGUE[plan].limits[LIMIT_OF[kind]];
+
+  return amount === 'unlimited' ? null : amount;
+}
 
 /** The lowest plan above this one whose amount lets `needed` through; Enterprise when none below it does. */
 export function lifterOf(kind: LimitKind, on: OrgPlan, needed: number): Lifter {
-  return (
-    ABOVE[on].find((plan) => {
-      const allows = allowsOn(kind, plan);
-      return allows == null || allows >= needed;
-    }) ?? 'Enterprise'
-  );
+  const key = above(on).find((plan) => {
+    const allows = allowsOn(kind, plan);
+    return allows == null || allows >= needed;
+  });
+
+  return lifterNamed(key ?? 'enterprise');
 }
 
-const FEATURE_FROM: Record<LockedFeature, Lifter> = {
-  margin: 'Solo',
-  enquiries: 'Solo',
-  branding: 'Agency',
-  emailDomains: 'Enterprise',
-  auditLog: 'Enterprise',
-};
-
-const RANK: Record<OrgPlan | Lifter, number> = {
-  free: 0,
-  solo: 1,
-  Solo: 1,
-  agency: 2,
-  Agency: 2,
-  Enterprise: 3,
-};
-
-/** The plan a locked feature names, or null where this plan has it and shows no lock. */
+/** The lowest plan the catalogue gives a feature, or null where this plan has it and shows no lock. */
 export function featureLifterOf(feature: LockedFeature, on: OrgPlan): Lifter | null {
-  const from = FEATURE_FROM[feature];
+  if (CATALOGUE[on].features.includes(feature)) return null;
+  const key = above(on).find((plan) => CATALOGUE[plan].features.includes(feature));
 
-  return RANK[on] >= RANK[from] ? null : from;
+  return lifterNamed(key ?? 'enterprise');
 }
 
 const NOUN: Record<LimitKind, { one: string; many: string; none: string }> = {
@@ -70,7 +77,7 @@ const NUMBER = new Intl.NumberFormat('en-GB');
 
 /** The AC's line: "Solo allows 10 live events at once." or "Enterprise has no limit on team seats." */
 export function liftLine(kind: LimitKind, plan: Lifter): string {
-  const allows = allowsOn(kind, plan);
+  const allows = allowsOn(kind, keyOf(plan));
   const noun = NOUN[kind];
 
   return allows == null
@@ -80,38 +87,32 @@ export function liftLine(kind: LimitKind, plan: Lifter): string {
 
 export const lockedLine = (plan: Lifter): string => `Available on ${plan}`;
 
-/** On the web, for billing.manage: checkout from Free, the move up from Solo, Compare plans' Talk to us for Enterprise, and Talk to us where paid plans are not sold. */
+/** On the web, for billing.manage: Compare plans' step to the lifter (checkout from Free, the move up from Solo), Talk to us where paid plans are not sold, and Change plan for Enterprise or no lifter. */
 export type PlanButton =
-  | { kind: 'buy'; plan: 'Solo' | 'Agency' }
-  | { kind: 'moveUp' }
+  | { kind: 'buy'; plan: Lifter }
+  | { kind: 'move_up'; plan: Lifter }
   | { kind: 'compare' }
   | { kind: 'talk' };
 
 export function planButtonOf(lifter: Lifter | null, on: OrgPlan, sold: boolean): PlanButton {
   if (lifter == null || lifter === 'Enterprise') return { kind: 'compare' };
   if (!sold) return { kind: 'talk' };
-  if (on === 'free') return { kind: 'buy', plan: lifter };
+  const step = stepOf(CATALOGUE[keyOf(lifter)], on);
+  if (step === 'buy' || step === 'move_up') return { kind: step, plan: lifter };
 
-  return { kind: 'moveUp' };
+  return { kind: 'compare' };
 }
-
-export const PLAN_BUTTON_WORDS = {
-  buy: (plan: 'Solo' | 'Agency') => `Buy ${plan}`,
-  moveUp: 'Move to Agency…',
-  compare: 'Change plan',
-  talk: 'Talk to us',
-} as const;
 
 export function planButtonLabel(button: PlanButton): string {
   switch (button.kind) {
     case 'buy':
-      return PLAN_BUTTON_WORDS.buy(button.plan);
-    case 'moveUp':
-      return PLAN_BUTTON_WORDS.moveUp;
+      return WORDS.buy(button.plan);
+    case 'move_up':
+      return WORDS.moveUp(button.plan);
     case 'compare':
-      return PLAN_BUTTON_WORDS.compare;
+      return 'Change plan';
     case 'talk':
-      return PLAN_BUTTON_WORDS.talk;
+      return WORDS.talk;
   }
 }
 
@@ -120,8 +121,8 @@ export function planButtonTell(button: PlanButton): string {
   switch (button.kind) {
     case 'buy':
       return `Paddle's checkout opens for ${button.plan}, as sc-181851 builds it.`;
-    case 'moveUp':
-      return 'The move up to Agency opens its confirmation, as sc-181853 builds it.';
+    case 'move_up':
+      return `The move up to ${button.plan} opens its confirmation, as sc-181853 builds it.`;
     case 'compare':
       return 'Compare plans opens with Enterprise’s Talk to us, as sc-3935 draws it.';
     case 'talk':

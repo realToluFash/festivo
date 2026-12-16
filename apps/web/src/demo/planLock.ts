@@ -14,8 +14,8 @@ export const FEATURE_NAME: Record<LockedFeature, string> = {
   margin: 'Margin',
   enquiries: 'Enquiries',
   branding: 'Branding',
-  emailDomains: 'Email domains',
-  auditLog: 'Audit log',
+  email_domains: 'Email domains',
+  audit_log: 'Audit log',
 };
 
 export const CONTACT_ENTERPRISE = 'Contact Soirely about Enterprise';
@@ -29,7 +29,7 @@ const STATES = {
   brandingSoloOther: { feature: 'branding', on: 'solo', role: 'other', sold: true },
   marginNotSold: { feature: 'margin', on: 'free', role: 'manage', sold: false },
   brandingSoloNotSold: { feature: 'branding', on: 'solo', role: 'manage', sold: false },
-  auditLogAgency: { feature: 'auditLog', on: 'agency', role: 'manage', sold: true },
+  auditLogAgency: { feature: 'audit_log', on: 'agency', role: 'manage', sold: true },
   brandingAgency: { feature: 'branding', on: 'agency', role: 'manage', sold: true },
 } as const satisfies Record<string, LockState>;
 

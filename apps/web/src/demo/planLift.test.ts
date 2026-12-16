@@ -33,7 +33,7 @@ describe('the lowest plan that lifts a wall (sc-181860)', () => {
     expect(featureLifterOf('branding', 'free')).toBe('Agency');
     expect(featureLifterOf('branding', 'solo')).toBe('Agency');
     expect(featureLifterOf('branding', 'agency')).toBeNull();
-    expect(featureLifterOf('auditLog', 'agency')).toBe('Enterprise');
+    expect(featureLifterOf('audit_log', 'agency')).toBe('Enterprise');
   });
 
   it('buys from Free, moves up from Solo, keeps Change plan for Enterprise, Talk to us where not sold', () => {

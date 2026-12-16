@@ -2,7 +2,7 @@
 
 import { askLiftsAt, liftsAtWords } from './askLimited.ts';
 import { writtenTime, zoneName } from './clock.ts';
-import { ALLOWS, type Lifter, type OrgPlan, PLAN_NAME, liftLine, lifterOf } from './planLift.ts';
+import { type Lifter, type OrgPlan, PLAN_NAME, allowsOn, liftLine, lifterOf } from './planLift.ts';
 
 export const LIMITS = [
   'liveEvents',
@@ -235,7 +235,7 @@ export function refusalOf(
 ): Refusal {
   const raised = override === 'raised';
   const tail = raised ? LW.ofSupport : LW.ofPlan(PLAN_NAME[on]);
-  const atPlan = (kind: 'live' | 'seats') => ALLOWS[kind][on] ?? 0;
+  const atPlan = (kind: 'live' | 'seats') => allowsOn(kind, on) ?? 0;
   const live =
     on === 'free'
       ? { used: liveUsedOf(override), allowed: raised ? RAISED.live.allowed : SAMPLE.live.allowed }
