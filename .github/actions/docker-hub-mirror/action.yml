@@ -16,7 +16,11 @@ runs:
           > "$RUNNER_TEMP/daemon.json"
         sudo cp "$RUNNER_TEMP/daemon.json" "$daemon"
         sudo systemctl restart docker
-        until docker info > /dev/null 2>&1; do sleep 1; done
+        if ! timeout 60 sh -c 'until docker info > /dev/null 2>&1; do sleep 1; done'; then
+          echo "::error::Docker did not come back within 60s after adding the mirror"
+          sudo journalctl -u docker --no-pager -n 50 || true
+          exit 1
+        fi
         mkdir -p ~/.docker/buildx
         printf '[registry."docker.io"]\n  mirrors = ["mirror.gcr.io"]\n' \
           > ~/.docker/buildx/buildkitd.default.toml
