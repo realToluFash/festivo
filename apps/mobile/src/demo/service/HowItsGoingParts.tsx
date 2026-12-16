@@ -4,6 +4,7 @@ import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg';
 
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { ServiceOfflineNotice } from '../../components/ServiceOffline.tsx';
+import { StatusChip } from '../../components/StatusChip.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../queue/QueueParts.tsx';
@@ -74,6 +75,8 @@ export function Chip({
   tone?: ChipTone;
   circle?: boolean;
 }) {
+  if (tone === 'paused') return <StatusChip look={{ tone: 'paused', shape: 'bars' }} word={word} />;
+
   const t = TONE[tone];
   return (
     <View style={[styles.chip, { backgroundColor: t.bg }, tone === 'outline' && styles.outline]}>
