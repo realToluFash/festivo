@@ -322,6 +322,7 @@ type Open =
       kind: 'message';
       id: string;
       openedOnCancel?: boolean;
+      newCountdown?: GuestMessageDetails | undefined;
       resend?: { id: string; channels: GuestMessageChannel[] } | undefined;
     }
   /** Who it reached of one message, `of` the conversation it is in. */
@@ -1227,7 +1228,14 @@ export function EventMessages({
   }, [countingId, countingSendsAt, countingShownAt, again]);
 
   const opened = detail?.id === openId ? detail : null;
-  const conversation = conversationMessage(detail, openId, newMessages);
+  const conversation = conversationMessage(
+    detail,
+    openId,
+    newMessages,
+    open?.kind === 'message' && openConversation?.first.state === 'sent'
+      ? open.newCountdown
+      : undefined,
+  );
   const followPeople = messagePeople(conversation);
 
   const change = (next: (was: Draft) => Draft) =>
@@ -1530,7 +1538,12 @@ export function EventMessages({
           setWaitingNews((was) => was.filter((one) => one.draft.request !== requestKey));
           setDraft((was) => (was?.request === requestKey ? null : was));
           if (opening) {
-            setOpen({ kind: 'message', id: answer.id, openedOnCancel: answer.goesAt != null });
+            setOpen({
+              kind: 'message',
+              id: answer.id,
+              openedOnCancel: answer.goesAt != null,
+              newCountdown: countdown?.state === 'countdown' ? countdown : undefined,
+            });
             setTimeout(() => moveScreenReaderFocus(cancelRefOf(answer.id).current), SETTLED_MS);
           }
         } else if (
@@ -2453,7 +2466,12 @@ export function EventMessages({
                     countdownShows(row);
                   if (open?.kind !== 'message' || openId !== first.id) leaveWriting();
                   restoreFollowUp(first.id);
-                  setOpen({ kind: 'message', id: first.id });
+                  setOpen((was) => ({
+                    kind: 'message',
+                    id: first.id,
+                    newCountdown:
+                      was?.kind === 'message' && was.id === first.id ? was.newCountdown : undefined,
+                  }));
                 },
               }}
             />
