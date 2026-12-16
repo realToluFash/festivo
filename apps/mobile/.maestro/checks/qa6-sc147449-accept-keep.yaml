@@ -25,4 +25,8 @@ appId: host.exp.Exponent
       id: seat.undo
     direction: DOWN
     timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: seat.undo
+    timeout: 10000
 - takeScreenshot: ${SHOT}-accepted
