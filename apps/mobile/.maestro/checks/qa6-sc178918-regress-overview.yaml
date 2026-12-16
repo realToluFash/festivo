@@ -1,0 +1,8 @@
+# sc-178918 (qa6): the assistant header on ${EV}'s overview, through sc178918/regress.yaml. Vars: EV.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc178918/regress.yaml
+    env:
+      AREA: overview
+      SHOT: overview
