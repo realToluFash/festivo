@@ -32,7 +32,30 @@ appId: com.soirely.app
     commands:
       - tapOn:
           id: 'signIn.email'
-      - inputText: ${EMAIL}
+      # On Android the address is pasted by the harness, as sign-in-typed.yaml does, and read
+      # back: inputText there pastes whatever the clipboard holds, such as a guest list (sc-171839).
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - inputText: ${EMAIL}
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - retry:
+                maxRetries: 2
+                commands:
+                  - tapOn:
+                      id: 'signIn.email'
+                  - eraseText: 120
+                  - evalScript: ${output.paste = http.get(HELPER_URL + '/paste?text=' + encodeURIComponent(EMAIL))}
+                  - assertTrue:
+                      condition: ${output.paste.ok}
+                      label: the harness's /paste refused the address
+                  - copyTextFrom:
+                      id: 'signIn.email'
+                  - assertTrue: ${maestro.copiedText == EMAIL}
       - scrollUntilVisible:
           element:
             id: 'signIn.password'
