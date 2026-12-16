@@ -81,8 +81,8 @@ describe('tellSheetParts', () => {
       tellSheetParts({ items: [item('venue'), { ...item('calledOff'), guests: 2 }], guests: 2 })
         .parts,
     ).toEqual([
-      { item: 'tellGuests.item.venue', line: 'venue', who: 'tellGuests.whoChange' },
-      { item: 'tellGuests.item.calledOff', line: 'calledOff', who: 'tellGuests.whoEveryone' },
+      { item: 'tellGuests.item.venue', line: 'venue', who: null, count: 1 },
+      { item: 'tellGuests.item.calledOff', line: 'calledOff', who: null, count: 2 },
     ]);
   });
 
@@ -90,11 +90,29 @@ describe('tellSheetParts', () => {
     const sheet = tellSheetParts({ items: [item('venue'), item('paused')], guests: 2 });
 
     expect(sheet.who).toBeNull();
-    expect(sheet.parts.map((part) => part.who)).toEqual([
-      'tellGuests.whoChange',
-      'tellGuests.whoChange',
-    ]);
+    expect(sheet.parts.map((part) => part.count)).toEqual([1, 1]);
   });
+
+  it.each([true, false])(
+    'keeps the app receipt’s audience labels with mixed set to %s',
+    (mixed) => {
+      const sheet = tellSheetParts(
+        {
+          items: [
+            { ...item('venue'), guests: null },
+            { ...item('calledOff'), guests: 2 },
+          ],
+          guests: 2,
+        },
+        { kind: 'venue', mixed, name: null },
+      );
+
+      expect(sheet.mixed).toBe(mixed);
+      expect(sheet.parts.map((part) => part.who)).toEqual(
+        mixed ? ['tellGuests.whoChange', 'tellGuests.whoEveryone'] : [null, null],
+      );
+    },
+  );
 
   it('labels a named link recipient only in the mixed item panel', () => {
     const link = { ...item('link'), name: 'Dr. Ada Obi' };
@@ -112,6 +130,17 @@ describe('tellSheetParts', () => {
       mixed: true,
       who: null,
       parts: [{ item: 'tellGuests.item.link', line: 'link', who: 'tellGuests.toMixed' }],
+    });
+  });
+
+  it('counts unnamed links among other changes and keeps the app receipt’s link label', () => {
+    const figures = { guests: 3, items: [{ ...item('link'), guests: 2 }, item('venue')] };
+
+    expect(tellSheetParts(figures).parts[0]).toMatchObject({ who: null, count: 2 });
+    expect(tellSheetParts(figures, { kind: 'link', mixed: true, name: null }).parts[0]).toEqual({
+      item: 'tellGuests.item.link',
+      line: 'link',
+      who: 'tellGuests.toMixed',
     });
   });
 });

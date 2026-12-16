@@ -4,7 +4,6 @@ import {
   type ChangeMessageAudience,
   type EventStatus,
   type UntoldChange,
-  type UntoldChanges,
 } from '@soirely/api-client';
 
 const WHO: Record<ChangeKind, keyof typeof AUDIENCE | null> = {
@@ -30,6 +29,26 @@ export function tellWhoKey(kind: ChangeKind): string | null {
 
 export function tellItemKey(kind: ChangeKind): string {
   return `tellGuests.item.${kind}`;
+}
+
+export function changeAudienceCountWords(
+  count: number | null,
+  t: (key: string, options: { count?: number }) => string,
+): string {
+  return count == null
+    ? t('tellGuests.audienceUnknown', {})
+    : t('tellGuests.guestsAffected', { count });
+}
+
+export function changeItemAudience(
+  item: { kind: ChangeKind; guests: number | null; name?: string | null },
+  itemCount: number,
+): { who: string; name?: string } | { who: null; count: number | null } {
+  if (item.kind === 'link') {
+    if (item.name != null) return { who: 'tellGuests.toName', name: item.name };
+    if (itemCount === 1) return { who: 'tellGuests.toMixed' };
+  }
+  return { who: null, count: item.guests };
 }
 
 const AUDIENCE = {
@@ -62,25 +81,40 @@ export function hasLifecycleNotice(status: EventStatus, items: readonly UntoldCh
 }
 
 /** One audience line when every change has the same audience; otherwise each change under its banner item with its own (sc-4330, `tellMixed`). */
-export function tellSheetParts({ items, guests }: Pick<UntoldChanges, 'items' | 'guests'>): {
+export function tellSheetParts(
+  {
+    items,
+    guests,
+  }: {
+    items: readonly (Omit<UntoldChange, 'guests'> & { guests: number | null })[];
+    guests: number;
+  },
+  receipt?: ChangeMessageAudience,
+): {
   who: string | null;
   mixed: boolean;
-  parts: { item: string; line: string; who: string | null; name?: string }[];
+  parts: { item: string; line: string; who: string | null; name?: string; count?: number | null }[];
 } {
-  const mixed = items.some(
-    (item) => item.guests !== guests || (item.kind === 'link' && item.guests > 1),
-  );
+  const mixed =
+    receipt?.mixed ??
+    items.some(
+      (item) => item.guests !== guests || (item.kind === 'link' && (item.guests ?? 0) > 1),
+    );
 
   return {
     mixed,
     who: mixed || items[0] == null ? null : tellWhoKey(items[0].kind),
     parts: items.map((item) => {
       const part = { item: tellItemKey(item.kind), line: item.line };
-      if (mixed && item.kind === 'link') {
-        if (item.guests > 1) return { ...part, who: 'tellGuests.toMixed' };
-        if (item.name != null) return { ...part, who: 'tellGuests.toName', name: item.name };
+      if (!mixed) return { ...part, who: null };
+      const audience = changeItemAudience(item, items.length);
+      if (receipt != null && audience.who == null) {
+        return {
+          ...part,
+          who: item.kind === 'link' ? 'tellGuests.toMixed' : tellWhoKey(item.kind),
+        };
       }
-      return { ...part, who: mixed ? tellWhoKey(item.kind) : null };
+      return { ...part, ...audience };
     }),
   };
 }

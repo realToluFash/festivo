@@ -148,7 +148,7 @@ final readonly class GuestMessageSerialiser
             },
             'followUpRecipients' => $followUpRecipients,
             'message' => $message->getBody(),
-            ...($message->isChange() ? ['changePreview' => $this->changeNoticeWording->preview($message, $this->locale->getLocale(), $this->untoldChanges->itemsWithNames(self::changeLines($message)))] : []),
+            ...($message->isChange() ? ['changePreview' => $this->changeNoticeWording->preview($message, $this->locale->getLocale(), $this->changeReceiptItems($message))] : []),
             'guestIds' => $message->getChosenGuestIds(),
             'reached' => self::reached($deliveries, [...Vec\keys($told), ...Vec\keys($seen)]),
             'deliveries' => $deliveries,
@@ -580,6 +580,22 @@ final readonly class GuestMessageSerialiser
         }
 
         return $byGuest;
+    }
+
+    /** @return list<array{kind: string, guests: ?int, name?: string}> */
+    private function changeReceiptItems(GuestMessage $message): array
+    {
+        $byGuest = self::changeLines($message);
+        $items = $this->untoldChanges->itemsWithNames($byGuest);
+        $counts = $message->getChangeAudienceCounts();
+        $chosen = Vec\unique($message->getChosenGuestIds());
+        $complete = Iter\count($chosen) === Iter\count($byGuest)
+            && Iter\all($chosen, static fn (string $id): bool => [] !== ($byGuest[$id] ?? []));
+
+        return Vec\map($items, static fn (array $item): array => [
+            ...$item,
+            'guests' => null === $counts && $complete ? $item['guests'] : ($counts[$item['kind']] ?? null),
+        ]);
     }
 
     /**
