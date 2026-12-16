@@ -2599,10 +2599,10 @@
     "sending": "A enviar a resposta…"
   },
   "guestList": {
-    "theirConversation": "A sua conversa",
+    "theirConversation": "Conversa do convidado",
     "conversationMessages_one": "{{count, number}} mensagem",
     "conversationMessages_other": "{{count, number}} mensagens",
-    "conversationTheirPage": "A sua página",
+    "conversationTheirPage": "Página do convidado",
     "conversationWaiting": "Em espera",
     "conversationSending": "A enviar",
     "conversationMessages_many": "{{count, number}} de mensagens",
