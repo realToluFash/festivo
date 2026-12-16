@@ -33,9 +33,7 @@ describe('New message’s head (sc-32077, on ux’s #117841 on sc-93683)', () =>
   });
 
   it('draws the as-of band under its one bar, not under the clock (sc-32077, qa3’s #121108)', () => {
-    expect(page).toMatch(
-      /\{bar\}\s*<OfflineBand stale=\{offline\} inFront=\{inFront\} \/>\s*\{page\}/,
-    );
+    expect(page).toMatch(/\{bar\}\s*<OfflineBand stale=\{offline\} inFront=\{inFront\} \/>/);
     expect(screen).toContain('ownOffline ? null : opened.stale');
     expect(screen).toContain('offline={opened.stale}');
   });
@@ -49,7 +47,10 @@ describe('New message’s head (sc-32077, on ux’s #117841 on sc-93683)', () =>
 
   it('folds To into one line over the check on a phone, so its chips show once (sc-126757, qa3’s #131502)', () => {
     expect(page).toContain('const toFolded = phone && checking;');
-    expect(page).toContain('<CheckToBand chip={miniTo} channels={written.channels} />');
+    expect(page).toMatch(
+      /<OfflineBand[^>]+\/>\s*\{preview == null && toFolded &&\s*<CheckToBand chip=\{miniTo\} channels=\{written.channels\} \/>\s*\}\s*\{page\}/,
+    );
+    expect(page).toContain('{!toFolded && toFixed && (');
     expect(page).toContain('{!toFixed && !toFolded && toHead}');
   });
 
