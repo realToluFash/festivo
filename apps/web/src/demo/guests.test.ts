@@ -256,6 +256,21 @@ describe('erased companions are places without names (sc-184191)', () => {
     expect(rowsOf('tariq-hassan').map((row) => row.person.name)).toContain('Erased guest');
   });
 
+  it('never counts an erased companion as named, whatever name its record still holds', () => {
+    const tariq = holder('tariq-hassan');
+    const kept = {
+      ...tariq,
+      companions: tariq.companions.map((one) =>
+        one.erased === true ? { ...one, name: 'Old Name' } : one,
+      ),
+    };
+
+    expect(kept.companions.some((one) => one.erased === true && one.name === 'Old Name')).toBe(
+      true,
+    );
+    expect(namedOf(kept)).toBe(1);
+  });
+
   it('opens both holders as states', () => {
     for (const key of ['erasedPlaces', 'erasedPlacesMixed'] as const)
       expect(guestsStart(key, new URLSearchParams()).list).toEqual(list);
