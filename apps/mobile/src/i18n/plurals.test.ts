@@ -10,6 +10,7 @@ import {
 import { createInstance } from 'i18next';
 import { beforeAll, expect, it } from 'vitest';
 
+import { keptLine } from '../demo/runOut/runOutTrayModel.ts';
 import { placeOccupancySaid } from '../kit/seatingWords.ts';
 import en from './locales/en.json';
 import es from './locales/es.json';
@@ -41,6 +42,10 @@ beforeAll(async () => {
 it('counts with the polyfill, not the engine', () => {
   expect(POLYFILL[0]).toBe('@formatjs/intl-pluralrules/polyfill-force.js');
   expect((Intl.PluralRules as unknown as { polyfilled?: boolean }).polyfilled).toBe(true);
+});
+
+it.each([1, 2])('uses the demo’s kept-step copy on Next for %d steps', (count) => {
+  expect(i18n.t('service.next.stepsWaiting', { count })).toBe(keptLine(count));
 });
 
 it.each([

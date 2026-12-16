@@ -175,18 +175,23 @@ export function useFloor(eventId: string) {
     };
   }, [eventId, fresh, heard, keptSender, readAgain, reads, send, store]);
 
-  /** The kept tap's key, or null when it was not made. */
   const tap = useCallback(
-    async (step: FloorTapStep | ServiceTapStep, expected: TapExpected): Promise<string | null> => {
+    async (
+      step: FloorTapStep | ServiceTapStep,
+      expected: TapExpected,
+      { replaceNotOn = false }: { replaceNotOn?: boolean } = {},
+    ) => {
       const now = tapNow(step.kind as KeptTap, fresh.state());
       if (typeof now === 'object') return null;
       const made = keptServiceTap(eventId, step, expected, randomUUID());
-      const taps = await keepServiceTap(store, made);
+      const taps = await keepServiceTap(store, made, {
+        replaceNotOn: now === 'keep' && replaceNotOn,
+      });
       setKept(taps);
       fresh.waiting(taps.length);
       if (now === 'send') await keptSender.send();
 
-      return made.key;
+      return { key: made.key, replacedNotOn: taps.at(-1)?.replacedNotOn === true };
     },
     [eventId, fresh, keptSender, store],
   );
