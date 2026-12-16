@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '../../../api.ts';
+import en from '../../../i18n/locales/en.json';
 import { cssRule, mediaBlock } from '../../../test-styles.ts';
 import { ServiceRoomView } from './ServiceRoomView.tsx';
 
@@ -229,7 +230,7 @@ describe('Service room', () => {
 
         const dialog = within(screen.getByRole('dialog', { name: 'Chicken has run out' }));
         expect(dialog.getByRole('heading', { name: '1 waiting for a choice' })).toBeTruthy();
-        expect(dialog.getByText(/hasn’t loaded/u)).toBeTruthy();
+        expect(dialog.getByText(en.service.going.runOut.unloaded)).toBeTruthy();
         expect(dialog.queryByRole('button', { name: 'Serve Beef' })).toBeNull();
         expect(dialog.queryByText(/Chef Ade/u)).toBeNull();
         expect(getChoices).not.toHaveBeenCalled();
