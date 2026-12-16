@@ -1,0 +1,33 @@
+# sc-172313: Edit [blank, arrived blank]: no Remove on the arrived place; Remove on the first still removes it.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests&guest=${G_ID}
+- scrollUntilVisible:
+    element:
+      id: 'guest.edit'
+    direction: DOWN
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: 'guest.edit'
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: 'guest.form.save'
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: 'guest.form.addCompanion'
+    direction: DOWN
+- assertVisible:
+    id: 'guest.form.companion.0.remove'
+    text: 'Remove Chief Emeka Okafor’s guest'
+- assertNotVisible:
+    id: 'guest.form.companion.1.remove'
+- takeScreenshot: arrived
+- tapOn:
+    id: 'guest.form.companion.0.remove'
+- assertNotVisible:
+    id: 'guest.form.companion.0.remove'
+- takeScreenshot: removed
