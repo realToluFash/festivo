@@ -6,11 +6,14 @@ namespace App\Tests\Functional\Messaging;
 
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\ChangeNotices\ChangeLine;
+use App\Domain\Messaging\ChangeNotices\ChangeNoticeWording;
+use App\Domain\Messaging\ChangeNotices\ToldDetails;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
+use App\Domain\Messaging\Sms\Model\SmsFrom;
 use App\Domain\Messaging\Sms\PlainPunctuation;
 use App\Domain\Messaging\Sms\SmsMeteredUse;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
@@ -1221,6 +1224,45 @@ final class ChangeNoticesTest extends ApiTestCase
 
         self::assertStringContainsString($date . "\n" . $start, self::to($this->emails(), 'ada@example.test')->body);
         self::assertStringContainsString("The dates are now 12 - 13 Dec (was 12 Dec).\n" . $start, $this->textTo('+447700900123'));
+    }
+
+    #[Test]
+    #[DataProvider('textKinds')]
+    public function localisedTextPrefixesKeepFirstAndLaterTextsWithinTheSegmentRules(string $kind): void
+    {
+        $id = $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $guest = self::em()->find(Guest::class, $id) ?? self::fail('no guest');
+        $was = ToldDetails::of($guest->getEvent());
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+        $guest = self::em()->find(Guest::class, $id) ?? self::fail('no guest');
+        $event = $guest->getEvent();
+        $lines = [new ChangeLine($kind, $was, ToldDetails::of($event))];
+        $wording = self::service(ChangeNoticeWording::class);
+        $sender = new SmsFrom('+447700900999', takesReplies: true);
+
+        foreach ([true, false] as $first) {
+            $english = SmsSegmentCounter::count($wording->text($event, $guest, $lines, 'en', $sender, $first, preview: false));
+
+            foreach (['en' => 'Funmi Adeyemi: ', 'es' => 'Funmi Adeyemi: ', 'fr' => 'Funmi Adeyemi : ', 'pt' => 'Funmi Adeyemi: '] as $locale => $prefix) {
+                $text = $wording->text($event, $guest, $lines, $locale, $sender, $first, preview: false);
+                $count = SmsSegmentCounter::count($text);
+                self::assertStringStartsWith($prefix, $text, $locale);
+                self::assertFalse($count->unicode, $locale);
+
+                if ($first) {
+                    self::assertLessThanOrEqual($english->parts + 1, $count->parts, $locale);
+                } elseif ($english->parts !== $count->parts) {
+                    self::assertLessThanOrEqual($english->characters + 16, $count->characters, $locale);
+                }
+            }
+        }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function textKinds(): iterable
+    {
+        yield 'regular change' => [ChangeLine::START_TIME];
+        yield 'replacement link' => [ChangeLine::LINK];
     }
 
     #[Test]

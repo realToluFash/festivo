@@ -122,13 +122,19 @@ final readonly class ChangeNoticeWording
         $hosts = PlainPunctuation::of($this->hostsOf($event, $locale));
         $several = Iter\count(self::kindsOf($lines)) > 1;
         $newLink = !$several && ChangeLine::LINK === $lines[0]->kind;
-        $text = $newLink
-            ? $hosts . ': ' . $this->trans('change_notice.new_link', ['event' => PlainPunctuation::of($event->getName()), 'link' => $link], $locale)
-            : Str\join([
-                $hosts . ': ' . PlainPunctuation::of($this->subject($event, $lines, $locale)),
+        $message = $newLink
+            ? $this->trans('change_notice.new_link', ['event' => PlainPunctuation::of($event->getName()), 'link' => $link], $locale)
+            : PlainPunctuation::of($this->subject($event, $lines, $locale));
+        $text = $this->trans('change_notice.sms_prefix', ['hosts' => $hosts, 'message' => $message], $locale);
+
+        if (!$newLink) {
+            $text = Str\join([
+                $text,
                 ...$several ? [] : Vec\map($lines, fn (ChangeLine $line): string => PlainPunctuation::of($this->line($event, $line, $locale, true))),
                 $this->trans('change_notice.your_page', ['link' => $link], $locale),
             ], "\n");
+        }
+
         $stopLink = $this->origin() . GuestEmailUnsubscribe::TEXTS_PAGE . ($preview ? '…' : $this->guestEmailUnsubscribe->token($guest->getId(), $event->getOrganisation()->getId(), GuestChannel::Texts));
 
         return $this->smsNoticeText->ended($text, $locale, $from, $first, $stopLink);

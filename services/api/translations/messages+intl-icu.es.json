@@ -1291,6 +1291,7 @@
     "change_notice.item.link": "Nuevo enlace",
     "change_notice.table": "Su mesa: {table}",
     "change_notice.new_link": "Su nuevo enlace para {event}: {link}",
+    "change_notice.sms_prefix": "{hosts}: {message}",
     "change_notice.subject.details": "Cambios: {event}",
     "change_notice.subject.paused": "En pausa: {event}",
     "change_notice.subject.resumed": "Se reanuda: {event}",
