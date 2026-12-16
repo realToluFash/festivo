@@ -1,0 +1,18 @@
+# sc-175192 (qa7): Settings › Your account › the address matching ADDR (a regex) › Make primary › Confirm it's you with PASSWORD, so the account is proved; ends with it primary. Vars: METRO_URL, PASSWORD, ADDR.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-settings.yaml
+- tapOn: { id: 'settings.account' }
+- extendedWaitUntil: { visible: '{{t:account.title}}', timeout: 30000 }
+- scrollUntilVisible: { element: '${ADDR}', direction: DOWN, centerElement: true }
+- tapOn: '${ADDR}'
+- extendedWaitUntil: { visible: { id: '.*\.primary' }, timeout: 10000 }
+- tapOn: { id: '.*\.primary' }
+- extendedWaitUntil: { visible: { id: 'account.promote.confirm' }, timeout: 10000 }
+- tapOn: { id: 'account.promote.confirm' }
+- extendedWaitUntil: { visible: { id: 'account.confirm.password' }, timeout: 10000 }
+- tapOn: { id: 'account.confirm.password' }
+- inputText: ${PASSWORD}
+- tapOn: { id: 'account.confirm.continue' }
+- extendedWaitUntil: { notVisible: { id: 'account.confirm.password' }, timeout: 20000 }
+- takeScreenshot: two-primary

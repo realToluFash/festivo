@@ -22,6 +22,7 @@ import {
 import { MenuTableMoney } from './MenuTableMoney.tsx';
 import { Amount } from './QuoteParts.tsx';
 import './menuCostLine.css';
+import './menuCostTable.css';
 
 /** sc-163895: the From the menu row, as the Staff row is built. Not a button: its name opens it, and Open the menu and How it is costed are their own controls. */
 export function MenuCostLine({
