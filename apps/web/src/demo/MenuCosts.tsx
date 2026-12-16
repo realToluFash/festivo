@@ -392,7 +392,13 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
     .filter((course) => course.rows.length > 0);
 
   return (
-    <form ref={form} className="mcost-form" noValidate onSubmit={save}>
+    <form
+      ref={form}
+      className="mcost-form"
+      noValidate
+      onSubmit={save}
+      onFocus={(event) => keepClearOfBar(event.target)}
+    >
       <Link id="mcost-back" className="mcost-back" to={MENU_AT}>
         <Glyph name="back" size={16} weight={2.4} />
         {CSW.backToMenu}
@@ -586,4 +592,8 @@ function CostLine({
       </div>
     </li>
   );
+}
+
+function keepClearOfBar(target: Element) {
+  target.closest('.mcost-field')?.scrollIntoView?.({ block: 'nearest' });
 }

@@ -168,6 +168,19 @@ describe('Costs (sc-164045)', () => {
     expect(field('c-moimoi').getAttribute('aria-invalid')).toBe('false');
   });
 
+  it(
+    'brings the whole field into view when a field takes focus, as the product does (sc-177835)',
+    SLOW,
+    async () => {
+      await open('costsInvalid');
+      const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+      field('c-pepper').focus();
+      expect(scrolled.mock.contexts).toContain(field('c-pepper').closest('.mcost-field'));
+      expect(scrolled).toHaveBeenLastCalledWith({ block: 'nearest' });
+      scrolled.mockRestore();
+    },
+  );
+
   it('clears a field of the page bottom padding as well as the bar at a desk, as the product does (sc-177835)', () => {
     const desk = mediaBlock('(width > 40rem)', stylesheet(import.meta.dirname, 'menuCosts.css'));
     const product = mediaBlock(
