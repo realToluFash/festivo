@@ -126,6 +126,12 @@ describe('Write a follow-up in the app (sc-129290)', () => {
     );
   });
 
+  it('omits the Messages list mini composer behind a phone follow-up check', () => {
+    expect(page).toContain('const followToFolded = phone && followCheck != null;');
+    expect(page).toContain('{!followToFolded && <View style={styles.phoneFoot}>{mini}</View>}');
+    expect(opened).toMatch(/detail=\{\s*followCheck != null\s*\? null\s*:/);
+  });
+
   it('locks To while the follow-up is written', () => {
     expect(opened).toMatch(/<ToHead[\s\S]*?locked=\{followTo\}/);
   });
