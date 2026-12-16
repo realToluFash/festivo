@@ -7458,15 +7458,15 @@
     }
   },
   "passkey": {
-    "choiceLine": "Choose how you confirm it’s you after your password, Google or Apple.",
+    "choiceLine": "Choose how to confirm it’s you after signing in with a password, Google or Apple.",
     "faceId": "Use Face ID",
-    "faceIdLine": "Saves a passkey and asks for your face each time you sign in.",
+    "faceIdLine": "Save a passkey and confirm each sign-in with Face ID.",
     "touchId": "Use Touch ID",
-    "touchIdLine": "Saves a passkey and asks for your fingerprint each time you sign in.",
+    "touchIdLine": "Save a passkey and confirm each sign-in with Touch ID.",
     "use": "Use a passkey",
-    "useLine": "Saves a passkey and asks for your screen lock each time you sign in.",
+    "useLine": "Save a passkey and confirm each sign-in with your screen lock.",
     "useApp": "Use an authenticator app",
-    "useAppLine": "Asks for a 6-digit code from an app on your phone each time you sign in.",
+    "useAppLine": "Enter a 6-digit code from an app on your phone each time you sign in.",
     "waiting": "Waiting for your passkey…",
     "on": "Two-factor is on. Every sign-in now asks for your passkey.",
     "ownDevice": "Add a passkey only on your own phone or computer, never on a shared or venue device.",
@@ -7479,7 +7479,7 @@
     "addApp": "Add an authenticator app",
     "remove": "Remove…",
     "removeLabel": "Remove {{factor}}, {{line}}",
-    "turnOffNote": "Every factor goes, passkeys included. We will email {{email}} to say it was turned off.",
+    "turnOffNote": "Turning off two-factor removes all your two-factor methods, including passkeys. We will email {{email}} to confirm.",
     "makeLine": "Follow the steps on your screen to save a passkey. Save it only on your own phone or computer.",
     "removeAppTitle": "Remove the authenticator app?",
     "removeAppLine": "Its codes stop working for Soirely at once. Your passkeys and recovery codes still work. We will email {{email}}.",
@@ -7503,7 +7503,7 @@
     "useCode": "Use a code instead",
     "refused": "That passkey did not work. Use a passkey again, or use a code instead.",
     "recoveryLead": "Enter one of your recovery codes.",
-    "recoveryHelp": "One of the codes you saved when you turned on two-factor. Each works once.",
+    "recoveryHelp": "You saved these codes when you turned on two-factor. Each code works once.",
     "addAppVerb": "Add the app",
     "addAppHelp": "The app is added only once the code matches. Your passkeys keep working either way."
   }
