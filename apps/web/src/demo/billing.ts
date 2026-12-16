@@ -50,10 +50,12 @@ export const BILLING_STATES = [
   'buy_confirming',
   'on_solo',
   'compare_solo',
+  'compare_solo_before_move',
   'compare_elsewhere',
   'buy_elsewhere',
   'on_agency',
   'compare_agency',
+  'compare_agency_before_move',
   'move_up_ask',
   'move_up_refused',
   'moved_up',
@@ -294,7 +296,14 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
       at('buy_checkout', 'Paddle’s checkout for Solo, monthly'),
       at('buy_confirming', 'Confirming your payment for Solo…'),
       at('on_solo', 'On Solo: its price and next renewal date'),
-      at('compare_solo', 'Compare plans on Solo: Move to Agency, Downgrade to Free'),
+      at(
+        'compare_solo_before_move',
+        'Compare plans on Solo: Agency not offered here yet, Downgrade to Free',
+      ),
+      at(
+        'compare_agency_before_move',
+        'Compare plans on Agency: Solo not offered here yet, Downgrade to Free',
+      ),
     ],
   },
   {
