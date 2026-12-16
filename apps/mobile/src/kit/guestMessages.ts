@@ -379,13 +379,14 @@ export function conversationMessage(
   detail: GuestMessageDetails | null,
   openId: string | null,
   newMessages: readonly GuestMessageDetails[],
+  newCountdown?: GuestMessageDetails,
 ): GuestMessageDetails | null {
   if (openId == null) return null;
   const known = newMessages.find((message) => message.id === openId) ?? null;
   if (detail?.id === openId && (detail.state !== 'countdown' || known?.state !== 'sent'))
     return detail;
 
-  return known;
+  return known ?? (newCountdown?.id === openId ? newCountdown : null);
 }
 
 export function messagePeople(message: GuestMessageDetails | null): number {

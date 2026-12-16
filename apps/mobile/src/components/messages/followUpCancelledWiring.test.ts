@@ -111,7 +111,7 @@ describe('a follow-up Cancel answered away from its conversation (sc-172489)', (
   });
 
   it('can open a previously read sent conversation while Cancel holds its read', () => {
-    const openRow = between('const cached =', "setOpen({ kind: 'message', id: first.id });");
+    const openRow = between('const cached =', 'setOpen((was) => ({');
     expect(openRow).toMatch(
       /first\.state === 'sent' && stopping\.current\.size > 0\s*\? sentDetails\.current\.get\(first\.id\)/,
     );
@@ -120,7 +120,7 @@ describe('a follow-up Cancel answered away from its conversation (sc-172489)', (
 
   it('opens the restored box from its own row and shows the banner there on a phone', () => {
     expect(page).toMatch(
-      /restoreFollowUp\(first\.id\);\s*setOpen\(\{ kind: 'message', id: first\.id \}\);/,
+      /restoreFollowUp\(first\.id\);\s*setOpen\(\(was\) => \(\{\s*kind: 'message',\s*id: first\.id,/,
     );
     const restore = between('const restoreFollowUp =', 'const backFromReached =');
     expect(restore).toContain('restored.current.set(id, { ...saved, awaitingOpen: false });');
