@@ -1,4 +1,9 @@
-import { findNumbers, isSupportedCountry } from 'libphonenumber-js/max';
+import {
+  findNumbers,
+  isSupportedCountry,
+  parsePhoneNumber,
+  validatePhoneNumberLength,
+} from 'libphonenumber-js/max';
 
 import { MOST_PICKED, type ReviewRow, numberFields, savedAs } from './contactsReview.ts';
 
@@ -16,6 +21,7 @@ const EMAIL = /[^\s,;:|/<>()[\]]*@[^\s,;:|/<>()[\]]*/u;
 const NUMBER_RUN = /(?:\+|\()?\d(?:[\s\-.()]*\d){6,}\)?/gu;
 const WRITTEN_NUMBER_RUN = /(?:\+\d(?:[\s\-.()]*\d){4,}|\(?\d(?:[\s\-.()]*\d){6,})\)?/gu;
 const NUMBER_GROUP = /\d+/gu;
+const COMPACT_SHORT_NUMBER = /^\+\d{5,6}\)?$/u;
 const COMPANIONS = /\+\s*(\d+)$/u;
 const OUTER_SEPARATORS = /^[\s\-–,;:/|]+|[\s\-–,;:/|]+$/gu;
 const TRAILING_SEPARATOR = /[\s\-–,;:/|]+$/u;
@@ -34,7 +40,7 @@ function validNumber(written: string, country: string): string | null {
   return match?.startsAt === 0 && match.endsAt === text.length ? match.number.number : null;
 }
 
-function numbersIn(run: string, country: string, numberRun: RegExp): NumberSpan[] {
+function numbersIn(run: string, country: string, written: boolean): NumberSpan[] {
   const groups = [...run.matchAll(NUMBER_GROUP)];
   const spans: NumberSpan[] = [];
   for (let first = 0; first < groups.length; first += 1) {
@@ -61,10 +67,27 @@ function numbersIn(run: string, country: string, numberRun: RegExp): NumberSpan[
     }
   }
 
+  const [local] = spans;
+  if (
+    written &&
+    spans.length === 1 &&
+    local != null &&
+    local.start > 0 &&
+    run.startsWith('+') &&
+    validatePhoneNumberLength(run.slice(0, local.start).trimEnd()) === 'TOO_SHORT' &&
+    validatePhoneNumberLength(run) === 'TOO_LONG' &&
+    run.slice(local.start, local.end).replace(/\D/gu, '') ===
+      parsePhoneNumber(local.number).nationalNumber
+  ) {
+    return [{ start: 0, end: run.length, number: run }];
+  }
+
+  const numberRun = written ? WRITTEN_NUMBER_RUN : NUMBER_RUN;
   const found: NumberSpan[] = [];
   let end = 0;
   for (const span of [...spans, { start: run.length, end: run.length, number: '' }]) {
     for (const invalid of run.slice(end, span.start).matchAll(numberRun)) {
+      if (written && COMPACT_SHORT_NUMBER.test(invalid[0])) continue;
       const start = end + invalid.index;
       found.push({ start, end: start + invalid[0].length, number: invalid[0] });
     }
@@ -103,7 +126,7 @@ function readLine(
   let end = 0;
   const numberRun = written ? WRITTEN_NUMBER_RUN : NUMBER_RUN;
   for (const run of rest.matchAll(numberRun)) {
-    for (const span of numbersIn(run[0], country, numberRun)) {
+    for (const span of numbersIn(run[0], country, written)) {
       const between = rest.slice(end, run.index + span.start);
       name +=
         (written && numbers.length > 0 ? between.replace(OUTER_SEPARATORS, '') : between) + ' ';
