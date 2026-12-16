@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\GuestMessages;
 
+use App\Domain\Messaging\EventGate;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\User;
+use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
@@ -19,9 +21,13 @@ final readonly class GuestPageWriting
     ) {
     }
 
-    public static function allowed(Guest $guest): bool
+    public static function allowed(Guest $guest, DateTimeImmutable $now): bool
     {
-        return $guest->getEvent()->guestsCanWrite() && null === $guest->getPageWritingStoppedAt();
+        $event = $guest->getEvent();
+
+        return $event->guestsCanWrite()
+            && null === $guest->getPageWritingStoppedAt()
+            && null === EventGate::hostMessagesClosed($event, $now);
     }
 
     /** @return array{at: string, by: string, byYou: bool}|null */

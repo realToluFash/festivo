@@ -72,6 +72,7 @@ export function GuestHostMessages({
     day: 'numeric',
   });
   const entries = inMessageOrder(page.hostMessages ?? []);
+  const canWrite = token != null && page.canWrite !== false;
   const shownIds = entries.map((message) => message.id).join(' ');
   useEffect(() => {
     if (token == null || shownIds === '') return;
@@ -103,7 +104,7 @@ export function GuestHostMessages({
       document.removeEventListener('visibilitychange', record);
     };
   }, [token, shownIds]);
-  if (entries.length === 0) return null;
+  if (entries.length === 0 && !canWrite) return null;
 
   function textOf(message: GuestPageHostMessage): string {
     if (message.kind !== 'message' && message.kind !== 'answer') return message.text;
@@ -141,9 +142,7 @@ export function GuestHostMessages({
           lines={message.lines[currentLocale()] ?? message.lines.en}
         />
       ))}
-      {token != null && page.canWrite !== false && (
-        <WriteToHosts key={token} token={token} hosts={hosts} zone={zone} />
-      )}
+      {canWrite && <WriteToHosts key={token} token={token} hosts={hosts} zone={zone} />}
     </section>
   );
 }

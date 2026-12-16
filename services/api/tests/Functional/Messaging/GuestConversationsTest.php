@@ -37,6 +37,7 @@ use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
+use DateInterval;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -126,6 +127,22 @@ final class GuestConversationsTest extends ApiTestCase
         self::assertSame(true, Type\shape(['guestsCanWrite' => Type\bool()], true)->coerce($event)['guestsCanWrite']);
         self::assertSame(201, $this->sendFromGuestPage($token));
         self::assertSame(1, $this->pageMessageCount());
+    }
+
+    #[Test]
+    public function aFreshInvitationOnlyOffersWritingWithinTheMessagingWindow(): void
+    {
+        $guest = $this->guest($this->add('Emeka Nwosu', null));
+        $token = $guest->getLinkToken() ?? self::fail('no guest link');
+        $cutoff = $guest->getEvent()->getEndsAt()->add(new DateInterval('P30D'));
+
+        foreach ([true, false] as $canWrite) {
+            self::mockTime($canWrite ? $cutoff->sub(new DateInterval('PT1S')) : $cutoff);
+            $this->client->request('POST', '/api/guest-links/page', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['token' => $token]));
+            self::assertSame(200, $this->statusCode());
+            self::assertSame($canWrite, $this->last()['canWrite']);
+            self::assertSame([], $this->last()['hostMessages']);
+        }
     }
 
     #[Test]

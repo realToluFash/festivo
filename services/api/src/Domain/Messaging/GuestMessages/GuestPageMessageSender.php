@@ -6,7 +6,6 @@ namespace App\Domain\Messaging\GuestMessages;
 
 use App\Domain\Messaging\Conversations\InboundRecorder;
 use App\Domain\Messaging\Conversations\Model\InboundMatch;
-use App\Domain\Messaging\EventGate;
 use App\Enum\ErrorCode;
 use App\Enum\InboundChannel;
 use App\Enum\InboundKind;
@@ -59,7 +58,7 @@ final readonly class GuestPageMessageSender
             }
 
             $now = $this->clock->now();
-            if (!GuestPageWriting::allowed($guest) || null !== EventGate::hostMessagesClosed($event, $now)) {
+            if (!GuestPageWriting::allowed($guest, $now)) {
                 throw ApiException::forbidden();
             }
 

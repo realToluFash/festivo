@@ -131,6 +131,47 @@ afterEach(async () => {
 });
 
 describe("a guest's own link", () => {
+  it.each([PAGE, answered('coming')])(
+    'lets the guest send first with no messages from the hosts',
+    async (page) => {
+      const { sent } = api({
+        '/api/guest-links/page': [
+          { status: 200, body: { ...page, canWrite: true, hostMessages: [] } },
+        ],
+        '/api/guest-links/messages': [
+          { status: 201, body: { receivedAt: '2026-12-10T10:00:00Z' } },
+        ],
+      });
+      open();
+
+      const messages = within(await screen.findByRole('region', { name: 'Messages' }));
+      const box = messages.getByRole('textbox', { name: /Write to Amara and Tobi/u });
+      const draft = 'Where should I park?';
+      fireEvent.change(box, { target: { value: draft } });
+      fireEvent.click(messages.getByRole('button', { name: 'Send' }));
+
+      expect(await messages.findByText(/^Sent ·/u)).toBeTruthy();
+      expect(messages.getByText(draft)).toBeTruthy();
+      expect(box).toHaveProperty('value', '');
+      expect(sent).toContainEqual({
+        path: '/api/guest-links/messages',
+        body: { token: TOKEN, body: draft },
+      });
+    },
+  );
+
+  it('omits Messages when writing is unavailable and there are no host entries', async () => {
+    api({
+      '/api/guest-links/page': [
+        { status: 200, body: { ...PAGE, canWrite: false, hostMessages: [] } },
+      ],
+    });
+    open();
+
+    await screen.findByRole('heading', { name: 'You are invited' });
+    expect(screen.queryByRole('region', { name: 'Messages' })).toBeNull();
+  });
+
   it('shows the hosts’ messages without a writing box when the page disallows writing', async () => {
     api({
       '/api/guest-links/page': [
@@ -3233,7 +3274,7 @@ describe("on the event's day (sc-24381)", () => {
 
     await screen.findByRole('heading', { level: 2, name: 'Your code' });
 
-    expect(headings()).toEqual(['Your code', 'Where', 'The day', 'Your answer']);
+    expect(headings()).toEqual(['Your code', 'Where', 'The day', 'Your answer', 'Messages']);
     expect(screen.getAllByText('The Civic Centre')).toHaveLength(1);
     expect(screen.getAllByText('Ozumba Mbadiwe Ave, Victoria Island, Lagos')).toHaveLength(1);
     expect(screen.getAllByText('Enter by the garden gate.')).toHaveLength(1);
@@ -3256,7 +3297,7 @@ describe("on the event's day (sc-24381)", () => {
 
     await screen.findByRole('heading', { level: 2, name: 'Your code' });
 
-    expect(headings()).toEqual(['Your code', 'Your answer']);
+    expect(headings()).toEqual(['Your code', 'Your answer', 'Messages']);
     expect(document.querySelector('.gp-cover-line')?.textContent).toMatch(/·/u);
   });
 
@@ -3322,7 +3363,14 @@ describe("on the event's day (sc-24381)", () => {
 
     await screen.findByRole('heading', { level: 2, name: 'Your code' });
 
-    expect(headings()).toEqual(['Your code', 'Where', 'Your table', 'The day', 'Your answer']);
+    expect(headings()).toEqual([
+      'Your code',
+      'Where',
+      'Your table',
+      'The day',
+      'Your answer',
+      'Messages',
+    ]);
   });
 
   it('drops the time from the head when Where shows', async () => {

@@ -44,6 +44,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -79,6 +80,7 @@ final readonly class GuestPageController
         private GuestMessageLooks $guestMessageLooks,
         private MembershipDirectoryInterface $membershipDirectory,
         private Security $security,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -301,7 +303,7 @@ final readonly class GuestPageController
             'whatsApp' => ['offered' => $this->whatsAppConsents->offered($guest)],
             'checkInCode' => $this->checkInCodes->of($guest),
             'programme' => $this->guestProgramme->of($event, $phase),
-            'canWrite' => GuestPageWriting::allowed($guest),
+            'canWrite' => GuestPageWriting::allowed($guest, $this->clock->now()),
             'hostMessages' => $this->guestPageMessages->of($guest),
             'meals' => [
                 'you' => $guest->getId()->toRfc4122(),
