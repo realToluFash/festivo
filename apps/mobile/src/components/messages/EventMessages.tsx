@@ -113,6 +113,7 @@ import {
   checkLine,
   draftLine,
   headLine,
+  reachedHeaderLine,
   countedFor,
   confirmNewMessage,
   confirmCheckedFollowUp,
@@ -3598,6 +3599,10 @@ export function EventMessages({
       ) : null;
 
     const noRecipientsLeft = shown?.noRecipientsLeft === true;
+    const reachedLine =
+      phone && open.kind === 'reached' && shown?.noRecipientsLeft === true
+        ? reachedHeaderLine(t, shown, zone, locale)
+        : line;
     const reachedHead = phone ? (
       <View>
         <View style={styles.reachedTop}>
@@ -3616,9 +3621,9 @@ export function EventMessages({
           >
             {title}
           </Text>
-          {line != null && (
+          {reachedLine != null && (
             <Text size={15} weight="medium" style={styles.secondary}>
-              {line}
+              {reachedLine}
             </Text>
           )}
         </View>
