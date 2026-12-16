@@ -1,0 +1,121 @@
+# sc-182335 (qa1): a follow-up in FIRST is cancelled at "Sending in 1…" (tapped at CANCEL_AT, 87%,74% on the iPhone 17 Pro) and its 204 held 30 s, past the client's 20 s wait. Meanwhile the host writes OTHERTXT in OTHER's follow-up. TAGA is the cancelled follow-up's words. Requests go through PROXY (QA_API_URL=PROXY on ios): node scripts/qa-slow-proxy.mjs --target <api url> --method '*' --path '^/api/(health|events/[^/]+/messages/[^/]+/countdown)$' --delay 0. Mode answer:30000 forwards the Cancel at once and holds only its answer; then delay:5000 makes each proxied /api/health a 5 s wait.
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+---
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- eraseText: 300
+- inputText: ${TAGA}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) 1…'
+    timeout: 40000
+- evalScript: ${http.get(PROXY + '/__qa/mode/answer%3A30000')}
+- tapOn:
+    point: ${CANCEL_AT}
+    waitToSettleTimeoutMs: 1
+    retryTapIfNoChange: false
+- assertVisible:
+    id: messages.countdown
+- takeScreenshot: one-other-cancelA-phone-product
+- evalScript: ${http.get(PROXY + '/__qa/mode/delay%3A5000')}
+- runFlow:
+    when:
+      visible:
+        id: messages.conversation.back
+    commands:
+      - tapOn:
+          id: messages.conversation.back
+- tapOn:
+    id: messages.row.${OTHER}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 30000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: ${OTHERTXT}
+- assertVisible:
+    id: messages.body
+    text: '.*${OTHERTXT}'
+- takeScreenshot: one-other-held-phone-product
+- evalScript: ${(function(){for(var i=0;i<4;i++){http.get(PROXY + '/api/health')}})()}
+- assertVisible:
+    id: messages.body
+    text: '.*${OTHERTXT}'
+- takeScreenshot: one-other-afterB-phone-product
+- evalScript: ${(function(){for(var i=0;i<4;i++){http.get(PROXY + '/api/health')}})()}
+- assertVisible:
+    id: messages.body
+    text: '.*${OTHERTXT}'
+- takeScreenshot: one-other-answered-phone-product
+- assertVisible:
+    id: messages.body
+    text: '.*${OTHERTXT}'
+- assertNotVisible: '{{t:eventMessages.cancelledBack}}'
+- assertNotVisible: '.*${TAGA}.*'
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+- runFlow:
+    when:
+      visible:
+        id: messages.conversation.back
+    commands:
+      - tapOn:
+          id: messages.conversation.back
+- tapOn:
+    id: messages.row.${FIRST}
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.cancelledBack}}'
+    timeout: 20000
+- assertVisible: '.*${TAGA}.*'
+- takeScreenshot: one-other-reopened-phone-product
+- runFlow:
+    when:
+      visible:
+        id: messages.conversation.back
+    commands:
+      - tapOn:
+          id: messages.conversation.back
+- tapOn:
+    id: messages.row.${OTHER}
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: messages.conversation.back
+    commands:
+      - tapOn:
+          id: messages.conversation.back
+- tapOn:
+    id: messages.row.${FIRST}
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.cancelledBack}}'
+    timeout: 20000
+- takeScreenshot: one-other-reopened-again-phone-product
