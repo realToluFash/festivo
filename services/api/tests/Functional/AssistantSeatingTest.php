@@ -86,7 +86,7 @@ final class AssistantSeatingTest extends ApiTestCase
             self::assertSame('seating.read', $this->resolver($template)->declaration->permission->value, $template);
         }
 
-        self::assertSame(['the seating plan: 2 tables', '2 guests without a seat'], $this->read($this->owner, 'en')['lookedAt']);
+        self::assertSame(["the seating plan: 2\u{00A0}tables", "2\u{00A0}guests without a seat"], $this->read($this->owner, 'en')['lookedAt']);
         self::assertSame(
             [self::trans('assistant.looked_at.seating_plan', ['count' => 2], 'fr'), self::trans('assistant.looked_at.without_seat', ['count' => 2], 'fr')],
             $this->read($this->owner, 'fr')['lookedAt'],
@@ -167,7 +167,7 @@ final class AssistantSeatingTest extends ApiTestCase
 
         self::assertCount(3, Type\vec(Type\mixed())->coerce($content->data['guests']), 'the second party fits whole and the third does not');
         self::assertSame(5, $content->data['withoutSeat']);
-        self::assertSame('3 of 5 guests without a seat', self::trans((string) $content->label, $content->parameters, 'en'));
+        self::assertSame("3\u{00A0}of 5\u{00A0}guests without a seat", self::trans((string) $content->label, $content->parameters, 'en'));
     }
 
     #[Test]
