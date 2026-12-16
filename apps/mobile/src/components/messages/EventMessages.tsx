@@ -120,11 +120,13 @@ import {
   confirmCheckedFollowUp,
   conversationMessage,
   inputOf,
+  keepSentNew,
   latestAsks,
   messagePeople,
   messageTitle,
   rowsWithNewMessages,
   rowLine,
+  sendingAfterCountdown,
   sendKey,
   messageRequest,
   sendFailed,
@@ -312,6 +314,7 @@ import {
 } from '../assistant/messageDraftStore.ts';
 
 const READ_EVERY_MS = 30_000;
+const NEW_READ_RETRY_DELAYS_MS = [5_000, 10_000];
 /** After the new message's heading has taken focus, which would cut the words off. */
 const SAID_AFTER_FOCUS_MS = 1500;
 /** A menu or sheet has closed and the field can take focus again. */
@@ -764,7 +767,20 @@ export function EventMessages({
         const listed = new Map(found.messages.map((row) => [row.id, row.state]));
         lastListed.current = { eventId: event.id, rows: listed };
         failing.answered('list');
-        setList({ kind: 'loaded', rows: found.messages, automatic: found.automatic });
+        const active = visible.current;
+        const newId = active?.kind === 'message' ? active.newCountdown?.id : undefined;
+        setList((was) => {
+          const previousNew =
+            was.kind === 'loaded' && newId != null
+              ? was.rows.find((row) => row.id === newId)
+              : undefined;
+          const rows =
+            previousNew == null
+              ? found.messages
+              : found.messages.map((row) => keepSentNew(row, previousNew));
+
+          return { kind: 'loaded', rows, automatic: found.automatic };
+        });
         setNewMessages((was) => {
           if (was.length === 0) return was;
           const counting = was.filter((message) => keepsNewCountdown(message, listed, previous));
@@ -850,6 +866,8 @@ export function EventMessages({
         ? (rows.find((row) => row.id === open.id)?.follows ?? open.id)
         : open.id;
   const openConversation = conversations.find((one) => one.id === openId) ?? null;
+  const newCountdown = open?.kind === 'message' ? open.newCountdown : undefined;
+  const [newReadRetries] = useState(() => new WeakMap<GuestMessageDetails, number>());
   const conversation = conversationMessage(
     detail,
     openId,
@@ -905,30 +923,54 @@ export function EventMessages({
       return undefined;
     }
     let current = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const localNew = newCountdown?.id === openId ? newCountdown : undefined;
+    const retryOpenRead = (retrySoon: boolean) => {
+      if (retrySoon && localNew != null) {
+        const attempts = newReadRetries.get(localNew) ?? 0;
+        const delay = NEW_READ_RETRY_DELAYS_MS[attempts];
+        if (delay != null) {
+          failing.answered('open');
+          retry = setTimeout(() => {
+            newReadRetries.set(localNew, attempts + 1);
+            read();
+          }, delay);
+          return;
+        }
+      }
+      failing.failed('open');
+    };
+    const read = () => {
+      void gate(
+        (signal) => api.guestMessage(event.id, openId, { signal }),
+        () => !current,
+      ).then(
+        (found) => {
+          if (!current) return;
+          const shown =
+            localNew == null ? found : keepSentNew(found, sentDetails.current.get(openId));
+          if (shown.state === 'sent' && !shown.sending) sentDetails.current.set(openId, shown);
+          setNewMessages((was) => confirmNewMessage(was, shown));
+          setDetail(shown);
+          setFailedId(null);
+          if (localNew != null && sendingAfterCountdown(shown)) retryOpenRead(true);
+          else failing.answered('open');
+        },
+        (error: unknown) => {
+          if (!current) return;
+          setFailedId(openId);
+          retryOpenRead(!(error instanceof ApiError) || error.status >= 500);
+        },
+      );
+    };
 
-    gate(
-      (signal) => api.guestMessage(event.id, openId, { signal }),
-      () => !current,
-    ).then(
-      (found) => {
-        if (!current) return;
-        failing.answered('open');
-        if (found.state === 'sent' && !found.sending) sentDetails.current.set(openId, found);
-        setNewMessages((was) => confirmNewMessage(was, found));
-        setDetail(found);
-        setFailedId(null);
-      },
-      () => {
-        if (!current) return;
-        failing.failed('open');
-        setFailedId(openId);
-      },
-    );
+    read();
 
     return () => {
       current = false;
+      clearTimeout(retry);
     };
-  }, [event.id, openId, ask, failing]);
+  }, [event.id, openId, ask, failing, newCountdown, newReadRetries]);
 
   useEffect(() => {
     if (openId == null || followIds === '') {
@@ -1114,6 +1156,9 @@ export function EventMessages({
   };
 
   const focusDraftBody = () => focusField(bodyRef.current);
+  const lowerKeysBeside = () => {
+    if (!phone) putKeysAway();
+  };
   const openWaitingNew = (row: WaitingNewMessage<Draft>) => {
     leaveWriting();
     setWaitingNews((was) => was.filter((one) => one.id !== row.id));
@@ -2423,6 +2468,7 @@ export function EventMessages({
           tag={undefined}
           selected={selected}
           onPress={() => {
+            lowerKeysBeside();
             leaveWriting();
             setOpen({ kind: 'sent', row });
           }}
@@ -2543,6 +2589,7 @@ export function EventMessages({
                   if (cached != null) setDetail(cached);
                   if (row.state === 'countdown' && newMessages.some((one) => one.id === row.id))
                     countdownShows(row);
+                  lowerKeysBeside();
                   if (open?.kind !== 'message' || openId !== first.id) leaveWriting();
                   restoreFollowUp(first.id);
                   setOpen((was) => ({
@@ -2614,6 +2661,7 @@ export function EventMessages({
           selected={selected}
           gutter={10}
           onPress={() => {
+            lowerKeysBeside();
             leaveWriting();
             setOpen({ kind: 'person', key: row.key });
           }}
@@ -2831,6 +2879,7 @@ export function EventMessages({
                   selected={autoLit}
                   gutter={10}
                   onPress={() => {
+                    lowerKeysBeside();
                     leaveWriting();
                     setOpen({ kind: 'automatic' });
                   }}
@@ -2859,6 +2908,7 @@ export function EventMessages({
                         selected={heldLit}
                         gutter={10}
                         onPress={() => {
+                          lowerKeysBeside();
                           leaveWriting();
                           setOpen({ kind: 'held' });
                         }}
@@ -4071,6 +4121,7 @@ export function EventMessages({
           style={[styles.listPane, { width: landscape ? 330 : 320 }]}
           contentContainerStyle={styles.listBody}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
         >
           {listColumn}
         </ScrollView>

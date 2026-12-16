@@ -66,7 +66,7 @@ export type Block =
 
 export type Extra =
   | { kind: 'today' }
-  | { kind: 'stopped'; channel: 'sms' | 'wa'; time: string }
+  | { kind: 'stopped'; channel: 'sms' | 'wa'; time?: string }
   | { kind: 'started'; time: string }
   | { kind: 'shared'; count: number }
   | { kind: 'byHand'; address?: string; by: string }

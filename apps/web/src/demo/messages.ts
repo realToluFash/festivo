@@ -3573,6 +3573,8 @@ export interface ChangeOut {
   channels: readonly Channel[];
   /** sc-4330 (#179094): its one guest has since been removed or erased. */
   gone?: boolean;
+  /** Each item's guests at send time, in the items' order, when they differ (sc-183315); null where an older receipt kept no count. */
+  audiences?: readonly (number | null)[];
 }
 
 export interface Draft {
@@ -3680,6 +3682,8 @@ export interface Told {
   field?: Field;
   /** The one guest it goes to, for Replace link. */
   name?: string;
+  /** The guests this change is for, when a send's changes go to different guests (sc-183315). */
+  guests?: readonly string[];
 }
 
 export interface Inbox {
@@ -4074,6 +4078,27 @@ export const NEW_PLACE: Told = {
   venue: true,
 };
 
+/** sc-183315's two-versus-three: three guests, the days for the first two, the venue for all three. */
+export const MIXED_GUESTS = ['Lucía Ortega', 'Kwame Mensah', 'Inês Duarte'] as const;
+
+export const DAY_LATER: Told = {
+  field: 'date',
+  item: MW.newDates,
+  line: filled(MW.datesMoved, { new: 'Fri, Nov 6 – Sun, Nov 8', old: 'Thu, Nov 5 – Sat, Nov 7' }),
+};
+
+export const DAY_LATER_FOR_TWO: Told = { ...DAY_LATER, guests: MIXED_GUESTS.slice(0, 2) };
+export const NEW_PLACE_FOR_ALL: Told = { ...NEW_PLACE, guests: MIXED_GUESTS };
+
+/** Three guests: one by email and WhatsApp, one whose text waits for credits; each counted once per item. */
+const MIXED_REACH = {
+  count: 3,
+  reached: 3,
+  channels: ['email', 'sms', 'whatsApp'],
+  note: '',
+  audiences: [2, 3],
+} as const;
+
 const CHANGE_NOTE =
   'We have brought the start forward half an hour, so there is time for photographs before dinner. Dinner is still at 20:00.';
 
@@ -4111,10 +4136,11 @@ const LINK_REACH = { count: 1, reached: 1, channels: ['email'], note: '' } as co
 export function changeToOf(changes: readonly Told[]): string {
   const kinds = [...new Set(changes.map((told) => told.kind ?? 'fields'))];
   const names = [...new Set(changes.map((told) => told.name))];
+  const groups = new Set(changes.map((told) => told.guests?.join('|')));
   const [kind] = kinds;
   const [name] = names;
 
-  if (kinds.length > 1 || names.length > 1) return MW.changeToEach;
+  if (kinds.length > 1 || names.length > 1 || groups.size > 1) return MW.changeToEach;
   if (name != null) return filled(MW.changeToGuest, { name });
 
   switch (kind) {
@@ -4155,7 +4181,13 @@ export function changeSubjectOf(changes: readonly Told[]): string {
 /** What Send on Tell guests leaves in Messages (sc-4330): one row for the message, its reach and the hosts' note. */
 export function changeOutOf(
   changes: readonly Told[],
-  reach: { count: number; reached: number; channels: readonly Channel[]; note: string },
+  reach: {
+    count: number;
+    reached: number;
+    channels: readonly Channel[];
+    note: string;
+    audiences?: readonly (number | null)[] | undefined;
+  },
   thread: ConvoId = 'change',
   gone = false,
 ): Out {
@@ -4180,6 +4212,7 @@ export function changeOutOf(
       count: reach.count,
       reached: reach.reached,
       channels: reach.channels,
+      ...(reach.audiences == null ? {} : { audiences: reach.audiences }),
     },
   };
 }
@@ -4631,6 +4664,21 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       };
     case 'changeMerged':
       return { ...base, outs: [changeOutOf([STARTS_LATER, NEW_PLACE], CHANGE_REACH)] };
+    case 'changeMixed':
+    case 'changeMixedPartial':
+      return {
+        ...base,
+        pane: open('change'),
+        outs: [
+          {
+            ...changeOutOf(
+              [DAY_LATER_FOR_TWO, NEW_PLACE_FOR_ALL],
+              state === 'changeMixed' ? MIXED_REACH : { ...MIXED_REACH, audiences: [null, 3] },
+            ),
+            heldAfterSend: { sms: 1, whatsApp: 0, guests: 1 },
+          },
+        ],
+      };
     case 'changeDone':
       return {
         ...base,

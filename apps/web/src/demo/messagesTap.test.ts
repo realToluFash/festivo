@@ -106,4 +106,27 @@ describe('a guest’s tap on the WhatsApp invitation (sc-46343)', () => {
   it('adds nothing for a further repeat', () => {
     expect(tapCaseOf('tapRepeatAgain')).toEqual(tapCaseOf('tapRepeat'));
   });
+
+  it('answers a tap the paused event refused with one undated message, and moves nothing (pm, 16 Dec)', () => {
+    const before = seedOf(null);
+
+    expect(
+      tapMessage({ answer: 'notSure', kind: 'paused', at: '08:20' }, 'en', HOST_NAMES),
+    ).toEqual(['Answers are closed while the event is paused. Your answer has not changed.']);
+    expect(tapLine({ answer: 'notComing', kind: 'paused', at: '08:20' }, 'Lucía Ortega')).toBe(
+      'Lucía Ortega tapped Not coming in WhatsApp. Nothing changed.',
+    );
+    expect(
+      sectionsOf(seeded('tapPausedNeedsYou'), GROUPS).needs.find((row) => row.id === 'lucia')?.line,
+    ).toBe('Lucía Ortega tapped Not coming in WhatsApp. Nothing changed.');
+    expect(tapCaseOf('tapPausedNoCredits')?.taps[0]?.notSent).toBe('credits');
+
+    const first = seeded('tapPausedFirst');
+
+    expect(sectionsOf(first, GROUPS).done[0]).toMatchObject({
+      id: 'valentina',
+      lead: { kind: 'guest', unread: false },
+    });
+    expect(countsOf(first)).toEqual(countsOf(before));
+  });
 });

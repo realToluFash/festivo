@@ -14,6 +14,7 @@ use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestReach;
 use App\Domain\Messaging\Interfaces\AudienceResolverInterface;
+use App\Domain\Messaging\Interfaces\ChannelsByPayloadInterface;
 use App\Domain\Messaging\Interfaces\ClosesForGuestsInterface;
 use App\Domain\Messaging\Interfaces\EventRuleByPayloadInterface;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
@@ -405,7 +406,7 @@ final class NotificationWorker implements StopsReleasedInterface
             $closes = $type instanceof ClosesForGuestsInterface ? $type->closesFor($payload, $recipients) : [];
             $planned = $type instanceof GuestChannelsInterface
                 ? $this->guestReach->bySwitches(Uuid::fromString($eventId), $recipients, $type->emails($payload), $type->texts($payload))
-                : $this->guestReach->automatic(Uuid::fromString($eventId), $recipients, $type->channels());
+                : $this->guestReach->automatic(Uuid::fromString($eventId), $recipients, $type instanceof ChannelsByPayloadInterface ? $type->channelsFor($payload) : $type->channels());
 
             return Vec\map(
                 $planned,

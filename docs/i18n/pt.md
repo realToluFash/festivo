@@ -1149,3 +1149,5 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   `web|mobile:eventMessages.pageSeenAt|pageNotSeen`, `guestPageWriting.*`). «Vista às
   {{time}}» e «Ainda não vista» concordam com a mensagem e indicam se a página onde
   aparecia foi aberta. O controlo de escrita refere-se à «própria página» do convidado.
+
+- **16 dez. 2026. Conversas concluídas e ficha do convidado** (sc-173030). Se não for possível pôr a conversa em espera na web, o aviso cita o título da secção «Concluídas». Na ficha, «Conversa do convidado» e «Página do convidado» identificam a quem pertencem, tanto na web como na aplicação.

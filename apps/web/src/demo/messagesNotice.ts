@@ -59,7 +59,7 @@ export type Block =
 
 export type Extra =
   | { kind: 'day'; day: string }
-  | { kind: 'stopped'; channel: 'sms' | 'whatsApp'; at: string }
+  | { kind: 'stopped'; channel: 'sms' | 'whatsApp'; at?: string }
   | { kind: 'started'; at: string }
   | { kind: 'shared'; count: number }
   | { kind: 'byHand'; address?: string; by: string }

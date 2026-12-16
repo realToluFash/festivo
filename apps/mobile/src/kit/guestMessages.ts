@@ -19,6 +19,7 @@ import {
   byGuest,
   bounceKey,
   clockText,
+  countdownNow,
   dayLineWords,
   emailFailed,
   eventFormat,
@@ -429,6 +430,30 @@ export function rowsWithNewMessages(
     }));
 
   return unlisted.length === 0 ? (rows ?? []) : [...unlisted, ...(rows ?? [])];
+}
+
+export function keepSentNew<Read extends GuestMessageSummary>(
+  found: Read,
+  previous: Read | undefined,
+): Read {
+  if (
+    previous?.id === found.id &&
+    previous.state === 'sent' &&
+    !previous.sending &&
+    found.version <= previous.version &&
+    (found.state === 'countdown' ||
+      (found.state === 'sent' && found.sending && found.reached <= previous.reached))
+  )
+    return previous;
+
+  return found;
+}
+
+export function sendingAfterCountdown(message: GuestMessageSummary): boolean {
+  return (
+    (message.state === 'countdown' && countdownNow(message).sending) ||
+    (message.state === 'sent' && message.sending)
+  );
 }
 
 function changeTitle(t: TFunction, changes: readonly ChangeKind[]): string {

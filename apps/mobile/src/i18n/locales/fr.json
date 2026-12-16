@@ -6051,6 +6051,7 @@
       "heldNoCredits": "Le solde est épuisé. Ajoutez des crédits avant le début de l’événement pour que le message parte.",
       "tooLateNoCredits": "Il ne restait plus de crédits au début de l’événement. Aucun crédit n’a été débité.",
       "beforeTexts": "Par SMS et WhatsApp",
+      "remindersTexts": "Also by SMS",
       "credits_one": "Environ {{count, number}} crédit",
       "credits_other": "Environ {{count, number}} crédits",
       "credits_many": "Environ {{count, number}} de crédits",
@@ -6202,6 +6203,15 @@
     "remindersLine_one": "Les rappels pour répondre partent ensuite aussi. Leurs SMS utilisent jusqu’à environ {{count, number}} crédit si personne ne répond.",
     "remindersLine_other": "Les rappels pour répondre partent ensuite aussi. Leurs SMS utilisent jusqu’à environ {{count, number}} crédits si personne ne répond.",
     "remindersLine_many": "Les rappels pour répondre partent ensuite aussi. Leurs SMS utilisent jusqu’à environ {{count, number}} de crédits si personne ne répond.",
+    "remindersTexts": {
+      "label": "Also send Reminders to answer by SMS",
+      "credits_one": "Up to about {{count, number}} credit if nobody answers.",
+      "credits_other": "Up to about {{count, number}} credits if nobody answers.",
+      "credits_many": "Up to about {{count, number}} credits if nobody answers.",
+      "noEmail_one": "Without SMS, {{count, number}} guest with no email address will miss these reminders.",
+      "noEmail_other": "Without SMS, {{count, number}} guests with no email address will miss these reminders.",
+      "noEmail_many": "Without SMS, {{count, number}} guests with no email address will miss these reminders."
+    },
     "whatsAppUse_one": "Les messages WhatsApp utilisent {{count, number}} crédit.",
     "whatsAppUse_other": "Les messages WhatsApp utilisent {{count, number}} crédits.",
     "whatsAppUse_many": "Les messages WhatsApp utilisent {{count, number}} de crédits.",

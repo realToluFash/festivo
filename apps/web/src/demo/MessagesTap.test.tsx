@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
-import { resetSample } from './events.ts';
+import { resetSample, sampleEvent } from './events.ts';
 import { resetInbox } from './messages.ts';
 
 const tested = config();
@@ -71,6 +71,29 @@ describe('answers in one tap in WhatsApp, at a desk (sc-46343)', () => {
     const log = screen.getByRole('log', { name: 'Lucía Ortega' });
 
     expect(within(log).getByText('Not sent · Stopped WhatsApp')).toBeTruthy();
+    expect(within(log).getByText('Lucía Ortega stopped WhatsApp')).toBeTruthy();
+    expect(within(log).queryByText(/Gracias/u)).toBeNull();
+  });
+
+  it('says why nothing went to a guest who stopped WhatsApp while paused', SLOW, async () => {
+    await messages('tapPausedStopped');
+
+    const log = screen.getByRole('log', { name: 'Lucía Ortega' });
+    const items = within(log).getAllByRole('listitem');
+    const stopped = items.findIndex((one) =>
+      (one.textContent ?? '').includes('Lucía Ortega stopped WhatsApp'),
+    );
+    const line = items.findIndex((one) =>
+      /Lucía Ortega tapped Not coming in WhatsApp\. Nothing changed\./u.test(one.textContent ?? ''),
+    );
+
+    expect(stopped).toBeGreaterThan(-1);
+    expect(line).toBeGreaterThan(stopped);
+    const notSent = items.findIndex((one) =>
+      (one.textContent ?? '').includes('Not sent · Stopped WhatsApp'),
+    );
+
+    expect(notSent).toBeGreaterThan(line);
     expect(within(log).queryByText(/Gracias/u)).toBeNull();
   });
 
@@ -102,4 +125,22 @@ describe('answers in one tap in WhatsApp, at a desk (sc-46343)', () => {
       expect(within(log).queryByText(/^Done by/u)).toBeNull();
     },
   );
+
+  it.each([
+    'tapPaused',
+    'tapPausedNeedsYou',
+    'tapPausedNoCredits',
+    'tapPausedFirst',
+    'tapPausedStopped',
+  ])('keeps the wedding Paused behind %s, so Overview offers Resume', SLOW, async (state) => {
+    await messages(state);
+
+    expect(sampleEvent('evt-wed-4')?.status).toBe('paused');
+  });
+
+  it('leaves the wedding Live behind a tap before the pause', SLOW, async () => {
+    await messages('tapNotSure');
+
+    expect(sampleEvent('evt-wed-4')?.status).toBe('live');
+  });
 });

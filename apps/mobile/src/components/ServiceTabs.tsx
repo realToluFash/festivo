@@ -6,7 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { choseServiceTab, lastServiceTab } from '../kit/lastServiceTab.ts';
 import { TabCycleView } from '../../modules/screen-reader-focus/index.ts';
 import {
-  SERVICE_GOING_PAGE,
+  SERVICE_TABLET_PAGE,
+  SERVICE_TABLET_PANEL_HEADING,
   type ServiceTabId,
   firstTab,
   serviceTabsFor,
@@ -35,7 +36,7 @@ const PHONE_SERVICE_PAGE = 'service.phone.page';
 const TEAM_PAGE = 'service.team.page';
 const TAB_BAR = 'service.tabs';
 const PHONE_SERVICE_CYCLE = [PHONE_SERVICE_PAGE, TAB_BAR] as const;
-const TABLET_SERVICE_CYCLE = [SERVICE_GOING_PAGE, TAB_BAR] as const;
+const TABLET_SERVICE_CYCLE = [SERVICE_TABLET_PAGE, TAB_BAR, SERVICE_TABLET_PANEL_HEADING] as const;
 const TABLET_TEAM_CYCLE = [TEAM_PAGE, TAB_BAR] as const;
 
 interface Read {

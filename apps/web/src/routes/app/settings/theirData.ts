@@ -36,6 +36,8 @@ export function coversLine(t: TFunction, page: TheirDataPage, organisation: stri
 }
 
 export function coveredTitles(t: TFunction, page: TheirDataPage): string[] {
+  if (page.erased) return page.records.map(() => t('theirData.erasedGuest'));
+
   const titles: string[] = [];
   // The API lists each holder immediately before their companions in position order.
   const companionNames: (string | null)[] = [];
@@ -43,7 +45,7 @@ export function coveredTitles(t: TFunction, page: TheirDataPage): string[] {
   for (const record of page.records) {
     if (record.companionOf == null) companionNames.length = 0;
 
-    if (page.erasing || record.companionOf == null) {
+    if (record.companionOf == null) {
       titles.push(record.name ?? t('theirData.erasedGuest'));
     } else {
       companionNames.push(record.name);

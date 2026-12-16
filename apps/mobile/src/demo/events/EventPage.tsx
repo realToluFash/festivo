@@ -107,6 +107,7 @@ import { useShell } from '../../components/settingsShell.ts';
 import { RunSchedule, useRun } from '../assistant/RunningOrder.tsx';
 import { LoadingBlock, Row, Section, TextAction } from '../../components/Summary.tsx';
 import { type MessagesState, startOf } from '../messages/MessagesModel.ts';
+import { isTapPaused } from '../messages/TapStates.ts';
 import { reduceReach } from '../messages/Reach.ts';
 import { TellGuests } from '../messages/MessagesOverlays.tsx';
 import { onConfirmPress } from '../messages/SoirelyStop.ts';
@@ -219,6 +220,7 @@ function startEvent(
   if (event == null) throw new Error('The sample has the wedding.');
   seedFinalNumbers(state);
   seedRunOfShow(state);
+  if (isTapPaused(messages)) return { ...event, status: 'paused' };
   if (isTellKind(messages))
     return eventBehind(messages, fieldEvents(messages, event)?.now ?? event, now);
   const live = makeLiveStateOf(state);

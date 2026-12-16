@@ -1195,3 +1195,5 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   `web|mobile:eventMessages.pageSeenAt|pageNotSeen`, `guestPageWriting.*`). « Vu à
   {{time}} » et « Pas encore vu » indiquent si la page qui affichait le message a été ouverte.
   « Empêcher {{guest}} d’écrire depuis sa page » vise les envois depuis cette page.
+
+- **16 déc. 2026. Conversations terminées sur le web** (sc-173030). L’alerte qui s’affiche lorsqu’une conversation ne peut pas être mise en attente cite le titre de la section « Terminées ».

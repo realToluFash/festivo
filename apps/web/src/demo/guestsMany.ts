@@ -6,7 +6,13 @@ import {
   groupedWedding,
   withGroup,
 } from './guestGroups.ts';
-import { type Removed, arrivedIn, putBack, staysBecause } from './guestRemove.ts';
+import {
+  type Removed,
+  arrivedIn,
+  companionArrivedIn,
+  putBack,
+  staysBecause,
+} from './guestRemove.ts';
 import type { EventState } from '@soirely/domain';
 
 import {
@@ -17,6 +23,7 @@ import {
   WALK_IN,
   WEDDING,
   sampleGuests,
+  sorted,
 } from './guests.ts';
 import { MOST_AT_ONCE } from './guestsMark.ts';
 import { type LeftOut, nobodyWords, reminderOf } from './guestsRemind.ts';
@@ -186,12 +193,33 @@ export interface RemoveQuestion {
   stays: Stay[];
 }
 
+/** The selected guests in the order of the rows shown, so a result names them top to bottom (sc-184313); with no rows given, the list's own A to Z. */
+function inRowOrder(
+  list: readonly Guest[],
+  selected: ReadonlySet<string>,
+  rows: readonly string[] | undefined,
+): Guest[] {
+  const byName = sorted(chosen(list, selected));
+  if (rows == null) return byName;
+  const at = new Map(rows.map((id, index) => [id, index]));
+
+  return byName
+    .map((guest, index) => ({ guest, index }))
+    .sort(
+      (a, b) =>
+        (at.get(a.guest.id) ?? rows.length + a.index) -
+        (at.get(b.guest.id) ?? rows.length + b.index),
+    )
+    .map((one) => one.guest);
+}
+
 /** What Remove from the list asks: {n} counts only the guests it can remove; who has arrived (or whose companion has) is named and stays (sc-1454). */
 export function removeQuestion(
   list: readonly Guest[],
   selected: ReadonlySet<string>,
+  rows?: readonly string[],
 ): RemoveQuestion {
-  const picked = chosen(list, selected);
+  const picked = inRowOrder(list, selected, rows);
   const goes = picked.filter((one) => staysBecause(one) == null);
 
   return {
@@ -210,8 +238,9 @@ export function removeQuestion(
 export function removeMany(
   list: readonly Guest[],
   selected: ReadonlySet<string>,
+  rows?: readonly string[],
 ): { list: Guest[]; removed: Removed[]; line: Line } {
-  const asked = removeQuestion(list, selected);
+  const asked = removeQuestion(list, selected, rows);
 
   if (asked.goes === 0)
     return { list: [...list], removed: [], line: { kind: 'nothingRemoved', stayed: asked.stays } };
@@ -456,18 +485,40 @@ export const MANY_PAGES: readonly { name: string; states: readonly DemoLink[] }[
 
 const SOME = ['sophie', 'tomas', 'nadia', 'seun'];
 const NO_COMPANIONS = ['tomas', 'nadia', 'seun'];
-const REMOVING = ['kwame', 'tomas', 'nadia', 'sophie'];
+/** Ticked out of row order, and those who stay added out of it too, so the line visibly follows the rows (sc-184313). */
+const REMOVING = ['yusuf', 'kwame', 'tomas', 'sipho-dlamini', 'nadia', 'carlos-mendoza', 'sophie'];
+const STAYING = ['yusuf', 'kwame', 'sipho-dlamini'];
+const COMPANION_STAYING = 'carlos-mendoza';
 const ARRIVED = 'kwame';
-const TWELVE = 12;
+/** Twelve guests ticked in neither the order they were added nor their rows' (sc-173674, sc-184313). */
+const TWELVE_ARRIVED = [
+  'sipho-dlamini',
+  'kwame',
+  'catarina-reis',
+  'tomas',
+  'dami-oladipo',
+  'amaka',
+  'lina-saleh',
+  'bisi',
+  'femi-ogundipe',
+  'yusuf',
+  'elif-kaya',
+  'noor-rahman',
+];
 
-/** The first twelve guests on the list arrived, for the tallest line the dock holds (sc-173674). */
 function twelveArrived(list: readonly Guest[]): { list: Guest[]; arrived: string[] } {
-  const arrived = list.slice(0, TWELVE).map((one) => one.id);
-
   return {
-    list: arrived.reduce<Guest[]>((now, id) => arrivedIn(now, id, '18:05'), [...list]),
-    arrived,
+    list: TWELVE_ARRIVED.reduce<Guest[]>((now, id) => arrivedIn(now, id, '18:05'), [...list]),
+    arrived: TWELVE_ARRIVED,
   };
+}
+
+function removingArrived(list: readonly Guest[]): Guest[] {
+  return companionArrivedIn(
+    STAYING.reduce<Guest[]>((now, id) => arrivedIn(now, id, '18:05'), [...list]),
+    COMPANION_STAYING,
+    '18:05',
+  );
 }
 
 export function manyStart(state: ManyState): ManyStart {
@@ -494,7 +545,7 @@ export function manyStart(state: ManyState): ManyStart {
     seats: false,
   };
   const some = { ...start, selected: SOME };
-  const arrived = arrivedIn(list, ARRIVED, '18:05');
+  const arrived = removingArrived(list);
 
   switch (state) {
     case 'none':
@@ -579,11 +630,15 @@ export function manyStart(state: ManyState): ManyStart {
       };
     }
     case 'undone':
-      return { ...start, list: arrived, line: { kind: 'undone', guests: REMOVING.length - 1 } };
-    case 'nothingRemoved':
       return {
         ...start,
         list: arrived,
+        line: { kind: 'undone', guests: removeMany(arrived, new Set(REMOVING)).removed.length },
+      };
+    case 'nothingRemoved':
+      return {
+        ...start,
+        list: arrivedIn(list, ARRIVED, '18:05'),
         selected: [ARRIVED],
         line: { kind: 'nothingRemoved', stayed: [{ name: 'Kwame Mensah', why: 'arrived' }] },
       };
@@ -595,7 +650,13 @@ export function manyStart(state: ManyState): ManyStart {
     }
     case 'removedTwelveKept': {
       const twelve = twelveArrived(list);
-      const picked = [...twelve.arrived, ...list.slice(TWELVE, TWELVE + 4).map((one) => one.id)];
+      const picked = [
+        ...twelve.arrived,
+        ...list
+          .filter((one) => !twelve.arrived.includes(one.id))
+          .slice(0, 4)
+          .map((one) => one.id),
+      ];
       const done = removeMany(twelve.list, new Set(picked));
 
       return { ...start, list: done.list, line: done.line, undo: done.removed };

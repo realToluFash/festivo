@@ -127,7 +127,9 @@ describe('select many guests (sc-3776)', () => {
     fireEvent.click(within(ask).getByRole('button', { name: 'Remove 3' }));
 
     await waitFor(() => expect(page()).toContain('3 guests and 1 companion removed.'));
-    expect(page()).toContain('1 not changed: Kwame Mensah has arrived.');
+    expect(page()).toContain(
+      '4 not changed: a companion of Carlos Mendoza has arrived, Kwame Mensah has arrived, Sipho Dlamini has arrived, and Yusuf Ibrahim has arrived.',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(page()).toContain('3 guests are back on the list, as they were.'));
   });

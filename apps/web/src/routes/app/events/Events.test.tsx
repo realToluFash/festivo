@@ -7204,6 +7204,7 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
   async function madeLive(check: Reply, send: Reply[] = []) {
     const keys: (string | null)[] = [];
     const lines: string[] = [];
+    const bodies: unknown[] = [];
     const sends = [...send];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -7230,6 +7231,7 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
       if (line === `POST ${CHECK}`) return answer(check);
       if (line === SEND) {
         keys.push(new Headers(init?.headers).get('Idempotency-Key'));
+        bodies.push(JSON.parse(String(init?.body)));
         const next = sends.shift();
         return next == null ? json({}) : answer(next);
       }
@@ -7241,7 +7243,7 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     const ask = await screen.findByRole('alertdialog', { name: 'Make Adaeze and Tunde live?' });
     fireEvent.click(within(ask).getByRole('button', { name: 'Make live' }));
 
-    return { keys, lines };
+    return { keys, lines, bodies };
   }
 
   const sent = (id = INVITATION.id) =>
@@ -7373,6 +7375,52 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     );
     await screen.findByRole('alertdialog', { name: 'Send the invitation to 1 guest now?' });
     expect(screen.queryByTestId('make-live-reminders')).toBeNull();
+  });
+
+  it('offers Reminders to answer by SMS unticked in the line’s place, and sends the tick (sc-163997)', async () => {
+    signedIn();
+    const { bodies } = await madeLive(
+      json(figures({ reminders: null, remindersTexts: { credits: 12, noEmail: 3 } })),
+      [sent()],
+    );
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+
+    const tick = within(offer).getByRole('checkbox', {
+      name: 'Also send Reminders to answer by SMS',
+    });
+    expect((tick as HTMLInputElement).checked).toBe(false);
+    expect(within(offer).queryByTestId('make-live-reminders')).toBeNull();
+    const said = (tick.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent);
+    expect(said).toEqual([
+      'Up to about 12 credits if nobody answers.',
+      'Without SMS, 3 guests with no email address will miss these reminders.',
+    ]);
+
+    fireEvent.click(tick);
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ remindersBySms: true });
+  });
+
+  it('leaves the no-email line out at none, and sends without the tick when it is not ticked (sc-163997)', async () => {
+    signedIn();
+    const { bodies } = await madeLive(
+      json(figures({ reminders: null, remindersTexts: { credits: 1, noEmail: 0 } })),
+      [sent()],
+    );
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+
+    expect(within(offer).getByText('Up to about 1 credit if nobody answers.')).toBeDefined();
+    expect(within(offer).queryByText(/^Without SMS/u)).toBeNull();
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).not.toHaveProperty('remindersBySms', true);
   });
 
   it('sends at once with no note, and the toast counts only the guests a channel reaches, its Messages opening the conversation', async () => {
