@@ -3077,10 +3077,9 @@ function seeRemoteEmulator(tools, { again = false } = {}) {
   for (let i = 0; i < 20 && !emulatorOnline(tools); i++) spawnSync('sleep', ['0.25']);
 }
 
-// The announcement is made once, so a serial adb drops mid-flow is announced again, with its
-// reverses. The ssh session carries the adb forwards and the emulator both: once it ends, no
-// announcement brings the serial back, and the run is told why at once. A serial that stays
-// gone while the session is up is the emulator's own network: maestro cannot reach it either.
+// A serial adb drops mid-flow is announced again, with its reverses. Once the ssh session ends
+// no announcement brings it back, so the run stops at once; a serial gone while the session is
+// up is the emulator's own network, which maestro cannot reach either.
 export function keepAnnounced({
   remote,
   online,
