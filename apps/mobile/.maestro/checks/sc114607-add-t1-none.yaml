@@ -1,0 +1,46 @@
+# sc-114607: Add request's line on Table 1 for each kind, floor lead none, on ${EV}. L names the layout. Needs -e EV, L, METRO_URL, HELPER_URL and LAND (landscape when set), and for sc114607-prep.js API_URL, OWNER_EMAIL, OWNER_PASSWORD and TBL_KEY (Table 1's key).
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- runScript: { file: ../scripts/sc114607-prep.js, env: { LEAD: none } }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.Table 1' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.Table 1' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 15000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible: { element: { id: floor.requests.kind.table }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.table }
+- scrollUntilVisible: { element: { id: floor.requests.route }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 1500 }
+- assertVisible: { id: floor.requests.route, text: '{{t:service.floor.requests.toSection}}' }
+- assertNotVisible: { id: floor.requests.route, text: '.*( ,| \.|\{\{|service\.floor).*' }
+- assertNotVisible: { id: floor.requests.route, text: '.*Kemi.*' }
+- takeScreenshot: add-t1-table-none-${L}-product
+- scrollUntilVisible: { element: { id: floor.requests.kind.plate }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.plate }
+- scrollUntilVisible: { element: { id: floor.requests.route }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 1500 }
+- assertVisible: { id: floor.requests.route, text: '{{t:service.floor.requests.toSection}}' }
+- assertNotVisible: { id: floor.requests.route, text: '.*( ,| \.|\{\{|service\.floor).*' }
+- assertNotVisible: { id: floor.requests.route, text: '.*Kemi.*' }
+- takeScreenshot: add-t1-plate-none-${L}-product
+- scrollUntilVisible: { element: { id: floor.requests.kind.other }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.other }
+- scrollUntilVisible: { element: { id: floor.requests.route }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 1500 }
+- assertVisible: { id: floor.requests.route, text: '{{t:service.floor.requests.toSection}}' }
+- assertNotVisible: { id: floor.requests.route, text: '.*( ,| \.|\{\{|service\.floor).*' }
+- assertNotVisible: { id: floor.requests.route, text: '.*Kemi.*' }
+- takeScreenshot: add-t1-other-none-${L}-product
+- scrollUntilVisible: { element: { id: floor.requests.kind.moment }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.moment }
+- scrollUntilVisible: { element: { id: floor.requests.route }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 1500 }
+- assertVisible: { id: floor.requests.route, text: '{{t:service.floor.requests.toManagers}}' }
+- assertNotVisible: { id: floor.requests.route, text: '.*( ,| \.|\{\{|service\.floor).*' }
+- assertNotVisible: { id: floor.requests.route, text: '.*Kemi.*' }
+- takeScreenshot: add-t1-moment-none-${L}-product

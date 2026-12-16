@@ -1,0 +1,15 @@
+# sc-156159: a scheduled message the stop caught, opened, in ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: '.*Scheduled for Send now race.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: '.*Scheduled for Send now race.*'
+- extendedWaitUntil:
+    visible: '(?:Cancelled by Soirely at.*It will not go later|Cancelado por Soirely a las.*No se enviará más tarde|Annulé par Soirely à.*Il ne partira pas plus tard|Cancelada pela Soirely às.*Não será enviada mais tarde).*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: sched-${LAYOUT}-messagesStopped-product

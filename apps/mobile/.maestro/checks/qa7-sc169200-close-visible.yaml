@@ -1,0 +1,13 @@
+# sc-169200: Today with Sign-in rules changed in sight, its Close this notice on screen, for TalkBack to take over.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/
+- scrollUntilVisible:
+    element:
+      id: 'signInRules.close'
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- assertVisible:
+    id: 'signInRules.close'
+- takeScreenshot: close-visible

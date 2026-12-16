@@ -1,0 +1,58 @@
+# Needs METRO_URL, E3 (E3 is an open enquiry with an email; each run books one more consultation on it).
+# sc-164969 tablet on its side: Back over the docked Tell {client} offer and Tell {client} acts as Close
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/enquiries/${E3}
+- extendedWaitUntil: { visible: { id: 'enquiry.reach' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'consultations.book' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'consultations.book' }
+- extendedWaitUntil: { visible: { id: 'consultations.form.date' }, timeout: 5000 }
+- tapOn: { id: 'consultations.form.date' }
+- extendedWaitUntil: { visible: { id: 'android:id/button1' }, timeout: 5000 }
+- tapOn: { id: 'android:id/next' }
+- tapOn: '22'
+- tapOn: { id: 'android:id/button1' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- tapOn: { id: 'consultations.form.time' }
+- extendedWaitUntil: { visible: { id: 'android:id/button1' }, timeout: 5000 }
+- tapOn: { id: 'android:id/button1' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- swipe: { start: '85%,80%', end: '85%,25%', duration: 600 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- swipe: { start: '85%,80%', end: '85%,25%', duration: 600 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'consultations.form.go' }
+- takeScreenshot: tell-0-filled
+- tapOn: { id: 'consultations.form.go' }
+- extendedWaitUntil: { visible: { id: 'tell.offer.tell' }, timeout: 15000 }
+- takeScreenshot: tell-1-offer
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'tell.offer.tell' }
+- assertVisible: { id: 'enquiry.reach' }
+- takeScreenshot: tell-2-offer-after-back
+- scrollUntilVisible: { element: { id: 'tell.open.*' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'tell.open.*' }
+- extendedWaitUntil: { visible: { id: 'tell.panel.close' }, timeout: 8000 }
+- takeScreenshot: tell-3-panel
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'tell.panel.close' }
+- assertVisible: { id: 'enquiry.reach' }
+- takeScreenshot: tell-4-panel-after-back
+- scrollUntilVisible: { element: { id: 'tell.open.*' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'tell.open.*' }
+- extendedWaitUntil: { visible: { id: 'tell.panel.close' }, timeout: 8000 }
+- tapOn: { id: 'tell.panel.close' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'tell.panel.close' }
+- takeScreenshot: tell-5-panel-after-own-close
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'enquiry.reach' }
+- takeScreenshot: tell-6-after-back-page

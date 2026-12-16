@@ -1,0 +1,25 @@
+# sc-129384: the demo's All dates at state liveOneDaySpeeches, top and scrolled. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/all-dates?state=liveOneDaySpeeches
+- extendedWaitUntil:
+    visible:
+      text: '(All dates|Toutes les dates).*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: top
+- scroll
+- waitForAnimationToEnd
+- assertVisible:
+    text: '.*\d{1,2}[:h]\d{2}.*'
+- takeScreenshot: mid
+- scroll
+- waitForAnimationToEnd
+- assertVisible:
+    text: '.*\d{1,2}[:h]\d{2}.*'
+- takeScreenshot: mid2
+- scroll
+- waitForAnimationToEnd
+- assertVisible:
+    text: '.*\d{1,2}[:h]\d{2}.*'
+- takeScreenshot: foot

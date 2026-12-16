@@ -1,0 +1,51 @@
+# sc-6973: Leave organisation as a member who leads events: the handover step and its picker with Nobody; stays. Needs ORG_ID, the organisation to leave; it taps Stay, so nothing changes.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-switcher.yaml
+- scrollUntilVisible:
+    element:
+      id: 'switcher.tile.${ORG_ID}'
+    direction: UP
+    timeout: 20000
+- tapOn:
+    id: 'switcher.tile.${ORG_ID}'
+- waitForAnimationToEnd:
+    timeout: 8000
+- openLink: ${METRO_URL}/--/settings/organisation
+- scrollUntilVisible:
+    element:
+      id: 'organisation.ownership.leave'
+    centerElement: true
+    timeout: 30000
+- swipe:
+    start: 50%, 70%
+    end: 50%, 40%
+- tapOn:
+    id: 'organisation.ownership.leave'
+- extendedWaitUntil:
+    visible:
+      id: 'organisation.leave.taker'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ask
+- tapOn:
+    id: 'organisation.leave.taker'
+- extendedWaitUntil:
+    visible:
+      id: 'organisation.leave.menu'
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: menu
+- tapOn:
+    id: 'organisation.leave.menu.nobody'
+- extendedWaitUntil:
+    notVisible:
+      id: 'organisation.leave.menu'
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: nobody
+- tapOn:
+    id: 'organisation.leave.stay'

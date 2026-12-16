@@ -1,0 +1,57 @@
+# Needs METRO_URL, E1 (E1 is an open enquiry whose client is Adaeze Okafor, with an email and no consultation).
+# sc-164969 tablet on its side: Assigned to and Delete enquiry… open over the page, alone and over a docked panel; Back closes the sheet first
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/enquiries/${E1}
+- extendedWaitUntil: { visible: { id: 'enquiry.reach' }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'enquiry.assignedTo.select' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'enquiry.assignedTo.select' }
+- extendedWaitUntil: { visible: { id: 'enquiry.assigned.close' }, timeout: 5000 }
+- takeScreenshot: sheets-1-assigned-open
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'enquiry.assigned.close' }
+- assertVisible: { id: 'enquiry.assignedTo.select' }
+- takeScreenshot: sheets-2-assigned-after-back
+- scrollUntilVisible: { element: { id: 'enquiry.delete' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'enquiry.delete' }
+- extendedWaitUntil: { visible: { id: 'enquiry.delete.ask' }, timeout: 5000 }
+- takeScreenshot: sheets-3-delete-open
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'enquiry.delete.ask' }
+- assertVisible: { id: 'enquiry.delete' }
+- takeScreenshot: sheets-4-delete-after-back
+- scrollUntilVisible: { element: { id: 'enquiry.closeAsLost' }, direction: UP, timeout: 15000 }
+- tapOn: { id: 'enquiry.closeAsLost' }
+- extendedWaitUntil: { visible: { id: 'enquiry.close' }, timeout: 5000 }
+- scrollUntilVisible:
+    { element: { id: 'enquiry.assignedTo.select' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'enquiry.assignedTo.select' }
+- extendedWaitUntil: { visible: { id: 'enquiry.assigned.close' }, timeout: 5000 }
+- takeScreenshot: sheets-5-assigned-over-panel
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'enquiry.assigned.close' }
+- assertVisible: { id: 'enquiry.close' }
+- takeScreenshot: sheets-6-assigned-closed-panel-stays
+- scrollUntilVisible: { element: { id: 'enquiry.delete' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'enquiry.delete' }
+- extendedWaitUntil: { visible: { id: 'enquiry.delete.ask' }, timeout: 5000 }
+- takeScreenshot: sheets-7-delete-over-panel
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'enquiry.delete.ask' }
+- assertVisible: { id: 'enquiry.close' }
+- takeScreenshot: sheets-8-delete-closed-panel-stays
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'enquiry.close' }
+- assertVisible: 'Adaeze Okafor'
+- takeScreenshot: sheets-9-panel-closed

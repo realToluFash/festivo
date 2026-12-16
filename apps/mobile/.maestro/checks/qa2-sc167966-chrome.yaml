@@ -1,0 +1,9 @@
+# Chrome's first run sits over a Custom Tab on a fresh emulator: dismiss it if it is there.
+appId: host.exp.Exponent
+---
+- tapOn:
+    text: 'Stay signed out|Use without an account|No thanks|Accept & continue'
+    optional: true
+- tapOn:
+    text: 'Stay signed out|No thanks'
+    optional: true

@@ -1,0 +1,8 @@
+# sc-163038 qa7: phone. An event with no seating plan, on the iPhone, still says "There's no seating plan yet. Build it on an iPad or a computer." Vars: METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.noPlan' }, timeout: 40000 }
+- assertVisible: { text: '{{t:seating.noPlanPhone}}' }
+- waitForAnimationToEnd
+- takeScreenshot: phone-no-plan

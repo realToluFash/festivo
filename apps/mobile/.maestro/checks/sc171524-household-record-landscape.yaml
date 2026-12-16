@@ -1,0 +1,49 @@
+# sc-171524: the household record check of sc171524-household-record.yaml, on a tablet in landscape; same env.
+# The guest's answer must have been recorded by the host, not given from the guest's own link: Save on a link-answered guest opens the replace dialog first and the nobody-ticked assert below fails.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.search' }, timeout: 30000 }
+- tapOn: { id: 'guests.search' }
+- inputText: ${G_NAME}
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'guests.row.${G_ID}' }, timeout: 15000 }
+- takeScreenshot: row
+- tapOn: { id: 'guests.row.${G_ID}' }
+- extendedWaitUntil: { visible: { id: 'guest.answeredAsHousehold' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: record
+- scrollUntilVisible: { element: { id: 'guest.record' }, direction: DOWN, timeout: 8000 }
+- assertVisible: { id: 'guest.record' }
+- takeScreenshot: household-block
+- tapOn: { id: 'guest.record' }
+- extendedWaitUntil: { visible: { id: 'guest.record.coming' }, timeout: 15000 }
+- tapOn: { id: 'guest.record.coming' }
+- scrollUntilVisible:
+    { element: { id: 'guest.record.companion.1' }, direction: DOWN, timeout: 8000 }
+- assertVisible: { id: 'guest.record.holder' }
+- takeScreenshot: who-start
+- tapOn: { id: 'guest.record.holder' }
+- assertVisible: { id: 'guest.record.household' }
+- takeScreenshot: who-3
+- tapOn: { id: 'guest.record.companion.0' }
+- assertVisible: { id: 'guest.record.household' }
+- takeScreenshot: who-2
+- tapOn: { id: 'guest.record.companion.1' }
+- assertVisible: { id: 'guest.record.household' }
+- takeScreenshot: who-1
+- tapOn: { id: 'guest.record.holder' }
+- assertVisible: { id: 'guest.record.household' }
+- takeScreenshot: who-0
+- scrollUntilVisible: { element: { id: 'guest.record.how.phone' }, direction: UP, timeout: 8000 }
+- tapOn: { id: 'guest.record.how.phone' }
+- tapOn: { id: 'guest.record.save' }
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    { element: { id: 'guest.record.companion.1' }, direction: DOWN, timeout: 8000 }
+- assertVisible: '{{t:guestList.householdTickWho}}'
+- assertVisible: { id: 'guest.record.save' }
+- takeScreenshot: nobody-refused
+- tapOn: { id: 'guest.record.cancel' }
+- setOrientation: PORTRAIT

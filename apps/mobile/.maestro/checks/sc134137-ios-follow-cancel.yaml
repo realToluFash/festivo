@@ -1,0 +1,65 @@
+# sc-134137 on iOS: in the app, a follow-up's Send to {{count}} people with every request held 2 s (start ios --clear with QA_API_URL naming a proxy that holds every request 2 s), then Cancel pressed in "Sending in 1…" and pressed again, then the words back in the follow-up's field (the app says "Cancelled…" to screen readers only, on a follow-up). Maestro reads the screen too slowly to catch the last second, so nothing is read between Send and Cancel (the assertTrue before each screenshot reads nothing). WAIT_MS is how long Cancel waits after the tap on messages.check.go, on top of Maestro's own time for that tap: 10800 was the value in qa3's timed runs with a 2 s hold (the countdown shows when the send's answer arrives, 2.2 to 2.5 s after the press, and "1" starts about 9 s after that). A run counts only if followUp-beforeCancel shows "1", or the proxy's times put the DELETE inside it; a tap on "2" is a run to discard. CANCEL_AT is Cancel's point (86%,80% on the iPhone 17 Pro). Check the DELETE's time against the countdown POST's at the proxy. EV is an event with a sent message FIRST; TAG is the follow-up's words. Screenshots named <state>-${LAYOUT}-product. The on-screen keys are put away by `ASK: /keys?to=off` through batch/helper.js once the app is open, as on Xcode 27 Expo Go's launch brings them back after `qa-env keys off`, and brought back in onFlowComplete, so it runs in or outside a batch.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 40000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+      text: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+    text: '{{t:eventMessages.writeFollowUp}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=off
+- inputText: ${TAG}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: followUp-check-${LAYOUT}-product
+- tapOn:
+    id: messages.check.go
+- runScript:
+    file: ../scripts/sc134137-wait.js
+    env:
+      WAIT_MS: ${WAIT_MS}
+- assertTrue: ${true}
+- takeScreenshot: followUp-beforeCancel-${LAYOUT}-product
+- tapOn:
+    point: ${CANCEL_AT}
+- assertTrue: ${true}
+- takeScreenshot: followUp-cancelHeld-${LAYOUT}-product
+- tapOn:
+    point: ${CANCEL_AT}
+- assertTrue: ${true}
+- takeScreenshot: followUp-cancelHeld-2-${LAYOUT}-product
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+      text: '.*${TAG}'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: followUp-cancelled-${LAYOUT}-product

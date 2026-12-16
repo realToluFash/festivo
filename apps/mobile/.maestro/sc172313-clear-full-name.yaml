@@ -1,0 +1,16 @@
+# sc-172313: on an open guest form, set Full name to NAME (erasing it first; NAME may be empty), then scroll back to the companion places.
+appId: host.exp.Exponent
+---
+- scrollUntilVisible:
+    element:
+      id: 'guest.form.fullName'
+    direction: UP
+- tapOn:
+    id: 'guest.form.fullName'
+- eraseText: 80
+- inputText: ${NAME}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'guest.form.addCompanion'
+    direction: DOWN

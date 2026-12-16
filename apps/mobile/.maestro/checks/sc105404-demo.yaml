@@ -1,0 +1,69 @@
+# sc-105404: the app demo's guest requests in each Change a plate state, top and scrolls, for the side-by-side pairs. L names the layout.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- openLink: ${METRO_URL}/--/demo/requests?state=addPlate
+- extendedWaitUntil: { visible: '.*Table [0-9]+.*', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: addPlate-${L}-a
+- scroll
+- assertVisible: { id: 'requests\..*' }
+- takeScreenshot: addPlate-${L}-b
+- scroll
+- assertVisible: { id: 'requests\..*' }
+- takeScreenshot: addPlate-${L}-c
+- scroll
+- assertVisible: { id: 'requests\..*' }
+- takeScreenshot: addPlate-${L}-d
+- openLink: ${METRO_URL}/--/demo/requests?state=addNoPlate
+- extendedWaitUntil: { visible: '.*Table [0-9]+.*', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: addNoPlate-${L}-a
+- scroll
+- assertVisible: { id: 'requests\..*' }
+- takeScreenshot: addNoPlate-${L}-b
+- scroll
+- assertVisible: { id: 'requests\..*' }
+- takeScreenshot: addNoPlate-${L}-c
+- scroll
+- assertVisible: { id: 'requests\..*' }
+- takeScreenshot: addNoPlate-${L}-d
+- openLink: ${METRO_URL}/--/demo/requests?state=refusedStage
+- extendedWaitUntil: { visible: '.*Table [0-9]+.*', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: refusedStage-${L}-a
+- scroll
+- assertVisible: { id: 'requests\..*' }
+- takeScreenshot: refusedStage-${L}-b
+- scroll
+- assertVisible: { id: 'requests\..*' }
+- takeScreenshot: refusedStage-${L}-c
+- scroll
+- assertVisible: { id: 'requests\..*' }
+- takeScreenshot: refusedStage-${L}-d
+- openLink: ${METRO_URL}/--/demo/requests?state=refusedFlag
+- extendedWaitUntil: { visible: '.*Table [0-9]+.*', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: refusedFlag-${L}-a
+- scroll
+- assertVisible: { id: 'requests\..*' }
+- takeScreenshot: refusedFlag-${L}-b
+- scroll
+- assertVisible: { id: 'requests\..*' }
+- takeScreenshot: refusedFlag-${L}-c
+- scroll
+- assertVisible: { id: 'requests\..*' }
+- takeScreenshot: refusedFlag-${L}-d
+- openLink: ${METRO_URL}/--/demo/requests?state=addPlateUnread
+- extendedWaitUntil: { visible: '.*Table [0-9]+.*', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: addPlateUnread-${L}-a
+- scroll
+- assertVisible: { id: 'requests\..*' }
+- takeScreenshot: addPlateUnread-${L}-b
+- scroll
+- assertVisible: { id: 'requests\..*' }
+- takeScreenshot: addPlateUnread-${L}-c
+- scroll
+- assertVisible: { id: 'requests\..*' }
+- takeScreenshot: addPlateUnread-${L}-d

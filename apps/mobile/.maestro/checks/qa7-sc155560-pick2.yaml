@@ -1,0 +1,16 @@
+# sc-155560 AC 4: Hoxton Market brought whole above Create event, wait 1 s, tap it. Run `keys on --se` first.
+appId: host.exp.Exponent
+---
+- runFlow: qa7-sc155560/at-rest.yaml
+- swipe: { start: '187,330', end: '187,110', duration: 2000 }
+- evalScript: ${(function(){var t=Date.now()+800;while(Date.now()<t){}return 0})()}
+- swipe: { start: '187,330', end: '187,230', duration: 2000 }
+- evalScript: ${(function(){var t=Date.now()+1000;while(Date.now()<t){}return 0})()}
+- assertVisible: { id: 'eventForm.venue.suggestion.Hoxton Market' }
+- takeScreenshot: before-pick
+- tapOn: { id: 'eventForm.venue.suggestion.Hoxton Market' }
+- extendedWaitUntil:
+    { visible: { text: 'Hoxton Market.*', id: 'eventForm.venue.address' }, timeout: 8000 }
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- assertNotVisible: { id: 'eventForm.venue.suggestion.Hoxton Square' }
+- takeScreenshot: picked

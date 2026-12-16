@@ -1,0 +1,60 @@
+# The log shipper (the "axiom" profile, which deploy.sh turns on when AXIOM_ENABLED is
+# true): every line the API's containers and the backup write, at every level, to
+# AXIOM_URL with AXIOM_TOKEN. The journal keeps every line whatever this does.
+data_dir: /var/lib/vector
+
+sources:
+  # The host's journal, where Docker's journald driver writes every container's lines (sc-154706).
+  # Docker adds the two labels x-logging names as fields, so the filter is the five containers
+  # of project soirely, in journald itself. Read from the journal, not through the Docker API:
+  # the API's log stream can hand out a stdout line a few ns older than the stderr line before
+  # it, and Vector's docker_logs source drops every line older than the last it saw (sc-86645,
+  # qa5's #147164). With no checkpoint it starts at the oldest line the journal still holds, from every boot (current_boot_only: false).
+  containers:
+    type: journald
+    current_boot_only: false
+    include_matches:
+      COM_DOCKER_COMPOSE_PROJECT: [soirely]
+      COM_DOCKER_COMPOSE_SERVICE: [api, notification-worker, service-heartbeat, scheduler, backup]
+
+transforms:
+  ours:
+    type: remap
+    inputs: [containers]
+    source: |
+      . = {
+        "_time": .timestamp,
+        "environment": "${SHIPPER_ENVIRONMENT}",
+        "container": string!(.COM_DOCKER_COMPOSE_SERVICE),
+        "stream": if .PRIORITY == "3" { "stderr" } else { "stdout" },
+        "message": string(.message) ?? "",
+        "partial": .CONTAINER_PARTIAL_MESSAGE == "true",
+      }
+
+  # Docker splits a line longer than 16 KiB into pieces, and every piece but the last is partial.
+  lines:
+    type: reduce
+    inputs: [ours]
+    group_by: [container, stream]
+    ends_when: .partial == false
+    merge_strategies:
+      message: concat_raw
+      _time: discard
+
+  shipped:
+    type: remap
+    inputs: [lines]
+    source: |
+      del(.partial)
+
+sinks:
+  axiom:
+    type: http
+    inputs: [shipped]
+    uri: '${AXIOM_URL}'
+    method: post
+    encoding:
+      codec: json
+    auth:
+      strategy: bearer
+      token: '${AXIOM_TOKEN}'

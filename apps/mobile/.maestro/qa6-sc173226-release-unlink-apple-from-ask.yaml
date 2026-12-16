@@ -1,0 +1,26 @@
+# sc-173226 regression: continues qa6-sc173226-release-unlink-apple from the Unlink Apple? dialog.
+appId: com.soirely.app
+---
+- tapOn: 'Unlink Apple'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Confirm it’s you'
+    timeout: 10000
+- takeScreenshot: c-confirm
+- tapOn: '.*Continue with Apple.*'
+- extendedWaitUntil:
+    visible: '.*signed in as.*'
+    timeout: 20000
+- tapOn:
+    point: 50%,70%
+- tapOn:
+    point: 70%,16%
+- eraseText: 80
+- inputText: ${WHO}
+- takeScreenshot: d-apple-page
+- pressKey: Enter
+- extendedWaitUntil:
+    notVisible: '.*signed in as.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: e-returned

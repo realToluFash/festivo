@@ -1,0 +1,14 @@
+# sc-121156, French only: an event's People: ${OUTSIDE} (from outside) and ${MEMBER} (a member) each open their role sheet, naming the organisation.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=people
+- extendedWaitUntil: { visible: { id: 'people.row.${OUTSIDE}' }, timeout: 30000 }
+- takeScreenshot: list
+- tapOn: { id: 'people.row.${OUTSIDE}' }
+- extendedWaitUntil: { visible: 'Hors de l’organisation.*', timeout: 10000 }
+- takeScreenshot: outside
+- tapOn: '{{t:eventPeople.done}}'
+- extendedWaitUntil: { visible: { id: 'people.row.${MEMBER}' }, timeout: 10000 }
+- tapOn: { id: 'people.row.${MEMBER}' }
+- extendedWaitUntil: { visible: 'Membre de l’organisation.*', timeout: 10000 }
+- takeScreenshot: member
