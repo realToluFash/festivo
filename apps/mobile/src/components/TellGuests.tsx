@@ -708,11 +708,16 @@ function TellCost({ figures }: { figures: Figures }) {
     <View style={styles.cost} testID="messages.tell.cost">
       {lines.map((one) =>
         one.kind === 'uses' ? (
-          <Text key={one.kind} size={14} weight="medium" style={[styles.line14, styles.figures]}>
-            {one.after == null
-              ? t(`eventMessages.${one.key}`, { count: one.count })
-              : `${t(`eventMessages.${one.key}`, { count: one.count })} ${t('eventMessages.creditsAfter', { count: one.after })}`}
-          </Text>
+          <View key={one.kind}>
+            <Text size={14} weight="medium" style={[styles.line14, styles.figures]}>
+              {t(`eventMessages.${one.key}`, { count: one.count })}
+            </Text>
+            {one.after != null && (
+              <Text size={14} weight="medium" style={[styles.line14, styles.figures]}>
+                {t('tellGuests.balanceAfter', { count: one.after })}
+              </Text>
+            )}
+          </View>
         ) : one.kind === 'emailEitherWay' ? (
           <View key={one.kind} style={styles.info}>
             <View style={styles.markTop}>

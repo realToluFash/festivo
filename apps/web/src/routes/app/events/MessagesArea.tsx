@@ -226,7 +226,7 @@ import { LaterDialog } from './MessagesLater.tsx';
 import { FailedMessageLine } from './FailedMessageLine.tsx';
 import { type Editing, type Held, EditBox, NotSentLine, Unsent } from './MessagesScheduled.tsx';
 import { InvitationCard, InviteCard, InviteInset, NoteBox } from './MessagesInvite.tsx';
-import { TellMessage, TellSheet, UntoldBanner } from './TellGuests.tsx';
+import { ChangeMessageLines, TellSheet, UntoldBanner } from './TellGuests.tsx';
 import { stillHeld } from '../../../layers.ts';
 import { useUntold } from './useUntold.ts';
 import { WholeWords } from './WholeWords.tsx';
@@ -4663,7 +4663,7 @@ function MessagePane({
                 <Glyph name="mail" size={16} />
                 <div className="mg-soirely-words">
                   <p className="mg-soirely-title">{message.changePreview.title}</p>
-                  <TellMessage figures={message.changePreview} />
+                  <ChangeMessageLines figures={message.changePreview} />
                   <p>{message.changePreview.openYourPage}</p>
                 </div>
               </div>

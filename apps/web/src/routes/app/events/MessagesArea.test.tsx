@@ -336,6 +336,33 @@ afterEach(() => {
   signedInTo = IRE;
 });
 
+it('opens a single sent change as the guest’s message', async () => {
+  const change = {
+    ...SENT,
+    kind: 'change',
+    changes: ['link'],
+    changePreview: {
+      title: 'Your new link: Amara’s wedding',
+      guests: 1,
+      items: [{ kind: 'link', guests: 1, line: 'Your old link no longer works.' }],
+      openYourPage: 'Open your page',
+    },
+  };
+  onMessages({
+    'GET /api/events/ev_1/messages': () => json({ messages: [{ ...change, deliveries: 4 }] }),
+    'GET /api/events/ev_1/messages/m_1': () => json({ message: change }),
+  });
+
+  fireEvent.click(await screen.findByRole('button', { name: /Change · New link/ }));
+
+  const card = await screen.findByRole('log');
+  expect(within(card).getByText('Your new link: Amara’s wedding')).toBeTruthy();
+  expect(within(card).getByText('Your old link no longer works.')).toBeTruthy();
+  expect(within(card).getByText('Open your page')).toBeTruthy();
+  expect(within(card).queryByText('Message', { exact: true })).toBeNull();
+  expect(within(card).queryByText('Each guest gets this in their own language.')).toBeNull();
+});
+
 it('keeps an unreached change in Needs you and opens the prepared notice above the hosts’ note', async () => {
   const change = {
     ...SENT,
@@ -382,7 +409,10 @@ it('keeps an unreached change in Needs you and opens the prepared notice above t
     'The start time is now',
   );
   expect(screen.getByText('The table plan is ready.')).toBeTruthy();
-  expect(screen.getByText('Each guest’s own table is added under your message.')).toBeTruthy();
+  expect(screen.queryByText('Message', { exact: true })).toBeNull();
+  expect(screen.queryByText('Each guest gets this in their own language.')).toBeNull();
+  expect(screen.queryByText('Each guest’s own table is added under your message.')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Who it reached' })).toBeTruthy();
   expect(screen.queryByText(/seen by/iu)).toBeNull();
   expect(screen.getByText('Bring an umbrella.')).toBeTruthy();
 });
