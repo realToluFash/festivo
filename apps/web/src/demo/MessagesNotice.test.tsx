@@ -323,14 +323,14 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     ).toBe(true);
     expect(
       within(picker).getByText(
-        'Messages from this email address, and later ones, move to Kwame Mensah in this event. Their own contact details don’t change.',
+        'Existing and future messages from this email address will move to Kwame Mensah in this event. The guest’s contact details stay the same.',
       ),
     ).toBeDefined();
     fireEvent.click(within(which).getByRole('radio', { name: /Phone number/ }));
 
     expect(
       within(picker).getByText(
-        'Messages from this phone number, and later ones, move to Kwame Mensah in this event. Their own contact details don’t change.',
+        'Existing and future messages from this phone number will move to Kwame Mensah in this event. The guest’s contact details stay the same.',
       ),
     ).toBeDefined();
     expect(document.body.textContent).not.toMatch(/kwame\.mensah@outlook\.com|\+44 7700 900412/);
@@ -346,9 +346,13 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     const radios = within(which).getAllByRole('radio');
 
     expect(within(which).getByText('Email address 1')).toBeDefined();
-    expect(within(which).getByText('Email · matched by hand · last message 08:52')).toBeDefined();
+    expect(
+      within(which).getByText('Email · matched by hand · last message at 08:52'),
+    ).toBeDefined();
     expect(within(which).getByText('Email address 2')).toBeDefined();
-    expect(within(which).getByText('Email · matched by hand · last message 09:14')).toBeDefined();
+    expect(
+      within(which).getByText('Email · matched by hand · last message at 09:14'),
+    ).toBeDefined();
     expect(radios.map((one) => (one as HTMLInputElement).checked)).toEqual([false, true]);
     expect(document.body.textContent).not.toMatch(/kwame\.mensah@outlook\.com/);
   });
