@@ -181,9 +181,17 @@ function rankOf(plan: PlanKey): number {
   return PLAN_ORDER.indexOf(plan);
 }
 
-/** `buy` is sc-181851's Paddle checkout for Solo or Agency from Free. Between Solo and Agency (sc-181853) the move up asks with today's amount and the move down is the Downgrade dialog, both only in the interval the organisation is billed in; `elsewhere` is any other move between paid plans, which has no step here. */
+/** `buy` is sc-181851's Paddle checkout for Solo or Agency from Free. Between Solo and Agency (sc-181853) the move up asks with today's amount and the move down is the Downgrade dialog, both only in the interval the organisation is billed in; `elsewhere` is any other move between paid plans, which has no step here; `compare_only` is Solo or Agency seen from Enterprise, a move no story offers. */
 export type BoxStep =
-  'current' | 'talk' | 'upgrade' | 'buy' | 'downgrade' | 'move_up' | 'other_interval' | 'elsewhere';
+  | 'current'
+  | 'talk'
+  | 'upgrade'
+  | 'buy'
+  | 'downgrade'
+  | 'move_up'
+  | 'other_interval'
+  | 'elsewhere'
+  | 'compare_only';
 
 const MOVABLE: readonly PlanKey[] = ['solo', 'agency'];
 
@@ -197,6 +205,7 @@ export function stepOf(
   if (target.key === 'free') return 'downgrade';
   if (target.sales === 'contract') return 'talk';
   if (current === 'free') return target.key === 'enterprise' ? 'upgrade' : 'buy';
+  if (current === 'enterprise') return 'compare_only';
   if (!MOVABLE.includes(current) || !MOVABLE.includes(target.key)) return 'elsewhere';
   if (chosen !== billed) return 'other_interval';
 
