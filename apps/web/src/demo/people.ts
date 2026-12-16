@@ -6,7 +6,7 @@ import {
   phoneLengthProblem,
 } from '@soirely/domain';
 
-import { cardOf, clockOf, sampleEvent } from './events.ts';
+import { cardOf, clockOf, sampleEvent, whenOf } from './events.ts';
 import { ORGANISATION, samplePeople } from './members.ts';
 import type { DemoLink } from './settings.ts';
 
@@ -161,9 +161,7 @@ function eventWhen(id: string): string {
   const event = sampleEvent(id);
   if (event == null) throw new Error(`No sample event ${id}`);
 
-  return cardOf(event, clockOf(null))
-    .tags.map((tag) => tag.word)
-    .join(' · ');
+  return whenOf(cardOf(event, clockOf(null)));
 }
 
 export const IRE_PLACE: EventPlace = {

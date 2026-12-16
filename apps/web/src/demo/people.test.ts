@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cardOf, clockOf, sampleEvent } from './events.ts';
+import { cardOf, clockOf, sampleEvent, whenOf } from './events.ts';
 import {
   askWords,
   IRE_PLACE,
@@ -251,9 +251,9 @@ describe('someone with no account name on the Remove ask (sc-91678)', () => {
 describe('the event head card', () => {
   it('reads as the event page reads the same event', () => {
     const event = sampleEvent(IRE_PLACE.eventId);
-    const tags = event == null ? [] : cardOf(event, clockOf(null)).tags;
+    if (event == null) throw new Error('No sample event');
 
-    expect(IRE_PLACE.when).toBe(tags.map((tag) => tag.word).join(' · '));
+    expect(IRE_PLACE.when).toBe(whenOf(cardOf(event, clockOf(null))));
     expect(IRE_PLACE.when).toBe('Live · in 2 days');
   });
 });
