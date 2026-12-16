@@ -77,13 +77,21 @@ export function SendButton({
 }
 
 /** A follow-up's To, the first message's audience: the chip with no mark, and nothing to open. */
-export function FixedToChip({ text, ref }: { text: string; ref?: Ref<ViewInstance> | undefined }) {
+export function FixedToChip({
+  text,
+  ref,
+  toWord = W.to,
+}: {
+  text: string;
+  ref?: Ref<ViewInstance> | undefined;
+  toWord?: string | undefined;
+}) {
   return (
     <View
       ref={ref}
       style={styles.toChip}
       accessible
-      accessibilityLabel={`${W.to}, ${text}`}
+      accessibilityLabel={`${toWord}, ${text}`}
       testID="messages.to"
     >
       <Text
@@ -105,12 +113,14 @@ export function ToChip({
   ref,
   open = false,
   off = false,
+  toWord = W.to,
 }: {
   text: string;
   onPress: () => void;
   ref?: Ref<ViewInstance> | undefined;
   open?: boolean;
   off?: boolean;
+  toWord?: string | undefined;
 }) {
   return (
     <Pressable
@@ -119,7 +129,7 @@ export function ToChip({
       disabled={off}
       style={({ pressed }) => [styles.toChip, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={`${W.to}, ${text}`}
+      accessibilityLabel={`${toWord}, ${text}`}
       accessibilityState={{ expanded: open, disabled: off }}
       testID="messages.to"
     >
@@ -701,9 +711,9 @@ export function MiniComposer({
           </Text>
         </View>
         {locked ? (
-          <FixedToChip text={to} />
+          <FixedToChip text={to} toWord={toWord} />
         ) : (
-          <ToChip text={to} off={off || closed} onPress={() => onOpen(true)} />
+          <ToChip text={to} toWord={toWord} off={off || closed} onPress={() => onOpen(true)} />
         )}
       </View>
       <View style={styles.miniRow}>
