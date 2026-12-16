@@ -74,6 +74,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import {
   AppState,
+  Keyboard,
   Platform,
   ScrollView,
   type ScrollViewInstance,
@@ -1114,6 +1115,9 @@ export function EventMessages({
   };
 
   const focusDraftBody = () => focusField(bodyRef.current);
+  const lowerKeysBeside = () => {
+    if (!phone) Keyboard.dismiss();
+  };
   const openWaitingNew = (row: WaitingNewMessage<Draft>) => {
     leaveWriting();
     setWaitingNews((was) => was.filter((one) => one.id !== row.id));
@@ -2423,6 +2427,7 @@ export function EventMessages({
           tag={undefined}
           selected={selected}
           onPress={() => {
+            lowerKeysBeside();
             leaveWriting();
             setOpen({ kind: 'sent', row });
           }}
@@ -2543,6 +2548,7 @@ export function EventMessages({
                   if (cached != null) setDetail(cached);
                   if (row.state === 'countdown' && newMessages.some((one) => one.id === row.id))
                     countdownShows(row);
+                  lowerKeysBeside();
                   if (open?.kind !== 'message' || openId !== first.id) leaveWriting();
                   restoreFollowUp(first.id);
                   setOpen((was) => ({
@@ -2614,6 +2620,7 @@ export function EventMessages({
           selected={selected}
           gutter={10}
           onPress={() => {
+            lowerKeysBeside();
             leaveWriting();
             setOpen({ kind: 'person', key: row.key });
           }}
@@ -2831,6 +2838,7 @@ export function EventMessages({
                   selected={autoLit}
                   gutter={10}
                   onPress={() => {
+                    lowerKeysBeside();
                     leaveWriting();
                     setOpen({ kind: 'automatic' });
                   }}
@@ -2859,6 +2867,7 @@ export function EventMessages({
                         selected={heldLit}
                         gutter={10}
                         onPress={() => {
+                          lowerKeysBeside();
                           leaveWriting();
                           setOpen({ kind: 'held' });
                         }}
@@ -4071,6 +4080,7 @@ export function EventMessages({
           style={[styles.listPane, { width: landscape ? 330 : 320 }]}
           contentContainerStyle={styles.listBody}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
         >
           {listColumn}
         </ScrollView>
