@@ -16,6 +16,7 @@ import com.facebook.react.bridge.UIManager
 import com.facebook.react.common.annotations.UnstableReactNativeAPI
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.common.UIManagerType
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -26,6 +27,7 @@ import java.lang.ref.WeakReference
 class ScreenReaderFocusModule : Module() {
   private val keeper = FocusKeeper()
   private val listFocus = ListFocusHandoff()
+  private val dockedPanelFocus = DockedPanelFocus()
   private var uiManager: UIManager? = null
   private var application: Context? = null
   private var fontScale = Float.NaN
@@ -56,6 +58,7 @@ class ScreenReaderFocusModule : Module() {
   private val windowFocus = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
     val activity = appContext.currentActivity ?: return@OnWindowFocusChangeListener
     if (!hasFocus) {
+      dockedPanelFocus.cancel()
       if (!paused) keeper.keep(activity)
     } else if (scaledUnderShade) {
       scaledUnderShade = false
@@ -109,6 +112,7 @@ class ScreenReaderFocusModule : Module() {
       application = null
       unwatchWindow()
       keeper.stop()
+      dockedPanelFocus.cancel()
       uiManager?.removeUIManagerEventListener(listFocus)
       uiManager = null
     }
@@ -157,6 +161,21 @@ class ScreenReaderFocusModule : Module() {
       val input = appContext.findView<View>(viewTag) as? EditText ?: return@AsyncFunction false
       input.nextFocusForwardId = nextTag
       true
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("beginDockedPanelFocus") { openerTag: Int ->
+      val window = appContext.currentActivity?.window ?: return@AsyncFunction false
+      val opener = appContext.findView<View>(openerTag) ?: return@AsyncFunction false
+      if (FocusKeeper.talkBackOn(opener.context)) return@AsyncFunction false
+      dockedPanelFocus.begin(window, opener)
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("finishDockedPanelFocus") { openerTag: Int, stops: List<Int>, promise: Promise ->
+      dockedPanelFocus.finish(openerTag, stops) { promise.resolve(it) }
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("cancelDockedPanelFocus") { openerTag: Int ->
+      dockedPanelFocus.cancel(openerTag)
     }.runOnQueue(Queues.MAIN)
   }
 }
