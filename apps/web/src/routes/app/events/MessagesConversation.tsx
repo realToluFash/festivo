@@ -8,6 +8,7 @@ import {
   type PickableGuest,
 } from '@soirely/api-client';
 import {
+  answerNoticeRefusal,
   type ConversationSenderChoice,
   conversationSenders,
   DELIVERY_STATE_KEY,
@@ -16,7 +17,7 @@ import {
   formatTimeOfDay,
   matchEmailHint,
   moveSenderHint,
-  notSentOnKey,
+  conversationNoticeNotSentKey,
   receiptRowOf,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -425,7 +426,7 @@ function Item({
               <span className="mg-meta">{`${item.sentBy} · ${time}`}</span>
               {item.deliveries.map((delivery, index) => (
                 <span className="mg-meta" key={`${delivery.channel}.${index}`}>
-                  {deliveryWords(delivery, t, language)}
+                  {deliveryWords(delivery, t, language, false)}
                 </span>
               ))}
               {pageLine != null && <span className="mg-meta">{pageLine}</span>}
@@ -458,7 +459,7 @@ function Item({
                     : receiptRowOf(delivery).mark
                 }
               />
-              {deliveryWords(delivery, t, language)}
+              {deliveryWords(delivery, t, language, true)}
             </span>
           </p>
         ))}
@@ -475,18 +476,21 @@ function deliveryWords(
   delivery: GuestMessageDelivery,
   t: TFunction,
   language: string | undefined,
+  isAnswer: boolean,
 ): string {
   const told = t(`eventMessages.${TOLD_BY[delivery.channel]}`);
 
   if (delivery.state === 'not_sent') {
-    const reasonKey =
-      delivery.reason === 'whatsapp_notice_unavailable'
-        ? 'eventMessages.whatsAppNoticeUnavailableDelivery'
-        : `eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`;
-
-    return t('eventMessages.noticeNotSentWithReason', {
-      reason: t(reasonKey, { language: t(`languageNamesInSentence.${language ?? 'en'}`) }),
+    const reasonKey = conversationNoticeNotSentKey(delivery, isAnswer);
+    const reason = t(`eventMessages.${reasonKey}`, {
+      language: t(`languageNamesInSentence.${language ?? 'en'}`),
     });
+    if (isAnswer)
+      return [channelWord(delivery.channel, t), t('eventMessages.stateNotSent'), reason].join(
+        ' · ',
+      );
+
+    return t('eventMessages.noticeNotSentWithReason', { reason });
   }
   if (delivery.held === 'credits') return t('eventMessages.heldForCredits');
   if (delivery.state === 'queued' && delivery.waitsForMorning === true)
@@ -695,9 +699,16 @@ function AnswerBox({
                     : 'notsent'
                 }
               />
-              {t(`eventMessages.${notSentOnKey(reason.channel, reason.reason)}`, {
-                language: t(`languageNamesInSentence.${language ?? 'en'}`),
-              })}
+              {answerNoticeRefusal(
+                reason,
+                {
+                  smsStopAt: checked?.smsStopAt,
+                  language,
+                  locale: currentLocale(),
+                  timeZone: desk.timeZone,
+                },
+                t,
+              )}
             </p>
           ))}
           {alternatives != null &&

@@ -6079,6 +6079,8 @@
     "hasNotAgreedWhatsApp": "Não aceitou receber WhatsApp",
     "hasUsNumber": "Tem um número dos EUA",
     "stoppedWhatsApp": "Deixou de receber WhatsApp",
+    "textedStop": "Texted STOP",
+    "textedStopOn": "Texted STOP on {{date}} at {{time}}. Texting START brings texts back.",
     "smsStoppedTexts": "Deixou de receber SMS",
     "smsIsOff": "SMS desativados",
     "heldForCredits": "Retido: à espera de créditos",
