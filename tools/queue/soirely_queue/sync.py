@@ -23,6 +23,8 @@ EPICS_EVERY_SECONDS = 60
 # The timer fires every minute and skips a fire while a tick still runs, so a sync stops
 # here and the roles are ticked from the last whole one.
 BUDGET_SECONDS = 25
+# Shortcut stops this long before the budget ends, so GitHub always gets a turn.
+GITHUB_SECONDS = 5
 # A demo-only story's demo that merged before the sync's window of 15 merges is found by
 # search, and searched for again this often while the story waits on it.
 DEMO_SEARCH_SECONDS = 24 * 60 * 60
@@ -487,8 +489,10 @@ def sync(db, now=None, force=False, full=False, budget=BUDGET_SECONDS, clock=tim
             errors.append(str(error))
         took[name] = round(clock() - begun, 1)
 
-    shortcut = client(deadline=deadline, clock=clock)
+    shortcut = client(deadline=None if deadline is None else deadline - GITHUB_SECONDS,
+                      clock=clock)
     part("shortcut", lambda: sync_shortcut(db, shortcut, now, full))
+    shortcut.deadline = deadline
     with github.deadline(deadline, clock) if deadline else contextlib.nullcontext():
         part("github", lambda: sync_github(db))
         if "github" not in cut and not errors:
@@ -496,8 +500,17 @@ def sync(db, now=None, force=False, full=False, budget=BUDGET_SECONDS, clock=tim
             part("merged prs", lambda: merged_prs(db, now))
     if not errors and not cut:
         part("pr stories", lambda: pr_stories(db, shortcut, now))
-    store.set_meta(db, "sync_errors", errors)
-    store.set_meta(db, "sync_report", {"at": now, "took": took, "cut": cut})
-    if not errors and not cut:
-        store.set_meta(db, "synced_ok_at", now)
+    publish(db, now, errors, took, cut)
     return errors
+
+
+def publish(db, now, errors, took, cut):
+    """Stores the sync's report, unless a sync that started later has already stored its
+    own: a late finisher does not describe the board."""
+    db.execute("begin immediate")
+    if (store.get_meta(db, "sync_report") or {}).get("at", 0) <= now:
+        store.set_meta(db, "sync_errors", errors)
+        store.set_meta(db, "sync_report", {"at": now, "took": took, "cut": cut})
+    if not errors and not cut and store.get_meta(db, "synced_ok_at", 0) < now:
+        store.set_meta(db, "synced_ok_at", now)
+    db.execute("commit")
