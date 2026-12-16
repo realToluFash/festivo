@@ -13,7 +13,8 @@ import {
   schemeToFollow,
   useAccountChoice,
 } from '../../src/colourScheme.ts';
-import { AppFrame, FrameTop, besideRow } from '../../src/components/AppFrame.tsx';
+import { AppFrame, FrameTop } from '../../src/components/AppFrame.tsx';
+import { besideRow } from '../../src/components/BesideBack.tsx';
 import { bodyEdges } from '../../src/components/bodyEdges.ts';
 import { PANE_TITLE_ROW, SETTINGS_PAGE, titleFoot } from '../../src/components/listFrame.ts';
 import { ColoursScreen } from '../../src/components/ColoursScreen.tsx';
