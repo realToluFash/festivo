@@ -28,6 +28,7 @@ describe('the services a stack waits on', () => {
 describe('compose.yaml', () => {
   const { services: stack } = parse(
     readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8'),
+    { merge: true },
   );
 
   it('brings every lasting service back after Docker restarts', () => {
@@ -57,9 +58,9 @@ describe('compose.yaml', () => {
     expect(stack.smocker.command.at(-1)).toContain('--post-file /tmp/mocks.yml');
   });
 
-  it('reaches the mocked invoice PDF at smocker.localhost from every service that fetches it', () => {
+  it('gives every service that fetches the mocked invoice PDF a loopback forwarder to Smocker', () => {
     for (const name of ['api', 'notification-worker', 'scheduler']) {
-      expect(stack[name].extra_hosts, name).toContain('smocker.localhost:host-gateway');
+      expect(stack[`${name}-smocker-loopback`].network_mode, name).toBe(`service:${name}`);
     }
   });
 
