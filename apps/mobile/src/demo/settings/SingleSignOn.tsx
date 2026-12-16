@@ -21,7 +21,7 @@ import {
   TextAction,
 } from '../../components/Summary.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { writtenTime } from '../clock.ts';
+import { writtenMoment } from '../clock.ts';
 import { dataHref } from './DataModel.ts';
 import { SeenBy } from './Frame.tsx';
 import { memberLooking } from './sample.ts';
@@ -73,7 +73,7 @@ type Opened = 'step' | 'switch' | 'required' | 'testAgain' | 'change' | 'remove'
 const JULIEN = 'julien@ire.events';
 
 function clock(): string {
-  return writtenTime(new Date(), 'en-GB');
+  return writtenMoment(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone);
 }
 
 /** Sign-in rules › Single sign-on (sc-610): an owner connects the identity provider, tests it, then switches it on. */
