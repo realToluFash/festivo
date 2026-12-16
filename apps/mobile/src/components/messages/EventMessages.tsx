@@ -3660,10 +3660,7 @@ export function EventMessages({
           phone={phone}
           least={footShrinks ? CHECK_FOOT : 0}
           revealCheck={
-            Platform.OS === 'android' &&
-            footShrinks &&
-            followingOpen &&
-            draft?.step.kind === 'check'
+            Platform.OS === 'android' && phone && followingOpen && draft?.step.kind === 'check'
           }
           revealCountdown={
             Platform.OS === 'android' &&
