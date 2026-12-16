@@ -1258,6 +1258,45 @@ describe('the From the menu line (sc-163895)', () => {
     expect(within(dialog).getByText(/Already on the budget as Wedding menu\./u)).toBeTruthy();
   });
 
+  it('clears a refused menu basis and blocks a repeat submission from Add a cost', async () => {
+    signedIn();
+    let lines = [DINNER];
+    const sent = serve({
+      'GET /api/events/ev_1/budget': () => json(budget({ lines, menu: MENU })),
+      'POST /api/events/ev_1/budget/lines': () => {
+        lines = [DINNER, MENU_LINE];
+        return problem(422, 'validation_failed', [
+          { propertyPath: 'basis', message: 'The budget already has a cost from the menu.' },
+        ]);
+      },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a cost' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add a cost' }));
+    const name = dialog.getByRole<HTMLInputElement>('textbox', { name: 'What it is' });
+    const menu = dialog.getByRole<HTMLInputElement>('radio', { name: /From the menu/u });
+    const perHead = dialog.getByRole('radio', { name: /Per head/u });
+    fireEvent.change(name, { target: { value: 'Wedding breakfast' } });
+    fireEvent.click(menu);
+    expect(dialog.getByRole('link', { name: 'Open the menu' })).toBeTruthy();
+    fireEvent.click(dialog.getByRole('button', { name: 'Add' }));
+
+    expect((await dialog.findByRole('alert')).textContent).toBe(
+      'The budget already has a cost from the menu.',
+    );
+    expect(menu.checked).toBe(false);
+    expect(dialog.queryByRole('link', { name: 'Open the menu' })).toBeNull();
+    expect(dialog.queryByText(/^No rate on this line\./u)).toBeNull();
+    expect(document.activeElement).toBe(perHead);
+    expect(name.value).toBe('Wedding breakfast');
+    expect(await dialog.findByText(/Already on the budget as Wedding menu\./u)).toBeTruthy();
+    expect(menu.disabled).toBe(true);
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Add' }));
+    expect(dialog.getByText('Choose how it is counted.')).toBeTruthy();
+    expect(sent.filter((one) => one.line === 'POST /api/events/ev_1/budget/lines')).toHaveLength(1);
+  });
+
   it('fills Category with Catering only while it is blank', async () => {
     signedIn();
     serve({ 'GET /api/events/ev_1/budget': () => json(budget({ menu: MENU })) });

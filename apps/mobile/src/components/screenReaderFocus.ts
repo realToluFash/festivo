@@ -69,6 +69,24 @@ export async function takeScreenReaderFocus(
   }
 }
 
+export function watchFocusHandoff(
+  view: ScreenReaderTarget | null,
+  key: string,
+  stops: readonly [string, string],
+): boolean {
+  const module = screenReaderFocusModule;
+  if (module?.watchFocusHandoff == null) return false;
+  const tag = view == null || !view.isConnected ? null : findNodeHandle(view);
+  if (tag == null) return false;
+
+  void module.watchFocusHandoff(tag, key, stops).catch(() => undefined);
+  return true;
+}
+
+export function stopFocusHandoff(key: string): void {
+  void screenReaderFocusModule?.stopFocusHandoff?.(key).catch(() => undefined);
+}
+
 export function watchListFocus(
   view: ViewInstance | null,
   sectionIds: readonly string[],

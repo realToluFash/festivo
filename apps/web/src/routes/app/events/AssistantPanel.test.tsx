@@ -8,6 +8,7 @@ import { __setSessionState, type Session } from '../../../session.ts';
 import { membership } from '../../../test-memberships.ts';
 import { AssistantPanel, AssistantProvider, AssistantTop } from './AssistantPanel.tsx';
 import { useShowEvent } from './EventNav.tsx';
+import { OFF_CHECK_MS } from './assistantParts.ts';
 
 const CHAT = 'POST /api/assistant/events/e1/chat';
 const SWITCH = 'GET /api/orgs/org_1/assistant';
@@ -37,7 +38,7 @@ function signedIn(): void {
     userId: 'u1',
     needsOrganisation: false,
     organisation,
-    organisations: [organisation],
+    organisations: [organisation, membership({ id: 'org_2' })],
     organisationCountry: null,
     timezone: 'Africa/Lagos',
     waitingFor: null,
@@ -53,6 +54,15 @@ function json(body: unknown, status = 200): Response {
     status,
     headers: { 'Content-Type': 'application/json' },
   });
+}
+
+function holdSwitch() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((reply) => {
+    resolve = reply;
+  });
+
+  return { promise, resolve };
 }
 
 function problem(code: string, status: number, headers: Record<string, string> = {}): Response {
@@ -148,7 +158,7 @@ function answer(text: string, lookedAt: string[] = [], references = {}): Respons
   );
 }
 
-function answering(answers: Record<string, (body: unknown) => Response>) {
+function answering(answers: Record<string, (body: unknown) => Response | Promise<Response>>) {
   const sent: { line: string; body: unknown; accept: string; signal: AbortSignal | null }[] = [];
 
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -166,8 +176,8 @@ function answering(answers: Record<string, (body: unknown) => Response>) {
   return sent;
 }
 
-function Area({ area }: { area: NavArea }) {
-  useShowEvent('e1', shownEvent);
+function Area({ area, event }: { area: NavArea; event: OrganisationEvent }) {
+  useShowEvent(event.id, event);
 
   return (
     <>
@@ -183,24 +193,18 @@ function Area({ area }: { area: NavArea }) {
 }
 
 function open(area: NavArea = 'guests') {
-  const view = render(
+  const inside = (at: NavArea, event: OrganisationEvent) => (
     <MemoryRouter>
-      <AssistantProvider eventId="e1">
-        <Area area={area} />
+      <AssistantProvider eventId={event.id}>
+        <Area area={at} event={event} />
       </AssistantProvider>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+  const view = render(inside(area, shownEvent));
 
   return {
     ...view,
-    moveTo: (next: NavArea) =>
-      view.rerender(
-        <MemoryRouter>
-          <AssistantProvider eventId="e1">
-            <Area area={next} />
-          </AssistantProvider>
-        </MemoryRouter>,
-      ),
+    moveTo: (next: NavArea, event = shownEvent) => view.rerender(inside(next, event)),
   };
 }
 
@@ -226,7 +230,101 @@ beforeEach(() => {
   signedIn();
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('the assistant switch for the current event (sc-177495)', () => {
+  it.each([false, true])('uses the initial setting after it resolves to on=%s', async (on) => {
+    const { promise, resolve } = holdSwitch();
+    answering({ [SWITCH]: () => promise });
+    open('overview');
+
+    expect(screen.queryByRole('button', { name: 'Assistant' })).toBeNull();
+    expect(screen.getByText('bell')).toBeTruthy();
+
+    await act(async () => resolve(json({ on, ownerChanges: true })));
+    expect(screen.queryAllByRole('button', { name: 'Assistant' })).toHaveLength(on ? 1 : 0);
+    if (on) {
+      fireEvent.click(button());
+      expect(panel()).toBeTruthy();
+    }
+  });
+
+  it('stays hidden on a failed read, recovers on the next poll and closes when switched Off', async () => {
+    vi.useFakeTimers();
+    let reply = problem('internal_error', 500);
+    const read = vi.fn(() => reply);
+    answering({ [SWITCH]: read });
+    open('overview');
+
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Assistant' })).toBeNull();
+
+    reply = json({ on: true, ownerChanges: true });
+    await act(() => vi.advanceTimersByTimeAsync(OFF_CHECK_MS));
+    fireEvent.click(button());
+    expect(panel()).toBeTruthy();
+
+    reply = json({ on: false, ownerChanges: true });
+    await act(() => vi.advanceTimersByTimeAsync(OFF_CHECK_MS));
+    expect(screen.queryByRole('button', { name: 'Assistant' })).toBeNull();
+    expect(panel()).toBeNull();
+  });
+
+  it('keeps an open panel and its draft when a poll fails after On', async () => {
+    vi.useFakeTimers();
+    const read = vi
+      .fn(() => problem('internal_error', 500))
+      .mockReturnValueOnce(json({ on: true, ownerChanges: true }));
+    answering({ [SWITCH]: read });
+    open('overview');
+
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    fireEvent.click(button());
+    type('How many guests are coming?');
+
+    await act(() => vi.advanceTimersByTimeAsync(OFF_CHECK_MS));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(button().getAttribute('aria-expanded')).toBe('true');
+    expect(panel()).toBeTruthy();
+    expect(input()).toHaveProperty('value', 'How many guests are coming?');
+  });
+
+  it.each([
+    { ...EVENT, id: 'e2' },
+    { ...EVENT, organisationId: 'org_2' },
+    { ...EVENT, id: 'e2', organisationId: 'org_2' },
+  ])('starts hidden on event $id in $organisationId even after On', async (next) => {
+    const { promise, resolve } = holdSwitch();
+    const read = vi.fn(() => promise).mockResolvedValueOnce(json({ on: true, ownerChanges: true }));
+    answering({ [SWITCH]: read, 'GET /api/orgs/org_2/assistant': read });
+    const view = open('overview');
+    await screen.findByRole('button', { name: 'Assistant' });
+
+    view.moveTo('overview', next);
+    expect(screen.queryByRole('button', { name: 'Assistant' })).toBeNull();
+
+    await act(async () => resolve(json({ on: false, ownerChanges: true })));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('button', { name: 'Assistant' })).toBeNull();
+  });
+
+  it('ignores an On reply from the event that was left', async () => {
+    const { promise, resolve } = holdSwitch();
+    answering({
+      [SWITCH]: () => promise,
+      'GET /api/orgs/org_2/assistant': () => json({ on: false, ownerChanges: true }),
+    });
+    const view = open('overview');
+    view.moveTo('overview', { ...EVENT, id: 'e2', organisationId: 'org_2' });
+
+    await act(async () => resolve(json({ on: true, ownerChanges: true })));
+    expect(screen.queryByRole('button', { name: 'Assistant' })).toBeNull();
+  });
+});
 
 describe('the assistant panel beside an event area (sc-3982)', () => {
   it('opens beside the area as a labelled region, says it is AI every time, and closes with Esc back to its button', async () => {
@@ -234,7 +332,7 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
     open();
 
     expect(panel()).toBeNull();
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
 
     expect(panel()).not.toBeNull();
     expect(panel()?.tagName).toBe('ASIDE');
@@ -262,7 +360,7 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
   it('follows the area in its Knows line and keeps the conversation', async () => {
     answering({ [CHAT]: () => answer('Twelve guests.', ['28 unseated guests']) });
     const view = open('guests');
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     send('How many?');
     await screen.findByText('Twelve guests.');
 
@@ -272,10 +370,10 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
     expect(screen.getByText('Twelve guests.')).toBeTruthy();
   });
 
-  it('sends nothing for an empty or spaces-only question', () => {
+  it('sends nothing for an empty or spaces-only question', async () => {
     const sent = answering({});
     open();
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
 
     expect((ask() as HTMLButtonElement).disabled).toBe(true);
     type('  \n  ');
@@ -291,7 +389,7 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
         answer('Three tables have room.', ['28 unseated guests', '3 tables with space']),
     });
     open();
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
 
     expect(screen.queryByRole('button', { name: 'Start again' })).toBeNull();
     send('Who still needs a seat?');
@@ -319,7 +417,7 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
         }),
     });
     open();
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     send('Who has a nut allergy?');
 
     expect((await screen.findByText('Lucas Moreau')).className).toBe('ap-guest');
@@ -330,7 +428,7 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
   it('starts again from the header, back to the empty panel with focus in the input, changing nothing in the event', async () => {
     const sent = answering({ [CHAT]: () => answer('Yes.') });
     open();
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     send('Is it on?');
     await screen.findByText('Yes.');
     const asked = sent.length;
@@ -347,7 +445,7 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
     let busy = true;
     answering({ [CHAT]: () => (busy ? problem('assistant_busy', 503) : answer('Done.')) });
     open();
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     send('Who is late?');
 
     await screen.findByText('The assistant is busy right now. Your question has been kept.');
@@ -361,7 +459,7 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
   it('holds Try again after a 429 until Retry-After has passed, then enables it by itself', async () => {
     answering({ [CHAT]: () => problem('too_many_attempts', 429, { 'Retry-After': '1' }) });
     open();
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     send('Who is late?');
 
     await screen.findByText('The assistant is busy right now. Your question has been kept.');
@@ -379,7 +477,7 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
   it('says Refused with no Try again, the question back in the input and not in the conversation', async () => {
     answering({ [CHAT]: () => problem('assistant_refused', 422) });
     open();
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     send('Write me a poem');
 
     await screen.findByText('The assistant cannot answer that.');
@@ -391,7 +489,7 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
   it('says Could not answer on a 500, with Try again enabled at once', async () => {
     answering({ [CHAT]: () => problem('internal_error', 500) });
     open();
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     send('Who is late?');
 
     await screen.findByText('The assistant could not answer. Your question has been kept.');
@@ -404,21 +502,13 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
   it('shows the button disabled with its line once an answer says the assistant is unavailable', async () => {
     answering({ [CHAT]: () => problem('assistant_unavailable', 503) });
     open();
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     send('Who is late?');
 
     await waitFor(() => expect(panel()).toBeNull());
     expect((button() as HTMLButtonElement).disabled).toBe(true);
     const line = screen.getByText('The assistant is not available right now.');
     expect(button().getAttribute('aria-describedby')).toBe(line.id);
-  });
-
-  it('shows no button while the organisation has the assistant off', async () => {
-    answering({ [SWITCH]: () => json({ on: false, ownerChanges: false }) });
-    open();
-
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Assistant' })).toBeNull());
-    expect(screen.getByText('bell')).toBeTruthy();
   });
 
   it('hides the button when an answer says the assistant is off', async () => {
@@ -433,11 +523,11 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
     expect(panel()).toBeNull();
   });
 
-  it('disables Ask offline and keeps the typed question', () => {
+  it('disables Ask offline and keeps the typed question', async () => {
     answering({});
     const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     open();
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     act(() => {
       window.dispatchEvent(new Event('offline'));
     });
@@ -449,7 +539,7 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
     online.mockRestore();
   });
 
-  it('replaces the input with Start again once the conversation holds 200 messages', () => {
+  it('replaces the input with Start again once the conversation holds 200 messages', async () => {
     answering({});
     const turn = { question: 'q', answer: 'a', lookedAt: [], names: {} };
     localStorage.setItem(
@@ -457,7 +547,7 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
       JSON.stringify({ sessionId: 's1', turns: Array.from({ length: 100 }, () => turn) }),
     );
     open();
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
 
     expect(screen.getByText('This conversation is full. Start again to ask more.')).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
@@ -468,7 +558,7 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
     expect(document.activeElement).toBe(input());
   });
 
-  it('opens a kept conversation on its latest turn, and again after it is closed', () => {
+  it('opens a kept conversation on its latest turn, and again after it is closed', async () => {
     const restore = scrolling();
     try {
       answering({});
@@ -480,7 +570,7 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
       }));
       localStorage.setItem('soirely:assistant:u1:e1', JSON.stringify({ sessionId: 's1', turns }));
       open();
-      fireEvent.click(button());
+      fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
       expect(body().scrollTop).toBe(FOOT);
 
       fireEvent.keyDown(input(), { key: 'Escape' });
@@ -510,7 +600,7 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
       }));
       localStorage.setItem('soirely:assistant:u1:e1', JSON.stringify({ sessionId: 's1', turns }));
       open();
-      fireEvent.click(button());
+      fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
       send('Who still needs a seat?');
       await settled();
 
@@ -535,7 +625,7 @@ describe('answers that appear as they are written (sc-3988)', () => {
       const replies = streams.map((one) => one.response);
       answering({ [CHAT]: () => replies.shift() as Response });
       open();
-      fireEvent.click(button());
+      fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
       send('Who still needs a seat?');
       streams[0]?.write('text', { text: 'Three tables ', references: {} });
       await screen.findByText(/Three tables/);
@@ -563,7 +653,7 @@ describe('answers that appear as they are written (sc-3988)', () => {
     const stream = streaming();
     const sent = answering({ [CHAT]: () => stream.response });
     open();
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     send('Who still needs a seat?');
 
     expect(stop()).toBeTruthy();
@@ -608,7 +698,7 @@ describe('answers that appear as they are written (sc-3988)', () => {
     const stream = streaming();
     const sent = answering({ [CHAT]: () => stream.response });
     open();
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     send('Who still needs a seat?');
     stream.write('text', { text: 'Three tables ', references: {} });
     await screen.findByText(/Three tables/);
@@ -629,7 +719,7 @@ describe('answers that appear as they are written (sc-3988)', () => {
     const replies = [streaming().response, answer('Yes.')];
     const sent = answering({ [CHAT]: () => replies.shift() as Response });
     open();
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     send('Who still needs a seat?');
     fireEvent.click(stop());
 
@@ -652,7 +742,7 @@ describe('answers that appear as they are written (sc-3988)', () => {
     const replies = [stream.response, answer('Three tables have room.')];
     const sent = answering({ [CHAT]: () => replies.shift() as Response });
     open();
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     send('Who still needs a seat?');
     stream.write('text', { text: 'Three tables ', references: {} });
     stream.end();
@@ -680,7 +770,7 @@ describe('answers that appear as they are written (sc-3988)', () => {
     answering({ [CHAT]: () => stream.response });
     const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
     open();
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     send('Who still needs a seat?');
     stream.end();
     await screen.findByText('The answer was cut off.', { selector: '.ap-cut > p' });
@@ -712,7 +802,7 @@ describe('answers that appear as they are written (sc-3988)', () => {
       const queue = [() => stream.response, ...replies];
       const sent = answering({ [CHAT]: () => (queue.shift() as () => Response)() });
       open();
-      fireEvent.click(button());
+      fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
       send('Who still needs a seat?');
       stream.write('text', { text: 'Three tables ', references: {} });
       stream.end();
@@ -814,7 +904,7 @@ describe('answers that appear as they are written (sc-3988)', () => {
     const stream = streaming();
     answering({ [CHAT]: () => stream.response });
     open();
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     send('Write me a poem');
     stream.write('error', {
       type: 'https://soirely.com/errors/assistant_refused',
@@ -832,7 +922,7 @@ describe('answers that appear as they are written (sc-3988)', () => {
     const stream = streaming();
     answering({ [CHAT]: () => stream.response });
     open();
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     send('Write me a poem');
     stream.write('text', { text: 'Roses are ', references: {} });
     await screen.findByText(/Roses are/);
@@ -866,7 +956,7 @@ describe('Overview asks where the event stands (sc-3992)', () => {
     holding(['events.read']);
     const sent = answering({ [CHAT]: () => answer('Nothing is late.', ['no dates']) });
     open('overview');
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
 
     expect(chip('Summarise where we stand')).not.toBeNull();
     expect(chip('What’s late?')).not.toBeNull();
@@ -884,7 +974,7 @@ describe('Overview asks where the event stands (sc-3992)', () => {
     holding(OWNER);
     const owner = answering({ [CHAT]: () => answer('Fine.') });
     const view = open('overview');
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     fireEvent.click(chip('Summarise where we stand') as HTMLElement);
     await screen.findByText('Fine.');
 
@@ -905,7 +995,7 @@ describe('Overview asks where the event stands (sc-3992)', () => {
     holding(['events.read', 'guests.read']);
     const member = answering({ [CHAT]: () => answer('Fine.') });
     open('overview');
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     fireEvent.click(chip('Summarise where we stand') as HTMLElement);
     await screen.findByText('Fine.');
 
@@ -922,7 +1012,7 @@ describe('Overview asks where the event stands (sc-3992)', () => {
     holding(OWNER);
     const sent = answering({ [CHAT]: () => answer('Fine.') });
     open('guests');
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
 
     expect(chip('Summarise where we stand')).toBeNull();
     send('How many?');
@@ -940,7 +1030,7 @@ describe('Overview asks where the event stands (sc-3992)', () => {
         ),
     });
     open('overview');
-    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     send('Where do we stand?');
 
     const dates = await screen.findByRole('link', { name: 'All dates' });

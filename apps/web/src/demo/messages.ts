@@ -237,6 +237,13 @@ const FOLLOW_GONE_STATES = [
   { key: 'followGone', name: 'A follow-up, nobody left' },
 ] as const;
 
+/** sc-182975: Write it once when the guest list did not load, and what its Try again finds. */
+const LIST_FAILED_STATES = [
+  { key: 'composeListFailed', name: 'The guest list did not load, Try again loads it' },
+  { key: 'composeListFailedAgain', name: 'The guest list did not load, Try again fails once more' },
+  { key: 'composeListFailedNobody', name: 'The guest list did not load, Try again finds nobody' },
+] as const;
+
 /** sc-178072: a follow-up that failed while an earlier Cancel was held keeps its Not sent line beside the cancelled one. */
 export const CANCEL_BESIDE_STATES = [
   {
@@ -425,6 +432,7 @@ export const MESSAGE_STATES = [
   ...CANCEL_BESIDE_STATES,
   ...FOLLOW_GONE_STATES,
   ...FAILED_STATES,
+  ...LIST_FAILED_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -489,7 +497,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !MANY_DONE_STATES.some((many) => many.key === one.key) &&
         !CANCEL_BESIDE_STATES.some((beside) => beside.key === one.key) &&
         !FOLLOW_GONE_STATES.some((gone) => gone.key === one.key) &&
-        !FAILED_STATES.some((failed) => failed.key === one.key),
+        !FAILED_STATES.some((failed) => failed.key === one.key) &&
+        !LIST_FAILED_STATES.some((failed) => failed.key === one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -667,6 +676,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'A request that did not go: an answer or a sort (sc-3976)',
     states: FAILED_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: 'Write it once with a guest list that did not load (sc-182975)',
+    states: LIST_FAILED_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -3580,6 +3596,8 @@ export interface Draft {
   goneSaid?: PersonId | undefined;
   /** Nobody was left in Preview as: Preview is not offered while To is this one. */
   nobodyLeft?: { name: string; to: Audience };
+  /** sc-182975: the guest list did not load, and this many more Try agains fail too. */
+  listFails?: number | undefined;
   seeAll?: boolean;
   hour?: Hour;
   invite?: InviteDraft;
@@ -4729,6 +4747,20 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       };
     case 'previewNobody':
       return compose(base, { kind: 'who', conditions: [] }, 'write');
+    case 'composeListFailed':
+    case 'composeListFailedAgain':
+      return {
+        ...base,
+        pane: { kind: 'compose' },
+        draft: { ...draftOf(COMING), listFails: state === 'composeListFailed' ? 0 : 1 },
+      };
+    case 'composeListFailedNobody': {
+      const nobody = compose(base, { kind: 'who', conditions: [] }, 'write');
+
+      return nobody.draft == null
+        ? nobody
+        : { ...nobody, draft: { ...nobody.draft, listFails: 0 } };
+    }
     case 'previewGoneLast': {
       const to = choseAudience([idOf('Camille Dubois')]);
 

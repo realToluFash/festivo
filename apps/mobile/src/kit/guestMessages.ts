@@ -566,12 +566,10 @@ export function reachedHeaderLine(
 /** "To Coming · 96 · Email and SMS", the one line a phone's check shows in place of To and its chips, as the app demo has it (sc-126757). */
 export function checkLine(
   t: TFunction,
-  chip: string,
+  to: string,
   channels: readonly GuestMessageChannel[],
   locale: string,
 ): string {
-  const to = t('eventMessages.toAudience', { audience: chip });
-
   return channels.length === 0
     ? to
     : `${to} · ${listFormat(locale, { type: 'conjunction' }).format(
@@ -846,25 +844,26 @@ export function followFoot(
   return newest.state === 'countdown' ? 'off' : 'on';
 }
 
-/** The locked To of a follow-up: the first message's audience and how many it went to. */
-export function followChip(
+export function followAudience(
   t: TFunction,
   first: Pick<GuestMessageSummary, 'audience' | 'conditions'> &
     Partial<Pick<GuestMessageSummary, 'kind' | 'changeAudience'>>,
   people: number,
   locale: string,
-): string {
+): { chip: string; to: string } {
   if (first.kind === 'change' && first.changeAudience?.gone === true) {
-    return t('tellGuests.goneAudience');
+    const chip = t('tellGuests.goneAudience');
+    return { chip, to: t('eventMessages.toAudience', { audience: chip }) };
   }
 
   const only = first.conditions?.length === 1 ? first.conditions[0]?.type : undefined;
-  const audience =
+  const chipWord =
     first.audience === 'all'
       ? t('eventMessages.allGuests')
       : first.audience === 'conditions' && (only === 'coming' || only === 'notReplied')
         ? t(TO_WORD[only])
-        : toWords(t, first);
+        : null;
+  const chip = `${chipWord ?? toWords(t, first)} · ${numberFormat(locale).format(people)}`;
 
-  return `${audience} · ${numberFormat(locale).format(people)}`;
+  return { chip, to: chipWord == null ? chip : t('eventMessages.toAudience', { audience: chip }) };
 }

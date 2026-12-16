@@ -1,5 +1,6 @@
 import {
   type KeyboardEvent,
+  type ReactNode,
   useEffect,
   useEffectEvent,
   useId,
@@ -12,6 +13,11 @@ import { currentLocale } from '../i18n/index.ts';
 import { newestInView } from '../newestInView.ts';
 import { BellRow, MessagesBell } from './MessagesBell.tsx';
 import { offButton } from '../offButton.ts';
+import { useLater } from '../useLater.ts';
+import {
+  INVITE_LIST_FILL_MS,
+  InviteGuestListFailure,
+} from '../routes/app/events/InviteGuestListFailure.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import {
   type Check,
@@ -101,12 +107,41 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   const toWords = useToRowWords();
   const pill = draft == null ? '' : toWords.pill(draft.to, event.book);
   const tight = useToRowTight(toRow, `${pill} ${toWords.lang} ${draft?.step ?? ''}`);
+  const listLater = useLater();
+  const [listTries, setListTries] = useState(0);
+  const [listChecking, setListChecking] = useState(false);
+  const latest = useRef(draft);
 
   useEffect(() => viewed(), [viewed]);
+  useEffect(() => {
+    latest.current = draft;
+  });
 
   if (draft == null) return null;
 
   const current = draft;
+  const listFailed = draft.listFails != null;
+
+  function loadList(): void {
+    if (listChecking) return;
+    setListChecking(true);
+    listLater(INVITE_LIST_FILL_MS, () => {
+      setListChecking(false);
+      const now = latest.current ?? current;
+      const fails = now.listFails ?? 0;
+
+      if (fails > 0) {
+        act({ kind: 'draft', draft: { listFails: fails - 1 } });
+        setListTries((tries) => tries + 1);
+        return;
+      }
+      const onRetry = document.activeElement?.closest('.mgi-list-failed') != null;
+
+      act({ kind: 'draft', draft: { listFails: undefined } });
+      if (!onRetry) return;
+      focus((countOf(now.to, event.book.groups) ?? 0) === 0 ? 'to-chip' : 'preview');
+    });
+  }
   const following = !isNew(draft.thread) || outsIn(inbox, draft.thread).length > 0;
 
   function send(): void {
@@ -326,12 +361,26 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
             refused={refused}
             wrong={wrong}
             follows={draft.follows}
+            listFailed={
+              listFailed ? (
+                <InviteGuestListFailure
+                  message={PW.listFailed}
+                  retryLabel={PW.tryAgain}
+                  key={listTries}
+                  again={listTries > 0}
+                  checking={listChecking}
+                  onRetry={loadList}
+                />
+              ) : null
+            }
             previewOff={
-              draft.nobodyLeft?.to === draft.to
-                ? filled(PW.nobodyLeft, { name: draft.nobodyLeft.name })
-                : (countOf(draft.to, event.book.groups) ?? 0) === 0
-                  ? PW.nobodyToPreview
-                  : null
+              listFailed
+                ? null
+                : draft.nobodyLeft?.to === draft.to
+                  ? filled(PW.nobodyLeft, { name: draft.nobodyLeft.name })
+                  : (countOf(draft.to, event.book.groups) ?? 0) === 0
+                    ? PW.nobodyToPreview
+                    : null
             }
             onDraft={(next) => {
               if (next.subject != null) fixed('subject', next);
@@ -528,6 +577,7 @@ export function Composer({
   onDraft,
   editing,
   previewOff = null,
+  listFailed = null,
   follows,
 }: {
   draft: Pick<Draft, 'subject' | 'body' | 'seed' | 'opens'>;
@@ -539,6 +589,7 @@ export function Composer({
   onDraft: (draft: Partial<Draft>) => void;
   editing?: { onChangeWhen: () => void };
   previewOff?: string | null;
+  listFailed?: ReactNode;
   follows?: number | undefined;
 }) {
   const words = useFooterWords();
@@ -643,7 +694,7 @@ export function Composer({
             className="desk-text mg-preview-tool"
             data-focus="preview"
             aria-describedby={previewOff == null ? undefined : offId}
-            {...offButton(previewOff != null)}
+            {...offButton(previewOff != null || listFailed != null)}
             onClick={onPreview}
           >
             <Glyph name="eye" size={17} weight={2.2} />
@@ -689,6 +740,7 @@ export function Composer({
           <span>{previewOff}</span>
         </p>
       )}
+      {tools && listFailed}
       {follows != null && <FollowLine count={follows} />}
     </form>
   );
