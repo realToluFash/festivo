@@ -198,6 +198,53 @@ class TabCycleTest {
     }
   }
 
+  @Test
+  fun `cycles through empty Plan and List and the visible tabs in both directions`() {
+    activity.setContentView(root)
+    for (landscape in listOf(false, true)) {
+      for (showingPlan in listOf(false, true)) {
+        for (alerts in listOf(false, true)) {
+          root.removeAllViews()
+          val page = group(root, "page")
+          val scroll = ScrollView(activity).also { page.addView(it, 320, 180) }
+          val body = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            scroll.addView(this)
+          }
+          val back = stop(body)
+          val courses = List(3) { stop(body) }
+          stop(body).isEnabled = false
+          val thresholds = stop(body)
+          val views = group(body, "views")
+          val going = stop(views)
+          val plan = stop(views)
+          val list = stop(views)
+          val columns = group(body, "columns").apply {
+            orientation = if (landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+          }
+          val emptyCard = group(columns, if (showingPlan) "empty-plan" else "empty-list")
+          emptyCard.addView(View(activity))
+          val showList = if (showingPlan) listOf(stop(emptyCard)) else emptyList()
+          val alertButtons = if (alerts) List(2) { stop(group(columns, "alert-$it")) } else emptyList()
+          val bar = group(root, "bar")
+          val tabs = List(4) { stop(bar) }
+          val order = listOf(back) + courses + listOf(thresholds, going, plan, list) +
+            showList + alertButtons + tabs
+
+          assertTrue(back.requestFocus())
+          for (target in order.drop(1) + back) {
+            assertTrue(cycle.move(root, root.findFocus(), tab()))
+            assertSame(target, root.findFocus())
+          }
+          for (target in order.drop(1).asReversed() + back) {
+            assertTrue(cycle.move(root, root.findFocus(), tab(KeyEvent.META_SHIFT_ON)))
+            assertSame(target, root.findFocus())
+          }
+        }
+      }
+    }
+  }
+
   private fun tab(modifiers: Int = 0) =
     KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB, 0, modifiers)
 
