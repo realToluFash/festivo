@@ -1119,3 +1119,5 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   La opción «Impedir que {{guest}} escriba desde su página» afecta al envío desde esa página.
 
 - **16 dic. 2026. Conversaciones terminadas en la web** (sc-173030). El aviso al intentar poner una conversación en espera cita el encabezado de la sección, «Terminadas».
+
+- **Comparar planes** (sc-183694). Los nombres **Solo** y **Agency** conservan su grafía. En Comparar planes, «plaza de equipo» sigue el glosario y la forma `many` lleva «de» ante el sustantivo.

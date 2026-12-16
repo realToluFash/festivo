@@ -13,6 +13,7 @@ use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\ChangeNotices\ChangeLine;
 use App\Domain\Messaging\ChangeNotices\ChangeNoticeWording;
+use App\Domain\Messaging\ChangeNotices\UntoldChanges;
 use App\Domain\Messaging\EventGate;
 use App\Domain\Messaging\Interfaces\BeforeYouComeNoticeInterface;
 use App\Domain\Messaging\Interfaces\GuestInvitingInterface;
@@ -448,7 +449,8 @@ final readonly class GuestMessageSender
     private function insert(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, GuestMessageKind $kind, bool $again, array $rates, ?array $approvals, ?array $changeDetails, bool $remindersBySms): GuestMessageSent
     {
         return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $kind, $again, $rates, $approvals, $changeDetails, $remindersBySms): GuestMessageSent {
-            $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, atOnce: $this->atOnceOf($event, $kind, $changeDetails), changeLines: self::changeLines($changeDetails), followUp: null !== $conversation);
+            $changeLines = self::changeLines($changeDetails);
+            $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, atOnce: GuestMessageKind::Change === $kind ? ChangeLine::atOnce($changeLines, $event, $this->clock->now()) : [], changeLines: $changeLines, followUp: null !== $conversation);
             $this->assertReachable($plan, $kind);
             $now = $this->clock->now();
             $audience = GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions);
@@ -479,6 +481,7 @@ final readonly class GuestMessageSender
                 'again' => $again,
                 'reminders_by_sms' => $remindersBySms,
                 'change_details' => null === $changeDetails ? null : Json\encode($changeDetails),
+                'change_audience_counts' => null === $changeDetails ? null : Json\encode(Dict\from_entries(Vec\map(UntoldChanges::items($changeLines), static fn (array $item): array => [$item['kind'], $item['guests']]))),
             ], ['created_at' => Types::DATETIME_IMMUTABLE, 'went_at' => Types::DATETIME_IMMUTABLE, 'again' => Types::BOOLEAN, 'reminders_by_sms' => Types::BOOLEAN]);
 
             $this->audit($event, $id, $plan, $by->getId()->toRfc4122(), $by->getName());

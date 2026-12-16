@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
+import { ChangeReceiptItems } from '../routes/app/events/ChangeNoticeItems.tsx';
 import { DeliveryMark } from './DeliveryMark.tsx';
 import {
   type Delivery,
@@ -168,16 +169,7 @@ export function SoirelyCard({
         <Glyph name={glyph} size={16} />
         <div className="mg-soirely-words">
           {title != null && <p className="mg-soirely-title">{title}</p>}
-          {items.length > 0 && (
-            <ul className="mg-soirely-items">
-              {items.map((item) => (
-                <li key={item.line}>
-                  <p>{item.line}</p>
-                  <p className="mg-soirely-audience">{item.audience}</p>
-                </li>
-              ))}
-            </ul>
-          )}
+          {items.length > 0 && <ChangeReceiptItems items={items} />}
           {lines.map((line) => (
             <p key={line}>{line}</p>
           ))}

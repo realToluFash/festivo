@@ -248,7 +248,23 @@ export const PASTED_STATES = [
   'pastedDiscard',
   'pasted250',
   'pastedRemoved',
+  'pastedOverLimit',
+  'pastedOverLimitAsk',
+  'pastedLimitRefused',
 ] as const;
+
+/** sc-181860: a pasted list past the plan limit meets the review's wall as Pick from contacts does. */
+export const PASTED_PLAN = {
+  pastedOverLimit: 'overLimit',
+  pastedOverLimitAsk: 'overLimitAsk',
+  pastedLimitRefused: 'limitRefused',
+} as const;
+
+export function pastedPlanOf(state: string | null): ReviewState | null {
+  return state != null && state in PASTED_PLAN
+    ? PASTED_PLAN[state as keyof typeof PASTED_PLAN]
+    : null;
+}
 
 export const REVIEW_STATES = [
   'review',
@@ -479,7 +495,7 @@ export function eventOf(state: GuestsState | null): string {
   if (isIn(PAST_DRAFT_STATES, state)) return PAST_DRAFT;
   if (state === 'draftLink' || state === 'pausedLink') return OWN_SAMPLE[LINK_PHASE[state]];
   if (isIn(EMPTY_PHASE_STATES, state)) return EMPTY_PHASE[state].event;
-  if (isIn(PLAN_STATES, state)) return PLAN.ireti;
+  if (isIn(PLAN_STATES, state) || pastedPlanOf(state) != null) return PLAN.ireti;
   return WEDDING;
 }
 
