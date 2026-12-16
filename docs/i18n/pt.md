@@ -1151,3 +1151,5 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   aparecia foi aberta. O controlo de escrita refere-se à «própria página» do convidado.
 
 - **16 dez. 2026. Conversas concluídas e ficha do convidado** (sc-173030). Se não for possível pôr a conversa em espera na web, o aviso cita o título da secção «Concluídas». Na ficha, «Conversa do convidado» e «Página do convidado» identificam a quem pertencem, tanto na web como na aplicação.
+
+- **Comparar planos** (sc-183694). Os nomes **Solo** e **Agency** mantêm a grafia. Em Comparar planos, use «lugar de equipa», como no glossário. A forma `many` leva «de» antes do nome.
