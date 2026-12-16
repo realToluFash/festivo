@@ -18,6 +18,7 @@ export interface Covered {
   match: 'email' | 'mobile' | null;
   companionOf: string | null;
   deletedEvent: boolean;
+  erased: boolean;
 }
 
 const record = (
@@ -36,6 +37,7 @@ const record = (
   match: null,
   companionOf: null,
   deletedEvent: false,
+  erased: false,
   ...more,
 });
 
@@ -112,8 +114,10 @@ export function companionOf(name: string): string {
   return `Companion of ${name}`;
 }
 
-/** A record's title: an unnamed companion is named as everywhere else (sc-180977), counting its household's blank places in order. */
+/** A record's title: an erased record reads Erased guest because the erasure says so, not because its name is missing; an unnamed companion is named as everywhere else (sc-180977), counting its household's blank places in order. */
 export function coveredTitle(one: Covered, records: readonly Covered[]): string {
+  if (one.erased) return THEIR_WORDS.erasedName;
+
   const name = one.name?.trim() ?? '';
 
   if (name !== '') return name;

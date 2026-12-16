@@ -92,6 +92,18 @@ describe('A guest’s request and Their data (sc-30193)', () => {
     expect(coveredTitle({ ...COVERED[0]!, name: null }, COVERED)).toBe('Erased guest');
   });
 
+  it('reads Erased guest from the erasure, for the holder and a companion alike, never from a missing name', () => {
+    const erased = COVERED.map((one) =>
+      one.eventId === 'evt-ireti-2' ? { ...one, name: null, erased: true } : one,
+    );
+
+    expect(
+      erased.filter((one) => one.eventId === 'evt-ireti-2').map((one) => coveredTitle(one, erased)),
+    ).toEqual(['Erased guest', 'Erased guest', 'Erased guest', 'Erased guest']);
+    expect(coveredTitle({ ...COVERED[1]!, erased: true }, COVERED)).toBe('Erased guest');
+    expect(coveredTitle(COVERED[3]!, COVERED)).toBe('Guest of Dr Emeka Nwosu');
+  });
+
   it('found from Data and control, gives every record but a companion its match line', () => {
     expect(entryOf('emeka.nwosu@nhs.net')).toBe('email');
     expect(entryOf('+44 7700 900231')).toBe('mobile');
