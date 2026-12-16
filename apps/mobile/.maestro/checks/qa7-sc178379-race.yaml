@@ -1,0 +1,60 @@
+# sc-178379: FIRST on EV, with a follow-up typed while its last recipient is still on the list; the tester removes that guest during the pause, then Send. What the app says to the 409.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 40000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 60000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: And parking
+- assertVisible:
+    id: messages.body
+- takeScreenshot: race-typed-${LAYOUT}
+- extendedWaitUntil:
+    visible:
+      id: never-there
+    timeout: 25000
+    optional: true
+- assertVisible:
+    id: messages.body
+- takeScreenshot: race-after-removal-${LAYOUT}
+- tapOn:
+    id: messages.send
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: never-there
+    timeout: 6000
+    optional: true
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: race-sent-${LAYOUT}
+- runFlow:
+    when:
+      visible:
+        id: messages.check.go
+    commands:
+      - tapOn:
+          id: messages.check.go
+      - extendedWaitUntil:
+          visible:
+            id: never-there
+          timeout: 6000
+          optional: true
+      - assertVisible:
+          id: 'messages\..*'
+      - takeScreenshot: race-go-${LAYOUT}

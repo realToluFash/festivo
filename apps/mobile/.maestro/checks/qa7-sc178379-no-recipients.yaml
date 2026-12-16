@@ -1,0 +1,16 @@
+# sc-178379: the conversation FIRST on EV, whose original recipients were all removed or erased; the disabled composer's guest-list line, in each locale. LAYOUT names the shots.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 40000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      text: 'Hello'
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: no-recipients-${LAYOUT}
