@@ -22,18 +22,15 @@ import { codesLine } from '../../kit/securityPage.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import {
-  APP_CHOICE,
-  CARD_LINE,
+  appChoice,
   type FactorRow,
   type KeyMode,
   factorRows,
   type Factors,
   offersAddApp,
   offersAddPasskey,
-  PASSKEY_REFUSED,
   passkeyChoice,
   type Unlock,
-  WAITING,
 } from './PasskeysModel.ts';
 
 /** The Two-factor card with passkeys: each factor newest first, Recovery codes, then what can be added. */
@@ -73,7 +70,7 @@ export function PasskeyFactorsSection({
   onAddApp: () => void;
 }) {
   const { t } = useTranslation();
-  const rows = factorRows(factors, locale);
+  const rows = factorRows(factors, locale, t);
   const turnOff = (
     <TextAction
       ref={turnOffRef}
@@ -125,7 +122,7 @@ export function PasskeyFactorsSection({
   });
 
   return (
-    <Section title={t('twoFactorCard.title')} foot={CARD_LINE}>
+    <Section title={t('twoFactorCard.title')} foot={t('passkey.ownDevice')}>
       <RowList
         items={[
           ...rows.map((row) =>
@@ -219,13 +216,14 @@ function SheetStandIn({
 }
 
 export function Waiting() {
-  useReadOut(WAITING);
+  const { t } = useTranslation();
+  useReadOut(t('passkey.waiting'));
 
   return (
     <View style={styles.waiting} accessible>
       <TurningMark side={16} />
       <Text size={15} weight="medium" style={styles.secondary}>
-        {WAITING}
+        {t('passkey.waiting')}
       </Text>
     </View>
   );
@@ -263,7 +261,7 @@ export function PasskeyScreen({
   const { t } = useTranslation();
   const [sheet, setSheet] = useState(startSheet);
   const [refused, setRefused] = useState(startRefused);
-  const choice = passkeyChoice(unlock);
+  const choice = passkeyChoice(unlock, t);
 
   function openSheet(): void {
     setRefused(false);
@@ -331,8 +329,8 @@ export function PasskeyScreen({
               inset: LEAD_INSET,
               row: (
                 <Row
-                  title={APP_CHOICE.title}
-                  line={APP_CHOICE.line}
+                  title={appChoice(t).title}
+                  line={appChoice(t).line}
                   lead={<LineIcon name="shield" />}
                   opens
                   off={sheet}
@@ -377,7 +375,7 @@ export function PasskeyScreen({
     >
       <Line text={lead} />
       {sheet && <Waiting />}
-      {refused && <FieldError message={PASSKEY_REFUSED} />}
+      {refused && <FieldError message={t('passkey.refused')} />}
       <View style={styles.ways}>
         <PrimaryButton
           label="Use a passkey"
