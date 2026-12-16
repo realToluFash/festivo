@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
+import { Glyph as LineGlyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Sheet } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -914,7 +915,7 @@ function GiveSheet({
                     {c.inHand}
                   </Text>
                 </View>
-                <Glyph paths={PATHS.given} ink={tokens.colorAccentText} side={18} />
+                <LineGlyph name="arrow" ink={tokens.colorAccentText} size={18} weight={2.4} />
               </Pressable>
             ))
           )}

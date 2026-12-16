@@ -333,7 +333,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
   }
 
   function remove(): void {
-    const after = removeMany(list, selected);
+    const after = removeMany(list, selected, ids);
 
     setList(after.list);
     setSelected(after.removed.length > 0 ? NONE : selected);
@@ -381,7 +381,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
 
   function pressRemove(): void {
     if (over(count)) return;
-    const asked = removeQuestion(list, selected);
+    const asked = removeQuestion(list, selected, ids);
 
     if (asked.goes === 0) {
       done({ kind: 'nothingRemoved', stayed: asked.stays });
@@ -438,7 +438,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
     setGroupFilters([]);
   }
 
-  const asked = asking ? removeQuestion(list, selected) : null;
+  const asked = asking ? removeQuestion(list, selected, ids) : null;
   const said = (
     <Said
       words={words}
