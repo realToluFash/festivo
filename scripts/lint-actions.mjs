@@ -14,6 +14,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 export const VERSION = '1.7.7';
 const IMAGE = `rhysd/actionlint:${VERSION}`;
@@ -21,6 +22,12 @@ const DIR = '.github/workflows';
 
 export function isPinnedVersion(versionOutput) {
   return versionOutput?.split('\n')[0]?.trim() === VERSION;
+}
+
+export function ciMismatch(versionOutput, env) {
+  if (!env.CI || isPinnedVersion(versionOutput)) return null;
+  const found = versionOutput?.split('\n')[0]?.trim() || 'none';
+  return `actionlint on PATH is ${found}, this script pins ${VERSION}. On CI the Docker fallback would pull from Docker Hub; align ACTIONLINT_VERSION in .github/workflows/pull-request.yml with VERSION in scripts/lint-actions.mjs.`;
 }
 
 function main() {
@@ -32,6 +39,12 @@ function main() {
   const local = spawnSync('actionlint', ['-version'], { encoding: 'utf8' });
   if (local.status === 0 && isPinnedVersion(local.stdout)) {
     return spawnSync('actionlint', [], { stdio: 'inherit' }).status ?? 1;
+  }
+
+  const mismatch = ciMismatch(local.status === 0 ? local.stdout : undefined, process.env);
+  if (mismatch != null) {
+    console.error(mismatch);
+    return 1;
   }
 
   if (spawnSync('docker', ['info'], { stdio: 'ignore' }).status !== 0) {
@@ -48,6 +61,6 @@ function main() {
   return result.status ?? 1;
 }
 
-if (process.argv[1] != null && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
+if (process.argv[1] != null && import.meta.url === pathToFileURL(process.argv[1]).href) {
   process.exit(main());
 }
