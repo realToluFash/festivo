@@ -164,13 +164,15 @@ function eventWhen(id: string): string {
   return whenOf(cardOf(event, clockOf(null)));
 }
 
+const IRE_EVENT_ID = 'evt-wed-4';
+
 export const IRE_PLACE: EventPlace = {
   organisation: ORGANISATION,
   country: 'GB',
   initials: 'IE',
   event: EVENT,
-  eventId: 'evt-wed-4',
-  when: eventWhen('evt-wed-4'),
+  eventId: IRE_EVENT_ID,
+  when: eventWhen(IRE_EVENT_ID),
 };
 
 export interface PeopleViewer {
