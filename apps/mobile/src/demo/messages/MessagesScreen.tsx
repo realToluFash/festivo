@@ -506,6 +506,13 @@ export function MessagesScreen({
   }, [m.bell, phone]);
   useAnchorFollowsTurn(bellRef, m.bell && !phone && bellAt != null, setBellAt);
 
+  const focusAwayBody = (sameKey: boolean) => {
+    if (!sameKey) {
+      focusBody.current = true;
+      return;
+    }
+    setTimeout(() => bodyRef.current?.focus(), 400);
+  };
   const open = (id: RowId) => {
     setHeldOpen(false);
     setAutoOpen(false);
@@ -519,6 +526,7 @@ export function MessagesScreen({
     if (id.kind === 'draft') {
       dispatch({ type: 'openThread', id: id.id });
       if (away && phone) dispatch({ type: 'told', words: W.cancelled });
+      if (away && !phone) focusAwayBody(m.open?.kind === 'draft');
     } else dispatch({ type: 'open', open: id });
   };
   const onNew = (picking: boolean) => {
