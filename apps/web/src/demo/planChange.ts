@@ -44,6 +44,8 @@ export const PLAN_CHANGE_STATES = [
   'buy_confirming',
   'on_solo',
   'compare_solo',
+  'compare_elsewhere',
+  'buy_elsewhere',
   'on_agency',
   'compare_agency',
   'move_up_ask',
@@ -64,6 +66,10 @@ export interface PlanChangeStart {
   state: PlanChangeState;
   currency: Currency;
   buyer: Buyer;
+  /** The billing account's country (sc-181855), which prices checkout. */
+  country: string;
+  /** The country Compare plans' picker shows when it opens, where the buyer browsed another. */
+  shown: string | null;
 }
 
 export type Plan = 'free' | 'confirming' | PaidKey;
@@ -98,6 +104,10 @@ export interface Start {
   buying: Buying | null;
   /** Where a move up or a downgrade goes, and where a scheduled move lands (sc-181853). */
   to: PlanKey;
+  /** Buy asked first, as the billing country's price differs from the one shown (sc-181855). */
+  confirm: Buying | null;
+  /** The country Compare plans opens on, when not the billing account's. */
+  browsed: string | null;
 }
 
 /** Whether the state starts on Enterprise, so Plan and billing reads sc-3934's Enterprise sample under it. */
@@ -128,6 +138,8 @@ function startOf(state: PlanChangeState, now: number): Start {
     comparePeriod: 'month',
     buying: null,
     to: 'free',
+    confirm: null,
+    browsed: null,
   };
   const buyingSolo: Buying = { plan: 'solo', period: 'month' };
   const onSolo: Start = { ...base, plan: 'solo', meter: SOLO_METER };
@@ -218,6 +230,10 @@ function startOf(state: PlanChangeState, now: number): Start {
         today: MID_PERIOD,
         renews: renewalAfter(MID_PERIOD, 'month'),
       };
+    case 'compare_elsewhere':
+      return { ...base, compare: true, browsed: 'GB' };
+    case 'buy_elsewhere':
+      return { ...base, compare: true, browsed: 'GB', confirm: buyingSolo };
   }
 }
 
@@ -233,6 +249,7 @@ export function startFor(state: PlanChangeState, manages: boolean, now: number):
     compare: false,
     ask: null,
     checkout: false,
+    confirm: null,
     buying: start.plan === 'confirming' ? null : start.buying,
   };
 }

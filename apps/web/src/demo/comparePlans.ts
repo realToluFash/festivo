@@ -607,6 +607,14 @@ export const COMPARE_WORDS = {
     interval: 'Billed',
     monthlyChoice: 'Monthly',
     yearlyChoice: 'Yearly',
+    country: 'Country',
+    billingLine: 'Prices depend on the country of your billing address.',
+    notSold: (country: string) => `Soirely’s plans are not sold in ${country}.`,
+    priceFor: 'The price for your billing address',
+    priceForLine: (billing: string, shown: string) =>
+      `${billing} is the country of your billing address. The prices you were looking at were for another country: ${shown}.`,
+    youPay: 'You pay',
+    backToPlans: 'Back to plans',
     buy: (plan: string) => `Buy ${plan}`,
     buyLine: (price: string) =>
       `Opens the payment provider’s checkout at ${price}. The plan starts once the payment is confirmed.`,
@@ -748,6 +756,15 @@ export const COMPARE_WORDS = {
     interval: 'Facturation',
     monthlyChoice: 'Mensuelle',
     yearlyChoice: 'Annuelle',
+    country: 'Pays',
+    billingLine: 'Les prix dépendent du pays de votre adresse de facturation.',
+    notSold: (country: string) =>
+      `Les forfaits Soirely ne sont pas vendus dans ce pays : ${country}.`,
+    priceFor: 'Le prix pour votre adresse de facturation',
+    priceForLine: (billing: string, shown: string) =>
+      `Pays de votre adresse de facturation : ${billing}. Les prix que vous regardiez étaient ceux d’un autre pays : ${shown}.`,
+    youPay: 'Vous payez',
+    backToPlans: 'Retour aux forfaits',
     buy: (plan: string) => `Acheter ${plan}`,
     buyLine: (price: string) =>
       `Ouvre la page de paiement du prestataire à ${price}. Le forfait commence une fois le paiement confirmé.`,
