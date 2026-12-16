@@ -442,6 +442,7 @@ import {
   type PublicPricing,
   type UpgradePreview,
   type YearlyPreview,
+  type Plan,
   asPlanComparison,
   asPublicPricing,
   asUpgradePreview,
@@ -932,7 +933,7 @@ export interface Organisation {
   messagesStoppedAt?: string | null;
 }
 
-export type Plan = 'free' | 'enterprise';
+export type { Plan } from './planChange.ts';
 
 export type SubscriptionStatus = 'active' | 'past_due' | 'read_only' | 'cancelled';
 
@@ -3334,10 +3335,14 @@ export class ApiClient {
   }
 
   /** The provider's transaction for its hosted checkout (sc-3933); the plan changes only by its webhook. */
-  async planCheckout(organisationId: string, plan: Plan): Promise<string> {
+  async planCheckout(
+    organisationId: string,
+    plan: Plan,
+    interval: 'month' | 'year' = 'month',
+  ): Promise<string> {
     const body = await this.post<{ checkout?: { transactionId?: unknown } }>(
       this.billingPath(organisationId, 'checkout'),
-      { plan, interval: 'month' },
+      { plan, interval },
     );
     const transactionId = body.checkout?.transactionId;
 

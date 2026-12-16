@@ -6,6 +6,7 @@ namespace App\Domain\Organisation\Plan;
 
 use App\Audit\Auditor;
 use App\Domain\Billing\Catalogue\Catalogue;
+use App\Domain\Billing\Catalogue\Model\PlanCatalogue;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Organisation\Retention\GuestDataRetentions;
 use App\Entity\Organisation;
@@ -30,17 +31,19 @@ final readonly class PlanChangeEffects
     }
 
     /**
-     * Call before the plan is written: both are read from the plan the subscription still holds. A trial onto Enterprise leaves the fixed guest data period in force (sc-165328).
+     * Call before the plan is written: the old terms are read from the subscription. A trial onto Enterprise leaves the fixed guest data period in force (sc-165328).
      *
      * @return array{list<PlanFeature>, Closure(): void} the settings the change switches off, and what to write in its transaction
      */
-    public function of(Subscription $subscription, Plan $plan, ChangedBy $by, bool $trial = false): array
+    public function of(Subscription $subscription, Plan $plan, ChangedBy $by, bool $trial = false, ?PlanCatalogue $destination = null): array
     {
         $organisation = $subscription->getOrganisation();
         $was = $subscription->getPlan();
         $terms = $this->catalogue->soldTo($subscription);
-        $switchedOff = $this->enterpriseSettings->switchedOff($organisation, $terms->plan($was), $terms->plan($plan));
-        $joinsDeletion = !$trial && !$terms->plan($was)->unlocks(PlanFeature::GuestDataDeletion) && $terms->plan($plan)->unlocks(PlanFeature::GuestDataDeletion);
+        $from = $terms->plan($was);
+        $to = ($destination ?? $terms)->plan($plan);
+        $switchedOff = $this->enterpriseSettings->switchedOff($organisation, $from, $to);
+        $joinsDeletion = !$trial && !$from->unlocksSetting(PlanFeature::GuestDataDeletion) && $to->unlocksSetting(PlanFeature::GuestDataDeletion);
 
         return [$switchedOff, function () use ($organisation, $was, $plan, $by, $switchedOff, $joinsDeletion): void {
             $changes = ['plan' => [$was->value, $plan->value]];

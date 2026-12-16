@@ -52,7 +52,7 @@ import {
 } from 'react-native';
 import Svg, { Circle, Defs, Text as SvgText } from 'react-native-svg';
 
-import { screenReaderFocusModule } from '../../modules/screen-reader-focus/index.ts';
+import { screenReaderFocusModule, TabCycleView } from '../../modules/screen-reader-focus/index.ts';
 import { dateLocale } from '../i18n/index.ts';
 import {
   type RequestLine,
@@ -438,8 +438,9 @@ function Room({
   const [panelButtons, setPanelButtons] = useState<readonly string[] | null>(null);
   const dockedFocus = useRef<{
     opener: number;
+    table: string;
     finishing: boolean;
-    timeout: ReturnType<typeof setTimeout>;
+    timeout?: ReturnType<typeof setTimeout>;
   } | null>(null);
   const heading = useRef<ViewInstance | null>(null);
   const focusTo = useRef<OpenedFocus | string | null>(null);
@@ -511,7 +512,7 @@ function Room({
     clearTimeout(pending.timeout);
     void screenReaderFocusModule?.cancelDockedPanelFocus?.(pending.opener).catch(() => undefined);
   }, []);
-  useEffect(() => cancelDockedFocus, [cancelDockedFocus, shape]);
+  useEffect(() => cancelDockedFocus, [cancelDockedFocus, shape, view]);
 
   useEffect(() => {
     const to = focusTo.current;
@@ -589,6 +590,7 @@ function Room({
     from: string = key,
     byAlert = false,
   ): void {
+    cancelDockedFocus();
     const next = openedPanel(key, top, from);
     const reader = screenReaderNow();
     // Removing the alert before the panel takes focus sends TalkBack to the first page control.
@@ -607,23 +609,26 @@ function Room({
     const from = `go.${alert.id}`;
     const top = alert.kind === 'request' ? alert.request : null;
     const native = screenReaderFocusModule;
+    const node = tiles.current.get(from);
+    const opener = node?.isConnected === true ? (findNodeHandle(node) ?? null) : null;
     if (
       !column &&
       Platform.OS === 'android' &&
       screenReaderNow() !== true &&
-      native?.beginDockedPanelFocus != null
+      native?.claimDockedPanelFocus != null
     ) {
-      const node = tiles.current.get(from);
-      const opener = node?.isConnected === true ? findNodeHandle(node) : null;
+      if (dockedFocus.current != null) {
+        void native.discardUnclaimedDockedPanelFocus?.(opener).catch(() => undefined);
+        return;
+      }
       if (opener != null) {
-        if (dockedFocus.current != null) return;
         const pending = {
           opener,
+          table: alert.table,
           finishing: false,
-          timeout: setTimeout(cancelDockedFocus, DOCKED_FOCUS_TIMEOUT_MS),
         };
         dockedFocus.current = pending;
-        const armed = await native.beginDockedPanelFocus(opener).catch(() => false);
+        const armed = await native.claimDockedPanelFocus(opener).catch(() => false);
         if (dockedFocus.current !== pending) return;
         if (armed) {
           focusTo.current = null;
@@ -633,10 +638,10 @@ function Room({
           setRefusedInCard(false);
           return;
         }
-        clearTimeout(pending.timeout);
         dockedFocus.current = null;
       }
     }
+    void native?.discardUnclaimedDockedPanelFocus?.(opener).catch(() => undefined);
     openPanel(alert.table, top, from, true);
   }
 
@@ -713,7 +718,19 @@ function Room({
   useFocusChain([stops, intoPlan(pageTop, stops), panelRun], stopNode);
   useEffect(() => {
     const pending = dockedFocus.current;
-    if (!docked || panelButtons == null || pending == null || pending.finishing) return;
+    if (pending == null) return;
+    if (!tables.some((table) => table.key === pending.table)) {
+      cancelDockedFocus();
+      return;
+    }
+    if (!docked || pending.finishing) return;
+    const restoreFocus = () => {
+      if (dockedFocus.current !== pending) return;
+      cancelDockedFocus();
+      focusPanel(true);
+    };
+    pending.timeout ??= setTimeout(restoreFocus, DOCKED_FOCUS_TIMEOUT_MS);
+    if (panelButtons == null) return;
     const tags = panelRun.slice(1, panelRun.indexOf(PANEL_END) + 1).map((stop) => {
       const node = stopNode(stop);
       return node?.isConnected === true ? findNodeHandle(node) : null;
@@ -726,10 +743,8 @@ function Room({
       .catch(() => false)
       .then((focused) => {
         if (dockedFocus.current !== pending) return;
-        if (!focused) {
-          cancelDockedFocus();
-          focusPanel(true);
-        } else dockedFocus.current = null;
+        if (!focused) restoreFocus();
+        else dockedFocus.current = null;
       });
   });
   const left = useRef<{ stop: string; at: number } | null>(null);
@@ -969,6 +984,7 @@ function Room({
       alerts={alerts}
       width={alertsWidth(shape)}
       tables={tables}
+      dockedPanelOpener={!column}
       tileRef={tileRef}
       onFocus={tileFocused}
       onBlur={tileBlurred}
@@ -1636,6 +1652,7 @@ function Alerts({
   alerts,
   width,
   tables,
+  dockedPanelOpener,
   tileRef,
   onFocus,
   onBlur,
@@ -1647,6 +1664,7 @@ function Alerts({
   alerts: readonly RoomAlertRead[];
   width: number | undefined;
   tables: readonly FloorTable[];
+  dockedPanelOpener: boolean;
   tileRef: (key: string) => (node: ViewInstance | null) => void;
   /** Heard from every button, so that `PLAN_END` takes focus only beside the last one, and knows Tab came from it (sc-146603). */
   onFocus: (key: string) => void;
@@ -1657,6 +1675,11 @@ function Alerts({
   onChoose: (alert: RunOutAlert, from: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();
+  const NativeGoButtonGroup =
+    dockedPanelOpener && screenReaderFocusModule?.claimDockedPanelFocus != null
+      ? TabCycleView
+      : null;
+  const GoButtonGroup = NativeGoButtonGroup ?? View;
   const heard = (key: string) => ({ onFocus: () => onFocus(key), onBlur: () => onBlur(key) });
   const nameOf = (key: string) => {
     const table = tables.find((one) => one.key === key);
@@ -1738,7 +1761,10 @@ function Alerts({
                 ) : (
                   stop === `go.${alert.id}` &&
                   'table' in alert && (
-                    <View style={styles.start}>
+                    <GoButtonGroup
+                      style={styles.start}
+                      {...(NativeGoButtonGroup == null ? {} : { dockedPanelOpener: true })}
+                    >
                       <SecondaryButton
                         ref={tileRef(`go.${alert.id}`)}
                         {...heard(`go.${alert.id}`)}
@@ -1746,7 +1772,7 @@ function Alerts({
                         onPress={() => onGo(alert)}
                         testID={`room.go.${alert.id}`}
                       />
-                    </View>
+                    </GoButtonGroup>
                   )
                 )}
               </View>

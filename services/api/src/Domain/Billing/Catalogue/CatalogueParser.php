@@ -113,7 +113,10 @@ final readonly class CatalogueParser
             throw self::unreadable($e);
         }
 
-        $missing = Vec\filter(Plan::cases(), static fn (Plan $plan): bool => !Iter\contains_key($plans, $plan->value));
+        $required = Iter\contains_key($plans, Plan::Solo->value) || Iter\contains_key($plans, Plan::Agency->value)
+            ? Plan::cases()
+            : [Plan::Free, Plan::Enterprise];
+        $missing = Vec\filter($required, static fn (Plan $plan): bool => !Iter\contains_key($plans, $plan->value));
 
         if ([] !== $missing) {
             throw new CatalogueRefused(Str\format('The catalogue has no %s plan.', Str\join(Vec\map($missing, static fn (Plan $plan): string => $plan->value), ', ')));

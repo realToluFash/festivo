@@ -1,4 +1,5 @@
-import type { Plan, SubscriptionStatus } from './client.ts';
+import type { SubscriptionStatus } from './client.ts';
+import { PLANS, isPlan, type Plan } from './planChange.ts';
 
 /** Your plan's card (sc-3934): `price` only for an interval a provider bills; `invoiced` when paid by invoice (sc-613). */
 export interface BillingPlan {
@@ -182,7 +183,7 @@ export function asBillingPlan(raw: unknown): BillingPlan {
   const body = record(raw);
   const plan = body.plan;
   const status = body.status;
-  if ((plan !== 'free' && plan !== 'enterprise') || typeof status !== 'string')
+  if (!isPlan(plan) || typeof status !== 'string')
     throw shapeError('/api/orgs/{id}/billing/plan', 'PlanAndBillingController');
   const price = record(body.price);
   const interval = body.interval === 'month' || body.interval === 'year' ? body.interval : null;
@@ -211,9 +212,7 @@ function asScheduled(raw: unknown): BillingPlan['scheduled'] {
   const body = record(raw);
   const plan = body.plan;
 
-  return (plan === 'free' || plan === 'enterprise') && typeof body.at === 'string'
-    ? { plan, at: body.at }
-    : null;
+  return isPlan(plan) && typeof body.at === 'string' ? { plan, at: body.at } : null;
 }
 
 const asCount = (raw: unknown): BillingCount => {
@@ -401,7 +400,6 @@ export interface AccountCandidate {
   priceHere: AccountPrice | null;
 }
 
-const PLANS: readonly Plan[] = ['free', 'enterprise'];
 const ADD_PLACES: readonly AccountAddPlace[] = ['add', 'needsMethod', 'settleFirst', 'none'];
 const ACTIONS: readonly AccountAction[] = ['paySeparately', 'cancelJoin', 'keep'];
 

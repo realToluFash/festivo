@@ -5,17 +5,27 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Domain\Billing\Entitlements;
+use App\Domain\Billing\Model\ChangedBy;
+use App\Domain\Billing\Model\SubscriptionState;
+use App\Domain\Billing\ProviderStates;
+use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Organisation\Retention\GuestDataRetentions;
 use App\Entity\GuestDataRetention;
 use App\Entity\Organisation;
 use App\Entity\SupportOverride;
+use App\Enum\CataloguePart;
 use App\Enum\Plan;
 use App\Enum\PlanFeature;
+use App\Enum\SubscriptionSource;
+use App\Enum\SubscriptionStatus;
+use App\Repository\CatalogueVersionRepository;
+use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\RunsGuestDataRetention;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
 use Psl\Type;
@@ -30,6 +40,8 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
     private const string NOW = '2026-10-17T13:20:00+00:00';
 
     private const string RUN_AT = '2026-10-24T13:20:00+00:00';
+
+    private const string FOUR_PLANS = '2026-12-16 solo and agency';
 
     protected function setUp(): void
     {
@@ -108,6 +120,84 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
     }
 
     #[Test]
+    public function aFreeOrganisationFoundedOnTheFourPlanCatalogueStartsWithFixedRetention(): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-12-17T13:20:00+00:00'));
+        $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Lumen Studio', 'PT', 'Europe/Lisbon');
+        self::em()->flush();
+
+        $subscription = self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId());
+        self::assertSame([Plan::Free, self::FOUR_PLANS], [$subscription->getPlan(), $subscription->getCatalogueVersion()->getName()]);
+        $firstRun = $this->createdAt()->modify('+7 days');
+        $retentions = self::service(GuestDataRetentions::class);
+        $retentions->runDue();
+
+        $page = $this->as($this->owner, 'GET', $this->path());
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(['free', 365, null], [$page['plan'], $page['periodDays'], $page['firstRun']]);
+        self::assertSame($firstRun->format(\DATE_ATOM), Type\shape(['at' => Type\string()], true)->coerce($page['nextRun'])['at']);
+        self::assertSame([], $this->nextRunIds($page));
+        self::assertSame([], $this->notices());
+    }
+
+    /** @return iterable<string, array{Plan}> */
+    public static function paidPlans(): iterable
+    {
+        yield 'Solo' => [Plan::Solo];
+        yield 'Agency' => [Plan::Agency];
+    }
+
+    #[Test]
+    #[DataProvider('paidPlans')]
+    public function aNoticedRunSurvivesPublicationPurchaseAndReturnToFree(Plan $paid): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-12-15T13:20:00+00:00'));
+        $event = $this->ended('Lumen Studio launch', '2025-12-21T13:20:00+00:00');
+        $later = $this->ended('Winter supper', '2025-12-23T13:20:00+00:00');
+        $guest = $this->guest($event, 'Bola Ade', 'bola@example.com');
+        $kept = $this->guest($later, 'Adaeze Okonkwo', 'adaeze@example.com');
+        $this->shipped();
+        $retentions = self::service(GuestDataRetentions::class);
+        $retentions->runDue();
+        $before = $this->as($this->owner, 'GET', $this->path());
+        $notices = $this->notices();
+        self::assertCount(1, $notices);
+        self::assertSame([$event], $this->nextRunIds($before));
+
+        $this->moveToFourPlanCatalogue();
+        self::assertSame($before, $this->as($this->owner, 'GET', $this->path()));
+
+        $purchaseAt = new DateTimeImmutable('2026-12-17T13:20:00+00:00');
+        self::mockTime($purchaseAt);
+        $provider = self::service(ProviderStates::class);
+        $subscription = self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId());
+        self::assertTrue($provider->apply($subscription, new SubscriptionState(SubscriptionSource::Paddle, 'sub_retention', $paid, SubscriptionStatus::Active, $purchaseAt->modify('+1 month')), ChangedBy::provider('evt_purchase', $purchaseAt)));
+        self::assertSame($paid, $subscription->getPlan());
+        self::assertSame($before, $this->as($this->owner, 'GET', $this->path()));
+        $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => 90]);
+        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        $this->as($this->owner, 'POST', $this->path('/holds'), ['eventId' => $event, 'reason' => 'A claim.']);
+        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        $this->as($this->owner, 'DELETE', $this->path('/holds/' . $event));
+        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+
+        $cancelAt = new DateTimeImmutable('2026-12-21T13:20:00+00:00');
+        self::mockTime($cancelAt);
+        $subscription = self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId());
+        self::assertTrue($provider->apply($subscription, new SubscriptionState(SubscriptionSource::Paddle, 'sub_retention', $paid, SubscriptionStatus::Cancelled, null), ChangedBy::provider('evt_cancelled', $cancelAt)));
+        self::assertSame(Plan::Free, $subscription->getPlan());
+        self::assertSame($before, $this->as($this->owner, 'GET', $this->path()));
+        self::assertSame($notices, $this->notices());
+        self::assertSame(0, $retentions->runDue());
+        self::assertNotNull($this->guestRow($guest)['full_name']);
+
+        self::mockTime(new DateTimeImmutable('2026-12-22T13:20:00+00:00'));
+        self::assertSame(1, $retentions->runDue());
+        self::assertNull($this->guestRow($guest)['full_name']);
+        self::assertNotNull($this->guestRow($kept)['full_name']);
+    }
+
+    #[Test]
     public function nobodyCanHoldOrReleaseOrChangeThePeriod(): void
     {
         $old = $this->ended("Adunni & Femi's wedding", '2025-01-10T20:00:00+00:00');
@@ -131,6 +221,8 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
         self::service(GuestDataRetentions::class)->runDue();
         self::assertCount(1, $this->notices());
 
+        $this->moveToFourPlanCatalogue();
+        $this->moveTo(Plan::Solo);
         $this->moveTo(Plan::Enterprise);
 
         $page = $this->as($this->owner, 'GET', $this->path());
@@ -145,8 +237,9 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
     {
         $old = $this->ended("Adunni & Femi's wedding", '2025-01-10T20:00:00+00:00');
         $guest = $this->guest($old, 'Adaeze Okonkwo', 'adaeze@example.com');
+        $this->moveToFourPlanCatalogue();
         $this->moveTo(Plan::Enterprise);
-        $this->moveTo(Plan::Free);
+        $this->moveTo(Plan::Agency);
 
         self::service(GuestDataRetentions::class)->runDue();
         $page = $this->as($this->owner, 'GET', $this->path());
@@ -163,15 +256,21 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
     {
         $old = $this->ended("Adunni & Femi's wedding", '2025-01-10T20:00:00+00:00');
         $guest = $this->guest($old, 'Adaeze Okonkwo', 'adaeze@example.com');
+        $this->moveToFourPlanCatalogue();
         $this->moveTo(Plan::Enterprise);
         $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => 90]);
-        $this->moveTo(Plan::Free);
+        $this->as($this->owner, 'POST', $this->path('/holds'), ['eventId' => $old, 'reason' => 'A claim.']);
+        self::assertSame(200, $this->statusCode());
+        $this->moveTo(Plan::Solo);
 
         self::mockTime(new DateTimeImmutable('2027-06-01T00:00:00+00:00'));
         self::service(GuestDataRetentions::class)->runDue();
 
         $page = $this->as($this->owner, 'GET', $this->path());
         self::assertSame(['left', 90, null], [$page['plan'], $page['periodDays'], $page['nextRun']]);
+        self::assertSame($old, Type\vec(Type\shape(['eventId' => Type\string()], true))->coerce($page['held'])[0]['eventId']);
+        $this->as($this->owner, 'DELETE', $this->path('/holds/' . $old));
+        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
         self::assertNotNull($this->guestRow($guest)['full_name']);
     }
 
@@ -221,6 +320,13 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
         $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('gone');
         self::em()->persist(new GuestDataRetention($organisation, true));
         self::em()->flush();
+    }
+
+    private function moveToFourPlanCatalogue(): void
+    {
+        $subscription = self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId());
+        $version = self::service(CatalogueVersionRepository::class)->findOneByName(CataloguePart::Plans, self::FOUR_PLANS) ?? self::fail('Four-plan catalogue is missing.');
+        self::service(SubscriptionChanger::class)->moveToCatalogueVersion([$subscription], $version, ChangedBy::staff('Ada at Soirely', 'Published four plans'));
     }
 
     private function live(string $name): string

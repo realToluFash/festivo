@@ -142,6 +142,19 @@ jobs:
           key: lint-results-${{ github.sha }}
       # A Mercure topic written by hand in a client, rather than built from the generated copy.
       - run: npm run lint:topics
+      # Docker Hub refuses anonymous pulls from shared runners with 429. The
+      # version must match scripts/lint-actions.mjs, which ignores any other.
+      - name: Install actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.7
+          ACTIONLINT_SHA256: 023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757
+        run: |
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$archive"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/actionlint"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/actionlint" actionlint
+          echo "$RUNNER_TEMP/actionlint" >> "$GITHUB_PATH"
       # Lints this workflow, including shellcheck over every `run:` block.
       - run: npm run lint:actions
       # And tests the change filter above. It always runs, because a filter that
@@ -210,7 +223,9 @@ jobs:
         part: [1/4, 2/4, 3/4, 4/4]
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/docker-hub-mirror
+      - name: Docker Hub through a mirror
+        id: docker-hub
+        uses: ./.github/actions/docker-hub-mirror
 
       - uses: actions/setup-node@v4
         with:
@@ -268,8 +283,9 @@ jobs:
         env:
           API_BUILD_CACHE: ${{ runner.temp }}/api-build-cache
           API_BUILD_CACHE_NEXT: ${{ runner.temp }}/api-build-cache-next
+          BUILDKITD_CONFIG: ${{ steps.docker-hub.outputs.buildkitd-config }}
         run: |
-          docker buildx create --use --driver docker-container
+          docker buildx create --use --driver docker-container --config "$BUILDKITD_CONFIG"
           docker buildx build services/api \
             --target dev \
             --tag "$(docker compose config --format json | jq -r .name)-api" \
@@ -340,7 +356,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/docker-hub-mirror
+      - name: Docker Hub through a mirror
+        id: docker-hub
+        uses: ./.github/actions/docker-hub-mirror
 
       - uses: actions/setup-node@v4
         with:
@@ -386,8 +404,9 @@ jobs:
         env:
           API_BUILD_CACHE: ${{ runner.temp }}/api-build-cache
           API_BUILD_CACHE_NEXT: ${{ runner.temp }}/api-build-cache-next
+          BUILDKITD_CONFIG: ${{ steps.docker-hub.outputs.buildkitd-config }}
         run: |
-          docker buildx create --use --driver docker-container
+          docker buildx create --use --driver docker-container --config "$BUILDKITD_CONFIG"
           docker buildx build services/api \
             --target dev \
             --tag "$(docker compose config --format json | jq -r .name)-api" \
@@ -627,7 +646,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/docker-hub-mirror
+      - name: Docker Hub through a mirror
+        id: docker-hub
+        uses: ./.github/actions/docker-hub-mirror
       - name: Build the image
         run: docker build -t soirely-render services/render
       - name: Unit tests

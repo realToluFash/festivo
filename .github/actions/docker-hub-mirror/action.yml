@@ -1,27 +1,33 @@
 name: Docker Hub through a mirror
 description: >-
-  Pulls from Docker Hub go through mirror.gcr.io, for both the Docker daemon
-  and a buildx docker-container builder created after this step. CI pulls
-  anonymously, so a runner's shared IP otherwise inherits everyone's Docker Hub
-  rate limit. An image the mirror lacks still comes from Docker Hub.
+  Shared runners pull Docker Hub anonymously and are refused with 429. Points
+  the Docker daemon, and any docker-container buildx builder, at Google's
+  Docker Hub mirror, which falls back to Docker Hub for what it does not hold.
+outputs:
+  buildkitd-config:
+    description: A buildkitd.toml naming the mirror, for `docker buildx create --config`.
+    value: ${{ steps.mirror.outputs.buildkitd-config }}
 runs:
   using: composite
   steps:
-    - shell: bash
+    - id: mirror
+      shell: bash
+      env:
+        MIRROR: https://mirror.gcr.io
       run: |
         set -euo pipefail
         daemon=/etc/docker/daemon.json
-        sudo test -s "$daemon" || echo '{}' | sudo tee "$daemon" > /dev/null
-        sudo jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' "$daemon" \
-          > "$RUNNER_TEMP/daemon.json"
-        sudo cp "$RUNNER_TEMP/daemon.json" "$daemon"
+        current="$(sudo cat "$daemon" 2>/dev/null || echo '{}')"
+        jq --arg m "$MIRROR" '.["registry-mirrors"] = [$m]' <<<"$current" | sudo tee "$daemon" >/dev/null
         sudo systemctl restart docker
         if ! timeout 60 sh -c 'until docker info > /dev/null 2>&1; do sleep 1; done'; then
           echo "::error::Docker did not come back within 60s after adding the mirror"
           sudo journalctl -u docker --no-pager -n 50 || true
           exit 1
         fi
+        docker info --format '{{json .RegistryConfig.Mirrors}}'
+        config="$RUNNER_TEMP/buildkitd.toml"
+        printf '[registry."docker.io"]\n  mirrors = ["%s"]\n' "${MIRROR#https://}" > "$config"
         mkdir -p ~/.docker/buildx
-        printf '[registry."docker.io"]\n  mirrors = ["mirror.gcr.io"]\n' \
-          > ~/.docker/buildx/buildkitd.default.toml
-        docker info --format '{{.RegistryConfig.Mirrors}}'
+        cp "$config" ~/.docker/buildx/buildkitd.default.toml
+        echo "buildkitd-config=$config" >> "$GITHUB_OUTPUT"
