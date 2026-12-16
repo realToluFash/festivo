@@ -1,0 +1,9 @@
+# sc-177136, release build: on the stack's provider page (Android Custom Tab on the tablet), signs in as WHO, and returns at once.
+appId: com.soirely.app
+---
+- tapOn:
+    point: 74%,8%
+- eraseText: 80
+- inputText: ${WHO}
+- hideKeyboard
+- pressKey: Enter

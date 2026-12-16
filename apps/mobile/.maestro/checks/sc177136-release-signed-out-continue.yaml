@@ -1,0 +1,29 @@
+# sc-177136, release build, regression (sc-610): on Sign in showing the single sign-on handoff, retypes EMAIL, taps Continue to the provider, signs in as WHO in the Custom Tab, and screenshots where the app lands.
+appId: com.soirely.app
+---
+- tapOn:
+    id: 'signIn.email'
+- eraseText: 200
+- inputText: ${EMAIL}
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: 'signIn.sso.continue'
+    timeout: 15000
+- tapOn:
+    id: 'signIn.sso.continue'
+- extendedWaitUntil:
+    visible: '.*signed in as name@example.com.*'
+    timeout: 20000
+- tapOn:
+    point: 65%,16%
+- eraseText: 80
+- inputText: ${WHO}
+- hideKeyboard
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: '(home\..*|frame\.home)'
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: c-landed

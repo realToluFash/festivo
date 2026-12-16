@@ -28,6 +28,7 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { useOffline } from '../../../offline.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { outsideOn, useSession } from '../../../session.ts';
+import { measureSaveBar, observeSaveBar } from './costSaveBar.ts';
 import {
   type CostRow,
   type Left,
@@ -312,13 +313,7 @@ function Costs({
     const held = bar.current;
     const room = form.current;
     if (held == null || room == null) return undefined;
-    const measure = () => measureSaveBar(room, held);
-    measure();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const watch = new ResizeObserver(measure);
-    watch.observe(held);
-
-    return () => watch.disconnect();
+    return observeSaveBar(room, held);
   }, [hasBar]);
 
   useEffect(() => {
@@ -661,11 +656,6 @@ function CostLine({
       </div>
     </li>
   );
-}
-
-function measureSaveBar(form: HTMLFormElement | null, bar: HTMLDivElement | null) {
-  if (form == null || bar == null) return;
-  form.style.setProperty('--mcostBar', `${bar.offsetHeight}px`);
 }
 
 function keepClearOfBar(target: Element) {

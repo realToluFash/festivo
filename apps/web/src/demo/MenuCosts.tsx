@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Switch } from '../components/GeneralParts.tsx';
+import { measureSaveBar } from '../routes/app/events/costSaveBar.ts';
 import { NotFound } from '../routes/public/NotFound.tsx';
 import { AssistantAside, AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
 import { panelStateOf, startOf } from './assistantPanel.ts';
@@ -322,10 +323,9 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
     if (held == null || room == null) return undefined;
     let height = 0;
     const measure = () => {
-      const nextHeight = held.offsetHeight;
+      const nextHeight = measureSaveBar(room, held);
       const growth = height === 0 ? 0 : nextHeight - height;
       height = nextHeight;
-      room.style.setProperty('--mcostBar', `${height}px`);
       if (growth === 0) return;
 
       const field = document.activeElement?.closest('.mcost-field');
