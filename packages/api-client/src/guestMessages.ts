@@ -248,8 +248,10 @@ export interface GuestMessageCheck {
   /** The people a text or a WhatsApp message waits for at 09:00, each counted once. */
   peopleWaiting: number;
   credits: { used: number; after: number } | null;
-  /** An invitation's only: what Reminders to answer would then take for the guests it texts, if none of them answers (sc-5937); 0 with the reminders off or no reminder left to send, null on any other message. */
+  /** An invitation's only, while Reminders to answer go by SMS: what they would then take for the guests it texts, if none of them answers (sc-5937); 0 with the reminders off or no reminder left to send, null otherwise. */
   reminders?: number | null;
+  /** An invitation's Also send Reminders to answer by SMS while that is off (sc-163997): what ticking it would add, and how many of those guests have no email address; null for no checkbox. */
+  remindersTexts?: { credits: number; noEmail: number } | null;
   /** The prices this check was worked out at, sealed (sc-148721): given back on Send, so no text is held above them. */
   rates?: string | null;
   /** An invitation's guests already invited, A to Z, each with how and when (sc-3971). */
@@ -371,6 +373,8 @@ export interface GuestMessageInput {
   /** An invitation that goes to the guests already invited too: Send again, not Leave them out. */
   again?: boolean;
   note?: string | null;
+  /** An invitation's Also send Reminders to answer by SMS, ticked: turns them on once it goes (sc-163997). */
+  remindersBySms?: boolean;
 }
 
 export interface GuestMessageSent {
@@ -427,8 +431,10 @@ export interface AutomaticMessageRow {
   next: { date: string; count: number } | null;
   /** Every send waiting, which the off confirm counts. */
   waiting: number;
-  /** What its sends still to go would take by SMS as things stand (sc-5937): null while it is off or takes none. */
-  credits?: number | null;
+  /** Its second switch, Also by SMS (sc-163997). */
+  texts: boolean;
+  /** The figure beside Also by SMS: on, what its texts still to go take (sc-5937); off, what switching it on would add; null for none to show. */
+  textsCredits?: number | null;
 }
 
 /** Before you come's row (sc-4329): `next` while the day's send waits, `sent` once it has gone; `texts` is its second switch, Also by SMS and WhatsApp. */

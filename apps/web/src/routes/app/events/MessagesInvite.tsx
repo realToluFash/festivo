@@ -24,7 +24,8 @@ import {
 } from './MessagesChannels.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { WholeWords } from './WholeWords.tsx';
-import { remindersFigure } from './makeLiveOffer.ts';
+import { remindersFigure, remindersTextsOffer } from './makeLiveOffer.ts';
+import { RemindersTick } from './RemindersTick.tsx';
 import { type InviteStep, type Unreachable } from './messagesInvite.ts';
 import './messagesInvite.css';
 
@@ -148,6 +149,26 @@ function byName<T extends { name: string }>(people: readonly T[]): T[] {
   return [...people].sort((one, other) => order.compare(one.name, other.name));
 }
 
+/** Whether the check shows its credit lines, which sc-5937's line and sc-163997's checkbox go with. */
+function creditLinesShown(
+  check: GuestMessageCheck,
+  channels: readonly GuestMessageChannel[],
+): boolean {
+  return (
+    (channels.includes('sms') || channels.includes('whatsapp')) &&
+    check.credits != null &&
+    (check.credits.used > 0 || check.textsHeld > 0 || check.whatsAppHeld > 0)
+  );
+}
+
+/** Also send Reminders to answer by SMS as the check shows it (sc-163997), so a Send only ever ticks what was shown. */
+export function inviteRemindersOffer(
+  check: GuestMessageCheck,
+  channels: readonly GuestMessageChannel[],
+): { credits: number; noEmail: number } | null {
+  return remindersTextsOffer(check, creditLinesShown(check, channels));
+}
+
 /** The invitation's check (sc-3971), as B's card with an invitation's differences: no sentence about their page, who already has it under the title, who can't be reached, and no Later…; or why it cannot go at all. */
 export function InviteCard({
   step,
@@ -155,6 +176,8 @@ export function InviteCard({
   channels,
   event,
   untold,
+  ticked,
+  onTick,
   onAgain,
   onSeeAll,
   onChannels,
@@ -163,6 +186,8 @@ export function InviteCard({
 }: {
   step: InviteStep;
   again: boolean;
+  ticked: boolean;
+  onTick: (ticked: boolean) => void;
   channels: readonly GuestMessageChannel[];
   event: { id: string; organisationId: string; timeZone: string };
   untold: (one: GuestMessageCheck['cantBeTold'][number]) => string;
@@ -285,12 +310,8 @@ export function InviteCard({
   const email = channels.includes('email');
   const sms = channels.includes('sms');
   const whatsApp = channels.includes('whatsapp');
-  const reminders = remindersFigure(
-    check,
-    (sms || whatsApp) &&
-      check.credits != null &&
-      (check.credits.used > 0 || check.textsHeld > 0 || check.whatsAppHeld > 0),
-  );
+  const reminders = remindersFigure(check, creditLinesShown(check, channels));
+  const offer = inviteRemindersOffer(check, channels);
   const open = step.kind === 'check' ? step.seeAll : null;
 
   return (
@@ -426,6 +447,14 @@ export function InviteCard({
             <p className="mg-credits" data-testid="invite-reminders">
               {t('eventMessages.remindersLine', { count: reminders })}
             </p>
+          )}
+          {offer != null && (
+            <RemindersTick
+              offer={offer}
+              ticked={ticked}
+              onTick={onTick}
+              disabled={step.kind === 'sending'}
+            />
           )}
         </>
       )}

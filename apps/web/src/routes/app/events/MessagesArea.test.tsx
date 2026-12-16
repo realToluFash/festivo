@@ -4704,6 +4704,108 @@ describe('Who gets it (sc-3957)', () => {
 });
 
 describe('Write it once (sc-3960)', () => {
+  function deferredResponse() {
+    let reply = (_response: Response) => {};
+    const promise = new Promise<Response>((resolve) => {
+      reply = resolve;
+    });
+    return { promise, reply };
+  }
+
+  it('retries a failed guest list once per activation and restores focus after recovery', async () => {
+    const list = 'GET /api/events/ev_1/messages/guests';
+    const first = deferredResponse();
+    const second = deferredResponse();
+    const load = vi
+      .fn<Answer>(() => json({ guests: GUESTS }))
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    onMessages({
+      [list]: load,
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ people: 2, toldByTexts: 1, insteadOfTexts: 0, cantBeToldByTexts: [] }),
+      'GET /api/events/ev_1/messages/preview/g_ada': () => json(ADA_PREVIEW),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    const field = screen.getByRole('textbox', { name: 'Message' });
+    const subject = screen.getByRole<HTMLInputElement>('textbox', { name: 'Subject' });
+    const preview = screen.getByRole('button', { name: 'Preview' });
+    const sms = screen.getByRole('checkbox', { name: 'SMS' });
+    fireEvent.change(subject, { target: { value: 'Parking' } });
+    writeMessage(field, 'Bring your ticket');
+    fireEvent.click(sms);
+    field.focus();
+    expect(screen.queryByText(/No guests chosen yet/)).toBeNull();
+
+    first.reply(problem('service-unavailable', 503));
+    const failed = await screen.findByText('The guest list did not load.');
+    const alert = screen.getByRole('alert');
+    expect(alert.contains(failed)).toBe(true);
+    expect(document.activeElement).toBe(field);
+    expect(preview.getAttribute('aria-disabled')).toBe('true');
+    const retry = within(alert).getByRole('button', { name: 'Try again' });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(retry.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(retry);
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+
+    second.reply(problem('service-unavailable', 503));
+    await waitFor(() => expect(retry.isConnected).toBe(false));
+    const again = screen.getByRole('button', { name: 'Try again' });
+    expect(document.activeElement).toBe(again);
+    fireEvent.click(again);
+
+    await waitFor(() => expect(document.activeElement).toBe(preview));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(subject.value).toBe('Parking');
+    expect(field.textContent).toBe('Bring your ticket');
+    expect(sms.getAttribute('aria-checked')).toBe('true');
+    await previewOn();
+    expect(await screen.findByRole('heading', { name: 'As Ada Obi will see it' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Preview as/ }));
+    expect(screen.getAllByRole('option').map((one) => one.textContent)).toEqual([
+      'Ada Obi · English',
+      'Kwame Mensah · French',
+    ]);
+  });
+
+  it.each([false, true])('recovers to an empty list while typing: %s', async (typing) => {
+    const retryLoad = deferredResponse();
+    onMessages({
+      'GET /api/events/ev_1/messages/guests': vi
+        .fn<Answer>(() => retryLoad.promise)
+        .mockReturnValueOnce(problem('service-unavailable', 503)),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    retry.focus();
+    fireEvent.click(retry);
+    const field = screen.getByRole('textbox', { name: 'Message' });
+    if (typing) {
+      fireEvent.click(screen.getByRole('button', { name: /^All guests/ }));
+      quick('Coming');
+      closeTo();
+      expect(await screen.findByRole('button', { name: 'Coming · 1' })).toBeTruthy();
+      field.focus();
+      writeMessage(field, 'Still composing');
+    }
+    retryLoad.reply(json({ guests: typing ? [GUESTS[0]] : [] }));
+
+    expect(await screen.findByText(/No guests chosen yet/)).toBeTruthy();
+    expect(document.activeElement).toBe(
+      typing ? field : screen.getByRole('button', { name: /^All guests/ }),
+    );
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Preview' }).getAttribute('aria-disabled')).toBe(
+      'true',
+    );
+    if (typing) expect(screen.getByRole('button', { name: 'Coming · 1' })).toBeTruthy();
+  });
+
   it('puts a token where Insert is pressed, and Send carries it as a token, not as braces', async () => {
     const sent = onMessages({
       'POST /api/events/ev_1/messages/check': () =>

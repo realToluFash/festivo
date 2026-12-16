@@ -111,6 +111,58 @@ describe('select many guests (sc-3776)', () => {
     expect(manyStart('removed').undo?.length).toBe(3);
   });
 
+  it('names who stays in the rows’ order, not as ticked or added (sc-184313)', () => {
+    const now = ['yusuf', 'sipho-dlamini', 'kwame'].reduce(
+      (all, id) => arrivedIn(all, id, '18:05'),
+      list(),
+    );
+    const ticked = new Set(['yusuf', 'sipho-dlamini', 'tomas', 'kwame']);
+    const names = (line: ReturnType<typeof removeMany>['line']) =>
+      line.kind === 'removed' || line.kind === 'nothingRemoved'
+        ? line.stayed.map((one) => one.name)
+        : [];
+
+    expect(names(removeMany(now, ticked).line)).toEqual([
+      'Kwame Mensah',
+      'Sipho Dlamini',
+      'Yusuf Ibrahim',
+    ]);
+    expect(
+      names(removeMany(now, ticked, ['yusuf', 'tomas', 'kwame', 'sipho-dlamini']).line),
+    ).toEqual(['Yusuf Ibrahim', 'Kwame Mensah', 'Sipho Dlamini']);
+    expect(removeQuestion(now, ticked, ['sipho-dlamini']).stays.map((one) => one.name)).toEqual([
+      'Sipho Dlamini',
+      'Kwame Mensah',
+      'Yusuf Ibrahim',
+    ]);
+  });
+
+  it('starts both demo results with names out of the order they were added (sc-184313)', () => {
+    const nothing = manyStart('nothingRemovedTwelve').line;
+    const removed = manyStart('removed').line;
+
+    expect(nothing?.kind === 'nothingRemoved' && nothing.stayed.map((one) => one.name)).toEqual([
+      'Amaka Eze',
+      'Bisi Adewale',
+      'Catarina Reis',
+      'Dami Oladipo',
+      'Elif Kaya',
+      'Femi Ogundipe',
+      'Kwame Mensah',
+      'Lina Saleh',
+      'Noor Rahman',
+      'Sipho Dlamini',
+      'Tomás Ferreira',
+      'Yusuf Ibrahim',
+    ]);
+    expect(removed?.kind === 'removed' && removed.stayed).toEqual([
+      { name: 'Carlos Mendoza', why: 'companionArrived' },
+      { name: 'Kwame Mensah', why: 'arrived' },
+      { name: 'Sipho Dlamini', why: 'arrived' },
+      { name: 'Yusuf Ibrahim', why: 'arrived' },
+    ]);
+  });
+
   it('names twelve arrived guests on the tallest lines the dock holds (sc-173674)', () => {
     const nothing = manyStart('nothingRemovedTwelve');
     const kept = manyStart('removedTwelveKept');

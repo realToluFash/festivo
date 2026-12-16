@@ -1,11 +1,13 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DestructiveButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
 import { Sheet, SheetActions } from '../../components/Sheet.tsx';
+import { StatusChip } from '../../components/StatusChip.tsx';
 import { Text } from '../../components/Text.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
@@ -660,7 +662,7 @@ function TrayHere({
               {hereLine(tray, s.station ?? 'pass')}
             </Text>
           </View>
-          {tray.paused && <Chip status="paused" />}
+          {tray.paused && <PausedChip />}
           {flagged > 0 && <FlaggedCount n={flagged} />}
         </View>
         {rows.map((r, i) => (
@@ -932,7 +934,7 @@ function Heading({ s, z }: { s: StationState; z: Sizes }) {
                   <Text size={z.line + 3} weight="bold" style={styles.grow}>
                     {`${t.label} · ${t.waiter}`}
                   </Text>
-                  {t.paused && <Chip status="paused" />}
+                  {t.paused && <PausedChip />}
                 </View>
                 <View style={styles.counts}>
                   {counts.map((c) => (
@@ -1299,3 +1301,8 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorBorder,
   },
 });
+
+function PausedChip() {
+  const { t } = useTranslation();
+  return <StatusChip look={{ tone: 'paused', shape: 'bars' }} word={t('station.paused')} />;
+}

@@ -8,7 +8,10 @@ import unittest
 from unittest import mock
 
 from soirely_queue import github, roles, store, sync
+from soirely_queue import shortcut as shortcut_api
 from soirely_queue.shortcut import ShortcutError
+
+from .slow_server import slow_server
 
 NOW = 1_000_000.0
 
@@ -583,7 +586,7 @@ class Budget(unittest.TestCase):
     def setUp(self):
         self.db = store.connect(":memory:")
         self.clock = 0.0
-        self.made = []
+        self.made, self.find_deadlines = [], []
 
     def client(self, slow):
         test = self
@@ -595,6 +598,7 @@ class Budget(unittest.TestCase):
                 test.made.append(self)
 
             def find(self, **filters):
+                test.find_deadlines.append(self.deadline)
                 if slow:
                     test.clock = self.deadline
                     raise sync.OutOfTime("out of time: Shortcut timed out")
@@ -612,10 +616,32 @@ class Budget(unittest.TestCase):
         self.assertEqual((report["at"], report["cut"]), (NOW, ["shortcut"]))
         self.assertEqual(store.get_meta(self.db, "synced_ok_at"), NOW - 60)
 
-    def test_the_deadline_is_the_budget_from_the_start(self):
+    def test_shortcut_stops_short_of_the_budget_so_github_has_the_rest(self):
         self.clock = 100.0
         self.run_sync()
-        self.assertEqual(self.made[0].deadline, 100.0 + sync.BUDGET_SECONDS)
+        self.assertEqual(set(self.find_deadlines),
+                         {100.0 + sync.BUDGET_SECONDS - sync.GITHUB_SECONDS})
+        self.assertEqual([made.deadline for made in self.made],
+                         [100.0 + sync.BUDGET_SECONDS - sync.GITHUB_SECONDS,
+                          100.0 + sync.BUDGET_SECONDS])
+        self.assertEqual(store.get_meta(self.db, "synced_ok_at"), NOW)
+
+    def test_a_shortcut_that_finishes_early_hands_over_at_once(self):
+        def started(db):
+            self.github_at = self.clock
+
+        class Quick(FakeShortcut):
+            def __init__(this, deadline, clock):
+                super().__init__()
+                this.deadline = deadline
+
+            def find(this, **filters):
+                self.clock = 3.0
+                return []
+
+        with mock.patch.object(sync, "sync_github", side_effect=started):
+            sync.sync(self.db, NOW, clock=lambda: self.clock, client=Quick)
+        self.assertEqual(self.github_at, 3.0)
         self.assertEqual(store.get_meta(self.db, "synced_ok_at"), NOW)
 
     def test_github_out_of_time_is_cut_and_pr_stories_and_demos_skipped(self):
@@ -642,6 +668,104 @@ class Budget(unittest.TestCase):
         with mock.patch.object(sync, "sync_github"), mock.patch.object(sync, "pr_stories"):
             sync.sync(self.db, NOW, budget=None, client=self.client(False))
         self.assertIsNone(self.made[0].deadline)
+
+
+class SlowShortcut(unittest.TestCase):
+    """Against a real socket: a Shortcut answer that never completes, one that is refused and
+    retried, and several searches in flight at once each give way to GitHub on time, and the
+    whole sync stops at its budget. The budget is scaled down from 25 s with GitHub's share."""
+
+    BUDGET, GITHUB = 1.0, 0.2
+
+    def setUp(self):
+        self.db = store.connect(":memory:")
+        store.set_meta(self.db, "slim_version", sync.SLIM_VERSION)
+        store.set_meta(self.db, "states", {str(i): name
+                                           for i, name in enumerate(roles.QUEUE_STATES, 1)})
+        store.set_meta(self.db, "epics", {})
+        store.set_meta(self.db, "lookups_at", NOW)
+        store.set_meta(self.db, "epics_at", NOW)
+        store.set_meta(self.db, "synced_ok_at", NOW - 60)
+        self.github_at = None
+
+    def run_sync(self, mode, github_step=None, full=False):
+        def started(db):
+            self.github_at = time.monotonic()
+            if github_step:
+                github_step()
+
+        with slow_server(mode) as (url, served), \
+                mock.patch.object(shortcut_api, "API", url), \
+                mock.patch.object(sync, "GITHUB_SECONDS", self.GITHUB), \
+                mock.patch.object(sync, "sync_github", side_effect=started):
+            self.begun = time.monotonic()
+            errors = sync.sync(self.db, NOW, full=full, budget=self.BUDGET,
+                               client=lambda deadline, clock: shortcut_api.Shortcut(
+                                   "t", deadline=deadline, clock=clock))
+            self.ended = time.monotonic()
+        self.served = served
+        return errors
+
+    def assert_github_on_time(self):
+        self.assertLess(self.github_at - self.begun, self.BUDGET - self.GITHUB + 0.3)
+        self.assertLess(self.ended - self.begun, self.BUDGET + 0.3)
+        self.assertEqual(store.get_meta(self.db, "sync_report")["cut"], ["shortcut"])
+        self.assertEqual(store.get_meta(self.db, "synced_ok_at"), NOW - 60)
+        self.assertIsNone(store.get_meta(self.db, "shortcut_at"))
+
+    def test_an_answer_that_never_completes(self):
+        self.assertEqual(self.run_sync("trickle"), [])
+        self.assert_github_on_time()
+
+    def test_a_request_waiting_to_retry(self):
+        self.assertEqual(self.run_sync("refuse"), [])
+        self.assert_github_on_time()
+        self.assertGreater(len(self.served), 2)
+
+    def test_several_slow_searches_in_flight(self):
+        self.assertEqual(self.run_sync("trickle", full=True), [])
+        self.assert_github_on_time()
+        self.assertGreater(len(self.served), 2)
+
+    def test_both_held_past_the_budget_stop_at_it(self):
+        real_run = github.subprocess.run
+
+        def gh_hangs(args, **kwargs):
+            return real_run(["sleep", "30"], **kwargs)
+
+        with mock.patch.object(github.subprocess, "run", side_effect=gh_hangs):
+            self.assertEqual(self.run_sync("trickle", lambda: github.gh("api", "graphql")), [])
+        self.assertLess(self.ended - self.begun, self.BUDGET + 0.3)
+        report = store.get_meta(self.db, "sync_report")
+        self.assertEqual(report["cut"], ["shortcut", "github"])
+        self.assertEqual(store.get_meta(self.db, "synced_ok_at"), NOW - 60)
+
+
+class Overlap(unittest.TestCase):
+    """A sync that finishes after a later-started one leaves the later one's report."""
+
+    def test_the_later_started_sync_keeps_the_report(self):
+        db = store.connect(":memory:")
+
+        def client(deadline, clock):
+            shortcut = FakeShortcut()
+            shortcut.deadline = deadline
+            return shortcut
+
+        with mock.patch.object(sync, "sync_github"), mock.patch.object(sync, "pr_stories"):
+            sync.sync(db, NOW + 10, client=client)
+            sync.sync(db, NOW, force=True, client=client)
+        self.assertEqual(store.get_meta(db, "sync_report")["at"], NOW + 10)
+        self.assertEqual(store.get_meta(db, "synced_ok_at"), NOW + 10)
+
+    def test_a_report_that_fails_to_store_leaves_no_transaction_open(self):
+        db = store.connect(":memory:")
+        with mock.patch.object(store, "set_meta", side_effect=sqlite3.OperationalError("full")):
+            with self.assertRaises(sqlite3.OperationalError):
+                sync.publish(db, NOW, [], {}, [])
+        self.assertFalse(db.in_transaction)
+        sync.publish(db, NOW, [], {}, [])
+        self.assertEqual(store.get_meta(db, "synced_ok_at"), NOW)
 
 
 class CatchUp(unittest.TestCase):
