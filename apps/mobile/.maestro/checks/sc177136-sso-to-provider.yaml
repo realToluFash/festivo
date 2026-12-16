@@ -4,6 +4,6 @@ appId: host.exp.Exponent
 - tapOn:
     id: '(sso\.step|sso\.testAgain)'
 - extendedWaitUntil:
-    visible: '.*signed in as.*'
+    visible: '.*signed in as name@example.com.*'
     timeout: 20000
 - takeScreenshot: provider-page

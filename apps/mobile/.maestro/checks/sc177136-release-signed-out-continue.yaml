@@ -13,14 +13,14 @@ appId: com.soirely.app
 - tapOn:
     id: 'signIn.sso.continue'
 - extendedWaitUntil:
-    visible: '.*signed in as.*'
+    visible: '.*signed in as name@example.com.*'
     timeout: 20000
 - tapOn:
     point: 65%,16%
 - eraseText: 80
 - inputText: ${WHO}
 - hideKeyboard
-- tapOn: 'Sign in'
+- pressKey: Enter
 - extendedWaitUntil:
     visible:
       id: '(home\..*|frame\.home)'

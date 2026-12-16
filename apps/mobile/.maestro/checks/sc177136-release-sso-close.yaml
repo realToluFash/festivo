@@ -18,15 +18,18 @@ appId: com.soirely.app
           element:
             id: sso.testAgain
           visibilityPercentage: 100
+- extendedWaitUntil:
+    visible:
+      id: '(sso\.step|sso\.testAgain)'
+    timeout: 15000
 - takeScreenshot: before-tap
 - tapOn:
     id: '(sso\.step|sso\.testAgain)'
 - extendedWaitUntil:
-    visible: '.*signed in as.*'
+    visible: '.*signed in as name@example.com.*'
     timeout: 20000
 - takeScreenshot: provider-page
 - back
-- takeScreenshot: back-at-once
 - extendedWaitUntil:
     visible:
       id: sso.card

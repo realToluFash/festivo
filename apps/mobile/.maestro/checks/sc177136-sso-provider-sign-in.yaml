@@ -6,9 +6,10 @@ appId: host.exp.Exponent
 - eraseText: 80
 - inputText: ${WHO}
 - hideKeyboard
-- tapOn: 'Sign in'
+- pressKey: Enter
 - extendedWaitUntil:
-    visible: '(Test worked|Test did not work|We could not load the sign-in rules.)'
+    visible:
+      id: '(sso\.card|sso\.retry)'
     timeout: 45000
 - waitForAnimationToEnd
 - takeScreenshot: settled

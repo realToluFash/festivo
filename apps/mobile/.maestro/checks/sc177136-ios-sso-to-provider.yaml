@@ -18,15 +18,19 @@ appId: host.exp.Exponent
           element:
             id: sso.testAgain
           visibilityPercentage: 100
+- extendedWaitUntil:
+    visible:
+      id: '(sso\.step|sso\.testAgain)'
+    timeout: 15000
 - takeScreenshot: before-tap
 - tapOn:
     id: '(sso\.step|sso\.testAgain)'
 - extendedWaitUntil:
     visible:
-      text: Continue
+      text: 'Continu(e|ar|er)'
     timeout: 15000
 - tapOn:
-    text: Continue
+    text: 'Continu(e|ar|er)'
 - extendedWaitUntil:
     visible:
       text: '.*signed in as name@example.com.*'

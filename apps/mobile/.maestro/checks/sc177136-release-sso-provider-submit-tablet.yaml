@@ -6,4 +6,4 @@ appId: com.soirely.app
 - eraseText: 80
 - inputText: ${WHO}
 - hideKeyboard
-- tapOn: 'Sign in'
+- pressKey: Enter

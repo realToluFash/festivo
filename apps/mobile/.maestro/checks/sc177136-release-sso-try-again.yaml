@@ -6,7 +6,6 @@ appId: com.soirely.app
 - takeScreenshot: load-failed
 - tapOn:
     id: sso.retry
-- takeScreenshot: retry-pressed
 - extendedWaitUntil:
     visible:
       id: sso.card

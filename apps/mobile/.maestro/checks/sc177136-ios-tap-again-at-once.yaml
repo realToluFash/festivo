@@ -5,10 +5,14 @@ appId: host.exp.Exponent
     id: '(sso\.step|sso\.testAgain)'
 - extendedWaitUntil:
     visible:
-      text: Continue
+      text: 'Continu(e|ar|er)'
     timeout: 10000
 - takeScreenshot: prompt-again
 - tapOn:
-    text: Cancel
+    text: 'Cancel|Cancelar|Annuler'
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '(sso\.step|sso\.testAgain)'
+    timeout: 10000
 - takeScreenshot: cancelled

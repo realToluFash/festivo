@@ -7,7 +7,10 @@ appId: com.soirely.app
     visibilityPercentage: 100
 - tapOn:
     id: sso.switch
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: sso.switch
+    timeout: 10000
 - takeScreenshot: switched-on
 - scrollUntilVisible:
     element:
@@ -15,5 +18,8 @@ appId: com.soirely.app
     direction: UP
 - tapOn:
     id: frame.back
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: signInRules.card
+    timeout: 10000
 - takeScreenshot: back
