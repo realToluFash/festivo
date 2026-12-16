@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { NotSentReason } from '@soirely/api-client';
 
 import {
+  type GuestMessageState,
   bounceKey,
   closedOf,
   conversationsOf,
@@ -310,8 +311,8 @@ describe('conversationsOf', () => {
 });
 
 describe('followUpBusy', () => {
-  const sent = { state: 'sent', sending: false };
-  const busy = (newest: { state: string; sending: boolean }, count = 2) =>
+  const sent = { state: 'sent' as const, sending: false };
+  const busy = (newest: { state: GuestMessageState; sending: boolean }, count = 2) =>
     followUpBusy({ messages: Array.from({ length: count }), newest });
 
   it('is true only while a follow-up is in its ten seconds or sending', () => {

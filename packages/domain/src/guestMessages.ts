@@ -333,10 +333,13 @@ export function conversationsOf<R extends { id: string; follows: string | null }
   });
 }
 
+export type GuestMessageState =
+  'sent' | 'countdown' | 'scheduled' | 'cancelled' | 'too_late' | 'nobody_matched';
+
 /** "Follow-up" starts a conversation's row only while its newest message, a follow-up, is in its ten seconds or still sending; once sent it reads as any row. */
 export function followUpBusy(conversation: {
   messages: readonly unknown[];
-  newest: { state: string; sending: boolean };
+  newest: { state: GuestMessageState; sending: boolean };
 }): boolean {
   return (
     conversation.messages.length > 1 &&
@@ -346,7 +349,7 @@ export function followUpBusy(conversation: {
 
 /** Where a conversation sits in the list, by its newest message whichever session sent it (sc-3963, sc-182578): Scheduled, in its ten seconds or still going out, or Done. */
 export function listSection(
-  newest: { state: string; sending: boolean } | undefined,
+  newest: { state: GuestMessageState; sending: boolean } | undefined,
 ): 'scheduled' | 'sending' | 'done' {
   if (newest == null) return 'done';
   if (newest.state === 'scheduled') return 'scheduled';
