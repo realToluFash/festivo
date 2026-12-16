@@ -45,18 +45,18 @@ final readonly class CostRules
         }
 
         if (!\is_array($sent)) {
-            return [null, [$this->violation($path, 'validation.cost_currency_required')]];
+            return [null, [$this->violation($path, 'validation.cost_currency_required', code: 'cost_currency_required')]];
         }
 
         $amount = Str\trim($sent['amount']);
         $currency = Str\uppercase(Str\trim($sent['currency'] ?? ''));
 
         if ('' === $currency) {
-            return [null, [$this->violation($path, 'validation.cost_currency_required')]];
+            return [null, [$this->violation($path, 'validation.cost_currency_required', code: 'cost_currency_required')]];
         }
 
         if ($currency !== $eventCurrency) {
-            return [null, [$this->violation($path, 'validation.cost_currency_changed', ['{code}' => $eventCurrency])]];
+            return [null, [$this->violation($path, 'validation.cost_currency_changed', ['{code}' => $eventCurrency], 'cost_currency_changed')]];
         }
 
         if ('' === $amount) {
@@ -83,7 +83,7 @@ final readonly class CostRules
     public function refuseStale(string $checkedIn, string $eventCurrency, string $path): void
     {
         if ($checkedIn !== $eventCurrency) {
-            throw self::refusedIn([$this->violation($path, 'validation.cost_currency_changed', ['{code}' => $eventCurrency])], $eventCurrency);
+            throw self::refusedIn([$this->violation($path, 'validation.cost_currency_changed', ['{code}' => $eventCurrency], 'cost_currency_changed')], $eventCurrency);
         }
     }
 
@@ -98,12 +98,12 @@ final readonly class CostRules
      *
      * @return Violation
      */
-    private function violation(string $path, string $key, array $parameters = []): array
+    private function violation(string $path, string $key, array $parameters = [], string $code = ErrorCode::ValidationFailed->value): array
     {
         return [
             'propertyPath' => $path,
             'message' => $this->translator->trans($key, $parameters),
-            'code' => ErrorCode::ValidationFailed->value,
+            'code' => $code,
         ];
     }
 }
