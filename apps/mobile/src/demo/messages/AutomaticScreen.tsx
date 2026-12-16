@@ -374,13 +374,13 @@ function PaidInset({
   return (
     <View style={[styles.inset, styles.paid]} testID={`auto.${id}`}>
       <View style={styles.paidTop}>
-        <Text size={15} weight="semibold" style={styles.grow}>
+        <Text size={15} weight="semibold" style={styles.paidName}>
           {paid.name}
         </Text>
         <View ref={switchRef}>
           <OnOffSwitch
             on={paid.on}
-            words={{ on: AW.on, off: AW.off }}
+            words={paid.words}
             label={paid.name}
             hint={[manage ? null : NO_SWITCH, paid.credits, short].filter(Boolean).join(' ')}
             disabled={!paid.live || !manage}
@@ -480,6 +480,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusInset,
     backgroundColor: tokens.colorInset,
   },
+  /** The estimate sits beside the label and switch only while the label reads on one line beside both; otherwise it wraps below them (sc-183125). */
   paid: { flexWrap: 'wrap', rowGap: tokens.spaceXs, columnGap: tokens.spaceMd },
   paidTop: {
     flexDirection: 'row',
@@ -487,8 +488,8 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
     flexGrow: 1,
     flexShrink: 1,
-    flexBasis: 200,
   },
+  paidName: { flexGrow: 1, flexShrink: 1 },
   coinLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   ring: {
     width: 12,
