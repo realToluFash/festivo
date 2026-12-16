@@ -2757,20 +2757,25 @@ describe('an emulator on another computer', () => {
     };
     let up = false;
     let announced = 0;
+    let clock = 0;
     const told = [];
     keepAnnounced({
       remote: true,
       online: () => up,
-      announce: () => announced++,
+      announce: async () => {
+        announced++;
+        clock += 10_000;
+      },
       lost: (cause) => told.push(cause),
-      patience: 2,
+      patience: 20,
+      now: () => clock,
       timers,
     });
-    await timers.fn();
     await timers.fn();
     up = true;
     await timers.fn();
     up = false;
+    await timers.fn();
     await timers.fn();
     await timers.fn();
     expect(told).toEqual([]);

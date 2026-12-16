@@ -3079,7 +3079,8 @@ function seeRemoteEmulator(tools, { again = false } = {}) {
 
 // A serial adb drops mid-flow is announced again, with its reverses. Once the ssh session ends
 // no announcement brings it back, so the run stops at once; a serial gone while the session is
-// up is the emulator's own network, which maestro cannot reach either.
+// up is the emulator's own network, which maestro cannot reach either. Patience is seconds on
+// the clock, since one re-announce can itself take ten.
 export function keepAnnounced({
   remote,
   online,
@@ -3088,11 +3089,12 @@ export function keepAnnounced({
   lost = () => {},
   every = 1000,
   patience = 20,
+  now = Date.now,
   timers = globalThis,
 }) {
   if (!remote) return () => {};
   let busy = false;
-  let missed = 0;
+  let goneSince = null;
   const give = (cause) => {
     timers.clearInterval(timer);
     lost(cause);
@@ -3100,11 +3102,12 @@ export function keepAnnounced({
   const timer = timers.setInterval(async () => {
     if (busy) return;
     if (online()) {
-      missed = 0;
+      goneSince = null;
       return;
     }
     if (!session()) return give('session');
-    if (++missed > patience) return give('silent');
+    goneSince ??= now();
+    if (now() - goneSince > patience * 1000) return give('silent');
     busy = true;
     try {
       await announce();
