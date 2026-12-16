@@ -37,6 +37,7 @@ use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
+use DateInterval;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -47,6 +48,7 @@ use Psl\Json;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use SensitiveParameter;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -77,6 +79,142 @@ final class GuestConversationsTest extends ApiTestCase
     }
 
     #[Test]
+    public function writingControlsRefusePageSendsWithoutRemovingTheHostsMessages(): void
+    {
+        $guest = $this->add('Emeka Nwosu', null);
+        $this->answer($guest, ['channels' => []]);
+        $link = $this->as($this->owner, 'GET', '/api/events/' . $this->eventId . '/guests/' . $guest . '/link');
+        $token = Str\after(Type\string()->coerce($link['url'] ?? null), '/i/') ?? self::fail('no token');
+        $conversation = $this->conversations() . '/guest:' . $guest;
+        $settings = '/api/events/' . $this->eventId . '/guest-page-writing';
+        $viewer = $this->member('viewer@ire.events', EventRole::CanView);
+
+        $event = $this->as($viewer, 'GET', '/api/events/' . $this->eventId)['event'];
+        self::assertTrue(Type\shape(['guestsCanWrite' => Type\bool()], true)->coerce($event)['guestsCanWrite']);
+        $originalTag = $this->client->getResponse()->headers->get('ETag');
+        self::assertNotNull($originalTag);
+        foreach ([true, false] as $stopped) {
+            $this->as($viewer, 'PUT', $conversation . '/page-writing', ['stopped' => $stopped]);
+            self::assertSame(403, $this->statusCode());
+        }
+        $this->as($viewer, 'PUT', $settings, ['enabled' => false]);
+        self::assertSame(403, $this->statusCode());
+
+        $stop = $this->as($this->owner, 'PUT', $conversation . '/page-writing', ['stopped' => true])['stop'];
+        self::assertSame([
+            'at' => '2026-11-21T13:20:00+00:00',
+            'by' => $this->owner->getName(),
+            'byYou' => true,
+        ], $stop);
+        self::assertSame(403, $this->sendFromGuestPage($token));
+        $this->client->request('POST', '/api/guest-links/page', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['token' => $token]));
+        self::assertSame(200, $this->statusCode());
+        self::assertFalse($this->last()['canWrite']);
+        self::assertCount(1, Type\vec(Type\mixed())->coerce($this->last()['hostMessages']));
+
+        $stop = $this->as($viewer, 'GET', $conversation)['pageWritingStop'];
+        self::assertSame(false, Type\shape(['byYou' => Type\bool()], true)->coerce($stop)['byYou']);
+        $event = $this->as($this->owner, 'PUT', $settings, ['enabled' => false])['event'];
+        self::assertSame(false, Type\shape(['guestsCanWrite' => Type\bool()], true)->coerce($event)['guestsCanWrite']);
+        $savedTag = $this->client->getResponse()->headers->get('ETag');
+        self::assertNotNull($savedTag);
+        self::assertNotSame($originalTag, $savedTag);
+        self::assertSame(['stop' => null], $this->as($this->owner, 'PUT', $conversation . '/page-writing', ['stopped' => false]));
+        self::assertSame(403, $this->sendFromGuestPage($token));
+        self::assertSame(0, $this->pageMessageCount());
+
+        $event = $this->as($this->owner, 'PUT', $settings, ['enabled' => true])['event'];
+        self::assertSame(true, Type\shape(['guestsCanWrite' => Type\bool()], true)->coerce($event)['guestsCanWrite']);
+        self::assertSame(201, $this->sendFromGuestPage($token));
+        self::assertSame(1, $this->pageMessageCount());
+    }
+
+    #[Test]
+    public function aFreshInvitationOnlyOffersWritingWithinTheMessagingWindow(): void
+    {
+        $guest = $this->guest($this->add('Emeka Nwosu', null));
+        $token = $guest->getLinkToken() ?? self::fail('no guest link');
+        $cutoff = $guest->getEvent()->getEndsAt()->add(new DateInterval('P30D'));
+
+        foreach ([true, false] as $canWrite) {
+            self::mockTime($canWrite ? $cutoff->sub(new DateInterval('PT1S')) : $cutoff);
+            $this->client->request('POST', '/api/guest-links/page', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['token' => $token]));
+            self::assertSame(200, $this->statusCode());
+            self::assertSame($canWrite, $this->last()['canWrite']);
+            self::assertSame([], $this->last()['hostMessages']);
+        }
+    }
+
+    #[Test]
+    public function theSixthPageMessageIsRefusedButTheReplacementTokenGetsFive(): void
+    {
+        $id = $this->add('Emeka Nwosu', null);
+        $token = $this->guest($id)->getLinkToken() ?? self::fail('no guest link');
+        self::assertSame(422, $this->sendFromGuestPage($token, '   '));
+        self::assertSame(422, $this->sendFromGuestPage($token, Str\repeat('é', 1001)));
+        for ($send = 0; $send < 5; ++$send) {
+            self::assertSame(201, $this->sendFromGuestPage($token, Str\repeat('é', 1000)), Json\encode($this->last()));
+        }
+        self::assertSame(429, $this->sendFromGuestPage($token));
+        self::assertSame('3600', $this->client->getResponse()->headers->get('Retry-After'));
+        self::assertSame(5, $this->pageMessageCount());
+
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests/' . $id . '/link/replace');
+        self::assertSame(204, $this->statusCode());
+        self::em()->clear();
+        $replacement = $this->guest($id)->getLinkToken() ?? self::fail('no replacement link');
+        self::assertSame(404, $this->sendFromGuestPage($token));
+        self::assertSame(201, $this->sendFromGuestPage($replacement));
+
+        $row = $this->row($this->as($this->owner, 'GET', $this->conversations()), 'guest:' . $id);
+        self::assertSame('needsYou', $row['section']);
+        self::assertSame('page', $row['channel']);
+        self::assertSame(6, $this->pageMessageCount());
+    }
+
+    #[Test]
+    public function theEventLimitSpansItsLinksAndBothLimitsUseTheLaterRetry(): void
+    {
+        for ($guest = 0; $guest < 19; ++$guest) {
+            $id = $this->add('Guest ' . (string) $guest, null);
+            $token = $this->guest($id)->getLinkToken() ?? self::fail('no guest link');
+            for ($send = 0; $send < 5; ++$send) {
+                self::assertSame(201, $this->sendFromGuestPage($token));
+            }
+        }
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:50:00+00:00'));
+        $id = $this->add('Late guest', null);
+        $token = $this->guest($id)->getLinkToken() ?? self::fail('no guest link');
+        for ($send = 0; $send < 5; ++$send) {
+            self::assertSame(201, $this->sendFromGuestPage($token));
+        }
+        self::assertSame(429, $this->sendFromGuestPage($token));
+        self::assertSame('3600', $this->client->getResponse()->headers->get('Retry-After'));
+
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests/' . $id . '/link/replace');
+        self::assertSame(204, $this->statusCode());
+        self::em()->clear();
+        $replacement = $this->guest($id)->getLinkToken() ?? self::fail('no replacement link');
+        self::assertSame(429, $this->sendFromGuestPage($replacement));
+        self::assertSame('1800', $this->client->getResponse()->headers->get('Retry-After'));
+        self::assertSame(100, $this->pageMessageCount());
+
+        $fullEvent = $this->eventId;
+        $this->eventId = $this->live('Another wedding');
+        $other = $this->guest($this->add('Another guest', null))->getLinkToken() ?? self::fail('no guest link');
+        self::assertSame(201, $this->sendFromGuestPage($other));
+        $this->eventId = $fullEvent;
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T14:20:00+00:00'));
+        for ($send = 0; $send < 5; ++$send) {
+            self::assertSame(201, $this->sendFromGuestPage($replacement));
+        }
+        self::assertSame(429, $this->sendFromGuestPage($replacement));
+        self::assertSame(105, $this->pageMessageCount());
+    }
+
+    #[Test]
     public function aReplyToTheEventsAddressLandsOnTheGuestAndWaits(): void
     {
         $emeka = $this->add('Emeka Nwosu', 'Emeka@Example.test');
@@ -102,6 +240,56 @@ final class GuestConversationsTest extends ApiTestCase
         $this->mail('emeka@example.test', 'Hello', 'message-1');
 
         self::assertCount(1, $this->items($emeka));
+    }
+
+    #[Test]
+    public function anAnswerWithNoChannelAppearsOnlyOnItsRecipientsPage(): void
+    {
+        $recipient = $this->add('Emeka Nwosu', null);
+        $another = $this->add('Kemi Bello', null);
+        $this->answer($recipient, ['channels' => []]);
+
+        foreach ([$recipient => ['Of course.'], $another => []] as $id => $expected) {
+            $this->as($this->owner, 'GET', '/api/events/' . $this->eventId . '/guests/' . $id . '/link');
+            $url = Type\string()->coerce($this->last()['url'] ?? null);
+            $token = Str\after($url, '/i/') ?? self::fail('no token');
+            $this->client->request('POST', '/api/guest-links/page', server: [
+                'CONTENT_TYPE' => 'application/json',
+            ], content: Json\encode(['token' => $token]));
+
+            self::assertSame(200, $this->statusCode());
+            $messages = Type\vec(Type\shape(['text' => Type\string()], true))->coerce($this->last()['hostMessages'] ?? null);
+            self::assertSame($expected, Vec\map($messages, static fn (array $message): string => $message['text']));
+        }
+    }
+
+    #[Test]
+    public function onlyTheGuestsVisiblePageKeepsTheFirstLook(): void
+    {
+        $guest = $this->add('Emeka Nwosu', null);
+        $this->answer($guest, ['channels' => []]);
+        $answer = Type\shape(['id' => Type\string()], true)->coerce($this->items($guest)[0]);
+        $link = $this->as($this->owner, 'GET', '/api/events/' . $this->eventId . '/guests/' . $guest . '/link');
+        $token = Str\after(Type\string()->coerce($link['url'] ?? null), '/i/') ?? self::fail('no token');
+        $body = ['token' => $token, 'messages' => [$answer['id']]];
+        $seen = '/api/guest-links/messages/seen';
+
+        $this->client->request('POST', '/api/guest-links/page', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['token' => $token]));
+        self::assertSame(200, $this->statusCode());
+        self::assertNull($this->items($guest)[0]['pageSeenAt']);
+
+        $this->as($this->owner, 'POST', $seen, $body);
+        self::assertSame(204, $this->statusCode());
+        self::assertNull($this->items($guest)[0]['pageSeenAt']);
+
+        $this->client->request('POST', $seen, server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode($body));
+        self::assertSame(204, $this->statusCode());
+        $first = Type\string()->coerce($this->items($guest)[0]['pageSeenAt']);
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T16:20:00+00:00'));
+        $this->client->request('POST', $seen, server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode($body));
+        self::assertSame(204, $this->statusCode());
+        self::assertSame($first, $this->items($guest)[0]['pageSeenAt']);
     }
 
     #[Test]
@@ -1117,6 +1305,21 @@ final class GuestConversationsTest extends ApiTestCase
         return Type\shape([0 => Type\int(), 1 => Type\int()])->coerce(self::service(Connection::class)->fetchNumeric(
             'SELECT credit_balance, credits_held FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
             [$this->organisation->getId()->toRfc4122()],
+        ));
+    }
+
+    private function sendFromGuestPage(#[SensitiveParameter] string $token, string $body = 'Where should I park?'): int
+    {
+        $this->client->request('POST', '/api/guest-links/messages', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['token' => $token, 'body' => $body]));
+
+        return $this->statusCode();
+    }
+
+    private function pageMessageCount(): int
+    {
+        return Type\int()->coerce(self::service(Connection::class)->fetchOne(
+            'SELECT COUNT(*) FROM inbound_messages WHERE event_id = :event AND channel = :channel',
+            ['event' => $this->eventId, 'channel' => InboundChannel::Page->value],
         ));
     }
 

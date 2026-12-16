@@ -185,7 +185,7 @@ Xcode on a Mac and a commit that has `tools/sim-keys`. Turn Full Keyboard Access
 -only-testing:SimKeysUITests/KeyScriptTests/testEnableFullKeyboardAccess`. Read the result from the
 pictures: a chord that exits 0 can still leave focus where it was. `press` exits 3 when a chord's picture is identical to the one before, which means "no visible change", not proof either way. The comparison covers the whole screen, status-bar clock and a focused field's blinking caret included, so with a field focused a silent chord can still exit 0: exit 0 proves nothing there. Judge from the pictures.
 
-Full Keyboard Access focus that never moves while the keys land (sc-164484): run `SIM_KEYS_KEEP_KEYBOARD_TARGET=1 node .qa/bin/qa-env.mjs press …`, which keeps the keys on the keyboard target (0x64), the one Full Keyboard Access follows. Only `1` turns it on.
+Keys go to the keyboard target (0x64), the one Full Keyboard Access follows (sc-164484). Keys that never land at all: run `SIM_KEYS_MAIN_DISPLAY_TARGET=1 node .qa/bin/qa-env.mjs press …`, which aims them at the main display (0x32), where they type but never move Full Keyboard Access focus. Only `1` turns it on. The first key after a `cmd+` chord sent in its own `press` can drop (#183482): read its picture before going on.
 
 Harness notes (sc-144449): a release build; Simulator.app need not be open; the first chord after
 a boot lands only once iOS has attached the hardware keyboard, so `press` looks again 3 s later

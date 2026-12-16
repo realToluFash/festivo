@@ -70,6 +70,7 @@ import {
   portraitRotation,
   landscapeRotation,
   pasteOnEmulator,
+  capture,
   ANDROID_START,
   startParts,
   iosExpoGoStops,
@@ -7676,13 +7677,28 @@ describe('an emulator unit that will not stop (sc-69546)', () => {
   });
 });
 
+describe('capture', () => {
+  const say =
+    "process.stdout.write('out\\n'); process.stderr.write('No shell command implementation.\\n')";
+
+  it('keeps stderr when asked, where API 36 says it has no clipboard command', () => {
+    expect(capture(process.execPath, ['-e', say], { stderr: true })).toBe(
+      'out\nNo shell command implementation.',
+    );
+  });
+
+  it('keeps only stdout by default', () => {
+    expect(capture(process.execPath, ['-e', say])).toBe('out');
+  });
+});
+
 describe('pasteOnEmulator', () => {
   it('puts the address on the device clipboard, then sends the paste key', () => {
     const sent = [];
     const adb = (args) => (sent.push(args), '');
     expect(pasteOnEmulator('a.b+c@soirely.test', { adb })).toBe(true);
     expect(sent).toEqual([
-      ['shell', 'cmd', 'clipboard', 'set-text', "'a.b+c@soirely.test'", '2>&1'],
+      ['shell', 'cmd', 'clipboard', 'set-text', "'a.b+c@soirely.test'"],
       ['shell', 'input', 'keyevent', '279'],
     ]);
   });
@@ -7704,9 +7720,19 @@ describe('pasteOnEmulator', () => {
     );
     expect(pasteOnEmulator('a@soirely.test', { adb })).toBe(true);
     expect(sent).toEqual([
-      ['shell', 'cmd', 'clipboard', 'set-text', "'a@soirely.test'", '2>&1'],
+      ['shell', 'cmd', 'clipboard', 'set-text', "'a@soirely.test'"],
       ['shell', 'input', 'text', "'a@soirely.test'"],
     ]);
+  });
+
+  it('types the address when the missing clipboard command comes with other output', () => {
+    const sent = [];
+    const adb = (args) => (
+      sent.push(args),
+      args[2] === 'clipboard' ? '\nNo shell command implementation.\nlinker: warning' : ''
+    );
+    expect(pasteOnEmulator('a@soirely.test', { adb })).toBe(true);
+    expect(sent.at(-1)).toEqual(['shell', 'input', 'text', "'a@soirely.test'"]);
   });
 
   it('refuses text the shell would read as more than the address', () => {

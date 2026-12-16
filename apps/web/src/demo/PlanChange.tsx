@@ -349,6 +349,7 @@ export function PlanChange({
           onShow={setShown}
           period={onPlan == null ? start.comparePeriod : period}
           billed={period}
+          moves={start.moves}
           onTalk={setTalk}
           onUpgrade={() => openAsk('upgrade')}
           onBuy={buy}

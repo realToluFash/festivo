@@ -44,10 +44,12 @@ export const PLAN_CHANGE_STATES = [
   'buy_confirming',
   'on_solo',
   'compare_solo',
+  'compare_solo_before_move',
   'compare_elsewhere',
   'buy_elsewhere',
   'on_agency',
   'compare_agency',
+  'compare_agency_before_move',
   'move_up_ask',
   'move_up_refused',
   'moved_up',
@@ -108,6 +110,8 @@ export interface Start {
   confirm: Buying | null;
   /** The country Compare plans opens on, when not the billing account's. */
   browsed: string | null;
+  /** Whether Compare plans offers sc-181853's moves between Solo and Agency; without them it shows sc-181851 on its own. */
+  moves: boolean;
 }
 
 /** Whether the state starts on Enterprise, so Plan and billing reads sc-3934's Enterprise sample under it. */
@@ -140,6 +144,7 @@ function startOf(state: PlanChangeState, now: number): Start {
     to: 'free',
     confirm: null,
     browsed: null,
+    moves: true,
   };
   const buyingSolo: Buying = { plan: 'solo', period: 'month' };
   const onSolo: Start = { ...base, plan: 'solo', meter: SOLO_METER };
@@ -208,6 +213,8 @@ function startOf(state: PlanChangeState, now: number): Start {
       return onSolo;
     case 'compare_solo':
       return { ...soloMid, compare: true };
+    case 'compare_solo_before_move':
+      return { ...onSolo, compare: true, moves: false };
     case 'move_up_ask':
       return { ...soloMid, compare: true, ask: 'move_up', previewed: true };
     case 'move_up_refused':
@@ -218,6 +225,8 @@ function startOf(state: PlanChangeState, now: number): Start {
       return onAgency;
     case 'compare_agency':
       return { ...onAgency, compare: true };
+    case 'compare_agency_before_move':
+      return { ...onAgency, compare: true, moves: false };
     case 'move_down_ask':
       return { ...onAgency, compare: true, ask: 'downgrade' };
     case 'move_scheduled':
