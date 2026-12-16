@@ -50,12 +50,14 @@ appId: host.exp.Exponent
 - setOrientation: PORTRAIT
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${DEMO}
 - extendedWaitUntil:
-    visible: '.*{{t:eventMessages.automatic.before}}.*'
+    visible:
+      id: 'messages.autoSent'
     timeout: 20000
 - setOrientation: ${ORIENT}
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: '.*{{t:eventMessages.automatic.before}}.*'
+    visible:
+      id: 'messages.autoSent'
     timeout: 10000
 - takeScreenshot: ${SHOT}-demo
 - scroll

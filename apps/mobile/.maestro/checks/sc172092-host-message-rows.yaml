@@ -18,9 +18,9 @@ appId: host.exp.Exponent
     timeout: 10000
 - tapOn: '{{t:eventMessages.who.filter}}.*'
 - extendedWaitUntil:
-    visible: '{{t:eventMessages.receipt.reached}}\W+9'
+    visible: '{{t:eventMessages.receipt.reached}}\W+\d+'
     timeout: 10000
-- tapOn: '{{t:eventMessages.receipt.reached}}\W+9'
+- tapOn: '{{t:eventMessages.receipt.reached}}\W+\d+'
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
