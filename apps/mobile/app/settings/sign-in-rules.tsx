@@ -7,7 +7,8 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../../src/api.ts';
 import { AnswerHeading } from '../../src/components/AnswerHeading.tsx';
-import { AppFrame, FrameTop, besideRow } from '../../src/components/AppFrame.tsx';
+import { AppFrame, FrameTop } from '../../src/components/AppFrame.tsx';
+import { besideRow } from '../../src/components/BesideBack.tsx';
 import { Refreshing } from '../../src/components/Refreshing.tsx';
 import { bodyEdges } from '../../src/components/bodyEdges.ts';
 import {

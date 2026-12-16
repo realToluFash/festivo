@@ -101,7 +101,7 @@ describe('the Back pill over a page title draws no larger than the title (sc-674
       frame.match(
         /<FrameBack back=\{back\} cap=\{cap\} besideShown=\{shownBeside\(besideBack\)\} \/>/gu,
       ),
-    ).toHaveLength(4);
+    ).toHaveLength(3);
   });
 });
 

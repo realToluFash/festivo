@@ -24,7 +24,8 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../../src/api.ts';
 import { SEARCHED_MEMBER } from '../../src/kit/searchLinks.ts';
-import { AppFrame, besideRow } from '../../src/components/AppFrame.tsx';
+import { AppFrame } from '../../src/components/AppFrame.tsx';
+import { besideRow } from '../../src/components/BesideBack.tsx';
 import {
   type ListAndPageSpacing,
   ListAndPage,

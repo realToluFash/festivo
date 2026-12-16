@@ -25,7 +25,6 @@ import {
   useState,
 } from 'react';
 import {
-  type LayoutChangeEvent,
   Platform,
   Pressable,
   ScrollView,
@@ -78,7 +77,6 @@ import {
 import { leaveThen } from '../leaveHeld.ts';
 import { frameTitleSize } from '../layout/textSize.ts';
 import { backScale } from '../layout/focusedHeader.ts';
-import { statusFits, statusMeasured } from '../layout/titleFit.ts';
 import {
   type LayoutKind,
   useAccessibilitySizes,
@@ -144,6 +142,7 @@ import { holdLastWords, moveThenLetNoticeGo, ReadsAloud, useReadOut } from './Re
 import { Row, RowList, TextAction } from './SummaryRows.tsx';
 import { OutsideEventsGroup, YourOrganisationsGroup } from './OutsideRows.tsx';
 import { Back, NameOrBack, useBackWord } from './SettingsParts.tsx';
+import { BesideBack, EventBackSlot, shownBeside, type BesideBackNode } from './BesideBack.tsx';
 import { BodyTop, SETTLED_MS, useFocusOnAnswer, useWindowOrigin } from './Screen.tsx';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { type TextHandle, Text, TitleCap } from './Text.tsx';
@@ -1366,6 +1365,7 @@ function FrameHeader({
   const { width, height } = useLayout();
   const titleSize = frameTitleSize(kind !== 'phone', Math.min(width, height));
   const tabs = useFrameTabs(current, organisation);
+  const assistant = useEventAssistant();
 
   if (kind === 'tabletLandscape' && paused) {
     return (
@@ -1463,6 +1463,17 @@ function FrameHeader({
     );
   }
 
+  const eventBackAndBell = (
+    <View style={styles.titleRow}>
+      <EventBackSlot assistantVisible={assistant != null && !assistant.off} beside={besideBack}>
+        {back != null && !backHidden ? (
+          <FrameBack back={back} cap={cap} besideShown={shownBeside(besideBack)} />
+        ) : null}
+      </EventBackSlot>
+      <BellButton />
+    </View>
+  );
+
   // Inside an event upright, the demo's EventFrame top in every phase and while loading: ‹ and the bell in one row, the assistant's unavailable line under it, then the area pills, no organisation pill (sc-30413, sc-3983).
   if (kind === 'tabletPortrait') {
     return (
@@ -1473,20 +1484,7 @@ function FrameHeader({
           untitled && styles.flushFoot,
         ]}
       >
-        {bare ? (
-          <BareTop back={back} cap={cap} />
-        ) : (
-          <View style={styles.titleRow}>
-            <View style={styles.fill}>
-              {back != null && !backHidden && (
-                <BesideBack beside={besideBack}>
-                  <FrameBack back={back} cap={cap} besideShown={shownBeside(besideBack)} />
-                </BesideBack>
-              )}
-            </View>
-            <BellButton />
-          </View>
-        )}
+        {bare ? <BareTop back={back} cap={cap} /> : eventBackAndBell}
         {!bare && <AssistantUnavailableLine />}
         <Pills entries={entries} scrolls />
         {!untitled && titleRow()}
@@ -1510,16 +1508,7 @@ function FrameHeader({
   if (inEvent && back != null) {
     return (
       <View style={[styles.phoneHeader, top, untitled && styles.flushFoot]}>
-        <View style={styles.titleRow}>
-          <View style={styles.fill}>
-            {!backHidden && (
-              <BesideBack beside={besideBack}>
-                <FrameBack back={back} cap={cap} besideShown={shownBeside(besideBack)} />
-              </BesideBack>
-            )}
-          </View>
-          <BellButton />
-        </View>
+        {eventBackAndBell}
         {!untitled && titleRow()}
       </View>
     );
@@ -1707,85 +1696,6 @@ export function BackButton({
 
   return <BesideBack beside={beside}>{button}</BesideBack>;
 }
-
-/** A status beside Back that gives way to the pill: drawn there only where the pill stays whole beside it, and told where it went, so its screen draws it elsewhere when it does not fit (sc-71821). */
-export interface GivesWay {
-  status: ReactNode;
-  /** Null until Back's row has measured it, so the screen draws it nowhere else in the frames before (sc-57731). */
-  onPlaced: (beside: boolean | null) => void;
-}
-
-type BesideBackNode = ReactNode | GivesWay;
-
-function givesWay(beside: BesideBackNode): beside is GivesWay {
-  return typeof beside === 'object' && beside != null && 'onPlaced' in beside;
-}
-
-/** Whether Back shares its row with something it makes room for; a status that gives way never shrinks its word (sc-68778, sc-71821). */
-function shownBeside(beside: BesideBackNode): boolean {
-  return beside != null && !givesWay(beside);
-}
-
-function BesideBack({ beside, children }: { beside: BesideBackNode; children: ReactNode }) {
-  if (beside === undefined) return <>{children}</>;
-  if (givesWay(beside)) return <GivingWay beside={beside}>{children}</GivingWay>;
-
-  return (
-    <View style={besideRow.row}>
-      {children}
-      {beside}
-    </View>
-  );
-}
-
-/** Back laid out as if the status were not there, the status measured hidden, and drawn beside the pill only in the room left; the bell is outside this row. It stays mounted while the status comes and goes, keeping the status's last width, so where it goes is known again the frame it returns (sc-71821). The drawn status is out of the row's flow: in it, a pill that grew after the status was placed was squeezed, and Back measured the squeezed width as room enough for both (sc-74113). */
-function GivingWay({ beside, children }: { beside: GivesWay; children: ReactNode }) {
-  const [slot, setSlot] = useState(0);
-  const [back, setBack] = useState(0);
-  const [status, setStatus] = useState(0);
-  const row = { room: slot, lead: back, ends: [], status, gap: tokens.spaceMd };
-  const fits = statusFits(row);
-  const measured = statusMeasured(row);
-  const { onPlaced } = beside;
-
-  useEffect(() => {
-    if (measured) onPlaced(fits);
-  }, [measured, fits, onPlaced]);
-  useEffect(() => () => onPlaced(null), [onPlaced]);
-
-  const widthOf = (set: (width: number) => void) => (event: LayoutChangeEvent) =>
-    set(Math.ceil(event.nativeEvent.layout.width));
-
-  return (
-    <View style={besideRow.row} onLayout={widthOf(setSlot)}>
-      <View style={besideRow.back} onLayout={widthOf(setBack)}>
-        {children}
-      </View>
-      <View
-        style={besideRow.measure}
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        {beside.status != null && <View onLayout={widthOf(setStatus)}>{beside.status}</View>}
-      </View>
-      {fits && <View style={besideRow.end}>{beside.status}</View>}
-    </View>
-  );
-}
-
-/** A heading or Back at the start, something small at the far end: Back beside Refreshing…, a title beside Refreshing… (sc-27046). */
-export const besideRow = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: tokens.spaceMd,
-  },
-  back: { flexShrink: 1, minWidth: 0 },
-  measure: { position: 'absolute', opacity: 0 },
-  end: { position: 'absolute', top: 0, right: 0, bottom: 0, justifyContent: 'center' },
-});
 
 function goTo(destination: Destination): void {
   const href = destination === 'home' ? HOME_TAPPED : DESTINATION_HREF[destination];
