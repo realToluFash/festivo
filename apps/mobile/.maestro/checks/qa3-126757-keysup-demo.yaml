@@ -1,0 +1,31 @@
+# sc-126757: the app demo's New message (state write) with the keys up, two chips ticked one straight after the other, for comparison with the product.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=write
+- waitForAnimationToEnd:
+    timeout: 6000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.body'
+- inputText: 'Doors open'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.channel.sms'
+- takeScreenshot: keysup-before
+- tapOn:
+    id: 'messages.channel.sms'
+- tapOn:
+    id: 'messages.channel.wa'
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: 'messages.channel.sms'
+    checked: true
+- assertVisible:
+    id: 'messages.channel.wa'
+    checked: true
+- assertVisible:
+    id: 'messages.body'
+    focused: true
+- takeScreenshot: keysup-after-two

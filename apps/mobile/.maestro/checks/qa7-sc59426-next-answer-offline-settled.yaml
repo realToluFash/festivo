@@ -1,0 +1,35 @@
+# sc-59426: the waiter opens the ask at ${TABLE_KEY} on Next (scrolled to, below any tray), the API is stopped and the tap waits until the strip says offline (OFFLINE_TEXT), then answers: the notice ${NOTICE} (next.askOffline on a phone, next.answerOffline on a tablet), then gone on reconnect. Needs ${METRO_URL}, ${EVENT_ID}, ${TABLE_KEY}, ${NOTICE}, ${OFFLINE_TEXT}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.next' }
+- waitForAnimationToEnd: { timeout: 5000 }
+- scrollUntilVisible: { element: { id: 'next\.ask\..*\.${TABLE_KEY}\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { id: 'next\.ask\..*\.${TABLE_KEY}\..*' }, timeout: 5000 }
+- tapOn: { id: 'next\.ask\..*\.${TABLE_KEY}\..*' }
+- extendedWaitUntil: { visible: { id: 'ask\.choose\..*' }, timeout: 15000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- extendedWaitUntil: { visible: { text: '${OFFLINE_TEXT}' }, timeout: 90000 }
+- takeScreenshot: next-${L}-offlineStrip
+- tapOn: { id: 'ask\.choose\..*' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: '${NOTICE}' }, timeout: 20000 }
+- takeScreenshot: next-${L}-answerOffline
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil: { notVisible: { id: '${NOTICE}' }, timeout: 90000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: next-${L}-answerReconnected

@@ -1,0 +1,32 @@
+# sc-161827 (qa3): the Left out card alone on ${EV}, for the narrowest phone (iPhone SE) in the batch's language. Needs ${EV}, ${METRO_URL} and the scripted assistant (`!draft {"message":""}`). Asks the harness to put the keys away before it types and brings them back in `onFlowComplete`; Android uses hideKeyboard.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil: { visible: { id: assistant.button }, timeout: 30000 }
+- runFlow: ../developer-menu-close.yaml
+- tapOn: { id: assistant.button }
+- extendedWaitUntil: { visible: { id: assistant.input }, timeout: 10000 }
+- runFlow:
+    when: { visible: { id: assistant.startAgain } }
+    commands:
+      - tapOn: { id: assistant.startAgain }
+- tapOn: { id: assistant.input }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=off
+- inputText: '!draft {"message":""}'
+- tapOn: { id: assistant.ask }
+- extendedWaitUntil: { visible: { id: draft.leftOut }, timeout: 30000 }
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: draft.leftOut }, timeout: 10000 }
+- takeScreenshot: leftOutIncomplete

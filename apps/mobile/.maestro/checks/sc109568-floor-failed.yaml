@@ -1,0 +1,47 @@
+# sc-109568: Table 2 open on Floor for ${EV}; with the API stopped through the harness (still connected), I'll do it and Add request each fail with their try-again line. Any locale. Needs ${METRO_URL}, ${EV}, ${HELPER_URL}, ${L} (the layout). Brings the API back in onFlowComplete.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- runFlow:
+    when: { notVisible: { id: 'floor.row.Table 2' } }
+    commands:
+      - scrollUntilVisible: { element: { id: floor.table.back }, direction: UP, timeout: 30000 }
+      - tapOn: { id: floor.table.back }
+- scrollUntilVisible: { element: { id: 'floor.row.Table 2' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'floor.row.Table 2' }
+- runFlow:
+    when: { notVisible: { id: floor.requests } }
+    commands:
+      - tapOn: { id: 'floor.row.Table 2' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- takeScreenshot: online-${L}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- scrollUntilVisible: { element: { id: 'floor\.request\.take\..*' }, timeout: 15000 }
+- tapOn: { id: 'floor\.request\.take\..*', index: 0 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.takeFailed}}', timeout: 15000 }
+- takeScreenshot: takeFailed-${L}
+- scrollUntilVisible: { element: { id: floor.requests.add }, direction: UP, timeout: 15000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- takeScreenshot: formApiDown-${L}
+- tapOn: { id: floor.requests.kind.table }
+- scrollUntilVisible: { element: { id: floor.requests.words }, timeout: 10000 }
+- tapOn: { id: floor.requests.words }
+- inputText: Napkins while the API is down
+- hideKeyboard
+- scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
+- tapOn: { id: floor.requests.send }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.failed}}', timeout: 15000 }
+- takeScreenshot: addFailed-${L}

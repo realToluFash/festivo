@@ -1,0 +1,11 @@
+# sc-114856 (iPad landscape): the app demo's audit log at state filtered_service, for its side-by-side pair.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=filtered_service
+- extendedWaitUntil:
+    visible:
+      id: 'sc114856.never'
+    timeout: 5000
+    optional: true
+- takeScreenshot: top

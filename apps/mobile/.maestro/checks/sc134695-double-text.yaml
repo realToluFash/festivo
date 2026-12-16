@@ -1,0 +1,31 @@
+# sc-134695: the message typed once in New, read at each step: typed, check open, press waiting, after the answer. Needs ${METRO_URL}, ${EV1}.
+appId: host.exp.Exponent
+---
+- evalScript: ${http.get('http://127.0.0.1:13491/set/pass')}
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages
+- extendedWaitUntil: { visible: { id: messages.mini }, timeout: 40000 }
+- tapOn: { id: messages.mini }
+- extendedWaitUntil: { visible: { id: messages.body }, timeout: 20000 }
+- assertVisible: { id: messages.body }
+- takeScreenshot: d0-opened
+- inputText: 'Tables are numbered.'
+- assertVisible: 'Tables are numbered.'
+- takeScreenshot: d1-typed
+- tapOn: { id: messages.send }
+- extendedWaitUntil: { visible: { id: messages.check }, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: { id: messages.check }
+- takeScreenshot: d2-check
+- extendedWaitUntil: { visible: { id: messages.check.go, enabled: true }, timeout: 20000 }
+- evalScript: ${http.get('http://127.0.0.1:13491/set/delay8')}
+- tapOn: { id: messages.check.go }
+- assertVisible: { id: messages.check.go, enabled: false }
+- takeScreenshot: d3-waiting
+- extendedWaitUntil: { visible: { id: messages.countdown }, timeout: 30000 }
+- takeScreenshot: d4-countdown
+- tapOn: { id: messages.countdown.cancel }
+- extendedWaitUntil: { visible: { id: messages.body }, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: messages.body }
+- takeScreenshot: d5-cancelled
+- evalScript: ${http.get('http://127.0.0.1:13491/set/delay')}

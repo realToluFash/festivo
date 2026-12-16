@@ -1,0 +1,42 @@
+# sc-4021: Floor on the product for one account, for the side-by-side pairs against /demo/floor. EV is the event; LIST names the list state; TABLE opens a table and shoots TSTATE. SB=<seat> at SBTABLE sends that seat's plate back (Not right) and shoots sendBack and undo, then presses Undo. L names the layout; LAND=1 turns the tablet first.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: service.tab.floor }, timeout: 30000 }
+- tapOn: { id: service.tab.floor }
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 2000, optional: true }
+- takeScreenshot: ${LIST}-${L}-product
+- runFlow:
+    when: { true: "${typeof TABLE !== 'undefined' && TABLE}" }
+    commands:
+      - scrollUntilVisible: { element: { id: 'floor.row.${TABLE}' }, timeout: 10000 }
+      - tapOn: { id: 'floor.row.${TABLE}' }
+      - extendedWaitUntil: { visible: { id: floor.table }, timeout: 10000 }
+      - extendedWaitUntil: { visible: { id: never.there }, timeout: 1500, optional: true }
+      - takeScreenshot: ${TSTATE}-${L}-product
+- runFlow:
+    when: { true: "${typeof SB !== 'undefined' && SB}" }
+    commands:
+      - runFlow:
+          when: { visible: { id: floor.table.back } }
+          commands:
+            - tapOn: { id: floor.table.back }
+      - scrollUntilVisible: { element: { id: 'floor.row.${SBTABLE}' }, timeout: 10000 }
+      - tapOn: { id: 'floor.row.${SBTABLE}' }
+      - extendedWaitUntil: { visible: { id: floor.table }, timeout: 10000 }
+      - scrollUntilVisible: { element: { id: 'floor.sendBack.${SB}' }, timeout: 10000 }
+      - tapOn: { id: 'floor.sendBack.${SB}' }
+      - extendedWaitUntil: { visible: { id: floor.sendBack.sheet }, timeout: 10000 }
+      - tapOn: { id: floor.reason.notRight }
+      - extendedWaitUntil: { visible: { id: floor.sendBack.send }, timeout: 5000 }
+      - takeScreenshot: sendBack-${L}-product
+      - tapOn: { id: floor.sendBack.send }
+      - extendedWaitUntil: { visible: { id: floor.undo }, timeout: 10000 }
+      - extendedWaitUntil: { visible: { id: never.there }, timeout: 1500, optional: true }
+      - takeScreenshot: undo-${L}-product
+      - tapOn: { id: floor.undo.press }
+      - extendedWaitUntil: { visible: { id: never.there }, timeout: 2500, optional: true }
+      - takeScreenshot: undone-${L}-product

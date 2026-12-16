@@ -1,0 +1,12 @@
+# sc-172313: on an open guest form, type NAME into companion place AT (erasing what was there first; NAME may be empty).
+appId: host.exp.Exponent
+---
+- scrollUntilVisible:
+    element:
+      id: 'guest.form.companion.${AT}'
+    direction: DOWN
+- tapOn:
+    id: 'guest.form.companion.${AT}'
+- eraseText: 80
+- inputText: ${NAME}
+- hideKeyboard

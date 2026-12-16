@@ -1,0 +1,37 @@
+# sc-172313: open Add guest in the app with three blank companion places and no Full name, to read each place's placeholder and Remove name.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: 'guests.add'
+    timeout: 30000
+- tapOn:
+    id: 'guests.add'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.form.fullName'
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: 'guest.form.addCompanion'
+    direction: DOWN
+- tapOn:
+    id: 'guest.form.addCompanion'
+- scrollUntilVisible:
+    element:
+      id: 'guest.form.addCompanion'
+    direction: DOWN
+- tapOn:
+    id: 'guest.form.addCompanion'
+- scrollUntilVisible:
+    element:
+      id: 'guest.form.addCompanion'
+    direction: DOWN
+- tapOn:
+    id: 'guest.form.addCompanion'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.form.companion.0.remove'
+    timeout: 10000
+- takeScreenshot: add-companions

@@ -1,0 +1,9 @@
+# sc-77904 (qa4): the link screen demo state
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc77904-q3-demo.yaml
+    env:
+      ROUTE: demo/staff-link?state=${LSTATE}
+      WAIT: staffLink.textCheck
+      PFX: app-link-phone-${LSTATE}

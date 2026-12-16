@@ -1,0 +1,14 @@
+# sc-34107 (qa3): opens Give to… from the paused tray alert ${ALERT} on ${EVENT_ID} and screenshots the sheet, then cancels. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${ALERT}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'going.give.${ALERT}' }, direction: DOWN, centerElement: true, timeout: 15000 }
+- tapOn: { id: 'going.give.${ALERT}' }
+- extendedWaitUntil: { visible: { id: 'going.giveSheet' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: give-${L}-sheet-product
+- tapOn: { id: 'going.give.cancel' }
+- waitForAnimationToEnd

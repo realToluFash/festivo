@@ -1,0 +1,133 @@
+/* sc-94's Share at a desk (Budget-A-Share 1 to 8): the event's links, Create a link in place beside them. */
+.share-none {
+  color: var(--colorInkSecondary);
+  font: 500 16px/1.5 var(--fontFamily);
+}
+
+.share-form,
+.share-created {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.share-scopes {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.share-caps {
+  padding: 0 0 6px;
+  color: var(--colorInkSecondary);
+  font: 600 12.5px/1.2 var(--fontFamily);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.share-scope .desk-row-name {
+  font-weight: 500;
+}
+
+.share-scope:has(:checked) .desk-row-name {
+  font-weight: 600;
+}
+
+.share .desk-box :is(select, input) {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--colorInk);
+  font: 500 16px/1 var(--fontFamily);
+}
+
+.share .desk-box select {
+  appearance: none;
+  cursor: pointer;
+}
+
+.share-chev {
+  flex: none;
+  color: var(--colorInkSecondary);
+  pointer-events: none;
+}
+
+.share-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 48px;
+  padding: 0 22px;
+  border-radius: 24px;
+  background: var(--colorAccent);
+  color: var(--colorInkOnDark);
+  font: 600 16px/1 var(--fontFamily);
+  white-space: nowrap;
+}
+
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space3xl);
+}
+
+.share-actions .desk-text {
+  margin-inline: 0;
+}
+
+.share-quiet {
+  color: var(--colorInkSecondary);
+}
+
+.share-copied {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: var(--deskGreen);
+  font: 600 14px/1.4 var(--fontFamily);
+}
+
+.share-copied.is-ink {
+  color: var(--colorInk);
+  font-weight: 500;
+}
+
+.share-copied svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.share-link input {
+  text-overflow: ellipsis;
+}
+
+.share-row:focus,
+.share-created h2:focus {
+  outline: none;
+}
+
+/* ── The signed-out share: one column of 362 at 402, of 600 at 834, then 520 · 48 · 440 and 560 · 64 · 440 ── */
+
+.bt-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  margin-left: -25px;
+  padding-left: 24px;
+  border-left: 1px solid var(--colorBorder);
+}
+
+@media (width <= 720px) {
+  .bt-pane {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+}

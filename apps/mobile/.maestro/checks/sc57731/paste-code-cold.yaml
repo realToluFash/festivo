@@ -1,0 +1,16 @@
+# sc-57731: from a cold start of the release build, opens Account, then Verify for the unverified phone, and presses Paste code the moment it is visible; shot as pasted.
+appId: com.soirely.app
+---
+- runFlow: ../../release-sign-in.yaml
+- openLink: soirely://settings/account
+- runFlow:
+    when:
+      visible: 'Open in .*Soirely.*'
+    commands:
+      - tapOn: 'Open'
+- tapOn:
+    id: 'account.step'
+- tapOn:
+    id: 'pasteCode'
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: pasted

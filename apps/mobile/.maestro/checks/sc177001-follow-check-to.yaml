@@ -1,0 +1,40 @@
+# sc-177001 needs EV, a live event, and FIRST, a sent message to all guests.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+      text: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 90000
+- tapOn:
+    id: messages.mini
+    text: '{{t:eventMessages.writeFollowUp}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'Doors open'
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.to
+      text: '(To |À\s*:\s*|Para:\s*)(All guests|Tous les invités|Todos los invitados|Todos os convidados) · [0-9.,\s]+ · (Email|e-mail|correo electrónico)'
+    timeout: 20000
+- assertNotVisible:
+    id: messages.to
+- scrollUntilVisible:
+    element:
+      id: messages.check.change
+    direction: DOWN
+- tapOn:
+    id: messages.check.change
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.check.to
+- assertVisible:
+    id: messages.to

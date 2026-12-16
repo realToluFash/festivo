@@ -1,0 +1,9 @@
+# sc-172313: on an open guest form, press Remove on companion place AT.
+appId: host.exp.Exponent
+---
+- scrollUntilVisible:
+    element:
+      id: 'guest.form.companion.${AT}.remove'
+    direction: DOWN
+- tapOn:
+    id: 'guest.form.companion.${AT}.remove'

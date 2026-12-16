@@ -1,0 +1,19 @@
+# sc-59384: on ${EVENT_ID}'s station ${STATION}, open Run out… on ${ITEM}, let another disher mark it run out first, then confirm: the 409 line names who and when. Needs ${METRO_URL}, ${EVENT_ID}, ${STATION}, ${ITEM}, ${COURSE}, ${API}, ${OTHER_EMAIL}, ${OTHER_PASSWORD}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    file: kitchen-station-open.yaml
+    env:
+      SHOT: station-${L}-runOutTaken-before-product
+- scrollUntilVisible:
+    { element: { id: 'station.runOut.${ITEM}' }, timeout: 20000, centerElement: true }
+- tapOn: { id: 'station.runOut.${ITEM}' }
+- extendedWaitUntil: { visible: { id: station.runOut.sheet }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: station-${L}-runOutConfirm-product
+- runScript: qa3-sc59384-mark-run-out.js
+- tapOn: { id: station.runOut.go }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { text: '.*already marked run out.*' }, timeout: 15000 }
+- takeScreenshot: station-${L}-runOutTaken-product

@@ -1,0 +1,26 @@
+# sc-3894 (qa4): Move's list flags a fixed item the moved one lands on at its own start (PR #6570). Needs the driver on 47189; vars METRO_URL, ORIENT, TURN.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runScript: { file: ../batch/helper.js, env: { ASK: '/${TURN}' } }
+- runScript: { file: ../scripts/sc3894-ask.js, env: { ASK: '/new?fixed=set' } }
+- openLink: ${METRO_URL}/--/events/${output.night.ev}/night
+- extendedWaitUntil: { visible: { id: 'night.later' }, timeout: 60000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'night.later.${output.night.ids.bouquet}' },
+      direction: DOWN,
+      timeout: 30000,
+      centerElement: true,
+    }
+- waitForAnimationToEnd: { timeout: 2000 }
+- tapOn: { id: 'night.later.${output.night.ids.bouquet}' }
+- extendedWaitUntil:
+    { visible: { id: 'night.chosen.move.${output.night.ids.bouquet}' }, timeout: 20000 }
+- tapOn: { id: 'night.chosen.move.${output.night.ids.bouquet}' }
+- extendedWaitUntil: { visible: { id: 'night.leaveIt' }, timeout: 20000 }
+- tapOn: 'After Cake cutting'
+- extendedWaitUntil: { visible: { id: 'night.move.confirm' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 1500 }
+- takeScreenshot: tie_list
+- assertVisible: '.*Bouquet toss.*The band’s first set.*21:05.*'

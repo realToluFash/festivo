@@ -1,0 +1,25 @@
+# sc-164526: Record a reply on the Chief case opens with the holder first and unticked, the three ticked; nobody ticked is refused beside the toggles, and clears on the next press. Needs ${METRO_URL}, ${EV}, ${CHIEF}, ${CHIEF_NAME}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.search' }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'guests.row.${CHIEF}' }, direction: DOWN, timeout: 30000, centerElement: true }
+- tapOn: { id: 'guests.row.${CHIEF}' }
+- extendedWaitUntil: { visible: { id: 'guest.${CHIEF}' }, timeout: 20000 }
+- runFlow: qa7-sc164526/record-coming.yaml
+- waitForAnimationToEnd
+- assertVisible: { id: 'guest.record.companion.2' }
+- takeScreenshot: open
+- tapOn: { id: 'guest.record.companion.0' }
+- tapOn: { id: 'guest.record.companion.1' }
+- tapOn: { id: 'guest.record.companion.2' }
+- tapOn: { id: 'guest.record.save' }
+- extendedWaitUntil: { visible: '{{t:guestList.householdTickWho}}', timeout: 10000 }
+- waitForAnimationToEnd
+- assertVisible: '{{t:guestList.householdTickWho}}'
+- takeScreenshot: refused
+- tapOn: { id: 'guest.record.companion.1' }
+- assertNotVisible: '{{t:guestList.householdTickWho}}'
+- assertVisible: { id: 'guest.record.companion.1' }
+- takeScreenshot: cleared

@@ -1,0 +1,75 @@
+# sc-147479: a typed link to All dates and one to Guests, as the web's QA does; All dates closes the sheet or panel and keeps the conversation; L names the layout; needs ${EV}.
+appId: host.exp.Exponent
+---
+- runFlow: _sc147479-open.yaml
+- tapOn:
+    id: assistant.input
+- inputText: 'Check [the dates](/app/events/${EV}/dates) and [the replies](/app/events/${EV}/guests), and [this page](https://example.com/x).'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.link.dates
+    timeout: 20000
+- assertVisible:
+    id: assistant.link.guests
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.link.guests
+- takeScreenshot: prod-${L}-links
+- tapOn:
+    id: assistant.link.dates
+- extendedWaitUntil:
+    notVisible:
+      id: assistant.input
+    timeout: 15000
+- assertNotVisible:
+    id: assistant.input
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: assistant.link.dates
+- takeScreenshot: prod-${L}-alldates
+- runFlow:
+    when:
+      visible:
+        id: timeline.allDates.back
+    commands:
+      - tapOn:
+          id: timeline.allDates.back
+- runFlow:
+    when:
+      notVisible:
+        id: assistant.button
+    commands:
+      - tapOn:
+          id: frame.back
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: prod-${L}-back-overview
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.turn
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.link.guests
+- takeScreenshot: prod-${L}-kept
+- scrollUntilVisible:
+    element:
+      id: assistant.link.guests
+    direction: DOWN
+    timeout: 10000
+    centerElement: true
+- tapOn:
+    id: assistant.link.guests
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: assistant.link.dates
+- takeScreenshot: prod-${L}-guests

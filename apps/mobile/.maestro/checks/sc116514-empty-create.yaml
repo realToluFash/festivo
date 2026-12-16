@@ -1,0 +1,23 @@
+# sc-116514 regression (sc-20721): Create event with Event name empty brings Event name and its line above the keys.
+appId: host.exp.Exponent
+---
+- runFlow: sc116514/open.yaml
+- tapOn: { id: 'eventForm.send' }
+- extendedWaitUntil: { visible: '{{t:eventForm.nameBlank}}', timeout: 8000 }
+- evalScript: ${(function(){var t=Date.now()+600;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=t06
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- assertVisible: '{{t:eventForm.nameBlank}}'
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=t2
+- evalScript: ${(function(){var t=Date.now()+3000;while(Date.now()<t){}return 0})()}
+- assertVisible: '{{t:eventForm.nameBlank}}'
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=t5
