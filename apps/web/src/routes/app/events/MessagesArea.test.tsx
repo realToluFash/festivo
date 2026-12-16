@@ -6003,6 +6003,15 @@ describe('Messages by SMS (sc-3946)', () => {
       );
       expect(await row('Usa Uche')).toMatch(/WhatsApp · Not sent · Has a US number$/);
       expect(await row('Phoneless Pat')).toMatch(/WhatsApp · No phone number$/);
+      const noContact = screen.getByRole('region', { name: 'No email or phone · 1' });
+      const cantBeTold = screen.getByRole('region', { name: 'Can’t be told · 2' });
+      expect(within(noContact).getByText('Phoneless Pat')).toBeTruthy();
+      expect(within(cantBeTold).getByText('Nobody Ngozi')).toBeTruthy();
+      expect(within(cantBeTold).getByText('Usa Uche')).toBeTruthy();
+      expect(
+        noContact.compareDocumentPosition(cantBeTold) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(screen.getByText(/1 no email or phone · 2 can’t be told/u)).toBeTruthy();
       expect(await row('Lapsed Lola')).toMatch(/WhatsApp · Not sent: too late$/);
       expect(await row('Tried Tunde')).toMatch(/WhatsApp · Failed$/);
       expect(await row('Bare Bisi')).toMatch(/WhatsApp · Failed$/);
@@ -6013,6 +6022,10 @@ describe('Messages by SMS (sc-3946)', () => {
         ).toBe('mg-mark is-bounced');
       }
       expect(screen.queryByText(/We could not send this email|Address is bouncing/)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+      fireEvent.click(screen.getByRole('menuitemradio', { name: /^Can’t be told/ }));
+      expect(screen.queryByText('Phoneless Pat')).toBeNull();
+      expect(screen.getByText('Usa Uche')).toBeTruthy();
     });
   });
 });
