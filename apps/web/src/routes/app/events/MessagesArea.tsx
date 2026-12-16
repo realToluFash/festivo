@@ -414,6 +414,8 @@ export function MessagesArea({
   const [list, setList] = useState<ListLoad>({ kind: 'loading' });
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
   const [missed, setMissed] = useState<Missed | null>(null);
+  /** A message's pane goes while New is open, so the late yes and a reread that both confirm one Cancel are told apart here. */
+  const backInTheBoxOnce = useRef(new Set<string>());
   const [held, setHeld] = useState<HeldMessage[]>([]);
   const [people, setPeople] = useState<ConversationList | null>(null);
   const [keys, setKeys] = useState(singleKeysOn);
@@ -1473,6 +1475,8 @@ export function MessagesArea({
                 focus('heading');
               }}
               onCancelled={(message) => {
+                if (backInTheBoxOnce.current.has(message.id)) return;
+                backInTheBoxOnce.current.add(message.id);
                 const draft =
                   sent.current?.id === message.id ? sent.current : sentNew.current.get(message.id);
                 const invite = draft?.invite ?? message.kind === 'invitation';
@@ -4828,7 +4832,6 @@ function MessagePane({
   const counted = counts.at(-1)?.id ?? null;
   /** A Cancel on its way for each message, so one never blocks another's. */
   const stopping = useRef(new Set<string>());
-  const backInTheBoxOnce = useRef(new Set<string>());
   const goneWithFocus = useRef<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
@@ -4838,11 +4841,8 @@ function MessagePane({
   /** Nothing went: a follow-up or New goes back in the box, and a Send now is Scheduled again with focus on its Send now. */
   function stopped(one: GuestMessageDetails, restored?: MessageRead): void {
     if (desk.missed?.id === one.id) desk.miss(null);
-    if (one.goes !== 'later') {
-      if (backInTheBoxOnce.current.has(one.id)) return;
-      backInTheBoxOnce.current.add(one.id);
-      onCancelled(one);
-    } else {
+    if (one.goes !== 'later') onCancelled(one);
+    else {
       if (restored == null) setOver((n) => n + 1);
       else onRead(restored);
       if (restored == null || restored.message.state === 'scheduled')
