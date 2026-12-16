@@ -46,6 +46,7 @@ import {
   OVER_LIMIT_STATES,
   RAISED_STATES,
   type PastedState,
+  pastedPlanOf,
   type ReviewRow,
   type ReviewState,
   START_COUNTRY,
@@ -67,6 +68,7 @@ import {
 } from './GuestsModel.ts';
 import { Amber, AmberChoices, AmberLine } from '../../components/Amber.tsx';
 import { DoneLine } from './GuestsParts.tsx';
+import { liftLine, lifterOf } from '../limitReached/planLift.ts';
 import { GreetAsField } from './GuestGreetAs.tsx';
 import { LanguageField } from './GuestLanguage.tsx';
 import {
@@ -855,8 +857,9 @@ export function ReviewList({
   const [failed, setFailed] = useState<'failed' | 'offline' | null>(
     start === 'contactsFailed' ? 'failed' : start === 'contactsOffline' ? 'offline' : null,
   );
+  const limitAt = pasted == null ? start : pastedPlanOf(pasted.start);
   const [refused, setRefused] = useState(
-    start === 'limitRefused' || start === 'limitRefusedRaised',
+    limitAt === 'limitRefused' || limitAt === 'limitRefusedRaised',
   );
   const [choosing, setChoosing] = useState<string | null>(
     start === 'chooseNumber' ? 'kofi' : pasted?.start === 'pastedTwo' ? AUNTY_BISI : null,
@@ -864,24 +867,29 @@ export function ReviewList({
   const [discarding, setDiscarding] = useState(
     start === 'contactsDiscard' || pasted?.start === 'pastedDiscard',
   );
-  const asks = isIn(ASK_OWNER_STATES, start);
-  const [asked, setAsked] = useState(start === 'ownerAsked');
+  const asks = isIn(ASK_OWNER_STATES, limitAt);
+  const [asked, setAsked] = useState(limitAt === 'ownerAsked');
   const fields = useRef<Partial<Record<string, TextInputInstance | null>>>({});
   const cards = useRef<Partial<Record<string, ViewInstance | null>>>({});
   const scroll = useRef<ScrollViewInstance>(null);
   const problems = reviewProblems(rows);
-  const raised = isIn(RAISED_STATES, start);
+  const raised = isIn(RAISED_STATES, limitAt);
   const sample =
-    start === 'roomLeft'
+    limitAt === 'roomLeft'
       ? PLAN_SAMPLES.roomLeft
       : raised
         ? PLAN_RAISED
-        : isIn(OVER_LIMIT_STATES, start)
-          ? PLAN_SAMPLES.overLimit
+        : isIn(OVER_LIMIT_STATES, limitAt)
+          ? read != null
+            ? PLAN_SAMPLES.pasted
+            : PLAN_SAMPLES.overLimit
           : null;
   const limit = raised ? PLAN_RAISED.limit : PLAN.limit;
   const places = rows.reduce((sum, row) => sum + row.places, 0) + (sample?.places ?? 0);
   const plan = sample == null ? null : planRoom(sample.listed, count + places, limit);
+  /** sc-181860: the lowest plan with room for them all, named after the ways past; a raised limit names none. */
+  const lift =
+    plan == null || raised ? null : liftLine('people', lifterOf('people', 'free', plan.after));
 
   useEffect(() => {
     if (!adding || start === 'adding') return;
@@ -956,6 +964,7 @@ export function ReviewList({
             <AmberLine ink text={say.makeRoom(sample?.listed ?? 0, plan.after - limit)} />
             <AmberLine ink text={`· ${W.removeRows}`} />
             <AmberLine ink text={`· ${W.removeOnWeb}`} />
+            {lift != null && <AmberLine ink text={lift} />}
             <PlanWay asks={asks} asked={asked} onAsk={() => setAsked(true)} />
           </Amber>
         )}
@@ -1069,6 +1078,7 @@ export function ReviewList({
                         companions={places}
                         listed={sample?.listed ?? 0}
                         raised={raised}
+                        lift={lift}
                         way={<PlanWay asks={asks} asked={asked} onAsk={() => setAsked(true)} />}
                       />
                       <Pill
@@ -1277,6 +1287,7 @@ function Refused({
   companions,
   listed,
   raised,
+  lift,
   way,
 }: {
   after: number;
@@ -1284,6 +1295,7 @@ function Refused({
   companions: number;
   listed: number;
   raised: boolean;
+  lift: string | null;
   way: ReactNode;
 }) {
   const notAdded = say.notAddedLine(people, companions, listed);
@@ -1301,6 +1313,7 @@ function Refused({
       <DoneLine text={W.listKept} size={14.5} />
       <AmberLine ink text={`· ${W.removeRows}`} />
       <AmberLine ink text={`· ${W.removeOnWeb}`} />
+      {lift != null && <AmberLine ink text={lift} />}
       {way}
     </View>
   );
