@@ -1009,6 +1009,17 @@
   cursor: default;
 }
 
+.mg-mini-field.is-kept {
+  padding: 11px 0;
+  color: var(--colorInk);
+  field-sizing: content;
+  resize: none;
+}
+
+.mg-follow-refused {
+  margin: 0;
+}
+
 .mg-to-chip[data-off] {
   color: var(--colorInkSecondary);
   cursor: default;
