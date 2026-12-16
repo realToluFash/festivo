@@ -8516,7 +8516,7 @@
     "toldByEmail": "Told by email",
     "toldBySms": "Told by SMS",
     "toldByWhatsApp": "Told by WhatsApp",
-    "notSentWord": "Not sent",
+    "noticeNotSentWithReason": "Not sent: {{reason}}",
     "noticeWhatsAppUses_one": "This WhatsApp message uses {{count, number}} credit.",
     "noticeWhatsAppUses_other": "This WhatsApp message uses {{count, number}} credits.",
     "noticeTextUses_one": "This text uses {{count, number}} credit.",

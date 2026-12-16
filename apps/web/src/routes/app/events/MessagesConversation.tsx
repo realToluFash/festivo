@@ -447,8 +447,16 @@ function deliveryWords(
 ): string {
   const told = t(`eventMessages.${TOLD_BY[delivery.channel]}`);
 
-  if (delivery.state === 'not_sent')
-    return `${t('eventMessages.notSentWord')}: ${t(delivery.reason === 'whatsapp_notice_unavailable' ? 'eventMessages.whatsAppNoticeUnavailableDelivery' : `eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`, { language: t(`languageNamesInSentence.${language ?? 'en'}`) })}`;
+  if (delivery.state === 'not_sent') {
+    const reasonKey =
+      delivery.reason === 'whatsapp_notice_unavailable'
+        ? 'eventMessages.whatsAppNoticeUnavailableDelivery'
+        : `eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`;
+
+    return t('eventMessages.noticeNotSentWithReason', {
+      reason: t(reasonKey, { language: t(`languageNamesInSentence.${language ?? 'en'}`) }),
+    });
+  }
   if (delivery.held === 'credits') return t('eventMessages.heldForCredits');
   if (delivery.state === 'queued' && delivery.waitsForMorning === true)
     return t('eventMessages.waitingUntil', { time: morningTime() });
