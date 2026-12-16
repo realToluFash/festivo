@@ -1960,6 +1960,21 @@ describe('Import guests from a pasted list (sc-171854)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Read the list' }));
   }
 
+  it('flags a Dutch mobile of a length the Netherlands uses that is too short to be one (sc-183962)', async () => {
+    onImport();
+    fireEvent.change(await pasteBox(), {
+      target: { value: 'Sanne de Vries +31 6 1234\nDr & Mrs Bello +44 7911 123456' },
+    });
+    read();
+
+    await screen.findByRole('heading', { name: '1 of 2 rows need a look' });
+    const sanne = rowOf('Sanne de Vries');
+    expect(within(sanne).getByText('Phone number too short or too long')).toBeTruthy();
+    expect(within(sanne).getByText('This number is too short for the Netherlands.')).toBeTruthy();
+    expect(within(sanne).getByRole('button', { name: 'Leave empty' })).toBeTruthy();
+    expect(within(sanne).getByText('Drop this row').closest('button')).toBeTruthy();
+  });
+
   it('uses short country names with their English and Spanish articles in pasted length warnings', async () => {
     onImport({
       'GET /api/events/ev_1': () => json({ event: { ...EVENT, organisationCountry: 'GB' } }),

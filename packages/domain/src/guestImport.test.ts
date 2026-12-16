@@ -229,6 +229,19 @@ describe('analyse: each problem in the AC’s table', () => {
     expect(problem?.fixes.map((fix) => fix.key)).toEqual(['phoneEmpty']);
   });
 
+  it('a phone of a possible length that is no number in its country: leave empty, or drop', () => {
+    const [problem] = analysed(['Sanne', '', '+31 6 1234', '', '', '', '']).problems;
+
+    expect(problem).toMatchObject({ kind: 'phoneLength', detail: { too: 'short', country: 'NL' } });
+  });
+
+  it('a phone of a possible length that no longer number makes one: ready, for the API to decide (sc-183962)', () => {
+    const { problems, drafts } = analysed(['Ada Obi', '', '+44 7700 900123', '', '', '', '']);
+
+    expect(problems).toEqual([]);
+    expect(drafts[0]?.mobile).toEqual({ countryCode: 'GB', number: '+447700900123' });
+  });
+
   it('companions that aren’t a number from 0 to 10: each likely number, or none', () => {
     const [problem] = analysed(['Ngozi', '', '', '', 'yes, 2 kids', '', '']).problems;
 
@@ -657,6 +670,28 @@ describe('analysePastedImport', () => {
         { key: 'phoneEmpty' },
       ],
     });
+  });
+
+  it('flags a Dutch mobile of a length the Netherlands uses that is too short to be one (sc-183962)', () => {
+    const analysis = analyseList('Sanne de Vries +31 6 1234\nDr & Mrs Bello +44 7911 123456');
+    const plan = planOf(analysis, {}, true);
+
+    expect(analysis.problems.filter(({ kind }) => kind !== 'rowDrop')).toMatchObject([
+      {
+        id: '1:phoneLength',
+        detail: { too: 'short', country: 'NL' },
+        inFile: '+31 6 1234',
+        fixes: [{ key: 'phoneEmpty' }],
+      },
+    ]);
+    expect(plan.openRows).toEqual([1]);
+  });
+
+  it('leaves a pasted number of a possible length that no longer number makes one ready (sc-183962)', () => {
+    const analysis = analyseList('Ada Obi +44 7700 900123');
+
+    expect(analysis.problems.filter(({ kind }) => kind !== 'rowDrop')).toEqual([]);
+    expect(planOf(analysis, {}, true).openRows).toEqual([]);
   });
 
   it('shows the first number as a length problem when none of the numbers is valid', () => {
