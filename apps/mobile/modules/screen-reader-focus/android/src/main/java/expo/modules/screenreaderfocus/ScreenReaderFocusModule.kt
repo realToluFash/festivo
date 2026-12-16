@@ -27,6 +27,7 @@ import java.lang.ref.WeakReference
 class ScreenReaderFocusModule : Module() {
   private val keeper = FocusKeeper()
   private val listFocus = ListFocusHandoff()
+  private val countdownFocus = CountdownFocusHandoff()
   private val dockedPanelFocus = DockedPanelFocus()
   private var uiManager: UIManager? = null
   private var application: Context? = null
@@ -88,6 +89,16 @@ class ScreenReaderFocusModule : Module() {
     watched = WeakReference(null)
   }
 
+  private fun watchMounts(): Boolean {
+    if (uiManager != null) return true
+    val context = appContext.reactContext as? ReactContext ?: return false
+    val manager = UIManagerHelper.getUIManager(context, UIManagerType.FABRIC) ?: return false
+    manager.addUIManagerEventListener(listFocus)
+    manager.addUIManagerEventListener(countdownFocus.listener)
+    uiManager = manager
+    return true
+  }
+
   override fun definition() = ModuleDefinition {
     Name("ScreenReaderFocus")
 
@@ -114,6 +125,7 @@ class ScreenReaderFocusModule : Module() {
       keeper.stop()
       dockedPanelFocus.cancel()
       uiManager?.removeUIManagerEventListener(listFocus)
+      uiManager?.removeUIManagerEventListener(countdownFocus.listener)
       uiManager = null
     }
 
@@ -143,14 +155,17 @@ class ScreenReaderFocusModule : Module() {
       FocusKeeper.focusedIn(view) != null
     }.runOnQueue(Queues.MAIN)
 
+    AsyncFunction("watchFocusHandoff") { tag: Int, key: String, stops: List<String> ->
+      val root = appContext.findView<View>(tag)?.rootView ?: return@AsyncFunction
+      if (stops.size == 2 && watchMounts()) countdownFocus.watch(root, key, stops[0], stops[1])
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("stopFocusHandoff") { key: String ->
+      countdownFocus.stop(key)
+    }.runOnQueue(Queues.MAIN)
+
     AsyncFunction("watchListFocus") { tag: Int, sectionIds: List<String>, rowPrefix: String, titleId: String ->
-      if (uiManager == null) {
-        val context = appContext.reactContext as? ReactContext ?: return@AsyncFunction
-        val manager = UIManagerHelper.getUIManager(context, UIManagerType.FABRIC) ?: return@AsyncFunction
-        manager.addUIManagerEventListener(listFocus)
-        uiManager = manager
-      }
-      listFocus.watch(tag, sectionIds, rowPrefix, titleId)
+      if (watchMounts()) listFocus.watch(tag, sectionIds, rowPrefix, titleId)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("unwatchListFocus") { tag: Int ->

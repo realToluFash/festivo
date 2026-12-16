@@ -256,10 +256,42 @@ describe('focus when a New countdown opens the conversation (sc-180438)', () => 
     expect(page).toMatch(/setOpen\(\(was\) => \(\{\s*kind: 'message',\s*id: first.id,/);
   });
 
-  it('uses the send opening for Cancel and skips the heading timer for that opening', () => {
+  it('arms the Android focus handoff before starting the send request', () => {
+    const start = page.indexOf('watchFocusHandoff(confirmRef.current, handoffKey,');
+    const attempt = page.indexOf(': request.attempt();', start);
+    expect(start).toBeGreaterThan(0);
+    expect(attempt).toBeGreaterThan(start);
+    expect(page).toContain('stopFocusHandoff(countdownFocus)');
+  });
+
+  it('keeps the Cancel focus timer when the native focus handoff was unavailable', () => {
     expect(page).toMatch(
-      /setOpen\(\{\s*kind: 'message',\s*id: answer\.id,\s*openedOnCancel: answer\.goesAt != null,\s*newCountdown: countdown\?\.state === 'countdown' \? countdown : undefined,\s*\}\);\s*setTimeout\(\(\) => moveScreenReaderFocus\(cancelRefOf\(answer\.id\)\.current\), SETTLED_MS\);/,
+      /if \(\s*watchFocusHandoff\(confirmRef\.current, handoffKey, \[[^\]]*\]\)\s*\) \{\s*countdownFocus = handoffKey;/,
     );
+    expect(page).toMatch(
+      /if \(countdownFocus == null\) \{\s*setTimeout\(\(\) => moveScreenReaderFocus\(cancelRefOf\(answer\.id\)\.current\), SETTLED_MS\);/,
+    );
+  });
+
+  it('uses the same focus targets before and after the New conversation read lands', () => {
+    expect(page).toMatch(
+      /setOpen\(\{\s*kind: 'message',\s*id: answer\.id,\s*openedOnCancel: answer\.goesAt != null,\s*countdownFocus,\s*newCountdown:/,
+    );
+    for (const message of ['pendingNew', 'shown']) {
+      expect(page).toMatch(
+        new RegExp(
+          `cancelRef=\\{cancelRefOf\\(${message}\\.id\\)\\}\\s+countdownFocus=\\{countdownFocus\\}`,
+        ),
+      );
+      expect(page).toMatch(
+        new RegExp(
+          `<HostMessage\\s+id=\\{${message}\\.id\\}\\s+key=\\{${message}\\.id\\}\\s+countdownFocus=\\{countdownFocus\\}`,
+        ),
+      );
+    }
+  });
+
+  it('skips the heading timer for an opening from New', () => {
     expect(page).toMatch(
       /const arrived = arrivalFocusKey\(\s*backKey,\s*detail\?\.id === openId,\s*open\?\.kind === 'message' && open\.openedOnCancel === true,\s*\);\s*useEffect\(\(\) => \{\s*if \(arrived === ''\) return undefined;[\s\S]*?moveScreenReaderFocus\(headRef\.current \?\? chipRef\.current\);[\s\S]*?\}, \[arrived, focusMessage\]\);/,
     );

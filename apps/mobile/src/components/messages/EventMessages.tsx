@@ -213,7 +213,13 @@ import { TellMessage } from '../TellGuests.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
 import { readOut, ReadsAloud } from '../ReadOut.tsx';
 import { Screen, useWindowOrigin } from '../Screen.tsx';
-import { focusField, moveScreenReaderFocus, watchListFocus } from '../screenReaderFocus.ts';
+import {
+  focusField,
+  moveScreenReaderFocus,
+  stopFocusHandoff,
+  watchFocusHandoff,
+  watchListFocus,
+} from '../screenReaderFocus.ts';
 import { Avatar, Back, Pill } from '../SettingsParts.tsx';
 import {
   type Anchor,
@@ -331,6 +337,7 @@ type Open =
       kind: 'message';
       id: string;
       openedOnCancel?: boolean;
+      countdownFocus?: string | undefined;
       newCountdown?: GuestMessageDetails | undefined;
       resend?: { id: string; channels: GuestMessageChannel[] } | undefined;
     }
@@ -413,6 +420,7 @@ function CountingOn({
   missed,
   eventId,
   cancelRef,
+  countdownFocus,
   onCancel,
   onOver,
   cancelOut,
@@ -423,6 +431,7 @@ function CountingOn({
   missed: Missed | null;
   eventId: string;
   cancelRef: RefObject<ViewInstance | null>;
+  countdownFocus?: string | undefined;
   onCancel: () => void;
   onOver: () => void;
 }) {
@@ -439,6 +448,7 @@ function CountingOn({
           eventId={eventId}
           message={message}
           cancelRef={cancelRef}
+          countdownFocus={countdownFocus}
           onCancel={onCancel}
           onOver={mine == null ? undefined : onOver}
           cancelOut={cancelOut}
@@ -651,6 +661,14 @@ export function EventMessages({
   const key = useRef<SendKey | null>(null);
   const headRef = useRef<TextHandle>(null);
   const checkRef = useRef<TextHandle>(null);
+  const confirmRef = useRef<ViewInstance>(null);
+  const focusHandoff = useRef<string>(null);
+  useEffect(
+    () => () => {
+      if (focusHandoff.current != null) stopFocusHandoff(focusHandoff.current);
+    },
+    [],
+  );
   const chipRef = useRef<ViewInstance>(null);
   const sendRef = useRef<ViewInstance>(null);
   const subjectRef = useRef<TextInputInstance>(null);
@@ -1516,6 +1534,19 @@ export function EventMessages({
       without,
     );
     const requestKey = key.current;
+    let countdownFocus: string | undefined;
+    if (follows == null && Platform.OS === 'android') {
+      const handoffKey = randomUUID();
+      if (
+        watchFocusHandoff(confirmRef.current, handoffKey, [
+          `${handoffKey}.cancel`,
+          `${handoffKey}.bubble`,
+        ])
+      ) {
+        countdownFocus = handoffKey;
+        focusHandoff.current = handoffKey;
+      }
+    }
     const input: GuestMessageInput = {
       ...inputOf(written, follows),
       ...(without.length > 0 ? { without } : {}),
@@ -1565,9 +1596,15 @@ export function EventMessages({
               kind: 'message',
               id: answer.id,
               openedOnCancel: answer.goesAt != null,
+              countdownFocus,
               newCountdown: countdown?.state === 'countdown' ? countdown : undefined,
             });
-            setTimeout(() => moveScreenReaderFocus(cancelRefOf(answer.id).current), SETTLED_MS);
+            if (countdownFocus == null) {
+              setTimeout(() => moveScreenReaderFocus(cancelRefOf(answer.id).current), SETTLED_MS);
+            }
+          }
+          if (countdownFocus != null && (!opening || answer.goesAt == null)) {
+            stopFocusHandoff(countdownFocus);
           }
         } else if (
           (cancelledChecks.current.get(follows) ?? 0) === beforeSend &&
@@ -1581,6 +1618,7 @@ export function EventMessages({
         again();
       },
       (error: unknown) => {
+        if (countdownFocus != null) stopFocusHandoff(countdownFocus);
         if (
           follows == null &&
           (visible.current?.kind !== 'new' || currentDraft.current?.request !== requestKey)
@@ -2508,6 +2546,15 @@ export function EventMessages({
                   setOpen((was) => ({
                     kind: 'message',
                     id: first.id,
+                    openedOnCancel:
+                      row.state === 'countdown' &&
+                      was?.kind === 'message' &&
+                      was.id === first.id &&
+                      was.openedOnCancel === true,
+                    countdownFocus:
+                      was?.kind === 'message' && was.id === first.id
+                        ? was.countdownFocus
+                        : undefined,
                     newCountdown:
                       was?.kind === 'message' && was.id === first.id ? was.newCountdown : undefined,
                   }));
@@ -2926,6 +2973,7 @@ export function EventMessages({
       </Screen>
     );
 
+  const countdownFocus = open?.kind === 'message' ? open.countdownFocus : undefined;
   const pendingNew = sent != null && sent.id === openId && open?.kind === 'message' ? sent : null;
   const waiting = messageFailed ? (
     <Failed
@@ -2939,6 +2987,7 @@ export function EventMessages({
       <HostMessage
         id={pendingNew.id}
         key={pendingNew.id}
+        countdownFocus={countdownFocus}
         subject={pendingNew.written.subject}
         message={pendingNew.written.message}
         line={
@@ -2956,6 +3005,7 @@ export function EventMessages({
             cancelOut={cancelOut.has(pendingNew.id)}
             eventId={event.id}
             cancelRef={cancelRefOf(pendingNew.id)}
+            countdownFocus={countdownFocus}
             onCancel={() => stopCountdown(null, pendingNew)}
             onOver={() => overAfterMissed(null, pendingNew.id)}
           />
@@ -3145,6 +3195,7 @@ export function EventMessages({
         limits={limits}
         headRef={headRef}
         checkRef={checkRef}
+        confirmRef={confirmRef}
         chipRef={chipRef}
         sendRef={sendRef}
         subjectRef={subjectRef}
@@ -3559,6 +3610,7 @@ export function EventMessages({
           cancelOut={cancelOut.has(shown.id)}
           eventId={event.id}
           cancelRef={cancelRefOf(shown.id)}
+          countdownFocus={countdownFocus}
           onCancel={() => stopCountdown(shown, shown)}
           onOver={() => overAfterMissed(shown, shown.id)}
         />
@@ -3617,6 +3669,7 @@ export function EventMessages({
             <HostMessage
               id={shown.id}
               key={shown.id}
+              countdownFocus={countdownFocus}
               subject={shown.subject}
               message={shown.message}
               {...linesOf(shown)}
@@ -4279,6 +4332,7 @@ function NewPage({
   refusals,
   headRef,
   checkRef,
+  confirmRef,
   chipRef,
   sendRef,
   subjectRef,
@@ -4320,6 +4374,7 @@ function NewPage({
   refusals: number;
   headRef: RefObject<TextHandle | null>;
   checkRef: RefObject<TextHandle | null>;
+  confirmRef: RefObject<ViewInstance | null>;
   chipRef: RefObject<ViewInstance | null>;
   sendRef: RefObject<ViewInstance | null>;
   subjectRef: RefObject<TextInputInstance | null>;
@@ -4641,6 +4696,7 @@ function NewPage({
                 onWithout: (without) => onGo(without),
               }}
               headRef={checkRef}
+              goRef={confirmRef}
               onGo={() => onGo()}
               onChange={onChangeIt}
               onLater={onLater}
