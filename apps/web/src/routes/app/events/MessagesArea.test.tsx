@@ -10216,11 +10216,16 @@ describe('Who it reached, per person (sc-3966)', () => {
 
     expect(trySms.getAttribute('aria-disabled')).toBe('true');
     expect(trySms.getAttribute('aria-describedby')).toBeTruthy();
+    expect(trySms.hasAttribute('data-off')).toBe(true);
     expect(
       within(olu)
         .getByRole('button', { name: 'Mark as told in person' })
         .getAttribute('aria-disabled'),
     ).toBe('false');
+    const resend = screen.getByRole('button', { name: /Resend to the/ });
+    const why = resend.previousElementSibling;
+
+    expect(why?.textContent).toBe('This event is a draft. Make it live to write to your guests.');
   });
 });
 

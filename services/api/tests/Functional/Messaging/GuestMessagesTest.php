@@ -1120,6 +1120,16 @@ final class GuestMessagesTest extends ApiTestCase
         $sms = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['sms']]);
         self::assertSame([1, 2], [$sms['people'], Iter\count(Type\vec(Type\mixed())->coerce($sms['cantBeTold']))], Json\encode($sms));
 
+        $whatsApp = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email', 'whatsapp']]);
+        self::assertSame(
+            [['email', 'no_address'], ['whatsapp', 'no_whatsapp_consent']],
+            Vec\map(
+                Type\vec(Type\dict(Type\string(), Type\string()))->coerce(Vec\filter(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($whatsApp['cantBeTold']), static fn (array $guest): bool => 'Joaquín Ruiz' === $guest['name'])[0]['reasons'] ?? []),
+                static fn (array $reason): array => [$reason['channel'], $reason['reason']],
+            ),
+            Json\encode($whatsApp),
+        );
+
         $none = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => []]);
         self::assertSame([0, 3], [$none['people'], $none['of']], Json\encode($none));
         self::assertSame(

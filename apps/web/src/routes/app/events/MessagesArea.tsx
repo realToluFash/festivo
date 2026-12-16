@@ -368,6 +368,8 @@ interface Desk {
   guestRetry: { attempt: number; pending: boolean };
   retryGuests: () => void;
   whyOff: string | undefined;
+  /** The words `whyOff` names, said again above Who it reached's Resend as the demo's `closedReached` draws them. */
+  whyOffWords: string | undefined;
   focus: (key: string, options?: { stay?: boolean }) => void;
   /** A part a pane loads by itself has come in, so a focus waiting for it lands now. */
   shown: () => void;
@@ -642,6 +644,7 @@ export function MessagesArea({
     guestRetry,
     retryGuests,
     whyOff: closed == null ? undefined : whyId,
+    whyOffWords: closed == null ? undefined : t(`eventMessages.${closed}`),
     focus,
     shown,
     say,
@@ -6374,6 +6377,9 @@ function ReachedList({
           );
         })}
       </div>
+      {sends && desk.manage && resendable > 0 && desk.whyOffWords != null && (
+        <WhyNot words={desk.whyOffWords} />
+      )}
       {sends && desk.manage && resendable > 0 && halt.stop != null && (
         <StoppedNotice
           organisation={halt.stop.organisation}
