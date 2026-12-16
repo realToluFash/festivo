@@ -375,7 +375,7 @@ interface Desk {
   guestReadFailed: boolean;
   guestListFailed: boolean;
   guestRetry: { attempt: number; pending: boolean };
-  retryGuests: () => void;
+  retryGuests: (onSettled?: () => void) => void;
   whyOff: string | undefined;
   /** The words `whyOff` names, said again above Who it reached's Resend as the demo's `closedReached` draws them. */
   whyOffWords: string | undefined;
@@ -491,10 +491,14 @@ export function MessagesArea({
     failed: false,
   });
   const [guestRetry, setGuestRetry] = useState({ attempt: 0, pending: false });
-  const retryGuests = () =>
+  const guestRetrySettled = useRef<(() => void) | null>(null);
+  const retryGuests = (onSettled?: () => void) => {
+    if (guestRetry.pending) return;
+    guestRetrySettled.current = onSettled ?? null;
     setGuestRetry((retry) =>
       retry.pending ? retry : { attempt: retry.attempt + 1, pending: true },
     );
+  };
   const [said, setSaid] = useState('');
   const { root, focus, shown } = useDeskFocus<HTMLDivElement>();
   const whyId = useId();
@@ -604,17 +608,19 @@ export function MessagesArea({
     ).then(
       (all) => {
         if (!current) return;
-        setGuestRead({ loaded: all, failed: false });
         finishRetry();
+        setGuestRead({ loaded: all, failed: false });
       },
       () => {
         if (!current) return;
-        setGuestRead((was) => (was.failed ? was : { ...was, failed: true }));
         finishRetry();
+        setGuestRead((was) => (was.failed ? was : { ...was, failed: true }));
       },
     );
 
     function finishRetry(): void {
+      guestRetrySettled.current?.();
+      guestRetrySettled.current = null;
       setGuestRetry((retry) => (retry.pending ? { ...retry, pending: false } : retry));
     }
 
@@ -2547,7 +2553,10 @@ function ComposePane({
   const [stopRefusals, setStopRefusals] = useState(0);
   const checked = useRef(0);
   const { requestKey, clearRequest } = useMessageRequestKey();
-  const guests = desk.guests;
+  const { guests, guestRetry, retryGuests, focus } = desk;
+  const listFailed = first.follows == null && desk.guestListFailed;
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const restoreRetryFocus = useRef(false);
   const [book, setBook] = useState<AudienceBook>(NO_BOOK);
   useEffect(() => onBook?.(book), [book, onBook]);
   const counted = useAudienceMatch(
@@ -2840,6 +2849,15 @@ function ComposePane({
       : people.length === 0
         ? t('eventMessages.nobodyToPreview')
         : null;
+  const previewUnavailable = listFailed || previewOff != null;
+
+  useLayoutEffect(() => {
+    if (guestRetry.pending || !restoreRetryFocus.current) return;
+    restoreRetryFocus.current = false;
+    if (step.kind !== 'write' || off || previewing) return;
+    if (listFailed) retryButton.current?.focus();
+    else focus(previewUnavailable ? 'to-chip' : 'preview');
+  }, [focus, guestRetry.pending, listFailed, off, previewUnavailable, previewing, step.kind]);
 
   function preview(on: boolean): void {
     setPreviewing(on);
@@ -3174,10 +3192,12 @@ function ComposePane({
               <button
                 type="button"
                 className="desk-text mg-preview-tool"
-                aria-describedby={previewOff == null ? undefined : `${ids}-preview-off`}
+                aria-describedby={
+                  listFailed || previewOff == null ? undefined : `${ids}-preview-off`
+                }
                 data-focus="preview"
-                {...offButton(previewOff != null)}
-                onClick={() => previewOff == null && preview(true)}
+                {...offButton(previewUnavailable)}
+                onClick={() => !previewUnavailable && preview(true)}
               >
                 <Glyph name="eye" size={17} weight={2.2} />
                 {t('eventMessages.preview')}
@@ -3199,7 +3219,22 @@ function ComposePane({
             </button>
           </div>
         )}
-        {step.kind === 'write' && !off && previewOff != null && guests != null && (
+        {step.kind === 'write' && !off && listFailed && (
+          <InviteGuestListFailure
+            key={guestRetry.pending ? guestRetry.attempt - 1 : guestRetry.attempt}
+            retryRef={retryButton}
+            checking={guestRetry.pending}
+            message={t('eventMessages.guestListFailed')}
+            retryLabel={t('eventMessages.tryAgain')}
+            onRetry={() =>
+              retryGuests(() => {
+                restoreRetryFocus.current =
+                  retryButton.current != null && document.activeElement === retryButton.current;
+              })
+            }
+          />
+        )}
+        {step.kind === 'write' && !off && !listFailed && previewOff != null && guests != null && (
           <p id={`${ids}-preview-off`} className="mg-why">
             <Glyph name="info" size={16} weight={2.2} />
             <span>{previewOff}</span>
