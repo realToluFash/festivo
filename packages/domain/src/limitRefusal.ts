@@ -73,7 +73,10 @@ function planWayFrom(problem: Problem, at: LimitMetAt): PlanWay | null {
   };
 }
 
-export function limitLiftLine(way: PlanWay | null, t: Translate): string | null {
+export function limitLiftLine(
+  way: Pick<PlanWay, 'limit' | 'lift'> | null,
+  t: Translate,
+): string | null {
   if (way?.lift == null) return null;
 
   const { plan, allowed } = way.lift;
@@ -251,6 +254,14 @@ export function peopleLimitWords(
   };
 }
 
+export function peopleCeilingWords(ceiling: number, count: number, t: Translate) {
+  return {
+    title: t('limitReached.title.ceiling', { ceiling }),
+    figure: t('limitReached.figure.ceiling', { count, ceiling }),
+    raised: null,
+  };
+}
+
 /** A plan limit tells somebody holding billing.manage that the plan cannot be changed in the app; the ceiling is no plan's limit and says nothing of it. */
 export function sayPlanFixedElsewhere(
   refusal: Pick<LimitRefusal, 'planLimit'>,
@@ -317,9 +328,8 @@ export function limitRefusalOf(
 
     return {
       ...base,
-      title: t('limitReached.title.ceiling', { ceiling }),
+      ...peopleCeilingWords(ceiling, onEvent, t),
       line: t('limitReached.guestFull', { count: onEvent }),
-      figure: t('limitReached.figure.ceiling', { count: onEvent, ceiling }),
       ways: ['removeGuest'],
       planLimit: false,
     };

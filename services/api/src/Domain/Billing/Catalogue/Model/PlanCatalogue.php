@@ -45,17 +45,18 @@ final readonly class PlanCatalogue
     /** @return ?array{plan: string, allowed: ?int} */
     public function limitLift(Plan $current, CatalogueLimit $limit, int $needed): ?array
     {
-        foreach ($this->plans() as $plan) {
-            if (!$current->isBelow($plan)) {
-                continue;
-            }
+        return Iter\first(Vec\filter(
+            $this->higherAllowances($current, $limit),
+            static fn (array $option): bool => null === $option['allowed'] || $option['allowed'] >= $needed,
+        ));
+    }
 
-            $allowance = $this->plan($plan)->limit($limit)->allowance;
-            if ($allowance->covers($needed)) {
-                return ['plan' => $plan->value, 'allowed' => $allowance->amount];
-            }
-        }
-
-        return null;
+    /** @return list<array{plan: string, allowed: ?int}> */
+    public function higherAllowances(Plan $current, CatalogueLimit $limit): array
+    {
+        return Vec\map(
+            Vec\filter($this->plans(), $current->isBelow(...)),
+            fn (Plan $plan): array => ['plan' => $plan->value, 'allowed' => $this->plan($plan)->limit($limit)->allowance->amount],
+        );
     }
 }

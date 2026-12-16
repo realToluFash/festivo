@@ -103,6 +103,7 @@ import {
   asImportReversed,
   asImportRun,
   type GuestRoom,
+  higherAllowancesOf,
   type PageNeeds,
   type PlaceChoice,
   type PlaceNeeds,
@@ -7740,6 +7741,8 @@ export class ApiClient {
       plan: typeof body?.plan === 'string' ? body.plan : '',
       allowed: typeof body?.allowed === 'number' ? body.allowed : null,
       people: typeof body?.people === 'number' ? body.people : 0,
+      ...(typeof body?.ceiling === 'number' ? { ceiling: body.ceiling } : {}),
+      higherAllowances: higherAllowancesOf(body?.higherAllowances),
       organisationId: typeof body?.organisationId === 'string' ? body.organisationId : null,
       onContract: body?.onContract === true,
     };

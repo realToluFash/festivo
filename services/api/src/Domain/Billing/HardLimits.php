@@ -104,14 +104,17 @@ final readonly class HardLimits implements HardLimitsInterface
     {
         $organisation = $event->getOrganisation();
         [$plan, $allowance] = $this->allowance($organisation, CatalogueLimit::GuestsPerEvent);
+        $raised = $this->raisedMember($organisation, CatalogueLimit::GuestsPerEvent, $allowance);
+        $onContract = $this->onContract($organisation);
 
         return [
             'plan' => $plan->value,
             'allowed' => $allowance->amount,
             'people' => $this->guestRepository->countPeople($event),
-            'raised' => $this->raisedMember($organisation, CatalogueLimit::GuestsPerEvent, $allowance),
+            'raised' => $raised,
             'organisationId' => $organisation->getId()->toRfc4122(),
-            'onContract' => $this->onContract($organisation),
+            'onContract' => $onContract,
+            ...$this->peopleCapacity($organisation, null !== $raised || $onContract),
         ];
     }
 
@@ -260,8 +263,28 @@ final readonly class HardLimits implements HardLimitsInterface
                     'planLimit' => $raised['planAllowed'],
                     'until' => $raised['until'],
                 ]),
-            members: [...$members, 'raised' => $raised, 'lift' => $lift, ...$extra],
+            members: [
+                ...$members,
+                'raised' => $raised,
+                'lift' => $lift,
+                ...(CatalogueLimit::GuestsPerEvent === $limit
+                    ? $this->peopleCapacity($organisation, null !== $raised || $members['onContract'])
+                    : []),
+                ...$extra,
+            ],
         );
+    }
+
+    /** @return array{ceiling: int, higherAllowances: list<array{plan: string, allowed: ?int}>} */
+    private function peopleCapacity(Organisation $organisation, bool $fixed): array
+    {
+        $options = [];
+        if (!$fixed) {
+            $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
+            $options = $this->catalogue->soldTo($subscription)->higherAllowances($subscription->getPlan(), CatalogueLimit::GuestsPerEvent);
+        }
+
+        return ['ceiling' => self::EVENT_CAPACITY, 'higherAllowances' => $options];
     }
 
     /** @return ?array{plan: string, allowed: ?int} */
