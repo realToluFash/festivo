@@ -1,0 +1,23 @@
+# sc-164526 (qa8): Record a reply opened on an upright iPad is a centred sheet; turned on its side while open it docks right, full height, ticks kept; turned back it is a centred sheet again. Needs ${METRO_URL}, ${EV}, ${CHIEF}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests&guest=${CHIEF}
+- extendedWaitUntil: { visible: { id: 'guest.${CHIEF}' }, timeout: 30000 }
+- runFlow: qa7-sc164526/record-coming.yaml
+- tapOn: { id: 'guest.record.companion.1' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guest.record.holder' }
+- takeScreenshot: upright-open
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- assertVisible: { id: 'guest.record.holder' }
+- takeScreenshot: side-open
+- scrollUntilVisible:
+    { element: { id: 'guest.record.companion.1' }, direction: DOWN, timeout: 5000 }
+- assertVisible: { id: 'guest.record.companion.1' }
+- takeScreenshot: side-ticks
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- assertVisible: { id: 'guest.record.holder' }
+- takeScreenshot: upright-again
