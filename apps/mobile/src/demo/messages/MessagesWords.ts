@@ -155,6 +155,7 @@ export const W = {
   changeToMenu: 'To guests who need to choose again',
   changeToEach: 'To the guests affected by each change',
   changeToGone: 'To a guest no longer on the guest list',
+  goneAudience: 'A guest no longer on the guest list',
   londonTime: 'London time',
   chooseGuest: 'Choose the guest',
   whoIsThis: 'Who is this?',

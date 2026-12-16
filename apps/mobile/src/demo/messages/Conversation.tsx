@@ -74,7 +74,7 @@ import {
   OTHER_CHANNELS,
   ORG,
 } from './MessagesSample.ts';
-import { changeCardOf, changeTitle } from './TellKinds.ts';
+import { changeCardOf, changeFollowOf, changeTitle } from './TellKinds.ts';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, STOP, W, say } from './MessagesWords.ts';
 import { Preview } from './Preview.tsx';
 import { previewOf, previewOffOf } from './PreviewModel.ts';
@@ -1253,14 +1253,16 @@ function manyMark(
 function manyParts(talk: Talk, key: ManyKey): Parts {
   const { m } = talk;
   const own = m.thread?.base === key && m.draft != null ? ownParts(talk, W.writeAFollowUp) : null;
+  const gone = key === 'change' ? changeFollowOf(m) : null;
   const followUp = (placeholder: string) =>
     own?.foot ?? (
       <MiniComposer
-        to={toChip('all')}
+        to={gone?.to ?? toChip('all')}
+        toWord={gone?.toWord}
         placeholder={placeholder}
         locked
         reason={talk.closed}
-        follow={followCountOf(m, key)}
+        follow={gone == null ? followCountOf(m, key) : gone.follow}
         onOpen={() => talk.onFollowUp(key)}
       />
     );

@@ -68,6 +68,7 @@ import {
   type TellFigures,
   type TellKind,
   type TellRun,
+  GONE_PT,
   isTellKind,
   runOf,
   sheetOf,
@@ -520,6 +521,10 @@ export interface ChangeRow {
   gone?: boolean;
   /** Sent with no note: the opened card shows no hosts' bubble, as the web's (sc-4330, lead on #7198). */
   noNote?: boolean;
+  /** The follow-up's To word, when the row's words are another locale's (sc-179346). */
+  toWord?: string;
+  /** The follow-up chip's audience, without the row's To (pm on #182573). */
+  chip?: string;
 }
 
 /** How Soirely's notice of an answer went: told, held for credits (sc-3932), or held 48 hours and not sent (sc-3950). */
@@ -977,13 +982,20 @@ function tellStart(state: TellKind, open: Open): Messages {
     case 'changeSentEndNow':
       return sentOf(sheetOf(SENT_KIND[state], null));
     case 'changeSentLink':
-    case 'changeSentGone': {
+    case 'changeSentGone':
+    case 'changeSentGonePt': {
       const sent = sentOf(sheetOf('tellLink', null));
       const row = { ...(sent.changeRow ?? START_ROW), noNote: true };
+      const gone = { ...row, to: W.changeToGone, chip: W.goneAudience, gone: true };
 
       return {
         ...sent,
-        changeRow: state === 'changeSentGone' ? { ...row, to: W.changeToGone, gone: true } : row,
+        changeRow:
+          state === 'changeSentLink'
+            ? row
+            : state === 'changeSentGonePt'
+              ? { ...gone, ...GONE_PT }
+              : gone,
       };
     }
     case 'changeMerged':

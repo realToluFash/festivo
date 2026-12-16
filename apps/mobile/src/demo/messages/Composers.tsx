@@ -77,16 +77,29 @@ export function SendButton({
 }
 
 /** A follow-up's To, the first message's audience: the chip with no mark, and nothing to open. */
-export function FixedToChip({ text, ref }: { text: string; ref?: Ref<ViewInstance> | undefined }) {
+export function FixedToChip({
+  text,
+  ref,
+  toWord = W.to,
+}: {
+  text: string;
+  ref?: Ref<ViewInstance> | undefined;
+  toWord?: string | undefined;
+}) {
   return (
     <View
       ref={ref}
       style={styles.toChip}
       accessible
-      accessibilityLabel={`${W.to}, ${text}`}
+      accessibilityLabel={`${toWord}, ${text}`}
       testID="messages.to"
     >
-      <Text size={14} weight="semibold" accessible={false} style={[styles.accent, styles.figures]}>
+      <Text
+        size={14}
+        weight="semibold"
+        accessible={false}
+        style={[styles.accent, styles.figures, styles.chipWords]}
+      >
         {text}
       </Text>
     </View>
@@ -100,12 +113,14 @@ export function ToChip({
   ref,
   open = false,
   off = false,
+  toWord = W.to,
 }: {
   text: string;
   onPress: () => void;
   ref?: Ref<ViewInstance> | undefined;
   open?: boolean;
   off?: boolean;
+  toWord?: string | undefined;
 }) {
   return (
     <Pressable
@@ -114,11 +129,16 @@ export function ToChip({
       disabled={off}
       style={({ pressed }) => [styles.toChip, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={`${W.to}, ${text}`}
+      accessibilityLabel={`${toWord}, ${text}`}
       accessibilityState={{ expanded: open, disabled: off }}
       testID="messages.to"
     >
-      <Text size={14} weight="semibold" accessible={false} style={[styles.accent, styles.figures]}>
+      <Text
+        size={14}
+        weight="semibold"
+        accessible={false}
+        style={[styles.accent, styles.figures, styles.chipWords]}
+      >
         {text}
       </Text>
       <Glyph name="down" size={14} ink={tokens.colorAccentText} weight={2.6} />
@@ -661,9 +681,12 @@ export function MiniComposer({
   reason,
   locked = false,
   follow,
+  toWord = W.to,
   onOpen,
 }: {
   to: string;
+  /** To in the words of the chip beside it, for a board in another locale (sc-179346). */
+  toWord?: string | undefined;
   placeholder: string;
   off?: boolean;
   /** sc-178356: the first message's guests still on the guest list, said under a follow-up's composer; none turns it off. */
@@ -682,13 +705,15 @@ export function MiniComposer({
     <View style={styles.mini}>
       {closed && <WhyNot words={reason} />}
       <View style={styles.miniTo}>
-        <Text size={13.5} weight="semibold" style={styles.secondary}>
-          {W.to}
-        </Text>
+        <View style={styles.miniToWord}>
+          <Text size={13.5} weight="semibold" style={styles.secondary}>
+            {toWord}
+          </Text>
+        </View>
         {locked ? (
-          <FixedToChip text={to} />
+          <FixedToChip text={to} toWord={toWord} />
         ) : (
-          <ToChip text={to} off={off || closed} onPress={() => onOpen(true)} />
+          <ToChip text={to} toWord={toWord} off={off || closed} onPress={() => onOpen(true)} />
         )}
       </View>
       <View style={styles.miniRow}>
@@ -803,7 +828,7 @@ const styles = StyleSheet.create({
   },
   head: { gap: tokens.spaceSm },
   headRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
-  toWord: { width: 24, minHeight: tokens.sizeHit, justifyContent: 'center' },
+  toWord: { minWidth: 24, flexShrink: 0, minHeight: tokens.sizeHit, justifyContent: 'center' },
   byWord: { minHeight: tokens.sizeHit, justifyContent: 'center' },
   ticks: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   tick: {
@@ -900,7 +925,9 @@ const styles = StyleSheet.create({
     ...tokens.elevationNative.popover.ios,
     elevation: tokens.elevationNative.popover.android.elevation,
   },
-  miniTo: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  miniTo: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
+  miniToWord: { flexShrink: 0, minHeight: tokens.sizeHit, justifyContent: 'center' },
+  chipWords: { flexShrink: 1, paddingVertical: tokens.spaceSm },
   miniRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   miniField: { flex: 1, minHeight: tokens.sizeHit, justifyContent: 'center' },
   miniFollow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },

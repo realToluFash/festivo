@@ -126,6 +126,7 @@ import {
   type Groups,
   deletedGroups,
   groupsOf,
+  listSection,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useMatch, useNavigate } from 'react-router';
@@ -185,7 +186,6 @@ import {
   leftOutWords,
   sameIds,
   type LeftOut,
-  listSection,
   type ListItem,
   newestFirst,
   noteTooLong,
