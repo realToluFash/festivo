@@ -75,6 +75,15 @@ describe('the follow-up composer counts only guests still on the list (sc-178356
     );
   });
 
+  it('says nobody is left in Who it reached', SLOW, async () => {
+    await messages('followGone');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Who it reached' })[0]!);
+
+    expect(await screen.findByRole('heading', { level: 2, name: LINE }, WAIT)).toBeDefined();
+    expect(screen.queryByRole('heading', { level: 2, name: /^Reached/u })).toBeNull();
+  });
+
   it('counts everyone while all are still on the list', SLOW, async () => {
     await messages('manyNeedsYou');
 
