@@ -1,0 +1,42 @@
+# sc-169463: iPad side, the bare Overview held from outside over OWN: the top with Assistant, the assistant opened, an answer's links (Guests live, Messages and Budget plain, All dates live), All dates with the level's own navigation, and ‹ back to Overview with the conversation kept. Vars: METRO_URL, EV, OWN, ASK.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${OWN}
+- extendedWaitUntil: { visible: { id: assistant.button }, timeout: 40000 }
+- runFlow: ../developer-menu-close.yaml
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { visible: { text: '.*Lagos Club.*' }, timeout: 40000 }
+- waitForAnimationToEnd
+- assertVisible: { id: assistant.button }
+- takeScreenshot: a-top
+- tapOn: { id: assistant.button }
+- extendedWaitUntil: { visible: { id: assistant.input }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: b-open
+- tapOn: { id: assistant.input }
+- inputText: ${ASK}
+- assertVisible: { id: assistant.input }
+- takeScreenshot: b2-typed
+- tapOn: { id: assistant.ask, retryTapIfNoChange: true }
+- assertVisible: { id: assistant.input }
+- takeScreenshot: b3-asked
+- extendedWaitUntil: { visible: { id: assistant.link.dates }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: c-answer
+- tapOn: { id: assistant.lookedAt }
+- waitForAnimationToEnd
+- assertVisible: { id: assistant.lookedAt }
+- takeScreenshot: d-looked-at
+- scrollUntilVisible: { element: { id: assistant.link.dates }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: assistant.link.dates }
+- extendedWaitUntil: { visible: { id: timeline.allDates.page }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: e-all-dates
+- tapOn: { id: timeline.allDates.back }
+- extendedWaitUntil: { visible: { id: assistant.button }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: f-back
+- tapOn: { id: assistant.button }
+- extendedWaitUntil: { visible: { id: assistant.link.dates }, timeout: 20000 }
+- takeScreenshot: g-kept
