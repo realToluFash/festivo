@@ -252,7 +252,7 @@ export const PW = {
     noName: 'No name',
     noCode: 'Phone without a country code',
     numbers: 'Phone',
-    phoneLength: 'Phone too short or long for its country',
+    phoneLength: 'Phone number too short or too long',
     email: 'Email',
     onList: 'Already on the list',
     gone: 'Not accepted',
@@ -273,8 +273,7 @@ export const PW = {
     add
       ? `This number has no country code. The event’s organisation is in ${org.country}, where numbers start ${org.code}.`
       : `This number has no country code, and it isn’t a ${org.country} number with ${org.code}.`,
-  numbers: (count: number) =>
-    `This line holds ${figure(count)} numbers, and a guest has one. Choose the one to keep.`,
+  numbers: (count: number) => `This line has ${figure(count)} phone numbers. Choose one to keep.`,
   phoneLength: (too: 'short' | 'long', country: string | null) =>
     country == null ? `This number is too ${too}.` : `This number is too ${too} for ${country}.`,
   email: (typed: string) => `“${typed}” isn’t an email address.`,
