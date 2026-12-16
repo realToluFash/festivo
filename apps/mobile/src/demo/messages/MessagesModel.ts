@@ -558,7 +558,7 @@ export interface Messages {
   matching: boolean;
   when: boolean;
   untold: boolean;
-  /** sc-176552 (#180432): the New message, by thread id, that the list has read as sent; only that one, so a New started after it lists as written. */
+  /** Only this thread id is listed as sent, so a later New lists as written. */
   listSent?: string;
   /** The list did not load (sc-3974): only the Automatic messages row stays, above Try again. */
   notLoaded: boolean;
