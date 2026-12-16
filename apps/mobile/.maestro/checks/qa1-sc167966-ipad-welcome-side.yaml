@@ -1,0 +1,14 @@
+# sc-167966: the iPad on its side, Welcome signed out, scrolled to Terms · Privacy.
+appId: host.exp.Exponent
+---
+- runFlow: ../sign-out.yaml
+- setOrientation: LANDSCAPE_LEFT
+- scrollUntilVisible:
+    element:
+      id: 'legal.privacy'
+    direction: DOWN
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'legal.terms'
+- takeScreenshot: welcome-side-legal
