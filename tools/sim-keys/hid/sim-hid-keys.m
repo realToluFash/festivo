@@ -28,7 +28,8 @@ static void *KeyMessage(IndigoKeyFn indigoKey, uint32_t usage, uint32_t directio
     fprintf(stderr, "IndigoHIDMessageForKeyboardArbitrary built source 0x%x target 0x%x, not 0x%x 0x%x: this Xcode changed the message, so recheck the driver\n", source, target, KeyboardSource, KeyboardTarget);
     exit(1);
   }
-  if (getenv("SIM_KEYS_KEEP_KEYBOARD_TARGET") == NULL) {
+  const char *keepTarget = getenv("SIM_KEYS_KEEP_KEYBOARD_TARGET");
+  if (keepTarget == NULL || strcmp(keepTarget, "1") != 0) {
     memcpy(message + TargetOffset, &MainDisplayTarget, sizeof MainDisplayTarget);
   }
   return message;
