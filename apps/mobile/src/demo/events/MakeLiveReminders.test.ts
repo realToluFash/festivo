@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { type SampleEvent, sampleEvent } from './EventsSample.ts';
 import { MAKE_LIVE_STATES, creditsOf, reachOf, seededEvent } from './MakeLive.ts';
-import { offerRemindersLine, offerRemindersOf } from './MakeLiveReminders.ts';
+import {
+  offerMissedOf,
+  offerRemindersLine,
+  offerRemindersOf,
+  offerRemindersTick,
+} from './MakeLiveReminders.ts';
 
 type State = (typeof MAKE_LIVE_STATES)[number];
 
@@ -56,5 +61,51 @@ describe('Make live’s offer says what Reminders to answer will then take (sc-5
 
   it('has nothing for any other event', () => {
     expect(offerRemindersOf('makeLiveOffer', eventIn('makeLiveOffer', 'evt-wed-4'))).toBe(0);
+  });
+});
+
+const tickIn = (state: State) => {
+  const event = eventIn(state);
+
+  return offerRemindersTick(
+    creditsOf(reachOf(state, event)),
+    offerRemindersOf(state, event),
+    offerMissedOf(state, event),
+  );
+};
+
+describe('Make live’s offer asks to send Reminders to answer by SMS, unticked (sc-163997)', () => {
+  it('shows the checkbox with what the texts would take, and no line, for a send that texts', () => {
+    expect(tickIn('makeLiveOffer')).toEqual({
+      label: 'Also send Reminders to answer by SMS',
+      cost: 'Up to about 292 credits if nobody answers.',
+      missed: null,
+    });
+    expect(tickIn('makeLiveOfferWaits')?.cost).toBe('Up to about 292 credits if nobody answers.');
+    expect(tickIn('makeLiveOfferPart')?.cost).toBe('Up to about 292 credits if nobody answers.');
+    expect(tickIn('makeLiveOfferWhatsApp')?.cost).toBe('Up to about 8 credits if nobody answers.');
+  });
+
+  it('says who would miss them: SMS guests with no email address, never a WhatsApp guest', () => {
+    expect(offerMissedOf('makeLiveOffer', eventIn('makeLiveOffer'))).toBe(0);
+    expect(tickIn('makeLiveOfferNoEmail')?.missed).toBe(
+      'Without SMS, 1 guest with no email address will miss these reminders.',
+    );
+    expect(offerMissedOf('makeLiveOfferWhatsAppOnly', eventIn('makeLiveOfferWhatsAppOnly'))).toBe(
+      0,
+    );
+  });
+
+  it('is left out for a send by email and WhatsApp alone, at 0, and with no credit lines', () => {
+    expect(tickIn('makeLiveOfferEmail')).toBeNull();
+    expect(tickIn('makeLiveOfferWhatsAppOnly')).toBeNull();
+    expect(offerRemindersTick({ line: 'Texts use 146 credits.', waiting: 0 }, 0, 0)).toBeNull();
+    expect(offerRemindersTick({ line: null, waiting: 0 }, 292, 0)).toBeNull();
+  });
+
+  it('never shows sc-5937’s line while the setting is off', () => {
+    expect(
+      offerRemindersLine({ line: 'Texts use 146 credits.', waiting: 0 }, 292, true, false),
+    ).toBeNull();
   });
 });

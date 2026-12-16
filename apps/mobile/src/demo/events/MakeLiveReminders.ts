@@ -2,9 +2,12 @@ import {
   invitedGuest,
   invitedPlan,
   remindersCredits,
+  type RemindersTick,
   remindersLine,
+  remindersTick,
   smsDateOf,
 } from '../messages/AutomaticModel.ts';
+import { DRAFT_GUESTS } from '../guests/GuestsSample.ts';
 import { CLOCKS, type SampleEvent } from './EventsSample.ts';
 import {
   type Credits,
@@ -41,9 +44,44 @@ export function offerRemindersOf(state: string | null, event: SampleEvent): numb
   );
 }
 
-/** Under the credit lines, and only with them: never while they load or cannot be worked out. */
-export function offerRemindersLine(credits: Credits, reminders: number, on = true): string | null {
-  return credits.line != null || credits.waiting + (credits.whatsAppWaiting ?? 0) > 0
-    ? remindersLine(reminders, on)
-    : null;
+const creditLinesShow = (credits: Credits): boolean =>
+  credits.line != null || credits.waiting + (credits.whatsAppWaiting ?? 0) > 0;
+
+/** Under the credit lines, and only with them: never while they load or cannot be worked out. Only while Reminders to answer's SMS setting is on (sc-163997). */
+export function offerRemindersLine(
+  credits: Credits,
+  reminders: number,
+  on = true,
+  sms = true,
+): string | null {
+  return creditLinesShow(credits) ? remindersLine(reminders, on, sms) : null;
+}
+
+/** In this state Ryan Cole has no email address, so the checkbox says who would miss the reminders. */
+const NO_EMAIL: Partial<Record<string, readonly string[]>> = {
+  makeLiveOfferNoEmail: ['Ryan Cole'],
+};
+
+/** The offer's guests invited by SMS with no email address it may use: a guest invited by WhatsApp is never counted (sc-163997). */
+export function offerMissedOf(state: string | null, event: SampleEvent): number {
+  if (event.id !== MAKE_LIVE_EVENT) return 0;
+  const wa = whatsAppAgreedOf(state);
+  const noEmail = NO_EMAIL[state ?? ''] ?? [];
+
+  return DRAFT_GUESTS.filter(
+    ({ name, phone, email }) =>
+      phone != null &&
+      countryOf(phone) != null &&
+      !(wa != null && wa.agreed.includes(name) && whatsAppCost(phone, wa.category) != null) &&
+      (email == null || noEmail.includes(name)),
+  ).length;
+}
+
+/** sc-163997's checkbox in the line's place: a draft's setting is always off, as the API refuses changing it before the event is live. */
+export function offerRemindersTick(
+  credits: Credits,
+  reminders: number,
+  missed: number,
+): RemindersTick | null {
+  return creditLinesShow(credits) ? remindersTick(reminders, missed, true, false) : null;
 }
