@@ -223,7 +223,7 @@ const GUESTS: Record<GuestsState, Board> = {
   ],
   replyFromWhatsApp: [
     'where a reply came from: WhatsApp',
-    'sc-46343: Kwame Mensah from the WhatsApp button, his first tap starting his conversation; Sophie Laurent from the WhatsApp answer link',
+    'sc-46343: Kwame Mensah from the WhatsApp button, his first tap starting his conversation; Sophie Laurent from the WhatsApp link',
   ],
   remindMaybe: [
     'no Send reminder: Not sure yet',

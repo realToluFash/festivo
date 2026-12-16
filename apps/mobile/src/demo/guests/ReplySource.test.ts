@@ -37,9 +37,9 @@ describe('where a reply came from: WhatsApp (sc-46343)', () => {
     return replyLine(guest, 'en-US', REPLY_BY);
   };
 
-  it('names the WhatsApp button and the WhatsApp answer link', () => {
+  it('names the WhatsApp button and the WhatsApp link', () => {
     expect(of('kwame')).toBe('Not coming · replied Nov 3 · from the WhatsApp button');
-    expect(of('sophie')).toBe('Coming · replied Oct 12 · from the WhatsApp answer link');
+    expect(of('sophie')).toBe('Coming · replied Oct 12 · from the WhatsApp link');
     expect(of('camille')).toBe('Not coming · replied Oct 20');
   });
 
