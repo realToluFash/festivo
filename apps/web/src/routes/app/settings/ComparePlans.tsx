@@ -28,6 +28,8 @@ export function ComparePlans({
   onPaid,
   onRefresh,
   onUpgrade,
+  onMoveUp,
+  billed,
   onDowngrade,
   onClose,
 }: {
@@ -38,6 +40,8 @@ export function ComparePlans({
   onPaid: (payment: Omit<PlanPayment, 'paidAt'>) => void;
   onRefresh: () => void;
   onUpgrade: (plan: ComparedPlan) => void;
+  onMoveUp: () => void;
+  billed: PlanPayment['interval'] | null;
   onDowngrade: (plan: ComparedPlan) => void;
   onClose: () => void;
 }) {
@@ -62,6 +66,8 @@ export function ComparePlans({
             onPaid={onPaid}
             onRefresh={onRefresh}
             onUpgrade={onUpgrade}
+            onMoveUp={onMoveUp}
+            billed={billed}
             onDowngrade={onDowngrade}
           />
         )}
@@ -77,6 +83,8 @@ function Compared({
   onPaid,
   onRefresh,
   onUpgrade,
+  onMoveUp,
+  billed,
   onDowngrade,
 }: {
   organisation: { id: string; name: string };
@@ -85,13 +93,19 @@ function Compared({
   onPaid: (payment: Omit<PlanPayment, 'paidAt'>) => void;
   onRefresh: () => void;
   onUpgrade: (plan: ComparedPlan) => void;
+  onMoveUp: () => void;
+  billed: PlanPayment['interval'] | null;
   onDowngrade: (plan: ComparedPlan) => void;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
   const taxId = useId();
   const periodName = useId();
-  const [period, setPeriod] = useState<PlanPayment['interval']>('month');
+  const [period, setPeriod] = useState<PlanPayment['interval']>(
+    (comparison.current === 'solo' || comparison.current === 'agency') && billed != null
+      ? billed
+      : 'month',
+  );
   const [opening, setOpening] = useState(false);
   const [notOpened, setNotOpened] = useState(false);
   const periods = ['month', 'year'] as const;
@@ -264,8 +278,25 @@ function Compared({
                 </button>
               </>
             )}
-            {plan.step === 'elsewhere' && (
+            {(plan.step === 'move_up' || plan.step === 'elsewhere') &&
+              billed != null &&
+              billed !== period && (
+                <p className="cp-talk-line">
+                  {billed === 'month'
+                    ? t('planAndBilling.compare.otherMonthly')
+                    : t('planAndBilling.compare.otherYearly')}
+                </p>
+              )}
+            {plan.step === 'elsewhere' && (billed == null || billed === period) && (
               <p className="cp-talk-line">{t('planAndBilling.compare.elsewhere')}</p>
+            )}
+            {plan.step === 'move_up' && billed === period && (
+              <>
+                <p className="cp-talk-line">{t('planAndBilling.compare.moveUpLine')}</p>
+                <button type="button" className="button button-primary cp-go" onClick={onMoveUp}>
+                  {t('planAndBilling.compare.moveUp', { plan: planName(plan.plan, t) })}
+                </button>
+              </>
             )}
             {plan.step === 'upgrade' && (
               <button

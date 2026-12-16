@@ -52,6 +52,11 @@ interface PaymentProviderInterface
      */
     public function switchToYearly(Subscription $subscription, Plan $plan, Price $price): void;
 
+    /** @return array{due: int, dueBeforeTax: int, next: int, nextBeforeTax: int} the provider's prorated charge and renewal totals */
+    public function paidUpgradePreview(Subscription $subscription, Price $price, BillingInterval $interval): array;
+
+    public function upgradeToAgency(Subscription $subscription, Price $price, BillingInterval $interval): SubscriptionState;
+
     /** @return ?SubscriptionState what the provider holds once it will cancel at the period's end */
     public function cancelAtPeriodEnd(Subscription $subscription): ?SubscriptionState;
 

@@ -279,6 +279,48 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         ]);
     }
 
+    public function paidUpgradePreview(Subscription $subscription, Price $price, BillingInterval $interval): array
+    {
+        $preview = $this->call(
+            'PATCH',
+            $this->subscriptionPath($subscription) . '/preview',
+            $this->agencyUpgrade($subscription, $price, $interval),
+        );
+
+        $transaction = Type\shape(['details' => Type\shape(['totals' => Type\shape([
+            'grand_total' => Type\numeric_string(),
+            'tax' => Type\numeric_string(),
+        ], true)], true)], true);
+        $charges = Type\shape([
+            'immediate_transaction' => Type\nullable($transaction),
+            'next_transaction' => $transaction,
+        ], true)->coerce($preview);
+        $today = $charges['immediate_transaction']['details']['totals'] ?? null;
+        $renewal = $charges['next_transaction']['details']['totals'];
+        $due = (int) ($today['grand_total'] ?? 0);
+        $next = (int) $renewal['grand_total'];
+
+        return [
+            'due' => $due,
+            'dueBeforeTax' => Math\maxva(0, $due - (int) ($today['tax'] ?? 0)),
+            'next' => $next,
+            'nextBeforeTax' => Math\maxva(0, $next - (int) $renewal['tax']),
+        ];
+    }
+
+    public function upgradeToAgency(Subscription $subscription, Price $price, BillingInterval $interval): SubscriptionState
+    {
+        $updated = $this->call(
+            'PATCH',
+            $this->subscriptionPath($subscription),
+            $this->agencyUpgrade($subscription, $price, $interval),
+        );
+
+        return $this->paddleSubscriptions->state($updated) ?? throw new RuntimeException(
+            'Paddle returned an unknown subscription state after the upgrade.',
+        );
+    }
+
     public function cancelAtPeriodEnd(Subscription $subscription): ?SubscriptionState
     {
         return $this->paddleSubscriptions->state($this->call(
@@ -581,6 +623,20 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
                 'The subscription is not paid through the provider.',
             ),
         );
+    }
+
+    /** @return array<string, mixed> */
+    private function agencyUpgrade(Subscription $subscription, Price $price, BillingInterval $interval): array
+    {
+        return [
+            'items' => self::items(Plan::Agency, $price, $interval, $subscription->getBillingAccount()->getCurrency()),
+            'custom_data' => [
+                'organisation_id' => $subscription->getOrganisation()->getId()->toRfc4122(),
+                'plan' => Plan::Agency->value,
+            ],
+            'proration_billing_mode' => 'prorated_immediately',
+            'on_payment_failure' => 'prevent_change',
+        ];
     }
 
     /** @return array<string, mixed> the year billed from today, what is left of the month taken off it */

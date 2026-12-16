@@ -17,6 +17,7 @@ use App\Repository\ContractCardCancelRepository;
 use App\Repository\SubscriptionRepository;
 use Closure;
 use DateTimeImmutable;
+use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
@@ -121,8 +122,10 @@ final readonly class PaddleEvents
             return;
         }
 
+        $subscription = $this->subscriptionRepository->findCurrentOf($organisationId);
+        $this->entityManager->refresh($subscription, LockMode::PESSIMISTIC_WRITE);
         $this->providerStates->apply(
-            $this->subscriptionRepository->findCurrentOf($organisationId),
+            $subscription,
             $state,
             ChangedBy::provider($eventId, $occurredAt),
         );

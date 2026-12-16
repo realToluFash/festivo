@@ -6,7 +6,10 @@ namespace App\Domain\Billing\PlanChange\Controller;
 
 use App\Audit\Auditor;
 use App\Domain\Billing\Catalogue\Model\Price;
+use App\Domain\Billing\Entitlements;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
+use App\Domain\Billing\Model\ChangedBy;
+use App\Domain\Billing\ProviderStates;
 use App\Domain\Billing\PlanChange\Contracts;
 use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
 use App\Domain\Billing\PlanChange\PlanComparison;
@@ -21,10 +24,12 @@ use App\Enum\ErrorCode;
 use App\Enum\Permission;
 use App\Enum\Plan;
 use App\Enum\PlanSales;
+use App\Enum\SubscriptionStatus;
 use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
 use App\Repository\SubscriptionRepository;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Type;
 use Psr\Clock\ClockInterface;
@@ -36,7 +41,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
 
-/** Changing plan after seeing what changes (sc-3935), for billing.manage. No call here changes the plan itself: the provider's webhook does. */
+/** Changing plan after seeing what changes, for billing.manage. */
 #[InOrganisation(Permission::BillingManage)]
 final readonly class PlanChangeController
 {
@@ -53,6 +58,8 @@ final readonly class PlanChangeController
         private Auditor $auditor,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
+        private ProviderStates $providerStates,
+        private Entitlements $entitlements,
     ) {
     }
 
@@ -112,6 +119,56 @@ final readonly class PlanChangeController
                 ->modify('+1 ' . $body['interval']->value)
                 ->format(\DATE_ATOM),
         ]);
+    }
+
+    #[Route('/api/orgs/{organisationId}/billing/agency-preview', name: 'orgs_billing_agency_preview', methods: ['POST'])]
+    public function agencyPreview(Request $request, string $organisationId): JsonResponse
+    {
+        $interval = $this->requestedInterval($request);
+        $subscription = $this->subscription($organisationId);
+        $price = $this->agencyPrice($subscription, $interval);
+        $end = $subscription->getPeriodEnd() ?? throw new ApiException(
+            ErrorCode::PlanChangeUnavailable,
+            'billing.plan_change_unavailable',
+        );
+
+        try {
+            $preview = $this->paymentProvider->paidUpgradePreview($subscription, $price, $interval);
+        } catch (Throwable $exception) {
+            throw new ApiException(ErrorCode::ServiceUnavailable, previous: $exception);
+        }
+
+        return new JsonResponse([
+            ...$preview,
+            'currency' => $subscription->getBillingAccount()->getCurrency(),
+            'nextPaymentAt' => $end->format(\DATE_ATOM),
+        ]);
+    }
+
+    #[Route('/api/orgs/{organisationId}/billing/agency', name: 'orgs_billing_agency', methods: ['POST'])]
+    public function moveToAgency(Request $request, string $organisationId): Response
+    {
+        $interval = $this->requestedInterval($request);
+        $subscription = $this->subscription($organisationId);
+
+        $this->entityManager->wrapInTransaction(function () use ($subscription, $interval): void {
+            $this->entityManager->refresh($subscription, LockMode::PESSIMISTIC_WRITE);
+            $price = $this->agencyPrice($subscription, $interval);
+            $by = ChangedBy::member($this->user()->getId());
+
+            try {
+                $state = $this->paymentProvider->upgradeToAgency($subscription, $price, $interval);
+            } catch (PaymentRefused $exception) {
+                throw new ApiException(ErrorCode::PaymentRefused, 'billing.payment_refused', previous: $exception);
+            } catch (Throwable $exception) {
+                throw new ApiException(ErrorCode::ServiceUnavailable, previous: $exception);
+            }
+
+            $this->providerStates->apply($subscription, $state, $by);
+        });
+        $this->entitlements->forget($subscription->getOrganisation()->getId());
+
+        return new Response(null, Response::HTTP_NO_CONTENT);
     }
 
     #[Route('/api/orgs/{organisationId}/billing/yearly', name: 'orgs_billing_yearly_preview', methods: ['GET'])]
@@ -195,6 +252,33 @@ final readonly class PlanChangeController
         $this->scheduledChanges->undo($this->subscription($organisationId), $this->user());
 
         return new Response(null, Response::HTTP_NO_CONTENT);
+    }
+
+    private function requestedInterval(Request $request): BillingInterval
+    {
+        return Input::body($request, Type\shape(['interval' => Type\backed_enum(BillingInterval::class)]))['interval'];
+    }
+
+    private function agencyPrice(Subscription $subscription, BillingInterval $interval): Price
+    {
+        $this->requireChangeable($subscription);
+        if (
+            Plan::Solo !== $subscription->getPlan()
+            || $interval !== $subscription->getBillingInterval()
+            || SubscriptionStatus::Active !== $subscription->getStatus()
+        ) {
+            throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
+        }
+
+        $terms = $this->planComparison->termsOf($subscription, Plan::Agency);
+        if (PlanSales::SelfServe !== $terms->sales) {
+            throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
+        }
+
+        return $terms->price($subscription->getBillingAccount()->getCurrency()) ?? throw new ApiException(
+            ErrorCode::PlanNotPriced,
+            'billing.plan_not_priced',
+        );
     }
 
     private function subscription(string $organisationId): Subscription

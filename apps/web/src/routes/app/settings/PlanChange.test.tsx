@@ -302,3 +302,65 @@ describe('Plan and billing › changing plan (sc-3935)', () => {
     expect(button('Switch to yearly')).toBeNull();
   });
 });
+
+describe('moving to Agency', () => {
+  it('starts on the billed interval, shows the provider quote and keeps Solo after a refusal', async () => {
+    signedIn();
+    const solo = {
+      ...MONTHLY,
+      plan: 'solo',
+      interval: 'year',
+      price: { amount: 49000, currency: 'USD' },
+    };
+    const comparison = {
+      ...COMPARISON,
+      current: 'solo',
+      plans: [
+        ...COMPARISON.plans,
+        {
+          ...COMPARISON.plans[1],
+          plan: 'agency',
+          step: 'move_up',
+          sales: 'self_serve',
+          price: { month: 12900, year: 129000 },
+        },
+      ],
+    };
+    const sent = answering(solo, {
+      'GET plans': () => json(comparison),
+      'POST agency-preview': () =>
+        json({
+          due: 4800,
+          dueBeforeTax: 4000,
+          next: 140610,
+          nextBeforeTax: 129000,
+          currency: 'USD',
+          nextPaymentAt: MONTHLY.periodEnd,
+        }),
+      'POST agency': () =>
+        json(
+          { type: 'https://soirely.com/errors/payment_refused', title: 'Refused', status: 409 },
+          409,
+        ),
+    });
+    open('?plans=compare');
+
+    const compare = await screen.findByRole('dialog', { name: 'Compare plans' });
+    const monthly = await within(compare).findByRole('radio', { name: 'Monthly' });
+    const yearly = within(compare).getByRole('radio', { name: 'Yearly' });
+    expect(yearly).toBeChecked();
+    fireEvent.click(monthly);
+    expect(within(compare).queryByRole('button', { name: 'Move to Agency…' })).toBeNull();
+    expect(within(compare).getByText(/Choose Yearly above/u)).toBeTruthy();
+
+    fireEvent.click(yearly);
+    fireEvent.click(within(compare).getByRole('button', { name: 'Move to Agency…' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Move to Agency?' });
+    expect(await within(ask).findByText('$40 plus sales tax')).toBeTruthy();
+    expect(within(ask).getByText(/\$1,290 plus sales tax a year/u)).toBeTruthy();
+    expect(sent).not.toContain('POST agency');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Move to Agency' }));
+    expect(await within(ask).findByRole('alert')).toHaveTextContent(/stays on Solo/u);
+    expect(within(ask).getByRole('button', { name: 'Update payment method' })).toBeTruthy();
+  });
+});

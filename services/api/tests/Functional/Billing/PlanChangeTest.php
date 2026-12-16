@@ -89,7 +89,7 @@ final class PlanChangeTest extends ApiTestCase
     {
         $this->signIn($this->member('admin@ire.events', SeededRole::Admin));
 
-        foreach ([['GET', 'plans'], ['POST', 'enquiry'], ['GET', 'yearly'], ['POST', 'yearly'], ['PUT', 'scheduled-change'], ['DELETE', 'scheduled-change']] as [$method, $path]) {
+        foreach ([['GET', 'plans'], ['POST', 'enquiry'], ['POST', 'agency-preview'], ['POST', 'agency'], ['GET', 'yearly'], ['POST', 'yearly'], ['PUT', 'scheduled-change'], ['DELETE', 'scheduled-change']] as [$method, $path]) {
             $this->client->jsonRequest($method, $this->path($path), ['plan' => 'free']);
             self::assertResponseStatusCodeSame(403, $method . ' ' . $path);
         }
@@ -278,6 +278,82 @@ final class PlanChangeTest extends ApiTestCase
         self::assertSame('month', $this->card()['interval']);
     }
 
+    #[Test]
+    #[TestWith(['month', '2027-02-28T09:00:00Z'])]
+    #[TestWith(['year', '2028-01-31T09:00:00Z'])]
+    public function upgradingUsesPaddlesQuoteAndKeepsTheBillingPeriod(string $interval, string $end): void
+    {
+        $start = '2027-01-31T09:00:00Z';
+        $this->deliver('evt_solo', 'subscription.created', $start, 'active', $start, $end, $interval, 'solo');
+        $sent = $this->paddle([
+            'data' => [
+                'immediate_transaction' => ['details' => ['totals' => ['grand_total' => '4800', 'tax' => '800']]],
+                'next_transaction' => ['details' => ['totals' => ['grand_total' => '9900', 'tax' => '1650']]],
+            ],
+        ], ['data' => [
+            'id' => 'sub_1',
+            'status' => 'active',
+            'custom_data' => ['plan' => 'agency'],
+            'current_billing_period' => ['starts_at' => $start, 'ends_at' => $end],
+            'billing_cycle' => ['interval' => $interval],
+        ]]);
+        $this->signIn($this->owner);
+
+        $this->client->jsonRequest('POST', $this->path('agency-preview'), ['interval' => $interval]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([
+            'due' => 4800,
+            'dueBeforeTax' => 4000,
+            'next' => 9900,
+            'nextBeforeTax' => 8250,
+            'currency' => 'GBP',
+            'nextPaymentAt' => (new DateTimeImmutable($end))->format(\DATE_ATOM),
+        ], Json\decode((string) $this->client->getResponse()->getContent()));
+        self::assertSame('solo', $this->card()['plan']);
+
+        $this->client->jsonRequest('POST', $this->path('agency'), ['interval' => $interval]);
+        self::assertResponseStatusCodeSame(204);
+        $card = $this->card();
+        self::assertSame(['agency', $interval, (new DateTimeImmutable($end))->format(\DATE_ATOM)], [$card['plan'], $card['interval'], $card['periodEnd']]);
+        self::assertEquals(new DateTimeImmutable($start), $this->subscription()->getPeriodStart());
+        self::assertSame(['PATCH /subscriptions/sub_1/preview', 'PATCH /subscriptions/sub_1'], Vec\map($sent->value, static fn (array $call): string => $call[0]));
+        self::assertSame($sent->value[0][1], $sent->value[1][1]);
+        self::assertSame(
+            ['prorated_immediately', 'prevent_change'],
+            Vec\values(Type\shape(['proration_billing_mode' => Type\string(), 'on_payment_failure' => Type\string()], false)->coerce(Type\dict(Type\string(), Type\mixed())->coerce($sent->value[1][1]))),
+        );
+
+        $this->deliver('evt_agency', 'subscription.updated', $start, 'active', $start, $end, $interval, 'agency');
+        self::assertSame(1, self::em()->getConnection()->fetchOne(
+            "SELECT count(*) FROM subscription_changes WHERE kind = 'plan' AND from_value = 'solo' AND to_value = 'agency'",
+        ));
+    }
+
+    #[Test]
+    public function changingTheIntervalCannotChargeAnUpgrade(): void
+    {
+        $this->deliver('evt_solo', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z', 'month', 'solo');
+        $sent = $this->paddle();
+        $this->signIn($this->owner);
+
+        $this->client->jsonRequest('POST', $this->path('agency'), ['interval' => 'year']);
+
+        self::assertSame([409, ErrorCode::PlanChangeUnavailable->type()], $this->refusal());
+        self::assertSame([], $sent->value);
+    }
+
+    #[Test]
+    public function decliningTheUpgradeLeavesSolo(): void
+    {
+        $this->deliver('evt_solo', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z', 'month', 'solo');
+        $this->paddle(new MockResponse(Json\encode(['error' => ['code' => 'subscription_payment_declined']]), ['http_code' => 400]));
+        $this->signIn($this->owner);
+
+        $this->client->jsonRequest('POST', $this->path('agency'), ['interval' => 'month']);
+
+        self::assertSame([409, ErrorCode::PaymentRefused->type()], $this->refusal());
+    }
+
     /** @return array{0: mixed, 1: mixed} */
     private function enterpriseCard(): array
     {
@@ -323,7 +399,7 @@ final class PlanChangeTest extends ApiTestCase
         $this->deliver('evt_created', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z', 'month');
     }
 
-    private function deliver(string $id, string $type, string $occurredAt, string $status, ?string $startsAt, ?string $endsAt, ?string $interval = null): void
+    private function deliver(string $id, string $type, string $occurredAt, string $status, ?string $startsAt, ?string $endsAt, ?string $interval = null, string $plan = 'enterprise'): void
     {
         $body = Json\encode([
             'event_id' => $id,
@@ -332,7 +408,7 @@ final class PlanChangeTest extends ApiTestCase
             'data' => [
                 'id' => 'sub_1',
                 'status' => $status,
-                'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => 'enterprise'],
+                'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => $plan],
                 'current_billing_period' => null === $startsAt ? null : ['starts_at' => $startsAt, 'ends_at' => $endsAt],
                 ...(null === $interval ? [] : ['billing_cycle' => ['interval' => $interval, 'frequency' => 1]]),
             ],

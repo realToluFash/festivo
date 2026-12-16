@@ -43,7 +43,7 @@ export interface PlanDifference {
 }
 
 export type PlanStep =
-  'current' | 'talk' | 'upgrade' | 'downgrade' | 'buy' | 'compare_only' | 'elsewhere';
+  'current' | 'talk' | 'upgrade' | 'downgrade' | 'buy' | 'compare_only' | 'elsewhere' | 'move_up';
 
 export interface ComparedPlan {
   plan: Plan;
@@ -123,6 +123,41 @@ export interface UpgradePreview {
   due: number;
   currency: string;
   nextPaymentAt: string;
+}
+
+export interface PaidUpgradePreview extends UpgradePreview {
+  dueBeforeTax: number;
+  next: number;
+  nextBeforeTax: number;
+}
+
+export function asPaidUpgradePreview(raw: unknown): PaidUpgradePreview {
+  if (
+    raw == null ||
+    typeof raw !== 'object' ||
+    !('due' in raw) ||
+    typeof raw.due !== 'number' ||
+    !('dueBeforeTax' in raw) ||
+    typeof raw.dueBeforeTax !== 'number' ||
+    !('next' in raw) ||
+    typeof raw.next !== 'number' ||
+    !('nextBeforeTax' in raw) ||
+    typeof raw.nextBeforeTax !== 'number' ||
+    !('currency' in raw) ||
+    typeof raw.currency !== 'string' ||
+    !('nextPaymentAt' in raw) ||
+    typeof raw.nextPaymentAt !== 'string'
+  )
+    throw new Error('The plan move preview is incomplete.');
+
+  return {
+    due: raw.due,
+    dueBeforeTax: raw.dueBeforeTax,
+    next: raw.next,
+    nextBeforeTax: raw.nextBeforeTax,
+    currency: raw.currency,
+    nextPaymentAt: raw.nextPaymentAt,
+  };
 }
 
 export interface YearlyPreview extends UpgradePreview {

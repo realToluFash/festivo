@@ -39,7 +39,8 @@ final readonly class ProviderStates
         }
 
         $plan = SubscriptionChanger::planUnder($state);
-        $purchase = Plan::Free === $subscription->getPlan() && (Plan::Solo === $plan || Plan::Agency === $plan)
+        $current = $subscription->getPlan();
+        $purchase = $current !== $plan && (Plan::Solo === $plan || Plan::Agency === $plan)
             ? $this->catalogue->inForce()
             : null;
         $planEffects = $subscription->getPlan() === $plan ? null : $this->planChangeEffects->of($subscription, $plan, $by, destination: $purchase)[1];

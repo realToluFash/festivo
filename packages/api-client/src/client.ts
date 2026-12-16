@@ -438,12 +438,14 @@ import {
 } from './supportOverrides.ts';
 import {
   type PlanComparison,
+  type PaidUpgradePreview,
   type PlanEnquiryAnswer,
   type PublicPricing,
   type UpgradePreview,
   type YearlyPreview,
   type Plan,
   asPlanComparison,
+  asPaidUpgradePreview,
   asPublicPricing,
   asUpgradePreview,
 } from './planChange.ts';
@@ -3351,6 +3353,19 @@ export class ApiClient {
     }
 
     return transactionId;
+  }
+
+  async paidUpgradePreview(
+    organisationId: string,
+    interval: 'month' | 'year',
+  ): Promise<PaidUpgradePreview> {
+    return asPaidUpgradePreview(
+      await this.post<unknown>(this.billingPath(organisationId, 'agency-preview'), { interval }),
+    );
+  }
+
+  async moveToAgency(organisationId: string, interval: 'month' | 'year'): Promise<void> {
+    await this.post(this.billingPath(organisationId, 'agency'), { interval });
   }
 
   async yearlyPreview(organisationId: string): Promise<YearlyPreview> {

@@ -76,16 +76,7 @@ export function priceLines(
   period?: 'month' | 'year',
 ): PriceLines {
   const price = plan.price;
-  const shown = (amount: number) => {
-    const written = money(amount, currency, locale);
-
-    return tax?.shown === 'plus' && amount !== 0
-      ? t('planAndBilling.compare.plusTax', {
-          price: written,
-          tax: t(`planAndBilling.taxNames.${tax.name}`),
-        })
-      : written;
-  };
+  const shown = (amount: number) => priceWithTax(amount, currency, t, locale, tax);
   const month = price == null ? null : shown(price.month);
 
   if (plan.sales === 'contract') {
@@ -113,6 +104,23 @@ export function priceLines(
     main,
     under: t('planAndBilling.compare.orYear', { price: shown(price.year) }),
   };
+}
+
+export function priceWithTax(
+  amount: number,
+  currency: string,
+  t: TFunction,
+  locale: string,
+  tax?: PlanComparison['tax'],
+): string {
+  const written = money(amount, currency, locale);
+
+  return tax?.shown === 'plus' && amount !== 0
+    ? t('planAndBilling.compare.plusTax', {
+        price: written,
+        tax: t(`planAndBilling.taxNames.${tax.name}`),
+      })
+    : written;
 }
 
 /** The line under Compare plans' table: only where its prices include tax, since a price before tax already says "plus" the tax (sc-3940). */

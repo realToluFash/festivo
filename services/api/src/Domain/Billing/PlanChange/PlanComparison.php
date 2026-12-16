@@ -125,6 +125,7 @@ final readonly class PlanComparison
             PlanSales::Contract === $target->sales => 'talk',
             Plan::Free === $current && Plan::Enterprise === $target->plan => 'upgrade',
             Plan::Free === $current && $sold => 'buy',
+            Plan::Solo === $current && Plan::Agency === $target->plan && PlanSales::SelfServe === $target->sales => 'move_up',
             (Plan::Solo === $current || Plan::Agency === $current)
                 && (Plan::Solo === $target->plan || Plan::Agency === $target->plan) => 'elsewhere',
             default => 'compare_only',

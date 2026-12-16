@@ -78,6 +78,28 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
         }
     }
 
+    public function paidUpgradePreview(Subscription $subscription, Price $price, BillingInterval $interval): array
+    {
+        $next = BillingInterval::Month === $interval ? $price->monthly : $price->yearly;
+
+        return $this->answer('paidUpgradePreview', [
+            'due' => $this->due,
+            'dueBeforeTax' => $this->due,
+            'next' => $next,
+            'nextBeforeTax' => $next,
+        ]);
+    }
+
+    public function upgradeToAgency(Subscription $subscription, Price $price, BillingInterval $interval): SubscriptionState
+    {
+        $this->answer('upgradeToAgency', null);
+        if ($this->refuses) {
+            throw new PaymentRefused('The charge was refused.');
+        }
+
+        return $this->held ?? throw new LogicException('No updated subscription was scripted.');
+    }
+
     public function cancelAtPeriodEnd(Subscription $subscription): ?SubscriptionState
     {
         return $this->answer('cancelAtPeriodEnd', $this->held);
