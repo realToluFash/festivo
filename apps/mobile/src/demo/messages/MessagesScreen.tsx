@@ -52,7 +52,6 @@ import { type Anchor, useAnchorFollowsTurn } from '../../components/Summary.tsx'
 import { MiniComposer } from './Composers.tsx';
 import { KeysClear } from './KeysClear.tsx';
 import { Resend, type Talk, partsOf } from './Conversation.tsx';
-import { parkingWentOn } from './ReasonsSample.ts';
 import { MessagesList, rowName } from './MessagesList.tsx';
 import { onConfirmPress, onSendPress } from './SoirelyStop.ts';
 import {
@@ -66,14 +65,10 @@ import {
   anyOnItsWay,
   holding,
   badgeShown,
-  blankDraft,
-  channelsWords,
   checkOf,
   dayWords,
-  draftChip,
   draftTitle,
   bookOf,
-  isRich,
   matchesNobody,
   overOf,
   resendRefusedOff,
@@ -95,15 +90,12 @@ import {
   NOT_REACHED,
   PARKING,
   SCHEDULE_AT,
-  DAYS,
-  INVITE_TIME,
-  PARKING_TIME,
 } from './MessagesSample.ts';
-import { CHANNEL_WORD, type ChannelKey, W, say, sayStop } from './MessagesWords.ts';
+import { CHANNEL_WORD, W, say, sayStop } from './MessagesWords.ts';
 import { waitsCheckOf } from './CheckWaits.ts';
 import { SW, refusalLine } from './ScheduledSave.ts';
 import { outsideToken, tokenText } from './TokenText.ts';
-import { type ReachPerson, emailBounced, fixKindOf, reachViewOf } from './Reach.ts';
+import { type ReachPerson, emailBounced, fixKindOf, reachViewOf, reachedLine } from './Reach.ts';
 import { ContactEdit, type RowActions, WhoReached } from './WhoReached.tsx';
 import { InsertMenu } from './WriteItOnce.tsx';
 import {
@@ -145,37 +137,6 @@ import {
 const ASK_AFTER_MS = 800;
 
 const MENU_AFTER_MS = 300;
-
-/** How a message went, without a count: the title counts only the guests still listed (sc-174692). */
-function wentByWords(channels: readonly ChannelKey[], locale: string): string {
-  return channels.length === 0 ? say.onPage : channelsWords(channels, locale);
-}
-
-function reachedLine(m: Messages, of: ReachedOf, locale: string): string {
-  if (of === 'parking' || of === 'receipts')
-    return [
-      W.toAllGuests,
-      wentByWords(
-        of === 'receipts' ? ['email', 'wa'] : parkingWentOn(m.sample, m.parkingPageOnly),
-        locale,
-      ),
-      say.dayTime(dayWords(DAYS.parking, locale), PARKING_TIME),
-    ].join(' · ');
-  if (of === 'invite')
-    return [
-      W.toAllGuests,
-      channelsWords(['email', 'sms'], locale),
-      say.dayTime(dayWords(DAYS.invite, locale), INVITE_TIME),
-    ].join(' · ');
-  const draft = m.draft ?? blankDraft();
-  const ticked = (['email', 'sms', 'wa'] as const).filter((key) => draft.channels[key]);
-
-  return [
-    say.toGroup(isRich(draft) ? draftChip(draft) : toChip(draft.to)),
-    wentByWords(ticked, locale),
-    draft.time,
-  ].join(' · ');
-}
 
 function reachedTitle(m: Messages, of: ReachedOf): string {
   if (of === 'before') return beforeSentOf(m.autoBefore ?? 'emailOnly').title;

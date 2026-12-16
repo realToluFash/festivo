@@ -9,9 +9,10 @@ import {
   inviteReceiptOf,
   inviteRowLineOf,
   reachViewOf,
+  reachedLine,
   receiptWordsOf,
 } from './Reach.ts';
-import { W } from './MessagesWords.ts';
+import { W, say } from './MessagesWords.ts';
 
 describe('an invitation whose every guest has since gone (sc-174692)', () => {
   it('reads No recipients remain on the guest list in Who it reached, with no filter, rows or Resend', () => {
@@ -97,23 +98,16 @@ describe('an invitation whose every guest has since gone (sc-174692)', () => {
   });
 
   it("gives the phone's Who it reached line no headcount: to whom, how, and when", () => {
-    const source = readFileSync(join(import.meta.dirname, 'MessagesScreen.tsx'), 'utf8');
-    const line = source.slice(source.indexOf('function reachedLine'));
-    const parking = line.slice(0, line.indexOf("if (of === 'invite')"));
+    const line = reachedLine(startOf('reachedFewer', false), 'parking', 'en');
 
-    expect(parking).toContain('W.toAllGuests');
-    expect(parking).toContain('m.parkingPageOnly');
-    expect(parking).not.toMatch(/\bALL\b|\.of\b|count/u);
+    expect(line).toMatch(/^To all guests · Email and SMS · /u);
+    expect(line).not.toMatch(/\d+ of \d+|\bALL\b/u);
   });
 
-  it("names the channels on the phone's Who it reached line without 'on their page · told by'", () => {
-    const source = readFileSync(join(import.meta.dirname, 'MessagesScreen.tsx'), 'utf8');
-    const line = source.slice(
-      source.indexOf('function wentByWords'),
-      source.indexOf('function reachedTitle'),
-    );
+  it("names a page-only message on the phone's Who it reached line without 'on their page · told by'", () => {
+    const line = reachedLine(startOf('pageOnlyGoneReached', false), 'parking', 'en');
 
-    expect(line).toContain('say.onPage');
-    expect(line).not.toContain('onPageTold');
+    expect(line).toMatch(new RegExp(`^To all guests · ${say.onPage} · `, 'u'));
+    expect(line).not.toContain('told by');
   });
 });
