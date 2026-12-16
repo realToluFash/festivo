@@ -863,6 +863,7 @@ final class ChangeNoticesTest extends ApiTestCase
         $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
         $receipt = $this->as('GET', '/api/events/' . $this->eventId . '/messages/' . $id);
         self::assertSame('Called off: Amara’s wedding', $receipt['message']['changePreview']['title'] ?? null);
+        self::assertSame($line, $receipt['message']['changePreview']['items'][0]['line'] ?? null);
         $this->work();
         self::assertStringContainsString("Amara's wedding has been called off. It won't go ahead.", $this->textTo('+447700900123'));
     }
@@ -887,7 +888,7 @@ final class ChangeNoticesTest extends ApiTestCase
 
         $email = self::to($this->emails(), 'ada@example.test');
         self::assertSame('Called off: Amara’s wedding', $email->subject);
-        self::assertStringContainsString('Amara’s wedding has been called off. It won’t go ahead.', $email->body);
+        self::assertStringContainsString("Amara’s wedding has been called off. It won't go ahead.", $email->body);
         $text = $this->textTo('+447700900123');
         self::assertStringContainsString("Amara's wedding has been called off. It won't go ahead.", $text);
         self::assertMatchesRegularExpression('~\nYour page: https://app\.soirely\.test/i/\S+\nReply STOP to opt out\.\z~', $text);
