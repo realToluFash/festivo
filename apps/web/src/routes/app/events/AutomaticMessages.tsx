@@ -398,9 +398,9 @@ function BeforeRow({
               {t('eventMessages.automatic.credits', { count: credits })}
             </span>
           )}
-          {marked != null && <CreditsRowMark warning={marked} id="am-before-mark" />}
         </div>
       )}
+      {marked != null && <CreditsRowMark warning={marked} id="am-before-mark" />}
       {on && row.sent != null && (
         <p className="am-inset am-next">
           <Glyph name="tick" size={16} weight={2.4} />

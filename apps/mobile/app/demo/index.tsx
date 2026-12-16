@@ -2274,6 +2274,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events/evt-draft-4?state=makeLiveOfferWhatsAppWaits',
       },
       {
+        title: 'Make live · Reminders to answer by SMS, ticked or not (sc-163997)',
+        what: 'A guest by SMS with no email: the checkbox says 1 guest would miss the reminders',
+        href: '/demo/events/evt-draft-4?state=makeLiveOfferNoEmail',
+      },
+      {
         title: 'Make live · sending',
         what: 'Sending…, Not yet waits',
         href: '/demo/events/evt-draft-4?state=makeLiveOfferSending',

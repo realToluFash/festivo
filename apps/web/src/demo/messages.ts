@@ -3924,6 +3924,7 @@ export function inviteCheck(
     balance,
     groups,
     draft.invite?.wa,
+    draft.invite?.remindersSms === true,
   );
 }
 

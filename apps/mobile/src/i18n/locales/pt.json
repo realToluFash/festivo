@@ -7860,6 +7860,7 @@
   },
   "tellGuests": {
     "toName": "Para {{name}}",
+    "goneAudience": "A guest no longer on the guest list",
     "toGone": "Para uma pessoa que já não está na lista de convidados",
     "toInvited": "Para as pessoas convidadas, exceto quem não vai",
     "toEveryone": "Para todos os convidados",

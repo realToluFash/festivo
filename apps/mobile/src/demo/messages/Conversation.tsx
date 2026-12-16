@@ -195,7 +195,7 @@ const SAMPLE_CHANNELS: readonly ChannelKey[] = ['email', 'sms'];
 const HELD_CHANNELS: readonly ChannelKey[] = ['email', 'wa'];
 
 function many(locale: string, channels = SAMPLE_CHANNELS): string {
-  return say.onPageTold(channelsWords(channels, locale));
+  return channels.length === 0 ? say.onPage : say.onPageTold(channelsWords(channels, locale));
 }
 
 function toldBy(channels: Record<ChannelKey, boolean>, locale: string): string {
@@ -1272,7 +1272,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
   if (key === 'parking' || key === 'receipts') {
     const held = key === 'receipts';
     const reach = held ? RECEIPTS : parkingListedOf(m, parkingReachOf(m.sample));
-    const told = held ? HELD_CHANNELS : parkingWentOn(m.sample);
+    const told = held ? HELD_CHANNELS : parkingWentOn(m.sample, m.parkingPageOnly);
     const mark = manyMark(talk, key, true);
 
     return {

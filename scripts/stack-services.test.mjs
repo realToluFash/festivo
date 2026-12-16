@@ -28,6 +28,7 @@ describe('the services a stack waits on', () => {
 describe('compose.yaml', () => {
   const { services: stack } = parse(
     readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8'),
+    { merge: true },
   );
 
   it('brings every lasting service back after Docker restarts', () => {
@@ -57,10 +58,13 @@ describe('compose.yaml', () => {
     expect(stack.smocker.command.at(-1)).toContain('--post-file /tmp/mocks.yml');
   });
 
-  it('reaches the mocked invoice PDF at smocker.localhost from every service that fetches it', () => {
-    for (const name of ['api', 'notification-worker', 'scheduler']) {
-      expect(stack[name].extra_hosts, name).toContain('smocker.localhost:host-gateway');
-    }
+  it('forwards the mocked invoice PDF port from inside the api and scheduler, not from a sidecar', () => {
+    expect(Object.keys(stack).filter((name) => name.endsWith('-smocker-loopback'))).toEqual([]);
+    expect(stack.api.environment.SMOCKER_LOOPBACK_PORT).toContain('SMOCKER_MOCK_PORT');
+    expect(stack.scheduler.environment).toBe(stack.api.environment);
+    expect(
+      readFileSync(new URL('../services/api/bin/docker-entrypoint', import.meta.url), 'utf8'),
+    ).toMatch(/^\s*socat "TCP6-LISTEN:\$\{SMOCKER_LOOPBACK_PORT\}[^"]*" TCP:smocker:8080 &$/m);
   });
 
   it('puts the published port into the mocks before either loader posts them', () => {

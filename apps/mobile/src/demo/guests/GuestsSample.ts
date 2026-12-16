@@ -92,8 +92,8 @@ export interface SampleGuest {
   group?: string | null;
   /** sc-5519: their needs (sc-3777), seen only with guests.manage; none is None recorded. */
   needs?: Needs;
-  /** sc-1291: the email answer link the reply was confirmed from; none is the page itself, which shows no source. */
-  via?: 'emailLink';
+  /** sc-1291: the email answer link the reply was confirmed from; none is the page itself, which shows no source. sc-46343 adds WhatsApp's button and answer link. */
+  via?: 'emailLink' | 'whatsAppButton' | 'whatsAppLink';
   /** sc-4328: each reply receipt that fell due, sent or not (sc-3942's delivery record, AC, not yet built). */
   receipts?: readonly Receipt[];
   receiptLang?: RowLang;

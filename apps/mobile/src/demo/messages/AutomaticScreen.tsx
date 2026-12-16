@@ -29,6 +29,7 @@ import {
   keepOn,
   press,
   pressPaid,
+  pressRemindersSms,
   publish,
   rowOf,
 } from './AutomaticModel.ts';
@@ -60,7 +61,7 @@ const AUTO_INBOX: Partial<Record<AutoStateName, string>> = {
   viewOnly: 'noManage',
 };
 
-type Focus = AutoKey | 'paid';
+type Focus = AutoKey | 'paid' | 'remindersSms';
 
 type Apply = (next: AutoState, focus?: Focus | null) => void;
 
@@ -87,6 +88,7 @@ export function AutomaticCard({
     reminders: useRef<ViewInstance | null>(null),
     before: useRef<ViewInstance | null>(null),
     paid: useRef<ViewInstance | null>(null),
+    remindersSms: useRef<ViewInstance | null>(null),
   };
   const focusTo = useRef<Focus | null>(null);
 
@@ -283,14 +285,7 @@ function Row({
             on={row.shownOn}
             words={{ on: AW.on, off: AW.off }}
             label={row.name}
-            hint={[
-              manage ? null : NO_SWITCH,
-              row.when,
-              row.credits,
-              k === 'reminders' ? short : null,
-            ]
-              .filter(Boolean)
-              .join(' ')}
+            hint={[manage ? null : NO_SWITCH, row.when].filter(Boolean).join(' ')}
             disabled={!row.live || !manage}
             onChange={() => {
               const next = press(s, k);
@@ -311,17 +306,14 @@ function Row({
       <Text size={14} style={styles.secondary}>
         {row.time}
       </Text>
-      {row.credits != null && (
-        <View style={styles.coinLine} testID={`auto.credits.${k}`}>
-          <Glyph paths={COIN} ink={tokens.colorInkSecondary} side={16} />
-          <Text size={14} weight="semibold" style={styles.figures}>
-            {row.credits}
-          </Text>
-        </View>
-      )}
-      {k === 'reminders' && short != null && <CreditsRowMark words={short} k={k} />}
       {row.paid != null && (
-        <PaidInset s={s} apply={apply} manage={manage} switchRef={switches.paid} />
+        <PaidInset
+          s={s}
+          k={k}
+          apply={apply}
+          manage={manage}
+          switchRef={k === 'before' ? switches.paid : switches.remindersSms}
+        />
       )}
       {row.paid != null && short != null && <CreditsRowMark words={short} k={k} />}
       {row.gone != null && (
@@ -360,23 +352,27 @@ function Row({
   );
 }
 
+/** A row's second switch with its figure beside it: Before you come's SMS and WhatsApp (sc-4329), Reminders to answer's SMS (sc-163997). */
 function PaidInset({
   s,
+  k,
   apply,
   manage,
   switchRef,
 }: {
   s: AutoState;
+  k: AutoKey;
   apply: Apply;
   manage: boolean;
   switchRef: RefObject<ViewInstance | null>;
 }) {
-  const paid = rowOf(s, 'before').paid;
-  const short = useContext(CreditsMarks).before;
+  const paid = rowOf(s, k).paid;
+  const short = useContext(CreditsMarks)[k];
   if (paid == null) return null;
+  const id = k === 'before' ? 'paid' : 'remindersSms';
 
   return (
-    <View style={[styles.inset, styles.paid]} testID="auto.paid">
+    <View style={[styles.inset, styles.paid]} testID={`auto.${id}`}>
       <View style={styles.paidTop}>
         <Text size={15} weight="semibold" style={styles.grow}>
           {paid.name}
@@ -388,13 +384,13 @@ function PaidInset({
             label={paid.name}
             hint={[manage ? null : NO_SWITCH, paid.credits, short].filter(Boolean).join(' ')}
             disabled={!paid.live || !manage}
-            onChange={() => apply(pressPaid(s), 'paid')}
-            testID="auto.switch.paid"
+            onChange={() => apply(k === 'before' ? pressPaid(s) : pressRemindersSms(s), id)}
+            testID={`auto.switch.${id}`}
           />
         </View>
       </View>
       {paid.credits != null && (
-        <View style={styles.coinLine} testID="auto.paid.credits">
+        <View style={styles.coinLine} testID={`auto.${id}.credits`}>
           <Glyph paths={COIN} ink={tokens.colorInk} side={16} />
           <Text size={14} weight="semibold" style={styles.figures}>
             {paid.credits}

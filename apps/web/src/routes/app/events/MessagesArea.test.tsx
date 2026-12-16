@@ -1379,6 +1379,70 @@ describe('Messages at a desk (sc-3942)', () => {
     },
   );
 
+  it('puts a follow-up back once when its conversation is read again in New before Soirely’s late yes (lead on #7317)', async () => {
+    const first = { ...SENT, audience: 'all', follows: null };
+    let state = 'countdown';
+    const gates = () => ({
+      ...first,
+      id: 'm_2',
+      kind: 'message',
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      state,
+      goes: 'countdown',
+      sendsAt: state === 'countdown' ? new Date(Date.now() + 2_000).toISOString() : null,
+      countdownShownAt: new Date().toISOString(),
+      reached: 0,
+      deliveries: [],
+      follows: first.id,
+    });
+    let answerCancel: ((response: Response) => void) | undefined;
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [
+            ...(state === 'countdown' ? [{ ...gates(), deliveries: 0 }] : []),
+            { ...first, deliveries: first.deliveries.length },
+          ],
+        }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: first }),
+      'GET /api/events/ev_1/messages/m_2': () => json({ message: gates() }),
+      'POST /api/events/ev_1/messages/m_2/countdown': () => json({ sendsAt: gates().sendsAt }),
+      'DELETE /api/events/ev_1/messages/m_2/countdown': () =>
+        new Promise<Response>((resolve) => {
+          answerCancel = resolve;
+        }),
+    });
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+      shouldAdvanceTime: true,
+    });
+
+    const dinnerRow = () => screen.getByRole('button', { name: /Dinner starts at seven/ });
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    const dinner = await screen.findByRole('log', { name: 'Dinner starts at seven' });
+    fireEvent.click(await within(dinner).findByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(answerCancel).toBeDefined());
+
+    await vi.advanceTimersByTimeAsync(21_000);
+    expect(await screen.findByText(/It went/u)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'New' }));
+    await screen.findByRole('textbox', { name: 'Subject' });
+
+    state = 'cancelled';
+    await vi.advanceTimersByTimeAsync(4_000);
+    fireEvent.click(dinnerRow());
+    const line = 'Cancelled. Nothing was sent; your message is back in the box.';
+    await screen.findByText(line);
+    expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe('Gates open at six');
+
+    answerCancel?.(new Response(null, { status: 204 }));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe('Gates open at six');
+    expect(screen.getAllByText(line)).toHaveLength(1);
+    vi.useRealTimers();
+  }, 15_000);
+
   it.each([
     ['before', 'send', false],
     ['after', 'send', false],
@@ -2334,6 +2398,39 @@ describe('Messages at a desk (sc-3942)', () => {
       );
       expect(screen.queryByText(/It went|Not cancelled/u)).toBeNull();
     });
+
+    it('puts the words back with the cancelled line when Soirely’s yes comes after the Cancel stopped waiting (sc-182335)', async () => {
+      const { press } = sendNew({
+        ...counting('m_later', new Date(Date.now() + 14_000).toISOString()),
+        'DELETE /api/events/ev_1/messages/m_later/countdown': () =>
+          new Promise<Response>((answer) => {
+            setTimeout(() => answer(new Response(null, { status: 204 })), 30_000);
+          }),
+      });
+      vi.useFakeTimers({
+        toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+        shouldAdvanceTime: true,
+      });
+      await press();
+      await screen.findByRole('button', { name: 'Cancel' });
+      while (reads() !== 'Sending in 1…' && reads() != null) await vi.advanceTimersByTimeAsync(250);
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      await vi.advanceTimersByTimeAsync(22_000);
+      expect(
+        screen.queryByText('Cancelled. Nothing was sent; your message is back in the box.'),
+      ).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(9_000);
+      expect(
+        await screen.findByText('Cancelled. Nothing was sent; your message is back in the box.'),
+      ).toBeTruthy();
+      expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(
+        'Dinner starts at seven',
+      );
+      expect(screen.queryByText(/It went|Not cancelled/u)).toBeNull();
+      vi.useRealTimers();
+    }, 15_000);
 
     it('counts a follow-up down with its Cancel when the list holds neither it nor its first message (lead on #6741)', async () => {
       const firstGoes = new Date(Date.now() + 2_000).toISOString();

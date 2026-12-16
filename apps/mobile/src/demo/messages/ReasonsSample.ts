@@ -224,7 +224,11 @@ export function reasonPerson(key: PersonKey): NotReached | null {
 }
 
 /** The channels Parking went on: Email for `reasons`, WhatsApp too for `stopCaught` so Mateo's caught WhatsApp message is one it sent. */
-export function parkingWentOn(sample: ReachSample | undefined): readonly ChannelKey[] {
+export function parkingWentOn(
+  sample: ReachSample | undefined,
+  pageOnly = false,
+): readonly ChannelKey[] {
+  if (pageOnly) return [];
   if (sample === 'reasons') return ['email'];
   if (sample === 'stopCaught') return ['email', 'sms', 'wa'];
   return ['email', 'sms'];

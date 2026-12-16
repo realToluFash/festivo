@@ -1,8 +1,10 @@
 import { type BillingState, type Currency, WAIT_MS } from './billing.ts';
 import type { PlanAskKind, Talk } from './ComparePlans.tsx';
 import {
+  AGENCY_METER,
   type Buyer,
   ENTERPRISE_METER,
+  MID_PERIOD,
   FREE_METER,
   type Meter,
   NEXT_MONTH,
@@ -10,7 +12,10 @@ import {
   type PaidKey,
   PERIOD_END,
   type Period,
+  type PlanKey,
   SOLO_METER,
+  TODAY,
+  renewalAfter,
 } from './comparePlans.ts';
 
 /** sc-3935's states, drawn on sc-3934's Plan and billing (qa2, #122771). */
@@ -39,6 +44,16 @@ export const PLAN_CHANGE_STATES = [
   'buy_confirming',
   'on_solo',
   'compare_solo',
+  'compare_elsewhere',
+  'buy_elsewhere',
+  'on_agency',
+  'compare_agency',
+  'move_up_ask',
+  'move_up_refused',
+  'moved_up',
+  'move_down_ask',
+  'move_scheduled',
+  'moved_down',
 ] as const satisfies readonly BillingState[];
 
 export type PlanChangeState = (typeof PLAN_CHANGE_STATES)[number];
@@ -51,6 +66,10 @@ export interface PlanChangeStart {
   state: PlanChangeState;
   currency: Currency;
   buyer: Buyer;
+  /** The billing account's country (sc-181855), which prices checkout. */
+  country: string;
+  /** The country Compare plans' picker shows when it opens, where the buyer browsed another. */
+  shown: string | null;
 }
 
 export type Plan = 'free' | 'confirming' | PaidKey;
@@ -69,6 +88,8 @@ export interface Start {
   fromLine: boolean;
   period: Period;
   renews: string;
+  /** The sample's today, which moves to the landing day once a scheduled move down lands. */
+  today: string;
   scheduled: boolean;
   downgraded: boolean;
   meter: Meter;
@@ -81,6 +102,12 @@ export interface Start {
   /** Compare plans' interval when it opens. */
   comparePeriod: Period;
   buying: Buying | null;
+  /** Where a move up or a downgrade goes, and where a scheduled move lands (sc-181853). */
+  to: PlanKey;
+  /** Buy asked first, as the billing country's price differs from the one shown (sc-181855). */
+  confirm: Buying | null;
+  /** The country Compare plans opens on, when not the billing account's. */
+  browsed: string | null;
 }
 
 /** Whether the state starts on Enterprise, so Plan and billing reads sc-3934's Enterprise sample under it. */
@@ -98,6 +125,7 @@ function startOf(state: PlanChangeState, now: number): Start {
     fromLine: true,
     period: 'month',
     renews: NEXT_MONTH,
+    today: TODAY,
     scheduled: false,
     downgraded: false,
     meter: FREE_METER,
@@ -109,10 +137,21 @@ function startOf(state: PlanChangeState, now: number): Start {
     talk: { lastAt: null, say: null },
     comparePeriod: 'month',
     buying: null,
+    to: 'free',
+    confirm: null,
+    browsed: null,
   };
   const buyingSolo: Buying = { plan: 'solo', period: 'month' };
   const onSolo: Start = { ...base, plan: 'solo', meter: SOLO_METER };
   const selfServe = { ...base, selfServe: true };
+  const soloMid: Start = { ...onSolo, renews: MID_PERIOD, to: 'agency' };
+  const onAgency: Start = {
+    ...base,
+    plan: 'agency',
+    renews: MID_PERIOD,
+    meter: AGENCY_METER,
+    to: 'solo',
+  };
   const onEnterprise: Start = {
     ...selfServe,
     plan: 'enterprise',
@@ -168,7 +207,33 @@ function startOf(state: PlanChangeState, now: number): Start {
     case 'on_solo':
       return onSolo;
     case 'compare_solo':
-      return { ...onSolo, compare: true };
+      return { ...soloMid, compare: true };
+    case 'move_up_ask':
+      return { ...soloMid, compare: true, ask: 'move_up', previewed: true };
+    case 'move_up_refused':
+      return { ...soloMid, compare: true, ask: 'move_up', previewed: true, declined: true };
+    case 'moved_up':
+      return { ...soloMid, plan: 'agency' };
+    case 'on_agency':
+      return onAgency;
+    case 'compare_agency':
+      return { ...onAgency, compare: true };
+    case 'move_down_ask':
+      return { ...onAgency, compare: true, ask: 'downgrade' };
+    case 'move_scheduled':
+      return { ...onAgency, scheduled: true };
+    case 'moved_down':
+      return {
+        ...onAgency,
+        plan: 'solo',
+        downgraded: true,
+        today: MID_PERIOD,
+        renews: renewalAfter(MID_PERIOD, 'month'),
+      };
+    case 'compare_elsewhere':
+      return { ...base, compare: true, browsed: 'GB' };
+    case 'buy_elsewhere':
+      return { ...base, compare: true, browsed: 'GB', confirm: buyingSolo };
   }
 }
 
@@ -184,6 +249,7 @@ export function startFor(state: PlanChangeState, manages: boolean, now: number):
     compare: false,
     ask: null,
     checkout: false,
+    confirm: null,
     buying: start.plan === 'confirming' ? null : start.buying,
   };
 }

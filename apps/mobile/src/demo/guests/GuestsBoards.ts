@@ -221,6 +221,10 @@ const GUESTS: Record<GuestsState, Board> = {
     'where a reply came from',
     'sc-1291: Sophie Laurent from the email link, Camille Dubois from the page',
   ],
+  replyFromWhatsApp: [
+    'where a reply came from: WhatsApp',
+    'sc-46343: Kwame Mensah from the WhatsApp button, his first tap starting his conversation; Sophie Laurent from the WhatsApp link',
+  ],
   remindMaybe: [
     'no Send reminder: Not sure yet',
     'sc-155983: Chief Mrs Folasade Okonkwo-Williams replied, so her card has no Send reminder',

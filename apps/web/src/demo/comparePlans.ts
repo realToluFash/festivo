@@ -181,16 +181,35 @@ function rankOf(plan: PlanKey): number {
   return PLAN_ORDER.indexOf(plan);
 }
 
-/** `buy` is sc-181851's Paddle checkout for Solo or Agency from Free; `elsewhere` is a move between two paid plans, which is its own story and has no step here. */
-export type BoxStep = 'current' | 'talk' | 'upgrade' | 'buy' | 'downgrade' | 'elsewhere';
+/** `buy` is sc-181851's Paddle checkout for Solo or Agency from Free. Between Solo and Agency (sc-181853) the move up asks with today's amount and the move down is the Downgrade dialog, both only in the interval the organisation is billed in; `elsewhere` is any other move between paid plans, which has no step here; `compare_only` is Solo or Agency seen from Enterprise, a move no story offers. */
+export type BoxStep =
+  | 'current'
+  | 'talk'
+  | 'upgrade'
+  | 'buy'
+  | 'downgrade'
+  | 'move_up'
+  | 'other_interval'
+  | 'elsewhere'
+  | 'compare_only';
 
-export function stepOf(target: PlanTerms, current: PlanKey): BoxStep {
+const MOVABLE: readonly PlanKey[] = ['solo', 'agency'];
+
+export function stepOf(
+  target: PlanTerms,
+  current: PlanKey,
+  chosen: Period = 'month',
+  billed: Period = chosen,
+): BoxStep {
   if (target.key === current) return 'current';
   if (target.key === 'free') return 'downgrade';
   if (target.sales === 'contract') return 'talk';
-  if (current !== 'free') return 'elsewhere';
+  if (current === 'free') return target.key === 'enterprise' ? 'upgrade' : 'buy';
+  if (current === 'enterprise') return 'compare_only';
+  if (!MOVABLE.includes(current) || !MOVABLE.includes(target.key)) return 'elsewhere';
+  if (chosen !== billed) return 'other_interval';
 
-  return target.key === 'enterprise' ? 'upgrade' : 'buy';
+  return rankOf(target.key) > rankOf(current) ? 'move_up' : 'downgrade';
 }
 
 export interface Meter {
@@ -214,21 +233,68 @@ export const ENTERPRISE_METER: Meter = {
 /** On Solo (sc-181851): four live events and one over Free's 100 people, so Downgrade has something to say. */
 export const SOLO_METER: Meter = { liveEvents: 4, overPeople: 1, seats: 3, settings: [] };
 
+/** On Agency (sc-181853): over Solo's 10 live events and 3 seats, with Branding set, so the move down to Solo has something to say. */
+export const AGENCY_METER: Meter = {
+  liveEvents: 12,
+  overPeople: 1,
+  seats: 5,
+  settings: ['branding'],
+};
+
 export const TODAY = '2026-11-28';
 export const PERIOD_END = '2026-12-02';
 export const NEXT_MONTH = '2026-12-28';
 export const NEXT_YEAR = '2027-11-28';
+/** A period half run, so the move up's prorated amount is visibly a part of the difference. */
+export const MID_PERIOD = '2026-12-13';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The provider's preview of a switch to yearly today, as a sample: the year, less what is left of the month. */
-export function yearlyDue(plan: PlanTerms, currency: Currency, renews: string): number {
+export function yearlyDue(
+  plan: PlanTerms,
+  currency: Currency,
+  renews: string,
+  today: string = TODAY,
+): number {
   const left = Math.round(
-    (Date.parse(`${renews}T00:00:00Z`) - Date.parse(`${TODAY}T00:00:00Z`)) / DAY_MS,
+    (Date.parse(`${renews}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY_MS,
   );
   const cents = (amount: number) => Math.round(amount * 100);
   const price = plan.prices[currency];
 
   return (cents(price.year) - cents((price.month * left) / 30)) / 100;
+}
+
+function daysLeft(renews: string, today: string): number {
+  return Math.max(
+    0,
+    Math.round((Date.parse(`${renews}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY_MS),
+  );
+}
+
+/** Paddle's `prorated_immediately` preview of a move up, as a sample: the difference between the two prices for the days left of the period. */
+export function moveDue(
+  from: PlanTerms,
+  to: PlanTerms,
+  currency: Currency,
+  period: Period,
+  renews: string,
+  today: string = TODAY,
+): { due: number; days: number } {
+  const days = daysLeft(renews, today);
+  const length = period === 'year' ? 365 : 30;
+  const difference =
+    Math.round(to.prices[currency][period] * 100) - Math.round(from.prices[currency][period] * 100);
+
+  return { due: Math.round((difference * Math.min(days, length)) / length) / 100, days };
+}
+
+export function renewalAfter(iso: string, period: Period): string {
+  const at = new Date(`${iso}T00:00:00Z`);
+  if (period === 'year') at.setUTCFullYear(at.getUTCFullYear() + 1);
+  else at.setUTCMonth(at.getUTCMonth() + 1);
+
+  return at.toISOString().slice(0, 10);
 }
 
 export function upgradeDue(plan: PlanTerms, currency: Currency): number {
@@ -550,10 +616,30 @@ export const COMPARE_WORDS = {
     interval: 'Billed',
     monthlyChoice: 'Monthly',
     yearlyChoice: 'Yearly',
+    country: 'Country',
+    billingLine: 'Prices depend on the country of your billing address.',
+    notSold: (country: string) => `Soirely’s plans are not sold in ${country}.`,
+    priceFor: 'The price for your billing address',
+    priceForLine: (billing: string, shown: string) =>
+      `${billing} is the country of your billing address. The prices you were looking at were for another country: ${shown}.`,
+    youPay: 'You pay',
+    backToPlans: 'Back to plans',
     buy: (plan: string) => `Buy ${plan}`,
     buyLine: (price: string) =>
       `Opens the payment provider’s checkout at ${price}. The plan starts once the payment is confirmed.`,
     elsewhere: 'Moving between paid plans is not offered here yet.',
+    moveUp: (plan: string) => `Move to ${plan}…`,
+    moveUpLine: 'Shows the amount due today before anything is charged.',
+    otherMonthly:
+      'Your plan is billed monthly, so this plan is offered monthly. Choose Monthly above.',
+    otherYearly: 'Your plan is billed yearly, so this plan is offered yearly. Choose Yearly above.',
+    askMove: (plan: string) => `Move to ${plan}?`,
+    moveDays: (days: number, shown: string, plan: string) =>
+      `${days === 1 ? 'The difference for the 1 day left' : `The difference for the ${shown} days left`} of this period. ${plan} starts at once, with its limits and features.`,
+    moveNext: (date: string, price: string) => `Next payment ${date}: ${price}.`,
+    goMove: (plan: string) => `Move to ${plan}`,
+    moveRefused: (plan: string) =>
+      `The payment provider refused the charge. Nothing was charged, and ${ORG} stays on ${plan}. Update the payment method, then move again.`,
     previewing: 'Getting today’s amount from the payment provider…',
     dueToday: 'Due today',
     newPeriod: (date: string) =>
@@ -583,7 +669,8 @@ export const COMPARE_WORDS = {
     updateMethod: 'Update payment method',
     moving: (plan: string, date: string) => `Moving to ${plan} on ${date}.`,
     kept: (plan: string) => `Staying on ${plan}.`,
-    downgraded: 'Nothing was deleted. Everything over Free’s limits is kept and reads as it did.',
+    downgraded: (plan: string) =>
+      `Nothing was deleted. Everything over ${plan}’s limits is kept and reads as it did.`,
     yearly: (price: string, date: string) => `${price} a year, renews ${date}`,
     monthlyLine: (price: string, date: string) => `${price} a month, renews ${date}`,
   },
@@ -678,10 +765,32 @@ export const COMPARE_WORDS = {
     interval: 'Facturation',
     monthlyChoice: 'Mensuelle',
     yearlyChoice: 'Annuelle',
+    country: 'Pays',
+    billingLine: 'Les prix dépendent du pays de votre adresse de facturation.',
+    notSold: (country: string) =>
+      `Les forfaits Soirely ne sont pas vendus dans ce pays : ${country}.`,
+    priceFor: 'Le prix pour votre adresse de facturation',
+    priceForLine: (billing: string, shown: string) =>
+      `Pays de votre adresse de facturation : ${billing}. Les prix que vous regardiez étaient ceux d’un autre pays : ${shown}.`,
+    youPay: 'Vous payez',
+    backToPlans: 'Retour aux forfaits',
     buy: (plan: string) => `Acheter ${plan}`,
     buyLine: (price: string) =>
       `Ouvre la page de paiement du prestataire à ${price}. Le forfait commence une fois le paiement confirmé.`,
     elsewhere: 'Le passage d’un forfait payant à un autre n’est pas encore proposé ici.',
+    moveUp: (plan: string) => `Passer à ${plan}…`,
+    moveUpLine: 'Affiche le montant à payer aujourd’hui avant tout prélèvement.',
+    otherMonthly:
+      'Votre forfait est facturé au mois : ce forfait est donc proposé au mois. Choisissez Mensuelle ci-dessus.',
+    otherYearly:
+      'Votre forfait est facturé à l’année : ce forfait est donc proposé à l’année. Choisissez Annuelle ci-dessus.',
+    askMove: (plan: string) => `Passer à ${plan} ?`,
+    moveDays: (days: number, shown: string, plan: string) =>
+      `${days === 1 ? 'La différence pour le jour restant' : `La différence pour les ${shown} jours restants`} de cette période. ${plan} commence tout de suite, avec ses limites et ses fonctionnalités.`,
+    moveNext: (date: string, price: string) => `Prochain paiement ${date} : ${price}.`,
+    goMove: (plan: string) => `Passer à ${plan}`,
+    moveRefused: (plan: string) =>
+      `Le prestataire de paiement a refusé le prélèvement. Rien n’a été débité, et ${ORG} reste sur ${plan}. Mettez à jour le moyen de paiement, puis réessayez.`,
     previewing: 'Montant du jour demandé au prestataire de paiement…',
     dueToday: 'À payer aujourd’hui',
     newPeriod: (date: string) =>
@@ -711,8 +820,8 @@ export const COMPARE_WORDS = {
     updateMethod: 'Mettre à jour le moyen de paiement',
     moving: (plan: string, date: string) => `Passage à ${plan} le ${date}.`,
     kept: (plan: string) => `Vous restez sur ${plan}.`,
-    downgraded:
-      'Rien n’a été supprimé. Tout ce qui dépasse les limites de Gratuit est gardé et se lit comme avant.',
+    downgraded: (plan: string) =>
+      `Rien n’a été supprimé. Tout ce qui dépasse les limites de ${plan} est gardé et se lit comme avant.`,
     yearly: (price: string, date: string) => `${price} par an, renouvelé le ${date}`,
     monthlyLine: (price: string, date: string) => `${price} par mois, renouvelé le ${date}`,
   },

@@ -11,6 +11,12 @@ import {
 import { type LayoutChangeEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import {
+  SEAT_SMALL_LINE_HEIGHT,
+  SEAT_SMALL_TEXT_SIZE,
+  SeatProposedStatus,
+  SeatRowHeading,
+} from '../../components/assistant/SeatRowHeading.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
@@ -60,8 +66,6 @@ import {
 
 const LOCALE = 'en-GB';
 const ANSWER_AFTER_S = 4;
-const SMALL = 14.5;
-const SMALL_LINE = Math.ceil(SMALL * 1.4);
 /** The closed bar's words grow to twice their size and no further, as the app's other words over a screen (sc-147449, QA #178116). */
 const BAR_TEXT_CAP = 2;
 
@@ -330,7 +334,7 @@ function Small({
 }) {
   return (
     <Text
-      size={SMALL}
+      size={SEAT_SMALL_TEXT_SIZE}
       weight={strong ? 'semibold' : 'medium'}
       style={[styles.small, muted ? styles.secondary : styles.ink]}
     >
@@ -350,11 +354,11 @@ function Labelled({ label, words, testID }: { label: string; words: string; test
       accessibilityLabel={`${label} ${words}`}
       testID={testID}
     >
-      <Text size={SMALL} weight="bold" style={[styles.small, styles.ink]}>
+      <Text size={SEAT_SMALL_TEXT_SIZE} weight="bold" style={[styles.small, styles.ink]}>
         {label}
       </Text>
       <Text
-        size={SMALL}
+        size={SEAT_SMALL_TEXT_SIZE}
         weight="medium"
         style={[styles.small, styles.ink, !stacked && styles.grow]}
       >
@@ -400,38 +404,21 @@ function RowView({ row, seat, off }: { row: Row; seat: SeatAssist; off: boolean 
       </View>
     );
   const names = namesOf(row.at === 'accepted' ? row.marks : live);
+  const words = seat.start.fr ? SP_FR : SP;
 
   return (
     <View
       style={[styles.row, row.at === 'pending' ? styles.rowOpen : styles.rowSettled]}
       testID={`seat.row.${row.table}`}
     >
-      <View style={styles.rowHead}>
-        <Text
-          size={16}
-          weight="bold"
-          accessibilityRole="header"
-          style={[styles.title, styles.ink, styles.grow]}
-        >
-          {row.name}
-        </Text>
-        {row.at === 'accepted' ? (
-          <View style={styles.seated}>
-            <Glyph name="tick" size={15} ink={tokens.colorInk} weight={2.6} />
-            <Small strong>{SP.seatedRow(row.people)}</Small>
-          </View>
-        ) : (
-          <Small strong>{SP.people(people)}</Small>
-        )}
-      </View>
+      <SeatRowHeading
+        name={row.name}
+        countLabel={row.at === 'accepted' ? words.seatedRow(row.people) : words.people(people)}
+        seated={row.at === 'accepted'}
+      />
       {names !== '' && <Small>{names}</Small>}
-      {row.at === 'pending' && (
-        <View style={styles.proposed}>
-          <StateMark state="proposed" side={16} />
-          <Small strong>{SP.proposed}</Small>
-        </View>
-      )}
-      <Labelled label={seat.start.fr ? SP_FR.why : SP.why} words={row.why} />
+      {row.at === 'pending' && <SeatProposedStatus label={words.proposed} />}
+      <Labelled label={words.why} words={row.why} />
       {row.at === 'stale' && <Line glyph="alert" words={SP.changed(row.name)} tone="refused" />}
       {(row.at === 'pending' || row.at === 'stale') && (
         <View style={styles.acts}>
@@ -464,7 +451,7 @@ function Out({ card, fr }: { card: Card; fr: boolean }) {
       {card.notPlaced.length > 0 && (
         <View style={styles.out} testID="seat.notPlaced">
           <Text
-            size={SMALL}
+            size={SEAT_SMALL_TEXT_SIZE}
             weight="bold"
             accessibilityRole="header"
             style={[styles.small, styles.secondary]}
@@ -486,7 +473,7 @@ function Out({ card, fr }: { card: Card; fr: boolean }) {
         <View style={styles.out} testID="seat.leftOut">
           {!fr && (
             <Text
-              size={SMALL}
+              size={SEAT_SMALL_TEXT_SIZE}
               weight="bold"
               accessibilityRole="header"
               style={[styles.small, styles.secondary]}
@@ -713,7 +700,7 @@ export function SeatBar({ bottom, side }: { bottom: number; side: number }) {
             {words.bar(seat.people)}
           </Text>
           <Text
-            size={SMALL}
+            size={SEAT_SMALL_TEXT_SIZE}
             weight="medium"
             maxFontSizeMultiplier={BAR_TEXT_CAP}
             style={[styles.small, styles.secondary]}
@@ -753,7 +740,11 @@ export function SeatBanner() {
   return (
     <View style={[styles.banner, { marginRight: insets.right }]} testID="seat.banner">
       <StateMark state="proposed" side={18} />
-      <Text size={14.5} weight="semibold" style={[styles.small, styles.ink, styles.grow]}>
+      <Text
+        size={SEAT_SMALL_TEXT_SIZE}
+        weight="semibold"
+        style={[styles.small, styles.ink, styles.grow]}
+      >
         {SP.banner}
       </Text>
     </View>
@@ -764,7 +755,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   ink: { color: tokens.colorInk },
   secondary: { color: tokens.colorInkSecondary },
-  small: { lineHeight: SMALL_LINE },
+  small: { lineHeight: SEAT_SMALL_LINE_HEIGHT },
   title: { lineHeight: 17 * 1.3 },
   turn: { gap: tokens.spaceMd },
   question: {
@@ -794,14 +785,6 @@ const styles = StyleSheet.create({
   },
   rowOpen: { borderStyle: 'dashed', borderColor: tokens.colorAttention },
   rowSettled: { borderColor: tokens.colorBorder },
-  rowHead: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: tokens.spaceSm,
-  },
-  seated: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
-  proposed: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   status: {
     flexDirection: 'row',
     alignItems: 'flex-start',

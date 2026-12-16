@@ -35,3 +35,16 @@ export function readAsStopped(read: GuestMessageDetails | unknown): boolean {
 
   return state === 'scheduled' || state === 'cancelled';
 }
+
+/** Whether this is the first word that a Cancel stopped the message: its answer, a yes after the wait ended and a read of It went can each say so, and the words go back in the box once (sc-182335). A Send now goes back to Scheduled each time. */
+export function firstStopped(
+  back: Set<string>,
+  message: Pick<GuestMessageDetails, 'goes'> | null,
+  id: string,
+): boolean {
+  if (message?.goes === 'later') return true;
+  if (back.has(id)) return false;
+  back.add(id);
+
+  return true;
+}
