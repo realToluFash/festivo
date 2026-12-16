@@ -200,6 +200,8 @@ describe('Or paste a list, on Import in the web’s demo (sc-171854)', () => {
     expect(within(row(1)).getByText('“ada@nodot” isn’t an email address.')).toBeDefined();
     expect(within(row(3)).getByText('Twice in the list')).toBeDefined();
     expect(within(row(4)).getByText('This number is too short for the UK.')).toBeDefined();
+    expect(within(row(8)).getByText('This number is too short for the US.')).toBeDefined();
+    expect(within(row(9)).getByText('This number is too short for the Netherlands.')).toBeDefined();
     expect(within(row(5)).getByText('2')).toBeDefined();
     expect(
       within(row(6)).getByRole('button', { name: 'Use the phone as the name for now' }),
