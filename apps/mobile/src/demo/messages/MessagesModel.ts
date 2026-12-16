@@ -191,6 +191,7 @@ export const MESSAGES_STATES = [
   'countdown',
   'cancelled',
   'sending',
+  'sentListFirst',
   'sent',
   'failed',
   'reached',
@@ -557,6 +558,8 @@ export interface Messages {
   matching: boolean;
   when: boolean;
   untold: boolean;
+  /** sc-176552 (#180432): the list has read the open New message as sent while its conversation's read has not landed. */
+  listSent?: boolean;
   /** The list did not load (sc-3974): only the Automatic messages row stays, above Try again. */
   notLoaded: boolean;
   telling: boolean;
@@ -1420,6 +1423,14 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return { ...BASE, open: parking, filter: 'bounced' };
     case 'resendInvited':
       return { ...BASE, open: { kind: 'many', key: 'invite' }, resending: true };
+    case 'sentListFirst':
+      return {
+        ...BASE,
+        thread: NEW_THREAD,
+        draft: { ...sampleDraft('sending'), wait: SENDING_SECONDS },
+        open: { kind: 'draft' },
+        listSent: true,
+      };
     case 'resendSent':
       return {
         ...BASE,
@@ -2581,10 +2592,20 @@ export function awaySaidAtOpen(m: Pick<Messages, 'kept' | 'draft'>): number {
   return m.draft?.step === 'write' ? 0 : m.kept.filter((one) => one.away === true).length;
 }
 
+function listedSent(draft: Draft): Draft {
+  return { ...draft, step: 'sent', wait: null, outcome: 'sent' };
+}
+
 export function ownThreads(m: Messages): Own[] {
   const active =
     m.thread != null && m.thread.base == null && m.draft != null
-      ? [{ id: m.thread.id, thread: m.thread, draft: m.draft }]
+      ? [
+          {
+            id: m.thread.id,
+            thread: m.thread,
+            draft: m.listSent === true ? listedSent(m.draft) : m.draft,
+          },
+        ]
       : [];
   const kept = m.kept
     .filter((one) => one.base == null)
