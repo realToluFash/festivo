@@ -112,6 +112,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: echo "LINT_CACHE=${RUNNER_TEMP}/lint-cache" >> "$GITHUB_ENV"
+      # lint:actions falls back to actionlint's image if the version drifts.
+      - name: Docker Hub as Soirely's account
+        uses: ./.github/actions/docker-hub-login
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
 
       # eslint and prettier took six minutes between them to reread files the
       # change never touched. A pull request starts from the results main's last
@@ -225,6 +231,11 @@ jobs:
       - name: Docker Hub through a mirror
         id: docker-hub
         uses: ./.github/actions/docker-hub-mirror
+      - name: Docker Hub as Soirely's account
+        uses: ./.github/actions/docker-hub-login
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - uses: actions/setup-node@v4
         with:
@@ -358,6 +369,11 @@ jobs:
       - name: Docker Hub through a mirror
         id: docker-hub
         uses: ./.github/actions/docker-hub-mirror
+      - name: Docker Hub as Soirely's account
+        uses: ./.github/actions/docker-hub-login
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - uses: actions/setup-node@v4
         with:
@@ -648,6 +664,11 @@ jobs:
       - name: Docker Hub through a mirror
         id: docker-hub
         uses: ./.github/actions/docker-hub-mirror
+      - name: Docker Hub as Soirely's account
+        uses: ./.github/actions/docker-hub-login
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Build the image
         run: docker build -t soirely-render services/render
       - name: Unit tests
