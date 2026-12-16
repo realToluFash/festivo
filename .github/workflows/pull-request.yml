@@ -141,7 +141,6 @@ jobs:
           key: lint-results-${{ github.sha }}
       # A Mercure topic written by hand in a client, rather than built from the generated copy.
       - run: npm run lint:topics
-      # Lints this workflow, including shellcheck over every `run:` block.
       # Docker Hub refuses anonymous pulls from shared runners with 429. The
       # version must match scripts/lint-actions.mjs, which ignores any other.
       - name: Install actionlint
@@ -155,6 +154,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/actionlint"
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/actionlint" actionlint
           echo "$RUNNER_TEMP/actionlint" >> "$GITHUB_PATH"
+      # Lints this workflow, including shellcheck over every `run:` block.
       - run: npm run lint:actions
       # And tests the change filter above. It always runs, because a filter that
       # stopped matching a surface would otherwise hide its own failure: the
