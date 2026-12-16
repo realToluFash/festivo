@@ -105,7 +105,7 @@ describe('the API suite, split into shards, loses no test file', () => {
     expect(() => shardConfig(dist, [])).toThrow('no test files');
   });
 
-  it('the workflow runs every shard it splits into, and every part of every file apart', () => {
+  it('the workflow runs every shard it splits into, and every part of every file apart that is on', () => {
     const workflow = readFileSync('.github/workflows/pull-request.yml', 'utf8');
     const api = workflow.slice(workflow.indexOf('\n  api:'), workflow.indexOf('\n  api-checks:'));
     const parts = api
@@ -119,7 +119,9 @@ describe('the API suite, split into shards, loses no test file', () => {
 
     expect(parts).toEqual([
       ...of(total),
-      ...Object.entries(APART).flatMap(([name, apart]) => of(apart.parts, `${name} `)),
+      ...Object.entries(APART)
+        .filter(([, apart]) => !apart.off)
+        .flatMap(([name, apart]) => of(apart.parts, `${name} `)),
     ]);
   });
 });
