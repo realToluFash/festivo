@@ -171,6 +171,15 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
     expect(rangesLines(ranges)).toEqual([expect.stringMatching(/^ok/)]);
   });
 
+  it.each([
+    ['MAIL_WEBHOOK_SECRET', 'postmark:development-webhook-secret'],
+    ['MAIL_INBOUND_SECRET', 'postmark:development-inbound-secret'],
+  ])('fails %s left at the value the repository carries', (key, value) => {
+    expect(preflight(`${key}=${value}\n`)).toContain(
+      `FAIL  ${key} appears in the repository's history: generate a fresh one`,
+    );
+  });
+
   describe('the QA mark (sc-127942)', () => {
     const channelKeys = [
       'SMS_CODES_API_KEY_SECRET',

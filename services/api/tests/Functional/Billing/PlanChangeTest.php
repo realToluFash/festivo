@@ -35,6 +35,7 @@ use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Ref;
 use Psl\Str;
@@ -285,7 +286,10 @@ final class PlanChangeTest extends ApiTestCase
         $plans = Type\shape(['plans' => Type\vec(Type\shape(['plan' => Type\string(), 'step' => Type\string(), 'listPricePublished' => Type\bool()], true))], true)
             ->coerce(Json\decode((string) $this->client->getResponse()->getContent()))['plans'];
 
-        return [$plans[1]['step'], $plans[1]['listPricePublished']];
+        $enterprise = Iter\search($plans, static fn (array $plan): bool => Plan::Enterprise->value === $plan['plan'])
+            ?? self::fail('Enterprise is missing from Compare plans.');
+
+        return [$enterprise['step'], $enterprise['listPricePublished']];
     }
 
     /** @return array{sent: bool, sentAt: string} */

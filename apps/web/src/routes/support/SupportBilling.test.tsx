@@ -175,6 +175,23 @@ describe('Billing in the support console (sc-3952)', () => {
     expect(within(card('Overrides')).getByText('None')).toBeTruthy();
   });
 
+  it('uses the plan names in subscription history', async () => {
+    signedIn();
+    answering({
+      ...ENTERPRISE,
+      subscription: {
+        ...ENTERPRISE.subscription,
+        history: [
+          { id: 'change', at: '2026-12-16T10:00:00Z', kind: 'plan', from: 'solo', to: 'agency' },
+        ],
+      },
+    });
+    open();
+
+    const subscription = await screen.findByRole('region', { name: 'Subscription' });
+    expect(await within(subscription).findByText(/Solo.*Agency/u)).toBeTruthy();
+  });
+
   it('renders each long organisation name in one wrapping link to its Billing page', async () => {
     const others = [
       {

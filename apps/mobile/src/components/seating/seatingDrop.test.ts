@@ -326,9 +326,6 @@ const inkOf = (id: string) =>
 const fillOf = (id: string) =>
   Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)).backgroundColor as
     string | undefined;
-const ringOf = (id: string) =>
-  Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)).borderColor as
-    string | undefined;
 const expectFieldOff = (id: string) => {
   expect(drawn.get(id)?.editable).toBe(false);
   expect(inkOf(id)).toBe(tokens.colorInkTertiary);
@@ -425,6 +422,62 @@ describe('no plan yet, offline (#154700)', () => {
   });
 });
 
+describe('Add a section on a tablet (sc-184323)', () => {
+  const checked = (colour: string) =>
+    (drawn.get(`seating.colour.${colour}`)?.accessibilityState as { checked: boolean }).checked;
+
+  it('starts on the least-used colour and sends it', async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.addSection', 'onPress');
+    expect(checked(SECTION_COLOURS[1])).toBe(true);
+    expect(checked(SECTION_COLOURS[0])).toBe(false);
+
+    await call('seating.field.section', 'onChangeText', 'Bar');
+    await call('seating.section.add', 'onPress');
+    expect(seen.addSection).toHaveBeenCalledWith('e1', { name: 'Bar', colour: SECTION_COLOURS[1] });
+  });
+
+  it('sends a colour picked instead, the pick clearing the default', async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.addSection', 'onPress');
+    await call('seating.colour.teal', 'onPress');
+    expect(checked('teal')).toBe(true);
+    expect(checked(SECTION_COLOURS[1])).toBe(false);
+
+    await call('seating.field.section', 'onChangeText', 'Bar');
+    await call('seating.field.section', 'onSubmitEditing');
+    expect(seen.addSection).toHaveBeenCalledWith('e1', { name: 'Bar', colour: 'teal' });
+  });
+
+  it('Cancel and Close leave without adding, and the form reopens empty on the default', async () => {
+    await open('tabletLandscape', plan);
+    for (const leave of ['seating.section.cancel', 'seating.section.close']) {
+      await call('seating.addSection', 'onPress');
+      await call('seating.field.section', 'onChangeText', 'Bar');
+      await call('seating.colour.teal', 'onPress');
+      await call('seating.field.section', 'onBlur');
+      await call(leave, 'onPress');
+      expect(shown('seating.field.section')).toBeNull();
+
+      await call('seating.addSection', 'onPress');
+      expect(drawn.get('seating.field.section')?.value).toBe('');
+      expect(checked(SECTION_COLOURS[1])).toBe(true);
+      await call('seating.section.cancel', 'onPress');
+    }
+    expect(seen.addSection).not.toHaveBeenCalled();
+  });
+
+  it('refuses a blank name under Name, keeping the colour picked', async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.addSection', 'onPress');
+    await call('seating.colour.teal', 'onPress');
+    await call('seating.section.add', 'onPress');
+    expect(shown('seating.field.section')).not.toBeNull();
+    expect(checked('teal')).toBe(true);
+    expect(seen.addSection).not.toHaveBeenCalled();
+  });
+});
+
 describe('a form open on a tablet as the connection drops (#154690)', () => {
   it('Add a section keeps what was typed, goes off, and is live again back online', async () => {
     await open('tabletLandscape', plan);
@@ -436,9 +489,10 @@ describe('a form open on a tablet as the connection drops (#154690)', () => {
     expect(drawn.get('seating.field.section')?.value).toBe('Window si');
     expectFieldOff('seating.field.section');
     expect(drawn.get(`seating.colour.${SECTION_COLOURS[0]}`)?.disabled).toBe(true);
-    expect(drawn.get('seating.section.add')?.off).toBe(true);
+    expect(drawn.get('seating.section.add')?.kind).toBe('off');
+    expect(drawn.get('seating.section.cancel')?.kind).toBe('secondary');
     expect(shown('seating.bar')?.textContent).toBe(NEEDS);
-    expect(shown('seating.back')).not.toBeNull();
+    expect(shown('seating.section.close')).not.toBeNull();
 
     await back();
     expect(drawn.get('seating.field.section')?.value).toBe('Window si');
@@ -470,13 +524,22 @@ describe('a form open on a tablet as the connection drops (#154690)', () => {
     await call('seating.section.s1', 'onPress');
     await call('seating.section.delete', 'onPress');
     expect(shown('seating.ask.confirm')).not.toBeNull();
-    expect(ringOf(`seating.colour.${SECTION_COLOURS[0]}`)).toBe(tokens.colorInk);
+    expect(drawn.get(`seating.colour.${SECTION_COLOURS[0]}`)?.accessibilityState).toEqual({
+      checked: true,
+      disabled: false,
+    });
 
     await drop();
     expectFieldOff('seating.field.section');
     expect(drawn.get('seating.section.delete')?.off).toBe(true);
-    expect(ringOf(`seating.colour.${SECTION_COLOURS[0]}`)).toBe(tokens.colorInkTertiary);
-    expect(ringOf(`seating.colour.${SECTION_COLOURS[1]}`)).toBe('transparent');
+    expect(drawn.get(`seating.colour.${SECTION_COLOURS[0]}`)?.accessibilityState).toEqual({
+      checked: true,
+      disabled: true,
+    });
+    expect(drawn.get(`seating.colour.${SECTION_COLOURS[1]}`)?.accessibilityState).toEqual({
+      checked: false,
+      disabled: true,
+    });
     expect(shown('seating.ask')?.textContent).toContain(NEEDS);
     expect(shown('seating.ask.keep')).not.toBeNull();
     expect(shown('seating.ask.confirm')).toBeNull();

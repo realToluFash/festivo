@@ -15,6 +15,7 @@ import {
   changedView,
   closeLine,
   countsOf,
+  erasedHouseholds,
   guestsCardOf,
   guestsStart,
   replyLine,
@@ -218,6 +219,61 @@ describe('the list (sc-3772)', () => {
     expect(viewOf(list, 'all', 'nhs.net', NONE, replyBy).shown).toBe(1);
     expect(viewOf(list, 'all', '900412', NONE, replyBy).shown).toBe(1);
     expect(viewOf(list, 'all', 'ines', NONE, replyBy).shown).toBe(2);
+  });
+});
+
+describe('erased companions are places without names (sc-184191)', () => {
+  const list = erasedHouseholds(sampleGuests(WEDDING));
+  const replyBy = replyByOf(WEDDING);
+  const rowsOf = (holder: string) => {
+    const every = new Set(['coming', 'notSure', 'noReply', 'notComing', 'notYet'] as const);
+    const { view } = viewOf(list, 'all', '', every, replyBy);
+    const rows = view.kind === 'groups' ? view.groups.flatMap((group) => group.rows) : view.rows;
+
+    return rows.filter((row) => row.person.guest.id === holder);
+  };
+  const holder = (id: string) => {
+    const found = list.find((one) => one.id === id);
+    if (found == null) throw new Error(id);
+
+    return found;
+  };
+
+  it('counts three erased places in the total and none as named', () => {
+    expect(namedOf(holder('hadiza-musa'))).toBe(0);
+    expect(rowsOf('hadiza-musa').map((row) => row.person.name)).toEqual([
+      'Erased guest',
+      'Erased guest',
+      'Erased guest',
+      'Erased guest',
+    ]);
+    expect(rowsOf('hadiza-musa')[0]?.line).toMatch(/· 3 companions · 0 of 3 named$/u);
+  });
+
+  it('counts each companion by their own erasure, and spaces as blank', () => {
+    expect(namedOf(holder('tariq-hassan'))).toBe(1);
+    expect(rowsOf('tariq-hassan')[0]?.line).toMatch(/· 3 companions · 1 of 3 named$/u);
+    expect(rowsOf('tariq-hassan').map((row) => row.person.name)).toContain('Erased guest');
+  });
+
+  it('never counts an erased companion as named, whatever name its record still holds', () => {
+    const tariq = holder('tariq-hassan');
+    const kept = {
+      ...tariq,
+      companions: tariq.companions.map((one) =>
+        one.erased === true ? { ...one, name: 'Old Name' } : one,
+      ),
+    };
+
+    expect(kept.companions.some((one) => one.erased === true && one.name === 'Old Name')).toBe(
+      true,
+    );
+    expect(namedOf(kept)).toBe(1);
+  });
+
+  it('opens both holders as states', () => {
+    for (const key of ['erasedPlaces', 'erasedPlacesMixed'] as const)
+      expect(guestsStart(key, new URLSearchParams()).list).toEqual(list);
   });
 });
 

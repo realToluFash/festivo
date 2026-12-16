@@ -91,6 +91,7 @@ import {
   undoPart,
   undoPasteBulk,
 } from './pasteList.ts';
+import { planLangOf } from './numberPlan.ts';
 import { GW } from './guestsWords.ts';
 import { ImportsSoFar, RunsLayers } from './ImportRuns.tsx';
 import { type RunsStart, runsStart } from './importRuns.ts';
@@ -114,11 +115,12 @@ export function GuestImport() {
   const state = importStateOf(raw);
 
   const assistant = params.get('assistant');
+  const lang = planLangOf(params.get('locale'));
 
   return (
     <ImportAt
-      key={`${raw}|${assistant ?? ''}`}
-      start={importStart(state)}
+      key={`${raw}|${assistant ?? ''}|${lang}`}
+      start={importStart(state, lang)}
       runs={runsStart(raw, CLOCKS.rest)}
       assistant={assistant}
     />
@@ -1067,7 +1069,7 @@ function ProblemRow({
         <h3 className={problem.name == null ? 'gi-row-name is-none' : 'gi-row-name'} tabIndex={-1}>
           {problem.name ?? IW.noName}
         </h3>
-        <span className="gi-kind">{IW.kinds[problem.kind]}</span>
+        <span className="gi-kind">{problem.pill ?? IW.kinds[problem.kind]}</span>
       </div>
       <p className="desk-line is-ink">{problem.sentence}</p>
       <p className="gi-in-file">

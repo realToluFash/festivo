@@ -249,6 +249,18 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'who it reached, no channel, nobody left',
     'To all guests · on their page · the day and time; then No recipients remain on the guest list',
   ],
+  followLastSend: [
+    'a follow-up, its last guest removed as Send is pressed',
+    'Typed to 1 guest; Send is refused: There is nobody left to send a follow-up to.',
+  ],
+  followLastCheck: [
+    'a follow-up, its last guest removed while the check is open',
+    'Send to 1 person is refused; the check closes with no countdown',
+  ],
+  followRefused: [
+    'a follow-up refused, nobody left',
+    'The reason over the composer, the draft kept, Write a follow-up and Send off',
+  ],
   sentReached: ['who it reached, just sent', 'Reached 38 of 96 so far, filling in'],
   notMatched: ['a sender not matched', 'm.dubois@orange.fr, and Choose the guest'],
   matchPicker: ['who is this?', 'Camille Dubois picked, This is Camille Dubois'],

@@ -1193,3 +1193,5 @@ startedToday|calledOffOn|showMore|moreShown|moreFailed`, `eventsScreen.*` the sa
   `web|mobile:eventMessages.pageSeenAt|pageNotSeen`, `guestPageWriting.*`). Use "Seen {{time}}"
   and "Not seen yet" on both host surfaces. The timestamp records when the guest opened a page
   showing the message. Use "write from their page" for the writing controls so the scope is clear.
+
+- **Compare plans** (sc-183694). **Solo** and **Agency** keep these names in every locale. The checkout line gives the full displayed price and says the plan starts when payment is confirmed. The limit line gives current usage, the current plan’s cap and then the compared plan’s cap.

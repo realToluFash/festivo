@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing;
 
+use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Organisation\Plan\PlanChangeEffects;
 use App\Entity\Subscription;
+use App\Enum\Plan;
 use App\Enum\SubscriptionStatus;
 use Psr\Clock\ClockInterface;
 
@@ -19,6 +21,7 @@ final readonly class ProviderStates
         private PlanChangeEffects $planChangeEffects,
         private StatusChangeEffects $statusChangeEffects,
         private ClockInterface $clock,
+        private Catalogue $catalogue,
     ) {
     }
 
@@ -36,7 +39,10 @@ final readonly class ProviderStates
         }
 
         $plan = SubscriptionChanger::planUnder($state);
-        $planEffects = $subscription->getPlan() === $plan ? null : $this->planChangeEffects->of($subscription, $plan, $by)[1];
+        $purchase = Plan::Free === $subscription->getPlan() && (Plan::Solo === $plan || Plan::Agency === $plan)
+            ? $this->catalogue->inForce()
+            : null;
+        $planEffects = $subscription->getPlan() === $plan ? null : $this->planChangeEffects->of($subscription, $plan, $by, destination: $purchase)[1];
         $statusEffects = $this->statusChangeEffects->of($subscription, $state->status, $by, $state->retryAt);
 
         return $this->subscriptionChanger->apply($subscription, $state, $by, static function () use ($planEffects, $statusEffects): void {
@@ -47,7 +53,7 @@ final readonly class ProviderStates
             if (null !== $statusEffects) {
                 $statusEffects();
             }
-        });
+        }, $purchase);
     }
 
     /** @return bool false unless the subscription is read-only and the payment completed after it became so */

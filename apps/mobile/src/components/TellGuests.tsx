@@ -6,6 +6,7 @@ import type {
 } from '@soirely/api-client';
 import {
   type TellSendLine,
+  changeAudienceCountWords,
   hasLifecycleNotice,
   roleHolds,
   tellItemKey,
@@ -50,6 +51,7 @@ import { Pill } from './SettingsParts.tsx';
 import { Sheet } from './Sheet.tsx';
 import { FocusedScreen, TextAction } from './Summary.tsx';
 import { Text } from './Text.tsx';
+import { ChangeSheetItem } from './messages/ChangeSheetItem.tsx';
 import { MessageSheetHead } from './messages/MessageSheetHead.tsx';
 
 type Figures = Extract<ChangeNoticeCheck, { allTold: false }>;
@@ -635,11 +637,13 @@ function TellSheet({
 
 export function TellMessage({
   figures,
+  receipt,
 }: {
-  figures: Pick<UntoldChanges, 'items' | 'guests'> | null;
+  figures: Parameters<typeof tellSheetParts>[0] | null;
+  receipt?: Parameters<typeof tellSheetParts>[1];
 }) {
   const { t } = useTranslation();
-  const sheet = figures == null ? null : tellSheetParts(figures);
+  const sheet = figures == null ? null : tellSheetParts(figures, receipt);
 
   return (
     <View style={styles.block}>
@@ -655,13 +659,17 @@ export function TellMessage({
       ) : (
         sheet.parts.map((part) =>
           sheet.mixed ? (
-            <View key={part.item} style={styles.block}>
-              <Text size={14} weight="semibold" accessibilityRole="header">
-                {t(part.item)}
-              </Text>
+            <ChangeSheetItem
+              key={part.item}
+              heading={t(part.item)}
+              audience={
+                part.who == null
+                  ? changeAudienceCountWords(part.count ?? null, t)
+                  : t(part.who, { name: part.name })
+              }
+            >
               {prepared(part.line)}
-              {part.who != null && quiet(t(part.who, { name: part.name }))}
-            </View>
+            </ChangeSheetItem>
           ) : (
             <View key={part.item}>{prepared(part.line)}</View>
           ),

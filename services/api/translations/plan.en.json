@@ -1,4 +1,6 @@
 {
     "plan.name.free": "Free",
+    "plan.name.solo": "Solo",
+    "plan.name.agency": "Agency",
     "plan.name.enterprise": "Enterprise"
 }

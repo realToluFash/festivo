@@ -113,7 +113,7 @@ final readonly class Ceremonies
             throw new CeremonyRefused('challenge does not match');
         }
 
-        if ($party->origin !== $data['origin'] || true === ($data['crossOrigin'] ?? false)) {
+        if (!$party->accepts($data['origin']) || true === ($data['crossOrigin'] ?? false)) {
             throw new CeremonyRefused('origin does not match');
         }
     }
