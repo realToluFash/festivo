@@ -6060,7 +6060,7 @@
     "noPhone": "Sin número de teléfono",
     "hasNotAgreedWhatsApp": "No ha aceptado WhatsApp",
     "hasUsNumber": "Tiene un número de EE. UU.",
-    "stoppedWhatsAppLine": "{{name}} stopped WhatsApp",
+    "stoppedWhatsAppLine": "{{name}} ha dejado de recibir WhatsApp",
     "tapAnsweredNo": "{{name}} respondió «No viene» por WhatsApp.",
     "tapAnsweredMaybe": "{{name}} respondió «Por confirmar» por WhatsApp.",
     "tapUnchangedNo": "{{name}} pulsó «No viene» en WhatsApp. No cambió nada.",

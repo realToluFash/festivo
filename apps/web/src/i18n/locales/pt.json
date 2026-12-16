@@ -8507,7 +8507,7 @@
     "noPhone": "Sem número de telefone",
     "hasNotAgreedWhatsApp": "Não aceitou receber WhatsApp",
     "hasUsNumber": "Tem um número dos EUA",
-    "stoppedWhatsAppLine": "{{name}} stopped WhatsApp",
+    "stoppedWhatsAppLine": "{{name}} deixou de receber WhatsApp",
     "tapAnsweredNo": "{{name}} respondeu «Não vem» pelo WhatsApp.",
     "tapAnsweredMaybe": "{{name}} respondeu «Por confirmar» pelo WhatsApp.",
     "tapUnchangedNo": "{{name}} tocou em «Não vem» no WhatsApp. Nada mudou.",
