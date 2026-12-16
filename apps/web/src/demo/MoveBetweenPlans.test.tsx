@@ -32,7 +32,8 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
     fireEvent.click(within(box('Agency')).getByRole('button', { name: 'Move to Agency…' }));
     const ask = await screen.findByRole('alertdialog', { name: 'Move to Agency?' }, FIRST_LOAD);
 
-    expect(await within(ask).findByText('$40 plus sales tax', {}, FIRST_LOAD)).toBeDefined();
+    expect(await within(ask).findByText('$43.55', {}, FIRST_LOAD)).toBeDefined();
+    expect(within(ask).getByText('$40 plus $3.55 sales tax.')).toBeDefined();
     expect(
       within(ask).getByText(
         /^The difference for the 15 days left of this period\. Agency starts at once/u,
@@ -52,6 +53,7 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
     await billing('?state=move_up_ask&currency=GBP');
     const ask = await screen.findByRole('alertdialog', { name: 'Move to Agency?' });
     expect(within(ask).getByText('£36')).toBeDefined();
+    expect(within(ask).getByText('Includes £6 VAT.')).toBeDefined();
     cleanup();
   });
 
@@ -112,6 +114,106 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
     await billing('?state=move_scheduled&as=julien');
     expect(within(yourPlan()).getByText(/^Moving to Solo on /u)).toBeDefined();
     expect(within(yourPlan()).queryByRole('button', { name: 'Keep Agency' })).toBeNull();
+  });
+});
+
+describe('The renewal cutoff and the rechecked charge (sc-181853)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+  it('names the last time to keep Agency in the downgrade and on the scheduled move', async () => {
+    await billing('?state=move_down_ask');
+    const ask = await screen.findByRole('alertdialog', { name: 'Downgrade to Solo?' });
+    expect(
+      within(ask).getByText(/^You can change your mind and keep Agency until .*13.*08:44 GMT\.$/u),
+    ).toBeDefined();
+    cleanup();
+
+    await billing('?state=move_scheduled');
+    expect(
+      within(yourPlan()).getByText(/^You can keep Agency until .*08:44 GMT\.$/u),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: /the renewal cutoff starts$/u }));
+    expect(within(yourPlan()).queryByRole('button', { name: 'Keep Agency' })).toBeNull();
+    expect(
+      within(yourPlan()).getByText(
+        /^Your renewal is already being processed, so the move to Solo/u,
+      ),
+    ).toBeDefined();
+    cleanup();
+  });
+
+  it('keeps the scheduled line with no Keep Agency during the cutoff, and only the line for an Admin', async () => {
+    await billing('?state=move_scheduled_renewing');
+    expect(within(yourPlan()).getByText(/^Moving to Solo on /u)).toBeDefined();
+    expect(within(yourPlan()).queryByRole('button', { name: 'Keep Agency' })).toBeNull();
+    cleanup();
+
+    await billing('?state=move_scheduled_renewing&as=julien');
+    expect(within(yourPlan()).getByText(/^Moving to Solo on /u)).toBeDefined();
+    expect(within(yourPlan()).queryByText(/already being processed/u)).toBeNull();
+    cleanup();
+  });
+
+  it('refuses Keep Agency pressed on a page opened before the cutoff', async () => {
+    await billing('?state=keep_late');
+    fireEvent.click(within(yourPlan()).getByRole('button', { name: 'Keep Agency' }));
+    expect(within(yourPlan()).getByRole('alert').textContent).toMatch(
+      /^Agency can no longer be kept: your renewal is already being processed\./u,
+    );
+    expect(within(yourPlan()).getByText(/^Moving to Solo on /u)).toBeDefined();
+    expect(within(yourPlan()).queryByRole('button', { name: 'Keep Agency' })).toBeNull();
+  });
+
+  it.each([
+    ['compare_solo_renewing', 'Agency'],
+    ['compare_agency_renewing', 'Solo'],
+  ])('%s: Compare plans stays readable with no move to %s', async (state, other) => {
+    await billing(`?state=${state}`);
+    expect(within(box(other)).queryByRole('button')).toBeNull();
+    expect(within(box(other)).getByText(/^Your renewal is being processed\./u)).toBeDefined();
+    cleanup();
+  });
+
+  it.each([
+    ['move_up_late', 'Move to Agency?', /^Your renewal is being processed.*stays on Solo\./u],
+    ['move_down_late', 'Downgrade to Solo?', /^Your renewal is being processed.*renews on Agency/u],
+  ])(
+    '%s: a confirmation sent in the cutoff is refused, and the page then reads as renewing',
+    async (state, title, says) => {
+      await billing(`?state=${state}`);
+      const ask = await screen.findByRole('alertdialog', { name: title });
+      expect(within(ask).getByRole('alert').textContent).toMatch(says);
+      fireEvent.click(within(ask).getByRole('button', { name: 'Close' }));
+      expect(
+        within(box(state === 'move_up_late' ? 'Agency' : 'Solo')).queryByRole('button'),
+      ).toBeNull();
+      cleanup();
+    },
+  );
+
+  it('shows the changed terms, and moves only on a second confirmation', async () => {
+    await billing('?state=move_up_changed');
+    const ask = await screen.findByRole('alertdialog', { name: 'Move to Agency?' });
+    expect(within(ask).getByRole('alert').textContent).toMatch(
+      /^The terms changed since you opened this\./u,
+    );
+    expect(within(ask).getByText('Due today: was $43.55, now $43.48.')).toBeDefined();
+    expect(within(ask).getByText('Tax: was $3.55, now $3.54.')).toBeDefined();
+    expect(within(yourPlan()).getByText('Solo')).toBeDefined();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Move to Agency' }));
+    expect(await within(yourPlan()).findByText('Agency')).toBeDefined();
+    cleanup();
+  });
+
+  it('says today’s charge could not be confirmed, and Try again asks the provider again', async () => {
+    await billing('?state=move_up_unconfirmed');
+    const ask = await screen.findByRole('alertdialog', { name: 'Move to Agency?' });
+    expect(within(ask).getByRole('alert').textContent).toMatch(
+      /^Today’s charge could not be confirmed\. Nothing was charged, and Ire Events stays on Solo\./u,
+    );
+    fireEvent.click(within(ask).getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('$43.55', {}, FIRST_LOAD)).toBeDefined();
+    cleanup();
   });
 });
 

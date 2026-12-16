@@ -191,6 +191,7 @@ export type BoxStep =
   | 'move_up'
   | 'other_interval'
   | 'elsewhere'
+  | 'renewing'
   | 'compare_only';
 
 const MOVABLE: readonly PlanKey[] = ['solo', 'agency'];
@@ -201,6 +202,7 @@ export function stepOf(
   chosen: Period = 'month',
   billed: Period = chosen,
   moves = true,
+  renewing = false,
 ): BoxStep {
   if (target.key === current) return 'current';
   if (target.key === 'free') return 'downgrade';
@@ -209,6 +211,7 @@ export function stepOf(
   if (current === 'enterprise') return 'compare_only';
   if (!moves || !MOVABLE.includes(current) || !MOVABLE.includes(target.key)) return 'elsewhere';
   if (chosen !== billed) return 'other_interval';
+  if (renewing) return 'renewing';
 
   return rankOf(target.key) > rankOf(current) ? 'move_up' : 'downgrade';
 }
@@ -288,6 +291,76 @@ export function moveDue(
     Math.round(to.prices[currency][period] * 100) - Math.round(from.prices[currency][period] * 100);
 
   return { due: Math.round((difference * Math.min(days, length)) / length) / 100, days };
+}
+
+const RENEWS_AT = 'T09:14:00Z';
+/** Paddle refuses subscription item changes from 30 minutes before a renewal (sc-181853, Decided 16 Dec, renewal cutoff). */
+const CUTOFF_MS = 30 * 60 * 1000;
+/** The sample viewer's time zone. The product shows the viewer's own; the demo fixes one so every frame reads the same. */
+export const SAMPLE_ZONE = 'Europe/London';
+
+export function cutoffText(renews: string, locale: string, timeZone: string = SAMPLE_ZONE): string {
+  return new Intl.DateTimeFormat(locale, {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+    timeZoneName: 'short',
+  }).format(new Date(Date.parse(`${renews}${RENEWS_AT}`) - CUTOFF_MS));
+}
+
+/** A sample sales tax for the United States buyer, whose catalogue prices are before tax: Paddle's preview adds it by the billing address. */
+const SAMPLE_SALES_TAX = 0.08875;
+
+/** What a move up's confirmation shows from Paddle's preview: the total due today with tax, the tax in it, and the next payment (sc-181853, Decided 16 Dec, upgrade charge confirmation). */
+export interface MoveTerms {
+  total: number;
+  tax: number;
+  /** Whether the tax is added to the price, rather than already in it. */
+  added: boolean;
+  currency: Currency;
+  nextDate: string;
+  nextPrice: number;
+}
+
+export function moveTerms(
+  due: number,
+  buyer: Buyer,
+  currency: Currency,
+  nextDate: string,
+  nextPrice: number,
+): MoveTerms {
+  if (buyer.withTax) {
+    const total = taxed(due, buyer);
+
+    return { total, tax: cents(total - due), added: false, currency, nextDate, nextPrice };
+  }
+  const tax = cents(due * (buyer.rate > 0 ? buyer.rate : SAMPLE_SALES_TAX));
+
+  return { total: cents(due + tax), tax, added: true, currency, nextDate, nextPrice };
+}
+
+function cents(amount: number): number {
+  return Math.round(amount * 100) / 100;
+}
+
+export const RECHECK_DRIFT = 0.06;
+
+export type TermChange = 'total' | 'tax' | 'currency' | 'next_date' | 'next_price';
+
+/** Which of the terms the owner saw differ in the fresh preview: any one asks for another confirmation. */
+export function termsChanged(seen: MoveTerms, fresh: MoveTerms): TermChange[] {
+  const changes: TermChange[] = [];
+  if (seen.total !== fresh.total) changes.push('total');
+  if (seen.tax !== fresh.tax) changes.push('tax');
+  if (seen.currency !== fresh.currency) changes.push('currency');
+  if (seen.nextDate !== fresh.nextDate) changes.push('next_date');
+  if (seen.nextPrice !== fresh.nextPrice) changes.push('next_price');
+
+  return changes;
 }
 
 export function renewalAfter(iso: string, period: Period): string {
@@ -669,6 +742,34 @@ export const COMPARE_WORDS = {
       `The payment provider refused the charge. Nothing was charged, and ${ORG} stays on ${plan}, monthly. Update the payment method, then switch again.`,
     updateMethod: 'Update payment method',
     moving: (plan: string, date: string) => `Moving to ${plan} on ${date}.`,
+    keepUntil: (plan: string, at: string) => `You can keep ${plan} until ${at}.`,
+    keepUntilAsk: (plan: string, at: string) =>
+      `You can change your mind and keep ${plan} until ${at}.`,
+    renewingGoesAhead: (plan: string, date: string) =>
+      `Your renewal is already being processed, so the move to ${plan} goes ahead on ${date}.`,
+    keepLate: (plan: string, target: string, date: string) =>
+      `${plan} can no longer be kept: your renewal is already being processed. The move to ${target} goes ahead on ${date}.`,
+    renewingLine:
+      'Your renewal is being processed. You can move plans once it completes and your subscription is active.',
+    moveLate: (plan: string) =>
+      `Your renewal is being processed, so plans cannot change right now. Nothing was charged, and ${ORG} stays on ${plan}. You can move once the renewal completes and your subscription is active.`,
+    downgradeLate: (plan: string, date: string) =>
+      `Your renewal is being processed, so plans cannot change right now. Nothing changed: ${ORG} renews on ${plan} on ${date}. You can move once the renewal completes and your subscription is active.`,
+    taxAdded: (price: string, tax: string, name: string) => `${price} plus ${tax} ${name}.`,
+    taxIn: (tax: string, name: string) => `Includes ${tax} ${name}.`,
+    termsChanged: (plan: string) =>
+      `The terms changed since you opened this. Nothing has been charged, and ${ORG} stays on ${plan}. Check the new terms, then confirm again.`,
+    whatChanged: 'What changed',
+    changedLine: {
+      total: (was: string, now: string) => `Due today: was ${was}, now ${now}.`,
+      tax: (was: string, now: string) => `Tax: was ${was}, now ${now}.`,
+      currency: (was: string, now: string) => `Currency: was ${was}, now ${now}.`,
+      next_date: (was: string, now: string) => `Next payment date: was ${was}, now ${now}.`,
+      next_price: (was: string, now: string) => `Next payment: was ${was}, now ${now}.`,
+    } satisfies Record<TermChange, (was: string, now: string) => string>,
+    unconfirmed: (plan: string) =>
+      `Today’s charge could not be confirmed. Nothing was charged, and ${ORG} stays on ${plan}. Try again, or close and move later.`,
+    tryAgain: 'Try again',
     kept: (plan: string) => `Staying on ${plan}.`,
     downgraded: (plan: string) =>
       `Nothing was deleted. Everything over ${plan}’s limits is kept and reads as it did.`,
@@ -820,6 +921,36 @@ export const COMPARE_WORDS = {
       `Le prestataire de paiement a refusé le prélèvement. Rien n’a été débité, et ${ORG} reste sur ${plan}, au mois. Mettez à jour le moyen de paiement, puis réessayez.`,
     updateMethod: 'Mettre à jour le moyen de paiement',
     moving: (plan: string, date: string) => `Passage à ${plan} le ${date}.`,
+    keepUntil: (plan: string, at: string) => `Vous pouvez garder ${plan} jusqu’au ${at}.`,
+    keepUntilAsk: (plan: string, at: string) =>
+      `Vous pouvez changer d’avis et garder ${plan} jusqu’au ${at}.`,
+    renewingGoesAhead: (plan: string, date: string) =>
+      `Votre renouvellement est déjà en cours, donc le passage à ${plan} aura lieu le ${date}.`,
+    keepLate: (plan: string, target: string, date: string) =>
+      `${plan} ne peut plus être gardé : votre renouvellement est déjà en cours. Le passage à ${target} aura lieu le ${date}.`,
+    renewingLine:
+      'Votre renouvellement est en cours. Vous pourrez changer de forfait une fois qu’il sera terminé et votre abonnement actif.',
+    moveLate: (plan: string) =>
+      `Votre renouvellement est en cours, le forfait ne peut donc pas changer pour l’instant. Rien n’a été débité, et ${ORG} reste sur ${plan}. Vous pourrez changer une fois le renouvellement terminé et votre abonnement actif.`,
+    downgradeLate: (plan: string, date: string) =>
+      `Votre renouvellement est en cours, le forfait ne peut donc pas changer pour l’instant. Rien n’a changé : ${ORG} renouvelle ${plan} le ${date}. Vous pourrez changer une fois le renouvellement terminé et votre abonnement actif.`,
+    taxAdded: (price: string, tax: string, name: string) => `${price} plus ${tax} de ${name}.`,
+    taxIn: (tax: string, name: string) => `Dont ${tax} de ${name}.`,
+    termsChanged: (plan: string) =>
+      `Les conditions ont changé depuis l’ouverture. Rien n’a été débité, et ${ORG} reste sur ${plan}. Vérifiez les nouvelles conditions, puis confirmez à nouveau.`,
+    whatChanged: 'Ce qui a changé',
+    changedLine: {
+      total: (was: string, now: string) => `À payer aujourd’hui : ${was} avant, ${now} maintenant.`,
+      tax: (was: string, now: string) => `Taxe : ${was} avant, ${now} maintenant.`,
+      currency: (was: string, now: string) => `Devise : ${was} avant, ${now} maintenant.`,
+      next_date: (was: string, now: string) =>
+        `Date du prochain paiement : ${was} avant, ${now} maintenant.`,
+      next_price: (was: string, now: string) =>
+        `Prochain paiement : ${was} avant, ${now} maintenant.`,
+    } satisfies Record<TermChange, (was: string, now: string) => string>,
+    unconfirmed: (plan: string) =>
+      `Le montant du jour n’a pas pu être confirmé. Rien n’a été débité, et ${ORG} reste sur ${plan}. Réessayez, ou fermez et changez plus tard.`,
+    tryAgain: 'Réessayer',
     kept: (plan: string) => `Vous restez sur ${plan}.`,
     downgraded: (plan: string) =>
       `Rien n’a été supprimé. Tout ce qui dépasse les limites de ${plan} est gardé et se lit comme avant.`,

@@ -1,5 +1,5 @@
 import { type BillingState, type Currency, WAIT_MS } from './billing.ts';
-import type { PlanAskKind, Talk } from './ComparePlans.tsx';
+import type { AskPhase, PlanAskKind, Talk } from './ComparePlans.tsx';
 import {
   AGENCY_METER,
   type Buyer,
@@ -52,9 +52,17 @@ export const PLAN_CHANGE_STATES = [
   'compare_agency_before_move',
   'move_up_ask',
   'move_up_refused',
+  'move_up_changed',
+  'move_up_unconfirmed',
+  'move_up_late',
   'moved_up',
+  'compare_solo_renewing',
   'move_down_ask',
+  'move_down_late',
   'move_scheduled',
+  'move_scheduled_renewing',
+  'keep_late',
+  'compare_agency_renewing',
   'moved_down',
 ] as const satisfies readonly BillingState[];
 
@@ -112,6 +120,12 @@ export interface Start {
   browsed: string | null;
   /** Whether Compare plans offers sc-181853's moves between Solo and Agency; without them it shows sc-181851 on its own. */
   moves: boolean;
+  /** Within 30 minutes of the renewal: no move between paid plans, and no Keep (sc-181853). */
+  renewing: boolean;
+  /** The page or confirmation was opened before the cutoff, so it still offers what a submission now is refused. */
+  late: boolean;
+  /** Where a move's confirmation opens. */
+  phase: AskPhase;
 }
 
 /** Whether the state starts on Enterprise, so Plan and billing reads sc-3934's Enterprise sample under it. */
@@ -145,6 +159,9 @@ function startOf(state: PlanChangeState, now: number): Start {
     confirm: null,
     browsed: null,
     moves: true,
+    renewing: false,
+    late: false,
+    phase: 'ask',
   };
   const buyingSolo: Buying = { plan: 'solo', period: 'month' };
   const onSolo: Start = { ...base, plan: 'solo', meter: SOLO_METER };
@@ -219,6 +236,22 @@ function startOf(state: PlanChangeState, now: number): Start {
       return { ...soloMid, compare: true, ask: 'move_up', previewed: true };
     case 'move_up_refused':
       return { ...soloMid, compare: true, ask: 'move_up', previewed: true, declined: true };
+    case 'move_up_changed':
+      return { ...soloMid, compare: true, ask: 'move_up', previewed: true, phase: 'changed' };
+    case 'move_up_unconfirmed':
+      return { ...soloMid, compare: true, ask: 'move_up', previewed: true, phase: 'unconfirmed' };
+    case 'move_up_late':
+      return {
+        ...soloMid,
+        compare: true,
+        ask: 'move_up',
+        previewed: true,
+        renewing: true,
+        late: true,
+        phase: 'late',
+      };
+    case 'compare_solo_renewing':
+      return { ...soloMid, compare: true, renewing: true };
     case 'moved_up':
       return { ...soloMid, plan: 'agency' };
     case 'on_agency':
@@ -229,8 +262,23 @@ function startOf(state: PlanChangeState, now: number): Start {
       return { ...onAgency, compare: true, moves: false };
     case 'move_down_ask':
       return { ...onAgency, compare: true, ask: 'downgrade' };
+    case 'move_down_late':
+      return {
+        ...onAgency,
+        compare: true,
+        ask: 'downgrade',
+        renewing: true,
+        late: true,
+        phase: 'late',
+      };
     case 'move_scheduled':
       return { ...onAgency, scheduled: true };
+    case 'move_scheduled_renewing':
+      return { ...onAgency, scheduled: true, renewing: true };
+    case 'keep_late':
+      return { ...onAgency, scheduled: true, renewing: true, late: true };
+    case 'compare_agency_renewing':
+      return { ...onAgency, compare: true, renewing: true };
     case 'moved_down':
       return {
         ...onAgency,
