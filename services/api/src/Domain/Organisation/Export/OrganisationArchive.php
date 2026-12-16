@@ -122,6 +122,14 @@ final readonly class OrganisationArchive
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
              ORDER BY ev.starts_at_utc, m.event_id, m.created_at, m.id
             SQL,
+        'inbound_messages' => <<<'SQL'
+            SELECT m.id, m.event_id, m.guest_id, m.channel, m.kind, m.sender, m.body,
+                   m.attachments_dropped, m.received_at
+              FROM inbound_messages m
+              JOIN events ev ON ev.id = m.event_id
+             WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
+             ORDER BY ev.starts_at_utc, m.event_id, m.received_at, m.id
+            SQL,
         'saved_audiences' => <<<'SQL'
             SELECT a.id, a.event_id, a.name, a.conditions::text AS conditions, a.created_at
               FROM saved_audiences a

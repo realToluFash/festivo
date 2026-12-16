@@ -870,6 +870,8 @@
     "guest_message.idempotency_key_invalid": "Send an Idempotency-Key of 1 to 100 characters, or none.",
     "guest_message.no_follow_up_recipients": "There is nobody left to send a follow-up to.",
     "guest_message.not_resendable": "There is nobody left to resend this message to.",
+    "conversation.whatsapp_window_closed": "Nothing was sent. The 24 hours after their last WhatsApp message ran out while you were writing.",
+    "conversation.already_matched": "This sender is already matched to a guest. Use Change guest to move them.",
     "guest_message.idempotency_key_reused": "This Idempotency-Key was already used for a different message. Nothing was sent.",
     "guest_message.version_required": "Send the version of the message you read in If-Match.",
     "guest_message.changed_since": "Not saved. Somebody else changed this message.",
