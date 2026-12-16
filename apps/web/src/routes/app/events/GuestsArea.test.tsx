@@ -5537,13 +5537,25 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Selected guests' })).toBeNull();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the selection' }));
+    await waitFor(() => expect(document.activeElement).toBe(box('Select all 3 shown')));
+    expect(said()).toEqual([]);
+    expect(within(bar()).getByText('2 selected')).toBeDefined();
+    expect(box('Select all 3 shown').indeterminate).toBe(true);
+    expect(box('Select Ngozi Eze').checked).toBe(true);
+    expect(box('Select Kemi Bello').checked).toBe(true);
+
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
+    await waitFor(() => expect(said()[0]).toBe('Nothing removed.'));
     fireEvent.click(box('Select Ngozi Eze'));
+    expect(said()).toEqual([]);
     expect(within(bar()).getByText('1 selected')).toBeDefined();
     fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
     await waitFor(() => expect(said()[0]).toBe('Nothing removed.'));
     expect(box('Select Kemi Bello').checked).toBe(true);
 
-    fireEvent.click(box('Select Ngozi Eze'));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the selection' }));
+    expect(within(bar()).getByText('1 selected')).toBeDefined();
     fireEvent.click(within(bar()).getByRole('button', { name: 'Clear' }));
     expect(box('Select all 3 shown').indeterminate).toBe(false);
     expect(box('Select Ngozi Eze').checked).toBe(false);
@@ -5589,6 +5601,13 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
       expect(
         document.querySelector('.gm-said .gm-line.is-quiet svg > circle[r="10"]'),
       ).not.toBeNull();
+      fireEvent.click(
+        screen.getByRole('button', { name: i18next.t('guestSelect.backToSelection') }),
+      );
+      expect(said()).toEqual([]);
+      const restored = screen.getByRole('region', { name: 'Invitados seleccionados' });
+      expect(within(restored).getByText('1 seleccionado')).toBeDefined();
+      expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(1);
     } finally {
       await act(() => i18next.changeLanguage('en'));
     }

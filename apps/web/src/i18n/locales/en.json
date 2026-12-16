@@ -4599,6 +4599,7 @@
     "removedWith_one": "{{guests}} and {{companions}} removed.",
     "removedWith_other": "{{guests}} and {{companions}} removed.",
     "nothingRemoved": "Nothing removed.",
+    "backToSelection": "Back to the selection",
     "undoNote": "Undo puts them all back as they were.",
     "undone_one": "{{count, number}} guest is back on the list, as they were.",
     "undone_other": "{{count, number}} guests are back on the list, as they were.",

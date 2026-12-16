@@ -1096,6 +1096,11 @@ export function GuestsArea({
     );
   }
 
+  function backToSelection(): void {
+    setLine(null);
+    focus('many-all', 'title');
+  }
+
   function lineGone(): void {
     endUndo();
     setEmptied(false);
@@ -1251,6 +1256,7 @@ export function GuestsArea({
           onUndo={undoMany}
           onGone={lineGone}
           onRetry={retry}
+          onBackToSelection={picked.size > 0 ? backToSelection : null}
         />
       )}
     </div>
