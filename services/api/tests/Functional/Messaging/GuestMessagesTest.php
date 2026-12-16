@@ -1591,6 +1591,20 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertStringContainsString(Guest::PAGE_PATH . $this->pageToken($emeka), $guests[$emeka]['text'], 'The guest\'s own link, whole.');
         self::assertStringNotContainsString('The venue has moved.', $guests[$emeka]['text'], 'Soirely\'s notice, never the message.');
         self::assertSame($before, $this->creditsFree(), 'Soirely sends nothing, so nothing is spent.');
+
+        $texts = [];
+        foreach (['en', 'es', 'fr', 'pt'] as $language) {
+            self::em()->clear();
+            (self::em()->find(Guest::class, $emeka) ?? self::fail('no guest'))->setLanguage($language);
+            self::em()->flush();
+            $texts[$language] = Type\string()->coerce(Type\dict(Type\string(), Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages() . '/' . $id . '/whatsapp')['guests'])[$emeka]['text']);
+        }
+        self::assertCount(4, Vec\unique($texts), 'The notice in the guest\'s own language: ' . Json\encode($texts));
+        $was = $this->pageToken($emeka);
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests/' . $emeka . '/link/replace');
+        $replaced = Type\string()->coerce(Type\dict(Type\string(), Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages() . '/' . $id . '/whatsapp')['guests'])[$emeka]['text']);
+        self::assertStringContainsString(Guest::PAGE_PATH . $this->pageToken($emeka), $replaced, 'After Replace link, the new one.');
+        self::assertStringNotContainsString($was, $replaced);
         self::assertSame([['Ada Obi', 'queued', null], ['Emeka Nwosu', 'queued', null], ['Kemi Bello', 'queued', null], ['Tomás Ferreira', 'queued', null]], $this->states($id), 'No delivery is added.');
 
         $viewer = $this->member('viewer@ire.events', EventRole::CanView);
