@@ -506,6 +506,13 @@ export function MessagesScreen({
   }, [m.bell, phone]);
   useAnchorFollowsTurn(bellRef, m.bell && !phone && bellAt != null, setBellAt);
 
+  const focusAwayBody = (sameKey: boolean) => {
+    if (!sameKey) {
+      focusBody.current = true;
+      return;
+    }
+    setTimeout(() => bodyRef.current?.focus(), 400);
+  };
   const open = (id: RowId) => {
     setHeldOpen(false);
     setAutoOpen(false);
@@ -514,10 +521,12 @@ export function MessagesScreen({
       ownDesign(W.notMatched);
       return;
     }
+    const away = id.kind === 'draft' && isAway(m, id.id);
+    if (!phone && !away) Keyboard.dismiss();
     if (id.kind === 'draft') {
-      const away = isAway(m, id.id);
       dispatch({ type: 'openThread', id: id.id });
       if (away && phone) dispatch({ type: 'told', words: W.cancelled });
+      if (away && !phone) focusAwayBody(m.open?.kind === 'draft');
     } else dispatch({ type: 'open', open: id });
   };
   const onNew = (picking: boolean) => {
@@ -1217,6 +1226,7 @@ export function MessagesScreen({
               style={[styles.listPane, { width: landscape ? 330 : 320 }]}
               contentContainerStyle={styles.listBody}
               showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
             >
               {list}
             </ScrollView>
