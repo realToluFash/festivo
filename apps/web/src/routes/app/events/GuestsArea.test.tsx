@@ -1424,6 +1424,47 @@ async function openNgozi(answers: Record<string, Answer> = {}, permissions?: str
   return sent;
 }
 
+describe('Their conversation on the guest record (sc-3976)', () => {
+  const path = 'GET /api/events/ev_1/conversations/guest%3Ag_1';
+  const message = {
+    id: 'inbound',
+    type: 'theirs',
+    kind: 'message',
+    channel: 'email',
+    text: 'Can I park?',
+    attachmentsDropped: 0,
+    at: '2026-12-14T13:00:00Z',
+  };
+  const response = (items: unknown[]) =>
+    json({ key: 'guest:g_1', kind: 'guest', guestId: 'g_1', items, done: null });
+
+  it('opens the guest’s conversation in Messages', async () => {
+    await openNgozi({ [path]: () => response([message]) });
+    const region = within(await screen.findByRole('region', { name: 'Their conversation' }));
+    const link = region.getByRole('link', { name: /1 message/u });
+    expect(link.getAttribute('href')).toBe('/app/events/ev_1/messages?guest=g_1');
+    expect(link.textContent).toContain('Can I park?');
+  });
+
+  it.each(['messages.read', 'guests.manage'])(
+    'omits the row and request without %s',
+    async (missing) => {
+      const sent = await openNgozi(
+        { [path]: () => response([message]) },
+        OWNER_PERMISSIONS.filter((permission) => permission !== missing),
+      );
+      expect(screen.queryByRole('region', { name: 'Their conversation' })).toBeNull();
+      expect(sent.some(({ line }) => line === path)).toBe(false);
+    },
+  );
+
+  it('omits the row when the guest has no messages', async () => {
+    const sent = await openNgozi({ [path]: () => response([]) });
+    await waitFor(() => expect(sent.some(({ line }) => line === path)).toBe(true));
+    expect(screen.queryByRole('region', { name: 'Their conversation' })).toBeNull();
+  });
+});
+
 async function editNgozi(answers: Record<string, Answer> = {}) {
   const sent = await openNgozi(answers);
   fireEvent.click(within(column()).getByRole('button', { name: 'Edit' }));
