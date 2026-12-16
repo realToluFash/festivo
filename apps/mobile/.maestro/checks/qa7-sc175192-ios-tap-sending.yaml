@@ -2,6 +2,7 @@
 appId: host.exp.Exponent
 ---
 - tapOn: { text: '${LABEL}', waitToSettleTimeoutMs: 300 }
+- extendedWaitUntil: { visible: '${LABEL}', timeout: 1000, optional: true }
 - takeScreenshot: sending
 - waitForAnimationToEnd: { timeout: 12000 }
 - extendedWaitUntil: { notVisible: '${LABEL}', timeout: 1000, optional: true }

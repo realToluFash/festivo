@@ -2,6 +2,8 @@
 appId: host.exp.Exponent
 ---
 - tapOn: { id: '${ID}', waitToSettleTimeoutMs: 300 }
+- extendedWaitUntil: { visible: { id: '${ID}' }, timeout: 1000, optional: true }
 - takeScreenshot: sending
 - waitForAnimationToEnd: { timeout: 12000 }
+- extendedWaitUntil: { notVisible: { id: '${ID}' }, timeout: 1000, optional: true }
 - takeScreenshot: after
