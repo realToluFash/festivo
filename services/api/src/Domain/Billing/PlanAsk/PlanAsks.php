@@ -13,6 +13,7 @@ use App\Enum\CatalogueLimit;
 use App\Enum\ErrorCode;
 use App\Enum\InvitationStatus;
 use App\Enum\Permission;
+use App\Enum\Plan;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Exception\ApiException;
 use App\Repository\InvitationRepository;
@@ -46,7 +47,7 @@ final readonly class PlanAsks
     }
 
     /** @return int how many owners the email was queued to */
-    public function send(Uuid $organisationId, User $by, string $limit, ?string $eventId): int
+    public function send(Uuid $organisationId, User $by, string $limit, ?string $eventId, ?int $needed = null): int
     {
         $organisation = $this->entityManager->find(Organisation::class, $organisationId);
 
@@ -66,7 +67,7 @@ final readonly class PlanAsks
             ? $this->ownerAsk->event($organisation, $by, $eventId, Permission::EventsRead)
             : null;
 
-        return $this->ownerAsk->send($organisation, $by, function () use ($organisation, $asker, $met, $event): ?Closure {
+        return $this->ownerAsk->send($organisation, $by, function () use ($organisation, $asker, $met, $event, $needed): ?Closure {
             $standing = $this->hardLimits->standing($organisation, $met, $event);
 
             // A plan with no such limit has no figures to put in the email, so nobody is sent it.
@@ -74,7 +75,11 @@ final readonly class PlanAsks
                 return null;
             }
 
-            return function (User $owner, string $address) use ($organisation, $asker, $met, $event, $standing): void {
+            $lift = !$asker->invitee && null === $standing['raised'] && null !== $needed && $needed > $standing['allowed']
+                ? $this->hardLimits->limitLift($organisation, $met, $needed)
+                : null;
+
+            return function (User $owner, string $address) use ($organisation, $asker, $met, $event, $standing, $lift): void {
                 $this->planAskMailer->send(
                     $owner,
                     $address,
@@ -86,6 +91,7 @@ final readonly class PlanAsks
                     $standing['allowed'],
                     $event,
                     $standing['raised'],
+                    null === $lift ? null : Plan::from($lift['plan']),
                 );
             };
         });

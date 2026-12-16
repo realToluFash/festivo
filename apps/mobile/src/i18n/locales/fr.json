@@ -5301,6 +5301,23 @@
     "asked_other": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures."
   },
   "limitReached": {
+    "lift": {
+      "live_events": {
+        "allowed_one": "{{plan}} allows {{count, number}} live event at once.",
+        "allowed_other": "{{plan}} allows {{count, number}} live events at once.",
+        "unlimited": "{{plan}} has no limit on live events."
+      },
+      "guests_per_event": {
+        "allowed_one": "{{plan}} allows {{count, number}} person per event.",
+        "allowed_other": "{{plan}} allows {{count, number}} people per event.",
+        "unlimited": "{{plan}} has no limit on people per event."
+      },
+      "team_seats": {
+        "allowed_one": "{{plan}} allows {{count, number}} team seat.",
+        "allowed_other": "{{plan}} allows {{count, number}} team seats.",
+        "unlimited": "{{plan}} has no limit on team seats."
+      }
+    },
     "title": {
       "live_one": "Votre forfait permet {{count, number}} événement publié à la fois",
       "live_other": "Votre forfait permet {{count, number}} événements publiés à la fois",

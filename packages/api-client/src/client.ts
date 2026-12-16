@@ -3067,10 +3067,15 @@ export class ApiClient {
   }
 
   /** Ask an owner: how many owners were emailed the link to Compare plans, which can be none (sc-100169). */
-  async askOwners(organisationId: string, limit: HardLimitKey, eventId?: string): Promise<number> {
+  async askOwners(
+    organisationId: string,
+    limit: HardLimitKey,
+    eventId?: string,
+    needed?: number,
+  ): Promise<number> {
     const body = await this.post<{ owners?: unknown }>(
       `/api/orgs/${encodeURIComponent(organisationId)}/plan-asks`,
-      eventId == null ? { limit } : { limit, eventId },
+      { limit, eventId, needed },
     );
 
     return typeof body.owners === 'number' ? body.owners : 0;

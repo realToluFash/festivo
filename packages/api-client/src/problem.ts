@@ -1,3 +1,5 @@
+import type { Plan } from './planChange.ts';
+
 /**
  * An error from the API, as both clients see it.
  *
@@ -54,6 +56,7 @@ export interface Problem {
   /** On `plan_limit_reached`: how many the limit counts now, and how many the plan allows. */
   used?: number;
   allowed?: number;
+  lift?: { plan: Plan; allowed: number | null } | null;
   /** On `plan_limit_reached` while Soirely support's raise is the value in force (sc-169213): the plan's own value, which applies again at `endsAt`, and the raise's last minute written for the reader, as its start email writes it. */
   raised?: { planAllowed: number; endsAt: string; until: string } | null;
   /** On `plan_limit_reached` for people, or `event_capacity_reached`: how many people the refused change would add. */

@@ -111,6 +111,17 @@ final class PlanAskTest extends ApiTestCase
     }
 
     #[Test]
+    public function aWallAskNamesThePlanThatLiftsTheLimitAndLinksToItsCard(): void
+    {
+        $this->ask($this->member('kemi@ire.events', 'Kemi Alade', SeededRole::Member), 'live_events', needed: 3);
+
+        self::assertSame([200, ['owners' => 1]], $this->answer());
+        $body = $this->emails()['folake@ire.events']['body'];
+        self::assertStringContainsString('Enterprise would let this through.', $body);
+        self::assertStringEndsWith('&plans=compare&limit=enterprise', $body);
+    }
+
+    #[Test]
     public function peoplePerEventNamesTheEventAndGivesItsOwnCountAndNoOtherFigure(): void
     {
         $event = $this->event('Summer gala');
@@ -381,7 +392,7 @@ final class PlanAskTest extends ApiTestCase
         ));
     }
 
-    private function ask(User $as, string $limit, ?string $event = null): void
+    private function ask(User $as, string $limit, ?string $event = null, ?int $needed = null): void
     {
         $this->client->setServerParameter(
             'HTTP_AUTHORIZATION',
@@ -390,6 +401,7 @@ final class PlanAskTest extends ApiTestCase
         $this->client->jsonRequest('POST', $this->path(), [
             'limit' => $limit,
             ...(null === $event ? [] : ['eventId' => $event]),
+            ...(null === $needed ? [] : ['needed' => $needed]),
         ]);
     }
 

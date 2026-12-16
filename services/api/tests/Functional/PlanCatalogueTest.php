@@ -376,6 +376,18 @@ final class PlanCatalogueTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function aLimitLiftIsTheFirstPlanThatCanHoldTheWholeAction(): void
+    {
+        $catalogue = $this->catalogue->inForce();
+
+        self::assertSame(['plan' => 'solo', 'allowed' => 10], $catalogue->limitLift(Plan::Free, CatalogueLimit::LiveEvents, 3));
+        self::assertSame(['plan' => 'agency', 'allowed' => 30], $catalogue->limitLift(Plan::Solo, CatalogueLimit::LiveEvents, 11));
+        self::assertSame(['plan' => 'enterprise', 'allowed' => null], $catalogue->limitLift(Plan::Free, CatalogueLimit::LiveEvents, 31));
+        self::assertSame(['plan' => 'agency', 'allowed' => 10], $catalogue->limitLift(Plan::Free, CatalogueLimit::TeamSeats, 4));
+        self::assertSame(['plan' => 'solo', 'allowed' => null], $catalogue->limitLift(Plan::Free, CatalogueLimit::GuestsPerEvent, 101));
+    }
+
+    #[Test]
     public function everyPlanInForceThatTracksOrSellsAlsoPlans(): void
     {
         foreach (Plan::cases() as $plan) {

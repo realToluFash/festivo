@@ -6,39 +6,112 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { offButton } from '../offButton.ts';
+import { openHostedCheckout } from '../paddle.ts';
 import { PlanChangeLayers, usePlanChange } from '../routes/app/settings/PlanChangeSteps.tsx';
+import { TalkToUs } from '../routes/app/settings/TalkToUs.tsx';
+import { planName } from '../routes/app/settings/planChange.ts';
 
 import { Glyph } from './Glyph.tsx';
+import { AskAlert } from './SettingsParts.tsx';
 
 /** Change plan (sc-100169): Compare plans opens over the refusal, which is still there when it closes. */
 export function ChangePlanWay({
   planWay,
   organisation,
+  line,
 }: {
   planWay: PlanWay;
   organisation: Membership;
+  line: string | null;
 }) {
   const { t } = useTranslation();
   const [plan, setPlan] = useState<BillingPlan | null>(null);
+  const [buying, setBuying] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const target = planWay.lift?.plan;
+  const paidPlan = target === 'solo' || target === 'agency';
+  const words = line ?? (planWay.enterpriseKey == null ? null : t(planWay.enterpriseKey));
+  const planLine = words == null ? null : <p className="desk-line is-ink">{words}</p>;
+  const refresh = useCallback(() => {
+    api.billingPlan(organisation.id).then(setPlan, () => undefined);
+  }, [organisation.id]);
+  useEffect(() => {
+    if (paidPlan) refresh();
+  }, [paidPlan, refresh]);
   const { change, changeButton } = usePlanChange({
     organisationId: organisation.id,
     plan,
     manages: true,
-    refresh: useCallback(() => undefined, []),
-    met: planWay.limit,
+    refresh,
+    met: target ?? planWay.limit,
   });
 
   const open = () => {
-    // A downgrade's confirm names the day the period ends, which only the plan says.
-    api.billingPlan(organisation.id).then(setPlan, () => undefined);
+    refresh();
     change.compare();
   };
 
+  if (paidPlan) {
+    if (plan == null) return planLine;
+    if (!plan.sold) {
+      return (
+        <div className="lr-plan">
+          {planLine}
+          <TalkToUs
+            organisationId={organisation.id}
+            plan={target}
+            className="button button-primary"
+          />
+        </div>
+      );
+    }
+    if (plan.plan !== 'free' || plan.onContract || plan.scheduled != null || change.payment != null)
+      return planLine;
+
+    const buy = () => {
+      if (buying) return;
+      setBuying(true);
+      setFailed(false);
+      api
+        .planCheckout(organisation.id, target, 'month')
+        .then((transactionId) =>
+          openHostedCheckout(
+            transactionId,
+            () => {
+              setBuying(false);
+              refresh();
+            },
+            () => change.paid({ plan: target, interval: 'month' }),
+          ),
+        )
+        .catch(() => {
+          setBuying(false);
+          setFailed(true);
+        });
+    };
+
+    return (
+      <div className="lr-plan">
+        {planLine}
+        {failed && <AskAlert>{t('planAndBilling.notOpened')}</AskAlert>}
+        <button
+          type="button"
+          className="button button-primary"
+          aria-busy={buying || undefined}
+          {...offButton(buying, { dim: false })}
+          onClick={buy}
+        >
+          <span className="button-label">
+            {t('planAndBilling.compare.buy', { plan: planName(target, t) })}
+          </span>
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="lr-plan">
-      {planWay.enterpriseKey != null && (
-        <p className="desk-line is-ink">{t(planWay.enterpriseKey)}</p>
-      )}
+      {planLine}
       <button ref={changeButton} type="button" className="button button-primary" onClick={open}>
         <span className="button-label">{t('planAndBilling.changePlan')}</span>
       </button>

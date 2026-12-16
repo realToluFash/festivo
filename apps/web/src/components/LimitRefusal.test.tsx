@@ -225,6 +225,42 @@ it('shows the support raise, its end and the plan’s own allowance in the refus
 });
 
 describe('a plan limit’s Change plan (sc-100169)', () => {
+  it.each([
+    [true, 'Buy Solo'],
+    [false, 'Talk to us'],
+  ])('offers %s-country owners the appropriate action (%s)', async (sold, action) => {
+    signedIn(OWNER_PERMISSIONS);
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith('/billing/plan')) return json({ plan: 'free', status: 'active', sold });
+      if (path.endsWith('/billing/enquiry')) return json({ sent: true });
+      if (path.endsWith('/billing/checkout')) return json({}, 500);
+      throw new Error(`Unexpected request: ${init?.method} ${path}`);
+    });
+    render(
+      <Page
+        at="makeLive"
+        members={{ limit: 'live_events', used: 2, allowed: 2, lift: { plan: 'solo', allowed: 10 } }}
+      />,
+    );
+
+    expect(screen.getByText('Solo allows 10 live events at once.')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: action }));
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringMatching(sold ? /\/billing\/checkout$/ : /\/billing\/enquiry$/),
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify(sold ? { plan: 'solo', interval: 'month' } : { plan: 'solo' }),
+        }),
+      ),
+    );
+    if (!sold)
+      expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/billing/checkout'))).toBe(
+        false,
+      );
+  });
+
   it('opens Compare plans with the Enterprise card in view, and gives focus back when it closes', async () => {
     signedIn(OWNER_PERMISSIONS);
     const sent = answering();
@@ -252,6 +288,21 @@ describe('a plan limit’s Change plan (sc-100169)', () => {
 });
 
 describe('a plan limit’s Ask an owner (sc-100169)', () => {
+  it('shows the same recommendation to a member and sends the refused total to the API', async () => {
+    signedIn(NOBODY_ELSE);
+    const sent = answering([() => json({ owners: 1 })]);
+    render(
+      <Page at="guestImport" members={{ adding: 7, lift: { plan: 'solo', allowed: null } }} />,
+    );
+
+    expect(screen.getByText('Solo has no limit on people per event.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask an owner' }));
+    await screen.findByText('The owner has been sent the link to Compare plans.');
+    expect(asked(sent)[0]?.body).toBe(
+      JSON.stringify({ limit: 'guests_per_event', eventId: 'evt_1', needed: 107 }),
+    );
+  });
+
   it.each([
     [1, 'The owner has been sent the link to Compare plans.'],
     [2, 'The owners have been sent the link to Compare plans.'],

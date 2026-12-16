@@ -86,6 +86,7 @@ final class HardLimitsTest extends ApiTestCase
         self::assertSame(403, $this->statusCode());
         self::assertSame(ErrorCode::PlanLimitReached->type(), $this->last()['type'] ?? null);
         self::assertSame(['limit' => 'guests_per_event', 'plan' => 'free', 'used' => 98, 'allowed' => 100, 'adding' => 3], $this->members('limit', 'plan', 'used', 'allowed', 'adding'));
+        self::assertSame(['plan' => 'enterprise', 'allowed' => null], $this->last()['lift'] ?? null);
         self::assertSame('Not added. Your Free plan allows 100 people per event.', $this->last()['detail'] ?? null);
         self::assertSame(98, $this->people($event));
 

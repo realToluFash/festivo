@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Catalogue\Model;
 
+use App\Enum\CatalogueLimit;
 use App\Enum\Plan;
 use LogicException;
 use Psl\Iter;
@@ -30,5 +31,22 @@ final readonly class PlanCatalogue
     public function plan(Plan $plan): PlanTerms
     {
         return $this->plans[$plan->value] ?? throw new LogicException('A catalogue version lacks the ' . $plan->value . ' plan.');
+    }
+
+    /** @return ?array{plan: string, allowed: ?int} */
+    public function limitLift(Plan $current, CatalogueLimit $limit, int $needed): ?array
+    {
+        foreach ($this->plans() as $plan) {
+            if (!$current->isBelow($plan)) {
+                continue;
+            }
+
+            $allowance = $this->plan($plan)->limit($limit)->allowance;
+            if ($allowance->covers($needed)) {
+                return ['plan' => $plan->value, 'allowed' => $allowance->amount];
+            }
+        }
+
+        return null;
     }
 }

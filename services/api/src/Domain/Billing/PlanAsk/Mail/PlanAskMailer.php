@@ -40,6 +40,7 @@ final readonly class PlanAskMailer
         int $allowed,
         ?Event $event,
         ?array $raised,
+        ?Plan $lift = null,
     ): void {
         $locale = $this->userMailer->localeFor($owner);
 
@@ -61,8 +62,13 @@ final readonly class PlanAskMailer
             ], "\n");
         }
 
-        // The limit goes with the link so Compare plans shows the same card Change plan does.
-        $this->deliver($owner, $address, $organisation, $asker->name, $refusal, $limit->value);
+        if (null !== $lift) {
+            $refusal = Str\join([$refusal, $this->userMailer->line('planAsk.lift', $locale, [
+                'plan' => $lift->label($this->translator, $locale),
+            ])], "\n");
+        }
+
+        $this->deliver($owner, $address, $organisation, $asker->name, $refusal, $lift?->value ?? $limit->value);
     }
 
     /** One owner's copy of Ask an owner from a locked Enterprise page, naming the page (sc-72241). */

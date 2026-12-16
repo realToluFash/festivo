@@ -24,6 +24,9 @@ interface HardLimitsInterface
     /** @return array{plan: string, used: int, allowed: ?int, raised: ?array{planAllowed: int, endsAt: DateTimeImmutable}} */
     public function standing(Organisation $organisation, CatalogueLimit $limit, ?Event $event): array;
 
+    /** @return ?array{plan: string, allowed: ?int} */
+    public function limitLift(Organisation $organisation, CatalogueLimit $limit, int $needed): ?array;
+
     public function requireRoomForCopy(Organisation $organisation, int $people): void;
 
     /** The team seats the refusals below count: active members and pending invitations, read without the lock they take (sc-3934). */

@@ -43,6 +43,7 @@ final readonly class PlanAskController
         $body = Input::body($request, Type\shape([
             'limit' => Type\string(),
             'eventId' => Type\optional(Type\string()),
+            'needed' => Type\optional(Type\uint()),
         ]));
 
         return new JsonResponse(['owners' => $this->planAsks->send(
@@ -50,6 +51,7 @@ final readonly class PlanAskController
             $user,
             $body['limit'],
             $body['eventId'] ?? null,
+            $body['needed'] ?? null,
         )]);
     }
 }

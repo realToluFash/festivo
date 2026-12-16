@@ -18,6 +18,7 @@
     "planAsk.subject": "Alguien ha preguntado por el plan de {organisation}",
     "planAsk.opening": "{name} le ha pedido que revise el plan.",
     "planAsk.event": "Evento: {event}",
+    "planAsk.lift": "{plan} would let this through.",
     "planAsk.linkLabel": "Comparar planes",
     "planAsk.link": "{label}: {url}",
     "planAsk.title.live_events": "{allowed, plural, one {Su plan permite {allowed, number, ::group-auto} evento publicado a la vez} many {Su plan permite {allowed, number, ::group-auto} de eventos publicados a la vez} other {Su plan permite {allowed, number, ::group-auto} eventos publicados a la vez}}",

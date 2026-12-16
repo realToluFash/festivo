@@ -18,6 +18,7 @@
     "planAsk.subject": "{organisation} : une question sur le forfait",
     "planAsk.opening": "{name} vous demande de consulter le forfait.",
     "planAsk.event": "Événement : {event}",
+    "planAsk.lift": "{plan} would let this through.",
     "planAsk.linkLabel": "Comparer les forfaits",
     "planAsk.link": "{label} : {url}",
     "planAsk.title.live_events": "{allowed, plural, one {Votre forfait permet {allowed, number, ::group-auto} événement publié à la fois} many {Votre forfait permet {allowed, number, ::group-auto} d’événements publiés à la fois} other {Votre forfait permet {allowed, number, ::group-auto} événements publiés à la fois}}",
