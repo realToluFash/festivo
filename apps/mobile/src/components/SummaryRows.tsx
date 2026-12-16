@@ -573,6 +573,7 @@ export function TextAction({
   accessibilityLabel,
   maxFontSizeMultiplier,
   testID,
+  nativeID,
   ref,
 }: {
   label: string;
@@ -595,6 +596,7 @@ export function TextAction({
   /** Set by a caller that steps its labels down to keep each word whole (sc-13496). */
   maxFontSizeMultiplier?: number | undefined;
   testID?: string | undefined;
+  nativeID?: string | undefined;
   ref?: Ref<ViewInstance> | undefined;
 }) {
   const ink = off
@@ -616,6 +618,7 @@ export function TextAction({
       accessibilityRole="button"
       accessibilityState={off ? { disabled: true } : busy ? { busy: true } : undefined}
       accessibilityLabel={accessibilityLabel ?? label}
+      nativeID={nativeID}
       testID={testID}
     >
       {glyph != null && <Glyph name={glyph} size={17} ink={ink} weight={2.3} />}

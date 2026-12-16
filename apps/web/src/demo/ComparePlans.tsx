@@ -73,6 +73,7 @@ export function ComparePlans({
   onShow,
   period: startPeriod = 'month',
   billed = startPeriod,
+  moves = true,
   onTalk,
   onUpgrade,
   onBuy,
@@ -90,6 +91,8 @@ export function ComparePlans({
   period?: Period;
   /** The interval a paid organisation is billed in: a move between Solo and Agency is offered only in it (sc-181853). */
   billed?: Period;
+  /** Whether a move between Solo and Agency is offered (sc-181853); without it the other plan's box reads as sc-181851 drew it. */
+  moves?: boolean;
   onTalk: (talk: Talk) => void;
   onUpgrade: () => void;
   /** Solo or Agency at the interval chosen, with the country whose prices were shown: Paddle's hosted checkout opens at the billing country's price (sc-181851, sc-181855). */
@@ -202,6 +205,7 @@ export function ComparePlans({
               meter={meter}
               period={period}
               billed={billed}
+              moves={moves}
               currency={shownCurrency}
               buyer={shownBuyer}
               sold={row.sold}
@@ -299,6 +303,7 @@ function PlanBox({
   meter,
   period,
   billed,
+  moves,
   currency,
   buyer,
   sold,
@@ -314,6 +319,7 @@ function PlanBox({
   plan: PlanTerms;
   period: Period;
   billed: Period;
+  moves: boolean;
   buyer: Buyer;
   sold: boolean;
   talk: Talk;
@@ -324,7 +330,7 @@ function PlanBox({
   onDowngrade: (plan: PlanKey) => void;
 }) {
   const w = COMPARE_WORDS[lang];
-  const step = stepOf(plan, current, period, billed);
+  const step = stepOf(plan, current, period, billed, moves);
   const paid: PaidKey | null = plan.key === 'free' ? null : plan.key;
   const lines = changesFor(plan, catalogue[current], meter, locale, lang);
 

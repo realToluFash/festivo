@@ -12,6 +12,7 @@ import {
   dayLineWords,
   doneBeforeTap,
   formatEventClock,
+  formatTimeOfDay,
   conversationInitials,
   movedSenderLine,
   matchEmailHint,
@@ -34,7 +35,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
-import { currentLocale } from '../../i18n/index.ts';
+import { currentLocale, dateLocale } from '../../i18n/index.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { SearchField } from '../EventsSearch.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -51,6 +52,7 @@ import { PhoneBar } from './PhoneBar.tsx';
 import { ReplyComposer } from './ReplyComposer.tsx';
 import { SystemLine } from './Unsent.tsx';
 import { WhatsAppTapLine, WhatsAppTapMessage } from './WhatsAppTap.tsx';
+import { useGuestWritingControls } from './useGuestWritingControls.tsx';
 
 export function PersonConversation({
   conversationKey,
@@ -155,6 +157,16 @@ export function PersonConversation({
     }
   };
 
+  const writing = useGuestWritingControls({
+    eventId,
+    conversationKey,
+    name,
+    timeZone,
+    manage: manages && conversation?.guestId != null,
+    stop: conversation?.pageWritingStop ?? null,
+    onSaved: (stop) =>
+      setConversation((now) => (now == null ? now : { ...now, pageWritingStop: stop })),
+  });
   const actions = conversation != null && (
     <>
       {manages && latestId != null && (
@@ -174,6 +186,7 @@ export function PersonConversation({
           testID="messages.conversation.done"
         />
       )}
+      {writing.more}
     </>
   );
 
@@ -245,6 +258,7 @@ export function PersonConversation({
             {!phone && actions}
           </View>
           {phone && manages && <View style={styles.actions}>{actions}</View>}
+          {writing.inset}
           <ScrollView
             ref={stream}
             onContentSizeChange={() => {
@@ -315,6 +329,7 @@ export function PersonConversation({
                             language={conversation.language}
                           />
                         ))}
+                        <PageSeenLine at={item.pageSeenAt} />
                       </View>
                     </View>
                   </View>
@@ -359,6 +374,7 @@ export function PersonConversation({
                           language={conversation.language}
                         />
                       ))}
+                    {item.type === 'answer' && <PageSeenLine at={item.pageSeenAt} />}
                   </View>
                 )}
               </Fragment>
@@ -409,6 +425,7 @@ export function PersonConversation({
           )}
         </>
       )}
+      {writing.overlays}
       {picking != null && (
         <MatchGuest
           phone={phone}
@@ -465,6 +482,19 @@ function Tap({
         }}
       />
     </>
+  );
+}
+
+function PageSeenLine({ at }: { at: string | null | undefined }) {
+  const { t } = useTranslation();
+  if (at === undefined) return null;
+
+  return (
+    <Text size={13} style={styles.secondary}>
+      {at === null
+        ? t('eventMessages.pageNotSeen')
+        : t('eventMessages.pageSeenAt', { time: formatTimeOfDay(at, dateLocale()) })}
+    </Text>
   );
 }
 

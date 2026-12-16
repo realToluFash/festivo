@@ -1,5 +1,11 @@
-import { LOCALES, formattingLocale, hostsLine } from '@soirely/domain';
+import {
+  GUEST_PAGE_MESSAGE_MAXIMUM as MESSAGE_MOST,
+  LOCALES,
+  formattingLocale,
+  hostsLine,
+} from '@soirely/domain';
 import i18next from 'i18next';
+import { inMessageOrder } from '../routes/guest/hostMessageOrder.ts';
 
 import { writtenTime } from './clock.ts';
 import { repliesOpen } from './replyClose.ts';
@@ -56,9 +62,6 @@ export const READER_ZONE = 'Europe/London';
 export const AWAY_ZONE = 'America/Sao_Paulo';
 
 export const SEND_MS = 900;
-/** A guest's message holds at most 1,000 characters, counted from 900 (pm, 7 Nov 2026). */
-export const MESSAGE_MOST = 1000;
-export const MESSAGE_COUNT_FROM = 900;
 export const HOLD_MS = 8000;
 
 export const THANK_YOU =
@@ -1092,19 +1095,12 @@ export interface HostEntry {
 /** The hosts' messages and their notes, newest last; a window of none is none. */
 export function hostEntries(visit: Visit): readonly HostEntry[] {
   const messages = visit.messages === 0 ? [] : MESSAGES.slice(-visit.messages);
-  const at = (message: Message): number => Date.parse(message.at);
-  const under = (message: Message): Message[] =>
-    visit.followUps.filter((one) => one.follows === message.id).sort((a, b) => at(a) - at(b));
-  const groups = [
-    ...messages.map((message) => [
-      { message, note: null },
-      ...under(message).map((one) => ({ message: one, note: null })),
-    ]),
-    ...visit.notes.map((note) => [{ message: note, note }]),
-  ];
-  const newest = (group: readonly HostEntry[]): number => at(group[group.length - 1]!.message);
+  const notes = new Map(visit.notes.map((note) => [note.id, note]));
 
-  return groups.sort((a, b) => newest(a) - newest(b)).flat();
+  return inMessageOrder([...messages, ...visit.followUps, ...visit.notes]).map((message) => ({
+    message,
+    note: notes.get(message.id) ?? null,
+  }));
 }
 
 export function showsMessages(visit: Visit): boolean {
@@ -1606,6 +1602,7 @@ export function codePath(size = 25, seed = 1301): string {
     .join('');
 }
 
-export function characters(words: string): number {
-  return Array.from(words).length;
-}
+export {
+  GUEST_PAGE_MESSAGE_MAXIMUM as MESSAGE_MOST,
+  codePoints as characters,
+} from '@soirely/domain';

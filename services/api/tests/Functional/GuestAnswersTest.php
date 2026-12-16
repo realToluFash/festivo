@@ -93,6 +93,7 @@ final class GuestAnswersTest extends ApiTestCase
         $obi = $this->companionsOn($token)[0]['id'] ?? self::fail('no companion');
         self::assertSame([
             'fullName' => self::ADAEZE,
+            'greetAs' => null,
             'reply' => null,
             'needs' => self::NO_NEEDS,
             'places' => 1,

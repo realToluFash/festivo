@@ -212,11 +212,13 @@ export function whoItReached<
   {
     now,
     told = {},
+    pageSeen = {},
     untold = [],
     noEmail = [],
   }: {
     now?: number | undefined;
     told?: Readonly<Record<string, unknown>> | undefined;
+    pageSeen?: Readonly<Record<string, string>> | undefined;
     noEmail?: readonly string[] | undefined;
     untold?: readonly { guestId: string; name: string | null }[] | undefined;
   } = {},
@@ -240,7 +242,7 @@ export function whoItReached<
   ];
   const sectionOf = ({ guestId, lines }: WhoRow<T>): WhoGroup => {
     if (guestId in told) return 'told';
-    if (arrived.has(guestId)) return 'reached';
+    if (arrived.has(guestId) || Object.hasOwn(pageSeen, guestId)) return 'reached';
     const group = lines.length === 0 ? 'pageOnly' : guestGroupOf(lines, { now });
     return group === 'cant' && noEmail.includes(guestId) ? 'noEmail' : group;
   };

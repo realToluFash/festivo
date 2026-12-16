@@ -1177,6 +1177,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
             eventId={event.id}
             budget={budget}
             onDismiss={() => setAdding(false)}
+            onMenuRefused={() => void readOwn()}
             {...(manages
               ? {
                   onSwitch: (line: BudgetLine) => {
@@ -1906,12 +1907,14 @@ function AddCostDialog({
   budget,
   onDismiss,
   onAdded,
+  onMenuRefused,
   onSwitch,
 }: {
   eventId: string;
   budget: EventBudget;
   onDismiss: () => void;
   onAdded: () => Promise<void>;
+  onMenuRefused: () => void;
   onSwitch?: (line: BudgetLine) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -1921,7 +1924,7 @@ function AddCostDialog({
   const [what, setWhat] = useState('');
   const [category, setCategory] = useState<VendorCategory | ''>('');
   const [note, setNote] = useState('');
-  const [basis, setBasis] = useState<CostBasis | null>(null);
+  const [pickedBasis, setPickedBasis] = useState<CostBasis | null>(null);
   const [rate, setRate] = useState('');
   const [tried, setTried] = useState(false);
   const [server, setServer] = useState<Partial<Record<FormField, string>>>({});
@@ -1935,6 +1938,7 @@ function AddCostDialog({
   const id = useId();
   const taken = budget.lines.some((one) => one.basis === 'per_staff_hour');
   const menuLine = budget.lines.find((one) => one.basis === 'from_menu') ?? null;
+  const basis = pickedBasis === 'from_menu' && menuLine != null ? null : pickedBasis;
   const hint = perHeadHint(t, budget.lines, locale);
   const named = perHeadNamed(budget.lines);
   const onlyNamed = named.length === 1 ? (named[0] ?? null) : null;
@@ -2000,6 +2004,10 @@ function AddCostDialog({
       if (Object.keys(marked).length === 0) {
         setFailed(true);
         return;
+      }
+      if (basis === 'from_menu' && marked.basis != null) {
+        setPickedBasis((picked) => (picked === 'from_menu' ? null : picked));
+        onMenuRefused();
       }
       setTried(false);
       setServer(marked);
@@ -2108,7 +2116,7 @@ function AddCostDialog({
                       checked={basis === one}
                       disabled={off}
                       onChange={() => {
-                        setBasis(one);
+                        setPickedBasis(one);
                         setServer(({ basis: _basis, rate: _rate, ...rest }) => rest);
                         if (menu && category === '') setCategory('catering');
                       }}
