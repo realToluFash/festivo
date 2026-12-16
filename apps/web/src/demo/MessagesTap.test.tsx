@@ -75,6 +75,28 @@ describe('answers in one tap in WhatsApp, at a desk (sc-46343)', () => {
     expect(within(log).queryByText(/Gracias/u)).toBeNull();
   });
 
+  it('says why nothing went to a guest who stopped WhatsApp while paused', SLOW, async () => {
+    await messages('tapPausedStopped');
+
+    const log = screen.getByRole('log', { name: 'Lucía Ortega' });
+    const items = within(log).getAllByRole('listitem');
+    const stopped = items.findIndex((one) =>
+      (one.textContent ?? '').includes('Lucía Ortega stopped WhatsApp'),
+    );
+    const line = items.findIndex((one) =>
+      /Lucía Ortega tapped Not coming in WhatsApp\. Nothing changed\./u.test(one.textContent ?? ''),
+    );
+
+    expect(stopped).toBeGreaterThan(-1);
+    expect(line).toBeGreaterThan(stopped);
+    const notSent = items.findIndex((one) =>
+      (one.textContent ?? '').includes('Not sent · Stopped WhatsApp'),
+    );
+
+    expect(notSent).toBeGreaterThan(line);
+    expect(within(log).queryByText(/Gracias/u)).toBeNull();
+  });
+
   it('answers a Coming guest’s tap without recording it', SLOW, async () => {
     await messages('tapComing');
 
