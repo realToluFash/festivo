@@ -80,6 +80,14 @@ it('writes numbers with the polyfill, not the engine', () => {
 });
 
 it.each([
+  ['en', 'Balance after sending: 1 credit.', 'Balance after sending: 10,000 credits.'],
+  ['fr', 'Solde après envoi : 1 crédit.', 'Solde après envoi : 10 000 crédits.'],
+])('writes the singular and formatted plural Tell guests balance in %s', (lng, one, many) => {
+  expect(i18n.t('tellGuests.balanceAfter', { lng, count: 1 })).toBe(one);
+  expect(i18n.t('tellGuests.balanceAfter', { lng, count: 10_000 })).toBe(many);
+});
+
+it.each([
   ['en', '1,000 items', '10,000 items'],
   ['es', '1000 elementos', '10.000 elementos'],
   ['fr', '1 000 éléments', '10 000 éléments'],

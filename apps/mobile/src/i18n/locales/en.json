@@ -7364,6 +7364,8 @@
     "whoMenu": "Guests who need to choose again.",
     "ownTable": "Each guest’s own table is added under your message.",
     "sentBy": "Sent by",
+    "balanceAfter_one": "Balance after sending: {{count, number}} credit.",
+    "balanceAfter_other": "Balance after sending: {{count, number}} credits.",
     "chipEmail": "Email · {{count, number}}",
     "chipSms": "SMS · {{count, number}}",
     "chipWhatsApp": "WhatsApp · {{count, number}}",
