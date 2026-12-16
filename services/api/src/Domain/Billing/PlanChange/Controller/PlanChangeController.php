@@ -253,10 +253,15 @@ final readonly class PlanChangeController
         $subscription = $this->subscription($organisationId);
         $this->entityManager->getConnection()->transactional(function () use ($subscription, $keepingAgency): void {
             $this->entityManager->refresh($subscription, LockMode::PESSIMISTIC_WRITE);
-            if ($keepingAgency && Plan::Solo !== $subscription->getScheduledPlan()) {
+            $movingToSolo = Plan::Solo === $subscription->getScheduledPlan();
+            if ($keepingAgency && !$movingToSolo) {
                 throw Plan::Solo === $subscription->getPlan()
                     ? new ApiException(ErrorCode::PlanRenewing, 'billing.keep_agency_renewing')
                     : new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
+            }
+
+            if (!$keepingAgency && $movingToSolo) {
+                throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
             }
 
             $this->scheduledChanges->undo($subscription, $this->user());

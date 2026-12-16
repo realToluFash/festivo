@@ -363,7 +363,7 @@ final class PlanChangeTest extends ApiTestCase
 
         self::mockTime(new DateTimeImmutable('2027-02-28T08:30:00Z'));
         $this->signIn($this->owner);
-        $this->client->request('DELETE', $this->path('scheduled-change'));
+        $this->client->request('DELETE', $this->path('scheduled-change') . '?plan=solo');
         self::assertSame([409, ErrorCode::PlanRenewing->type()], $this->refusal());
         self::assertCount(1, $sent->value);
 
@@ -376,6 +376,24 @@ final class PlanChangeTest extends ApiTestCase
         $this->client->request('DELETE', $this->path('scheduled-change') . '?plan=solo');
         self::assertSame([409, ErrorCode::PlanRenewing->type()], $this->refusal());
         self::assertCount(1, $sent->value);
+    }
+
+    #[Test]
+    #[TestWith([''])]
+    #[TestWith(['?plan=free'])]
+    public function aStaleKeepRequestForFreeCannotUndoAMoveToSolo(string $query): void
+    {
+        $start = '2027-01-31T09:00:00Z';
+        $end = '2027-02-28T09:00:00Z';
+        $this->deliver('evt_solo_held', 'subscription.updated', $start, 'active', $start, $end, 'month', 'agency', $end);
+        $sent = $this->paddle();
+        $this->signIn($this->owner);
+
+        $this->client->request('DELETE', $this->path('scheduled-change') . $query);
+
+        self::assertSame([409, ErrorCode::PlanChangeUnavailable->type()], $this->refusal());
+        self::assertSame(['plan' => 'solo', 'at' => '2027-02-28T09:00:00+00:00'], $this->card()['scheduled']);
+        self::assertSame([], $sent->value);
     }
 
     /** @return array{0: mixed, 1: mixed} */
