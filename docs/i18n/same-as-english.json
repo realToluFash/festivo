@@ -57,6 +57,8 @@
     "web:dataControl.enterprise",
     "messagesCounts:audit.format.csv",
     "messagesCounts:audit.format.jsonl",
+    "plan:plan.name.solo",
+    "plan:plan.name.agency",
     "plan:plan.name.enterprise",
     "mobile:dataAndControl.enterprise",
     "web:budget.margin.enterprise",
