@@ -317,6 +317,38 @@ describe('Costs (sc-164045)', () => {
     await waitFor(() => expect(document.activeElement).toBe(field('Asun')));
   });
 
+  it('prioritises the last input and its API refusal when the field caption clips the input', async () => {
+    open({
+      'PUT /api/events/ev_1/menu/costs': () =>
+        problem(422, {
+          violations: [{ propertyPath: 'costs.0.cost', code: 'not_found' }],
+        }),
+    });
+    await screen.findByText('2 of 4 not priced yet');
+    const input = field('Asun');
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const bounds = vi
+      .spyOn(input, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, -18, 288, 52));
+
+    try {
+      fireEvent.change(input, { target: { value: '4000' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save costs' }));
+
+      const error = await screen.findByText('This cost was not saved. Check it and save again.');
+      await waitFor(() => expect(document.activeElement).toBe(input));
+      const calls = scroll.mock.contexts.map((element, index) => [
+        element,
+        scroll.mock.calls[index],
+      ]);
+      expect(calls).toContainEqual([error, [{ block: 'end' }]]);
+      expect(calls).toContainEqual([input, [{ block: 'start' }]]);
+    } finally {
+      scroll.mockRestore();
+      bounds.mockRestore();
+    }
+  });
+
   it('after the event’s currency changed, says so above the list, shows the new code on each field and focuses the first changed', async () => {
     open({
       'PUT /api/events/ev_1/menu/costs': () =>
@@ -365,6 +397,7 @@ describe('Costs (sc-164045)', () => {
   it('clears a field of the card bottom padding as well as the bar at a desk', () => {
     const desk = mediaBlock('(width > 40rem)', stylesheet(import.meta.dirname, 'menuCosts.css'));
 
+    expect(desk).toMatch(/\.mcost-error,\s+\.mcost-field input\s*\{/u);
     expect(cssRule('.mcost-field input', desk)).toContain(
       'scroll-margin-bottom: calc(var(--mcostBar) + var(--spaceSm) + 48px)',
     );
