@@ -181,9 +181,17 @@ function rankOf(plan: PlanKey): number {
   return PLAN_ORDER.indexOf(plan);
 }
 
-/** `buy` is sc-181851's Paddle checkout for Solo or Agency from Free. Between Solo and Agency (sc-181853) the move up asks with today's amount and the move down is the Downgrade dialog, both only in the interval the organisation is billed in; `elsewhere` is any other move between paid plans, which has no step here. */
+/** `buy` is sc-181851's Paddle checkout for Solo or Agency from Free. Between Solo and Agency (sc-181853) the move up asks with today's amount and the move down is the Downgrade dialog, both only in the interval the organisation is billed in; `elsewhere` is any other move between paid plans, which has no step here; `compare_only` is Solo or Agency seen from Enterprise, a move no story offers. */
 export type BoxStep =
-  'current' | 'talk' | 'upgrade' | 'buy' | 'downgrade' | 'move_up' | 'other_interval' | 'elsewhere';
+  | 'current'
+  | 'talk'
+  | 'upgrade'
+  | 'buy'
+  | 'downgrade'
+  | 'move_up'
+  | 'other_interval'
+  | 'elsewhere'
+  | 'compare_only';
 
 const MOVABLE: readonly PlanKey[] = ['solo', 'agency'];
 
@@ -197,6 +205,7 @@ export function stepOf(
   if (target.key === 'free') return 'downgrade';
   if (target.sales === 'contract') return 'talk';
   if (current === 'free') return target.key === 'enterprise' ? 'upgrade' : 'buy';
+  if (current === 'enterprise') return 'compare_only';
   if (!MOVABLE.includes(current) || !MOVABLE.includes(target.key)) return 'elsewhere';
   if (chosen !== billed) return 'other_interval';
 
@@ -607,6 +616,14 @@ export const COMPARE_WORDS = {
     interval: 'Billed',
     monthlyChoice: 'Monthly',
     yearlyChoice: 'Yearly',
+    country: 'Country',
+    billingLine: 'Prices depend on the country of your billing address.',
+    notSold: (country: string) => `Soirely’s plans are not sold in ${country}.`,
+    priceFor: 'The price for your billing address',
+    priceForLine: (billing: string, shown: string) =>
+      `${billing} is the country of your billing address. The prices you were looking at were for another country: ${shown}.`,
+    youPay: 'You pay',
+    backToPlans: 'Back to plans',
     buy: (plan: string) => `Buy ${plan}`,
     buyLine: (price: string) =>
       `Opens the payment provider’s checkout at ${price}. The plan starts once the payment is confirmed.`,
@@ -748,6 +765,15 @@ export const COMPARE_WORDS = {
     interval: 'Facturation',
     monthlyChoice: 'Mensuelle',
     yearlyChoice: 'Annuelle',
+    country: 'Pays',
+    billingLine: 'Les prix dépendent du pays de votre adresse de facturation.',
+    notSold: (country: string) =>
+      `Les forfaits Soirely ne sont pas vendus dans ce pays : ${country}.`,
+    priceFor: 'Le prix pour votre adresse de facturation',
+    priceForLine: (billing: string, shown: string) =>
+      `Pays de votre adresse de facturation : ${billing}. Les prix que vous regardiez étaient ceux d’un autre pays : ${shown}.`,
+    youPay: 'Vous payez',
+    backToPlans: 'Retour aux forfaits',
     buy: (plan: string) => `Acheter ${plan}`,
     buyLine: (price: string) =>
       `Ouvre la page de paiement du prestataire à ${price}. Le forfait commence une fois le paiement confirmé.`,

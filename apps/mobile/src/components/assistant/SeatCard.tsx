@@ -20,10 +20,14 @@ import { Pill } from '../SettingsParts.tsx';
 import { TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { useEventAssistant } from './EventAssistant.tsx';
+import {
+  SEAT_SMALL_LINE_HEIGHT,
+  SEAT_SMALL_TEXT_SIZE,
+  SeatProposedStatus,
+  SeatRowHeading,
+} from './SeatRowHeading.tsx';
 import type { SeatingAssist, HeldSeatCard, SeatCardActs } from './useSeatProposal.ts';
 
-const SMALL = 14.5;
-const SMALL_LINE = Math.ceil(SMALL * 1.4);
 const BAR_TEXT_CAP = 2;
 /** At 600 pt and wider, both tablet layouts and the 372 pt panel among them, Accept all and Discard sit side by side at 44 pt; narrower, they stack full width at 48. */
 const SIDE_BY_SIDE_FROM = 600;
@@ -40,7 +44,7 @@ function Small({
 }) {
   return (
     <Text
-      size={SMALL}
+      size={SEAT_SMALL_TEXT_SIZE}
       weight={strong ? 'semibold' : 'medium'}
       style={[styles.small, muted ? styles.secondary : styles.ink]}
     >
@@ -58,11 +62,11 @@ function Labelled({ label, words, testID }: { label: string; words: string; test
       accessibilityLabel={`${label} ${words}`}
       testID={testID}
     >
-      <Text size={SMALL} weight="bold" style={[styles.small, styles.ink]}>
+      <Text size={SEAT_SMALL_TEXT_SIZE} weight="bold" style={[styles.small, styles.ink]}>
         {label}
       </Text>
       <Text
-        size={SMALL}
+        size={SEAT_SMALL_TEXT_SIZE}
         weight="medium"
         style={[styles.small, styles.ink, !stacked && styles.grow]}
       >
@@ -129,31 +133,17 @@ function RowView({
       style={[styles.row, row.at === 'pending' && styles.rowOpen]}
       testID={`seat.row.${row.tableId}`}
     >
-      <View style={styles.rowHead}>
-        <Text
-          size={16}
-          weight="bold"
-          accessibilityRole="header"
-          style={[styles.title, styles.ink, styles.grow]}
-        >
-          {name}
-        </Text>
-        {row.at === 'accepted' ? (
-          <View style={styles.seated}>
-            <Glyph name="tick" size={15} ink={tokens.colorInk} weight={2.6} />
-            <Small strong>{t('seatAssist.seatedRow', { count: row.people })}</Small>
-          </View>
-        ) : (
-          <Small strong>{t('seatAssist.people', { count: row.people })}</Small>
-        )}
-      </View>
+      <SeatRowHeading
+        name={name}
+        countLabel={
+          row.at === 'accepted'
+            ? t('seatAssist.seatedRow', { count: row.people })
+            : t('seatAssist.people', { count: row.people })
+        }
+        seated={row.at === 'accepted'}
+      />
       {names !== '' && <Small>{names}</Small>}
-      {row.at === 'pending' && (
-        <View style={styles.proposed}>
-          <ChairMark state="proposed" side={16} />
-          <Small strong>{t('seatAssist.proposed')}</Small>
-        </View>
-      )}
+      {row.at === 'pending' && <SeatProposedStatus label={t('seatAssist.proposed')} />}
       <Labelled label={t('seatAssist.why')} words={row.why} />
       {row.at === 'stale' && (
         <Line
@@ -209,7 +199,7 @@ function Outs({
   return (
     <View style={styles.out} testID={testID}>
       <Text
-        size={SMALL}
+        size={SEAT_SMALL_TEXT_SIZE}
         weight="bold"
         accessibilityRole="header"
         style={[styles.small, styles.secondary]}
@@ -389,7 +379,7 @@ export function SeatInstead({ seating }: { seating: SeatingAssist }) {
 
   return (
     <View testID={`seat.offer.${seating.offer}`}>
-      <Text size={SMALL} weight="medium" style={[styles.small, styles.secondary]}>
+      <Text size={SEAT_SMALL_TEXT_SIZE} weight="medium" style={[styles.small, styles.secondary]}>
         {t(seating.offer === 'nobody' ? 'seatAssist.nobody' : 'seatAssist.autoHas')}
       </Text>
     </View>
@@ -451,7 +441,7 @@ export function SeatBar({
             {t('seatAssist.bar', { count: assistant.seats.people })}
           </Text>
           <Text
-            size={SMALL}
+            size={SEAT_SMALL_TEXT_SIZE}
             weight="medium"
             maxFontSizeMultiplier={BAR_TEXT_CAP}
             style={[styles.small, styles.secondary]}
@@ -482,7 +472,11 @@ export function SeatBanner() {
   return (
     <View style={styles.banner} testID="seat.banner">
       <ChairMark state="proposed" side={18} />
-      <Text size={14.5} weight="semibold" style={[styles.small, styles.ink, styles.grow]}>
+      <Text
+        size={SEAT_SMALL_TEXT_SIZE}
+        weight="semibold"
+        style={[styles.small, styles.ink, styles.grow]}
+      >
         {t('seatAssist.banner')}
       </Text>
     </View>
@@ -493,7 +487,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   ink: { color: tokens.colorInk },
   secondary: { color: tokens.colorInkSecondary },
-  small: { lineHeight: SMALL_LINE },
+  small: { lineHeight: SEAT_SMALL_LINE_HEIGHT },
   title: { lineHeight: 17 * 1.3 },
   answer: { gap: tokens.spaceMd },
   card: {
@@ -513,14 +507,6 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorBorder,
   },
   rowOpen: { borderStyle: 'dashed', borderColor: tokens.colorAttention },
-  rowHead: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: tokens.spaceSm,
-  },
-  seated: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
-  proposed: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   status: {
     flexDirection: 'row',
     alignItems: 'flex-start',

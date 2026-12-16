@@ -202,17 +202,6 @@ export function unsent(state: GuestMessageState): boolean {
   );
 }
 
-/** Where a conversation sits in the list, by its latest message (sc-3963): in its ten seconds or still going out, Scheduled, or Done. */
-export function listSection(
-  message: { state: GuestMessageState; sending: boolean } | undefined,
-): 'sending' | 'scheduled' | 'done' {
-  if (message == null) return 'done';
-  if (message.state === 'scheduled') return 'scheduled';
-  if (message.state === 'countdown' || message.sending) return 'sending';
-
-  return 'done';
-}
-
 /** A message as one read found it, and when that read started, so of two reads of it the one started later wins. */
 export type MessageRead = { message: GuestMessageDetails; at: number };
 

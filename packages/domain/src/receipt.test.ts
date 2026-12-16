@@ -345,6 +345,28 @@ describe('whoItReached', () => {
     expect([who.reached, who.of]).toEqual([1, 1]);
   });
 
+  it('moves a guest with only failed deliveries from Not reached to Reached after a page look', () => {
+    const bounced = [
+      { guestId: 'ada', channel: 'email', state: 'bounced', reason: null },
+      { guestId: 'ada', channel: 'sms', state: 'bounced', reason: null },
+      { guestId: 'bisi', channel: 'email', state: 'bounced', reason: null },
+    ] as const;
+    const before = whoItReached(bounced, { now });
+    const after = whoItReached(bounced, { now, pageSeen: { ada: '2026-11-21T13:20:00Z' } });
+
+    expect(showItems(before)).toContainEqual({ key: 'notReached', count: 2 });
+    expect(showItems(after)).toContainEqual({ key: 'notReached', count: 1 });
+    expect(
+      shownGroups(after, 'notReached').flatMap(({ guests }) =>
+        guests.map(({ guestId }) => guestId),
+      ),
+    ).toEqual(['bisi']);
+    expect(
+      shownGroups(after, 'reached').flatMap(({ guests }) => guests.map(({ guestId }) => guestId)),
+    ).toEqual(['ada']);
+    expect([after.reached, after.of]).toEqual([1, 2]);
+  });
+
   it('offers the Filter each group with anyone in it, and Reached counts the marked as told', () => {
     const who = whoItReached(deliveries, { now, told: { zara: { by: 'Funmi', at: '' } } });
 

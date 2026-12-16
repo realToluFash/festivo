@@ -28,6 +28,10 @@ describe('opening the assistant (sc-3983)', () => {
     expect(block(parts, 'AssistantButton')).toMatch(/glyph="sparkle"/u);
   });
 
+  it('lets the header pill grow with its label at larger text sizes', () => {
+    expect(block(parts, 'AssistantButton')).toMatch(/height=\{tokens\.sizeHit\}\s*grows\s/u);
+  });
+
   it('holds the assistant above the frame for a loaded event’s areas, so moving between them and turning a tablet keep it', () => {
     expect(screen).toMatch(
       /<EventAssistant\s+on=\{event != null && top\.inEvent && account != null\}/u,
@@ -124,11 +128,27 @@ describe('the sheet and the panel', () => {
 
   it('scrolls the large-text notice and chips above the form and brings a new notice into view', () => {
     const body = block(parts, 'AssistantBody');
-    expect(body).toMatch(/\{large && offering && .*\{offers\}.*\}\s*<\/ScrollView>/u);
+    expect(body).toMatch(
+      /\{large && offering && .*\{offers\}.*\}\s*\{large && \(\s*<View ref=\{composerAt\}[^>]*>\s*\{composer\}/u,
+    );
     expect(body).toMatch(/\{!large && offers\}\s*<AssistantForm/u);
     expect(body).toMatch(/<Notice ref=\{large \? noticeRef : undefined\}/u);
     expect(body).toContain('if (noticeWins && onNotice()) return;');
     expect(body).toContain('at.measureLayout(content,');
+  });
+
+  it('scrolls the composer from 135% and brings it up when typing above the keyboard', () => {
+    const body = block(parts, 'AssistantBody');
+    expect(body).toMatch(
+      /\{!large && \(\s*<View\s*style=\{styles\.foot\}[^>]*>[\s\S]*?\{composer\}/u,
+    );
+    expect(body).toContain('if (large && bringUp(talkEnd.current)) return;');
+    expect(body).toContain(
+      'if (large && keysUp && input.current?.isFocused()) bringUp(composerAt.current);',
+    );
+    for (const surface of ['Sheet', 'Panel']) {
+      expect(block(frame, surface)).toContain('keysUp={keys > 0}');
+    }
   });
 
   it('moves the screen reader to the input on Start again, from the header or Full', () => {

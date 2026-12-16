@@ -146,7 +146,13 @@ import {
   reminderCancelled,
   reminderWent,
 } from '../../kit/guestReminder.ts';
-import { afterRefusal, type Missed, overAfter, readAsStopped } from '../../kit/notCancelled.ts';
+import {
+  afterRefusal,
+  firstStopped,
+  type Missed,
+  overAfter,
+  readAsStopped,
+} from '../../kit/notCancelled.ts';
 import { fieldOfWire, fieldWire, inserted, outsideToken } from '../../kit/messageField.ts';
 import {
   type PreviewAnswer,
@@ -244,6 +250,7 @@ import { useCreditsBanners } from './useCreditsBanners.ts';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
 import { MessageListRow } from './MessageListRow.tsx';
 import { keepsNewCountdown } from './keepsNewCountdown.ts';
+import { messageSection } from './messageSection.ts';
 import { ToAudience } from './ToAudience.tsx';
 import { chipWords, refusalLine } from '../../kit/whoWords.ts';
 import { toldAtSend } from '../../kit/toldAtSend.ts';
@@ -639,6 +646,7 @@ export function EventMessages({
   const alertRef = useRef<ViewInstance>(null);
   /** A Cancel on its way for each message, so one never blocks another's (lead's #171748 on sc-134137). */
   const stopping = useRef(new Set<string>());
+  const backInTheBoxOnce = useRef(new Set<string>());
   const [cancelOut, setCancelOut] = useState<ReadonlySet<string>>(() => new Set());
   const key = useRef<SendKey | null>(null);
   const headRef = useRef<TextHandle>(null);
@@ -1636,6 +1644,7 @@ export function EventMessages({
     cancelAnswered(
       gate.write(() => api.stopGuestMessageCountdown(event.id, id)),
       () => countdownRunOut(counting),
+      { late: () => stopped(message, id) },
     )
       .then(
         () => stopped(message, id),
@@ -1654,6 +1663,7 @@ export function EventMessages({
   };
 
   const stopped = (message: GuestMessageDetails | null, id: string) => {
+    if (!firstStopped(backInTheBoxOnce.current, message, id)) return;
     const snapshot =
       sent?.id === id
         ? sent
@@ -2481,6 +2491,7 @@ export function EventMessages({
                 id: first.id,
                 nativeID: messageRowFocusId(row.id),
                 title: messageTitle(t, first),
+                titleLines: first.kind === 'change' ? 0 : 1,
                 ...shownAt(counting, heard),
                 ref,
                 selected,
@@ -2566,12 +2577,11 @@ export function EventMessages({
   };
   const sectionOf = (one: (typeof listed)[number]) => {
     if (one.kind === 'automatic') return one.send.sending ? 'sending' : 'done';
-    if (one.row.state === 'scheduled') return 'scheduled';
 
-    if (one.row.state === 'countdown' || one.row.sending) return 'sending';
-    if (one.row.kind === 'change')
-      return one.row.reached < one.row.deliveries ? 'needsYou' : 'done';
-    return bulkStates.get(`message:${one.first.id}`)?.section === 'needsYou' ? 'needsYou' : 'done';
+    return messageSection(
+      one.row,
+      bulkStates.get(`message:${one.first.id}`)?.section === 'needsYou' ? 'needsYou' : undefined,
+    );
   };
   const itemOf = (one: (typeof listed)[number]) =>
     one.kind === 'automatic' ? sentItem(one.send) : messageItem(one.row, one.first, one.busy);

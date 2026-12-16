@@ -7,7 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../src/api.ts';
-import { AppFrame, FrameTop, besideRow } from '../../src/components/AppFrame.tsx';
+import { AppFrame, FrameTop } from '../../src/components/AppFrame.tsx';
+import { besideRow } from '../../src/components/BesideBack.tsx';
 import { bodyEdges } from '../../src/components/bodyEdges.ts';
 import {
   LIST_GAP,

@@ -418,7 +418,24 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
 
     expect(within(log).getByText('You are welcome, Marta. See you on Thursday.')).toBeDefined();
     expect(within(log).queryByText(/Told by|Not sent/)).toBeNull();
+    expect(within(log).getByText(/Not seen yet/)).toBeDefined();
     await vi.waitFor(() => expect(said()).toContain('Your answer to Marta Silva: On their page.'));
+  });
+
+  it('reads Seen under an answer no channel told once they have looked', SLOW, async () => {
+    await messages('noChannelSeen');
+    const seen = screen.getByRole('log', { name: 'Marta Silva' });
+
+    expect(within(seen).getByText(/Seen 09:31/)).toBeDefined();
+    expect(within(seen).queryByText(/Told by|Not sent|Not seen yet/)).toBeNull();
+  });
+
+  it('reads Not seen yet under an answer no channel told before a first look', SLOW, async () => {
+    await messages('noChannelNotSeen');
+    const notSeen = screen.getByRole('log', { name: 'Marta Silva' });
+
+    expect(within(notSeen).getByText(/Not seen yet/)).toBeDefined();
+    expect(within(notSeen).queryByText(/Told by|Not sent|Seen 09/)).toBeNull();
   });
 
   it('names a guest with no name Unnamed guest, and their page as theirs', SLOW, async () => {
@@ -457,7 +474,8 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
 
       send();
 
-      expect(within(log).queryByText(/Told by|Not sent|Not seen yet|Seen/)).toBeNull();
+      expect(within(log).queryByText(/Told by|Not sent/)).toBeNull();
+      expect(within(log).getByText(/Not seen yet/)).toBeDefined();
       await vi.waitFor(() =>
         expect(said()).toContain('Your answer to Unnamed guest: On their page.'),
       );

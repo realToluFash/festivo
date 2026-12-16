@@ -1664,9 +1664,10 @@ export function stepFailure(result, { command, args, optional = false, timeout, 
   return null;
 }
 
-function capture(command, args, options = {}) {
+export function capture(command, args, { stderr = false, ...options } = {}) {
   const result = spawnSync(command, args, { encoding: 'utf8', ...options });
-  return result.status === 0 ? result.stdout.trim() : null;
+  if (result.status !== 0) return null;
+  return (stderr ? `${result.stdout}${result.stderr}` : result.stdout).trim();
 }
 
 function hashOf(path) {
@@ -3114,6 +3115,11 @@ function emulatorSerial() {
 function adbOut(tools, args) {
   seeRemoteEmulator(tools);
   return capture(tools.adb, ['-s', emulatorSerial(), ...args], { env: tools.env });
+}
+
+function adbSaid(tools, args) {
+  seeRemoteEmulator(tools);
+  return capture(tools.adb, ['-s', emulatorSerial(), ...args], { env: tools.env, stderr: true });
 }
 
 function emulatorOnline(tools) {
@@ -5352,18 +5358,24 @@ function turnEmulator(rotationFor) {
 const portraitOnEmulator = () => turnEmulator(portraitRotation);
 const landscapeOnEmulator = () => turnEmulator(landscapeRotation);
 
+function pressEnterOnEmulator() {
+  if (adbOut(androidTools(), ['shell', 'input', 'keyevent', 'KEYCODE_ENTER']) === null)
+    throw new Error('adb could not press Enter');
+}
+
 // Maestro's setClipboard only fills its own memory and pasteText types the text again, over the
 // same adb link that doubled it (sc-83909). So the address goes onto the device's clipboard here
 // and the paste key goes to the focused field.
 const KEYCODE_PASTE = '279';
 // API 36 images have no `cmd clipboard`; the address is typed by one adb call per attempt.
-// It says so on stderr with exit 0, and capture() keeps only stdout, so 2>&1 runs on the device.
+// It says so on stderr with exit 0, which a device-side 2>&1 does not always fold into stdout
+// (sc-180596), so the host reads both streams instead.
 const NO_CLIPBOARD_COMMAND = 'No shell command implementation.';
 export const pastable = (text) => /^[\w.+@-]{1,120}$/.test(text ?? '');
-export function pasteOnEmulator(text, { adb = (args) => adbOut(androidTools(), args) } = {}) {
+export function pasteOnEmulator(text, { adb = (args) => adbSaid(androidTools(), args) } = {}) {
   if (!pastable(text)) throw new Error(`paste what? /paste?text=<an address> gave ${text}`);
-  const said = adb(['shell', 'cmd', 'clipboard', 'set-text', `'${text}'`, '2>&1']);
-  if (said !== null && said.trim() === NO_CLIPBOARD_COMMAND) {
+  const said = adb(['shell', 'cmd', 'clipboard', 'set-text', `'${text}'`]);
+  if (said !== null && said.includes(NO_CLIPBOARD_COMMAND)) {
     adb(['shell', 'input', 'text', `'${text}'`]);
     return true;
   }
@@ -5797,6 +5809,7 @@ export function startHelper({
   portrait = portraitOnEmulator,
   landscape = landscapeOnEmulator,
   paste = pasteOnEmulator,
+  pressEnter = pressEnterOnEmulator,
   keyboard = connectHardwareKeyboard,
   typeKeys = typeHardwareKeys,
   shoot = (file) => screenshotDevice(device, onAndroid, file),
@@ -5888,6 +5901,11 @@ export function startHelper({
       if (url.pathname === '/paste') {
         if (!onAndroid) throw new Error('/paste is for an Android emulator; iOS types');
         return reply(200, { pasted: paste(url.searchParams.get('text')) });
+      }
+      if (url.pathname === '/enter') {
+        if (!onAndroid) throw new Error('/enter is for an Android emulator');
+        pressEnter();
+        return reply(200, {});
       }
       if (url.pathname === '/landscape') {
         return reply(200, { rotation: onAndroid ? landscape() : null });

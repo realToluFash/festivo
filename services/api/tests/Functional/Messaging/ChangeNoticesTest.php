@@ -58,6 +58,7 @@ use Psl\SecureRandom;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use SensitiveParameter;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -856,10 +857,14 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertSame([], $this->textsTo('+447700900123'), 'a field change three weeks out waits for 09:00');
 
         $this->act('end');
-        self::assertSame(0, $this->check()['textsWaiting'] ?? null);
+        $check = $this->check();
+        self::assertSame(0, $check['textsWaiting'] ?? null);
+        $line = 'Amara’s wedding has been called off. It won’t go ahead.';
+        self::assertSame($line, $check['items'][0]['line'] ?? null);
         $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
         $receipt = $this->as('GET', '/api/events/' . $this->eventId . '/messages/' . $id);
         self::assertSame('Called off: Amara’s wedding', $receipt['message']['changePreview']['title'] ?? null);
+        self::assertSame($line, $receipt['message']['changePreview']['items'][0]['line'] ?? null);
         $this->work();
         self::assertStringContainsString("Amara's wedding has been called off. It won't go ahead.", $this->textTo('+447700900123'));
     }
@@ -882,7 +887,9 @@ final class ChangeNoticesTest extends ApiTestCase
         $this->deleteEvent();
         $this->work();
 
-        self::assertSame('Called off: Amara’s wedding', self::to($this->emails(), 'ada@example.test')->subject);
+        $email = self::to($this->emails(), 'ada@example.test');
+        self::assertSame('Called off: Amara’s wedding', $email->subject);
+        self::assertStringContainsString("Amara’s wedding has been called off. It won't go ahead.", $email->body);
         $text = $this->textTo('+447700900123');
         self::assertStringContainsString("Amara's wedding has been called off. It won't go ahead.", $text);
         self::assertMatchesRegularExpression('~\nYour page: https://app\.soirely\.test/i/\S+\nReply STOP to opt out\.\z~', $text);
@@ -1001,10 +1008,13 @@ final class ChangeNoticesTest extends ApiTestCase
         $this->work();
         self::assertSame([], $this->emails());
 
+        $previewLine = 'Amara’s wedding has ended early. What was still to come won’t go ahead.';
+        self::assertSame($previewLine, $this->check()['items'][0]['line'] ?? null);
         $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
         self::assertSame(202, $this->statusCode());
         $receipt = $this->as('GET', '/api/events/' . $this->eventId . '/messages/' . $id);
         self::assertSame('Ended early: Amara’s wedding', $receipt['message']['changePreview']['title'] ?? null);
+        self::assertSame($previewLine, $receipt['message']['changePreview']['items'][0]['line'] ?? null);
         $this->deleteEvent();
         $this->work();
 
@@ -1289,6 +1299,56 @@ final class ChangeNoticesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aChangeNoteShowsOnlyTheGuestsOwnPreparedLinesAndKeepsTheWholeNote(): void
+    {
+        $ada = $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $this->edit(['venue' => ['name' => 'Eko Hall', 'address' => null]]);
+        $bisi = $this->invited('Bisi', 'bisi@example.test');
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+        $chi = $this->invited('Chi', 'chi@example.test');
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));
+        $note = "Use the side door.\n" . Str\repeat('a', 9000);
+        $sent = $this->tell($note);
+        self::assertSame(202, $this->statusCode());
+
+        $adaMessages = $this->pageMessages($this->pageToken($ada));
+        self::assertCount(1, $adaMessages);
+        [$merged] = $adaMessages;
+        self::assertSame($sent['id'], $merged['id']);
+        self::assertSame('change', $merged['kind']);
+        self::assertSame($note, $merged['text']);
+        self::assertSame(['The start time is now 17:30 (was 16:00).', 'The venue is now Eko Hall.'], $merged['lines']['en']);
+        self::assertSame(['Début à 17:30 (au lieu de 16:00).'], $this->pageMessages($this->pageToken($bisi))[0]['lines']['fr']);
+        self::assertSame([], $this->pageMessages($this->pageToken($chi)));
+
+        // A legacy change can have a wider delivery audience than its recorded field changes.
+        self::service(Connection::class)->executeStatement('UPDATE guest_messages SET went_to = ? WHERE id = ?', [Json\encode([$ada, $bisi, $chi]), $sent['id']]);
+        self::em()->clear();
+        self::assertSame([], $this->pageMessages($this->pageToken($chi)));
+
+        $this->edit(['startsAt' => '2026-12-12T18:00']);
+        $this->tell(null);
+        self::assertSame(202, $this->statusCode());
+        self::assertSame([$sent['id']], Vec\map($this->pageMessages($this->pageToken($ada)), static fn (array $entry): mixed => $entry['id']));
+    }
+
+    #[Test]
+    public function aCallOffNoteAppearsOnTheCalledOffPage(): void
+    {
+        $guest = $this->invited('Ada', 'ada@example.test');
+        $token = $this->pageToken($guest);
+        $this->act('end');
+        $sent = $this->tell('We will be in touch.');
+        self::assertSame(202, $this->statusCode());
+
+        $messages = $this->pageMessages($token);
+        self::assertCount(1, $messages);
+        self::assertSame($sent['id'], $messages[0]['id']);
+        self::assertSame(['L’événement Amara’s wedding est annulé.'], $messages[0]['lines']['fr']);
+        self::assertSame('We will be in touch.', $messages[0]['text']);
+    }
+
+    #[Test]
     public function aLongPreparedNoticeIsQuotedAndSentInFullWithoutChargingForTheNote(): void
     {
         $old = Str\repeat('Old Hall ', 22) . 'East';
@@ -1525,6 +1585,29 @@ final class ChangeNoticesTest extends ApiTestCase
         self::em()->clear();
 
         return $id;
+    }
+
+    /** @return list<array{id: string, kind: string, text: string, lines: array<string, list<string>>, ...}> */
+    private function pageMessages(#[SensitiveParameter] string $token): array
+    {
+        $this->client->jsonRequest('POST', '/api/guest-links/page', ['token' => $token]);
+        self::assertSame(200, $this->statusCode());
+
+        $page = Type\dict(Type\string(), Type\mixed())->coerce(Json\decode((string) $this->client->getResponse()->getContent()));
+
+        return Type\vec(Type\shape([
+            'id' => Type\string(),
+            'kind' => Type\string(),
+            'text' => Type\string(),
+            'lines' => Type\dict(Type\string(), Type\vec(Type\string())),
+        ], true))->coerce($page['hostMessages'] ?? null);
+    }
+
+    private function pageToken(string $guest): string
+    {
+        $link = $this->as('GET', '/api/events/' . $this->eventId . '/guests/' . $guest . '/link');
+
+        return Str\after(Type\string()->coerce($link['url'] ?? null), '/i/') ?? self::fail('no token');
     }
 
     private function agreeToWhatsApp(string $id, string $language = 'en'): void

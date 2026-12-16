@@ -2118,7 +2118,13 @@ describe('seating guests (sc-4013, sc-4016, sc-5030)', () => {
       const one = /^Guest of Amaka Eze(?! \+)/u;
 
       fireEvent.click(row(both)!);
+      expect(
+        screen.getByText('Now pick a table for Guest of Amaka Eze and 1 guest.'),
+      ).toBeDefined();
       press(item(/^Table 3,/u));
+      expect(
+        await screen.findByText('Table 3 has 1 free seat. Guest of Amaka Eze’s party is 2.'),
+      ).toBeDefined();
       fireEvent.click(await screen.findByRole('button', { name: 'Seat just Guest of Amaka Eze' }));
       expect(await screen.findByText('Guest of Amaka Eze is at Table 3.')).toBeDefined();
       expect(row(both)).toBeNull();

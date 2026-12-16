@@ -51,4 +51,14 @@ export const THEIR_CONVERSATIONS = {
       got: 'delivered',
     },
   },
+  /** sc-46343: a first tap starts the conversation: the WhatsApp invitation, then Soirely's one message, which counts as one sent to them. */
+  conversationTapFirst: {
+    messages: 2,
+    latest: {
+      from: 'hosts',
+      text: 'Thank you. We have told Adaeze Obi and Tunde Bakare that you are not coming.',
+      told: ['whatsApp'],
+      got: 'read',
+    },
+  },
 } as const satisfies Record<string, TheirConversation>;

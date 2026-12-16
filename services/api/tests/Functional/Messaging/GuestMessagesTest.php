@@ -1120,6 +1120,16 @@ final class GuestMessagesTest extends ApiTestCase
         $sms = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['sms']]);
         self::assertSame([1, 2], [$sms['people'], Iter\count(Type\vec(Type\mixed())->coerce($sms['cantBeTold']))], Json\encode($sms));
 
+        $whatsApp = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email', 'whatsapp']]);
+        self::assertSame(
+            [['email', 'no_address'], ['whatsapp', 'no_whatsapp_consent']],
+            Vec\map(
+                Type\vec(Type\dict(Type\string(), Type\string()))->coerce(Vec\filter(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($whatsApp['cantBeTold']), static fn (array $guest): bool => 'Joaquín Ruiz' === $guest['name'])[0]['reasons'] ?? []),
+                static fn (array $reason): array => [$reason['channel'], $reason['reason']],
+            ),
+            Json\encode($whatsApp),
+        );
+
         $none = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => []]);
         self::assertSame([0, 3], [$none['people'], $none['of']], Json\encode($none));
         self::assertSame(
@@ -1553,6 +1563,53 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertSame([$emeka], $this->shown($id)['textable'], 'Tomás has no mobile number.');
         $viewer = $this->member('viewer@ire.events', EventRole::CanView);
         self::assertSame([], Type\shape(['message' => Type\shape(['textable' => Type\mixed()], true)], true)->coerce($this->as($viewer, 'GET', $this->messages() . '/' . $id))['message']['textable']);
+    }
+
+    #[Test]
+    public function aGuestWhoSeesTheMessageOnTheirPageIsReachedAfterTheirOnlyDeliveryBounces(): void
+    {
+        $ada = $this->add('Ada', 'ada@example.test');
+        $bisi = $this->add('Bisi', 'bisi@example.test');
+        $this->changeMobile($ada, '+2348031234567');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => ['email']])['id']);
+        $this->work();
+        foreach ([$ada => 'ada', $bisi => 'bisi'] as $guest => $name) {
+            $email = $name . '@example.test';
+            self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => $email, 'Metadata' => ['delivery' => $this->deliveryOf($id, $email)]]);
+            $this->changeEmail($guest, $name . '.new@example.test');
+        }
+
+        $before = $this->shown($id);
+        self::assertSame([['Ada', 'bounced', null], ['Bisi', 'bounced', null]], $this->states($id));
+        self::assertSame([0, 2, [], [$ada]], [$before['reached'], $before['people'], $before['pageSeen'], $before['textable']]);
+        $resend = $this->messages() . '/' . $id . '/resend';
+        $channels = ['channels' => ['email']];
+        $check = $this->as($this->owner, 'POST', $resend . '/check', $channels);
+        self::assertSame([200, 2, 2], [$this->statusCode(), $check['people'], $check['of']]);
+
+        $look = ['token' => $this->pageToken($ada), 'messages' => [$id]];
+        $this->as($this->owner, 'POST', '/api/guest-links/messages/seen', $look);
+        self::assertSame(204, $this->statusCode());
+        self::assertSame([], $this->shown($id)['pageSeen']);
+
+        $this->client->jsonRequest('POST', '/api/guest-links/messages/seen', $look);
+        self::assertSame(204, $this->statusCode());
+
+        $after = $this->shown($id);
+        self::assertSame([$ada => '2026-11-21T13:20:00+00:00'], $after['pageSeen']);
+        self::assertSame([1, 2], [$after['reached'], $after['people']]);
+        self::assertSame([], $after['textable']);
+        $summary = $this->listed();
+        self::assertSame([1, 2], [$summary['reached'], $summary['deliveries']]);
+        $check = $this->as($this->owner, 'POST', $resend . '/check', $channels);
+        self::assertSame([200, 1, 1], [$this->statusCode(), $check['people'], $check['of']]);
+        $this->as($this->owner, 'POST', $resend . '/check', [...$channels, 'guestId' => $ada]);
+        self::assertSame(409, $this->statusCode());
+
+        $sent = $this->as($this->owner, 'POST', $resend, $channels);
+        self::assertSame([202, ['email' => 1]], [$this->statusCode(), $sent['queued']]);
+        $queued = Vec\filter($this->deliveries($id), static fn (array $delivery): bool => 'queued' === $delivery['state']);
+        self::assertSame([$bisi], Vec\map($queued, static fn (array $delivery): mixed => $delivery['guestId']));
     }
 
     #[Test]
@@ -2023,6 +2080,23 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertSame([['Emeka Nwosu', 'queued', null]], $this->states($followUp));
     }
 
+    #[Test]
+    public function aGuestPageShowsAFollowUpOnlyWithItsOriginalMessage(): void
+    {
+        $recipient = $this->add('Ada', 'ada@example.test');
+        $first = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
+        $other = $this->add('Bisi', 'bisi@example.test');
+        $follow = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'And parking', 'follows' => $first])['id']);
+
+        self::assertSame([[$first, null], [$follow, $first]], $this->pageMessageLinks($recipient));
+        self::assertSame([], $this->pageMessageLinks($other));
+
+        // A stale recipient record must not expose a follow-up without its parent.
+        self::service(Connection::class)->executeStatement('UPDATE guest_messages SET went_to = ? WHERE id = ?', [Json\encode([$recipient, $other]), $follow]);
+        self::em()->clear();
+        self::assertSame([], $this->pageMessageLinks($other));
+    }
+
     /** @param list<string> $channels */
     #[Test]
     #[DataProvider('firstMessageChannels')]
@@ -2335,6 +2409,23 @@ final class GuestMessagesTest extends ApiTestCase
             'SELECT credit_balance - credits_held FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
             [$this->organisation->getId()->toRfc4122()],
         ));
+    }
+
+    /** @return list<array{string, ?string}> */
+    private function pageMessageLinks(string $guest): array
+    {
+        $this->client->jsonRequest('POST', '/api/guest-links/page', ['token' => $this->pageToken($guest)]);
+        self::assertSame(200, $this->statusCode());
+        $entries = Type\vec(Type\shape(['id' => Type\string(), 'follows' => Type\nullable(Type\string())], true))->coerce($this->last()['hostMessages'] ?? null);
+
+        return Vec\map($entries, static fn (array $entry): array => [$entry['id'], $entry['follows']]);
+    }
+
+    private function pageToken(string $guest): string
+    {
+        $link = $this->as($this->owner, 'GET', '/api/events/' . $this->eventId . '/guests/' . $guest . '/link');
+
+        return Str\after(Type\string()->coerce($link['url'] ?? null), '/i/') ?? self::fail('no token');
     }
 
     private function messages(): string

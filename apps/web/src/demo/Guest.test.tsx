@@ -103,7 +103,7 @@ describe('the guest’s own page, A · The cover card (sc-31306)', () => {
     );
 
     expect(guestLinks).toEqual(GUEST_PAGES.flatMap((one) => one.states).map((one) => one.to));
-    expect(guestLinks).toHaveLength(100);
+    expect(guestLinks).toHaveLength(104);
   });
 
   it('opens on the cover card: the invitation, the guest, the event, when and where', async () => {
@@ -303,6 +303,10 @@ const SAYS: [string, () => void][] = [
   ['noBox', () => expect(screen.queryByRole('textbox')).toBeNull()],
   ['noBoxOpen', () => screen.getByText(/^Your message wasn’t sent\./u)],
   ['followUps', () => screen.getByText(/^The side door on Dorset Square/u)],
+  ['writeFirst', () => screen.getByLabelText('Write to Adaeze Obi and Tunde Bakare')],
+  ['writeFirstSent', () => screen.getByText(/^Sent · Tue, Nov 3 · 09:41$/u)],
+  ['writeFirstAnswered', () => screen.getByLabelText('Write to Adaeze Obi and Tunde Bakare')],
+  ['noteNoBox', () => expect(screen.queryByRole('textbox')).toBeNull()],
   ['noteInvitation', () => screen.getByText(/^We would love you there with us\./u)],
   ['noteAmongMessages', () => screen.getByText(/^We would love you there with us\./u)],
   [
@@ -1276,6 +1280,29 @@ describe('the hosts’ notes, entries in Messages (pm, 13 Nov, on ux’s #44753)
 
     expect(metas()).toEqual(['A note from Adaeze Obi and Tunde Bakare · Tue, Oct 20 · 10:00']);
     expect(screen.getByLabelText('Write to Adaeze Obi and Tunde Bakare')).toBeDefined();
+  });
+
+  it('before the hosts write, Messages holds the box alone, and the guest writes first (ux, on dev3’s #182255)', async () => {
+    await guest('writeFirst');
+
+    expect(screen.getByRole('heading', { name: 'Messages' })).toBeDefined();
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+    expect(screen.getByLabelText('Write to Adaeze Obi and Tunde Bakare')).toBeDefined();
+  });
+
+  it('after the guest answers, the box still stands alone before the hosts write (pm, #182781)', async () => {
+    await guest('writeFirstAnswered');
+
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+    expect(screen.getByLabelText('Write to Adaeze Obi and Tunde Bakare')).toBeDefined();
+  });
+
+  it('with writing off, the invitation’s note opens Messages without a box (pm, #182781)', async () => {
+    await guest('noteNoBox');
+
+    expect(screen.getByRole('heading', { name: 'Messages' })).toBeDefined();
+    expect(screen.getByText(/^We would love you there with us\./u)).toBeDefined();
+    expect(screen.queryByRole('textbox')).toBeNull();
   });
 
   it('the invitation’s note sits by time among the hosts’ messages, under the same kind of header', async () => {

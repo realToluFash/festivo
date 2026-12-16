@@ -174,8 +174,8 @@ export interface Guest {
   needs: Needs;
   /** sc-3775: the one group they are in, by id; their companions follow them. Absent is No group. */
   group?: string;
-  /** sc-1291: the answer link the reply was confirmed from; absent is the page itself, which shows no source. */
-  via?: 'emailLink';
+  /** sc-1291: the answer link the reply was confirmed from; absent is the page itself, which shows no source. sc-46343 adds WhatsApp's button and answer link. */
+  via?: ReplyVia;
   /** sc-4328: each reply receipt that fell due, sent or not (sc-3942's delivery record, AC, not yet built). */
   receipts?: readonly Receipt[];
   /** sc-4328's fr and pt states: the rows' words at their length. */
@@ -1840,9 +1840,28 @@ function everyoneReplied(list: readonly Guest[]): Guest[] {
   );
 }
 
+export type ReplyVia = 'emailLink' | 'whatsAppButton' | 'whatsAppLink';
+
+/** sc-46343: Kwame's Not coming from a tap in the WhatsApp invitation, his first, which started his conversation; Sophie's Coming sent from the page its Yes button opened. */
+function fromWhatsApp(list: readonly Guest[]): Guest[] {
+  return list.map((one) => {
+    if (one.id === 'kwame')
+      return {
+        ...one,
+        reply: 'notComing' as const,
+        replied: RECEIPT_TODAY,
+        receipts: [],
+        via: 'whatsAppButton' as const,
+      };
+    if (one.id === 'sophie') return { ...one, via: 'whatsAppLink' as const };
+
+    return one;
+  });
+}
+
 /** sc-1291: a reply confirmed from an email answer link; the rest, the text's link among them, from the page itself. */
 function fromLinks(list: readonly Guest[]): Guest[] {
-  const via: Partial<Record<string, 'emailLink'>> = {
+  const via: Partial<Record<string, ReplyVia>> = {
     sophie: 'emailLink',
   };
 
@@ -2013,6 +2032,10 @@ export const GUESTS_STATES = [
   {
     key: 'replyFromLink',
     name: 'Where a reply came from: the email link, or the page itself (sc-1291)',
+  },
+  {
+    key: 'replyFromWhatsApp',
+    name: 'Where a reply came from: the WhatsApp button, and the conversation it started (sc-46343)',
   },
   { key: 'receiptSending', name: 'Reply received: Sending… (sc-4328)' },
   { key: 'receiptSent', name: 'Reply received: Sent, accepted with no report yet' },
@@ -2544,6 +2567,14 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
       return { ...start, list: noCompanionWaiting(start.list) };
     case 'replyFromLink':
       return column(guestPane('sophie'), { choice: 'all', list: fromLinks(start.list) });
+    case 'replyFromWhatsApp':
+      return column(
+        guestPane('kwame', { conversation: THEIR_CONVERSATIONS.conversationTapFirst }),
+        {
+          choice: 'all',
+          list: fromWhatsApp(start.list),
+        },
+      );
     case 'receiptSending':
     case 'receiptSent':
     case 'receiptDelivered':
@@ -3286,6 +3317,7 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
     'everyoneReplied',
     'noCompanionsWaiting',
     'replyFromLink',
+    'replyFromWhatsApp',
     'closesToday',
     'closesLater',
     'repliesClosedLive',

@@ -163,6 +163,26 @@ const WHATSAPP_ONLY: Figures = {
   credits: 20,
 };
 
+/** Texts and email, no WhatsApp: the SMS-only hold (sc-4330, #182411). */
+const TEXTS_ONLY: Figures = {
+  ...STANDARD,
+  pills: [
+    { channel: 'email', count: 128 },
+    { channel: 'sms', count: 30 },
+  ],
+  credits: 30,
+  balance: 20,
+};
+
+/** Four guests reached by text alone: no email, no WhatsApp (sc-4330, #182411). */
+const TEXTS_NO_EMAIL: Figures = {
+  count: 4,
+  pills: [{ channel: 'sms', count: 4 }],
+  unreachable: [],
+  credits: 4,
+  balance: 3,
+};
+
 /** Four guests reached by WhatsApp alone: no email, no texts (sc-171830, #175688). */
 const WHATSAPP_NO_EMAIL: Figures = {
   count: 4,
@@ -294,7 +314,9 @@ export function heldWords(figures: Figures, t: Translate): string | null {
 
   if (hold != null) return t(`tellGuests.${hold.key}`, { count: hold.count });
 
-  return toldByTexts > 0 ? t('eventMessages.smsHeld', { count }) : null;
+  if (toldByTexts === 0) return null;
+
+  return many(reached('email') > 0 ? 'textsHeld' : 'textsHeldNoEmail', count);
 }
 
 /** The quiet-hours line names exactly the paid channels in the audience, as the credits line does (sc-171830). */
@@ -446,6 +468,16 @@ const SEEDS: Partial<Record<TellState, TellSeed>> = {
     page: 'moved',
     changes: [START],
     figures: { ...WHATSAPP_NO_EMAIL, held: 2 },
+  },
+  tellHeldTexts: {
+    page: 'moved',
+    changes: [START],
+    figures: { ...TEXTS_ONLY, held: 10 },
+  },
+  tellHeldTextsNoEmail: {
+    page: 'moved',
+    changes: [START],
+    figures: { ...TEXTS_NO_EMAIL, held: 1 },
   },
   tellQuiet: {
     page: 'moved',

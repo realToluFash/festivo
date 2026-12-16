@@ -31,9 +31,11 @@ import {
 } from '@soirely/api-client';
 import type { TFunction } from 'i18next';
 import {
+  type Dispatch,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
+  type SetStateAction,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -88,6 +90,7 @@ import {
   receiptGroups,
   type Show,
   type WhoItReached,
+  formatTimeOfDay,
   showAfter,
   addressFixesOf,
   emailFailed,
@@ -123,6 +126,7 @@ import {
   type Groups,
   deletedGroups,
   groupsOf,
+  listSection,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useMatch, useNavigate } from 'react-router';
@@ -133,7 +137,7 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { STOPPED_FOCUS, StoppedNotice, StoppedSlot } from '../../../components/MessagesStopped.tsx';
 import { SearchField } from '../../../components/SearchField.tsx';
 import { Menu, Tag } from '../../../components/SettingsParts.tsx';
-import { currentLocale } from '../../../i18n/index.ts';
+import { currentLocale, dateLocale } from '../../../i18n/index.ts';
 import {
   refusalWords as stoppedRefusalWords,
   stoppedAtOf,
@@ -182,7 +186,6 @@ import {
   leftOutWords,
   sameIds,
   type LeftOut,
-  listSection,
   type ListItem,
   newestFirst,
   noteTooLong,
@@ -366,6 +369,8 @@ interface Desk {
   guestRetry: { attempt: number; pending: boolean };
   retryGuests: () => void;
   whyOff: string | undefined;
+  /** The words `whyOff` names, said again above Who it reached's Resend as the demo's `closedReached` draws them. */
+  whyOffWords: string | undefined;
   focus: (key: string, options?: { stay?: boolean }) => void;
   /** A part a pane loads by itself has come in, so a focus waiting for it lands now. */
   shown: () => void;
@@ -373,7 +378,7 @@ interface Desk {
   say: (words: string, then?: () => void) => void;
   /** The Cancel that did not stop a message, said with it until the next send (sc-134174). */
   missed: Missed | null;
-  miss: (missed: Missed | null) => void;
+  miss: Dispatch<SetStateAction<Missed | null>>;
 }
 
 /** Which message, its line, and how many Cancels have failed on it, so a repeat with the same words is said again. */
@@ -412,6 +417,8 @@ export function MessagesArea({
   const [list, setList] = useState<ListLoad>({ kind: 'loading' });
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
   const [missed, setMissed] = useState<Missed | null>(null);
+  /** A message's pane goes while New is open, so the late yes and a reread that both confirm one Cancel are told apart here. */
+  const backInTheBoxOnce = useRef(new Set<string>());
   const [held, setHeld] = useState<HeldMessage[]>([]);
   const [people, setPeople] = useState<ConversationList | null>(null);
   const [keys, setKeys] = useState(singleKeysOn);
@@ -638,6 +645,7 @@ export function MessagesArea({
     guestRetry,
     retryGuests,
     whyOff: closed == null ? undefined : whyId,
+    whyOffWords: closed == null ? undefined : t(`eventMessages.${closed}`),
     focus,
     shown,
     say,
@@ -1471,6 +1479,8 @@ export function MessagesArea({
                 focus('heading');
               }}
               onCancelled={(message) => {
+                if (backInTheBoxOnce.current.has(message.id)) return;
+                backInTheBoxOnce.current.add(message.id);
                 const draft =
                   sent.current?.id === message.id ? sent.current : sentNew.current.get(message.id);
                 const invite = draft?.invite ?? message.kind === 'invitation';
@@ -4853,20 +4863,23 @@ function MessagePane({
     const stop = () => api.stopGuestMessageCountdown(desk.event.id, one.id);
     const cancelOutsideGate = one.kind === 'message' && one.goes !== 'later';
     const answer = cancelOutsideGate ? stop() : gate.write(stop);
-    cancelAnswered(answer, () => countdownRunOut(one))
-      .then(
-        (restored) => {
-          if (one.goes !== 'later' || restored != null) holdCountdown(one, null);
-          stopped(one, restored == null ? undefined : { message: restored, at: Date.now() });
-        },
-        (error: unknown) => {
-          const refusal = cancelRefusal(error, countdownRunOut(one));
-          if (one.goes !== 'later' || refusal !== 'cancelled') holdCountdown(one, null);
-          if (refusal === 'cancelled') return stopped(one);
-          desk.miss({ id: one.id, line: refusal, tries: tries + 1 });
-          setOver((n) => n + 1);
-        },
-      )
+    const confirmed = (restored: GuestMessageDetails | undefined) => {
+      if (one.goes !== 'later' || restored != null) holdCountdown(one, null);
+      stopped(one, restored == null ? undefined : { message: restored, at: Date.now() });
+    };
+    cancelAnswered(answer, () => countdownRunOut(one), {
+      late: (restored) => {
+        desk.miss((missed) => (missed?.id === one.id ? null : missed));
+        confirmed(restored);
+      },
+    })
+      .then(confirmed, (error: unknown) => {
+        const refusal = cancelRefusal(error, countdownRunOut(one));
+        if (one.goes !== 'later' || refusal !== 'cancelled') holdCountdown(one, null);
+        if (refusal === 'cancelled') return stopped(one);
+        desk.miss({ id: one.id, line: refusal, tries: tries + 1 });
+        setOver((n) => n + 1);
+      })
       .finally(() => {
         stopping.current.delete(one.id);
       });
@@ -5247,8 +5260,8 @@ function headWords(message: GuestMessageDetails, t: TFunction): string {
   const [channels] = channelsWords(message.channels, t, HEAD_CHANNEL_KEY);
   const page =
     channels == null
-      ? t('eventMessages.headOnTheirPage')
-      : t('eventMessages.headToldBy', { channels });
+      ? t('eventMessages.headOnTheirPage', { count: message.people })
+      : t('eventMessages.headToldBy', { count: message.people, channels });
 
   return [to, count, page].filter(Boolean).join(' · ');
 }
@@ -5821,7 +5834,7 @@ function ReachedPane({
 
 type ReachMessage = Pick<
   GuestMessageDetails,
-  'channels' | 'deliveries' | 'untold' | 'noRecipientsLeft'
+  'channels' | 'deliveries' | 'untold' | 'noRecipientsLeft' | 'pageSeen'
 > &
   Partial<Pick<GuestMessageDetails, 'textable' | 'told' | 'updated'>> &
   Pick<AutomaticSendDetails, 'noEmailGuests' | 'recoveryGuests'>;
@@ -5884,6 +5897,7 @@ function ReachedList({
           noEmail: message.noEmailGuests,
           now: now.getTime(),
           told: message.told,
+          pageSeen: message.pageSeen,
           untold: message.untold,
         });
   const shown =
@@ -6129,6 +6143,8 @@ function ReachedList({
                 {guests.map(({ guestId, name: named, lines }) => {
                   const name = named ?? '';
                   const told = message.told?.[guestId];
+                  const pageSeen = message.pageSeen;
+                  const seenAt = pageSeen?.[guestId];
                   const updated = message.updated?.[guestId] ?? [];
                   const notReached = group !== 'reached' && group !== 'told';
                   const suppressedHere =
@@ -6209,6 +6225,17 @@ function ReachedList({
                                     when: whenWords(told.at, desk.event.timeZone),
                                   })}
                                 </strong>
+                              </span>
+                            </li>
+                          )}
+                          {pageSeen != null && (
+                            <li>
+                              <span>
+                                {seenAt == null
+                                  ? t('eventMessages.pageNotSeen')
+                                  : t('eventMessages.pageSeenAt', {
+                                      time: formatTimeOfDay(seenAt, dateLocale()),
+                                    })}
                               </span>
                             </li>
                           )}
@@ -6365,6 +6392,9 @@ function ReachedList({
           );
         })}
       </div>
+      {sends && desk.manage && resendable > 0 && desk.whyOffWords != null && (
+        <WhyNot words={desk.whyOffWords} />
+      )}
       {sends && desk.manage && resendable > 0 && halt.stop != null && (
         <StoppedNotice
           organisation={halt.stop.organisation}

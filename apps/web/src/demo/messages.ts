@@ -3924,6 +3924,7 @@ export function inviteCheck(
     balance,
     groups,
     draft.invite?.wa,
+    draft.invite?.remindersSms === true,
   );
 }
 
@@ -4061,7 +4062,7 @@ const CHANGE_NOTE =
 const CHANGE_REACH = {
   count: 130,
   reached: 128,
-  channels: ['email', 'sms', 'whatsApp'],
+  channels: ['email', 'sms'],
   note: CHANGE_NOTE,
 } as const;
 
@@ -4146,7 +4147,11 @@ export function changeOutOf(
       subject: '',
       body: reach.note === '' ? [] : [{ kind: 'text', text: reach.note }],
       to: { kind: 'all' },
-      ticks: { email: true, sms: true, whatsApp: true },
+      ticks: {
+        email: reach.channels.includes('email'),
+        sms: reach.channels.includes('sms'),
+        whatsApp: reach.channels.includes('whatsApp'),
+      },
     }),
     change: {
       items: changes.map((told) => told.item),
@@ -4807,6 +4812,18 @@ function stateSeedOf(state: MessagesState | null): Inbox {
 function noticeSeed(base: Inbox, notice: NoticeCase): Inbox {
   const seeded: Inbox = { ...base, notice, pane: { kind: 'convo', id: notice.id } };
 
+  if (notice.answered != null && notice.id !== 'unknown') {
+    const { seen } = notice.answered;
+    const answer: Answer = {
+      text: ANSWERS[notice.id] ?? '',
+      at: '09:20',
+      stage: seen == null ? 'told' : 'seen',
+      untold: true,
+      ...(seen == null ? {} : { seen }),
+    };
+
+    return { ...seeded, answers: { ...base.answers, [notice.id]: [answer] } };
+  }
   if (notice.ask != null) return { ...seeded, balance: 2 };
   if (notice.id === 'valentina') return { ...seeded, present: [...ALL, 'valentina'] };
   if (notice.id === 'unknown') return { ...seeded, matched: MATCHES[0]?.name ?? null };

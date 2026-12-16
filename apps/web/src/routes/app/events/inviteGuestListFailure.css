@@ -8,3 +8,7 @@
 .mgi-list-failed .mg-why > svg {
   color: var(--colorBrokenText);
 }
+
+.mgi-list-failed .desk-text {
+  margin-inline: 0;
+}

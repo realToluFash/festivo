@@ -1,6 +1,12 @@
 import { hostsLine } from '@soirely/domain';
 
-import { invitedGuest, invitedPlan, remindersCredits, remindersLine } from './automaticMessages.ts';
+import {
+  type RemindersTick,
+  invitedGuest,
+  invitedPlan,
+  remindersCheck,
+  remindersCredits,
+} from './automaticMessages.ts';
 import { demoWords } from './demoWords.ts';
 import { CLOCKS, type SampleEvent } from './events.ts';
 import { DRAFT, type Guest, notYetInvited, replyByOf, sampleGuests } from './guests.ts';
@@ -31,6 +37,7 @@ const LIVE_BEHIND: readonly MakeLiveState[] = [
   'makeLiveOffer',
   'makeLiveOfferEmail',
   'makeLiveOfferOne',
+  'makeLiveOfferNoEmail',
   'makeLiveOfferWaits',
   'makeLiveOfferPart',
   'makeLiveOfferWhatsApp',
@@ -95,6 +102,7 @@ export function phaseOf(state: MakeLiveState | null): Phase | null {
       return { at: 'making' };
     case 'makeLiveOffer':
     case 'makeLiveOfferEmail':
+    case 'makeLiveOfferNoEmail':
     case 'makeLiveOfferOne':
     case 'makeLiveOfferWaits':
     case 'makeLiveOfferPart':
@@ -145,6 +153,8 @@ export interface Offer {
   whatsAppCredits: number;
   /** What Reminders to answer's sends still to go would then take for these guests invited by SMS, if nobody answers: one invited by WhatsApp is reminded by email (sc-5937). */
   reminders: number;
+  /** Of those, the guests with no email address, who get no reminder without SMS (sc-163997). */
+  missed: number;
 }
 
 /** Who has agreed to WhatsApp in the states that send it, and the category Meta approved the template in. */
@@ -161,6 +171,8 @@ function waitingOn(id: string, state: MakeLiveState | null): Guest[] {
   switch (state) {
     case 'makeLiveOfferEmail':
       return waiting.map((one) => ({ ...one, phone: null }));
+    case 'makeLiveOfferNoEmail':
+      return waiting.map((one) => (one.id === 'ryan' ? { ...one, email: null } : one));
     case 'makeLiveOfferOne':
       return waiting.filter((one) => one.email != null && one.phone == null).slice(0, 1);
     case 'makeLiveOfferNobody':
@@ -212,14 +224,17 @@ export function offerOf(event: SampleEvent, state: MakeLiveState | null): Offer 
     wa.agreed.includes(one.id) &&
     !(wa.category === 'marketing' && one.phone.country === 'US');
   const sentWhatsApp = guests.filter(byWhatsApp);
-  const reminded = guests.flatMap((one, at) =>
+  const remindedOf = (one: Guest, at: number) =>
     invitedGuest(
       at,
       greetingOf(oneGuestOf(one)),
       one.phone?.country,
       byWhatsApp(one) ? 'whatsApp' : 'sms',
-    ),
-  );
+    );
+  const reminded = guests.flatMap(remindedOf);
+  const missed = guests.filter(
+    (one, at) => one.email == null && !byWhatsApp(one) && remindedOf(one, at).length > 0,
+  ).length;
 
   return {
     count: guests.length,
@@ -248,6 +263,7 @@ export function offerOf(event: SampleEvent, state: MakeLiveState | null): Offer 
       invitedPlan(CLOCKS.rest, event.startsAt.slice(0, 10), replyByIn(event), reminded),
       about,
     ),
+    missed,
   };
 }
 
@@ -255,19 +271,25 @@ export interface Cost {
   credits: string | null;
   either: string | null;
   waits: readonly string[] | null;
-  /** Under the credit lines, and only with them: never while they load or cannot be worked out. */
+  /** Under the credit lines, and only with them: never while they load or cannot be worked out. sc-5937's line while the reminders' SMS is on, sc-163997's checkbox while it is off. */
   reminders: string | null;
+  tick: RemindersTick | null;
 }
 
 /** Messaging B's credits line when the balance covers every text; sc-3963's wait lines in Credits after sending's place when it does not, a text going only when its whole cost is covered. */
-export function costOf(offer: Offer, remindersOn = true): Cost {
+export function costOf(offer: Offer, remindersOn = true, smsOn = false): Cost {
   const cost = linesOf(offer);
   const shown = cost.credits != null || cost.waits != null;
+  const check = remindersCheck(offer.reminders, offer.missed, remindersOn, smsOn);
 
-  return { ...cost, reminders: shown ? remindersLine(offer.reminders, remindersOn) : null };
+  return {
+    ...cost,
+    reminders: shown ? check.line : null,
+    tick: shown ? check.tick : null,
+  };
 }
 
-function linesOf(offer: Offer): Omit<Cost, 'reminders'> {
+function linesOf(offer: Offer): Omit<Cost, 'reminders' | 'tick'> {
   const { texts, balance, whatsAppCredits } = offer;
   const textCost = texts.reduce((sum, credits) => sum + credits, 0);
   const needs = textCost + whatsAppCredits;

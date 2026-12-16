@@ -455,6 +455,42 @@ describe('the head of an opened message (sc-117928)', () => {
   });
 
   it.each([
+    [1, 1, false],
+    [1, 1, true],
+    [4, 4, false],
+    [4, 4, true],
+    [1, 0, false],
+    [1, 0, true],
+  ])(
+    'uses the original change audience of %i with %i remaining and channels %s',
+    (people, followUpRecipients, toldByChannels) => {
+      const translate = vi.fn(words);
+      const channels: Parameters<typeof headLine>[1]['channels'] = toldByChannels
+        ? ['email', 'sms']
+        : [];
+      const receipt = {
+        ...sent,
+        kind: 'change' as const,
+        channels,
+        people,
+        followUpRecipients,
+        noRecipientsLeft: followUpRecipients === 0,
+      };
+
+      headLine(translate as unknown as TFunction, receipt, 'en');
+
+      if (toldByChannels) {
+        expect(translate).toHaveBeenCalledWith('eventMessages.headToldBy', {
+          count: people,
+          channels: 'Email and SMS',
+        });
+      } else {
+        expect(translate).toHaveBeenCalledWith('eventMessages.headOnTheirPage', { count: people });
+      }
+    },
+  );
+
+  it.each([
     ['one channel', ['email'], 'To all guests · 96 · on their page · told by Email'],
     ['two', ['email', 'sms'], 'To all guests · 96 · on their page · told by Email and SMS'],
     [
@@ -1076,6 +1112,19 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
     expect(
       followChip(t, { audience: 'conditions', conditions: [{ type: 'notReplied' }] }, 1, 'en'),
     ).toBe('eventMessages.hasntReplied · 1');
+  });
+
+  it('shows only the audience in the chip for a removed or erased guest', () => {
+    const change = {
+      ...first,
+      kind: 'change',
+      audience: 'chosen',
+      changeAudience: { kind: 'link', name: null, mixed: false, gone: true },
+    } as const;
+    const translate = vi.fn(t);
+
+    expect(followChip(translate, change, 1, 'en')).toBe('tellGuests.goneAudience');
+    expect(translate).toHaveBeenCalledExactlyOnceWith('tellGuests.goneAudience');
   });
 });
 

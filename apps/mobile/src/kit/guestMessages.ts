@@ -74,6 +74,13 @@ export function sentMessageTime(
     : messageDateTime(message.sentAt, timeZone, locale);
 }
 
+/** A channel line's time: alone today, with its date on an earlier day ("Dec 13, 12:31"), today being the event's. */
+export function reachWhen(at: string, now: Date, timeZone: string, locale: string): string {
+  return wallDay(at, timeZone) === wallDay(now, timeZone)
+    ? formatEventClock(at, timeZone, locale)
+    : messageDateTime(at, timeZone, locale);
+}
+
 export function beforeDeliveryWhen(
   at: string,
   now: Date,
@@ -516,8 +523,9 @@ export function headLine(
 
   const page =
     message.channels.length === 0
-      ? t('eventMessages.headOnTheirPage')
+      ? t('eventMessages.headOnTheirPage', { count: message.people })
       : t('eventMessages.headToldBy', {
+          count: message.people,
           channels: listFormat(locale, { type: 'conjunction' }).format(
             message.channels.map((channel) => t(HEAD_CHANNEL_WORD[channel])),
           ),
@@ -650,6 +658,15 @@ function waitsForMorning(delivery: GuestMessageDelivery): boolean {
   return delivery.state === 'queued' && delivery.waitsForMorning === true;
 }
 
+function arrived(delivery: GuestMessageDelivery, now: number | undefined): boolean {
+  return (
+    (delivery.state === 'sent' && !unconfirmed(delivery, now)) ||
+    delivery.state === 'delivered' ||
+    delivery.state === 'read' ||
+    delivery.state === 'reported_as_spam'
+  );
+}
+
 function unconfirmed(delivery: GuestMessageDelivery, now: number | undefined): boolean {
   return delivery.state === 'sent' && receiptGroupOf(delivery, now) === 'notConfirmed';
 }
@@ -659,6 +676,8 @@ export interface ReadAt {
   now?: number | undefined;
   locale: string;
   showAddress?: boolean;
+  /** Who it reached times only a line that arrived; a line that did not carries its reason alone (ux, Settled 15 Dec on sc-3966). */
+  arrivedOnly?: boolean;
 }
 
 function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
@@ -738,7 +757,7 @@ export function deliveryLines(
   t: TFunction,
   delivery: GuestMessageDelivery,
   when: (at: string) => string,
-  { now, locale, showAddress = true }: ReadAt,
+  { now, locale, showAddress = true, arrivedOnly = false }: ReadAt,
 ): string[] {
   if (receiptGroupOf(delivery) === 'stopped') return [];
 
@@ -752,6 +771,7 @@ export function deliveryLines(
         ? t('eventMessages.deliveryNotConfirmed')
         : whyWords(t, delivery),
     delivery.at == null ||
+    (arrivedOnly && !arrived(delivery, now)) ||
     waits ||
     notConfirmed ||
     (delivery.state === 'not_sent' && delivery.reason === 'no_address') ||
@@ -834,6 +854,10 @@ export function followChip(
   people: number,
   locale: string,
 ): string {
+  if (first.kind === 'change' && first.changeAudience?.gone === true) {
+    return t('tellGuests.goneAudience');
+  }
+
   const only = first.conditions?.length === 1 ? first.conditions[0]?.type : undefined;
   const audience =
     first.audience === 'all'

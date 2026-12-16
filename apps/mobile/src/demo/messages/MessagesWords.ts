@@ -155,6 +155,7 @@ export const W = {
   changeToMenu: 'To guests who need to choose again',
   changeToEach: 'To the guests affected by each change',
   changeToGone: 'To a guest no longer on the guest list',
+  goneAudience: 'A guest no longer on the guest list',
   londonTime: 'London time',
   chooseGuest: 'Choose the guest',
   whoIsThis: 'Who is this?',
@@ -373,6 +374,9 @@ export const say = {
   tellCredits: (count: number, texts: boolean, whatsApp: boolean) =>
     liveCounted(usesKey(texts, whatsApp), count),
   balanceAfter: (after: string) => `Balance after sending: ${after} credits.`,
+  /** The SMS-only top-up line, in the WhatsApp family's shape, for sc-4330's #182411. */
+  textsHeld: (count: number, email: boolean) =>
+    `${count === 1 ? '1 text' : `${count} texts`} will wait until you top up.${email ? ' Every email still goes.' : ''}`,
   startMoved: (now: string, was: string) => `The start time is now ${now} (was ${was}).`,
   dateMoved: (now: string, was: string) => `The date is now ${now} (was ${was}).`,
   datesMoved: (now: string, was: string) => `The dates are now ${now} (was ${was}).`,

@@ -81,6 +81,7 @@ export interface HostsAnswer {
   sentBy: string;
   at: string;
   deliveries: GuestMessageDelivery[];
+  pageSeenAt?: string | null;
 }
 
 export type ConversationItem = TheirWords | HostsAnswer;
@@ -94,7 +95,14 @@ export interface ConversationSender {
   address?: string;
 }
 
+export interface PageWritingStop {
+  at: string;
+  by: string;
+  byYou: boolean;
+}
+
 export interface Conversation {
+  pageWritingStop?: PageWritingStop | null;
   key: string;
   kind: 'guest' | 'sender';
   guestId?: string;
