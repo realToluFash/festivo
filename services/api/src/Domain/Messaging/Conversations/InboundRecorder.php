@@ -16,6 +16,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Psl\Str;
 use Psr\Clock\ClockInterface;
+use SensitiveParameter;
 use Symfony\Component\Uid\Uuid;
 
 /** Keeps what a guest or an unknown sender wrote to an event (sc-3976), once per provider id, and tells the event's Messages to ask again. */
@@ -28,7 +29,7 @@ final readonly class InboundRecorder
     ) {
     }
 
-    public function record(InboundMatch $match, InboundChannel $channel, InboundKind $kind, string $sender, string $body, int $attachmentsDropped = 0, ?string $providerId = null): ?InboundMessage
+    public function record(InboundMatch $match, InboundChannel $channel, InboundKind $kind, string $sender, string $body, int $attachmentsDropped = 0, ?string $providerId = null, #[SensitiveParameter] ?string $pageTokenHash = null): ?InboundMessage
     {
         if (null !== $providerId && null !== $this->entityManager->getRepository(InboundMessage::class)->findOneBy(['providerId' => $providerId])) {
             return null;
@@ -48,11 +49,14 @@ final readonly class InboundRecorder
             $match->sharedBy,
             $providerId,
             $this->clock->now(),
+            $pageTokenHash,
         );
 
         $this->entityManager->persist($message);
         $this->entityManager->flush();
-        $this->realtimePublisher->publish(RealtimeTopic::EventReplies, $match->eventId, []);
+        if (null === $pageTokenHash) {
+            $this->realtimePublisher->publish(RealtimeTopic::EventReplies, $match->eventId, []);
+        }
 
         return $message;
     }

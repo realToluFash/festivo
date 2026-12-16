@@ -8463,6 +8463,14 @@ export class ApiClient {
     );
   }
 
+  async sendGuestPageMessage(token: string, body: string): Promise<{ receivedAt: string }> {
+    return this.post<{ receivedAt: string }>(
+      '/api/guest-links/messages',
+      { token, body },
+      { anonymous: true },
+    );
+  }
+
   async markGuestMessagesSeen(token: string, messages: readonly string[]): Promise<void> {
     await this.post<undefined>('/api/guest-links/messages/seen', { token, messages });
   }

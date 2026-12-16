@@ -9,6 +9,7 @@ use App\Enum\InboundKind;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use SensitiveParameter;
 use Symfony\Component\Uid\Uuid;
 
 /** What a guest, or a sender no guest matches, wrote to an event's hosts (sc-3976). Its words are kept as written; only its guest changes, when a member matches its sender. */
@@ -61,7 +62,10 @@ class InboundMessage
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $receivedAt;
 
-    public function __construct(Uuid $id, Event $event, ?Guest $guest, InboundChannel $channel, InboundKind $kind, string $sender, string $body, int $attachmentsDropped, int $sharedBy, ?string $providerId, DateTimeImmutable $receivedAt)
+    #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
+    private ?string $pageTokenHash;
+
+    public function __construct(Uuid $id, Event $event, ?Guest $guest, InboundChannel $channel, InboundKind $kind, string $sender, string $body, int $attachmentsDropped, int $sharedBy, ?string $providerId, DateTimeImmutable $receivedAt, #[SensitiveParameter] ?string $pageTokenHash = null)
     {
         $this->id = $id;
         $this->event = $event;
@@ -74,6 +78,7 @@ class InboundMessage
         $this->sharedBy = $sharedBy;
         $this->providerId = $providerId;
         $this->receivedAt = $receivedAt;
+        $this->pageTokenHash = $pageTokenHash;
     }
 
     public function getId(): Uuid

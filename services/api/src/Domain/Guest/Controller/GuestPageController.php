@@ -19,6 +19,7 @@ use App\Domain\Menu\Pick\MealPicks;
 use App\Domain\Menu\Pick\ServedMeals;
 use App\Domain\Messaging\GuestMessages\GuestMessageLooks;
 use App\Domain\Messaging\GuestMessages\GuestPageMessages;
+use App\Domain\Messaging\GuestMessages\GuestPageMessageSender;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\RunOfShow\GuestProgramme;
 use App\Domain\Seating\SharedSeats;
@@ -36,6 +37,7 @@ use App\Http\Input;
 use App\Locale\SupportedLocales;
 use App\Realtime\SubscriberTokenIssuer;
 use App\Repository\GuestRepository;
+use DateTimeInterface;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
@@ -72,6 +74,7 @@ final readonly class GuestPageController
         private WhatsAppConsents $whatsAppConsents,
         private GuestAskAgain $guestAskAgain,
         private GuestPageMessages $guestPageMessages,
+        private GuestPageMessageSender $guestPageMessageSender,
         private GuestMessageLooks $guestMessageLooks,
         private MembershipDirectoryInterface $membershipDirectory,
         private Security $security,
@@ -84,6 +87,16 @@ final readonly class GuestPageController
     public function page(Request $request): JsonResponse
     {
         return $this->answered($this->guest($request));
+    }
+
+    #[Route('/api/guest-links/messages', name: 'guest_links_messages_send', methods: ['POST'])]
+    #[PublicAccess]
+    public function sendMessage(Request $request): JsonResponse
+    {
+        $body = Input::body($request, Type\shape(['token' => Type\string(), 'body' => Type\string()]));
+        $at = $this->guestPageMessageSender->send($body['token'], $body['body']);
+
+        return new JsonResponse(['receivedAt' => $at->format(DateTimeInterface::ATOM)], Response::HTTP_CREATED);
     }
 
     #[Route('/api/guest-links/messages/seen', name: 'guest_links_messages_seen', methods: ['POST'])]

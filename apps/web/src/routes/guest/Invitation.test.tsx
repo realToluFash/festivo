@@ -13,12 +13,15 @@ import { routes } from '../index.tsx';
 const TOKEN = 'goJP8j72G8dKsdGysCtB7qA4o2SdVzDrjFodz60tDDc';
 const ADAEZE = 'Chief Mrs Adaeze Okonkwo-Williams';
 
-type Answer = { status: number; body?: unknown };
+type Answer = { status: number; body?: unknown; retryAfter?: string };
 
-function json({ status, body }: Answer): Response {
+function json({ status, body, retryAfter }: Answer): Response {
   return new Response(body === undefined ? null : JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' },
+    headers: {
+      'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json',
+      ...(retryAfter == null ? {} : { 'Retry-After': retryAfter }),
+    },
   });
 }
 
@@ -128,6 +131,52 @@ afterEach(async () => {
 });
 
 describe("a guest's own link", () => {
+  it.each([
+    [12, '120', /Try again at 12:02/u],
+    [23, '3600', /Try again on .* at 00:58/u],
+    [12, undefined, /Try again later/u],
+  ])('keeps the draft after a 429 with Retry-After %s / %s', async (hour, retryAfter, words) => {
+    const start = new Date(2026, 11, 16, hour, hour === 23 ? 58 : 0);
+    vi.setSystemTime(start);
+    const { sent } = api({
+      '/api/guest-links/page': [
+        {
+          status: 200,
+          body: {
+            ...PAGE,
+            hostMessages: [
+              { id: 'first', at: '2026-12-10T10:00:00Z', kind: 'message', text: 'First message' },
+            ],
+          },
+        },
+      ],
+      '/api/guest-links/messages': [
+        {
+          status: 429,
+          body: {
+            type: 'https://soirely.com/errors/too_many_attempts',
+            title: 'Too many attempts',
+            status: 429,
+          },
+          ...(retryAfter != null ? { retryAfter } : {}),
+        },
+      ],
+    });
+    open();
+
+    const draft = '  Where should I park?';
+    const box = await screen.findByRole('textbox', { name: /Write to Amara and Tobi/u });
+    fireEvent.change(box, { target: { value: draft } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByText(words)).toBeTruthy();
+    expect(box).toHaveProperty('value', draft);
+    expect(sent).toContainEqual({
+      path: '/api/guest-links/messages',
+      body: { token: TOKEN, body: draft.trim() },
+    });
+  });
+
   it('shows the whole invitation note before answering and groups later follow-ups with their first message', async () => {
     const note = `A line with https://example.test/guest\n\n${'x'.repeat(9900)}`;
     api({

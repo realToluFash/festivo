@@ -1,18 +1,22 @@
 import { ApiError, type GuestPage, type GuestPageHostMessage } from '@soirely/api-client';
 import {
+  codePoints,
+  GUEST_PAGE_MESSAGE_MAXIMUM,
   fillMessage,
   formatEventClock,
   hasTokens,
   messageSegments,
   tokenValues,
+  wallDay,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { api } from '../../api.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { currentLocale, dateLocale } from '../../i18n/index.ts';
 import { readerZone } from './GuestParts.tsx';
+import { GuestMessageComposer, GuestWrittenMessage } from './GuestMessageComposer.tsx';
 import { inMessageOrder } from './hostMessageOrder.ts';
 import './guestHostMessages.css';
 
@@ -137,6 +141,102 @@ export function GuestHostMessages({
           lines={message.lines[currentLocale()] ?? message.lines.en}
         />
       ))}
+      {token != null && <WriteToHosts key={token} token={token} hosts={hosts} zone={zone} />}
     </section>
+  );
+}
+
+function WriteToHosts({ token, hosts, zone }: { token: string; hosts: string; zone: string }) {
+  const { t } = useTranslation();
+  const locale = dateLocale();
+  const [draft, setDraft] = useState('');
+  const [tried, setTried] = useState(false);
+  const [failure, setFailure] = useState<string>();
+  const [messages, setMessages] = useState<{ text: string; at: string }[]>([]);
+  const [sending, setSending] = useState<string>();
+  const sendingNow = useRef(false);
+  const day = new Intl.DateTimeFormat(locale, {
+    timeZone: zone,
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+
+  async function send() {
+    const body = draft.trim();
+    if (sendingNow.current || body === '') return;
+    if (codePoints(draft) > GUEST_PAGE_MESSAGE_MAXIMUM) {
+      setTried(true);
+      document.getElementById('gp-box')?.focus();
+      return;
+    }
+
+    sendingNow.current = true;
+    setFailure(undefined);
+    setTried(false);
+    setSending(body);
+    setDraft('');
+    try {
+      const { receivedAt } = await api.sendGuestPageMessage(token, body);
+      setMessages((previous) => [...previous, { text: body, at: receivedAt }]);
+    } catch (error) {
+      setDraft(draft);
+      if (error instanceof ApiError && error.status === 429) {
+        const seconds = Number(error.response?.headers.get('Retry-After'));
+        const now = new Date();
+        const at = new Date(Math.ceil((now.getTime() + seconds * 1000) / 60000) * 60000);
+        if (seconds > 0 && Number.isFinite(at.getTime())) {
+          const time = formatEventClock(at.toISOString(), zone, locale);
+          setFailure(
+            wallDay(at, zone) === wallDay(now, zone)
+              ? t('guest.messageRateLimitToday', { time })
+              : t('guest.messageRateLimitOnDay', { day: day.format(at), time }),
+          );
+        } else {
+          setFailure(t('guest.messageRateLimitLater'));
+        }
+      } else {
+        setFailure(t('guest.messageSendFailed'));
+      }
+    } finally {
+      sendingNow.current = false;
+      setSending(undefined);
+    }
+  }
+
+  return (
+    <>
+      {messages.map(({ text, at }, index) => (
+        <GuestWrittenMessage
+          key={index}
+          text={text}
+          when={`${day.format(new Date(at))} · ${formatEventClock(at, zone, locale)}`}
+          sent={t('guest.messageSent')}
+          sending={t('guest.messageSending')}
+        />
+      ))}
+      {sending != null && (
+        <GuestWrittenMessage
+          text={sending}
+          sent={t('guest.messageSent')}
+          sending={t('guest.messageSending')}
+        />
+      )}
+      <GuestMessageComposer
+        draft={draft}
+        tried={tried}
+        failure={failure}
+        busy={sending != null}
+        words={{
+          writeTo: t('guest.writeToHosts', { hosts }),
+          sendMessage: t('guest.sendMessage'),
+          messageTooLong: t('guest.messageTooLong', { most: GUEST_PAGE_MESSAGE_MAXIMUM }),
+          messageCount: (count) =>
+            t('guest.messageCharacterCount', { count, most: GUEST_PAGE_MESSAGE_MAXIMUM }),
+        }}
+        onDraft={setDraft}
+        onSend={() => void send()}
+      />
+    </>
   );
 }

@@ -13,6 +13,7 @@ import { visibleLength } from './visibleText.ts';
 /** A host's message to guests (sc-3942): the same limits and the same closed events on the web, in the app and in the API. */
 export const SUBJECT_MAXIMUM = 150;
 export const MESSAGE_MAXIMUM = 10_000;
+export const GUEST_PAGE_MESSAGE_MAXIMUM = 1000;
 const AFTER_END_DAYS = 30;
 
 const AUTOMATIC_MESSAGE_ROW_ORDER = {

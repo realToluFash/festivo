@@ -1,4 +1,9 @@
-import { LOCALES, formattingLocale, hostsLine } from '@soirely/domain';
+import {
+  GUEST_PAGE_MESSAGE_MAXIMUM as MESSAGE_MOST,
+  LOCALES,
+  formattingLocale,
+  hostsLine,
+} from '@soirely/domain';
 import i18next from 'i18next';
 import { inMessageOrder } from '../routes/guest/hostMessageOrder.ts';
 
@@ -57,9 +62,6 @@ export const READER_ZONE = 'Europe/London';
 export const AWAY_ZONE = 'America/Sao_Paulo';
 
 export const SEND_MS = 900;
-/** A guest's message holds at most 1,000 characters, counted from 900 (pm, 7 Nov 2026). */
-export const MESSAGE_MOST = 1000;
-export const MESSAGE_COUNT_FROM = 900;
 export const HOLD_MS = 8000;
 
 export const THANK_YOU =
@@ -1577,6 +1579,7 @@ export function codePath(size = 25, seed = 1301): string {
     .join('');
 }
 
-export function characters(words: string): number {
-  return Array.from(words).length;
-}
+export {
+  GUEST_PAGE_MESSAGE_MAXIMUM as MESSAGE_MOST,
+  codePoints as characters,
+} from '@soirely/domain';
