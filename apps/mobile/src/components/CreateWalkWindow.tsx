@@ -554,7 +554,13 @@ export function CreateWalkWindow<Made>({
           onLayout={live ? () => play(turn) : undefined}
           style={
             live
-              ? [styles.step, { opacity: move, transform: [{ translateX: slide(dir * shift, 0) }] }]
+              ? leaving == null
+                ? // A keyboard's layout animation re-sends the props React last gave this view, and a native glide's opacity is not one of them: a settled step held as the glide left it stayed at 0 (sc-149666).
+                  styles.step
+                : [
+                    styles.step,
+                    { opacity: move, transform: [{ translateX: slide(dir * shift, 0) }] },
+                  ]
               : [
                   StyleSheet.absoluteFill,
                   {

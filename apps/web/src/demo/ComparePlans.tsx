@@ -21,16 +21,18 @@ import {
   changesFor,
   houseDate,
   includes,
+  moveDue,
   limitCell,
   periodLines,
   priceText,
   sentWhen,
+  TODAY,
   stepOf,
   taxLine,
   upgradeDue,
   yearlyDue,
 } from './comparePlans.ts';
-import type { Lang } from './credits.ts';
+import { type Lang, count } from './credits.ts';
 import { CountryPicker } from './CountryPicker.tsx';
 import { rowOf } from './countryRows.ts';
 import { buyerIn, countryName, providerRate } from './pricing.ts';
@@ -70,9 +72,11 @@ export function ComparePlans({
   shown,
   onShow,
   period: startPeriod = 'month',
+  billed = startPeriod,
   onTalk,
   onUpgrade,
   onBuy,
+  onMoveUp,
   onDowngrade,
   onClose,
 }: Shared & {
@@ -84,11 +88,14 @@ export function ComparePlans({
   shown: string;
   onShow: (country: string) => void;
   period?: Period;
+  /** The interval a paid organisation is billed in: a move between Solo and Agency is offered only in it (sc-181853). */
+  billed?: Period;
   onTalk: (talk: Talk) => void;
   onUpgrade: () => void;
   /** Solo or Agency at the interval chosen, with the country whose prices were shown: Paddle's hosted checkout opens at the billing country's price (sc-181851, sc-181855). */
   onBuy: (plan: PaidKey, period: Period, shown: string) => void;
-  onDowngrade: () => void;
+  onMoveUp: (plan: PaidKey) => void;
+  onDowngrade: (plan: PlanKey) => void;
   onClose: () => void;
 }) {
   const w = COMPARE_WORDS[lang];
@@ -194,6 +201,7 @@ export function ComparePlans({
               current={current}
               meter={meter}
               period={period}
+              billed={billed}
               currency={shownCurrency}
               buyer={shownBuyer}
               sold={row.sold}
@@ -203,6 +211,7 @@ export function ComparePlans({
               onTalk={onTalk}
               onUpgrade={onUpgrade}
               onBuy={(paid, on) => onBuy(paid, on, shown)}
+              onMoveUp={onMoveUp}
               onDowngrade={onDowngrade}
             />
           ))}
@@ -289,6 +298,7 @@ function PlanBox({
   current,
   meter,
   period,
+  billed,
   currency,
   buyer,
   sold,
@@ -298,20 +308,23 @@ function PlanBox({
   onTalk,
   onUpgrade,
   onBuy,
+  onMoveUp,
   onDowngrade,
 }: Shared & {
   plan: PlanTerms;
   period: Period;
+  billed: Period;
   buyer: Buyer;
   sold: boolean;
   talk: Talk;
   onTalk: (talk: Talk) => void;
   onUpgrade: () => void;
   onBuy: (plan: PaidKey, period: Period) => void;
-  onDowngrade: () => void;
+  onMoveUp: (plan: PaidKey) => void;
+  onDowngrade: (plan: PlanKey) => void;
 }) {
   const w = COMPARE_WORDS[lang];
-  const step = stepOf(plan, current);
+  const step = stepOf(plan, current, period, billed);
   const paid: PaidKey | null = plan.key === 'free' ? null : plan.key;
   const lines = changesFor(plan, catalogue[current], meter, locale, lang);
 
@@ -351,9 +364,24 @@ function PlanBox({
           </button>
         </>
       )}
+      {step === 'move_up' && paid != null && (
+        <>
+          <p className="cp-talk-line">{w.moveUpLine}</p>
+          <button
+            type="button"
+            className="button button-primary cp-go"
+            onClick={() => onMoveUp(paid)}
+          >
+            {w.moveUp(w.names[plan.key])}
+          </button>
+        </>
+      )}
+      {step === 'other_interval' && (
+        <p className="cp-talk-line">{billed === 'month' ? w.otherMonthly : w.otherYearly}</p>
+      )}
       {step === 'elsewhere' && <p className="cp-talk-line">{w.elsewhere}</p>}
       {step === 'downgrade' && (
-        <button type="button" className="button cp-go" onClick={onDowngrade}>
+        <button type="button" className="button cp-go" onClick={() => onDowngrade(plan.key)}>
           {w.downgrade}
         </button>
       )}
@@ -438,9 +466,9 @@ function TalkStep({
   );
 }
 
-export type PlanAskKind = 'upgrade' | 'downgrade' | 'cancel' | 'yearly';
+export type PlanAskKind = 'upgrade' | 'move_up' | 'downgrade' | 'cancel' | 'yearly';
 
-/** The one question each plan change asks: Upgrade with the provider's amount for today, Switch to yearly, and Downgrade or Cancel plan at the period's end. */
+/** The one question each plan change asks: Upgrade with the provider's amount for today, Move to Agency with its prorated amount (sc-181853), Switch to yearly, and Downgrade or Cancel plan at the period's end. */
 export function PlanAsk({
   kind,
   catalogue,
@@ -451,6 +479,9 @@ export function PlanAsk({
   lang,
   locale,
   ends,
+  today = TODAY,
+  period = 'month',
+  to = 'free',
   previewed,
   declined,
   onKeep,
@@ -459,10 +490,16 @@ export function PlanAsk({
 }: Shared & {
   kind: PlanAskKind;
   buyer: Buyer;
+  /** The interval the organisation is billed in, which a move between Solo and Agency keeps. */
+  period?: Period;
+  /** The plan a move up or a downgrade goes to; a cancellation always goes to Free. */
+  to?: PlanKey;
   /** The day the period ends: when a downgrade takes effect, and what a switch to yearly credits back. */
   ends: string;
+  /** The sample's today, from which a move up counts the days left. */
+  today?: string;
   previewed: boolean;
-  /** The provider refused the yearly charge on the saved payment method (pm, 28 Nov). */
+  /** The provider refused the charge on the saved payment method: the yearly one (pm, 28 Nov) or a move up's (sc-181853). */
   declined: boolean;
   onKeep: () => void;
   onGo: () => void;
@@ -480,7 +517,7 @@ export function PlanAsk({
   }, [ready]);
 
   const now = w.names[current];
-  const free = w.names.free;
+  const target = kind === 'cancel' ? 'free' : to;
   const enterprise = catalogue.enterprise;
   const onPlan = catalogue[current];
   const end = houseDate(ends, locale);
@@ -522,6 +559,66 @@ export function PlanAsk({
     );
   }
 
+  if (kind === 'move_up' && declined) {
+    return (
+      <Ask
+        title={w.askMove(w.names[target])}
+        line={w.moveRefused(now)}
+        told
+        keep={w.keep(now)}
+        go={w.updateMethod}
+        red={false}
+        wraps
+        onKeep={onKeep}
+        onGo={onUpdate}
+      />
+    );
+  }
+
+  if (kind === 'move_up') {
+    const up = catalogue[target];
+    const { due, days } = moveDue(onPlan, up, currency, period, ends, today);
+    const next = priceText(up.prices[currency][period], currency, buyer, locale, lang);
+
+    return (
+      <Ask
+        title={w.askMove(w.names[target])}
+        line={ready ? undefined : w.previewing}
+        keep={w.keep(now)}
+        go={w.goMove(w.names[target])}
+        red={false}
+        off={!ready}
+        wraps
+        describedBy={listId}
+        onKeep={onKeep}
+        onGo={() => {
+          if (ready) onGo();
+        }}
+      >
+        <div id={listId} className="cp-ask">
+          {ready && (
+            <>
+              <p className="cp-due">
+                <span>{w.dueToday}</span>
+                <span className="cp-due-amount">
+                  {priceText(due, currency, buyer, locale, lang)}
+                </span>
+              </p>
+              <p>{w.moveDays(days, count(days, locale), w.names[target])}</p>
+              <p>
+                {w.moveNext(
+                  houseDate(ends, locale),
+                  period === 'month' ? w.perMonth(next) : w.perYear(next),
+                )}
+              </p>
+            </>
+          )}
+          <ChangeList lines={changesFor(up, onPlan, meter, locale, lang)} lang={lang} />
+        </div>
+      </Ask>
+    );
+  }
+
   if (kind === 'yearly' && declined) {
     return (
       <Ask
@@ -546,7 +643,7 @@ export function PlanAsk({
           ready
             ? w.yearlyLine(
                 priceText(onPlan.prices[currency].year, currency, buyer, locale, lang),
-                priceText(yearlyDue(onPlan, currency, ends), currency, buyer, locale, lang),
+                priceText(yearlyDue(onPlan, currency, ends, today), currency, buyer, locale, lang),
                 houseDate(NEXT_YEAR, locale),
               )
             : w.previewing
@@ -565,8 +662,8 @@ export function PlanAsk({
 
   return (
     <Ask
-      title={kind === 'cancel' ? w.askCancel(now) : w.askDowngrade(free)}
-      line={w.askLine(now, free, end)}
+      title={kind === 'cancel' ? w.askCancel(now) : w.askDowngrade(w.names[target])}
+      line={w.askLine(now, w.names[target], end)}
       keep={w.keep(now)}
       go={kind === 'cancel' ? w.goCancel : w.goDowngrade}
       red={false}
@@ -576,7 +673,7 @@ export function PlanAsk({
     >
       <div id={listId} className="cp-ask">
         <ChangeList
-          lines={changesFor(catalogue.free, catalogue[current], meter, locale, lang)}
+          lines={changesFor(catalogue[target], catalogue[current], meter, locale, lang)}
           lang={lang}
         />
       </div>
