@@ -63,7 +63,7 @@ import {
   sectionName,
 } from '../kit/floorRequestWords.ts';
 import { KEY_FLAGGED, KEY_REQUEST, keyLine, keyWords } from '../kit/roomKey.ts';
-import { SERVICE_TABLET_PAGE } from '../kit/serviceTabs.ts';
+import { SERVICE_TABLET_PAGE, SERVICE_TABLET_PANEL_HEADING } from '../kit/serviceTabs.ts';
 import { SETTLED_MS } from '../kit/keyboard.ts';
 import {
   PANEL_BACK,
@@ -1819,7 +1819,12 @@ function Panel({
 
   const head = (
     <View style={styles.panelHead}>
-      <View ref={heading} accessible style={[styles.grow, styles.tight]}>
+      <View
+        ref={heading}
+        accessible
+        nativeID={inCard ? undefined : SERVICE_TABLET_PANEL_HEADING}
+        style={[styles.grow, styles.tight]}
+      >
         <Text size={24} weight="bold" accessibilityRole="header">
           {blockName(t, table)}
         </Text>

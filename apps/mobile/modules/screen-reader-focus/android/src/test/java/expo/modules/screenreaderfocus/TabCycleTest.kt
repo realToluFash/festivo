@@ -124,6 +124,7 @@ class TabCycleTest {
   @Test
   fun `cycles through the tablet queue rows and buttons before alerts and tabs`() {
     activity.setContentView(root)
+    val cycle = TabCycle("page", "bar", "heading")
     for (landscape in listOf(false, true)) {
       for (places in listOf(null, 0, 2)) {
         for (alerts in listOf(false, true)) {
@@ -156,12 +157,17 @@ class TabCycleTest {
           }
           queueStops.lastOrNull()?.nextFocusForwardId = plan.id
           val alertStops = if (alerts) List(2) { stop(group(detail, "alerts-$it")) } else emptyList()
-          val panelStops = if (landscape) {
+          val heading = if (landscape) LinearLayout(activity).apply {
+            isFocusable = true
+            setTag(R.id.view_tag_native_id, "heading")
+          } else null
+          val panelStops = if (heading != null) {
             val panelScroll = ScrollView(activity).also { page.addView(it, 160, 180) }
             val panel = LinearLayout(activity).apply {
               orientation = LinearLayout.VERTICAL
               panelScroll.addView(this)
             }
+            panel.addView(heading, 40, 40)
             val beforeClose = stop(panel).apply {
               importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             }
@@ -188,6 +194,14 @@ class TabCycleTest {
           for (target in order.drop(1).asReversed() + back) {
             assertTrue(cycle.move(root, root.findFocus(), tab(KeyEvent.META_SHIFT_ON)))
             assertSame(target, root.findFocus())
+          }
+          if (heading != null) {
+            assertTrue(heading.requestFocus())
+            assertTrue(cycle.move(root, root.findFocus(), tab()))
+            assertSame(panelStops.first(), root.findFocus())
+            assertTrue(heading.requestFocus())
+            assertTrue(cycle.move(root, root.findFocus(), tab(KeyEvent.META_SHIFT_ON)))
+            assertSame(order[order.indexOf(panelStops.first()) - 1], root.findFocus())
           }
 
           page.setTag(R.id.view_tag_native_id, null)
