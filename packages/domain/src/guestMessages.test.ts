@@ -11,6 +11,7 @@ import {
   followUpBusy,
   formatReceiptMoment,
   invitationGuest,
+  listSection,
   messageDayAt,
   notSentKey,
   opensDay,
@@ -319,6 +320,17 @@ describe('followUpBusy', () => {
     expect(busy(sent)).toBe(false);
     expect(busy({ state: 'countdown', sending: false }, 1)).toBe(false);
     expect(busy({ state: 'sent', sending: true }, 1)).toBe(false);
+  });
+});
+
+describe('listSection', () => {
+  it('puts a conversation under Scheduled, Sending or Done by its newest message', () => {
+    expect(listSection({ state: 'scheduled', sending: false })).toBe('scheduled');
+    expect(listSection({ state: 'countdown', sending: false })).toBe('sending');
+    expect(listSection({ state: 'sent', sending: true })).toBe('sending');
+    expect(listSection({ state: 'sent', sending: false })).toBe('done');
+    expect(listSection({ state: 'cancelled', sending: false })).toBe('done');
+    expect(listSection(undefined)).toBe('done');
   });
 });
 

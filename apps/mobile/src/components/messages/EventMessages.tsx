@@ -250,7 +250,7 @@ import { useCreditsBanners } from './useCreditsBanners.ts';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
 import { MessageListRow } from './MessageListRow.tsx';
 import { keepsNewCountdown } from './keepsNewCountdown.ts';
-import { messageSection } from './listSection.ts';
+import { messageSection } from './messageSection.ts';
 import { ToAudience } from './ToAudience.tsx';
 import { chipWords, refusalLine } from '../../kit/whoWords.ts';
 import { toldAtSend } from '../../kit/toldAtSend.ts';

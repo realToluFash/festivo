@@ -344,6 +344,17 @@ export function followUpBusy(conversation: {
   );
 }
 
+/** Where a conversation sits in the list, by its newest message whichever session sent it (sc-3963, sc-182578): Scheduled, in its ten seconds or still going out, or Done. */
+export function listSection(
+  newest: { state: string; sending: boolean } | undefined,
+): 'scheduled' | 'sending' | 'done' {
+  if (newest == null) return 'done';
+  if (newest.state === 'scheduled') return 'scheduled';
+  if (newest.state === 'countdown' || newest.sending) return 'sending';
+
+  return 'done';
+}
+
 export type ReceiptRowMark = 'sending' | 'sent' | 'delivered' | 'bounced' | 'notsent';
 
 /** A reply receipt's row with its guest (sc-4328): sc-3942's word and shape, and the line under it. Failed takes Bounced's shape and has no line; Bounced has the provider's reason, Not sent the reason Who it reached gives. Keys are under `eventMessages`. */

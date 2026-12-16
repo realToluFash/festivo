@@ -2,7 +2,7 @@ import type { GuestMessageRow } from '@soirely/api-client';
 import { conversationsOf, followUpBusy } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
-import { messageSection } from './listSection.ts';
+import { messageSection } from './messageSection.ts';
 
 const ORIGINAL = 'm_original';
 const FOLLOW = 'm_follow';
@@ -82,7 +82,10 @@ describe('a follow-up another session started, as the app lists it (sc-182578)',
     ]);
   });
 
-  it('gives the original its row back once a Cancel takes the follow-up out of the list', () => {
+  it('gives the original its row back once a Cancel deletes the follow-up from the list', () => {
+    expect(listed([counting, original])).toEqual([
+      { id: ORIGINAL, newest: FOLLOW, busy: true, section: 'sending' },
+    ]);
     expect(listed([original])).toEqual([
       { id: ORIGINAL, newest: ORIGINAL, busy: false, section: 'done' },
     ]);

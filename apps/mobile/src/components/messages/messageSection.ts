@@ -1,14 +1,16 @@
 import type { GuestMessageRow } from '@soirely/api-client';
+import { listSection } from '@soirely/domain';
 
-export type ListSection = 'scheduled' | 'sending' | 'needsYou' | 'done';
+export type MessageSection = 'scheduled' | 'sending' | 'needsYou' | 'done';
 
-/** Where a conversation's row sits, from its newest message whichever session sent it (sc-182578). */
+/** The web's list section, with the app's Needs you: a change some guests have not had, or a row marked as needing the host. */
 export function messageSection(
   newest: Pick<GuestMessageRow, 'state' | 'sending' | 'kind' | 'reached' | 'deliveries'>,
   marked: 'needsYou' | 'done' | undefined,
-): ListSection {
-  if (newest.state === 'scheduled') return 'scheduled';
-  if (newest.state === 'countdown' || newest.sending) return 'sending';
+): MessageSection {
+  const section = listSection(newest);
+
+  if (section !== 'done') return section;
   if (newest.kind === 'change') return newest.reached < newest.deliveries ? 'needsYou' : 'done';
 
   return marked === 'needsYou' ? 'needsYou' : 'done';
