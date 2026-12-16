@@ -26,22 +26,26 @@ onFlowComplete:
     env:
       ASK: /keys?to=off
 - runFlow:
-    {
-      file: _qa8-sc173976-ask.yaml,
-      env: { NAME: to0, Q: '!tool cost_change {"tables":-3}', WANT: '3 → 0 .*' },
-    }
+    file: _qa8-sc173976-ask.yaml
+    env:
+      NAME: to0
+      Q: '!tool cost_change {"tables":-3}'
+      WANT: '3 → 0 .*'
 - runFlow:
-    {
-      file: _qa8-sc173976-ask.yaml,
-      env: { NAME: to1, Q: '!tool cost_change {"tables":-2}', WANT: '3 → 1 .*' },
-    }
+    file: _qa8-sc173976-ask.yaml
+    env:
+      NAME: to1
+      Q: '!tool cost_change {"tables":-2}'
+      WANT: '3 → 1 .*'
 - runFlow:
-    {
-      file: _qa8-sc173976-ask.yaml,
-      env: { NAME: to2, Q: '!tool cost_change {"tables":-1}', WANT: '3 → 2 .*' },
-    }
+    file: _qa8-sc173976-ask.yaml
+    env:
+      NAME: to2
+      Q: '!tool cost_change {"tables":-1}'
+      WANT: '3 → 2 .*'
 - runFlow:
-    {
-      file: _qa8-sc173976-ask.yaml,
-      env: { NAME: to100000, Q: '!tool cost_change {"tables":99997}', WANT: '3 → 100.000 .*' },
-    }
+    file: _qa8-sc173976-ask.yaml
+    env:
+      NAME: to100000
+      Q: '!tool cost_change {"tables":99997}'
+      WANT: '3 → 100.000 .*'
