@@ -373,3 +373,16 @@ describe('select many guests (sc-3776)', () => {
     expect(screen.queryByRole('region', { name: 'Selected guests' })).toBeNull();
   });
 });
+
+describe('the empty event in French beside the line at its cap (sc-178168, #182972)', () => {
+  it('says the removal, No guests yet and Add guest in the product’s French', SLOW, async () => {
+    await open('removedAll&locale=fr');
+
+    expect(cardSays()).toBe('Aucun invité pour l’instant');
+    expect(screen.getByRole('button', { name: 'Ajouter un invité' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Annuler' })).toBeTruthy();
+    expect(page()).toContain(
+      'Vous avez retiré 101 invités de la liste, ainsi que 55 accompagnants.',
+    );
+  });
+});

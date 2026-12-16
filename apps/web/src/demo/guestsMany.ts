@@ -427,7 +427,17 @@ export const MANY_AT = '/demo/guests/many';
 export const MANY_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
     name: 'Select many guests: Add to group, Remove from the list · sc-3776 · desk and 320',
-    states: MANY_STATES.map((one) => ({ to: `${MANY_AT}?state=${one.key}`, name: one.name })),
+    states: [
+      ...MANY_STATES.map((one) => ({ to: `${MANY_AT}?state=${one.key}`, name: one.name })),
+      {
+        to: `${MANY_AT}?state=removedAll&locale=fr`,
+        name: 'Everyone removed, in French: No guests yet and Add guest above the line at its cap at 320 (sc-178168)',
+      },
+      {
+        to: `${MANY_AT}?state=removedAllFiltered&locale=pt`,
+        name: 'Everyone removed with a group filter on, in Portuguese, the same at 320 (sc-178168)',
+      },
+    ],
   },
   {
     name: 'Send reminder from the bar: New message with the chosen guests · sc-3981 · desk and 320',
@@ -631,4 +641,14 @@ export function manyStart(state: ManyState): ManyStart {
       };
     }
   }
+}
+
+/** sc-178168 (#182972): how far the window moves once a removal empties the event at 320. Add guest's foot comes to rest a gap above the docked line, unless that would lift the heading past the window's top, when the heading's top rests there instead; nothing moves when Add guest is already above the line. */
+export function emptyRevealBy(
+  headingTop: number,
+  actionFoot: number,
+  dockTop: number,
+  gap: number,
+): number {
+  return Math.max(0, Math.min(actionFoot + gap - dockTop, headingTop));
 }
