@@ -76,10 +76,10 @@ describe('An opened message on its own screen (sc-125896)', () => {
     );
   });
 
-  it('defers the open follow-up check only on Android phones with the keyboard down', () => {
+  it('defers the open follow-up check on Android phones, keys up or down', () => {
     expect(opened).toContain('const footShrinks = phone && !keysUp;');
     expect(opened).toMatch(
-      /revealCheck=\{\s*Platform\.OS === 'android' &&\s*footShrinks &&\s*followingOpen &&\s*draft\?\.step\.kind === 'check'\s*\}/,
+      /revealCheck=\{\s*Platform\.OS === 'android' && phone && followingOpen && draft\?\.step\.kind === 'check'\s*\}/,
     );
     expect(foot).toContain('const reveal = revealCheck || revealCountdown;');
     expect(foot).toContain('const toEnd = reveal ? revealAfterMount : scrollToEnd;');
