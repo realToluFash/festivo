@@ -1069,15 +1069,34 @@ final class GuestConversationsTest extends ApiTestCase
     }
 
     #[Test]
-    public function guestEmailsReplyToTheEventsAddress(): void
+    #[TestWith(['en', 'This email cannot take replies.'])]
+    #[TestWith(['es', 'Este correo no admite respuestas.'])]
+    #[TestWith(['fr', 'Cet e-mail ne peut pas recevoir de réponse.'])]
+    #[TestWith(['pt', 'Este e-mail não aceita respostas.'])]
+    public function guestEmailsReplyToTheEventsAddress(string $locale, string $removedSentence): void
     {
-        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $address = 'emeka@example.test';
+        $guest = $this->add('Emeka Nwosu', $address);
+        $record = self::em()->find(Guest::class, $guest) ?? self::fail('no guest');
+        $record->setLanguage($locale);
+        self::em()->flush();
         $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/messages', ['audience' => 'all', 'message' => 'Dinner starts at seven.'], 'to-all');
         self::assertSame(202, $this->statusCode(), Json\encode($this->last()));
         $this->work();
 
         $sent = Vec\values(Vec\filter(self::service(RecordingEmailSender::class)->sent, static fn (array $one): bool => NotificationAudienceKind::Guest === $one['recipient']->kind))[0] ?? self::fail('nothing sent');
-        self::assertSame($this->replyAddress(), $sent['notification']->replyTo);
+        $notice = $sent['notification'];
+        self::assertSame($locale, $sent['recipient']->locale);
+        self::assertStringContainsString(Guest::PAGE_PATH, $notice->body);
+        self::assertStringNotContainsString($removedSentence, $notice->body);
+        if (null !== $notice->html) {
+            self::assertStringNotContainsString($removedSentence, $notice->html);
+        }
+        self::assertSame($this->replyAddress(), $notice->replyTo);
+
+        $mailbox = Str\after(Str\before($notice->replyTo, '@') ?? '', '+') ?? '';
+        self::assertSame(200, $this->mail($address, 'Is there parking?', mailbox: $mailbox));
+        self::assertContains('Is there parking?', Vec\map($this->items($guest), static fn (array $item): mixed => $item['text']));
     }
 
     /** @param array<string, mixed> $payload */
