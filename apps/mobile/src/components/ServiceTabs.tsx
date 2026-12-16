@@ -26,8 +26,10 @@ const TAB_WORD = {
 
 const ServiceTabsView = TabCycleView ?? View;
 const SERVICE_PAGE = 'service.phone.page';
-const TAB_BAR = 'service.phone.tabs';
+const TEAM_PAGE = 'service.team.page';
+const TAB_BAR = 'service.tabs';
 const PHONE_SERVICE_CYCLE = [SERVICE_PAGE, TAB_BAR] as const;
+const TABLET_TEAM_CYCLE = [TEAM_PAGE, TAB_BAR] as const;
 
 interface Read {
   manage: boolean;
@@ -101,6 +103,8 @@ export function ServiceTabs({
   };
 
   const phoneCycle = TabCycleView != null && kind === 'phone' && chosen === 'service';
+  const teamCycle = TabCycleView != null && kind !== 'phone' && chosen === 'team';
+  const cycle = phoneCycle ? PHONE_SERVICE_CYCLE : teamCycle ? TABLET_TEAM_CYCLE : undefined;
   const bar = chosen != null && (
     <TabBar
       tabs={tabs}
@@ -108,12 +112,12 @@ export function ServiceTabs({
       onPick={pick}
       bottom={Math.max(insets.bottom, tokens.spaceSm)}
       tabRefs={barRefs}
-      nativeID={phoneCycle ? TAB_BAR : undefined}
+      nativeID={cycle == null ? undefined : TAB_BAR}
     />
   );
 
   return (
-    <ServiceTabsView style={styles.page} {...(phoneCycle ? { cycle: PHONE_SERVICE_CYCLE } : {})}>
+    <ServiceTabsView style={styles.page} {...(cycle == null ? {} : { cycle })}>
       <View style={[styles.page, chosen !== 'floor' && styles.hidden]}>
         <FloorScreen
           eventId={eventId}
@@ -165,7 +169,12 @@ export function ServiceTabs({
             <View
               style={[styles.page, { paddingTop: insets.top }, chosen !== 'team' && styles.hidden]}
             >
-              <TeamTab eventId={eventId} back={back} opens={teamOn} />
+              <TeamTab
+                eventId={eventId}
+                back={back}
+                opens={teamOn}
+                cyclePageId={teamCycle ? TEAM_PAGE : undefined}
+              />
             </View>
           )}
           {bar}

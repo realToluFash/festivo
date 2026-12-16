@@ -74,11 +74,13 @@ export function TeamTab({
   eventId,
   back,
   opens,
+  cyclePageId,
 }: {
   eventId: string;
   back: BackTo;
   /** A place an alert opened Team on, highlighted with focus on its Move control. */
   opens: { place: string; at: number } | null;
+  cyclePageId?: string | undefined;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -140,7 +142,10 @@ export function TeamTab({
 
   if (seen.kind === 'loading' || seen.kind === 'failed' || team == null) {
     return (
-      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 120 }]}>
+      <ScrollView
+        nativeID={cyclePageId}
+        contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 120 }]}
+      >
         <BackLink back={back} />
         <BodyTitle size={30} accessibilityRole="header">
           {t('service.team.title')}
@@ -256,7 +261,7 @@ export function TeamTab({
   const places = team.places;
 
   return (
-    <View style={styles.page}>
+    <View style={styles.page} nativeID={moving == null ? cyclePageId : undefined}>
       <ScrollView
         ref={page}
         contentContainerStyle={[
