@@ -144,6 +144,7 @@ final class GuestLinksTest extends ApiTestCase
             'whatsApp' => ['offered' => false],
             'checkInCode' => null,
             'programme' => [],
+            'canWrite' => true,
             'hostMessages' => [],
             'meals' => ['you' => $guest, 'courses' => [], 'answers' => [], 'excluded' => []],
         ], $page);

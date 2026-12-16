@@ -51,21 +51,22 @@ final readonly class GuestPageMessageSender
         $event = $guest->getEvent();
         $eventId = $event->getId()->toRfc4122();
         $guestId = $guest->getId()->toRfc4122();
-        if ('' === Str\trim($body) || self::BODY_LIMIT < Str\length($body)) {
-            throw ApiException::validation([
-                ['propertyPath' => 'body', 'message' => 'validation.invalid_shape', 'code' => 'invalid_shape'],
-            ]);
-        }
-
-        $receivedAt = $this->connection->transactional(function () use ($event, $eventId, $guestId, $token, $body): DateTimeImmutable {
+        $receivedAt = $this->connection->transactional(function () use ($event, $eventId, $guest, $guestId, $token, $body): DateTimeImmutable {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
+            $this->entityManager->refresh($guest);
             if ($this->guestRepository->findOneByLink($token)?->getId()->toRfc4122() !== $guestId) {
                 throw ApiException::notFound('access.not_found');
             }
 
             $now = $this->clock->now();
-            if (null !== EventGate::hostMessagesClosed($event, $now)) {
+            if (!GuestPageWriting::allowed($guest) || null !== EventGate::hostMessagesClosed($event, $now)) {
                 throw ApiException::forbidden();
+            }
+
+            if ('' === Str\trim($body) || self::BODY_LIMIT < Str\length($body)) {
+                throw ApiException::validation([
+                    ['propertyPath' => 'body', 'message' => 'validation.invalid_shape', 'code' => 'invalid_shape'],
+                ]);
             }
 
             $tokenHash = LinkTokens::hash($token);

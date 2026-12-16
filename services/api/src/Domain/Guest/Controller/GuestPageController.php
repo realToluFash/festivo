@@ -20,6 +20,7 @@ use App\Domain\Menu\Pick\ServedMeals;
 use App\Domain\Messaging\GuestMessages\GuestMessageLooks;
 use App\Domain\Messaging\GuestMessages\GuestPageMessages;
 use App\Domain\Messaging\GuestMessages\GuestPageMessageSender;
+use App\Domain\Messaging\GuestMessages\GuestPageWriting;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\RunOfShow\GuestProgramme;
 use App\Domain\Seating\SharedSeats;
@@ -300,6 +301,7 @@ final readonly class GuestPageController
             'whatsApp' => ['offered' => $this->whatsAppConsents->offered($guest)],
             'checkInCode' => $this->checkInCodes->of($guest),
             'programme' => $this->guestProgramme->of($event, $phase),
+            'canWrite' => GuestPageWriting::allowed($guest),
             'hostMessages' => $this->guestPageMessages->of($guest),
             'meals' => [
                 'you' => $guest->getId()->toRfc4122(),

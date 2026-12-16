@@ -141,7 +141,9 @@ export function GuestHostMessages({
           lines={message.lines[currentLocale()] ?? message.lines.en}
         />
       ))}
-      {token != null && <WriteToHosts key={token} token={token} hosts={hosts} zone={zone} />}
+      {token != null && page.canWrite !== false && (
+        <WriteToHosts key={token} token={token} hosts={hosts} zone={zone} />
+      )}
     </section>
   );
 }

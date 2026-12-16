@@ -47,6 +47,7 @@ use Psl\Json;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use SensitiveParameter;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -74,6 +75,50 @@ final class GuestConversationsTest extends ApiTestCase
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Ìrè Events', 'NG', 'Africa/Lagos');
         self::em()->flush();
         $this->eventId = $this->live("Amara & Tobi's wedding");
+    }
+
+    #[Test]
+    public function writingControlsRefusePageSendsWithoutRemovingTheHostsMessages(): void
+    {
+        $guest = $this->add('Emeka Nwosu', null);
+        $this->answer($guest, ['channels' => []]);
+        $link = $this->as($this->owner, 'GET', '/api/events/' . $this->eventId . '/guests/' . $guest . '/link');
+        $token = Str\after(Type\string()->coerce($link['url'] ?? null), '/i/') ?? self::fail('no token');
+        $conversation = $this->conversations() . '/guest:' . $guest;
+        $settings = '/api/events/' . $this->eventId . '/guest-page-writing';
+        $viewer = $this->member('viewer@ire.events', EventRole::CanView);
+
+        $event = $this->as($viewer, 'GET', '/api/events/' . $this->eventId)['event'];
+        self::assertTrue(Type\shape(['guestsCanWrite' => Type\bool()], true)->coerce($event)['guestsCanWrite']);
+        foreach ([true, false] as $stopped) {
+            $this->as($viewer, 'PUT', $conversation . '/page-writing', ['stopped' => $stopped]);
+            self::assertSame(403, $this->statusCode());
+        }
+        $this->as($viewer, 'PUT', $settings, ['enabled' => false]);
+        self::assertSame(403, $this->statusCode());
+
+        $stop = $this->as($this->owner, 'PUT', $conversation . '/page-writing', ['stopped' => true])['stop'];
+        self::assertSame([
+            'at' => '2026-11-21T13:20:00+00:00',
+            'by' => $this->owner->getName(),
+            'byYou' => true,
+        ], $stop);
+        self::assertSame(403, $this->sendFromGuestPage($token));
+        $this->client->request('POST', '/api/guest-links/page', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['token' => $token]));
+        self::assertSame(200, $this->statusCode());
+        self::assertFalse($this->last()['canWrite']);
+        self::assertCount(1, Type\vec(Type\mixed())->coerce($this->last()['hostMessages']));
+
+        $stop = $this->as($viewer, 'GET', $conversation)['pageWritingStop'];
+        self::assertSame(false, Type\shape(['byYou' => Type\bool()], true)->coerce($stop)['byYou']);
+        self::assertSame(['enabled' => false], $this->as($this->owner, 'PUT', $settings, ['enabled' => false]));
+        self::assertSame(['stop' => null], $this->as($this->owner, 'PUT', $conversation . '/page-writing', ['stopped' => false]));
+        self::assertSame(403, $this->sendFromGuestPage($token));
+        self::assertSame(0, $this->pageMessageCount());
+
+        self::assertSame(['enabled' => true], $this->as($this->owner, 'PUT', $settings, ['enabled' => true]));
+        self::assertSame(201, $this->sendFromGuestPage($token));
+        self::assertSame(1, $this->pageMessageCount());
     }
 
     #[Test]
@@ -1239,7 +1284,7 @@ final class GuestConversationsTest extends ApiTestCase
         ));
     }
 
-    private function sendFromGuestPage(#[\SensitiveParameter] string $token, string $body = 'Where should I park?'): int
+    private function sendFromGuestPage(#[SensitiveParameter] string $token, string $body = 'Where should I park?'): int
     {
         $this->client->request('POST', '/api/guest-links/messages', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['token' => $token, 'body' => $body]));
 

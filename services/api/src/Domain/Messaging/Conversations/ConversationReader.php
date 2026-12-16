@@ -8,11 +8,13 @@ use App\Domain\Messaging\GuestMessages\GuestMessageLooks;
 use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
 use App\Domain\Messaging\GuestMessages\GuestPageMessages;
+use App\Domain\Messaging\GuestMessages\GuestPageWriting;
 use App\Entity\ConversationSender;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestMessage;
 use App\Entity\InboundMessage;
+use App\Entity\User;
 use App\Enum\GuestChannel;
 use App\Enum\GuestMessageKind;
 use App\Enum\InboundChannel;
@@ -45,7 +47,7 @@ final readonly class ConversationReader
     }
 
     /** @return array<string, mixed> */
-    public function guest(Event $event, Guest $guest, bool $addresses): array
+    public function guest(Event $event, Guest $guest, bool $addresses, User $reader): array
     {
         $inbound = $this->entityManager->getRepository(InboundMessage::class)->findBy(['event' => $event, 'guest' => $guest], ['receivedAt' => 'ASC', 'id' => 'ASC']);
         $sent = $this->guestMessageRepository->sentTo($guest, GuestMessageNotice::NAME);
@@ -66,6 +68,7 @@ final readonly class ConversationReader
             'kind' => 'guest',
             'guestId' => $guest->getId()->toRfc4122(),
             'name' => $guest->getFullName(),
+            'pageWritingStop' => GuestPageWriting::stopOf($guest, $reader),
             'language' => GuestLanguage::forMessage($guest),
             ...($addresses ? ['address' => $guest->getEmail() ?? $guest->getMobile()] : []),
             'items' => $items,

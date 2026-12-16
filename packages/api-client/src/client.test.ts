@@ -3121,6 +3121,7 @@ describe('events (sc-1486)', () => {
     phase: 'draft',
     concludedAt: null,
     deleteRefusedBecause: null,
+    guestsCanWrite: true,
     createdAt: '2026-10-21T09:00:00+00:00',
     permissions: ['events.read', 'events.manage'],
     roleOnEvent: null,

@@ -159,6 +159,7 @@ import type {
   Conversation,
   ConversationCounts,
   ConversationList,
+  PageWritingStop,
 } from './conversations.ts';
 import type {
   AudienceBook,
@@ -1130,6 +1131,7 @@ export type EventStatus = EventState;
 
 /** `startsAt` and `endsAt` carry the offset in force at that moment in `timeZone` (sc-1486). */
 export interface OrganisationEvent {
+  guestsCanWrite?: boolean;
   id: string;
   organisationId: string;
   organisationCountry?: string;
@@ -2297,6 +2299,10 @@ export class ApiClient {
         on,
       }),
     );
+  }
+
+  setGuestPageWriting(eventId: string, enabled: boolean): Promise<{ enabled: boolean }> {
+    return this.put(`/api/events/${encodeURIComponent(eventId)}/guest-page-writing`, { enabled });
   }
 
   async eventMuted(eventId: string): Promise<boolean> {
@@ -6208,6 +6214,16 @@ export class ApiClient {
       `${this.conversationsPath(eventId)}/${encodeURIComponent(key)}`,
       signal == null ? undefined : { signal },
     );
+  }
+
+  setConversationPageWriting(
+    eventId: string,
+    key: string,
+    stopped: boolean,
+  ): Promise<{ stop: PageWritingStop | null }> {
+    return this.put(`${this.conversationsPath(eventId)}/${encodeURIComponent(key)}/page-writing`, {
+      stopped,
+    });
   }
 
   /** Mark as done, and with `false` Mark as waiting; 403 without messages.manage. */
@@ -10661,6 +10677,7 @@ function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
     cover,
     venue,
     arrivalNote,
+    guestsCanWrite: candidate.guestsCanWrite !== false,
     hosts: hosts as string[],
     thankYou,
     madeLiveAt,
@@ -10722,6 +10739,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
     language,
     programme,
     hostMessages,
+    canWrite,
     seating,
     checkInCode,
     meals,
@@ -10822,6 +10840,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
     answersOpen,
     calendar: null,
     programme: items.filter((one) => one != null),
+    canWrite: canWrite !== false,
     hostMessages: Array.isArray(hostMessages)
       ? hostMessages.map(asGuestPageHostMessage).filter((one) => one != null)
       : [],
