@@ -7,6 +7,9 @@ import {
   type Provider,
   ProviderCancelled,
   type ProviderSignInAttempt,
+  type CurrentFactor,
+  type PasskeyOptions,
+  type PasskeyStep,
   type TwoFactorStatus,
 } from '@soirely/api-client';
 import {
@@ -54,6 +57,15 @@ import {
   type Ways,
 } from '../kit/securityPage.ts';
 import { codeHelp, pressAfterLimit, proveIntro, unlinkProofLapsed } from '../kit/waysProof.ts';
+import {
+  type FactorRow,
+  holdsApp,
+  offersAddApp,
+  offersAddPasskey,
+  passkeyCount,
+  removeAsk,
+} from '../kit/passkeyFactors.ts';
+import { askPasskey, makePasskey, passkeyKind, passkeysHere } from '../passkey.ts';
 import { PROVIDER_NAMES, confirmWithProvider } from '../providerSignIn.ts';
 import { heldProof } from '../recentProof.ts';
 import { currentSessionId } from '../tokens.ts';
@@ -63,6 +75,12 @@ import { SETTLED_MS, ScreenScroll } from './Screen.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { AloneLine } from './SecurityAlone.tsx';
 import { SecurityCard } from './SecurityCard.tsx';
+import {
+  PasskeyFactorsSection,
+  type PasskeyMode,
+  PasskeyScreen,
+  type SheetOutcome,
+} from './SecurityPasskeys.tsx';
 import { DevicesSection, Everywhere } from './SecurityDevices.tsx';
 import { ChangePasswordScreen, SetPasswordScreen, type Setting } from './SecurityPassword.tsx';
 import {
@@ -76,9 +94,24 @@ import { useShellLayout } from './settingsShell.ts';
 import { Ask, bringIntoView, RowShapes, Section, SectionFailed, useRowClear } from './Summary.tsx';
 import type { TextHandle } from './Text.tsx';
 
-type AskKind = 'unlink' | 'turnOff' | 'newCodes' | 'signOut' | 'everywhere';
-type Proof = 'link' | 'unlink' | 'everywhere' | 'turnOff' | 'newCodes';
-type Screen = 'change' | 'setPassword' | 'confirm' | 'setup';
+type AskKind = 'unlink' | 'turnOff' | 'newCodes' | 'signOut' | 'everywhere' | 'remove';
+type Proof =
+  'link' | 'unlink' | 'everywhere' | 'turnOff' | 'newCodes' | 'remove' | 'addPasskey' | 'addApp';
+type Screen = 'change' | 'setPassword' | 'confirm' | 'setup' | 'passkey';
+/** The changes that take the current factor rather than a password (sc-86885). */
+type Change = 'turnOff' | 'newCodes' | 'remove' | 'addPasskey' | 'addApp';
+
+const CHANGE_STEP: Record<Change, PasskeyStep> = {
+  turnOff: 'turn_off',
+  newCodes: 'new_codes',
+  remove: 'remove',
+  addPasskey: 'add',
+  addApp: 'add_app',
+};
+
+function isChange(proof: Proof | null): proof is Change {
+  return proof != null && proof in CHANGE_STEP;
+}
 
 type Target =
   | 'card'
@@ -91,7 +124,9 @@ type Target =
   | 'turnOff'
   | 'newCodes'
   | 'signOut'
-  | 'everywhere';
+  | 'everywhere'
+  | 'remove'
+  | 'add';
 
 type Loaded<T> = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; value: T };
 
@@ -138,6 +173,12 @@ export function SecurityPage({
   const [enrolment, setEnrolment] = useState<Enrolment | { retry: () => void } | null>(null);
   const [takesLinks, setTakesLinks] = useState(false);
   const [newCodes, setNewCodes] = useState<readonly string[] | null>(null);
+  const [codesFor, setCodesFor] = useState<'setup' | 'newCodes' | 'passkey'>('setup');
+  const [passkeyMode, setPasskeyMode] = useState<PasskeyMode>('choose');
+  const [removing, setRemoving] = useState<FactorRow | null>(null);
+  const [addingApp, setAddingApp] = useState(false);
+  const making = useRef<PasskeyOptions | null>(null);
+  const [biometry] = useState(passkeyKind);
   const [visit, setVisit] = useState(0);
   const [statusTries, setStatusTries] = useState(0);
   const cardShown = useRef(false);
@@ -155,6 +196,8 @@ export function SecurityPage({
     newCodes: createRef<ViewInstance>(),
     signOut: createRef<ViewInstance>(),
     everywhere: createRef<ViewInstance>(),
+    remove: createRef<ViewInstance>(),
+    add: createRef<ViewInstance>(),
   }));
   const from = useRef<Target>('card');
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -190,6 +233,12 @@ export function SecurityPage({
   };
   const twoFactor = status.kind === 'ready' ? status.value : null;
   const on = twoFactor?.on ?? false;
+  const here = passkeysHere();
+  const passkeys = twoFactor == null ? 0 : passkeyCount(twoFactor);
+  // With passkeys and no app, the code a member holds is a recovery code.
+  const recoveryOnly = twoFactor != null && passkeys > 0 && !holdsApp(twoFactor);
+  const factorsShown =
+    on && twoFactor != null && (passkeys > 0 || (here && twoFactor.passkeysOffered));
   const listed = sessions.kind === 'ready' ? sessions.value : null;
   const devices = listed?.map((session) => deviceView(session, locale, t)) ?? [];
   const others = listed == null ? { count: 0, sessionId: null } : othersOf(listed);
@@ -277,7 +326,133 @@ export function SecurityPage({
   function prove(next: Proof, target: Target): void {
     setAsk(null);
     setProof(next);
+    if (isChange(next) && passkeys > 0 && here) {
+      setPasskeyMode('proof');
+      show('passkey', target);
+      return;
+    }
     show('confirm', target);
+  }
+
+  function passkeyRefusal(refusal: unknown): string {
+    return refusal instanceof ApiError && refusal.is('passkey_refused')
+      ? t('passkey.refused')
+      : codeRefusal(refusal, t, locale);
+  }
+
+  /** Two-factor's first factor, a passkey: its recovery codes follow, as an app's do. */
+  async function makeFirst(): Promise<SheetOutcome> {
+    try {
+      const made = await makePasskey(await api.passkeyCreationOptions());
+      if (made == null) return 'closed';
+      const codes = await api.addPasskey(made);
+      readAgain();
+      void onChanged();
+      setCodesFor('passkey');
+      setNewCodes(codes);
+      show('setup', from.current);
+
+      return 'done';
+    } catch (refusal) {
+      return { refused: passkeyRefusal(refusal) };
+    }
+  }
+
+  async function makeMore(): Promise<SheetOutcome> {
+    const options = making.current;
+    if (options == null) return 'closed';
+    try {
+      const made = await makePasskey(options);
+      if (made == null) return 'closed';
+      making.current = null;
+      await api.addPasskey(made);
+      readAgain();
+      done(t('passkey.added', { email }));
+
+      return 'done';
+    } catch (refusal) {
+      return { refused: passkeyRefusal(refusal) };
+    }
+  }
+
+  async function useCurrent(): Promise<SheetOutcome> {
+    if (!isChange(proof)) return 'closed';
+    try {
+      const answer = await askPasskey(await api.passkeyOptions(CHANGE_STEP[proof]));
+      if (answer == null) return 'closed';
+      const refused = await change(proof, { passkey: answer });
+
+      return refused == null ? 'done' : { refused };
+    } catch (refusal) {
+      return { refused: passkeyRefusal(refusal) };
+    }
+  }
+
+  /** The change, sent with the current factor; a refusal comes back in the step's words. */
+  async function change(which: Change, current: CurrentFactor): Promise<string | null> {
+    try {
+      switch (which) {
+        case 'turnOff':
+          await api.disableTwoFactor(current);
+          setStatus((now) =>
+            now.kind === 'ready'
+              ? {
+                  kind: 'ready',
+                  value: { ...now.value, on: false, recoveryCodesLeft: 0, factors: [] },
+                }
+              : now,
+          );
+          done(t('security.twoFactorOff', { email }));
+          break;
+        case 'newCodes':
+          setCodesFor('newCodes');
+          setNewCodes(await api.newRecoveryCodes(current));
+          show('setup', 'newCodes');
+          break;
+        case 'remove': {
+          if (removing == null) return null;
+          await api.removeTwoFactorFactor(removing.kind === 'app' ? 'app' : removing.id, current);
+          done(
+            removing.kind === 'app'
+              ? t('passkey.removedApp', { email })
+              : t('passkey.removed', { email }),
+          );
+          setRemoving(null);
+          break;
+        }
+        case 'addPasskey':
+          making.current = await api.passkeyCreationOptions(current);
+          setPasskeyMode('add');
+          show('passkey', 'add');
+          break;
+        case 'addApp': {
+          const enrolled = await api.enrolTwoFactor(current);
+          setTakesLinks(await authenticatorTakes(enrolled.otpauthUri));
+          setEnrolment({
+            qr: <SvgXml xml={enrolled.qrSvg} width={QR_SIDE} height={QR_SIDE} />,
+            secret: enrolled.secret,
+            otpauthUri: enrolled.otpauthUri,
+          });
+          setNewCodes(null);
+          setAddingApp(true);
+          show('setup', 'add');
+          break;
+        }
+      }
+      readAgain();
+
+      return null;
+    } catch (refusal) {
+      if (refusal instanceof ApiError && refusal.is('two_factor_kept_by_rule')) {
+        refuseRow(
+          which === 'remove' ? (removing?.id ?? 'codes') : 'codes',
+          t('twoFactorCard.keptByRule', { organisation: refusal.problem.organisation ?? '' }),
+        );
+        return null;
+      }
+
+      return passkeyRefusal(refusal);
+    }
   }
 
   function asking(question: AskKind, block: string, target: Target): void {
@@ -421,7 +596,14 @@ export function SecurityPage({
   }
 
   function setUp(target: Target): void {
+    if (here && twoFactor?.passkeysOffered === true && screen !== 'passkey') {
+      setPasskeyMode('choose');
+      show('passkey', target);
+      return;
+    }
     setNewCodes(null);
+    setCodesFor('setup');
+    setAddingApp(false);
     show('setup', target);
     enrol();
   }
@@ -461,6 +643,7 @@ export function SecurityPage({
       case 'turnOff':
       case 'newCodes':
       case 'everywhere':
+      case 'remove':
         prove(ask, ask);
         return;
       case 'signOut':
@@ -478,6 +661,7 @@ export function SecurityPage({
     everywhere: others.count > 0 ? everywhereAsk(others.count, others.sessionId != null, t) : null,
     turnOff: turnOffAsk(email, t),
     newCodes: newCodesAsk(t),
+    remove: removing == null ? null : { ...removeAsk(removing, email, t), removes: true },
   });
 
   const acted = openedWay ?? ways.providers[0];
@@ -521,7 +705,35 @@ export function SecurityPage({
         onLink={onLink}
         onUnlink={(provider) => asking('unlink', provider, 'unlink')}
       />
-      {status.kind === 'ready' && (
+      {status.kind === 'ready' && factorsShown && (
+        <PasskeyFactorsSection
+          factors={twoFactor.factors}
+          codesLeft={twoFactor.recoveryCodesLeft}
+          email={email}
+          locale={locale}
+          rules={rules}
+          opened={opened}
+          error={rowError != null && rowError.id === opened ? rowError.message : null}
+          errorAttempt={rowError}
+          addPasskey={offersAddPasskey(twoFactor, here)}
+          addApp={offersAddApp(twoFactor)}
+          removeRef={targets.remove}
+          turnOffRef={targets.turnOff}
+          newCodesRef={targets.newCodes}
+          addRef={targets.add}
+          onBlock={onBlock}
+          onToggle={toggle}
+          onRemove={(row) => {
+            setRemoving(row);
+            asking('remove', row.id, 'remove');
+          }}
+          onTurnOff={() => asking('turnOff', opened ?? 'codes', 'turnOff')}
+          onNewCodes={() => asking('newCodes', 'codes', 'newCodes')}
+          onAddPasskey={() => prove('addPasskey', 'add')}
+          onAddApp={() => prove('addApp', 'add')}
+        />
+      )}
+      {status.kind === 'ready' && !factorsShown && (
         <TwoFactorSection
           on={on}
           codesLeft={twoFactor?.recoveryCodesLeft ?? 0}
@@ -704,41 +916,8 @@ export function SecurityPage({
                 return null;
             }
           }}
-          onCode={async (code) => {
-            try {
-              if (proof === 'turnOff') {
-                await api.disableTwoFactor(code);
-                setStatus((now) =>
-                  now.kind === 'ready'
-                    ? {
-                        kind: 'ready',
-                        value: { ...now.value, on: false, recoveryCodesLeft: 0, factors: [] },
-                      }
-                    : now,
-                );
-                done(t('security.twoFactorOff', { email }));
-              } else {
-                const codes = await api.newRecoveryCodes(code);
-                setNewCodes(codes);
-                show('setup', 'newCodes');
-              }
-              readAgain();
-
-              return null;
-            } catch (refusal) {
-              if (refusal instanceof ApiError && refusal.is('two_factor_kept_by_rule')) {
-                refuseRow(
-                  'authenticator',
-                  t('twoFactorCard.keptByRule', {
-                    organisation: refusal.problem.organisation ?? '',
-                  }),
-                );
-                return null;
-              }
-
-              return codeRefusal(refusal, t, locale);
-            }
-          }}
+          recoveryOnly={recoveryOnly}
+          onCode={(code) => (isChange(proof) ? change(proof, { code }) : Promise.resolve(null))}
         />
       )}
       <TwoFactorScreen
@@ -747,12 +926,19 @@ export function SecurityPage({
         enrolment={enrolment}
         takesLinks={takesLinks}
         startCodes={newCodes}
+        adding={addingApp}
         phone={layout === 'phone'}
         opener={opener}
         onClose={() => setScreen(null)}
         onTurnOn={async (code) => {
           try {
             const codes = await api.activateTwoFactor(cleanCode(code));
+            if (addingApp) {
+              readAgain();
+              done(t('passkey.addedApp', { email }));
+
+              return { codes: [] };
+            }
             setStatus((now) =>
               now.kind === 'ready'
                 ? {
@@ -774,8 +960,38 @@ export function SecurityPage({
           }
         }}
         onFinished={() =>
-          done(newCodes == null ? t('security.twoFactorOn') : t('security.newCodesDone'))
+          done(
+            codesFor === 'passkey'
+              ? t('passkey.on')
+              : codesFor === 'newCodes'
+                ? t('security.newCodesDone')
+                : t('security.twoFactorOn'),
+          )
         }
+      />
+      <PasskeyScreen
+        key={`passkey.${visit}`}
+        open={screen === 'passkey'}
+        mode={passkeyMode}
+        biometry={biometry}
+        lead={isChange(proof) ? changeLead(proof, t) : undefined}
+        startSheet={passkeyMode !== 'choose'}
+        opener={opener}
+        onSheet={
+          passkeyMode === 'choose' ? makeFirst : passkeyMode === 'add' ? makeMore : useCurrent
+        }
+        onCancel={() => {
+          making.current = null;
+          setScreen(null);
+        }}
+        onApp={() => {
+          setNewCodes(null);
+          setCodesFor('setup');
+          setAddingApp(false);
+          show('setup', from.current);
+          enrol();
+        }}
+        onCodeInstead={() => show('confirm', from.current)}
       />
     </>
   );
@@ -798,10 +1014,13 @@ function ProofStep({
   opener,
   onClose,
   onProved,
+  recoveryOnly,
   onCode,
 }: {
   open: boolean;
   proof: Proof;
+  /** Passkeys and no app: the code it takes is a recovery code. */
+  recoveryOnly: boolean;
   account: Account;
   acting: Provider;
   twoFactorOn: boolean;
@@ -813,7 +1032,7 @@ function ProofStep({
   onCode: (code: string) => Promise<string | null>;
 }) {
   const { t } = useTranslation();
-  const codeOnly = proof === 'turnOff' || proof === 'newCodes';
+  const codeOnly = isChange(proof);
   const via =
     proof === 'everywhere'
       ? confirmWith(account.hasPassword, account.providers)
@@ -848,7 +1067,11 @@ function ProofStep({
   );
   const stepTwo = provider != null && proving.signedIn != null ? provider : null;
   const lead = codeOnly
-    ? t('twoFactorCard.offBody')
+    ? proof === 'remove' || proof === 'addPasskey' || proof === 'addApp'
+      ? changeLead(proof, t)
+      : recoveryOnly
+        ? t('passkey.recoveryLead')
+        : t('twoFactorCard.offBody')
     : provider != null && !proving.codeAsked
       ? t('waysCard.proveWithProvider', { provider })
       : proof === 'everywhere'
@@ -870,11 +1093,15 @@ function ProofStep({
     password: !codeOnly && via === 'password',
     code: codeOnly || proving.codeAsked,
     codeHelp:
-      proof === 'turnOff'
-        ? t('twoFactorCard.offEmail', { email })
-        : proof === 'everywhere'
-          ? t('devices.everywhereCodeHelp')
-          : codeHelp(t, stepTwo),
+      codeOnly && recoveryOnly
+        ? proof === 'turnOff'
+          ? [t('passkey.recoveryHelp'), t('twoFactorCard.offEmail', { email })]
+          : t('passkey.recoveryHelp')
+        : proof === 'turnOff'
+          ? t('twoFactorCard.offEmail', { email })
+          : proof === 'everywhere'
+            ? t('devices.everywhereCodeHelp')
+            : codeHelp(t, stepTwo),
     instead: provider,
     trip: tripVia == null ? undefined : { provider: tripVia, signedIn: proving.signedIn },
     limited,
@@ -942,6 +1169,20 @@ function ProofStep({
       testID="security.confirm"
     />
   );
+}
+
+function changeLead(change: Change, t: TFunction): string {
+  switch (change) {
+    case 'remove':
+      return t('passkey.leadRemove');
+    case 'addPasskey':
+      return t('passkey.leadAdd');
+    case 'addApp':
+      return t('passkey.leadAddApp');
+    case 'turnOff':
+    case 'newCodes':
+      return t('passkey.confirmLead');
+  }
 }
 
 /** A sign-out the API held back for too many tries says until when, so a provider's button can stay off until then. */
