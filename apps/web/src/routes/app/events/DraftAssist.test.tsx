@@ -135,7 +135,7 @@ function Area({ permissions, area }: { permissions: string[]; area: NavArea }) {
   );
 }
 
-function open(area: NavArea = 'messages', permissions = MANAGE) {
+async function open(area: NavArea = 'messages', permissions = MANAGE) {
   render(
     <MemoryRouter initialEntries={['/here']}>
       <AssistantProvider eventId="e1">
@@ -146,7 +146,7 @@ function open(area: NavArea = 'messages', permissions = MANAGE) {
       </AssistantProvider>
     </MemoryRouter>,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
 }
 
 function composer(held: Composed | null): ComposerLink & {
@@ -186,7 +186,7 @@ afterEach(() => {
 describe('drafting a message (sc-3994)', () => {
   it('offers the reminder before the event with the cost line, in Messages’ context', async () => {
     const made = spies();
-    open();
+    await open();
 
     expect(await screen.findByRole('button', { name: REMINDER })).toBeTruthy();
     expect(screen.getByText('12 of 100 included drafts left this month')).toBeTruthy();
@@ -200,7 +200,7 @@ describe('drafting a message (sc-3994)', () => {
   it('uses the draft in an empty New message and records it accepted', async () => {
     const made = spies();
     const link = composer(null);
-    open();
+    await open();
     await drafted(made);
 
     fireEvent.click(screen.getByRole('button', { name: 'Use it in Messages' }));
@@ -221,7 +221,7 @@ describe('drafting a message (sc-3994)', () => {
     const made = spies();
     const mine: Composed = { who: { kind: 'all' }, subject: 'Mine', message: 'My words' };
     const link = composer(mine);
-    open();
+    await open();
     await drafted(made);
 
     expect(
@@ -246,7 +246,7 @@ describe('drafting a message (sc-3994)', () => {
   it('keeps the person’s words with Keep mine, and records the draft discarded', async () => {
     const made = spies();
     composer({ who: { kind: 'all' }, subject: 'Mine', message: '' });
-    open();
+    await open();
     await drafted(made);
 
     fireEvent.click(screen.getByRole('button', { name: 'Keep mine' }));
@@ -263,7 +263,7 @@ describe('drafting a message (sc-3994)', () => {
       parts: [],
       leftOut: [{ part: { eventId: 'e1' }, reason: 'it names something you can’t see here' }],
     });
-    open();
+    await open();
     fireEvent.click(await screen.findByRole('button', { name: REMINDER }));
 
     const card = (await screen.findByText('Left out:')).closest('section');
@@ -279,7 +279,7 @@ describe('drafting a message (sc-3994)', () => {
 
   it('from Overview, Use it opens Messages with the draft waiting for New message', async () => {
     const made = spies();
-    open('overview');
+    await open('overview');
     await drafted(made);
 
     fireEvent.click(screen.getByRole('button', { name: 'Use it in Messages' }));
@@ -289,7 +289,7 @@ describe('drafting a message (sc-3994)', () => {
 
   it('offers Questions only with drafting off, and no chips', async () => {
     spies({ tools: [], drafting: { ...DRAFTING, on: false, backOn: '2099-12-01' } });
-    open();
+    await open();
 
     expect(await screen.findByText(/Drafting is off until/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: REMINDER })).toBeNull();
@@ -297,7 +297,7 @@ describe('drafting a message (sc-3994)', () => {
 
   it('on Overview, offers sc-3992’s two questions first and the reminder third in one row, with its cost line', async () => {
     spies();
-    open('overview');
+    await open('overview');
 
     await screen.findByRole('button', { name: REMINDER });
     expect(
@@ -324,7 +324,7 @@ describe('drafting a message (sc-3994)', () => {
     const made = spies();
     let answer: (tools: AssistantTools) => void = () => undefined;
     made.tools.mockReturnValue(new Promise<AssistantTools>((resolve) => (answer = resolve)));
-    open('overview');
+    await open('overview');
 
     const summarise = await screen.findByRole('button', { name: SUMMARISE });
     summarise.focus();
@@ -336,7 +336,7 @@ describe('drafting a message (sc-3994)', () => {
 
   it('on Overview with drafting off, keeps sc-3992’s two questions and offers no draft', async () => {
     spies({ tools: [], drafting: { ...DRAFTING, on: false, backOn: '2099-12-01' } });
-    open('overview');
+    await open('overview');
 
     expect(await screen.findByText(/Drafting is off until/)).toBeTruthy();
     expect(screen.getByRole('button', { name: SUMMARISE })).toBeTruthy();
@@ -347,7 +347,7 @@ describe('drafting a message (sc-3994)', () => {
 
   it('drafts nothing for someone without messages.manage', async () => {
     const made = spies();
-    open('messages', ['events.read', 'messages.read']);
+    await open('messages', ['events.read', 'messages.read']);
 
     expect(
       await screen.findByText(

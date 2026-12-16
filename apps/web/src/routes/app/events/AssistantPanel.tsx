@@ -223,33 +223,50 @@ export function AssistantProvider({
   eventId: string | null;
   children: ReactNode;
 }) {
-  const [forEvent, setForEvent] = useState(eventId);
   const [open, setOpen] = useState(false);
-  const [off, setOff] = useState(false);
+  const [off, setOff] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
   const back = useRef<HTMLElement | null>(null);
   const panelId = useId();
   const session = useSession();
   const event = useShownEvent(eventId ?? undefined);
-  const organisationId = event?.organisationId ?? null;
+  const [scope, setScope] = useState({
+    eventId,
+    organisationId: null as string | null,
+    member: false,
+  });
+  // Areas can clear the shown event while navigating within the same event.
+  const organisationId =
+    event?.organisationId ?? (scope.eventId === eventId ? scope.organisationId : null);
   const member = session.organisations.some((one) => one.id === organisationId);
 
-  if (forEvent !== eventId) {
-    setForEvent(eventId);
+  if (
+    scope.eventId !== eventId ||
+    scope.organisationId !== organisationId ||
+    scope.member !== member
+  ) {
+    setScope({ eventId, organisationId, member });
     setOpen(false);
+    setOff(true);
     setUnavailable(false);
   }
 
   useEffect(() => {
-    if (eventId == null || organisationId == null || !member) return;
+    if (eventId == null || organisationId == null) return;
     let current = true;
-    const check = () =>
-      api.assistantSwitch(organisationId).then(
-        (now) => {
-          if (current) setOff(!now.on || now.notOfferedIn != null);
-        },
-        () => undefined,
-      );
+    let latest = 0;
+    const check = async () => {
+      const request = ++latest;
+      const on = await (
+        member
+          ? api.assistantSwitch(organisationId).then((now) => now.on && now.notOfferedIn == null)
+          : api.eventAssistantSwitch(eventId).then((now) => now.on)
+      ).catch(() => undefined);
+
+      if (!current || request !== latest || on === undefined) return;
+      setOff(!on);
+      if (!on) setOpen(false);
+    };
     void check();
     const every = setInterval(() => void check(), OFF_CHECK_MS);
 
@@ -267,7 +284,10 @@ export function AssistantProvider({
     back.current?.focus();
   }, []);
   const markOff = useCallback(() => {
-    flushSync(() => setOff(true));
+    flushSync(() => {
+      setOpen(false);
+      setOff(true);
+    });
   }, []);
   const markUnavailable = useCallback(() => {
     flushSync(() => setUnavailable(true));
