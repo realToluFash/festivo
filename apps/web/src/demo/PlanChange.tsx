@@ -48,6 +48,7 @@ export function PlanChange({
   const [declined, setDeclined] = useState(start.declined);
   const [period, setPeriod] = useState(start.period);
   const [renews, setRenews] = useState(start.renews);
+  const [today, setToday] = useState(start.today);
   const [scheduled, setScheduled] = useState(start.scheduled);
   const [downgraded, setDowngraded] = useState(start.downgraded);
   const [compare, setCompare] = useState(start.compare);
@@ -196,6 +197,7 @@ export function PlanChange({
       setSaid(`${cw.yourPlan}: ${cw.free}. ${pw.downgraded(pw.names.free)}`);
     } else {
       setPlan(to);
+      setToday(renews);
       setRenews(renewalAfter(renews, period));
       setSaid(`${cw.yourPlan}: ${pw.names[to]}. ${pw.downgraded(pw.names[to])}`);
     }
@@ -335,6 +337,7 @@ export function PlanChange({
           lang={lang}
           locale={locale}
           ends={renews}
+          today={today}
           period={period}
           to={to}
           previewed={start.previewed}

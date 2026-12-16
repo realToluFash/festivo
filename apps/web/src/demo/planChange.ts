@@ -14,6 +14,8 @@ import {
   type Period,
   type PlanKey,
   SOLO_METER,
+  TODAY,
+  renewalAfter,
 } from './comparePlans.ts';
 
 /** sc-3935's states, drawn on sc-3934's Plan and billing (qa2, #122771). */
@@ -80,6 +82,8 @@ export interface Start {
   fromLine: boolean;
   period: Period;
   renews: string;
+  /** The sample's today, which moves to the landing day once a scheduled move down lands. */
+  today: string;
   scheduled: boolean;
   downgraded: boolean;
   meter: Meter;
@@ -111,6 +115,7 @@ function startOf(state: PlanChangeState, now: number): Start {
     fromLine: true,
     period: 'month',
     renews: NEXT_MONTH,
+    today: TODAY,
     scheduled: false,
     downgraded: false,
     meter: FREE_METER,
@@ -206,7 +211,13 @@ function startOf(state: PlanChangeState, now: number): Start {
     case 'move_scheduled':
       return { ...onAgency, scheduled: true };
     case 'moved_down':
-      return { ...onAgency, plan: 'solo', downgraded: true, renews: '2027-01-13' };
+      return {
+        ...onAgency,
+        plan: 'solo',
+        downgraded: true,
+        today: MID_PERIOD,
+        renews: renewalAfter(MID_PERIOD, 'month'),
+      };
   }
 }
 

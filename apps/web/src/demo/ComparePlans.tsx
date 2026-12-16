@@ -26,6 +26,7 @@ import {
   periodLines,
   priceText,
   sentWhen,
+  TODAY,
   stepOf,
   taxLine,
   upgradeDue,
@@ -438,6 +439,7 @@ export function PlanAsk({
   lang,
   locale,
   ends,
+  today = TODAY,
   period = 'month',
   to = 'free',
   previewed,
@@ -454,6 +456,8 @@ export function PlanAsk({
   to?: PlanKey;
   /** The day the period ends: when a downgrade takes effect, and what a switch to yearly credits back. */
   ends: string;
+  /** The sample's today, from which a move up counts the days left. */
+  today?: string;
   previewed: boolean;
   /** The provider refused the charge on the saved payment method: the yearly one (pm, 28 Nov) or a move up's (sc-181853). */
   declined: boolean;
@@ -533,7 +537,7 @@ export function PlanAsk({
 
   if (kind === 'move_up') {
     const up = catalogue[target];
-    const { due, days } = moveDue(onPlan, up, currency, period, ends);
+    const { due, days } = moveDue(onPlan, up, currency, period, ends, today);
     const next = priceText(up.prices[currency][period], currency, buyer, locale, lang);
 
     return (
@@ -599,7 +603,7 @@ export function PlanAsk({
           ready
             ? w.yearlyLine(
                 priceText(onPlan.prices[currency].year, currency, buyer, locale, lang),
-                priceText(yearlyDue(onPlan, currency, ends), currency, buyer, locale, lang),
+                priceText(yearlyDue(onPlan, currency, ends, today), currency, buyer, locale, lang),
                 houseDate(NEXT_YEAR, locale),
               )
             : w.previewing

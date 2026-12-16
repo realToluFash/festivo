@@ -39,6 +39,9 @@ describe('Compare plans › the catalogue and what changes (sc-3935)', () => {
       days: 15,
     });
     expect(renewalAfter('2026-12-13', 'month')).toBe('2027-01-13');
+    expect(
+      moveDue(CATALOGUE.solo, CATALOGUE.agency, 'USD', 'month', '2027-01-13', MID_PERIOD),
+    ).toEqual({ due: 80, days: 31 });
   });
 
   it('reads Enterprise as sold by contract with or without its From line, in the account’s currency', () => {

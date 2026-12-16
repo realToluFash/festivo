@@ -241,9 +241,14 @@ export const MID_PERIOD = '2026-12-13';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The provider's preview of a switch to yearly today, as a sample: the year, less what is left of the month. */
-export function yearlyDue(plan: PlanTerms, currency: Currency, renews: string): number {
+export function yearlyDue(
+  plan: PlanTerms,
+  currency: Currency,
+  renews: string,
+  today: string = TODAY,
+): number {
   const left = Math.round(
-    (Date.parse(`${renews}T00:00:00Z`) - Date.parse(`${TODAY}T00:00:00Z`)) / DAY_MS,
+    (Date.parse(`${renews}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY_MS,
   );
   const cents = (amount: number) => Math.round(amount * 100);
   const price = plan.prices[currency];
@@ -251,10 +256,10 @@ export function yearlyDue(plan: PlanTerms, currency: Currency, renews: string): 
   return (cents(price.year) - cents((price.month * left) / 30)) / 100;
 }
 
-function daysLeft(renews: string): number {
+function daysLeft(renews: string, today: string): number {
   return Math.max(
     0,
-    Math.round((Date.parse(`${renews}T00:00:00Z`) - Date.parse(`${TODAY}T00:00:00Z`)) / DAY_MS),
+    Math.round((Date.parse(`${renews}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY_MS),
   );
 }
 
@@ -265,8 +270,9 @@ export function moveDue(
   currency: Currency,
   period: Period,
   renews: string,
+  today: string = TODAY,
 ): { due: number; days: number } {
-  const days = daysLeft(renews);
+  const days = daysLeft(renews, today);
   const length = period === 'year' ? 365 : 30;
   const difference =
     Math.round(to.prices[currency][period] * 100) - Math.round(from.prices[currency][period] * 100);
