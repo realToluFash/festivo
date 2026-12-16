@@ -553,6 +553,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'A tap while paused from a guest with no conversation',
     'Valentina Restrepo tapped Not sure yet, under the invitation; first in Done, not unread, not counted',
   ],
+  tapPausedStopped: [
+    'A tap while paused, the guest stopped WhatsApp',
+    'Lucía Ortega tapped Not coming; Not sent · Stopped WhatsApp; Lucía Ortega stopped WhatsApp',
+  ],
   stopAction: [
     'the conversation’s actions, open',
     'Inês Duarte’s conversation, the menu or action sheet open',

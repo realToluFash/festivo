@@ -72,12 +72,18 @@ export const TAP_STATES = [
   { key: 'tapPausedNeedsYou', name: 'A tap while paused, under a question that waits' },
   { key: 'tapPausedNoCredits', name: 'A tap while paused, not enough credits' },
   { key: 'tapPausedFirst', name: 'A tap while paused from a guest with no conversation' },
+  { key: 'tapPausedStopped', name: 'A tap while paused, the guest stopped WhatsApp' },
 ] as const;
 
 export type TapState = (typeof TAP_STATES)[number]['key'];
 
 export function isTapState(key: string | null): key is TapState {
   return TAP_STATES.some((one) => one.key === key);
+}
+
+/** The event is paused behind these, on every page the host walks to (pm, 16 Dec on dev2's #183567). */
+export function isTapPaused(key: string | null): boolean {
+  return isTapState(key) && key.startsWith('tapPaused');
 }
 
 export type TapAnswer = 'notComing' | 'notSure';
@@ -199,6 +205,14 @@ export function tapCaseOf(state: string | null): TapCase | null {
         first: true,
         turn: {},
         taps: one({ answer: 'notSure', kind: 'paused', receipt: 'delivered' }),
+      };
+    case 'tapPausedStopped':
+      return {
+        ...LUCIA,
+        turn: { where: 'whatsApp' },
+        extras: [{ kind: 'stopped', channel: 'whatsApp' }],
+        blocks: { whatsApp: 'stoppedWhatsApp' },
+        taps: one({ answer: 'notComing', kind: 'paused', notSent: 'stopped' }),
       };
     default:
       return null;

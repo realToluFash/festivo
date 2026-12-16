@@ -6,6 +6,7 @@ import { guestOf } from './NoticeStates.ts';
 import { sayNotice } from './NoticeWords.ts';
 import {
   TAP_STATES,
+  isTapPaused,
   type TapItem,
   type TapState,
   closedOn,
@@ -46,10 +47,10 @@ const RECORDED_NOT_COMING = [
 ];
 
 describe('a WhatsApp tap in a guest’s conversation (sc-46343)', () => {
-  it('are sixteen states after sc-3976’s, each with a board in the demo', () => {
+  it('are seventeen states after sc-3976’s, each with a board in the demo', () => {
     const at = MESSAGES_STATES.indexOf('unnamedRefused') + 1;
 
-    expect(MESSAGES_STATES.slice(at, at + 16)).toEqual([...TAP_STATES]);
+    expect(MESSAGES_STATES.slice(at, at + 17)).toEqual([...TAP_STATES]);
     expect(
       MESSAGES_BOARDS.filter((board) => board.state.startsWith('tap')).map((board) => board.title),
     ).toEqual([
@@ -69,6 +70,7 @@ describe('a WhatsApp tap in a guest’s conversation (sc-46343)', () => {
       'Messages · A tap while paused, under a question that waits',
       'Messages · A tap while paused, not enough credits',
       'Messages · A tap while paused from a guest with no conversation',
+      'Messages · A tap while paused, the guest stopped WhatsApp',
     ]);
   });
 
@@ -110,6 +112,7 @@ describe('a WhatsApp tap in a guest’s conversation (sc-46343)', () => {
       ['Lucía Ortega tapped Not coming in WhatsApp. Nothing changed. · 08:20'],
       ['Kwame Mensah tapped Not coming in WhatsApp. Nothing changed. · 08:20'],
       ['Valentina Restrepo tapped Not sure yet in WhatsApp. Nothing changed. · 08:20'],
+      ['Lucía Ortega tapped Not coming in WhatsApp. Nothing changed. · 08:20'],
     ]);
   });
 
@@ -176,6 +179,7 @@ describe('a WhatsApp tap in a guest’s conversation (sc-46343)', () => {
       [['sent', 'WhatsApp · Sent']],
       [['notsent', 'Not sent · Not enough credits']],
       [['delivered', 'WhatsApp · Delivered']],
+      [['optout', 'Not sent · Stopped WhatsApp']],
     ]);
   });
 
@@ -246,11 +250,26 @@ describe('a WhatsApp tap in a guest’s conversation (sc-46343)', () => {
       ],
     ]);
     expect(messagesOf('tapPausedNoCredits')).toEqual([]);
+    expect(messagesOf('tapPausedStopped')).toEqual([]);
+    expect(startOf('tapPausedStopped', false).notice?.extras).toEqual(
+      startOf('tapStopped', false).notice?.extras,
+    );
 
     const first = startOf('tapPausedFirst', false);
 
     expect(sectionsOf(first).done[0]).toEqual({ kind: 'guest', key: 'valentina' });
     expect(first.doneAt.valentina).toBeUndefined();
     expect(badgeOf(first)).toEqual(badgeOf(startOf(null, false)));
+  });
+
+  it('seeds the event Paused behind every paused tap, and only those', () => {
+    expect(TAP_STATES.filter(isTapPaused)).toEqual([
+      'tapPaused',
+      'tapPausedNeedsYou',
+      'tapPausedNoCredits',
+      'tapPausedFirst',
+      'tapPausedStopped',
+    ]);
+    expect(isTapPaused('tellPause')).toBe(false);
   });
 });

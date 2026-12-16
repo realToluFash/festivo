@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
-import { resetSample } from './events.ts';
+import { resetSample, sampleEvent } from './events.ts';
 import { resetInbox } from './messages.ts';
 
 const tested = config();
@@ -103,4 +103,22 @@ describe('answers in one tap in WhatsApp, at a desk (sc-46343)', () => {
       expect(within(log).queryByText(/^Done by/u)).toBeNull();
     },
   );
+
+  it.each([
+    'tapPaused',
+    'tapPausedNeedsYou',
+    'tapPausedNoCredits',
+    'tapPausedFirst',
+    'tapPausedStopped',
+  ])('keeps the wedding Paused behind %s, so Overview offers Resume', SLOW, async (state) => {
+    await messages(state);
+
+    expect(sampleEvent('evt-wed-4')?.status).toBe('paused');
+  });
+
+  it('leaves the wedding Live behind a tap before the pause', SLOW, async () => {
+    await messages('tapNotSure');
+
+    expect(sampleEvent('evt-wed-4')?.status).toBe('live');
+  });
 });
