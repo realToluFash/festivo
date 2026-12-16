@@ -28,6 +28,10 @@ describe('opening the assistant (sc-3983)', () => {
     expect(block(parts, 'AssistantButton')).toMatch(/glyph="sparkle"/u);
   });
 
+  it('lets the header pill grow with its label at larger text sizes', () => {
+    expect(block(parts, 'AssistantButton')).toMatch(/height=\{tokens\.sizeHit\}\s*grows\s/u);
+  });
+
   it('holds the assistant above the frame for a loaded event’s areas, so moving between them and turning a tablet keep it', () => {
     expect(screen).toMatch(
       /<EventAssistant\s+on=\{event != null && top\.inEvent && account != null\}/u,

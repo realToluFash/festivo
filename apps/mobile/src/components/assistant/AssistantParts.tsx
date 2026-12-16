@@ -92,6 +92,7 @@ export function AssistantButton() {
       kind={assistant.unavailable ? 'off' : 'secondary'}
       full={false}
       height={tokens.sizeHit}
+      grows
       onPress={() => assistant.setOpen(!assistant.open)}
       accessibilityLabel={assistant.unavailable ? `${label}. ${t('assistant.unavailable')}` : label}
       testID="assistant.button"
