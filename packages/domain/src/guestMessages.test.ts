@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { NotSentReason } from '@soirely/api-client';
 
 import {
+  type GuestMessageState,
   bounceKey,
   closedOf,
   conversationsOf,
@@ -11,6 +12,7 @@ import {
   followUpBusy,
   formatReceiptMoment,
   invitationGuest,
+  listSection,
   messageDayAt,
   notSentKey,
   opensDay,
@@ -309,8 +311,8 @@ describe('conversationsOf', () => {
 });
 
 describe('followUpBusy', () => {
-  const sent = { state: 'sent', sending: false };
-  const busy = (newest: { state: string; sending: boolean }, count = 2) =>
+  const sent = { state: 'sent' as const, sending: false };
+  const busy = (newest: { state: GuestMessageState; sending: boolean }, count = 2) =>
     followUpBusy({ messages: Array.from({ length: count }), newest });
 
   it('is true only while a follow-up is in its ten seconds or sending', () => {
@@ -319,6 +321,17 @@ describe('followUpBusy', () => {
     expect(busy(sent)).toBe(false);
     expect(busy({ state: 'countdown', sending: false }, 1)).toBe(false);
     expect(busy({ state: 'sent', sending: true }, 1)).toBe(false);
+  });
+});
+
+describe('listSection', () => {
+  it('puts a conversation under Scheduled, Sending or Done by its newest message', () => {
+    expect(listSection({ state: 'scheduled', sending: false })).toBe('scheduled');
+    expect(listSection({ state: 'countdown', sending: false })).toBe('sending');
+    expect(listSection({ state: 'sent', sending: true })).toBe('sending');
+    expect(listSection({ state: 'sent', sending: false })).toBe('done');
+    expect(listSection({ state: 'cancelled', sending: false })).toBe('done');
+    expect(listSection(undefined)).toBe('done');
   });
 });
 

@@ -250,6 +250,7 @@ import { useCreditsBanners } from './useCreditsBanners.ts';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
 import { MessageListRow } from './MessageListRow.tsx';
 import { keepsNewCountdown } from './keepsNewCountdown.ts';
+import { messageSection } from './messageSection.ts';
 import { ToAudience } from './ToAudience.tsx';
 import { chipWords, refusalLine } from '../../kit/whoWords.ts';
 import { toldAtSend } from '../../kit/toldAtSend.ts';
@@ -2575,12 +2576,11 @@ export function EventMessages({
   };
   const sectionOf = (one: (typeof listed)[number]) => {
     if (one.kind === 'automatic') return one.send.sending ? 'sending' : 'done';
-    if (one.row.state === 'scheduled') return 'scheduled';
 
-    if (one.row.state === 'countdown' || one.row.sending) return 'sending';
-    if (one.row.kind === 'change')
-      return one.row.reached < one.row.deliveries ? 'needsYou' : 'done';
-    return bulkStates.get(`message:${one.first.id}`)?.section === 'needsYou' ? 'needsYou' : 'done';
+    return messageSection(
+      one.row,
+      bulkStates.get(`message:${one.first.id}`)?.section === 'needsYou' ? 'needsYou' : undefined,
+    );
   };
   const itemOf = (one: (typeof listed)[number]) =>
     one.kind === 'automatic' ? sentItem(one.send) : messageItem(one.row, one.first, one.busy);
