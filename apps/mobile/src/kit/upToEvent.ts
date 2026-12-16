@@ -12,13 +12,29 @@ export const ASKS_END = 'ask';
 
 const EVENT_PAGE = 'events/[id]/index';
 
+/** The event's own page, by its route's name, so the ‹ label and the way up find the same page (sc-169463). */
+export function isEventPage(
+  route: { name?: string; params?: unknown } | undefined,
+  eventId: string,
+): boolean {
+  const params = route?.params;
+
+  return (
+    route?.name === EVENT_PAGE &&
+    typeof params === 'object' &&
+    params != null &&
+    'id' in params &&
+    params.id === eventId
+  );
+}
+
 /** The event's page, or Events showing it: by the page's own route as well as `shown`, as a page a link opened can be behind with no `shown` (sc-169463). */
 function shows(route: { name?: string; params?: unknown } | undefined, eventId: string): boolean {
   const params = route?.params;
   if (typeof params !== 'object' || params == null) return false;
   if (SHOWN_EVENT in params && params[SHOWN_EVENT] === eventId) return true;
 
-  return route?.name === EVENT_PAGE && 'id' in params && params.id === eventId;
+  return isEventPage(route, eventId);
 }
 
 /** All dates' ‹ Event (sc-18776) and a save on Edit details (sc-21336) end on the event's page, not wherever history leads: back only when the screen directly behind shows this event; otherwise the event is opened in their place. */
@@ -45,7 +61,7 @@ export function goUpToEvent(
   else router.replace(`/events/${encodeURIComponent(eventId)}`);
 }
 
-/** A menu area chosen on All dates or Edit details pops back to the event's page with its params kept, since a pop replaces them: losing `shown` sends a later way up to a second copy of the page, and losing Happening now changes the tab Back lands on. */
+/** A menu area chosen on All dates or Edit details pops back to the event's page with its params kept, since a pop replaces them: losing Happening now changes the tab Back lands on. */
 export function areaParams(
   routes: readonly { name?: string; params?: unknown }[],
   index: number,
