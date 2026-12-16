@@ -97,7 +97,24 @@ export const SP_FR = {
     n === 1 ? 'L’assistant a un plan pour 1 personne' : `L’assistant a un plan pour ${n} personnes`,
   barLine: 'Les places en pointillés sont proposées, pas attribuées.',
   review: 'Examiner',
+  seatedAt: (n: number, table: string) =>
+    `Placés à ${table}\u00a0: ${n}. Les invités ne sont prévenus que lorsque vous leur écrivez.`,
+  seatedAll: (guests: number, tables: number) =>
+    `Placés\u00a0: ${guests === 1 ? '1 invité' : `${guests} invités`} à ${
+      tables === 1 ? '1 table' : `${tables} tables`
+    }.`,
+  changed: (table: string) =>
+    `${table} a changé depuis la proposition. Redemandez-moi pour ${table}.`,
+  undo: 'Annuler',
 } as const;
+
+/** The words of the message after Accept or Accept all and its Undo, in the app's language (sc-147449, 17 Dec). */
+export interface ReceiptWords {
+  seatedAt: (n: number, table: string) => string;
+  seatedAll: (guests: number, tables: number) => string;
+  changed: (table: string) => string;
+  undo: string;
+}
 
 export const LEFT_OUT_FR = {
   label: 'Hors proposition :',
@@ -433,7 +450,12 @@ export interface Done {
   refused: string | null;
 }
 
-export function accept(plan: Plan, card: Card, table: string | null): Done | null {
+export function accept(
+  plan: Plan,
+  card: Card,
+  table: string | null,
+  said: ReceiptWords = SP,
+): Done | null {
   if (card.phase !== 'card') return null;
   const asked = card.rows.filter(
     (row) =>
@@ -449,7 +471,7 @@ export function accept(plan: Plan, card: Card, table: string | null): Done | nul
   const ok = asked.filter((row) => !changed.includes(row));
   const seat = ok.flatMap((row) => liveMarks(plan, row));
   const refused =
-    changed.length === 0 ? null : changed.map((row) => SP.changed(row.name)).join(' ');
+    changed.length === 0 ? null : changed.map((row) => said.changed(row.name)).join(' ');
   const rows = card.rows.map((row) => {
     if (changed.includes(row)) return { ...row, at: 'stale' as const };
     if (!ok.includes(row)) return row;
@@ -460,8 +482,8 @@ export function accept(plan: Plan, card: Card, table: string | null): Done | nul
     ok.length === 0
       ? (refused ?? '')
       : table != null && ok.length === 1
-        ? SP.seatedAt(seat.length, ok[0]?.name ?? '')
-        : [SP.seatedAll(seat.length, ok.length), refused].filter((one) => one != null).join(' ');
+        ? said.seatedAt(seat.length, ok[0]?.name ?? '')
+        : [said.seatedAll(seat.length, ok.length), refused].filter((one) => one != null).join(' ');
 
   return { card: { ...card, rows }, seat, words, refused };
 }
@@ -660,6 +682,19 @@ const SEAT_STATES = {
   seatLeftOutFr: () => carded('fr: the longest Left out reason, whole', { fr: true }),
   seatClosedFr: () =>
     carded('fr: closed with rows pending, the bar in French', { open: false, fr: true }),
+  seatAcceptedFr: () =>
+    carded('fr: Table 8 accepted, the message in French beside Annuler', {
+      fr: true,
+      then: [{ kind: 'accept', table: 't8' }],
+    }),
+  seatAllOneRefusedFr: () =>
+    carded('fr: Accept all with Table 8 changed, the message in French beside Annuler', {
+      fr: true,
+      then: [
+        { kind: 'colleague', at: 't8' },
+        { kind: 'accept', table: null },
+      ],
+    }),
 } satisfies Record<string, () => SeatStart>;
 
 export type SeatStateName = keyof typeof SEAT_STATES;

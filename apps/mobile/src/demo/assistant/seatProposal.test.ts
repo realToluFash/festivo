@@ -198,6 +198,20 @@ describe('the card', () => {
     expect(done?.card.rows.map((row) => row.at)).toEqual(['accepted', 'stale', 'accepted']);
   });
 
+  it('says both receipts in French beside Annuler, as the app’s fr.json words them', () => {
+    const card = proposalFor(plan(), 'everyone');
+    expect(accept(plan(), card, 't8', SP_FR)?.words).toBe(
+      'Placés à Table 8\u00a0: 3. Les invités ne sont prévenus que lorsque vous leur écrivez.',
+    );
+    const changed = seatedOn(plan(), colleagueSeats(plan(), 't8'));
+    expect(accept(changed, card, null, SP_FR)?.words).toBe(
+      'Placés\u00a0: 6 invités à 2 tables. Table 8 a changé depuis la proposition. Redemandez-moi pour Table 8.',
+    );
+    expect(SP_FR.undo).toBe('Annuler');
+    expect(seatStart('seatAcceptedFr')).toMatchObject({ fr: true });
+    expect(seatStart('seatAllOneRefusedFr')).toMatchObject({ fr: true });
+  });
+
   it('counts Accept all by the guests still pending', () => {
     const card = proposalFor(plan(), 'everyone');
     expect(SP.acceptAll(acceptable(plan(), card))).toBe('Accept all (9 guests)');
@@ -317,7 +331,7 @@ describe('the card', () => {
 
 describe('the demo’s states', () => {
   it('opens every state, and an unknown one on the chips', () => {
-    expect(SEAT_STATE_NAMES).toHaveLength(22);
+    expect(SEAT_STATE_NAMES).toHaveLength(24);
     for (const state of SEAT_STATE_NAMES) expect(seatStart(state).name).not.toBe('');
     expect(seatStateOf('nonsense')).toBe('seatEmpty');
   });

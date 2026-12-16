@@ -37,6 +37,7 @@ import {
   LEFT_OUT,
   LEFT_OUT_FR,
   SP_FR,
+  type ReceiptWords,
   type Mark,
   type Offer,
   type Plan,
@@ -145,11 +146,11 @@ function opened(start: SeatStart): Held {
       card: start.fr ? { ...card, leftOut: [{ party: 'kwame', reason: 'outOfReach' }] } : card,
     };
   }
-  for (const then of start.then) held = step(held, then);
+  for (const then of start.then) held = step(held, then, start.fr ? SP_FR : SP);
   return held;
 }
 
-function step(held: Held, then: SeatStart['then'][number]): Held {
+function step(held: Held, then: SeatStart['then'][number], said: ReceiptWords = SP): Held {
   const serial = held.serial + 1;
   if (then.kind === 'colleague') {
     const marks = colleagueSeats(held.plan, then.at);
@@ -176,7 +177,7 @@ function step(held: Held, then: SeatStart['then'][number]): Held {
     const gone = discard(held.plan, held.card, then.table);
     return gone == null ? held : { ...held, card: gone.card, said: null, serial };
   }
-  const done = accept(held.plan, held.card, then.table);
+  const done = accept(held.plan, held.card, then.table, said);
   if (done == null) return held;
   const key = `card-${serial}`;
   const tables = done.card.rows
@@ -254,7 +255,7 @@ export function SeatAssistProvider({ start, children }: { start: SeatStart; chil
     };
     const act = (then: SeatStart['then'][number]) => {
       if (offline) return;
-      const next = step(held, then);
+      const next = step(held, then, start.fr ? SP_FR : SP);
       setHeld(next);
       const said =
         then.kind === 'accept'
@@ -302,7 +303,7 @@ export function SeatAssistProvider({ start, children }: { start: SeatStart; chil
           seated: held.seated.filter((one) => one.key !== said.key),
           said: null,
         });
-        readOut(SP.undo);
+        readOut((start.fr ? SP_FR : SP).undo);
       },
       restart: () => {
         setAsked(null);
@@ -419,7 +420,7 @@ function RowView({ row, seat, off }: { row: Row; seat: SeatAssist; off: boolean 
       {names !== '' && <Small>{names}</Small>}
       {row.at === 'pending' && <SeatProposedStatus label={words.proposed} />}
       <Labelled label={words.why} words={row.why} />
-      {row.at === 'stale' && <Line glyph="alert" words={SP.changed(row.name)} tone="refused" />}
+      {row.at === 'stale' && <Line glyph="alert" words={words.changed(row.name)} tone="refused" />}
       {(row.at === 'pending' || row.at === 'stale') && (
         <View style={styles.acts}>
           {row.at === 'pending' && (
@@ -584,7 +585,12 @@ function SaidView({ said, seat, off }: { said: Said; seat: SeatAssist; off: bool
         </View>
       </View>
       {said.key != null && (
-        <TextAction label={SP.undo} off={off} onPress={seat.undo} testID="seat.undo" />
+        <TextAction
+          label={(seat.start.fr ? SP_FR : SP).undo}
+          off={off}
+          onPress={seat.undo}
+          testID="seat.undo"
+        />
       )}
     </View>
   );
