@@ -459,7 +459,7 @@ export function notSentWhy(block: Block, language: string): string {
     case 'noTemplate':
       return sayNotice.unavailableIn(language);
     case 'textedStop':
-      return W.stoppedTexts;
+      return sayNotice.textedStop;
     default:
       return reasonOf(block, language);
   }

@@ -400,15 +400,25 @@
 
 .mg-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spaceLg);
+  gap: var(--spaceSm) var(--spaceLg);
   padding-bottom: var(--spaceLg);
   border-bottom: 1px solid var(--colorBorder);
 }
 
 .mg-head-words {
-  flex: 1;
+  flex: 1 1 16rem;
   min-width: 0;
+}
+
+.mg-head-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spaceSm) var(--spaceLg);
+  margin-left: auto;
 }
 
 .mg-head h2 {
@@ -419,6 +429,7 @@
 .mg-head-words p {
   color: var(--colorInkSecondary);
   font: 500 13.5px/1.35 var(--fontFamily);
+  overflow-wrap: anywhere;
 }
 
 .mg-stream,

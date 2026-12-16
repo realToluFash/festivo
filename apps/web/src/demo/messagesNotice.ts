@@ -33,6 +33,7 @@ export const NOTICE_STATES = [
   { key: 'severalSenders', name: 'Two senders Change guest can move' },
   { key: 'severalSendersNoAddresses', name: 'Two senders, without guests.manage' },
   { key: 'severalSendersAlike', name: 'Two alike senders, without guests.manage' },
+  { key: 'longNames', name: 'A long name and address, with French actions' },
   { key: 'readOnly', name: 'Read-only member' },
   { key: 'noChannel', name: 'A guest no channel can tell' },
   { key: 'noChannelNotSeen', name: 'A guest no channel can tell, answered: Not seen yet' },
@@ -105,6 +106,8 @@ export interface NoticeCase {
   noChannel?: boolean;
   /** The answer already on their page, with its page line: no time for Not seen yet. */
   answered?: { seen?: string };
+  /** The header's actions in French, the longest of the four locales (QA #184371). */
+  frenchActions?: boolean;
 }
 
 /** Change guest moves this conversation's senders: a number guests share, or more than one sender. */
@@ -117,6 +120,8 @@ export const ZONE = 'Europe/London';
 export const QUIET_UNTIL = '09:00';
 export const SHARED_NUMBER = '+44 7700 900412';
 export const HAND_ADDRESS = 'kwame.mensah@outlook.com';
+export const LONG_NAME = 'Marie-Christine Delacroix-Beaumont de Saint-Exupéry';
+export const LONG_ADDRESS = 'marie-christine.delacroix-beaumont@cabinet-saintexupery-avocats.fr';
 export const HAND_TEXT = 'Is there parking for two cars? My brother is driving too.';
 export const ALIKE_TEXT = 'Sorry, writing from my work email. Can my brother bring his son too?';
 const HAND_BY = 'Folake Adeyemi';
@@ -264,6 +269,17 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         ],
         noAddresses: true,
       };
+    case 'longNames':
+      return {
+        id: 'kwame',
+        turn: { name: LONG_NAME, initials: 'MD', contact: LONG_ADDRESS },
+        shared: { count: 2 },
+        senders: [
+          { id: 'sender-1', address: LONG_ADDRESS, channel: 'email', why: 'shared', count: 2 },
+        ],
+        frenchActions: true,
+        typed: true,
+      };
     case 'readOnly':
       return { id: 'ines', hidden: true };
     case 'noChannel':
@@ -383,7 +399,7 @@ export function notSentWhy(block: Block, language: string): string {
     case 'noTemplate':
       return nw.filled(NW.unavailableIn, { language });
     case 'textedStop':
-      return MW.stoppedTexts;
+      return NW.textedStop;
     default:
       return reasonOf(block, language);
   }
