@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.widget.ScrollView
 import com.facebook.react.uimanager.util.ReactFindViewUtil
 import expo.modules.kotlin.AppContext
@@ -11,12 +12,28 @@ import expo.modules.kotlin.views.ExpoView
 
 class TabCycleView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   internal var cycle: TabCycle? = null
+  internal var dockedPanelFocus: DockedPanelFocus? = null
 
-  override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-    val order = cycle
-    if (order != null && order.move(this, findFocus(), event)) return true
-    return super.dispatchKeyEvent(event)
+  override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+    dispatchTabCycleKeyEvent(
+      this, event, dockedPanelFocus?.let { appContext.currentActivity?.window }, dockedPanelFocus, cycle,
+    ) { super.dispatchKeyEvent(event) }
+}
+
+internal inline fun dispatchTabCycleKeyEvent(
+  root: ViewGroup,
+  event: KeyEvent,
+  window: Window?,
+  dockedPanelFocus: DockedPanelFocus?,
+  cycle: TabCycle?,
+  dispatchToChildren: () -> Boolean,
+): Boolean {
+  val focused = root.findFocus()
+  // The native click posts onPress to JS after this release. A Tab can arrive before JS runs it.
+  if (window != null && focused != null) {
+    dockedPanelFocus?.armOnConfirm(window, focused, event)
   }
+  return cycle?.move(root, focused, event) == true || dispatchToChildren()
 }
 
 /** Use TabCycle when Tab order follows draw order. Use `useFocusChain` when the orders differ. */

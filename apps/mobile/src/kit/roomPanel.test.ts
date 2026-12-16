@@ -217,10 +217,14 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
       room.indexOf('function closePanel('),
     );
     expect(opener).toMatch(
-      /!column\s*&&\s*Platform\.OS === 'android'\s*&&\s*screenReaderNow\(\) !== true[\s\S]*?await native\.beginDockedPanelFocus\(opener\)[\s\S]*?setPanel\(openedPanel\(/u,
+      /!column\s*&&\s*Platform\.OS === 'android'\s*&&\s*screenReaderNow\(\) !== true[\s\S]*?await native\.claimDockedPanelFocus\(opener\)[\s\S]*?setPanel\(openedPanel\(/u,
     );
     expect(room).toMatch(
       /useFocusChain\(\[stops, intoPlan\(pageTop, stops\), panelRun\], stopNode\);[\s\S]*?panelButtons == null[\s\S]*?panelRun\.slice\(1, panelRun\.indexOf\(PANEL_END\) \+ 1\)[\s\S]*?finishDockedPanelFocus\?\.\(pending\.opener, tags\)/u,
+    );
+    expect(room).toContain('dockedPanelOpener={!column}');
+    expect(room).toMatch(
+      /<GoButtonGroup[\s\S]*?dockedPanelOpener: true[\s\S]*?onPress=\{\(\) => onGo\(alert\)\}/u,
     );
   });
 
@@ -238,15 +242,13 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
     expect(focusOnOpen(movePanelKeys(true, true), true)).toBe('panelKeys');
   });
 
-  it('lets Go to table retry when the previous panel never finishes docking', () => {
+  it('releases the pending Tab handoff when docking is abandoned', () => {
     expect(room).toMatch(
-      /if \(dockedFocus\.current != null\) return;[\s\S]*?timeout: setTimeout\(cancelDockedFocus, DOCKED_FOCUS_TIMEOUT_MS\)[\s\S]*?await native\.beginDockedPanelFocus\(opener\)/u,
+      /const cancelDockedFocus = useCallback\(\(\) => \{\s*const pending = dockedFocus\.current;\s*if \(pending == null\) return;\s*dockedFocus\.current = null;[\s\S]*?cancelDockedPanelFocus\?\.\(pending\.opener\)/u,
     );
+    expect(room).toContain('useEffect(() => cancelDockedFocus, [cancelDockedFocus, shape, view])');
     expect(room).toMatch(
-      /const cancelDockedFocus = useCallback\(\(\) => \{\s*const pending = dockedFocus\.current;\s*if \(pending == null\) return;\s*dockedFocus\.current = null;\s*clearTimeout\(pending\.timeout\);/u,
-    );
-    expect(room).toMatch(
-      /clearTimeout\(pending\.timeout\);\s*pending\.finishing = true;\s*const finish = screenReaderFocusModule\?\.finishDockedPanelFocus/u,
+      /if \(!tables\.some\(\(table\) => table\.key === pending\.table\)\) \{\s*cancelDockedFocus\(\);/u,
     );
   });
 
