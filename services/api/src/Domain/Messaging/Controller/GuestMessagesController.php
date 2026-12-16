@@ -140,7 +140,14 @@ final readonly class GuestMessagesController
         return [
             ...$this->guestMessageSerialiser->details($message, $this->managesGuests($event)),
             'textable' => $this->holds($event, Permission::MessagesManage) ? $this->notReached->textable($message) : [],
+            'whatsAppable' => $this->tellsOnWhatsApp($event) ? $this->notReached->whatsAppable($message) : [],
         ];
+    }
+
+    /** Tell on WhatsApp (sc-115363) hands out the guest's number, so guests.manage, and ends in a mark, so messages.manage. */
+    private function tellsOnWhatsApp(Event $event): bool
+    {
+        return $this->managesGuests($event) && $this->holds($event, Permission::MessagesManage);
     }
 
     /** @return array<string, mixed> */
@@ -152,6 +159,31 @@ final readonly class GuestMessagesController
         $this->entityManager->refresh($message);
 
         return ['message' => $this->detailsOf($event, $message)];
+    }
+
+    /** Tell on WhatsApp (sc-115363): each guest it is offered to, with their number and the text Try SMS instead would send them, for the host's own WhatsApp. Soirely sends nothing, so nothing is spent, and it keeps the event's sending window, since the text carries the guest's link. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/whatsapp', name: 'guest_messages_tell_whatsapp', methods: ['GET'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function tellWhatsApp(string $eventId, string $messageId): JsonResponse
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+
+        if (!$this->managesGuests($event)) {
+            throw ApiException::permissionRequired(Permission::GuestsManage);
+        }
+        $this->guestMessageSender->assertCanSend($event);
+
+        $guests = [];
+        foreach ($this->notReached->whatsAppable($message) as $guestId) {
+            $guest = $this->guestOn($event, $guestId);
+            $text = $this->guestMessageNotice->smsText($message, $guest, GuestLanguage::forMessage($guest));
+
+            if (null !== $text) {
+                $guests[$guestId] = ['mobile' => $guest->getMobile(), 'text' => $text];
+            }
+        }
+
+        return new JsonResponse(['guests' => (object) $guests]);
     }
 
     /** Mark as told in person (sc-3966): it records something on the message, so it needs messages.manage, and it sends nothing, so it works on an event that can't send. */

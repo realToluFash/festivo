@@ -369,6 +369,20 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         return new SmsPreview($this->smsBody($event, $guest, $locale, $number, $first, true, $kind, $message, $lines), SmsSegmentCounter::count($sent), $first);
     }
 
+    /** The text Try SMS instead would send this guest about the message, their own link whole: what Tell on WhatsApp writes in the host's WhatsApp (sc-115363). */
+    public function smsText(GuestMessage $message, Guest $guest, string $locale): ?string
+    {
+        $number = $guest->getMobile();
+
+        if (null === $number || '' === $number) {
+            return null;
+        }
+
+        $event = $message->getEvent();
+
+        return $this->smsBody($event, $guest, $locale, $number, $this->firstTexts->isFirst($event->getOrganisation()->getId(), $number), false, $message->getKind(), $message);
+    }
+
     /** @param ?list<ChangeLine> $lines */
     private function smsBody(Event $event, Guest $guest, string $locale, string $number, bool $first, bool $preview, GuestMessageKind $kind = GuestMessageKind::Message, ?GuestMessage $message = null, ?array $lines = null): string
     {

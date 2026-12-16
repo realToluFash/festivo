@@ -1566,6 +1566,46 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function tellOnWhatsAppIsOfferedToEveryoneNotReachedWithANumberThatTakesTextsAndHandsOutTheirOwnNotice(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->changeMobile($emeka, '+2348031234567');
+        $this->add('Tomás Ferreira', 'tomas@example.test');
+        $stopped = $this->add('Kemi Bello', 'kemi@example.test');
+        $this->changeMobile($stopped, '+2348039876543');
+        self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::Texts, '+2348039876543', GuestSuppressionReason::OptedOut);
+        $told = $this->add('Ada Obi', 'ada@example.test');
+        $this->changeMobile($told, '+2348035550000');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'The venue has moved.'])['id']);
+
+        self::assertEqualsCanonicalizing([$emeka, $told], $this->shown($id)['whatsAppable'], 'Offered while the email is still in progress, as Mark as told in person is; never to Tomás, with no mobile, or Kemi, whose number stopped texts.');
+        $this->as($this->owner, 'PUT', $this->messages() . '/' . $id . '/told/' . $told);
+        self::assertSame([$emeka], $this->shown($id)['whatsAppable'], 'Marked as told, so reached.');
+
+        $before = $this->creditsFree();
+        $tell = $this->as($this->owner, 'GET', $this->messages() . '/' . $id . '/whatsapp');
+        self::assertSame(200, $this->statusCode());
+        $guests = Type\dict(Type\string(), Type\shape(['mobile' => Type\string(), 'text' => Type\string()]))->coerce($tell['guests']);
+        self::assertSame([$emeka], Vec\keys($guests));
+        self::assertSame('+2348031234567', $guests[$emeka]['mobile']);
+        self::assertStringContainsString(Guest::PAGE_PATH . $this->pageToken($emeka), $guests[$emeka]['text'], 'The guest\'s own link, whole.');
+        self::assertStringNotContainsString('The venue has moved.', $guests[$emeka]['text'], 'Soirely\'s notice, never the message.');
+        self::assertSame($before, $this->creditsFree(), 'Soirely sends nothing, so nothing is spent.');
+        self::assertSame([['Ada Obi', 'queued', null], ['Emeka Nwosu', 'queued', null], ['Kemi Bello', 'queued', null], ['Tomás Ferreira', 'queued', null]], $this->states($id), 'No delivery is added.');
+
+        $viewer = $this->member('viewer@ire.events', EventRole::CanView);
+        self::assertSame([], Type\shape(['message' => Type\shape(['whatsAppable' => Type\mixed()], true)], true)->coerce($this->as($viewer, 'GET', $this->messages() . '/' . $id))['message']['whatsAppable']);
+        $this->as($viewer, 'GET', $this->messages() . '/' . $id . '/whatsapp');
+        self::assertSame(403, $this->statusCode());
+
+        self::mockTime(new DateTimeImmutable('2031-01-20T12:00:00+00:00'));
+        $this->as($this->owner, 'GET', $this->messages() . '/' . $id . '/whatsapp');
+        self::assertSame([409, ErrorCode::EventStateInvalid->type()], [$this->statusCode(), $this->last()['type'] ?? null], 'Off on an event that can\'t send.');
+        $this->as($this->owner, 'PUT', $this->messages() . '/' . $id . '/told/' . $emeka);
+        self::assertSame(204, $this->statusCode(), 'Mark as told still works there.');
+    }
+
+    #[Test]
     public function aGuestWhoSeesTheMessageOnTheirPageIsReachedAfterTheirOnlyDeliveryBounces(): void
     {
         $ada = $this->add('Ada', 'ada@example.test');
