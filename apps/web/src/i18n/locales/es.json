@@ -10229,7 +10229,7 @@
       },
       "perYear": "{{price}} al año",
       "buy": "Comprar {{plan}}",
-      "elsewhere": "Todavía no se puede cambiar de plan de pago desde aquí.",
+      "elsewhere": "El cambio entre planes de pago aún no está disponible aquí.",
       "buyLine": "Abre la página de pago del proveedor por {{price}}. El plan comienza cuando se confirma el pago.",
       "eventsRaised_one": "Tiene {{count, number}} evento activo. {{plan}} permite {{allowed, number}} y este plan permite {{next, number}}.",
       "eventsRaised_other": "Tiene {{count, number}} eventos activos. {{plan}} permite {{allowed, number}} y este plan permite {{next, number}}.",
