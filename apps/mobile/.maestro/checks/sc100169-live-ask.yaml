@@ -1,0 +1,28 @@
+# sc-100169: Make live past the plan's live events. Anyone without billing.manage sees Ask an owner as the last way past; pressing it sends and shows the confirmation. With billing.manage, the in-app line and no button. At ${ORIENT}, landscape included. Needs ${METRO_URL}, ${MANAGE} true when signed in with billing.manage, ${DRAFT} a hosted draft with the plan's live events in use.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${DRAFT}
+- extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 30000 }
+- tapOn: { id: 'events.card.step' }
+- extendedWaitUntil: { visible: { id: 'events.makeLive.confirm' }, timeout: 10000 }
+- tapOn: { id: 'events.makeLive.confirm' }
+- extendedWaitUntil: { visible: { id: 'events.makeLive.limit.back' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: refusal
+- runFlow:
+    when:
+      true: ${MANAGE == 'true'}
+    commands:
+      - assertVisible: { id: 'events.makeLive.limit.inApp' }
+      - assertNotVisible: { id: 'events.makeLive.limit.ask' }
+- runFlow:
+    when:
+      true: ${MANAGE != 'true'}
+    commands:
+      - assertNotVisible: { id: 'events.makeLive.limit.inApp' }
+      - tapOn: { id: 'events.makeLive.limit.ask' }
+      - extendedWaitUntil: { visible: { id: 'events.makeLive.limit.ask.sent' }, timeout: 15000 }
+      - waitForAnimationToEnd
+      - takeScreenshot: sent

@@ -1,0 +1,24 @@
+# sc-171830: Tell guests sheet from the Messages banner, ${EV} an event with an untold change.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.untold.tell'
+    timeout: 30000
+- tapOn:
+    id: 'messages.untold.tell'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.tell.cost'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: tell-top
+- scrollUntilVisible:
+    element:
+      id: 'messages.tell.cost'
+    direction: DOWN
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.tell.cost'
+- takeScreenshot: tell-foot

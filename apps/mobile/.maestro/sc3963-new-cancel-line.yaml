@@ -1,0 +1,58 @@
+# sc-3963: New message, Send, then Cancel in the ten seconds: the list row counts down with the message, and "Cancelled. Nothing was sent…" shows with the text back in the box. Screenshots under ${OUT}, named for ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: messages.mini
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- eraseText: 200
+- inputText: '${TEXT}'
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 15000
+- takeScreenshot: ${OUT}/check-${LAYOUT}-product
+- scrollUntilVisible:
+    element:
+      id: messages.check.go
+    timeout: 10000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 10000
+- takeScreenshot: ${OUT}/countdown-${LAYOUT}-product
+- assertVisible:
+    text: 'Write a follow-up'
+- tapOn:
+    id: messages.countdown.cancel
+- extendedWaitUntil:
+    visible:
+      text: 'Cancelled. Nothing was sent.*'
+    timeout: 8000
+- takeScreenshot: ${OUT}/cancelled-${LAYOUT}-product
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible:
+    text: 'Cancelled. Nothing was sent.*'
+- assertVisible:
+    id: messages.body
+    text: '${TEXT}'
+- takeScreenshot: ${OUT}/cancelled-settled-${LAYOUT}-product

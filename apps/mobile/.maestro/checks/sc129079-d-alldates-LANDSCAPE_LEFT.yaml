@@ -1,0 +1,9 @@
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc129079-top.yaml
+    env:
+      ORIENT: LANDSCAPE_LEFT
+      ROUTE: 'demo/all-dates?state=liveOneDay'
+      WAIT: 'All dates'
+- setOrientation: PORTRAIT

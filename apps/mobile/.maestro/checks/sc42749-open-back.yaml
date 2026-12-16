@@ -1,0 +1,19 @@
+# sc-42749: a result opens its enquiry, and Back returns to the same search and results.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 30000 }
+- tapOn: { id: 'enquiries.search' }
+- inputText: 'ada'
+- extendedWaitUntil: { visible: { id: 'enquiries.group.lost' }, timeout: 10000 }
+- hideKeyboard
+- tapOn: { id: 'enquiries.row.${ENQUIRY_ID}' }
+- extendedWaitUntil: { notVisible: { id: 'enquiries.search' }, timeout: 10000 }
+- takeScreenshot: opened
+- back
+- extendedWaitUntil: { visible: { id: 'enquiries.group.lost' }, timeout: 10000 }
+- takeScreenshot: back
+- assertVisible: { id: 'enquiries.count' }
+- tapOn: { id: 'enquiries.search.clear' }
+- extendedWaitUntil: { notVisible: { id: 'enquiries.count' }, timeout: 10000 }
+- takeScreenshot: cleared

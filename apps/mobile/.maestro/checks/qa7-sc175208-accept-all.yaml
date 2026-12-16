@@ -1,0 +1,77 @@
+# sc-175208: Seating's assistant proposes seats (!seat on the scripted stack), Accept all, and the read-out's table count. Pass EVENT, SHOT. The read-out's table count is not asserted: it is read from ${SHOT}-3-readout.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 20000
+- runFlow:
+    when: { visible: { id: assistant.startAgain } }
+    commands:
+      - tapOn: { id: assistant.startAgain }
+- tapOn:
+    id: assistant.input
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=off
+- inputText: '!seat'
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    id: assistant.ask
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when:
+      notVisible:
+        id: seat.acceptAll
+    commands:
+      - tapOn:
+          id: assistant.ask
+      - waitForAnimationToEnd:
+          timeout: 3000
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 30000
+- hideKeyboard
+- waitForAnimationToEnd:
+    timeout: 2000
+- scrollUntilVisible:
+    element:
+      id: seat.acceptAll
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: seat.acceptAll
+- takeScreenshot: ${SHOT}-1-proposal
+- tapOn:
+    id: seat.acceptAll
+- extendedWaitUntil:
+    visible:
+      id: seat.done
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: ${SHOT}-2-accepted
+- scrollUntilVisible:
+    element:
+      id: seat.done
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: seat.done
+- takeScreenshot: ${SHOT}-3-readout

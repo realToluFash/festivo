@@ -1,0 +1,14 @@
+# sc-158852 helper: put the tablet in ${ORIENT}
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape
+      - waitForAnimationToEnd:
+          timeout: 3000

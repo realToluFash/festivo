@@ -1,0 +1,25 @@
+# sc-105404: on Floor for ${EV}, ${TBL}: Done on ${RSTAGE} after its course goes to a tray (${TRIG}/tray), each screenshot after an assert on its card; the card says the course is being dished and keeps Decline. L names the layout.
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(TRIG + '/mercure?to=start').body}
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { text: '${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { text: '${TBL}' }
+- extendedWaitUntil: { visible: '(?:Flagged guests|Requests)', timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.request.done.${RSTAGE}' }, timeout: 20000 }
+- assertVisible: { id: 'floor.request.${RSTAGE}' }
+- takeScreenshot: stageBefore-${L}
+- evalScript: ${http.get(TRIG + '/mercure?to=stop').body}
+- evalScript: ${http.get(TRIG + '/tray?course=' + SCOURSE + '&table=' + encodeURIComponent(TBL)).body}
+- tapOn: { id: 'floor.request.done.${RSTAGE}' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible: { element: { id: 'floor.request.${RSTAGE}' }, direction: UP, timeout: 10000 }
+- assertVisible: { id: 'floor.request.${RSTAGE}' }
+- takeScreenshot: stageRefused-${L}
+- waitForAnimationToEnd: { timeout: 5000 }
+- assertVisible: { id: 'floor.request.${RSTAGE}' }
+- takeScreenshot: stageRefusedLater-${L}

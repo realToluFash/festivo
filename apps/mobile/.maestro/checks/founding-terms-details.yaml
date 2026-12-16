@@ -1,0 +1,40 @@
+# sc-150522: Your organisation after sign-up, the name blank then typed, the keys up and down. Needs an account whose profile is not complete, NAME and SHOT.
+appId: host.exp.Exponent
+---
+- extendedWaitUntil:
+    visible:
+      id: 'completeProfile.organisation'
+    timeout: 30000
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil:
+    visible:
+      id: 'completeProfile.save'
+    timeout: 15000
+- takeScreenshot: details-blank-${SHOT}
+- tapOn:
+    id: 'completeProfile.organisation'
+- inputText: ${NAME}
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil:
+    visible:
+      id: 'completeProfile.save'
+    timeout: 15000
+- takeScreenshot: details-keys-${SHOT}
+- hideKeyboard:
+    optional: true
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil:
+    visible:
+      id: 'completeProfile.save'
+    timeout: 15000
+- takeScreenshot: details-typed-${SHOT}
+- runFlow:
+    when:
+      true: ${typeof SAVE !== 'undefined' && SAVE === 'true'}
+    commands:
+      - tapOn:
+          id: 'completeProfile.save'
+      - extendedWaitUntil:
+          notVisible:
+            id: 'completeProfile.save'
+          timeout: 30000

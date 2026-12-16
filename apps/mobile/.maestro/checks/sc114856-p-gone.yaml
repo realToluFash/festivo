@@ -1,0 +1,29 @@
+# sc-114856: a Service entry on an event deleted since: no longer exists, no link.
+# Needs: ${METRO_URL}, ${GONE_ENTRY}: the id of a Service entry in the signed-in Enterprise owner's audit log whose event has since been deleted (make one: open an event's Service, let it log an entry, delete the event).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- tapOn:
+    id: 'audit.filter.type'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'audit.menu.type.service'
+    timeout: 8000
+- tapOn:
+    id: 'audit.menu.type.service'
+- extendedWaitUntil:
+    visible:
+      id: 'audit.entry.${GONE_ENTRY}'
+    timeout: 30000
+- tapOn:
+    id: 'audit.entry.${GONE_ENTRY}'
+- extendedWaitUntil:
+    visible: '.*(no longer exists|ya no existe|n’existe plus|já não existe).*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: detail

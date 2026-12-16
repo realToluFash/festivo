@@ -1,0 +1,17 @@
+# sc-29938: the demo's Settings (?as=${AS}) scrolled to its foot, for the pair. Needs SHOT and AS (owner, member or noOrg).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings?as=${AS}
+- waitForAnimationToEnd: { timeout: 5000 }
+- scrollUntilVisible:
+    element:
+      id: 'demo.legal.privacy'
+    direction: DOWN
+    visibilityPercentage: 100
+    timeout: 60000
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil:
+    visible:
+      id: 'demo.legal.privacy'
+    timeout: 10000
+- takeScreenshot: settings-${SHOT}-demo

@@ -1,0 +1,11 @@
+# sc-77904 (qa3): a demo route ${ROUTE}, for its side-by-side pair.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/${ROUTE}
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: ${WAIT}
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${PFX}-demo

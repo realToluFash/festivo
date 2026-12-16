@@ -1,0 +1,37 @@
+# sc-172313: open a guest's Edit form in the app, scrolled to its companion places, to read each place's placeholder and Remove name.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: 'guests.search'
+    timeout: 30000
+- tapOn:
+    id: 'guests.search'
+- inputText: ${G_NAME}
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: 'guests.row.${G_ID}'
+    timeout: 15000
+- tapOn:
+    id: 'guests.row.${G_ID}'
+- scrollUntilVisible:
+    element:
+      id: 'guest.edit'
+    direction: DOWN
+- tapOn:
+    id: 'guest.edit'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.form.save'
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: 'guest.form.addCompanion'
+    direction: DOWN
+- extendedWaitUntil:
+    visible:
+      id: 'guest.form.companion.0.remove'
+    timeout: 10000
+- takeScreenshot: edit-companions

@@ -1,0 +1,12 @@
+# sc-164526 regression (qa6): ${SOLO} opened by link; SOLO has no places (no Household or companions), NONE is a household with no reply (companions as sc-3779, no Answered as a household). Needs ${METRO_URL}, ${EV}, ${SOLO}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests&guest=${SOLO}
+- extendedWaitUntil: { visible: { id: 'guest.${SOLO}' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: top
+- assertNotVisible: { id: 'guest.answeredAsHousehold' }
+- scrollUntilVisible: { element: 'Needs', direction: DOWN, timeout: 10000 }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'guest.household' }
+- takeScreenshot: details

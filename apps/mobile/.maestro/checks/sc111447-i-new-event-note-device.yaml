@@ -1,0 +1,20 @@
+# sc-111447 retest (iPhone), the lead's ask on sc-20721's New event: with no keys up, scroll to Arrival note near the foot, tap it, and type; simulator pictures show whether the focused field rises above the keys and stays put while typing.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/new
+- extendedWaitUntil: { visible: { id: 'eventForm.name' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'eventForm.arrivalNote' }, direction: DOWN, timeout: 15000 }
+- assertNotVisible: '(?i)(shift|delete)'
+- tapOn: { id: 'eventForm.arrivalNote' }
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=note-focused
+- inputText: 'Come by the side gate'
+- evalScript: ${(function(){var t=Date.now()+1000;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=note-typed
+- assertVisible: 'Come by the side gate'

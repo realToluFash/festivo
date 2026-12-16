@@ -1,0 +1,13 @@
+# Opened again on the same install after an answer, the bell shows no card (sc-110164).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.markAllRead
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- takeScreenshot: bell-opened-again
+- assertNotVisible:
+    id: notifications.pushAsk
