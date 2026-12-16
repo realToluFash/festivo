@@ -100,6 +100,15 @@ export function tellWhatsAppHold(figures: {
   return { key, count };
 }
 
+export function tellHold(figures: Parameters<typeof tellWhatsAppHold>[0]) {
+  const whatsApp = tellWhatsAppHold(figures);
+  if (whatsApp != null) return whatsApp;
+  if (figures.toldByTexts === 0 || figures.textsHeld === 0) return null;
+
+  const key = figures.toldByEmail > 0 ? 'textsHeld' : 'textsHeldNoEmail';
+  return { key, count: figures.textsHeld };
+}
+
 export type TellSendLine =
   | 'failOffline'
   | 'failUnconfirmed'
