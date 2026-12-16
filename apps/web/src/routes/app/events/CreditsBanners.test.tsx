@@ -55,7 +55,8 @@ type Row = {
   time: string;
   next: { date: string; count: number } | null;
   waiting: number;
-  credits?: number | null;
+  texts: boolean;
+  textsCredits?: number | null;
 };
 
 const ON: Row = {
@@ -67,6 +68,7 @@ const ON: Row = {
   time: '10:00',
   next: { date: '2030-12-05', count: 3 },
   waiting: 129,
+  texts: true,
 };
 
 const BEFORE = {
@@ -98,7 +100,7 @@ const BEFORE_WARNING = {
 };
 
 function card(creditsWarnings: unknown[]) {
-  return { published: true, rows: [{ ...ON, credits: 268 }, BEFORE], creditsWarnings };
+  return { published: true, rows: [{ ...ON, textsCredits: 268 }, BEFORE], creditsWarnings };
 }
 
 function json(body: unknown, status = 200): Response {
@@ -299,14 +301,14 @@ describe('The credits warning on Messages (sc-163882)', () => {
     },
   );
 
-  it('marks the warned row in Automatic messages with no link, read with its switch', async () => {
+  it('marks the warned row in Automatic messages with no link, read with its SMS switch', async () => {
     at(`${MESSAGES}/automatic`);
 
     const mark = await screen.findByText('Not enough credits to send on Sunday, Nov 10 at 10:00');
     expect(mark.closest('a, button')).toBeNull();
-    const reminders = screen.getByRole('switch', { name: 'Reminders to answer' });
-    expect(reminders.getAttribute('aria-describedby')).toContain('am-reminders-when');
-    expect(document.getElementById('am-reminders-when')?.contains(mark)).toBe(true);
+    const texts = screen.getByRole('switch', { name: 'Also by SMS' });
+    expect(texts.closest('.am-paid')?.nextElementSibling).toBe(mark);
+    expect(texts.getAttribute('aria-describedby')?.split(' ')).toContain(mark.id);
   });
 
   it('marks Before you come below the paid-channel inset and describes its switch', async () => {

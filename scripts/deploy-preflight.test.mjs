@@ -46,6 +46,23 @@ const rangesLines = (ranges) =>
 // deploy/preflight.sh searches the whole history once for each secret that is set, which alone
 // can pass vitest's five seconds.
 describe('the pre-flight', { timeout: 60_000 }, () => {
+  it.each(['PHP_MEMORY_LIMIT', 'PHP_BUILD_MEMORY_LIMIT'])(
+    'passes %s left empty in production, which keeps its default',
+    (key) => {
+      const lines = preflight(`${key}=\n`);
+
+      expect(lines).not.toContain(`FAIL  ${key} is not empty`);
+      expect(lines).not.toContain(`FAIL  ${key} is set`);
+    },
+  );
+
+  it.each(['PHP_MEMORY_LIMIT', 'PHP_BUILD_MEMORY_LIMIT'])(
+    'fails %s missing from deploy/.env',
+    (key) => {
+      expect(preflight('APP_HOST=x\n')).toContain(`FAIL  ${key} is set`);
+    },
+  );
+
   it.each(['RP_HOST', 'SOIRELY_ANDROID_CERT_SHA256', 'SOIRELY_APPLE_APP_ID'])(
     'passes %s left empty, which turns its passkey file off',
     (key) => {

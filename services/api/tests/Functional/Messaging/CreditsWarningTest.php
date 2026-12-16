@@ -85,7 +85,7 @@ final class CreditsWarningTest extends ApiTestCase
         self::assertSame('reminders', $warnings[0]['message']);
         self::assertSame(self::FIRST_SEND, $warnings[0]['sendsAt']);
         $one = Type\positive_int()->coerce($warnings[0]['credits']);
-        self::assertGreaterThan($one, $this->row($event, 'reminders')['credits'], 'the row counts every send still to go, the warning only its own');
+        self::assertGreaterThan($one, $this->row($event, 'reminders')['textsCredits'], 'the row counts every send still to go, the warning only its own');
 
         self::assertSame($this->owner->getId()->toRfc4122(), self::connection()->fetchOne('SELECT made_live_by_id FROM events WHERE id = ?', [$event]), 'the Owner made it live');
         self::assertSame(1, $this->bellItems(), 'one bell item for the Owner, who also made the event live');
@@ -883,6 +883,7 @@ final class CreditsWarningTest extends ApiTestCase
         self::em()->clear();
         $this->as('POST', '/api/events/' . $id . '/make-live');
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::connection()->executeStatement('UPDATE events SET answer_reminder_texts = true WHERE id = :id', ['id' => $id]);
 
         return $id;
     }
