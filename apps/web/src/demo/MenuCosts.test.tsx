@@ -183,7 +183,7 @@ describe('Costs (sc-164045)', () => {
       const wrapper = refused.closest('.mcost-field');
       expect(scrolled.mock.contexts.slice(-2)).toEqual([
         wrapper,
-        wrapper?.querySelector('.desk-error'),
+        wrapper?.querySelector('.mcost-error'),
       ]);
       expect(scrolled).toHaveBeenLastCalledWith({ block: 'nearest' });
     } finally {

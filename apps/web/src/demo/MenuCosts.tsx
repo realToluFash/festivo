@@ -228,7 +228,7 @@ interface Page {
 /** The whole field when it fits; when it does not (320 px, a refusal over two lines), the input and its refusal, giving up the caption. */
 function reveal(field: Element) {
   field.scrollIntoView?.({ block: 'nearest' });
-  const error = field.querySelector('.desk-error');
+  const error = field.querySelector('.mcost-error');
   const input = field.querySelector('input');
   if (error == null || input == null) return;
   const cut = () => input.getBoundingClientRect().top < 0;
@@ -613,7 +613,7 @@ function CostLine({
           </div>
         </div>
         {error != null && (
-          <p id={`${id}-error`} className="desk-error">
+          <p id={`${id}-error`} className="desk-error mcost-error">
             <Glyph name="alert" size={15} weight={2.2} />
             {error}
           </p>
