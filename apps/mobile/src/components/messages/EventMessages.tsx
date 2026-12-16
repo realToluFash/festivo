@@ -74,7 +74,6 @@ import {
 import { useTranslation } from 'react-i18next';
 import {
   AppState,
-  Keyboard,
   Platform,
   ScrollView,
   type ScrollViewInstance,
@@ -1116,7 +1115,7 @@ export function EventMessages({
 
   const focusDraftBody = () => focusField(bodyRef.current);
   const lowerKeysBeside = () => {
-    if (!phone) Keyboard.dismiss();
+    if (!phone) putKeysAway();
   };
   const openWaitingNew = (row: WaitingNewMessage<Draft>) => {
     leaveWriting();

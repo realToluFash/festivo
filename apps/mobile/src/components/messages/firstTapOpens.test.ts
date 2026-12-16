@@ -21,7 +21,7 @@ describe('A Messages row tapped once with the keys up on an iPad opens (sc-18355
 
   it('lowers the keys beside the list only, never on a phone', () => {
     expect(between('const lowerKeysBeside = () => {', '};')).toContain(
-      'if (!phone) Keyboard.dismiss();',
+      'if (!phone) putKeysAway();',
     );
   });
 
@@ -40,7 +40,7 @@ describe('A Messages row tapped once with the keys up on an iPad opens (sc-18355
   it('keeps the keys up for a Cancelled New, whose Message takes the caret', () => {
     const waiting = between('const openWaitingNew = ', 'const restoreFollowUp = ');
     expect(waiting).not.toContain('lowerKeysBeside');
-    expect(waiting).not.toContain('Keyboard.dismiss');
+    expect(waiting).not.toContain('putKeysAway');
     expect(waiting).toContain("if (open?.kind === 'new') setTimeout(focusDraftBody, SETTLED_MS);");
     expect(waiting).toContain('else focusBody.current = true;');
   });
