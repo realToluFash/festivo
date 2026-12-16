@@ -114,8 +114,7 @@ import {
 import { guestOf, matchFeedOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NoManageCard } from './NoticeParts.tsx';
 import { StopActions, StopAsk } from '../../components/messages/StopWritingParts.tsx';
-import { HoldTop } from './HoldTop.tsx';
-import { heldAt } from './heldAt.ts';
+import { HoldTop, useHeldStream } from './HoldTop.tsx';
 import { useCreditsBanners } from './CreditsBanners.tsx';
 import { CreditsMarks } from './CreditsWarning.ts';
 import { markLooked } from '../guests/ChangedSince.ts';
@@ -1397,11 +1396,6 @@ function PhoneConversation({
       {parts.right}
     </View>
   );
-  const view = useRef<{ content: number; height: number; held: number | null }>({
-    content: 0,
-    height: 0,
-    held: null,
-  });
   const pageView = useRef({
     on: false,
     refusedAt: null as RefusedAt,
@@ -1436,19 +1430,7 @@ function PhoneConversation({
       });
     else page.current?.scrollToEnd({ animated: false });
   }, [subjectRef]);
-  const settle = useCallback(() => {
-    if (pageView.current.on) return;
-    const at = heldAt(view.current);
-    if (at === 'end') stream.current?.scrollToEnd({ animated: false });
-    else stream.current?.scrollTo({ y: at, animated: false });
-  }, []);
-  const hold = useCallback(
-    (y: number | null) => {
-      view.current.held = y;
-      if (y != null && toEnd) settle();
-    },
-    [settle, toEnd],
-  );
+  const held = useHeldStream(stream, toEnd, pageView);
 
   // Typing changes the refusal, but the page keeps the place a refused press or a turn gave it (#154171).
   useLayoutEffect(() => {
@@ -1561,16 +1543,10 @@ function PhoneConversation({
             parts.align === 'end' ? styles.toFoot : styles.toTop,
           ]}
           keyboardShouldPersistTaps="handled"
-          onLayout={(event) => {
-            view.current.height = event.nativeEvent.layout.height;
-            if (toEnd) settle();
-          }}
-          onContentSizeChange={(_, height) => {
-            view.current.content = height;
-            if (toEnd) settle();
-          }}
+          onLayout={held.onLayout}
+          onContentSizeChange={held.onContentSizeChange}
         >
-          <HoldTop.Provider value={hold}>{parts.stream}</HoldTop.Provider>
+          <HoldTop.Provider value={held.hold}>{parts.stream}</HoldTop.Provider>
           {parts.head != null && !headFixed && (
             <View
               onLayout={(event) => {
@@ -1612,26 +1588,10 @@ function PaneConversation({
 }) {
   const parts = partsOf(talk, open);
   const stream = useRef<ScrollViewInstance>(null);
-  const view = useRef<{ content: number; height: number; held: number | null }>({
-    content: 0,
-    height: 0,
-    held: null,
-  });
   const toEnd = parts.align === 'end';
   // With the keys up on an iPad on its side the stream is shorter than the check, which opened at its foot with its
   // heading under Let them know by; a held block opens at its top, as on the phone (sc-184034).
-  const settle = useCallback(() => {
-    const at = heldAt(view.current);
-    if (at === 'end') stream.current?.scrollToEnd({ animated: false });
-    else stream.current?.scrollTo({ y: at, animated: false });
-  }, []);
-  const hold = useCallback(
-    (y: number | null) => {
-      view.current.held = y;
-      if (y != null && toEnd) settle();
-    },
-    [settle, toEnd],
-  );
+  const held = useHeldStream(stream, toEnd);
 
   return (
     <KeysClear style={styles.fill}>
@@ -1671,16 +1631,10 @@ function PaneConversation({
           parts.align === 'end' ? styles.toFoot : styles.toTop,
         ]}
         keyboardShouldPersistTaps="handled"
-        onLayout={(event) => {
-          view.current.height = event.nativeEvent.layout.height;
-          if (toEnd) settle();
-        }}
-        onContentSizeChange={(_, height) => {
-          view.current.content = height;
-          if (toEnd) settle();
-        }}
+        onLayout={held.onLayout}
+        onContentSizeChange={held.onContentSizeChange}
       >
-        <HoldTop.Provider value={hold}>{parts.stream}</HoldTop.Provider>
+        <HoldTop.Provider value={held.hold}>{parts.stream}</HoldTop.Provider>
       </ScrollView>
       {parts.foot != null && <View style={styles.paneFoot}>{parts.foot}</View>}
     </KeysClear>

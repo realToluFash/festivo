@@ -28,7 +28,15 @@ describe('The check opens at its heading when the stream is short (sc-184034)', 
       'utf8',
     ).replace(/\s+/gu, ' ');
     const pane = screen.slice(screen.indexOf('function PaneConversation('));
-    expect(pane).toContain('<HoldTop.Provider value={hold}>{parts.stream}</HoldTop.Provider>');
-    expect(pane).toContain('heldAt(view.current)');
+    const phone = screen.slice(
+      screen.indexOf('function PhoneConversation('),
+      screen.indexOf('function PaneConversation('),
+    );
+    for (const conversation of [phone, pane]) {
+      expect(conversation).toContain('useHeldStream(stream, toEnd');
+      expect(conversation).toContain(
+        '<HoldTop.Provider value={held.hold}>{parts.stream}</HoldTop.Provider>',
+      );
+    }
   });
 });
