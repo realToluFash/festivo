@@ -1,0 +1,67 @@
+# sc-3983: iPhone SE at the largest text: Guests' header with Assistant, the empty sheet keys down and up, a three-line question, its answer with the keys up. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: closed
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.sheet
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: assistant.startAgain
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: empty-keys-down
+- scrollUntilVisible:
+    element:
+      id: assistant.input
+    direction: DOWN
+    timeout: 8000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: empty-scrolled-to-input
+- tapOn:
+    id: assistant.input
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: empty-keys-up
+- inputText: 'Who has not replied yet'
+- pressKey: Enter
+- inputText: 'and who is bringing a plus one'
+- pressKey: Enter
+- inputText: 'to the evening reception?'
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: typed-keys-up
+- tapOn:
+    id: assistant.ask
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: assistant.lookedAt
+    timeout: 25000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: answered-keys-up
+- hideKeyboard
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.lookedAt
+- takeScreenshot: answered-keys-down

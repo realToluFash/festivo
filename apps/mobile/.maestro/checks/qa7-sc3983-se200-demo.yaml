@@ -1,0 +1,55 @@
+# sc-3983: the app's demo on an iPhone SE at the largest text: closed (the header's Assistant), empty, promptFr, answered, keys down and up.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/assistant?state=closed
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: closed
+- openLink: ${METRO_URL}/--/demo/assistant?state=empty
+- extendedWaitUntil:
+    visible:
+      id: assistant.aiLine
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.aiLine
+- takeScreenshot: empty-keys-down
+- scrollUntilVisible:
+    element:
+      id: assistant.input
+    direction: DOWN
+    timeout: 8000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: empty-scrolled-to-input
+- tapOn:
+    id: assistant.input
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: empty-keys-up
+- openLink: ${METRO_URL}/--/demo/assistant?state=promptFr
+- extendedWaitUntil:
+    visible:
+      id: assistant.aiLine
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.aiLine
+- takeScreenshot: promptfr-keys-down
+- openLink: ${METRO_URL}/--/demo/assistant?state=answered
+- extendedWaitUntil:
+    visible:
+      id: assistant.lookedAt
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.lookedAt
+- takeScreenshot: answered-keys-down

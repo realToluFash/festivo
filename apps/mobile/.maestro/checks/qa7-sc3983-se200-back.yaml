@@ -1,0 +1,16 @@
+# sc-3983: at the largest text, a tap on the event's back button (‹) in Guests' header. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- tapOn:
+    point: 9%,10%
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: after-back-tap
