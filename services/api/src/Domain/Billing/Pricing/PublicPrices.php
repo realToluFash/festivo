@@ -14,6 +14,8 @@ use App\Enum\Plan;
 use App\Enum\PlanFeature;
 use App\Enum\PlanSales;
 use Psl\Dict;
+use Psl\Hash;
+use Psl\Json;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
@@ -49,7 +51,7 @@ final readonly class PublicPrices
         $prices = [];
 
         foreach ($country->sold ? $terms : [] as $plan => $planTerms) {
-            $price = self::shownPrice($planTerms, $currency);
+            $price = $this->shownPrice($planTerms, $countryCode);
 
             if (null !== $price) {
                 $prices[$plan] = $price;
@@ -59,8 +61,10 @@ final readonly class PublicPrices
         $plus = !$country->withTax;
 
         if (!$plus && [] !== $prices) {
+            $amounts = Dict\map($prices, static fn (Price $price): array => [$price->monthly, $price->yearly]);
+            $key = Hash\hash(Json\encode([$catalogue->versionId->toRfc4122(), $countryCode, $currency, $amounts]), Hash\Algorithm::Sha256);
             $taxed = Type\nullable(Type\dict(Type\string(), Type\instance_of(Price::class)))->coerce($this->taxPreviewsCache->get(
-                'tax_preview.' . $catalogue->versionId->toRfc4122() . '.' . $countryCode . '.' . $currency,
+                $key,
                 function (ItemInterface $item) use ($countryCode, $currency, $prices): ?array {
                     try {
                         return $this->pricesWithTax->in($countryCode, $currency, $prices, self::PREVIEW_SECONDS);
@@ -111,8 +115,8 @@ final readonly class PublicPrices
     }
 
     /** A contract plan's list price only where the catalogue publishes it: a price it withholds never reaches a visitor. */
-    private static function shownPrice(PlanTerms $terms, string $currency): ?Price
+    private function shownPrice(PlanTerms $terms, string $countryCode): ?Price
     {
-        return PlanSales::Contract === $terms->sales && !$terms->listPricePublished ? null : $terms->price($currency);
+        return PlanSales::Contract === $terms->sales && !$terms->listPricePublished ? null : $this->countryTable->planPrice($terms, $countryCode);
     }
 }

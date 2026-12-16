@@ -11072,6 +11072,7 @@
     }
   },
   "pricing": {
+    "billingAddress": "Prices depend on the country of your billing address.",
     "title": "Pricing",
     "country": "Country",
     "countries": "Countries",

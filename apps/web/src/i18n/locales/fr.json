@@ -11842,6 +11842,7 @@
     }
   },
   "pricing": {
+    "billingAddress": "Prices depend on the country of your billing address.",
     "title": "Tarifs",
     "country": "Pays",
     "countries": "Pays",

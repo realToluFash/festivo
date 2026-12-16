@@ -8,6 +8,10 @@ use App\Domain\Billing\Tax\CountryTable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psl\File;
+use Psl\Filesystem;
+use Psl\Str;
+use UnexpectedValueException;
 
 final class CountryTableTest extends TestCase
 {
@@ -36,5 +40,39 @@ final class CountryTableTest extends TestCase
         $table = new CountryTable(\dirname(__DIR__, 4) . '/config/billing/countries.yaml');
 
         self::assertSame($sold, $table->of($countryCode)->sold);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function forbiddenTierCountries(): iterable
+    {
+        yield 'not sold' => ['RU', 'USD'];
+        yield 'non-USD outside the EEA' => ['GB', 'GBP'];
+
+        foreach (['AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'HU', 'IE', 'IS',
+            'IT', 'LI', 'LT', 'LU', 'LV', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK'] as $country) {
+            yield $country => [$country, 'USD'];
+        }
+    }
+
+    #[Test]
+    #[DataProvider('forbiddenTierCountries')]
+    public function rejectsForbiddenTierCountries(string $country, string $currency): void
+    {
+        $fixture = Filesystem\create_temporary_file();
+        $sold = 'RU' === $country ? 'false' : 'true';
+
+        try {
+            File\write($fixture, Str\format(<<<'YAML'
+                default: {currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: true}
+                countries:
+                    %s: {currency: %s, tax_name: vat, with_tax: true, tax_id: false, sold: %s}
+                tiers: {B: [%s], C: []}
+                YAML, $country, $currency, $sold, $country));
+            $this->expectException(UnexpectedValueException::class);
+            $this->expectExceptionMessage('cannot place ' . $country . ' in tier B');
+            new CountryTable($fixture);
+        } finally {
+            Filesystem\delete_file($fixture);
+        }
     }
 }

@@ -31,6 +31,7 @@ import {
   talkHref,
 } from './pricing.ts';
 import './pricing.css';
+import './pricingCountry.css';
 
 const COMPARE = 'planAndBilling.compare';
 const AMOUNT = '⁣';
@@ -85,15 +86,18 @@ export function Pricing() {
     >
       <div className="pr-column pr-four-column">
         <h1 className="pr-title">{t('pricing.title')}</h1>
-        <CountryField
-          label={t('pricing.country')}
-          country={country}
-          onChoose={(chosen) => {
-            if (chosen === country) return;
-            setCountry(chosen);
-            setLoad({ kind: 'loading' });
-          }}
-        />
+        <div className="pr-for">
+          <CountryField
+            label={t('pricing.country')}
+            country={country}
+            onChoose={(chosen) => {
+              if (chosen === country) return;
+              setCountry(chosen);
+              setLoad({ kind: 'loading' });
+            }}
+          />
+          <p className="pr-billing-line">{t('pricing.billingAddress')}</p>
+        </div>
         {load.kind === 'failed' && (
           <div className="pr-failed" role="alert">
             <Glyph name="alert" size={20} weight={2.2} className="pr-failed-mark" />
