@@ -380,18 +380,11 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     expect(demo).toContain("labelledStacked: { flexDirection: 'column' },");
   });
 
-  it('puts a table’s name over its count and Proposed under its mark from the accessibility sizes (QA #181883)', () => {
+  it('renders the demo table header and pending status with the product components', () => {
     const row = demo.slice(demo.indexOf('function RowView('), demo.indexOf('function Out('));
-    expect(row).toContain('const stacked = atAccessibilitySizes(fontScale);');
-    expect(row).toContain('stacked && styles.rowHeadStacked');
-    expect(row).toContain('!stacked && styles.grow');
-    expect(row).toContain('stacked && styles.proposedStacked');
-    expect(demo).toContain(
-      "rowHeadStacked: { flexDirection: 'column', alignItems: 'flex-start' },",
-    );
-    expect(demo).toContain(
-      "proposedStacked: { flexDirection: 'column', alignItems: 'flex-start' },",
-    );
+    expect(demo).toContain("from '../../components/assistant/SeatRowHeading.tsx'");
+    expect(row).toContain('<SeatRowHeading');
+    expect(row).toContain('<SeatProposedStatus label={words.proposed} />');
   });
 });
 
