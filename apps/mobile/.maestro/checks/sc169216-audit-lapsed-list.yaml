@@ -1,0 +1,15 @@
+# sc-169216: the Audit log lists an override that ended on its date, by System. Needs one such entry in the signed-in owner's organisation.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: 'Audit log', timeout: 30000 }
+- takeScreenshot: audit-top
+- scrollUntilVisible: { element: '.*An override for .* ended.*', timeout: 20000 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '.*An override for .* ended.*', timeout: 5000 }
+- takeScreenshot: audit-lapsed-list
+- tapOn: '.*An override for .* ended.*'
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*override_lapsed.*', timeout: 15000 }
+- takeScreenshot: audit-lapsed-detail

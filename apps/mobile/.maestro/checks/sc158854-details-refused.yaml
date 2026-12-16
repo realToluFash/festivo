@@ -1,0 +1,35 @@
+# sc-158854: A few details after sign-up, Cuba chosen: the line shows at once, Save and continue saves nothing and the screen stays filled in; Nigeria then saves and moves on. Needs ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- extendedWaitUntil: { visible: { id: 'completeProfile.organisation' }, timeout: 60000 }
+- tapOn: { id: 'completeProfile.organisation' }
+- inputText: 'QA Details'
+- hideKeyboard:
+    optional: true
+- tapOn: { id: 'completeProfile.country' }
+- extendedWaitUntil: { visible: { id: 'completeProfile.country.search' }, timeout: 15000 }
+- tapOn: { id: 'completeProfile.country.search' }
+- inputText: 'Cuba'
+- extendedWaitUntil: { visible: { id: 'completeProfile.country.CU' }, timeout: 15000 }
+- tapOn: { id: 'completeProfile.country.CU' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'completeProfile.save' }, timeout: 15000 }
+- takeScreenshot: details-${LAYOUT}-cu-product
+- tapOn: { id: 'completeProfile.save' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'completeProfile.save' }, timeout: 15000 }
+- assertVisible: 'QA Details'
+- assertVisible: { id: 'completeProfile.save' }
+- takeScreenshot: details-${LAYOUT}-cu-saved-product
+- tapOn: { id: 'completeProfile.country' }
+- extendedWaitUntil: { visible: { id: 'completeProfile.country.search' }, timeout: 15000 }
+- tapOn: { id: 'completeProfile.country.search' }
+- inputText: 'Nigeria'
+- extendedWaitUntil: { visible: { id: 'completeProfile.country.NG' }, timeout: 15000 }
+- tapOn: { id: 'completeProfile.country.NG' }
+- extendedWaitUntil: { visible: { id: 'completeProfile.save' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: details-${LAYOUT}-ng-picked
+- tapOn: { id: 'completeProfile.save' }
+- extendedWaitUntil: { notVisible: { id: 'completeProfile.save' }, timeout: 30000 }
+- takeScreenshot: details-${LAYOUT}-ng-saved

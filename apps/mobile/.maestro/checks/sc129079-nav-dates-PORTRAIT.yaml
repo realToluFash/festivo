@@ -1,0 +1,10 @@
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc129079-nav.yaml
+    env:
+      ORIENT: PORTRAIT
+      AREA: ''
+      OPEN: timeline.allDates
+      BACK: timeline.allDates.back
+      LANDS: timeline.allDates

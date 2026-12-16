@@ -1,0 +1,67 @@
+# sc-31519: the app demo's Notifications foot reads 21:00 and 08:00 in every state the demo opens. Takes TAG (the region, for screenshot names).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/notifications
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: ../developer-menu-close.yaml
+- scrollUntilVisible: { element: '.*21:00.*', direction: DOWN, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: '.*21:00.*08:00.*'
+- assertNotVisible: '.*\d\s?(AM|PM|a\.m\.|p\.m\.).*'
+- takeScreenshot: notifications-${TAG}-rest
+- openLink: ${METRO_URL}/--/demo/settings/notifications?state=pushBlocked
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: ../developer-menu-close.yaml
+- scrollUntilVisible: { element: '.*21:00.*', direction: DOWN, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: '.*21:00.*08:00.*'
+- assertNotVisible: '.*\d\s?(AM|PM|a\.m\.|p\.m\.).*'
+- takeScreenshot: notifications-${TAG}-pushBlocked
+- openLink: ${METRO_URL}/--/demo/settings/notifications?state=pushNotAsked
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: ../developer-menu-close.yaml
+- scrollUntilVisible: { element: '.*21:00.*', direction: DOWN, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: '.*21:00.*08:00.*'
+- assertNotVisible: '.*\d\s?(AM|PM|a\.m\.|p\.m\.).*'
+- takeScreenshot: notifications-${TAG}-pushNotAsked
+- openLink: ${METRO_URL}/--/demo/settings/notifications?state=saveFailed
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: ../developer-menu-close.yaml
+- scrollUntilVisible: { element: '.*21:00.*', direction: DOWN, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: '.*21:00.*08:00.*'
+- assertNotVisible: '.*\d\s?(AM|PM|a\.m\.|p\.m\.).*'
+- takeScreenshot: notifications-${TAG}-saveFailed
+- openLink: ${METRO_URL}/--/demo/settings/notifications?state=saving
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: ../developer-menu-close.yaml
+- scrollUntilVisible: { element: '.*21:00.*', direction: DOWN, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: '.*21:00.*08:00.*'
+- assertNotVisible: '.*\d\s?(AM|PM|a\.m\.|p\.m\.).*'
+- takeScreenshot: notifications-${TAG}-saving
+- openLink: ${METRO_URL}/--/demo/settings/notifications?state=saved
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: ../developer-menu-close.yaml
+- scrollUntilVisible: { element: '.*21:00.*', direction: DOWN, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: '.*21:00.*08:00.*'
+- assertNotVisible: '.*\d\s?(AM|PM|a\.m\.|p\.m\.).*'
+- takeScreenshot: notifications-${TAG}-saved
+- openLink: ${METRO_URL}/--/demo/settings/notifications?state=eventDay
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: ../developer-menu-close.yaml
+- scrollUntilVisible: { element: '.*21:00.*', direction: DOWN, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: '.*21:00.*08:00.*'
+- assertNotVisible: '.*\d\s?(AM|PM|a\.m\.|p\.m\.).*'
+- takeScreenshot: notifications-${TAG}-eventDay
+- openLink: ${METRO_URL}/--/demo/settings/notifications?state=eventDayPushOff
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: ../developer-menu-close.yaml
+- scrollUntilVisible: { element: '.*21:00.*', direction: DOWN, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: '.*21:00.*08:00.*'
+- assertNotVisible: '.*\d\s?(AM|PM|a\.m\.|p\.m\.).*'
+- takeScreenshot: notifications-${TAG}-eventDayPushOff

@@ -1,0 +1,30 @@
+# Needs GALA, over the plan's limit or the ceiling. sc-101394: a ticked Create draft is refused, and Back to the form keeps the start and the tick.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${GALA}/duplicate
+- extendedWaitUntil:
+    visible:
+      id: 'eventDuplicate.create'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'eventDuplicate.guests'
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: 'eventDuplicate.guests'
+- waitForAnimationToEnd
+- takeScreenshot: before-create
+- tapOn:
+    id: 'eventDuplicate.create'
+- extendedWaitUntil:
+    visible:
+      id: 'eventDuplicate.limit.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: refusal
+- tapOn:
+    id: 'eventDuplicate.limit.back'
+- waitForAnimationToEnd
+- takeScreenshot: after-back

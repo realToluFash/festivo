@@ -1,0 +1,27 @@
+# sc-151339 (qa8), Android: with Time zone open over Book a consultation, Back closes only the list and keeps what was typed; the next Back closes the sheet; the one after leaves the page. Vars: ID.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries/${ID}
+- extendedWaitUntil: { visible: { id: 'enquiry.createEvent' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'consultations.book' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'consultations.book' }
+- extendedWaitUntil: { visible: { id: 'consultations.form.close' }, timeout: 10000 }
+- scrollUntilVisible:
+    { element: { id: 'consultations.form.where' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'consultations.form.where' }
+- inputText: 'Zone kept'
+- hideKeyboard
+- assertVisible: 'Zone kept'
+- scrollUntilVisible: { element: { id: 'consultations.form.zone' }, direction: UP, timeout: 10000 }
+- tapOn: { id: 'consultations.form.zone' }
+- extendedWaitUntil: { visible: 'Zurich.*', timeout: 10000 }
+- takeScreenshot: zone-open
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'consultations.form.close' }
+- takeScreenshot: zone-after-back
+- assertNotVisible: 'Zurich.*'
+- scrollUntilVisible:
+    { element: { id: 'consultations.form.where' }, direction: DOWN, timeout: 10000 }
+- assertVisible: 'Zone kept'
+- takeScreenshot: zone-after-back-kept

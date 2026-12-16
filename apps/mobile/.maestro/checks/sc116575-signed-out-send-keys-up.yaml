@@ -1,0 +1,36 @@
+# sc-116575 regression: signed in, a door code's Join as, then Sign out; name and number typed, Send code tapped once with the keys up reaches the code step. Pass CODE, NUMBER. Screenshots: signedout, number, sent. Signs the session out.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/d/${CODE}
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.joinAs'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'redeem.joinAs.signOut'
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.signedOut'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: 'redeem.name.field'
+- takeScreenshot: signedout
+- inputText: 'Ada Ọlá'
+- pressKey: Enter
+- inputText: ${NUMBER}
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: 'redeem.event.send'
+- takeScreenshot: number
+- tapOn:
+    id: 'redeem.event.send'
+- extendedWaitUntil:
+    notVisible:
+      id: 'redeem.event.send'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: sent

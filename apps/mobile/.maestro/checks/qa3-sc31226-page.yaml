@@ -1,0 +1,8 @@
+# sc-31226 (qa3): the product's enquiry page for ${ID}, at ${ORIENT}, waiting on ${WAIT}. Vars: ID, ORIENT, WAIT, SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/enquiries/${ID}
+- extendedWaitUntil: { visible: { id: '${WAIT}' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: ${SHOT}-product

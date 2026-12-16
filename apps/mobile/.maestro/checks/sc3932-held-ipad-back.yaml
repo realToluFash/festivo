@@ -1,0 +1,59 @@
+# sc-3932: on an upright iPad, Waiting for credits for ${EV} goes back by the header, by the edge swipe, and stays sane when turned while open.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.held'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.held'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.held'
+    timeout: 15000
+- tapOn:
+    id: 'frame.back'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.held'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: back-header
+- tapOn:
+    id: 'messages.row.held'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.held'
+    timeout: 15000
+- swipe:
+    start: 1%, 50%
+    end: 80%, 50%
+    duration: 400
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.held'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: back-swipe
+- tapOn:
+    id: 'messages.row.held'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.held'
+    timeout: 15000
+- setOrientation: LANDSCAPE_LEFT
+- extendedWaitUntil:
+    visible:
+      id: 'messages.held'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: turned-side
+- setOrientation: PORTRAIT
+- extendedWaitUntil:
+    visible:
+      id: 'messages.held'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: turned-up

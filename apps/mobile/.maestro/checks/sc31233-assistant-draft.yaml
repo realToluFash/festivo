@@ -1,0 +1,94 @@
+# sc-31233 (qa4): Draft with the assistant on New event from an enquiry, in the product. Run with sc31233-assistant-draft-demo.yaml in a batch for the pairs. Vars: ORIENT, ADA, BISI, LUCIA.
+# The stand-in assistant proposes only from labelled lines in an enquiry's notes, so the enquiries must hold:
+#   ADA: notes with `name:`, `host:`, `starts:`, `time zone:` and `venue:` lines, and credits left to draft.
+#   BISI: notes with no such labelled line (the assistant finds nothing to change).
+#   LUCIA: no notes at all.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/enquiries/${ADA}
+- extendedWaitUntil: { visible: { id: 'enquiry.createEvent' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: { id: 'enquiry.createEvent', retryTapIfNoChange: true }
+- extendedWaitUntil: { visible: { id: 'eventForm.assist.draft' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: draft-ready-credits-product
+- tapOn: { id: 'eventForm.assist.draft' }
+- extendedWaitUntil: { visible: { id: 'eventForm.assist.name' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: draft-proposed-product
+- scrollUntilVisible: { element: { id: 'eventForm.assist.host' }, direction: DOWN, timeout: 20000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'eventForm.assist.start' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+    }
+- assertVisible: { id: 'eventForm.assist.start' }
+- takeScreenshot: draft-proposed-mid-product
+- scrollUntilVisible:
+    {
+      element: { id: 'eventForm.assist.timeZone' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+    }
+- assertVisible: { id: 'eventForm.assist.timeZone' }
+- takeScreenshot: draft-proposed-low-product
+- scrollUntilVisible: { element: { id: 'eventForm.assist.name' }, direction: UP, timeout: 20000 }
+- assertVisible: { id: 'eventForm.assist.name' }
+- tapOn: { id: 'eventForm.assist.name.accept' }
+- assertNotVisible: { id: 'eventForm.assist.name' }
+- assertVisible: { id: 'eventForm.name' }
+- scrollUntilVisible:
+    {
+      element: { id: 'eventForm.assist.venueName.dismiss' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+    }
+- assertVisible: { id: 'eventForm.assist.venueName.dismiss' }
+- tapOn: { id: 'eventForm.assist.venueName.dismiss' }
+- assertNotVisible: { id: 'eventForm.assist.venueName' }
+- assertVisible: { id: 'eventForm.venue.name' }
+- takeScreenshot: draft-accepted-dismissed-product
+- scrollUntilVisible:
+    { element: { id: 'eventForm.send' }, direction: DOWN, timeout: 20000, centerElement: true }
+- assertVisible: { id: 'eventForm.send' }
+- tapOn: { id: 'eventForm.send' }
+- extendedWaitUntil: { visible: { id: 'eventForm.assist.check' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: draft-confirm-product
+- tapOn: { id: 'eventForm.assist.check' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'eventForm.assist.check' }
+- assertVisible: { id: 'eventForm.hosts.field.0' }
+- takeScreenshot: draft-check-them-product
+- openLink: ${METRO_URL}/--/enquiries/${BISI}
+- tapOn: { id: 'eventForm.leave.go', optional: true }
+- extendedWaitUntil: { visible: { id: 'enquiry.createEvent' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: { id: 'enquiry.createEvent', retryTapIfNoChange: true }
+- extendedWaitUntil: { visible: { id: 'eventForm.assist.draft' }, timeout: 30000 }
+- tapOn: { id: 'eventForm.assist.draft' }
+- extendedWaitUntil: { visible: '{{t:enquiryDraft.nothing}}', timeout: 30000 }
+- takeScreenshot: draft-nothing-product
+- scrollUntilVisible:
+    {
+      element: { id: 'eventForm.assist.tail' },
+      direction: DOWN,
+      timeout: 20000,
+      visibilityPercentage: 50,
+    }
+- assertVisible: { id: 'eventForm.assist.tail' }
+- takeScreenshot: draft-nothing-low-product
+- openLink: ${METRO_URL}/--/enquiries/${LUCIA}
+- tapOn: { id: 'eventForm.leave.go', optional: true }
+- extendedWaitUntil: { visible: { id: 'enquiry.createEvent' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: { id: 'enquiry.createEvent', retryTapIfNoChange: true }
+- extendedWaitUntil: { visible: { id: 'eventForm.assist.draft' }, timeout: 30000 }
+- tapOn: { id: 'eventForm.assist.draft' }
+- extendedWaitUntil: { visible: '{{t:enquiryDraft.nothing}}', timeout: 30000 }
+- takeScreenshot: draft-no-notes-product

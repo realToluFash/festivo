@@ -1,0 +1,39 @@
+# sc-121974: the demo review's Places for companions row, its label whole-worded beside −, count and +, at the current text size. Set font_scale before the batch; sign in at 100% first.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/guests?state=review
+- extendedWaitUntil:
+    visible:
+      id: 'guests.review'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'guests.review.bimpe.email'
+    direction: DOWN
+    timeout: 60000
+    centerElement: true
+- scrollUntilVisible:
+    element: 'Places for.*'
+    direction: DOWN
+    timeout: 60000
+    centerElement: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'guests.review'
+- takeScreenshot: places-first
+- scrollUntilVisible:
+    element:
+      id: 'guests.review.unnamed.name'
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- scrollUntilVisible:
+    element: 'Places for.*'
+    direction: DOWN
+    timeout: 60000
+    centerElement: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'guests.review'
+- takeScreenshot: places-later

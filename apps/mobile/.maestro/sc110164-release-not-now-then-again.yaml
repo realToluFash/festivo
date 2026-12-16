@@ -1,0 +1,21 @@
+# Release build, card on screen: Not now closes it with no system alert, and the bell opened again shows no card (sc-110164).
+appId: com.soirely.app
+---
+- tapOn:
+    id: notifications.pushAsk.notNow
+- waitForAnimationToEnd
+- takeScreenshot: release-after-not-now
+- assertNotVisible: '(?i)^allow$'
+- assertNotVisible:
+    id: notifications.pushAsk
+- pressKey: Back
+- waitForAnimationToEnd
+- openLink: soirely://notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.markAllRead
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: release-bell-again-after-not-now
+- assertNotVisible:
+    id: notifications.pushAsk

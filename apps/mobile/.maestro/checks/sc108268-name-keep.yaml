@@ -1,0 +1,44 @@
+# sc-108268: Settings › Your account › Your name, a change typed with the keys up; Cancel asks with the keys down, Keep editing gives them back and the next key lands.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/settings/account
+- scrollUntilVisible:
+    element:
+      id: 'account.name'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'account.name'
+- extendedWaitUntil:
+    visible:
+      id: 'account.name.field'
+    timeout: 15000
+- tapOn:
+    id: 'account.name.field'
+- inputText: ' Okafor'
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible:
+    text: '.*Okafor'
+- takeScreenshot: keys-up
+- tapOn:
+    id: 'account.name.cancel'
+- extendedWaitUntil:
+    visible:
+      id: 'account.name.discard'
+    timeout: 10000
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: ask
+- tapOn:
+    id: 'account.name.keep'
+- extendedWaitUntil:
+    notVisible:
+      id: 'account.name.keep'
+    timeout: 10000
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: kept
+- inputText: 'X'
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible:
+    text: '.*OkaforX'
+- takeScreenshot: typed

@@ -1,0 +1,30 @@
+# sc-4023: ${TBL} open on Floor for ${EV}; I'll do it on request ${RID} while another device's adds make Floor read again; the card stays You're on it, and after the route is opened again.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${TBL}' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- extendedWaitUntil: { visible: { text: 'Connected.*' }, timeout: 60000 }
+- scrollUntilVisible:
+    { element: { id: 'floor.request.take.${RID}' }, timeout: 20000, centerElement: true }
+- takeScreenshot: readyToTake-${L}-product
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- tapOn: { id: 'floor.request.take.${RID}' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 8000, optional: true }
+- scrollUntilVisible:
+    { element: { id: 'floor.request.${RID}' }, timeout: 20000, centerElement: true }
+- takeScreenshot: takenDuringRead-${L}-product
+- assertVisible: { text: '(?:You’re on it|La atiende usted|Vous vous en occupez|Está consigo).*' }
+- assertNotVisible: { id: 'floor.request.take.${RID}' }
+- back
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${TBL}' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'floor.request.${RID}' }, timeout: 20000, centerElement: true }
+- assertVisible: { text: '(?:You’re on it|La atiende usted|Vous vous en occupez|Está consigo).*' }
+- takeScreenshot: takenAfterRefresh-${L}-product
+- assertNotVisible: { id: 'floor.request.take.${RID}' }

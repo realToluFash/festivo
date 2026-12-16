@@ -1,0 +1,58 @@
+# sc-29938: Settings's Terms · Privacy line under Sign out; each opens Safari's view, and Done returns to Settings. Needs SHOT.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-settings.yaml
+- scrollUntilVisible:
+    element:
+      id: 'legal.privacy'
+    direction: DOWN
+    visibilityPercentage: 100
+    timeout: 30000
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil:
+    visible:
+      id: 'legal.privacy'
+    timeout: 10000
+- takeScreenshot: settings-${SHOT}-product
+- tapOn:
+    id: 'legal.terms'
+- extendedWaitUntil:
+    visible:
+      id: 'Close'
+    timeout: 30000
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil:
+    visible:
+      id: 'Close'
+    timeout: 10000
+- takeScreenshot: settings-${SHOT}-terms-open
+- tapOn:
+    id: 'Close'
+- extendedWaitUntil:
+    visible:
+      id: 'legal.privacy'
+    timeout: 15000
+- tapOn:
+    id: 'legal.privacy'
+- extendedWaitUntil:
+    visible:
+      id: 'Close'
+    timeout: 30000
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil:
+    visible:
+      id: 'Close'
+    timeout: 10000
+- takeScreenshot: settings-${SHOT}-privacy-open
+- tapOn:
+    id: 'Close'
+- extendedWaitUntil:
+    visible:
+      id: 'legal.terms'
+    timeout: 15000
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil:
+    visible:
+      id: 'legal.terms'
+    timeout: 10000
+- takeScreenshot: settings-${SHOT}-back

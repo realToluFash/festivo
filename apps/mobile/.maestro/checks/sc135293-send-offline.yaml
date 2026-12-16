@@ -1,0 +1,59 @@
+# sc-135293: the check's Send to {count} people with the API gone shows sendOffline under the check's buttons. Needs EV2 (a live event with guests) and ORIENT, and the batch helper's /api.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV2}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 30000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'Parking is behind the hall.'
+- runFlow: ../keys-away.yaml
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 15000
+- tapOn:
+    id: messages.check.to
+    optional: true
+- waitForAnimationToEnd
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- swipe:
+    start: 50%, 45%
+    end: 50%, 15%
+- swipe:
+    start: 50%, 45%
+    end: 50%, 15%
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.check.notSent
+    timeout: 40000
+- scrollUntilVisible:
+    element:
+      id: messages.check.notSent
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.notSent
+- takeScreenshot: sendOffline

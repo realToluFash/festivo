@@ -1,0 +1,31 @@
+# sc-151339 (qa8), Android: Back over Book a consultation: keyboard first in Where, then Time zone, then the Date picker, each one layer; then the sheet as Cancel; then the page. Vars: ID (date check); the others open Ada Back from Enquiries.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 30000 }
+- tapOn: 'Ada Back.*'
+- extendedWaitUntil: { visible: { id: 'enquiry.createEvent' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'consultations.book' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'consultations.book' }
+- extendedWaitUntil: { visible: { id: 'consultations.form.close' }, timeout: 10000 }
+- takeScreenshot: book-sheet-open
+- scrollUntilVisible:
+    { element: { id: 'consultations.form.where' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'consultations.form.where' }
+- inputText: 'Lekki studio'
+- assertVisible: 'Lekki studio'
+- takeScreenshot: book-keys-up
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'consultations.form.close' }
+- assertVisible: 'Lekki studio'
+- takeScreenshot: book-after-keys-back
+- scrollUntilVisible: { element: { id: 'consultations.form.zone' }, direction: UP, timeout: 10000 }
+- tapOn: { id: 'consultations.form.zone' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'consultations.form.close' }
+- takeScreenshot: book-zone-open
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'consultations.form.close' }
+- takeScreenshot: book-after-zone-back

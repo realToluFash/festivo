@@ -1,0 +1,8 @@
+/* sc-4328: a reply receipt's state line, its delivery shape beside the word */
+
+.gs-receipt-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  font-variant-numeric: tabular-nums;
+}

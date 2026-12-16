@@ -1,0 +1,19 @@
+# sc-134695: Send now's check on a Scheduled row under a 2 s delay: greyed and inert while it waits. Needs ${HOLD} (delay or delay8), ${METRO_URL}, ${EV1}, ${SCHED}, ${LAYOUT}. Sends ${SCHED}.
+appId: host.exp.Exponent
+---
+- evalScript: ${http.get('http://127.0.0.1:13491/set/delay')}
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages&message=${SCHED}
+- extendedWaitUntil: { visible: { id: messages.sched.now }, timeout: 40000 }
+- tapOn: { id: messages.sched.now }
+- extendedWaitUntil: { visible: { id: messages.check }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: messages.check.keep }, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: messages.check.go, enabled: true }, timeout: 20000 }
+- evalScript: ${http.get('http://127.0.0.1:13491/set/' + HOLD)}
+- tapOn: { id: messages.check.go }
+- assertVisible: { id: messages.check.go, enabled: false }
+- takeScreenshot: waits-now-${LAYOUT}
+- tapOn: { id: messages.check.keep }
+- assertVisible: { id: messages.check }
+- takeScreenshot: waits-now-tapped-${LAYOUT}
+- extendedWaitUntil: { notVisible: { id: messages.check }, timeout: 20000 }
+- takeScreenshot: after-now-${LAYOUT}

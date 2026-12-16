@@ -1,0 +1,45 @@
+# sc-3983: Busy from ${Q} on Guests: Try again at once and 20 seconds later. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: assistant.input
+- eraseText: 40
+- inputText: ${Q}
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.tryAgain
+    timeout: 20000
+- takeScreenshot: now
+- tapOn:
+    id: assistant.aiLine
+- swipe:
+    start: 50%,20%
+    end: 50%,22%
+- extendedWaitUntil:
+    visible:
+      id: assistant.tryAgain
+    timeout: 3000
+- takeScreenshot: keys-down
+- extendedWaitUntil:
+    visible:
+      id: nothing.here.sc3983
+    timeout: 20000
+    optional: true
+- assertVisible:
+    id: assistant.tryAgain
+- takeScreenshot: later
