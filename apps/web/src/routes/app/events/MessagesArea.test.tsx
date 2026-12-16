@@ -377,6 +377,57 @@ it('opens a single sent change as the guest’s message', async () => {
   expect(within(card).queryByText('Each guest gets this in their own language.')).toBeNull();
 });
 
+it.each([
+  [1, 1, false, 'one'],
+  [1, 1, true, 'one'],
+  [4, 4, false, 'other'],
+  [4, 4, true, 'other'],
+  [1, 0, false, 'one'],
+  [1, 0, true, 'one'],
+] as const)(
+  'uses the original change audience of %i with %i remaining and channels %s',
+  async (people, followUpRecipients, toldByChannels, form) => {
+    await act(() => i18next.changeLanguage('pt'));
+
+    try {
+      const kind = people === 1 ? 'link' : 'startTime';
+      const change = {
+        ...SENT,
+        kind: 'change',
+        changes: [kind],
+        changeAudience: {
+          kind,
+          mixed: false,
+          name: people === 1 && followUpRecipients > 0 ? 'Ada Obi' : null,
+          gone: followUpRecipients === 0,
+        },
+        channels: toldByChannels ? ['email', 'sms'] : [],
+        people,
+        followUpRecipients,
+        noRecipientsLeft: followUpRecipients === 0,
+      };
+      onMessages({
+        'GET /api/events/ev_1/messages': () => json({ messages: [{ ...change, deliveries: 4 }] }),
+        'GET /api/events/ev_1/messages/m_1': () => json({ message: change }),
+      });
+      const title = i18next.t('tellGuests.changeOne', {
+        what: i18next.t(`tellGuests.item.${kind}`),
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: (name) => name.includes(title) }));
+      const heading = await screen.findByRole('heading', { level: 2, name: title });
+      const page = toldByChannels
+        ? i18next.t(`eventMessages.headToldBy_${form}`, { channels: 'e-mail e SMS' })
+        : i18next.t(`eventMessages.headOnTheirPage_${form}`);
+
+      const [, ...delivery] = heading.nextElementSibling?.textContent?.split(' · ') ?? [];
+      expect(delivery.join(' · ')).toBe(`${people} · ${page}`);
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
+  },
+);
+
 it('keeps an unreached change in Needs you and opens the prepared notice above the hosts’ note', async () => {
   const change = {
     ...SENT,
@@ -10287,11 +10338,16 @@ describe('Who it reached, per person (sc-3966)', () => {
 
     expect(trySms.getAttribute('aria-disabled')).toBe('true');
     expect(trySms.getAttribute('aria-describedby')).toBeTruthy();
+    expect(trySms.hasAttribute('data-off')).toBe(true);
     expect(
       within(olu)
         .getByRole('button', { name: 'Mark as told in person' })
         .getAttribute('aria-disabled'),
     ).toBe('false');
+    const resend = screen.getByRole('button', { name: /Resend to the/ });
+    const why = resend.previousElementSibling;
+
+    expect(why?.textContent).toBe('This event is a draft. Make it live to write to your guests.');
   });
 });
 

@@ -219,6 +219,7 @@ function addButton(): HTMLElement {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('Guests (sc-1468)', () => {
@@ -5063,13 +5064,19 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
   }
 
   it.each([
-    { everyone: true, docked: true, contentTop: -196, moves: true },
-    { everyone: false, docked: true, contentTop: -120, moves: true },
-    { everyone: false, docked: true, contentTop: -20, moves: false },
-    { everyone: false, docked: false, contentTop: -120, moves: false },
+    { everyone: true, docked: true, contentTop: -196, pixelRatio: 1, moves: true },
+    { everyone: true, docked: true, contentTop: -149.875, pixelRatio: 1, moves: true },
+    { everyone: false, docked: true, contentTop: -120, pixelRatio: 1, moves: true },
+    { everyone: false, docked: true, contentTop: -51.875, pixelRatio: 1, moves: true },
+    { everyone: false, docked: true, contentTop: -51, pixelRatio: 1, moves: false },
+    { everyone: false, docked: true, contentTop: -51.625, pixelRatio: 2, moves: true },
+    { everyone: false, docked: true, contentTop: -51.5, pixelRatio: 2, moves: false },
+    { everyone: false, docked: true, contentTop: -20, pixelRatio: 1, moves: false },
+    { everyone: false, docked: false, contentTop: -120, pixelRatio: 1, moves: false },
   ])(
-    'reveals removed list content only past its end (everyone: $everyone, docked: $docked, top: $contentTop)',
-    async ({ everyone, docked, contentTop, moves }) => {
+    'reveals removed list content only past its end (everyone: $everyone, docked: $docked, top: $contentTop, DPR: $pixelRatio)',
+    async ({ everyone, docked, contentTop, pixelRatio, moves }) => {
+      vi.stubGlobal('devicePixelRatio', pixelRatio);
       await selecting({
         'POST /api/events/ev_1/guests/removals': () =>
           json({
@@ -5158,7 +5165,7 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
       }),
     );
     const confirm = await confirmRemoval('Select the 1 shown', 1);
-    const { dockTop, scrollBy } = removalLayout('.gs-none', { top: -196, height: 52 });
+    const { dockTop, scrollBy } = removalLayout('.gs-none', { top: -51.875, height: 52 });
 
     fireEvent.click(confirm);
     const heading = await screen.findByRole('heading', { name: 'No guests match' });

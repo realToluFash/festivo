@@ -43,7 +43,7 @@ final readonly class GuestPageMessages
             $prepared = [];
             if ([] !== $lines) {
                 foreach (SupportedLocales::ALL as $locale) {
-                    $prepared[$locale] = $this->changeWording->lines($event, $lines, $locale, headings: false);
+                    $prepared[$locale] = $this->changeWording->pageLines($event, $lines, $locale);
                 }
             }
 

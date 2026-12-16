@@ -193,6 +193,7 @@ export function whoView(
           now,
           locale,
           showAddress: before,
+          arrivedOnly: !before,
         });
     const actions = actionsOf(
       message,

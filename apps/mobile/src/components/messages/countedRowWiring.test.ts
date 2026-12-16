@@ -40,6 +40,12 @@ const { MessageListRow } = await import('./MessageListRow.tsx');
 const page = readFileSync(join('src', 'components', 'messages', 'EventMessages.tsx'), 'utf8');
 const row = readFileSync(join('src', 'components', 'messages', 'MessageListRow.tsx'), 'utf8');
 
+it('allows the full Change title to wrap in the Messages list', () => {
+  expect(page).toMatch(
+    /title: messageTitle\(t, first\),\s*titleLines: first\.kind === 'change' \? 0 : 1,/,
+  );
+});
+
 function lineAccessibility(line: string, heardLine?: string) {
   rendered.texts = [];
   renderToStaticMarkup(

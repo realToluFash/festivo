@@ -857,10 +857,14 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertSame([], $this->textsTo('+447700900123'), 'a field change three weeks out waits for 09:00');
 
         $this->act('end');
-        self::assertSame(0, $this->check()['textsWaiting'] ?? null);
+        $check = $this->check();
+        self::assertSame(0, $check['textsWaiting'] ?? null);
+        $line = 'Amara’s wedding has been called off. It won’t go ahead.';
+        self::assertSame($line, $check['items'][0]['line'] ?? null);
         $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
         $receipt = $this->as('GET', '/api/events/' . $this->eventId . '/messages/' . $id);
         self::assertSame('Called off: Amara’s wedding', $receipt['message']['changePreview']['title'] ?? null);
+        self::assertSame($line, $receipt['message']['changePreview']['items'][0]['line'] ?? null);
         $this->work();
         self::assertStringContainsString("Amara's wedding has been called off. It won't go ahead.", $this->textTo('+447700900123'));
     }
@@ -883,7 +887,9 @@ final class ChangeNoticesTest extends ApiTestCase
         $this->deleteEvent();
         $this->work();
 
-        self::assertSame('Called off: Amara’s wedding', self::to($this->emails(), 'ada@example.test')->subject);
+        $email = self::to($this->emails(), 'ada@example.test');
+        self::assertSame('Called off: Amara’s wedding', $email->subject);
+        self::assertStringContainsString("Amara’s wedding has been called off. It won't go ahead.", $email->body);
         $text = $this->textTo('+447700900123');
         self::assertStringContainsString("Amara's wedding has been called off. It won't go ahead.", $text);
         self::assertMatchesRegularExpression('~\nYour page: https://app\.soirely\.test/i/\S+\nReply STOP to opt out\.\z~', $text);
@@ -1002,10 +1008,13 @@ final class ChangeNoticesTest extends ApiTestCase
         $this->work();
         self::assertSame([], $this->emails());
 
+        $previewLine = 'Amara’s wedding has ended early. What was still to come won’t go ahead.';
+        self::assertSame($previewLine, $this->check()['items'][0]['line'] ?? null);
         $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
         self::assertSame(202, $this->statusCode());
         $receipt = $this->as('GET', '/api/events/' . $this->eventId . '/messages/' . $id);
         self::assertSame('Ended early: Amara’s wedding', $receipt['message']['changePreview']['title'] ?? null);
+        self::assertSame($previewLine, $receipt['message']['changePreview']['items'][0]['line'] ?? null);
         $this->deleteEvent();
         $this->work();
 
