@@ -146,16 +146,16 @@ const ASK_AFTER_MS = 800;
 
 const MENU_AFTER_MS = 300;
 
-/** Where a message went, without a count: the title above or below it counts only the guests still listed (sc-174692). */
-function onPageWords(channels: readonly ChannelKey[], locale: string): string {
-  return channels.length === 0 ? say.onPage : say.onPageTold(channelsWords(channels, locale));
+/** How a message went, without a count: the title counts only the guests still listed (sc-174692). */
+function wentByWords(channels: readonly ChannelKey[], locale: string): string {
+  return channels.length === 0 ? say.onPage : channelsWords(channels, locale);
 }
 
 function reachedLine(m: Messages, of: ReachedOf, locale: string): string {
   if (of === 'parking' || of === 'receipts')
     return [
       W.toAllGuests,
-      onPageWords(
+      wentByWords(
         of === 'receipts' ? ['email', 'wa'] : parkingWentOn(m.sample, m.parkingPageOnly),
         locale,
       ),
@@ -172,7 +172,7 @@ function reachedLine(m: Messages, of: ReachedOf, locale: string): string {
 
   return [
     say.toGroup(isRich(draft) ? draftChip(draft) : toChip(draft.to)),
-    onPageWords(ticked, locale),
+    wentByWords(ticked, locale),
     draft.time,
   ].join(' · ');
 }

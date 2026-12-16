@@ -105,4 +105,15 @@ describe('an invitation whose every guest has since gone (sc-174692)', () => {
     expect(parking).toContain('m.parkingPageOnly');
     expect(parking).not.toMatch(/\bALL\b|\.of\b|count/u);
   });
+
+  it("names the channels on the phone's Who it reached line without 'on their page · told by'", () => {
+    const source = readFileSync(join(import.meta.dirname, 'MessagesScreen.tsx'), 'utf8');
+    const line = source.slice(
+      source.indexOf('function wentByWords'),
+      source.indexOf('function reachedTitle'),
+    );
+
+    expect(line).toContain('say.onPage');
+    expect(line).not.toContain('onPageTold');
+  });
 });
