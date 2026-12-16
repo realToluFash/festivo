@@ -284,6 +284,30 @@ export function answering(going: Going | undefined): boolean {
   return going?.notSent === null;
 }
 
+type FollowUpDraft = {
+  written: Written;
+  step:
+    | { kind: 'write' | 'checking' }
+    | { kind: 'check'; channels: readonly GuestMessageChannel[]; going?: Going | undefined };
+};
+
+export function confirmCheckedFollowUp<Draft extends FollowUpDraft>(
+  draft: Draft | null,
+  confirmed: { current: Draft | null },
+  send: (written: Written) => void,
+): void {
+  if (
+    draft?.step.kind !== 'check' ||
+    answering(draft.step.going) ||
+    !countedFor(draft.step.channels, draft.written.channels) ||
+    confirmed.current === draft
+  )
+    return;
+
+  confirmed.current = draft;
+  send(draft.written);
+}
+
 /** A refusal in its words: the app's own line, or Soirely's when it names a conflict. */
 export function refusalWords(
   problem: Extract<SendProblem, { kind: 'refused' }>,

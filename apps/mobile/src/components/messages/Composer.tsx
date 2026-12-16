@@ -249,6 +249,7 @@ export function NewComposer({
   onInsert,
   onPreview,
   onSend,
+  onConfirm,
   editing,
   held = false,
   shrinks = false,
@@ -279,6 +280,7 @@ export function NewComposer({
   onInsert: () => void;
   onPreview: () => void;
   onSend: () => void;
+  onConfirm?: (() => void) | undefined;
   /** A Scheduled message open in the box: Change when and Save in place of Send (sc-3963). */
   editing?: { onChangeWhen: () => void; onSave: () => void } | undefined;
 }) {
@@ -345,8 +347,9 @@ export function NewComposer({
           onChangeText={(subject) => onWrite({ subject })}
           placeholder={t('eventMessages.subject')}
           autoCapitalize="sentences"
-          returnKeyType="next"
-          onSubmitEditing={focusMessage}
+          returnKeyType={onConfirm == null ? 'next' : 'go'}
+          submitBehavior={onConfirm == null ? undefined : 'submit'}
+          onSubmitEditing={onConfirm ?? focusMessage}
           style={[styles.bare, styles.subject]}
           accessibilityLabel={t('eventMessages.subject')}
           testID="messages.subject"
@@ -376,6 +379,9 @@ export function NewComposer({
         onCaret={onCaret}
         placeholder={t('eventMessages.writeToGuests')}
         multiline
+        returnKeyType={onConfirm == null ? undefined : 'go'}
+        submitBehavior={onConfirm == null ? undefined : 'submit'}
+        onSubmitEditing={onConfirm}
         autoFocus={autoFocus}
         autoCapitalize="sentences"
         style={[styles.bare, styles.body, tight && styles.bodyTight, shrinks && styles.shrink]}

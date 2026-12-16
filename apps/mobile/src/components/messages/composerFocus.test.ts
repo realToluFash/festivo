@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import type { TextInputInstance } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { BLANK } from '../../kit/guestMessages.ts';
+import { BLANK, confirmCheckedFollowUp } from '../../kit/guestMessages.ts';
 import type { TextFieldProps } from '../Field.tsx';
 
 const fields = new Map<string, TextFieldProps>();
@@ -55,7 +55,7 @@ function composer() {
   const focusMessageRef: { current: (() => void) | null } = { current: null };
   const onWrite = vi.fn();
   const noop = () => {};
-  const draw = (messageKeysUp: boolean) =>
+  const draw = (messageKeysUp: boolean, onConfirm?: () => void) =>
     act(() =>
       root.render(
         createElement(NewComposer, {
@@ -77,6 +77,7 @@ function composer() {
           onInsert: noop,
           onPreview: noop,
           onSend: noop,
+          onConfirm,
         }),
       ),
     );
@@ -172,6 +173,53 @@ describe('Android New message composer focus', () => {
     expect(one.body.focus).toHaveBeenCalledTimes(1);
     one.type('XY');
     expect(raiseKeysOn).not.toHaveBeenCalled();
+    one.stop();
+  });
+
+  it('submits the focused field with Go only when given a confirmation action', () => {
+    const one = composer();
+    const onConfirm = vi.fn();
+    one.draw(true);
+
+    expect(fields.get('messages.body')?.onSubmitEditing).toBeUndefined();
+    expect(fields.get('messages.subject')?.returnKeyType).toBe('next');
+    one.draw(true, onConfirm);
+
+    for (const id of ['messages.body', 'messages.subject']) {
+      const field = fields.get(id);
+      expect(field?.returnKeyType).toBe('go');
+      expect(field?.submitBehavior).toBe('submit');
+      act(() => field?.onSubmitEditing?.({} as never));
+    }
+    expect(onConfirm).toHaveBeenCalledTimes(2);
+    expect(one.onWrite).not.toHaveBeenCalled();
+
+    one.draw(false);
+    expect(fields.get('messages.body')?.onSubmitEditing).toBeUndefined();
+    one.stop();
+  });
+
+  it('sends a checked follow-up once when Go is pressed twice and Send is tapped', () => {
+    const one = composer();
+    const send = vi.fn();
+    const draft = {
+      written: { ...BLANK, message: 'The doors open at six.' },
+      step: { kind: 'check' as const, channels: BLANK.channels },
+    };
+    const confirmed: { current: typeof draft | null } = { current: null };
+    one.draw(true, () => confirmCheckedFollowUp(draft, confirmed, send));
+
+    const submit = fields.get('messages.body')?.onSubmitEditing;
+    expect(submit).toBeTypeOf('function');
+    act(() => {
+      submit?.({} as never);
+      submit?.({} as never);
+    });
+
+    const onGo = () => confirmCheckedFollowUp(draft, confirmed, send);
+    act(() => onGo());
+
+    expect(send).toHaveBeenCalledExactlyOnceWith(draft.written);
     one.stop();
   });
 
