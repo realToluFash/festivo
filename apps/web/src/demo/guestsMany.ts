@@ -77,6 +77,7 @@ export const MMW = {
   keep: 'Keep on the list',
   go: (count: number) => `Remove ${figure(count)}`,
   nothingToRemove: 'Nothing removed.',
+  backToSelection: 'Back to the selection',
   removed: (count: number, with_: number) =>
     with_ === 0
       ? `${guests(count)} removed.`

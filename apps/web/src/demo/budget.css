@@ -49,6 +49,12 @@
   margin-inline: 0;
 }
 
+@media (width < 600px) {
+  .bud-title-actions {
+    flex-basis: 100%;
+  }
+}
+
 .bud-card {
   min-height: 200px;
 }

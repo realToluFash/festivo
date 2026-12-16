@@ -885,12 +885,13 @@ def main_items(main_run):
 
 
 def heartbeat_items(stories, last_runs, busy_roles, now, epics=None, last_sweeps=None,
-                    testers=None, prs=None):
+                    testers=None, prs=None, last_picks=None):
     """After a quiet spell, a sweeping role sweeps and any other role with a queue picks. A
     role with `sweepEvery` picks too, and sweeps once that long has passed since its last.
     A role with `sweepOverdue` never goes longer than that without a sweep: once it is
     overdue the sweep is offered though the role is busy, ahead of its comments, and stays
-    the same work until a sweep is finished."""
+    the same work until a sweep is finished. A role whose `heartbeatFrom` is "queue" counts
+    its quiet spell from its last pick or sweep, so other work cannot keep its queue away."""
     items = []
     for role, config in R.ROLES.items():
         overdue = config.get("sweepOverdue")
@@ -903,7 +904,8 @@ def heartbeat_items(stories, last_runs, busy_roles, now, epics=None, last_sweeps
         if role in busy_roles:
             continue
         period = config["heartbeat"] * 60
-        last = last_runs.get(role)
+        last = ((last_picks or {}) if config.get("heartbeatFrom") == "queue"
+                else last_runs).get(role)
         if last and now - last < period:
             continue
         every = config.get("sweepEvery")
@@ -1012,7 +1014,8 @@ def finishing_first(items, stories):
 
 def derive(stories, prs, main_run=None, last_runs=None, busy_roles=(), now=0,
            handled=frozenset(), moves=None, checks=None, epics=None, translated=None,
-           raised=(), last_sweeps=None, released=None, unlinked=None, testers=None, here=None):
+           raised=(), last_sweeps=None, released=None, unlinked=None, testers=None, here=None,
+           last_picks=None):
     return finishing_first(
         inbox_items(stories, handled, testers) + developer_items(stories, prs)
         + demo_items(stories, prs)
@@ -1023,5 +1026,5 @@ def derive(stories, prs, main_run=None, last_runs=None, busy_roles=(), now=0,
                       testers=testers, prs=prs)
         + main_items(main_run)
         + heartbeat_items(stories, last_runs or {}, set(busy_roles), now, epics, last_sweeps,
-                          testers, prs)
+                          testers, prs, last_picks)
         + machine_items(checks) + stranded_items(stories, prs, now), stories)

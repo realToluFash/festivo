@@ -4,9 +4,12 @@ import {
   type Freshness,
   type RunOutGuest,
   type RunOutPanelRead,
+  type RunOutSnapshot,
   type ServiceFlags,
   formatTimeOfDay,
   freshnessKey,
+  isRunOutReadRefusal,
+  type runOutReads,
   showsStrip,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -32,14 +35,15 @@ import {
 import './runOut.css';
 
 type Seen =
-  | { kind: 'loading' }
+  | { kind: 'loading' | 'unloaded' }
   | { kind: 'refused'; line: string }
-  | { kind: 'shown'; read: RunOutPanelRead };
+  | ({ kind: 'shown' } & RunOutSnapshot);
 
 /** The choice panel for an item run out (sc-59384): docked at 520 beside the room, a dialog that gives focus back to what opened it. */
 export function RunOutPanel({
   eventId,
   target,
+  reads,
   online,
   freshness,
   onClose,
@@ -48,6 +52,7 @@ export function RunOutPanel({
 }: {
   eventId: string;
   target: RunOutTarget;
+  reads: ReturnType<typeof runOutReads>;
   online: boolean;
   freshness: Freshness;
   onClose: () => void;
@@ -59,7 +64,13 @@ export function RunOutPanel({
   const idle = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const focusTo = useRef('');
-  const [seen, setSeen] = useState<Seen>({ kind: 'loading' });
+  const { course: courseId, item: itemKey } = target;
+  const lastRead = useRef(0);
+  const [seen, setSeen] = useState<Seen>(() => {
+    if (online) return { kind: 'loading' };
+    const cached = reads.cached({ courseId, item: itemKey });
+    return cached == null ? { kind: 'unloaded' } : { kind: 'shown', ...cached };
+  });
   const [refused, setRefused] = useState('');
   const [say, setSay] = useState('');
   const [busy, setBusy] = useState(false);
@@ -68,24 +79,42 @@ export function RunOutPanel({
   const inner = confirm != null || choosing != null;
   const item = itemName(t, seen.kind === 'shown' ? seen.read.item.name : target.name);
 
-  const read = useCallback(async () => {
-    try {
-      const next = await api.runOutChoices(eventId, target.course, target.item);
-      setSeen({ kind: 'shown', read: next });
-    } catch (error) {
-      setSeen((was) =>
-        was.kind === 'shown'
-          ? was
-          : { kind: 'refused', line: refusedLine(t, error, null) ?? t('service.going.failed') },
-      );
-    }
-  }, [eventId, target.course, target.item, t]);
+  const read = useCallback(
+    async (fresh = false) => {
+      const request = ++lastRead.current;
+      try {
+        const next = await reads.read({ courseId, item: itemKey }, fresh);
+        if (request !== lastRead.current) return;
+        setSeen({ kind: 'shown', ...next });
+      } catch (error) {
+        if (request !== lastRead.current) return;
+        const authoritative = isRunOutReadRefusal(error);
+        setSeen((was) =>
+          was.kind === 'shown' && !authoritative
+            ? was
+            : { kind: 'refused', line: refusedLine(t, error, null) ?? t('service.going.failed') },
+        );
+      }
+    },
+    [courseId, itemKey, reads, t],
+  );
+
+  const invalidateRead = useCallback(() => {
+    lastRead.current++;
+  }, []);
 
   useEffect(() => {
-    const first = setTimeout(() => void read(), 0);
+    if (!online) return;
+    const first = setTimeout(() => {
+      setRefused('');
+      void read();
+    }, 0);
 
-    return () => clearTimeout(first);
-  }, [read]);
+    return () => {
+      clearTimeout(first);
+      invalidateRead();
+    };
+  }, [invalidateRead, online, read]);
 
   useDialogKeys(inner ? idle : box, onClose, inner || busy);
   useEffect(() => heading.current?.focus(), []);
@@ -125,7 +154,7 @@ export function RunOutPanel({
     }
     focusTo.current = focus;
     onChanged();
-    await read();
+    await read(true);
   }
 
   function pressBulk(row: BulkRow): void {
@@ -238,18 +267,25 @@ export function RunOutPanel({
     setBusy(true);
     try {
       await api.markItemAvailable(eventId, target.course, target.item, crypto.randomUUID());
+      invalidateRead();
+      reads.forget({ courseId, item: itemKey });
       onChanged();
       onAvailable(t('service.going.runOut.saidAvailable', { item }));
     } catch (error) {
       refuse(refusedLine(t, error, null) ?? t('service.going.failed'));
       onChanged();
-      await read();
+      await read(true);
     } finally {
       setBusy(false);
     }
   }
 
   const panel = seen.kind === 'shown' ? seen.read : null;
+  const panelFreshness =
+    freshness.state === 'noConnection' && seen.kind === 'shown'
+      ? { ...freshness, asOf: seen.asOf }
+      : freshness;
+  const unloaded = seen.kind === 'unloaded' || (!online && seen.kind === 'loading');
   const everyone = [...(panel?.waiting ?? []), ...(panel?.changed ?? [])];
   const chosen = everyone.find((one) => one.guestId === choosing) ?? null;
 
@@ -262,7 +298,7 @@ export function RunOutPanel({
         role="dialog"
         aria-modal="true"
         aria-labelledby="rout-title"
-        aria-busy={seen.kind === 'loading' || undefined}
+        aria-busy={(online && seen.kind === 'loading') || undefined}
         tabIndex={-1}
       >
         <div className="rout-head">
@@ -283,12 +319,21 @@ export function RunOutPanel({
           </button>
         </div>
         <div className="rout-body">
-          <Strip freshness={freshness} />
+          <Strip freshness={panelFreshness} />
           {(refused !== '' || seen.kind === 'refused') && (
             <div className="hg-refused" role="alert">
               <Glyph name={online ? 'slash' : 'wifiOff'} size={18} />
               <span>{refused !== '' ? refused : seen.kind === 'refused' ? seen.line : ''}</span>
             </div>
+          )}
+          {unloaded && (
+            <section className="rout-part" aria-labelledby="rout-unloaded">
+              <h3 id="rout-unloaded" className="rout-part-title rout-now">
+                <Glyph name="slash" size={16} />
+                {t('service.going.runOut.waiting', { count: target.waiting })}
+              </h3>
+              <p className="hg-meta">{t('service.going.runOut.unloaded')}</p>
+            </section>
           )}
           {panel != null && (
             <>
@@ -400,18 +445,19 @@ export function RunOutPanel({
                   </ul>
                 </section>
               )}
-
-              <div className="rout-foot">
-                <button
-                  className="button"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void markAvailable()}
-                >
-                  {t('service.going.runOut.markAvailable')}
-                </button>
-              </div>
             </>
+          )}
+          {(panel != null || unloaded) && (
+            <div className="rout-foot">
+              <button
+                className="button"
+                type="button"
+                disabled={busy}
+                onClick={() => void markAvailable()}
+              >
+                {t('service.going.runOut.markAvailable')}
+              </button>
+            </div>
           )}
         </div>
       </div>

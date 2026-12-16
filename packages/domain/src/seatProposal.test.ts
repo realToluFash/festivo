@@ -113,6 +113,30 @@ function card(): SeatCard {
   );
 }
 
+it('includes a seated lead’s unnamed companions in the denominator while they still have proposed seats', () => {
+  const seat = { kind: 'table', id: 't8', seat: 1 } as const;
+  const guests = AMAKA.map((one) => (one.id === 'amaka' ? { ...one, seat } : one));
+  const ids = ['amaka2', 'amaka3'];
+  const proposal = seatCardOf(
+    { interactionId: 'i1', references: refs(ids) },
+    { callId: 'c1', args: {} },
+    {
+      parts: ids.map((id, index) => ({
+        tableId: 't8',
+        seat: index + 2,
+        guest: `g${id}`,
+        why: 'Two free together.',
+        stamp: 's8',
+      })),
+    },
+    plan(guests),
+  );
+
+  expect(proposal).toMatchObject({ planned: 2, sent: 2 });
+  expect(seatPlanLine(say, proposal!)).toBe('A plan for 2 of 2');
+  expect(seatOfferOf({ manage: true, tools: TOOLS, plan: plan(guests) })).toBe('chips');
+});
+
 describe('the seating offer (sc-3993)', () => {
   it('is Explains only without seating.manage, whatever the plan', () => {
     expect(seatOfferOf({ manage: false, tools: TOOLS, plan: plan(AMAKA) })).toBe('explainsOnly');

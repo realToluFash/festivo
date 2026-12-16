@@ -9,7 +9,7 @@ export function answerBits(answer: Answer, toldBy: Channel, reader = READER): Bi
   };
 
   if (answer.stage === 'sending') return [...base, { words: MW.sending, mark: 'sending' }];
-  if (answer.untold === true) return base;
+  if (answer.untold === true) return [...base, seen];
   if (answer.refused != null)
     return [
       ...base,

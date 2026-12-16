@@ -34,7 +34,6 @@ use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
-use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Translation\TranslatorBagInterface;
@@ -135,8 +134,8 @@ final class AssistantScheduleResourceTest extends ApiTestCase
     public static function englishLabels(): iterable
     {
         yield 'none' => [0, 'no schedule items'];
-        yield 'one' => [1, '1 schedule item'];
-        yield 'many' => [1200, '1,200 schedule items'];
+        yield 'one' => [1, "1\u{00A0}schedule item"];
+        yield 'many' => [1200, "1,200\u{00A0}schedule items"];
     }
 
     #[Test]
@@ -150,10 +149,10 @@ final class AssistantScheduleResourceTest extends ApiTestCase
     #[Test]
     public function lookedAtCountsTheItemsInFrench(): void
     {
-        self::assertDoesNotMatchRegularExpression('/\d/', $this->lookedAt('fr', 0));
-        self::assertStringStartsWith('1 ', $this->lookedAt('fr', 1));
-        self::assertNotSame(Str\after($this->lookedAt('fr', 1), ' '), Str\after($this->lookedAt('fr', 2), ' '));
-        self::assertStringStartsWith("1\u{202F}200 ", $this->lookedAt('fr', 1200));
+        self::assertSame('aucun élément du programme', $this->lookedAt('fr', 0));
+        self::assertSame("1\u{00A0}élément du programme", $this->lookedAt('fr', 1));
+        self::assertSame("2\u{00A0}éléments du programme", $this->lookedAt('fr', 2));
+        self::assertSame("1\u{202F}200\u{00A0}éléments du programme", $this->lookedAt('fr', 1200));
     }
 
     private function lookedAt(string $locale, int $count): string

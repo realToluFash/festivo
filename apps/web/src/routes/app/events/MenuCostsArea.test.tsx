@@ -317,6 +317,38 @@ describe('Costs (sc-164045)', () => {
     await waitFor(() => expect(document.activeElement).toBe(field('Asun')));
   });
 
+  it('prioritises the last input and its API refusal when the field caption clips the input', async () => {
+    open({
+      'PUT /api/events/ev_1/menu/costs': () =>
+        problem(422, {
+          violations: [{ propertyPath: 'costs.0.cost', code: 'not_found' }],
+        }),
+    });
+    await screen.findByText('2 of 4 not priced yet');
+    const input = field('Asun');
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const bounds = vi
+      .spyOn(input, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, -18, 288, 52));
+
+    try {
+      fireEvent.change(input, { target: { value: '4000' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save costs' }));
+
+      const error = await screen.findByText('This cost was not saved. Check it and save again.');
+      await waitFor(() => expect(document.activeElement).toBe(input));
+      const calls = scroll.mock.contexts.map((element, index) => [
+        element,
+        scroll.mock.calls[index],
+      ]);
+      expect(calls).toContainEqual([error, [{ block: 'end' }]]);
+      expect(calls).toContainEqual([input, [{ block: 'start' }]]);
+    } finally {
+      scroll.mockRestore();
+      bounds.mockRestore();
+    }
+  });
+
   it('after the event’s currency changed, says so above the list, shows the new code on each field and focuses the first changed', async () => {
     open({
       'PUT /api/events/ev_1/menu/costs': () =>
@@ -365,10 +397,27 @@ describe('Costs (sc-164045)', () => {
   it('clears a field of the card bottom padding as well as the bar at a desk', () => {
     const desk = mediaBlock('(width > 40rem)', stylesheet(import.meta.dirname, 'menuCosts.css'));
 
+    expect(desk).toMatch(/\.mcost-error,\s+\.mcost-field input\s*\{/u);
     expect(cssRule('.mcost-field input', desk)).toContain(
       'scroll-margin-bottom: calc(var(--mcostBar) + var(--spaceSm) + 48px)',
     );
     expect(cssRule('.shell-content.is-card')).toMatch(/padding: [^;]* 48px;/u);
+  });
+
+  it('keeps the save bar in flow and clears refused fields on short viewports', () => {
+    const sheet = stylesheet(import.meta.dirname, 'menuCosts.css');
+    const shortViewport = mediaBlock('(height <= 30rem)', sheet);
+    const desk = mediaBlock('(width > 40rem)', sheet);
+
+    expect(cssRule('.mcost-bar', shortViewport)).toMatch(/position:\s*static;/u);
+    expect(shortViewport).toMatch(/\.mcost-field,\s+\.mcost-error,\s+\.mcost-field input\s*\{/u);
+    expect(cssRule('.mcost-field input', shortViewport)).toMatch(
+      /scroll-margin-bottom:\s*var\(--spaceSm\);/u,
+    );
+    expect(sheet.indexOf(shortViewport)).toBeGreaterThan(sheet.indexOf(desk));
+    expect(sheet.indexOf(shortViewport)).toBeGreaterThan(
+      sheet.indexOf(cssRule('.mcost-bar', sheet)),
+    );
   });
 
   it('keeps a row priced by someone else in view and focused while Show unpriced only is on, with what was typed in it', async () => {
@@ -579,6 +628,63 @@ describe('Costs (sc-164045)', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Back to the menu' }));
     expect(await screen.findByRole('link', { name: 'Price the menu' })).toBeTruthy();
     expect(screen.queryByRole('alertdialog', { name: 'Leave without saving?' })).toBeNull();
+  });
+
+  it('scrolls the field that still has focus when a live removal grows Save costs over it', async () => {
+    const observers = new WeakMap<Element, () => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly resize: () => void) {}
+
+        observe(target: Element) {
+          observers.set(target, this.resize);
+        }
+
+        disconnect() {}
+      },
+    );
+
+    try {
+      let menu: unknown = MENU;
+      open({ 'GET /api/events/ev_1/menu': () => json({ menu }) });
+      await screen.findByText('2 of 4 not priced yet');
+      const input = field('Jollof rice, Fish');
+      const row = input.closest('.mcost-field') as HTMLElement;
+      const save = screen.getByRole('button', { name: 'Save costs' });
+      const bar = save.closest('.mcost-bar') as HTMLElement;
+      const resize = observers.get(bar);
+      if (resize == null) throw new Error('Expected Save costs to be observed');
+      const height = vi.spyOn(bar, 'offsetHeight', 'get').mockReturnValue(77);
+      const barBounds = vi
+        .spyOn(bar, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(0, 123, 320, 77));
+      vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 52, 320, 60));
+      const scrolled = vi.fn(() => save.closest('form')?.style.getPropertyValue('--mcostBar'));
+      row.scrollIntoView = scrolled;
+      resize();
+
+      fireEvent.change(field('Asun'), { target: { value: '40' } });
+      input.focus();
+      scrolled.mockClear();
+      resize();
+      expect(scrolled).not.toHaveBeenCalled();
+
+      menu = { courses: [MENU.courses[0], course('c2', 'Main', [RICE])] };
+      menuChangedElsewhere();
+      await screen.findByText(
+        'Asun was taken off the menu meanwhile, with the cost you typed for it.',
+      );
+      height.mockReturnValue(118);
+      barBounds.mockReturnValue(new DOMRect(0, 82, 320, 118));
+      resize();
+
+      expect(document.activeElement).toBe(input);
+      expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+      expect(scrolled.mock.results[0]?.value).toBe('118px');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it.each([

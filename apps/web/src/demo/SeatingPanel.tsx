@@ -21,7 +21,7 @@ import {
   lengthOf,
   overlap as overlapping,
   partyTitle,
-  peopleIn,
+  trayPeople,
   readCount,
   readEnds,
   readItemSize,
@@ -1431,8 +1431,7 @@ function ReadFacts({ item }: { item: Item }) {
 
 function Tray({ chips = true }: { chips?: boolean }) {
   const { ui, set, pick } = useSeating();
-  const coming = ui.tray.filter((party) => party.reply === 'coming');
-  const count = coming.reduce((sum, party) => sum + peopleIn(party), 0);
+  const count = trayPeople(ui.tray, ui.unsure);
   const unsure = unsureLeft(ui.tray);
   const nobodySeated = ui.plan.items.every((item) => filled(item) === 0);
   const matching = shownParties(ui);
@@ -1442,12 +1441,10 @@ function Tray({ chips = true }: { chips?: boolean }) {
   const groups = [...GROUP_ORDER, SW.noGroup]
     .map((group) => ({
       group,
-      n: ui.tray
-        .filter(
-          (party) =>
-            (ui.unsure || party.reply === 'coming') && (party.group ?? SW.noGroup) === group,
-        )
-        .reduce((sum, party) => sum + peopleIn(party), 0),
+      n: trayPeople(
+        ui.tray.filter((party) => (party.group ?? SW.noGroup) === group),
+        ui.unsure,
+      ),
     }))
     .filter((one) => one.n > 0);
 

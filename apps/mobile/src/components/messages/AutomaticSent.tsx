@@ -10,6 +10,8 @@ import {
   type ReceiptGroup,
   beforeInsetOf,
   byGuest,
+  formatEventClock,
+  formatEventMoment,
   initials,
   latestLines,
   legendOrder,
@@ -46,6 +48,7 @@ const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
   skipped: 'notsent',
   noEmail: 'none',
   cant: 'none',
+  cantBeTold: 'none',
   pageOnly: 'none',
   reached: 'delivered',
 };
@@ -73,15 +76,7 @@ export function sentTitle(t: TFunction, name: AutomaticSendRow['name'] = 'remind
 
 /** When an automatic send went, in the event's own time, as its time on the card is. */
 export function sentWhen(at: string, timeZone: string): string {
-  return new Intl.DateTimeFormat(currentLocale(), {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone,
-  }).format(new Date(at));
+  return formatEventMoment(at, timeZone, currentLocale());
 }
 
 /** A day's Reminders to answer (sc-3974) or Before you come (sc-4329), opened: the line saying what it was, then its receipt once the deliveries load, quiet shapes until then, every guest by name within their group. */
@@ -278,14 +273,6 @@ const both = (channel: string, state: string) => `${channel} · ${state}`;
 /** The channel and the state, then why, or when it reached them; a guest with no address has the channel and why; a text waiting for the morning, held for credits or too late says so as a manual text does (sc-3946). */
 function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string): ReachWords {
   const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
-  const time = (at: string, timeZone: string) =>
-    new Intl.DateTimeFormat(currentLocale(), {
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-      timeZone,
-    }).format(new Date(at));
-
   if (delivery.state === 'queued' && delivery.waitsForMorning === true)
     return {
       word: channel,
@@ -305,7 +292,9 @@ function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string)
     delivery.state === 'not_sent'
       ? t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`)
       : (providerWords(t, delivery.state, delivery.code) ??
-        (delivery.at == null || delivery.state === 'queued' ? null : time(delivery.at, eventZone)));
+        (delivery.at == null || delivery.state === 'queued'
+          ? null
+          : formatEventClock(delivery.at, eventZone, currentLocale())));
   const word =
     delivery.state === 'not_sent' && delivery.reason === 'no_address'
       ? channel

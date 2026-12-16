@@ -75,6 +75,7 @@
     "guest_not_household": "Cette invitation a changé pendant que vous répondiez. Rechargez-la pour la voir telle qu’elle est maintenant.",
     "reply_is_theirs": "Cette personne a répondu elle-même. Confirmez pour remplacer sa réponse.",
     "reply_changed": "Votre réponse a changé depuis l’ouverture de cette page.",
+    "whatsapp_window_closed": "Le délai pour répondre sur WhatsApp est écoulé.",
     "whatsapp_opted_out": "Seule la personne invitée peut accepter à nouveau WhatsApp après l’avoir arrêté.",
     "guest_replied": "Cette personne a déjà répondu, son invitation est donc maintenue.",
     "guest_not_marked_by_hand": "Seule une invitation enregistrée à la main peut être annulée.",

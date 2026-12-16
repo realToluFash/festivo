@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const team = readFileSync(new URL('./TeamTab.tsx', import.meta.url), 'utf8');
+const serviceTabs = readFileSync(new URL('./ServiceTabs.tsx', import.meta.url), 'utf8');
 const styleOf = (name: string) =>
   new RegExp(`\\n  ${name}: \\{[\\s\\S]*?\\n  \\},`, 'u').exec(team)?.[0] ?? '';
 
@@ -37,5 +38,19 @@ describe("the lead's Team on the app (sc-36034)", () => {
     expect(team).toContain('<View accessibilityRole="radiogroup" style={styles.choices}>');
     expect(team).toContain('choices: { gap: tokens.spaceXs }');
     expect(styleOf('choice')).not.toContain('marginTop');
+  });
+});
+
+describe('the tablet Team keyboard cycle (sc-181756)', () => {
+  it('uses the Android draw-order cycle for Team in both tablet layouts', () => {
+    expect(serviceTabs).toContain("TabCycleView != null && kind !== 'phone' && chosen === 'team'");
+    expect(serviceTabs).toContain('TABLET_TEAM_CYCLE = [TEAM_PAGE, TAB_BAR]');
+    expect(serviceTabs).toContain('cyclePageId={teamCycle ? TEAM_PAGE : undefined}');
+    expect(serviceTabs).toContain('nativeID={cycle == null ? undefined : TAB_BAR}');
+    expect(team).toContain("KINDS = ['section', 'kitchen']");
+  });
+
+  it('exposes the Team page to the cycle while the Move panel is closed', () => {
+    expect(team).toContain('nativeID={moving == null ? cyclePageId : undefined}');
   });
 });

@@ -85,6 +85,7 @@ const MARK: Record<WhoGroup, MarkKey> = {
   skipped: 'notsent',
   noEmail: 'none',
   cant: 'none',
+  cantBeTold: 'none',
   pageOnly: 'none',
   told: 'delivered',
   reached: 'delivered',
@@ -144,7 +145,7 @@ export function whoView(
     sends?: boolean;
     now: number;
     can: WhoCan;
-    when: (at: string) => string;
+    when: (at: string, group: WhoGroup) => string;
     locale: string;
     /** The guest whose fixed address Soirely can't email. */
     refix?: string | null;
@@ -183,7 +184,12 @@ export function whoView(
             details: [],
           },
         ]
-      : reachLinesOf(t, shown, when, named, { now, locale, showAddress: before });
+      : reachLinesOf(t, shown, (at) => when(at, group), named || group === 'reached', {
+          now,
+          locale,
+          showAddress: before,
+          arrivedOnly: !before,
+        });
     const actions = actionsOf(
       message,
       group,

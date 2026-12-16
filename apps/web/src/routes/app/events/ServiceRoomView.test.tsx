@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '../../../api.ts';
+import en from '../../../i18n/locales/en.json';
 import { cssRule, mediaBlock } from '../../../test-styles.ts';
 import { ServiceRoomView } from './ServiceRoomView.tsx';
 
@@ -121,7 +122,7 @@ vi.mock('../../public/useFloor.ts', () => ({
   useFloor: () => ({
     seen: floor.loading ? { kind: 'loading' } : { kind: 'shown', floor: floor.read },
     freshness: floor.online
-      ? { state: 'connected', asOf: null }
+      ? { state: 'connected', asOf: new Date('2026-11-27T19:20:00Z') }
       : { state: 'noConnection', asOf: new Date('2026-11-27T19:30:00Z') },
     takeRequest: floor.takeRequest,
     finishRequest: floor.finishRequest,
@@ -151,6 +152,94 @@ const tiles = () =>
     .filter((one) => one.hasAttribute('aria-expanded'));
 
 describe('Service room', () => {
+  it.each([true, false])(
+    'discards the previous run-out when the item runs out again offline (saw it become available: %s)',
+    async (sawAvailable) => {
+      const course = { id: 'main', name: 'Main' };
+      const station = { id: 'grill', name: 'Grill' };
+      const item = { key: 'chicken', name: 'Chicken' };
+      const first = '2026-11-27T19:20:00Z';
+      const second = '2026-11-27T19:25:00Z';
+
+      function runningOut(at: string): FloorRead {
+        const read = floorRead();
+        return {
+          ...read,
+          courses: read.courses.map((entry) => ({
+            ...entry,
+            items: [
+              {
+                ...item,
+                station,
+                state: 'runOut',
+                readyIn: null,
+                runOut: sawAvailable ? null : { at, by: 'chef' },
+              },
+            ],
+          })),
+          room: {
+            tables: [],
+            sections: [],
+            behindAfter: 20,
+            alerts: [
+              {
+                kind: 'runOut',
+                id: at,
+                course,
+                item,
+                station,
+                since: at,
+                waiting: at === first ? 9 : 1,
+              },
+            ],
+          },
+        };
+      }
+
+      const getChoices = vi.spyOn(api, 'runOutChoices').mockResolvedValue({
+        item: { ...item, course, station },
+        runOut: { at: first, by: { id: 'chef', name: 'Chef Ade' } },
+        standing: null,
+        choices: [{ key: 'beef', name: 'Beef', covers: 9 }],
+        without: { covers: 9 },
+        ask: { covers: 9 },
+        asking: null,
+        waiting: [],
+        changed: [],
+      });
+
+      try {
+        floor.read = runningOut(first);
+        const { rerender } = render(<ServiceRoomView eventId="e1" phase="on" />);
+        expect(getChoices).toHaveBeenCalledExactlyOnceWith('e1', 'main', 'chicken');
+        fireEvent.click(screen.getByRole('button', { name: 'Choose' }));
+        await screen.findByRole('button', { name: 'Serve Beef' });
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+
+        if (sawAvailable) {
+          floor.read = floorRead();
+          rerender(<ServiceRoomView eventId="e1" phase="on" />);
+          expect(screen.queryByRole('button', { name: 'Choose' })).toBeNull();
+        }
+
+        floor.read = runningOut(second);
+        floor.online = false;
+        getChoices.mockClear();
+        rerender(<ServiceRoomView eventId="e1" phase="on" />);
+        fireEvent.click(screen.getByRole('button', { name: 'Choose' }));
+
+        const dialog = within(screen.getByRole('dialog', { name: 'Chicken has run out' }));
+        expect(dialog.getByRole('heading', { name: '1 waiting for a choice' })).toBeTruthy();
+        expect(dialog.getByText(en.service.going.runOut.unloaded)).toBeTruthy();
+        expect(dialog.queryByRole('button', { name: 'Serve Beef' })).toBeNull();
+        expect(dialog.queryByText(/Chef Ade/u)).toBeNull();
+        expect(getChoices).not.toHaveBeenCalled();
+      } finally {
+        getChoices.mockRestore();
+      }
+    },
+  );
+
   it('lays tables out Table 1, then Table 2 before Table 10, with one Tab stop', () => {
     render(<ServiceRoomView eventId="e1" phase="on" />);
 

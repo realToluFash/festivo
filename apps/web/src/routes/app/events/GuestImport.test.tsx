@@ -318,6 +318,68 @@ describe('Import guests from a spreadsheet (sc-3781)', () => {
     expect(bisi.getByText('Phone: +44 7700 900456')).toBeTruthy();
   });
 
+  it('uses full country names with locale-specific articles in file length warnings', async () => {
+    onImport();
+    await choose(
+      'Guests.csv',
+      [
+        'Name,Mobile',
+        'Ada,+44 7700 90',
+        'Bisi,+44 7700 900123 4567',
+        'Chidi,+234 803 11',
+        'Dami,+33 6 12',
+        'Emeka,+1 202 555',
+        'Folake,+31 6 12',
+        'Gabi,+970 12',
+        'Hana,+852 1234',
+        'Ini,+853 12345',
+      ].join('\n'),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Next · fix 9 rows' }));
+
+    expect(
+      await screen.findByText('This number is too short for the United Kingdom.'),
+    ).toBeTruthy();
+    expect(screen.getByText('This number is too long for the United Kingdom.')).toBeTruthy();
+    expect(screen.getByText('This number is too short for the United States.')).toBeTruthy();
+    expect(screen.getByText('This number is too short for the Netherlands.')).toBeTruthy();
+    expect(screen.getByText('This number is too short for Nigeria.')).toBeTruthy();
+    expect(screen.getByText('This number is too short for France.')).toBeTruthy();
+
+    await act(() => i18next.changeLanguage('es'));
+    try {
+      expect(screen.getByText('Este número es demasiado corto para el Reino Unido.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado largo para el Reino Unido.')).toBeTruthy();
+      expect(
+        screen.getByText('Este número es demasiado corto para los Estados Unidos.'),
+      ).toBeTruthy();
+      expect(
+        screen.getByText('Este número es demasiado corto para los Países Bajos.'),
+      ).toBeTruthy();
+      expect(
+        screen.getByText('Este número es demasiado corto para los Territorios Palestinos.'),
+      ).toBeTruthy();
+      expect(
+        screen.getByText('Este número es demasiado corto para la RAE de Hong Kong (China).'),
+      ).toBeTruthy();
+      expect(
+        screen.getByText('Este número es demasiado corto para la RAE de Macao (China).'),
+      ).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para Nigeria.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para Francia.')).toBeTruthy();
+
+      await act(() => i18next.changeLanguage('fr'));
+      expect(screen.getByText('Ce numéro est trop court pour ce pays : Royaume-Uni.')).toBeTruthy();
+
+      await act(() => i18next.changeLanguage('pt'));
+      expect(
+        screen.getByText('Este número é demasiado curto para este país: Reino Unido.'),
+      ).toBeTruthy();
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
+  });
+
   it('with rows still open, sends nothing and puts focus on the first open row', async () => {
     const sent = onImport();
     await toFixRows();
@@ -1865,6 +1927,112 @@ describe('Import guests from a pasted list (sc-171854)', () => {
   function read() {
     fireEvent.click(screen.getByRole('button', { name: 'Read the list' }));
   }
+
+  it('uses short country names with their English and Spanish articles in pasted length warnings', async () => {
+    onImport();
+    fireEvent.change(await pasteBox(), {
+      target: {
+        value: [
+          'Ada +44 7700 90',
+          'Bisi +44 7700 900123 4567',
+          'Chidi +1 202 555',
+          'Ife +120255501234567',
+          'Dami +234 803 11',
+          'Emeka +33 6 12',
+          'Folake +298 123',
+          'Gabi +31 6 12',
+          'Hana +63 917 12',
+          'Ini +970 12',
+          'Jide +599 71712',
+          'Kemi +246 12',
+          'Lola +852 1234',
+          'Moyo +853 12345',
+          'Ngozi +247 1234',
+          'Ola +44 1624 1234',
+          'Peju +672 3 12',
+        ].join('\n'),
+      },
+    });
+    read();
+
+    expect(await screen.findByText('This number is too short for the UK.')).toBeTruthy();
+    expect(screen.getByText('This number is too long for the UK.')).toBeTruthy();
+    expect(screen.getByText('This number is too short for the US.')).toBeTruthy();
+    expect(screen.getByText('This number is too long for the US.')).toBeTruthy();
+    expect(screen.getByText('This number is too short for the Netherlands.')).toBeTruthy();
+    expect(screen.getByText('This number is too short for Nigeria.')).toBeTruthy();
+    expect(screen.getByText('This number is too short for France.')).toBeTruthy();
+    expect(screen.getByText('This number is too short for the Faroe Islands.')).toBeTruthy();
+
+    await act(() => i18next.changeLanguage('es'));
+    try {
+      expect(screen.getByText('Este número es demasiado corto para el RU.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado largo para el RU.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para los EE. UU.')).toBeTruthy();
+      expect(
+        screen.getByText('Este número es demasiado corto para los Países Bajos.'),
+      ).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para las Filipinas.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para Palestina.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para Hong Kong.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para Macao.')).toBeTruthy();
+      expect(
+        screen.getByText('Este número es demasiado corto para la Isla de la Ascensión.'),
+      ).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para la Isla de Man.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para la Isla Norfolk.')).toBeTruthy();
+      expect(
+        screen.getByText('Este número es demasiado corto para el Caribe neerlandés.'),
+      ).toBeTruthy();
+      expect(
+        screen.getByText(
+          'Este número es demasiado corto para el Territorio Británico del Océano Índico.',
+        ),
+      ).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para Nigeria.')).toBeTruthy();
+      expect(screen.getByText('Este número es demasiado corto para Francia.')).toBeTruthy();
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
+  });
+
+  it('uses the English article in both pasted warnings for missing country codes', async () => {
+    onImport({
+      'GET /api/events/ev_1': () => json({ event: { ...EVENT, organisationCountry: 'GB' } }),
+    });
+    fireEvent.change(await pasteBox(), {
+      target: { value: 'Ada 07700 900123\nBisi 077009000000000' },
+    });
+    read();
+
+    expect(
+      await screen.findByText(/The event’s organisation is in the UK, where numbers start \+44\./u),
+    ).toBeTruthy();
+    expect(screen.getByText(/is invalid for the UK \(\+44\)\./u)).toBeTruthy();
+
+    await act(() => i18next.changeLanguage('es'));
+    try {
+      expect(screen.getByText(/es \+44 \(RU\)\./u)).toBeTruthy();
+      expect(screen.getByText(/sigue sin ser válido con el prefijo \+44 \(RU\)\./u)).toBeTruthy();
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
+  });
+
+  it('uses the US short name in both pasted warnings for missing country codes', async () => {
+    onImport({
+      'GET /api/events/ev_1': () => json({ event: { ...EVENT, organisationCountry: 'US' } }),
+    });
+    fireEvent.change(await pasteBox(), {
+      target: { value: 'Ada 202 555 0123\nBisi 20255501454567' },
+    });
+    read();
+
+    expect(
+      await screen.findByText(/The event’s organisation is in the US, where numbers start \+1\./u),
+    ).toBeTruthy();
+    expect(screen.getByText(/is invalid for the US \(\+1\)\./u)).toBeTruthy();
+  });
 
   it('reviews every row, remembers decisions on Back and sends only guest rows', async () => {
     const sent = onImport({

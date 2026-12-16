@@ -16,8 +16,8 @@ appId: host.exp.Exponent
     timeout: 10000
 - tapOn:
     id: messages.body
-- inputText: 'Follow-up for the recipient summary'
-- hideKeyboard
+- inputText: 'Doors open'
+- waitForAnimationToEnd
 - tapOn:
     id: messages.send
 - extendedWaitUntil:
@@ -33,6 +33,7 @@ appId: host.exp.Exponent
     direction: DOWN
 - tapOn:
     id: messages.check.change
+- waitForAnimationToEnd
 - assertNotVisible:
     id: messages.check.to
 - assertVisible:

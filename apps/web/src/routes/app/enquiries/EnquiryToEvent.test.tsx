@@ -462,13 +462,19 @@ describe('New event filled from an enquiry (sc-31232)', () => {
     expect(screen.getByText('Lost · Budget', { selector: 'p.enq-page-status' })).toBeTruthy();
   });
 
-  it('keeps the form on a 403, clears the line on typing and says it again on Create', async () => {
-    await filledForm(BISI, { [FROM]: () => problem(403, 'forbidden') });
+  const genericFailure = 'Not created. Nothing was saved. Try again.';
+
+  it.each([
+    [403, 'forbidden'],
+    [404, 'not_found'],
+  ])('keeps the form on a %i %s and repeats the refusal on retry', async (status, code) => {
+    await filledForm(BISI, { [FROM]: () => problem(status, code) });
     const line = 'Not created. Only an owner or admin can create an event from an enquiry.';
     withTimes();
     create();
 
     expect(await screen.findByText(line)).toBeTruthy();
+    expect(screen.queryByText(genericFailure)).toBeNull();
     expect(field('event-name').value).toBe('Bisi Adebayo · Anniversary');
 
     fill('event-name', 'Bisi’s anniversary');
@@ -476,6 +482,17 @@ describe('New event filled from an enquiry (sc-31232)', () => {
 
     create();
     expect(await screen.findByText(line)).toBeTruthy();
+    expect(field('event-name').value).toBe('Bisi’s anniversary');
+    expect(screen.queryByText(genericFailure)).toBeNull();
+  });
+
+  it('shows the generic failure if Create from an enquiry returns a 503', async () => {
+    await filledForm(BISI, { [FROM]: () => problem(503, 'service_unavailable') });
+    withTimes();
+    create();
+
+    expect(await screen.findByText(genericFailure)).toBeTruthy();
+    expect(screen.queryByText(/Only an owner or admin/u)).toBeNull();
   });
 
   it('opened from Events stays New event as it was, and creates through createEvent', async () => {

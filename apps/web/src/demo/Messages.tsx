@@ -122,6 +122,7 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'notMatched':
       return 'choose';
     case 'scheduledEdit':
+    case 'scheduledPausedEdit':
     case 'followUp':
       return state === 'followUp' ? 'follow' : 'body';
     case 'editConflict':

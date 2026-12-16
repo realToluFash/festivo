@@ -23,7 +23,9 @@ describe('Assistant on the bare Overview of an event held from outside (sc-16946
   });
 
   it('draws that row on a phone and upright, with and without ‹, and never the bell there', () => {
-    expect(header).toMatch(/\{bare \? \(\s*<BareTop back=\{back\} cap=\{cap\} \/>/u);
+    expect(header).toMatch(
+      /\{bare \? <BareTop back=\{back\} cap=\{cap\} \/> : eventBackAndBell\}/u,
+    );
     expect(header).toMatch(/if \(bare\)\s*return \(\s*<BareTop/u);
     expect(bareTop).not.toMatch(/Bell/u);
   });
@@ -68,7 +70,7 @@ describe('Assistant on the bare Overview of an event held from outside (sc-16946
       /<View style=\{phone != null && \[styles\.bareBackPhone, phone\]\}>\s*<View style=\{styles\.bareBackRow\}>[\s\S]*?<AssistantButton \/>\s*<\/View>\s*<AssistantUnavailableLine \/>\s*<\/View>/u,
     );
     expect(header).toMatch(
-      /<BareTop back=\{back\} cap=\{cap\} \/>\s*\)[\s\S]*?\)\}\s*\{!bare && <AssistantUnavailableLine \/>\}\s*<Pills entries=\{entries\} scrolls \/>/u,
+      /<BareTop back=\{back\} cap=\{cap\} \/> : eventBackAndBell\}\s*\{!bare && <AssistantUnavailableLine \/>\}\s*<Pills entries=\{entries\} scrolls \/>/u,
     );
     expect(appFrame).toMatch(
       /bareBackPhone: \{ paddingHorizontal: tokens\.spaceXxl, paddingBottom: tokens\.spaceLg \}/u,
@@ -100,5 +102,15 @@ describe('Assistant on the bare Overview of an event held from outside (sc-16946
     expect(screen).toMatch(
       /onDates=\{\(\) => router\.push\(`\/events\/\$\{encodeURIComponent\(eventId\)\}\/dates`\)\}/u,
     );
+  });
+
+  it('heads that All dates below Can edit as the demo does: no ‹ event row upright, no bell anywhere', () => {
+    expect(dates).toMatch(/const bare = outside != null && readsOverview\(outside\.role\);/u);
+    expect(dates).toMatch(/: bare && upright \? undefined : eventUp/u);
+    expect(dates).toMatch(/\bbare,\n\s*\}\}/u);
+    expect(dates).toMatch(
+      /\{bare \? \(\s*<BellInPane\.Provider value=\{false\}>\{pushedTitle\}<\/BellInPane\.Provider>/u,
+    );
+    expect(dates).toMatch(/swipe=\{upright \? \(bare \? back : eventUp\.onPress\) : null\}/u);
   });
 });

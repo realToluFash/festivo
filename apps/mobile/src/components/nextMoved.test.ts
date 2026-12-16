@@ -13,16 +13,19 @@ describe('Next says where the waiter is now (sc-1361)', () => {
     expect(next).toMatch(/sectionsMoved\(\s*was\.map\(\(one\) => one\.id\),\s*read\.yours,\s*\)/u);
     expect(next).toContain('movedLine(t, was ?? [], read.yours)');
     expect(next).toMatch(/if \(line != null && says\.current\) announce\(line\);/u);
-    expect(next).toMatch(
-      /<Strip freshness=\{floor\.freshness\} \/>\s+\{moved != null && <Moved line=\{moved\} testID="next\.moved" \/>\}/u,
-    );
+    const strip = next.indexOf('<Strip freshness={stripFreshness} />');
+    const keptNotice = next.indexOf('<ServiceOfflineNotice line=');
+    const movedLine = next.indexOf('{moved != null && <Moved line={moved} testID="next.moved" />');
+    expect(strip).toBeGreaterThanOrEqual(0);
+    expect(keptNotice).toBeGreaterThan(strip);
+    expect(movedLine).toBeGreaterThan(keptNotice);
   });
 });
 
 describe('An answer tapped offline says so under the strip (sc-59426)', () => {
   it("draws Next's notice after the strip and the moved line, and Floor's after the table's strip", () => {
     expect(next).toMatch(
-      /<Strip freshness=\{floor\.freshness\} \/>\s+\{moved != null && <Moved line=\{moved\} testID="next\.moved" \/>\}\s+<Offline line=\{answering\.offline\} testID="next\.answerOffline" \/>/u,
+      /\{moved != null && <Moved line=\{moved\} testID="next\.moved" \/>\}\s+<Offline line=\{answering\.offline\} testID="next\.answerOffline" \/>/u,
     );
     expect(floor).toMatch(
       /<Strip freshness=\{freshness\} \/>\s+<Offline line=\{answerOffline\} testID="floor\.answerOffline" \/>/u,

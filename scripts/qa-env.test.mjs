@@ -3540,6 +3540,37 @@ describe('the app services started', () => {
     return ran;
   };
 
+  it('leaves a service an older run container answers for, and does not start its dependants', () => {
+    const ran = [];
+    startServices(['api', 'mercure', 'web'], {
+      capture: () => '',
+      run: (args) => ran.push(args.join(' ')),
+      served: (name) => name === 'mercure',
+    });
+    expect(ran).toEqual(['up -d --wait --no-recreate --no-deps api web']);
+  });
+
+  it('names the dependencies outside the list, so --no-deps drops only the standing service', () => {
+    const ran = [];
+    startServices(['api', 'mercure'], {
+      capture: () => '',
+      run: (args) => ran.push(args.join(' ')),
+      served: (name) => name === 'mercure',
+      needs: ['postgres', 'redis'],
+    });
+    expect(ran).toEqual(['up -d --wait --no-recreate --no-deps postgres redis api']);
+  });
+
+  it('does not run up with no names when every service is standing', () => {
+    const ran = [];
+    startServices(['mercure'], {
+      capture: () => '',
+      run: (args) => ran.push(args.join(' ')),
+      served: () => true,
+    });
+    expect(ran).toEqual([]);
+  });
+
   it('unpauses what a killed batch left paused before up, which refuses a paused container', () => {
     expect(started('api\nmercure\n')).toEqual([
       'unpause api mercure',
@@ -4154,6 +4185,24 @@ describe('the batch helper', () => {
       expect(await android.ask('/portrait')).toEqual({ rotation: 1 });
       expect(await ios.ask('/portrait')).toEqual({ rotation: null });
       expect(turned).toEqual(['portrait']);
+    } finally {
+      android.server.close();
+      ios.server.close();
+    }
+  });
+
+  it('sends Enter once on Android and refuses it on iOS', async () => {
+    const pressEnter = vi.fn();
+    const android = await helperFor('running', undefined, { onAndroid: true, pressEnter });
+    const ios = await helperFor('running', undefined, { onAndroid: false, pressEnter });
+    try {
+      expect(await android.ask('/enter')).toEqual({});
+      expect(await ios.ask('/enter')).toEqual({ error: '/enter is for an Android emulator' });
+      expect(pressEnter).toHaveBeenCalledTimes(1);
+      pressEnter.mockImplementation(() => {
+        throw new Error('adb could not press Enter');
+      });
+      expect(await android.ask('/enter')).toEqual({ error: 'adb could not press Enter' });
     } finally {
       android.server.close();
       ios.server.close();
@@ -5226,7 +5275,7 @@ describe('the flows a batch runs', () => {
       const signInForm = readFileSync(join(target, 'batch/sign-in-form.yaml'), 'utf8');
       expect(signInForm).toContain('- runFlow: sign-in-typed.yaml');
       expect(readFileSync(join(target, 'batch/sign-in-typed.yaml'), 'utf8')).toMatch(
-        /platform: Android\s+commands:\s+- retry:[\s\S]*?evalScript: \${http\.get\(HELPER_URL \+ '\/paste\?text=' \+ encodeURIComponent\(EMAIL\)\)}\s+- copyTextFrom:\s+id: 'signIn\.email'\s+- assertTrue: \$\{maestro\.copiedText == EMAIL\}/,
+        /platform: Android\s+commands:\s+- retry:[\s\S]*?evalScript: \${output\.paste = http\.get\(HELPER_URL \+ '\/paste\?text=' \+ encodeURIComponent\(EMAIL\)\)}\s+- assertTrue:\s+condition: \${output\.paste\.ok}\s+label: [^\n]*\s+- copyTextFrom:\s+id: 'signIn\.email'\s+- assertTrue: \$\{maestro\.copiedText == EMAIL\}/,
       );
       expect(readFileSync(join(target, 'batch/sign-in-typed.yaml'), 'utf8')).toMatch(
         /tapOn:\s+id: 'signIn\.password\.reveal'\s+- retry:[\s\S]*?inputText: \$\{PASSWORD\}\s+- copyTextFrom:\s+id: 'signIn\.password'\s+- assertTrue: \$\{maestro\.copiedText == PASSWORD\}/,
@@ -7635,7 +7684,7 @@ describe('pasteOnEmulator', () => {
     const adb = (args) => (sent.push(args), '');
     expect(pasteOnEmulator('a.b+c@soirely.test', { adb })).toBe(true);
     expect(sent).toEqual([
-      ['shell', 'cmd', 'clipboard', 'set-text', "'a.b+c@soirely.test'"],
+      ['shell', 'cmd', 'clipboard', 'set-text', "'a.b+c@soirely.test'", '2>&1'],
       ['shell', 'input', 'keyevent', '279'],
     ]);
   });
@@ -7657,7 +7706,7 @@ describe('pasteOnEmulator', () => {
     );
     expect(pasteOnEmulator('a@soirely.test', { adb })).toBe(true);
     expect(sent).toEqual([
-      ['shell', 'cmd', 'clipboard', 'set-text', "'a@soirely.test'"],
+      ['shell', 'cmd', 'clipboard', 'set-text', "'a@soirely.test'", '2>&1'],
       ['shell', 'input', 'text', "'a@soirely.test'"],
     ]);
   });

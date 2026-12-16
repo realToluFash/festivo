@@ -132,7 +132,7 @@ import {
   SelectBar,
   SelectedSaid,
 } from './GuestSelect.tsx';
-import { useGuestDockFocus } from './guestDockFocus.ts';
+import { useGuestDockFocus, useRevealAfterRemoval } from './guestDockFocus.ts';
 import { SeatChooser, SeatResultLine, SeatSection, SeatTools } from './GuestSeating.tsx';
 import {
   type SeatedResult,
@@ -160,6 +160,7 @@ import {
   shownGuests,
 } from './guestSelect.ts';
 import { choiceLine, groupChipsOf, groupRefusal, listOpen, refusedLine } from './guestGroups.ts';
+import { GuestConversationRow } from './GuestConversationRow.tsx';
 import { GuestColumn, ReplyMark, guestAddress } from './GuestColumn.tsx';
 import { askAgainRow, decideRow, repliesOf } from './guestReplyBy.ts';
 import {
@@ -877,6 +878,7 @@ export function GuestsArea({
   const undoing = line?.kind === 'removed' && removal != null;
   const bar = manages && picked.size > 0 && (line == null || line.kind === 'undone');
   useGuestDockFocus(page, dock, bar || line != null || assigned != null);
+  useRevealAfterRemoval(page, dock, line?.kind === 'removed' ? line.removed : null);
   // sc-50772: a removal that took everyone off reads as the empty event, its line above the card until Undo or its end.
   const showsList = guests.length > 0 || (line != null && !emptied);
 
@@ -1017,7 +1019,6 @@ export function GuestsArea({
     const stays = removeQuestion(guests, new Set(ids)).stays;
 
     if (stays.length === ids.length) {
-      setSelected(NONE);
       ended({ kind: 'removed', removed: nothingRemoved(stays) });
       return;
     }
@@ -1036,7 +1037,7 @@ export function GuestsArea({
               }
             : was,
         );
-        setSelected(NONE);
+        if (removed.guests > 0) setSelected(NONE);
         setRecount((n) => n + 1);
         setRemoval(removed.removal);
         setEmptied(guests.every((one) => gone.has(one.id)));
@@ -1045,7 +1046,6 @@ export function GuestsArea({
       },
       (error: unknown) => {
         if (error instanceof ApiError && error.is('guest_arrived')) {
-          setSelected(NONE);
           setRecount((n) => n + 1);
           ended({ kind: 'removed', removed: nothingRemoved(stayedOf(error.problem)) });
           return;
@@ -1094,6 +1094,11 @@ export function GuestsArea({
         setAttempt((n) => n + 1);
       },
     );
+  }
+
+  function backToSelection(): void {
+    setLine(null);
+    focus('many-all', 'title');
   }
 
   function lineGone(): void {
@@ -1251,6 +1256,7 @@ export function GuestsArea({
           onUndo={undoMany}
           onGone={lineGone}
           onRetry={retry}
+          onBackToSelection={picked.size > 0 ? backToSelection : null}
         />
       )}
     </div>
@@ -1613,6 +1619,11 @@ export function GuestsArea({
                           invites={invites}
                           draft={phase === 'draft'}
                           flagged={flagged.has(open)}
+                          conversationSection={
+                            manages && canOn(event, 'messages.read') ? (
+                              <GuestConversationRow key={open} eventId={event.id} guestId={open} />
+                            ) : null
+                          }
                           seatSection={
                             seatPlan == null ? null : (
                               <SeatSection

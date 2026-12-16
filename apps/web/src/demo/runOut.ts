@@ -67,6 +67,8 @@ export interface RunOut {
   refused: string;
   say: string;
   earlier?: EarlierRunOut | undefined;
+  /** Offline before the panel's details ever arrived (#179336): only the alert's count is known. */
+  unloaded?: boolean | undefined;
 }
 
 /** An earlier course's item run out at its station while a plate still needs it (pm, 17 Nov): its kitchen line names its course and follows that station's items of the current course. */
@@ -172,6 +174,9 @@ const DOING: Record<Doing, string> = {
   ask: 'ask',
   answer: 'record an answer',
 };
+
+export const UNLOADED_LINE =
+  'The guest list and replacement options have not loaded yet. They will appear here when the connection is back.';
 
 export function offlineLine(what: Doing): string {
   return `Needs a connection to ${DOING[what]}. Nothing is kept to send later.`;

@@ -36,6 +36,7 @@ import {
   many,
   outTitle,
   outsIn,
+  parkingLeft,
   phoneProblem,
   resendTicksOf,
   showAfter,
@@ -136,7 +137,9 @@ export function ReachedView({
           ? filled(MW.markNotSaved, { name: 'Olumide Bello' })
           : null,
   );
-  const gone = of === 'invite' && inbox.inviteGone === true;
+  const gone =
+    (of === 'invite' && inbox.inviteGone === true) ||
+    (of === 'parking' && parkingLeft(inbox) === 0);
   const kept = `reached:${thread}`;
   const [asked, setAsked] = useState<ReadonlySet<string>>(
     () => new Set((state == null ? undefined : ASKED[state]) ?? keptAsked(kept)),

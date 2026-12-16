@@ -769,8 +769,26 @@ class Heartbeat(unittest.TestCase):
         self.assertEqual(ops(left, now - 361 * 60), ["sweep"])
         self.assertEqual(ops([], now - 200 * 60), [])
         self.assertEqual([i for i in work.heartbeat_items(
-            left, {"ops": now - 60 * 60}, set(), now, last_sweeps={"ops": now - 200 * 60})
-            if i["roles"] == ["ops"]], [])
+            left, quiet, set(), now, last_sweeps={"ops": now - 200 * 60},
+            last_picks={"ops": now - 60 * 60}) if i["roles"] == ["ops"]], [])
+
+    def test_ops_picks_two_hours_after_its_last_pick_however_often_it_ran_since(self):
+        now = 10_000_000
+        left = [story(state="Ready For Dev", labels=["ops"])]
+        swept = {"ops": now - 200 * 60}
+
+        def ops(picked):
+            return [i["kind"] for i in work.heartbeat_items(
+                left, {"ops": now - 5 * 60}, set(), now, last_sweeps=swept,
+                last_picks={"ops": picked}) if i["roles"] == ["ops"]]
+        self.assertEqual(ops(now - 121 * 60), ["pick"])
+        self.assertEqual(ops(now - 60 * 60), [])
+
+    def test_a_role_counting_from_its_last_run_is_kept_quiet_by_other_work(self):
+        now = 10_000_000
+        due = work.heartbeat_items([story(state="Ready For QA")], {"qa": now - 5 * 60}, set(),
+                                   now, last_picks={"qa": now - 300 * 60})
+        self.assertNotIn("qa", [r for i in due if i["kind"] == "pick" for r in i["roles"]])
 
     def test_other_sweeping_roles_sweep_whatever_their_last_sweep(self):
         now = 10_000_000

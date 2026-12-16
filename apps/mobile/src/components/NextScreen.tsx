@@ -35,7 +35,13 @@ import { dateLocale } from '../i18n/index.ts';
 import { type AskNews, askNews, askTitle, openAskNow } from '../kit/askWords.ts';
 import { blockName } from '../kit/blockName.ts';
 import { itemName } from '../kit/goingWords.ts';
-import { heldRunOutLine, heldRunOutResult, landedLine, runOutChoices } from '../kit/runOutWords.ts';
+import {
+  heldRunOutLine,
+  heldRunOutResult,
+  keptRunOutSteps,
+  landedLine,
+  runOutChoices,
+} from '../kit/runOutWords.ts';
 import { type RequestLine, cardActions, refusalWords } from '../kit/floorRequestWords.ts';
 import { type UndoKept, keptSubjects, undoLasts } from '../kit/nextUndo.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
@@ -60,6 +66,7 @@ import { UndoBand, useBandFoot } from './UndoBand.tsx';
 import { AskCard, AskOpen, AskingLine, Offline, useAnswer } from './AskAtTable.tsx';
 import { Glyph } from './Glyph.tsx';
 import { NextTrayInHand, type TrayStep, Waiting, Who, dishOf } from './NextTrayInHand.tsx';
+import { KeptStepChip, ServiceOfflineNotice } from './ServiceOffline.tsx';
 import { MOVED_UP_PATHS, QueueGlyph, TagPill } from './QueueParts.tsx';
 import { ReadOut, useAnnounce } from './ReadOut.tsx';
 import { PageToast } from './Summary.tsx';
@@ -236,14 +243,15 @@ export function NextScreen({
     plates: Record<string, PlateStage>,
     line: string,
     undoOf: { subject: string; after: Record<string, PlateStage> } | null,
+    { replaceNotOn = false }: { replaceNotOn?: boolean } = {},
   ) => {
     setRefused(null);
     const kept = floor.freshness.state === 'noConnection';
-    void floor.tap(step, { plates }).then((ok) => {
-      if (!ok) return;
+    void floor.tap(step, { plates }, { replaceNotOn }).then((tap) => {
+      if (tap == null) return;
       announce(line);
       setUndo(
-        undoOf == null
+        undoOf == null || tap.replacedNotOn
           ? null
           : { ...undoOf, line, kept, until: new Date(Date.now() + UNDO_MINUTES * 60_000) },
       );
@@ -274,6 +282,7 @@ export function NextScreen({
           { [step.plateId]: on[step.plateId] ?? 'dishing' },
           line,
           { subject: step.plateId, after: { [step.plateId]: on[step.plateId] ?? 'dishing' } },
+          { replaceNotOn: step.kind === 'bringAfter' && step.runOut },
         );
         return;
       }
@@ -468,13 +477,22 @@ export function NextScreen({
     announce(t('service.floor.undone'));
   };
 
+  const { freshness } = floor;
+  const keptSteps = freshness.state === 'noConnection' ? keptRunOutSteps(floor.kept, read) : 0;
+  const stripFreshness =
+    freshness.state === 'noConnection'
+      ? { ...freshness, waiting: floor.kept.length - keptSteps }
+      : freshness;
   const head = (
     <View style={styles.head}>
       <Text size={30} weight="bold" accessibilityRole="header">
         {t('service.next.title')}
       </Text>
       <WhoLine read={read} />
-      <Strip freshness={floor.freshness} />
+      <Strip freshness={stripFreshness} />
+      {keptSteps > 0 && (
+        <ServiceOfflineNotice line={t('service.next.stepsWaiting', { count: keptSteps })} />
+      )}
       {moved != null && <Moved line={moved} testID="next.moved" />}
       <Offline line={answering.offline} testID="next.answerOffline" />
       <Offline line={refused} testID="next.refused" />
@@ -888,7 +906,7 @@ function RunOutHeld({
         })}
       </Text>
       <FlagWords guest={held.guest} />
-      <Waiting on={waiting} />
+      {waiting && <KeptStepChip word={t('service.waitingToSend')} />}
       {lead.length > 0 && (
         <View style={styles.rowCentre}>
           <Glyph name="clock" size={15} ink={tokens.colorAttentionText} />
@@ -1164,7 +1182,11 @@ function AfterTray({
                 testID={`next.held.${one.order.id}.wait`}
               />
             </View>
-            <Waiting on={keptOn.has(one.order.id)} />
+            {one.runOut.length === 0 ? (
+              <Waiting on={keptOn.has(one.order.id)} />
+            ) : (
+              keptOn.has(one.order.id) && <KeptStepChip word={t('service.waitingToSend')} />
+            )}
           </View>
         );
       })}

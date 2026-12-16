@@ -1,3 +1,6 @@
+import { formatDay } from '@soirely/domain';
+
+import { writtenTime, zoneName } from './clock.ts';
 import { PROVED_DOMAIN } from './dataControl.ts';
 import { SAMPLE } from './rules.ts';
 import { type DemoLink, VIEWERS, type Viewer } from './settings.ts';
@@ -323,7 +326,7 @@ export function ssoStatus(sso: Sso): Status | null {
       return {
         kind: 'passed',
         word: 'Test worked',
-        lines: [`${name} signed in ${SAMPLE.email} · ${SAMPLE.name} at ${sso.testedAt ?? ''}.`],
+        lines: [`${name} signed in ${SAMPLE.email} · ${SAMPLE.name} on ${sso.testedAt ?? ''}.`],
         step: null,
       };
     case 'failed':
@@ -471,10 +474,12 @@ export function removed(sso: Sso): Sso {
   };
 }
 
-export function clockOf(at: Date): string {
-  const two = (value: number) => String(value).padStart(2, '0');
-
-  return `${two(at.getHours())}:${two(at.getMinutes())}`;
+/** When a test worked, as the server writes it for the page: "Tuesday, Dec 15 at 22:43 GMT+1" in Lagos. */
+export function testedOf(
+  at: Date,
+  zone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+): string {
+  return `${formatDay(at, 'en-US', zone)} at ${writtenTime(at, 'en-GB', zone)} ${zoneName(at, zone)}`;
 }
 
 export type Standing = 'none' | 'saved' | 'on' | 'required' | 'free';

@@ -86,6 +86,7 @@ final class OrganisationExportTest extends ApiTestCase
         'guests' => ['id', 'event_id', 'host_id', 'full_name', 'email', 'mobile', 'reply', 'replied_at', 'guest_group_id', 'allergens', 'diets', 'access_needs', 'needs_note', 'created_at'],
         'guest_groups' => ['id', 'event_id', 'name', 'created_at'],
         'guest_messages' => ['id', 'event_id', 'audience', 'subject', 'body', 'created_by_name', 'created_at'],
+        'inbound_messages' => ['id', 'event_id', 'guest_id', 'channel', 'kind', 'sender', 'body', 'attachments_dropped', 'received_at'],
         'saved_audiences' => ['id', 'event_id', 'name', 'conditions', 'created_at'],
         'seating_plans' => ['id', 'event_id', 'room_name', 'width_cm', 'length_cm', 'shared_at', 'share_by', 'created_at'],
         'seating_sections' => ['id', 'event_id', 'plan_id', 'name', 'colour'],
@@ -165,6 +166,9 @@ final class OrganisationExportTest extends ApiTestCase
         'doctrine_migration_versions' => "Soirely's own records",
         'email_soft_bounces' => "Soirely's own records",
         'email_suppressions' => "Soirely's own records",
+        'conversation_dones' => 'working state: which conversations a host marked done (sc-3976)',
+        'conversation_senders' => 'working state: routing rules for future inbound messages (sc-3976)',
+        'event_reply_addresses' => 'opaque tokens that route inbound mail to an event (sc-3976)',
         'event_changes' => 'change history',
         'event_change_notice_order' => 'working state: orders untold changes in the banner (sc-4330)',
         'event_covers' => 'photos',
@@ -302,6 +306,16 @@ final class OrganisationExportTest extends ApiTestCase
         ]);
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
 
+        $reply = $this->row('inbound_messages', [
+            'event_id' => $eventId,
+            'channel' => 'email',
+            'kind' => 'message',
+            'sender' => 'bisi@example.com',
+            'body' => 'Thank you for the invitation.',
+            'provider_id' => 'provider-message-reference',
+            'received_at' => '2026-10-17 12:00:00',
+        ]);
+
         $files = $this->archive();
 
         self::assertSame(['archive.json', ...Vec\map(Vec\keys(self::TABLES), static fn (string $table): string => $table . '.csv')], Vec\keys($files));
@@ -327,6 +341,17 @@ final class OrganisationExportTest extends ApiTestCase
             [['Bísí Adéwálé', 'bisi@example.com', '+2348031234567', null, 'noReply'], ['Tunde Adéwálé', null, null, $guests[0]['id'], 'noReply']],
             Vec\map($guests, static fn (array $row): array => [$row['full_name'], $row['email'], $row['mobile'], $row['host_id'], $row['reply']]),
         );
+        self::assertSame([[
+            'id' => $reply,
+            'event_id' => $eventId,
+            'guest_id' => null,
+            'channel' => 'email',
+            'kind' => 'message',
+            'sender' => 'bisi@example.com',
+            'body' => 'Thank you for the invitation.',
+            'attachments_dropped' => 0,
+            'received_at' => '2026-10-17T12:00:00Z',
+        ]], $json['inbound_messages']);
 
         foreach (self::TABLES as $table => $columns) {
             $lines = Str\split(Str\trim(Str\strip_prefix($files[$table . '.csv'], "\u{FEFF}")), "\r\n");

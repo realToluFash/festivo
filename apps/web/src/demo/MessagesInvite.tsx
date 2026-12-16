@@ -24,6 +24,7 @@ import {
   refusalOf,
 } from './messages.ts';
 import { BellRow, MessagesBell } from './MessagesBell.tsx';
+import { RemindersTickBox } from './RemindersTick.tsx';
 import { ChosenChips } from './MessagesChoose.tsx';
 import { useInbox } from './messagesContext.ts';
 import {
@@ -56,7 +57,11 @@ import { WholeWords } from './WholeWords.tsx';
 import { counterOf, firstTextLine } from './messagesSms.ts';
 import './messagesSms.css';
 import { FILL_MS, PreviewAs, PreviewBones } from './MessagesPreview.tsx';
-import { TextAction } from '../components/SettingsParts.tsx';
+import {
+  INVITE_LIST_FILL_MS,
+  InviteGuestListBones,
+  InviteGuestListFailure,
+} from '../routes/app/events/InviteGuestListFailure.tsx';
 import { PW } from './messagesPreviewWords.ts';
 import { ToPopover } from './MessagesTo.tsx';
 import { WaitBlock } from './MessagesWaits.tsx';
@@ -117,7 +122,7 @@ export function InviteCompose() {
     bones.current = setTimeout(() => {
       act({ kind: 'draft', draft: { step: 'write' } });
       focus('preview');
-    }, FILL_MS);
+    }, INVITE_LIST_FILL_MS);
 
     return () => clearTimeout(bones.current);
   }, [waitingForList]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -163,7 +168,7 @@ export function InviteCompose() {
   function loadList(): void {
     if (listChecking) return;
     setListChecking(true);
-    later(FILL_MS, () => {
+    later(INVITE_LIST_FILL_MS, () => {
       setListChecking(false);
       const fails = invite.listFails ?? 0;
 
@@ -262,7 +267,11 @@ export function InviteCompose() {
       {draft.step === 'preview' ? (
         <>
           <div className="mg-compose-body is-top">
-            {listFailed ? <ListBones /> : <InvitePreview draft={draft} invite={invite} />}
+            {listFailed ? (
+              <InviteGuestListBones />
+            ) : (
+              <InvitePreview draft={draft} invite={invite} />
+            )}
           </div>
           <PreviewBar onEdit={edit} onSend={send} />
         </>
@@ -287,7 +296,9 @@ export function InviteCompose() {
             previewOff={listFailed ? null : first == null ? PW.nobodyToPreview : null}
             listFailed={
               listFailed ? (
-                <ListFailed
+                <InviteGuestListFailure
+                  message={PW.listFailed}
+                  retryLabel={PW.tryAgain}
                   key={listTries}
                   again={listTries > 0}
                   checking={listChecking}
@@ -475,49 +486,6 @@ function NoteBox({
   );
 }
 
-/** sc-178811: the guest list did not load, so there is nobody to preview it as yet; Try again asks for the list once more. */
-function ListFailed({
-  again,
-  checking,
-  onRetry,
-}: {
-  again: boolean;
-  checking: boolean;
-  onRetry: () => void;
-}) {
-  const retry = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (again) retry.current?.focus();
-  }, [again]);
-
-  return (
-    <div className="mgi-list-failed" role="alert">
-      <p className="mg-why">
-        <Glyph name="alert" size={16} weight={2.2} />
-        <span>{PW.listFailed}</span>
-      </p>
-      <TextAction ref={retry} label={PW.tryAgain} checking={checking} onClick={onRetry} />
-    </div>
-  );
-}
-
-/** While Preview waits for a guest list that has not loaded: the page and its notices as Sunk shapes, with no guest to name. */
-function ListBones() {
-  return (
-    <div className="mg-preview-bones" aria-hidden="true">
-      <div className="mg-preview-cols">
-        <div className="mg-bone-page">
-          <span className="mg-bone-cover" />
-          <span className="mg-bone-text is-long" />
-          <span className="mg-bone-text" />
-          <span className="mg-bone-text is-short" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function CantLines({
   head,
   count,
@@ -592,6 +560,7 @@ function InviteCard({
   const sentenceId = useId();
   const alreadyId = useId();
   const choice = useId();
+  const [ticked, setTicked] = useState(false);
   const listing =
     invite.seeAll === 'already' && result.kind === 'check' && result.already > 0
       ? { head: iw.many('alreadyHave', result.already), people: result.alreadyAll }
@@ -725,6 +694,9 @@ function InviteCard({
           {result.credits != null && <p className="mg-credits">{result.credits}</p>}
           {result.waits != null && <WaitBlock waits={result.waits} onGo={onGo} />}
           {result.reminders != null && <p className="mg-credits">{result.reminders}</p>}
+          {result.tick != null && (
+            <RemindersTickBox tick={result.tick} ticked={ticked} onTick={setTicked} />
+          )}
         </>
       )}
       <div className="mg-check-acts">

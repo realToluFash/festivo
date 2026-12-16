@@ -30,7 +30,6 @@ import {
   type Status,
   SSO_WORDS as W,
   askWords,
-  clockOf,
   emptyDraft,
   liveOf,
   ourValues,
@@ -48,6 +47,7 @@ import {
   standingOf,
   stayingNote,
   switched,
+  testedOf,
 } from './singleSignOn.ts';
 
 /** Sign-in rules › Single sign-on (sc-610): an owner connects the identity provider, tests it, then switches it on. */
@@ -63,7 +63,7 @@ export function SingleSignOn({
   tell: Tell;
 }) {
   const navigate = useNavigate();
-  const [start] = useState(() => ssoStart(state, plan, clockOf(new Date())));
+  const [start] = useState(() => ssoStart(state, plan, testedOf(new Date())));
   const [sso, setSso] = useState<Sso>(start.sso);
   const [form, setForm] = useState<Form | null>(start.form);
   const [opened, setOpened] = useState(0);
@@ -83,7 +83,7 @@ export function SingleSignOn({
   const comeBack = (came: 'worked' | 'failed' | 'checksFailed') => {
     setSso((now) =>
       came === 'worked'
-        ? { ...now, test: 'passed', testedAt: clockOf(new Date()) }
+        ? { ...now, test: 'passed', testedAt: testedOf(new Date()) }
         : { ...now, test: came },
     );
   };

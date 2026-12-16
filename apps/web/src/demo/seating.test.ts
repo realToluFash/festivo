@@ -67,6 +67,7 @@ import {
   sampleTray,
   unsureLeft,
   peopleIn,
+  trayPeople,
   sectionDeleteWords,
   sectionLine,
   sideBySide,
@@ -97,6 +98,15 @@ describe('the sample (seating-a-spec §8)', () => {
     expect(coming.reduce((sum, party) => sum + peopleIn(party), 0)).toBe(12);
     expect(taken + 12).toBe(96);
     expect(items.filter((item) => item.kind !== 'row' && item.kind !== 'single')).toHaveLength(13);
+  });
+
+  it('counts Without a seat as the rows it lists, the undecided too while Not sure yet is on (sc-177723)', () => {
+    const tray = sampleTray();
+    const all = tray.reduce((sum, party) => sum + peopleIn(party), 0);
+
+    expect(trayPeople(tray, false)).toBe(12);
+    expect(trayPeople(tray, true)).toBe(all);
+    expect(all).toBeGreaterThan(12);
   });
 
   it('has one unusable chair, one held, and 36 seats free', () => {

@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\GuestMessages;
 use App\Domain\Messaging\ChangeNotices\ChangeLine;
 use App\Domain\Messaging\ChangeNotices\ChangeNoticeWording;
 use App\Domain\Messaging\ChangeNotices\UntoldChanges;
+use App\Domain\Messaging\Conversations\EventReplyAddresses;
 use App\Domain\Messaging\GuestReplies\GuestReplyWording;
 use App\Domain\Messaging\Interfaces\EventRuleByPayloadInterface;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
@@ -29,6 +30,7 @@ use App\Domain\Messaging\WhatsApp\WhatsAppParameter;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestMessage;
+use App\Enum\DeliveryNotSentReason;
 use App\Enum\GuestChannel;
 use App\Enum\GuestMessageKind;
 use App\Enum\NotificationAudienceKind;
@@ -71,6 +73,8 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         private WhatsAppInvitationTemplate $whatsAppInvitationTemplate,
         private FirstTexts $firstTexts,
         private InvitationWording $invitationWording,
+        private EventReplyAddresses $eventReplyAddresses,
+        private GuestReach $guestReach,
         private ChangeNoticeWording $changeNoticeWording,
         private UntoldChanges $untoldChanges,
         /** @var Closure(): GuestInvitingInterface resolved only once an invitation has gone, so the registry builds without the guest list it publishes to */
@@ -214,15 +218,39 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
             return match ($channel) {
                 NotificationChannel::Sms => $this->text($message, $guest, $recipient),
                 NotificationChannel::WhatsApp => $this->invitationWhatsApp($event, $guest, $recipient->locale),
-                default => $this->invitationWording->email($event, $guest, $recipient->locale),
+                default => $this->invitationWording->email($event, $guest, $recipient->locale)->withReplyTo($this->eventReplyAddresses->addressOf($event)),
             };
         }
 
         return match ($channel) {
             NotificationChannel::Sms => $this->text($message, $guest, $recipient),
-            NotificationChannel::WhatsApp => $this->whatsApp($event, $guest ?? throw new LogicException('A WhatsApp message needs the guest\'s page.'), $recipient->locale),
-            default => $this->notice($event, $guest, $recipient->name, $recipient->locale),
+            NotificationChannel::WhatsApp => $this->whatsAppFor($message, $guest ?? throw new LogicException('A WhatsApp message needs the guest\'s page.'), $recipient),
+            default => $this->notice($event, $guest, $recipient->name, $recipient->locale)->withReplyTo($this->eventReplyAddresses->addressOf($event)),
         };
+    }
+
+    private function whatsAppFor(GuestMessage $message, Guest $guest, Recipient $recipient): RenderedNotification
+    {
+        $event = $message->getEvent();
+
+        if (GuestMessageKind::Answer !== $message->getKind()) {
+            return $this->whatsApp($event, $guest, $recipient->locale);
+        }
+
+        if (null !== $recipient->emailAddress && $this->guestReach->whatsAppSessionOpen($event, $guest->getId(), $recipient->emailAddress)) {
+            $token = $guest->getLinkToken() ?? throw new LogicException('A WhatsApp message needs the guest\'s page.');
+            $url = Str\trim_right($this->webOrigin, '/') . Guest::PAGE_PATH . $token;
+            $body = $this->trans('guest_message.notice.body', ['hosts' => $this->hostsOf($event, $recipient->locale), 'event' => $event->getName()], $recipient->locale);
+            $link = $this->trans('guest_message.notice.link', ['label' => $this->trans('guest_message.notice.read', [], $recipient->locale), 'url' => $url], $recipient->locale);
+
+            return new RenderedNotification('', $body . "\n" . $link, whatsAppSession: true, whatsAppRate: WhatsAppCategory::Utility);
+        }
+
+        if (!$this->whatsAppNoticeTemplate->available($recipient->locale)) {
+            return new RenderedNotification('', '', notSent: DeliveryNotSentReason::WhatsAppNoticeUnavailable);
+        }
+
+        return $this->whatsApp($event, $guest, $recipient->locale, rate: WhatsAppCategory::Utility);
     }
 
     /**
@@ -230,7 +258,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
      *
      * @param bool $preview the button's link stops at the page's path
      */
-    public function whatsApp(Event $event, Guest $guest, string $locale, bool $preview = false): RenderedNotification
+    public function whatsApp(Event $event, Guest $guest, string $locale, bool $preview = false, ?WhatsAppCategory $rate = null): RenderedNotification
     {
         $hosts = WhatsAppParameter::of($this->hostsOf($event, $locale));
         $name = WhatsAppParameter::of($event->getName());
@@ -240,6 +268,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
             $this->trans('guest_message.notice.read', [], $locale),
             $this->trans('guest_message.notice.body', ['hosts' => $hosts, 'event' => $name], $locale),
             whatsApp: new WhatsAppTemplateMessage($this->whatsAppNoticeTemplate->name, $locale, [$hosts, $name], $token),
+            whatsAppRate: $rate,
         );
     }
 
@@ -326,9 +355,9 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
 
     /** The text one guest with a mobile number would get, as the preview shows it: the guest's own links stop at their path, and the count is of the text as it would be sent (sc-3946). */
     /** @param ?list<ChangeLine> $lines */
-    public function smsPreview(Event $event, Guest $guest, string $locale, GuestMessageKind $kind = GuestMessageKind::Message, ?GuestMessage $message = null, ?array $lines = null): ?SmsPreview
+    public function smsPreview(Event $event, Guest $guest, string $locale, GuestMessageKind $kind = GuestMessageKind::Message, ?GuestMessage $message = null, ?array $lines = null, ?string $number = null): ?SmsPreview
     {
-        $number = $guest->getMobile();
+        $number ??= $guest->getMobile();
 
         if (null === $number || '' === $number) {
             return null;

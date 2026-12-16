@@ -9,6 +9,7 @@ export interface RunOutTarget {
   course: string;
   item: string;
   name: string | null;
+  waiting: number;
 }
 
 export interface BulkRow {

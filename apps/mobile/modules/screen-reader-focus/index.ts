@@ -17,6 +17,9 @@ interface ScreenReaderFocus {
   unwatchListFocus?: (viewTag: number) => Promise<void>;
   /** Android only, absent on older builds. Resolves true when the input's Tab link is set. */
   setInputNextFocusForward?: (viewTag: number, nextTag: number) => Promise<boolean>;
+  beginDockedPanelFocus?: (openerTag: number) => Promise<boolean>;
+  finishDockedPanelFocus?: (openerTag: number, stops: readonly number[]) => Promise<boolean>;
+  cancelDockedPanelFocus?: (openerTag: number) => Promise<void>;
 }
 
 /** Absent from a build made before it was added. */

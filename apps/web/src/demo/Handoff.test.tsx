@@ -123,7 +123,8 @@ describe('an event’s page in a phone browser (sc-55397)', () => {
       fireEvent.click(screen.getByRole('button', { name: HW.menu }));
       const sheet = screen.getByRole('dialog', { name: HW.menu });
       expect(within(sheet).queryByText(sampleEvent(HANDOFF_EVENT)?.name ?? '')).toBeNull();
-      expect(sheet.querySelector('.ev-side-event')).toBeNull();
+      expect(sheet.querySelector('.ev-side-card')).toBeNull();
+      expect(sheet.querySelector('.ev-side-event > .ev-side-back')).not.toBeNull();
       expect(within(sheet).getByRole('link', { name: HW.events }).getAttribute('href')).toBe(
         '/demo/events',
       );

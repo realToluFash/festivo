@@ -187,12 +187,16 @@ export function ServiceGoing({
   }
 
   function choose(
-    item: { key: string; name: string | null },
+    item: { key: string; name: string | null; waiting: number },
     course: string,
     from: ViewInstance | null,
   ) {
     setRunOutRefused(null);
-    void choice.open(course, { key: item.key, name: itemName(t, item.name) }, from);
+    void choice.open(
+      course,
+      { key: item.key, name: itemName(t, item.name), waiting: item.waiting },
+      from,
+    );
   }
 
   const closeGive = () => {
@@ -264,7 +268,9 @@ export function ServiceGoing({
               }}
               onGo={onGoToTable}
               onTeam={onTeam}
-              onChoose={(runOut, from) => choose(runOut.item, runOut.course.id, from)}
+              onChoose={(runOut, from) =>
+                choose({ ...runOut.item, waiting: runOut.waiting }, runOut.course.id, from)
+              }
             />
           ))
         )}

@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { AppFrame } from '../../../src/components/AppFrame.tsx';
+import { BellInPane } from '../../../src/components/BellButton.tsx';
 import { bodyEdges } from '../../../src/components/bodyEdges.ts';
 import {
   PushedBack,
@@ -16,7 +17,7 @@ import { Screen } from '../../../src/components/Screen.tsx';
 import { useSidebarCard } from '../../../src/components/sidebarCard.ts';
 import { type TextHandle } from '../../../src/components/Text.tsx';
 import { AllDates } from '../../../src/components/Timeline.tsx';
-import { outsideOn } from '../../../src/kit/outsideEvent.ts';
+import { outsideOn, readsOverview } from '../../../src/kit/outsideEvent.ts';
 import { goToArea, goUpToEvent } from '../../../src/kit/upToEvent.ts';
 import { useServerNow } from '../../../src/kit/serverNow.ts';
 import { useLayout } from '../../../src/layout/useLayout.ts';
@@ -39,9 +40,21 @@ export default function EventDates() {
   const eventUp = useEventUp(id);
   // Held from outside, the navigation around All dates is the level's own (sc-169463).
   const outside = outsideOn(useSignedIn(), id);
+  // Below Can edit, as the demo's held All dates: no ‹ event row upright and no bell anywhere, as on the bare Overview (sc-169463).
+  const bare = outside != null && readsOverview(outside.role);
+  const upright = kind === 'tabletPortrait';
   const refreshing = offline.refreshing ? (
     <Refreshing testID="timeline.allDates.refreshing" />
   ) : null;
+
+  const pushedTitle = (
+    <PushedTitle
+      kind={kind}
+      title={t('timeline.allDates')}
+      titleRef={title}
+      beside={phone && !bare ? null : refreshing}
+    />
+  );
 
   return (
     <AppFrame
@@ -51,14 +64,17 @@ export default function EventDates() {
       untitled
       shownTitle={t('timeline.allDates')}
       offline={offline.stale}
-      besideBack={phone ? refreshing : undefined}
-      back={phone ? { label: t('runView.back'), onPress: back } : eventUp}
+      besideBack={phone && !bare ? refreshing : undefined}
+      back={
+        phone ? { label: t('runView.back'), onPress: back } : bare && upright ? undefined : eventUp
+      }
       backInBody={kind === 'tabletLandscape'}
       inEvent={{
         area: 'overview',
         onArea: (area) => (area === 'overview' ? back() : goToArea(navigation, router, id, area)),
         card,
         outside: outside == null ? undefined : { id: outside.id, role: outside.role },
+        bare,
       }}
     >
       <Screen edges={bodyEdges(kind)} contentStyle={pushedBody(kind)}>
@@ -66,16 +82,15 @@ export default function EventDates() {
           <PushedBack
             label={t('runView.back')}
             onPress={back}
-            swipe={kind === 'tabletPortrait' ? eventUp.onPress : null}
+            swipe={upright ? (bare ? back : eventUp.onPress) : null}
             testID="timeline.allDates.back"
           />
         )}
-        <PushedTitle
-          kind={kind}
-          title={t('timeline.allDates')}
-          titleRef={title}
-          beside={phone ? null : refreshing}
-        />
+        {bare ? (
+          <BellInPane.Provider value={false}>{pushedTitle}</BellInPane.Provider>
+        ) : (
+          pushedTitle
+        )}
         <AllDates
           kind={kind}
           eventId={id}

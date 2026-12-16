@@ -13,6 +13,7 @@ import {
   FEATURE_ORDER,
   LIMIT_KEYS,
   LIMIT_ORDER,
+  NAMED_PLANS,
   PLANS,
   PRICING_WORDS,
   type PlanKey,
@@ -40,6 +41,7 @@ import {
   taxLineShows,
 } from './pricing.ts';
 import '../routes/public/pricing.css';
+import './pricingFour.css';
 
 const COMPARE = 'planAndBilling.compare';
 const AMOUNT = '\u2063';
@@ -72,7 +74,7 @@ function Written({
 const wordsUnder = (plus: string | null | undefined) =>
   plus == null ? undefined : 'pr-month-words';
 
-/** /pricing (sc-131639): the two plans in the visitor's country's currency, for somebody with no account. */
+/** /pricing (sc-131639): the four plans (sc-181851) in the visitor's country's currency, for somebody with no account. */
 export function PricingPage() {
   const [params] = useSearchParams();
   const state = pricingStateOf(params.get('state'));
@@ -91,7 +93,7 @@ function PricingBoard({ state, browser }: { state: PricingState; browser: string
   usePageTitle(pageTitle(t, [w.title]));
 
   return (
-    <div className="demo-page pr-page" lang={lang}>
+    <div className="demo-page pr-page pr-four" lang={lang}>
       <header className="demo-page-header">
         <Brand lockup />
         <div className="demo-page-new">
@@ -103,13 +105,16 @@ function PricingBoard({ state, browser }: { state: PricingState; browser: string
       <main id="content" className="demo-page-main pr-main">
         <div className="pr-column">
           <h1 className="pr-title">{w.title}</h1>
-          <CountryPicker
-            lang={lang}
-            label={w.country}
-            country={country}
-            startOpen={state.picker === true}
-            onChoose={setCountry}
-          />
+          <div className="pr-for">
+            <CountryPicker
+              lang={lang}
+              label={w.country}
+              country={country}
+              startOpen={state.picker === true}
+              onChoose={setCountry}
+            />
+            <p className="pr-billing-line">{w.billingLine}</p>
+          </div>
           <Plans state={state} lang={lang} dateLocale={locale} country={country} />
         </div>
       </main>
@@ -208,8 +213,9 @@ function Plan({
   const id = useId();
   const locale = numberTag(lang);
   const row = rowOf(country);
-  const price = planPrice(plan, row, providerRate(country, providerSays), published);
+  const price = planPrice(plan, row, providerRate(country, providerSays), published, country);
   const enterprise = plan === 'enterprise';
+  const paid = plan !== 'free';
   const offer = enterprise && offerShows(country, today);
   const founding = price == null ? null : foundingPrice(price);
   const written = (shown: Shown) => ({
@@ -236,7 +242,7 @@ function Plan({
   return (
     <section className={`pr-plan pr-plan-${plan}`} aria-labelledby={id}>
       <h2 id={id} className="pr-plan-name">
-        {t(`plan.name.${plan}`)}
+        {NAMED_PLANS[plan] ?? t(`plan.name.${plan}`)}
       </h2>
       {row.sold ? (
         <>
@@ -258,7 +264,7 @@ function Plan({
               </>
             )}
             {enterprise && <p className="pr-contract">{t(`${COMPARE}.soldByContract`)}</p>}
-            {enterprise && taxLineShows(price, row) && (
+            {paid && taxLineShows(price, row) && (
               <p className="pr-tax">{t(`${COMPARE}.taxIncluded.${row.tax}`)}</p>
             )}
           </div>
@@ -411,7 +417,8 @@ function LoadingPlan({
   const t = i18next.getFixedT(lang);
   const w = PRICING_WORDS[lang];
   const enterprise = plan === 'enterprise';
-  const plus = enterprise ? TAX_ADDED_IN[country] : undefined;
+  const paid = plan !== 'free';
+  const plus = paid ? TAX_ADDED_IN[country] : undefined;
   const frame =
     plus == null
       ? AMOUNT
@@ -422,7 +429,7 @@ function LoadingPlan({
   return (
     <div className={`pr-plan pr-plan-${plan} pr-plan-loading`} aria-hidden="true">
       <p className="pr-plan-name">
-        <Bar text={t(`plan.name.${plan}`)} />
+        <Bar text={NAMED_PLANS[plan] ?? t(`plan.name.${plan}`)} />
       </p>
       <div className="pr-price">
         <p className="pr-month">
@@ -432,14 +439,16 @@ function LoadingPlan({
             wordsClass={wordsUnder(plus)}
           />
         </p>
-        {enterprise && (
+        {paid && (
           <>
             <p className="pr-year">
               <BarWritten text={year} amountClass="pr-ghost-year" />
             </p>
-            <p className="pr-contract">
-              <Bar text={t(`${COMPARE}.soldByContract`)} />
-            </p>
+            {enterprise && (
+              <p className="pr-contract">
+                <Bar text={t(`${COMPARE}.soldByContract`)} />
+              </p>
+            )}
             {plus == null && (
               <p className="pr-tax">
                 <Bar className="pr-ghost-tax" />

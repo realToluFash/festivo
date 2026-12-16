@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
 import { rowProblems, savedAs } from './contactsReview.ts';
-import { parsePastedGuestList, pastedGuestReview } from './pastedGuestList.ts';
+import { parsePastedGuestList, pastedGuestReview, readPastedGuestRows } from './pastedGuestList.ts';
 
 describe('pasted guest lists', () => {
+  it('reads a short international number separately for web import review', () => {
+    expect(readPastedGuestRows('Emeka +33 6 12', 'NG')).toMatchObject([
+      { name: 'Emeka', numbers: ['+33 6 12'], companions: 0 },
+    ]);
+  });
+
+  it('keeps a short international number in the name for mobile import review', () => {
+    expect(parsePastedGuestList('Emeka +33 6 12', 'NG')).toEqual([
+      { name: 'Emeka +33 6 12', numbers: [], email: null, companions: 0 },
+    ]);
+  });
+
   it('keeps the worked example in order and joins only the unmarked number', () => {
     const text = [
       'Good morning, here is our side 🙏🏾',

@@ -2,9 +2,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { formatTimeOfDay } from '@soirely/domain';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { writtenSecond, writtenTime } from './clock.ts';
+import { writtenMoment, writtenSecond, writtenTime, zoneName } from './clock.ts';
 
 const TWELVE_HOUR = /\b(AM|PM)\b|a\.m\.|p\.m\./u;
 
@@ -109,5 +109,65 @@ describe('every time in the app’s demo, on the 24-hour clock (sc-31722)', () =
 
     expect(files.length).toBeGreaterThan(20);
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('writtenMoment', () => {
+  const at = new Date(Date.UTC(2026, 11, 15, 21, 43));
+
+  it('writes the day, the date, the 24-hour time and the zone, as the server writes them', () => {
+    expect(writtenMoment(at, 'Africa/Lagos')).toBe('Tuesday, Dec 15 at 22:43 GMT+1');
+    expect(writtenMoment(at, 'Europe/London')).toBe('Tuesday, Dec 15 at 21:43 GMT');
+  });
+
+  it('names a zone as the web’s demo does, and UTC when there is none', () => {
+    expect(zoneName(new Date(Date.UTC(2026, 6, 1, 12)), 'Europe/London')).toBe('BST');
+    expect(zoneName(at, null)).toBe('UTC');
+  });
+
+  it('names a zone as CLDR does where it has a name, as the product and the web’s demo write it', () => {
+    expect(zoneName(at, 'Europe/Paris')).toBe('CET');
+    expect(zoneName(at, 'Europe/Madrid')).toBe('CET');
+    expect(zoneName(at, 'Europe/Lisbon')).toBe('WET');
+    expect(zoneName(new Date(Date.UTC(2026, 6, 1, 12)), 'Europe/Lisbon')).toBe('WEST');
+  });
+
+  it('names a zone with no CLDR name by its offset: GMT+1 in Lagos, GMT+5:30 in Kolkata', () => {
+    expect(zoneName(at, 'Africa/Lagos')).toBe('GMT+1');
+    expect(zoneName(at, 'America/New_York')).toBe('GMT-5');
+    expect(zoneName(at, 'Asia/Kolkata')).toBe('GMT+5:30');
+    expect(zoneName(at, 'Africa/Accra')).toBe('GMT');
+    expect(zoneName(at, 'UTC')).toBe('UTC');
+  });
+
+  it('never writes GMT or UTC for a non-zero offset, nor GMT+0, as Hermes would for Lagos', () => {
+    const formatToParts = Intl.DateTimeFormat.prototype.formatToParts;
+    const spy = vi
+      .spyOn(Intl.DateTimeFormat.prototype, 'formatToParts')
+      .mockImplementation(function (this: Intl.DateTimeFormat, ...args) {
+        const parts = formatToParts.apply(this, args);
+
+        return this.resolvedOptions().timeZoneName === 'short'
+          ? parts.map((p) => (p.type === 'timeZoneName' ? { ...p, value: 'GMT' } : p))
+          : parts;
+      });
+
+    try {
+      expect(zoneName(at, 'Africa/Lagos')).toBe('GMT+1');
+      expect(zoneName(at, 'Asia/Kolkata')).toBe('GMT+5:30');
+      expect(zoneName(at, 'Europe/Paris')).toBe('GMT+1');
+      expect(zoneName(at, 'Europe/London')).toBe('GMT');
+    } finally {
+      spy.mockRestore();
+    }
+    for (const zone of [
+      'Africa/Lagos',
+      'Europe/Paris',
+      'Europe/Lisbon',
+      'Africa/Accra',
+      'Asia/Kolkata',
+    ]) {
+      expect(zoneName(at, zone)).not.toBe('GMT+0');
+    }
   });
 });

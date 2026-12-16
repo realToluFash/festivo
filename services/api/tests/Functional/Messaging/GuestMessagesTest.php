@@ -1120,6 +1120,16 @@ final class GuestMessagesTest extends ApiTestCase
         $sms = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['sms']]);
         self::assertSame([1, 2], [$sms['people'], Iter\count(Type\vec(Type\mixed())->coerce($sms['cantBeTold']))], Json\encode($sms));
 
+        $whatsApp = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email', 'whatsapp']]);
+        self::assertSame(
+            [['email', 'no_address'], ['whatsapp', 'no_whatsapp_consent']],
+            Vec\map(
+                Type\vec(Type\dict(Type\string(), Type\string()))->coerce(Vec\filter(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($whatsApp['cantBeTold']), static fn (array $guest): bool => 'Joaquín Ruiz' === $guest['name'])[0]['reasons'] ?? []),
+                static fn (array $reason): array => [$reason['channel'], $reason['reason']],
+            ),
+            Json\encode($whatsApp),
+        );
+
         $none = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => []]);
         self::assertSame([0, 3], [$none['people'], $none['of']], Json\encode($none));
         self::assertSame(
@@ -1292,6 +1302,7 @@ final class GuestMessagesTest extends ApiTestCase
 
         $shown = $this->shown($id);
         self::assertSame([1, [], []], [$shown['people'], $shown['channels'], $shown['deliveries']]);
+        self::assertNull($shown['followUpRecipients']);
         self::assertFalse($shown['noRecipientsLeft']);
         self::assertFalse($this->listed()['noRecipientsLeft']);
     }
@@ -2020,6 +2031,62 @@ final class GuestMessagesTest extends ApiTestCase
         $followUp = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'And parking', 'follows' => $first])['id']);
 
         self::assertSame([['Emeka Nwosu', 'queued', null]], $this->states($followUp));
+    }
+
+    /** @param list<string> $channels */
+    #[Test]
+    #[DataProvider('firstMessageChannels')]
+    public function aFollowUpOnlyReachesOriginalRecipientsStillOnTheGuestList(array $channels): void
+    {
+        $removed = $this->add('Kemi Bello', 'kemi@example.test');
+        $erased = $this->add('Tunde Ade', 'tunde@example.test');
+        $remaining = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $first = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => $channels])['id']);
+        self::assertSame(3, $this->shown($first)['followUpRecipients']);
+
+        $guest = '/api/events/' . $this->eventId . '/guests/';
+        $this->as($this->owner, 'DELETE', $guest . $removed);
+        $this->as($this->owner, 'DELETE', $guest . $erased);
+        $this->as($this->owner, 'POST', $guest . $erased . '/erasure');
+        self::assertSame(204, $this->statusCode());
+        $this->add('Ada Okeke', 'ada@example.test');
+
+        $shown = $this->shown($first);
+        self::assertSame([3, 1, false], [$shown['people'], $shown['followUpRecipients'], $shown['noRecipientsLeft']]);
+        self::assertSame(1, $this->listed()['deliveries']);
+
+        $input = ['audience' => 'all', 'message' => 'And parking', 'follows' => $first];
+        $followUp = Type\string()->coerce($this->send($input)['id']);
+        self::assertSame(202, $this->statusCode());
+        self::assertSame(1, $this->shown($followUp)['people']);
+        self::assertSame([['Emeka Nwosu', 'queued', null]], $this->states($followUp));
+
+        $this->as($this->owner, 'DELETE', $guest . $remaining);
+        $shown = $this->shown($first);
+        self::assertSame([3, 0, true], [$shown['people'], $shown['followUpRecipients'], $shown['noRecipientsLeft']]);
+
+        $connection = self::service(Connection::class);
+        $deliveries = $connection->fetchOne('SELECT COUNT(*) FROM notification_deliveries');
+        $scheduled = $connection->fetchOne('SELECT COUNT(*) FROM scheduled_notifications');
+        $this->as($this->owner, 'POST', $this->messages() . '/check', $input);
+        self::assertSame(409, $this->statusCode());
+
+        foreach ([[], ['goes' => 'countdown']] as $timing) {
+            $refused = $this->send([...$input, ...$timing]);
+            self::assertSame(409, $this->statusCode());
+            self::assertSame('There is nobody left to send a follow-up to.', $refused['detail']);
+        }
+
+        self::assertSame(2, $this->messageCount());
+        self::assertSame($deliveries, $connection->fetchOne('SELECT COUNT(*) FROM notification_deliveries'));
+        self::assertSame($scheduled, $connection->fetchOne('SELECT COUNT(*) FROM scheduled_notifications'));
+    }
+
+    /** @return iterable<string, array{list<string>}> */
+    public static function firstMessageChannels(): iterable
+    {
+        yield 'email' => [['email']];
+        yield 'only on their pages' => [[]];
     }
 
     #[Test]

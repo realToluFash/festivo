@@ -13,6 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Row, RowList, TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
+import { BodyTitle } from '../../components/Title.tsx';
+import { PAGE_TITLE, pageTitle } from '../../components/topTitle.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -34,7 +36,8 @@ import {
   sectionName,
   shapeWord,
   summaryLine,
-  trayCount,
+  unseated,
+  withoutCount,
 } from './SeatingModel.ts';
 import { Tray } from './SeatingPanel.tsx';
 import { MessageBar, SeatIcon, Segments, SUNK } from './SeatingParts.tsx';
@@ -157,11 +160,12 @@ function ListRow({ m, go, it, grown }: { m: Seating; go: Go; it: Item; grown: bo
 
 function Without({ m, go }: { m: Seating; go: Go }) {
   if (m.trayOpen || m.tray.length === 0) return <Tray m={m} go={go} chips={false} phone />;
-  const n = trayCount(m.tray);
+  const rows = unseated(m);
+  const n = withoutCount(m);
   return (
     <Row
       title={W.withoutSeat}
-      line={m.tray.map((p) => say.party(partyWho(p), p.plus)).join(', ')}
+      line={rows.map((p) => say.party(partyWho(p), p.plus)).join(', ')}
       lead={
         <View style={styles.count}>
           <Text size={16} weight="bold" accessible={false} style={styles.accent}>
@@ -388,9 +392,9 @@ export function SeatingPhone({
         ) : (
           <>
             <View>
-              <Text size={30} weight="bold" accessibilityRole="header" style={styles.title}>
+              <BodyTitle size={PAGE_TITLE} accessibilityRole="header" style={pageTitle}>
                 {W.seating}
-              </Text>
+              </BodyTitle>
               <Text size={15} weight="medium" style={styles.secondary}>
                 {event.name || EVENT_NAME}
               </Text>

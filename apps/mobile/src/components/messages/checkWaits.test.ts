@@ -32,7 +32,7 @@ describe('the check while Soirely answers Send to {count} people (sc-134695)', (
   });
 
   it('gives up on Send now as on Send to {count} people, so offline says Not sent rather than staying greyed', () => {
-    expect(send).toContain('answeredWithin(request.attempt(), () => new NotReached())');
+    expect(send).toContain('answeredWithin(attempt, () => new NotReached())');
     expect(goNow).toMatch(
       /answeredWithin\(\s*api\.sendGuestMessageNow\(event\.id, id, without, sendNow\.check\?\.rates\),\s*\(\) => new NotReached\(\),?\s*\)/,
     );

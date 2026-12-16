@@ -1,3 +1,4 @@
+import type { GuestMessageState } from '@soirely/domain';
 import type { GuestInvitationMethod } from './guests.ts';
 
 /** A host's messages to an event's guests (sc-3942), as the API answers them. */
@@ -120,8 +121,7 @@ export interface GuestMessageSummary {
   kind: GuestMessageKind;
 }
 
-export type GuestMessageState =
-  'sent' | 'countdown' | 'scheduled' | 'cancelled' | 'too_late' | 'nobody_matched';
+export type { GuestMessageState } from '@soirely/domain';
 
 export interface GuestMessageRow extends GuestMessageSummary {
   /** The guests it went to, each once however many ways. */
@@ -148,6 +148,8 @@ export interface GuestMessageDelivery {
 }
 
 export interface GuestMessageDetails extends GuestMessageSummary {
+  /** Recipients still on the guest list for the conversation's sent first message. */
+  followUpRecipients?: number | null;
   message: string;
   changePreview?: { title: string; openYourPage: string } & Pick<UntoldChanges, 'items' | 'guests'>;
   /** The guests it was written to, when `audience` is `chosen`; kept from the moment it was written, so a Scheduled message has them before it goes. */

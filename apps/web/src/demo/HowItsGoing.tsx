@@ -319,7 +319,10 @@ function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang })
                 online: !state.online,
                 refused: '',
                 say: '',
-                runOut: ro == null ? null : { ...ro, refused: '' },
+                runOut:
+                  ro == null
+                    ? null
+                    : { ...ro, refused: '', unloaded: state.online ? ro.unloaded : false },
               });
               if (queue != null) setQueue(goOnline(queue, !state.online));
             }}

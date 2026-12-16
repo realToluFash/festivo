@@ -67,11 +67,16 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
       expect(
         within(offer).getByText('Texts use 146 credits. Credits after sending: 104.'),
       ).toBeDefined();
-      expect(
-        within(offer).getByText(
-          'Reminders to answer then go out too. Their texts use up to about 292 credits if nobody answers.',
-        ),
-      ).toBeDefined();
+      expect(within(offer).queryByText(/^Reminders to answer then go out/u)).toBeNull();
+      const tick = within(offer).getByRole('checkbox', {
+        name: 'Also send Reminders to answer by SMS',
+      }) as HTMLInputElement;
+      expect(tick.checked).toBe(false);
+      expect(tick.getAttribute('aria-describedby')).not.toBeNull();
+      expect(within(offer).getByText('Up to about 292 credits if nobody answers.')).toBeDefined();
+      expect(within(offer).queryByText(/^Without SMS/u)).toBeNull();
+      fireEvent.click(tick);
+      expect(tick.checked).toBe(true);
       expect(buttons(offer)).toEqual(['Not yet', 'Send them']);
       fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
       expect(within(offer).getByRole('button', { name: 'Sending…' })).toBeDefined();
@@ -128,6 +133,16 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
       expect(wa.compareDocumentPosition(sms) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
       cleanup();
+      open('makeLiveOfferNoEmail');
+      const missed = await alert(OFFER);
+
+      expect(
+        within(missed).getByText(
+          'Without SMS, 1 guest with no email address will miss these reminders.',
+        ),
+      ).toBeDefined();
+
+      cleanup();
       open('makeLiveOfferOne');
       const one = await alert('Send the invitation to 1 guest now?');
 
@@ -146,6 +161,7 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
       expect(within(offer).queryByText(/^Texts use/u)).toBeNull();
       expect(within(offer).queryByText('Email goes either way.')).toBeNull();
       expect(within(offer).queryByText(/^Reminders to answer/u)).toBeNull();
+      expect(within(offer).queryByRole('checkbox')).toBeNull();
       expect(buttons(offer)).toEqual(['Not yet', 'Send them']);
       fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
 

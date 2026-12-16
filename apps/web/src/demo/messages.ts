@@ -678,6 +678,11 @@ export function parkingLeft(inbox: Inbox): number {
   return Math.max(0, PARKING_OF - (inbox.parkingGone ?? 0));
 }
 
+/** sc-174692: Parking's receipt counts only the guests still on the list; the demo's gone guests were among those reached. */
+export function parkingReach(inbox: Inbox, unreached: readonly Unreached[]): Reach {
+  return reachFrom(Math.max(parkingLeft(inbox), unreached.length), PARKING_SEEN, unreached);
+}
+
 export const NOW = '09:41';
 export const HOST_NAMES: readonly string[] = ['Adaeze Obi', 'Tunde Bakare'];
 export const HOSTS = new Intl.ListFormat('en', { type: 'conjunction' }).format(HOST_NAMES);
@@ -3276,7 +3281,7 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
   const reach =
     of === 'invite'
       ? reachFrom(INVITE_REACH.of, INVITE_REACH.seen, people)
-      : reachFrom(PARKING_OF, PARKING_SEEN, people);
+      : parkingReach(inbox, people);
   const delivered = reach.reached - marked.length;
   const drawn =
     of === 'invite' ? INVITE_REACHED : of === 'reasons' ? REASONS_REACHED : PARKING_REACHED;
@@ -3919,6 +3924,7 @@ export function inviteCheck(
     balance,
     groups,
     draft.invite?.wa,
+    draft.invite?.remindersSms === true,
   );
 }
 
@@ -4056,7 +4062,7 @@ const CHANGE_NOTE =
 const CHANGE_REACH = {
   count: 130,
   reached: 128,
-  channels: ['email', 'sms', 'whatsApp'],
+  channels: ['email', 'sms'],
   note: CHANGE_NOTE,
 } as const;
 
@@ -4141,7 +4147,11 @@ export function changeOutOf(
       subject: '',
       body: reach.note === '' ? [] : [{ kind: 'text', text: reach.note }],
       to: { kind: 'all' },
-      ticks: { email: true, sms: true, whatsApp: true },
+      ticks: {
+        email: reach.channels.includes('email'),
+        sms: reach.channels.includes('sms'),
+        whatsApp: reach.channels.includes('whatsApp'),
+      },
     }),
     change: {
       items: changes.map((told) => told.item),
@@ -4802,6 +4812,18 @@ function stateSeedOf(state: MessagesState | null): Inbox {
 function noticeSeed(base: Inbox, notice: NoticeCase): Inbox {
   const seeded: Inbox = { ...base, notice, pane: { kind: 'convo', id: notice.id } };
 
+  if (notice.answered != null && notice.id !== 'unknown') {
+    const { seen } = notice.answered;
+    const answer: Answer = {
+      text: ANSWERS[notice.id] ?? '',
+      at: '09:20',
+      stage: seen == null ? 'told' : 'seen',
+      untold: true,
+      ...(seen == null ? {} : { seen }),
+    };
+
+    return { ...seeded, answers: { ...base.answers, [notice.id]: [answer] } };
+  }
   if (notice.ask != null) return { ...seeded, balance: 2 };
   if (notice.id === 'valentina') return { ...seeded, present: [...ALL, 'valentina'] };
   if (notice.id === 'unknown') return { ...seeded, matched: MATCHES[0]?.name ?? null };
@@ -5130,8 +5152,8 @@ function ownRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row | null
         parkingLeft(inbox) === 0
           ? MW.noRecipientsLeft
           : filled(MW.reached, {
-              count: reachFrom(PARKING_OF, PARKING_SEEN, inbox.unreached).reached,
-              total: PARKING_OF,
+              count: parkingReach(inbox, inbox.unreached).reached,
+              total: parkingLeft(inbox),
             }),
       ),
       last == null ? PARKING.row : last.at,

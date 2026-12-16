@@ -42,7 +42,7 @@ import {
 } from './EventFrame.tsx';
 import { useEventBell } from './EventBell.tsx';
 import { INVITATION_HREF, liveToastOf, makeLiveStateOf, reachOf, seededEvent } from './MakeLive.ts';
-import { offerRemindersOf } from './MakeLiveReminders.ts';
+import { offerMissedOf, offerRemindersOf } from './MakeLiveReminders.ts';
 import { MakeLiveAsk, useMakeLive } from './MakeLiveAsk.tsx';
 import { EventNeedsYou } from './EventNeedsYou.tsx';
 import { needsStateOf, readerOf } from './NeedsYouModel.ts';
@@ -336,6 +336,7 @@ export function EventScreen({
   );
   const reach = useMemo(() => reachOf(state, event), [state, event]);
   const reminders = useMemo(() => offerRemindersOf(state, event), [state, event]);
+  const missed = useMemo(() => offerMissedOf(state, event), [state, event]);
   const live = useMakeLive(state, reach, (host) =>
     setEvent((now) => ({ ...now, hosts: host == null ? now.hosts : [host], status: 'live' })),
   );
@@ -795,6 +796,7 @@ export function EventScreen({
       live={live.s}
       reach={reach}
       reminders={reminders}
+      missed={missed}
       name={event.name}
       hosts={event.hosts}
       opener={opener}

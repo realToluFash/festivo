@@ -2118,7 +2118,13 @@ describe('seating guests (sc-4013, sc-4016, sc-5030)', () => {
       const one = /^Guest of Amaka Eze(?! \+)/u;
 
       fireEvent.click(row(both)!);
+      expect(
+        screen.getByText('Now pick a table for Guest of Amaka Eze and 1 guest.'),
+      ).toBeDefined();
       press(item(/^Table 3,/u));
+      expect(
+        await screen.findByText('Table 3 has 1 free seat. Guest of Amaka Eze’s party is 2.'),
+      ).toBeDefined();
       fireEvent.click(await screen.findByRole('button', { name: 'Seat just Guest of Amaka Eze' }));
       expect(await screen.findByText('Guest of Amaka Eze is at Table 3.')).toBeDefined();
       expect(row(both)).toBeNull();
@@ -2233,6 +2239,32 @@ describe('seating guests (sc-4013, sc-4016, sc-5030)', () => {
       expect(within(panel()).getAllByText('Friends · No reply').length).toBeGreaterThan(0);
       fireEvent.click(within(panel()).getByRole('checkbox', { name: /^Work/u }));
       expect(within(panel()).queryByRole('button', { name: /^Kwame Mensah/u })).toBeNull();
+    },
+  );
+
+  it(
+    'counts the undecided it lists in Without a seat and its group chips, and drops them when switched off (sc-177723)',
+    SLOW,
+    async () => {
+      const shown = () =>
+        Number(
+          within(panel())
+            .getByRole('button', { name: /^Without a seat/u })
+            .textContent?.replace('Without a seat', ''),
+        );
+      const chips = () =>
+        within(panel())
+          .getAllByRole('checkbox')
+          .reduce((sum, chip) => sum + Number(chip.textContent?.split(' · ')[1]), 0);
+
+      await seating('notSureYet');
+      expect(shown()).toBe(15);
+      expect(chips()).toBe(shown());
+      fireEvent.click(
+        within(panel()).getByRole('switch', { name: 'Also show Not sure yet and No reply' }),
+      );
+      expect(shown()).toBe(12);
+      expect(chips()).toBe(12);
     },
   );
 });

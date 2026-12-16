@@ -9,7 +9,6 @@ use App\AI\Resource\Reading;
 use App\AI\Resource\ResourceContent;
 use App\AI\Tool\ToolReach;
 use App\AI\Tool\ToolScope;
-use App\Domain\Seating\GuestSeater;
 use App\Domain\Seating\Model\OpenTable;
 use App\Domain\Seating\Numbers\SeatingNumbers;
 use App\Entity\Guest;
@@ -96,7 +95,7 @@ final readonly class SeatingLookup
 
         $guests = Vec\flat_map($sent, static fn (array $party): array => Vec\map($party, static fn (Guest $guest): array => [
             'ref' => $ref($guest),
-            'companions' => null === $guest->getHost() || (null !== GuestSeater::householdOf($guest) && $guest === $party[0]) ? Vec\map(Vec\slice($party, 1), $ref) : [],
+            'companions' => $guest === $party[0] ? Vec\map(Vec\slice($party, 1), $ref) : [],
             'group' => ($guest->getHost() ?? $guest)->getGroup()?->getName(),
             ...$needs ? ['access' => $roster->access[$guest->getId()->toRfc4122()] ?? []] : [],
         ]));

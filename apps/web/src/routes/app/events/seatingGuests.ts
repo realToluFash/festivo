@@ -7,6 +7,7 @@ export {
   groupOf,
   guestOf,
   initialsOf,
+  peopleInParties,
   peopleInParty as peopleIn,
   partyTitle,
   pickedParty,

@@ -50,6 +50,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **16 dez. 2026. Cabeçalho de uma alteração enviada** (sc-182576). Para uma pessoa, «na sua página», com «· aviso por {{channels}}» quando houve aviso. O texto ao lado de «Para» no campo de seguimento é «Uma pessoa que já não está na lista de convidados».
+
+- **16 dez. 2026. Indicativos em listas coladas** (sc-181236, `web:guestImport.paste.noCode|noCodeInvalid`). Nos avisos de uma lista colada, o nome do país aparece entre parênteses depois do indicativo. Assim, o nome pode aparecer como é fornecido, sem depender de um artigo.
+
 - **15 dez. 2026. Conversas com convidados em Mensagens** (sc-173030 para sc-3976). Uma nova resposta devolve a conversa à secção «Precisa de si». Um remetente fica «associado» a um convidado. «Mudar de convidado» move as mensagens no evento e preserva os dados de contacto. A resposta aparece na página da pessoa convidada e a Soirely envia um «aviso» pelo canal escolhido.
 
 - **15 dez. 2026. A espera no aviso aos convidados** (sc-175678, `web|mobile:tellGuests`). Para os dois canais pagos, «SMS ou mensagem de WhatsApp» no singular e «mensagens por SMS e WhatsApp» no plural. «Os e-mails serão enviados na mesma.» aparece se o envio incluir e-mails.
@@ -59,6 +63,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   indica que o resto do programa fica sem efeito. **Nova data** e **Novas datas**
   descrevem o calendário depois da alteração. **Morada adicionada** mantém
   o nome do local. O SMS da nova ligação diz «Novo acesso» para usar GSM-7.
+  No aviso com uma só data, «Data: {new} (era {old}).» mantém as duas datas
+  e deixa espaço para a ligação no SMS.
 
 - **14 dez. 2026. O lembrete para picar a saída** (sc-173978 para sc-12923, `messagesCounts:staff.clock_out_reminder.*` e `staff.shift_text.clock_out`). No ecrã bloqueado, «Falta picar a saída» vem antes do nome do evento. No SMS, «Pique o ponto ao sair» indica a ação e o momento e mantém o texto fixo em GSM-7.
 

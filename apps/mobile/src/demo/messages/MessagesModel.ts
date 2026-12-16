@@ -68,6 +68,7 @@ import {
   type TellFigures,
   type TellKind,
   type TellRun,
+  GONE_PT,
   isTellKind,
   runOf,
   sheetOf,
@@ -191,6 +192,7 @@ export const MESSAGES_STATES = [
   'countdown',
   'cancelled',
   'sending',
+  'sentListFirst',
   'sent',
   'failed',
   'reached',
@@ -323,6 +325,8 @@ export const MESSAGES_STATES = [
   ...CREDITS_STATES,
   'followFewer',
   'followGone',
+  'reachedFewer',
+  'pageOnlyGoneReached',
 ] as const;
 
 export type MessagesState = (typeof MESSAGES_STATES)[number];
@@ -517,6 +521,10 @@ export interface ChangeRow {
   gone?: boolean;
   /** Sent with no note: the opened card shows no hosts' bubble, as the web's (sc-4330, lead on #7198). */
   noNote?: boolean;
+  /** The follow-up's To word, when the row's words are another locale's (sc-179346). */
+  toWord?: string;
+  /** The follow-up chip's audience, without the row's To (pm on #182573). */
+  chip?: string;
 }
 
 /** How Soirely's notice of an answer went: told, held for credits (sc-3932), or held 48 hours and not sent (sc-3950). */
@@ -557,6 +565,8 @@ export interface Messages {
   matching: boolean;
   when: boolean;
   untold: boolean;
+  /** Only this thread id is listed as sent, so a later New lists as written. */
+  listSent?: string;
   /** The list did not load (sc-3974): only the Automatic messages row stays, above Try again. */
   notLoaded: boolean;
   telling: boolean;
@@ -624,6 +634,8 @@ export interface Messages {
   inviteGone?: boolean;
   /** sc-178356: how many of the guests Parking went to have since been removed or erased; a follow-up goes to the rest. */
   parkingGone?: number;
+  /** sc-174692: Parking sent with no channel ticked, so it went on the guests' pages alone. */
+  parkingPageOnly?: boolean;
   /** sc-4329: the day's Before you come in its place, and how its SMS and WhatsApp went. */
   autoBefore?: BeforeCase;
   /** sc-172092: Before you come switched off after its send and before the start, so its Who it reached sends nothing. */
@@ -970,13 +982,20 @@ function tellStart(state: TellKind, open: Open): Messages {
     case 'changeSentEndNow':
       return sentOf(sheetOf(SENT_KIND[state], null));
     case 'changeSentLink':
-    case 'changeSentGone': {
+    case 'changeSentGone':
+    case 'changeSentGonePt': {
       const sent = sentOf(sheetOf('tellLink', null));
       const row = { ...(sent.changeRow ?? START_ROW), noNote: true };
+      const gone = { ...row, to: W.changeToGone, chip: W.goneAudience, gone: true };
 
       return {
         ...sent,
-        changeRow: state === 'changeSentGone' ? { ...row, to: W.changeToGone, gone: true } : row,
+        changeRow:
+          state === 'changeSentLink'
+            ? row
+            : state === 'changeSentGonePt'
+              ? { ...gone, ...GONE_PT }
+              : gone,
       };
     }
     case 'changeMerged':
@@ -1420,6 +1439,14 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return { ...BASE, open: parking, filter: 'bounced' };
     case 'resendInvited':
       return { ...BASE, open: { kind: 'many', key: 'invite' }, resending: true };
+    case 'sentListFirst':
+      return {
+        ...BASE,
+        thread: NEW_THREAD,
+        draft: { ...sampleDraft('sending'), wait: SENDING_SECONDS },
+        open: { kind: 'draft' },
+        listSent: NEW_THREAD.id,
+      };
     case 'resendSent':
       return {
         ...BASE,
@@ -1523,6 +1550,15 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return { ...BASE, open: { kind: 'many', key: 'parking' }, parkingGone: 2 };
     case 'followGone':
       return { ...BASE, open: { kind: 'many', key: 'parking' }, parkingGone: PARKING_REACH.of };
+    case 'reachedFewer':
+      return { ...BASE, open: { kind: 'reached', of: 'parking' }, parkingGone: 2 };
+    case 'pageOnlyGoneReached':
+      return {
+        ...BASE,
+        open: { kind: 'reached', of: 'parking' },
+        parkingGone: PARKING_REACH.of,
+        parkingPageOnly: true,
+      };
     case 'bell':
     case 'bellPush':
     case 'bellLoading':
@@ -2581,6 +2617,10 @@ export function awaySaidAtOpen(m: Pick<Messages, 'kept' | 'draft'>): number {
   return m.draft?.step === 'write' ? 0 : m.kept.filter((one) => one.away === true).length;
 }
 
+function listedSent(draft: Draft): Draft {
+  return { ...draft, step: 'sent', wait: null, outcome: 'sent' };
+}
+
 export function ownThreads(m: Messages): Own[] {
   const active =
     m.thread != null && m.thread.base == null && m.draft != null
@@ -2590,7 +2630,22 @@ export function ownThreads(m: Messages): Own[] {
     .filter((one) => one.base == null)
     .map(({ draft, ...thread }) => ({ id: thread.id, thread, draft }));
 
-  return [...active, ...kept];
+  return [...active, ...kept].map((own) =>
+    own.id === m.listSent ? { ...own, draft: listedSent(own.draft) } : own,
+  );
+}
+
+export function sameOpen(m: Messages, id: RowId): boolean {
+  const open = m.open;
+  if (open == null) return false;
+  if (open.kind === 'reached')
+    return open.of === 'draft'
+      ? id.kind === 'draft' && m.thread?.id === id.id
+      : id.kind === 'many' && id.key === (open.of === 'before' ? 'auto' : open.of);
+  if (open.kind === 'draft' || id.kind === 'draft')
+    return open.kind === id.kind && id.kind === 'draft' && m.thread?.id === id.id;
+
+  return open.kind === id.kind && open.key === id.key;
 }
 
 export interface Sections {

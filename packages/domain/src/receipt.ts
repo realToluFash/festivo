@@ -21,6 +21,7 @@ export type ReceiptGroup =
   | 'skipped'
   | 'noEmail'
   | 'cant'
+  | 'cantBeTold'
   | 'pageOnly'
   | 'reached';
 
@@ -36,6 +37,7 @@ export const RECEIPT_ORDER: readonly ReceiptGroup[] = [
   'skipped',
   'noEmail',
   'cant',
+  'cantBeTold',
   'pageOnly',
   'reached',
 ];
@@ -53,6 +55,7 @@ export const RECEIPT_GROUP_KEY = {
   skipped: 'skipped',
   noEmail: 'noEmailAddress',
   cant: 'cantBeTold',
+  cantBeTold: 'cantBeTold',
   pageOnly: 'pageOnly',
   reached: 'reached',
 } as const satisfies Record<ReceiptGroup, string>;
@@ -83,9 +86,10 @@ export function receiptGroupOf(delivery: Delivered, now?: number): ReceiptGroup 
     case 'not_sent':
       switch (delivery.reason) {
         case 'no_address':
+          return 'cant';
         case 'no_whatsapp_consent':
         case 'us_number':
-          return 'cant';
+          return 'cantBeTold';
         case 'unsubscribed':
         case 'opted_out':
           return 'optedOut';
@@ -120,11 +124,12 @@ export function guestGroupOf(
   lines: readonly Delivered[],
   { now, told = false }: { now?: number | undefined; told?: boolean } = {},
 ): ReceiptGroup {
-  const groups = lines.map((line) => receiptGroupOf(line, now));
+  const groups = new Set(lines.map((line) => receiptGroupOf(line, now)));
+  if (groups.has('cantBeTold')) groups.delete('cant');
 
-  return told || groups.includes('reached')
+  return told || groups.has('reached')
     ? 'reached'
-    : (RECEIPT_ORDER.find((group) => groups.includes(group)) ?? 'reached');
+    : (RECEIPT_ORDER.find((group) => groups.has(group)) ?? 'reached');
 }
 
 /** The groups with anyone in them, in order, each guest once with every line of theirs, keeping the API's order: by the guest's name. A guest in `noEmail` that nothing reached is No email address, not No email or phone (Before you come, sc-159881). */

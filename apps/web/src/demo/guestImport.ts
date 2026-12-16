@@ -305,7 +305,7 @@ export function sampleProblems(codes = FILE_CODES): Problem[] {
       row: 57,
       name: 'Claire Martin',
       kind: 'phoneLength',
-      sentence: 'This number is too short for a UK mobile.',
+      sentence: 'This number is too short for the United Kingdom.',
       inFile: '+44 7700 90',
       fixes: [{ key: 'empty', label: 'Leave empty', done: 'Phone left empty', outcome: 'create' }],
     },
@@ -1762,7 +1762,7 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
       at('pasteTwo', 'Aunty Bisi’s line with two numbers: Use each, the code added'),
       at(
         'pasteChecks',
-        'An address that isn’t one, a person twice, a +44 number too short for the UK, a joined line’s companions, a nameless line with two numbers',
+        'An address that isn’t one, a person twice, +44, +1 and +31 numbers too short for the UK, the US and the Netherlands, a joined line’s companions, a nameless line with two numbers',
       ),
       at('pasteCreate', 'Create, with the greeting dropped and row 6 still to decide'),
       at('pasteCreated', 'Created, one row kept for later'),

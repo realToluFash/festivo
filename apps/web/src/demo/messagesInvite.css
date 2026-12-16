@@ -79,7 +79,7 @@
   flex-direction: column;
 }
 
-.mgi-cols-one {
+.mg-preview-cols.mgi-cols-one {
   grid-template-columns: 1fr;
 }
 
@@ -122,15 +122,4 @@
 
 .mg-notice-bubble.mgi-sms {
   white-space: pre-line;
-}
-
-.mgi-list-failed {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spaceXs) var(--spaceSm);
-}
-
-.mgi-list-failed .mg-why > svg {
-  color: var(--colorBrokenText);
 }

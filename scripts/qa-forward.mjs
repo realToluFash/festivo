@@ -4,7 +4,7 @@ import { request as httpsRequest } from 'node:https';
 export function forwarder(target, name) {
   const upstream = new URL(target);
   const send = upstream.protocol === 'https:' ? httpsRequest : httpRequest;
-  return (req, res) => {
+  return (req, res, hold = 0) => {
     const out = send(
       {
         protocol: upstream.protocol,
@@ -15,8 +15,17 @@ export function forwarder(target, name) {
         headers: { ...req.headers, host: upstream.host },
       },
       (answer) => {
-        res.writeHead(answer.statusCode ?? 502, answer.headers);
-        answer.pipe(res);
+        answer.pause();
+        let released = false;
+        const release = setTimeout(() => {
+          released = true;
+          res.writeHead(answer.statusCode ?? 502, answer.headers);
+          answer.pipe(res);
+        }, hold);
+        res.on('close', () => {
+          clearTimeout(release);
+          if (!released) answer.destroy();
+        });
       },
     );
     out.on('error', (error) => {

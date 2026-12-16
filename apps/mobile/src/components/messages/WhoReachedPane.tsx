@@ -20,6 +20,7 @@ import type { ViewInstance } from 'react-native';
 
 import { api } from '../../api.ts';
 import { currentLocale } from '../../i18n/index.ts';
+import { beforeDeliveryWhen, reachWhen } from '../../kit/guestMessages.ts';
 import { refusesAtOnce } from '../../kit/messagesStop.ts';
 import { useServerNow } from '../../kit/serverNow.ts';
 import {
@@ -152,7 +153,12 @@ export function WhoReachedPane({
     sends,
     now: now.getTime(),
     can: { manages, addresses },
-    when: (at) => whenWords(at, event.timeZone),
+    when: (at, group) =>
+      before && group === 'reached'
+        ? beforeDeliveryWhen(at, now, event.timeZone, currentLocale())
+        : before
+          ? whenWords(at, event.timeZone)
+          : reachWhen(at, now, event.timeZone, currentLocale()),
     locale: currentLocale(),
     refix,
   });

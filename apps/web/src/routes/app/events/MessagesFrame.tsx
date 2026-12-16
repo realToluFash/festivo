@@ -18,6 +18,7 @@ export function MessagesFrame({
   moved = null,
   banners,
   list,
+  foot,
   pane,
   children,
 }: {
@@ -33,6 +34,8 @@ export function MessagesFrame({
   /** The credits warnings, first in the card and above both panes (sc-163882). */
   banners?: ReactNode;
   list: ReactNode;
+  /** Under the list: the single-key shortcuts and Turn off (sc-3976). */
+  foot?: ReactNode;
   pane: ReactNode;
   children?: ReactNode;
 }) {
@@ -64,6 +67,7 @@ export function MessagesFrame({
             <div ref={listBody} className="mg-list-body">
               {list}
             </div>
+            {foot}
           </section>
           {onePane && open && onBack != null && (
             <div className="mg-one-top">

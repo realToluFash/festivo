@@ -18,10 +18,14 @@ import {
   DELIVERY_STATE_KEY,
   byGuest,
   bounceKey,
+  clockText,
   dayLineWords,
   emailFailed,
   eventFormat,
   formatEventClock,
+  formatEventMoment,
+  formatEventShortDay,
+  formatWallClock,
   listFormat,
   messageDayAt,
   numberFormat,
@@ -38,6 +42,7 @@ import {
   conditionKey,
   untoldKeys,
   type Who,
+  wallDay,
   whatsAppFailed,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -46,14 +51,16 @@ import type { MarkKey } from '../components/MessageMarks.tsx';
 import { unsent } from './scheduledMessages.ts';
 
 export function messageDateTime(at: string, timeZone: string, locale: string): string {
-  return eventFormat(locale, {
+  const format = eventFormat(locale, {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
     timeZone,
-  }).format(new Date(at));
+  });
+
+  return clockText(format, new Date(at));
 }
 
 export function sentMessageTime(
@@ -65,6 +72,24 @@ export function sentMessageTime(
   return dayLineWords(messageDayAt(message), now, locale, timeZone) === null
     ? formatEventClock(message.sentAt, timeZone, locale)
     : messageDateTime(message.sentAt, timeZone, locale);
+}
+
+/** A channel line's time: alone today, with its date on an earlier day ("Dec 13, 12:31"), today being the event's. */
+export function reachWhen(at: string, now: Date, timeZone: string, locale: string): string {
+  return wallDay(at, timeZone) === wallDay(now, timeZone)
+    ? formatEventClock(at, timeZone, locale)
+    : messageDateTime(at, timeZone, locale);
+}
+
+export function beforeDeliveryWhen(
+  at: string,
+  now: Date,
+  timeZone: string,
+  locale: string,
+): string {
+  return wallDay(at, timeZone) === wallDay(now, timeZone)
+    ? formatEventClock(at, timeZone, locale)
+    : formatEventShortDay(at, timeZone, locale);
 }
 
 export const TO_CHOICES = ['all', 'coming', 'notReplied'] as const;
@@ -280,6 +305,30 @@ export function answering(going: Going | undefined): boolean {
   return going?.notSent === null;
 }
 
+type FollowUpDraft = {
+  written: Written;
+  step:
+    | { kind: 'write' | 'checking' }
+    | { kind: 'check'; channels: readonly GuestMessageChannel[]; going?: Going | undefined };
+};
+
+export function confirmCheckedFollowUp<Draft extends FollowUpDraft>(
+  draft: Draft | null,
+  confirmed: { current: Draft | null },
+  send: (written: Written) => void,
+): void {
+  if (
+    draft?.step.kind !== 'check' ||
+    answering(draft.step.going) ||
+    !countedFor(draft.step.channels, draft.written.channels) ||
+    confirmed.current === draft
+  )
+    return;
+
+  confirmed.current = draft;
+  send(draft.written);
+}
+
 /** A refusal in its words: the app's own line, or Soirely's when it names a conflict. */
 export function refusalWords(
   problem: Extract<SendProblem, { kind: 'refused' }>,
@@ -338,13 +387,14 @@ export function conversationMessage(
   detail: GuestMessageDetails | null,
   openId: string | null,
   newMessages: readonly GuestMessageDetails[],
+  newCountdown?: GuestMessageDetails,
 ): GuestMessageDetails | null {
   if (openId == null) return null;
   const known = newMessages.find((message) => message.id === openId) ?? null;
   if (detail?.id === openId && (detail.state !== 'countdown' || known?.state !== 'sent'))
     return detail;
 
-  return known;
+  return known ?? (newCountdown?.id === openId ? newCountdown : null);
 }
 
 export function messagePeople(message: GuestMessageDetails | null): number {
@@ -473,14 +523,44 @@ export function headLine(
 
   const page =
     message.channels.length === 0
-      ? t('eventMessages.headOnTheirPage')
+      ? t('eventMessages.headOnTheirPage', { count: message.people })
       : t('eventMessages.headToldBy', {
+          count: message.people,
           channels: listFormat(locale, { type: 'conjunction' }).format(
             message.channels.map((channel) => t(HEAD_CHANNEL_WORD[channel])),
           ),
         });
 
   return `${to} · ${numberFormat(locale).format(message.people)} · ${page}`;
+}
+
+export function reachedHeaderLine(
+  t: TFunction,
+  message: Pick<
+    GuestMessageSummary,
+    | 'audience'
+    | 'conditions'
+    | 'kind'
+    | 'changeAudience'
+    | 'channels'
+    | 'state'
+    | 'sentAt'
+    | 'wentAt'
+    | 'goesAt'
+  >,
+  timeZone: string,
+  locale: string,
+): string {
+  const channels =
+    message.channels.length === 0
+      ? t('eventMessages.headOnTheirPage')
+      : listFormat(locale, { type: 'conjunction' }).format(
+          message.channels.map((channel) => t(CHANNEL_WORD[channel])),
+        );
+
+  return [toWords(t, message), channels, formatEventMoment(messageDayAt(message), timeZone, locale)]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /** "To Coming · 96 · Email and SMS", the one line a phone's check shows in place of To and its chips, as the app demo has it (sc-126757). */
@@ -565,16 +645,9 @@ function noPhone(delivery: GuestMessageDelivery): boolean {
   );
 }
 
-const MORNING = Date.UTC(2000, 0, 1, 9, 0);
-
 /** 09:00, when a text or WhatsApp message waiting out the guest's night goes. */
 export function morningTime(locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone: 'UTC',
-  }).format(MORNING);
+  return formatWallClock('09:00', locale);
 }
 
 export function waitingWords(t: TFunction, locale: string): string {
@@ -583,6 +656,15 @@ export function waitingWords(t: TFunction, locale: string): string {
 
 function waitsForMorning(delivery: GuestMessageDelivery): boolean {
   return delivery.state === 'queued' && delivery.waitsForMorning === true;
+}
+
+function arrived(delivery: GuestMessageDelivery, now: number | undefined): boolean {
+  return (
+    (delivery.state === 'sent' && !unconfirmed(delivery, now)) ||
+    delivery.state === 'delivered' ||
+    delivery.state === 'read' ||
+    delivery.state === 'reported_as_spam'
+  );
 }
 
 function unconfirmed(delivery: GuestMessageDelivery, now: number | undefined): boolean {
@@ -594,6 +676,8 @@ export interface ReadAt {
   now?: number | undefined;
   locale: string;
   showAddress?: boolean;
+  /** Who it reached times only a line that arrived; a line that did not carries its reason alone (ux, Settled 15 Dec on sc-3966). */
+  arrivedOnly?: boolean;
 }
 
 function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
@@ -673,7 +757,7 @@ export function deliveryLines(
   t: TFunction,
   delivery: GuestMessageDelivery,
   when: (at: string) => string,
-  { now, locale, showAddress = true }: ReadAt,
+  { now, locale, showAddress = true, arrivedOnly = false }: ReadAt,
 ): string[] {
   if (receiptGroupOf(delivery) === 'stopped') return [];
 
@@ -687,6 +771,7 @@ export function deliveryLines(
         ? t('eventMessages.deliveryNotConfirmed')
         : whyWords(t, delivery),
     delivery.at == null ||
+    (arrivedOnly && !arrived(delivery, now)) ||
     waits ||
     notConfirmed ||
     (delivery.state === 'not_sent' && delivery.reason === 'no_address') ||
@@ -769,6 +854,10 @@ export function followChip(
   people: number,
   locale: string,
 ): string {
+  if (first.kind === 'change' && first.changeAudience?.gone === true) {
+    return t('tellGuests.goneAudience');
+  }
+
   const only = first.conditions?.length === 1 ? first.conditions[0]?.type : undefined;
   const audience =
     first.audience === 'all'

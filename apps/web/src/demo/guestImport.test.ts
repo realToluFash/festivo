@@ -256,3 +256,11 @@ describe('one fix on every row like it (sc-147758)', () => {
     }
   });
 });
+
+describe('a file row’s phone length names its country in full, with “the” (sc-181268)', () => {
+  it('reads “too short for the United Kingdom” on row 57', () => {
+    expect(sampleProblems().find((one) => one.row === 57)?.sentence).toBe(
+      'This number is too short for the United Kingdom.',
+    );
+  });
+});

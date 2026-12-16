@@ -1,11 +1,18 @@
-import { ApiError } from '@soirely/api-client';
-import type { RunOutPanelRead } from '@soirely/domain';
+import type { RunOutPanelRead } from './howItsGoing.ts';
 import { expect, it, vi } from 'vitest';
 
 import { runOutReads } from './runOutReads.ts';
 
 const main = { courseId: 'main', item: 'chicken' };
 const starter = { courseId: 'starter', item: 'chicken' };
+
+function pendingPanel() {
+  let complete!: (panel: RunOutPanelRead) => void;
+  const promise = new Promise<RunOutPanelRead>((resolve) => {
+    complete = resolve;
+  });
+  return { promise, complete };
+}
 
 function panel(target = main): RunOutPanelRead {
   return {
@@ -32,8 +39,8 @@ it('opens the full warmed panel offline without making another request', async (
   reads.warm([main, starter], true);
   await Promise.all([reads.read(main), reads.read(starter)]);
 
-  await expect(reads.open(starter, false)).resolves.toEqual(panel(starter));
-  await expect(reads.open(main, false)).resolves.toEqual(panel(main));
+  await expect(reads.open(starter, false)).resolves.toMatchObject({ read: panel(starter) });
+  await expect(reads.open(main, false)).resolves.toMatchObject({ read: panel(main) });
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
@@ -44,37 +51,51 @@ it('keeps the last read after a connection failure and gets the current read whe
   const reads = runOutReads(fetch);
   await reads.read(main);
   await expect(reads.read(main)).rejects.toThrow('offline');
-  await expect(reads.open(main, false)).resolves.toBe(first);
+  await expect(reads.open(main, false)).resolves.toMatchObject({ read: first });
 
   fetch.mockResolvedValueOnce(next);
-  await expect(reads.open(main, true)).resolves.toBe(next);
-  await expect(reads.open(main, false)).resolves.toBe(next);
+  await expect(reads.open(main, true)).resolves.toMatchObject({ read: next });
+  await expect(reads.open(main, false)).resolves.toMatchObject({ read: next });
 });
 
 it('drops cached details when a run-out leaves the read or the API refuses access', async () => {
-  const denied = new ApiError({ status: 403, type: 'forbidden', title: 'Forbidden' });
+  const denied = Object.assign(new Error('Forbidden'), { status: 403 });
   const fetch = vi.fn().mockResolvedValue(panel());
   const reads = runOutReads(fetch);
   await reads.read(main);
   fetch.mockRejectedValue(denied);
   await expect(reads.read(main)).rejects.toBe(denied);
-  await expect(reads.open(main, false)).rejects.toBe(denied);
+  await expect(reads.open(main, false)).resolves.toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(2);
 
   fetch.mockResolvedValueOnce(panel());
   await reads.read(main);
   reads.warm([], true);
-  await expect(reads.open(main, false)).rejects.toBe(denied);
+  await expect(reads.open(main, false)).resolves.toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(3);
 });
 
 it('uses the post-write read even when an older request finishes later', async () => {
-  const old = Promise.withResolvers<RunOutPanelRead>();
+  const old = pendingPanel();
   const next = { ...panel(), choices: [] };
   const fetch = vi.fn().mockReturnValueOnce(old.promise).mockResolvedValueOnce(next);
   const reads = runOutReads(fetch);
   const first = reads.read(main);
-  await expect(reads.read(main, true)).resolves.toBe(next);
-  old.resolve(panel());
+  await expect(reads.read(main, true)).resolves.toMatchObject({ read: next });
+  old.complete(panel());
   await first;
 
-  await expect(reads.open(main, false)).resolves.toBe(next);
+  await expect(reads.open(main, false)).resolves.toMatchObject({ read: next });
+});
+
+it('discards a pending read when its run-out leaves the room', async () => {
+  const old = pendingPanel();
+  const reads = runOutReads(() => old.promise);
+  const first = reads.read(main);
+  reads.warm([], true);
+  reads.warm([main], false);
+  old.complete(panel());
+  await first;
+
+  expect(reads.cached(main)).toBeNull();
 });

@@ -179,6 +179,11 @@ const SHARED: readonly Family[] = [
     part: 'the guest list (Guests, GuestsParts), whose rows and pills other lists reuse',
   },
   {
+    prefix: 'hig',
+    sheets: ['howItsGoing.css', 'serviceInEvent.css'],
+    part: 'the floor lead page (HowItsGoing, FloorMain), which Service inside the event insets as the product does',
+  },
+  {
     prefix: 'lib',
     sheets: [
       'dishChoices.css',

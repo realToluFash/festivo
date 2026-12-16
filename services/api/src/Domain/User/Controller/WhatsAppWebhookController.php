@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\User\Controller;
 
 use App\Domain\Messaging\Channel\WhatsAppPaymentRefusal;
+use App\Domain\Messaging\Conversations\InboundReceiver;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Sms\SmsKeywordReader;
 use App\Domain\Messaging\Webhook\WhatsAppStatusWebhook;
@@ -19,7 +20,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-/** Meta's delivery reports for phone codes (sc-750) and guests' notices (sc-110578), its payment refusals for any message (sc-45470), and STOP sent to Soirely's number: signed with the app secret, or refused. */
+/** Meta's delivery reports for phone codes (sc-750) and guests' notices (sc-110578), its payment refusals for any message (sc-45470), STOP sent to Soirely's number, and what guests write (sc-3976): signed with the app secret, or a 401. */
 #[PublicAccess]
 final readonly class WhatsAppWebhookController
 {
@@ -28,6 +29,7 @@ final readonly class WhatsAppWebhookController
         private WhatsAppPaymentRefusal $paymentRefusal,
         private WhatsAppStatusWebhook $whatsAppStatusWebhook,
         private WhatsAppConsents $whatsAppConsents,
+        private InboundReceiver $inboundReceiver,
         #[SensitiveParameter]
         private string $verifyToken,
         #[SensitiveParameter]
@@ -54,7 +56,7 @@ final readonly class WhatsAppWebhookController
         $signature = 'sha256=' . \hash_hmac('sha256', $raw, $this->appSecret);
 
         if ('' === $this->appSecret || !\hash_equals($signature, (string) $request->headers->get('X-Hub-Signature-256'))) {
-            return new Response(null, Response::HTTP_FORBIDDEN);
+            return new Response(null, Response::HTTP_UNAUTHORIZED);
         }
 
         $changes = Type\shape(['entry' => Type\vec(Type\shape(['changes' => Type\vec(Type\shape(['value' => Type\mixed()], true))], true))], true);
@@ -70,8 +72,10 @@ final readonly class WhatsAppWebhookController
         ], true)))], true);
         $messages = Type\shape(['messages' => Type\optional(Type\vec(Type\shape([
             'from' => Type\string(),
+            'id' => Type\optional(Type\string()),
             'type' => Type\string(),
             'text' => Type\optional(Type\shape(['body' => Type\string()], true)),
+            'context' => Type\optional(Type\mixed()),
         ], true)))], true);
 
         foreach ($changes->coerce(Json\decode($raw))['entry'] as $entry) {
@@ -89,9 +93,14 @@ final readonly class WhatsAppWebhookController
                 foreach ($messages->coerce($change['value'])['messages'] ?? [] as $message) {
                     $keyword = 'text' === $message['type'] ? SmsKeywordReader::read($message['text']['body'] ?? '') : null;
 
+                    $from = '+' . Str\trim_left($message['from'], '+');
+
                     if (SmsKeywordAction::Stop === $keyword?->action) {
-                        $this->whatsAppConsents->stopEverywhere('+' . Str\trim_left($message['from'], '+'));
+                        $this->whatsAppConsents->stopEverywhere($from);
                     }
+
+                    $context = Type\shape(['id' => Type\optional(Type\string())], true)->coerce($message['context'] ?? []);
+                    $this->inboundReceiver->whatsApp($from, 'text' === $message['type'] ? $message['text']['body'] ?? '' : null, $message['id'] ?? null, $context['id'] ?? null);
                 }
             }
         }

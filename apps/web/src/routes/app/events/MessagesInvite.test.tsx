@@ -3,12 +3,25 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { NO_ANSWER_MS } from '@soirely/domain';
+import { realtimeTopic } from '@soirely/api-client';
 
 import { meshFor } from '../../../mesh.ts';
 import { cssRule, stylesheet } from '../../../test-styles.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
+
+const hub = vi.hoisted(() => ({ heard: new Map<string, (data: unknown) => void>() }));
+
+vi.mock('./useHubTopics.ts', () => ({
+  useHubTopics: (
+    topics: readonly string[],
+    _subscribe: unknown,
+    onMessage: (data: unknown) => void,
+  ) => {
+    for (const topic of topics) hub.heard.set(topic, onMessage);
+  },
+}));
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 
@@ -130,6 +143,7 @@ function onMessages(
 
 afterEach(() => {
   cleanup();
+  hub.heard.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -277,7 +291,7 @@ describe('Invitation Preview before the guest list arrives (sc-175658)', () => {
     fireEvent.change(note(), { target: { value: 'Dress code: sunset.' } });
     fireEvent.click(preview);
 
-    await act(() => arrive(json({}, 500)));
+    await act(() => arrive(json({}, 503)));
 
     expect(
       (
@@ -288,6 +302,90 @@ describe('Invitation Preview before the guest list arrives (sc-175658)', () => {
     ).toBe('Dress code: sunset.');
     expect(document.querySelector('.mg-preview-bones')).toBeNull();
     expect(requests()).toEqual([]);
+    expect(screen.getByRole('alert').textContent).toContain('The guest list did not load.');
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Preview' })),
+    );
+  });
+
+  it('keeps Preview on the first guest when a realtime refresh of the loaded list fails', async () => {
+    let finishRefresh!: (response: Response) => void;
+    const refresh = new Promise<Response>((resolve) => {
+      finishRefresh = resolve;
+    });
+    const load = vi
+      .fn<Answer>()
+      .mockImplementationOnce(() => json({ guests: GUESTS }))
+      .mockImplementationOnce(() => refresh);
+    inviting({ [guestsPath]: load });
+
+    await screen.findByRole('heading', { name: 'Invitation · As Ada Obi will see it' });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    await screen.findByRole('button', { name: /Preview as Ada Obi/u });
+    expect(await screen.findByText('Dear Ada Obi,')).toBeTruthy();
+
+    const message = hub.heard.get(realtimeTopic('EventMessages', 'ev_1'))!;
+    act(() => message({ type: 'delivery' }));
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    await act(() => finishRefresh(json({}, 503)));
+
+    expect(screen.getByText('Dear Ada Obi,')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Preview as Ada Obi/u })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('retries a failed guest list once per press and restores Preview when it loads', async () => {
+    let finishRetry!: (response: Response) => void;
+    const retry = new Promise<Response>((resolve) => {
+      finishRetry = resolve;
+    });
+    const load = vi
+      .fn<Answer>()
+      .mockImplementationOnce(() => json({}, 503))
+      .mockImplementationOnce(() => retry)
+      .mockImplementation(() => json({ guests: GUESTS }));
+    inviting({ [guestsPath]: load });
+
+    const line = 'The guest list did not load.';
+    const preview = await screen.findByRole('button', { name: 'Preview' });
+    const alert = (await screen.findByText(line)).closest('[role=alert]');
+    expect(alert).not.toBeNull();
+    expect(screen.queryByText(/No guests chosen yet/u)).toBeNull();
+    fireEvent.click(preview);
+    expect(document.querySelector('.mg-preview-bones')).not.toBeNull();
+    await screen.findByText(line);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Preview' })),
+    );
+
+    const again = screen.getByRole('button', { name: 'Try again' });
+    const beforeRetry = again.closest('[role=alert]');
+    fireEvent.click(again);
+    fireEvent.click(again);
+    expect(again.getAttribute('aria-busy')).toBe('true');
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    await act(() => finishRetry(json({}, 503)));
+
+    const retryAgain = within(screen.getByRole('alert')).getByRole('button', { name: 'Try again' });
+    expect(retryAgain.closest('[role=alert]')).not.toBe(beforeRetry);
+    expect(retryAgain.getAttribute('aria-busy')).toBeNull();
+    expect(document.activeElement).toBe(retryAgain);
+    expect(screen.getByText(line)).toBeTruthy();
+
+    fireEvent.click(retryAgain);
+    await waitFor(() => expect(screen.queryByText(line)).toBeNull());
+    expect(load).toHaveBeenCalledTimes(3);
+    const recovered = screen.getByRole('button', { name: 'Preview' });
+    await waitFor(() => expect(document.activeElement).toBe(recovered));
+    fireEvent.click(recovered);
+
+    expect(await screen.findByText('Dear Ada Obi,')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Preview as Ada Obi/u }));
+    expect(
+      within(screen.getByRole('listbox'))
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual([expect.stringContaining('Ada Obi'), expect.stringContaining('Kwame Mensah')]);
   });
 
   it('moves past a removed guest and retries a failed fill for the next guest', async () => {

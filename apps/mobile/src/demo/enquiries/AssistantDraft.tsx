@@ -128,7 +128,11 @@ export function useAssistant({
 
     return (
       <View style={styles.strip} testID={`events.new.assist.${field}`}>
-        <View accessible accessibilityLabel={AD.proposedFor(LABEL[field], source)}>
+        <View
+          accessible
+          accessibilityLabel={AD.proposedFor(LABEL[field], source)}
+          style={styles.strip}
+        >
           <View style={styles.mark}>
             <View style={styles.ring} />
             <Text size={13.5} weight="semibold" style={styles.markWord}>

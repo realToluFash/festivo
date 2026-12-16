@@ -37,6 +37,8 @@ export interface MenuSample {
   /** Companions waiting on their guest's answer, inside `extra`. */
   waiting: number;
   coming: number;
+  /** The event's currency; the sample wedding's is the budget's own. */
+  currency?: string;
 }
 
 export const MW = {
@@ -371,7 +373,8 @@ export type MenuSampleKey =
   | 'variant'
   | 'children'
   | 'noMenu'
-  | 'nobody';
+  | 'nobody'
+  | 'naira';
 
 /** AC's worked mains: 167 coming, 100 on £48, 37 on £42, 10 kitchen's choice, 20 not chosen. */
 const WORKED: MenuSample = {
@@ -390,6 +393,25 @@ const AVERAGE: MenuSample = {
   coming: 167,
 };
 
+/** An NGN event's menu: six-figure costs per cover and seven-figure subtotals, the widest the table holds (sc-163895, #180041). */
+const NAIRA_PER_POUND = 1950;
+
+function inNaira(course: MenuCourse): MenuCourse {
+  const naira = (cost: number | null): number | null =>
+    cost == null ? null : cost * NAIRA_PER_POUND;
+
+  return {
+    ...course,
+    dishes: course.dishes.map((dish) => ({
+      ...dish,
+      cost: naira(dish.cost),
+      ...(dish.variants == null
+        ? {}
+        : { variants: dish.variants.map((one) => ({ ...one, cost: naira(one.cost) })) }),
+    })),
+  };
+}
+
 export const MENU_SAMPLES: Readonly<Record<MenuSampleKey, MenuSample>> = {
   worked: WORKED,
   average: AVERAGE,
@@ -406,6 +428,7 @@ export const MENU_SAMPLES: Readonly<Record<MenuSampleKey, MenuSample>> = {
   variant: { ...AVERAGE, courses: [STARTERS(null), MAINS(100, 27), DESSERTS(850, 600, 5)] },
   children: { ...AVERAGE, courses: [STARTERS(1300), MAINS(100, 27), CHILDREN_DESSERTS] },
   noMenu: { ...AVERAGE, courses: [] },
+  naira: { ...AVERAGE, courses: AVERAGE.courses.map(inNaira), currency: 'NGN' },
   nobody: {
     courses: [
       { ...STARTERS(1300), dishes: STARTERS(1300).dishes.map(empty), kitchen: 0, skipped: 0 },
@@ -447,6 +470,7 @@ export const MENU_STATES: Readonly<Record<string, MenuSampleKey>> = {
   menu_cannot_set: 'notCounted',
   menu_no_menu: 'noMenu',
   menu_nobody: 'nobody',
+  menu_ngn: 'naira',
   menu_opened: 'average',
   menu_removed: 'average',
   menu_undo_refused: 'average',
@@ -507,6 +531,10 @@ export const MENU_LINE_PAGES: DemoGroup = {
     },
     { to: at('menu_no_menu'), name: 'No menu yet, with Open the menu' },
     { to: at('menu_nobody'), name: 'Nobody has said yes yet: £0.00, the upper figure still adds' },
+    {
+      to: at('menu_ngn', { costed: 'open' }),
+      name: 'The menu line alone in NGN: six-figure costs, How it is costed open (open at 320 to see the columns hold). The budget around it stays the sample wedding’s, in pounds',
+    },
     { to: at('menu_opened'), name: 'Opened by its name: Cancel and Remove, no rate' },
     { to: at('menu_removed'), name: 'Removed, with Undo' },
     {

@@ -16,7 +16,6 @@ import { HeldSentLine } from './HeldPage.tsx';
 import { GroupTile } from './MessagesList.tsx';
 import {
   type Action,
-  type Answer,
   type Draft,
   type Messages,
   type NotSent,
@@ -47,6 +46,7 @@ import {
   inviteReceiptOf,
   isPageOnly,
   parkingLeftOf,
+  parkingListedOf,
   reachViewOf,
   resendOf,
   resendTicksOf,
@@ -73,7 +73,7 @@ import {
   OTHER_CHANNELS,
   ORG,
 } from './MessagesSample.ts';
-import { changeCardOf, changeTitle } from './TellKinds.ts';
+import { changeCardOf, changeFollowOf, changeLineOf, changeTitle } from './TellKinds.ts';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 import { Preview } from './Preview.tsx';
 import { previewOf, previewOffOf } from './PreviewModel.ts';
@@ -103,7 +103,6 @@ import {
   quietLine,
   addressesHidden,
   readsOnly,
-  tellsOfAnswer,
   refusalOf as noticeRefusal,
 } from './NoticeStates.ts';
 import { NW, sayNotice } from './NoticeWords.ts';
@@ -129,6 +128,7 @@ import {
   SystemLine,
 } from './Stream.tsx';
 import { autoSentParts } from './AutomaticSent.tsx';
+import { answerBits, noticeBit } from './AnswerBits.ts';
 
 /** What a conversation needs from the screen around it: the model, the refs that take focus, and the overlays it opens. */
 export interface Talk {
@@ -194,7 +194,7 @@ const SAMPLE_CHANNELS: readonly ChannelKey[] = ['email', 'sms'];
 const HELD_CHANNELS: readonly ChannelKey[] = ['email', 'wa'];
 
 function many(locale: string, channels = SAMPLE_CHANNELS): string {
-  return say.onPageTold(channelsWords(channels, locale));
+  return channels.length === 0 ? say.onPage : say.onPageTold(channelsWords(channels, locale));
 }
 
 function toldBy(channels: Record<ChannelKey, boolean>, locale: string): string {
@@ -208,25 +208,6 @@ const ALL = TO_FIGURES.all.count;
 
 function told(channel: keyof typeof CHANNEL_IN_LINE): string {
   return say.toldBy(CHANNEL_IN_LINE[channel]);
-}
-
-/** How the notice of an answer went, as a mark and a word: told, held for credits, or held too long and not sent. */
-function noticeBit(answer: Pick<Answer, 'by' | 'notice' | 'refused' | 'waits'>): Bit {
-  if (answer.refused != null)
-    return {
-      word: say.where(CHANNEL_WORD[answer.by], `${W.notSent} · ${answer.refused.reason}`),
-      mark: answer.refused.mark,
-    };
-  if (answer.waits != null)
-    return { word: say.where(CHANNEL_WORD[answer.by], answer.waits), mark: 'sending' };
-  switch (answer.notice) {
-    case 'held':
-      return { word: say.where(CHANNEL_WORD[answer.by], W.heldForCredits), mark: 'sending' };
-    case 'tooLate':
-      return { word: say.where(CHANNEL_WORD[answer.by], W.tooLate), mark: 'notsent' };
-    default:
-      return { word: told(answer.by), mark: 'delivered' };
-  }
 }
 
 /** A sender Soirely could not match (sc-3976): their message and Choose the guest, then once matched the answer box. */
@@ -453,16 +434,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
         <HostBubble
           text={answer.text}
           settles={answer.seen == null}
-          bits={[
-            { word: W.onTheirPage, where: 'page' },
-            { word: say.byAt(reader, answer.time) },
-            ...(tellsOfAnswer(answer)
-              ? [
-                  noticeBit(answer),
-                  { word: answer.seen == null ? W.notSeenYet : say.seenAt(answer.seen) },
-                ]
-              : []),
-          ]}
+          bits={answerBits(answer, reader)}
         />
       )}
       {doneLine && at != null && <SystemLine text={say.doneBy(reader, at)} glyph="tick" />}
@@ -1246,14 +1218,16 @@ function manyMark(
 function manyParts(talk: Talk, key: ManyKey): Parts {
   const { m } = talk;
   const own = m.thread?.base === key && m.draft != null ? ownParts(talk, W.writeAFollowUp) : null;
+  const gone = key === 'change' ? changeFollowOf(m) : null;
   const followUp = (placeholder: string) =>
     own?.foot ?? (
       <MiniComposer
-        to={toChip('all')}
+        to={gone?.to ?? toChip('all')}
+        toWord={gone?.toWord}
         placeholder={placeholder}
         locked
         reason={talk.closed}
-        follow={followCountOf(m, key)}
+        follow={gone == null ? followCountOf(m, key) : gone.follow}
         onOpen={() => talk.onFollowUp(key)}
       />
     );
@@ -1264,8 +1238,8 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
 
   if (key === 'parking' || key === 'receipts') {
     const held = key === 'receipts';
-    const reach = held ? RECEIPTS : parkingReachOf(m.sample);
-    const told = held ? HELD_CHANNELS : parkingWentOn(m.sample);
+    const reach = held ? RECEIPTS : parkingListedOf(m, parkingReachOf(m.sample));
+    const told = held ? HELD_CHANNELS : parkingWentOn(m.sample, m.parkingPageOnly);
     const mark = manyMark(talk, key, true);
 
     return {
@@ -1330,7 +1304,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       line:
         own?.writing === true
           ? undefined
-          : `${say.guestsCount(row.of)} · ${channelsWords(['email', 'sms', 'wa'], talk.locale)}`,
+          : changeLineOf(row, channelsWords(['email', 'sms', 'wa'], talk.locale)),
       lead: <GroupTile side={44} />,
       right: own?.writing === true ? undefined : mark.right,
       head: own?.writing === true ? own.head : undefined,

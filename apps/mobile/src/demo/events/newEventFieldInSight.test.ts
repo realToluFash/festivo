@@ -23,7 +23,9 @@ describe("the demo's New event brings Address suggestions into view as the produ
   });
 
   it('asks for it on New event only, leaving the Venue edit as it was', () => {
-    expect(newEvent).toMatch(/<VenueFields\s[\s\S]*?\blistInSight\s+testID="events\.new\.venue"/u);
+    expect(newEvent).toMatch(
+      /<VenueFields\s[\s\S]*?\blistInSight\s+afterName=\{[^}]*\}\s+testID="events\.new\.venue"/u,
+    );
     expect(venue).toContain('listInSight={listInSight}');
     expect(venueEdit).not.toMatch(/listInSight/u);
   });

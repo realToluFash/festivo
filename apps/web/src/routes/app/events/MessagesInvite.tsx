@@ -6,7 +6,7 @@ import {
 } from '@soirely/api-client';
 import { invitationLine, invitationWords } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { useEffect, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
@@ -455,6 +455,7 @@ export function NoteBox({
   off,
   refused,
   previewOff,
+  listFailure,
   onNote,
   onBlur,
   onSend,
@@ -466,6 +467,7 @@ export function NoteBox({
   off: string | undefined;
   refused: string | null;
   previewOff: string | null;
+  listFailure?: ReactNode;
   onNote: (note: string) => void;
   onBlur: () => void;
   onSend: () => void;
@@ -567,6 +569,7 @@ export function NoteBox({
           <span>{previewOff}</span>
         </p>
       )}
+      {!held && listFailure}
     </form>
   );
 }

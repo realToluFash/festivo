@@ -41,6 +41,13 @@ describe('the follow-up composer counts only guests still on the list (sc-178356
     expect(screen.queryByText(LINE)).toBeNull();
   });
 
+  it('counts the receipt over the guests still on the list (sc-174692)', SLOW, async () => {
+    await messages('followFewer');
+
+    expect(screen.getAllByText(/Reached 129 of 140/u).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Reached 131 of 142/u)).toBeNull();
+  });
+
   it('checks the follow-up for the same 140 guests the line counts', SLOW, async () => {
     await messages('followFewer');
 
@@ -66,6 +73,15 @@ describe('the follow-up composer counts only guests still on the list (sc-178356
     expect(screen.getByRole('button', { name: 'Send' }).getAttribute('aria-describedby')).toBe(
       'mg-follow-gone',
     );
+  });
+
+  it('says nobody is left in Who it reached', SLOW, async () => {
+    await messages('followGone');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Who it reached' })[0]!);
+
+    expect(await screen.findByRole('heading', { level: 2, name: LINE }, WAIT)).toBeDefined();
+    expect(screen.queryByRole('heading', { level: 2, name: /^Reached/u })).toBeNull();
   });
 
   it('counts everyone while all are still on the list', SLOW, async () => {

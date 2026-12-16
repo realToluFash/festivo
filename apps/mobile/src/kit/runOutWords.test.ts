@@ -1,4 +1,11 @@
-import { type HeldChoice, type NextHeld, type RunOutPanelRead, tapNow } from '@soirely/domain';
+import { keptServiceTap } from '@soirely/api-client';
+import {
+  type HeldChoice,
+  type NextHeld,
+  type FloorRead,
+  type RunOutPanelRead,
+  tapNow,
+} from '@soirely/domain';
 import { init, t } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -10,10 +17,72 @@ import {
   confirmNote,
   confirmTitle,
   heldRunOutResult,
+  keptRunOutSteps,
   runOutChoices,
   runOutNow,
   runOutRest,
 } from './runOutWords.ts';
+
+describe('the offline run-out notice on Next', () => {
+  it('counts only queued actions on run-out rows, and stops counting them once a replacement lands', () => {
+    const mark = (item: string, trayId = 't1') =>
+      keptServiceTap('e1', { kind: 'mark', trayId, plateId: 'p1', item, mark: 'notOn' }, {}, item);
+    const takeOff = keptServiceTap(
+      'e1',
+      { kind: 'takeOff', trayId: 't1', plateId: 'p2' },
+      {},
+      'off',
+    );
+    const choice = keptServiceTap(
+      'e1',
+      { kind: 'choice', plateId: 'p3', choice: 'waitForAll' },
+      {},
+      'choice',
+    );
+    const check = keptServiceTap(
+      'e1',
+      { kind: 'check', trayId: 't1' },
+      { plates: { p1: 'dishing' } },
+      'check',
+    );
+    const taps = [mark('chicken'), mark('rice'), mark('chicken', 't2'), takeOff, choice, check];
+    const read = {
+      courses: [
+        {
+          tables: [
+            {
+              guests: [
+                {
+                  order: {
+                    id: 'p1',
+                    trayId: 't1',
+                    items: [
+                      { key: 'chicken', state: 'runOut' },
+                      { key: 'rice', state: 'ready' },
+                    ],
+                    owed: [],
+                  },
+                },
+                {
+                  order: {
+                    id: 'p2',
+                    trayId: null,
+                    items: [{ key: 'chicken', state: 'runOut' }],
+                    owed: [],
+                  },
+                },
+                { order: { id: 'p3', items: [], waitingForChoice: ['chicken'], owed: [] } },
+              ],
+            },
+          ],
+        },
+      ],
+    } as unknown as FloorRead;
+
+    expect(keptRunOutSteps(taps, read)).toBe(3);
+    expect(keptRunOutSteps(taps, { ...read, courses: [] })).toBe(0);
+  });
+});
 
 beforeAll(() =>
   init({

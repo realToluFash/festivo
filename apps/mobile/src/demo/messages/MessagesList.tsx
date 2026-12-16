@@ -46,6 +46,7 @@ import {
   justNow,
   ownThreads,
   rowDay,
+  sameOpen,
   sectionsOf,
 } from './MessagesModel.ts';
 import {
@@ -71,19 +72,6 @@ import { beforeSentOf } from './BeforeSent.ts';
 import { inviteRowLineOf, parkingLeftOf, reachViewOf } from './Reach.ts';
 
 export type { RowId };
-
-export function sameOpen(m: Messages, id: RowId): boolean {
-  const open = m.open;
-  if (open == null) return false;
-  if (open.kind === 'reached')
-    return open.of === 'draft'
-      ? id.kind === 'draft' && m.thread?.id === id.id
-      : id.kind === 'many' && id.key === (open.of === 'before' ? 'auto' : open.of);
-  if (open.kind === 'draft' || id.kind === 'draft')
-    return open.kind === id.kind && id.kind === 'draft' && m.thread?.id === id.id;
-
-  return open.kind === id.kind && open.key === id.key;
-}
 
 export function rowName(id: RowId): string {
   return id.kind === 'draft' ? id.id : id.key;

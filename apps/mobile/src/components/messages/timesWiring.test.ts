@@ -7,13 +7,16 @@ const read = (file: string) => readFileSync(join('src', 'components', 'messages'
 const page = read('EventMessages.tsx');
 const thread = read('Thread.tsx');
 const automatic = read('AutomaticSent.tsx');
+const preview = read('WriteItOnce.tsx');
 const who = read('WhoReachedPane.tsx');
 
 describe('every time in Messages is in the event’s zone, as its day lines are (sc-125897)', () => {
   it('counts a sent message’s time in the zone it is given', () => {
     expect(thread).toContain('export function whenWords(at: string, timeZone: string): string');
     expect(thread).toContain('${sentMessageTime(message, now, timeZone, currentLocale())}');
-    expect(who).toContain('when: (at) => whenWords(at, event.timeZone),');
+    expect(who).toMatch(
+      /when: \(at, group\) =>\s+before && group === 'reached'\s+\? beforeDeliveryWhen\(at, now, event\.timeZone, currentLocale\(\)\)\s+: before\s+\? whenWords\(at, event\.timeZone\)\s+: reachWhen\(at, now, event\.timeZone, currentLocale\(\)\)/,
+    );
     expect(who).toContain('timeOf={(at) => whenWords(at, event.timeZone)}');
   });
 
@@ -27,7 +30,7 @@ describe('every time in Messages is in the event’s zone, as its day lines are 
   });
 
   it('dates each guest’s line under an automatic send in the event’s zone, the morning wait in the guest’s', () => {
-    expect(automatic).toContain('time(delivery.at, eventZone)');
+    expect(automatic).toContain('formatEventClock(delivery.at, eventZone, currentLocale())');
     expect(automatic).toContain('waitingWords(t, currentLocale())');
   });
 });
@@ -36,5 +39,12 @@ describe('Before you come uses the interactive receipt', () => {
   it('opens the same reach pane on each app layout', () => {
     expect(page).toContain("open.row.name === 'beforeYouCome'");
     expect(page).toMatch(/<WhoReachedPane\s+key=\{open.row.id\}/);
+  });
+});
+
+describe('the automatic send and page preview use the padded event clock (sc-179451)', () => {
+  it('uses the event zone and the displayed language at each call site', () => {
+    expect(automatic).toContain('formatEventMoment(at, timeZone, currentLocale())');
+    expect(preview).toContain('formatEventClock(event.startsAt, event.timeZone, guest.language)');
   });
 });

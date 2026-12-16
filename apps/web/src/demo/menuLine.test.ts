@@ -161,6 +161,23 @@ describe('a catering line from the menu (sc-163895)', () => {
     expect(Object.keys(MENU_STATES)).toContain('menu_removed');
   });
 
+  it('costs an NGN event in naira, six figures a cover, and leaves the pounds budget around it alone (#180041)', () => {
+    const naira = figuresOf(MENU_SAMPLES.naira);
+    const pounds = figuresOf(MENU_SAMPLES.average);
+    const beef = naira.tables[1]?.rows.find((row) => row.name === 'Beef suya');
+
+    expect(MENU_STATES.menu_ngn).toBe('naira');
+    expect(MENU_SAMPLES.naira.currency).toBe('NGN');
+    expect(beef).toMatchObject({ guests: 100, cost: 9_360_000, subtotal: 936_000_000 });
+    expect(naira.confirmed).toBeGreaterThan(pounds.confirmed * 1000);
+    const heads = headsOf('menu_ngn');
+    const menu = linesOf('menu_ngn').find((one) => one.basis === 'fromMenu');
+    expect(menu == null ? null : lineAmounts(menu, heads)).toEqual({
+      settled: pounds.confirmed,
+      ifAll: pounds.potential,
+    });
+  });
+
   it('reads Against plan’s fallback, never a blank or a raw basis', () => {
     expect(costLine(menuLineOf('average'))).toBe(
       'Its cost comes from the menu, so it takes no rate here.',

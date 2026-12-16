@@ -23,6 +23,7 @@ import {
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { Sheet } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
+import { MessageSheetHead } from '../../components/messages/MessageSheetHead.tsx';
 import { Toast } from '../../components/Toast.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AlertLine, EventField } from '../events/EventEdits.tsx';
@@ -62,44 +63,6 @@ import { StopNotice, StopRefusalLine } from './SoirelyStopParts.tsx';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 
-function CloseX({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.close, pressed && styles.pressed]}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      testID="messages.close"
-    >
-      <Glyph name="x" size={18} ink={tokens.colorInk} weight={2.4} />
-    </Pressable>
-  );
-}
-
-function SheetHead({
-  title,
-  close,
-  onClose,
-}: {
-  title: string;
-  close: string;
-  onClose: () => void;
-}) {
-  return (
-    <View style={styles.sheetHead}>
-      <Text
-        size={22}
-        weight="bold"
-        accessibilityRole="header"
-        style={[styles.grow, styles.sheetTitle]}
-      >
-        {title}
-      </Text>
-      <CloseX label={close} onPress={onClose} />
-    </View>
-  );
-}
-
 /** Filter on Who it reached, as a radio group with each count: a sheet on the phone, a 360 popover under Filter on the iPad. */
 export function FilterPicker({
   open,
@@ -131,7 +94,7 @@ export function FilterPicker({
 
   const body = (
     <View style={phone ? styles.sheetBody : styles.menuBody}>
-      <SheetHead title={W.filter} close={W.closeFilter} onClose={onClose} />
+      <MessageSheetHead title={W.filter} close={W.closeFilter} onClose={onClose} />
       <View accessibilityRole="radiogroup">
         {options.map((option) => (
           <Row
@@ -372,9 +335,11 @@ export function TellGuests({
             <Text size={14} weight="medium" style={[styles.line14, styles.figures]}>
               {say.tellCredits(figures.credits, figures.sms > 0, figures.wa > 0)}
             </Text>
-            <Text size={14} weight="medium" style={[styles.line14, styles.figures]}>
-              {say.balanceAfter(formatCount(figures.balance - figures.credits))}
-            </Text>
+            {held == null && (
+              <Text size={14} weight="medium" style={[styles.line14, styles.figures]}>
+                {say.balanceAfter(formatCount(figures.balance - figures.credits))}
+              </Text>
+            )}
           </View>
         )
       ) : (
@@ -433,7 +398,7 @@ export function TellGuests({
         contentContainerStyle={styles.sheetBody}
         keyboardShouldPersistTaps="handled"
       >
-        <SheetHead title={title} close={W.notNow} onClose={onNotNow} />
+        <MessageSheetHead title={title} close={W.notNow} onClose={onNotNow} />
         {parts}
         <Pill label={W.send} onPress={onSend} testID="messages.tell.send" />
         <TextAction label={W.notNow} onPress={onNotNow} testID="messages.tell.notNow" />
@@ -475,21 +440,6 @@ const styles = StyleSheet.create({
   figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },
   markTop: { paddingTop: tokens.spaceHair },
-  close: {
-    width: tokens.sizeHit,
-    height: tokens.sizeHit,
-    borderRadius: tokens.sizeHit / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: tokens.colorInset,
-  },
-  sheetHead: {
-    minHeight: tokens.sizeHit,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceLg,
-  },
-  sheetTitle: { letterSpacing: 22 * -0.015, lineHeight: 22 * 1.2 },
   sheetBody: {
     gap: tokens.spaceLg,
     paddingTop: tokens.spaceXl,
@@ -765,7 +715,7 @@ export function MatchPicker({
   return (
     <Sheet open={open} onClose={onClose} scrimLabel="Close" opener={opener} testID="messages.match">
       <ScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
-        <SheetHead title={W.whoIsThis} close="Close" onClose={onClose} />
+        <MessageSheetHead title={W.whoIsThis} close="Close" onClose={onClose} />
         {body}
         <Pill
           label={say.thisIs(picked)}

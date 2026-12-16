@@ -62,6 +62,7 @@ import {
   alertOf,
   lateArrival,
   openPanel,
+  switchOnline,
   waitingWords,
 } from './RunOutModel.ts';
 import { Refusal, RunOutPanel } from './RunOutPanel.tsx';
@@ -304,7 +305,7 @@ function ServiceLead({
                 ...s,
                 online: !s.online,
                 refused: '',
-                runOut: s.runOut == null ? null : { ...s.runOut, refused: '' },
+                runOut: s.runOut == null ? null : switchOnline(s.runOut, !s.online),
               })
             }
             testID="service.demo.online"

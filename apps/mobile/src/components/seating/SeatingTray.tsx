@@ -5,10 +5,10 @@ import {
   groupOf,
   initialsOf,
   partyTitle,
+  peopleInParties,
   peopleInParty,
   seatingName,
   shownParties,
-  unseatedComing,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -46,12 +46,11 @@ export function SeatingTray({
   onPick: (id: string | null) => void;
 }) {
   const { t } = useTranslation();
-  const { parties, undecided } = withoutSeat(plan.guests);
-  const count = unseatedComing(plan.guests).length;
+  const { parties, coming, undecided } = withoutSeat(plan.guests);
   const title = (party: WaitingParty) => partyTitle(t, party);
   const listed = parties.filter((party) => filter.unsure || party.lead.reply === 'coming');
   const shown = shownParties(parties, filter);
-  const empty = count === 0 && !(filter.unsure && undecided > 0);
+  const count = peopleInParties(shown);
   const unsureSwitch = undecided > 0 && (
     <View style={styles.switchRow}>
       <Text size={14.5} weight="semibold" style={styles.grow}>
@@ -82,7 +81,7 @@ export function SeatingTray({
       </Text>
     );
 
-  if (empty)
+  if (listed.length === 0)
     return (
       <View style={styles.gap} testID="seating.tray">
         {unsureSwitch}
@@ -99,12 +98,12 @@ export function SeatingTray({
 
   const heading = `${t('seating.withoutSeat')}, ${t('seating.trayCount', { n: count })}`;
 
-  if (!open && count > 0)
+  if (!open && coming > 0)
     return (
       <View style={styles.gap} testID="seating.tray">
         <Row
           title={t('seating.withoutSeat')}
-          line={listed.map(title).join(', ') || undefined}
+          line={shown.map(title).join(', ') || undefined}
           lead={<CountBadge n={count} />}
           opens
           onPress={() => onOpen(true)}
@@ -118,7 +117,7 @@ export function SeatingTray({
   return (
     <View style={styles.gap} testID="seating.tray">
       {unsureSwitch}
-      {fixed || count === 0 ? (
+      {fixed || coming === 0 ? (
         head(count)
       ) : (
         <Pressable

@@ -74,7 +74,7 @@ export const SSO_WORDS = {
   readFails: 'It worked, the result does not load',
   passed: 'Test worked',
   passedLine: (name: string, at: string) =>
-    `${name} signed in ${SAMPLE.email} · ${SAMPLE.name} at ${at}.`,
+    `${name} signed in ${SAMPLE.email} · ${SAMPLE.name} on ${at}.`,
   testAgain: 'Test again',
   failed: 'Test did not work',
   failedLine: (name: string) =>

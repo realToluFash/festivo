@@ -1,12 +1,15 @@
 import type { GuestMessageDelivery, GuestMessageDetails, TrySmsCheck } from '@soirely/api-client';
 import type { Show } from '@soirely/domain';
-import type { TFunction } from 'i18next';
+import { createInstance, type TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
+import en from '../i18n/locales/en.json';
+import { beforeDeliveryWhen, messageDateTime, reachWhen } from './guestMessages.ts';
 import {
   EMPTY_SHOW,
   type WhoCan,
   showHead,
+  showWord,
   sumLine,
   trySmsWords,
   whoView,
@@ -127,7 +130,113 @@ describe('Who it reached: what a member may do on each row (sc-3966)', () => {
   });
 });
 
+describe('the time on a line that arrived (sc-3966, qa #182652)', () => {
+  const zone = 'America/New_York';
+  const now = new Date('2026-12-16T03:00:00Z');
+
+  it.each([
+    ['2026-12-15T20:00:00Z', '15:00'],
+    ['2026-12-14T20:00:00Z', 'Dec 14, 15:00'],
+  ])('writes %s as %s, the day being the event’s and not UTC’s', (at, words) => {
+    expect(reachWhen(at, now, zone, 'en-US')).toBe(words);
+  });
+});
+
 describe('Who it reached: the sum, the Filter and Resend to the {n} not reached (sc-3966)', () => {
+  it.each([
+    { before: true, at: '2026-11-30T23:30:00Z', details: ['00:30', 'dee@example.com'] },
+    { before: true, at: '2026-11-30T22:30:00Z', details: ['Nov 30', 'dee@example.com'] },
+    { before: false, at: '2026-11-30T23:30:00Z', details: ['Dec 1, 00:30'] },
+  ])('formats a single-channel Reached row ($before, $at)', ({ before, at, details }) => {
+    const zone = 'Africa/Lagos';
+    const locale = 'en-US';
+    const view = whoView(
+      t,
+      { ...message(), deliveries: [line('dee', 'Dee Ola', { at, address: 'dee@example.com' })] },
+      {
+        before,
+        picked: 'everyone',
+        now: NOW,
+        can: EVERYTHING,
+        locale,
+        when: (at, group) =>
+          before && group === 'reached'
+            ? beforeDeliveryWhen(at, new Date(NOW), zone, locale)
+            : messageDateTime(at, zone, locale),
+      },
+    );
+
+    expect(view.sections[0]?.people[0]?.lines).toMatchObject([
+      { word: 'eventMessages.email · eventMessages.stateDelivered', details },
+    ]);
+  });
+
+  it('times only a line that arrived, as the demo draws it (qa #182652)', () => {
+    const view = whoView(
+      t,
+      {
+        ...message(),
+        deliveries: [
+          line('ada', 'Ada Obi', { state: 'bounced', code: '5.1.1' }),
+          line('sue', 'Sue Ama', { state: 'not_sent', reason: 'unsubscribed' }),
+          line('fem', 'Femi Ojo', { state: 'sent', at: '2026-11-29T09:41:00Z' }),
+          line('dee', 'Dee Ola'),
+        ],
+      },
+      { picked: 'everyone', now: NOW, can: EVERYTHING, when: () => 'AT', locale: 'en' },
+    );
+    const details = Object.fromEntries(
+      view.sections.flatMap(({ people }) =>
+        people.map((person) => [person.guestId, person.lines.flatMap((one) => one.details)]),
+      ),
+    );
+
+    expect(details.ada).not.toContain('AT');
+    expect(details.sue).not.toContain('AT');
+    expect(details.fem).not.toContain('AT');
+    expect(details.dee).toContain('AT');
+  });
+
+  it.each([
+    { before: false, reason: 'us_number' },
+    { before: true, reason: 'no_whatsapp_consent' },
+  ] as const)(
+    'separates a missing address from WhatsApp not sent for $reason',
+    async ({ before, reason }) => {
+      const english = createInstance();
+      await english.init({ lng: 'en', resources: { en: { translation: en } } });
+      const view = whoView(
+        english.t,
+        {
+          ...message(),
+          deliveries: [
+            line('ben', 'Ben Eze', { state: 'not_sent', reason: 'no_address', at: null }),
+            line('cy', 'Cy Ade', { state: 'not_sent', reason: 'no_address', at: null }),
+            line('cy', 'Cy Ade', { channel: 'whatsapp', state: 'not_sent', reason, at: null }),
+          ],
+        },
+        { before, picked: 'everyone', now: NOW, can: EVERYTHING, when: String, locale: 'en' },
+      );
+
+      expect(sumLine(english.t, view, 'en')).toBe('1 no email or phone · 1 can’t be told');
+      expect(
+        view.sections.map(({ group, people }) => [
+          showWord(english.t, group),
+          people.map(({ guestId }) => guestId),
+        ]),
+      ).toEqual([
+        ['No email or phone', ['ben']],
+        ['Can’t be told', ['cy']],
+      ]);
+      expect(view.items).toEqual(
+        expect.arrayContaining([
+          { key: 'cant', count: 1 },
+          { key: 'cantBeTold', count: 1 },
+        ]),
+      );
+    },
+  );
+
   it('counts the not reached but those still on their way for Resend', () => {
     const view = viewOf(EVERYTHING);
 

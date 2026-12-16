@@ -10,6 +10,7 @@ import {
 import { createInstance } from 'i18next';
 import { beforeAll, expect, it } from 'vitest';
 
+import { keptLine } from '../demo/runOut/runOutTrayModel.ts';
 import { placeOccupancySaid } from '../kit/seatingWords.ts';
 import en from './locales/en.json';
 import es from './locales/es.json';
@@ -41,6 +42,10 @@ beforeAll(async () => {
 it('counts with the polyfill, not the engine', () => {
   expect(POLYFILL[0]).toBe('@formatjs/intl-pluralrules/polyfill-force.js');
   expect((Intl.PluralRules as unknown as { polyfilled?: boolean }).polyfilled).toBe(true);
+});
+
+it.each([1, 2])('uses the demo’s kept-step copy on Next for %d steps', (count) => {
+  expect(i18n.t('service.next.stepsWaiting', { count })).toBe(keptLine(count));
 });
 
 it.each([
@@ -77,6 +82,14 @@ it.each([
 it('writes numbers with the polyfill, not the engine', () => {
   expect(POLYFILL).toContain('@formatjs/intl-numberformat/polyfill-force.js');
   expect((Intl.NumberFormat as unknown as { polyfilled?: boolean }).polyfilled).toBe(true);
+});
+
+it.each([
+  ['en', 'Balance after sending: 1 credit.', 'Balance after sending: 10,000 credits.'],
+  ['fr', 'Solde après envoi : 1 crédit.', 'Solde après envoi : 10 000 crédits.'],
+])('writes the singular and formatted plural Tell guests balance in %s', (lng, one, many) => {
+  expect(i18n.t('tellGuests.balanceAfter', { lng, count: 1 })).toBe(one);
+  expect(i18n.t('tellGuests.balanceAfter', { lng, count: 10_000 })).toBe(many);
 });
 
 it.each([

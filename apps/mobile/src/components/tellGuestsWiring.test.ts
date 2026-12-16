@@ -9,6 +9,7 @@ const screen = readFileSync(join(here, 'EventScreen.tsx'), 'utf8');
 const page = readFileSync(join(here, 'EventPage.tsx'), 'utf8');
 const messages = readFileSync(join(here, 'messages', 'EventMessages.tsx'), 'utf8');
 const sheet = tell.slice(tell.indexOf('function TellSheet('), tell.indexOf('function TellCost('));
+const cost = tell.slice(tell.indexOf('function TellCost('), tell.indexOf('const styles ='));
 
 describe('Tell guests? in the app (sc-4330)', () => {
   it('offers the sheet after a save of the dates or the venue, and after a change of status', () => {
@@ -60,5 +61,13 @@ describe('Tell guests? in the app (sc-4330)', () => {
   it('opens See who in place, its state announced', () => {
     expect(sheet).toContain('accessibilityState={{ expanded: seeing }}');
     expect(sheet).toContain('untoldKeys(one)');
+  });
+
+  it('draws the uses and balance in separate text elements and omits a held balance', () => {
+    expect(sheet).toContain('<TellCost figures={shown} />');
+    expect(cost).toContain('tellCreditLines(figures, channels)');
+    expect(cost).toMatch(
+      /eventMessages\.\$\{one\.key\}[^<]+<\/Text>\s*\{one\.after != null && \(\s*<Text [^>]+>\s*\{t\('tellGuests\.balanceAfter', \{ count: one\.after \}\)\}/u,
+    );
   });
 });

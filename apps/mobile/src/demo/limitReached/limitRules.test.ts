@@ -124,7 +124,7 @@ describe('the refusal while Soirely support has raised the limit (sc-169213)', (
   it('keeps the ways past, and reads as before with no override in force', () => {
     expect(refusalOf('liveEvents', 'raised').ways).toEqual(refusalOf('liveEvents').ways);
     expect(refusalOf('seatInvite', 'raised').ways).toEqual(['withdraw', 'removeMember']);
-    expect(refusalOf('liveEvents', 'raised').plan).toEqual(refusalOf('liveEvents').plan);
+    expect(refusalOf('liveEvents', 'raised').plan?.line).toBeNull();
     for (const limit of LIMITS) expect(refusalOf(limit).raised).toBeNull();
     expect(refusalOf('ceilingGuest', 'raised').raised).toBeNull();
     expect(refusalOf('seatAccept', 'raised').raised).toBeNull();
@@ -174,7 +174,7 @@ describe('the go-live line under support’s raise (sc-169213, Decided 14 Dec)',
 
     expect(live.ways).toEqual([]);
     expect(live.firstToEnd).toBeNull();
-    expect(live.plan).toEqual(refusalOf('liveEvents').plan);
+    expect(live.plan?.line).toBeNull();
   });
 
   it('decides by the raise’s own end, to the minute', () => {
@@ -205,5 +205,37 @@ describe('the go-live line under support’s raise (sc-169213, Decided 14 Dec)',
     expect(hrefs).toContain('/demo/limit-reached?state=liveRaiseEnded');
     expect(refusalOf(outlasts.limit, outlasts.override, outlasts.firstToEnd).ways).toEqual([]);
     expect(refusalOf(ended.limit, ended.override).ways).toEqual([]);
+  });
+});
+
+describe('the lowest plan that lifts the limit, in the app (sc-181860)', () => {
+  it('names Solo, Agency or Enterprise with that plan’s amount', () => {
+    expect(refusalOf('liveEvents').plan?.line).toBe('Solo allows 10 live events at once.');
+    expect(refusalOf('liveEvents', 'none', SAMPLE.firstToEnd, 'solo').plan?.line).toBe(
+      'Agency allows 30 live events at once.',
+    );
+    expect(refusalOf('liveEvents', 'none', SAMPLE.firstToEnd, 'agency').plan?.line).toBe(
+      'Enterprise has no limit on live events.',
+    );
+    expect(refusalOf('guestAdded').plan?.line).toBe('Solo has no limit on people per event.');
+    expect(refusalOf('seatInvite').plan?.line).toBe('Agency allows 10 team seats.');
+    expect(refusalOf('seatInvite', 'none', SAMPLE.firstToEnd, 'agency').plan?.line).toBe(
+      'Enterprise has no limit on team seats.',
+    );
+  });
+
+  it('buys nothing: billing.manage keeps the in-app line on every plan', () => {
+    for (const on of ['free', 'solo', 'agency'] as const)
+      expect(planWayOf(refusalOf('liveEvents', 'none', SAMPLE.firstToEnd, on), 'manage')).toBe(
+        'inApp',
+      );
+    expect(refusalOf('liveEvents', 'none', SAMPLE.firstToEnd, 'solo').figure).toBe(
+      '10 of 10 live events · Solo plan',
+    );
+  });
+
+  it('names no plan past the ceiling or under a raise', () => {
+    expect(refusalOf('ceilingGuest').plan).toBeNull();
+    expect(refusalOf('guestAdded', 'raised').plan?.line).toBeNull();
   });
 });

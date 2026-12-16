@@ -928,16 +928,19 @@ function ManyMark({ id, onDone }: { id: ConvoId; onDone: (id: ConvoId) => void }
 function ManyHead({ id, action }: { id: ConvoId; action?: ReactNode }) {
   const { inbox, to: event } = useInbox();
   const { first, to, world, title } = manyOf(inbox, id);
-  const line =
+  const parts =
     first?.change == null
       ? [
           toLine(to, event.book.groups),
           countOf(to, event.book.groups, world),
           id === 'invite' ? listed([MW.email, MW.sms]) : toldWords(wentOnOf(inbox, id)),
         ]
-          .filter((part) => part != null && part !== '')
-          .join(' · ')
-      : `${many('guests', first.change.count)} · ${listed(first.change.channels.map(channelWord))}`;
+      : [
+          first.change.to,
+          first.change.gone === true ? null : first.change.count,
+          toldWords(wentOnOf(inbox, id)),
+        ];
+  const line = parts.filter((part) => part != null && part !== '').join(' · ');
 
   return (
     <Head
@@ -1052,7 +1055,7 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
         <HostBubble
           subject={sched.subject}
           body={<Words body={sched.body} />}
-          bits={mode === 'edit' ? [] : endBits(sched)}
+          bits={mode === 'edit' && !paused ? [] : endBits(sched)}
           look={
             sched.outcome === 'sent'
               ? 'sent'

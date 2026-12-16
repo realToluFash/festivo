@@ -5,9 +5,18 @@ import {
   type GuestMessageDelivery,
   type GuestMessageRow,
 } from '@soirely/api-client';
-import { NotReached, TOKEN_CLOSE, TOKEN_OPEN, byGuest } from '@soirely/domain';
+import {
+  NotReached,
+  TOKEN_CLOSE,
+  TOKEN_OPEN,
+  byGuest,
+  formatEventClock,
+  formatEventMoment,
+  formatReceiptMoment,
+  rowWhen,
+} from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ALL_GUESTS,
@@ -25,6 +34,7 @@ import {
   followChip,
   followFoot,
   headLine,
+  reachedHeaderLine,
   inputOf,
   latestAsks,
   messageTitle,
@@ -43,7 +53,9 @@ import {
   channelPressHandler,
   toggled,
   unloadedOf,
+  waitingWords,
 } from './guestMessages.ts';
+import { receiptLinesOf } from './receiptLines.ts';
 
 const t = ((key: string, values: Record<string, unknown> = {}) =>
   [key, ...Object.values(values).filter((value) => value != null)].join(
@@ -62,8 +74,11 @@ describe('the time below a sent host message (sc-176555)', () => {
     wentAt,
   });
 
-  it.each(['en', 'es'])('writes only the 24-hour clock for today in %s', (locale) => {
-    expect(sentMessageTime(sent('2026-12-15T08:04:00Z'), now, timeZone, locale)).toBe('00:04');
+  it.each(['en', 'es', 'fr'])('writes only the 24-hour clock for today in %s', (locale) => {
+    const at = '2026-12-15T08:30:00Z';
+
+    expect(rowWhen(at, now, locale, timeZone)).toBe('00:30');
+    expect(sentMessageTime(sent(at), now, timeZone, locale)).toBe('00:30');
   });
 
   it('keeps the date for yesterday in the event zone even on the same UTC day', () => {
@@ -84,6 +99,110 @@ describe('the time below a sent host message (sc-176555)', () => {
     const message = sent('2026-12-15T07:59:55Z', '2026-12-15T08:00:05Z');
 
     expect(sentMessageTime(message, now, timeZone, 'en')).toBe('23:59');
+  });
+});
+
+describe('the subtitle above the nobody-left receipt (sc-174692)', () => {
+  const invitation = {
+    audience: 'all',
+    conditions: null,
+    kind: 'invitation',
+    state: 'sent',
+    sentAt: '2026-10-12T08:59:50Z',
+    wentAt: '2026-10-12T09:00:00Z',
+    goesAt: null,
+    people: 3,
+  } as const;
+  const zone = 'Africa/Lagos';
+
+  it('names the original audience and channels and shows when it went in the event zone', () => {
+    expect(reachedHeaderLine(t, { ...invitation, channels: ['email', 'sms'] }, zone, 'en')).toBe(
+      'eventMessages.toAll · eventMessages.email and eventMessages.sms · Mon, Oct 12, 10:00',
+    );
+  });
+
+  it('shows the page label and time for a send without channels or a separate dispatch time', () => {
+    expect(reachedHeaderLine(t, { ...invitation, channels: [], wentAt: null }, zone, 'en')).toBe(
+      'eventMessages.toAll · eventMessages.headOnTheirPage · Mon, Oct 12, 09:59',
+    );
+  });
+});
+
+describe('the two-digit hour on Messages clocks (sc-179451)', () => {
+  const zone = 'Africa/Lagos';
+  const now = new Date('2026-12-15T10:00:00Z');
+  const nativeParts = Intl.DateTimeFormat.prototype.formatToParts;
+  const nativeFormat = Object.getOwnPropertyDescriptor(
+    Intl.DateTimeFormat.prototype,
+    'format',
+  )?.get;
+
+  beforeEach(() => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts').mockImplementation(function (
+      this: Intl.DateTimeFormat,
+      moment,
+    ) {
+      const parts = nativeParts.call(this, moment);
+
+      return this.resolvedOptions().locale.startsWith('es')
+        ? parts.map((part) =>
+            part.type === 'hour' ? { ...part, value: String(Number(part.value)) } : part,
+          )
+        : parts;
+    });
+    const prototype = Intl.DateTimeFormat.prototype as { format: unknown };
+    vi.spyOn(prototype, 'format', 'get').mockImplementation(function (
+      this: Intl.DateTimeFormat,
+    ): Intl.DateTimeFormat['format'] {
+      if (!this.resolvedOptions().locale.startsWith('es')) return nativeFormat?.call(this);
+
+      return (moment) =>
+        this.formatToParts(moment)
+          .map((part) => part.value)
+          .join('');
+    });
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ['2026-12-14T23:30:00Z', '2026-12-13T23:30:00Z', '00:30'],
+    ['2026-12-15T08:05:00Z', '2026-12-14T08:05:00Z', '09:05'],
+  ])('writes %s with a padded hour in Spanish', (today, yesterday, padded) => {
+    const locale = 'es';
+    const sent = (sentAt: string) => ({
+      state: 'sent' as const,
+      goesAt: null,
+      wentAt: null,
+      sentAt,
+    });
+
+    expect(rowWhen(today, now, locale, zone)).toBe(padded);
+    expect(formatReceiptMoment(yesterday, zone, locale)).toBe(`14 dic, ${padded}`);
+    expect(sentMessageTime(sent(today), now, zone, locale)).toBe(padded);
+    expect(sentMessageTime(sent(yesterday), now, zone, locale)).toBe(`14 dic, ${padded}`);
+    expect(
+      receiptLinesOf(
+        [{ id: 'receipt', state: 'bounced', reason: null, code: null, at: yesterday }],
+        true,
+        zone,
+        locale,
+        t,
+      )[0]?.line,
+    ).toBe(`eventMessages.stateBounced · 14 dic, ${padded}`);
+    expect(formatEventClock(today, zone, locale)).toBe(padded);
+    expect(formatEventMoment(today, zone, locale)).toBe(`mar, 15 dic, ${padded}`);
+  });
+
+  it('keeps 09:00 for a text waiting for morning', () => {
+    expect(waitingWords(t, 'es')).toBe('eventMessages.waitingUntil 09:00');
+  });
+
+  it('keeps the weekday, date and French Canadian separator', () => {
+    const locale = 'fr-CA';
+    expect(rowWhen('2026-12-15T00:33:00Z', now, locale, zone)).toBe('01 h 33');
+    expect(rowWhen('2026-12-14T11:00:00Z', now, locale, zone)).toBe('lun.');
+    expect(rowWhen('2026-12-03T11:00:00Z', now, locale, zone)).toBe('3 déc.');
   });
 });
 
@@ -334,6 +453,42 @@ describe('the head of an opened message (sc-117928)', () => {
       '130 guests · Email, SMS and WhatsApp',
     );
   });
+
+  it.each([
+    [1, 1, false],
+    [1, 1, true],
+    [4, 4, false],
+    [4, 4, true],
+    [1, 0, false],
+    [1, 0, true],
+  ])(
+    'uses the original change audience of %i with %i remaining and channels %s',
+    (people, followUpRecipients, toldByChannels) => {
+      const translate = vi.fn(words);
+      const channels: Parameters<typeof headLine>[1]['channels'] = toldByChannels
+        ? ['email', 'sms']
+        : [];
+      const receipt = {
+        ...sent,
+        kind: 'change' as const,
+        channels,
+        people,
+        followUpRecipients,
+        noRecipientsLeft: followUpRecipients === 0,
+      };
+
+      headLine(translate as unknown as TFunction, receipt, 'en');
+
+      if (toldByChannels) {
+        expect(translate).toHaveBeenCalledWith('eventMessages.headToldBy', {
+          count: people,
+          channels: 'Email and SMS',
+        });
+      } else {
+        expect(translate).toHaveBeenCalledWith('eventMessages.headOnTheirPage', { count: people });
+      }
+    },
+  );
 
   it.each([
     ['one channel', ['email'], 'To all guests · 96 · on their page · told by Email'],
@@ -957,6 +1112,19 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
     expect(
       followChip(t, { audience: 'conditions', conditions: [{ type: 'notReplied' }] }, 1, 'en'),
     ).toBe('eventMessages.hasntReplied · 1');
+  });
+
+  it('shows only the audience in the chip for a removed or erased guest', () => {
+    const change = {
+      ...first,
+      kind: 'change',
+      audience: 'chosen',
+      changeAudience: { kind: 'link', name: null, mixed: false, gone: true },
+    } as const;
+    const translate = vi.fn(t);
+
+    expect(followChip(translate, change, 1, 'en')).toBe('tellGuests.goneAudience');
+    expect(translate).toHaveBeenCalledExactlyOnceWith('tellGuests.goneAudience');
   });
 });
 

@@ -86,7 +86,7 @@ final class AssistantSeatingTest extends ApiTestCase
             self::assertSame('seating.read', $this->resolver($template)->declaration->permission->value, $template);
         }
 
-        self::assertSame(['the seating plan: 2 tables', '2 guests without a seat'], $this->read($this->owner, 'en')['lookedAt']);
+        self::assertSame(["the seating plan: 2\u{00A0}tables", "2\u{00A0}guests without a seat"], $this->read($this->owner, 'en')['lookedAt']);
         self::assertSame(
             [self::trans('assistant.looked_at.seating_plan', ['count' => 2], 'fr'), self::trans('assistant.looked_at.without_seat', ['count' => 2], 'fr')],
             $this->read($this->owner, 'fr')['lookedAt'],
@@ -167,7 +167,7 @@ final class AssistantSeatingTest extends ApiTestCase
 
         self::assertCount(3, Type\vec(Type\mixed())->coerce($content->data['guests']), 'the second party fits whole and the third does not');
         self::assertSame(5, $content->data['withoutSeat']);
-        self::assertSame('3 of 5 guests without a seat', self::trans((string) $content->label, $content->parameters, 'en'));
+        self::assertSame("3\u{00A0}of 5\u{00A0}guests without a seat", self::trans((string) $content->label, $content->parameters, 'en'));
     }
 
     #[Test]
@@ -372,23 +372,28 @@ final class AssistantSeatingTest extends ApiTestCase
     {
         $table = $this->addTable(4);
         $ada = $this->guest('Ada Obi', ['Chidi Obi'], reply: 'coming');
-
-        $body = $this->as($this->owner, 'POST', '/api/assistant/events/' . $this->eventId . '/chat', [
-            'context' => 'seating',
-            'sessionId' => self::SESSION,
-            'messages' => [['role' => 'user', 'content' => '!seat']],
-            'resources' => ['soirely://events/' . $this->eventId . '/seating-plan', 'soirely://events/' . $this->eventId . '/seating-plan/without-seat'],
-        ]);
-        self::assertSame(200, $this->statusCode(), Json\encode($body));
-        $call = Type\shape(['name' => Type\string(), 'args' => Type\dict(Type\string(), Type\mixed()), 'callId' => Type\string()])->coerce(Type\dict(Type\string(), Type\mixed())->coerce($body['data'] ?? null)['toolCall'] ?? null);
-        self::assertSame('propose_seats', $call['name']);
-
-        $result = $this->callTool($this->owner, $call['callId'], $call['args']);
-        $parts = Type\vec(Type\shape(['tableId' => Type\string(), 'seat' => Type\int(), 'guest' => Type\string(), 'stamp' => Type\string()], true))->coerce(Type\dict(Type\string(), Type\mixed())->coerce(Type\dict(Type\string(), Type\mixed())->coerce($result['data'] ?? null)['result'] ?? null)['parts'] ?? null);
-        $this->accept($parts);
+        $this->accept($this->scriptedSeatProposal());
 
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         self::assertSame([[1, $ada], [2, $this->companion('Chidi Obi')]], $this->seatedAt($table));
+    }
+
+    #[Test]
+    public function theAssistantSkipsTheFirstTableWhenASeatedLeadsCompanionsWillNotFitTogether(): void
+    {
+        $short = $this->addTable(2);
+        $room = $this->addTable(4);
+        $ada = $this->guest('Ada Obi', [null, null], reply: 'coming');
+        $this->as($this->owner, 'POST', $this->plan() . '/guests/seat', ['guestId' => $ada, 'kind' => 'table', 'placeId' => $short, 'justGuest' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $plan = $this->read($this->owner, 'en')['data']['plan'];
+        $tables = Type\vec(Type\shape(['id' => Type\string(), 'freeChairs' => Type\int()], true))->coerce($plan['tables']);
+        self::assertSame([$short, 1], [$tables[0]['id'], $tables[0]['freeChairs']]);
+
+        $parts = $this->scriptedSeatProposal();
+
+        self::assertSame([$room, $room], Vec\map($parts, static fn (array $part): string => $part['tableId']));
     }
 
     #[Test]
@@ -423,6 +428,24 @@ final class AssistantSeatingTest extends ApiTestCase
         $this->accept($result['parts'], callId: 'never_issued');
         self::assertSame(400, $this->statusCode());
         self::assertSame([], $this->seatedAt($table));
+    }
+
+    /** @return list<array{tableId: string, seat: int, guest: string, stamp: string, ...}> */
+    private function scriptedSeatProposal(): array
+    {
+        $body = $this->as($this->owner, 'POST', '/api/assistant/events/' . $this->eventId . '/chat', [
+            'context' => 'seating',
+            'sessionId' => self::SESSION,
+            'messages' => [['role' => 'user', 'content' => '!seat']],
+            'resources' => ['soirely://events/' . $this->eventId . '/seating-plan', 'soirely://events/' . $this->eventId . '/seating-plan/without-seat'],
+        ]);
+        self::assertSame(200, $this->statusCode(), Json\encode($body));
+        $call = Type\shape(['name' => Type\string(), 'args' => Type\dict(Type\string(), Type\mixed()), 'callId' => Type\string()])->coerce(Type\dict(Type\string(), Type\mixed())->coerce($body['data'] ?? null)['toolCall'] ?? null);
+        self::assertSame('propose_seats', $call['name']);
+
+        $result = $this->callTool($this->owner, $call['callId'], $call['args']);
+
+        return Type\vec(Type\shape(['tableId' => Type\string(), 'seat' => Type\int(), 'guest' => Type\string(), 'stamp' => Type\string()], true))->coerce(Type\dict(Type\string(), Type\mixed())->coerce(Type\dict(Type\string(), Type\mixed())->coerce($result['data'] ?? null)['result'] ?? null)['parts'] ?? null);
     }
 
     /** @param list<array<string, mixed>> $tables

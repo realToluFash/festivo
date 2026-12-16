@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import { MESSAGES_STATES, checkOf, reduce, resultOf, startOf } from './MessagesModel.ts';
-import { followCountOf, parkingLeftOf } from './Reach.ts';
+import { followCountOf, parkingLeftOf, reachViewOf } from './Reach.ts';
 
 describe('a follow-up counts only guests still on the list (sc-178356)', () => {
-  it('ends the states with the fewer and the nobody-left follow-ups', () => {
-    expect(MESSAGES_STATES.slice(-2)).toEqual(['followFewer', 'followGone']);
+  it('ends the states with the fewer and the nobody-left follow-ups, then their Who it reached (sc-174692)', () => {
+    expect(MESSAGES_STATES.slice(-4)).toEqual([
+      'followFewer',
+      'followGone',
+      'reachedFewer',
+      'pageOnlyGoneReached',
+    ]);
   });
 
   it('counts the guests left once two have gone', () => {
@@ -14,6 +19,19 @@ describe('a follow-up counts only guests still on the list (sc-178356)', () => {
     expect(m.open).toEqual({ kind: 'many', key: 'parking' });
     expect(parkingLeftOf(m)).toBe(140);
     expect(followCountOf(m, 'parking')).toBe(140);
+  });
+
+  it('counts the receipt over the guests still on the list (sc-174692)', () => {
+    const view = reachViewOf(startOf('followFewer', false), 'parking');
+
+    expect(view.title).toBe('Reached 129 of 140');
+    expect(reachViewOf(startOf('manyNeedsYou', false), 'parking').title).toBe('Reached 131 of 142');
+  });
+
+  it('says nobody is left in Who it reached once all have gone (sc-174692)', () => {
+    expect(reachViewOf(startOf('followGone', false), 'parking').title).toBe(
+      'No recipients remain on the guest list',
+    );
   });
 
   it('counts nobody once every guest it went to has gone', () => {

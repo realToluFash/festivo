@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import i18next from 'i18next';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
@@ -4691,6 +4691,7 @@ describe('Who else is on the plan (sc-4719)', () => {
   beforeAll(standInPointerEvents);
 
   afterEach(() => {
+    cleanup();
     vi.useRealTimers();
     __setConfig(before);
     vi.unstubAllGlobals();
@@ -4705,13 +4706,14 @@ describe('Who else is on the plan (sc-4719)', () => {
     StubSource.made = [];
     vi.stubGlobal('EventSource', StubSource);
     signedIn();
+    const subscription = () =>
+      json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() });
     const sent = await onSeating(
       {
         'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
-        'POST /api/events/ev_1/seating-plan/subscriptions': () =>
-          json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
-        'POST /api/realtime/subscriptions': () =>
-          json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+        'POST /api/events/ev_1/seating-plan/subscriptions': subscription,
+        'POST /api/events/ev_1/messages/subscriptions': subscription,
+        'POST /api/realtime/subscriptions': subscription,
         [LIST]: () => json({ subscriptions: here }),
         ...more,
       },
@@ -5926,6 +5928,7 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     expect(screen.getByText('1 more: Not sure yet or No reply')).toBeDefined();
     expect(within(list).getAllByRole('button')).toHaveLength(2);
     expect(within(list).getByText('Work · Not sure yet')).toBeDefined();
+    expect(document.querySelector('.st-tray-count')?.textContent).toBe('4');
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search by name' }), {
       target: { value: 'bola' },
@@ -5992,6 +5995,47 @@ describe('Seating a guest at a desk (sc-4013)', () => {
 
     expect(await waitingRows(left)).toEqual(['GOGuest of Chief Okonkwo-WilliamsFamily']);
   });
+
+  it('seats both unnamed companions of a seated lead from a single tray row (sc-177723)', async () => {
+    const ada = guest({ seat: { kind: 'table', id: 't1', seat: 1 } });
+    const companions = [1, 2].map((position) =>
+      guest({ id: `g_place${position}`, fullName: null, leadId: ada.id, position }),
+    );
+    const second = table({ id: 't2', name: 'Table 2', xCm: 400 });
+    const seated = companions.map((one, index) => ({
+      ...one,
+      seat: { kind: 'table', id: 't2', seat: index + 1 },
+    }));
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ada, ...companions], table(), second)),
+      'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+        moved(
+          withGuests([ada, ...seated], table(), second),
+          seated.map((one) => ({ guestId: one.id, from: null, to: one.seat })),
+        ),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    const list = within(screen.getByRole('list', { name: 'Without a seat' }));
+    const party = list.getByRole('button', { name: /Guest of Ada Obi \+ 1/ });
+    expect(list.getAllByRole('button')).toEqual([party]);
+    expect(document.querySelector('.st-tray-count')?.textContent).toBe('2');
+    fireEvent.click(party);
+    fireEvent.click(screen.getByRole('button', { name: /^Table 2, (?!Seat)/ }));
+
+    expect(
+      await screen.findAllByText('Guest of Ada Obi and 1 guest are at Table 2.'),
+    ).not.toHaveLength(0);
+    expect(sent.find((one) => one.line.endsWith('/guests/seat'))?.body).toMatchObject({
+      guestId: 'g_place1',
+      placeId: 't2',
+    });
+    expect(screen.queryByRole('button', { name: /Guest of Ada Obi \+ 1/ })).toBeNull();
+    expect(document.querySelector('.st-tray-count')?.textContent).toBe('0');
+  });
+
   it('says nobody matches under a search, not that everyone has a seat, when the last party is seated', async () => {
     signedIn();
     const seated = ADA_PARTY.map((one, index) =>
@@ -11806,6 +11850,70 @@ describe('Changes not saved, kept on this device (sc-5029)', () => {
 
   beforeEach(() => localStorage.clear());
   afterEach(() => localStorage.clear());
+
+  it('restores every move shown before an earlier furniture save finishes', async () => {
+    signedIn();
+    const live = room([...two(), table({ id: 't3', name: 'Table 3', xCm: 1800 })]);
+    const first = await onSeatingMounted({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'PATCH /api/events/ev_1/seating-plan/furniture': () => new Promise<Response>(() => {}),
+    });
+
+    await chooseTable(TABLE_1);
+    fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'ArrowRight' });
+    await waitFor(() => expect(furniture(first.sent)).toHaveLength(1));
+
+    await chooseTable('Table 2, round, 0 of 10 seats taken');
+    fireEvent.keyDown(document.querySelector('[data-table="t2"]')!, { key: 'ArrowRight' });
+    await chooseTable('Table 3, round, 0 of 10 seats taken');
+    fireEvent.keyDown(document.querySelector('[data-table="t3"]')!, { key: 'ArrowRight' });
+    expect(furniture(first.sent)).toHaveLength(1);
+    first.unmount();
+    vi.restoreAllMocks();
+
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+    });
+
+    expect(await screen.findByText('3 changes were not saved.')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    expect(await screen.findByText('3 changes restored.')).toBeDefined();
+    expect(furniture(sent)).toEqual([[moved('t1', 1210)], [moved('t2', 610)], [moved('t3', 1810)]]);
+  });
+
+  it('keeps the version an earlier save returns for a move still waiting in the queue', async () => {
+    signedIn();
+    const live = room(two());
+    const answers: (() => void)[] = [];
+    const first = await onSeatingMounted({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'PATCH /api/events/ev_1/seating-plan/furniture': (body) =>
+        new Promise<Response>((done) => answers.push(() => done(live.patch(body)))),
+    });
+
+    await chooseTable(TABLE_1);
+    fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'ArrowRight' });
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await chooseTable('Table 2, round, 0 of 10 seats taken');
+    fireEvent.keyDown(document.querySelector('[data-table="t2"]')!, { key: 'ArrowRight' });
+    await chooseTable(TABLE_1);
+    fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'ArrowRight' });
+    answers.shift()!();
+    await waitFor(() => expect(furniture(first.sent)).toHaveLength(2));
+    first.unmount();
+    vi.restoreAllMocks();
+
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+    });
+
+    expect(await screen.findByText('2 changes were not saved.')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    expect(await screen.findByText('2 changes restored.')).toBeDefined();
+    expect(furniture(sent)).toEqual([[moved('t2', 610)], [{ ...moved('t1', 1220), version: 2 }]]);
+  });
 
   it('keeps a step that ran out of tries across a reload, and a step that saved is not kept', async () => {
     signedIn();

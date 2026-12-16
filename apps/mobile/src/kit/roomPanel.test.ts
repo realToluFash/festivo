@@ -128,7 +128,7 @@ describe('keyboard focus in the panel before a turn (sc-157591)', () => {
 describe('the room holds the panel in one place (sc-157591)', () => {
   it('keeps the open table only in the panel state, opened and closed through it', () => {
     expect(room).toMatch(/const \[tablePanel, setPanel\] = useState<RoomPanel>\(NO_PANEL\);/u);
-    expect(room).toMatch(/setPanel\(openedPanel\(key, top, from\)\);/u);
+    expect(room).toMatch(/const next = openedPanel\(key, top, from\);[\s\S]*?setPanel\(next\);/u);
     expect(room).toMatch(
       /const closed = closedPanel\(tablePanel, column\);\s*setPanel\(closed\);/u,
     );
@@ -204,10 +204,24 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
 
   it('opens the panel from Alerts’ Go to table with the keys for Close, beside Plan or List alike', () => {
     expect(room).toMatch(
-      /onGo=\{\(alert\) => \{[^}]*\}[^}]*\bopenPanel\([^;]*\bfrom,\s*true,?\s*\);/u,
+      /\{view === 'plan' \? plan : list\}[\s\S]*?\{\(openTable == null \|\| keepAlerts\) && read\.manage && alertsCard\}/u,
     );
-    expect(room).toMatch(/\{openTable == null && read\.manage && alertsCard\}/u);
+    expect(room).toContain('onGo={(alert) => void openFromAlert(alert)}');
     expect(room).not.toMatch(/onGo=\{[^}]*\bview\b/u);
+    expect(room).toContain('openPanel(alert.table, top, from, true)');
+  });
+
+  it('arms the same Android handoff before docking from Plan or List and finishes it with the panel order', () => {
+    const opener = room.slice(
+      room.indexOf('async function openFromAlert('),
+      room.indexOf('function closePanel('),
+    );
+    expect(opener).toMatch(
+      /!column\s*&&\s*Platform\.OS === 'android'\s*&&\s*screenReaderNow\(\) !== true[\s\S]*?await native\.beginDockedPanelFocus\(opener\)[\s\S]*?setPanel\(openedPanel\(/u,
+    );
+    expect(room).toMatch(
+      /useFocusChain\(\[stops, intoPlan\(pageTop, stops\), panelRun\], stopNode\);[\s\S]*?panelButtons == null[\s\S]*?panelRun\.slice\(1, panelRun\.indexOf\(PANEL_END\) \+ 1\)[\s\S]*?finishDockedPanelFocus\?\.\(pending\.opener, tags\)/u,
+    );
   });
 
   it('leaves the keys on a table, or a row in List, that docks its panel on its side', () => {
@@ -218,16 +232,28 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
 
   it('keeps a touch-only TalkBack opening on the heading upright and on its side', () => {
     expect(room).toMatch(
-      /const keys = movePanelKeys\(screenReaderNow\(\), focusedStop\.current === from\);/u,
+      /const reader = screenReaderNow\(\);[\s\S]*?const keys = movePanelKeys\(reader, focusedStop\.current === from\);/u,
     );
     expect(focusOnOpen(movePanelKeys(true, false), true)).toBe('panel');
     expect(focusOnOpen(movePanelKeys(true, true), true)).toBe('panelKeys');
   });
 
+  it('lets Go to table retry when the previous panel never finishes docking', () => {
+    expect(room).toMatch(
+      /if \(dockedFocus\.current != null\) return;[\s\S]*?timeout: setTimeout\(cancelDockedFocus, DOCKED_FOCUS_TIMEOUT_MS\)[\s\S]*?await native\.beginDockedPanelFocus\(opener\)/u,
+    );
+    expect(room).toMatch(
+      /const cancelDockedFocus = useCallback\(\(\) => \{\s*const pending = dockedFocus\.current;\s*if \(pending == null\) return;\s*dockedFocus\.current = null;\s*clearTimeout\(pending\.timeout\);/u,
+    );
+    expect(room).toMatch(
+      /clearTimeout\(pending\.timeout\);\s*pending\.finishing = true;\s*const finish = screenReaderFocusModule\?\.finishDockedPanelFocus/u,
+    );
+  });
+
   it('moves the keyboard first, then gives TalkBack the heading after the panel settles', () => {
     const handoff = room.slice(
-      room.indexOf('function focusPanel('),
-      room.indexOf('function announce('),
+      room.indexOf('const focusPanel = useEffectEvent('),
+      room.indexOf('useEffect(() => () => clearTimeout(panelFocus.current)'),
     );
     expect(handoff).toMatch(
       /if \(keys\) moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);[\s\S]*?takeScreenReaderFocus\(title\)[\s\S]*?else panelFocus\.current = setTimeout\(focusHeading, SETTLED_MS\);/u,
@@ -248,6 +274,37 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
 
     expect(closedPanel(opened, false).keys).toBe('Table 22');
     expect(focusAfterTurn(opened)).toBe('panel');
+  });
+});
+
+describe('TalkBack going to a table from Plan on its side (sc-180876)', () => {
+  it('keeps the activated alert mounted while the panel docks over the page', () => {
+    expect(room).toMatch(
+      /setAlertInHandoff\(\s*byAlert && !column && view === 'plan' && Platform\.OS === 'android' && reader !== false\s*\? next\.open\s*:\s*null,?\s*\);\s*setPanel\(next\);/u,
+    );
+    expect(room).toMatch(/const keepAlerts = !column && open != null && alertInHandoff === open;/u);
+    expect(room).toMatch(/\(openTable == null \|\| keepAlerts\) && read\.manage && alertsCard/u);
+    expect(room).toMatch(/style=\{\[styles\.docked, keepAlerts && styles\.docking\]\}/u);
+  });
+
+  it('hands focus straight to the panel before removing the alert that would send focus to Fire main', () => {
+    const handoff = room.slice(
+      room.indexOf('const focusPanel = useEffectEvent('),
+      room.indexOf('useEffect(() => () => clearTimeout(panelFocus.current)'),
+    );
+
+    expect(focusOnOpen(movePanelKeys(true, true), true)).toBe('panelKeys');
+    expect(focusOnOpen(movePanelKeys(true, false), true)).toBe('panel');
+    expect(room).toMatch(/const keys = to === 'panelKeys';[\s\S]*?else focusPanel\(keys\);/u);
+    expect(handoff).toMatch(
+      /if \(keys\) moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);\s*const title = heading\.current;/u,
+    );
+    expect(handoff).toMatch(
+      /takeScreenReaderFocus\(title\)\.then\(\(focused\) => \{\s*if \(!focused && heading\.current === title\) moveScreenReaderFocus\(title\);\s*if \(alertInHandoff != null\) releaseAlerts\(\);/u,
+    );
+    expect(room).toMatch(
+      /setAlertInHandoff\(\(pending\) => \(pending === open \? null : pending\)\);/u,
+    );
   });
 });
 

@@ -198,6 +198,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   cancelBesideNone: ['cancelled, nothing failed', 'The cancelled line alone, as sc-134137'],
   sending: ['sending', 'Reached 38 of 96 so far'],
+  sentListFirst: [
+    'sending here, already in Done',
+    'The list has it in Done; the conversation keeps its subject and To line, sending, until its read lands',
+  ],
   sent: ['sent', 'Reached 94 of 96, seen by 3 on their page'],
   failed: ['a failed send', 'No connection: nothing was sent, Try again'],
   reached: ['who it reached', 'Reached 131 of 142, and each person not reached'],
@@ -236,6 +240,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   followGone: [
     'a follow-up, nobody left',
     'No recipients remain on the guest list; Write a follow-up and Send off',
+  ],
+  reachedFewer: [
+    'who it reached, two guests since gone',
+    'The count leaves out the two; the line under the title has no count',
+  ],
+  pageOnlyGoneReached: [
+    'who it reached, no channel, nobody left',
+    'To all guests · on their page · the day and time; then No recipients remain on the guest list',
   ],
   sentReached: ['who it reached, just sent', 'Reached 38 of 96 so far, filling in'],
   notMatched: ['a sender not matched', 'm.dubois@orange.fr, and Choose the guest'],
@@ -463,6 +475,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'a guest no channel can tell',
     'Marta Silva: No channel can tell them; after Send, no notice line',
   ],
+  noChannelNotSeen: [
+    'a guest no channel can tell, answered',
+    'Marta Silva: On their page · Folake Adeyemi · 09:20 · Not seen yet, no notice line',
+  ],
+  noChannelSeen: [
+    'a guest no channel can tell, answer seen',
+    'Marta Silva: On their page · Folake Adeyemi · 09:20 · Seen 09:31, no notice line',
+  ],
   unnamedGuest: [
     'a guest with no name',
     'Unnamed guest, +57 310 555 0142: Your answer goes on their page. Soirely tells them by WhatsApp.',
@@ -637,6 +657,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'tell guests, too few credits, WhatsApp only, no email',
     '4 guests by WhatsApp alone; 2 wait, and no email line',
   ],
+  tellHeldTexts: [
+    'tell guests, too few credits, texts only',
+    '10 texts will wait; every email still goes',
+  ],
+  tellHeldTextsNoEmail: [
+    'tell guests, too few credits, texts only, no email',
+    '4 guests by text alone; 1 waits, and no email line',
+  ],
   tellQuiet: ['tell guests, quiet hours', 'Texts to 3 people wait until 09:00, their time'],
   tellMerged: [
     'tell guests, two changes',
@@ -664,7 +692,11 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   changeSentLink: ['a new link, opened', 'Your new link: for Kwame Mensah'],
   changeSentGone: [
     'a new link, its guest since gone',
-    'To a guest no longer on the guest list, no recipients remain',
+    'To · A guest no longer on the guest list, no recipients remain',
+  ],
+  changeSentGonePt: [
+    'a new link, its guest since gone, pt on the narrowest phone',
+    'Para stays whole; the audience chip beside it wraps',
   ],
   changeMerged: ['a change, several sent', 'Change · 2 changes'],
   changeDone: ['a change, everyone reached', 'Change · Menu choices to make again, in Done'],

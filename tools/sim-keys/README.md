@@ -12,6 +12,9 @@ Pinned to **Xcode 27.2 (27B52)**. What is known (sc-144449):
   event aimed at the keyboard target (0x64) without an error; it lands when aimed at the main
   display (0x32). What looked like a first key landing was iOS attaching the hardware keyboard,
   which hides the on-screen keyboard and lets Full Keyboard Access draw its ring.
+- Yet Full Keyboard Access moves focus only for keys that stay at 0x64 (sc-164484, qa3's run in
+  #180896). When "focus never moves" with every key landing, set `SIM_KEYS_KEEP_KEYBOARD_TARGET=1`
+  before `qa-env press`; only the value `1` counts, anything else keeps the main-display target.
 - The first key after a boot lands only once iOS has attached the hardware keyboard, a few
   seconds later, so `press` looks again before it calls a key unchanged.
 - A focused text field takes `tab` and `shift+tab` as text (a tab character each) and the arrows

@@ -116,6 +116,8 @@ it('shows each channel’s glyph and the balance on its own line', async () => {
   const credits = screen.getByText(/Texts use 1 credit/);
   expect(credits.textContent).toContain('Balance after sending: 99 credits.');
   expect(credits.querySelector('br')).toBeTruthy();
+  expect(screen.getByText('Message', { exact: true })).toBeTruthy();
+  expect(screen.getByText('Each guest gets this in their own language.')).toBeTruthy();
 });
 
 it('names the Replace link recipient beside the prepared line in a mixed sheet', async () => {
@@ -259,6 +261,26 @@ describe('Tell guests while Soirely has stopped the organisation’s messages (s
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole('note').textContent).toContain('Messages are stopped');
   });
+});
+
+describe('Tell guests by SMS when credits run out', () => {
+  it.each([
+    [1, 1, '1 text will wait until you top up. Every email still goes.'],
+    [1, 10, '10 texts will wait until you top up. Every email still goes.'],
+    [0, 1, '1 text will wait until you top up.'],
+    [0, 10, '10 texts will wait until you top up.'],
+  ])(
+    'shows one hold line for %i email recipients and %i held texts',
+    async (email, held, words) => {
+      sheet(false, undefined, () =>
+        json({ ...FIGURES, toldByEmail: email, toldByTexts: held + 1, textsHeld: held }),
+      );
+
+      expect(await screen.findByText(words)).toBeDefined();
+      expect(screen.getAllByText(/will wait/u)).toHaveLength(1);
+      expect(screen.queryAllByText(/Every email still goes/u)).toHaveLength(email);
+    },
+  );
 });
 
 describe('Tell guests by WhatsApp', () => {

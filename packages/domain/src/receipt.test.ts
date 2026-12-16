@@ -224,8 +224,8 @@ describe('Who it reached (sc-3966)', () => {
       'skipped',
       'optedOut',
       'optedOut',
-      'cant',
-      'cant',
+      'cantBeTold',
+      'cantBeTold',
       'tooLate',
       'stopped',
       'cant',
@@ -301,6 +301,35 @@ describe('whoItReached', () => {
     expect(undone.groups.find(({ group }) => group === 'reached')?.guests[0]?.guestId).toBe('ada');
     expect([marked.reached, undone.reached]).toEqual([1, 1]);
     expect([marked.of, undone.of]).toEqual([5, 5]);
+  });
+
+  it('groups WhatsApp eligibility reasons separately from missing contact details', () => {
+    const who = whoItReached([
+      { guestId: 'no-contact', channel: 'whatsapp', state: 'not_sent', reason: 'no_address' },
+      { guestId: 'us', channel: 'whatsapp', state: 'not_sent', reason: 'us_number' },
+      { guestId: 'no-consent', channel: 'email', state: 'not_sent', reason: 'no_address' },
+      {
+        guestId: 'no-consent',
+        channel: 'whatsapp',
+        state: 'not_sent',
+        reason: 'no_whatsapp_consent',
+      },
+      { guestId: 'delivered', channel: 'whatsapp', state: 'not_sent', reason: 'us_number' },
+      { guestId: 'delivered', channel: 'email', state: 'delivered', reason: null },
+    ]);
+
+    expect(
+      shownGroups(who, 'everyone').map(({ group, guests }) => [
+        group,
+        guests.map(({ guestId }) => guestId),
+      ]),
+    ).toEqual([
+      ['cant', ['no-contact']],
+      ['cantBeTold', ['us', 'no-consent']],
+      ['reached', ['delivered']],
+    ]);
+    expect(showItems(who)).toContainEqual({ key: 'cantBeTold', count: 2 });
+    expect([who.reached, who.of]).toEqual([1, 4]);
   });
 
   it('counts a person reached when an earlier round arrived, whatever the latest one on that channel reads', () => {

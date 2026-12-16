@@ -6,7 +6,7 @@ import type {
   NotSentReason,
 } from '@soirely/api-client';
 import { wallDay } from './calendar.ts';
-import { eventFormat, formatWallDay } from './datetime.ts';
+import { clockText, eventFormat, formatWallDay } from './datetime.ts';
 import { wallDayNumber } from './dayTiles.ts';
 import { visibleLength } from './visibleText.ts';
 
@@ -29,6 +29,13 @@ export function compareCreditsWarnings(a: CreditsWarning, b: CreditsWarning): nu
 }
 
 export type Closed = 'closedDraft' | 'closedEnded';
+
+export function followUpRecipientCount(
+  message: { followUpRecipients?: number | null; noRecipientsLeft?: boolean },
+  people: number,
+): number {
+  return message.followUpRecipients ?? (message.noRecipientsLeft ? 0 : people);
+}
 
 /** Why nothing can be sent on this event: a Draft, or more than 30 days after it finished; a paused one can, so the host can say why. */
 export function closedOf(
@@ -293,7 +300,10 @@ export function rowWhen(at: string, now: Date, locale: string, timeZone: string)
         ? { weekday: 'short' }
         : { month: 'short', day: 'numeric' };
 
-  return eventFormat(locale, { ...shape, timeZone }).format(new Date(at));
+  const format = eventFormat(locale, { ...shape, timeZone });
+  const moment = new Date(at);
+
+  return days <= 0 ? clockText(format, moment) : format.format(moment);
 }
 
 export interface MessageConversation<R> {
@@ -323,15 +333,29 @@ export function conversationsOf<R extends { id: string; follows: string | null }
   });
 }
 
+export type GuestMessageState =
+  'sent' | 'countdown' | 'scheduled' | 'cancelled' | 'too_late' | 'nobody_matched';
+
 /** "Follow-up" starts a conversation's row only while its newest message, a follow-up, is in its ten seconds or still sending; once sent it reads as any row. */
 export function followUpBusy(conversation: {
   messages: readonly unknown[];
-  newest: { state: string; sending: boolean };
+  newest: { state: GuestMessageState; sending: boolean };
 }): boolean {
   return (
     conversation.messages.length > 1 &&
     (conversation.newest.state === 'countdown' || conversation.newest.sending)
   );
+}
+
+/** Where a conversation sits in the list, by its newest message whichever session sent it (sc-3963, sc-182578): Scheduled, in its ten seconds or still going out, or Done. */
+export function listSection(
+  newest: { state: GuestMessageState; sending: boolean } | undefined,
+): 'scheduled' | 'sending' | 'done' {
+  if (newest == null) return 'done';
+  if (newest.state === 'scheduled') return 'scheduled';
+  if (newest.state === 'countdown' || newest.sending) return 'sending';
+
+  return 'done';
 }
 
 export type ReceiptRowMark = 'sending' | 'sent' | 'delivered' | 'bounced' | 'notsent';
@@ -384,7 +408,7 @@ export function formatReceiptMoment(at: string, timeZone: string, locale: string
     timeZone,
   });
 
-  return `${day.format(moment)}, ${time.format(moment)}`;
+  return `${day.format(moment)}, ${clockText(time, moment)}`;
 }
 
 /** The invitation's email for one guest, read from its plain-text part: the letter's lines up to the three answers, the answers' labels, and the lines after them. */

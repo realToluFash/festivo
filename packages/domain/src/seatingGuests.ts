@@ -12,6 +12,7 @@ export function waitingParties(guests: readonly SeatingGuest[]): WaitingParty[] 
   const byId = new Map(guests.map((guest) => [guest.id, guest]));
   const unseated = guests.filter((guest) => guest.seat == null);
   const parties: WaitingParty[] = [];
+  const companionsBySeatedLead = new Map<string, WaitingParty>();
 
   const ordered = [...unseated].sort(
     (a, b) => Number(a.fullName == null) - Number(b.fullName == null) || a.position - b.position,
@@ -29,12 +30,28 @@ export function waitingParties(guests: readonly SeatingGuest[]): WaitingParty[] 
       ledInStead.add(guest.leadId);
       const [lead, ...companions] = ordered.filter((one) => one.leadId === guest.leadId);
       parties.push({ lead: lead ?? guest, companions });
-    } else if (byId.get(guest.leadId)?.seat != null && guest.fullName != null) {
-      parties.push({ lead: guest, companions: [] });
+    } else {
+      const lead = byId.get(guest.leadId);
+
+      if (lead?.seat == null) continue;
+      if (guest.fullName != null) {
+        parties.push({ lead: guest, companions: [] });
+      } else if (lead.reply === 'coming' && guest.reply === 'coming') {
+        const party = companionsBySeatedLead.get(lead.id);
+
+        if (party == null) {
+          companionsBySeatedLead.set(lead.id, {
+            lead: { ...guest, household: lead.fullName },
+            companions: [],
+          });
+        } else {
+          party.companions.push(guest);
+        }
+      }
     }
   }
 
-  return parties;
+  return [...companionsBySeatedLead.values(), ...parties];
 }
 
 /** A guest's name in Seat: an unnamed place of a household coming without its named guest reads as theirs (sc-5223). */
@@ -54,6 +71,10 @@ export function partyTitle(t: Translate, party: WaitingParty): string {
 
 export function peopleInParty(party: WaitingParty): number {
   return 1 + party.companions.length;
+}
+
+export function peopleInParties(parties: readonly WaitingParty[]): number {
+  return parties.reduce((count, party) => count + peopleInParty(party), 0);
 }
 
 /** Without a seat with the other replies off: the tray's count, and the guest list's Unseated (sc-4025). */
