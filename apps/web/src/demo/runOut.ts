@@ -176,7 +176,7 @@ const DOING: Record<Doing, string> = {
 };
 
 export const UNLOADED_LINE =
-  'Who’s waiting and what they can have instead hasn’t loaded. It shows here once the connection is back.';
+  'The guest list and replacement options have not loaded yet. They will appear here when the connection is back.';
 
 export function offlineLine(what: Doing): string {
   return `Needs a connection to ${DOING[what]}. Nothing is kept to send later.`;
