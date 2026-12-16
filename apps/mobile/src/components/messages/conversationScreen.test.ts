@@ -81,7 +81,8 @@ describe('An opened message on its own screen (sc-125896)', () => {
     expect(opened).toMatch(
       /revealCheck=\{\s*Platform\.OS === 'android' &&\s*footShrinks &&\s*followingOpen &&\s*draft\?\.step\.kind === 'check'\s*\}/,
     );
-    expect(foot).toContain('const toEnd = revealCheck ? revealAfterMount : scrollToEnd;');
+    expect(foot).toContain('const reveal = revealCheck || revealCountdown;');
+    expect(foot).toContain('const toEnd = reveal ? revealAfterMount : scrollToEnd;');
     expect(foot).toContain('pendingScroll.current = afterMount(');
   });
 

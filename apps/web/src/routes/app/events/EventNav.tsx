@@ -11,6 +11,8 @@ import { cardTags, listEventOf, shownEvent } from '../../../eventsList.ts';
 import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
 import { canOn } from '../../../session.ts';
 import { PAGE_NEEDS } from './handoff.ts';
+import { countWords } from './messagesConversations.ts';
+import { useMessagesCount } from './useMessagesCount.ts';
 
 export interface InsideEvent {
   eventId: string;
@@ -179,6 +181,8 @@ export function EventNav({
   const event = useShownEvent(inside.eventId);
   const menuLine = useMenuReady(inside.eventId);
   const holds = event ?? (granted != null ? { permissions: granted } : undefined);
+  const counted = useMessagesCount(inside.eventId, seesMessages(holds));
+  const messagesLine = counted == null ? null : countWords(t, counted);
 
   const backToPage = (click: MouseEvent<HTMLAnchorElement>) => {
     onFollow?.();
@@ -205,7 +209,9 @@ export function EventNav({
           const sub =
             area === 'menu' && menuLine != null
               ? t('eventNav.menuReady', { ready: menuLine.ready, count: menuLine.courses })
-              : null;
+              : area === 'messages'
+                ? (messagesLine?.words ?? null)
+                : null;
 
           return (
             <li key={area}>
@@ -215,6 +221,7 @@ export function EventNav({
                   .filter(Boolean)
                   .join(' ')}
                 aria-current={current ? 'page' : undefined}
+                aria-label={area === 'messages' ? messagesLine?.name : undefined}
                 replace={current || (!inside.onPage && !(area === 'overview' && cameFromPage))}
                 state={inside.onPage || cameFromPage ? { fromEventPage: true } : undefined}
                 onClick={area === 'overview' && !inside.onPage ? backToPage : onFollow}

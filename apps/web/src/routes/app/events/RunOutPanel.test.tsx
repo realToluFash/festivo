@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '../../../api.ts';
 import { dateLocale } from '../../../i18n/index.ts';
+import en from '../../../i18n/locales/en.json';
 import { RunOutPanel } from './RunOutPanel.tsx';
 
 const FLAGS = { allergens: [], allergenOther: null, diet: [], dietOther: null };
@@ -84,7 +85,7 @@ it('opens on the alert alone offline and fills the same dialog on reconnect', as
   const { rerender } = render(choicePanel(false, reads));
   const dialog = screen.getByRole('dialog', { name: 'Chicken has run out' });
   expect(within(dialog).getByRole('heading', { name: '9 waiting for a choice' })).toBeTruthy();
-  expect(within(dialog).getByText(/hasn’t loaded/u)).toBeTruthy();
+  expect(within(dialog).getByText(en.service.going.runOut.unloaded)).toBeTruthy();
   expect(within(dialog).queryByRole('button', { name: /Serve|Choose for|Ask/u })).toBeNull();
   expect(dialog.getAttribute('aria-busy')).toBeNull();
 
@@ -96,7 +97,7 @@ it('opens on the alert alone offline and fills the same dialog on reconnect', as
   rerender(choicePanel(true, reads));
   await within(dialog).findByRole('button', { name: 'Choose for Tunde Bakare' });
   expect(screen.getByRole('dialog')).toBe(dialog);
-  expect(within(dialog).queryByText(/hasn’t loaded/u)).toBeNull();
+  expect(within(dialog).queryByText(en.service.going.runOut.unloaded)).toBeNull();
   expect(within(dialog).queryByRole('alert')).toBeNull();
   expect(read).toHaveBeenCalledOnce();
   expect(mark).not.toHaveBeenCalled();

@@ -7,6 +7,7 @@ import { createInstance } from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import en from '../../i18n/locales/en.json';
+import { arrivalFocusKey } from '../../kit/focusAtZero.ts';
 import {
   confirmNewMessage,
   conversationMessage,
@@ -14,8 +15,10 @@ import {
   headLine,
   messagePeople,
   messageTitle,
+  rowLine,
   rowsWithNewMessages,
 } from '../../kit/guestMessages.ts';
+import { keepsNewCountdown } from './keepsNewCountdown.ts';
 
 const page = readFileSync(new URL('./EventMessages.tsx', import.meta.url), 'utf8');
 const t = await createInstance().init({ lng: 'en', resources: { en: { translation: en } } });
@@ -104,8 +107,8 @@ describe('New’s countdown (sc-176552)', () => {
 
   it('feeds the selected message to the conversation heading', () => {
     expect(page).toContain('const countdown = answer.message;');
-    expect(page).toContain(
-      'const conversation = conversationMessage(detail, openId, newMessages);',
+    expect(page).toMatch(
+      /conversationMessage\(\s*detail,\s*openId,\s*newMessages,\s*open\?\.kind === 'message' && openConversation\?\.first\.state === 'sent'\s*\? open\.newCountdown\s*:\s*undefined,\s*\)/,
     );
     expect(page).toContain('const shown = conversation == null ? null : asShown(conversation);');
     expect(page).toContain('messageTitle(t, shown)');
@@ -190,6 +193,75 @@ describe('New’s countdown (sc-176552)', () => {
     );
     expect(listColumn).toMatch(
       /if \(!showListRows\) setList\(\{ kind: 'loading' \}\);\s*again\(\);/,
+    );
+  });
+});
+
+describe('New’s list reads sent before its open conversation (sc-180450)', () => {
+  it.each([
+    ['Band call at five', 'Band call at five'],
+    [null, 'The band plays in the garden.'],
+  ])('keeps the heading and Done row stable with subject %s', (subject, title) => {
+    vi.useFakeTimers({ now: new Date('2026-12-15T09:00:02Z') });
+    const countdown = { ...answer, subject };
+    countdownShows(countdown);
+    const pending = [countdown];
+    const headingOf = (message: GuestMessageDetails | null) =>
+      message == null ? null : [messageTitle(t, message), headLine(t, message, 'en')];
+    const heading = headingOf(conversationMessage(null, countdown.id, pending));
+    expect(heading).toEqual([title, 'To Coming · 12 · on their page · told by Email and SMS']);
+
+    vi.advanceTimersByTime(10_000);
+    const sent = { ...countdown, state: 'sent' as const, sendsAt: null, reached: 12 };
+    const listed = [
+      { ...sent, deliveries: 12 },
+      { ...sent, id: 'older', deliveries: 12 },
+    ];
+    const states = new Map(listed.map((row) => [row.id, row.state]));
+    const remaining = pending.filter((message) => keepsNewCountdown(message, states, null));
+    expect(remaining).toEqual([]);
+
+    const sending = conversationMessage(null, countdown.id, remaining, countdown);
+    expect(headingOf(sending)).toEqual(heading);
+    expect(sending).toBe(countdown);
+    expect(countdownNow(countdown)).toEqual({ sending: true });
+
+    const before = conversationsOf(rowsWithNewMessages(listed, remaining));
+    expect(before.map((row) => row.id)).toEqual([countdown.id, 'older']);
+    const selected = before.find((row) => row.first.id === countdown.id);
+    expect(selected?.newest.state).toBe('sent');
+    expect(rowLine(t, selected!.newest)).toContain('Reached 12 of 12');
+
+    const confirmed = conversationMessage(sent, countdown.id, remaining, countdown);
+    expect(confirmed).toBe(sent);
+    expect(headingOf(confirmed)).toEqual(heading);
+    expect(
+      conversationsOf(rowsWithNewMessages(listed, confirmNewMessage(remaining, sent))),
+    ).toEqual(before);
+  });
+});
+
+describe('focus when a New countdown opens the conversation (sc-180438)', () => {
+  it('skips the heading move both before and after the New conversation read lands', () => {
+    const key = `message.${answer.id}`;
+    expect(arrivalFocusKey(key, false, true)).toBe('');
+    expect(arrivalFocusKey(key, true, true)).toBe('');
+  });
+
+  it('keeps the regular heading arrival when the host opens a sent conversation from the list', () => {
+    const key = `message.${answer.id}`;
+    const loaded = arrivalFocusKey(key, true, false);
+    expect(loaded).not.toBe('');
+    expect(loaded).not.toBe(arrivalFocusKey(key, false, false));
+    expect(page).toMatch(/setOpen\(\(was\) => \(\{\s*kind: 'message',\s*id: first.id,/);
+  });
+
+  it('uses the send opening for Cancel and skips the heading timer for that opening', () => {
+    expect(page).toMatch(
+      /setOpen\(\{\s*kind: 'message',\s*id: answer\.id,\s*openedOnCancel: answer\.goesAt != null,\s*newCountdown: countdown\?\.state === 'countdown' \? countdown : undefined,\s*\}\);\s*setTimeout\(\(\) => moveScreenReaderFocus\(cancelRefOf\(answer\.id\)\.current\), SETTLED_MS\);/,
+    );
+    expect(page).toMatch(
+      /const arrived = arrivalFocusKey\(\s*backKey,\s*detail\?\.id === openId,\s*open\?\.kind === 'message' && open\.openedOnCancel === true,\s*\);\s*useEffect\(\(\) => \{\s*if \(arrived === ''\) return undefined;[\s\S]*?moveScreenReaderFocus\(headRef\.current \?\? chipRef\.current\);[\s\S]*?\}, \[arrived, focusMessage\]\);/,
     );
   });
 });

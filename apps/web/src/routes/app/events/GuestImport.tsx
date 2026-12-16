@@ -1498,17 +1498,87 @@ function useInFile() {
   };
 }
 
+const ENGLISH_COUNTRIES_WITH_ARTICLE = new Set([
+  'GB',
+  'US',
+  'AE',
+  'NL',
+  'PH',
+  'BS',
+  'GM',
+  'DO',
+  'CF',
+  'KM',
+  'MV',
+  'MH',
+  'SB',
+]);
+
+const SPANISH_COUNTRY_ARTICLES = new Map([
+  ['AC', 'la'],
+  ['AE', 'los'],
+  ['AX', 'las'],
+  ['BQ', 'el'],
+  ['BS', 'las'],
+  ['CC', 'las'],
+  ['CD', 'la'],
+  ['CF', 'la'],
+  ['CK', 'las'],
+  ['CX', 'la'],
+  ['DO', 'la'],
+  ['FK', 'las'],
+  ['FO', 'las'],
+  ['GB', 'el'],
+  ['IM', 'la'],
+  ['IN', 'la'],
+  ['IO', 'el'],
+  ['KM', 'las'],
+  ['KY', 'las'],
+  ['LB', 'el'],
+  ['MH', 'las'],
+  ['MP', 'las'],
+  ['MV', 'las'],
+  ['NF', 'la'],
+  ['NL', 'los'],
+  ['PH', 'las'],
+  ['SB', 'las'],
+  ['SC', 'las'],
+  ['TC', 'las'],
+  ['US', 'los'],
+  ['VA', 'la'],
+  ['VG', 'las'],
+  ['VI', 'las'],
+]);
+
+const SPANISH_FULL_COUNTRY_ARTICLES = new Map([
+  ['HK', 'la'],
+  ['MO', 'la'],
+  ['PS', 'los'],
+]);
+
 function useSentence(pasted = false) {
   const { t } = useTranslation();
-  const region = (code: string | null | undefined) => {
+  const countryInSentence = (code: string | null | undefined, kind: 'noCode' | 'phoneLength') => {
     if (code == null) return null;
     try {
-      return (
-        new Intl.DisplayNames([currentLocale()], {
-          type: 'region',
-          ...(pasted ? { style: 'short' as const } : {}),
-        }).of(code) ?? null
-      );
+      const locale = currentLocale();
+      const spanishLength = locale === 'es' && kind === 'phoneLength';
+      const name = new Intl.DisplayNames([locale], {
+        type: 'region',
+        style: pasted ? 'short' : 'long',
+      }).of(code);
+      if (name == null) return null;
+      if (spanishLength) {
+        const article =
+          (pasted ? undefined : SPANISH_FULL_COUNTRY_ARTICLES.get(code)) ??
+          SPANISH_COUNTRY_ARTICLES.get(code);
+        return article == null ? name : `${article} ${name}`;
+      }
+      if (locale !== 'en') return name;
+      if (ENGLISH_COUNTRIES_WITH_ARTICLE.has(code)) return `the ${name}`;
+
+      const longName = pasted ? new Intl.DisplayNames(['en'], { type: 'region' }).of(code) : name;
+      return longName?.endsWith('Islands') ? `the ${name}` : name;
     } catch {
       return null;
     }
@@ -1534,13 +1604,13 @@ function useSentence(pasted = false) {
             problem.fixes.some((fix) => fix.key === 'addCode')
               ? 'guestImport.paste.noCode'
               : 'guestImport.paste.noCodeInvalid',
-            { code: detail.code, country: region(detail.country) },
+            { code: detail.code, country: countryInSentence(detail.country, problem.kind) },
           );
         return detail.code == null || detail.code === ''
           ? t('guestImport.sentence.noCodeNone')
           : t('guestImport.sentence.noCode', { code: detail.code });
       case 'phoneLength': {
-        const country = region(detail.country);
+        const country = countryInSentence(detail.country, problem.kind);
         const long = detail.too === 'long';
         if (country == null)
           return t(

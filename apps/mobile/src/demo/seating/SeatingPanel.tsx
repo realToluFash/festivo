@@ -35,6 +35,7 @@ import {
   titleLine,
   trayCount,
   trayShown,
+  withoutCount,
 } from './SeatingModel.ts';
 import { FieldBox, Notice, SelectBox, StateMark, Swatch, markOf } from './SeatingParts.tsx';
 import {
@@ -460,6 +461,7 @@ function SectionForm({ m, go }: { m: Seating; go: Go }) {
         off={off}
         onText={(name) => go({ type: 'sectionName', name })}
         onDone={() => (adding ? undefined : go({ type: 'sectionApply' }))}
+        onSubmit={adding ? () => go({ type: 'sectionAdd' }) : undefined}
         testID="seating.section.name"
       />
       <Text size={tokens.typeButton.size} weight="medium">
@@ -967,7 +969,7 @@ export function Tray({
 }) {
   const pickable = editable(m);
   const shown = trayShown(m);
-  const count = trayCount(m.tray);
+  const count = withoutCount(m);
   const undecided = NOT_SURE_OR_NO_REPLY - (trayCount(NOT_YET) - trayCount(m.notYet));
   const notYet = m.notYet.length > 0 && (
     <View style={styles.switchRow}>

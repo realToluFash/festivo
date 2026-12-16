@@ -191,6 +191,7 @@ export const MESSAGES_STATES = [
   'countdown',
   'cancelled',
   'sending',
+  'sentListFirst',
   'sent',
   'failed',
   'reached',
@@ -557,6 +558,8 @@ export interface Messages {
   matching: boolean;
   when: boolean;
   untold: boolean;
+  /** Only this thread id is listed as sent, so a later New lists as written. */
+  listSent?: string;
   /** The list did not load (sc-3974): only the Automatic messages row stays, above Try again. */
   notLoaded: boolean;
   telling: boolean;
@@ -1420,6 +1423,14 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return { ...BASE, open: parking, filter: 'bounced' };
     case 'resendInvited':
       return { ...BASE, open: { kind: 'many', key: 'invite' }, resending: true };
+    case 'sentListFirst':
+      return {
+        ...BASE,
+        thread: NEW_THREAD,
+        draft: { ...sampleDraft('sending'), wait: SENDING_SECONDS },
+        open: { kind: 'draft' },
+        listSent: NEW_THREAD.id,
+      };
     case 'resendSent':
       return {
         ...BASE,
@@ -2581,6 +2592,10 @@ export function awaySaidAtOpen(m: Pick<Messages, 'kept' | 'draft'>): number {
   return m.draft?.step === 'write' ? 0 : m.kept.filter((one) => one.away === true).length;
 }
 
+function listedSent(draft: Draft): Draft {
+  return { ...draft, step: 'sent', wait: null, outcome: 'sent' };
+}
+
 export function ownThreads(m: Messages): Own[] {
   const active =
     m.thread != null && m.thread.base == null && m.draft != null
@@ -2590,7 +2605,22 @@ export function ownThreads(m: Messages): Own[] {
     .filter((one) => one.base == null)
     .map(({ draft, ...thread }) => ({ id: thread.id, thread, draft }));
 
-  return [...active, ...kept];
+  return [...active, ...kept].map((own) =>
+    own.id === m.listSent ? { ...own, draft: listedSent(own.draft) } : own,
+  );
+}
+
+export function sameOpen(m: Messages, id: RowId): boolean {
+  const open = m.open;
+  if (open == null) return false;
+  if (open.kind === 'reached')
+    return open.of === 'draft'
+      ? id.kind === 'draft' && m.thread?.id === id.id
+      : id.kind === 'many' && id.key === (open.of === 'before' ? 'auto' : open.of);
+  if (open.kind === 'draft' || id.kind === 'draft')
+    return open.kind === id.kind && id.kind === 'draft' && m.thread?.id === id.id;
+
+  return open.kind === id.kind && open.key === id.key;
 }
 
 export interface Sections {

@@ -119,10 +119,13 @@ describe('Service on a tablet upright (sc-114849)', () => {
 
   it('hands focus back to what opened the card: the tile, the List row or Go to table', () => {
     expect(room).toMatch(/cardBack\.current = tiles\.current\.get\(closed\.keys \?\? ''\)/u);
-    expect(room).toMatch(/setPanel\(openedPanel\(key, top, from\)\);/u);
+    expect(room).toMatch(/const next = openedPanel\(key, top, from\);[\s\S]*?setPanel\(next\);/u);
     expect(room).toMatch(/onOpen=\{\(key\) => openPanel\(key\)\}/u);
     expect(room).toMatch(/ref=\{tileRef\(`go\.\$\{alert\.id\}`\)\}/u);
-    expect(room).toMatch(/onGo=\{\(alert\) => \{\s*const from = `go\.\$\{alert\.id\}`;/u);
+    expect(room).toContain('onGo={(alert) => void openFromAlert(alert)}');
+    expect(room).toMatch(
+      /async function openFromAlert[^\n]*\n\s*const from = `go\.\$\{alert\.id\}`;/u,
+    );
     expect(room).toMatch(/openPanel\(\s*alert\.table,[^;]*\bfrom,\s*true,?\s*\);/u);
   });
 

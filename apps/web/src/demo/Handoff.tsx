@@ -159,10 +159,12 @@ function HandoffMenu({
     <MenuSheet id={id} person={VIEWERS.folake} tell={tell} onClose={onClose}>
       {handoff.kind === 'event' ? (
         <nav className="ev-side-nav" aria-label={handoff.name}>
-          <Link className="today-place ev-side-back" to="/demo/events" onClick={onClose}>
-            <Glyph name="back" size={17} weight={2.4} />
-            {HW.events}
-          </Link>
+          <div className="ev-side-event">
+            <Link className="today-place ev-side-back" to="/demo/events" onClick={onClose}>
+              <Glyph name="back" size={17} weight={2.4} />
+              {HW.events}
+            </Link>
+          </div>
           <ul className="today-places">
             {NAV_AREAS.map((area) => {
               const current = area === handoff.area;

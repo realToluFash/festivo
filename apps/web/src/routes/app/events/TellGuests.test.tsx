@@ -116,6 +116,8 @@ it('shows each channel’s glyph and the balance on its own line', async () => {
   const credits = screen.getByText(/Texts use 1 credit/);
   expect(credits.textContent).toContain('Balance after sending: 99 credits.');
   expect(credits.querySelector('br')).toBeTruthy();
+  expect(screen.getByText('Message', { exact: true })).toBeTruthy();
+  expect(screen.getByText('Each guest gets this in their own language.')).toBeTruthy();
 });
 
 it('names the Replace link recipient beside the prepared line in a mixed sheet', async () => {

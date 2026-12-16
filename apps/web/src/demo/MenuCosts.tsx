@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Switch } from '../components/GeneralParts.tsx';
+import { measureSaveBar } from '../routes/app/events/costSaveBar.ts';
 import { NotFound } from '../routes/public/NotFound.tsx';
 import { AssistantAside, AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
 import { panelStateOf, startOf } from './assistantPanel.ts';
@@ -224,6 +225,17 @@ interface Page {
   answer: Answer;
 }
 
+/** The whole field when it fits; when it does not (320 px, a refusal over two lines), the input and its refusal, giving up the caption. */
+function reveal(field: Element) {
+  field.scrollIntoView?.({ block: 'nearest' });
+  const error = field.querySelector('.mcost-error');
+  const input = field.querySelector('input');
+  if (error == null || input == null) return;
+  const cut = () => input.getBoundingClientRect().top < 0;
+  error.scrollIntoView?.({ block: cut() ? 'end' : 'nearest' });
+  if (cut()) input.scrollIntoView?.({ block: 'start' });
+}
+
 const dayOf = (at: string): string =>
   new Intl.DateTimeFormat('en', {
     weekday: 'long',
@@ -309,7 +321,21 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
     const held = bar.current;
     const room = form.current;
     if (held == null || room == null) return undefined;
-    const measure = () => room.style.setProperty('--mcostBar', `${held.offsetHeight}px`);
+    let height = 0;
+    const measure = () => {
+      const nextHeight = measureSaveBar(room, held);
+      const growth = height === 0 ? 0 : nextHeight - height;
+      height = nextHeight;
+      if (growth === 0) return;
+
+      const field = document.activeElement?.closest('.mcost-field');
+      if (field == null || !room.contains(field)) return;
+      const barTop = held.getBoundingClientRect().top;
+      const { top, bottom } = field.getBoundingClientRect();
+      const was =
+        growth > 0 ? bottom > barTop && bottom <= barTop + growth : bottom > 0 && top < barTop;
+      if (was) reveal(field);
+    };
     measure();
     if (typeof ResizeObserver === 'undefined') return undefined;
     const watch = new ResizeObserver(measure);
@@ -330,7 +356,7 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
       return;
     }
     target.focus({ preventScroll: true });
-    field.scrollIntoView?.({ block: 'nearest' });
+    reveal(field);
   });
 
   useEffect(() => {
@@ -392,7 +418,16 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
     .filter((course) => course.rows.length > 0);
 
   return (
-    <form ref={form} className="mcost-form" noValidate onSubmit={save}>
+    <form
+      ref={form}
+      className="mcost-form"
+      noValidate
+      onSubmit={save}
+      onFocus={(event) => {
+        const field = event.target.closest('.mcost-field');
+        if (field != null) reveal(field);
+      }}
+    >
       <Link id="mcost-back" className="mcost-back" to={MENU_AT}>
         <Glyph name="back" size={16} weight={2.4} />
         {CSW.backToMenu}
@@ -578,7 +613,7 @@ function CostLine({
           </div>
         </div>
         {error != null && (
-          <p id={`${id}-error`} className="desk-error">
+          <p id={`${id}-error`} className="desk-error mcost-error">
             <Glyph name="alert" size={15} weight={2.2} />
             {error}
           </p>

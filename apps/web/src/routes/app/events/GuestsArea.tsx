@@ -132,7 +132,7 @@ import {
   SelectBar,
   SelectedSaid,
 } from './GuestSelect.tsx';
-import { useGuestDockFocus } from './guestDockFocus.ts';
+import { useGuestDockFocus, useRevealAfterRemoval } from './guestDockFocus.ts';
 import { SeatChooser, SeatResultLine, SeatSection, SeatTools } from './GuestSeating.tsx';
 import {
   type SeatedResult,
@@ -160,6 +160,7 @@ import {
   shownGuests,
 } from './guestSelect.ts';
 import { choiceLine, groupChipsOf, groupRefusal, listOpen, refusedLine } from './guestGroups.ts';
+import { GuestConversationRow } from './GuestConversationRow.tsx';
 import { GuestColumn, ReplyMark, guestAddress } from './GuestColumn.tsx';
 import { askAgainRow, decideRow, repliesOf } from './guestReplyBy.ts';
 import {
@@ -877,6 +878,7 @@ export function GuestsArea({
   const undoing = line?.kind === 'removed' && removal != null;
   const bar = manages && picked.size > 0 && (line == null || line.kind === 'undone');
   useGuestDockFocus(page, dock, bar || line != null || assigned != null);
+  useRevealAfterRemoval(page, dock, line?.kind === 'removed' ? line.removed : null);
   // sc-50772: a removal that took everyone off reads as the empty event, its line above the card until Undo or its end.
   const showsList = guests.length > 0 || (line != null && !emptied);
 
@@ -1613,6 +1615,11 @@ export function GuestsArea({
                           invites={invites}
                           draft={phase === 'draft'}
                           flagged={flagged.has(open)}
+                          conversationSection={
+                            manages && canOn(event, 'messages.read') ? (
+                              <GuestConversationRow key={open} eventId={event.id} guestId={open} />
+                            ) : null
+                          }
                           seatSection={
                             seatPlan == null ? null : (
                               <SeatSection

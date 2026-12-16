@@ -527,6 +527,13 @@ export function peopleIn(party: Party): number {
   return (party.behind === true ? 0 : 1) + party.companions.length;
 }
 
+/** Without a seat's count: everyone in the rows it lists, the undecided too while Not sure yet is on (sc-177723). */
+export function trayPeople(tray: readonly Party[], unsure: boolean): number {
+  return tray
+    .filter((party) => unsure || party.reply === 'coming')
+    .reduce((sum, party) => sum + peopleIn(party), 0);
+}
+
 /** The summary line's numbers, as sc-103 counts them: seated and coming are Coming guests only, so a seated Not sure yet guest counts in neither. */
 export function planSummary(
   plan: Plan,

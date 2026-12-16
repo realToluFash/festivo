@@ -160,7 +160,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     const panel = source.slice(source.indexOf('function Panel('));
 
     expect(source).toMatch(
-      /const panelRun = docked \? panelStops\(panelButtons, barRefs\.length\) : \[\];\s*useFocusChain\(\[stops, intoPlan\(pageTop, stops\), panelRun\], stopNode\);/u,
+      /const panelRun = docked \? panelStops\(panelButtons \?\? \[\], barRefs\.length\) : \[\];\s*useFocusChain\(\[stops, intoPlan\(pageTop, stops\), panelRun\], stopNode\);/u,
     );
     expect(source).toMatch(
       /const panelBack = Platform\.OS === 'android' && docked && \(\s*<Pressable\s*ref=\{tileRef\(PANEL_BACK\)\}\s*onFocus=\{panelBackFocused\}\s*onBlur=\{\(\) => gate\(PANEL_BACK, false\)\}\s*focusable=\{false\}\s*accessible=\{false\}\s*importantForAccessibility="no-hide-descendants"/u,
@@ -295,7 +295,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
   });
 
   it('offers no Alerts and no request action without service.manage', () => {
-    expect(source).toMatch(/openTable == null && read\.manage && alertsCard/u);
+    expect(source).toMatch(/\(openTable == null \|\| keepAlerts\) && read\.manage && alertsCard/u);
     expect(source).toMatch(/columnOrder\(view, \{[^}]*manage: read\.manage \}\)/u);
     expect(source).toMatch(/const alerts = read\.manage && started \? roomAlerts\(read\) : \[\];/u);
     expect(source).toMatch(/room=\{\{ top, manage: read\.manage, keysToClose \}\}/u);

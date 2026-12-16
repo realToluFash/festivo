@@ -168,6 +168,79 @@ describe('Costs (sc-164045)', () => {
     expect(field('c-moimoi').getAttribute('aria-invalid')).toBe('false');
   });
 
+  it('scrolls the whole cost field into view whenever its input receives focus', SLOW, async () => {
+    await open('costsInvalid');
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const first = field('c-pepper');
+    const refused = field('c-jollof/v-veg');
+
+    try {
+      first.focus();
+      expect(scrolled.mock.contexts.at(-1)).toBe(first.closest('.mcost-field'));
+      expect(scrolled).toHaveBeenLastCalledWith({ block: 'nearest' });
+
+      refused.focus();
+      const wrapper = refused.closest('.mcost-field');
+      expect(scrolled.mock.contexts.slice(-2)).toEqual([
+        wrapper,
+        wrapper?.querySelector('.mcost-error'),
+      ]);
+      expect(scrolled).toHaveBeenLastCalledWith({ block: 'nearest' });
+    } finally {
+      scrolled.mockRestore();
+    }
+  });
+
+  it('scrolls a focused field when Save costs grows over it', SLOW, async () => {
+    const observers = new WeakMap<Element, () => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly measure: () => void) {}
+
+        observe(target: Element) {
+          observers.set(target, this.measure);
+        }
+
+        disconnect = vi.fn();
+      },
+    );
+
+    try {
+      await open('costsLive');
+      const input = screen.getByRole('textbox', { name: 'Meat pie' });
+      const wrapper = input.closest('.mcost-field');
+      const bar = screen.getByRole('button', { name: CSW.saveCosts }).closest('.mcost-bar');
+      if (!(bar instanceof HTMLElement) || wrapper == null) {
+        throw new Error('Expected the Meat pie field and Save costs bar');
+      }
+      const resize = observers.get(bar);
+      if (resize == null) throw new Error('Expected Save costs to be observed');
+
+      const height = vi.spyOn(bar, 'offsetHeight', 'get').mockReturnValue(77);
+      const barBounds = vi
+        .spyOn(bar, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(0, 723, 390, 77));
+      vi.spyOn(wrapper, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 655, 390, 60));
+      resize();
+      input.focus();
+      const scrolled = vi.spyOn(wrapper, 'scrollIntoView');
+
+      resize();
+      expect(scrolled).not.toHaveBeenCalled();
+
+      height.mockReturnValue(118);
+      barBounds.mockReturnValue(new DOMRect(0, 682, 390, 118));
+      resize();
+
+      expect(document.activeElement).toBe(input);
+      expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('clears a field of the page bottom padding as well as the bar at a desk, as the product does (sc-177835)', () => {
     const desk = mediaBlock('(width > 40rem)', stylesheet(import.meta.dirname, 'menuCosts.css'));
     const product = mediaBlock(
@@ -196,6 +269,30 @@ describe('Costs (sc-164045)', () => {
     save();
     expect(said()).toBe(CSW.saved(3));
   });
+
+  it(
+    'brings the last row’s input and its whole API refusal into view together (sc-181282)',
+    SLOW,
+    async () => {
+      const top = vi.spyOn(HTMLInputElement.prototype, 'getBoundingClientRect');
+      top.mockReturnValue(new DOMRect(0, -18, 288, 52));
+      const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+      try {
+        await open('costsRefusedLast');
+        expect(said()).toBe(CSW.kept);
+        expect(document.activeElement?.id).toBe(fieldId('c-pie'));
+        const error = document.getElementById(`${fieldId('c-pie')}-error`);
+        expect(error?.textContent).toBe(CSW.notSaved);
+        const calls = scrolled.mock.contexts.map((at, n) => [at, scrolled.mock.calls[n]?.[0]]);
+        expect(calls).toContainEqual([error, { block: 'end' }]);
+        expect(calls).toContainEqual([field('c-pie'), { block: 'start' }]);
+      } finally {
+        vi.restoreAllMocks();
+      }
+      save();
+      expect(said()).toBe(CSW.saved(4));
+    },
+  );
 
   it('keeps the numbers and shows the new code after a currency change', SLOW, async () => {
     await open('costsCurrency');

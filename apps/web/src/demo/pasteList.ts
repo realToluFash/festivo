@@ -34,6 +34,8 @@ export const CHECKS = [
   '+234 803 123 4567 +2',
   'ada@nodot 0805 222 3333',
   '0803 444 5555 / 0705 666 7777',
+  'Mark Lee +1 202 555',
+  'Sanne de Vries +31 6 1234',
 ].join('\n');
 
 /** sc-3781's existing guests, for a paste to meet: the event's list as the demo has it. Sample, not spec. */
@@ -168,7 +170,8 @@ const COUNTRIES: readonly { code: string; country: string; digits: number }[] = 
   { code: '234', country: 'Nigeria', digits: 10 },
   { code: '233', country: 'Ghana', digits: 9 },
   { code: '44', country: 'the UK', digits: 10 },
-  { code: '1', country: 'the US and Canada', digits: 10 },
+  { code: '1', country: 'the US', digits: 10 },
+  { code: '31', country: 'the Netherlands', digits: 9 },
 ];
 
 export function codedLength(written: string): {
@@ -252,7 +255,7 @@ export const PW = {
     noName: 'No name',
     noCode: 'Phone without a country code',
     numbers: 'Phone',
-    phoneLength: 'Phone too short or long for its country',
+    phoneLength: 'Phone number too short or too long',
     email: 'Email',
     onList: 'Already on the list',
     gone: 'Not accepted',
@@ -272,9 +275,8 @@ export const PW = {
   noCode: (org: Org, add: boolean) =>
     add
       ? `This number has no country code. The event’s organisation is in ${org.country}, where numbers start ${org.code}.`
-      : `This number has no country code, and it isn’t a ${org.country} number with ${org.code}.`,
-  numbers: (count: number) =>
-    `This line holds ${figure(count)} numbers, and a guest has one. Choose the one to keep.`,
+      : `This number has no country code and is invalid for ${org.country} (${org.code}).`,
+  numbers: (count: number) => `This line has ${figure(count)} phone numbers. Choose one to keep.`,
   phoneLength: (too: 'short' | 'long', country: string | null) =>
     country == null ? `This number is too ${too}.` : `This number is too ${too} for ${country}.`,
   email: (typed: string) => `“${typed}” isn’t an email address.`,

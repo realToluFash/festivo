@@ -1,0 +1,24 @@
+# sc-177185: the Tell guests sheet's Sent by figures for ${EV}, a live event with an untold change. Run with batch --lang.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.untold.tell'
+    timeout: 30000
+- tapOn:
+    id: 'messages.untold.tell'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.tell.cost'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: 'messages.tell.figures'
+    direction: DOWN
+    visibilityPercentage: 100
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.tell.figures'
+- takeScreenshot: sent-by

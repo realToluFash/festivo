@@ -146,10 +146,10 @@ final class AssistantBudgetTest extends ApiTestCase
         $this->concluded('Summer gala', 'gala', '2026-06-11', ['Photographer' => '900']);
         $this->concluded('Naira wedding', 'wedding', '2026-07-11', ['Photographer' => '500000'], 'NGN');
 
-        self::assertSame(['1 past budget'], $this->chat('Read it', [$this->uri('/budget/history')])['data']['lookedAt']);
+        self::assertSame(["1\u{00A0}past budget"], $this->chat('Read it', [$this->uri('/budget/history')])['data']['lookedAt']);
 
         $other = $this->newEvent('A gathering', 'other', '2027-11-01');
-        self::assertSame(['2 past budgets'], $this->chat('Read it', ['soirely://events/' . $other . '/budget/history'], event: $other)['data']['lookedAt']);
+        self::assertSame(["2\u{00A0}past budgets"], $this->chat('Read it', ['soirely://events/' . $other . '/budget/history'], event: $other)['data']['lookedAt']);
     }
 
     #[Test]
@@ -162,7 +162,7 @@ final class AssistantBudgetTest extends ApiTestCase
         self::onEvent($lead, $led, EventRole::Lead);
         $this->asker = $lead;
 
-        self::assertSame(['1 past budget'], $this->chat('Read it', [$this->uri('/budget/history')])['data']['lookedAt']);
+        self::assertSame(["1\u{00A0}past budget"], $this->chat('Read it', [$this->uri('/budget/history')])['data']['lookedAt']);
         $parts = $this->draft([
             ['name' => 'Photographer', 'category' => 'photography', 'basis' => 'fixed', 'rate' => '1'],
             ['name' => 'Cake', 'category' => 'catering', 'basis' => 'fixed', 'rate' => '250'],
@@ -178,7 +178,7 @@ final class AssistantBudgetTest extends ApiTestCase
     public function withoutVendorsThereIsNoHistoryAndEveryLineIsAGuess(): void
     {
         $this->concluded('Spring wedding', 'wedding', '2026-04-11', ['Photographer' => '1800']);
-        self::assertSame(['1 past budget'], $this->chat('Read it', [$this->uri('/budget/history')])['data']['lookedAt']);
+        self::assertSame(["1\u{00A0}past budget"], $this->chat('Read it', [$this->uri('/budget/history')])['data']['lookedAt']);
 
         $this->dropVendorsFromThePlan();
 

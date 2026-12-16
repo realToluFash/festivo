@@ -1,6 +1,5 @@
 import {
   ApiError,
-  type CoveredRecord,
   type TheirDataPage,
   type TheirStart,
   asTheirDataPage,
@@ -14,7 +13,14 @@ import { Ask, Head, Note, RowWords, Tag, TextAction } from '../../../components/
 import { dateLocale } from '../../../i18n/index.ts';
 import { meshFor } from '../../../mesh.ts';
 import { saveArchive } from './exportAllData.ts';
-import { THEIR_POLL_MS, coveredLine, coversLine, erasedName, isTurning } from './theirData.ts';
+import {
+  THEIR_POLL_MS,
+  coveredLine,
+  coveredTitles,
+  coversLine,
+  erasedName,
+  isTurning,
+} from './theirData.ts';
 import './theirData.css';
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; page: TheirDataPage };
@@ -201,7 +207,7 @@ export function TheirData({
         </StatusLine>
       )}
       <Note>{coversLine(t, shown, organisation)}</Note>
-      <CoveredRows records={shown.records} />
+      <CoveredRows page={shown} />
       <Note>{t('theirData.notTheirs')}</Note>
       {shown.erasing ? (
         <Turning words={t('theirData.erasing')} />
@@ -238,7 +244,7 @@ export function TheirData({
             {changed === 'erase' && (
               <StatusLine kind="refused">{t('theirData.changed')}</StatusLine>
             )}
-            <CoveredRows records={shown.records} compact />
+            <CoveredRows page={shown} compact />
             <p className="dc-erase-undone">{t('theirData.undone')}</p>
           </div>
         </Ask>
@@ -247,19 +253,14 @@ export function TheirData({
   );
 }
 
-function CoveredRows({
-  records,
-  compact = false,
-}: {
-  records: readonly CoveredRecord[];
-  compact?: boolean;
-}) {
+function CoveredRows({ page, compact = false }: { page: TheirDataPage; compact?: boolean }) {
   const { t } = useTranslation();
   const locale = dateLocale();
+  const titles = coveredTitles(t, page);
 
   return (
     <ul className={compact ? 'desk-rows dc-covered is-compact' : 'desk-rows dc-covered'}>
-      {records.map((one) => (
+      {page.records.map((one, index) => (
         <li key={one.id} className={one.companionOf == null ? 'desk-row' : 'desk-row dc-companion'}>
           {one.companionOf == null && (
             <span
@@ -268,7 +269,7 @@ function CoveredRows({
             />
           )}
           <RowWords
-            title={one.name ?? t('theirData.erasedGuest')}
+            title={titles[index]}
             tag={one.deletedEvent && <Tag kind="ended" word={t('theirData.deletedEvent')} />}
             lines={[coveredLine(t, one, locale)]}
           />

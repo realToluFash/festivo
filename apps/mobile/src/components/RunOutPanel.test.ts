@@ -161,9 +161,7 @@ it('shows the alert count and refuses Mark available again in the unloaded offli
 
     const unloaded = container.querySelector('[data-testid="runOut.unloaded"]');
     expect(unloaded?.textContent).toContain('9 waiting for a choice');
-    expect(unloaded?.textContent).toContain(
-      'Who’s waiting and what they can have instead hasn’t loaded.',
-    );
+    expect(unloaded?.textContent).toContain(en.service.going.runOut.unloaded);
     const actions = [...container.querySelectorAll('button')].filter(
       (button) => button.textContent !== '',
     );

@@ -6,6 +6,7 @@ import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { cssRule, mediaBlock, stylesheet } from '../test-styles.ts';
 import { OFFLINE_LINE } from './howItsGoing.ts';
+import { UNLOADED_LINE } from './runOut.ts';
 import { OFFLINE_LINE as SERVICE_OFFLINE_LINE } from './serviceFire.ts';
 
 const tested = config();
@@ -440,7 +441,7 @@ describe('/demo/how-its-going with guests asked at the table (sc-59426)', () => 
     await open('runOutOfflineUnloaded');
     const p = panel();
     expect(within(p).getByRole('heading', { name: '9 waiting for a choice' })).toBeTruthy();
-    expect(within(p).getByText(/hasn’t loaded/)).toBeTruthy();
+    expect(within(p).getByText(UNLOADED_LINE)).toBeTruthy();
     expect(
       within(p).getByText(
         'Needs a connection to mark Chicken available again. Nothing is kept to send later.',
@@ -454,7 +455,7 @@ describe('/demo/how-its-going with guests asked at the table (sc-59426)', () => 
     await open('runOutOfflineUnloaded');
     fireEvent.click(screen.getByRole('button', { name: 'Back online' }));
     const p = panel();
-    expect(within(p).queryByText(/hasn’t loaded/)).toBeNull();
+    expect(within(p).queryByText(UNLOADED_LINE)).toBeNull();
     expect(within(p).getByRole('heading', { name: 'Waiting for a choice · 9' })).toBeTruthy();
     expect(within(p).getAllByRole('button', { name: /Choose for/ }).length).toBeGreaterThan(0);
   });

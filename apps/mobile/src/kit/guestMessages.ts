@@ -23,6 +23,7 @@ import {
   emailFailed,
   eventFormat,
   formatEventClock,
+  formatEventShortDay,
   formatWallClock,
   listFormat,
   messageDayAt,
@@ -40,6 +41,7 @@ import {
   conditionKey,
   untoldKeys,
   type Who,
+  wallDay,
   whatsAppFailed,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -69,6 +71,17 @@ export function sentMessageTime(
   return dayLineWords(messageDayAt(message), now, locale, timeZone) === null
     ? formatEventClock(message.sentAt, timeZone, locale)
     : messageDateTime(message.sentAt, timeZone, locale);
+}
+
+export function beforeDeliveryWhen(
+  at: string,
+  now: Date,
+  timeZone: string,
+  locale: string,
+): string {
+  return wallDay(at, timeZone) === wallDay(now, timeZone)
+    ? formatEventClock(at, timeZone, locale)
+    : formatEventShortDay(at, timeZone, locale);
 }
 
 export const TO_CHOICES = ['all', 'coming', 'notReplied'] as const;
@@ -284,6 +297,30 @@ export function answering(going: Going | undefined): boolean {
   return going?.notSent === null;
 }
 
+type FollowUpDraft = {
+  written: Written;
+  step:
+    | { kind: 'write' | 'checking' }
+    | { kind: 'check'; channels: readonly GuestMessageChannel[]; going?: Going | undefined };
+};
+
+export function confirmCheckedFollowUp<Draft extends FollowUpDraft>(
+  draft: Draft | null,
+  confirmed: { current: Draft | null },
+  send: (written: Written) => void,
+): void {
+  if (
+    draft?.step.kind !== 'check' ||
+    answering(draft.step.going) ||
+    !countedFor(draft.step.channels, draft.written.channels) ||
+    confirmed.current === draft
+  )
+    return;
+
+  confirmed.current = draft;
+  send(draft.written);
+}
+
 /** A refusal in its words: the app's own line, or Soirely's when it names a conflict. */
 export function refusalWords(
   problem: Extract<SendProblem, { kind: 'refused' }>,
@@ -342,13 +379,14 @@ export function conversationMessage(
   detail: GuestMessageDetails | null,
   openId: string | null,
   newMessages: readonly GuestMessageDetails[],
+  newCountdown?: GuestMessageDetails,
 ): GuestMessageDetails | null {
   if (openId == null) return null;
   const known = newMessages.find((message) => message.id === openId) ?? null;
   if (detail?.id === openId && (detail.state !== 'countdown' || known?.state !== 'sent'))
     return detail;
 
-  return known;
+  return known ?? (newCountdown?.id === openId ? newCountdown : null);
 }
 
 export function messagePeople(message: GuestMessageDetails | null): number {

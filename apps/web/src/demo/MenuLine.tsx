@@ -17,6 +17,7 @@ import {
   sampleOf,
   waitingLine,
 } from './menuLine.ts';
+import '../routes/app/events/menuCostTable.css';
 import './menuLine.css';
 
 const MENU = coursesAt('menu');
@@ -67,10 +68,10 @@ export function MenuLine({
         {noMenu ? (
           <span className="mnl-end">
             <MarkWord mark={<OpenMark />} word={MW.noMenu} />
-            <Amount value={money(0)} />
+            <Amount value={money(0, sample.currency)} />
           </span>
         ) : (
-          <Amount value={money(figures.confirmed)} />
+          <Amount value={money(figures.confirmed, sample.currency)} />
         )}
       </div>
       {average != null && (
@@ -109,11 +110,16 @@ export function MenuLine({
         )}
       </div>
       {!noMenu && !nobody && (
-        <div id={tablesId} className="mnl-tables" hidden={!open}>
+        <div id={tablesId} className="mcl-tables" hidden={!open}>
           {open && (
             <>
               {figures.tables.map((table) => (
-                <CourseTableView key={table.name} table={table} canSet={canSet} />
+                <CourseTableView
+                  key={table.name}
+                  table={table}
+                  canSet={canSet}
+                  currency={sample.currency}
+                />
               ))}
               {waitingLine(sample.waiting) != null && (
                 <p className="desk-note">{waitingLine(sample.waiting)}</p>
@@ -126,16 +132,24 @@ export function MenuLine({
   );
 }
 
-function CourseTableView({ table, canSet }: { table: CourseTable; canSet: boolean }) {
+function CourseTableView({
+  table,
+  canSet,
+  currency,
+}: {
+  table: CourseTable;
+  canSet: boolean;
+  currency: string | undefined;
+}) {
   const why = captionWhy(table);
   const children = !table.average.priced && table.average.why === 'children';
 
   return (
-    <table className="mnl-table">
+    <table className="mcl-table">
       <caption>
-        <span className="mnl-course">{table.name}</span>
+        <span className="mcl-course">{table.name}</span>
         {why != null && (
-          <span className="mnl-why">
+          <span className="mcl-why">
             {why}
             {children && (
               <>
@@ -159,7 +173,12 @@ function CourseTableView({ table, canSet }: { table: CourseTable; canSet: boolea
       </thead>
       <tbody>
         {table.rows.map((row, index) => (
-          <Row key={`${row.kind}-${row.name}-${index}`} row={row} canSet={canSet} />
+          <Row
+            key={`${row.kind}-${row.name}-${index}`}
+            row={row}
+            canSet={canSet}
+            currency={currency}
+          />
         ))}
       </tbody>
       <tfoot>
@@ -168,7 +187,7 @@ function CourseTableView({ table, canSet }: { table: CourseTable; canSet: boolea
           <td>{table.guests}</td>
           <td />
           <td>
-            <MenuTableMoney value={money(table.subtotal)} />
+            <MenuTableMoney value={money(table.subtotal, currency)} />
           </td>
         </tr>
       </tfoot>
@@ -176,10 +195,18 @@ function CourseTableView({ table, canSet }: { table: CourseTable; canSet: boolea
   );
 }
 
-function Row({ row, canSet }: { row: TableRow; canSet: boolean }) {
+function Row({
+  row,
+  canSet,
+  currency,
+}: {
+  row: TableRow;
+  canSet: boolean;
+  currency: string | undefined;
+}) {
   if (row.kind === 'group')
     return (
-      <tr className="mnl-group">
+      <tr className="mcl-group">
         <th colSpan={4} scope="colgroup">
           {row.name}
         </th>
@@ -187,7 +214,7 @@ function Row({ row, canSet }: { row: TableRow; canSet: boolean }) {
     );
   if (row.kind === 'head')
     return (
-      <tr className="mnl-head">
+      <tr className="mcl-head">
         <th scope="row">{row.name}</th>
         <td />
         <td />
@@ -197,15 +224,15 @@ function Row({ row, canSet }: { row: TableRow; canSet: boolean }) {
   const atAverage = row.kind === 'kitchen' || row.kind === 'average';
 
   return (
-    <tr className={row.kind === 'variant' ? 'mnl-variant' : undefined}>
+    <tr className={row.kind === 'variant' ? 'mcl-variant' : undefined}>
       <th scope="row">{row.name}</th>
       <td>{row.guests}</td>
       {row.kind === 'skipped' ? (
-        <td colSpan={2} className="mnl-quiet">
+        <td colSpan={2} className="mcl-quiet">
           {MW.noCost}
         </td>
       ) : row.unpriced === true ? (
-        <td colSpan={2} className="mnl-quiet">
+        <td colSpan={2} className="mcl-quiet">
           {atAverage ? MW.noAverage : MW.noCostYet}{' '}
           {!atAverage && canSet && (
             <Link className="desk-text bud-named-action" to={MENU}>
@@ -216,11 +243,11 @@ function Row({ row, canSet }: { row: TableRow; canSet: boolean }) {
       ) : (
         <>
           <td>
-            <MenuTableMoney value={money(Math.round(row.cost ?? 0))} />
-            {atAverage && <span className="mnl-under">{MW.theAverage}</span>}
+            <MenuTableMoney value={money(Math.round(row.cost ?? 0), currency)} />
+            {atAverage && <span className="mcl-under">{MW.theAverage}</span>}
           </td>
           <td>
-            <MenuTableMoney value={money(row.subtotal ?? 0)} />
+            <MenuTableMoney value={money(row.subtotal ?? 0, currency)} />
           </td>
         </>
       )}

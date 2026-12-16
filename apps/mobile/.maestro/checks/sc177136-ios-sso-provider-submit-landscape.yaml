@@ -1,0 +1,7 @@
+# sc-177136 on iOS, iPad landscape: on the stack's provider sheet, signs in as WHO by position and submits with Return (a text tap on the provider's button reads as the app's own Sign in) and returns at once.
+appId: host.exp.Exponent
+---
+- tapOn:
+    point: 35%,29%
+- inputText: ${WHO}
+- pressKey: Enter
