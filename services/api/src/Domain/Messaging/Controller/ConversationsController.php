@@ -102,16 +102,6 @@ final readonly class ConversationsController
         return new JsonResponse($this->conversationReader->sender($event, $this->senderOn($event, $senderId), $this->holds($event, Permission::GuestsManage)));
     }
 
-    #[Route('/api/events/{eventId}/guest-page-writing', name: 'guest_page_writing_set', methods: ['PUT'])]
-    #[InEvent(Permission::MessagesManage)]
-    public function setPageWriting(Request $request, string $eventId): JsonResponse
-    {
-        $enabled = Input::body($request, Type\shape(['enabled' => Type\bool()]))['enabled'];
-        $this->guestPageWriting->setForEvent($this->event($eventId), $enabled);
-
-        return new JsonResponse(['enabled' => $enabled]);
-    }
-
     #[Route('/api/events/{eventId}/conversations/guest:{guestId}/page-writing', name: 'conversation_page_writing_set', methods: ['PUT'], requirements: ['guestId' => '[0-9a-f-]{36}'])]
     #[InEvent(Permission::MessagesManage)]
     public function setGuestWriting(Request $request, string $eventId, string $guestId): JsonResponse

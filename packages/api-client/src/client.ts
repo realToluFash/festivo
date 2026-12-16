@@ -2301,10 +2301,6 @@ export class ApiClient {
     );
   }
 
-  setGuestPageWriting(eventId: string, enabled: boolean): Promise<{ enabled: boolean }> {
-    return this.put(`/api/events/${encodeURIComponent(eventId)}/guest-page-writing`, { enabled });
-  }
-
   async eventMuted(eventId: string): Promise<boolean> {
     const body = await this.get<{ muted?: unknown }>(
       `/api/events/${encodeURIComponent(eventId)}/mute`,
@@ -7719,6 +7715,15 @@ export class ApiClient {
   async guest(eventId: string, guestId: string): Promise<TaggedGuest> {
     return this.taggedGuest(
       await this.exchange<{ guest?: unknown }>(this.guestPath(eventId, guestId), { method: 'GET' }),
+    );
+  }
+
+  async setGuestPageWriting(eventId: string, enabled: boolean): Promise<TaggedEvent> {
+    return this.tagged(
+      await this.exchange<{ event?: unknown }>(
+        `/api/events/${encodeURIComponent(eventId)}/guest-page-writing`,
+        { method: 'PUT', body: { enabled } },
+      ),
     );
   }
 

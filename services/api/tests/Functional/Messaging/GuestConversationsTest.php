@@ -90,6 +90,8 @@ final class GuestConversationsTest extends ApiTestCase
 
         $event = $this->as($viewer, 'GET', '/api/events/' . $this->eventId)['event'];
         self::assertTrue(Type\shape(['guestsCanWrite' => Type\bool()], true)->coerce($event)['guestsCanWrite']);
+        $originalTag = $this->client->getResponse()->headers->get('ETag');
+        self::assertNotNull($originalTag);
         foreach ([true, false] as $stopped) {
             $this->as($viewer, 'PUT', $conversation . '/page-writing', ['stopped' => $stopped]);
             self::assertSame(403, $this->statusCode());
@@ -111,12 +113,17 @@ final class GuestConversationsTest extends ApiTestCase
 
         $stop = $this->as($viewer, 'GET', $conversation)['pageWritingStop'];
         self::assertSame(false, Type\shape(['byYou' => Type\bool()], true)->coerce($stop)['byYou']);
-        self::assertSame(['enabled' => false], $this->as($this->owner, 'PUT', $settings, ['enabled' => false]));
+        $event = $this->as($this->owner, 'PUT', $settings, ['enabled' => false])['event'];
+        self::assertSame(false, Type\shape(['guestsCanWrite' => Type\bool()], true)->coerce($event)['guestsCanWrite']);
+        $savedTag = $this->client->getResponse()->headers->get('ETag');
+        self::assertNotNull($savedTag);
+        self::assertNotSame($originalTag, $savedTag);
         self::assertSame(['stop' => null], $this->as($this->owner, 'PUT', $conversation . '/page-writing', ['stopped' => false]));
         self::assertSame(403, $this->sendFromGuestPage($token));
         self::assertSame(0, $this->pageMessageCount());
 
-        self::assertSame(['enabled' => true], $this->as($this->owner, 'PUT', $settings, ['enabled' => true]));
+        $event = $this->as($this->owner, 'PUT', $settings, ['enabled' => true])['event'];
+        self::assertSame(true, Type\shape(['guestsCanWrite' => Type\bool()], true)->coerce($event)['guestsCanWrite']);
         self::assertSame(201, $this->sendFromGuestPage($token));
         self::assertSame(1, $this->pageMessageCount());
     }

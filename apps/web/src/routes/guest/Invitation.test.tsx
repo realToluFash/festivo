@@ -151,6 +151,35 @@ describe("a guest's own link", () => {
     expect(await screen.findByText('First message')).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: /Write to Amara and Tobi/u })).toBeNull();
   });
+  it('keeps the draft when the hosts disable writing after the page opens', async () => {
+    api({
+      '/api/guest-links/page': [
+        {
+          status: 200,
+          body: {
+            ...PAGE,
+            canWrite: true,
+            hostMessages: [
+              { id: 'first', at: '2026-12-10T10:00:00Z', kind: 'message', text: 'First message' },
+            ],
+          },
+        },
+      ],
+      '/api/guest-links/messages': [{ status: 403, body: { title: 'Forbidden' } }],
+    });
+    open();
+
+    const draft = 'Could I bring a friend?';
+    const box = await screen.findByRole('textbox', { name: /Write to Amara and Tobi/u });
+    fireEvent.change(box, { target: { value: draft } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(
+      await screen.findByText('Your message wasn’t sent. Your words are still here. Try again.'),
+    ).toBeTruthy();
+    expect(box).toHaveProperty('value', draft);
+  });
+
   it.each([
     [12, '120', /Try again at 12:02/u],
     [23, '3600', /Try again on .* at 00:58/u],

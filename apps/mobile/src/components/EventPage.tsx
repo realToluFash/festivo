@@ -371,10 +371,11 @@ export function EventPage({
   const people = <EventPeopleCard event={event} onOpen={onPeople} />;
   const guestsPage = (
     <GuestsPage
-      key={`${event.id}:${event.guestsCanWrite}`}
+      key={event.id}
       eventId={event.id}
       enabled={event.guestsCanWrite !== false}
       manage={event.permissions.includes('messages.manage')}
+      onSaved={(next) => onChange(next.event)}
     />
   );
   const forYou = (

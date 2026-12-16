@@ -386,10 +386,11 @@ export function Overview({
           <HowServiceWentRow event={event} />
           {canOn(event, 'guests.read') && <GuestNumbers event={event} beside={beside.read} />}
           <GuestsPage
-            key={`${event.id}:${event.guestsCanWrite}`}
+            key={event.id}
             eventId={event.id}
             enabled={event.guestsCanWrite !== false}
             manage={canOn(event, 'messages.manage')}
+            onSaved={(next) => onChange(next.event, next.tag)}
           />
           <MuteEvent eventId={event.id} />
           {(creates || manages) && (

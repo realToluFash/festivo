@@ -258,6 +258,28 @@ describe('Guests can write from their page', () => {
     expect(sent.some(({ line }) => line === 'PUT /api/events/ev_1/mute')).toBe(false);
   });
 
+  it('keeps the saved setting on the event and can switch it back on', async () => {
+    signedIn();
+    const sent = await onTheEvent(false, undefined, undefined, (body) =>
+      json({ event: { ...EVENT, guestsCanWrite: (body as { enabled: boolean }).enabled } }),
+    );
+    const guestsPage = screen.getByRole('region', { name: 'Guests’ page' });
+    const toggle = within(guestsPage).getByRole('switch', {
+      name: 'Guests can write from their page',
+    });
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(isBusy(toggle)).toBe(false));
+    expect(isOn(toggle)).toBe(false);
+    fireEvent.click(toggle);
+    await waitFor(() => expect(isBusy(toggle)).toBe(false));
+    expect(isOn(toggle)).toBe(true);
+    expect(sent.filter(({ line }) => line === 'PUT /api/events/ev_1/guest-page-writing')).toEqual([
+      { line: 'PUT /api/events/ev_1/guest-page-writing', body: { enabled: false } },
+      { line: 'PUT /api/events/ev_1/guest-page-writing', body: { enabled: true } },
+    ]);
+  });
+
   it('shows the value read-only without messages.manage', async () => {
     signedIn(READER);
     const sent = await onTheEvent(false);

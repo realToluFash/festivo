@@ -1,3 +1,4 @@
+import type { TaggedEvent } from '@soirely/api-client';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -12,17 +13,18 @@ export function GuestsPage({
   eventId,
   enabled,
   manage,
+  onSaved,
 }: {
   eventId: string;
   enabled: boolean;
   manage: boolean;
+  onSaved: (saved: TaggedEvent) => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const [saved, setSaved] = useState(enabled);
   const [pending, setPending] = useState<boolean | null>(null);
   const [failed, setFailed] = useState(false);
-  const shown = pending ?? saved;
+  const shown = pending ?? enabled;
   const busy = pending != null;
   const words = { on: t('notificationSettings.on'), off: t('notificationSettings.off') };
   const label = t('guestPageWriting.switch');
@@ -35,7 +37,7 @@ export function GuestsPage({
     setFailed(false);
     try {
       const result = await api.setGuestPageWriting(eventId, next);
-      setSaved(result.enabled);
+      onSaved(result);
     } catch {
       setFailed(true);
     } finally {

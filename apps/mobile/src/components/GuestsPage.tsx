@@ -1,3 +1,4 @@
+import type { TaggedEvent } from '@soirely/api-client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -14,16 +15,17 @@ export function GuestsPage({
   eventId,
   enabled,
   manage,
+  onSaved,
 }: {
   eventId: string;
   enabled: boolean;
   manage: boolean;
+  onSaved: (saved: TaggedEvent) => void;
 }) {
   const { t } = useTranslation();
-  const [saved, setSaved] = useState(enabled);
   const [pending, setPending] = useState<boolean | null>(null);
   const [failed, setFailed] = useState(false);
-  const on = pending ?? saved;
+  const on = pending ?? enabled;
   const busy = pending != null;
   const fixed = busy || !manage;
   const label = t('guestPageWriting.switch');
@@ -31,11 +33,11 @@ export function GuestsPage({
 
   async function change() {
     if (fixed) return;
-    setPending(!saved);
+    setPending(!enabled);
     setFailed(false);
     try {
-      const result = await api.setGuestPageWriting(eventId, !saved);
-      setSaved(result.enabled);
+      const result = await api.setGuestPageWriting(eventId, !enabled);
+      onSaved(result);
     } catch {
       setFailed(true);
     } finally {
