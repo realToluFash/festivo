@@ -5257,7 +5257,7 @@ describe('the flows a batch runs', () => {
       const signInForm = readFileSync(join(target, 'batch/sign-in-form.yaml'), 'utf8');
       expect(signInForm).toContain('- runFlow: sign-in-typed.yaml');
       expect(readFileSync(join(target, 'batch/sign-in-typed.yaml'), 'utf8')).toMatch(
-        /platform: Android\s+commands:\s+- retry:[\s\S]*?evalScript: \${http\.get\(HELPER_URL \+ '\/paste\?text=' \+ encodeURIComponent\(EMAIL\)\)}\s+- copyTextFrom:\s+id: 'signIn\.email'\s+- assertTrue: \$\{maestro\.copiedText == EMAIL\}/,
+        /platform: Android\s+commands:\s+- retry:[\s\S]*?evalScript: \${http\.get\(HELPER_URL \+ '\/paste\?text=' \+ encodeURIComponent\(EMAIL\)\)}\s+- copyTextFrom:\s+id: 'signIn\.email'[\s\S]*?\/paste\?typed=1&text=[\s\S]*?- assertTrue: \$\{maestro\.copiedText == EMAIL\}/,
       );
       expect(readFileSync(join(target, 'batch/sign-in-typed.yaml'), 'utf8')).toMatch(
         /tapOn:\s+id: 'signIn\.password\.reveal'\s+- retry:[\s\S]*?inputText: \$\{PASSWORD\}\s+- copyTextFrom:\s+id: 'signIn\.password'\s+- assertTrue: \$\{maestro\.copiedText == PASSWORD\}/,
@@ -7667,6 +7667,13 @@ describe('pasteOnEmulator', () => {
       ['shell', 'cmd', 'clipboard', 'set-text', "'a.b+c@soirely.test'"],
       ['shell', 'input', 'keyevent', '279'],
     ]);
+  });
+
+  it('types the address without touching the clipboard when asked to (sc-181018)', () => {
+    const sent = [];
+    const adb = (args) => (sent.push(args), '');
+    expect(pasteOnEmulator('a@soirely.test', { adb, typed: true })).toBe(true);
+    expect(sent).toEqual([['shell', 'input', 'text', "'a@soirely.test'"]]);
   });
 
   it('pastes nothing when the emulator refuses the clipboard', () => {
