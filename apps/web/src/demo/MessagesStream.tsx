@@ -3,6 +3,7 @@ import { Fragment } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import {
+  type ChangeOut,
   type ConvoId,
   type Out,
   type Reach,
@@ -29,6 +30,7 @@ import {
 import { type Bit, useInbox } from './messagesContext.ts';
 import { IW, REPLY_BY } from './messagesInvite.ts';
 import { heldSentLines } from './messagesHeld.ts';
+import { guestsAffected } from './messagesTell.ts';
 import { NCW, type NotCancelled } from './messagesNotCancelled.ts';
 import type { Group } from './messagesTo.ts';
 import { demoWords } from './demoWords.ts';
@@ -137,6 +139,25 @@ function useOwnWords(): Bit {
   return { words: words.soirelysOwn, lang: words.lang, prose: true };
 }
 
+/** A change for different guests lists each change with its own count at Send (sc-183315). */
+function ChangeCard({ change, bits }: { change: ChangeOut; bits: readonly Bit[] }) {
+  const { audiences } = change;
+
+  return audiences == null ? (
+    <SoirelyCard title={change.subject} lines={[...change.lines, MW.openYourPage]} bits={bits} />
+  ) : (
+    <SoirelyCard
+      title={change.subject}
+      items={change.lines.map((line, at) => ({
+        line,
+        audience: guestsAffected(audiences[at] ?? null),
+      }))}
+      lines={[MW.openYourPage]}
+      bits={bits}
+    />
+  );
+}
+
 /** A message to many as it goes: ten seconds, Sending…, who it reached, or why nothing went; an earlier one keeps its reach in its line. */
 function OutItem({ out, compact }: { out: Out; compact: boolean }) {
   const { inbox, act, focus, to } = useInbox();
@@ -164,13 +185,7 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
           bits={[ownWords]}
         />
       )}
-      {out.change != null && (
-        <SoirelyCard
-          title={out.change.subject}
-          lines={[...out.change.lines, MW.openYourPage]}
-          bits={[ownWords]}
-        />
-      )}
+      {out.change != null && <ChangeCard change={out.change} bits={[ownWords]} />}
       <HostBubble
         subject={out.invite == null ? out.subject : filled(IW.noteFrom, { hosts: HOSTS })}
         body={out.invite == null ? <Words body={out.body} /> : note}

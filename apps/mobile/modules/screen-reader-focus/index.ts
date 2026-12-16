@@ -28,7 +28,7 @@ interface ScreenReaderFocus {
 export const screenReaderFocusModule =
   requireOptionalNativeModule<ScreenReaderFocus>('ScreenReaderFocus');
 
-type TabCycle = readonly [page: string, bar: string];
+type TabCycle = readonly [page: string, bar: string, skippedStop?: string];
 
 export const TabCycleView: ComponentType<ViewProps & { cycle?: TabCycle }> | null =
   Platform.OS === 'android' && screenReaderFocusModule?.hasTabCycleView === true

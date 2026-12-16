@@ -1563,9 +1563,10 @@ function useSentence(pasted = false) {
     try {
       const locale = currentLocale();
       const spanishLength = locale === 'es' && kind === 'phoneLength';
+      const short = pasted && !(locale === 'fr' && kind === 'noCode');
       const name = new Intl.DisplayNames([locale], {
         type: 'region',
-        style: pasted ? 'short' : 'long',
+        style: short ? 'short' : 'long',
       }).of(code);
       if (name == null) return null;
       if (spanishLength) {

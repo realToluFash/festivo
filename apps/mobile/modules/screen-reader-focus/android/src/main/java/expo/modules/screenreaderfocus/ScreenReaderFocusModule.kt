@@ -106,7 +106,7 @@ class ScreenReaderFocusModule : Module() {
 
     View(TabCycleView::class) {
       Prop("cycle") { view: TabCycleView, ids: List<String>? ->
-        view.cycle = ids?.let { (page, bar) -> TabCycle(page, bar) }
+        view.cycle = ids?.let { (page, bar) -> TabCycle(page, bar, ids.getOrNull(2)) }
       }
     }
 

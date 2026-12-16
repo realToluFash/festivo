@@ -66,3 +66,13 @@ export function remindersFigure(
 
   return creditsShown && reminders > 0 ? reminders : null;
 }
+
+/** Also send Reminders to answer by SMS (sc-163997): with the credit lines, in sc-5937's line's place while Reminders to answer's SMS is off, and never at 0. */
+export function remindersTextsOffer(
+  check: Pick<GuestMessageCheck, 'remindersTexts'>,
+  creditsShown: boolean,
+): { credits: number; noEmail: number } | null {
+  const offer = check.remindersTexts;
+
+  return creditsShown && offer != null && offer.credits > 0 ? offer : null;
+}

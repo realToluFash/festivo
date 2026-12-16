@@ -182,6 +182,7 @@ import type {
   GuestMessageList,
   GuestMessageSent,
   TrySmsCheck,
+  GuestMessageWhatsApp,
   ResendCheck,
   HeldMessage,
   PickableGuest,
@@ -5838,6 +5839,14 @@ export class ApiClient {
     );
   }
 
+  /** Reminders to answer also by SMS (sc-163997): 403 without messages.manage, 409 `event_state_invalid` while a draft. */
+  async switchAnswerReminderTexts(eventId: string, on: boolean): Promise<AutomaticMessages> {
+    return this.put<AutomaticMessages>(
+      `/api/events/${encodeURIComponent(eventId)}/automatic-messages/reminders/texts`,
+      { on },
+    );
+  }
+
   /** Before you come on or off (sc-4329): 403 without messages.manage, 409 `event_state_invalid` while a draft. */
   async switchBeforeYouCome(eventId: string, on: boolean): Promise<AutomaticMessages> {
     return this.put<AutomaticMessages>(
@@ -5866,6 +5875,15 @@ export class ApiClient {
     );
 
     return body.message;
+  }
+
+  /** Tell on WhatsApp's numbers and texts (sc-115363); 403 without guests.manage, 409 on an event that can't send. */
+  async guestMessageWhatsApp(eventId: string, messageId: string): Promise<GuestMessageWhatsApp> {
+    const body = await this.get<{ guests: GuestMessageWhatsApp }>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/whatsapp`,
+    );
+
+    return body.guests;
   }
 
   /** Mark as told in person (sc-3966): it sends nothing, so it works on an event that can't send; 403 without messages.manage. */
@@ -6030,10 +6048,16 @@ export class ApiClient {
     eventId: string,
     key: string,
     rates: string | null = null,
+    remindersBySms = false,
   ): Promise<GuestMessageSent> {
     return this.post<GuestMessageSent>(
       this.messagesPath(eventId),
-      { ...INVITATION_OFFER, goes: 'now', ...(rates == null ? {} : { rates }) },
+      {
+        ...INVITATION_OFFER,
+        goes: 'now',
+        ...(rates == null ? {} : { rates }),
+        ...(remindersBySms ? { remindersBySms } : {}),
+      },
       { headers: { 'Idempotency-Key': key } },
     );
   }
