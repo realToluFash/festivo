@@ -3096,9 +3096,9 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
       case 'countdown':
         return say.sendingIn(draft.seconds);
       case 'sending':
-        return say.soFar(result.soFar, result.count);
+        return `${say.toGroup(toWordsOf(draft))} · ${say.soFar(result.soFar, result.count)}`;
       case 'sent':
-        return say.reached(result.reached, result.count);
+        return `${say.toGroup(toWordsOf(draft))} · ${say.reached(result.reached, result.count)}`;
       case 'failed':
         return W.nothingWasSent;
       default:
@@ -3109,6 +3109,16 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
   const busy = draft.step === 'countdown' || draft.step === 'sending';
 
   return busy && (thread?.earlier.length ?? 0) > 0 ? say.followUpRow(line) : line;
+}
+
+/** The open New's bubble keeps only its time while the list already has it in Done and its read has not landed (#184006). */
+export function bubbleHeld(m: Messages, draft: Draft): boolean {
+  return draft === m.draft && draft.step === 'sending' && m.listSent === m.thread?.id;
+}
+
+/** How many the composer's follow-up goes to, once the message under it is on its way (#184006). */
+export function composerFollowOf(draft: Draft): number | undefined {
+  return draft.step === 'sent' || draft.step === 'sending' ? resultOf(draft).count : undefined;
 }
 
 export function anyOnItsWay(m: Messages): boolean {
