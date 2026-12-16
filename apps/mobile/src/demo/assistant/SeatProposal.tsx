@@ -577,7 +577,7 @@ function SaidView({ said, seat, off }: { said: Said; seat: SeatAssist; off: bool
   const stacked = atAccessibilitySizes(fontScale);
   return (
     <View style={[styles.said, stacked && styles.saidStacked]} testID="seat.said">
-      <View style={[styles.saidWords, !stacked && styles.grow]}>
+      <View style={[styles.saidWords, stacked ? styles.saidWordsStacked : styles.grow]}>
         <Glyph name="tick" size={16} ink={tokens.colorInk} weight={2.4} />
         <View style={styles.grow}>
           <Small strong>{said.words}</Small>
@@ -833,6 +833,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
     alignSelf: 'stretch',
   },
+  saidWordsStacked: { alignItems: 'flex-start' },
   chips: { gap: tokens.spaceXxs, alignItems: 'flex-start' },
   bar: {
     position: 'absolute',
