@@ -36,6 +36,17 @@ const webLink = process.env.EXPO_PUBLIC_WEB_URL?.startsWith('https://')
   ? new URL(process.env.EXPO_PUBLIC_WEB_URL)
   : null;
 
+// The passkeys' relying party (sc-86888): the app uses its passkeys only once its apple-app-site-association names the app.
+// Absent on a local stack, whose relying party localhost no associated domain can name, so that build offers no passkey.
+const relyingParty = /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(process.env.EXPO_PUBLIC_RELYING_PARTY ?? '')
+  ? process.env.EXPO_PUBLIC_RELYING_PARTY
+  : undefined;
+
+const associatedDomains = [
+  ...(webLink == null ? [] : [`applinks:${webLink.host}`]),
+  ...(relyingParty == null ? [] : [`webcredentials:${relyingParty}`]),
+];
+
 const verifiedLinks = [
   ...(appleAppLink == null
     ? []
@@ -81,7 +92,7 @@ const config: ExpoConfig = {
       NSLocalNetworkUsageDescription:
         'Soirely checks your ticket printer over your local network, so a ticket that does not print shows as Print failed.',
     },
-    ...(webLink == null ? {} : { associatedDomains: [`applinks:${webLink.host}`] }),
+    ...(associatedDomains.length === 0 ? {} : { associatedDomains }),
   },
   android: {
     package: 'com.soirely.app',
@@ -178,6 +189,7 @@ const config: ExpoConfig = {
     appleServicesId: process.env.EXPO_PUBLIC_APPLE_SERVICES_ID,
     appleAppLink: process.env.EXPO_PUBLIC_APPLE_APP_LINK,
     appStoreId: process.env.EXPO_PUBLIC_APP_STORE_ID,
+    relyingParty,
   },
 };
 
