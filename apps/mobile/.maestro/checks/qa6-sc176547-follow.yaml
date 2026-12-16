@@ -1,0 +1,105 @@
+# sc-176547: a follow-up under FIRST on EV, from Send to {{count}} people through its ten seconds, Sending…, queued and sent; a screenshot at the first frame and every couple of seconds, so the Today line can be read in each. Pass EV, FIRST, LAYOUT, ORIENT (PORTRAIT, LANDSCAPE_LEFT).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 150000
+- waitForAnimationToEnd
+- takeScreenshot: follow-${LAYOUT}-before
+- runFlow:
+    when:
+      notVisible:
+        id: messages.body
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 15000
+- tapOn:
+    id: messages.body
+- eraseText: 80
+- inputText: 'Bring a jacket, the wind picks up'
+- extendedWaitUntil:
+    visible:
+      id: messages.send
+      enabled: true
+    timeout: 30000
+- tapOn:
+    id: messages.send
+- runFlow:
+    when:
+      notVisible:
+        id: messages.check.go
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: messages.check.go
+          timeout: 8000
+          optional: true
+      - runFlow:
+          when:
+            notVisible:
+              id: messages.check.go
+          commands:
+            - tapOn:
+                id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 45000
+- swipe:
+    start: '50%,30%'
+    end: '50%,8%'
+    duration: 600
+- waitForAnimationToEnd: { timeout: 2000 }
+- tapOn:
+    id: messages.check.go
+- assertVisible: '.*Bring a jacket.*'
+- takeScreenshot: follow-${LAYOUT}-pressed
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 30000
+- takeScreenshot: follow-${LAYOUT}-countdown-first
+- extendedWaitUntil:
+    visible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) 9.*'
+    timeout: 15000
+- takeScreenshot: follow-${LAYOUT}-countdown-9
+- extendedWaitUntil:
+    visible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) 7.*'
+    timeout: 15000
+- takeScreenshot: follow-${LAYOUT}-countdown-7
+- extendedWaitUntil:
+    visible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) 5.*'
+    timeout: 15000
+- takeScreenshot: follow-${LAYOUT}-countdown-5
+- extendedWaitUntil:
+    visible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) 3.*'
+    timeout: 15000
+    optional: true
+- takeScreenshot: follow-${LAYOUT}-countdown-3
+- extendedWaitUntil:
+    visible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) 1.*'
+    timeout: 15000
+    optional: true
+- takeScreenshot: follow-${LAYOUT}-countdown-1
+- extendedWaitUntil:
+    notVisible:
+      id: messages.countdown.cancel
+    timeout: 20000
+- takeScreenshot: follow-${LAYOUT}-ended
+- extendedWaitUntil:
+    visible: '(?:Message queued|Mensaje en cola|Message en file|Mensagem em fila).*'
+    timeout: 25000
+    optional: true
+- takeScreenshot: follow-${LAYOUT}-queued
+- extendedWaitUntil:
+    notVisible: '(?:Message queued|Mensaje en cola|Message en file|Mensagem em fila).*'
+    timeout: 150000
+- waitForAnimationToEnd
+- takeScreenshot: follow-${LAYOUT}-sent

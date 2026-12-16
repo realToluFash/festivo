@@ -1,0 +1,111 @@
+# sc-176547: New on EV, from Send to {{count}} people through its ten seconds, Sending…, queued and sent; a screenshot at the first frame and every couple of seconds, so the Today line can be read in each. Pass EV, LAYOUT, ORIENT (PORTRAIT, LANDSCAPE_LEFT).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(new|mini)'
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: messages.new
+    commands:
+      - tapOn:
+          id: messages.new
+- runFlow:
+    when:
+      notVisible:
+        id: messages.body
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 15000
+- tapOn:
+    id: messages.body
+- eraseText: 80
+- inputText: 'Doors open at half four'
+- extendedWaitUntil:
+    visible:
+      id: messages.send
+      enabled: true
+    timeout: 30000
+- tapOn:
+    id: messages.send
+- runFlow:
+    when:
+      notVisible:
+        id: messages.check.go
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: messages.check.go
+          timeout: 8000
+          optional: true
+      - runFlow:
+          when:
+            notVisible:
+              id: messages.check.go
+          commands:
+            - tapOn:
+                id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 45000
+- swipe:
+    start: '50%,30%'
+    end: '50%,8%'
+    duration: 600
+- waitForAnimationToEnd: { timeout: 2000 }
+- tapOn:
+    id: messages.check.go
+- assertVisible: '.*Doors open.*'
+- takeScreenshot: new-${LAYOUT}-pressed
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 30000
+- takeScreenshot: new-${LAYOUT}-countdown-first
+- extendedWaitUntil:
+    visible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) 9.*'
+    timeout: 15000
+- takeScreenshot: new-${LAYOUT}-countdown-9
+- extendedWaitUntil:
+    visible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) 7.*'
+    timeout: 15000
+- takeScreenshot: new-${LAYOUT}-countdown-7
+- extendedWaitUntil:
+    visible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) 5.*'
+    timeout: 15000
+- takeScreenshot: new-${LAYOUT}-countdown-5
+- extendedWaitUntil:
+    visible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) 3.*'
+    timeout: 15000
+    optional: true
+- takeScreenshot: new-${LAYOUT}-countdown-3
+- extendedWaitUntil:
+    visible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) 1.*'
+    timeout: 15000
+    optional: true
+- takeScreenshot: new-${LAYOUT}-countdown-1
+- extendedWaitUntil:
+    notVisible:
+      id: messages.countdown.cancel
+    timeout: 20000
+- takeScreenshot: new-${LAYOUT}-ended
+- extendedWaitUntil:
+    visible: '(?:Message queued|Mensaje en cola|Message en file|Mensagem em fila).*'
+    timeout: 25000
+    optional: true
+- takeScreenshot: new-${LAYOUT}-queued
+- extendedWaitUntil:
+    notVisible: '(?:Message queued|Mensaje en cola|Message en file|Mensagem em fila).*'
+    timeout: 150000
+- waitForAnimationToEnd
+- takeScreenshot: new-${LAYOUT}-sent
