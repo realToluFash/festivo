@@ -146,7 +146,13 @@ import {
   reminderCancelled,
   reminderWent,
 } from '../../kit/guestReminder.ts';
-import { afterRefusal, type Missed, overAfter, readAsStopped } from '../../kit/notCancelled.ts';
+import {
+  afterRefusal,
+  firstStopped,
+  type Missed,
+  overAfter,
+  readAsStopped,
+} from '../../kit/notCancelled.ts';
 import { fieldOfWire, fieldWire, inserted, outsideToken } from '../../kit/messageField.ts';
 import {
   type PreviewAnswer,
@@ -639,6 +645,7 @@ export function EventMessages({
   const alertRef = useRef<ViewInstance>(null);
   /** A Cancel on its way for each message, so one never blocks another's (lead's #171748 on sc-134137). */
   const stopping = useRef(new Set<string>());
+  const backInTheBoxOnce = useRef(new Set<string>());
   const [cancelOut, setCancelOut] = useState<ReadonlySet<string>>(() => new Set());
   const key = useRef<SendKey | null>(null);
   const headRef = useRef<TextHandle>(null);
@@ -1636,6 +1643,7 @@ export function EventMessages({
     cancelAnswered(
       gate.write(() => api.stopGuestMessageCountdown(event.id, id)),
       () => countdownRunOut(counting),
+      { late: () => stopped(message, id) },
     )
       .then(
         () => stopped(message, id),
@@ -1654,6 +1662,7 @@ export function EventMessages({
   };
 
   const stopped = (message: GuestMessageDetails | null, id: string) => {
+    if (!firstStopped(backInTheBoxOnce.current, message, id)) return;
     const snapshot =
       sent?.id === id
         ? sent
