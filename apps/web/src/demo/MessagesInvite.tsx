@@ -24,6 +24,7 @@ import {
   refusalOf,
 } from './messages.ts';
 import { BellRow, MessagesBell } from './MessagesBell.tsx';
+import { RemindersTickBox } from './RemindersTick.tsx';
 import { ChosenChips } from './MessagesChoose.tsx';
 import { useInbox } from './messagesContext.ts';
 import {
@@ -559,6 +560,7 @@ function InviteCard({
   const sentenceId = useId();
   const alreadyId = useId();
   const choice = useId();
+  const [ticked, setTicked] = useState(false);
   const listing =
     invite.seeAll === 'already' && result.kind === 'check' && result.already > 0
       ? { head: iw.many('alreadyHave', result.already), people: result.alreadyAll }
@@ -692,6 +694,9 @@ function InviteCard({
           {result.credits != null && <p className="mg-credits">{result.credits}</p>}
           {result.waits != null && <WaitBlock waits={result.waits} onGo={onGo} />}
           {result.reminders != null && <p className="mg-credits">{result.reminders}</p>}
+          {result.tick != null && (
+            <RemindersTickBox tick={result.tick} ticked={ticked} onTick={setTicked} />
+          )}
         </>
       )}
       <div className="mg-check-acts">

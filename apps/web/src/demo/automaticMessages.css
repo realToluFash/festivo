@@ -76,16 +76,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.am-row-credits {
-  display: flex;
-  align-items: center;
-  gap: var(--spaceXs);
-  color: var(--colorInk);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.am-row-credits svg,
 .am-paid-credits svg {
   flex: none;
   color: var(--colorInkSecondary);
