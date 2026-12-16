@@ -11,6 +11,7 @@ use App\Domain\Seating\Model\Room;
 use App\Domain\Seating\Numbers\SeatingNumbersPublisher;
 use App\Entity\Event;
 use App\Entity\SeatAssignment;
+use App\Entity\SeatingArrangementSave;
 use App\Entity\SeatingFeature;
 use App\Entity\SeatingPlan;
 use App\Entity\SeatingRow;
@@ -26,6 +27,7 @@ use App\Enum\SectionColour;
 use App\Enum\TableShape;
 use App\Http\EntityTag;
 use App\Http\Exception\ApiException;
+use App\Http\IdempotencyKey;
 use App\Locale\NameNormaliser;
 use App\Realtime\CheckInSignal;
 use App\Realtime\RealtimePublisher;
@@ -574,12 +576,30 @@ final readonly class SeatingPlanEditor
      * One step of moves, turns and resizes, of one item or several, room features among them (sc-4010), saved all or nothing (sc-5028): any item changed since its `version` refuses the whole step with 412 naming every stale item, and an item left outside the room refuses it beside that item.
      *
      * @param list<array{kind: 'table'|'row'|'seat'|'feature', id: string, version: int, xCm: int, yCm: int, rotation?: int, widthCm?: int, lengthCm?: int}> $items
+     *
+     * @return array{versions: list<array{id: string, version: int}>, replayed: bool}|null
      */
-    public function arrange(Event $event, SeatingPlan $plan, User $by, array $items): void
+    public function arrange(Event $event, SeatingPlan $plan, User $by, array $items, ?IdempotencyKey $key = null): ?array
     {
         $this->somethingChosen($items);
 
-        $this->locked($plan, function () use ($event, $plan, $by, $items): void {
+        $save = $this->locked($plan, function () use ($event, $plan, $by, $items, $key): ?array {
+            if (null !== $key) {
+                $earlier = $this->entityManager->getRepository(SeatingArrangementSave::class)->findOneBy([
+                    'plan' => $plan,
+                    'savedBy' => $by,
+                    'token' => $key->key,
+                ]);
+
+                if (null !== $earlier) {
+                    if ($earlier->getFingerprint() !== $key->fingerprint) {
+                        throw new ApiException(ErrorCode::IdempotencyKeyReused, 'seating.idempotency_key_reused');
+                    }
+
+                    return ['versions' => $earlier->getVersions(), 'replayed' => true];
+                }
+            }
+
             $this->refuseTwice($items);
             $found = Vec\map($items, fn (array $item): SeatingTable|SeatingRow|SeatingSeat|SeatingFeature => 'feature' === $item['kind'] ? $this->featureIn($plan, $item['id']) : $this->itemIn($plan, $item['kind'], $item['id']));
             $this->refuseStale($found, $items);
@@ -626,9 +646,39 @@ final readonly class SeatingPlanEditor
             if ([] !== $violations) {
                 throw ApiException::validation($violations);
             }
+
+            if (null === $key) {
+                return null;
+            }
+
+            $this->entityManager->flush();
+            $versions = Vec\map($found, static fn (SeatingTable|SeatingRow|SeatingSeat|SeatingFeature $item): array => [
+                'id' => $item->getId()->toRfc4122(),
+                'version' => $item->getVersion(),
+            ]);
+            $this->entityManager->persist(new SeatingArrangementSave($plan, $by, $key->key, $key->fingerprint, $versions));
+
+            return ['versions' => $versions, 'replayed' => false];
         });
 
-        $this->published($event, $plan, false);
+        if (true !== ($save['replayed'] ?? false)) {
+            $this->published($event, $plan, false);
+        }
+
+        return $save;
+    }
+
+    /**
+     * @param list<string> $tokens
+     *
+     * @return list<array{token: string, versions: list<array{id: string, version: int}>}>
+     */
+    public function confirmedArrangements(SeatingPlan $plan, User $by, array $tokens): array
+    {
+        return Vec\map(
+            $this->entityManager->getRepository(SeatingArrangementSave::class)->findBy(['plan' => $plan, 'savedBy' => $by, 'token' => $tokens]),
+            static fn (SeatingArrangementSave $save): array => ['token' => $save->getToken(), 'versions' => $save->getVersions()],
+        );
     }
 
     /** @param list<array{id: string, version: int, name: string}> $items */

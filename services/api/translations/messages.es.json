@@ -128,6 +128,7 @@
     "seating.section_limit": "Un plano puede tener hasta 30 zonas. Elimine una para añadir otra.",
     "seating.version_required": "Envíe la versión que está modificando, en la cabecera If-Match.",
     "seating.changed_since": "Otra persona ha cambiado esto desde que lo abrió. Su cambio no se ha guardado.",
+    "seating.idempotency_key_reused": "This Idempotency-Key was already used for a different floor plan change. Nothing was saved.",
     "validation.seating_width_required": "Indique el ancho de la sala.",
     "validation.seating_length_required": "Indique el largo de la sala.",
     "validation.seating_section_name_required": "Indique un nombre para la zona.",

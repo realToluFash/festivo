@@ -233,6 +233,7 @@ final class OrganisationExportTest extends ApiTestCase
         'refresh_tokens' => "sign-in credentials (sc-611's rule)",
         'shift_absences' => "the night's service as it ran: its working state, cleared on clock-in (sc-112434)",
         'schedule_presses' => "change history: the run of show's presses",
+        'seating_arrangement_saves' => 'the keys and item versions used to confirm earlier saves during Floor plan recovery (sc-5029)',
         'service_asks' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_cues' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_firings' => "the night's service as it ran: its working state, like the run of show's presses",
