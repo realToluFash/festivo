@@ -51,10 +51,19 @@ function stayed(guest: Guest): StayedGuest | null {
   return why == null ? null : { id: guest.id, fullName: guest.fullName, why };
 }
 
+export function staysInRowOrder(stays: StayedGuest[], rowIds: readonly string[]): StayedGuest[] {
+  if (stays.length < 2) return stays;
+  const positions = new Map(rowIds.map((id, index) => [id, index]));
+  const position = (id: string) => positions.get(id) ?? rowIds.length;
+
+  return [...stays].sort((a, b) => position(a.id) - position(b.id));
+}
+
 /** {n} counts only the guests it will remove; who has arrived, or whose companion has, is named and stays (sc-1454). */
 export function removeQuestion(
   guests: readonly Guest[],
   selected: ReadonlySet<string>,
+  rowIds: readonly string[],
 ): RemoveQuestion {
   const picked = chosen(guests, selected);
   const goes = picked.filter((one) => stayed(one) == null);
@@ -63,7 +72,10 @@ export function removeQuestion(
     goes: goes.length,
     companions: goes.reduce((sum, one) => sum + one.companions.length, 0),
     replied: goes.filter((one) => one.reply !== 'noReply').length,
-    stays: picked.map(stayed).filter((one) => one != null),
+    stays: staysInRowOrder(
+      picked.map(stayed).filter((one) => one != null),
+      rowIds,
+    ),
   };
 }
 
