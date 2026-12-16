@@ -15,24 +15,39 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 
-const IMAGE = 'rhysd/actionlint:1.7.7';
+export const VERSION = '1.7.7';
+const IMAGE = `rhysd/actionlint:${VERSION}`;
 const DIR = '.github/workflows';
 
-if (!existsSync(DIR) || readdirSync(DIR).every((f) => !/\.ya?ml$/.test(f))) {
-  console.log(`actionlint: no workflows in ${DIR} yet — nothing to check.`);
-  process.exit(0);
+export function isPinnedVersion(versionOutput) {
+  return versionOutput?.split('\n')[0]?.trim() === VERSION;
 }
 
-if (spawnSync('docker', ['info'], { stdio: 'ignore' }).status !== 0) {
-  console.error('Docker is not running, and actionlint runs in a container.');
-  console.error('Start Docker and try again.');
-  process.exit(1);
+function main() {
+  if (!existsSync(DIR) || readdirSync(DIR).every((f) => !/\.ya?ml$/.test(f))) {
+    console.log(`actionlint: no workflows in ${DIR} yet — nothing to check.`);
+    return 0;
+  }
+
+  const local = spawnSync('actionlint', ['-version'], { encoding: 'utf8' });
+  if (local.status === 0 && isPinnedVersion(local.stdout)) {
+    return spawnSync('actionlint', [], { stdio: 'inherit' }).status ?? 1;
+  }
+
+  if (spawnSync('docker', ['info'], { stdio: 'ignore' }).status !== 0) {
+    console.error('Docker is not running, and actionlint runs in a container.');
+    console.error('Start Docker and try again.');
+    return 1;
+  }
+
+  const result = spawnSync(
+    'docker',
+    ['run', '--rm', '--volume', `${process.cwd()}:/repo`, '--workdir', '/repo', IMAGE],
+    { stdio: 'inherit' },
+  );
+  return result.status ?? 1;
 }
 
-const result = spawnSync(
-  'docker',
-  ['run', '--rm', '--volume', `${process.cwd()}:/repo`, '--workdir', '/repo', IMAGE],
-  { stdio: 'inherit' },
-);
-
-process.exit(result.status ?? 1);
+if (process.argv[1] != null && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
+  process.exit(main());
+}
