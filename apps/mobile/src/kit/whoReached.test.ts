@@ -4,6 +4,7 @@ import { createInstance, type TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
+import { beforeDeliveryWhen, messageDateTime } from './guestMessages.ts';
 import {
   EMPTY_SHOW,
   type WhoCan,
@@ -130,6 +131,34 @@ describe('Who it reached: what a member may do on each row (sc-3966)', () => {
 });
 
 describe('Who it reached: the sum, the Filter and Resend to the {n} not reached (sc-3966)', () => {
+  it.each([
+    { before: true, at: '2026-11-30T23:30:00Z', details: ['00:30', 'dee@example.com'] },
+    { before: true, at: '2026-11-30T22:30:00Z', details: ['Nov 30', 'dee@example.com'] },
+    { before: false, at: '2026-11-30T23:30:00Z', details: ['Dec 1, 00:30'] },
+  ])('formats a single-channel Reached row ($before, $at)', ({ before, at, details }) => {
+    const zone = 'Africa/Lagos';
+    const locale = 'en-US';
+    const view = whoView(
+      t,
+      { ...message(), deliveries: [line('dee', 'Dee Ola', { at, address: 'dee@example.com' })] },
+      {
+        before,
+        picked: 'everyone',
+        now: NOW,
+        can: EVERYTHING,
+        locale,
+        when: (at, group) =>
+          before && group === 'reached'
+            ? beforeDeliveryWhen(at, new Date(NOW), zone, locale)
+            : messageDateTime(at, zone, locale),
+      },
+    );
+
+    expect(view.sections[0]?.people[0]?.lines).toMatchObject([
+      { word: 'eventMessages.email · eventMessages.stateDelivered', details },
+    ]);
+  });
+
   it.each([
     { before: false, reason: 'us_number' },
     { before: true, reason: 'no_whatsapp_consent' },
