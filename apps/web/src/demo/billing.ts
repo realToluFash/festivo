@@ -50,6 +50,8 @@ export const BILLING_STATES = [
   'buy_confirming',
   'on_solo',
   'compare_solo',
+  'compare_elsewhere',
+  'buy_elsewhere',
 ] as const;
 
 export type BillingState = (typeof BILLING_STATES)[number];
@@ -285,6 +287,33 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
       at('buy_confirming', 'Confirming your payment for Solo…'),
       at('on_solo', 'On Solo: its price and next renewal date'),
       at('compare_solo', 'Compare plans on Solo: Downgrade to Free, Talk to us'),
+    ],
+  },
+  {
+    name: 'Tier prices by the billing account’s country (sc-181855)',
+    states: [
+      at('compare', 'Nigeria, Tier C: Solo $25, Agency $65 a month, with VAT', '&country=NG'),
+      at('compare_yearly', 'Brazil, Tier B: Solo $340, Agency $890 a year', '&country=BR'),
+      at('compare', 'India, Tier C, in French', '&country=IN&lang=fr'),
+      at(
+        'compare_elsewhere',
+        'A Nigerian account with the picker on the United Kingdom: £ prices shown',
+        '&country=NG',
+      ),
+      at(
+        'compare_elsewhere',
+        'A Nigerian account with the picker on Russia: not sold, no prices',
+        '&country=NG&shown=RU',
+      ),
+      at(
+        'buy_elsewhere',
+        'Buy Solo after looking at UK prices: the price for Nigeria first',
+        '&country=NG',
+      ),
+      at('buy_elsewhere', 'The same in French', '&country=NG&lang=fr'),
+      at('buy_checkout', 'Paddle’s checkout for Solo, Nigeria: $25, NG filled in', '&country=NG'),
+      at('on_solo', 'On Solo in Nigeria: Switch to yearly at $250', '&country=NG'),
+      at('compare', 'The United Kingdom: list prices, no confirmation on Buy', '&country=GB'),
     ],
   },
 ];
