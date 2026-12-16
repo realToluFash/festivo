@@ -469,9 +469,9 @@ function BeforeRow({
               </Text>
             </View>
           )}
-          {marked != null && <CreditsRowMark warning={marked} />}
         </View>
       )}
+      {marked != null && <CreditsRowMark warning={marked} />}
       {view.gone != null && (
         <View style={styles.inset} testID="auto.gone.beforeYouCome">
           <Glyph name="tick" size={16} ink={tokens.colorInk} weight={2.6} />
