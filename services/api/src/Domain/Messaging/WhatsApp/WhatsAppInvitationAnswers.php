@@ -14,6 +14,7 @@ use App\Domain\Messaging\NotificationScheduler;
 use App\Entity\Guest;
 use App\Entity\InboundMessage;
 use App\Enum\GuestChannel;
+use App\Enum\GuestPagePhase;
 use App\Enum\GuestReply;
 use App\Enum\GuestReplySource;
 use App\Enum\InboundChannel;
@@ -81,7 +82,9 @@ final readonly class WhatsAppInvitationAnswers
             $closed = $this->answers->closedOn($guest);
             $zone = new DateTimeZone($event->getTimeZone());
 
-            if (null !== $closed || $this->answers->started($guest)) {
+            if (GuestPagePhase::Paused === $this->answers->phase($guest)) {
+                $text = $this->trans('paused', $locale);
+            } elseif (null !== $closed || $this->answers->started($guest)) {
                 $date = null === $closed ? $event->getStartsAt() : new DateTimeImmutable($closed, $zone);
                 $formatted = IntlDateFormatter::create(SupportedLocales::dates($locale), IntlDateFormatter::LONG, IntlDateFormatter::NONE, $zone)?->format($date);
                 $text = $this->trans('closed', $locale, ['date' => false === $formatted || null === $formatted ? $date->setTimezone($zone)->format('Y-m-d') : $formatted]);

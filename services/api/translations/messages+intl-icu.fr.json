@@ -916,6 +916,7 @@
     "whatsapp_tap.change": "Si vous changez d’avis, les boutons de l’invitation fonctionnent toujours.",
     "whatsapp_tap.coming": "Votre réponse est « Je viens », donc rien n’a changé. Pour la modifier, ouvrez votre page avec « Oui, je serai là » dans l’invitation.",
     "whatsapp_tap.closed": "Les réponses sont closes depuis le {date}. Si quelque chose a changé, contactez votre hôte.",
+    "whatsapp_tap.paused": "Les réponses sont closes tant que l’événement est en pause. Votre réponse n’a pas changé.",
     "whatsapp_tap.repeated": "Votre réponse était déjà « {answer} ». Rien n’a changé.",
     "whatsapp_tap.not_coming": "Je ne viens pas",
     "whatsapp_tap.not_sure": "À confirmer",

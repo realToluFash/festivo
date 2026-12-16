@@ -917,6 +917,7 @@
     "whatsapp_tap.change": "If you change your mind, the buttons in the invitation still work.",
     "whatsapp_tap.coming": "You’re down as Coming, so nothing has changed. To change your answer, open your page with “Yes, I’ll be there” in the invitation.",
     "whatsapp_tap.closed": "Answers closed on {date}. Contact your host if something has changed.",
+    "whatsapp_tap.paused": "Answers are closed while the event is paused. Your answer has not changed.",
     "whatsapp_tap.repeated": "You’re already down as {answer}. Nothing has changed.",
     "whatsapp_tap.not_coming": "Not coming",
     "whatsapp_tap.not_sure": "Not sure yet",

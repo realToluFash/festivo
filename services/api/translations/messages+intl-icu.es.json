@@ -916,6 +916,7 @@
     "whatsapp_tap.change": "Si cambia de opinión, los botones de la invitación siguen funcionando.",
     "whatsapp_tap.coming": "Su respuesta es «Viene», así que no ha cambiado nada. Para cambiarla, abra su página con «Sí, allí estaré» en la invitación.",
     "whatsapp_tap.closed": "El plazo para responder terminó el {date}. Si algo ha cambiado, contacte con quien organiza el evento.",
+    "whatsapp_tap.paused": "No se pueden enviar respuestas mientras el evento está en pausa. Su respuesta no ha cambiado.",
     "whatsapp_tap.repeated": "Su respuesta ya era «{answer}». No ha cambiado nada.",
     "whatsapp_tap.not_coming": "No viene",
     "whatsapp_tap.not_sure": "Por confirmar",
