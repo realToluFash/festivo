@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   blankDraft,
+  bubbleHeld,
+  composerFollowOf,
   draftLine,
   type Messages,
   ownThreads,
@@ -59,5 +61,28 @@ describe('the demo reads as the product does (#184006)', () => {
     const m = startOf('sentListFirst', true);
 
     expect(draftLine(ownThreads(m)[0]?.draft ?? blankDraft())).toBe('To Coming · Reached 94 of 96');
+  });
+
+  it('keeps the bubble to its time until the read lands, then says it is on their page', () => {
+    const m = startOf('sentListFirst', true);
+    const landed = ticks(m, 3);
+
+    expect(m.draft && bubbleHeld(m, m.draft)).toBe(true);
+    expect(landed.draft && bubbleHeld(landed, landed.draft)).toBe(false);
+  });
+
+  it('holds nothing back for a New the list has not yet put in Done', () => {
+    const { listSent: _listed, ...other } = startOf('sentListFirst', true);
+
+    expect(other.draft && bubbleHeld(other, other.draft)).toBe(false);
+  });
+
+  it('gives the composer the count a follow-up goes to while sending and once sent', () => {
+    const m = startOf('sentListFirst', true);
+    const landed = ticks(m, 3);
+
+    expect(composerFollowOf(m.draft ?? blankDraft())).toBe(96);
+    expect(composerFollowOf(landed.draft ?? blankDraft())).toBe(96);
+    expect(composerFollowOf(blankDraft())).toBeUndefined();
   });
 });
