@@ -492,14 +492,13 @@ def sync(db, now=None, force=False, full=False, budget=BUDGET_SECONDS, clock=tim
     shortcut = client(deadline=None if deadline is None else deadline - GITHUB_SECONDS,
                       clock=clock)
     part("shortcut", lambda: sync_shortcut(db, shortcut, now, full))
-    shortcut.deadline = deadline
     with github.deadline(deadline, clock) if deadline else contextlib.nullcontext():
         part("github", lambda: sync_github(db))
         if "github" not in cut and not errors:
             part("demo prs", lambda: demo_prs(db, now))
             part("merged prs", lambda: merged_prs(db, now))
     if not errors and not cut:
-        part("pr stories", lambda: pr_stories(db, shortcut, now))
+        part("pr stories", lambda: pr_stories(db, client(deadline=deadline, clock=clock), now))
     publish(db, now, errors, took, cut)
     return errors
 
@@ -508,9 +507,13 @@ def publish(db, now, errors, took, cut):
     """Stores the sync's report, unless a sync that started later has already stored its
     own: a late finisher does not describe the board."""
     db.execute("begin immediate")
-    if (store.get_meta(db, "sync_report") or {}).get("at", 0) <= now:
-        store.set_meta(db, "sync_errors", errors)
-        store.set_meta(db, "sync_report", {"at": now, "took": took, "cut": cut})
-    if not errors and not cut and store.get_meta(db, "synced_ok_at", 0) < now:
-        store.set_meta(db, "synced_ok_at", now)
+    try:
+        if (store.get_meta(db, "sync_report") or {}).get("at", 0) <= now:
+            store.set_meta(db, "sync_errors", errors)
+            store.set_meta(db, "sync_report", {"at": now, "took": took, "cut": cut})
+        if not errors and not cut and store.get_meta(db, "synced_ok_at", 0) < now:
+            store.set_meta(db, "synced_ok_at", now)
+    except BaseException:
+        db.execute("rollback")
+        raise
     db.execute("commit")

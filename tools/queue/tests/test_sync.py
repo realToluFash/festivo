@@ -621,7 +621,9 @@ class Budget(unittest.TestCase):
         self.run_sync()
         self.assertEqual(set(self.find_deadlines),
                          {100.0 + sync.BUDGET_SECONDS - sync.GITHUB_SECONDS})
-        self.assertEqual(self.made[0].deadline, 100.0 + sync.BUDGET_SECONDS)
+        self.assertEqual([made.deadline for made in self.made],
+                         [100.0 + sync.BUDGET_SECONDS - sync.GITHUB_SECONDS,
+                          100.0 + sync.BUDGET_SECONDS])
         self.assertEqual(store.get_meta(self.db, "synced_ok_at"), NOW)
 
     def test_a_shortcut_that_finishes_early_hands_over_at_once(self):
@@ -755,6 +757,15 @@ class Overlap(unittest.TestCase):
             sync.sync(db, NOW, force=True, client=client)
         self.assertEqual(store.get_meta(db, "sync_report")["at"], NOW + 10)
         self.assertEqual(store.get_meta(db, "synced_ok_at"), NOW + 10)
+
+    def test_a_report_that_fails_to_store_leaves_no_transaction_open(self):
+        db = store.connect(":memory:")
+        with mock.patch.object(store, "set_meta", side_effect=sqlite3.OperationalError("full")):
+            with self.assertRaises(sqlite3.OperationalError):
+                sync.publish(db, NOW, [], {}, [])
+        self.assertFalse(db.in_transaction)
+        sync.publish(db, NOW, [], {}, [])
+        self.assertEqual(store.get_meta(db, "synced_ok_at"), NOW)
 
 
 class CatchUp(unittest.TestCase):
