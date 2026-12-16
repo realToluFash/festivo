@@ -198,6 +198,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   cancelBesideNone: ['cancelled, nothing failed', 'The cancelled line alone, as sc-134137'],
   sending: ['sending', 'Reached 38 of 96 so far'],
+  sentListFirst: [
+    'sending here, already in Done',
+    'The list has it in Done; the conversation keeps its subject and To line, sending, until its read lands',
+  ],
   sent: ['sent', 'Reached 94 of 96, seen by 3 on their page'],
   failed: ['a failed send', 'No connection: nothing was sent, Try again'],
   reached: ['who it reached', 'Reached 131 of 142, and each person not reached'],
