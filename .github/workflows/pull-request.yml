@@ -116,6 +116,7 @@ jobs:
       - name: Docker Hub as Soirely's account
         uses: ./.github/actions/docker-hub-login
         with:
+          fork: ${{ github.event.pull_request.head.repo.fork == true }}
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           token: ${{ secrets.DOCKERHUB_TOKEN }}
 
@@ -234,6 +235,7 @@ jobs:
       - name: Docker Hub as Soirely's account
         uses: ./.github/actions/docker-hub-login
         with:
+          fork: ${{ github.event.pull_request.head.repo.fork == true }}
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           token: ${{ secrets.DOCKERHUB_TOKEN }}
 
@@ -372,6 +374,7 @@ jobs:
       - name: Docker Hub as Soirely's account
         uses: ./.github/actions/docker-hub-login
         with:
+          fork: ${{ github.event.pull_request.head.repo.fork == true }}
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           token: ${{ secrets.DOCKERHUB_TOKEN }}
 
@@ -667,6 +670,7 @@ jobs:
       - name: Docker Hub as Soirely's account
         uses: ./.github/actions/docker-hub-login
         with:
+          fork: ${{ github.event.pull_request.head.repo.fork == true }}
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Build the image

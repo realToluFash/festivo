@@ -2,8 +2,12 @@ name: Docker Hub as Soirely's account
 description: >-
   Logs in to Docker Hub so pulls count against Soirely's account, not the
   shared runner's address, which Docker Hub refuses with 429. A fork's pull
-  request has no secrets, so it says so and pulls anonymously.
+  request has no secrets, so it says so and pulls anonymously; anywhere else a
+  missing secret fails the job, so it is noticed before the next 429.
 inputs:
+  fork:
+    description: github.event.pull_request.head.repo.fork, true only for a fork's pull request.
+    required: true
   username:
     description: DOCKERHUB_USERNAME
     required: false
@@ -17,9 +21,14 @@ runs:
       env:
         DOCKERHUB_USERNAME: ${{ inputs.username }}
         DOCKERHUB_TOKEN: ${{ inputs.token }}
+        FORK: ${{ inputs.fork }}
       run: |
         if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
-          echo "::notice title=Docker Hub::No DOCKERHUB_USERNAME or DOCKERHUB_TOKEN (a fork's pull request), so this job pulls anonymously."
-          exit 0
+          if [ "$FORK" = "true" ]; then
+            echo "::notice title=Docker Hub::A fork's pull request has no DOCKERHUB_USERNAME or DOCKERHUB_TOKEN, so this job pulls anonymously."
+            exit 0
+          fi
+          echo "::error title=Docker Hub::DOCKERHUB_USERNAME or DOCKERHUB_TOKEN is missing from this repository's secrets."
+          exit 1
         fi
         printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io --username "$DOCKERHUB_USERNAME" --password-stdin
