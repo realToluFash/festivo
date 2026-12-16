@@ -1,0 +1,37 @@
+# Run on an iPad with EV a live event with eligible guests. Use KEYS=off with the software keyboard disabled, or KEYS=dismiss with it enabled.
+# REFUSED=yes runs against qa-slow-proxy.mjs with --method POST --path '^/api/events/[^/]+/messages/check$' --status 403. Use REFUSED=no against the normal API.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil: { visible: { id: messages.mini }, timeout: 30000 }
+- tapOn: { id: messages.mini }
+- extendedWaitUntil: { visible: { id: messages.body }, timeout: 10000 }
+- tapOn: { id: messages.body }
+- inputText: 'Doors open at six.'
+- runFlow:
+    when:
+      true: ${KEYS == 'dismiss'}
+    commands:
+      - hideKeyboard
+- waitForAnimationToEnd
+- tapOn: { id: messages.send, retryTapIfNoChange: false }
+- runFlow:
+    when:
+      true: ${REFUSED == 'no'}
+    commands:
+      - extendedWaitUntil: { visible: { id: messages.check.go }, timeout: 15000 }
+      - assertVisible: { id: messages.check.change }
+      - assertNotVisible: { id: messages.countdown }
+      - tapOn: { id: messages.check.change }
+      - assertVisible:
+          id: messages.to
+          text: '.*(All guests|Tous les invités|Todos los invitados|Todos os convidados).*'
+- runFlow:
+    when:
+      true: ${REFUSED == 'yes'}
+    commands:
+      - extendedWaitUntil: { visible: '{{t:eventMessages.failRole}}', timeout: 15000 }
+- assertNotVisible: { id: messages.check }
+- assertVisible: { id: messages.send, enabled: true }
+- assertVisible: 'Doors open at six.'
