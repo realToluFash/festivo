@@ -678,6 +678,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'a new link, its guest since gone',
     'To a guest no longer on the guest list, no recipients remain',
   ],
+  changeSentGonePt: [
+    'a new link, its guest since gone, pt on the narrowest phone',
+    'Para stays whole; the chip beside it wraps',
+  ],
   changeMerged: ['a change, several sent', 'Change · 2 changes'],
   changeDone: ['a change, everyone reached', 'Change · Menu choices to make again, in Done'],
   tellMenuOne: ['tell guests, one guest', 'Tell Lucía Ortega? over a menu change'],

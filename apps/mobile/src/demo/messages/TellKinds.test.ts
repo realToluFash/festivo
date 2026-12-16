@@ -5,6 +5,7 @@ import { getFixedT, init, t } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../../i18n/locales/en.json';
+import pt from '../../i18n/locales/pt.json';
 
 import { sampleEvent } from '../events/EventsSample.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
@@ -21,6 +22,7 @@ import {
   changeTitle,
   dayStillToCome,
   eventBehind,
+  changeFollowOf,
   fieldEvents,
   figuresArrive,
   heldWords,
@@ -125,6 +127,29 @@ describe('sc-4330: the opened change takes the guest’s subject (ux on #179093)
 
     expect(row?.to).toBe('To a guest no longer on the guest list');
     expect(row?.gone).toBe(true);
+  });
+});
+
+describe('sc-179346: the gone receipt follow-up on the narrowest phone (#182466)', () => {
+  it('names the guest it went to beside To, and is off once nobody is left', () => {
+    expect(changeFollowOf(startOf('changeSentGone', false))).toEqual({
+      to: 'To a guest no longer on the guest list',
+      toWord: 'To',
+      follow: 0,
+    });
+    expect(changeFollowOf(startOf('changeSentGonePt', false))).toEqual({
+      to: pt.tellGuests.toGone,
+      toWord: 'Para',
+      follow: 0,
+    });
+    expect(changeFollowOf(startOf('changeSentLink', false))).toBeNull();
+  });
+
+  it('keeps the To word whole and lets its chip wrap', () => {
+    const source = readFileSync(join(import.meta.dirname, 'Composers.tsx'), 'utf8');
+
+    expect(source).toMatch(/miniToWord: \{ flexShrink: 0,/u);
+    expect(source).toMatch(/chipWords: \{ flexShrink: 1,/u);
   });
 });
 

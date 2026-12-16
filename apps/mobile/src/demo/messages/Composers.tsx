@@ -86,7 +86,12 @@ export function FixedToChip({ text, ref }: { text: string; ref?: Ref<ViewInstanc
       accessibilityLabel={`${W.to}, ${text}`}
       testID="messages.to"
     >
-      <Text size={14} weight="semibold" accessible={false} style={[styles.accent, styles.figures]}>
+      <Text
+        size={14}
+        weight="semibold"
+        accessible={false}
+        style={[styles.accent, styles.figures, styles.chipWords]}
+      >
         {text}
       </Text>
     </View>
@@ -118,7 +123,12 @@ export function ToChip({
       accessibilityState={{ expanded: open, disabled: off }}
       testID="messages.to"
     >
-      <Text size={14} weight="semibold" accessible={false} style={[styles.accent, styles.figures]}>
+      <Text
+        size={14}
+        weight="semibold"
+        accessible={false}
+        style={[styles.accent, styles.figures, styles.chipWords]}
+      >
         {text}
       </Text>
       <Glyph name="down" size={14} ink={tokens.colorAccentText} weight={2.6} />
@@ -661,9 +671,12 @@ export function MiniComposer({
   reason,
   locked = false,
   follow,
+  toWord = W.to,
   onOpen,
 }: {
   to: string;
+  /** To in the words of the chip beside it, for a board in another locale (sc-179346). */
+  toWord?: string | undefined;
   placeholder: string;
   off?: boolean;
   /** sc-178356: the first message's guests still on the guest list, said under a follow-up's composer; none turns it off. */
@@ -682,9 +695,11 @@ export function MiniComposer({
     <View style={styles.mini}>
       {closed && <WhyNot words={reason} />}
       <View style={styles.miniTo}>
-        <Text size={13.5} weight="semibold" style={styles.secondary}>
-          {W.to}
-        </Text>
+        <View style={styles.miniToWord}>
+          <Text size={13.5} weight="semibold" style={styles.secondary}>
+            {toWord}
+          </Text>
+        </View>
         {locked ? (
           <FixedToChip text={to} />
         ) : (
@@ -803,7 +818,7 @@ const styles = StyleSheet.create({
   },
   head: { gap: tokens.spaceSm },
   headRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
-  toWord: { width: 24, minHeight: tokens.sizeHit, justifyContent: 'center' },
+  toWord: { minWidth: 24, flexShrink: 0, minHeight: tokens.sizeHit, justifyContent: 'center' },
   byWord: { minHeight: tokens.sizeHit, justifyContent: 'center' },
   ticks: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   tick: {
@@ -900,7 +915,9 @@ const styles = StyleSheet.create({
     ...tokens.elevationNative.popover.ios,
     elevation: tokens.elevationNative.popover.android.elevation,
   },
-  miniTo: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  miniTo: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
+  miniToWord: { flexShrink: 0, minHeight: tokens.sizeHit, justifyContent: 'center' },
+  chipWords: { flexShrink: 1, paddingVertical: tokens.spaceSm },
   miniRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   miniField: { flex: 1, minHeight: tokens.sizeHit, justifyContent: 'center' },
   miniFollow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
