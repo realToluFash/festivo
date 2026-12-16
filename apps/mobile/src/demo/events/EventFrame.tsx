@@ -31,7 +31,8 @@ import { PHONE_TAB_BAR, TabBarFade } from '../../components/TodayCover.tsx';
 import { tabBarFit } from '../../components/bodyEdges.ts';
 import { frameTitleSize, wordsIn } from '../../layout/textSize.ts';
 import { eventBarLabelSize, eventBarStart } from './eventBarSize.ts';
-import { actionsUnder, statusFits } from '../../layout/titleFit.ts';
+import { statusFits } from '../../layout/titleFit.ts';
+import { AssistantRows, assistantGoesUnder, widthOf } from './AssistantRows.tsx';
 import {
   SidebarBack,
   SidebarColumn,
@@ -202,8 +203,6 @@ export function EventFrame({
   const [room, setRoom] = useState(0);
   const [backWidth, setBackWidth] = useState(0);
   const [assistantWidth, setAssistantWidth] = useState(0);
-  const widthOf = (set: (width: number) => void) => (event: LayoutChangeEvent) =>
-    set(Math.ceil(event.nativeEvent.layout.width));
   const seatPending = (useSeatAssist()?.people ?? 0) > 0;
   const form = assistant == null ? null : formOf(shell.layout);
   const areas = {
@@ -347,68 +346,64 @@ export function EventFrame({
         <Back label={back.label} onPress={back.onPress} />
       ))
     );
-  // Where Back, Assistant and the bell cannot share the top line, the bell keeps the line's end beside Back and Assistant goes to the row under it, its left edge under Back's (sc-3983, #185001).
-  const sides = phone ? tokens.spaceXxl : tokens.space5xl;
+  // Back counts at the form it steps down to, so it reads Back before Assistant leaves the line (sc-3983, PR #7446).
+  const backShortest =
+    back == null && behind != null ? (
+      <NameOrBack place={null} plain={behind.short} onPress={behind.onPress} />
+    ) : (
+      backNode(false)
+    );
   const assistantUnder =
     assistant != null &&
     !assistant.off &&
-    actionsUnder({
-      room: Math.max(0, room - sides * 2),
-      title: backWidth,
-      extra: 0,
-      plus: 0,
-      bell: assistantWidth + tokens.spaceSm + tokens.sizeHit,
-      gap: tokens.spaceSm,
+    assistantGoesUnder({
+      room,
+      sides: phone ? tokens.spaceXxl : tokens.space5xl,
+      back: backWidth,
+      assistant: assistantWidth,
     });
+  const bell = <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />;
+  const top = (ends: ReactNode) => (
+    <View
+      style={[
+        styles.top,
+        phone
+          ? { paddingTop: insets.top + tokens.spaceXxs, paddingHorizontal: tokens.spaceXxl }
+          : { paddingTop: insets.top + tokens.spaceMd, paddingHorizontal: tokens.space5xl },
+      ]}
+      onLayout={widthOf(setRoom)}
+    >
+      <View
+        style={styles.measure}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <View style={styles.natural} onLayout={widthOf(setBackWidth)}>
+          {capped(backShortest)}
+        </View>
+      </View>
+      <BackSlot beside={besideBack} capped={capped}>
+        {backNode(true)}
+      </BackSlot>
+      {ends}
+    </View>
+  );
   const at = PHONE_TABS.includes(area) ? AREA_WORDS[area] : W.more;
 
   return (
     <View style={styles.page}>
-      <View
-        style={[
-          styles.top,
-          phone
-            ? { paddingTop: insets.top + tokens.spaceXxs, paddingHorizontal: tokens.spaceXxl }
-            : { paddingTop: insets.top + tokens.spaceMd, paddingHorizontal: tokens.space5xl },
-        ]}
-        onLayout={widthOf(setRoom)}
-      >
-        <View
-          style={styles.measure}
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <View style={styles.natural} onLayout={widthOf(setBackWidth)}>
-            {capped(backNode(false))}
-          </View>
-        </View>
-        <BackSlot beside={besideBack} capped={capped}>
-          {backNode(true)}
-        </BackSlot>
-        {assistant == null || assistantUnder ? (
-          <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
-        ) : (
-          <View style={styles.ends}>
-            <View onLayout={widthOf(setAssistantWidth)}>
-              <AssistantButton assistant={assistant} />
-            </View>
-            <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
-          </View>
-        )}
-      </View>
-      {assistant != null && assistantUnder && (
-        <View
-          style={[
-            styles.assistantUnder,
-            phone ? styles.unavailablePhone : styles.unavailableUpright,
-          ]}
-          testID="event.assistant.under"
-        >
-          <View onLayout={widthOf(setAssistantWidth)}>
-            <AssistantButton assistant={assistant} />
-          </View>
-        </View>
+      {assistant == null ? (
+        top(bell)
+      ) : (
+        <AssistantRows
+          under={assistantUnder}
+          top={top}
+          bell={bell}
+          assistant={<AssistantButton assistant={assistant} />}
+          inset={phone ? styles.unavailablePhone : styles.unavailableUpright}
+          onAssistantWidth={widthOf(setAssistantWidth)}
+        />
       )}
       {assistant != null && (
         <View style={phone ? styles.unavailablePhone : styles.unavailableUpright}>
@@ -505,9 +500,6 @@ function BackSlot({
   useEffect(() => {
     placed?.(fits);
   }, [fits, placed]);
-
-  const widthOf = (set: (width: number) => void) => (event: LayoutChangeEvent) =>
-    set(Math.ceil(event.nativeEvent.layout.width));
 
   if (beside == null)
     return (
@@ -1084,7 +1076,6 @@ const styles = StyleSheet.create({
   backWhole: { flexShrink: 1, minWidth: 0 },
   measure: { position: 'absolute', opacity: 0 },
   natural: { alignSelf: 'flex-start' },
-  assistantUnder: { flexDirection: 'row', paddingTop: tokens.spaceSm },
   bellRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceLg },
   besideBell: { flex: 1, minWidth: 0, minHeight: tokens.sizeHit, justifyContent: 'center' },
   blocks: { gap: 18 },
