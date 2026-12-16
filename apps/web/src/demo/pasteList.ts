@@ -1,5 +1,6 @@
 import type { Decisions, Fix, Import, Kind, Problem } from './guestImport.ts';
 import { figure } from './guestsWords.ts';
+import { type PlanLang, planWords } from './numberPlan.ts';
 
 export const MOST_PASTED = 5_000;
 
@@ -11,6 +12,9 @@ export interface Org {
 }
 
 export const NIGERIA: Org = { country: 'Nigeria', code: '+234', digits: 10, groups: [3, 3, 4] };
+
+/** sc-183965's US organisation. */
+export const US: Org = { country: 'the US', code: '+1', digits: 10, groups: [3, 3, 4] };
 
 export const WORKED = [
   'Good morning, here is our side 🙏🏾',
@@ -36,6 +40,24 @@ export const CHECKS = [
   '0803 444 5555 / 0705 666 7777',
   'Mark Lee +1 202 555',
   'Sanne de Vries +31 6 1234',
+].join('\n');
+
+/** sc-183965 in a US organisation: two valid local numbers and one that is not, a line whose every number fails and one where each fails on length, and a single number outside its plan beside a valid one. */
+export const PLAN_CHECKS = [
+  'Ben Carter 202 555 0134',
+  'Cara Diaz 202 555 0135',
+  'Dele Evans 123 456 7890',
+  'Gil Hart 123 456 7890 / 012 345 6789',
+  'Ivy Jones 202 555 012 / 202 555 013',
+  'Kofi Lamb +44 7700 900123',
+  'Lara Moss +44 7911 123456',
+].join('\n');
+
+/** sc-183965's lines of several numbers, in a US organisation: each choice is a number its own plan accepts. */
+export const PLAN_MIXED = [
+  'Ada Brown 202 555 0123',
+  'Dan Ellis 123 456 7890 / 202 555 0123 / +44 7911 123456',
+  'Eve Ford +1 123 456 7890 / +44 7911 123456',
 ].join('\n');
 
 /** sc-3781's existing guests, for a paste to meet: the event's list as the demo has it. Sample, not spec. */
@@ -199,9 +221,34 @@ export function coded(written: string): string {
   return written.replace(/^00/u, '+').replace(/\s+/gu, ' ');
 }
 
+/** sc-183965: past its length, a number keeps its plan's digit rules: on +1 (NANP) the area code and exchange start 2 to 9, and on +44 07700 900xxx is Ofcom's range kept for drama. No check of assignment or reach. */
+function inPlan(code: string, national: string): boolean {
+  if (code === '1') return /^[2-9]\d{2}[2-9]/u.test(national);
+  if (code === '44') return !national.startsWith('77009');
+
+  return true;
+}
+
+export type Failure = 'length' | 'plan' | null;
+
+/** Why a number cannot be saved: written with its code it is checked under that code's plan, and without one under the organisation's. */
+export function failureOf(written: string, org: Org): Failure {
+  if (hasCode(written)) {
+    if (codedLength(written).too != null) return 'length';
+    const digits = written.replace(/\D/gu, '').replace(/^00/u, '');
+    const known = COUNTRIES.find((one) => digits.startsWith(one.code));
+
+    return known == null || inPlan(known.code, digits.slice(known.code.length)) ? null : 'plan';
+  }
+  const national = written.replace(/\D/gu, '').replace(/^0/u, '');
+  if (national.length !== org.digits) return 'length';
+
+  return inPlan(org.code.replace('+', ''), national) ? null : 'plan';
+}
+
 export function withCode(written: string, org: Org): string | null {
   const national = written.replace(/\D/gu, '').replace(/^0/u, '');
-  if (national.length !== org.digits) return null;
+  if (failureOf(written, org) != null) return null;
   let at = 0;
   const parts = org.groups.map((size) => {
     const part = national.slice(at, at + size);
@@ -215,7 +262,7 @@ export function withCode(written: string, org: Org): string | null {
 function savedAs(written: string, org: Org): string | null {
   if (!hasCode(written)) return withCode(written, org);
 
-  return codedLength(written).too == null ? coded(written) : null;
+  return failureOf(written, org) == null ? coded(written) : null;
 }
 
 export type Part = 'name' | 'phone' | 'email' | 'onList' | 'twice';
@@ -228,6 +275,7 @@ export interface Issue {
   kind: IssueKind;
   sentence: string;
   fixes: readonly Fix[];
+  pill?: string;
 }
 
 export interface PasteRow extends PastedRow {
@@ -236,6 +284,7 @@ export interface PasteRow extends PastedRow {
   gone?: Issue;
   issues: readonly Issue[];
   phone: string | null;
+  drop?: string;
 }
 
 export const PW = {
@@ -292,6 +341,8 @@ export const PW = {
   namedEmail: (email: string) => `Named “${email}” for now`,
   usePhone: 'Use the phone as the name for now',
   namedPhone: (phone: string) => `Named “${phone}” for now`,
+  noneUsable: 'None of these phone numbers can be used.',
+  oneUnusable: 'This phone number cannot be used.',
   leaveEmpty: 'Leave empty',
   leftEmpty: 'Phone left empty',
   drop: 'Drop this row',
@@ -341,6 +392,16 @@ function tooShortOrLong(written: string, org: Org): Issue {
   };
 }
 
+/** sc-183965: no number on the row can be saved, and not only for its length; Phone, with Leave empty and Drop this row. */
+function unusable(sentence: string): Issue {
+  return {
+    part: 'phone',
+    kind: 'numbers',
+    sentence,
+    fixes: [{ key: 'empty', label: PW.leaveEmpty, done: PW.leftEmpty, outcome: 'create' }],
+  };
+}
+
 function phoneIssue(numbers: readonly string[], org: Org): Issue | null {
   const first = numbers[0];
   if (first == null) return null;
@@ -352,11 +413,20 @@ function phoneIssue(numbers: readonly string[], org: Org): Issue | null {
         ? []
         : [{ key: `use${at}`, label: PW.use(saved), done: PW.phoneDone(saved), outcome: 'create' }];
     });
-    if (fixes.length === 0) return tooShortOrLong(first, org);
+    if (fixes.length === 0) {
+      return numbers.every((one) => failureOf(one, org) === 'length')
+        ? tooShortOrLong(first, org)
+        : unusable(PW.noneUsable);
+    }
 
     return { part: 'phone', kind: 'numbers', sentence: PW.numbers(numbers.length), fixes };
   }
-  if (hasCode(first)) return savedAs(first, org) == null ? tooShortOrLong(first, org) : null;
+  if (hasCode(first)) {
+    const failure = failureOf(first, org);
+    if (failure == null) return null;
+
+    return failure === 'length' ? tooShortOrLong(first, org) : unusable(PW.oneUnusable);
+  }
   const added = withCode(first, org);
 
   return {
@@ -900,4 +970,34 @@ export function refusePasteGone(
     decisions: undoPart(decisions, hit.row, 'onList'),
     row: hit.row,
   };
+}
+
+/** sc-183965's ?locale=: the rows whose numbers cannot be used take the language's warning, pill and both actions; the rest of the page stays in English. */
+export function planInLang(rows: readonly PasteRow[], lang: PlanLang): PasteRow[] {
+  if (lang === 'en') return [...rows];
+  const words = planWords(lang);
+  const said: Readonly<Record<string, string>> = {
+    [PW.noneUsable]: words.none,
+    [PW.oneUnusable]: words.one,
+  };
+
+  return rows.map((row) => {
+    const at = row.issues.find((issue) => said[issue.sentence] != null);
+    if (at == null) return row;
+
+    return {
+      ...row,
+      drop: words.drop,
+      issues: row.issues.map((issue) =>
+        issue === at
+          ? {
+              ...issue,
+              sentence: said[issue.sentence] ?? issue.sentence,
+              pill: words.pill,
+              fixes: issue.fixes.map((fix) => ({ ...fix, label: words.leave })),
+            }
+          : issue,
+      ),
+    };
+  });
 }

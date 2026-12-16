@@ -4,21 +4,29 @@ import { LW, PLAN, type Refusal, type Role, refusalOf } from './limitReached.ts'
 import { figure } from './guestsWords.ts';
 import type { RunsState } from './importRuns.ts';
 import type { DemoLink } from './settings.ts';
+import { type PlanLang, planWords } from './numberPlan.ts';
 import {
   CHECKS,
   NIGERIA,
   PASTE_ON_LIST,
   PASTE_ON_TWO,
+  PLAN_CHECKS,
+  PLAN_MIXED,
   type Org,
   PW,
   type PasteBulks,
   type PasteDecisions,
   type PasteRow,
   TWO_NUMBERS,
+  US,
   WORKED,
+  applyPaste,
   decidePart,
+  likePaste,
   longList,
+  pasteImport,
   pasteRows,
+  planInLang,
   refusePasteGone,
   workedApplied,
 } from './pasteList.ts';
@@ -94,6 +102,7 @@ export type Kind =
   | 'email'
   | 'noCode'
   | 'phoneLength'
+  | 'phonePlan'
   | 'companions'
   | 'dietary'
   | 'group'
@@ -118,6 +127,8 @@ export interface Problem {
   sentence: string;
   inFile: string;
   fixes: readonly Fix[];
+  pill?: string;
+  drop?: string;
 }
 
 export type Filter = 'all' | 'open' | 'decided';
@@ -527,7 +538,7 @@ export function refuseValue(
 }
 
 export function fixesOf(problem: Problem): readonly Fix[] {
-  return [...problem.fixes, DROP];
+  return [...problem.fixes, problem.drop == null ? DROP : { ...DROP, label: problem.drop }];
 }
 
 export function decidedFix(problem: Problem, decisions: Decisions): Fix | null {
@@ -812,6 +823,63 @@ export function likeImport(cased = false): Import {
   };
 }
 
+/** sc-183965's spreadsheet, into a Nigerian organisation's event: three +1 rows make +1 the file's most common code, so a local number its plan accepts offers Add +1 and one it refuses offers no Add at all. */
+export const PLAN_CODES: Readonly<Record<string, number>> = { '+1': 3, '+44': 2 };
+
+export function planImport(lang: PlanLang = 'en'): Import {
+  const code = mostCommonCode(PLAN_CODES) ?? '+1';
+  const leave: Fix = {
+    key: 'empty',
+    label: 'Leave empty',
+    done: 'Phone left empty',
+    outcome: 'create',
+  };
+  const local = (row: number, name: string, digits: string): Problem => ({
+    row,
+    name,
+    kind: 'noCode',
+    sentence: `This number has no country code. Most numbers in this file start ${code}.`,
+    inFile: `202 555 ${digits}`,
+    fixes: [
+      {
+        key: 'code',
+        label: `Add ${code}`,
+        done: `Phone: ${code} 202 555 ${digits}`,
+        outcome: 'create',
+      },
+      leave,
+    ],
+  });
+  const words = lang === 'en' ? null : planWords(lang);
+
+  return {
+    file: 'Guest list.csv',
+    rows: 8,
+    fine: 4,
+    problems: [
+      local(6, 'Ben Carter', '0134'),
+      local(7, 'Cara Diaz', '0135'),
+      {
+        row: 8,
+        name: 'Dele Evans',
+        kind: 'noCode',
+        sentence: 'This number has no country code.',
+        inFile: '123 456 7890',
+        fixes: [leave],
+      },
+      {
+        row: 9,
+        name: 'Kofi Lamb',
+        kind: 'phonePlan',
+        sentence: words?.one ?? PW.oneUnusable,
+        inFile: '+44 7700 900123',
+        fixes: [{ ...leave, label: words?.leave ?? leave.label }],
+        ...(words == null ? {} : { pill: words.pill, drop: words.drop }),
+      },
+    ],
+  };
+}
+
 export interface Summary {
   created: number;
   fixed: number;
@@ -1016,6 +1084,7 @@ export const IW = {
     email: 'Email',
     noCode: 'Phone',
     phoneLength: 'Phone',
+    phonePlan: 'Phone',
     companions: 'Companions',
     dietary: 'Dietary',
     group: 'Group',
@@ -1250,6 +1319,8 @@ export const IMPORT_STATES = [
   'fixLikeOne',
   'fixLikeOneApplied',
   'fixLikeCased',
+  'fixPlan',
+  'fixPlanApplied',
   'paste',
   'pasteNothing',
   'pasteTooMany',
@@ -1257,6 +1328,9 @@ export const IMPORT_STATES = [
   'pasteApplied',
   'pasteTwo',
   'pasteChecks',
+  'pastePlan',
+  'pastePlanApplied',
+  'pastePlanMixed',
   'pasteBack',
   'pasteCreate',
   'pasteCreated',
@@ -1289,7 +1363,7 @@ const REFUSED: Partial<Record<ImportState, { why: Refused; file: string }>> = {
   refusedEncoding: { why: 'encoding', file: 'Guests.csv' },
 };
 
-export function importStart(state: ImportState): ImportStart {
+export function importStart(state: ImportState, lang: PlanLang = 'en'): ImportStart {
   const base: ImportStart = {
     step: 'file',
     file: { kind: 'drop' },
@@ -1313,7 +1387,7 @@ export function importStart(state: ImportState): ImportStart {
     focusRow: null,
   };
   const refused = REFUSED[state];
-  const paste = pasteStart(state, base);
+  const paste = pasteStart(state, base) ?? planStart(state, base, lang);
   if (paste != null) return paste;
   if (refused != null) return { ...base, file: { kind: 'refused', ...refused } };
 
@@ -1676,6 +1750,64 @@ function pasteStart(state: ImportState, base: ImportStart): ImportStart | null {
   }
 }
 
+/** sc-183965's states: the US paste and the Nigerian organisation's spreadsheet, each before and after Add +1 is applied to the similar row. */
+function planStart(state: ImportState, base: ImportStart, lang: PlanLang): ImportStart | null {
+  const box = { open: true, text: '', problem: null };
+  const read = (text: string): Pasted => {
+    const pasted = pastedOf(text, US);
+    return { ...pasted, rows: planInLang(pasted.rows, lang) };
+  };
+
+  switch (state) {
+    case 'fixPlan':
+      return { ...base, step: 'fix', columns: decidedColumns(), on: planImport(lang) };
+    case 'fixPlanApplied': {
+      const on = planImport(lang);
+      const before = decide({}, 6, 'code');
+      const rows = likeRows(on.problems, before, 6);
+      const decisions = applyLike(before, rows, 'code');
+
+      return {
+        ...base,
+        step: 'fix',
+        columns: decidedColumns(),
+        on,
+        decisions,
+        held: 6,
+        filter: 'open',
+        bulks: { 6: { key: 'code', rows } },
+        said: IW.liked('Add +1', rows.length, summaryOf(on, decisions).open),
+      };
+    }
+    case 'pastePlan':
+    case 'pastePlanMixed': {
+      const text = state === 'pastePlan' ? PLAN_CHECKS : PLAN_MIXED;
+      return { ...base, step: 'fix', org: US, box: { ...box, text }, pasted: read(text) };
+    }
+    case 'pastePlanApplied': {
+      const pasted = read(PLAN_CHECKS);
+      const before = decidePart({}, 1, 'phone', 'code');
+      const rows = likePaste(pasted.rows, before, 1);
+      const decisions = applyPaste(before, rows, 'code');
+      const after = pasteImport(pasted.rows, decisions);
+
+      return {
+        ...base,
+        step: 'fix',
+        org: US,
+        box: { ...box, text: PLAN_CHECKS },
+        pasted: { ...pasted, decisions, bulks: { 1: { key: 'code', rows } } },
+        held: 1,
+        filter: 'open',
+        focusRow: 1,
+        said: IW.liked('Add +1', rows.length, summaryOf(after.on, after.decisions).open),
+      };
+    }
+    default:
+      return null;
+  }
+}
+
 function likeStart(state: ImportState): Partial<ImportStart> {
   const cased = state === 'fixLikeCased';
   const on = likeImport(cased);
@@ -1900,6 +2032,28 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
       at('fixLikeOne', 'One left like it: Apply to 1 similar row'),
       at('fixLikeOneApplied', 'After the press: Undo the other one'),
       at('fixLikeCased', '“family” is not like “Family”, “Family ” is: Apply to 10 similar rows'),
+    ],
+  },
+  {
+    name: 'Fix rows: only numbers their plan accepts (sc-183965), add &locale=es, fr or pt',
+    states: [
+      at(
+        'pastePlan',
+        'Pasted, US organisation: Add +1, no Add for 123 456 7890, none usable, too short, +44 7700 900123',
+      ),
+      at(
+        'pastePlanApplied',
+        'Pasted: Add +1 on row 1, Apply to 1 similar row pressed, row 3 still open',
+      ),
+      at('pastePlanMixed', 'Pasted lines of several numbers: only the valid ones offered as Use'),
+      at(
+        'fixPlan',
+        'Spreadsheet, Nigerian organisation: Add +1, no Add for 123 456 7890, +44 7700 900123',
+      ),
+      at(
+        'fixPlanApplied',
+        'Spreadsheet: Add +1 on row 6, Apply to 1 similar row pressed, row 8 still open',
+      ),
     ],
   },
 ];

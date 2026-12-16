@@ -288,10 +288,10 @@ function PastedRowItem({
           <button
             type="button"
             className="desk-text is-red"
-            aria-label={`${PW.drop}: ${IW.row(row.row)}`}
+            aria-label={`${row.drop ?? PW.drop}: ${IW.row(row.row)}`}
             onClick={() => acts.onDecide(row.row, 'row', 'drop')}
           >
-            {PW.drop}
+            {row.drop ?? PW.drop}
           </button>
         </div>
       )}
@@ -325,7 +325,7 @@ function IssueBlock({
 
   return (
     <div className={done == null ? 'gi-issue' : 'gi-issue is-decided'}>
-      <span className="gi-kind">{PW.kinds[issue.kind]}</span>
+      <span className="gi-kind">{issue.pill ?? PW.kinds[issue.kind]}</span>
       <p className="desk-line is-ink">{issue.sentence}</p>
       {done == null ? (
         issue.fixes.length > 0 && (
