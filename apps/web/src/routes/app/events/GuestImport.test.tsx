@@ -1961,7 +1961,9 @@ describe('Import guests from a pasted list (sc-171854)', () => {
   }
 
   it('uses short country names with their English and Spanish articles in pasted length warnings', async () => {
-    onImport();
+    onImport({
+      'GET /api/events/ev_1': () => json({ event: { ...EVENT, organisationCountry: 'GB' } }),
+    });
     fireEvent.change(await pasteBox(), {
       target: {
         value: [
