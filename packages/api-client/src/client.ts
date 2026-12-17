@@ -226,6 +226,9 @@ import {
   type SeatingPlaceKind,
   type Seating,
   type SeatingArrangement,
+  type SeatingArrangementVersion,
+  confirmedSeatingArrangements,
+  seatingArrangementSave,
   type SeatingItemRef,
   type SeatingRestoredItem,
   type SeatingRoom,
@@ -4776,10 +4779,30 @@ export class ApiClient {
   }
 
   /** Moves, turns and resizes, saved all or nothing; 412 with `stale` naming each item a colleague changed since its `version`, and `validation_failed` beside `items[n]` for one left outside the room. */
-  async arrangeSeating(eventId: string, items: SeatingArrangement[]): Promise<Seating> {
-    return this.seatingOf(
-      await this.patch<{ seating?: unknown }>(`${this.seatingPath(eventId)}/furniture`, { items }),
+  async arrangeSeating(
+    eventId: string,
+    items: SeatingArrangement[],
+    token?: string,
+  ): Promise<
+    Seating & { arrangement?: { replayed: boolean; versions: SeatingArrangementVersion[] } }
+  > {
+    const body = await this.patch<{ seating?: unknown; arrangement?: unknown }>(
+      `${this.seatingPath(eventId)}/furniture`,
+      { items },
+      token == null ? undefined : { headers: { 'Idempotency-Key': token } },
     );
+    const seating = this.seatingOf(body);
+    if (body.arrangement == null) return seating;
+    return { ...seating, arrangement: seatingArrangementSave(body.arrangement) };
+  }
+
+  async confirmSeatingArrangements(eventId: string, tokens: string[], signal: AbortSignal) {
+    const body = await this.post<{ seating?: unknown; saves?: unknown }>(
+      `${this.seatingPath(eventId)}/furniture/confirm`,
+      { tokens },
+      { signal },
+    );
+    return { seating: this.seatingOf(body), saves: confirmedSeatingArrangements(body.saves) };
   }
 
   /** Renames tables in one step, all or nothing (sc-4717's Renumber); `validation_failed` beside `items[n].name` for a name a table outside the step keeps, 412 with `stale` as for a move. */

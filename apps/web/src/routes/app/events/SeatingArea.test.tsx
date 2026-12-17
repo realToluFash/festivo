@@ -12104,6 +12104,174 @@ describe('Changes not saved, kept on this device (sc-5029)', () => {
     expect(furniture(sent)).toEqual([[moved('t1', 1210)], [{ ...moved('t1', 1220), version: 2 }]]);
   });
 
+  it('offers recovery and saves a kept move when neither confirmation answers', async () => {
+    signedIn();
+    keepStep('ev_1', 'u_folake', {
+      token: crypto.randomUUID(),
+      sitting: crypto.randomUUID(),
+      items: [moved('t1', 1210)],
+    });
+    const live = room([table()]);
+    const confirm = vi.fn(() => new Promise<Response>(() => {}));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    try {
+      const sent = await onSeating({
+        'GET /api/events/ev_1/seating-plan': live.get,
+        'POST /api/events/ev_1/seating-plan/furniture/confirm': confirm,
+        'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+      });
+
+      await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+      expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(3_000));
+      expect(screen.getByText('1 change was not saved.')).toBeDefined();
+      expect(screen.getByRole('button', { name: 'Discard' })).toBeDefined();
+      expect(furniture(sent)).toHaveLength(0);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+      await waitFor(() => expect(confirm).toHaveBeenCalledTimes(2));
+      expect(furniture(sent)).toHaveLength(0);
+      await act(() => vi.advanceTimersByTimeAsync(3_000));
+      expect(await screen.findByText('1 change restored.')).toBeDefined();
+      expect(furniture(sent)).toEqual([[moved('t1', 1210)]]);
+      expect(keptSteps('ev_1', 'u_folake')).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clears a move whose answer was lost and undoes only the second move saved by Restore', async () => {
+    signedIn();
+    const live = room([table()]);
+    let firstToken: string | null = null;
+    const first = await onSeatingMounted({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'PATCH /api/events/ev_1/seating-plan/furniture': (body, headers) => {
+        firstToken = headers.get('Idempotency-Key');
+        live.patch(body);
+        return new Promise<Response>(() => {});
+      },
+    });
+
+    await chooseTable(TABLE_1);
+    const arrow = () =>
+      fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'ArrowRight' });
+    arrow();
+    await waitFor(() => expect(furniture(first.sent)).toHaveLength(1));
+    expect(firstToken).toEqual(keptSteps('ev_1', 'u_folake')[0]?.token);
+    arrow();
+    first.unmount();
+    vi.restoreAllMocks();
+
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'POST /api/events/ev_1/seating-plan/furniture/confirm': async (body) => {
+        const { tokens } = body as { tokens: string[] };
+        const saves = tokens.includes(firstToken!)
+          ? [{ token: firstToken, versions: [{ id: 't1', version: 2 }] }]
+          : [];
+        return json({ ...(await live.get().json()), saves });
+      },
+      'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+    });
+
+    await screen.findByText('1 change was not saved.');
+    expect(keptSteps('ev_1', 'u_folake')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    await screen.findByText('1 change restored.');
+    expect(furniture(sent)).toEqual([[{ ...moved('t1', 1220), version: 2 }]]);
+
+    fireEvent.click(lineUndo());
+    await screen.findByText('Undone. Everything is back as it was.');
+    expect(furniture(sent)[1]).toEqual([{ ...moved('t1', 1210), version: 3 }]);
+  });
+
+  it.each(['opening', 'prompt', 'write'] as const)(
+    'closes recovery without a result or Undo when both saves are confirmed at %s',
+    async (when) => {
+      signedIn();
+      const sitting = crypto.randomUUID();
+      const first = { token: crypto.randomUUID(), sitting, items: [moved('t1', 1210)] };
+      const second = { token: crypto.randomUUID(), sitting, items: [moved('t1', 1220)] };
+      keepStep('ev_1', 'u_folake', first);
+      keepStep('ev_1', 'u_folake', second);
+      let checks = 0;
+      const pending = () => seating(withTables(table()));
+      const saved = () => seating(withTables(table({ xCm: 1220, version: 3 })));
+      const sent = await onSeating({
+        'GET /api/events/ev_1/seating-plan': when === 'opening' ? saved : pending,
+        'POST /api/events/ev_1/seating-plan/furniture/confirm': async () => {
+          const landed = when === 'opening' || (when === 'prompt' && checks > 0);
+          checks += 1;
+          return json({
+            ...(await (landed ? saved() : pending()).json()),
+            saves: landed
+              ? [first, second].map(({ token }, index) => ({
+                  token,
+                  versions: [{ id: 't1', version: index + 2 }],
+                }))
+              : [],
+          });
+        },
+        'PATCH /api/events/ev_1/seating-plan/furniture': async (body, headers) => {
+          const firstWrite = headers.get('Idempotency-Key') === first.token;
+          expect(body).toEqual({
+            items: [{ ...moved('t1', firstWrite ? 1210 : 1220), version: firstWrite ? 1 : 2 }],
+          });
+          return json({
+            ...(await saved().json()),
+            arrangement: { replayed: true, versions: [{ id: 't1', version: firstWrite ? 2 : 3 }] },
+          });
+        },
+      });
+
+      if (when !== 'opening')
+        fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));
+      await waitFor(() => expect(keptSteps('ev_1', 'u_folake')).toEqual([]));
+      expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
+      expect(screen.queryByText(/restored|changed since/u)).toBeNull();
+      expect(lineUndoOrNull()).toBeNull();
+      expect(historyButton('Undo').getAttribute('aria-disabled')).toBe('true');
+      expect(furniture(sent)).toHaveLength(when === 'write' ? 2 : 0);
+    },
+  );
+
+  it.each(['same sitting', 'another tab'] as const)(
+    'keeps a newer server edit when the remaining move comes from the %s',
+    async (source) => {
+      signedIn();
+      const sitting = crypto.randomUUID();
+      const token = crypto.randomUUID();
+      keepStep('ev_1', 'u_folake', { token, sitting, items: [moved('t1', 1210)] });
+      keepStep('ev_1', 'u_folake', {
+        token: crypto.randomUUID(),
+        sitting: source === 'another tab' ? crypto.randomUUID() : sitting,
+        items: [moved('t1', 1220)],
+      });
+      const live = () => seating(withTables(table({ xCm: 1350, version: 3 })));
+      const sent = await onSeating({
+        'GET /api/events/ev_1/seating-plan': live,
+        'POST /api/events/ev_1/seating-plan/furniture/confirm': async () =>
+          json({
+            ...(await live().json()),
+            saves: [{ token, versions: [{ id: 't1', version: 2 }] }],
+          }),
+        'PATCH /api/events/ev_1/seating-plan/furniture': () =>
+          problem('stale', 412, { stale: ['t1'] }),
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));
+      await screen.findByText(
+        'Nothing was restored. 1 change was not saved: that item changed since.',
+      );
+      expect(furniture(sent)).toEqual([
+        [{ ...moved('t1', 1220), version: source === 'another tab' ? 1 : 2 }],
+      ]);
+      expect(lineUndoOrNull()).toBeNull();
+    },
+  );
+
   it.each([false, true])(
     'leaves a failed Delete out of history and Restore (seated guest: %s)',
     async (seated) => {

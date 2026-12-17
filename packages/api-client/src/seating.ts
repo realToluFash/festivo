@@ -181,6 +181,39 @@ export interface SeatingArrangement {
   lengthCm?: number;
 }
 
+export interface SeatingArrangementVersion {
+  id: string;
+  version: number;
+}
+
+function arrangementVersions(raw: unknown): SeatingArrangementVersion[] {
+  if (!Array.isArray(raw) || raw.length === 0) throw new Error('Missing floor plan save versions');
+
+  return raw.map((item) => {
+    if (!isRecord(item) || typeof item.id !== 'string' || !isCount(item.version)) {
+      throw new Error('Invalid floor plan save version');
+    }
+    return { id: item.id, version: item.version };
+  });
+}
+
+export function seatingArrangementSave(raw: unknown) {
+  if (!isRecord(raw) || typeof raw.replayed !== 'boolean')
+    throw new Error('Invalid floor plan save');
+  return { replayed: raw.replayed, versions: arrangementVersions(raw.versions) };
+}
+
+export function confirmedSeatingArrangements(raw: unknown) {
+  if (!Array.isArray(raw)) throw new Error('Missing floor plan saves');
+  const saves = new Map<string, SeatingArrangementVersion[]>();
+  for (const save of raw) {
+    if (!isRecord(save) || typeof save.token !== 'string')
+      throw new Error('Invalid floor plan save');
+    saves.set(save.token, arrangementVersions(save.versions));
+  }
+  return saves;
+}
+
 /** A chosen item as a step names it: which one, and the version it was chosen at (sc-4717). */
 export interface SeatingItemRef {
   kind: 'table' | 'row' | 'seat';
