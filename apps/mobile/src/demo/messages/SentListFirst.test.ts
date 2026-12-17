@@ -11,6 +11,7 @@ import {
   reduce,
   sameOpen,
   sectionsOf,
+  sendingReach,
   startOf,
 } from './MessagesModel.ts';
 
@@ -77,6 +78,17 @@ describe('the demo reads as the product does (#184006)', () => {
     const held = m.draft != null && bubbleHeld(m, m.draft);
 
     expect(m.draft && linesUnder(m.draft, true, held)).toEqual([{ kind: 'sending' }]);
+  });
+
+  it('counts nothing reached beside Sending… until the read lands (#186714)', () => {
+    const m = startOf('sentListFirst', true);
+    const { listSent: _listed, ...other } = m;
+
+    expect(m.draft && sendingReach(m, m.draft)).toBeUndefined();
+    expect(other.draft && sendingReach(other, other.draft)).toEqual({
+      soFar: expect.any(Number),
+      of: 96,
+    });
   });
 
   it('holds nothing back for a New the list has not yet put in Done', () => {
