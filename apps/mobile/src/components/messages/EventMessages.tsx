@@ -122,6 +122,7 @@ import {
   reachedHeaderLine,
   countedFor,
   confirmNewMessage,
+  followUpsWithConfirmed,
   confirmCheckedFollowUp,
   conversationMessage,
   inputOf,
@@ -145,7 +146,7 @@ import {
   unloadedOf,
 } from '../../kit/guestMessages.ts';
 import { arrivalFocusKey, forgetFocusAtZero } from '../../kit/focusAtZero.ts';
-import { forgetQueued } from '../../kit/queuedAtZero.ts';
+import { forgetQueued, skipQueued } from '../../kit/queuedAtZero.ts';
 import { refusesAtOnce } from '../../kit/messagesStop.ts';
 import {
   type Reminder,
@@ -156,6 +157,8 @@ import {
 import {
   afterRefusal,
   firstStopped,
+  followUpCancelUnconfirmed,
+  followUpCancelOutcome,
   type Missed,
   overAfter,
   readAsStopped,
@@ -306,6 +309,7 @@ import {
   Unsent,
   laterParts,
 } from './Unsent.tsx';
+import { UnconfirmedCancelLine } from './UnconfirmedCancelLine.tsx';
 import { showsFailedRead } from './failedRead.ts';
 import { CountedRow } from './CountedRow.tsx';
 import { gate } from './messagesGate.ts';
@@ -388,6 +392,18 @@ interface Draft {
   request?: SendKey | undefined;
 }
 
+type SentDraft = Counting & {
+  written: Written;
+  sentAt: string;
+  follows: string | null;
+  people?: number;
+};
+
+type UnconfirmedCancel = {
+  snapshot: SentDraft;
+  tries: number;
+};
+
 type FailedFollowUp = ReturnType<typeof messageRequest> & {
   written: Written;
   offline: boolean;
@@ -433,8 +449,10 @@ function CountingOn({
   onCancel,
   onOver,
   cancelOut,
+  followUp = false,
 }: {
   message: Counting;
+  followUp?: boolean;
   /** A Cancel's answer is still out, or it stopped the message and its row still counts (sc-166073). */
   cancelOut: boolean;
   missed: Missed | null;
@@ -461,6 +479,7 @@ function CountingOn({
           onCancel={onCancel}
           onOver={mine == null ? undefined : onOver}
           cancelOut={cancelOut}
+          quietAtEnd={followUp && (cancelOut || mine != null)}
         />
       )}
       {mine != null && <NotCancelledLine id={message.id} line={mine.line} tries={mine.tries} />}
@@ -607,14 +626,12 @@ export function EventMessages({
   const insets = useSafeAreaInsets();
   const inFront = useContext(ReadsAloud);
   const [failedId, setFailedId] = useState<string | null>(null);
-  const [sent, setSent] = useState<{
-    id: string;
-    written: Written;
-    sentAt: string;
-    sendsAt: string | null;
-    countdownShownAt?: string | null;
-    follows: string | null;
-  } | null>(null);
+  const [sent, setSent] = useState<SentDraft | null>(null);
+  const waitingForOutcome = useRef(new Set<string>());
+  const [unconfirmed, setUnconfirmed] = useState<ReadonlyMap<string, UnconfirmedCancel>>(
+    () => new Map(),
+  );
+  const checkingCancel = useRef(new Set<string>());
   /** The Cancel that did not stop a message, said with it until the next send (sc-134174); `tries` says a repeat again. */
   const [missed, setMissed] = useState<Missed | null>(null);
   /** A message said to have gone whose read did not reach Soirely, read again when the list next loads (sc-134174). */
@@ -792,7 +809,11 @@ export function EventMessages({
         });
         setNewMessages((was) => {
           if (was.length === 0) return was;
-          const counting = was.filter((message) => keepsNewCountdown(message, listed, previous));
+          const counting = was.filter((message) =>
+            message.follows != null && message.state === 'sent'
+              ? listed.get(message.id) !== 'sent'
+              : keepsNewCountdown(message, listed, previous),
+          );
 
           return counting.length === was.length ? was : counting;
         });
@@ -857,7 +878,7 @@ export function EventMessages({
     () =>
       rowsWithNewMessages(
         list.kind === 'loaded' ? list.rows : null,
-        phone ? [] : newMessages,
+        phone ? newMessages.filter((one) => one.follows != null) : newMessages,
       ).filter((row) => !cancelledMessages.has(row.id)),
     [list, phone, newMessages, cancelledMessages],
   );
@@ -1028,17 +1049,26 @@ export function EventMessages({
     () => followed?.messages.filter((one) => !cancelledMessages.has(one.id)) ?? [],
     [followed, cancelledMessages],
   );
-  const followUps = followIds !== '' && followed?.of === openId ? visibleFollowUps : [];
+  const loadedFollowUps = followIds !== '' && followed?.of === openId ? visibleFollowUps : [];
+  const confirmedFollowUps = newMessages.filter(
+    (one) => one.follows != null && one.follows === openId && !cancelledMessages.has(one.id),
+  );
+  const followUps = followUpsWithConfirmed(loadedFollowUps, confirmedFollowUps);
+  const unconfirmedFollow = [...unconfirmed.values()].find(
+    (one) => one.snapshot.follows === openId,
+  );
+  const unconfirmedWords = t('eventMessages.cancelUnconfirmed');
   const newestFollow =
     openConversation != null && openConversation.messages.length > 1
       ? openConversation.newest
       : null;
+  const localFollow = unconfirmedFollow?.snapshot ?? sent;
   const pendingFollow =
-    sent != null &&
-    sent.follows != null &&
-    sent.follows === openId &&
-    !followUps.some((one) => one.id === sent.id)
-      ? sent
+    localFollow != null &&
+    localFollow.follows != null &&
+    localFollow.follows === openId &&
+    !followUps.some((one) => one.id === localFollow.id)
+      ? localFollow
       : null;
   const messageFailed = showsFailedRead({
     failed: failedId === openId,
@@ -1761,28 +1791,75 @@ export function EventMessages({
     );
   };
 
-  /** Cancel in the ten seconds: nothing goes, and a message written here is back in the box; a Scheduled one sent now is Scheduled again. One that does not stop it says why with the message, and Cancel stays (sc-134174), unless its wait ended with the ten seconds over: then it went (sc-151896). */
+  const cancelUnconfirmed = (snapshot: SentDraft, tries: number) => {
+    if (backInTheBoxOnce.current.has(snapshot.id)) return;
+    skipQueued(snapshot.id);
+    waitingForOutcome.current.add(snapshot.id);
+    setUnconfirmed((was) => new Map(was).set(snapshot.id, { snapshot, tries }));
+    setMissed((one) => (one?.id === snapshot.id ? null : one));
+  };
+
+  const clearUnconfirmed = (id: string) => {
+    if (!waitingForOutcome.current.delete(id)) return;
+    setUnconfirmed((was) => {
+      const next = new Map(was);
+      next.delete(id);
+      return next;
+    });
+  };
+
+  const sentSnapshot = (message: GuestMessageDetails | null, id: string): SentDraft | null =>
+    sent?.id === id
+      ? sent
+      : message == null
+        ? null
+        : {
+            id,
+            sentAt: message.sentAt,
+            sendsAt: message.sendsAt,
+            written: writtenOf(message),
+            follows: message.follows,
+            people: messagePeople(message),
+          };
+
   const stopCountdown = (message: GuestMessageDetails | null, counting: Counting) => {
     const { id } = counting;
-    if (stopping.current.has(id)) return;
+    if (stopping.current.has(id) || waitingForOutcome.current.has(id)) return;
     stopping.current.add(id);
     setCancelOut((was) => new Set(was).add(id));
     const was = missed;
     setMissed((one) => (one?.id === id ? null : one));
+    const snapshot = sentSnapshot(message, id);
     let stop = true;
 
-    cancelAnswered(
-      gate.write(() => api.stopGuestMessageCountdown(event.id, id)),
-      () => countdownRunOut(counting),
-      { late: () => stopped(message, id) },
-    )
+    const cancel = gate.write(() => api.stopGuestMessageCountdown(event.id, id));
+    if (snapshot?.follows != null && message?.goes !== 'later') {
+      void cancel.catch((error: unknown) => {
+        if (!waitingForOutcome.current.has(id) || !(error instanceof ApiError)) return;
+        if (error.status === 404 || (error.status === 409 && error.problem.state === 'cancelled')) {
+          stopped(message, id, snapshot);
+        } else if (error.status === 409) {
+          clearUnconfirmed(id);
+          setMissed({ id, line: 'went', tries: (was?.id === id ? was.tries : 0) + 1 });
+          readWent(message, id);
+        }
+      });
+    }
+
+    cancelAnswered(cancel, () => countdownRunOut(counting), { late: () => stopped(message, id) })
       .then(
         () => stopped(message, id),
         (error: unknown) => {
           const after = afterRefusal(was, counting, error);
           stop = after.stopped;
           if (after.stopped) stopped(message, id);
-          else setMissed(after.missed);
+          else if (
+            snapshot?.follows != null &&
+            message?.goes !== 'later' &&
+            followUpCancelUnconfirmed(counting, error)
+          ) {
+            cancelUnconfirmed(snapshot, after.missed.tries);
+          } else setMissed(after.missed);
         },
       )
       .finally(() => {
@@ -1792,14 +1869,13 @@ export function EventMessages({
       });
   };
 
-  const stopped = (message: GuestMessageDetails | null, id: string) => {
+  const stopped = (
+    message: GuestMessageDetails | null,
+    id: string,
+    snapshot = sentSnapshot(message, id),
+  ) => {
     if (!firstStopped(backInTheBoxOnce.current, message, id)) return;
-    const snapshot =
-      sent?.id === id
-        ? sent
-        : message == null
-          ? null
-          : { written: writtenOf(message), follows: message.follows, sentAt: message.sentAt };
+    clearUnconfirmed(id);
 
     setSent((one) => (one?.id === id ? null : one));
     setNewMessages((was) => was.filter((one) => one.id !== id));
@@ -1824,6 +1900,7 @@ export function EventMessages({
         first == null
           ? ((openId === follows ? followRecipients : undefined) ??
             was?.follows?.people ??
+            snapshot.people ??
             messagePeople(message))
           : followUpRecipientCount(first, messagePeople(first));
       const returned: Draft = {
@@ -1878,11 +1955,54 @@ export function EventMessages({
     }
   };
 
-  /** Its ten seconds are over with a Cancel that failed: it went, unless Soirely now reads it as stopped after all (sc-134174). */
   const overAfterMissed = (message: GuestMessageDetails | null, id: string) => {
+    const snapshot = sentSnapshot(message, id);
+    if (snapshot?.follows != null && message?.goes !== 'later' && missed?.id === id) {
+      cancelUnconfirmed(snapshot, missed.tries);
+      again();
+      return;
+    }
     setMissed((was) => overAfter(was, id));
     readWent(message, id);
   };
+
+  const rereadUnconfirmed = useEffectEvent(() => {
+    for (const [id, pending] of unconfirmed) {
+      if (checkingCancel.current.has(id)) continue;
+      checkingCancel.current.add(id);
+      const settle = (read: GuestMessageDetails | null, error?: unknown) => {
+        if (!waitingForOutcome.current.has(id)) return;
+        const outcome = followUpCancelOutcome(read, error);
+        if (outcome === 'cancelled') {
+          stopped(null, id, pending.snapshot);
+        } else if (outcome != null) {
+          clearUnconfirmed(id);
+          setMissed({ id, line: 'went', tries: pending.tries });
+          setSent((one) => (one?.id === id ? null : one));
+          setNewMessages((was) => [outcome, ...was.filter((one) => one.id !== id)]);
+          setFollowed((was) =>
+            was?.of === outcome.follows
+              ? { ...was, messages: was.messages.map((one) => (one.id === id ? outcome : one)) }
+              : was,
+          );
+        }
+      };
+
+      api
+        .guestMessage(event.id, id)
+        .then(
+          (found) => settle(found),
+          (error: unknown) => settle(null, error),
+        )
+        .finally(() => {
+          checkingCancel.current.delete(id);
+        });
+    }
+  });
+
+  useEffect(() => {
+    rereadUnconfirmed();
+  }, [ask]);
 
   /** Soirely's read of a message said to have gone; one that does not answer is read again with the list's next load. */
   const readWent = (message: GuestMessageDetails | null, id: string) => {
@@ -2309,16 +2429,15 @@ export function EventMessages({
   };
 
   const editedId = editingOpen ? editing.id : null;
-  const editedAudience = useMemo(
-    () => (editedId == null || edited == null ? null : audienceOf(edited)),
-    [editedId, edited],
-  );
+  const editedAudience = editedId == null || edited == null ? null : audienceOf(edited);
   const [matched, setMatched] = useState<{ id: string; ids: readonly string[] } | null>(null);
 
   useEffect(() => {
-    if (editedId == null || editedAudience?.kind !== 'conditions') return undefined;
+    if (editedId == null || edited == null) return undefined;
+    const audience = audienceOf(edited);
+    if (audience.kind !== 'conditions') return undefined;
     let current = true;
-    api.audienceMatch(event.id, editedAudience.conditions).then(
+    api.audienceMatch(event.id, audience.conditions).then(
       (match) => current && setMatched({ id: editedId, ids: match.guests.map((g) => g.id) }),
       () => undefined,
     );
@@ -2326,7 +2445,7 @@ export function EventMessages({
     return () => {
       current = false;
     };
-  }, [event.id, editedId, editedAudience]);
+  }, [event.id, editedId, edited]);
 
   const editedIds =
     editedAudience == null || editedAudience.kind === 'all'
@@ -2554,6 +2673,18 @@ export function EventMessages({
     const goes = row.goesAt == null ? '' : formatEventMoment(row.goesAt, zone, locale);
     const ended = row.endedAt == null ? '' : formatEventClock(row.endedAt, zone, locale);
     const selected = !phone && lit === first.id;
+    const uncertain = [...unconfirmed.values()].find((one) => one.snapshot.follows === first.id);
+    const unconfirmedPreview =
+      uncertain == null
+        ? null
+        : {
+            line: t('eventMessages.followUpStatus', {
+              followUp: t('eventMessages.followUp'),
+              status: unconfirmedWords,
+            }),
+            when: rowWhen(uncertain.snapshot.sentAt, now, locale, zone),
+            tag: undefined,
+          };
     const shownAt = (counting: CountdownNow | null, heard: number | null) =>
       row.state === 'scheduled'
         ? {
@@ -2627,7 +2758,7 @@ export function EventMessages({
                 nativeID: messageRowFocusId(row.id),
                 title: messageTitle(t, first),
                 titleLines: first.kind === 'change' ? 0 : 1,
-                ...shownAt(counting, heard),
+                ...(unconfirmedPreview ?? shownAt(counting, heard)),
                 ref,
                 selected,
                 onPress: () => {
@@ -3475,8 +3606,11 @@ export function EventMessages({
     const countingDown = (one: GuestMessageDetails) =>
       one.state === 'countdown' && one.sendsAt != null;
     const linesOf = (one: GuestMessageDetails) =>
-      countingDown(one)
-        ? { line: laterParts(one.sentAt, event.timeZone).time }
+      unconfirmed.has(one.id) || countingDown(one)
+        ? {
+            line: laterParts(unconfirmed.get(one.id)?.snapshot.sentAt ?? one.sentAt, event.timeZone)
+              .time,
+          }
         : { line: sentLine(one, now, event.timeZone), onPage: true };
     const confirmFollowUp = () => confirmCheckedFollowUp(draft, confirmedFollowUp, send);
     const followStream = (
@@ -3486,7 +3620,7 @@ export function EventMessages({
             <Fragment key={one.id}>
               {dayRuleBefore(index)}
               <FollowLine count={one.people ?? followPeople} />
-              {unsent(one.state) ? (
+              {!unconfirmed.has(one.id) && unsent(one.state) ? (
                 <UnsentHere message={one} kit={unsentKit} />
               ) : (
                 <HostMessage
@@ -3495,10 +3629,13 @@ export function EventMessages({
                   message={one.message}
                   {...linesOf(one)}
                 >
-                  {countingDown(one) ? (
+                  {unconfirmed.has(one.id) ? (
+                    <UnconfirmedCancelLine words={unconfirmedWords} />
+                  ) : countingDown(one) ? (
                     <CountingOn
                       message={one}
                       missed={missed}
+                      followUp
                       cancelOut={cancelOut.has(one.id)}
                       eventId={event.id}
                       cancelRef={cancelRefOf(one.id)}
@@ -3541,12 +3678,15 @@ export function EventMessages({
                     : laterParts(pendingFollow.sentAt, event.timeZone).time
                 }
               >
-                {pendingFollow.sendsAt == null ? (
+                {unconfirmed.has(pendingFollow.id) ? (
+                  <UnconfirmedCancelLine words={unconfirmedWords} />
+                ) : pendingFollow.sendsAt == null ? (
                   <SendingLine words={t('eventMessages.sending')} />
                 ) : (
                   <CountingOn
                     message={pendingFollow}
                     missed={missed}
+                    followUp
                     cancelOut={cancelOut.has(pendingFollow.id)}
                     eventId={event.id}
                     cancelRef={cancelRefOf(pendingFollow.id)}
@@ -3616,7 +3756,7 @@ export function EventMessages({
       </>
     );
     const newest =
-      pendingFollow != null || followCounting != null
+      unconfirmedFollow != null || pendingFollow != null || followCounting != null
         ? ({ state: 'countdown' } as const)
         : (newestFollow ?? shown);
     const footing =
@@ -3865,6 +4005,7 @@ export function EventMessages({
             Platform.OS === 'android' &&
             phone &&
             !followingOpen &&
+            unconfirmedFollow == null &&
             (pendingFollow?.sendsAt != null || shownFollowUps.at(-1)?.state === 'countdown')
           }
           going={draft?.step.kind === 'check' ? draft.step.going : undefined}
