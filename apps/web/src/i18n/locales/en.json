@@ -9622,7 +9622,6 @@
       },
       "perYear": "{{price}} a year",
       "buy": "Buy {{plan}}",
-      "elsewhere": "You cannot switch between paid plans here yet.",
       "buyLine": "Pay {{price}} at the payment provider’s checkout. Your plan starts when payment is confirmed.",
       "eventsRaised_one": "You have {{count, number}} live event. {{plan}} allows up to {{allowed, number}}. This plan allows up to {{next, number}}.",
       "eventsRaised_other": "You have {{count, number}} live events. {{plan}} allows up to {{allowed, number}}. This plan allows up to {{next, number}}.",
