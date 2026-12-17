@@ -8023,7 +8023,7 @@
     "remove": "Supprimer…",
     "removeLabel": "Supprimer : {{factor}}. {{line}}",
     "turnOffNote": "La désactivation supprime tous vos moyens de double authentification, y compris les clés d’accès. Nous enverrons une confirmation par e-mail à {{email}}.",
-    "makeLine": "Suivez les instructions à l’écran pour enregistrer une clé d’accès. Enregistrez-la sur votre propre téléphone ou ordinateur.",
+    "makeLine": "Suivez les étapes à l’écran pour enregistrer une clé d’accès. Enregistrez-la uniquement sur votre propre téléphone ou ordinateur.",
     "removeAppTitle": "Supprimer l’application d’authentification ?",
     "removeAppLine": "Ses codes cessent aussitôt de fonctionner pour Soirely. Vos clés d’accès et vos codes de récupération restent valides. Nous signalerons la suppression par e-mail à {{email}}.",
     "keepApp": "Garder l’application",
