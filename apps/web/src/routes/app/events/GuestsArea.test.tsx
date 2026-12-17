@@ -5062,6 +5062,9 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
       if (this.matches('.gs-card-inner .desk-step')) {
         return new DOMRect(10, top + 18 + headingHeight + 13, 110, 44);
       }
+      if (target === '.gs-none' && this.matches('.gs-none h2')) {
+        return new DOMRect(10, top, 280, headingHeight);
+      }
       if (this.matches(target)) return new DOMRect(10, top, 300, content.height);
 
       return new DOMRect();
@@ -5172,9 +5175,25 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     expect(scrollBy).toHaveBeenCalledTimes(1);
   });
 
-  it.each([101, 123])(
-    'reveals the top of a %i px No guests match panel above the dock',
-    async (height) => {
+  it.each([
+    { locale: 'en', height: 101, headingHeight: 24, name: 'No guests match', clear: 'Clear' },
+    {
+      locale: 'fr',
+      height: 123,
+      headingHeight: 47,
+      name: 'Aucun invité ne correspond',
+      clear: 'Effacer',
+    },
+    {
+      locale: 'pt',
+      height: 123,
+      headingHeight: 47,
+      name: 'Nenhum convidado corresponde',
+      clear: 'Limpar',
+    },
+  ])(
+    'reveals the full $locale No guests match heading in a $height px panel above the dock',
+    async ({ locale, height, headingHeight, name, clear }) => {
       const groupedKemi = { ...KEMI, group: { id: BRIDE.id, name: BRIDE.name } };
       let listed = { ...listOf([NGOZI, AMAKA, groupedKemi]), groups: [BRIDE] };
       await selecting({
@@ -5191,15 +5210,26 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
         }),
       );
       const confirm = await confirmRemoval('Select the 1 shown', 1);
-      const { dockTop, scrollBy } = removalLayout('.gs-none', { top: 0.125 - height, height });
+      const { dockTop, scrollBy } = removalLayout(
+        '.gs-none',
+        { top: 0.125 - height, height },
+        true,
+        headingHeight,
+      );
 
-      fireEvent.click(confirm);
-      const heading = await screen.findByRole('heading', { name: 'No guests match' });
-      const panel = heading.closest('.gs-none')!;
-      const { top } = panel.getBoundingClientRect();
-      expect(top).toBeGreaterThanOrEqual(0);
-      expect(top).toBeLessThan(dockTop);
-      expect(scrollBy).toHaveBeenCalledTimes(1);
+      try {
+        await act(() => i18next.changeLanguage(locale));
+        fireEvent.click(confirm);
+        const heading = await screen.findByRole('heading', { name });
+        const panel = heading.closest<HTMLElement>('.gs-none')!;
+        expect(panel.getBoundingClientRect().top).toBe(0);
+        expect(heading.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+        expect(heading.getBoundingClientRect().bottom).toBeLessThanOrEqual(dockTop);
+        expect(within(panel).getByRole('button', { name: clear })).toBeDefined();
+        expect(scrollBy).toHaveBeenCalledTimes(1);
+      } finally {
+        await act(() => i18next.changeLanguage('en'));
+      }
     },
   );
 
