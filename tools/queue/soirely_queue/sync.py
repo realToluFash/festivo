@@ -73,14 +73,12 @@ def sync_shortcut(db, shortcut, now, full=False):
     if store.get_meta(db, "slim_version") != SLIM_VERSION:
         db.execute("delete from stories")
         store.set_meta(db, "lookups_at", 0)
-        store.set_meta(db, "full_at", 0)
+        store.set_meta(db, "full_at", now - 24 * 60 * 60)
         store.set_meta(db, "slim_version", SLIM_VERSION)
         full = True
     states, epics = _lookups(db, shortcut, now)
     full_at = store.get_meta(db, "full_at", 0)
     full = full or now - full_at >= FULL_EVERY_SECONDS
-    # A whole sync reads back to the last whole one, not 14 days: that search alone took 20
-    # of the 25 s budget, so whole syncs were cut every tick (sc-186626).
     inbox = now - INBOX_DAYS * 24 * 60 * 60
     since = (max(full_at - OVERLAP_SECONDS, inbox) if full_at else inbox) if full else \
         max(store.get_meta(db, "shortcut_at", 0) - OVERLAP_SECONDS, now - 24 * 60 * 60)

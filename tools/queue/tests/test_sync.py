@@ -80,9 +80,9 @@ class Since(unittest.TestCase):
     def at(self, seconds):
         return "updated:" + datetime.datetime.fromtimestamp(seconds, datetime.UTC).isoformat()
 
-    def test_a_full_sync_reads_fourteen_days_and_the_next_from_the_last_less_overlap(self):
+    def test_a_first_sync_reads_a_day_and_the_next_from_the_last_less_overlap(self):
         db = store.connect(":memory:")
-        self.assertEqual(self.since(db, NOW), [self.at(NOW - sync.INBOX_DAYS * 86400)])
+        self.assertEqual(self.since(db, NOW), [self.at(NOW - 86400 - sync.OVERLAP_SECONDS)])
         self.assertEqual(self.since(db, NOW + 60),
                          [self.at(NOW - sync.OVERLAP_SECONDS)])
 
@@ -116,7 +116,7 @@ class Since(unittest.TestCase):
                         "updated_at": "t1", "archived": True}
         shortcut = Archived()
         sync.sync_shortcut(db, shortcut, NOW)
-        self.assertIn("archived " + self.at(NOW - sync.INBOX_DAYS * 86400), shortcut.searches)
+        self.assertIn("archived " + self.at(NOW - 86400 - sync.OVERLAP_SECONDS), shortcut.searches)
         self.assertTrue(store.story(db, 7)["archived"])
 
     def test_a_whole_sync_after_a_whole_one_reads_from_it_less_overlap(self):
@@ -753,6 +753,56 @@ class SlowShortcut(unittest.TestCase):
         self.assertEqual(store.get_meta(self.db, "synced_ok_at"), NOW - 60)
 
 
+class SlowWindow(unittest.TestCase):
+    """The 14-day search took 20 s of the 25 s budget (sc-186626): a whole sync must finish
+    inside the budget the timer uses when the search is slow only for a wide window."""
+
+    def whole_sync(self, db, now, clock):
+        class Slow(FakeShortcut):
+            def find(self, **filters):
+                super().find(**filters)
+                since = filters.get("updated_at_start")
+                wide = since and (datetime.datetime.fromisoformat(since).timestamp()
+                                  < now - 2 * 86400)
+                clock.now += 20 if wide else 1
+                if clock.now > self.deadline:
+                    raise sync.OutOfTime("out of time")
+                return []
+
+        def client(deadline, clock):
+            shortcut = Slow()
+            shortcut.deadline = deadline
+            return shortcut
+
+        with mock.patch.object(sync, "sync_github"), mock.patch.object(sync, "pr_stories"):
+            sync.sync(db, now, force=True, full=True, clock=clock, client=client)
+
+    def test_a_whole_sync_after_a_whole_one_completes_in_the_budget(self):
+        class Clock:
+            now = 0.0
+
+            def __call__(self):
+                return self.now
+        db = store.connect(":memory:")
+        store.set_meta(db, "slim_version", sync.SLIM_VERSION)
+        store.set_meta(db, "full_at", NOW - sync.FULL_EVERY_SECONDS)
+        self.whole_sync(db, NOW, Clock())
+        self.assertEqual(store.get_meta(db, "sync_report")["cut"], [])
+        self.assertEqual(store.get_meta(db, "full_at"), NOW)
+        self.assertEqual(store.get_meta(db, "synced_ok_at"), NOW)
+
+    def test_the_first_whole_sync_after_a_slim_bump_completes_in_the_budget(self):
+        class Clock:
+            now = 0.0
+
+            def __call__(self):
+                return self.now
+        db = store.connect(":memory:")
+        self.whole_sync(db, NOW, Clock())
+        self.assertEqual(store.get_meta(db, "sync_report")["cut"], [])
+        self.assertEqual(store.get_meta(db, "full_at"), NOW)
+
+
 class Overlap(unittest.TestCase):
     """A sync that finishes after a later-started one leaves the later one's report."""
 
@@ -831,7 +881,7 @@ class CatchUp(unittest.TestCase):
         while not self.tick(db, shortcut, NOW + 60 * ticks):
             ticks += 1
             self.assertIsNone(store.get_meta(db, "shortcut_at"))
-            self.assertFalse(store.get_meta(db, "full_at"))
+            self.assertEqual(store.get_meta(db, "full_at"), NOW - 86400)
             self.assertLess(ticks, 10)
         self.assertEqual(len(store.stories(db)), 1000)
         self.assertEqual(store.get_meta(db, "full_at"), NOW + 60 * ticks)
