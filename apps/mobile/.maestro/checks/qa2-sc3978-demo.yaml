@@ -1,4 +1,4 @@
-# sc-3978: the app demo's LINK (a path with its state), for a side-by-side pair. Needs ${EXPECT}, ${LINK}, ${SHOT}, ${ORIENT}, ${METRO_URL}.
+# sc-3978: the app demo's LINK (a path with its state), settled after its transition, for a side-by-side pair. Needs ${EXPECT}, ${LINK}, ${SHOT}, ${ORIENT}, ${METRO_URL}.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -6,4 +6,6 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible: '${EXPECT}'
     timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
 - takeScreenshot: ${SHOT}
