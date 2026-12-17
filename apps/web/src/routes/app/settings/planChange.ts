@@ -9,6 +9,7 @@ import type {
 import { numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
+import { orderPlanFeatures } from '../../../planFeatures.ts';
 import { money, size } from './planAndBilling.ts';
 
 export const LIMITS = [
@@ -249,7 +250,9 @@ export function changeLines(
   }
   if (changes.adds.length > 0) {
     lines.push(
-      t('planAndBilling.compare.adds', { names: list(changes.adds.map(feature), locale) }),
+      t('planAndBilling.compare.adds', {
+        names: list(orderPlanFeatures(changes.adds).map(feature), locale),
+      }),
     );
   }
 

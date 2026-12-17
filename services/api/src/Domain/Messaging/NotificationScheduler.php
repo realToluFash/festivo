@@ -215,12 +215,17 @@ final readonly class NotificationScheduler
      * @param list<PlannedDelivery> $texts      the texts, each held until its notBefore when it has one
      * @param list<PlannedDelivery> $whatsApp   the WhatsApp messages, held as the texts are
      */
-    public function scheduleFannedOut(string $type, string $sourceId, Audience $audience, array $payload, Event $event, array $deliveries, array $texts = [], array $whatsApp = [], int $round = 0): Uuid
+    public function scheduleFannedOut(string $type, string $sourceId, Audience $audience, array $payload, Event $event, array $deliveries, array $texts = [], array $whatsApp = [], int $round = 0, ?DateTimeImmutable $sendBy = null): Uuid
     {
         $definition = $this->notificationRegistry->type($type);
 
-        if ($definition->audienceKind() !== $audience->kind || !Iter\contains($definition->channels(), NotificationChannel::Email)) {
-            throw new InvalidArgumentException(Str\format('"%s" is not emailed to a fixed list.', $type));
+        $channels = $definition->channels();
+        if ($definition->audienceKind() !== $audience->kind
+            || ([] !== $deliveries && !Iter\contains($channels, NotificationChannel::Email))
+            || ([] !== $texts && !Iter\contains($channels, NotificationChannel::Sms))
+            || ([] !== $whatsApp && !Iter\contains($channels, NotificationChannel::WhatsApp))
+        ) {
+            throw new InvalidArgumentException(Str\format('"%s" cannot send those channels to that audience.', $type));
         }
 
         if (!$this->connection->isTransactionActive()) {
@@ -228,7 +233,7 @@ final readonly class NotificationScheduler
         }
 
         $now = $this->clock->now();
-        $sendBy = $definition->tooLateAt($now, EventTimes::of($event))?->setTimezone(new DateTimeZone('UTC'));
+        $sendBy = ($sendBy ?? $definition->tooLateAt($now, EventTimes::of($event)))?->setTimezone(new DateTimeZone('UTC'));
         $id = Uuid::v7();
         $this->connection->insert('scheduled_notifications', [
             'id' => $id->toRfc4122(),

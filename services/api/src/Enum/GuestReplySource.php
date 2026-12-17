@@ -10,4 +10,6 @@ enum GuestReplySource: string
     case GuestPage = 'guestPage';
     case Host = 'host';
     case EmailLink = 'emailLink';
+    case WhatsAppButton = 'whatsAppButton';
+    case WhatsAppLink = 'whatsAppLink';
 }

@@ -29,4 +29,6 @@ interface WhatsAppSenderInterface
 
     /** @param non-empty-string $to E.164 */
     public function sendSessionText(string $to, string $text): string;
+
+    public function markRead(string $messageId): void;
 }

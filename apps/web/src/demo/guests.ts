@@ -190,6 +190,8 @@ export interface Guest {
   invitedAsHousehold?: boolean;
   /** sc-3779's mark, as sc-5223 settled it: the named guest is Not coming while their household is Coming; unset otherwise. */
   notComingByGuest?: boolean;
+  /** sc-184191: their own erasure has completed; their details read as sc-30193's erased guest, with nothing to change. */
+  erased?: boolean;
 }
 
 /** sc-1363: when a guest who answered Not sure yet will be, or was, asked again; Not sent: too late reads as nothing chosen. */
@@ -1290,6 +1292,7 @@ export function erasedHouseholds(list: readonly Guest[]): Guest[] {
       return {
         ...one,
         name: GW.erasedGuest,
+        erased: true,
         email: null,
         phone: null,
         greetAs: null,

@@ -3389,6 +3389,33 @@ describe('Not yet invited, and Mark as invited (sc-3788)', () => {
     expect(screen.getByText('replied Nov 13 · from the email link')).toBeDefined();
   });
 
+  it.each([
+    ['notComing', 'whatsAppButton', 'Not coming', 'button'],
+    ['coming', 'whatsAppLink', 'Coming', 'link'],
+  ])(
+    'shows a %s reply from WhatsApp in the guest details',
+    async (reply, replySource, word, source) => {
+      await openBisi({
+        'GET /api/events/ev_1/guests/g_4': () =>
+          tagged(
+            {
+              ...BISI_DETAILS,
+              reply,
+              repliedAt: '2026-11-13T10:00:00+01:00',
+              replySource,
+              invitation: { at: '2026-11-12T10:00:00+01:00', how: 'soirelyMessage', by: null },
+            },
+            '"1"',
+          ),
+      });
+
+      expect(
+        await screen.findByText(`${word} · replied Nov 13 · from the WhatsApp ${source}`),
+      ).toBeDefined();
+      expect(screen.getByText(`replied Nov 13 · from the WhatsApp ${source}`)).toBeDefined();
+    },
+  );
+
   it('records the reply of a guest nobody invited, which invites them (sc-52829)', async () => {
     const REPLIED = {
       ...BISI_DETAILS,
@@ -5205,6 +5232,7 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     content: { top: number; height: number },
     docked = true,
     headingHeight = 55,
+    guidanceHeight = 0,
   ) {
     const dockTop = 256 - 10 - 128;
     let scroll = 0;
@@ -5224,7 +5252,7 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
       if (this.matches('.gm-dock')) return new DOMRect(10, dockTop, 300, 128);
       if (this.matches('.gs-says')) return new DOMRect(10, top + 18, 200, headingHeight);
       if (this.matches('.gs-card-inner .desk-step')) {
-        return new DOMRect(10, top + 18 + headingHeight + 13, 110, 44);
+        return new DOMRect(10, top + 18 + headingHeight + guidanceHeight + 13, 110, 44);
       }
       if (target === '.gs-none' && this.matches('.gs-none h2')) {
         return new DOMRect(10, top, 280, headingHeight);
@@ -5307,6 +5335,65 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     expect(heading.getBoundingClientRect().top).toBeGreaterThan(0);
     expect(add.getBoundingClientRect().bottom).toBe(dockTop - 8);
   });
+
+  it.each([
+    { locale: 'en', filtered: false, headingHeight: 28, guidanceHeight: 47 },
+    { locale: 'fr', filtered: false, headingHeight: 55, guidanceHeight: 68 },
+    { locale: 'pt', filtered: true, headingHeight: 55, guidanceHeight: 68 },
+  ])(
+    'reveals the full Add guest button when the $locale Draft card is too tall (filtered: $filtered)',
+    async ({ locale, filtered, headingHeight, guidanceHeight }) => {
+      const bride = { ...BRIDE, counts: { people: 6, guests: 3, companions: 3 } };
+      const guests = [NGOZI, AMAKA, KEMI].map((guest) => ({ ...guest, group: bride }));
+      await selecting({
+        'GET /api/events/ev_1': () =>
+          json({
+            event: {
+              ...EVENT,
+              status: 'draft',
+              phase: 'draft',
+              madeLiveAt: null,
+              permissions: OWNER_PERMISSIONS,
+            },
+          }),
+        'GET /api/events/ev_1/guests': () => json({ ...listOf(guests), groups: [bride] }),
+        'POST /api/events/ev_1/guests/removals': () =>
+          json({ removal: 'rm_1', guests: 3, companions: 3, gone: 0 }),
+      });
+      if (filtered) {
+        fireEvent.click(
+          within(screen.getByRole('group', { name: 'Groups' })).getByRole('button', {
+            name: bride.name,
+          }),
+        );
+      }
+      const confirm = await confirmRemoval('Select all 3 shown', 3);
+      const { dockTop, scrollBy } = removalLayout(
+        '.gs-card.is-page',
+        { top: -300, height: 270 },
+        true,
+        headingHeight,
+        guidanceHeight,
+      );
+
+      try {
+        await act(() => i18next.changeLanguage(locale));
+        fireEvent.click(confirm);
+        const heading = await screen.findByText(i18next.t('guestList.noGuests'));
+        const card = heading.closest<HTMLElement>('.gs-card')!;
+        const add = within(card).getByRole('button', { name: i18next.t('guestList.addGuest') });
+        expect(within(card).getByText(i18next.t('eventLive.guestsBlocked'))).toBeDefined();
+        expect(heading.getBoundingClientRect().top).toBeLessThan(0);
+        expect(add.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+        expect(add.getBoundingClientRect().bottom).toBe(dockTop - 8);
+        expect(scrollBy).toHaveBeenCalledTimes(1);
+        const undo = screen.getByRole('button', { name: i18next.t('toast.undo') });
+        await waitFor(() => expect(document.activeElement).toBe(undo.closest('.gm-said')));
+      } finally {
+        await act(() => i18next.changeLanguage('en'));
+      }
+    },
+  );
 
   it('brings back a guest with Undo without scrolling again after a docked removal', async () => {
     let listed = grouped();

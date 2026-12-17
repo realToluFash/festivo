@@ -626,7 +626,8 @@ function Filled({
                   label={t('eventMessages.whatsAppTemplate')}
                   lines={notice.text.split('\n')}
                   lang={lang}
-                  reply={<span>{notice.button}</span>}
+                  button={notice.button}
+                  answers={notice.answers}
                 />
               ) : notice.channel === 'whatsapp' ? (
                 <div key="whatsapp" className="mg-email mg-sms">

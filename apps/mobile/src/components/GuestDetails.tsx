@@ -7,6 +7,7 @@ import {
   optOutLines,
   ownLanguageName,
   replyDate,
+  repliedKey,
   shownReply,
   answeredAsHousehold,
   householdCount,
@@ -447,13 +448,10 @@ export function GuestDetails({
                             how: t(`guestList.toldInLine.${recordedBy.how}`),
                             date: replyDate(guest.repliedAt, timeZone, locale),
                           })
-                        : (after.asked ??
-                          t(
-                            guest.fromEmailLink === true
-                              ? 'guestList.repliedOnFromEmailLink'
-                              : 'guestList.repliedOn',
-                            { date: replyDate(guest.repliedAt, timeZone, locale) },
-                          ))
+                        : ((guest.whatsAppReplySource == null ? after.asked : null) ??
+                          t(repliedKey(guest, true), {
+                            date: replyDate(guest.repliedAt, timeZone, locale),
+                          }))
                     }
                     lead={<MarkSlot kind={markOf(shown)} />}
                     testID="guest.reply"

@@ -282,14 +282,18 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
   });
 });
 
-describe('TalkBack going to a table from Plan on its side (sc-180876)', () => {
+describe('TalkBack going to a table from Plan or List on its side (sc-180876)', () => {
   afterEach(() => vi.useRealTimers());
 
-  it('keeps the activated alert mounted while the panel docks over the page', () => {
+  it('uses the same Alerts opener on both views and keeps it mounted until focus moves', () => {
     expect(room).toMatch(
-      /const holdAlert\s*=\s*byAlert && !column && view === 'plan' && Platform\.OS === 'android' && reader !== false;\s*setAlertInHandoff\(holdAlert \? \{ open: next\.open, keys \} : null\);\s*setPanel\(next\);/u,
+      /\{view === 'plan' \? plan : list\}\s*<\/View>\s*\{\(openTable == null \|\| keepAlerts\) && read\.manage && alertsCard\}/u,
     );
-    expect(room).toMatch(/\(openTable == null \|\| keepAlerts\) && read\.manage && alertsCard/u);
+    expect(room).toContain('onGo={(alert) => void openFromAlert(alert)}');
+    expect(room).toContain('openPanel(alert.table, top, from, true)');
+    expect(room).toMatch(
+      /const holdAlert\s*=\s*byAlert && !column && Platform\.OS === 'android' && reader !== false;\s*setAlertInHandoff\(holdAlert \? \{ open: next\.open, keys \} : null\);\s*setPanel\(next\);/u,
+    );
     expect(room).toMatch(/style=\{\[styles\.docked, keepAlerts && styles\.docking\]\}/u);
     expect(room).toContain('onHeadingLayout={keepAlerts ? () => setLaidOutDock(open) : undefined}');
     expect(room).toContain('onLayout={onHeadingLayout}');
@@ -354,7 +358,27 @@ describe('TalkBack going to a table from Plan on its side (sc-180876)', () => {
     expect(releaseAlert).not.toHaveBeenCalled();
   });
 
-  it('moves only the reader for touch and cancels release when the dock closes during the move', async () => {
+  it('moves only the reader to the heading for touch before releasing Go to table', async () => {
+    vi.useFakeTimers();
+    const stops: string[] = [];
+    const panelHasKeys = vi.fn();
+    focusDockedAlertPanel({
+      moveKeysToClose: null,
+      panelHasKeys,
+      focusHeading: () => {
+        stops.push('heading');
+        return Promise.resolve();
+      },
+      releaseAlert: () => stops.push('remove Go to table'),
+    });
+
+    expect(stops).toEqual([]);
+    await vi.runAllTimersAsync();
+    expect(panelHasKeys).not.toHaveBeenCalled();
+    expect(stops).toEqual(['heading', 'remove Go to table']);
+  });
+
+  it('cancels release when the dock closes during the screen reader move', async () => {
     vi.useFakeTimers();
     const releaseAlert = vi.fn();
     const focusHeading = vi.fn(async (active: () => boolean) => {

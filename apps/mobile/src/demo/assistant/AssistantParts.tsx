@@ -87,7 +87,10 @@ export function AssistantButton({
   const { i18n } = useTranslation();
   if (assistant.off) return null;
   const label =
-    given ?? (assistant.titleIn === 'pt' ? i18n.getFixedT('pt')('assistant.title') : AA.assistant);
+    given ??
+    (assistant.titleIn === 'en'
+      ? AA.assistant
+      : i18n.getFixedT(assistant.titleIn)('assistant.title'));
 
   return (
     <Pill

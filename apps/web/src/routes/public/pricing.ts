@@ -3,26 +3,6 @@ import { COUNTRY_CODES, countryChoices, isNotSold } from '@soirely/domain';
 
 export const SUPPORT = 'support@soirely.com';
 
-/** The features the API lists before any response has come (PlanFeature, in its order): the rows a loading plan holds on the first load. */
-export const FEATURES_BEFORE_LOAD: readonly string[] = [
-  'service_floor',
-  'guest_list',
-  'seating',
-  'invitations',
-  'budget',
-  'vendors',
-  'sms_channel',
-  'whatsapp_channel',
-  'assistant',
-  'email_domains',
-  'audit_log',
-  'guest_data_deletion',
-  'margin',
-  'branding',
-  'api',
-  'enquiries',
-];
-
 /** The countries whose prices show before tax, followed by the tax's name, as the AC names them: what a loading plan knows before the prices arrive. */
 export const TAX_ADDED_IN: Readonly<Record<string, TaxName>> = { US: 'sales_tax', CA: 'gst' };
 

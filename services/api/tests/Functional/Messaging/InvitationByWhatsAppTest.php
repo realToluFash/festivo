@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Messaging;
 
+use App\Domain\Messaging\Conversations\InboundReceiver;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\NotificationWorker;
@@ -17,10 +18,13 @@ use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\GuestChannel;
 use App\Enum\GuestInvitationMethod;
+use App\Enum\GuestReply;
+use App\Enum\GuestReplySource;
 use App\Enum\GuestSuppressionReason;
 use App\Enum\WhatsAppCategory;
 use App\Enum\WhatsAppConsentHow;
 use App\Enum\WhatsAppConsentSource;
+use App\Repository\GuestRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\LoadsRateCards;
@@ -208,7 +212,8 @@ final class InvitationByWhatsAppTest extends ApiTestCase
         self::em()->flush();
         $this->agreed($this->add('Chloé Tremblay', self::NIGERIAN));
         self::service(RecordingWhatsAppSender::class)->approved = [
-            'soirely_invitation_no_date' => ['en' => WhatsAppCategory::Marketing, 'fr' => WhatsAppCategory::Utility],
+            'soirely_invitation_no_date' => ['en' => WhatsAppCategory::Utility, 'fr' => WhatsAppCategory::Marketing],
+            'soirely_invitation_answers_no_date' => ['fr' => WhatsAppCategory::Utility],
         ];
 
         self::assertSame(2, $this->used(['whatsapp']));
@@ -216,7 +221,7 @@ final class InvitationByWhatsAppTest extends ApiTestCase
         $this->work();
 
         $message = self::service(RecordingWhatsAppSender::class)->templates[0]['message'];
-        self::assertSame(['fr', WhatsAppCategory::Utility], [$message->language, $message->category]);
+        self::assertSame(['soirely_invitation_answers_no_date', 'fr', WhatsAppCategory::Utility], [$message->name, $message->language, $message->category]);
     }
 
     #[Test]
@@ -283,7 +288,7 @@ final class InvitationByWhatsAppTest extends ApiTestCase
     public function atMarketingAUsNumberIsTextedInsteadAndACanadianOneIsSentIt(): void
     {
         self::putStandIn();
-        $this->approve(WhatsAppCategory::Marketing);
+        self::service(RecordingWhatsAppSender::class)->approved['soirely_invitation_answers_no_date'] = ['en' => WhatsAppCategory::Marketing];
         $lina = $this->agreed($this->add('Lina Saleh', self::AMERICAN));
         $usTextCredits = $this->used(['sms']);
         self::assertSame($usTextCredits, $this->used(['email', 'sms', 'whatsapp']));
@@ -403,6 +408,293 @@ final class InvitationByWhatsAppTest extends ApiTestCase
         $shown = $this->shown($id);
         self::assertContains([$lina, 'whatsapp', 'not_sent', 'us_number'], self::deliveryStates($shown));
         self::assertSame([], $shown['textable']);
+    }
+
+    #[Test]
+    #[TestWith([0, GuestReply::NotComing])]
+    #[TestWith([1, GuestReply::Maybe])]
+    public function aReplyButtonIsForItsInvitationNumberAndStartsOneDoneConversation(int $button, GuestReply $reply): void
+    {
+        $emeka = $this->agreed($this->add('Emeka Nwosu', self::NIGERIAN, companions: ['Ada Nwosu']));
+        $this->agreed($this->add('Lucia Diaz', self::BRITISH, 'es'));
+        $sender = self::service(RecordingWhatsAppSender::class);
+        $sender->approved['soirely_invitation_answers_no_date'] = ['en' => WhatsAppCategory::Utility];
+
+        $preview = $this->as('GET', $this->messages() . '/preview/' . $emeka . '?kind=invitation');
+        $card = Vec\filter(self::rows($preview['notices']), static fn (array $one): bool => 'whatsapp' === $one['channel'])[0];
+        self::assertSame(['Yes, I’ll be there', 'Sorry, I can’t', 'I’m not sure yet'], Vec\values(Type\dict(Type\string(), Type\string())->coerce($card['answers'])));
+        $this->send(['whatsapp']);
+        $this->work();
+        $answer = Vec\filter($sender->templates, static fn (array $out): bool => self::NIGERIAN === $out['to'])[0]['message'];
+        $fallback = Vec\filter($sender->templates, static fn (array $out): bool => self::BRITISH === $out['to'])[0]['message'];
+        self::assertSame('soirely_invitation_answers_no_date', $answer->name);
+        self::assertSame($this->guest($emeka)->getLinkToken(), $answer->button);
+        self::assertCount(2, $answer->quickReplies);
+        self::assertNotSame($answer->quickReplies[0], $answer->quickReplies[1]);
+        self::assertMatchesRegularExpression('/^[a-f0-9]{32}$/D', $answer->quickReplies[$button]);
+        self::assertSame('soirely_invitation_no_date', $fallback->name);
+        self::assertSame([], $fallback->quickReplies);
+
+        $this->tap('unsigned', self::NIGERIAN, $answer->quickReplies[$button], false);
+        self::assertSame(401, $this->statusCode());
+        $this->tap('wrong-number', self::BRITISH, $answer->quickReplies[$button]);
+        $this->tap('unknown', self::NIGERIAN, Str\repeat('a', 32));
+        self::em()->clear();
+        self::assertSame(GuestReply::NoReply, $this->guest($emeka)->getReply());
+
+        $credits = $this->credits();
+        self::mockTime(new DateTimeImmutable('2026-11-21T22:00:00+01:00'));
+        $this->tap('tap-one', self::NIGERIAN, $answer->quickReplies[$button]);
+        $this->tap('tap-one', self::NIGERIAN, $answer->quickReplies[$button]);
+        $this->work();
+        self::em()->clear();
+        self::assertSame($reply, $this->guest($emeka)->getReply());
+        self::assertSame(GuestReplySource::WhatsAppButton, $this->guest($emeka)->getReplySource());
+        self::assertCount(1, $sender->sessionTexts);
+        self::assertStringContainsString(
+            GuestReply::NotComing === $reply ? 'Your companions won’t be coming either.' : 'Your companions are on hold until you decide.',
+            $sender->sessionTexts[0]['text'],
+        );
+        self::assertStringContainsString('the buttons in the invitation still work', $sender->sessionTexts[0]['text']);
+        $this->report($sender->sessionTexts[0]['id'], 'read', null);
+        self::assertSame($credits - 2, $this->credits());
+
+        $base = '/api/events/' . $this->eventId . '/conversations';
+        $list = $this->as('GET', $base);
+        self::assertSame(0, $list['waiting']);
+        $rows = Vec\filter(self::rows($list['conversations']), static fn (array $row): bool => $emeka === ($row['guestId'] ?? null));
+        self::assertSame('done', $rows[0]['section']);
+        $conversation = $this->as('GET', $base . '/guest:' . $emeka);
+        $items = self::rows($conversation['items']);
+        self::assertSame(['answer', 'whatsappTap'], Vec\map($items, static fn (array $item): mixed => $item['type']));
+        self::assertSame($reply->value, $items[1]['answer']);
+        self::assertTrue($items[1]['recorded']);
+        self::assertSame('read', Type\dict(Type\string(), Type\mixed())->coerce($items[1]['receipt'])['state']);
+
+        $this->tap('repeat-one', self::NIGERIAN, $answer->quickReplies[$button]);
+        $this->tap('repeat-two', self::NIGERIAN, $answer->quickReplies[$button]);
+        $this->work();
+        self::assertCount(2, $sender->sessionTexts);
+        self::assertStringContainsString('already down', $sender->sessionTexts[1]['text']);
+        self::mockTime(new DateTimeImmutable('2026-11-22T22:01:00+01:00'));
+        $this->tap('repeat-three', self::NIGERIAN, $answer->quickReplies[$button]);
+        $this->work();
+        self::assertCount(3, $sender->sessionTexts);
+
+        $other = GuestReply::NotComing === $reply ? GuestReply::Maybe : GuestReply::NotComing;
+        $this->tap('changed-answer', self::NIGERIAN, $answer->quickReplies[1 - $button]);
+        $this->work();
+        self::em()->clear();
+        self::assertSame($other, $this->guest($emeka)->getReply());
+        self::assertSame(GuestReplySource::WhatsAppButton, $this->guest($emeka)->getReplySource());
+        self::assertCount(4, $sender->sessionTexts);
+        self::assertStringContainsString(
+            GuestReply::NotComing === $other ? 'Your companions won’t be coming either.' : 'Your companions are on hold until you decide.',
+            $sender->sessionTexts[3]['text'],
+        );
+        $guests = $this->as('GET', '/api/events/' . $this->eventId . '/guests');
+        $row = Vec\filter(self::rows($guests['guests']), static fn (array $row): bool => $emeka === $row['id'])[0];
+        self::assertSame('held', self::rows($row['companions'])[0]['state']);
+    }
+
+    #[Test]
+    #[TestWith(['credits'])]
+    #[TestWith(['stopped'])]
+    #[TestWith(['failed'])]
+    public function aTapRecordsEvenWhenItsConfirmationCannotReachTheGuest(string $case): void
+    {
+        $guest = $this->agreed($this->add('Emeka Nwosu', self::NIGERIAN));
+        $sender = self::service(RecordingWhatsAppSender::class);
+        $sender->approved['soirely_invitation_answers_no_date'] = ['en' => WhatsAppCategory::Utility];
+        $this->send(['whatsapp']);
+        $this->work();
+        $sent = $sender->templates[0];
+        $this->report($sent['id'], 'delivered', 'utility');
+
+        if ('stopped' === $case) {
+            $this->stopped($guest);
+        } elseif ('credits' === $case) {
+            $this->setCredits(0);
+        }
+
+        $credits = $this->credits();
+        $this->tap('tap-refusal', self::NIGERIAN, $sent['message']->quickReplies[0]);
+        $this->work();
+
+        if ('failed' === $case) {
+            self::assertCount(1, $sender->sessionTexts);
+            $this->report($sender->sessionTexts[0]['id'], 'failed', null);
+        } else {
+            self::assertSame([], $sender->sessionTexts);
+        }
+
+        self::assertSame('credits' === $case ? ['tap-refusal'] : [], $sender->read);
+        self::assertSame($credits, $this->credits());
+        self::em()->clear();
+        self::assertSame(GuestReply::NotComing, $this->guest($guest)->getReply());
+        $conversation = $this->as('GET', '/api/events/' . $this->eventId . '/conversations/guest:' . $guest);
+        $tap = Vec\filter(self::rows($conversation['items']), static fn (array $one): bool => 'whatsappTap' === $one['type'])[0];
+        $receipt = Type\dict(Type\string(), Type\mixed())->coerce($tap['receipt']);
+        self::assertNull($receipt['held']);
+        self::assertSame(match ($case) {
+            'credits' => ['not_sent', 'no_credits'],
+            'stopped' => ['not_sent', 'opted_out'],
+            default => ['bounced', null],
+        }, [$receipt['state'], $receipt['reason']]);
+    }
+
+    #[Test]
+    #[TestWith(['coming'])]
+    #[TestWith(['closed'])]
+    #[TestWith(['removed'])]
+    #[TestWith(['waiting'])]
+    public function aTapRespectsTheReplyAndConversationAlreadyOnTheGuest(string $case): void
+    {
+        $id = $this->agreed($this->add('Emeka Nwosu', self::NIGERIAN));
+        $sender = self::service(RecordingWhatsAppSender::class);
+        $sender->approved['soirely_invitation_answers_no_date'] = ['en' => WhatsAppCategory::Utility];
+        $this->send(['whatsapp']);
+        $this->work();
+        $delivery = $sender->templates[0];
+        $this->report($delivery['id'], 'delivered', 'utility');
+        $now = self::service(ClockInterface::class)->now();
+
+        if ('coming' === $case) {
+            $this->guest($id)->reply(GuestReply::Coming, $now, GuestReplySource::GuestPage);
+        } elseif ('removed' === $case) {
+            $this->guest($id)->remove($now, null);
+        } elseif ('closed' === $case) {
+            $this->replyBy('2026-11-21');
+            self::mockTime(new DateTimeImmutable('2026-11-22T12:00:00+00:00'));
+        } else {
+            self::service(InboundReceiver::class)->whatsApp(self::NIGERIAN, 'Can I park nearby?', 'parking-question', $delivery['id']);
+        }
+        self::em()->flush();
+
+        $this->tap('tap-case', self::NIGERIAN, $delivery['message']->quickReplies[0]);
+        $this->work();
+        self::em()->clear();
+        self::assertSame(match ($case) {
+            'coming' => GuestReply::Coming,
+            'waiting' => GuestReply::NotComing,
+            default => GuestReply::NoReply,
+        }, $this->guest($id)->getReply());
+
+        if ('removed' === $case) {
+            self::assertSame([], $sender->sessionTexts);
+
+            return;
+        }
+
+        self::assertCount(1, $sender->sessionTexts);
+        self::assertStringContainsString(match ($case) {
+            'coming' => 'You’re down as Coming',
+            'closed' => 'Answers closed on 21 November 2026.',
+            default => 'Thank you.',
+        }, $sender->sessionTexts[0]['text']);
+        $base = '/api/events/' . $this->eventId . '/conversations';
+        $list = $this->as('GET', $base);
+        self::assertSame('waiting' === $case ? 1 : 0, $list['waiting']);
+        $row = Vec\filter(self::rows($list['conversations']), static fn (array $one): bool => $id === ($one['guestId'] ?? null))[0];
+        self::assertSame('waiting' === $case ? 'needsYou' : 'done', $row['section']);
+        $tap = Type\dict(Type\string(), Type\mixed())->coerce($row['tap']);
+        self::assertSame('waiting' === $case, $tap['recorded']);
+    }
+
+    #[Test]
+    #[TestWith([1, GuestReply::NoReply, null, 'first'])]
+    #[TestWith([0, GuestReply::Coming, '2026-11-23', 'waiting'])]
+    #[TestWith([0, GuestReply::NotComing, '2026-11-20', 'repeat'])]
+    #[TestWith([1, GuestReply::NoReply, '2026-11-23', 'credits'])]
+    #[TestWith([0, GuestReply::NoReply, null, 'stopped'])]
+    public function aPausedTapLeavesTheReplyAloneAndShowsItsNotice(int $button, GuestReply $saved, ?string $replyBy, string $case): void
+    {
+        $locale = 'waiting' === $case ? 'es' : 'en';
+        $id = $this->agreed($this->add('Emeka Nwosu', self::NIGERIAN, $locale, ['Ada Nwosu']));
+        $sender = self::service(RecordingWhatsAppSender::class);
+        $sender->approved['soirely_invitation_answers_no_date'] = [$locale => WhatsAppCategory::Utility];
+        $this->send(['whatsapp']);
+        $this->work();
+        $invitation = $sender->templates[0];
+        $this->report($invitation['id'], 'delivered', 'utility');
+        $tap = $invitation['message']->quickReplies[$button];
+        $base = '/api/events/' . $this->eventId;
+
+        if (null !== $replyBy) {
+            $this->replyBy($replyBy);
+        }
+
+        if (GuestReply::NoReply !== $saved) {
+            $this->guest($id)->reply($saved, self::service(ClockInterface::class)->now(), GuestReplySource::GuestPage);
+            self::em()->flush();
+        }
+
+        if ('waiting' === $case) {
+            self::service(InboundReceiver::class)->whatsApp(self::NIGERIAN, 'Can I park nearby?', 'pause-parking-question', $invitation['id']);
+        } elseif ('credits' === $case) {
+            $this->setCredits(0);
+        } elseif ('stopped' === $case) {
+            $this->stopped($id);
+        }
+
+        $this->as('POST', $base . '/pause');
+        self::assertSame(200, $this->statusCode());
+        self::mockTime(new DateTimeImmutable('2026-11-21T22:00:00+01:00'));
+        $companions = self::service(GuestRepository::class);
+        [$companion] = $companions->findCompanionsOf($this->guest($id));
+        $versions = [$this->guest($id)->getVersion(), $companion->getVersion()];
+        $this->tap('paused-tap', self::NIGERIAN, $tap);
+        $this->tap('paused-tap', self::NIGERIAN, $tap);
+        $this->work();
+
+        $text = 'es' === $locale
+            ? 'No se pueden enviar respuestas mientras el evento está en pausa. Su respuesta no ha cambiado.'
+            : 'Answers are closed while the event is paused. Your answer has not changed.';
+        $reason = match ($case) {
+            'credits' => 'no_credits',
+            'stopped' => 'opted_out',
+            default => null,
+        };
+        self::assertSame(null === $reason ? [$text] : [], Vec\map($sender->sessionTexts, static fn (array $out): string => $out['text']));
+        self::assertSame('credits' === $case ? ['paused-tap'] : [], $sender->read);
+
+        if (null === $reason) {
+            $this->report($sender->sessionTexts[0]['id'], 'read', null);
+        }
+
+        self::em()->clear();
+        self::assertSame($saved, $this->guest($id)->getReply());
+        [$companion] = $companions->findCompanionsOf($this->guest($id));
+        self::assertSame($versions, [$this->guest($id)->getVersion(), $companion->getVersion()]);
+        self::assertFalse(self::service(Connection::class)->fetchOne('SELECT 1 FROM guest_reply_changes WHERE guest_id = ?', [$id]));
+        $list = $this->as('GET', $base . '/conversations');
+        self::assertSame('waiting' === $case ? 1 : 0, $list['waiting']);
+        $row = Vec\filter(self::rows($list['conversations']), static fn (array $one): bool => $id === ($one['guestId'] ?? null))[0];
+        self::assertSame('waiting' === $case ? 'needsYou' : 'done', $row['section']);
+        self::assertNull($row['done']);
+        $answer = 0 === $button ? GuestReply::NotComing : GuestReply::Maybe;
+        self::assertSame(['answer' => $answer->value, 'recorded' => false], $row['tap']);
+        $conversation = $this->as('GET', $base . '/conversations/guest:' . $id);
+        $items = Vec\filter(self::rows($conversation['items']), static fn (array $one): bool => 'whatsappTap' === $one['type']);
+        self::assertCount(1, $items);
+        self::assertSame([$answer->value, false, $locale, $text], [$items[0]['answer'], $items[0]['recorded'], $items[0]['language'], $items[0]['text']]);
+        $receipt = Type\dict(Type\string(), Type\mixed())->coerce($items[0]['receipt']);
+        self::assertSame([null === $reason ? 'read' : 'not_sent', $reason, null], [$receipt['state'], $receipt['reason'], $receipt['held']]);
+
+        if ('first' === $case) {
+            $this->tap('another-paused-tap', self::NIGERIAN, $tap);
+            $this->work();
+            self::assertCount(2, $sender->sessionTexts);
+            $this->as('POST', $base . '/resume');
+            self::assertSame(200, $this->statusCode());
+            $this->work();
+            self::em()->clear();
+            self::assertSame($saved, $this->guest($id)->getReply());
+            $this->tap('resumed-tap', self::NIGERIAN, $tap);
+            $this->work();
+            self::em()->clear();
+            self::assertSame($answer, $this->guest($id)->getReply());
+        }
     }
 
     #[Test]
@@ -536,6 +828,22 @@ final class InvitationByWhatsAppTest extends ApiTestCase
         }
     }
 
+    private function tap(string $id, string $from, string $payload, bool $signed = true): void
+    {
+        $body = Json\encode(['entry' => [['changes' => [['value' => ['messages' => [[
+            'id' => $id, 'from' => Str\trim_left($from, '+'), 'type' => 'button', 'button' => ['payload' => $payload],
+        ]]]]]]]]);
+
+        $this->client->request('POST', '/api/webhooks/whatsapp', server: [
+            'CONTENT_TYPE' => 'application/json',
+            ...$signed ? ['HTTP_X_HUB_SIGNATURE_256' => 'sha256=' . \hash_hmac('sha256', $body, 'development-app-secret')] : [],
+        ], content: $body);
+
+        if ($signed) {
+            self::assertSame(200, $this->statusCode(), (string) $this->client->getResponse()->getContent());
+        }
+    }
+
     private function report(string $messageId, string $status, ?string $category, ?int $error = null): void
     {
         $body = Json\encode(['object' => 'whatsapp_business_account', 'entry' => [['id' => '1', 'changes' => [['field' => 'messages', 'value' => ['messaging_product' => 'whatsapp', 'statuses' => [[
@@ -574,9 +882,14 @@ final class InvitationByWhatsAppTest extends ApiTestCase
         return Vec\sort(Vec\map(self::rows($rows), static fn (array $row): array => [$row['name'], $row['reason']]));
     }
 
-    private function add(string $name, ?string $mobile, ?string $language = null): string
+    /** @param list<string> $companions */
+    private function add(string $name, ?string $mobile, ?string $language = null, array $companions = []): string
     {
-        $body = $this->as('POST', '/api/events/' . $this->eventId . '/guests', ['fullName' => $name, 'email' => SecureRandom\string(12, 'abcdefghijklmnopqrstuvwxyz') . '@example.test']);
+        $body = $this->as('POST', '/api/events/' . $this->eventId . '/guests', [
+            'fullName' => $name,
+            'email' => SecureRandom\string(12, 'abcdefghijklmnopqrstuvwxyz') . '@example.test',
+            'companions' => Vec\map($companions, static fn (string $companion): array => ['fullName' => $companion]),
+        ]);
         self::assertSame(201, $this->statusCode(), Json\encode($body));
         $id = Type\shape(['id' => Type\string()], true)->coerce($body['guest'] ?? null)['id'];
         self::em()->clear();

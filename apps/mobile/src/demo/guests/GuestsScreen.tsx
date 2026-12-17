@@ -102,6 +102,7 @@ import {
   waitingCount,
   whoseRows,
 } from './PasteReplyModel.ts';
+import { useAssistant } from '../assistant/AssistantState.tsx';
 
 /** The Portuguese catalogue's word for a filter, for the Export sheet's Filtro line (sc-72136). */
 const PT_FILTER: Partial<Record<string, string>> = {
@@ -191,6 +192,8 @@ export function GuestsScreen({
   const { t, i18n } = useTranslation();
   const titleRow = titleRowOf(state);
   const inPortuguese = titleRow.locale === 'pt';
+  // sc-3983, qa3's #187391: closedFr draws Guests' header, Back and the tab bar in French.
+  const inFrench = useAssistant()?.titleIn === 'fr';
   const draftNotice = draftNoticeOf(state);
   const portuguese = useMemo(() => i18n.getFixedT('pt'), [i18n]);
   // sc-71821: on the phone Refreshing… keeps main's place beside Back where the pill stays whole, else it takes its own line under the heading.
@@ -484,13 +487,19 @@ export function GuestsScreen({
       <GuestsTitle
         layout={layout}
         title={
-          draftNotice?.locale === 'fr'
+          draftNotice?.locale === 'fr' || inFrench
             ? i18n.getFixedT('fr')('eventNav.guests')
             : inPortuguese
               ? portuguese('eventNav.guests')
               : W.guests
         }
-        plusLabel={inPortuguese ? portuguese('guestList.addGuest') : W.addGuest}
+        plusLabel={
+          inFrench
+            ? i18n.getFixedT('fr')('guestList.addGuest')
+            : inPortuguese
+              ? portuguese('guestList.addGuest')
+              : W.addGuest
+        }
         plus={owner && phase !== 'loading' && !empty}
         onPlus={() => show('add', 'plus')}
         extra={
@@ -527,7 +536,10 @@ export function GuestsScreen({
       {phase === 'loading' ? (
         <GuestsLoading cardHeight={layout === 'landscape' ? 140 : 180} />
       ) : phase === 'failed' ? (
-        <GuestsFailed onRetry={() => setPhase('ok')} />
+        <GuestsFailed
+          onRetry={() => setPhase('ok')}
+          locale={draftNotice?.locale === 'fr' ? 'fr' : undefined}
+        />
       ) : (
         <>
           {searched.trim() === '' && (

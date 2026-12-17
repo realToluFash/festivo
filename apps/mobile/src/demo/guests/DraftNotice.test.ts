@@ -7,11 +7,12 @@ import { GUESTS_STATES, areaStart, draftNoticeOf, eventOf } from './GuestsModel.
 
 const notice = readFileSync(join('src', 'demo', 'guests', 'DraftNotice.tsx'), 'utf8');
 const screen = readFileSync(join('src', 'demo', 'guests', 'GuestsScreen.tsx'), 'utf8');
-const fr = (
-  JSON.parse(readFileSync(join('src', 'i18n', 'locales', 'fr.json'), 'utf8')) as {
-    eventLive: Record<string, string>;
-  }
-).eventLive;
+const list = readFileSync(join('src', 'demo', 'guests', 'GuestsList.tsx'), 'utf8');
+const frJson = JSON.parse(readFileSync(join('src', 'i18n', 'locales', 'fr.json'), 'utf8')) as {
+  eventLive: Record<string, string>;
+  guestList: Record<string, unknown>;
+};
+const fr = frJson.eventLive;
 
 describe('a Draft’s notice while the list loads (sc-185025)', () => {
   it('opens on the Draft’s own sample with the list loading, in English and in French', () => {
@@ -40,5 +41,12 @@ describe('a Draft’s notice while the list loads (sc-185025)', () => {
       /\{draftNotice != null && phase !== 'ok' && \(\s*<DraftNotice locale=\{draftNotice\.locale\} onMakeLive=\{onMakeLive\} \/>\s*\)\}\s*\{phase === 'loading' \? \(/u,
     );
     expect(screen).toContain("i18n.getFixedT('fr')('eventNav.guests')");
+  });
+
+  it('writes the French failed list in fr.json’s words, as the product does', () => {
+    expect(frJson.guestList['loadFailed']).toMatch(/^Nous n’avons pas pu charger les invités/u);
+    expect(list).toContain("fr('guestList.loadFailed')");
+    expect(list).toContain("fr('guestList.loadFailedLine')");
+    expect(screen).toContain("locale={draftNotice?.locale === 'fr' ? 'fr' : undefined}");
   });
 });

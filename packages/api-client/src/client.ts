@@ -8622,6 +8622,7 @@ export class ApiClient {
     emailLink = false,
     whatsApp: WhatsAppShown | null = null,
     coming: boolean | null = null,
+    whatsAppLink = false,
   ): Promise<GuestPage> {
     return this.guestPageOf(
       await this.post<unknown>(
@@ -8634,6 +8635,7 @@ export class ApiClient {
           ...(needs == null ? {} : { needs }),
           ...(unnamed.length === 0 ? {} : { unnamed }),
           ...(emailLink ? { emailLink } : {}),
+          ...(whatsAppLink ? { whatsAppLink } : {}),
           ...(whatsApp == null ? {} : { whatsApp }),
         },
         { anonymous: true },

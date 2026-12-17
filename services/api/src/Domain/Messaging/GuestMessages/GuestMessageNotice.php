@@ -24,6 +24,7 @@ use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Sms\SmsSenders;
 use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
 use App\Domain\Messaging\WhatsApp\WhatsAppChangeTemplate;
+use App\Domain\Messaging\WhatsApp\WhatsAppInvitationButtons;
 use App\Domain\Messaging\WhatsApp\WhatsAppInvitationTemplate;
 use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
 use App\Domain\Messaging\WhatsApp\WhatsAppParameter;
@@ -72,6 +73,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         private WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
         private WhatsAppChangeTemplate $whatsAppChangeTemplate,
         private WhatsAppInvitationTemplate $whatsAppInvitationTemplate,
+        private WhatsAppInvitationButtons $whatsAppInvitationButtons,
         private FirstTexts $firstTexts,
         private InvitationWording $invitationWording,
         private EventReplyAddresses $eventReplyAddresses,
@@ -196,6 +198,12 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
 
     public function render(NotificationChannel $channel, Recipient $recipient, array $payloads): RenderedNotification
     {
+        return $this->renderGuestMessage($channel, $recipient, $payloads);
+    }
+
+    /** @param list<array<string, mixed>> $payloads */
+    public function renderGuestMessage(NotificationChannel $channel, Recipient $recipient, array $payloads, ?string $deliveryId = null): RenderedNotification
+    {
         $message = $this->message($payloads[0]) ?? throw new LogicException('A guest message rendered after it was deleted.');
         $event = $message->getEvent();
 
@@ -218,7 +226,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
 
             return match ($channel) {
                 NotificationChannel::Sms => $this->text($message, $guest, $recipient),
-                NotificationChannel::WhatsApp => $this->invitationWhatsApp($event, $guest, $recipient->locale),
+                NotificationChannel::WhatsApp => $this->invitationWhatsApp($event, $guest, $recipient->locale, delivery: $deliveryId),
                 default => $this->invitationWording->email($event, $guest, $recipient->locale)->withReplyTo($this->eventReplyAddresses->addressOf($event)),
             };
         }
@@ -274,11 +282,12 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
     }
 
     /** @param bool $preview the button's link stops at the page's path */
-    public function invitationWhatsApp(Event $event, Guest $guest, string $locale, bool $preview = false): RenderedNotification
+    public function invitationWhatsApp(Event $event, Guest $guest, string $locale, bool $preview = false, ?string $delivery = null): RenderedNotification
     {
-        $noDate = null === $event->getReplyBy();
+        $template = $this->whatsAppInvitationTemplate->forGuest(null === $event->getReplyBy(), $locale, $preview);
+        $buttons = !$template['answers'] || $preview ? [] : $this->whatsAppInvitationButtons->references($delivery ?? throw new LogicException('An invitation with answers needs its delivery.'));
 
-        return $this->invitationWording->whatsApp($event, $guest, $locale, $this->whatsAppInvitationTemplate->name($noDate), $preview ? null : $this->whatsAppInvitationTemplate->categoryAtHandOver($noDate, $locale), $preview);
+        return $this->invitationWording->whatsApp($event, $guest, $locale, $template['name'], $template['category'], $preview, $template['answers'], $buttons);
     }
 
     public function isWhatsAppChange(WhatsAppTemplateMessage $message): bool
