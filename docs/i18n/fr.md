@@ -175,6 +175,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Avis enregistrés dans les destinataires** (sc-187811). L’état vide couvre les avis donnés
+  de vive voix ou par WhatsApp. Après le point médian, afficher l’heure seule ou la date et
+  l’heure selon le jour.
+
 - **17 déc. 2026. Le forfait qui permet de continuer** (sc-184897). La feuille de refus
   reprend « événements publiés », « personnes par événement » et « places d’équipe » sur le
   Web et dans l’application. La carte indique « Disponible avec le forfait {{plan}} ». La

@@ -50,6 +50,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Avisos registados em A quem chegou** (sc-187811). O estado vazio abrange os avisos pessoais
+  e por WhatsApp. Após o ponto médio, apresenta-se só a hora ou a data e a hora, consoante o
+  dia.
+
 - **17 dez. 2026. O plano que permite continuar** (sc-184897). A folha de recusa usa
   «eventos publicados», «pessoas por evento» e «lugares de equipa» na web e na aplicação. No
   cartão, lê-se «Disponível no plano {{plan}}». O menu e o e-mail ao proprietário indicam a
