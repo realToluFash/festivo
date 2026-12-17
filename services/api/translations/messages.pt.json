@@ -128,7 +128,7 @@
     "seating.section_limit": "Um plano pode ter até 30 zonas. Elimine uma para adicionar outra.",
     "seating.version_required": "Envie a versão que está a alterar, no cabeçalho If-Match.",
     "seating.changed_since": "Outra pessoa alterou isto desde que o abriu. A sua alteração não foi guardada.",
-    "seating.idempotency_key_reused": "This Idempotency-Key was already used for a different floor plan change. Nothing was saved.",
+    "seating.idempotency_key_reused": "A chave Idempotency-Key já foi usada para outra alteração à planta da sala. Nada foi guardado.",
     "validation.seating_width_required": "Indique a largura da sala.",
     "validation.seating_length_required": "Indique o comprimento da sala.",
     "validation.seating_section_name_required": "Indique um nome para a zona.",
