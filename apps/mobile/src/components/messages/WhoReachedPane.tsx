@@ -407,11 +407,7 @@ export function WhoReachedPane({
         filterRef={filterRef}
         status={status}
         rows={rows}
-        timeOf={(at) =>
-          before
-            ? whenWords(at, event.timeZone)
-            : reachWhen(at, now, event.timeZone, currentLocale())
-        }
+        timeOf={(at) => reachWhen(at, now, event.timeZone, currentLocale())}
         refFor={refFor}
         actions={actions}
         onFilter={openFilter}

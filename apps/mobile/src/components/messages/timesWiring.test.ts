@@ -17,9 +17,7 @@ describe('every time in Messages is in the event’s zone, as its day lines are 
     expect(who).toMatch(
       /when: \(at, group\) =>\s+before && group === 'reached'\s+\? beforeDeliveryWhen\(at, now, event\.timeZone, currentLocale\(\)\)\s+: before\s+\? whenWords\(at, event\.timeZone\)\s+: reachWhen\(at, now, event\.timeZone, currentLocale\(\)\)/,
     );
-    expect(who).toMatch(
-      /timeOf=\{\(at\) =>\s+before\s+\? whenWords\(at, event\.timeZone\)\s+: reachWhen\(at, now, event\.timeZone, currentLocale\(\)\)\s+\}/,
-    );
+    expect(who).toContain('timeOf={(at) => reachWhen(at, now, event.timeZone, currentLocale())}');
   });
 
   it('gives each list row, bubble, Who it reached and automatic send the event’s zone', () => {
