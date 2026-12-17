@@ -157,6 +157,8 @@ import {
 } from './budgetSample.ts';
 import { BUDGET_WORDS as W } from './budgetWords.ts';
 import { PLAN_WORDS } from './planWords.ts';
+import { PlanLockCard } from './PlanLock.tsx';
+import { freeLockOf } from './planLock.ts';
 import { type SampleEvent } from './events.ts';
 import { typedAmount } from './quotes.ts';
 import { coursesAt } from './menuCourses.ts';
@@ -231,7 +233,13 @@ const LIVE_WORDS: Readonly<Record<string, string>> = {
 };
 
 const LISTED = ['ceiling_saved', 'ceiling_categories_only', 'ceiling_cleared_one'];
-const MARGIN_HOME = ['margin', 'margin_zero_price', 'price_negative', 'price_decimals'];
+const MARGIN_HOME = [
+  'margin',
+  'margin_zero_price',
+  'price_negative',
+  'price_decimals',
+  'margin_locked',
+];
 
 function removedOf(state: string, heads: Heads): Removed | null {
   if (STAFF_REMOVED.includes(state)) {
@@ -379,6 +387,8 @@ export function BudgetHomeContent({
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const enterprise = planOf(params.get('plan')) === 'enterprise';
+  const free = planOf(params.get('plan')) === 'free';
+  const holdsMargin = params.get('margin') !== 'no';
   const currency = params.get('currency') ?? CURRENCY;
   const [state, setState] = useState(first);
   const [lines, setLines] = useState(() => (noCosts ? [] : linesOf(first)));
@@ -464,6 +474,7 @@ export function BudgetHomeContent({
       first === 'margin_before_paid',
   );
   const margin = enterprise && marginFace;
+  const marginLocked = free && marginFace;
 
   useEffect(() => {
     if (first === 'ceiling_cleared_one') tell('Ceiling saved.');
@@ -567,9 +578,9 @@ export function BudgetHomeContent({
         <TextAction label="Add a cost" before="plus" onClick={() => setDialog('addCost')} />
         {!empty && (
           <>
-            {enterprise && !readOnly && (
+            {(enterprise || free) && holdsMargin && !readOnly && (
               <TextAction
-                label={margin ? 'Hide margin' : 'See margin'}
+                label={margin || marginLocked ? 'Hide margin' : 'See margin'}
                 onClick={() => setMarginFace((now) => !now)}
               />
             )}
@@ -607,6 +618,8 @@ export function BudgetHomeContent({
           onAdd={() => setDialog('addCost')}
           onStart={() => void navigate(budgetAt('start_from'))}
         />
+      ) : marginLocked ? (
+        <PlanLockCard {...freeLockOf('margin', params)} tell={tell} />
       ) : margin ? (
         <MarginCard
           event={event}

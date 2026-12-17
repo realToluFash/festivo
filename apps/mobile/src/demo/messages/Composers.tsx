@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import {
+  Keyboard,
   Pressable,
   StyleSheet,
   type TextInputInstance,
@@ -612,6 +613,7 @@ export function MiniComposer({
   reason,
   locked = false,
   follow,
+  kept,
   toWord = W.to,
   onOpen,
 }: {
@@ -626,15 +628,25 @@ export function MiniComposer({
   reason?: string | null | undefined;
   /** Write a follow-up under a sent message: To is the first message's audience and does not open. */
   locked?: boolean;
+  /** sc-184409: the follow-up Soirely refused because nobody was left, kept as typed under the refusal. */
+  kept?: string | undefined;
   onOpen: (picking: boolean) => void;
 }) {
   const nobody = follow === 0;
   const closed = reason != null;
   const shut = off || closed || nobody;
+  const refused = nobody && kept != null;
+
+  useEffect(() => {
+    if (refused) Keyboard.dismiss();
+  }, [refused]);
 
   return (
     <View style={styles.mini}>
       {closed && <WhyNot words={reason} />}
+      {refused && (
+        <ReadOutAlertLine text={W.noFollowUpRecipients} testID="messages.followRefused" />
+      )}
       <MiniTo toWord={toWord}>
         {locked ? (
           <ToChip text={to} toWord={toWord} />
@@ -649,13 +661,20 @@ export function MiniComposer({
           style={({ pressed }) => [styles.miniField, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel={closed ? `${placeholder}, ${reason}` : placeholder}
+          accessibilityValue={refused ? { text: kept } : undefined}
           accessibilityHint={nobody ? W.noRecipientsLeft : undefined}
           accessibilityState={{ disabled: shut }}
           testID="messages.mini"
         >
-          <Text size={16} weight="medium" accessible={false} style={styles.placeholder}>
-            {placeholder}
-          </Text>
+          {refused ? (
+            <Text size={16} accessible={false} style={styles.kept} testID="messages.mini.kept">
+              {kept}
+            </Text>
+          ) : (
+            <Text size={16} weight="medium" accessible={false} style={styles.placeholder}>
+              {placeholder}
+            </Text>
+          )}
         </Pressable>
         <SendButton on={false} testID="messages.mini.send" />
       </View>
@@ -840,6 +859,7 @@ const styles = StyleSheet.create({
   },
   miniRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   miniField: { flex: 1, minHeight: tokens.sizeHit, justifyContent: 'center' },
+  kept: { paddingVertical: 11, lineHeight: 16 * 1.4 },
   miniFollow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   miniFollowWords: { flex: 1 },
   bar: {

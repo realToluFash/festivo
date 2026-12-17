@@ -237,6 +237,13 @@ const FOLLOW_GONE_STATES = [
   { key: 'followGone', name: 'A follow-up, nobody left' },
 ] as const;
 
+/** sc-184409: Parking's last guest removed or erased in another session just as a follow-up's Send, or its check's Send, reaches Soirely. */
+export const FOLLOW_REFUSED_STATES = [
+  { key: 'followLastSend', name: 'One guest left, removed as Send is pressed' },
+  { key: 'followLastCheck', name: 'One guest left, removed while the check is open' },
+  { key: 'followRefused', name: 'The follow-up refused, nobody left' },
+] as const;
+
 /** sc-182975: Write it once when the guest list did not load, and what its Try again finds. */
 const LIST_FAILED_STATES = [
   { key: 'composeListFailed', name: 'The guest list did not load, Try again loads it' },
@@ -433,6 +440,7 @@ export const MESSAGE_STATES = [
   ...FOLLOW_GONE_STATES,
   ...FAILED_STATES,
   ...LIST_FAILED_STATES,
+  ...FOLLOW_REFUSED_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -498,7 +506,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !CANCEL_BESIDE_STATES.some((beside) => beside.key === one.key) &&
         !FOLLOW_GONE_STATES.some((gone) => gone.key === one.key) &&
         !FAILED_STATES.some((failed) => failed.key === one.key) &&
-        !LIST_FAILED_STATES.some((failed) => failed.key === one.key),
+        !LIST_FAILED_STATES.some((failed) => failed.key === one.key) &&
+        !FOLLOW_REFUSED_STATES.some((refused) => refused.key === one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -687,7 +696,49 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
       name: one.name,
     })),
   },
+  {
+    name: 'A follow-up refused because its last guest was removed (sc-184409)',
+    states: FOLLOW_REFUSED_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
 ];
+
+/** sc-184409: the follow-up typed to Parking's one guest left. */
+export const LAST_FOLLOW_UP = 'The car park opens at 17:30. Use the north gate.';
+
+function lastFollowUp(step: Draft['step']): Draft {
+  return {
+    ...draftOf({ kind: 'all' }, step, false, 'parking'),
+    body: [{ kind: 'text', text: LAST_FOLLOW_UP }],
+    follows: 1,
+    listed: 1,
+  };
+}
+
+/** sc-184409: Soirely's 409 for a follow-up with nobody left: the refusal said in the conversation, the draft kept, the composer off. */
+export function refusedFollowUp(inbox: Inbox): Inbox {
+  const draft = inbox.draft;
+
+  if (draft == null) return inbox;
+
+  return {
+    ...inbox,
+    parkingGone: PARKING_OF,
+    parkingLast: undefined,
+    followRefused: { text: plainOf(draft.body) },
+    draft: null,
+    pane: { kind: 'convo', id: draft.thread },
+  };
+}
+
+export const FOLLOW_REFUSED_FOCUS = 'follow-refused';
+
+/** Whether Soirely answers this press to Parking with sc-184409's 409. */
+export function lastGoesAt(inbox: Inbox, at: 'send' | 'check'): boolean {
+  return inbox.parkingLast === at && inbox.draft?.thread === 'parking';
+}
 
 /** sc-178356: Parking's guests still on the guest list, whom a follow-up goes to. */
 export function parkingLeft(inbox: Inbox): number {
@@ -3739,6 +3790,10 @@ export interface Inbox {
   inviteGone?: boolean;
   /** sc-178356: how many of the guests Parking went to have since been removed or erased; a follow-up goes to the rest. */
   parkingGone?: number;
+  /** sc-184409: Parking's last guest is removed in another session as this press reaches Soirely: Send, or the check's Send. */
+  parkingLast?: 'send' | 'check' | undefined;
+  /** sc-184409: the follow-up Soirely refused because nobody was left, kept as typed under the refusal. */
+  followRefused?: { text: string };
   /** sc-156159: whether the organisation's messages are stopped and the page knows, held here so every pane reads it. */
   halt?: Halt;
   /** sc-156159: where Send was last refused for the stop, and how many times, so each press reads out again. */
@@ -4431,6 +4486,21 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return { ...base, pane: open('parking'), parkingGone: 2 };
     case 'followGone':
       return { ...base, pane: open('parking'), parkingGone: PARKING_OF };
+    case 'followLastSend':
+    case 'followLastCheck':
+      return {
+        ...base,
+        pane: { kind: 'compose' },
+        parkingGone: PARKING_OF - 1,
+        parkingLast: state === 'followLastSend' ? 'send' : 'check',
+        draft: lastFollowUp(state === 'followLastSend' ? 'write' : 'check'),
+      };
+    case 'followRefused':
+      return refusedFollowUp({
+        ...base,
+        parkingGone: PARKING_OF - 1,
+        draft: lastFollowUp('write'),
+      });
     case 'manyDone':
     case 'manyDoneReadOnly':
       return {
@@ -5519,6 +5589,7 @@ export type Change =
   | { kind: 'draft'; draft: Partial<Draft> }
   | { kind: 'go' }
   | { kind: 'press' }
+  | { kind: 'followRefused' }
   | { kind: 'tick' }
   | { kind: 'hold'; at?: number }
   | { kind: 'cancel'; at?: number }
@@ -6283,6 +6354,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
       const draft = inbox.draft;
 
       if (draft == null) return inbox;
+      if (lastGoesAt(inbox, 'check')) return refusedFollowUp(inbox);
 
       const follow = followedUp(inbox, draft.thread);
       const out = draft.invite == null ? going(draft) : invitationOut(draft, inbox);
@@ -6299,6 +6371,8 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         pane: inDraft(inbox) ? { kind: 'convo', id: draft.thread } : inbox.pane,
       };
     }
+    case 'followRefused':
+      return refusedFollowUp(inbox);
     case 'press':
       return inbox.draft == null
         ? inbox
