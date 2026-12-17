@@ -339,6 +339,7 @@ export function erasedIn(list: readonly Guest[], id: string): Guest[] {
       : {
           ...one,
           name: THEIR_WORDS.erasedName,
+          erased: true,
           email: null,
           phone: null,
           greetAs: null,
