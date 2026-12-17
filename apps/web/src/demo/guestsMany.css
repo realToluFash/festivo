@@ -88,8 +88,8 @@
     border-radius: var(--radiusInset);
   }
 
-  /* sc-185685: the words keep the row beside the glyph and the seconds, Undo or Back to the selection go under them; beside an action, twelve names in French stood in a 95 px column, 1,644 px tall. */
-  .gb .gm-said .gm-line p {
+  /* sc-185685: the words keep the row beside the glyph and the seconds, Undo or Back to the selection go under them, on this page only (Mark and Seating keep theirs beside); beside an action, twelve names in French stood in a 95 px column, 1,644 px tall. */
+  .gb .gb-said .gm-line p {
     flex-basis: calc(100% - 18px - var(--spaceMd));
   }
 
