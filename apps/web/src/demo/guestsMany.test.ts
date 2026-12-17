@@ -192,6 +192,18 @@ describe('select many guests (sc-3776)', () => {
       '2 not changed: Kwame Mensah has arrived and a companion of Ada Obi has arrived.',
     );
   });
+
+  it("joins three or more in the product's British English, with no comma before and (sc-184313)", () => {
+    expect(
+      MMW.notChangedArrived([
+        { name: 'Carlos Mendoza', why: 'companionArrived' },
+        { name: 'Sipho Dlamini', why: 'arrived' },
+        { name: 'Yusuf Ibrahim', why: 'arrived' },
+      ]),
+    ).toBe(
+      '3 not changed: a companion of Carlos Mendoza has arrived, Sipho Dlamini has arrived and Yusuf Ibrahim has arrived.',
+    );
+  });
 });
 
 describe('the docked line keeps to half the window and scrolls within (sc-173674)', () => {

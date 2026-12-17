@@ -1,4 +1,5 @@
 import type { Guest } from './guests.ts';
+import { listFormat } from '@soirely/domain';
 
 /** sc-3774's English, kept in the demo; the developer puts it in the four locales with [en]'s words. */
 export const RMW = {
@@ -35,7 +36,7 @@ export const RMW = {
   backToGuests: 'Back to guests',
 } as const;
 
-const LIST = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' });
+const LIST = listFormat('en', { style: 'long', type: 'conjunction' });
 
 /** The count Undo stays open for, in seconds (sc-3774, WCAG 2.2 §2.2.1). */
 export const UNDO_SECONDS = 10;
