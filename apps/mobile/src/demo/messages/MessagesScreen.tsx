@@ -292,6 +292,7 @@ export function MessagesScreen({
   const banners = credits?.banners ?? null;
   const [heldOpen, setHeldOpen] = useState(() => auto == null && heldOpens(m.held));
   const [movedOn, setMovedOn] = useState(false);
+  const [navBottom, setNavBottom] = useState<number | null>(null);
   if (linked && !movedOn && (m.open != null || autoOpen || heldOpen)) setMovedOn(true);
   const notice = linked && !movedOn ? <SwitchedNotice /> : null;
   const openHeld = () => {
@@ -1117,13 +1118,18 @@ export function MessagesScreen({
                     refusedRef={refusedRef}
                     onBack={leave ?? (() => dispatch({ type: 'back' }))}
                     backLabel={leave == null ? W.messages : W.back}
+                    onNavBottom={setNavBottom}
                   />
                 )}
               </Pushed>
             )}
             {overlays}
             {m.told != null && (
-              <TopToast words={m.told} onClose={() => dispatch({ type: 'told', words: null })} />
+              <TopToast
+                words={m.told}
+                under={m.open != null && m.open.kind !== 'reached' ? navBottom : null}
+                onClose={() => dispatch({ type: 'told', words: null })}
+              />
             )}
           </>
         }
@@ -1368,6 +1374,7 @@ function PhoneConversation({
   refusedRef,
   onBack,
   backLabel,
+  onNavBottom,
 }: {
   talk: Talk;
   open: Opened;
@@ -1379,6 +1386,8 @@ function PhoneConversation({
   refusedRef: RefObject<(() => void) | null>;
   onBack: () => void;
   backLabel: string;
+  /** Where the nav bar ends, so the phone's banner sits under it and Back stays in reach (sc-186625). */
+  onNavBottom: (bottom: number | null) => void;
 }) {
   const parts = partsOf(talk, open);
   const insets = useSafeAreaInsets();
@@ -1447,6 +1456,8 @@ function PhoneConversation({
     settlePage();
   }, [sideways, refusals, settlePage]);
 
+  useEffect(() => () => onNavBottom(null), [onNavBottom]);
+
   useEffect(() => {
     if (!sideways) return;
     toHeadRef.current = () => {
@@ -1465,7 +1476,11 @@ function PhoneConversation({
     <KeysClear style={[styles.fill, { paddingTop: insets.top }]}>
       <View
         style={styles.nav}
-        onLayout={(event) => setSides((now) => ({ ...now, nav: event.nativeEvent.layout.width }))}
+        onLayout={(event) => {
+          const { y, width, height } = event.nativeEvent.layout;
+          setSides((now) => ({ ...now, nav: width }));
+          onNavBottom(y + height);
+        }}
       >
         <Text
           size={17}
