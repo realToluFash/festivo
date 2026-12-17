@@ -588,9 +588,19 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
                   )}
                 </div>
                 {shown === 0 ? (
-                  <div className="gs-none">
-                    <h2>{GW.noMatch}</h2>
-                    <p className="desk-line">{GW.noMatchLine}</p>
+                  <div className="gs-none" lang={words.lang}>
+                    <h2>{words.noMatch}</h2>
+                    <p className="desk-line">{words.noMatchLine}</p>
+                    <TextAction
+                      label={words.clear}
+                      onClick={() =>
+                        changeList(() => {
+                          setQ('');
+                          setChoice('all');
+                          setGroupFilters([]);
+                        })
+                      }
+                    />
                   </div>
                 ) : view.kind === 'groups' ? (
                   view.groups.map((group) => (

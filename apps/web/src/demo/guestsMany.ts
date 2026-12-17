@@ -466,6 +466,14 @@ export const MANY_PAGES: readonly { name: string; states: readonly DemoLink[] }[
         to: `${MANY_AT}?state=removedAllFiltered&locale=pt`,
         name: 'Everyone removed with a group filter on, in Portuguese, the same at 320 (sc-178168)',
       },
+      {
+        to: `${MANY_AT}?state=removedFiltered&locale=fr`,
+        name: 'Others kept outside the filter, in French: No guests match with Clear above the line at its cap at 320 (sc-178168)',
+      },
+      {
+        to: `${MANY_AT}?state=removedFiltered&locale=pt`,
+        name: 'Others kept outside the filter, in Portuguese, the same at 320 (sc-178168)',
+      },
     ],
   },
   {
