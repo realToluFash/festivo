@@ -10,10 +10,10 @@ import {
   type Buyer,
   COMPARE_WORDS,
   type MoveTerms,
-  type TermChange,
   RECHECK_DRIFT,
   cutoffText,
   moveTerms,
+  termText,
   termsChanged,
   type Catalogue,
   FEATURE_ORDER,
@@ -847,15 +847,6 @@ function taxText(terms: MoveTerms, buyer: Buyer, locale: string, lang: Lang): st
         name,
       )
     : w.taxIn(tax, name);
-}
-
-function termText(change: TermChange, terms: MoveTerms, locale: string): string {
-  if (change === 'currency') return terms.currency;
-  if (change === 'next_date') return longDate(terms.nextDate, locale);
-  if (change === 'tax') return money(terms.tax, terms.currency, locale);
-  if (change === 'next_price') return money(terms.nextPrice, terms.currency, locale);
-
-  return money(terms.total, terms.currency, locale);
 }
 
 function ChangeList({ lines, lang }: { lines: readonly string[]; lang: Lang }) {
