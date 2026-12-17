@@ -1,0 +1,9 @@
+# sc-59384: the waiter's Next on ${EVENT_ID}, scrolled to the first held guest waiting for a choice: the held card with its run-out line and What's ready, now / Wait for all. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${L}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.next' }
+- scrollUntilVisible: { element: { id: 'next\.held\..*\.now' }, timeout: 30000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: run-out-tray-${L}-runOutHeld-product

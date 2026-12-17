@@ -1,0 +1,27 @@
+# sc-59384: switch ${EVENT_ID}'s kitchen station to ${STATION} through the title while connected, signal ${MARK} so the tester stops api, mercure and service-heartbeat, wait for No connection, then tap Run out… on ${ITEM} and Mark available again on ${RUNOUT}: each refused on the device with nothing kept. Needs ${ITEM_NAME}, ${RUNOUT_NAME}, ${METRO_URL}, ${EVENT_ID}, ${STATION}, ${ITEM}, ${RUNOUT}, ${MARK}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/station
+- extendedWaitUntil: { visible: { id: 'station\.title|station\.landing' }, timeout: 60000 }
+- runFlow:
+    when: { visible: { id: station.title } }
+    commands:
+      - tapOn: { id: station.title }
+- extendedWaitUntil: { visible: { id: 'station\.pick\.${STATION}' }, timeout: 15000 }
+- tapOn: { id: 'station\.pick\.${STATION}' }
+- extendedWaitUntil: { visible: { id: station.title }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: station-${L}-runOutOffline-before-product
+- evalScript: ${http.get(MARK)}
+- extendedWaitUntil: { visible: { text: '(?:No connection|Sin conexión|Hors ligne|Sem ligação) · .*' }, timeout: 240000 }
+- scrollUntilVisible: { element: { id: 'station.runOut.${ITEM}' }, timeout: 20000, centerElement: true }
+- tapOn: { id: 'station.runOut.${ITEM}' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { text: '(?:Needs a connection to mark ${ITEM_NAME} run out|Se necesita conexión para marcar ${ITEM_NAME} como agotado|Une connexion est nécessaire pour marquer ${ITEM_NAME} comme épuisé|É preciso ligação para marcar ${ITEM_NAME} como esgotado)\..*' }, timeout: 15000 }
+- takeScreenshot: station-${L}-runOutOffline-product
+- scrollUntilVisible: { element: { id: 'station.available.${RUNOUT}' }, timeout: 20000, centerElement: true }
+- tapOn: { id: 'station.available.${RUNOUT}' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { text: '(?:Needs a connection to mark ${RUNOUT_NAME} available again|Se necesita conexión para volver a marcar ${RUNOUT_NAME} como disponible|Une connexion est nécessaire pour remettre ${RUNOUT_NAME} à disposition|É preciso ligação para voltar a disponibilizar ${RUNOUT_NAME})\..*' }, timeout: 15000 }
+- takeScreenshot: station-${L}-runOutOffline-available-product
