@@ -15,6 +15,7 @@ import {
 } from './guestRemove.ts';
 import { type EventState, listFormat } from '@soirely/domain';
 
+import { emptyGuestCardRevealBy } from '../guestRemovalReveal.ts';
 import {
   type Choice,
   DRAFT,
@@ -261,6 +262,21 @@ export function removeMany(
   };
 }
 
+/** sc-187956: a check-in from another session, as a live update brings it while Remove from the list is asking. */
+export interface Arrival {
+  id: string;
+  who: 'guest' | 'companion';
+}
+
+/** How long after the question opens, and after each arrival, the next one comes in the demo. */
+export const ARRIVE_MS = 2500;
+
+export function arrive(list: readonly Guest[], one: Arrival): Guest[] {
+  return one.who === 'guest'
+    ? arrivedIn(list, one.id, '18:05')
+    : companionArrivedIn(list, one.id, '18:05');
+}
+
 /** Undo puts every guest back where they were, in the order they were taken. */
 export function undoMany(list: readonly Guest[], removed: readonly Removed[]): Guest[] {
   return [...removed]
@@ -299,6 +315,8 @@ export interface ManyStart {
   status: EventState | null;
   /** sc-4025: seating.manage on an event with a seat plan, so the bar carries Assign table. */
   seats: boolean;
+  /** sc-187956: the check-ins another session makes, one at a time, while the removal question is open. */
+  arrivals: Arrival[];
 }
 
 export const MANY_STATES = [
@@ -319,6 +337,14 @@ export const MANY_STATES = [
   { key: 'movedRemoved', name: 'Partly moved: 1 not changed, someone else removed them' },
   { key: 'remove', name: 'Remove from the list: the question, an arrived guest named' },
   { key: 'removeNoCompanions', name: 'Remove from the list: no companions, the clause dropped' },
+  {
+    key: 'removeArriving',
+    name: 'Remove from the list as both guests arrive elsewhere: 1 left, then Nothing removed with no press (sc-187956)',
+  },
+  {
+    key: 'removeArrivingCompanion',
+    name: 'Remove from the list as a guest and then a companion arrive elsewhere: the same (sc-187956)',
+  },
   { key: 'removed', name: 'Removed, with Undo for 10 seconds' },
   {
     key: 'removedAll',
@@ -515,6 +541,8 @@ export const MANY_PAGES: readonly { name: string; states: readonly DemoLink[] }[
 
 const SOME = ['sophie', 'tomas', 'nadia', 'seun'];
 const NO_COMPANIONS = ['tomas', 'nadia', 'seun'];
+/** Ticked out of row order; Nadia Haddad arrives first, then Sophie Laurent or her companion (sc-187956). */
+const ARRIVING = ['sophie', 'nadia'];
 /** Ticked out of row order, and those who stay added out of it too, so the line visibly follows the rows (sc-184313). */
 const REMOVING = ['yusuf', 'kwame', 'tomas', 'sipho-dlamini', 'nadia', 'carlos-mendoza', 'sophie'];
 const STAYING = ['yusuf', 'kwame', 'sipho-dlamini'];
@@ -573,6 +601,7 @@ export function manyStart(state: ManyState): ManyStart {
     event: WEDDING,
     status: null,
     seats: false,
+    arrivals: [],
   };
   const some = { ...start, selected: SOME };
   const arrived = removingArrived(list);
@@ -625,6 +654,26 @@ export function manyStart(state: ManyState): ManyStart {
       return { ...start, list: arrived, selected: REMOVING, asking: true };
     case 'removeNoCompanions':
       return { ...start, selected: NO_COMPANIONS, asking: true };
+    case 'removeArriving':
+      return {
+        ...start,
+        selected: ARRIVING,
+        asking: true,
+        arrivals: [
+          { id: 'nadia', who: 'guest' },
+          { id: 'sophie', who: 'guest' },
+        ],
+      };
+    case 'removeArrivingCompanion':
+      return {
+        ...start,
+        selected: ARRIVING,
+        asking: true,
+        arrivals: [
+          { id: 'nadia', who: 'guest' },
+          { id: 'sophie', who: 'companion' },
+        ],
+      };
     case 'removed': {
       const done = removeMany(arrived, new Set(REMOVING));
 
@@ -760,10 +809,8 @@ export function emptyRevealBy(
   gap: number,
 ): number {
   if (cardFoot > 0) return 0;
-  const by = actionFoot + gap - dockTop;
-  if (headingTop >= by || actionFoot - headingTop > dockTop) return by;
 
-  return headingTop;
+  return emptyGuestCardRevealBy(headingTop, actionFoot, dockTop, gap);
 }
 
 /** sc-178168 (#187784): how far the window moves once a removal that leaves guests shown has taken the last row, or No guests match, wholly above the window at 320, as the product's reveal after removal (#7340, #7480). No guests match comes to rest with its top at the window's top; the last row with its top at the window's top too, or its foot on the docked line if it is taller than the room above it. Anything still in view moves nothing (sc-173674). */

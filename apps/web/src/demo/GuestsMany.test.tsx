@@ -575,3 +575,79 @@ describe('a removed state opens where a removal from far down leaves the window 
     expect(to).not.toHaveBeenCalledWith(0, document.documentElement.scrollHeight);
   });
 });
+
+describe('Arrivals during a bulk removal close it into Nothing removed (sc-187956)', () => {
+  const NADIA = 'Nadia Haddad has arrived, so they stay on the list.';
+
+  /** Nadia Haddad arrives first; the line then names them in row order, Sophie Laurent's row above. */
+  it.each([
+    ['removeArriving', ['Sophie Laurent has arrived, so they stay on the list.', NADIA]],
+    [
+      'removeArrivingCompanion',
+      ['A companion of Sophie Laurent has arrived, so they stay on the list.', NADIA],
+    ],
+  ])('in %s, counts down to one, then closes with no press', SLOW, async (state, stays) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open(state);
+    const two = await screen.findByRole('alertdialog', {
+      name: 'Remove 2 guests and their 1 companion?',
+    });
+    const keep = within(two).getByRole('button', { name: 'Keep on the list' });
+
+    act(() => {
+      keep.focus();
+    });
+    expect(document.activeElement).toBe(keep);
+
+    act(() => {
+      vi.advanceTimersByTime(2600);
+    });
+    const one = await screen.findByRole('alertdialog', {
+      name: 'Remove 1 guest and their 1 companion?',
+    });
+
+    expect(one.textContent).toContain(NADIA);
+    expect(within(one).getByRole('button', { name: 'Remove 1' })).toBeTruthy();
+    expect(document.activeElement).toBe(
+      within(one).getByRole('button', { name: 'Keep on the list' }),
+    );
+    expect(document.activeElement).toBe(keep);
+
+    act(() => {
+      vi.advanceTimersByTime(2600);
+    });
+    await waitFor(() => expect(page()).toContain('Nothing removed.'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove 0' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    const said = document.querySelector<HTMLElement>('.gm-said');
+
+    expect(said?.getAttribute('role')).toBe('status');
+    expect(said?.textContent?.indexOf(stays[0] ?? '')).toBeLessThan(
+      said?.textContent?.indexOf(stays[1] ?? '') ?? 0,
+    );
+    for (const why of stays) expect(said?.textContent).toContain(why);
+    await waitFor(() => expect(document.activeElement).toBe(said));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the selection' }));
+    const all = screen.getByRole<HTMLInputElement>('checkbox', { name: /^Select all \d+ shown$/u });
+
+    await waitFor(() => expect(document.activeElement).toBe(all));
+    expect(bar().textContent).toContain('2 selected');
+  });
+
+  it('brings no arrival once the host keeps them on the list', SLOW, async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open('removeArriving');
+    const ask = await screen.findByRole('alertdialog', {
+      name: 'Remove 2 guests and their 1 companion?',
+    });
+
+    fireEvent.click(within(ask).getByRole('button', { name: 'Keep on the list' }));
+    act(() => {
+      vi.advanceTimersByTime(6000);
+    });
+    expect(page()).not.toContain('Nothing removed.');
+    expect(bar().textContent).toContain('2 selected');
+  });
+});
