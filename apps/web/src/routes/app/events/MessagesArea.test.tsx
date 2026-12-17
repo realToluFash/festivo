@@ -8352,6 +8352,38 @@ describe('Guest conversation review cases (sc-3976)', () => {
   const draft = 'There is space for one car.';
   const answerField = () => screen.getByRole('textbox', { name: 'Your answer' });
   const send = () => fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+  it.each([
+    [
+      '2026-11-02T20:40:00Z',
+      'Texted STOP on Mon, Nov 2 at 21:40. Texting START brings texts back.',
+    ],
+    [null, 'Stopped texts'],
+  ])('shows the SMS refusal for stop time %s', async (smsStopAt, words) => {
+    onMessages(
+      {
+        [listPath]: () => json({ waiting: 0, notMatched: 0, conversations: [] }),
+        [guestPath]: () => json({ ...guest, noticeChannels: ['sms'] }),
+        [checkPath]: (body) =>
+          (body as { channels?: string[] }).channels == null
+            ? json({
+                ...check,
+                channels: ['sms'],
+                smsStopAt,
+                cantBeTold: [
+                  { guestId: 'g_1', reasons: [{ channel: 'sms', reason: 'opted_out' }] },
+                ],
+              })
+            : json({ ...check, toldByEmail: 1 }),
+      },
+      {},
+      null,
+      '/app/events/ev_1/messages?guest=g_1',
+    );
+
+    expect((await screen.findByText(words)).querySelector('.mg-mark.is-optout')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Tell them now by email' })).toBeTruthy();
+  });
   const stream = () => within(screen.getByRole('log', { name: guest.name }));
 
   function openGuest(answers: Record<string, Answer>, channels: string[]) {
@@ -8843,16 +8875,16 @@ describe('Guest conversation review cases (sc-3976)', () => {
   });
 
   it.each([
-    ['email', 'bouncing', 'Not sent: Address is bouncing'],
-    ['email', 'complained', 'Not sent: Reported an earlier email as spam'],
-    ['email', 'unsubscribed', 'Not sent: Unsubscribed'],
-    ['sms', 'opted_out', 'Not sent: Stopped texts'],
-    ['whatsapp', 'no_whatsapp_consent', 'Not sent: Has not agreed to WhatsApp'],
-    ['whatsapp', 'opted_out', 'Not sent: Stopped WhatsApp'],
+    ['email', 'bouncing', 'Email · Not sent · Address is bouncing'],
+    ['email', 'complained', 'Email · Not sent · Reported an earlier email as spam'],
+    ['email', 'unsubscribed', 'Email · Not sent · Unsubscribed'],
+    ['sms', 'opted_out', 'SMS · Not sent · Texted STOP'],
+    ['whatsapp', 'no_whatsapp_consent', 'WhatsApp · Not sent · Has not agreed to WhatsApp'],
+    ['whatsapp', 'opted_out', 'WhatsApp · Not sent · Stopped WhatsApp'],
     [
       'whatsapp',
       'whatsapp_notice_unavailable',
-      'Not sent: WhatsApp message unavailable in Portuguese',
+      'WhatsApp · Not sent · WhatsApp message unavailable in Portuguese',
     ],
   ])(
     'shows the full delivery line after Send when %s refuses the notice (%s)',

@@ -435,7 +435,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         }
 
         $lines[] = '';
-        $lines[] = $this->trans('guest_message.notice.footer', ['hosts' => $hosts], $locale);
+        $lines[] = $this->trans('guest_message.notice.page_reply', ['hosts' => $hosts], $locale);
 
         if (null !== $guest) {
             $lines[] = '';

@@ -8557,6 +8557,8 @@
     "smsBlockedByNetwork": "Bloqueado por su operador ({{code}})",
     "smsNoReasonGiven": "Sin motivo indicado",
     "smsNoReasonGivenCode": "Sin motivo indicado ({{code}})",
+    "textedStop": "Texted STOP",
+    "textedStopOn": "Texted STOP on {{date}} at {{time}}. Texting START brings texts back.",
     "smsStoppedTexts": "Ha dejado de recibir SMS",
     "couldNotSendEmail": "No hemos podido enviar este correo",
     "heldForCredits": "Retenido: a la espera de créditos",
