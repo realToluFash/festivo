@@ -7,6 +7,7 @@ namespace App\Domain\Organisation\Http;
 use App\Domain\Billing\Contract\ContractCalendar;
 use App\Domain\Billing\Contract\ContractStanding;
 use App\Domain\Billing\Entitlements;
+use App\Domain\Billing\PlanFeatures;
 use App\Domain\Billing\StatusChangeEffects;
 use App\Domain\Organisation\SignInRules\SignInRulesEditor;
 use App\Entity\Membership;
@@ -30,6 +31,7 @@ final readonly class OrganisationSerialiser
         private StatusChangeEffects $statusChangeEffects,
         private ContractStanding $contractStanding,
         private Entitlements $entitlements,
+        private PlanFeatures $planFeatures,
         private TermsAcceptanceRepository $termsAcceptanceRepository,
     ) {
     }
@@ -39,6 +41,7 @@ final readonly class OrganisationSerialiser
     {
         $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
         $pastDueSince = SubscriptionStatus::PastDue === $subscription->getStatus() ? $subscription->getPastDueSince() : null;
+        $terms = $this->entitlements->of($organisation->getId())->terms;
 
         return [
             'id' => $organisation->getId()->toRfc4122(),
@@ -51,8 +54,10 @@ final readonly class OrganisationSerialiser
             'messagesStoppedAt' => $organisation->getMessagesStoppedAt()?->format(DateTimeInterface::ATOM),
             // sc-581: what the plan unlocks is in the plan catalogue (sc-3928); a client shows the lock from this.
             'plan' => $subscription->getPlan()->value,
-            // What the plan switches on, so a client shows a feature such as Enquiries only where it is unlocked (sc-31226).
-            'features' => Vec\map($this->entitlements->of($organisation->getId())->terms->features(), static fn (PlanFeature $feature): string => $feature->value),
+            'features' => Vec\map($terms->features(), static fn (PlanFeature $feature): string => $feature->value),
+            'enquiriesAvailableOn' => $terms->unlocks(PlanFeature::Enquiries)
+                ? null
+                : $this->planFeatures->availableOn($organisation->getId(), PlanFeature::Enquiries)?->value,
             'subscription' => [
                 'status' => $subscription->getStatus()->value,
                 'periodEnd' => $subscription->getPeriodEnd()?->format(DateTimeInterface::ATOM),

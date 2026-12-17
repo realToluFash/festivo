@@ -1912,13 +1912,91 @@ describe('the margin face, for margin readers on a plan with margin (sc-92)', ()
     expect(screen.queryByText(/markup, the event’s/u)).toBeNull();
   });
 
-  it('says nothing is missing on a plan without margin', async () => {
+  it('offers locked Margin on Free from the first saved cost and lets the member return', async () => {
+    onTestFinished(() => shareBudgetCard('ev_1', null));
     signedIn();
-    serve({ 'GET /api/events/ev_1/budget/margin': () => problem(403, 'plan_required') });
+    let lines: unknown[] = [];
+    const drinks = costed('drinks', 'Welcome drinks', { rate: '12.00' }, '1152.00', '1596.00');
+    serve({
+      'GET /api/events/ev_1/budget': () => json(budget({ lines, notPriced: 0 })),
+      'POST /api/events/ev_1/budget/lines': () => {
+        lines = [drinks];
+        return json({ line: drinks }, 201);
+      },
+      'DELETE /api/events/ev_1/budget/lines/drinks': () => {
+        lines = [];
+        return new Response(null, { status: 204 });
+      },
+      'GET /api/events/ev_1/budget/margin': () =>
+        json(
+          { type: 'https://soirely.com/errors/plan_required', status: 403, availableOn: 'solo' },
+          403,
+        ),
+      'GET /api/orgs/org_1/billing/plan': () =>
+        json({ sold: true, plan: 'free', status: 'active' }),
+    });
 
-    expect(await screen.findByText('This event will cost')).toBeTruthy();
-    await act(async () => Promise.resolve());
+    expect(await screen.findByText('No costs yet')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add a cost' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'See margin' })).toBeNull();
+    expect(screen.queryByText('Available on Solo')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add the first cost' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a cost' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'What it is' }), {
+      target: { value: 'Welcome drinks' },
+    });
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Category' }), {
+      target: { value: 'catering' },
+    });
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Per head/u }));
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Rate' }), {
+      target: { value: '12' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'See margin' }));
+
+    expect(await screen.findByText('Available on Solo')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Buy Solo' })).toBeTruthy();
+    expect(screen.queryByText('Charged at')).toBeNull();
+    expect(screen.queryByText('Client total')).toBeNull();
+    expect(screen.getByText('Welcome drinks')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide margin' }));
+    expect(screen.queryByText('Available on Solo')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Budget' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'See margin' }));
+    act(() =>
+      shareBudgetCard(
+        'ev_1',
+        budgetCardOf(
+          { interactionId: 'i1' },
+          'c1',
+          {
+            parts: [
+              {
+                name: 'Canapés',
+                category: 'catering',
+                basis: 'per_head',
+                rate: '13.00',
+                source: 'guess',
+              },
+            ],
+            leftOut: [],
+          },
+          'GBP',
+        ),
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Welcome drinks\./u }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+    await waitFor(() => expect(screen.queryByText('Welcome drinks')).toBeNull());
+    expect(screen.getByText('Canapés')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^(See|Hide) margin$/u })).toBeNull();
+    expect(screen.queryByText('Available on Solo')).toBeNull();
   });
 
   it('asks nothing without budget.margin', async () => {

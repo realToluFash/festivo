@@ -6,6 +6,7 @@ namespace App\Http\Exception;
 
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
+use App\Enum\Plan;
 use App\Enum\PlanFeature;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -58,9 +59,11 @@ class ApiException extends RuntimeException
         return new self(ErrorCode::PermissionRequired, 'access.permission_required', [], null, [], ['permission' => $permission->value, ...$members], ['{permission}' => $permission->value]);
     }
 
-    public static function planRequired(PlanFeature $feature): self
+    public static function planRequired(PlanFeature $feature, ?Plan $availableOn = null): self
     {
-        return new self(ErrorCode::PlanRequired, 'access.plan_required', [], null, [], ['feature' => $feature->value]);
+        $members = ['feature' => $feature->value, ...(null === $availableOn ? [] : ['availableOn' => $availableOn->value])];
+
+        return new self(ErrorCode::PlanRequired, 'access.plan_required', [], null, [], $members);
     }
 
     public static function twoFactorRequired(Permission $permission): self

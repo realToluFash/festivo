@@ -57,16 +57,23 @@ describe('From contacts under a support raise (sc-169213)', () => {
 
   it('puts the raised title, deadline and projected figure in the amber panel', () => {
     expect(contacts).toMatch(
-      /peopleLimitWords\(\{ \.\.\.room, allowed: plan\.allowed, count: plan\.after \}, t\)/u,
+      /const planWords =[\s\S]*?peopleLimitWords\(\{ \.\.\.room, allowed: plan\.allowed, count: plan\.after \}, t\);\s*const wall =[\s\S]*?planWords != null\s*\? \{ \.\.\.planWords, excess: plan\.after - plan\.allowed \}/u,
     );
-    expect(contacts).toMatch(
-      /<Amber title=\{limit\.title\} testID="guests\.review\.limit">\s*\{limit\.raised != null && <AmberLine ink text=\{limit\.raised\} \/>\}[\s\S]*?\{limit\.figure\}/u,
+    expect(
+      contacts.match(
+        /<Amber title=\{wall\.title\} testID="guests\.review\.limit">([\s\S]*?)<\/Amber>/u,
+      )?.[1],
+    ).toMatch(
+      /\{wall\.raised != null && <AmberLine ink text=\{wall\.raised\} \/>\}\s*<Text[^>]*>\s*\{wall\.figure\}/u,
     );
   });
 
   it('keeps Not added above its outcome, the raised details and the figure', () => {
     expect(contacts).toMatch(
-      /title=\{t\('fromContacts\.notAddedTitle'\)\}[\s\S]*?<Refused[\s\S]*?limit=\{limit\}/u,
+      /const refusedWords =\s*refused == null\s*\? null\s*:\s*refused === 'plan'\s*\? planWords/u,
+    );
+    expect(contacts).toMatch(
+      /title=\{t\('fromContacts\.notAddedTitle'\)\}[\s\S]*?<Refused[\s\S]*?limit=\{refusedWords\}/u,
     );
     expect(contacts.slice(contacts.indexOf('function Refused('))).toMatch(
       /\{line\}[\s\S]*?<ContactsRaisedDetails title=\{limit\.title\} line=\{limit\.raised\} \/>[\s\S]*?\{limit\.figure\}/u,

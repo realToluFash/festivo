@@ -18,11 +18,14 @@ interface HardLimitsInterface
     /** Refused 403 `event_capacity_reached` past the ceiling, else 403 `plan_limit_reached` past the plan's people per event. */
     public function requirePeopleRoom(Event $event, int $adding): void;
 
-    /** @return array{plan: string, allowed: ?int, people: int, raised: ?array{planAllowed: int, endsAt: string, until: string}, organisationId: string, onContract: bool} */
+    /** @return array{plan: string, allowed: ?int, people: int, raised: ?array{planAllowed: int, endsAt: string, until: string}, organisationId: string, onContract: bool, ceiling: int, higherAllowances: list<array{plan: string, allowed: ?int}>} */
     public function peopleRoom(Event $event): array;
 
     /** @return array{plan: string, used: int, allowed: ?int, raised: ?array{planAllowed: int, endsAt: DateTimeImmutable}} */
     public function standing(Organisation $organisation, CatalogueLimit $limit, ?Event $event): array;
+
+    /** @return ?array{plan: string, allowed: ?int} */
+    public function limitLift(Organisation $organisation, CatalogueLimit $limit, int $needed): ?array;
 
     public function requireRoomForCopy(Organisation $organisation, int $people): void;
 

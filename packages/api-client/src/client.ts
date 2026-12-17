@@ -105,6 +105,7 @@ import {
   asImportReversed,
   asImportRun,
   type GuestRoom,
+  higherAllowancesOf,
   type PageNeeds,
   type PlaceChoice,
   type PlaceNeeds,
@@ -453,6 +454,7 @@ import {
   asPlanComparison,
   asPublicPricing,
   asUpgradePreview,
+  isPlan,
 } from './planChange.ts';
 import {
   type InvoiceFilter,
@@ -934,8 +936,9 @@ export interface Organisation {
   plan: Plan;
   /** Any member reads it; who pays is `GET /api/orgs/{id}/billing-account`, with billing.read (sc-3927). */
   subscription: OrganisationSubscription;
-  /** What the plan switches on, such as `enquiries` (sc-31226): a feature not listed is shown nowhere. */
+  /** What the plan switches on, such as `enquiries`. */
   features: string[];
+  enquiriesAvailableOn?: Plan | null;
   /** When Soirely support stopped its messages to guests, staff and clients (sc-156159); null while they go. Every Send is refused `messages_stopped` meanwhile. */
   messagesStoppedAt?: string | null;
 }
@@ -3083,10 +3086,33 @@ export class ApiClient {
   }
 
   /** Ask an owner: how many owners were emailed the link to Compare plans, which can be none (sc-100169). */
-  async askOwners(organisationId: string, limit: HardLimitKey, eventId?: string): Promise<number> {
+  async askOwners(
+    organisationId: string,
+    limit: HardLimitKey,
+    eventId?: string,
+    needed?: number,
+  ): Promise<number> {
     const body = await this.post<{ owners?: unknown }>(
       `/api/orgs/${encodeURIComponent(organisationId)}/plan-asks`,
-      eventId == null ? { limit } : { limit, eventId },
+      { limit, eventId, needed },
+    );
+
+    return typeof body.owners === 'number' ? body.owners : 0;
+  }
+
+  async askOwnersForEnquiries(organisationId: string): Promise<number> {
+    const body = await this.post<{ owners?: unknown }>(
+      `/api/orgs/${encodeURIComponent(organisationId)}/enquiries/plan-asks`,
+      {},
+    );
+
+    return typeof body.owners === 'number' ? body.owners : 0;
+  }
+
+  async askOwnersForMargin(eventId: string): Promise<number> {
+    const body = await this.post<{ owners?: unknown }>(
+      `/api/events/${encodeURIComponent(eventId)}/budget/margin/plan-asks`,
+      {},
     );
 
     return typeof body.owners === 'number' ? body.owners : 0;
@@ -7791,6 +7817,8 @@ export class ApiClient {
       plan: typeof body?.plan === 'string' ? body.plan : '',
       allowed: typeof body?.allowed === 'number' ? body.allowed : null,
       people: typeof body?.people === 'number' ? body.people : 0,
+      ...(typeof body?.ceiling === 'number' ? { ceiling: body.ceiling } : {}),
+      higherAllowances: higherAllowancesOf(body?.higherAllowances),
       organisationId: typeof body?.organisationId === 'string' ? body.organisationId : null,
       onContract: body?.onContract === true,
     };
@@ -11200,11 +11228,14 @@ function asOrganisation(raw: unknown): Organisation | null {
     timezone: candidate.timezone as string,
     contactAddress: candidate.contactAddress as string,
     locale: candidate.locale as string,
-    plan: candidate.plan === 'enterprise' ? 'enterprise' : 'free',
+    plan: isPlan(candidate.plan) ? candidate.plan : 'free',
     subscription: subscriptionFrom(candidate.subscription),
     features: Array.isArray(candidate.features)
       ? candidate.features.filter((feature): feature is string => typeof feature === 'string')
       : [],
+    ...(isPlan(candidate.enquiriesAvailableOn)
+      ? { enquiriesAvailableOn: candidate.enquiriesAvailableOn }
+      : {}),
     messagesStoppedAt:
       typeof candidate.messagesStoppedAt === 'string' ? candidate.messagesStoppedAt : null,
   };

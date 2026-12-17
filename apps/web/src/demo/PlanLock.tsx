@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
-import { Card, CardStep, Head, Says, type Tell, TitleRow } from '../components/SettingsParts.tsx';
+import { PlanLockCard as Card } from '../components/FeatureLock.tsx';
+import { CardStep, type Tell, TitleRow } from '../components/SettingsParts.tsx';
 import { EventsShell } from './EventParts.tsx';
 import { AskOwner, AskSwitches } from './LimitAsk.tsx';
 import type { Owners } from './limitReached.ts';
@@ -64,15 +65,13 @@ export function PlanLockCard({ feature, on, role, sold, tell }: LockState & { te
   const [owners, setOwners] = useState<Owners>('several');
 
   return (
-    <Card>
-      <Head title={FEATURE_NAME[feature]} />
+    <Card title={FEATURE_NAME[feature]} line={lifter == null ? null : lockedLine(lifter)}>
       {lifter == null ? (
         <p className="desk-line">
           In the demo only: {PLAN_NAME[on]} has {FEATURE_NAME[feature]}, so it opens with no lock.
         </p>
       ) : (
         <>
-          <Says>{lockedLine(lifter)}</Says>
           {role === 'manage' ? (
             <CardStep
               label={

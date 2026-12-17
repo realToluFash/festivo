@@ -9930,7 +9930,31 @@
     "asked_many": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas.",
     "asked_other": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas."
   },
+  "planLock": {
+    "availableOn": "Available on {{plan}}",
+    "enquiriesNav": "Enquiries, available on {{plan}}"
+  },
   "limitReached": {
+    "lift": {
+      "live_events": {
+        "allowed_one": "{{plan}} allows {{count, number}} live event at once.",
+        "allowed_other": "{{plan}} allows {{count, number}} live events at once.",
+        "allowed_many": "{{plan}} allows {{count, number}} live events at once.",
+        "unlimited": "{{plan}} has no limit on live events."
+      },
+      "guests_per_event": {
+        "allowed_one": "{{plan}} allows {{count, number}} person per event.",
+        "allowed_other": "{{plan}} allows {{count, number}} people per event.",
+        "allowed_many": "{{plan}} allows {{count, number}} people per event.",
+        "unlimited": "{{plan}} has no limit on people per event."
+      },
+      "team_seats": {
+        "allowed_one": "{{plan}} allows {{count, number}} team seat.",
+        "allowed_other": "{{plan}} allows {{count, number}} team seats.",
+        "allowed_many": "{{plan}} allows {{count, number}} team seats.",
+        "unlimited": "{{plan}} has no limit on team seats."
+      }
+    },
     "title": {
       "live_one": "O seu plano permite {{count, number}} evento publicado de cada vez",
       "live_other": "O seu plano permite {{count, number}} eventos publicados de cada vez",
