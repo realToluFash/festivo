@@ -16,6 +16,8 @@ import { layoutOf } from '../../components/settingsShell.ts';
 import { settingsHref } from '../settings/Route.tsx';
 import { lookingAs } from '../settings/sample.ts';
 import { EventScreen } from './EventPage.tsx';
+import { AssistantProvider } from '../assistant/AssistantState.tsx';
+import { startOf } from '../assistant/assistantModel.ts';
 import { type Opened, openerOf } from './opener.ts';
 import { backToEvents } from './EventFrame.tsx';
 import { EventsList } from './EventsList.tsx';
@@ -268,7 +270,7 @@ export function EventRoute() {
       </EventsShell>
     );
 
-  return (
+  const page = (
     <EventsShell
       switcher={params.switcher}
       {...(refusedStartOf(state)?.canChange === false || state === 'makeLiveCannotSend'
@@ -296,6 +298,13 @@ export function EventRoute() {
         opened={opened}
       />
     </EventsShell>
+  );
+
+  // Messages heads with Assistant beside its bell, closed, as the app's event top bar has it since sc-3983 (sc-182578, #185139).
+  return area === 'messages' ? (
+    <AssistantProvider start={startOf('titleMessages')}>{page}</AssistantProvider>
+  ) : (
+    page
   );
 }
 
