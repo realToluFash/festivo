@@ -52,6 +52,20 @@ describe('Edit counts an erased companion as an unnamed place (sc-185659)', () =
     expect(screen.getByText('1 of 3 named')).toBeDefined();
   });
 
+  it('numbers a new blank place past the erased one as the details do', SLOW, async () => {
+    await edit('erasedPlacesEdit');
+    fireEvent.click(screen.getByRole('button', { name: 'More places' }));
+
+    expect(screen.getByPlaceholderText('Guest of Tariq Hassan · 2')).toBeDefined();
+    expect(screen.queryByPlaceholderText('Guest of Tariq Hassan · 3')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Remove Tariq Hassan’s guest · 2' })).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Save/u }));
+
+    expect(await screen.findByText('Guest of Tariq Hassan · 2', {}, WAIT)).toBeDefined();
+    expect(screen.queryByText(/Guest of Tariq Hassan · 3/u)).toBeNull();
+  });
+
   it('reads 2 of 3 named while the erasure is only asked for', SLOW, async () => {
     const places = await edit('erasurePendingEdit');
 

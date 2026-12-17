@@ -23,6 +23,7 @@ import {
   namedIn,
   phoneShown,
   placeName,
+  placeNames,
   placesTo,
   removePlaceName,
   sameName,
@@ -267,13 +268,7 @@ function CompanionFields({
     onChange({ companions: step.companions });
   }
   const placeholder = (at: number) =>
-    host === ''
-      ? ''
-      : placeName(
-          host,
-          values.companions.map((one) => one.name),
-          at,
-        );
+    host === '' ? '' : placeName(host, placeNames(values.companions), at);
   const shownAt = (at: number) => {
     if (values.companions[at]?.erased === true) return GW.erasedGuest;
     const name = values.companions[at]?.name.trim() ?? '';
@@ -446,12 +441,7 @@ function CompanionFields({
                   aria-label={
                     companion.erased === true
                       ? GW.removeNamed(shown)
-                      : removePlaceName(
-                          host,
-                          values.companions.map((one) => one.name),
-                          at,
-                          shown,
-                        )
+                      : removePlaceName(host, placeNames(values.companions), at, shown)
                   }
                   onClick={() => {
                     const after = removeCompanion(values, at);

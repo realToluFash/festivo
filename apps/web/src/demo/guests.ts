@@ -783,14 +783,17 @@ export function removePlaceName(
   return companionShown(REMOVE_WORDS, host, names, at);
 }
 
+/** An erased place reads Erased guest, so it is never one of the blank places `placeName` numbers. */
+export function placeNames(
+  companions: readonly { name: string | null; erased?: boolean }[],
+): (string | null)[] {
+  return companions.map((one) => (one.erased === true ? GW.erasedGuest : one.name));
+}
+
 export function companionName(host: Guest, companion: Companion): string {
   if (companion.erased === true) return GW.erasedGuest;
 
-  return placeName(
-    host.name,
-    host.companions.map((one) => one.name),
-    host.companions.indexOf(companion),
-  );
+  return placeName(host.name, placeNames(host.companions), host.companions.indexOf(companion));
 }
 
 export function sorted(list: readonly Guest[]): Guest[] {
