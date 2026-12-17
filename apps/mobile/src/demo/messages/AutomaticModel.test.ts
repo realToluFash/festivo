@@ -696,6 +696,7 @@ describe('Reminders to answer by WhatsApp (sc-181859)', () => {
     expect(rowOf(seed('remindersFollowUpEs'), 'reminders').whatsApp?.name).toBe(
       'También por WhatsApp',
     );
+    expect(pressWhatsApp(seed('remindersFollowUpEs')).said).toBe('También por WhatsApp is off.');
     expect(rowOf(seed('remindersFollowUpViewOnlyEs'), 'reminders').savedAsk).toBe(
       'El recordatorio que pidió 1 invitado sigue previsto para el sábado, 5 de diciembre.',
     );

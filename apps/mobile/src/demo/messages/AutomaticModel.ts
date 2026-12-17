@@ -995,15 +995,14 @@ export function pressRemindersSms(s: AutoState): AutoState {
 }
 
 export function pressWhatsApp(s: AutoState): AutoState {
-  if (rowOf(s, 'reminders').whatsApp?.live !== true) return s;
+  const row = rowOf(s, 'reminders').whatsApp;
+  if (row?.live !== true) return s;
   const remindersWhatsApp = !s.remindersWhatsApp;
 
   return {
     ...s,
     remindersWhatsApp,
-    said: fill(remindersWhatsApp ? SAID_WORDS.isOn : SAID_WORDS.isOff, {
-      name: AW.remindersWhatsApp,
-    }),
+    said: fill(remindersWhatsApp ? SAID_WORDS.isOn : SAID_WORDS.isOff, { name: row.name }),
   };
 }
 

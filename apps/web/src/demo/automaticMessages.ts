@@ -333,10 +333,31 @@ export const WA_LOCAL: Record<
 
 const WA_LOCALE: Record<WaLang, string> = { es: 'es-ES', fr: 'fr-FR', pt: 'pt-PT' };
 
-const WA_SWITCH: Record<WaLang, { name: string; on: string; off: string }> = {
-  es: { name: 'También por WhatsApp', on: 'Activado', off: 'Desactivado' },
-  fr: { name: 'Aussi par WhatsApp', on: 'Activé', off: 'Désactivé' },
-  pt: { name: 'Também por WhatsApp', on: 'Ativado', off: 'Desativado' },
+const WA_SWITCH: Record<
+  WaLang,
+  { name: string; on: string; off: string; one: string; other: string }
+> = {
+  es: {
+    name: 'También por WhatsApp',
+    on: 'Activado',
+    off: 'Desactivado',
+    one: 'Aproximadamente {count} crédito',
+    other: 'Aproximadamente {count} créditos',
+  },
+  fr: {
+    name: 'Aussi par WhatsApp',
+    on: 'Activé',
+    off: 'Désactivé',
+    one: 'Environ {count} crédit',
+    other: 'Environ {count} crédits',
+  },
+  pt: {
+    name: 'Também por WhatsApp',
+    on: 'Ativado',
+    off: 'Desativado',
+    one: 'Cerca de {count} crédito',
+    other: 'Cerca de {count} créditos',
+  },
 };
 
 function waPlural(
@@ -853,7 +874,12 @@ function whatsAppOf(s: AutoState, on: boolean): PaidView {
     name: words?.name ?? AW.remindersWhatsApp,
     on: s.remindersWhatsApp,
     live: s.remindersWhatsApp || figure == null,
-    credits: figure == null && credits > 0 ? creditsWords(credits) : null,
+    credits:
+      figure == null && credits > 0
+        ? words == null
+          ? creditsWords(credits)
+          : fill(credits === 1 ? words.one : words.other, { count: credits })
+        : null,
     ...(words == null ? {} : { words: { on: words.on, off: words.off } }),
     ...(figure == null ? {} : { note: waFigureWords(figure, s.lang) }),
   };
@@ -912,15 +938,14 @@ export function pressPaid(s: AutoState, key: AutoKey = 'before'): AutoState {
 }
 
 export function pressWhatsApp(s: AutoState): AutoState {
-  if (rowOf(s, 'reminders').whatsApp?.live !== true) return s;
+  const row = rowOf(s, 'reminders').whatsApp;
+  if (row?.live !== true) return s;
   const remindersWhatsApp = !s.remindersWhatsApp;
 
   return {
     ...s,
     remindersWhatsApp,
-    said: fill(remindersWhatsApp ? SAID_WORDS.isOn : SAID_WORDS.isOff, {
-      name: AW.remindersWhatsApp,
-    }),
+    said: fill(remindersWhatsApp ? SAID_WORDS.isOn : SAID_WORDS.isOff, { name: row.name }),
   };
 }
 

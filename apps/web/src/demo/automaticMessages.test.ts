@@ -555,7 +555,9 @@ describe('Reminders to answer by WhatsApp (sc-181859)', () => {
       expect(rowOf(seed(name), 'reminders').savedAsk).toBe(
         'El recordatorio que pidió 1 invitado sigue previsto para el sábado, 5 de diciembre.',
       );
+      expect(rowOf(seed(name), 'reminders').whatsApp?.credits).toBe('Aproximadamente 2 créditos');
     }
+    expect(pressWhatsApp(seed('remindersFollowUpEs')).said).toBe('También por WhatsApp is off.');
     expect(AUTO_VIEW_ONLY).toContain('remindersFollowUpViewOnlyEs');
     expect(AUTO_VIEW_ONLY).not.toContain('remindersFollowUpEs');
   });
