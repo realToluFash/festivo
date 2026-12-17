@@ -1,9 +1,21 @@
 #import "SoirelyKeyOrder.h"
 
 #import <GameController/GameController.h>
+#import <os/log.h>
 
 static NSPointerArray *keyRound;
 static BOOL keyMoving = NO;
+static __weak UIView *keyTarget;
+
+static os_log_t KeyLog(void)
+{
+  static os_log_t log;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    log = os_log_create("com.soirely.keyorder", "focus");
+  });
+  return log;
+}
 
 static BOOL Reachable(UIView *view)
 {
@@ -34,6 +46,16 @@ static void Reveal(UIView *view)
   return keyMoving;
 }
 
++ (nullable UIView *)target
+{
+  return keyTarget;
+}
+
++ (os_log_t)log
+{
+  return KeyLog();
+}
+
 + (void)setRound:(NSArray<UIView *> *)views
 {
   NSPointerArray *round = [NSPointerArray weakObjectsPointerArray];
@@ -60,19 +82,40 @@ static void Reveal(UIView *view)
   return nil;
 }
 
+// On the iPad a request straight to the next view left focus where it was (sc-164484, QA #187600),
+// so the request comes from the nearest view holding both, which then prefers the target.
+static UIView *Holder(id<UIFocusItem> focused, UIView *view)
+{
+  if (![(id)focused isKindOfClass:UIView.class]) {
+    return view;
+  }
+  for (UIView *at = ((UIView *)focused).superview; at != nil; at = at.superview) {
+    if ([view isDescendantOfView:at]) {
+      return at;
+    }
+  }
+  return view;
+}
+
 // Only while a keyboard is in use, so a phone with none is never given a focus ring.
 + (BOOL)focus:(UIView *)view
 {
   UIFocusSystem *system = [UIFocusSystem focusSystemForEnvironment:view];
   if (system == nil || !Reachable(view) ||
       (system.focusedItem == nil && GCKeyboard.coalescedKeyboard == nil)) {
+    os_log(KeyLog(), "focus %{public}@ refused before asking", view);
     return NO;
   }
+  UIView *holder = Holder(system.focusedItem, view);
   keyMoving = YES;
-  [system requestFocusUpdateToEnvironment:view];
+  keyTarget = view;
+  [system requestFocusUpdateToEnvironment:holder];
   [system updateFocusIfNeeded];
+  keyTarget = nil;
   keyMoving = NO;
   BOOL focused = system.focusedItem == view;
+  os_log(KeyLog(), "focus %{public}@ via %{public}@: %{public}s, now %{public}@", view, holder,
+         focused ? "landed" : "turned down", system.focusedItem);
   if (focused) {
     Reveal(view);
   }

@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#import <os/log.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -7,6 +8,9 @@ NS_ASSUME_NONNULL_BEGIN
 @interface SoirelyKeyOrder : NSObject
 
 @property (class, nonatomic, readonly) BOOL moving;
+/// The view a key move is under way to, which every view holding it prefers until it lands.
+@property (class, nonatomic, readonly, nullable) UIView *target;
+@property (class, nonatomic, readonly) os_log_t log;
 
 + (void)setRound:(NSArray<UIView *> *)views;
 + (nullable UIView *)stepFrom:(UIView *)view back:(BOOL)back;

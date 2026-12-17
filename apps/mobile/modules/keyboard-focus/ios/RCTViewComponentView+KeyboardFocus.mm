@@ -11,10 +11,23 @@
 // key round moved it there (sc-41330, sc-164484).
 @implementation RCTViewComponentView (KeyboardFocus)
 
+- (NSArray<id<UIFocusEnvironment>> *)preferredFocusEnvironments
+{
+  UIView *target = SoirelyKeyOrder.target;
+  if (target != nil && target != self && [target isDescendantOfView:self]) {
+    return @[ target ];
+  }
+  return [super preferredFocusEnvironments];
+}
+
 - (BOOL)shouldUpdateFocusInContext:(UIFocusUpdateContext *)context
 {
   UIFocusHeading heading = context.focusHeading;
-  if (context.previouslyFocusedView == self &&
+  if (context.previouslyFocusedView == self) {
+    os_log(SoirelyKeyOrder.log, "asked %{public}@ heading %lu to %{public}@ moving %d", self,
+           (unsigned long)heading, context.nextFocusedView, SoirelyKeyOrder.moving);
+  }
+  if (!SoirelyKeyOrder.moving && context.previouslyFocusedView == self &&
       (heading & (UIFocusHeadingNext | UIFocusHeadingPrevious)) != 0) {
     UIView *to = [SoirelyKeyOrder stepFrom:self back:(heading & UIFocusHeadingPrevious) != 0];
     if (to != nil) {
