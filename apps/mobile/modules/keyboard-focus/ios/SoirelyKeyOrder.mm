@@ -56,6 +56,15 @@ static void Reveal(UIView *view)
   return KeyLog();
 }
 
++ (NSString *)nameOf:(nullable id)item
+{
+  if (item == nil) {
+    return @"nil";
+  }
+  NSString *testID = [item isKindOfClass:UIView.class] ? ((UIView *)item).accessibilityIdentifier : nil;
+  return [NSString stringWithFormat:@"%@ %p %@", NSStringFromClass([item class]), item, testID ?: @"-"];
+}
+
 + (void)setRound:(NSArray<UIView *> *)views
 {
   NSPointerArray *round = [NSPointerArray weakObjectsPointerArray];
@@ -103,7 +112,7 @@ static UIView *Holder(id<UIFocusItem> focused, UIView *view)
   UIFocusSystem *system = [UIFocusSystem focusSystemForEnvironment:view];
   if (system == nil || !Reachable(view) ||
       (system.focusedItem == nil && GCKeyboard.coalescedKeyboard == nil)) {
-    os_log(KeyLog(), "focus %{public}@ refused before asking", view);
+    os_log_debug(KeyLog(), "focus %{public}@ refused before asking", [self nameOf:view]);
     return NO;
   }
   UIView *holder = Holder(system.focusedItem, view);
@@ -114,8 +123,8 @@ static UIView *Holder(id<UIFocusItem> focused, UIView *view)
   keyTarget = nil;
   keyMoving = NO;
   BOOL focused = system.focusedItem == view;
-  os_log(KeyLog(), "focus %{public}@ via %{public}@: %{public}s, now %{public}@", view, holder,
-         focused ? "landed" : "turned down", system.focusedItem);
+  os_log_debug(KeyLog(), "focus %{public}@ via %{public}@: %{public}s, now %{public}@", [self nameOf:view],
+               [self nameOf:holder], focused ? "landed" : "turned down", [self nameOf:system.focusedItem]);
   if (focused) {
     Reveal(view);
   }

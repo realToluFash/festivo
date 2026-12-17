@@ -24,8 +24,9 @@
 {
   UIFocusHeading heading = context.focusHeading;
   if (context.previouslyFocusedView == self) {
-    os_log(SoirelyKeyOrder.log, "asked %{public}@ heading %lu to %{public}@ moving %d", self,
-           (unsigned long)heading, context.nextFocusedView, SoirelyKeyOrder.moving);
+    os_log_debug(SoirelyKeyOrder.log, "asked %{public}@ heading %lu to %{public}@ moving %d",
+                 [SoirelyKeyOrder nameOf:self], (unsigned long)heading,
+                 [SoirelyKeyOrder nameOf:context.nextFocusedView], SoirelyKeyOrder.moving);
   }
   if (!SoirelyKeyOrder.moving && context.previouslyFocusedView == self &&
       (heading & (UIFocusHeadingNext | UIFocusHeadingPrevious)) != 0) {

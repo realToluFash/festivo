@@ -15,6 +15,8 @@ NS_ASSUME_NONNULL_BEGIN
 + (void)setRound:(NSArray<UIView *> *)views;
 + (nullable UIView *)stepFrom:(UIView *)view back:(BOOL)back;
 + (BOOL)focus:(UIView *)view;
+/// A view's class, address and test id, never its content, so a log line is safe to keep public.
++ (NSString *)nameOf:(nullable id)item;
 
 @end
 
