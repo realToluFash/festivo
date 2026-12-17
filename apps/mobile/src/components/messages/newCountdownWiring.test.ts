@@ -12,6 +12,7 @@ import {
   confirmNewMessage,
   conversationMessage,
   followAudience,
+  followUpsWithConfirmed,
   headLine,
   keepSentNew,
   messagePeople,
@@ -139,7 +140,9 @@ describe('New’s countdown (sc-176552)', () => {
     expect(rowsWithNewMessages([listed], [answer])).toEqual([listed]);
     const sent = { ...listed, state: 'sent' as const, sendsAt: null, deliveries: 12 };
     expect(rowsWithNewMessages([sent], [answer])).toEqual([sent]);
-    expect(page).toContain('phone ? [] : newMessages');
+    expect(page).toContain(
+      'phone ? newMessages.filter((one) => one.follows != null) : newMessages',
+    );
     expect(page).toContain("const showListRows = list.kind === 'loaded' || rows.length > 0;");
     expect(page).toContain("!showListRows && list.kind === 'loading'");
     expect(page).toContain('{showListRows && (');
@@ -197,6 +200,64 @@ describe('New’s countdown (sc-176552)', () => {
     expect(listColumn).toMatch(
       /if \(!showListRows\) setList\(\{ kind: 'loading' \}\);\s*again\(\);/,
     );
+  });
+});
+
+describe('a reread confirms an unconfirmed follow-up went (sc-185392)', () => {
+  const countdown = { ...answer, follows: 'dinner', people: 2 };
+  const delivery = {
+    guestId: 'one',
+    name: null,
+    channel: 'email',
+    state: 'delivered',
+    reason: null,
+    code: null,
+    at: sentAt,
+  } as const;
+  const confirmed: GuestMessageDetails = {
+    ...countdown,
+    state: 'sent',
+    sendsAt: null,
+    wentAt: countdown.sendsAt,
+    reached: 1,
+    version: 2,
+    deliveries: [delivery],
+    untold: [{ guestId: 'two', name: null }],
+  };
+
+  it('replaces the countdown row with the sent preview before the list reloads', () => {
+    const listed: GuestMessageRow = { ...countdown, deliveries: 0 };
+    const rows = rowsWithNewMessages([listed], [confirmed]);
+
+    expect(rows).toEqual([
+      expect.objectContaining({ id: countdown.id, state: 'sent', reached: 1, deliveries: 2 }),
+    ]);
+    expect(rowLine(t, rows[0]!)).toContain('Reached 1 of 2');
+  });
+
+  it('keeps the sent row when the list already has a newer receipt', () => {
+    const listed: GuestMessageRow = { ...confirmed, deliveries: 2, reached: 2, version: 3 };
+    const rows = [listed];
+
+    expect(rowsWithNewMessages(rows, [confirmed])).toBe(rows);
+  });
+
+  it('replaces the countdown in the conversation with the confirmed receipt', () => {
+    const followUps = followUpsWithConfirmed([countdown], [confirmed]);
+
+    expect(followUps).toEqual([confirmed]);
+  });
+
+  it('keeps the loaded sent follow-up when an older confirmation still exists', () => {
+    const loaded = {
+      ...confirmed,
+      reached: 2,
+      version: 3,
+      deliveries: [delivery, { ...delivery, guestId: 'two' }],
+      untold: [],
+    };
+
+    expect(followUpsWithConfirmed([loaded], [confirmed])).toEqual([loaded]);
   });
 });
 

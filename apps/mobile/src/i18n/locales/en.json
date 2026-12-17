@@ -5758,6 +5758,8 @@
     "tokenHint": "{{token}}, filled in for each guest.",
     "sendingIn": "Sending in {{count, number}}…",
     "cancelledBack": "Cancelled. Nothing was sent; your message is back in the box.",
+    "cancelUnconfirmed": "We cannot yet confirm whether the message was cancelled.",
+    "followUpStatus": "{{followUp}} · {{status}}",
     "notCancelledOffline": "Not cancelled. Check your connection and try again.",
     "notCancelledRetry": "Not cancelled. Try again in a moment.",
     "notCancelledWent": "Not cancelled. It went before your Cancel reached Soirely.",

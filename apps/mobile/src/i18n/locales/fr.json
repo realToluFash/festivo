@@ -6130,6 +6130,8 @@
     "tokenHint": "{{token}}, que Soirely complète pour chaque invité.",
     "sendingIn": "Envoi dans {{count, number}}…",
     "cancelledBack": "Annulé. Rien n’a été envoyé, et votre message est de retour dans la zone de rédaction.",
+    "cancelUnconfirmed": "Nous ne savons pas encore si le message a été annulé.",
+    "followUpStatus": "{{followUp}} · {{status}}",
     "notCancelledOffline": "Non annulé. Vérifiez votre connexion et réessayez.",
     "notCancelledRetry": "Non annulé. Réessayez dans un instant.",
     "notCancelledWent": "Non annulé. Le message est parti avant que votre annulation parvienne à Soirely.",

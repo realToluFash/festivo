@@ -12,9 +12,8 @@ const stop = page.slice(page.indexOf('const stopCountdown ='), page.indexOf('con
 describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
   it('keeps the countdown and its Cancel after a refused Cancel, with the line under it', () => {
     expect(stop).toContain('const after = afterRefusal(was, counting, error);');
-    expect(stop).toMatch(
-      /if \(after\.stopped\) stopped\(message, id\);\s*else setMissed\(after\.missed\);/,
-    );
+    expect(stop).toContain('if (after.stopped) stopped(message, id);');
+    expect(stop).toContain('else setMissed(after.missed);');
     expect(page).toMatch(
       /<CountdownLine[\s\S]*?onCancel=\{onCancel\}[\s\S]*?\/>\s*\)\}\s*\{mine != null && <NotCancelledLine/,
     );
@@ -33,8 +32,9 @@ describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
 
   it('gives a Cancel Soirely never answers a time limit, so it ends as an offline one (qa #138171)', () => {
     expect(stop).toContain(
-      'gate.write(() => api.stopGuestMessageCountdown(event.id, id)),\n      () => countdownRunOut(counting),',
+      'const cancel = gate.write(() => api.stopGuestMessageCountdown(event.id, id));',
     );
+    expect(stop).toMatch(/cancelAnswered\(\s*cancel,\s*\(\) => countdownRunOut\(counting\)/);
   });
 
   it('a second Cancel clears the line as it is pressed, and one that works ends as the first would', () => {
