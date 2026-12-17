@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { BillingCountryConfirmation } from '../../../components/BillingCountryConfirmation.tsx';
+import { BillingRenewalNotice } from '../../../components/BillingRenewalNotice.tsx';
 import { ComparePriceLookup } from '../../../components/ComparePriceLookup.tsx';
 import { CountryField } from '../../../components/CountryField.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -32,6 +33,10 @@ export function ComparePlans({
   onPaid,
   onRefresh,
   onUpgrade,
+  billed,
+  renewing,
+  moves,
+  active,
   onDowngrade,
   onClose,
 }: {
@@ -42,6 +47,10 @@ export function ComparePlans({
   onPaid: (payment: Omit<PlanPayment, 'paidAt'>) => void;
   onRefresh: () => void;
   onUpgrade: (plan: ComparedPlan) => void;
+  billed: PlanPayment['interval'] | null;
+  renewing: boolean;
+  moves: boolean;
+  active: boolean;
   onDowngrade: (plan: ComparedPlan) => void;
   onClose: () => void;
 }) {
@@ -67,6 +76,10 @@ export function ComparePlans({
             onPaid={onPaid}
             onRefresh={onRefresh}
             onUpgrade={onUpgrade}
+            billed={billed}
+            renewing={renewing}
+            moves={moves}
+            active={active}
             onDowngrade={onDowngrade}
           />
         )}
@@ -82,6 +95,10 @@ function Compared({
   onPaid,
   onRefresh,
   onUpgrade,
+  billed,
+  renewing,
+  moves,
+  active,
   onDowngrade,
 }: {
   organisation: { id: string; name: string };
@@ -90,13 +107,21 @@ function Compared({
   onPaid: (payment: Omit<PlanPayment, 'paidAt'>) => void;
   onRefresh: () => void;
   onUpgrade: (plan: ComparedPlan) => void;
+  billed: PlanPayment['interval'] | null;
+  renewing: boolean;
+  moves: boolean;
+  active: boolean;
   onDowngrade: (plan: ComparedPlan) => void;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
   const taxId = useId();
   const periodName = useId();
-  const [period, setPeriod] = useState<PlanPayment['interval']>('month');
+  const [period, setPeriod] = useState<PlanPayment['interval']>(
+    (comparison.current === 'solo' || comparison.current === 'agency') && billed != null
+      ? billed
+      : 'month',
+  );
   const [opening, setOpening] = useState(false);
   const [notOpened, setNotOpened] = useState(false);
   const billingCountry = comparison.billingCountry;
@@ -366,9 +391,41 @@ function Compared({
                   </button>
                 </>
               )}
-            {plan.step === 'elsewhere' && (
-              <p className="cp-talk-line">{t('planAndBilling.compare.elsewhere')}</p>
-            )}
+            {plan.step === 'elsewhere' &&
+              moves &&
+              billed != null &&
+              (!renewing && billed !== period ? (
+                <p className="cp-talk-line">
+                  {t(
+                    billed === 'month'
+                      ? 'planAndBilling.compare.otherMonthly'
+                      : 'planAndBilling.compare.otherYearly',
+                  )}
+                </p>
+              ) : renewing || !active ? (
+                <BillingRenewalNotice
+                  target={plan.plan}
+                  line={t('planAndBilling.compare.renewingLine')}
+                />
+              ) : (
+                comparison.plans.some((one) => one.plan === plan.plan && one.basePrice != null) &&
+                (plan.plan === 'agency' ? (
+                  <>
+                    <p className="cp-talk-line">{t('planAndBilling.compare.moveUpLine')}</p>
+                    <button
+                      type="button"
+                      className="button button-primary cp-go"
+                      onClick={() => onUpgrade(plan)}
+                    >
+                      {t('planAndBilling.compare.moveUp', { plan: planName(plan.plan, t) })}
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className="button cp-go" onClick={() => onDowngrade(plan)}>
+                    {t('planAndBilling.compare.downgrade')}
+                  </button>
+                ))
+              ))}
             {plan.step === 'upgrade' && (
               <button
                 type="button"
@@ -378,11 +435,17 @@ function Compared({
                 {t('planAndBilling.compare.upgrade')}
               </button>
             )}
-            {plan.step === 'downgrade' && (
-              <button type="button" className="button cp-go" onClick={() => onDowngrade(plan)}>
-                {t('planAndBilling.compare.downgrade')}
-              </button>
-            )}
+            {plan.step === 'downgrade' &&
+              (renewing ? (
+                <BillingRenewalNotice
+                  target={plan.plan}
+                  line={t('planAndBilling.compare.cancelRenewing')}
+                />
+              ) : (
+                <button type="button" className="button cp-go" onClick={() => onDowngrade(plan)}>
+                  {t('planAndBilling.compare.downgrade')}
+                </button>
+              ))}
           </section>
         ))}
       </div>

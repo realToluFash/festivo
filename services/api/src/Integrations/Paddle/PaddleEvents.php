@@ -17,6 +17,7 @@ use App\Repository\ContractCardCancelRepository;
 use App\Repository\SubscriptionRepository;
 use Closure;
 use DateTimeImmutable;
+use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
@@ -114,15 +115,17 @@ final readonly class PaddleEvents
     private function subscription(string $eventId, string $type, DateTimeImmutable $occurredAt, mixed $data): void
     {
         $organisationId = self::organisationOf($data);
-        $state = $this->paddleSubscriptions->state($data, 'subscription.created' === $type);
+        $state = $this->paddleSubscriptions->state($data, 'subscription.created' === $type, $occurredAt);
 
         // A contract's term took over from it, and it no longer says how the organisation pays (sc-170199).
         if (null === $organisationId || null === $state || $this->contractCardCancelRepository->isCancelled($state->externalRef)) {
             return;
         }
 
+        $subscription = $this->subscriptionRepository->findCurrentOf($organisationId);
+        $this->entityManager->refresh($subscription, LockMode::PESSIMISTIC_WRITE);
         $this->providerStates->apply(
-            $this->subscriptionRepository->findCurrentOf($organisationId),
+            $subscription,
             $state,
             ChangedBy::provider($eventId, $occurredAt),
         );

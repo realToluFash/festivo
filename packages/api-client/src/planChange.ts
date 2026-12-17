@@ -129,6 +129,20 @@ export interface UpgradePreview {
   nextPaymentAt: string;
 }
 
+export interface AgencyQuote {
+  due: number;
+  dueBeforeTax: number;
+  next: number;
+  nextBeforeTax: number;
+  currency: string;
+  nextPaymentAt: string;
+}
+
+export interface AgencyConfirmation {
+  status: 'changed' | 'unavailable';
+  preview: AgencyQuote;
+}
+
 export interface YearlyPreview extends UpgradePreview {
   price: number;
 }

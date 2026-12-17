@@ -197,6 +197,7 @@
     "plan_not_priced": "This plan has no price in your billing currency.",
     "nothing_paid_through_provider": "There is no payment method to update until a plan is paid for.",
     "plan_change_unavailable": "This plan change is not available for this subscription.",
+    "plan_renewing": "The subscription renewal is being processed.",
     "payment_refused": "The payment provider refused the charge. Nothing was charged.",
     "audience_name_taken": "That name is already used by a saved audience.",
     "audiences_full": "This event has as many saved audiences as it can have.",

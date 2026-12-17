@@ -101,6 +101,23 @@ final class SubscriptionRepository extends ServiceEntityRepository
             ->getResult();
     }
 
+    public function lastPlanChange(Subscription $subscription): ?SubscriptionChange
+    {
+        /** @var ?SubscriptionChange */
+        return $this->getEntityManager()->createQueryBuilder()
+            ->select('c')
+            ->from(SubscriptionChange::class, 'c')
+            ->andWhere('c.subscription = :subscription')
+            ->andWhere('c.kind = :kind')
+            ->setParameter('subscription', $subscription->getId(), 'uuid')
+            ->setParameter('kind', SubscriptionChangeKind::Plan->value)
+            ->orderBy('c.occurredAt', 'DESC')
+            ->addOrderBy('c.id', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
     /** The first change of `$kind` after `$at`, whose from-value is what the subscription held at `$at`. */
     public function firstChangeAfter(Subscription $subscription, SubscriptionChangeKind $kind, DateTimeImmutable $at): ?SubscriptionChange
     {

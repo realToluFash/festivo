@@ -1,3 +1,4 @@
+import { BillingRenewalNotice } from '../components/BillingRenewalNotice.tsx';
 import { useEffect, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
@@ -351,12 +352,7 @@ export function PlanChange({
                   {pw.cancelPlan}
                 </button>
               )}
-              {selfServeSteps && renewing && (
-                <p className="cp-said">
-                  <Glyph name="clock" size={18} weight={2.2} className="cp-said-icon" />
-                  {pw.cancelRenewing}
-                </p>
-              )}
+              {selfServeSteps && renewing && <BillingRenewalNotice line={pw.cancelRenewing} />}
             </div>
           )}
         </div>

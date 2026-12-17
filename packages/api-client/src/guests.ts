@@ -561,6 +561,12 @@ export interface GuestPageHostMessage {
   lines: Record<string, string[]>;
 }
 
+export interface GuestPageSentMessage {
+  id: string;
+  at: string;
+  text: string;
+}
+
 export interface GuestPage {
   guest: {
     fullName: string;
@@ -623,6 +629,7 @@ export interface GuestPage {
   /** The items the hosts show to guests, by the time shown (sc-3899); none once called off. */
   programme: GuestProgrammeItem[];
   hostMessages?: GuestPageHostMessage[];
+  guestMessages?: GuestPageSentMessage[];
   canWrite?: boolean;
   /** Only while the hosts share the tables and this guest is Coming with a seat (sc-4022). */
   seating: GuestSeating | null;

@@ -522,6 +522,9 @@ function PlanCard({
         {statusPill}
       </div>
       {line != null && <OnCard>{line}</OnCard>}
+      {plan.movedFromAgency && (
+        <OnCard>{t('planAndBilling.compare.downgradedPaid', { plan: t('plan.name.solo') })}</OnCard>
+      )}
       {plan.trial && <OnCard>{t('planAndBilling.trial.after')}</OnCard>}
       <PlanSteps
         plan={plan}

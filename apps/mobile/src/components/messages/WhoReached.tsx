@@ -2,7 +2,7 @@ import {
   type AddressFix,
   type Show,
   type WhoGroup,
-  formatTimeOfDay,
+  formatEventClock,
   numberFormat,
 } from '@soirely/domain';
 import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
@@ -16,7 +16,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 
-import { currentLocale, dateLocale } from '../../i18n/index.ts';
+import { currentLocale } from '../../i18n/index.ts';
 import {
   ACTION_WORD,
   EMPTY_SHOW,
@@ -408,6 +408,7 @@ function Person({
   closed,
   credits,
   timeOf,
+  timeZone,
   refFor,
   actions,
 }: {
@@ -416,6 +417,7 @@ function Person({
   closed: string | null;
   credits: Credits;
   timeOf: (at: string) => string;
+  timeZone: string;
   refFor: RefFor;
   actions: RowActions;
 }) {
@@ -459,7 +461,7 @@ function Person({
               {person.pageSeenAt === null
                 ? t('eventMessages.pageNotSeen')
                 : t('eventMessages.pageSeenAt', {
-                    time: formatTimeOfDay(person.pageSeenAt, dateLocale()),
+                    time: formatEventClock(person.pageSeenAt, timeZone, currentLocale()),
                   })}
             </Text>
           )}
@@ -556,6 +558,7 @@ export function WhoReached({
   status,
   rows,
   timeOf,
+  timeZone,
   refFor,
   actions,
   onFilter,
@@ -575,6 +578,7 @@ export function WhoReached({
   status: string | null;
   rows: (guestId: string, group: WhoGroup) => RowState;
   timeOf: (at: string) => string;
+  timeZone: string;
   refFor: RefFor;
   actions: RowActions;
   onFilter: () => void;
@@ -701,6 +705,7 @@ export function WhoReached({
                       closed={closed}
                       credits={credits}
                       timeOf={timeOf}
+                      timeZone={timeZone}
                       refFor={refFor}
                       actions={actions}
                     />
