@@ -57,6 +57,8 @@ import {
 type Load =
   { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; conversation: Conversation };
 
+const INBOUND_GLYPH = { email: 'mail', sms: 'sms', whatsapp: 'whatsApp', page: 'page' } as const;
+
 export interface ConversationDesk {
   eventId: string;
   organisationId: string;
@@ -405,7 +407,7 @@ function Item({
       <>
         {line}
         <li className="mg-system" data-newest={item.id}>
-          <Glyph name="sms" size={15} weight={2.1} />
+          <Glyph name={item.kind === 'started' ? 'sms' : 'slash'} size={15} weight={2.1} />
           <p>
             {t(
               item.kind === 'started'
@@ -430,6 +432,7 @@ function Item({
           <p className="mg-bubble is-guest">{item.text}</p>
           <p className="mg-meta">
             <span className="mg-bit">
+              <Glyph name={INBOUND_GLYPH[item.channel]} size={14} weight={2} />
               {[channelWord(item.channel, t), time].filter(Boolean).join(' · ')}
             </span>
             {item.attachmentsDropped > 0 && (

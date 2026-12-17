@@ -301,7 +301,11 @@ export function PersonConversation({
                   />
                 ) : item.type === 'theirs' && item.kind !== 'message' ? (
                   <View style={styles.system}>
-                    {item.kind === 'stopped' && <DeliveryMark mark="optout" />}
+                    {item.kind === 'started' ? (
+                      <MessageGlyph name="sms" size={15} ink={tokens.colorInkSecondary} />
+                    ) : (
+                      <DeliveryMark mark="optout" />
+                    )}
                     <Text size={13.5} style={styles.secondary}>
                       {t(
                         item.kind === 'started'
@@ -310,7 +314,7 @@ export function PersonConversation({
                             ? 'eventMessages.stoppedWhatsAppLine'
                             : 'eventMessages.stoppedTextsLine',
                         { name },
-                      ) + ` · ${clock(item.at)}`}
+                      )}
                     </Text>
                   </View>
                 ) : item.type === 'answer' && item.notice != null ? (
