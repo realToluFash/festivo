@@ -411,6 +411,20 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
     setEmptied(false);
   }
 
+  function clearFilters(): void {
+    changeList(() => {
+      setQ('');
+      setChoice('all');
+      setGroupFilters([]);
+    });
+  }
+
+  function onAlso(): void {
+    if (card.also === 'changeDates')
+      void navigate(`/demo/events/${event.id}`, { state: { open: 'dates' } });
+    else tell('Make live has its own design.');
+  }
+
   function startAdd(): void {
     setGrouping(false);
     setAdding(true);
@@ -497,6 +511,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
           step={card.step === 'add' ? words.addGuest : null}
           also={empty ? alsoOf(card.also, words) : null}
           onStep={startAdd}
+          onAlso={onAlso}
         />
         <div className={adding || grouping ? 'gs-cols' : undefined}>
           <section className="gs-list gm-list" aria-label={GW.title}>
@@ -521,16 +536,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
                 {looking && (
                   <div className="gs-shown">
                     <p>{GW.shown(shown, counts.all)}</p>
-                    <TextAction
-                      label={GW.clear}
-                      onClick={() =>
-                        changeList(() => {
-                          setQ('');
-                          setChoice('all');
-                          setGroupFilters([]);
-                        })
-                      }
-                    />
+                    <TextAction label={GW.clear} onClick={clearFilters} />
                   </div>
                 )}
                 <div role="status" className="gb-cleared">
@@ -593,16 +599,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
                   <div className="gs-none" lang={words.lang}>
                     <h2>{words.noMatch}</h2>
                     <p className="desk-line">{words.noMatchLine}</p>
-                    <TextAction
-                      label={words.clear}
-                      onClick={() =>
-                        changeList(() => {
-                          setQ('');
-                          setChoice('all');
-                          setGroupFilters([]);
-                        })
-                      }
-                    />
+                    <TextAction label={words.clear} onClick={clearFilters} />
                   </div>
                 ) : view.kind === 'groups' ? (
                   view.groups.map((group) => (

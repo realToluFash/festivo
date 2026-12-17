@@ -441,6 +441,20 @@ describe('an emptied Draft keeps its guidance beside the line at its cap (sc-178
   );
 });
 
+describe('an emptied Draft’s Make live answers its click (sc-178168, #7481)', () => {
+  it.each(['removedAllDraft', 'removedAllFilteredDraft'])(
+    '%s tells Make live has its own design',
+    SLOW,
+    async (state) => {
+      await open(state);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
+
+      expect(await screen.findByText('Make live has its own design.')).toBeDefined();
+    },
+  );
+});
+
 describe('No guests match in French and Portuguese beside the line at its cap (sc-178168, #185650)', () => {
   it.each([
     ['fr', 'Aucun invité ne correspond', 'Effacer'],
