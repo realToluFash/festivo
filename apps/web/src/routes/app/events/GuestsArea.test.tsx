@@ -5172,33 +5172,36 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     expect(scrollBy).toHaveBeenCalledTimes(1);
   });
 
-  it('reveals the top of No guests match above the dock after removing the last group match', async () => {
-    const groupedKemi = { ...KEMI, group: { id: BRIDE.id, name: BRIDE.name } };
-    let listed = { ...listOf([NGOZI, AMAKA, groupedKemi]), groups: [BRIDE] };
-    await selecting({
-      'GET /api/events/ev_1/guests': () => json(listed),
-      'POST /api/events/ev_1/guests/removals': () => {
-        listed = { ...listOf([NGOZI, AMAKA]), groups: [BRIDE] };
+  it.each([101, 123])(
+    'reveals the top of a %i px No guests match panel above the dock',
+    async (height) => {
+      const groupedKemi = { ...KEMI, group: { id: BRIDE.id, name: BRIDE.name } };
+      let listed = { ...listOf([NGOZI, AMAKA, groupedKemi]), groups: [BRIDE] };
+      await selecting({
+        'GET /api/events/ev_1/guests': () => json(listed),
+        'POST /api/events/ev_1/guests/removals': () => {
+          listed = { ...listOf([NGOZI, AMAKA]), groups: [BRIDE] };
 
-        return json({ removal: 'rm_1', guests: 1, companions: 0, gone: 0 });
-      },
-    });
-    fireEvent.click(
-      within(screen.getByRole('group', { name: 'Groups' })).getByRole('button', {
-        name: BRIDE.name,
-      }),
-    );
-    const confirm = await confirmRemoval('Select the 1 shown', 1);
-    const { dockTop, scrollBy } = removalLayout('.gs-none', { top: -51.875, height: 52 });
+          return json({ removal: 'rm_1', guests: 1, companions: 0, gone: 0 });
+        },
+      });
+      fireEvent.click(
+        within(screen.getByRole('group', { name: 'Groups' })).getByRole('button', {
+          name: BRIDE.name,
+        }),
+      );
+      const confirm = await confirmRemoval('Select the 1 shown', 1);
+      const { dockTop, scrollBy } = removalLayout('.gs-none', { top: 0.125 - height, height });
 
-    fireEvent.click(confirm);
-    const heading = await screen.findByRole('heading', { name: 'No guests match' });
-    const panel = heading.closest('.gs-none')!;
-    const { top } = panel.getBoundingClientRect();
-    expect(top).toBeGreaterThanOrEqual(0);
-    expect(top).toBeLessThan(dockTop);
-    expect(scrollBy).toHaveBeenCalledTimes(1);
-  });
+      fireEvent.click(confirm);
+      const heading = await screen.findByRole('heading', { name: 'No guests match' });
+      const panel = heading.closest('.gs-none')!;
+      const { top } = panel.getBoundingClientRect();
+      expect(top).toBeGreaterThanOrEqual(0);
+      expect(top).toBeLessThan(dockTop);
+      expect(scrollBy).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('gives each guest’s row a box, none to a companion’s, and counts only those shown in Select all', async () => {
     await selecting();

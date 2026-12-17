@@ -95,13 +95,15 @@ export function useRevealAfterRemoval(
 
     const heading = target.querySelector('.gs-says');
     const action = target.querySelector('.ev-card-foot .desk-step');
-    const distance =
-      heading != null && action != null
-        ? Math.min(
-            action.getBoundingClientRect().bottom + EMPTY_EVENT_DOCK_GAP - dockTop,
-            heading.getBoundingClientRect().top - top,
-          )
-        : Math.max(bounds.top - top, bounds.bottom - dockTop);
+    let distance = bounds.top - top;
+    if (heading != null && action != null) {
+      distance = Math.min(
+        action.getBoundingClientRect().bottom + EMPTY_EVENT_DOCK_GAP - dockTop,
+        heading.getBoundingClientRect().top - top,
+      );
+    } else if (!target.matches('.gs-none')) {
+      distance = Math.max(distance, bounds.bottom - dockTop);
+    }
 
     scrollBy(scroller, distance);
   }, [page, dockRef, removal]);
