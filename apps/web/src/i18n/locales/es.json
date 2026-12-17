@@ -9931,28 +9931,28 @@
     "asked_other": "Ya se ha consultado a los propietarios sobre Enterprise en las últimas 24 horas."
   },
   "planLock": {
-    "availableOn": "Available on {{plan}}",
-    "enquiriesNav": "Enquiries, available on {{plan}}"
+    "availableOn": "Disponible con el plan {{plan}}",
+    "enquiriesNav": "Consultas, disponibles con el plan {{plan}}"
   },
   "limitReached": {
     "lift": {
       "live_events": {
-        "allowed_one": "{{plan}} allows {{count, number}} live event at once.",
-        "allowed_other": "{{plan}} allows {{count, number}} live events at once.",
-        "allowed_many": "{{plan}} allows {{count, number}} live events at once.",
-        "unlimited": "{{plan}} has no limit on live events."
+        "allowed_one": "El plan {{plan}} permite {{count, number}} evento publicado a la vez.",
+        "allowed_other": "El plan {{plan}} permite {{count, number}} eventos publicados a la vez.",
+        "allowed_many": "El plan {{plan}} permite {{count, number}} de eventos publicados a la vez.",
+        "unlimited": "El plan {{plan}} no limita el número de eventos publicados."
       },
       "guests_per_event": {
-        "allowed_one": "{{plan}} allows {{count, number}} person per event.",
-        "allowed_other": "{{plan}} allows {{count, number}} people per event.",
-        "allowed_many": "{{plan}} allows {{count, number}} people per event.",
-        "unlimited": "{{plan}} has no limit on people per event."
+        "allowed_one": "El plan {{plan}} permite {{count, number}} persona por evento.",
+        "allowed_other": "El plan {{plan}} permite {{count, number}} personas por evento.",
+        "allowed_many": "El plan {{plan}} permite {{count, number}} de personas por evento.",
+        "unlimited": "El plan {{plan}} no limita el número de personas por evento."
       },
       "team_seats": {
-        "allowed_one": "{{plan}} allows {{count, number}} team seat.",
-        "allowed_other": "{{plan}} allows {{count, number}} team seats.",
-        "allowed_many": "{{plan}} allows {{count, number}} team seats.",
-        "unlimited": "{{plan}} has no limit on team seats."
+        "allowed_one": "El plan {{plan}} permite {{count, number}} plaza de equipo.",
+        "allowed_other": "El plan {{plan}} permite {{count, number}} plazas de equipo.",
+        "allowed_many": "El plan {{plan}} permite {{count, number}} de plazas de equipo.",
+        "unlimited": "El plan {{plan}} no limita las plazas de equipo."
       }
     },
     "title": {
