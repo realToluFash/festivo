@@ -134,10 +134,13 @@ export function PasskeyFactorsSection({
               row.removable ? (
                 <TextAction
                   ref={opened === row.id ? removeRef : undefined}
-                  label="Remove…"
+                  label={t('passkey.remove')}
                   removes
                   onPress={() => onRemove(row)}
-                  accessibilityLabel={`Remove ${row.title}, ${row.line}`}
+                  accessibilityLabel={t('passkey.removeLabel', {
+                    factor: row.title,
+                    line: row.line,
+                  })}
                   testID={`passkeys.${row.id}.remove`}
                 />
               ) : (
@@ -159,11 +162,9 @@ export function PasskeyFactorsSection({
             />,
           ),
           ...(offersAddPasskey(factors)
-            ? [adding('addPasskey', 'Add a passkey', onAddPasskey, addRef)]
+            ? [adding('addPasskey', t('passkey.addPasskey'), onAddPasskey, addRef)]
             : []),
-          ...(offersAddApp(factors)
-            ? [adding('addApp', 'Add an authenticator app', onAddApp)]
-            : []),
+          ...(offersAddApp(factors) ? [adding('addApp', t('passkey.addApp'), onAddApp)] : []),
           ...(rows.length > 1
             ? [{ key: 'turnOff', inset: 0, row: <View style={styles.turnOff}>{turnOff}</View> }]
             : []),
@@ -305,7 +306,7 @@ export function PasskeyScreen({
         opener={opener}
         testID="passkeys.choose.screen"
       >
-        <Line text="Choose how you confirm it’s you after your password, Google or Apple." />
+        <Line text={t('passkey.choiceLine')} />
         <RowList
           items={[
             {
@@ -350,14 +351,14 @@ export function PasskeyScreen({
     return (
       <FocusedScreen
         open={open}
-        title="Add a passkey"
+        title={t('passkey.addPasskey')}
         verb={null}
         onCancel={onCancel}
         cancelTestID="passkeys.add.cancel"
         opener={opener}
         testID="passkeys.add.screen"
       >
-        <Line text="Follow the steps on your screen to save a passkey. Save it only on your own phone or computer." />
+        <Line text={t('passkey.makeLine')} />
         {sheet ? <Waiting /> : null}
         {stand}
       </FocusedScreen>
@@ -378,13 +379,13 @@ export function PasskeyScreen({
       {refused && <FieldError message={t('passkey.refused')} />}
       <View style={styles.ways}>
         <PrimaryButton
-          label="Use a passkey"
+          label={t('passkey.use')}
           off={sheet}
           onPress={openSheet}
           testID="passkeys.proof.again"
         />
         <QuietButton
-          label="Use a code instead"
+          label={t('passkey.useCode')}
           onPress={onCodeInstead}
           testID="passkeys.proof.code"
         />
