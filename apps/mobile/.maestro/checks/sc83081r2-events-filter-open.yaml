@@ -2,7 +2,7 @@
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/
-- tapOn: { text: '(Events|Eventos|Événements)' }
+- tapOn: { text: '{{t:todayScreen.tab.events}}' }
 - extendedWaitUntil: { visible: { id: 'events.filter' }, timeout: 20000 }
 - waitForAnimationToEnd
 - tapOn: { id: 'events.filter' }

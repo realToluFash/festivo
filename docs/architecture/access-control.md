@@ -129,17 +129,24 @@ For `#[InEvent]`:
    at its end or its early end, gets **409 `event_concluded`** instead (sc-3918, 27 Nov).
 3. **A Member's role on the event is found.** A Member with no role on it gets the same
    **404**. An Owner's or an Admin's grants are the organisation's.
-4. **Then the permission**, from the role on the event for a Member. A member without it gets **403 `permission_required`**, with
+4. **Then the permission**, from the role on the event for a Member. With `orHolding:`, holding either of the two permissions is enough, and the refusal names the first (sc-4029). A member without it gets **403 `permission_required`**, with
    the permission named in a `permission` member of the problem. Never an internal policy
    name, never a trace.
 5. **Then the plan, for a change to a setting a plan unlocks**, on `#[InOrganisation]` only
    for now. A route that names one with `#[InOrganisation(…, feature: PlanFeature::…)]` refuses a request that is not `GET`,
    `HEAD` or `OPTIONS` with **403 `plan_required`**, the feature named in a `feature` member,
-   unless the organisation's plan unlocks it (`Plan::unlocks()`, the one list). Reading stays
+   unless the organisation's plan includes the feature. Reading stays
    open, so a client can show the setting locked. The permission is asked first: the plan
    says nothing to somebody who could not change the setting on any plan. `MembershipDirectory`
    puts the organisation's plan on every `Grants` it hands out (sc-581), asking
    `Entitlements::of()`, which reads the current subscription and nothing else (sc-3927).
+
+   When a plan includes a feature with fixed behavior, changing its settings requires
+   a service-level check of `Entitlement::unlocksSetting()`. Every plan includes guest data
+   deletion, so the controller's `feature:` check passes on every plan.
+   `GuestDataRetentions::requireControls()` enforces access to the Enterprise controls
+   for changing the retention period, placing holds and releasing holds. It checks the
+   setting entitlement and refuses changes whenever the fixed period applies.
 
 `#[InOrganisation]` is steps 2, 4 and 5, and `feature:` works with `orOnAnEvent` too. With
 `orOnAnEvent`, a non-member holding a live grant on one of the organisation's events gets

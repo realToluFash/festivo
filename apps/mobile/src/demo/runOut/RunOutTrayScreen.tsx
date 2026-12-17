@@ -5,11 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { KeptStepChip } from '../../components/ServiceOffline.tsx';
 import { Text } from '../../components/Text.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { Kicker } from '../nextTray/TrayInHand.tsx';
 import { FlagLine, Glyph } from '../queue/QueueParts.tsx';
 import {
   Chip,
@@ -197,9 +199,7 @@ function Next({ s, setS, z, open }: { s: RunOutState; setS: SetS; z: Z; open: bo
           style={({ pressed }) => [shared.card, styles.trayCard, pressed && styles.pressed]}
           testID="runOut.trayCard"
         >
-          <Text size={12} weight="bold" style={styles.kicker}>
-            TRAY IN HAND
-          </Text>
+          <Kicker>Tray in hand</Kicker>
           <Text size={20} weight="bold">
             {trayTitle(s)}
           </Text>
@@ -239,9 +239,7 @@ function Held({ r, s, setS, z }: { r: HeldRow; s: RunOutState; setS: SetS; z: Z 
         {r.where}
       </Text>
       <Flags g={r.guest} />
-      {isKept(s, r.guest.id, ['held', 'takeOff']) && (
-        <Chip word="Waiting to send" paths={PATHS.send} tone="outline" />
-      )}
+      {isKept(s, r.guest.id, ['held', 'takeOff']) && <KeptStepChip word="Waiting to send" />}
       <View style={styles.waitLine}>
         <Glyph paths={PATHS.clock} ink={tokens.colorAttentionText} side={15} circle />
         <Text size={15} weight="semibold" style={styles.attention}>
@@ -351,9 +349,7 @@ function TrayPane({ s, setS, z }: { s: RunOutState; setS: SetS; z: Z }) {
   return (
     <View style={styles.list}>
       <NotSent s={s} setS={setS} />
-      <Text size={13} weight="bold" style={styles.kicker}>
-        {trayLine(s).toUpperCase()}
-      </Text>
+      <Kicker>{trayLine(s)}</Kicker>
       {t.check ? <Check s={s} setS={setS} z={z} /> : <Stop s={s} setS={setS} z={z} />}
       {inline !== '' && (
         <View accessibilityRole="alert" style={styles.refused}>
@@ -465,7 +461,7 @@ function StopRow({ l, s, setS, z }: { l: StopLine; s: RunOutState; setS: SetS; z
             <Chip word={`New · instead of ${l.instead ?? ''}`} paths={PATHS.given} tone="accent" />
           )}
           {l.item === RUN_OUT && isKept(s, l.guest.id, ['notOn', 'bringAfter']) && (
-            <Chip word="Waiting to send" paths={PATHS.send} tone="outline" />
+            <KeptStepChip word="Waiting to send" />
           )}
         </View>
         {runOut ? (
@@ -639,7 +635,6 @@ const styles = StyleSheet.create({
   list: { gap: tokens.spaceLg },
   section: { gap: tokens.spaceSm },
   heldHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
-  kicker: { color: tokens.colorInkSecondary, letterSpacing: 0.6 },
   trayCard: { borderWidth: 2, borderColor: tokens.colorAccent },
   landed: { flexDirection: 'row', alignItems: 'center', backgroundColor: tokens.colorAccentTint },
   pressed: { opacity: tokens.opacityPressed },

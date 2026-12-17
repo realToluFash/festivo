@@ -1,6 +1,7 @@
 import {
   type InvitationOutcome,
   type LimitRefusal,
+  limitLiftLine,
   limitRefusalOf,
   type LimitWay,
   planStepOf,
@@ -140,6 +141,7 @@ function LimitRefusalBody({
   const phone = useShellLayout() === 'phone';
   const insets = useSafeAreaInsets();
   const { ask, press } = useOwnerAsk(refusal.planWay, eventId);
+  const lift = limitLiftLine(refusal.planWay, t);
   const [linesHeight, setLinesHeight] = useState(0);
   const [titleLine, setTitleLine] = useState(0);
   const foot = inLayer
@@ -185,6 +187,7 @@ function LimitRefusalBody({
         onContentSizeChange={(_, height) => setLinesHeight(height)}
       >
         {refusal.line != null && <Text size={15.5}>{refusal.line}</Text>}
+        {refusal.raised != null && <Text size={15.5}>{refusal.raised}</Text>}
         {refusal.figure != null && (
           <Text size={14} style={[styles.secondary, styles.figures]}>
             {refusal.figure}
@@ -232,6 +235,7 @@ function LimitRefusalBody({
             {refusal.untick}
           </Text>
         )}
+        {lift != null && <Text size={15.5}>{lift}</Text>}
         {sayPlanFixedElsewhere(refusal, billing) && (
           <Text size={15} weight="medium" testID={`${testID}.inApp`}>
             {t('limitReached.inApp')}

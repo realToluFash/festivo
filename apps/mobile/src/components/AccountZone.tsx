@@ -1,3 +1,4 @@
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { exactZone, formerName, matchingZones, type ZoneRow, zoneLabel } from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
 import type { TextInputInstance } from 'react-native';
@@ -35,7 +36,7 @@ export function ZoneScreen<Zone extends ZoneRow>({
   const [typed, setTyped] = useState(startTyped);
   const [picked, setPicked] = useState<Zone | null>(null);
   const [fills, setFills] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError, errorAttempt] = useFieldRefusal<string | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const [saving, setSaving] = useState(false);
   const field = useRef<TextInputInstance>(null);
@@ -117,6 +118,7 @@ export function ZoneScreen<Zone extends ZoneRow>({
       <Field
         label={t('timeZone.find')}
         error={error}
+        errorAttempt={errorAttempt}
         help={t('timeZone.help', { now: now ?? t('timeZone.nowUnset') })}
       >
         <TextField

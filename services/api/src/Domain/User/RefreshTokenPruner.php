@@ -47,16 +47,19 @@ final readonly class RefreshTokenPruner
 
         do {
             $chains = Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
+                // As an IN (…) subquery the planner may run it once per row, past the limit, and the loop then stops early.
                 <<<'SQL'
-                    DELETE FROM refresh_tokens
-                    WHERE id IN (
+                    WITH batch AS MATERIALIZED (
                         SELECT id
                         FROM refresh_tokens
                         WHERE expires_at < :now
                         LIMIT :batch
                         FOR UPDATE SKIP LOCKED
                     )
-                    RETURNING chain_id
+                    DELETE FROM refresh_tokens
+                    USING batch
+                    WHERE refresh_tokens.id = batch.id
+                    RETURNING refresh_tokens.chain_id
                     SQL,
                 ['now' => $now, 'batch' => $batchSize],
                 ['now' => Types::DATETIME_IMMUTABLE, 'batch' => ParameterType::INTEGER],

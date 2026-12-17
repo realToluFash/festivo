@@ -174,7 +174,7 @@ final readonly class ShiftConcludedNotice implements NotificationTypeInterface, 
     }
 
     /** Once it has gone it is the last thing they were told, so a change still waiting at the call-off settles with it and the roster's Changed since sent clears, as ShiftChangeNotice's does. One by text settles only on Twilio's `sent` (ShiftTextOutcomes): handed over, it leaves the row as it was. */
-    public function finished(array $payload, NotificationDeliveryStatus $status, ?Uuid $recipient = null): void
+    public function finished(array $payload, NotificationDeliveryStatus $status, ?Uuid $recipient = null, ?NotificationChannel $channel = null): void
     {
         $entry = $this->entry($payload);
 

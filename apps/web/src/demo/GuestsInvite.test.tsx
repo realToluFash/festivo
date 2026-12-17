@@ -107,7 +107,7 @@ describe('Guests, Send invitations (sc-3971)', () => {
         'Mark as invited',
         'Record a reply',
       ]);
-      expect(screen.getByText('Soirely sends it to them by email or text.')).toBeDefined();
+      expect(screen.getByText('Soirely can send it by email, text or WhatsApp.')).toBeDefined();
       fireEvent.click(screen.getByRole('button', { name: /^Send invitation(?!s)/u }));
 
       await composer(/^Bisi Adewale/u);

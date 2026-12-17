@@ -1,12 +1,16 @@
 import { PROPOSED, SECTION_COLOURS } from './SeatingTokens.ts';
 
-/** Seating A's sample, as seating-a-spec §8 has it: the wedding at The Landmark, counted as Messaging B counts it (142 invited, 96 coming). */
+/** Seating A's sample, as seating-a-spec §8 has it: the wedding at The Ashcombe Rooms, counted as Messaging B counts it (142 invited, 96 coming). */
 export type Kind = 'round' | 'rect' | 'head' | 'cocktail' | 'row' | 'single';
 export type ChairState = 'taken' | 'held' | 'empty' | 'unusable';
 
 export interface Chair {
   state: ChairState;
   who: string | null;
+  /** A seated guest who has not said Coming keeps their reply, so the counts leave them out (sc-5033). */
+  reply?: 'Not sure yet' | 'No reply';
+  /** Who the assistant's proposal puts here, on a chair still free (sc-147449); never Auto-seat's, which the app draws as free. */
+  proposed?: string | undefined;
 }
 
 export interface Item {
@@ -53,7 +57,7 @@ export interface Person {
 }
 
 export const ROOM = { name: 'Main hall', w: 2400, l: 1800 };
-export const VENUE = { name: 'The Landmark', town: 'London' };
+export const VENUE = { name: 'The Ashcombe Rooms', town: 'London' };
 export const ORG = 'Ire Events';
 /** Where Ire Events is based, as its settings hold it (sc-127585). */
 export const ORG_COUNTRY = 'GB';
@@ -416,6 +420,26 @@ export function sampleTray(day: boolean): Party[] {
     party('marta', 'Marta Silva', [], 'Work'),
   ];
 }
+
+/** sc-5223's Chief case: a household coming without its named guest waits led by its first named companion; with Ifeoma and Kamsi seated, its unnamed place alone reads as the named guest's. */
+export const CHIEF_HOUSEHOLD = party(
+  'okonkwo',
+  'Ifeoma Okonkwo-Williams',
+  ['Kamsi Okonkwo-Williams', 'Guest of Chief Okonkwo-Williams'],
+  'Adaeze’s family',
+);
+export const CHIEF_NAMED = party(
+  'okonkwo-named',
+  'Ifeoma Okonkwo-Williams',
+  ['Kamsi Okonkwo-Williams'],
+  'Adaeze’s family',
+);
+export const CHIEF_PLACE_LEFT = party(
+  'okonkwo-place',
+  'Guest of Chief Okonkwo-Williams',
+  [],
+  'Adaeze’s family',
+);
 
 /** With Show Not sure yet and no reply too: two of the 31, each with their reply in their own words. */
 export const NOT_YET: readonly Party[] = [

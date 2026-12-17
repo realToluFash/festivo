@@ -154,8 +154,15 @@
     "signInRules.changed.footer": "Vous recevez ce message parce que vous êtes membre de l’organisation {organisation}.",
     "organisationDeleted.subject": "L’organisation {organisation} a été supprimée",
     "organisationDeleted.body": "{name} a supprimé {organisation} le {when}. Depuis, plus personne ne peut accéder ni à l’organisation, ni à ses événements, ni à leur contenu.",
+    "organisationDeleted.closed": "Soirely a fermé {organisation} le {when}, comme le permet la clause 7.4 des Conditions de Soirely. Depuis, plus personne ne peut accéder ni à l’organisation, ni à ses événements, ni à leur contenu.",
     "organisationDeleted.restore": "L’assistance Soirely peut la restaurer jusqu’au {deadline} ; ensuite, elle disparaît définitivement.",
     "organisationDeleted.footer": "Vous recevez ce message parce que vous étiez membre de l’organisation {organisation}.",
+    "messagesStopped.subject": "Les messages de {organisation} sont suspendus",
+    "messagesStopped.body": "Soirely a suspendu tous les messages de {organisation} destinés aux invités, au personnel et aux clients le {when}, comme le permet la clause 7.4 des Conditions de Soirely. Vos événements, vos invités et votre équipe ne sont pas touchés, et rien ne part par e-mail, SMS ou WhatsApp tant que Soirely n’a pas rétabli les messages.",
+    "messagesStopped.footer": "Vous recevez ce message parce que vous êtes propriétaire de {organisation}.",
+    "messagesResumed.subject": "Les messages de {organisation} peuvent repartir",
+    "messagesResumed.body": "Soirely a rétabli les messages de {organisation} le {when}. Les messages qui devaient partir pendant la suspension n’ont pas été envoyés : renvoyez ceux qui sont encore nécessaires.",
+    "messagesResumed.footer": "Vous recevez ce message parce que vous êtes propriétaire de {organisation}.",
     "organisationExport.subject": "Votre exportation est prête : {organisation}",
     "organisationExport.body": "L’archive de tout ce que détient {organisation}, que vous avez demandée le {when}, est prête. Elle se télécharge une seule fois, jusqu’au {deadline}, et uniquement par vous, depuis votre session.",
     "organisationExport.download": "Téléchargez-la : {link}",
@@ -265,5 +272,7 @@
     "retentionNotice.event": "· {event}, terminé : {day}",
     "retentionNotice.what": "Le nom et les coordonnées de chaque invité sont supprimés, pour cet événement uniquement. Sa réponse, sa place et sa part dans les décomptes, ainsi que les coûts de l’événement, sont conservés. Les données supprimées ne peuvent pas être récupérées.",
     "retentionNotice.hold": "Pour garder un événement hors de cette exécution, mettez-le en attente avant le {instant}. Un propriétaire ou un administrateur peut le faire dans Paramètres > Données et contrôle > Supprimer les données des invités après un événement, en indiquant un motif. L’événement reste hors de toutes les exécutions jusqu’à ce qu’un propriétaire ou un administrateur le libère :",
-    "retentionNotice.footer": "Vous recevez ce message parce que vous êtes propriétaire ou administrateur de l’organisation {organisation}."
+    "retentionNotice.export": "Personne ne peut mettre un événement en attente avec votre forfait. Pour conserver d’abord la liste des invités d’un événement, ouvrez sa page Invités et choisissez Exporter. Chaque événement est exporté séparément.",
+    "retentionNotice.footer": "Vous recevez ce message parce que vous êtes propriétaire ou administrateur de l’organisation {organisation}.",
+    "planEnquiry.trialEnds": "L’organisation est en essai Enterprise jusqu’au {day}."
 }

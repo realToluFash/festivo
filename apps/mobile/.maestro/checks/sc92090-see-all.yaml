@@ -5,7 +5,7 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 6000, optional: true }
 - runFlow: ../developer-menu-close.yaml
-- scrollUntilVisible: { element: { text: 'All events.*|Tout voir.*' }, direction: DOWN }
-- tapOn: { text: 'All events.*|Tout voir.*' }
+- scrollUntilVisible: { element: { text: '{{t:todayScreen.allEvents}}.*' }, direction: DOWN }
+- tapOn: { text: '{{t:todayScreen.allEvents}}.*' }
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
 - takeScreenshot: events

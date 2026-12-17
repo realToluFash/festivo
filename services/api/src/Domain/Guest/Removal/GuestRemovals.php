@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace App\Domain\Guest\Removal;
 
 use App\Audit\Auditor;
+use App\Deletion\DeletionRecorder;
 use App\Domain\Guest\GuestListPublisher;
 use App\Domain\Guest\Model\RemovedTogether;
 use App\Domain\Menu\Listener\KitchenChangeListener;
+use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
 use App\Enum\NotificationAudienceKind;
+use App\Enum\RecordedDeletionKind;
 use App\Http\Exception\ApiException;
 use App\Repository\GuestRepository;
 use App\Repository\KitchenCopyRepository;
@@ -46,6 +49,8 @@ final readonly class GuestRemovals
         private ClockInterface $clock,
         private KitchenCopyRepository $kitchenCopyRepository,
         private KitchenChangeListener $kitchenChangeListener,
+        private DeletionRecorder $deletionRecorder,
+        private GuestMessagesChanged $guestMessagesChanged,
     ) {
     }
 
@@ -71,6 +76,7 @@ final readonly class GuestRemovals
                 $person->remove($at, $by);
             }
 
+            $this->deletionRecorder->deleted(RecordedDeletionKind::Guest, [$guest->getId()], $at, $by->getId());
             $this->entityManager->flush();
         });
 
@@ -117,6 +123,7 @@ final readonly class GuestRemovals
                 }
             }
 
+            $this->deletionRecorder->deleted(RecordedDeletionKind::Guest, Vec\map($hosts, static fn (Guest $host): Uuid => $host->getId()), $at, $by->getId(), $removal);
             $this->entityManager->flush();
 
             return new RemovedTogether($removal->toRfc4122(), Iter\count($hosts), $companions, Iter\count(Vec\unique($guestIds)) - Iter\count($found), $stayed);
@@ -145,12 +152,14 @@ final readonly class GuestRemovals
                 }
             }
 
+            $this->deletionRecorder->putBack(RecordedDeletionKind::Guest, Vec\map($hosts, static fn (Guest $host): Uuid => $host->getId()), $this->clock->now());
             $this->entityManager->flush();
 
             return Iter\count($hosts);
         });
 
         $this->guestListPublisher->publish($event);
+        $this->guestMessagesChanged->onEvent($event->getId()->toRfc4122());
 
         return $undone;
     }
@@ -183,12 +192,14 @@ final readonly class GuestRemovals
                 $person->undoRemoval();
             }
 
+            $this->deletionRecorder->putBack(RecordedDeletionKind::Guest, [$guest->getId()], $this->clock->now());
             $this->entityManager->flush();
 
             return $guest;
         });
 
         $this->guestListPublisher->publish($event);
+        $this->guestMessagesChanged->onEvent($event->getId()->toRfc4122());
 
         return $guest;
     }

@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useRef,
+  useState,
 } from 'react';
 import {
   Pressable,
@@ -24,6 +25,7 @@ import { Initials } from '../../components/Initials.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
+import { useShell } from '../../components/settingsShell.ts';
 import { Sheet } from '../../components/Sheet.tsx';
 import { TextAction, TurningMark } from '../../components/SummaryRows.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
@@ -50,6 +52,7 @@ import {
   cardScale,
   chairPillAt,
   chairPoints,
+  chairTarget,
   detailOf,
   free,
   turn,
@@ -64,6 +67,7 @@ import {
   type Seating,
   accName,
   cardMarks,
+  cardChairTargets,
   chairMarks,
   chairChosenWords,
   chairWord,
@@ -71,6 +75,7 @@ import {
   editable,
   hexOf,
   isPickedChair,
+  litNow,
   listed,
   seatedWords,
   ofWords,
@@ -78,6 +83,7 @@ import {
   partyOf,
   partySize,
   partyWho,
+  seatable,
   sectionName,
   sectionOf,
   shapeWord,
@@ -90,9 +96,13 @@ import {
   ShapeTile,
   SheetTitle,
   StateMark,
+  markOf,
   Swatch,
 } from './SeatingParts.tsx';
 import { RoomDrawing } from './SeatingRoom.tsx';
+import { useAssistant } from '../assistant/AssistantState.tsx';
+import { formOf } from '../assistant/assistantModel.ts';
+import { SP, proposedIn, proposedLine, proposedName } from '../assistant/seatProposal.ts';
 import { type Item, ORG } from './SeatingSample.ts';
 import { W, say } from './SeatingWords.ts';
 
@@ -105,6 +115,7 @@ function sectionOrder(m: Seating, it: Item): number {
 
 /** The Tables view (sc-4013): a card per table by section then name, each its chairs in order, not to scale; a tap chooses or seats. */
 export function TablesView({ m, go, top }: { m: Seating; go: Go; top: number }) {
+  const lit = litNow(m);
   const its = m.items
     .filter((it) => m.tableFilter == null || it.sec === m.tableFilter)
     .sort(
@@ -136,8 +147,9 @@ export function TablesView({ m, go, top }: { m: Seating; go: Go; top: number }) 
             key={it.id}
             m={m}
             it={it}
-            lit={m.lit.includes(it.id) || m.chosen === it.id}
+            lit={lit.includes(it.id) || m.chosen === it.id}
             onPress={() => go({ type: 'tapItem', id: it.id })}
+            onChair={(chair) => go({ type: 'tapChair', id: it.id, chair })}
           />
         ))}
       </View>
@@ -178,11 +190,13 @@ function TableCard({
   it,
   lit,
   onPress,
+  onChair,
 }: {
   m: Seating;
   it: Item;
   lit: boolean;
   onPress: () => void;
+  onChair: (chair: number) => void;
 }) {
   const w = CARD_DRAWING_W;
   const h = CARD_DRAWING_H;
@@ -190,6 +204,7 @@ function TableCard({
   const sec = sectionOf(m, it.sec);
   const choices = choicesOn(m, it.id);
   const marks = cardMarks(choices);
+  const [drawnAt, setDrawnAt] = useState<{ x: number; y: number } | null>(null);
   return (
     <View style={styles.cardRoom}>
       <Pressable
@@ -197,7 +212,14 @@ function TableCard({
         style={({ pressed }) => [styles.card, lit && styles.cardLit, pressed && styles.pressed]}
         accessibilityRole="button"
         accessibilityState={{ selected: lit }}
-        accessibilityLabel={accName(m, it)}
+        accessibilityLabel={[
+          accName(m, it),
+          ...it.chairs.flatMap((chair, i) =>
+            chair.state === 'empty' && chair.proposed != null
+              ? [proposedName(i + 1, chair.proposed, it.name)]
+              : [],
+          ),
+        ].join('. ')}
         testID={`seating.card.${it.id}`}
       >
         <View style={styles.cardHead}>
@@ -214,7 +236,11 @@ function TableCard({
             {sectionName(m, it)}
           </Text>
         </View>
-        <View style={{ width: w, height: h }}>
+        <ProposedLine it={it} />
+        <View
+          style={{ width: w, height: h }}
+          onLayout={(e) => setDrawnAt({ x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y })}
+        >
           <RoomDrawing
             m={{ ...m, wallAt: null }}
             v={{ s, ox: w / 2 - it.x * s, oy: h / 2 - it.y * s }}
@@ -228,6 +254,30 @@ function TableCard({
           {detailOf(s) !== 'out' && <SeatRings it={it} s={s} w={w} h={h} choices={choices} />}
         </View>
       </Pressable>
+      {drawnAt != null &&
+        cardChairTargets(m, it).map(({ chair, mine }) => {
+          const target = chairTarget(it, chair, s);
+          return (
+            <Pressable
+              key={chair}
+              onPress={() => onChair(chair)}
+              accessibilityElementsHidden={mine}
+              importantForAccessibility={mine ? 'no-hide-descendants' : 'yes'}
+              accessibilityRole={mine ? undefined : 'button'}
+              accessibilityLabel={
+                mine ? undefined : `${it.name}, ${say.chairName(chair + 1, chairWord(it, chair))}`
+              }
+              style={{
+                position: 'absolute',
+                left: drawnAt.x + w / 2 + target.x - target.side / 2,
+                top: drawnAt.y + h / 2 + target.y - target.side / 2,
+                width: target.side,
+                height: target.side,
+              }}
+              testID={`seating.card.${it.id}.chair.${chair}`}
+            />
+          );
+        })}
       {marks.rings.map((one, k) => (
         <CardRing
           key={k}
@@ -448,10 +498,12 @@ function Revealed({
   );
 }
 
-/** sc-4016's List: With space, Full and All with counts; every fact the room shows as text, a row opening to its chairs. */
+/** sc-4016's List: With space, Full and All with counts; every fact the room shows as text, a row opening to its chairs. Beside the assistant's panel on its side each row is one column (sc-147449). */
 export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
+  const { layout } = useShell();
+  const assistant = useAssistant();
+  const beside = formOf(layout) === 'panel' && assistant?.open === true;
   const party = partyOf(m, m.picked);
-  const manage = editable(m);
   const shown = listed(m.items, m.listTab);
   const targets = useRef<Record<string, ViewInstance | null>>({});
   const shortRow = useRef<ViewInstance>(null);
@@ -514,18 +566,20 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
             </Text>
           </View>
         )}
-        <View style={styles.header}>
-          {[W.name, W.section, W.seats, W.seated].map((word, i) => (
-            <Text
-              key={word}
-              size={12.5}
-              weight="semibold"
-              style={[styles.secondary, { flex: COLUMN[i] }]}
-            >
-              {word}
-            </Text>
-          ))}
-        </View>
+        {!beside && (
+          <View style={styles.header}>
+            {[W.name, W.section, W.seats, W.seated].map((word, i) => (
+              <Text
+                key={word}
+                size={12.5}
+                weight="semibold"
+                style={[styles.secondary, { flex: COLUMN[i] }]}
+              >
+                {word}
+              </Text>
+            ))}
+          </View>
+        )}
         {shown.map((it) => {
           const open = m.listOpen === it.id;
           const short = m.pop?.kind === 'short' && m.pop.id === it.id && party != null;
@@ -543,10 +597,15 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
                   style={styles.listMain}
                   accessibilityRole="button"
                   accessibilityState={{ expanded: open }}
-                  accessibilityLabel={[accName(m, it), seatedWords(it)].filter(Boolean).join('. ')}
+                  accessibilityLabel={[
+                    accName(m, it) + (proposedIn(it) === 0 ? '' : SP.tableProposed(proposedIn(it))),
+                    seatedWords(it),
+                  ]
+                    .filter(Boolean)
+                    .join('. ')}
                   testID={`seating.list.${it.id}`}
                 >
-                  <View style={[styles.nameCell, { flex: COLUMN[0] }]}>
+                  <View style={[styles.nameCell, { flex: beside ? 1 : COLUMN[0] }]}>
                     <ShapeTile
                       kind={it.kind}
                       hex={
@@ -577,31 +636,58 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
                           </View>
                         )}
                       </View>
+                      {beside && (
+                        <Text
+                          size={14}
+                          weight="semibold"
+                          accessible={false}
+                          style={styles.figures}
+                          testID={`seating.list.line.${it.id}`}
+                        >
+                          {say.listLine(ofWords(it), sectionName(m, it))}
+                        </Text>
+                      )}
+                      {beside && seatedWords(it) !== '' && (
+                        <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
+                          {seatedWords(it)}
+                        </Text>
+                      )}
+                      <ProposedLine it={it} />
                     </View>
                   </View>
-                  <Text size={14} weight="medium" accessible={false} style={{ flex: COLUMN[1] }}>
-                    {sectionName(m, it)}
-                  </Text>
-                  <Text
-                    size={14.5}
-                    weight="semibold"
-                    accessible={false}
-                    style={[styles.figures, { flex: COLUMN[2] }]}
-                  >
-                    {ofWords(it)}
-                  </Text>
-                  <Text
-                    size={14}
-                    weight="medium"
-                    accessible={false}
-                    style={[styles.secondary, { flex: COLUMN[3] }]}
-                  >
-                    {seatedWords(it)}
-                  </Text>
+                  {!beside && (
+                    <>
+                      <Text
+                        size={14}
+                        weight="medium"
+                        accessible={false}
+                        style={{ flex: COLUMN[1] }}
+                      >
+                        {sectionName(m, it)}
+                      </Text>
+                      <Text
+                        size={14.5}
+                        weight="semibold"
+                        accessible={false}
+                        style={[styles.figures, { flex: COLUMN[2] }]}
+                      >
+                        {ofWords(it)}
+                      </Text>
+                      <Text
+                        size={14}
+                        weight="medium"
+                        accessible={false}
+                        style={[styles.secondary, { flex: COLUMN[3] }]}
+                      >
+                        {seatedWords(it)}
+                      </Text>
+                    </>
+                  )}
                 </Pressable>
-                {party != null && manage && (
+                {party != null && seatable(m) && (
                   <Pill
                     label={W.seatHere}
+                    kind={m.offline ? 'off' : 'primary'}
                     full={false}
                     height={tokens.sizeHit}
                     accessibilityLabel={`${W.seatHere}, ${it.name}`}
@@ -652,6 +738,7 @@ function ShortChoice({
         />
         <Pill
           label={say.seatJust(lead)}
+          kind={m.offline ? 'off' : 'primary'}
           full={false}
           height={tokens.sizeHit}
           onPress={() => go({ type: 'seatJust' })}
@@ -659,6 +746,22 @@ function ShortChoice({
         />
       </View>
     </Revealed>
+  );
+}
+
+/** A table's dashed seats in words, under its name on a Tables card and a List row (sc-147449). */
+export function ProposedLine({ it }: { it: Item }) {
+  const line = proposedLine(
+    it.chairs.flatMap((c) => (c.state === 'empty' && c.proposed != null ? [c.proposed] : [])),
+  );
+  if (line == null) return null;
+  return (
+    <View style={styles.cardSection} testID={`seating.proposed.${it.id}`}>
+      <StateMark state="proposed" side={16} />
+      <Text size={13} weight="semibold" accessible={false} style={styles.grow}>
+        {line}
+      </Text>
+    </View>
   );
 }
 
@@ -678,7 +781,7 @@ function ListChair({ m, go, it, index }: { m: Seating; go: Go; it: Item; index: 
   ));
   const inside = (
     <>
-      <StateMark state={chair.state} side={20} />
+      <StateMark state={markOf(chair)} side={20} />
       <Text
         size={14}
         weight="semibold"
@@ -730,9 +833,10 @@ function ListChair({ m, go, it, index }: { m: Seating; go: Go; it: Item; index: 
             {W.beingMoved}
           </Text>
         )}
-        {party != null && manage && !own && chair.state === 'empty' && (
+        {party != null && seatable(m) && !own && chair.state === 'empty' && (
           <Pill
             label={W.seatHere}
+            kind={m.offline ? 'off' : 'primary'}
             full={false}
             height={tokens.sizeHit}
             accessibilityLabel={`${W.seatHere}, ${named}`}
@@ -740,10 +844,10 @@ function ListChair({ m, go, it, index }: { m: Seating; go: Go; it: Item; index: 
             testID={`seating.chair.seatHere.${index}`}
           />
         )}
-        {party != null && manage && !own && chair.state === 'taken' && (
+        {party != null && seatable(m) && !own && chair.state === 'taken' && (
           <Pill
             label={W.swap}
-            kind="secondary"
+            kind={m.offline ? 'off' : 'secondary'}
             full={false}
             height={tokens.sizeHit}
             accessibilityLabel={`${W.swap}, ${named}`}

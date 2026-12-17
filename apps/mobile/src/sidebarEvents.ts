@@ -53,6 +53,14 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/** What the last read of this organisation's events listed, without reading again: Today reads them itself (sc-87600). */
+export function useListedEvents(
+  accountId: string | undefined,
+  organisationId: string | undefined,
+): readonly ShownEvent[] {
+  return useSyncExternalStore(subscribe, () => listedFor(accountId, organisationId));
+}
+
 /** The person's events in this organisation, read again each time a framed place comes into focus; a failed read keeps what was listed, and another organisation's list is never shown. */
 export function useSidebarEvents(
   accountId: string | undefined,
@@ -70,5 +78,5 @@ export function useSidebarEvents(
     }, [accountId, organisationId]),
   );
 
-  return useSyncExternalStore(subscribe, () => listedFor(accountId, organisationId));
+  return useListedEvents(accountId, organisationId);
 }

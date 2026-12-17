@@ -13,9 +13,12 @@ import {
   legalWords,
   SAMPLE_MARK,
   documentFor,
+  isSignedIn,
+  isUnpublished,
   legalLang,
   legalPath,
   sampleLang,
+  unpublishedLine,
   updatedLine,
 } from './legal.ts';
 import './legal.css';
@@ -46,32 +49,46 @@ function LegalBoard({ doc, state }: { doc: LegalDoc; state: string }) {
       <header className="demo-page-header">
         <Brand lockup />
         {/* Signed in, the same frame: no sign-in, no app header, and no way in to offer. */}
-        {state !== 'signed-in' && (
+        {!isSignedIn(state) && (
           <div className="demo-page-new">
             <NewHere />
           </div>
         )}
       </header>
       <main id="content" className="demo-page-main">
-        <article className="legal-column">
-          <div className="legal-heading">
-            <h1>{text.title}</h1>
-            <p className="legal-updated">{updatedLine(lang)}</p>
-          </div>
-          <aside className="legal-sample" lang="en" aria-label="Demo">
-            <p className="legal-sample-title">{SAMPLE_MARK[doc]}.</p>
-            <p>
-              It shows how a long document is set on this page. Soirely’s own text replaces every
-              word.
-              {lang !== shown && ' The demo writes the sample in English and French only.'}
-            </p>
-          </aside>
-          <div className="legal-body">
-            {text.blocks.map((block, index) => (
-              <Part key={index} block={block} lang={lang} />
-            ))}
-          </div>
-        </article>
+        {isUnpublished(state) ? (
+          <article className="legal-column">
+            <div className="legal-heading">
+              <h1>{doc === 'terms' ? words.terms : words.privacy}</h1>
+              <p className="legal-unpublished">{unpublishedLine(doc, lang)}</p>
+            </div>
+            {lang !== shown && (
+              <aside className="legal-sample" lang="en" aria-label="Demo">
+                <p>The demo writes this line in English and French only.</p>
+              </aside>
+            )}
+          </article>
+        ) : (
+          <article className="legal-column">
+            <div className="legal-heading">
+              <h1>{text.title}</h1>
+              <p className="legal-updated">{updatedLine(lang)}</p>
+            </div>
+            <aside className="legal-sample" lang="en" aria-label="Demo">
+              <p className="legal-sample-title">{SAMPLE_MARK[doc]}.</p>
+              <p>
+                It shows how a long document is set on this page. Soirely’s own text replaces every
+                word.
+                {lang !== shown && ' The demo writes the sample in English and French only.'}
+              </p>
+            </aside>
+            <div className="legal-body">
+              {text.blocks.map((block, index) => (
+                <Part key={index} block={block} lang={lang} />
+              ))}
+            </div>
+          </article>
+        )}
       </main>
       <I18nextProvider i18n={local}>
         <PageFooter language={lang} onChoose={(code) => setLang(legalLang(code))} shown={lang} />

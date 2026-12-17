@@ -18,7 +18,6 @@ use App\Repository\EventRepository;
 use App\Repository\GuestGroupRepository;
 use App\Repository\SavedAudienceRepository;
 use Collator;
-use Doctrine\DBAL\Connection;
 use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
@@ -36,7 +35,6 @@ final readonly class AudiencesController
         private SavedAudienceRepository $savedAudienceRepository,
         private SavedAudienceEditor $savedAudienceEditor,
         private GuestConditions $guestConditions,
-        private Connection $connection,
     ) {
     }
 
@@ -47,17 +45,7 @@ final readonly class AudiencesController
     {
         $event = $this->event($eventId);
         $conditions = $this->conditions($request, $event);
-        [$matching, $parameters] = GuestConditions::where($conditions);
-        $rows = $this->connection->fetchAllAssociative(
-            <<<'SQL'
-                SELECT g.id, g.full_name, g.email, g.mobile FROM guests g
-                WHERE g.event_id = :event
-                  AND g.host_id IS NULL
-                  AND g.removed_at IS NULL
-                  AND
-                SQL . ' ' . $matching,
-            [...$parameters, 'event' => $event->getId()->toRfc4122()],
-        );
+        $rows = $this->guestConditions->matching($event, $conditions);
         $collator = new Collator('root');
         $guests = Vec\sort(
             Vec\map($rows, static fn (array $row): array => [

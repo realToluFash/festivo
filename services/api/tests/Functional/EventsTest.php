@@ -90,6 +90,7 @@ final class EventsTest extends ApiTestCase
         self::assertSame('NGN', $event['currency']);
         self::assertSame(2, $event['dayCount']);
         self::assertSame($this->organisation->getId()->toRfc4122(), $event['organisationId']);
+        self::assertSame($this->organisation->getCountryCode(), $event['organisationCountry']);
 
         self::assertSame($event, $this->event($this->as($this->owner, 'GET', '/api/events/' . $event['id'])));
     }
@@ -2101,7 +2102,7 @@ final class EventsTest extends ApiTestCase
     /**
      * Made live while its end is ahead, then moved to `$startsAt` and `$endsAt` in the database, as time would.
      *
-     * @return array{id: string, organisationId: string, name: string, type: string, status: string, startsAt: string, endsAt: string, timeZone: string, dayCount: int, currency: string, cover: null, venue: mixed, arrivalNote: ?string, replyBy: ?string, repliesCloseAt: ?string, repliesClosedOn: ?string, hosts: list<string>, thankYou: ?string, madeLiveAt: ?string, pausedAt: ?string, phase: string, concludedAt: ?string, deleteRefusedBecause: ?string, createdAt: string, permissions: list<string>, roleOnEvent: ?string}
+     * @return array{id: string, organisationId: string, organisationCountry: string, name: string, type: string, status: string, startsAt: string, endsAt: string, timeZone: string, dayCount: int, currency: string, cover: null, venue: mixed, arrivalNote: ?string, guestsCanWrite: bool, replyBy: ?string, repliesCloseAt: ?string, repliesClosedOn: ?string, hosts: list<string>, thankYou: ?string, madeLiveAt: ?string, pausedAt: ?string, phase: string, concludedAt: ?string, deleteRefusedBecause: ?string, createdAt: string, permissions: list<string>, roleOnEvent: ?string}
      */
     private function live(string $startsAt, string $endsAt): array
     {
@@ -2157,13 +2158,14 @@ final class EventsTest extends ApiTestCase
     /**
      * @param array<string, mixed> $body
      *
-     * @return array{id: string, organisationId: string, name: string, type: string, status: string, startsAt: string, endsAt: string, timeZone: string, dayCount: int, currency: string, cover: null, venue: mixed, arrivalNote: ?string, replyBy: ?string, repliesCloseAt: ?string, repliesClosedOn: ?string, hosts: list<string>, thankYou: ?string, madeLiveAt: ?string, pausedAt: ?string, phase: string, concludedAt: ?string, deleteRefusedBecause: ?string, createdAt: string, permissions: list<string>, roleOnEvent: ?string}
+     * @return array{id: string, organisationId: string, organisationCountry: string, name: string, type: string, status: string, startsAt: string, endsAt: string, timeZone: string, dayCount: int, currency: string, cover: null, venue: mixed, arrivalNote: ?string, guestsCanWrite: bool, replyBy: ?string, repliesCloseAt: ?string, repliesClosedOn: ?string, hosts: list<string>, thankYou: ?string, madeLiveAt: ?string, pausedAt: ?string, phase: string, concludedAt: ?string, deleteRefusedBecause: ?string, createdAt: string, permissions: list<string>, roleOnEvent: ?string}
      */
     private function event(array $body): array
     {
         return Type\shape([
             'id' => Type\string(),
             'organisationId' => Type\string(),
+            'organisationCountry' => Type\string(),
             'name' => Type\string(),
             'type' => Type\string(),
             'status' => Type\string(),
@@ -2175,6 +2177,7 @@ final class EventsTest extends ApiTestCase
             'cover' => Type\null(),
             'venue' => Type\mixed(),
             'arrivalNote' => Type\nullable(Type\string()),
+            'guestsCanWrite' => Type\bool(),
             'replyBy' => Type\nullable(Type\string()),
             'repliesCloseAt' => Type\nullable(Type\string()),
             'repliesClosedOn' => Type\nullable(Type\string()),

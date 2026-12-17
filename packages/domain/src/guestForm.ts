@@ -232,3 +232,10 @@ export function placesTo(
 export function namedCount(names: readonly (string | null)[]): number {
   return names.filter((name) => !blank(name)).length;
 }
+
+export function companionNameOrNull(companion: {
+  fullName: string | null;
+  erased?: boolean | undefined;
+}): string | null {
+  return companion.erased === true ? null : companion.fullName;
+}

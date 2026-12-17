@@ -13,11 +13,12 @@ import {
   schemeToFollow,
   useAccountChoice,
 } from '../../src/colourScheme.ts';
-import { AppFrame, FrameTop, besideRow } from '../../src/components/AppFrame.tsx';
+import { AppFrame, FrameTop } from '../../src/components/AppFrame.tsx';
+import { besideRow } from '../../src/components/BesideBack.tsx';
 import { bodyEdges } from '../../src/components/bodyEdges.ts';
 import { PANE_TITLE_ROW, SETTINGS_PAGE, titleFoot } from '../../src/components/listFrame.ts';
 import { ColoursScreen } from '../../src/components/ColoursScreen.tsx';
-import { useReadOut } from '../../src/components/ReadOut.tsx';
+import { onceSendingSaid, useReadOut } from '../../src/components/ReadOut.tsx';
 import { SchemeCard } from '../../src/components/SchemeParts.tsx';
 import { Screen } from '../../src/components/Screen.tsx';
 import { SettingsSplit, useBackToSettings } from '../../src/components/SettingsList.tsx';
@@ -111,6 +112,7 @@ export default function Personalisation() {
       return;
     }
 
+    await onceSendingSaid(t('personalisation.saving'));
     const follow = schemeToFollow(chosen, schemeAtLaunch);
     if (follow != null && !(await restartIn(follow, PERSONALISATION_LANDING))) {
       setColours({ picked, phase: 'failed' });

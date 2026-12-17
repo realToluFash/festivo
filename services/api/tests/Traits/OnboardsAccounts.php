@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Traits;
 
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Organisation\Terms\TermsInForce;
 use App\Domain\User\Onboarding\AccountCompleteness;
 use App\Entity\User;
 use App\Enum\AccountOrigin;
@@ -29,7 +30,8 @@ trait OnboardsAccounts
             && !self::service(AccountCompleteness::class)->hasOrganisation($user);
 
         if ($needsOrganisation) {
-            self::service(OrganisationFounder::class)->found($user, 'Test Events', 'NG', 'Africa/Lagos');
+            $termsInForce = self::service(TermsInForce::class)->effectiveOn?->format('Y-m-d');
+            self::service(OrganisationFounder::class)->found($user, 'Test Events', 'NG', 'Africa/Lagos', $termsInForce);
         }
 
         self::service(EntityManagerInterface::class)->flush();

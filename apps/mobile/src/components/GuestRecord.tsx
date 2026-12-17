@@ -9,7 +9,15 @@ import {
   type TaggedGuest,
   repliedThemselves,
 } from '@soirely/api-client';
-import { REPLY_KEY, companionShown, replyDate, startTicks } from '@soirely/domain';
+import {
+  REPLY_KEY,
+  companionShown,
+  holderStartsComing,
+  isHousehold,
+  nobodyTicked,
+  replyDate,
+  startTicks,
+} from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -25,6 +33,7 @@ import { RadioMark } from './RadioMark.tsx';
 import { ReplyMark } from './ReplyMark.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Quote } from './PasteReply.tsx';
+import { readOut } from './ReadOut.tsx';
 import { FocusedScreen } from './SummaryOverlays.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 
@@ -58,6 +67,8 @@ export function GuestRecord({
   const [answer, setAnswer] = useState<GuestAnswer | null>(null);
   const [how, setHow] = useState<GuestReplyHow | null>(message == null ? null : 'message');
   const [ticked, setTicked] = useState(() => startTicks(given));
+  const [holder, setHolder] = useState(() => holderStartsComing(given));
+  const [nobody, setNobody] = useState(false);
   const [all, setAll] = useState(false);
   const [tried, setTried] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -67,11 +78,17 @@ export function GuestRecord({
   const firstHow = useRef<ViewInstance>(null);
   const replace = useRef<TextHandle>(null);
   const names = guest.companions.map((one) => one.fullName);
+  const household = isHousehold(guest);
   const noAnswer = tried && answer == null;
   const noHow = tried && how == null;
 
   const focus = (ref: RefObject<ScreenReaderTarget | null>) =>
     setTimeout(() => moveScreenReaderFocus(ref.current), 300);
+
+  function tickWho() {
+    setNobody(true);
+    readOut(t('guestList.householdTickWho'), { interrupts: true });
+  }
 
   async function send(chosen: GuestAnswer, told: GuestReplyHow, confirmed: boolean) {
     setRefusal(null);
@@ -85,12 +102,18 @@ export function GuestRecord({
             chosen === 'coming'
               ? guest.companions.map((one) => ({ id: one.id, coming: ticked.has(one.id) }))
               : [],
+          ...(household && chosen === 'coming' ? { coming: holder } : {}),
           replace: confirmed,
         }),
       );
     } catch (error) {
       if (error instanceof ApiUnreachableError) setRefusal('offline');
       else if (error instanceof ApiError && error.status === 404) onGone();
+      else if (
+        error instanceof ApiError &&
+        (error.problem.violations ?? []).some((one) => one.propertyPath === 'companions')
+      )
+        tickWho();
       else if (error instanceof ApiError && error.is('reply_is_theirs')) {
         try {
           setGuest((await api.guest(eventId, guest.id)).guest);
@@ -109,6 +132,10 @@ export function GuestRecord({
     setTried(true);
     if (answer == null || how == null) {
       focus(answer == null ? firstAnswer : firstHow);
+      return;
+    }
+    if (household && nobodyTicked(answer, ticked.size + (holder ? 1 : 0))) {
+      tickWho();
       return;
     }
     if (repliedThemselves(guest)) {
@@ -134,6 +161,7 @@ export function GuestRecord({
       onCancel={onClose}
       cancelTestID="guest.record.cancel"
       opener={opener}
+      docked
       gap={18}
       testID="guest.record"
     >
@@ -187,7 +215,10 @@ export function GuestRecord({
           <Pressable
             key={one}
             ref={at === 0 ? firstAnswer : undefined}
-            onPress={() => setAnswer(one)}
+            onPress={() => {
+              setNobody(false);
+              setAnswer(one);
+            }}
             style={({ pressed }) => [
               styles.answer,
               answer === one && styles.lit,
@@ -254,7 +285,53 @@ export function GuestRecord({
         </View>
         {noHow && <AlertLine text={t('guestList.chooseHow')} />}
       </View>
-      {answer === 'coming' && guest.companions.length > 0 && (
+      {answer === 'coming' && household && (
+        <View style={styles.tight} testID="guest.record.household">
+          <Legend text={t('guestList.householdWhoComing')} />
+          <Text size={14} weight="medium" style={[styles.secondary, styles.lines]}>
+            {t('guestList.householdRecordPlaces', {
+              count: ticked.size + (holder ? 1 : 0),
+              people: guest.companions.length + 1,
+            })}
+          </Text>
+          <CheckRow
+            label={guest.fullName}
+            line={t('guestList.invitationHolderLine', {
+              reply: t(REPLY_KEY[holder ? 'coming' : 'notComing']),
+            })}
+            on={holder}
+            onPress={() => {
+              setNobody(false);
+              setHolder(!holder);
+            }}
+            testID="guest.record.holder"
+          />
+          {guest.companions.map((one, at) => {
+            const on = ticked.has(one.id);
+
+            return (
+              <CheckRow
+                key={one.id}
+                label={companionShown(t, guest.fullName, names, at)}
+                line={t(REPLY_KEY[on ? 'coming' : 'notComing'])}
+                on={on}
+                onPress={() => {
+                  setNobody(false);
+                  setTicked((was) => {
+                    const next = new Set(was);
+                    if (on) next.delete(one.id);
+                    else next.add(one.id);
+                    return next;
+                  });
+                }}
+                testID={`guest.record.companion.${at}`}
+              />
+            );
+          })}
+          {nobody && <AlertLine text={t('guestList.householdTickWho')} />}
+        </View>
+      )}
+      {answer === 'coming' && !household && guest.companions.length > 0 && (
         <View style={styles.tight}>
           <Legend text={t('guestList.whoComing')} />
           <Text size={14} weight="medium" style={[styles.secondary, styles.lines]}>
@@ -264,12 +341,13 @@ export function GuestRecord({
             })}
           </Text>
           {guest.companions.map((one, at) => {
-            const label = companionShown(t, guest.fullName, names, at);
             const on = ticked.has(one.id);
 
             return (
-              <Pressable
+              <CheckRow
                 key={one.id}
+                label={companionShown(t, guest.fullName, names, at)}
+                on={on}
                 onPress={() =>
                   setTicked((was) => {
                     const next = new Set(was);
@@ -278,19 +356,8 @@ export function GuestRecord({
                     return next;
                   })
                 }
-                style={({ pressed }) => [styles.check, pressed && styles.pressed]}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: on }}
-                accessibilityLabel={label}
                 testID={`guest.record.companion.${at}`}
-              >
-                <View style={[styles.box, on && styles.boxOn]}>
-                  {on && <Glyph name="tick" size={15} ink={tokens.colorInkOnDark} weight={3} />}
-                </View>
-                <Text size={16} weight="semibold" accessible={false} style={styles.grow}>
-                  {label}
-                </Text>
-              </Pressable>
+              />
             );
           })}
         </View>
@@ -301,6 +368,45 @@ export function GuestRecord({
         </Text>
       )}
     </FocusedScreen>
+  );
+}
+
+function CheckRow({
+  label,
+  line,
+  on,
+  onPress,
+  testID,
+}: {
+  label: string;
+  line?: string;
+  on: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.check, pressed && styles.pressed]}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={line == null ? label : `${label}, ${line}`}
+      testID={testID}
+    >
+      <View style={[styles.box, on && styles.boxOn]}>
+        {on && <Glyph name="tick" size={15} ink={tokens.colorInkOnDark} weight={3} />}
+      </View>
+      <View style={styles.grow}>
+        <Text size={16} weight="semibold" accessible={false}>
+          {label}
+        </Text>
+        {line != null && (
+          <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
+            {line}
+          </Text>
+        )}
+      </View>
+    </Pressable>
   );
 }
 

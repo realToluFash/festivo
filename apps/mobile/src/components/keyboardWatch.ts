@@ -5,6 +5,7 @@ import {
   type HostInstance,
   Keyboard,
   type KeyboardEvent,
+  LayoutAnimation,
   Platform,
   TextInput,
   type TextInputInstance,
@@ -39,10 +40,10 @@ export function keyboardTopNow(origin: number): number | null {
   return screenY == null ? null : keyboardInWindow(screenY, origin);
 }
 
-/** Calls `changed` with the keyboard's new top edge each time the keys go up, move or go down. `ahead` hears them as iOS's avoiding view does, on the Will events, so what it pads clears the keys as they rise; there a screenY of 0 is Prefer Cross-Fade Transitions' report, which places no keys. Returns the unsubscribe. */
+/** Calls `changed` with the keyboard's new top edge each time the keys go up, move or go down, and the event that said so. `ahead` hears them as iOS's avoiding view does, on the Will events, so what it pads clears the keys as they rise; there a screenY of 0 is Prefer Cross-Fade Transitions' report, which places no keys. Returns the unsubscribe. */
 export function watchKeyboardTop(
   origin: () => number,
-  changed: (top: number | null) => void,
+  changed: (top: number | null, event: KeyboardEvent) => void,
   { ahead = false }: { ahead?: boolean } = {},
 ): () => void {
   const ios = Platform.OS === 'ios';
@@ -51,7 +52,7 @@ export function watchKeyboardTop(
   const keysAt = (event: KeyboardEvent) => {
     up = true;
     const { screenY } = event.endCoordinates;
-    changed(will && screenY <= 0 ? null : keyboardInWindow(screenY, origin()));
+    changed(will && screenY <= 0 ? null : keyboardInWindow(screenY, origin()), event);
   };
   const shown = Keyboard.addListener(will ? 'keyboardWillShow' : 'keyboardDidShow', keysAt);
   // The iPad's hide key shrinks the keys to their bar and says so only as a frame change (sc-67886).
@@ -60,9 +61,9 @@ export function watchKeyboardTop(
         if (up) keysAt(event);
       })
     : null;
-  const hidden = Keyboard.addListener(will ? 'keyboardWillHide' : 'keyboardDidHide', () => {
+  const hidden = Keyboard.addListener(will ? 'keyboardWillHide' : 'keyboardDidHide', (event) => {
     up = false;
-    changed(null);
+    changed(null, event);
   });
 
   return () => {
@@ -90,6 +91,51 @@ export function useKeyboardTopAhead(): number | null {
   return top;
 }
 
+/** What the keys cover of a window `height` tall from its foot, heard as `useKeyboardTopAhead` and eased with the keys on iOS. A null `height`, a window not on screen, hears nothing: an easing configured here applies to the whole app's next layout. Counted only while `keysUp`, the window's own `useKeysUp`: Keyboard.isVisible() holds until the Did hide, so a window shown between the Will and the Did would read keys already gone, and hear nothing clear them. Not KeyboardAvoidingView: it works its padding out after an await, and a report landing late padded the iPad's whole window (sc-149666). */
+export function useWindowKeysCover(height: number | null, keysUp: boolean): number {
+  const [top, setTop] = useState(() => keyboardTopNow(0));
+  const heightNow = useRef(height);
+  const keysUpNow = useRef(keysUp);
+  useEffect(() => {
+    heightNow.current = height;
+    keysUpNow.current = keysUp;
+  });
+  const on = height != null;
+  const [wasOn, setWasOn] = useState(on);
+  if (on !== wasOn) {
+    setWasOn(on);
+    if (on) setTop(keyboardTopNow(0));
+  }
+
+  useEffect(() => {
+    if (!on) return undefined;
+    let was = keysUpNow.current ? keyboardTopNow(0) : null;
+
+    return watchKeyboardTop(
+      () => 0,
+      (next, event) => {
+        const windowHeight = heightNow.current;
+        const moves =
+          windowHeight != null &&
+          keysOver({ y: 0, height: windowHeight }, next) !==
+            keysOver({ y: 0, height: windowHeight }, was);
+        was = next;
+        if (Platform.OS === 'ios' && moves && event.duration) {
+          const duration = Math.max(event.duration, 10);
+          LayoutAnimation.configureNext({
+            duration,
+            update: { duration, type: LayoutAnimation.Types[event.easing] ?? 'keyboard' },
+          });
+        }
+        setTop(next);
+      },
+      { ahead: true },
+    );
+  }, [on]);
+
+  return height == null || !keysUp ? 0 : keysOver({ y: 0, height }, top);
+}
+
 /** What the keys cover of `ref`'s view from its bottom up, and the room left above them (null while they are down). Not KeyboardAvoidingView, which reads the view's frame from its parent: wrong below a header, beside a list or in a sheet (sc-31370). `measure` is the view's onLayout. */
 export function useKeysCover(
   ref: RefObject<ViewInstance | null>,
@@ -103,7 +149,7 @@ export function useKeysCover(
     on?: boolean;
     /** Where the view starts on screen beyond what it measures: inside a sheet it measures from the sheet's own top. */
     offset?: number;
-    /** How far iOS's bar over a hardware keyboard reaches up the screen, as useBarOver hears it: covered while iOS says the keys are down, which holds through a refusal's blur only because useBarOver keeps the bar for BAR_GONE_MS while a field takes the focus again (sc-121298). */
+    /** How far iOS's bar over a hardware keyboard reaches up the screen, as useBarOver hears it: covered while iOS reports the keys down or no higher than the bar, which holds through a refusal's blur only because useBarOver keeps the bar for BAR_GONE_MS while a field takes the focus again (sc-121298). */
     bar?: number;
   } = {},
 ): { cover: number; room: number | null; measure: () => void } {

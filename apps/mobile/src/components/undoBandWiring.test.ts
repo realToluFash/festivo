@@ -57,4 +57,9 @@ describe('the service tabs at the accessibility sizes (sc-126439)', () => {
     expect(tabs).toMatch(/numberOfLines=\{1\}/u);
     expect(tabs).toMatch(/fit\.size == null && styles\.pending/u);
   });
+
+  it('take their side padding from the fit (sc-36034)', () => {
+    expect(tabs).toMatch(/\{ paddingHorizontal: fit\.pad \}/u);
+    expect(tabs).not.toMatch(/TAB_PAD/u);
+  });
 });

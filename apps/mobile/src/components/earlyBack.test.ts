@@ -224,6 +224,32 @@ describe('the hold a picker takes at its tap (sc-44486)', () => {
     expect(listeners.size).toBe(0);
   });
 
+  it('closes the menu on a Back pressed before it is in place, and the screen hears only the Back after (sc-104924)', () => {
+    const screen = vi.fn(() => true);
+    listeners.add(screen);
+    const back = (at = Date.now()) =>
+      [...listeners].reverse().some((heard) => heard({ timeStamp: at }));
+
+    render()();
+    open = true;
+    render();
+    vi.advanceTimersByTime(100);
+    const early = Date.now();
+
+    expect(back(early)).toBe(true);
+    expect(open).toBe(false);
+    render();
+    vi.advanceTimersByTime(300);
+    // The same Back handed to the window beneath as the menu goes.
+    expect(windowTookBack(early)).toBe(true);
+    expect(screen).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(700);
+    expect(back()).toBe(true);
+    expect(screen).toHaveBeenCalledOnce();
+    listeners.delete(screen);
+  });
+
   const source = (file: string) => readFileSync(join(import.meta.dirname, file), 'utf8');
 
   it('is taken by every sheet picker on New event', () => {
@@ -255,12 +281,14 @@ describe('the hold a picker takes at its tap (sc-44486)', () => {
   });
 
   it('has its window pass every Back to the screen natively, as JS may have let go of it before reading it (qa2 #126354)', () => {
-    expect(source('ListPicker.tsx')).toContain('<EscapeAsBack backBeneath leaving={!open} />');
+    expect(source('ListPicker.tsx')).toContain(
+      '<EscapeAsBack backBeneath leaving={!open && !readerOn} />',
+    );
     expect(
       source(
         '../../modules/escape-as-back/android/src/main/java/expo/modules/escapeasback/EscapeAsBackModule.kt',
       ),
-    ).toContain('if (!passes() || event.keyCode != KeyEvent.KEYCODE_BACK) {');
+    ).toContain('if (!passes() || !back) return inner.dispatchKeyEvent(event)');
   });
 
   it('has its leaving window give up focus, so no Back is handed to it as it is torn down (qa2 #126023)', () => {
@@ -276,6 +304,42 @@ describe('the hold a picker takes at its tap (sc-44486)', () => {
   it('gets the Back a window under the picker is given', () => {
     expect(source('SummaryOverlays.tsx')).toMatch(
       /onRequestClose=\{\(\{ timeStamp \}\) => \{\s*if \(!pickerTookBack\(timeStamp\)\) onClose\(\);/,
+    );
+  });
+});
+
+describe("Android's Back with the keys up puts them away first (sc-188405)", () => {
+  const module = () =>
+    readFileSync(
+      join(
+        import.meta.dirname,
+        '../../modules/escape-as-back/android/src/main/java/expo/modules/escapeasback/EscapeAsBackModule.kt',
+      ),
+      'utf8',
+    );
+
+  it('hides the keys on the Back key before any layer hears it, and leaves Escape alone', () => {
+    expect(module()).toMatch(
+      /if \(back && event\.action == KeyEvent\.ACTION_DOWN\) keysBack = keysUp\(\)\s*if \(back && keysBack\) \{/,
+    );
+    expect(module().match(/.*keysBack = keysUp\(\)/g)).toEqual([
+      '      if (back && event.action == KeyEvent.ACTION_DOWN) keysBack = keysUp()',
+    ]);
+    expect(module()).toMatch(/val back = event\.keyCode == KeyEvent\.KEYCODE_BACK\n/);
+  });
+
+  it('lets a leaving window pass its Back beneath while its insets still show the keys', () => {
+    expect(module()).toMatch(
+      /private fun keysUp\(\): Boolean \{\s*(\/\/.*\s*)?if \(leaving\) return false/,
+    );
+    expect(module()).toMatch(
+      /keysAway\.isEnabled = keysUp\(\)\s*passing\.isEnabled = passes\(\)\s*passThrough\(\)/,
+    );
+  });
+
+  it("asks its keys callback first on the window's Back dispatcher", () => {
+    expect(module()).toMatch(
+      /addCallback\(owner, passing\)\s*owner\.onBackPressedDispatcher\.addCallback\(owner, keysAway\)/,
     );
   });
 });

@@ -252,11 +252,21 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this->getPendingPhoneNumber() ?? $this->getPrimaryPhoneNumber();
     }
 
-    /** Whether this account ever proved it owns an address: one that never did can be released and deleted. */
     public function hasVerifiedEmailAddress(): bool
     {
         foreach ($this->emailAddresses as $address) {
             if ($address->isVerified()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function hasVerifiedPhoneNumber(): bool
+    {
+        foreach ($this->phoneNumbers as $phoneNumber) {
+            if ($phoneNumber->isVerified()) {
                 return true;
             }
         }

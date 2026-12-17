@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import threading
 import unittest
 from unittest import mock
 
@@ -205,7 +206,13 @@ class RestCalls(unittest.TestCase):
     def test_a_storys_merged_pull_requests_are_found_past_the_sync_window(self):
         search = "search/issues?q=repo:o/n+is:pr+is:merged+%22sc-80%22&per_page=30"
         fake = FakeGh(routes({
-            search: {"items": [{"number": 8}, {"number": 9}]},
+            search: {"items": [{"number": 8, "title": "Guests (sc-80)"}, {"number": 9},
+                               {"number": 10, "title": "Blocked on sc-80 (sc-801)"},
+                               {"number": 11, "title": "fix: the calendar"}]},
+            "repos/o/n/pulls/11": {**pull(11, "closed", "2026-10-18T20:00:00Z"),
+                                   "title": "fix: the calendar",
+                                   "head": {"ref": "dev2/sc-80-calendar", "sha": HEAD}},
+            "repos/o/n/pulls/11/reviews?per_page=100": [],
             "repos/o/n/pulls/8": pull(8, "closed", "2026-10-18T20:00:00Z"),
             "repos/o/n/pulls/9": pull(9, "closed", "2026-10-18T20:00:00Z"),
             "repos/o/n/pulls/9/reviews?per_page=100": [],
@@ -215,8 +222,24 @@ class RestCalls(unittest.TestCase):
         with mock.patch("soirely_queue.github.gh", fake):
             found = github.merged_for_story(80)
         self.assertEqual([(pr["number"], pr["state"], pr["merge_sha"], pr["carried"])
-                          for pr in found], [(8, "merged", MERGED, None)])
+                          for pr in found], [(8, "merged", MERGED, None),
+                                           (11, "merged", MERGED, None)])
         self.assertEqual(found[0]["lead"][0]["verdict"], "pass")
+        self.assertFalse([p for p in fake.paths() if "pulls/10" in p])
+
+    def test_a_storys_merged_pull_requests_are_read_together_not_one_after_another(self):
+        search = "search/issues?q=repo:o/n+is:pr+is:merged+%22sc-80%22&per_page=30"
+        together = threading.Barrier(3, timeout=5)
+
+        def read(number):
+            together.wait()
+            return {"number": number, "story_id": 80}
+
+        with mock.patch("soirely_queue.github.gh",
+                        FakeGh(routes({search: {"items": [{"number": n} for n in (9, 8, 7)]}}))), \
+                mock.patch("soirely_queue.github.pull", side_effect=read):
+            found = github.merged_for_story(80)
+        self.assertEqual([pr["number"] for pr in found], [7, 8, 9])
 
     def test_an_open_pull_read_alone_carries_its_threads_checks_and_mergeable(self):
         fake = FakeGh(routes({"repos/o/n/pulls/7": {**pull(7), "mergeable": True}}))
@@ -345,11 +368,18 @@ class Deadline(unittest.TestCase):
                 github.gh("api", "user")
         self.assertEqual(ran.call_args.kwargs["timeout"], 4.0)
 
-    def test_outside_a_deadline_gh_waits_as_long_as_it_takes(self):
+    def test_outside_a_deadline_gh_waits_no_longer_than_the_call_limit(self):
         done = subprocess.CompletedProcess(["gh"], 0, "{}", "")
         with mock.patch("subprocess.run", return_value=done) as ran:
             github.gh("api", "user")
-        self.assertIsNone(ran.call_args.kwargs["timeout"])
+        self.assertEqual(ran.call_args.kwargs["timeout"], github.CALL_SECONDS)
+
+    def test_a_gh_that_never_answers_is_out_of_time(self):
+        with mock.patch("subprocess.run", side_effect=subprocess.TimeoutExpired("gh", 30)):
+            with self.assertRaises(github.OutOfTime):
+                github.gh("api", "user")
+            with self.assertRaises(github.OutOfTime):
+                github.run_gh("pr", "checks")
 
 
 class EveryOpenPullRequest(unittest.TestCase):

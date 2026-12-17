@@ -18,10 +18,14 @@ import { EventField } from '../events/EventEdits.tsx';
 import { Avatar } from '../../components/SettingsParts.tsx';
 import { FocusedScreen, TextAction } from '../../components/Summary.tsx';
 import { BigButton } from './CheckCard.tsx';
+import { OWNER, type Waits } from './CheckWaits.ts';
+import { WaysPastFor } from './WaitBlock.tsx';
 import { WhyNot } from './Composers.tsx';
 import { DeliveryMark, MessageGlyph } from './MessageMarks.tsx';
 import { ReachLineRow } from './ReachLineRow.tsx';
-import type { FixKind } from './MessagesModel.ts';
+import type { FixKind, StopRefusedIn } from './MessagesModel.ts';
+import { type SoirelyStop, refusalOf } from './SoirelyStop.ts';
+import { StopNotice, StopRefusalLine } from './SoirelyStopParts.tsx';
 import { type ReachView, type ReachPerson, isEmail, isPhone } from './Reach.ts';
 import type { TrySmsView } from './TrySms.ts';
 import { W, say } from './MessagesWords.ts';
@@ -76,12 +80,14 @@ function SendPill({
 function TrySmsOpen({
   person,
   trying,
+  waits,
   refFor,
   onSend,
   onCancel,
 }: {
   person: ReachPerson;
   trying: TrySmsView;
+  waits: Waits;
   refFor: (key: string) => (node: ViewInstance | null) => void;
   onSend: (person: ReachPerson) => void;
   onCancel: (person: ReachPerson) => void;
@@ -91,7 +97,7 @@ function TrySmsOpen({
     trying.uses,
     trying.quiet,
     trying.waits,
-    trying.waits && W.creditsNotInApp,
+    trying.waits && waits.canBill && W.creditsNotInApp,
   ];
 
   return (
@@ -145,19 +151,24 @@ function TrySmsOpen({
               <Text size={14} weight="semibold" accessible={false} wholeLines={1.4}>
                 {trying.waits}
               </Text>
-              <Text
-                size={14}
-                weight="medium"
-                accessible={false}
-                wholeLines={1.4}
-                style={styles.secondary}
-              >
-                {W.creditsNotInApp}
-              </Text>
+              {waits.canBill && (
+                <Text
+                  size={14}
+                  weight="medium"
+                  accessible={false}
+                  wholeLines={1.4}
+                  style={styles.secondary}
+                >
+                  {W.creditsNotInApp}
+                </Text>
+              )}
             </View>
           </View>
         )}
       </View>
+      {trying.waits != null && !waits.canBill && (
+        <WaysPastFor waits={waits} testID={`messages.trySms.${person.key}`} />
+      )}
       <View style={styles.again}>
         <SendPill
           ref={refFor(`${person.key}.sendBySms`)}
@@ -187,16 +198,32 @@ export interface RowActions {
   onCancelSms: (person: ReachPerson) => void;
 }
 
+/** sc-156159: whether the organisation's messages are stopped, and where a send was last refused. */
+export interface ReachedStop {
+  stop: SoirelyStop | undefined;
+  refusedIn: StopRefusedIn | undefined;
+}
+
+const NOT_STOPPED: ReachedStop = { stop: undefined, refusedIn: undefined };
+
+function refusedPress(stop: ReachedStop, where: StopRefusedIn): number {
+  return stop.refusedIn === where ? (stop.stop?.refused ?? 0) : 0;
+}
+
 function Person({
   person,
   closed,
   refFor,
   actions,
+  refused,
+  waits,
 }: {
   person: ReachPerson;
   closed: string | null;
   refFor: (key: string) => (node: ViewInstance | null) => void;
   actions: RowActions;
+  refused: number;
+  waits: Waits;
 }) {
   const { onFix, onSendAgain, onNotNow } = actions;
   return (
@@ -259,6 +286,7 @@ function Person({
           <TrySmsOpen
             person={person}
             trying={person.trying}
+            waits={waits}
             refFor={refFor}
             onSend={actions.onSendBySms}
             onCancel={actions.onCancelSms}
@@ -289,6 +317,11 @@ function Person({
             ))}
           </View>
         )}
+        <StopRefusalLine
+          refusal={refusalOf('reached')}
+          press={refused}
+          testID={`messages.soirelyStop.refused.${person.key}`}
+        />
       </View>
     </View>
   );
@@ -329,6 +362,8 @@ export function WhoReached({
   onResend,
   closed,
   bottom,
+  stop = NOT_STOPPED,
+  waits = OWNER,
 }: {
   view: ReachView;
   head: ReactNode;
@@ -340,6 +375,9 @@ export function WhoReached({
   onResend: () => void;
   closed: string | null;
   bottom: number;
+  stop?: ReachedStop;
+  /** Who reads it: Try SMS instead short of credits gives Ask an owner to a member without billing.manage. */
+  waits?: Waits | undefined;
 }) {
   return (
     <View style={styles.fill} testID="messages.reached">
@@ -358,6 +396,7 @@ export function WhoReached({
         )}
         <View style={styles.sum}>
           <Text
+            ref={view.gone ? headRef : undefined}
             size={22}
             weight="bold"
             accessibilityRole="header"
@@ -366,79 +405,98 @@ export function WhoReached({
           >
             {view.title}
           </Text>
-          <Text
-            size={14}
-            weight="medium"
-            wholeLines={1.4}
-            style={[styles.secondary, styles.figures]}
-          >
-            {view.line}
-          </Text>
-          <ReachBar parts={view.parts} label={view.title} />
-          <Legend parts={view.parts} />
-        </View>
-        <View>
-          <View style={styles.headRow}>
-            <Text
-              ref={headRef}
-              size={18}
-              weight="bold"
-              accessibilityRole="header"
-              style={[styles.grow, styles.figures]}
-            >
-              {view.head}
-            </Text>
-            {view.filter && (
-              <TextAction
-                ref={refFor('filter')}
-                label={W.filter}
-                accessibilityLabel={`${W.filter}, ${view.head}`}
-                after="down"
-                onPress={onFilter}
-                testID="messages.reached.filter"
-              />
-            )}
-          </View>
-          {view.empty != null && (
-            <View style={styles.empty}>
-              <Text size={15} weight="medium" wholeLines={1.4} style={styles.secondary}>
-                {view.empty}
+          {!view.gone && (
+            <>
+              <Text
+                size={14}
+                weight="medium"
+                wholeLines={1.4}
+                style={[styles.secondary, styles.figures]}
+              >
+                {view.line}
               </Text>
-              {view.filterOn !== 'notReached' && (
+              <ReachBar parts={view.parts} label={view.title} />
+              <Legend parts={view.parts} />
+            </>
+          )}
+        </View>
+        {!view.gone && (
+          <View>
+            <View style={styles.headRow}>
+              <Text
+                ref={headRef}
+                size={18}
+                weight="bold"
+                accessibilityRole="header"
+                style={[styles.grow, styles.figures]}
+              >
+                {view.head}
+              </Text>
+              {view.filter && (
                 <TextAction
-                  label={W.showNotReached}
-                  onPress={onShowNotReached}
-                  testID="messages.reached.showNotReached"
+                  ref={refFor('filter')}
+                  label={W.filter}
+                  accessibilityLabel={`${W.filter}, ${view.head}`}
+                  after="down"
+                  onPress={onFilter}
+                  testID="messages.reached.filter"
                 />
               )}
             </View>
-          )}
-          {view.groups.map((group) => (
-            <View key={group.word} style={styles.group}>
-              <GroupHead word={group.word} count={group.count} />
-              {group.people.map((person, index) => (
-                <View key={person.key}>
-                  {index > 0 && <View style={styles.hairline} />}
-                  <Person person={person} closed={closed} refFor={refFor} actions={actions} />
-                </View>
-              ))}
-              {group.more != null && (
-                <Text
-                  size={13.5}
-                  weight="medium"
-                  wholeLines={1.45}
-                  style={[styles.secondary, styles.more]}
-                >
-                  {group.more}
+            {view.empty != null && (
+              <View style={styles.empty}>
+                <Text size={15} weight="medium" wholeLines={1.4} style={styles.secondary}>
+                  {view.empty}
                 </Text>
-              )}
-            </View>
-          ))}
-        </View>
+                {view.filterOn !== 'notReached' && (
+                  <TextAction
+                    label={W.showNotReached}
+                    onPress={onShowNotReached}
+                    testID="messages.reached.showNotReached"
+                  />
+                )}
+              </View>
+            )}
+            {view.groups.map((group) => (
+              <View key={group.word} style={styles.group}>
+                <GroupHead word={group.word} count={group.count} />
+                {group.people.map((person, index) => (
+                  <View key={person.key}>
+                    {index > 0 && <View style={styles.hairline} />}
+                    <Person
+                      person={person}
+                      closed={closed}
+                      refFor={refFor}
+                      actions={actions}
+                      refused={refusedPress(stop, `person.${person.key}`)}
+                      waits={waits}
+                    />
+                  </View>
+                ))}
+                {group.more != null && (
+                  <Text
+                    size={13.5}
+                    weight="medium"
+                    wholeLines={1.45}
+                    style={[styles.secondary, styles.more]}
+                  >
+                    {group.more}
+                  </Text>
+                )}
+              </View>
+            ))}
+          </View>
+        )}
       </ScrollView>
       {view.resend > 0 && (
         <View style={[styles.foot, { paddingBottom: bottom }]}>
           {closed != null && <WhyNot words={closed} />}
+          <StopNotice stop={stop.stop} testID="messages.soirelyStop.notice" />
+          <StopRefusalLine
+            refusal={refusalOf('reached')}
+            press={refusedPress(stop, 'resend')}
+            testID="messages.soirelyStop.refused.resend"
+          />
           <BigButton
             label={say.resend(view.resend)}
             onPress={onResend}

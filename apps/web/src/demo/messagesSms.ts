@@ -73,11 +73,14 @@ export function waitLine(ticks: Ticks, hour: Hour | undefined): string | null {
 
   if (waiting === 0) return null;
 
-  const slots = { time: OPENS_AT };
+  return waitWords(ticks.sms, ticks.whatsApp, waiting, OPENS_AT);
+}
 
-  if (ticks.sms && ticks.whatsApp) return sw.many('bothWait', waiting, slots);
+/** The wait line's three forms, naming exactly the paid channels that go: texts, WhatsApp messages, or both. */
+export function waitWords(sms: boolean, whatsApp: boolean, count: number, time: string): string {
+  const key = sms && whatsApp ? 'bothWait' : sms ? 'textsWait' : 'whatsAppWait';
 
-  return ticks.sms ? sw.many('textsWait', waiting, slots) : sw.many('whatsAppWait', waiting, slots);
+  return sw.many(key, count, { time });
 }
 
 /** The SMS card's head (pm #45575): "SMS · 2 parts · GSM-7 · 177 characters". */
@@ -93,7 +96,8 @@ export function firstTextLine(organisation: string): string {
   return sw.filled(SW.firstText, { organisation });
 }
 
-export type FailReason = '30005' | '30006' | '30003' | '30007' | 'other' | 'none';
+/** `country`: Twilio publishes no SMS price for the number's country, so the text was never handed to Twilio (sc-148721). */
+export type FailReason = '30005' | '30006' | '30003' | '30007' | 'other' | 'none' | 'country';
 
 /** A failed text's reason as a row phrase (l10n #45569), the provider's code in brackets. */
 export function failedWhy(reason: FailReason, code?: string): string {
@@ -110,5 +114,7 @@ export function failedWhy(reason: FailReason, code?: string): string {
       return sw.filled(SW.noReasonCode, { code: code ?? '' });
     case 'none':
       return SW.noReason;
+    case 'country':
+      return SW.noCountryPrice;
   }
 }

@@ -1,8 +1,13 @@
 import { type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../components/Glyph.tsx';
+import { ChangeSheetItem } from '../routes/app/events/ChangeNoticeItems.tsx';
 import { type Told, MW, changeId, channelWord, many } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
+import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
+import { STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
+
 import {
   type Figures,
   type Flow,
@@ -10,9 +15,13 @@ import {
   READY,
   byName,
   changeFor,
+  creditsWords,
   figuresArrive,
+  guestsAffected,
+  heldWords,
   lineWords,
   pressSend,
+  quietWords,
   sentWords,
   sheetOf,
   titleOf,
@@ -20,6 +29,8 @@ import {
 import { WhereGlyph } from './MessagesParts.tsx';
 import { Dialog } from '../components/SettingsParts.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
+
+const TELL_AT = 'tell';
 
 export interface Sent {
   allTold: boolean;
@@ -48,6 +59,7 @@ export function TellDialog({
   /** A change the save made beside the guests' message (sc-3780: Reply by moved with the start). */
   before?: string | null;
 }) {
+  const { t } = useTranslation();
   const noteId = useId();
   const hintId = useId();
   const peopleId = useId();
@@ -55,6 +67,7 @@ export function TellDialog({
   const [flow, setFlow] = useState(flowFirst);
   const [seeing, setSeeing] = useState(false);
   const body = useRef<HTMLDivElement>(null);
+  const stop = useSendingStopped('composer', TELL_AT);
   const send = useMemo<RefObject<HTMLElement | null>>(
     () => ({
       get current() {
@@ -70,6 +83,20 @@ export function TellDialog({
   const shown = flow.figures === 'shown';
   const of = sheet.figures;
   const after = of.balance - of.credits;
+  const waits = quietWords(of);
+  const held = heldWords(of, t);
+
+  const clearRefusal = useRef(stop.clear);
+
+  useEffect(() => {
+    clearRefusal.current = stop.clear;
+  });
+  useEffect(() => () => clearRefusal.current(), []);
+
+  useEffect(() => {
+    if (stop.refusals === 0) return;
+    body.current?.querySelector<HTMLElement>(`[data-focus="${STOPPED_FOCUS}"]`)?.focus();
+  }, [stop.refusals]);
 
   useEffect(() => {
     if (flow.figures !== 'loading') return;
@@ -87,6 +114,7 @@ export function TellDialog({
       {...(flowFirst === READY ? {} : { first: send })}
       onDismiss={onNotNow}
       onConfirm={() => {
+        if (stop.confirm()) return;
         const pressed = pressSend(flow);
 
         setFlow(pressed.flow);
@@ -96,6 +124,8 @@ export function TellDialog({
       }}
     >
       <div ref={body} className="mg-tell">
+        <StoppedAbove stop={stop} />
+        <StoppedSlot stop={stop} />
         {sheet.who != null && <p className="mg-tell-who">{sheet.who}</p>}
         <div className="mg-tell-figures" aria-busy={!shown}>
           <p className="mg-tell-label">{MW.sentBy}</p>
@@ -152,11 +182,13 @@ export function TellDialog({
             <TellBox lines={sheet.lines} />
           ) : (
             sheet.parts.map((part) => (
-              <div key={part.heading} className="mg-tell-change">
-                <p className="mg-tell-head">{part.heading}</p>
+              <ChangeSheetItem
+                key={part.heading}
+                heading={part.heading}
+                audience={guestsAffected(part.guests)}
+              >
                 <TellBox lines={part.lines} />
-                <p className="mg-tell-hint">{part.who}</p>
-              </div>
+              </ChangeSheetItem>
             ))
           )}
           {sheet.hints.map((hint) => (
@@ -188,16 +220,18 @@ export function TellDialog({
           ) : (
             of.credits > 0 && (
               <p className="mg-tell-credits">
-                {many('textsAndWhatsAppUse', of.credits)}
-                <br />
-                {many('balanceAfter', after)}
+                {creditsWords(of)}
+                {held == null && (
+                  <>
+                    <br />
+                    {many('balanceAfter', after)}
+                  </>
+                )}
               </p>
             )
           )}
-          {shown && of.held != null && <p className="mg-tell-hint">{many('held', of.held)}</p>}
-          {shown && of.quiet != null && (
-            <p className="mg-tell-hint">{many('quiet', of.quiet.count, { time: of.quiet.time })}</p>
-          )}
+          {shown && held != null && <p className="mg-tell-hint">{held}</p>}
+          {shown && waits != null && <p className="mg-tell-hint">{waits}</p>}
           {flow.line === 'early' && (
             <p key={flow.presses} className="mg-tell-hint" role="status">
               {lineWords(flow.line)}

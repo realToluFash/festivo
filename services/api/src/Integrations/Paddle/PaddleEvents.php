@@ -8,13 +8,16 @@ use App\Domain\Billing\Contract\ContractPayments;
 use App\Domain\Billing\Credits\PackPayments;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\ProviderStates;
+use App\Domain\Billing\Refund\RefundSettlements;
 use App\Entity\BillingAccount;
 use App\Entity\Subscription;
 use App\Enum\PaymentMethodType;
 use App\Repository\BillingAccountMoveRepository;
+use App\Repository\ContractCardCancelRepository;
 use App\Repository\SubscriptionRepository;
 use Closure;
 use DateTimeImmutable;
+use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
@@ -61,6 +64,8 @@ final readonly class PaddleEvents
         private ClockInterface $clock,
         private PackPayments $packPayments,
         private BillingAccountMoveRepository $billingAccountMoveRepository,
+        private RefundSettlements $refundSettlements,
+        private ContractCardCancelRepository $contractCardCancelRepository,
     ) {
     }
 
@@ -110,14 +115,17 @@ final readonly class PaddleEvents
     private function subscription(string $eventId, string $type, DateTimeImmutable $occurredAt, mixed $data): void
     {
         $organisationId = self::organisationOf($data);
-        $state = $this->paddleSubscriptions->state($data, 'subscription.created' === $type);
+        $state = $this->paddleSubscriptions->state($data, 'subscription.created' === $type, $occurredAt);
 
-        if (null === $organisationId || null === $state) {
+        // A contract's term took over from it, and it no longer says how the organisation pays (sc-170199).
+        if (null === $organisationId || null === $state || $this->contractCardCancelRepository->isCancelled($state->externalRef)) {
             return;
         }
 
+        $subscription = $this->subscriptionRepository->findCurrentOf($organisationId);
+        $this->entityManager->refresh($subscription, LockMode::PESSIMISTIC_WRITE);
         $this->providerStates->apply(
-            $this->subscriptionRepository->findCurrentOf($organisationId),
+            $subscription,
             $state,
             ChangedBy::provider($eventId, $occurredAt),
         );
@@ -152,7 +160,7 @@ final readonly class PaddleEvents
         $subscriptionRef = $transaction['subscription_id'] ?? null;
         $subscription = null === $subscriptionRef ? null : $this->subscriptionRepository->findOneBy(['externalRef' => $subscriptionRef]);
 
-        if (null === $subscription || 'subscription_payment_method_change' === ($transaction['origin'] ?? null)) {
+        if (null === $subscription || 'subscription_payment_method_change' === ($transaction['origin'] ?? null) || $this->contractCardCancelRepository->isCancelled($subscriptionRef)) {
             return;
         }
 
@@ -178,12 +186,27 @@ final readonly class PaddleEvents
     private function refund(string $eventId, DateTimeImmutable $occurredAt, mixed $data): void
     {
         $adjustment = Type\shape([
+            'id' => Type\optional(Type\string()),
             'action' => Type\string(),
             'status' => Type\string(),
             'transaction_id' => Type\string(),
         ], true)->coerce($data);
+        $settled = match ($adjustment['status']) {
+            'approved' => true,
+            'rejected' => false,
+            default => null,
+        };
 
-        if ('refund' !== $adjustment['action'] || 'approved' !== $adjustment['status']) {
+        if ('refund' !== $adjustment['action'] || null === $settled) {
+            return;
+        }
+
+        // One support asked for settles as Paddle says (sc-147456); any refund, theirs or one made in Paddle's dashboard, is read off the transaction below.
+        if (isset($adjustment['id'])) {
+            $this->refundSettlements->settle($adjustment['id'], $adjustment['transaction_id'], $settled, $occurredAt);
+        }
+
+        if (!$settled) {
             return;
         }
 

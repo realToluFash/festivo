@@ -448,6 +448,17 @@
   cursor: not-allowed;
 }
 
+/* Assistant before the bell at a row's end, as the product's `AssistantTop` (sc-162660). */
+.ap-top {
+  display: inline-flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spaceMd);
+  margin-inline-start: auto;
+}
+
 .ap-button-row {
   display: flex;
   align-items: center;
@@ -547,5 +558,43 @@
 
   .ap-demo select {
     max-width: 100%;
+  }
+}
+
+/* sc-160238: inside an event the phone bar (phone.css) is the switcher, Menu, Assistant and the bell, as the product's. Where the name would show fewer than six characters, Assistant shows its sparkle alone, still named Assistant: the first of the product's three steps (sc-169519, sc-171004), which Menu's `.is-tight` carries (phoneBar.ts). */
+@media (width <= 40rem) {
+  .dp-bar .today-side.ev-side > .ap-button {
+    display: flex;
+  }
+
+  /* Unavailable: its line takes a row of its own under the bar, ending under Assistant and the bell, as on the To row, so the bar keeps its one line. */
+  .dp-bar .today-side.ev-side:has(> .ap-button-row) {
+    display: grid;
+    grid-template-columns: minmax(var(--sizeHit), 1fr) repeat(3, auto);
+    row-gap: var(--spaceXs);
+  }
+
+  .dp-bar .today-side.ev-side > .ap-button-row {
+    display: contents;
+  }
+
+  .dp-bar .today-side.ev-side .ap-button-line {
+    grid-column: 1 / -1;
+    order: 1;
+    text-align: end;
+  }
+
+  .dp-bar .today-side:has(> .dp-menu.is-tight) .ap-button {
+    position: relative;
+    justify-content: center;
+    width: var(--sizeHit);
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .dp-bar .today-side:has(> .dp-menu.is-tight) .ap-button-word {
+    position: absolute;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }

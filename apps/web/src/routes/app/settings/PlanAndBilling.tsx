@@ -364,6 +364,7 @@ function BillingDesk({
                     <CreditsCard
                       organisationId={organisation.id}
                       organisation={organisation.name}
+                      country={organisation.countryCode}
                       sharedBy={onAccount ?? cards.credits.value.organisations}
                       credits={cards.credits.value}
                       manages={manages}
@@ -381,7 +382,11 @@ function BillingDesk({
                   {manages &&
                     cards.method.kind === 'loaded' &&
                     cards.method.value.paymentMethod != null &&
-                    !(cards.plan.kind === 'loaded' && cards.plan.value.invoiced) &&
+                    !(
+                      cards.plan.kind === 'loaded' &&
+                      (cards.plan.value.invoiced || cards.plan.value.awaitsTerm)
+                    ) &&
+                    !(cards.plan.kind === 'loaded' && cards.plan.value.trial) &&
                     !(
                       cards.plan.kind === 'loaded' &&
                       cards.plan.value.plan === 'free' &&
@@ -456,21 +461,25 @@ function PlanCard({
           ? t('planAndBilling.compare.downgraded')
           : null
         : t('planAndBilling.notSold')
-      : contract
+      : plan.trial
         ? renews == null
           ? null
-          : t('planAndBilling.contractUntil', { date: renews })
-        : plan.price == null || renews == null
-          ? null
-          : t(plan.interval === 'year' ? 'planAndBilling.yearly' : 'planAndBilling.monthly', {
-              price: money(plan.price.amount, plan.price.currency, locale),
-              date: renews,
-            });
+          : t('planAndBilling.trial.ends', { date: renews })
+        : contract
+          ? renews == null || plan.awaitsTerm
+            ? null
+            : t('planAndBilling.contractUntil', { date: renews })
+          : plan.price == null || renews == null
+            ? null
+            : t(plan.interval === 'year' ? 'planAndBilling.yearly' : 'planAndBilling.monthly', {
+                price: money(plan.price.amount, plan.price.currency, locale),
+                date: renews,
+              });
 
   const statusPill = status != null && (
-    <span className="pb-status">
-      {status.shape === 'lock' ? (
-        <Glyph name="lock" size={13} weight={2.4} />
+    <span className={status.shape === 'hourglass' ? 'pb-status is-trial' : 'pb-status'}>
+      {status.shape === 'lock' || status.shape === 'hourglass' ? (
+        <Glyph name={status.shape} size={13} weight={2.4} />
       ) : (
         <span className="pb-diamond" aria-hidden="true" />
       )}
@@ -479,7 +488,7 @@ function PlanCard({
   );
   const planName = (
     <span ref={planTitle} tabIndex={-1}>
-      {t(`planAndBilling.planName.${plan.plan}`)}
+      {t(`plan.name.${plan.plan}`)}
     </span>
   );
 
@@ -513,6 +522,10 @@ function PlanCard({
         {statusPill}
       </div>
       {line != null && <OnCard>{line}</OnCard>}
+      {plan.movedFromAgency && (
+        <OnCard>{t('planAndBilling.compare.downgradedPaid', { plan: t('plan.name.solo') })}</OnCard>
+      )}
+      {plan.trial && <OnCard>{t('planAndBilling.trial.after')}</OnCard>}
       <PlanSteps
         plan={plan}
         organisationId={organisationId}
@@ -528,7 +541,7 @@ function PlanCard({
 function statusOf(
   plan: BillingPlan,
   t: TFunction,
-): { shape: 'diamond' | 'lock'; word: string } | null {
+): { shape: 'diamond' | 'lock' | 'hourglass'; word: string } | null {
   if (plan.status === 'read_only')
     return { shape: 'lock', word: t('planAndBilling.status.readOnly') };
   if (plan.status === 'past_due')
@@ -536,6 +549,7 @@ function statusOf(
       shape: 'diamond',
       word: plan.invoiced ? t('planAndBilling.status.overdue') : t('planAndBilling.status.failed'),
     };
+  if (plan.trial) return { shape: 'hourglass', word: t('planAndBilling.status.trial') };
 
   return null;
 }
@@ -624,7 +638,7 @@ function MethodLines({ account, plan }: { account: BillingAccount; plan: Billing
   const { t } = useTranslation();
   const method = account.paymentMethod;
 
-  if (plan?.invoiced === true)
+  if (plan?.invoiced === true || plan?.awaitsTerm === true)
     return (
       <>
         <p className="desk-line is-ink">{t('planAndBilling.invoice')}</p>
@@ -633,6 +647,8 @@ function MethodLines({ account, plan }: { account: BillingAccount; plan: Billing
     );
   if (plan?.plan === 'free' && !plan.sold)
     return <p className="desk-line">{t('planAndBilling.freeNeedsNone')}</p>;
+  if (plan?.trial === true)
+    return <p className="desk-line">{t('planAndBilling.trial.needsNone')}</p>;
   if (method == null) return <p className="desk-line">{t('planAndBilling.noMethod')}</p>;
 
   const brand = method.brand == null ? undefined : BRANDS[method.brand];

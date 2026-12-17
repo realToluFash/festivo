@@ -56,6 +56,7 @@ vi.mock('react', () => {
 });
 
 const { usePickerFocusBack: hooked } = await import('./pickerFocusBack.ts');
+const { watchPickerOpened } = await import('./focusedField.ts');
 
 function render(away: boolean, byItself = false, ownWindow = false) {
   hook.at = 0;
@@ -92,6 +93,16 @@ describe('a picker hands TalkBack back to whatever opened it (sc-43908, sc-10332
     const { asked } = render(true);
     expect(asked.answer).toBeTypeOf('object');
     expect(asked.target.current).toBe(picker.current);
+  });
+
+  it('says a picker was opened at the tap, and not at the close (sc-104924)', () => {
+    const opened = vi.fn();
+    const unwatch = watchPickerOpened(opened);
+    render(true).back.opening(picker);
+    render(false).back.closing();
+    unwatch();
+
+    expect(opened).toHaveBeenCalledOnce();
   });
 
   it('asks again for each close, and not for an open', () => {

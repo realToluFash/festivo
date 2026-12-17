@@ -120,7 +120,8 @@ export const RIVAL = 'Tobi Adeyemi';
 export const EVENT = 'Adaeze & Tunde’s wedding';
 export const NOW = '20:24';
 export const AS_OF = '20:22';
-export const OFFLINE_LINE = 'Pausing a tray and Give to… need a connection.';
+export const OFFLINE_LINE =
+  'Pausing a tray and Give to… need a connection. Nothing is kept to send later.';
 
 const SECTIONS: readonly Section[] = [
   {
@@ -304,7 +305,7 @@ const ALERTS: readonly Alert[] = [
     button: 'Go to table',
     table: 'Table 12',
   }),
-  alert('nobody', 'Nobody on Section C', 'Its guests are waiting To serve', { button: 'Team' }),
+  alert('nobody', 'Nobody on Section C', 'Its guests are in “To serve”', { button: 'Team' }),
 ];
 
 function alert(
@@ -549,7 +550,8 @@ export const SERVICE_STATE_WHAT: Record<ServiceStateName, string> = {
   given: 'Given to Bisi Lawal: Funmi has No tray, the alert has left',
   giveNobody: 'Give to… on Kunle’s paused tray: nobody else is on Section A, Team one press away',
   giveTaken: 'Give to… after another lead gave the tray first: refused, naming who has it',
-  offline: 'No connection · as of 20:22: the figures as last read, Pause and Give to… refused',
+  offline:
+    'No connection · as of 20:22: the figures as last read, Pause and Give to… refused when pressed',
   notStarted: 'Before service starts: sc-4009’s not-started state and nothing else',
   firstCourse:
     'The first course under way: no course has finished, so Earlier courses is not drawn',
@@ -576,7 +578,7 @@ export function seed(name: ServiceStateName): ServiceState {
     case 'giveTaken':
       return settle(giveTo(openGive(s, 'paused:Table 9'), 'Grace Udo', 'Bisi Lawal'));
     case 'offline':
-      return { ...s, online: false, refused: OFFLINE_LINE };
+      return { ...s, online: false };
     case 'notStarted':
       return { ...s, started: false };
     case 'firstCourse':
@@ -592,7 +594,8 @@ function runOutState(name: RunOutStateName): ServiceState {
   const r = runOutSeed(name);
   const s = { ...fresh(), runOut: r };
   if (name === 'runOutNoManage') return { ...s, manage: false };
-  if (name === 'runOutOffline' || name === 'runOutAskOffline') return { ...s, online: false };
+  if (name === 'runOutOffline' || name === 'runOutOfflineUnloaded' || name === 'runOutAskOffline')
+    return { ...s, online: false };
   return s;
 }
 

@@ -150,6 +150,27 @@ final class InvitationsTest extends ApiTestCase
     }
 
     #[Test]
+    public function onlyInvitationRecipientsSeeEachNoteInFullAndInSendOrder(): void
+    {
+        $ada = $this->add('Ada', 'ada@example.test');
+        $bisi = $this->add('Bisi', 'bisi@example.test');
+        $note = "Use the side door.\nhttps://example.test/map";
+        $first = $this->send(['email'], note: $note, audience: 'chosen', guestIds: [$ada]);
+        $this->work();
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T14:20:00+00:00'));
+        $long = Str\repeat('a', 10000);
+        $again = $this->send(['email'], note: $long, audience: 'chosen', guestIds: [$ada]);
+        $this->send(['email'], audience: 'chosen', guestIds: [$ada, $bisi]);
+
+        self::assertSame([
+            [$first['id'], 'invitation', '2026-11-21T13:20:00+00:00', $note],
+            [$again['id'], 'invitation', '2026-11-21T14:20:00+00:00', $long],
+        ], $this->pageNotes($ada));
+        self::assertSame([], $this->pageNotes($bisi));
+    }
+
+    #[Test]
     public function aBlankNoteSendsTheInvitationWithNoNote(): void
     {
         $this->add('Ada', 'ada@example.test');
@@ -172,12 +193,10 @@ final class InvitationsTest extends ApiTestCase
     }
 
     #[Test]
-    public function anInvitationGoesByEmailAndSmsOnlyAndCannotBeScheduled(): void
+    public function anInvitationCannotBeScheduled(): void
     {
         $this->add('Ada', 'ada@example.test');
 
-        $whatsApp = $this->as('POST', $this->messages(), ['kind' => 'invitation', 'audience' => 'conditions', 'conditions' => self::NOT_YET_INVITED, 'channels' => ['email', 'whatsapp']]);
-        self::assertSame(422, $this->statusCode(), Json\encode($whatsApp));
         $later = $this->as('POST', $this->messages(), ['kind' => 'invitation', 'audience' => 'conditions', 'conditions' => self::NOT_YET_INVITED, 'channels' => ['email'], 'goes' => 'later', 'at' => '2026-11-30T10:00:00+00:00']);
         self::assertSame(422, $this->statusCode(), Json\encode($later));
         self::assertSame(['goes'], Vec\map(self::rows($later['violations'] ?? null), static fn (array $one): mixed => $one['propertyPath']));
@@ -231,6 +250,29 @@ final class InvitationsTest extends ApiTestCase
 
         self::assertSame([1, false], [$check['people'], $check['alreadyInvitedChoice']], Json\encode($check));
         self::assertSame(['email' => 1], $sent['queued']);
+    }
+
+    #[Test]
+    public function chosenGuestsWithSomeAlreadyInvitedAreAskedAboutAndNobodyUnchosenIsInvited(): void
+    {
+        $ada = $this->add('Ada', 'ada@example.test');
+        $bisi = $this->add('Bisi', 'bisi@example.test');
+        $cara = $this->add('Cara', 'cara@example.test');
+        $this->markInvited($ada);
+
+        $leftOut = $this->check(['email'], audience: 'chosen', guestIds: [$ada, $bisi]);
+        $again = $this->check(['email'], audience: 'chosen', guestIds: [$ada, $bisi], again: true);
+
+        self::assertSame([1, true], [$leftOut['people'], $leftOut['alreadyInvitedChoice']], Json\encode($leftOut));
+        self::assertSame(['Ada'], Vec\map(self::rows($leftOut['alreadyInvited']), static fn (array $one): mixed => $one['name']));
+        self::assertSame(2, $again['people']);
+
+        $this->send(['email'], audience: 'chosen', guestIds: [$ada, $bisi]);
+        $this->work();
+
+        self::assertSame(['bisi@example.test'], Vec\map($this->emails(), static fn (array $one): string => (string) $one['recipient']->emailAddress));
+        self::assertTrue($this->guest($bisi)->isInvited());
+        self::assertFalse($this->guest($cara)->isInvited());
     }
 
     #[Test]
@@ -356,6 +398,19 @@ final class InvitationsTest extends ApiTestCase
             'chosen' => ['audience' => 'chosen', 'guestIds' => $guestIds],
             default => ['audience' => $audience],
         };
+    }
+
+    /** @return list<array{mixed, mixed, mixed, mixed}> */
+    private function pageNotes(string $guest): array
+    {
+        $link = $this->as('GET', '/api/events/' . $this->eventId . '/guests/' . $guest . '/link');
+        $token = Str\after(Type\string()->coerce($link['url'] ?? null), '/i/') ?? self::fail('no token');
+        $this->client->jsonRequest('POST', '/api/guest-links/page', ['token' => $token]);
+        self::assertSame(200, $this->statusCode());
+
+        $page = Type\dict(Type\string(), Type\mixed())->coerce(Json\decode((string) $this->client->getResponse()->getContent()));
+
+        return Vec\map(self::rows($page['hostMessages'] ?? null), static fn (array $entry): array => [$entry['id'], $entry['kind'], $entry['at'], $entry['text']]);
     }
 
     private function messages(): string

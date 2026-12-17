@@ -1,3 +1,4 @@
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { phoneLengthProblem, refusedPhoneField } from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
 import type { TextInputInstance, ViewInstance } from 'react-native';
@@ -10,6 +11,7 @@ import { discardAsk } from './AccountName.tsx';
 import { focusPicker } from './CountryPicker.tsx';
 import { Field, focusChecked, focusRefused, keysStayDown, TextField } from './Field.tsx';
 import { PhoneEntry } from './PhoneEntry.tsx';
+import { onceSendingSaid } from './ReadOut.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { FocusedScreen } from './Summary.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
@@ -34,7 +36,8 @@ export function AddScreen({
   startCountry: string;
   opener: RefObject<ScreenReaderTarget | null>;
   onClose: () => void;
-  onAdd: (adding: Adding) => Promise<string | null>;
+  /** `sendingSaid` is awaited before the added address closes the screen (sc-166076). */
+  onAdd: (adding: Adding, sendingSaid: () => Promise<void>) => Promise<string | null>;
 }) {
   const { t } = useTranslation();
   const keys = KIND_KEYS[kind];
@@ -43,7 +46,7 @@ export function AddScreen({
   const field = useRef<TextInputInstance>(null);
   const picker = useRef<ViewInstance>(null);
   const [country, setCountry] = useState(startCountry);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError, errorAttempt] = useFieldRefusal<string | null>(null);
   const [errorOn, setErrorOn] = useState<'country' | 'number'>('number');
   const [discarding, setDiscarding] = useState(false);
   const [sending, setSending] = useState(false);
@@ -61,7 +64,7 @@ export function AddScreen({
     return phoneProblemMessage(phoneLengthProblem(typed, country), country, t);
   }
 
-  async function add(): Promise<void> {
+  async function add(sendingSaid: () => Promise<void>): Promise<void> {
     if (sending) return;
     const checked = check();
     if (checked != null) {
@@ -76,7 +79,7 @@ export function AddScreen({
     }
     keysStayDown();
     setSending(true);
-    const refused = await onAdd({ typed: typed.trim(), country });
+    const refused = await onAdd({ typed: typed.trim(), country }, sendingSaid);
     setSending(false);
     if (refused == null) return;
     setError(refused);
@@ -92,7 +95,8 @@ export function AddScreen({
         label: t('account.add'),
         on: true,
         busy: sending,
-        onPress: () => void add(),
+        busyLabel: t('contacts.adding'),
+        onPress: (sendingSaid) => void add(sendingSaid),
         testID: `account.${kind}.add.submit`,
       }}
       waits={sending}
@@ -118,7 +122,7 @@ export function AddScreen({
       testID={`account.${kind}.add.screen`}
     >
       {email ? (
-        <Field label={t(keys.label)} error={error} help={t(keys.help)}>
+        <Field label={t(keys.label)} error={error} errorAttempt={errorAttempt} help={t(keys.help)}>
           <TextField
             ref={field}
             wrong={error != null}
@@ -132,7 +136,7 @@ export function AddScreen({
             spellCheck={false}
             returnKeyType="done"
             onChangeText={typing}
-            onSubmitEditing={() => void add()}
+            onSubmitEditing={() => void add(() => onceSendingSaid(t('contacts.adding')))}
             submitBehavior="submit"
             accessibilityLabel={t(keys.label)}
             testID="account.email.add.field"
@@ -146,6 +150,7 @@ export function AddScreen({
           country={country}
           number={typed}
           error={error}
+          errorAttempt={errorAttempt}
           errorOn={errorOn}
           submitting={sending}
           opensFocused
@@ -155,7 +160,7 @@ export function AddScreen({
             setError(null);
           }}
           onNumber={typing}
-          onSubmit={() => void add()}
+          onSubmit={() => void add(() => onceSendingSaid(t('contacts.adding')))}
           testID="account.phone.add"
         />
       )}

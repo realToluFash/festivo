@@ -5,10 +5,24 @@ const native = vi.hoisted(() => ({
   sendAccessibilityEvent: vi.fn(),
   setAccessibilityFocus: vi.fn(),
   holds: vi.fn(),
+  findNodeHandle: vi.fn<() => number | null>().mockReturnValue(7),
+  watchFocusHandoff: vi.fn(async () => undefined),
+  watchListFocus: vi.fn(async () => undefined),
+  unwatchListFocus: vi.fn(async () => undefined),
+  keyFocus: vi.fn(async () => true),
+}));
+
+vi.mock('../../modules/keyboard-focus/index.ts', () => ({
+  keyOrderModule: { focus: native.keyFocus, setRound: vi.fn() },
 }));
 
 vi.mock('../../modules/screen-reader-focus/index.ts', () => ({
-  screenReaderFocusModule: { holds: native.holds },
+  screenReaderFocusModule: {
+    holds: native.holds,
+    watchFocusHandoff: native.watchFocusHandoff,
+    watchListFocus: native.watchListFocus,
+    unwatchListFocus: native.unwatchListFocus,
+  },
 }));
 
 vi.mock('react-native', () => ({
@@ -19,15 +33,95 @@ vi.mock('react-native', () => ({
     isScreenReaderEnabled: () => Promise.resolve(false),
     addEventListener: () => ({ remove: () => {} }),
   },
-  findNodeHandle: () => 7,
+  findNodeHandle: native.findNodeHandle,
 }));
 
-const { moveFocusBack, moveScreenReaderFocus, screenReaderHolds } =
-  await import('./screenReaderFocus.ts');
+const { screenReaderFocusModule } = await import('../../modules/screen-reader-focus/index.ts');
+const {
+  focusField,
+  moveFocusBack,
+  moveKeys,
+  moveKeysBack,
+  moveTabletKeys,
+  moveScreenReaderFocus,
+  screenReaderHolds,
+  watchFocusHandoff,
+  watchListFocus,
+} = await import('./screenReaderFocus.ts');
 
 type Target = Parameters<typeof moveScreenReaderFocus>[0];
-const view = (isConnected: boolean, focus = vi.fn()) =>
-  ({ isConnected, focus }) as unknown as Target;
+const view = (isConnected: boolean, focus = vi.fn(), setNativeProps = vi.fn()) =>
+  ({ isConnected, focus, setNativeProps }) as unknown as Target;
+
+describe('watching focus through a New countdown', () => {
+  const stops = ['new.cancel', 'new.bubble'] as const;
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('lets the caller fall back on a build without the watcher', () => {
+    const module = screenReaderFocusModule!;
+    delete module.watchFocusHandoff;
+    try {
+      expect(watchFocusHandoff(view(true), 'new', stops)).toBe(false);
+    } finally {
+      module.watchFocusHandoff = native.watchFocusHandoff;
+    }
+  });
+
+  it.each([null, view(false)])(
+    'lets the caller fall back for an unavailable ref (%s)',
+    (target) => {
+      expect(watchFocusHandoff(target, 'new', stops)).toBe(false);
+      expect(native.watchFocusHandoff).not.toHaveBeenCalled();
+    },
+  );
+
+  it('lets the caller fall back when the ref has no native tag', () => {
+    native.findNodeHandle.mockReturnValueOnce(null);
+    expect(watchFocusHandoff(view(true), 'new', stops)).toBe(false);
+    expect(native.watchFocusHandoff).not.toHaveBeenCalled();
+  });
+
+  it('reports when it dispatches the handoff to the native watcher', () => {
+    expect(watchFocusHandoff(view(true), 'new', stops)).toBe(true);
+    expect(native.watchFocusHandoff).toHaveBeenCalledExactlyOnceWith(7, 'new', stops);
+  });
+});
+
+describe('watching focus as a row changes lists', () => {
+  const sections = ['sending', 'scheduled', 'done'];
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('watches the Android list until its ref is detached', () => {
+    native.platform.OS = 'android';
+
+    const stop = watchListFocus(
+      view(true) as Parameters<typeof watchListFocus>[0],
+      sections,
+      'message.',
+      'title',
+    );
+    expect(native.watchListFocus).toHaveBeenCalledExactlyOnceWith(7, sections, 'message.', 'title');
+
+    stop?.();
+    expect(native.unwatchListFocus).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
+  it('leaves iOS alone', () => {
+    native.platform.OS = 'ios';
+
+    expect(
+      watchListFocus(
+        view(true) as Parameters<typeof watchListFocus>[0],
+        sections,
+        'message.',
+        'title',
+      ),
+    ).toBeUndefined();
+    expect(native.watchListFocus).not.toHaveBeenCalled();
+  });
+});
 
 describe('a focus move on a view that has gone does nothing (sc-87242)', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -67,6 +161,63 @@ describe('focus handed back once a panel or card closes (sc-146603)', () => {
     expect(focus).toHaveBeenCalledOnce();
   });
 
+  it('on android, a view is given preferred focus, since its focus() moves no keys there, and the flag is lifted after (sc-146603)', () => {
+    vi.useFakeTimers();
+    native.platform.OS = 'android';
+    const setNativeProps = vi.fn();
+    moveKeysBack(view(true, vi.fn(), setNativeProps));
+    expect(setNativeProps).toHaveBeenCalledExactlyOnceWith({ hasTVPreferredFocus: true });
+    vi.runAllTimers();
+    expect(setNativeProps).toHaveBeenLastCalledWith({ hasTVPreferredFocus: false });
+    vi.useRealTimers();
+  });
+
+  it('on android, moving only the keys leaves TalkBack where it is (sc-157591)', () => {
+    vi.useFakeTimers();
+    native.platform.OS = 'android';
+    const setNativeProps = vi.fn();
+    moveKeys(view(true, vi.fn(), setNativeProps));
+    expect(native.sendAccessibilityEvent).not.toHaveBeenCalled();
+    expect(setNativeProps).toHaveBeenCalledWith({ hasTVPreferredFocus: true });
+    vi.runAllTimers();
+    vi.useRealTimers();
+  });
+
+  it('on android, a sheet’s opener is not given preferred focus, which would leave it focusable in touch mode', () => {
+    native.platform.OS = 'android';
+    const setNativeProps = vi.fn();
+    moveFocusBack(view(true, vi.fn(), setNativeProps));
+    expect(setNativeProps).not.toHaveBeenCalled();
+  });
+
+  it('on ios, the tablet’s room asks the iPad’s key order to focus the view, which it does only while a keyboard is in use (sc-164484)', () => {
+    native.platform.OS = 'ios';
+    const focus = vi.fn();
+    moveTabletKeys(view(true, focus));
+    expect(native.keyFocus).toHaveBeenCalledExactlyOnceWith(7);
+    expect(focus).not.toHaveBeenCalled();
+    expect(native.setAccessibilityFocus).not.toHaveBeenCalled();
+  });
+
+  it('on ios, a view that has gone is not given the keys', () => {
+    native.platform.OS = 'ios';
+    moveTabletKeys(view(false));
+    expect(native.keyFocus).not.toHaveBeenCalled();
+  });
+
+  it('on ios, a panel’s keys moved outside the room stay where iOS puts them, so an iPhone with a keyboard is as it was', () => {
+    native.platform.OS = 'ios';
+    moveKeys(view(true));
+    expect(native.keyFocus).not.toHaveBeenCalled();
+  });
+
+  it('on ios, handing the keys back in the tablet’s room moves them as well as VoiceOver', () => {
+    native.platform.OS = 'ios';
+    moveKeysBack(view(true));
+    expect(native.keyFocus).toHaveBeenCalledExactlyOnceWith(7);
+    expect(native.setAccessibilityFocus).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
   it('on ios, only VoiceOver’s focus moves', () => {
     native.platform.OS = 'ios';
     const focus = vi.fn();
@@ -79,6 +230,39 @@ describe('focus handed back once a panel or card closes (sc-146603)', () => {
     native.platform.OS = 'android';
     const focus = vi.fn();
     moveFocusBack(view(false, focus));
+    expect(focus).not.toHaveBeenCalled();
+  });
+});
+
+describe('a field whose words came back takes the keys and the screen reader (sc-147622)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  type Field = Parameters<typeof focusField>[0];
+  const field = (isConnected: boolean, focus = vi.fn()) =>
+    ({ isConnected, focus }) as unknown as Field;
+
+  it('on ios, the field takes the keyboard’s focus as well as VoiceOver’s', () => {
+    native.platform.OS = 'ios';
+    const focus = vi.fn();
+    focusField(field(true, focus));
+    expect(focus).toHaveBeenCalledOnce();
+    expect(native.setAccessibilityFocus).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
+  it('on android, the field takes the keyboard’s focus as well as TalkBack’s', () => {
+    native.platform.OS = 'android';
+    const focus = vi.fn();
+    const target = field(true, focus);
+    focusField(target);
+    expect(focus).toHaveBeenCalledOnce();
+    expect(native.sendAccessibilityEvent).toHaveBeenCalledExactlyOnceWith(target, 'viewHoverEnter');
+  });
+
+  it.each(['android', 'ios'])('on %s, a field that has gone takes no focus', (os) => {
+    native.platform.OS = os;
+    const focus = vi.fn();
+    focusField(field(false, focus));
+    focusField(null);
     expect(focus).not.toHaveBeenCalled();
   });
 });

@@ -9,6 +9,8 @@ import {
 } from '@soirely/domain';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
+  Platform,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -20,16 +22,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArrivalNoteField, CoverPhotoFields } from '../../components/EventEdits.tsx';
 import { EventNotice } from '../../components/EventNotice.tsx';
-import { focusChecked } from '../../components/Field.tsx';
+import { focusChecked, focusRefused } from '../../components/Field.tsx';
+import { fieldChecked } from '../../components/focusedField.ts';
 import { DoneLine, Legend, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { BoxField, type Picking, PickerLayer, pick } from '../../components/MomentPick.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { SETTLED_MS } from '../../components/Screen.tsx';
 import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
 } from '../../components/screenReaderFocus.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
-import { type AskProps, FocusedScreen } from '../../components/Summary.tsx';
+import { type AskProps, FocusedBodyScroll, FocusedScreen } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import {
@@ -167,17 +171,28 @@ export function NewEventScreen({
 
   useReadOut(said);
 
+  const readLater = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(readLater.current), []);
+  const bringProposed = (view: ViewInstance | null, input: TextInputInstance | null = null) => {
+    if (view == null) return;
+    clearTimeout(readLater.current);
+    if (input != null && Keyboard.isVisible()) return focusRefused({ current: input });
+    if (Platform.OS === 'android')
+      return fieldChecked(true, view, () => moveScreenReaderFocus(view));
+    fieldChecked(true, view);
+    readLater.current = setTimeout(() => moveScreenReaderFocus(view), SETTLED_MS);
+  };
+  const bringTyped = (input: TextInputInstance | null | undefined) =>
+    bringProposed(input ?? null, input ?? null);
   const focusField = (field: AssistField) => {
-    if (field === 'name') return focusChecked(nameRef);
-    if (field === 'venueName') return focusChecked(venueNameRef);
+    if (field === 'name') return bringTyped(nameRef.current);
+    if (field === 'venueName') return bringTyped(venueNameRef.current);
     if (field === 'host') {
       const first = typed.hosts[0];
-      const input = first == null ? undefined : hostRefs.current.get(first.key);
-      if (input != null) focusChecked({ current: input });
-      return;
+      return bringTyped(first == null ? null : hostRefs.current.get(first.key));
     }
     const picker = { type: typeRef, start: startRef, end: endRef, timeZone: zoneRef }[field];
-    moveScreenReaderFocus(picker.current);
+    bringProposed(picker.current);
   };
   const assistant = useAssistant({
     state: assist,
@@ -405,13 +420,7 @@ export function NewEventScreen({
       fills
       testID="events.new"
     >
-      <ScrollView
-        ref={scrollRef}
-        style={styles.fill}
-        contentContainerStyle={styles.body}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
+      <BodyScroll scrollRef={from?.leadInView === true ? scrollRef : null}>
         {enquiry.notice}
         {assistant?.panel}
         <Part head={W.aboutHeading}>
@@ -460,9 +469,9 @@ export function NewEventScreen({
             refs={hostRefs}
             off={busy}
             onSaid={setSaid}
+            afterFirstName={assistant?.strip('host')}
             testID="events.new.hosts"
           />
-          {assistant?.strip('host')}
         </Part>
         {enquiry.lead}
 
@@ -485,6 +494,7 @@ export function NewEventScreen({
             firstRef={startRef}
             onPick={(mode) => !busy && pickStart(mode)}
             testID="events.new.start"
+            proposal={assistant?.strip('start')}
           >
             {shown.startsAt != null && <AlertLine text={shown.startsAt} />}
             {skipped != null && (
@@ -492,7 +502,6 @@ export function NewEventScreen({
                 {skipped}
               </Text>
             )}
-            {assistant?.strip('start')}
           </DatePair>
           <DatePair
             label={W.ends}
@@ -502,6 +511,7 @@ export function NewEventScreen({
             firstRef={endRef}
             onPick={(mode) => !busy && pickEnd(mode)}
             testID="events.new.end"
+            proposal={assistant?.strip('end')}
           >
             {shown.endsAt != null ? (
               <AlertLine text={shown.endsAt} />
@@ -514,7 +524,6 @@ export function NewEventScreen({
                 {W.endsHint}
               </Text>
             )}
-            {assistant?.strip('end')}
           </DatePair>
         </Part>
 
@@ -540,9 +549,10 @@ export function NewEventScreen({
             nameRef={venueNameRef}
             addressRef={addressRef}
             off={busy}
+            listInSight
+            afterName={assistant?.strip('venueName')}
             testID="events.new.venue"
           />
-          {assistant?.strip('venueName')}
           <ArrivalNoteField
             note={typed.note}
             onNote={(note) => !busy && change({ note })}
@@ -586,7 +596,7 @@ export function NewEventScreen({
           </EventField>
         </Part>
         {assistant?.tail}
-      </ScrollView>
+      </BodyScroll>
       <View style={[styles.foot, { paddingBottom: Math.max(12, insets.bottom > 0 ? 12 : 34) }]}>
         {status === 'failed' && (
           <EventNotice tone="broken" words={enquiry.notCreated ?? W.notCreated} interrupts />
@@ -619,6 +629,30 @@ function targetOf(typed: NewTyped, server: Refusals): Target | null {
 
 function names(hosts: readonly Host[]): string[] {
   return hosts.map((host) => host.name);
+}
+
+/** The product's scroller, which brings Address's suggestions into view above the keys (sc-123666). FocusedBodyScroll takes no ref, so a form opened on its enquiry lead keeps a plain one to scroll to it. */
+function BodyScroll({
+  scrollRef,
+  children,
+}: {
+  scrollRef: RefObject<ScrollViewInstance | null> | null;
+  children: ReactNode;
+}) {
+  const props = {
+    style: styles.fill,
+    contentContainerStyle: styles.body,
+    keyboardShouldPersistTaps: 'handled',
+    showsVerticalScrollIndicator: false,
+  } as const;
+
+  return scrollRef == null ? (
+    <FocusedBodyScroll {...props}>{children}</FocusedBodyScroll>
+  ) : (
+    <ScrollView ref={scrollRef} {...props}>
+      {children}
+    </ScrollView>
+  );
 }
 
 function Part({ head, children }: { head: string; children: ReactNode }) {

@@ -8,10 +8,11 @@ import { joinOrganisation, settleInvitation, useSignedIn } from './signedIn.ts';
 export interface WaitingInvitations {
   invitations: readonly InvitationPreview[];
   outcomes: Readonly<Record<string, InvitationOutcome>>;
-  /** Resolves with what came of it, once the row says so. */
+  /** Resolves with what came of it, once the row says so; `sendingSaid` is awaited before it does (sc-166076). */
   answer: (
     invitation: InvitationPreview,
     choice: 'accept' | 'decline',
+    sendingSaid?: () => Promise<void>,
   ) => Promise<InvitationOutcome>;
 }
 
@@ -22,8 +23,8 @@ export function useInvitationAnswers(): WaitingInvitations {
   return {
     invitations,
     outcomes: invitationOutcomes,
-    answer: (invitation, choice) =>
-      answerInvitation(invitation, choice, settleInvitation, joinOrganisation),
+    answer: (invitation, choice, sendingSaid) =>
+      answerInvitation(invitation, choice, settleInvitation, joinOrganisation, sendingSaid),
   };
 }
 
@@ -71,7 +72,8 @@ export function useInvitationsOnOpen(load: boolean): WaitingInvitations & { read
     invitations,
     read,
     outcomes,
-    answer: (invitation, choice) => answerInvitation(invitation, choice, settle, () => {}),
+    answer: (invitation, choice, sendingSaid) =>
+      answerInvitation(invitation, choice, settle, () => {}, sendingSaid),
   };
 }
 
@@ -80,6 +82,7 @@ async function answerInvitation(
   choice: 'accept' | 'decline',
   settle: (id: string, outcome: InvitationOutcome) => void,
   joined: (membership: Membership) => void,
+  sendingSaid: () => Promise<void> = async () => {},
 ): Promise<InvitationOutcome> {
   settle(invitation.id, { kind: 'busy', answer: choice });
 
@@ -88,13 +91,16 @@ async function answerInvitation(
   try {
     if (choice === 'accept') {
       const membership = await api.acceptInvitation(invitation.id);
+      await sendingSaid();
       joined(membership);
       outcome = { kind: 'accepted', organisationId: membership.id };
     } else {
       await api.declineInvitation(invitation.id);
+      await sendingSaid();
       outcome = { kind: 'declined' };
     }
   } catch (error) {
+    await sendingSaid();
     const refusal = error instanceof ApiError ? invitationRefusal((code) => error.is(code)) : null;
 
     outcome =

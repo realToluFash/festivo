@@ -49,6 +49,12 @@
   margin-inline: 0;
 }
 
+@media (width < 600px) {
+  .bud-title-actions {
+    flex-basis: 100%;
+  }
+}
+
 .bud-card {
   min-height: 200px;
 }
@@ -331,6 +337,45 @@ a.desk-row.bud-row:hover {
 
 .bud-row-actions .desk-text {
   margin-inline: 0;
+}
+
+/* A line opened by its name, with its own links under it: From the menu and Staff (sc-163895, sc-164881). */
+.bud-named {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  padding-bottom: var(--spaceSm);
+}
+
+.bud-named.is-on .bud-named-row {
+  background: var(--colorAccentTint);
+}
+
+.bud-named-name {
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--colorInk);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.bud-named-name:hover {
+  text-decoration: underline;
+}
+
+.bud-named-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spaceLg);
+  margin: 0 16px;
+}
+
+.bud-named-action {
+  min-height: 44px;
 }
 
 .bud-category {

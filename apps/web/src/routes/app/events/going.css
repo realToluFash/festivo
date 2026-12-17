@@ -79,6 +79,12 @@
   font: var(--typeTitleSection);
 }
 
+.hg-meta {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
 .hg-card-title:focus-visible {
   outline: 2px solid var(--colorAccent);
   outline-offset: 2px;
@@ -371,9 +377,9 @@
   min-height: var(--sizeHit);
 }
 
-/* A name never breaks mid-word at 1024: Pause the tray drops under the line instead. */
+/* A name never breaks mid-word: the words never ask for more than the row has beside the initials, so only Pause the tray drops under them (sc-156471, sc-160540). */
 .hg-waiter-line {
-  flex: 1 1 12rem;
+  flex: 1 1 min(12rem, 100% - var(--sizeAvatar) - var(--spaceMd));
   font: var(--typeSmall);
 }
 
@@ -557,4 +563,137 @@
 .hg-selected {
   background: var(--colorAccent);
   color: var(--colorInkOnDark);
+}
+
+/* 641 to 960 px (sc-60699, sc-156471): one column in the grid's own order. */
+@media (40rem < width <= 60rem) {
+  .hg-grid {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* 641 to 1056 px (sc-156471, sc-157847): the course's counts two by two, so Spanish "Esperando" and Portuguese "tabuleiro" stay whole. */
+@media (40rem < width <= 66rem) {
+  .hg-counts {
+    flex-direction: column;
+  }
+
+  .hg-count-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
+  }
+
+  .hg-count:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .hg-not-here {
+    min-width: 0;
+  }
+}
+
+/* sc-160540: up to 640 px, as Show this page anyway shows it, the desk page reflows into one column so that nothing is lost at 400% zoom (320 CSS px, WCAG 2.2 1.4.10). Each card is the page's width in the grid's own order, and every word stays whole. */
+@media (width <= 40rem) {
+  .sf.desk-page {
+    padding: var(--spaceXl) 0 48px;
+  }
+
+  .sf .ev-crumb-row {
+    flex-wrap: wrap;
+  }
+
+  .sf .ev-crumb ol {
+    flex-wrap: wrap;
+  }
+
+  .sf .ev-crumb-name {
+    overflow: visible;
+    white-space: normal;
+  }
+
+  .hg-grid {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hg-card {
+    padding: var(--spaceXl);
+  }
+
+  /* The course's counts one under another, each its shape, label and count on one line, so Spanish "Esperando" stays whole. */
+  .hg-counts {
+    flex-direction: column;
+    gap: var(--spaceSm);
+  }
+
+  .hg-count-list {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-flow: row;
+    gap: var(--spaceSm);
+  }
+
+  .hg-count {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--spaceSm);
+  }
+
+  .hg-not-here {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .hg-section-head > .hg-section-words {
+    flex-basis: 10rem;
+  }
+
+  /* An alert's button steps down under its words, lined up with them. */
+  .hg-alert {
+    flex-wrap: wrap;
+  }
+
+  .hg-alert-words {
+    flex-basis: calc(100% - var(--sizeAvatar) - var(--spaceMd));
+  }
+
+  .hg-alert > .hg-alert-button {
+    max-width: 100%;
+    margin-left: calc(var(--sizeAvatar) + var(--spaceMd));
+    white-space: normal;
+  }
+
+  /* A Queue row's three moves go under its words at the right edge, every row the same (sc-156471's rule from 641 px). */
+  .hg-queue .qu-row {
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: var(--spaceSm);
+  }
+
+  .hg-queue .qu-row > .qu-what {
+    flex: 1 1 min(15rem, 100% - 32px - var(--spacePillEnd));
+  }
+
+  .hg-queue .qu-controls {
+    flex-direction: row;
+    margin-left: auto;
+  }
+
+  .hg-queue .qu-tag {
+    flex: 0 1 auto;
+    max-width: 100%;
+    padding-block: var(--spaceHair);
+    font: var(--typePillWrapped);
+    overflow-wrap: normal;
+    white-space: normal;
+  }
+
+  .hg-queue .qu-build-foot {
+    flex-wrap: wrap;
+  }
 }

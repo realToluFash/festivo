@@ -14,14 +14,21 @@ import {
   sendInvitationOffer,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
-import { type RefObject, useRef, useState } from 'react';
-import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
+import { type RefObject, useMemo, useRef, useState } from 'react';
+import {
+  StyleSheet,
+  type TextInputInstance,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
-import { creditLines } from '../kit/checkCredits.ts';
+import { creditLines, remindersFigure, remindersTextsOffer } from '../kit/checkCredits.ts';
 import { type EditPart } from '../kit/eventNav.ts';
+import { draftRowLayout } from '../layout/draftRow.ts';
 import { useSignedIn } from '../signedIn.ts';
 import {
   type LiveAsking,
@@ -39,7 +46,15 @@ import { PrimaryButton } from './Buttons.tsx';
 import { LimitRefusalSheet } from './LimitRefusal.tsx';
 import { ReadOnlyRefusalSheet } from './ReadOnlyRefusal.tsx';
 import { MakeLiveAlert } from './MakeLiveAlert.tsx';
-import { readOut } from './ReadOut.tsx';
+import {
+  MessagesStopNotice,
+  StopRefusalLine,
+  refusedByStop,
+  useMessagesStop,
+  useStopRefusal,
+} from './MessagesStop.tsx';
+import { onceSendingSaid, readOut } from './ReadOut.tsx';
+import { RemindersTick } from './RemindersTick.tsx';
 import { type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { Glyph } from './Glyph.tsx';
 import { DeliveryMark } from './MessageMarks.tsx';
@@ -65,23 +80,30 @@ export function DraftRow({
   const opener = useRef<ViewInstance>(null);
   const makeLive = useMakeLive({ event, onChange, onEdit, opener });
   const row = draftRowOf(event, now, manages);
+  const { fontScale } = useWindowDimensions();
+  const box = useMemo(() => draftRowLayout(fontScale), [fontScale]);
 
   // A refusal reloads the event, which may then be no Draft: its alert stays to say so.
   if (row == null && !makeLive.open) return null;
 
   return (
-    <View style={row == null ? null : styles.row} testID="events.draftRow">
-      {row != null && <GlyphMark mark={tokens.marks.notStarted} />}
+    <View style={row == null ? null : [styles.row, box.row]} testID="events.draftRow">
       {row != null && (
-        <Text size={tokens.typeBody.size} style={styles.line} testID="events.draftLine">
-          {t(DRAFT_LINE[row.line])}
-        </Text>
+        <View style={box.says}>
+          <View style={box.mark}>
+            <GlyphMark mark={tokens.marks.notStarted} />
+          </View>
+          <Text size={tokens.typeBody.size} style={box.line} testID="events.draftLine">
+            {t(DRAFT_LINE[row.line])}
+          </Text>
+        </View>
       )}
       {row?.offersMakeLive === true && (
         <PrimaryButton
           ref={opener}
           label={t('eventLive.makeLive')}
           onPress={makeLive.start}
+          grow={box.stacked}
           testID="events.makeLive"
         />
       )}
@@ -114,12 +136,17 @@ export function useMakeLive({
   const [asking, setAsking] = useState<LiveAsking | null>(null);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const [refusedReadOnly, setRefusedReadOnly] = useState<ReadOnlyRefusal | null>(null);
+  const stop = useMessagesStop();
+  const stopRefusal = useStopRefusal('notInvited');
+  const [stopPress, setStopPress] = useState(0);
   const { organisation } = useSignedIn();
   const pending =
     (asking?.kind === 'confirm' && asking.pending) || (asking?.kind === 'offer' && asking.sending);
 
   function close(): void {
-    if (!pending) setAsking(null);
+    if (pending) return;
+    setAsking(null);
+    setStopPress(0);
   }
 
   /** The version the save sends: read as the alert opens, since the page may have come from the list. */
@@ -176,6 +203,7 @@ export function useMakeLive({
     }
 
     const step = await makeLiveWithHost(api, base, current.typed);
+    if (step.kind !== 'hostRefused') await onceSendingSaid(t('eventLive.making'));
 
     if (step.kind === 'live') {
       changed(step.tagged);
@@ -194,6 +222,7 @@ export function useMakeLive({
           key: randomUUID(),
           sending: false,
           failed: false,
+          ticked: false,
         });
       } else {
         setAsking(null);
@@ -257,9 +286,27 @@ export function useMakeLive({
 
   async function send(offer: LiveOffer): Promise<void> {
     setAsking({ ...offer, sending: true, failed: false });
-    const sent = await sendInvitationOffer(api, event.id, offer.key);
+    let stopped = false;
+    const sent = await sendInvitationOffer(
+      {
+        invitationOfferCheck: (eventId) => api.invitationOfferCheck(eventId),
+        sendInvitationOffer: (...asked) =>
+          api.sendInvitationOffer(...asked).catch((error: unknown) => {
+            stopped = refusedByStop(error);
+            throw error;
+          }),
+      },
+      event.id,
+      offer.key,
+      offer.check.rates,
+      offer.ticked && remindersTextsOffer(offer.check, offerLines(offer)) != null,
+    );
+    if (!stopped && sent.kind !== 'failed') await onceSendingSaid(t('eventLive.sending'));
 
-    if (sent.kind === 'sent') {
+    if (stopped) {
+      setAsking({ ...offer, sending: false, failed: false });
+      setStopPress((n) => n + 1);
+    } else if (sent.kind === 'sent') {
       setAsking(null);
       say(
         t('eventLive.queued', { count: offer.reached }),
@@ -297,7 +344,9 @@ export function useMakeLive({
     if (asking?.kind === 'confirm') {
       if (!asking.pending) void go(asking);
     } else if (asking?.kind === 'offer') {
-      if (!asking.sending) void send(asking);
+      if (asking.sending) return;
+      if (stop != null) setStopPress((n) => n + 1);
+      else void send(asking);
     } else if (asking?.kind === 'told' && asking.changeDates && onEdit != null) {
       setAsking(null);
       onEdit('dates');
@@ -310,8 +359,28 @@ export function useMakeLive({
         alert={liveAlertOf(asking, event, t, onEdit != null)}
         typed={asking?.kind === 'confirm' ? asking.typed : ''}
         hostRef={host}
+        errorAttempt={asking?.kind === 'confirm' ? asking : undefined}
         opener={opener}
-        extra={asking?.kind === 'offer' ? <OfferCost offer={asking} /> : undefined}
+        extra={
+          asking?.kind === 'offer' ? (
+            <>
+              <MessagesStopNotice timeZone={event.timeZone} testID="events.makeLive.stop.notice" />
+              <OfferCost
+                offer={asking}
+                onTick={() =>
+                  asking.kind === 'offer' &&
+                  !asking.sending &&
+                  setAsking({ ...asking, ticked: !asking.ticked })
+                }
+              />
+              <StopRefusalLine
+                refusal={stopRefusal}
+                press={stopPress}
+                testID="events.makeLive.stop.refused"
+              />
+            </>
+          ) : undefined
+        }
         onTyped={(typed) => {
           if (asking?.kind === 'confirm') setAsking({ ...asking, typed, error: null });
         }}
@@ -343,12 +412,12 @@ export function useMakeLive({
   };
 }
 
-/** What the texts cost, as Messaging B's check says it: the credits and Credits after sending, or sc-3963's wait lines in its place; nothing when every guest is sent it by email (sc-3971). */
-function OfferCost({ offer }: { offer: LiveOffer }) {
+/** What the texts and WhatsApp messages cost, as Messaging B's check says it: the credits and Credits after sending, or sc-3963's wait lines in its place; nothing when every guest is sent it by email (sc-3971). */
+function OfferCost({ offer, onTick }: { offer: LiveOffer; onTick: () => void }) {
   const { t } = useTranslation();
-  const lines = creditLines(offer.check, ['email', 'sms']).filter(
-    (line) => line.kind !== 'emailEitherWay' || offer.check.toldByEmail > 0,
-  );
+  const lines = offerLines(offer);
+  const reminders = remindersFigure(offer.check, lines);
+  const texts = remindersTextsOffer(offer.check, lines);
 
   if (lines.length === 0) return null;
 
@@ -381,7 +450,26 @@ function OfferCost({ offer }: { offer: LiveOffer }) {
           </View>
         ) : null,
       )}
+      {reminders != null && (
+        <Text size={13.5} weight="medium" style={styles.small} testID="events.makeLive.reminders">
+          {t('eventMessages.remindersLine', { count: reminders })}
+        </Text>
+      )}
+      {texts != null && (
+        <RemindersTick
+          offer={texts}
+          ticked={offer.ticked}
+          disabled={offer.sending}
+          onTick={onTick}
+        />
+      )}
     </View>
+  );
+}
+
+function offerLines(offer: LiveOffer) {
+  return creditLines(offer.check, ['email', 'sms', 'whatsapp']).filter(
+    (line) => line.kind !== 'emailEitherWay' || offer.check.toldByEmail > 0,
   );
 }
 
@@ -392,10 +480,6 @@ const styles = StyleSheet.create({
   markTop: { marginTop: 1 },
   shrink: { flex: 1, minWidth: 0 },
   row: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
     paddingVertical: tokens.spaceMd,
     paddingHorizontal: tokens.spaceLg,
     borderRadius: tokens.radiusInset,
@@ -403,5 +487,4 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorInsetBorder,
     backgroundColor: tokens.colorInset,
   },
-  line: { flexGrow: 1, flexShrink: 1, flexBasis: 180 },
 });

@@ -57,7 +57,7 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
   });
 
   it(
-    'links its sixteen states from the demo home, and Guests’ five, each in its own group',
+    'links its nineteen states from the demo home, and Guests’ five, each in its own group',
     SLOW,
     async () => {
       open('/demo');
@@ -80,9 +80,9 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
       const guests = groups.find((links) => links[0]?.startsWith('/demo/guests'));
 
       expect(groups).toHaveLength(2);
-      expect(messages).toHaveLength(16);
+      expect(messages).toHaveLength(19);
       expect(messages?.[0]).toBe(`${AT}?state=inviteWrite`);
-      expect(messages?.[15]).toBe(`${AT}?state=inviteSent`);
+      expect(messages?.[18]).toBe(`${AT}?state=inviteSent`);
       expect(guests).toEqual(
         [
           'inviteList',
@@ -190,6 +190,17 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
     expect(
       within(card()).getByText('Texts use 124 credits. Credits after sending: 1,376.'),
     ).toBeDefined();
+    const tick = within(card()).getByRole('checkbox', {
+      name: 'Also send Reminders to answer by SMS',
+    }) as HTMLInputElement;
+    expect(tick.checked).toBe(false);
+    expect(within(card()).getByText('Up to about 124 credits if nobody answers.')).toBeDefined();
+    expect(
+      within(card()).getByText(
+        'Without SMS, 1 guest with no email address will miss these reminders.',
+      ),
+    ).toBeDefined();
+    expect(within(card()).queryByText(/^Reminders to answer then go out/u)).toBeNull();
     expect(note().readOnly).toBe(true);
     fireEvent.click(within(card()).getByRole('button', { name: 'Send to 14 people' }));
     expect(said()).toContain('Sending in 10…');
@@ -256,6 +267,21 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
       expect(within(card()).getAllByRole('listitem')).toHaveLength(92);
       fireEvent.click(within(card()).getByRole('button', { name: 'Back to the check' }));
       await focused(within(card()).getByRole('button', { name: 'See all 92' }));
+    },
+  );
+
+  it(
+    'shows sc-5937’s line and no checkbox once Reminders to answer go by SMS (sc-163997)',
+    SLOW,
+    async () => {
+      await messages('inviteCheckRemindersSms');
+
+      expect(
+        within(card()).getByText(
+          'Reminders to answer then go out too. Their texts use up to about 124 credits if nobody answers.',
+        ),
+      ).toBeDefined();
+      expect(within(card()).queryByRole('checkbox', { name: /Reminders to answer/u })).toBeNull();
     },
   );
 

@@ -9,7 +9,13 @@ export interface SeatingApi {
   ui: Ui;
   set: (change: (ui: Ui) => Ui) => void;
   /** A change to the plan, saved as it is made (sc-5028): the save line says Saving… then Saved. Returns the refusal, if any. */
-  commit: (id: string | null, change: (plan: Plan) => Plan, after?: Partial<Ui>) => void;
+  commit: (
+    id: string | null,
+    change: (plan: Plan) => Plan,
+    after?: Partial<Ui>,
+    /** sc-5029: the change is one step in the room's history, from `was` when a drag or resize already moved it; false when it is not a step. */
+    step?: { was?: readonly Item[] } | false,
+  ) => void;
   edit: (id: string, change: Partial<Item>, after?: Partial<Ui>) => void;
   choose: (ids: string[]) => void;
   open: (mode: PanelMode | null) => void;
@@ -32,6 +38,11 @@ export interface SeatingApi {
   /** A field just refused on leaving it: a tap away on the room keeps the item chosen once (sc-5033). */
   hold: (fieldKey: string) => void;
   tell: Tell;
+  /** sc-5029: Undo, Redo, and the answers to the restore question. */
+  undo: () => void;
+  redo: () => void;
+  restore: () => void;
+  discard: () => void;
 }
 
 export const SeatingContext = createContext<SeatingApi | null>(null);

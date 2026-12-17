@@ -46,6 +46,32 @@ export function legalWords(lang: LegalLang): { terms: string; privacy: string } 
   return LEGAL[sampleLang(lang)];
 }
 
+/** Before a document is published (sc-150305): one line in its place, [bracketed] French until l10n writes it. */
+export const UNPUBLISHED: Record<LegalDoc, Record<'en' | 'fr', string>> = {
+  terms: {
+    en: 'Soirely’s Terms are not published yet.',
+    fr: '[Les Conditions de Soirely ne sont pas encore publiées.]',
+  },
+  privacy: {
+    en: 'Soirely’s Privacy notice is not published yet.',
+    fr: '[La politique de confidentialité de Soirely n’est pas encore publiée.]',
+  },
+};
+
+export function unpublishedLine(doc: LegalDoc, lang: LegalLang): string {
+  return UNPUBLISHED[doc][sampleLang(lang)];
+}
+
+/** The states that show the page before its document is published. */
+export function isUnpublished(state: string): boolean {
+  return state === 'unpublished' || state === 'unpublished-signed-in';
+}
+
+/** Signed in, the frame offers no way in. */
+export function isSignedIn(state: string): boolean {
+  return state === 'signed-in' || state === 'unpublished-signed-in';
+}
+
 export const SAMPLE_MARK: Record<LegalDoc, string> = {
   terms: 'Sample text, not Soirely’s Terms',
   privacy: 'Sample text, not Soirely’s Privacy notice',
@@ -354,6 +380,8 @@ const STATES = [
   { key: 'signed-in', name: 'Signed in, the same page' },
   { key: 'middle', name: 'Scrolled to the middle' },
   { key: 'fr', name: 'In French, then the language button at the foot' },
+  { key: 'unpublished', name: 'Not published yet, signed out' },
+  { key: 'unpublished-signed-in', name: 'Not published yet, signed in' },
 ] as const;
 
 /** The board's states, each at its own `?state=`. */

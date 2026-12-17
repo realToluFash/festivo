@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CHANNELS,
+  END_OF_SHIFT_MESSAGE_BOARDS,
+  alwaysTimeSensitive,
+  channelsOf,
+  expandedOf,
+  landingOf,
+  systemOf,
   MESSAGE_KINDS,
   MY_SHIFT,
   SHIFT_MESSAGE_BOARDS,
@@ -44,7 +50,7 @@ describe('a change to the shift (S2)', () => {
     expect(messageOf('several', 'push').lines).toEqual([
       'Your start time is now 15:00 (was 17:00).',
       'Your job is now Runner (was Waiter).',
-      'The venue is now The Landmark (was Eko Hotel).',
+      'The venue is now The Ashcombe Rooms (was The Kestrel Hotel).',
     ]);
   });
 
@@ -166,10 +172,10 @@ describe('the reminder the day before (S3)', () => {
   it('states its date, never tomorrow', () => {
     expect(messageOf('reminder', 'push')).toMatchObject({
       title: 'Your shift starts Saturday, Oct 17 at 17:00 · Adaeze & Tunde’s wedding',
-      lines: ['Waiter at The Landmark.'],
+      lines: ['Waiter at The Ashcombe Rooms.'],
     });
     expect(messageOf('reminder', 'sms').text).toBe(
-      `Ire Events: your shift at Adaeze & Tunde’s wedding starts on Saturday, Oct 17 at 17:00, at The Landmark. Job: Waiter. Your shift page: ${LINK}`,
+      `Ire Events: your shift at Adaeze & Tunde’s wedding starts on Saturday, Oct 17 at 17:00, at The Ashcombe Rooms. Job: Waiter. Your shift page: ${LINK}`,
     );
     expect(messageOf('reminder', 'whatsApp').button).toBe(MY_SHIFT);
     for (const channel of CHANNELS)
@@ -184,7 +190,9 @@ describe('time-sensitive push inside 24 hours (pm #101995)', () => {
   });
 
   it('makes a change or a removal time-sensitive only when the link asks', () => {
-    for (const kind of MESSAGE_KINDS.filter((one) => one !== 'reminder')) {
+    for (const kind of MESSAGE_KINDS.filter(
+      (one) => one !== 'reminder' && one !== 'end_of_shift',
+    )) {
       expect(canBeTimeSensitive(kind)).toBe(true);
       expect(urgentOf(kind, '1')).toBe(true);
       expect(urgentOf(kind, '0')).toBe(false);
@@ -196,7 +204,7 @@ describe('time-sensitive push inside 24 hours (pm #101995)', () => {
 
 describe('the boards', () => {
   it('links every kind on every channel, and push inside 24 hours but for the reminder', () => {
-    expect(SHIFT_MESSAGE_BOARDS).toHaveLength(MESSAGE_KINDS.length * 4 - 1);
+    expect(SHIFT_MESSAGE_BOARDS).toHaveLength((MESSAGE_KINDS.length - 1) * 4 - 1);
     expect(SHIFT_MESSAGE_BOARDS.map((board) => board.href)).not.toContain(
       '/demo/shift-messages?kind=reminder&channel=push&urgent=1',
     );
@@ -214,5 +222,66 @@ describe('the boards', () => {
     for (const kind of MESSAGE_KINDS)
       for (const channel of CHANNELS)
         expect(JSON.stringify(messageOf(kind, channel))).not.toMatch(/[—–→]/u);
+  });
+});
+
+describe('the end-of-shift reminder (sc-12923)', () => {
+  it('reads l10n’s words: one line, expanded to Clock out when you leave, and no button', () => {
+    expect(messageOf('end_of_shift', 'push')).toEqual({
+      title: 'You are still clocked in · Adaeze & Tunde’s wedding',
+      lines: ['Clock out when you leave.'],
+      text: `Ire Events: you are still clocked in at Adaeze & Tunde’s wedding. Clock out when you leave: ${LINK}`,
+      link: null,
+      button: null,
+    });
+  });
+
+  it('texts from the organisation, ending with the person’s own link, in GSM-7 English', () => {
+    const sms = messageOf('end_of_shift', 'sms');
+    expect(sms.text).toBe(
+      `Ire Events: you are still clocked in at Adaeze & Tunde’s wedding. Clock out when you leave: ${LINK}`,
+    );
+    expect(sms.link).toBe(LINK);
+    expect(sms.button).toBeNull();
+    const ours = sms.text.replace('Ire Events', '').replace('Adaeze & Tunde’s wedding', '');
+    expect(ours).not.toMatch(/['’—–-]/u);
+  });
+
+  it('goes by push or SMS only, never WhatsApp, and an old WhatsApp link reads as push', () => {
+    expect(channelsOf('end_of_shift')).toEqual(['push', 'sms']);
+    expect(channelOf('whatsApp', 'end_of_shift')).toBe('push');
+    expect(channelOf('sms', 'end_of_shift')).toBe('sms');
+    expect(channelsOf('reminder')).toEqual(CHANNELS);
+  });
+
+  it('is always time-sensitive, whatever the link says', () => {
+    expect(alwaysTimeSensitive('end_of_shift')).toBe(true);
+    expect(urgentOf('end_of_shift', undefined)).toBe(true);
+    expect(urgentOf('end_of_shift', '0')).toBe(true);
+    expect(alwaysTimeSensitive('reminder')).toBe(false);
+  });
+
+  it('opens the clock card: in the app from push, in the browser from the text', () => {
+    expect(landingOf('end_of_shift', 'push')).toBe('/demo/shift-clock?state=clocked_in');
+    expect(landingOf('end_of_shift', 'sms')).toBe(
+      '/demo/shift-clock?state=clocked_in&surface=browser',
+    );
+    expect(landingOf('reminder', 'push')).toBe('/demo/my-night');
+  });
+
+  it('links the push collapsed and expanded on iOS and Android, and the SMS', () => {
+    const hrefs = END_OF_SHIFT_MESSAGE_BOARDS.map((board) => board.href);
+    expect(hrefs).toHaveLength(5);
+    for (const os of ['ios', 'android'])
+      for (const open of ['0', '1'])
+        expect(hrefs).toContain(
+          `/demo/shift-messages?kind=end_of_shift&channel=push&os=${os}&open=${open}`,
+        );
+    expect(hrefs).toContain('/demo/shift-messages?kind=end_of_shift&channel=sms');
+    expect(hrefs.join()).not.toContain('whatsApp');
+    expect(systemOf('android')).toBe('android');
+    expect(systemOf(undefined)).toBe('ios');
+    expect(expandedOf('0')).toBe(false);
+    expect(expandedOf(undefined)).toBe(true);
   });
 });

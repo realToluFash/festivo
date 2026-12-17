@@ -12,6 +12,7 @@ import {
   nextAfterSignIn,
 } from './challenge.ts';
 import { holdLink } from './heldLink.ts';
+import { holdScreen, takeHeldScreen } from './heldScreen.ts';
 
 const kept = vi.hoisted(() => new Map<string, string>());
 const followAccount = vi.hoisted(() => vi.fn(async () => {}));
@@ -236,6 +237,14 @@ describe.each(Object.entries(takes))('a held request link, taken by %s (sc-19752
     await heldAgo(24 * 60 - 1);
 
     expect(await take()).toBe(`/join/${LINK}`);
+  });
+
+  it('wins over a held screen, which is dropped (sc-149971)', async () => {
+    await holdLink(LINK);
+    holdScreen('/calendar');
+
+    expect(await take()).toBe(`/join/${LINK}`);
+    expect(takeHeldScreen()).toBeNull();
   });
 
   it('is dropped exactly 24 h after it was held', async () => {

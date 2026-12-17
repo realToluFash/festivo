@@ -13,17 +13,17 @@ appId: host.exp.Exponent
     timeout: 5000
 - takeScreenshot: today
 - tapOn:
-    text: '(Événements|Events|Eventos)'
+    text: '{{t:todayScreen.tab.events}}'
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: events
 - tapOn:
-    text: '(Calendrier|Calendar|Calendario)'
+    text: '{{t:todayScreen.tab.calendar}}'
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: calendar
 - tapOn:
-    text: '(Paramètres|Settings|Ajustes|Configuración)'
+    text: '{{t:todayScreen.tab.settings}}'
 - extendedWaitUntil:
     visible:
       id: 'settings.account'
@@ -32,7 +32,7 @@ appId: host.exp.Exponent
     timeout: 5000
 - takeScreenshot: settings
 - tapOn:
-    text: '(Aujourd’hui|Today|Hoy)'
+    text: '{{t:todayScreen.tab.today}}'
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: today-back

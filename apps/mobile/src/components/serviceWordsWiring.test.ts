@@ -36,7 +36,7 @@ describe("a table's seats at the accessibility sizes (sc-135108)", () => {
     expect(seat).toMatch(/onLayout=\{\(event\) => setRoom\(event\.nativeEvent\.layout\.width\)\}/u);
     expect(seat).toMatch(/<GuestWords\s+guest=\{guest\}\s+room=\{room\}\s+dishSize=\{15\}/u);
     expect(guestWords).toMatch(
-      /<GrownWords size=\{16\} weight="bold" room=\{room\}>\s*\{seatName\(t, guest\)\}/u,
+      /<GrownWords\s+size=\{16\}\s+weight="bold"\s+room=\{room\}[^>]*>\s*\{seatName\(t, guest\)\}/u,
     );
     expect(guestWords).toMatch(
       /<GrownWords size=\{14\} weight="medium" style=\{styles\.secondary\} room=\{room\}>/u,
@@ -76,14 +76,14 @@ describe("a table's flagged guests at the accessibility sizes (sc-136118)", () =
   });
 });
 
-describe("a table's flag lines at the accessibility sizes (sc-142320)", () => {
-  it('draws each flag line through its own grown words, measured against the line less the mark and its gap', () => {
+describe("a table's flag lines at the accessibility sizes (sc-142320, sc-146172)", () => {
+  it('draws each flag line through its own grown words, measured against the line less the mark and its gap in whole pixels', () => {
     expect(guestWords).toMatch(
       /\{flagWords\(t, guest\.flags, 'meal'\)\.map\(\(word, index\) => \(\s*<GrownFlag/u,
     );
     expect(guestWords).not.toMatch(/<FlagWords/u);
     expect(grownFlag).toMatch(
-      /<GrownWords\s+size=\{14\}\s+weight="semibold"[^>]*room=\{Math\.max\(0, room - FLAG_MARK - FLAG_GAP\)\}/u,
+      /<GrownWords\s+size=\{14\}\s+weight="semibold"[^>]*room=\{flagRoom\(room, Platform\.OS, PixelRatio\.get\(\)\)\}/u,
     );
   });
 });

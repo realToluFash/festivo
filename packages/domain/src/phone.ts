@@ -2,6 +2,7 @@ import {
   type CountryCode,
   getCountries,
   getCountryCallingCode,
+  parseIncompletePhoneNumber,
   parsePhoneNumberFromString,
   validatePhoneNumberLength,
 } from 'libphonenumber-js/min';
@@ -28,6 +29,60 @@ export function phoneLengthProblem(typed: string, country: string): PhoneLengthP
       return null;
   }
 }
+
+/** Whether a number is too short or too long to be one: a length the country uses can still be too short, as +31 6 1234 is for a Dutch mobile (sc-183962). */
+export function phoneOutOfLength(typed: string, country?: string): 'short' | 'long' | null {
+  const region = country != null && isPhoneCountry(country) ? country : undefined;
+  const length = validatePhoneNumberLength(typed, region);
+
+  if (length === 'TOO_LONG') return 'long';
+  if (length != null) return 'short';
+  const parsed = parsePhoneNumberFromString(typed, region);
+  if (parsed == null || parsed.isValid()) return null;
+
+  const prefixes: string[] = [parsed.number];
+  const digits = parseIncompletePhoneNumber(typed);
+  const callingPrefix = `+${parsed.countryCallingCode}`;
+  const nationalDigits = digits.startsWith(callingPrefix)
+    ? digits.slice(callingPrefix.length)
+    : digits;
+  // A separated NANP 1 is a dialing prefix. A 1 inside a typed area code is part of the number.
+  if (
+    nationalDigits.startsWith('0') ||
+    (callingPrefix === '+1' && /^1[\s.(-]/u.test(typed.trim()))
+  ) {
+    prefixes.push(`${callingPrefix}${nationalDigits.slice(1)}`);
+  }
+
+  return becomesValidLonger(typed, region, prefixes) ? 'short' : null;
+}
+
+function becomesValidLonger(
+  typed: string,
+  region: CountryCode | undefined,
+  prefixes: readonly string[],
+): boolean {
+  for (let extra = 1; extra <= 17; extra += 1) {
+    const longer = DIGITS.map((digit) => `${typed}${digit.repeat(extra)}`);
+    if (
+      longer.some((candidate) => {
+        const parsed = parsePhoneNumberFromString(candidate, region);
+        return (
+          parsed?.isValid() === true && prefixes.some((prefix) => parsed.number.startsWith(prefix))
+        );
+      })
+    ) {
+      return true;
+    }
+    if (longer.every((number) => validatePhoneNumberLength(number, region) === 'TOO_LONG')) {
+      return false;
+    }
+  }
+
+  return false;
+}
+
+const DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
 /** "+234" for Nigeria, for the code beside the number. */
 export function callingCode(country: string): string | null {

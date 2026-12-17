@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 
+import { tableProposedWords } from './seatAssist.ts';
 import {
   CARD_SIZE,
   CHAIR_HIT,
@@ -296,7 +297,7 @@ export function TablesView() {
                   aria-label={itemName(
                     plan,
                     item,
-                    (proposed ? SW.tableProposed : '') + chosenWords(marks),
+                    (proposed ? tableProposedWords(ui) : '') + chosenWords(marks),
                   )}
                   aria-pressed={ui.chosen.includes(item.id)}
                   onPointerEnter={() =>

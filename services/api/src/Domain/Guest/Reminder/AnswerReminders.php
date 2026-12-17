@@ -7,6 +7,7 @@ namespace App\Domain\Guest\Reminder;
 use App\Audit\Auditor;
 use App\Domain\Event\Interfaces\EventDatesMovedInterface;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
+use App\Domain\Messaging\Interfaces\ReminderTextsInterface;
 use App\Domain\Messaging\NotificationScheduler;
 use App\Entity\Event;
 use App\Entity\User;
@@ -18,6 +19,7 @@ use App\Enum\EventPhase;
 use App\Enum\EventStatus;
 use App\Enum\GuestReply;
 use App\Enum\NotificationAudienceKind;
+use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\ScheduledNotificationStatus;
 use App\Http\Exception\ApiException;
@@ -27,15 +29,19 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
 use Psl\Iter;
+use Psl\Math;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** Reminders to answer (sc-3974): one send a day for each day the event's dates plan, written again whenever those dates, the menu's closes, the event's state or the switch change, and the Messages page's Automatic messages card. */
-final readonly class AnswerReminders implements EventDatesMovedInterface
+final readonly class AnswerReminders implements EventDatesMovedInterface, ReminderTextsInterface
 {
     public const string SWITCHED = 'guests.answer_reminders_switched';
+
+    public const string TEXTS_SWITCHED = 'guests.answer_reminder_texts_switched';
 
     public const string REMINDERS = 'reminders';
 
@@ -77,7 +83,7 @@ final readonly class AnswerReminders implements EventDatesMovedInterface
 
             foreach ($this->askDays($event) as $day) {
                 if (AnswerReminderDates::isAhead($event, $day, $now)) {
-                    $planned[] = ['day' => $day, 'dues' => [AnswerDue::AskAgain]];
+                    $planned[] = ['day' => $day, 'dues' => [AnswerDue::AskAgain], 'rules' => ['ask-again']];
                 }
             }
 
@@ -130,6 +136,31 @@ final readonly class AnswerReminders implements EventDatesMovedInterface
         });
     }
 
+    /** Its SMS as well (sc-163997), from the row's second switch: refused while the event is a draft. Off, a text already fanned out and waiting for the morning never goes; on, the next send texts, and a day already sent sends nothing late. */
+    public function switchTexts(Event $event, bool $on, User $by): void
+    {
+        $this->entityManager->wrapInTransaction(function () use ($event, $on, $by): void {
+            if (EventStatus::Draft === $event->getStatus()) {
+                throw new ApiException(ErrorCode::EventStateInvalid, $this->translator->trans('automatic_messages.draft'));
+            }
+
+            $this->setTexts($event, $on, $by->getId(), $by->getName());
+        });
+    }
+
+    /** Ticked in an invitation's check: on once the invitation goes, in the caller's transaction (sc-163997). */
+    public function textsTickedBy(Event $event, Uuid $by, string $name): void
+    {
+        if (EventStatus::Draft !== $event->getStatus()) {
+            $this->setTexts($event, true, $by, $name);
+        }
+    }
+
+    public function texts(Event $event): bool
+    {
+        return $event->textsAnswerReminders();
+    }
+
     /**
      * The card's one row for this story: `next` the first day still ahead with how many it would go to as things stand, `waiting` every send it holds after one a day and four an event, which the off confirm counts.
      *
@@ -137,46 +168,122 @@ final readonly class AnswerReminders implements EventDatesMovedInterface
      */
     public function card(Event $event): array
     {
-        $now = $this->clock->now();
-        $picksClose = $this->answersOwed->picksClose($event);
-        $unavailable = AnswerReminderDates::unavailable($event, $picksClose, $now);
+        $on = $this->isOn($event);
+        $sends = $this->ahead($event);
+        $counts = Vec\map($sends, static fn (array $send): int => Iter\count($send['owed']));
+        $first = $sends[0] ?? null;
         $published = EventStatus::Draft !== $event->getStatus();
-        $on = $published && !$unavailable && $event->remindsGuestsToAnswer();
-        $days = AnswerReminderDates::ahead($event, $picksClose, $now);
-        $owed = $this->answersOwed->owed($event, $now);
-        $sent = $this->sent($event);
-        $counts = [];
-
-        foreach ($days as $planned) {
-            $count = 0;
-
-            foreach ($owed as $guest => $dues) {
-                if (($sent[$guest] ?? 0) >= AnswerReminder::AT_MOST_PER_EVENT || !Iter\any($dues, static fn (AnswerDue $due): bool => Iter\contains($planned['dues'], $due))) {
-                    continue;
-                }
-
-                $sent[$guest] = ($sent[$guest] ?? 0) + 1;
-                ++$count;
-            }
-
-            $counts[] = $count;
-        }
-
-        $first = $days[0] ?? null;
+        $unavailable = AnswerReminderDates::unavailable($event, $this->answersOwed->picksClose($event), $this->clock->now());
 
         return [
             'published' => $published,
             'rows' => [[
                 'key' => self::REMINDERS,
                 'on' => $on,
+                'texts' => $event->textsAnswerReminders(),
                 'available' => $published && !$unavailable,
                 'unavailable' => $unavailable,
                 'noReplyBy' => null === $event->getReplyBy(),
                 'time' => AnswerReminderDates::AT,
-                'next' => $on && null !== $first ? ['date' => $first['day'], 'count' => $counts[0] ?? 0] : null,
-                'waiting' => $on ? Iter\reduce($counts, static fn (int $sum, int $one): int => $sum + $one, 0) : 0,
+                'next' => null !== $first ? ['date' => $first['day'], 'count' => $counts[0] ?? 0] : null,
+                'waiting' => Iter\reduce($counts, static fn (int $sum, int $one): int => $sum + $one, 0),
             ]],
         ];
+    }
+
+    /** Published, not unavailable, and switched on. */
+    public function isOn(Event $event): bool
+    {
+        return EventStatus::Draft !== $event->getStatus()
+            && !AnswerReminderDates::unavailable($event, $this->answersOwed->picksClose($event), $this->clock->now())
+            && $event->remindsGuestsToAnswer();
+    }
+
+    /**
+     * Each send still to go while the switch is on, and what it would ask each guest as things stand, after one a day and four an event.
+     *
+     * @return list<array{day: string, rules: list<string>, owed: array<string, list<AnswerDue>>}>
+     */
+    public function ahead(Event $event): array
+    {
+        if (!$this->isOn($event)) {
+            return [];
+        }
+
+        $now = $this->clock->now();
+        $owed = $this->answersOwed->owed($event, $now);
+        $sent = $this->sent($event);
+        $sends = [];
+
+        foreach (AnswerReminderDates::ahead($event, $this->answersOwed->picksClose($event), $now) as $planned) {
+            $asked = [];
+
+            foreach ($owed as $guest => $dues) {
+                $today = Vec\filter($dues, static fn (AnswerDue $due): bool => Iter\contains($planned['dues'], $due));
+
+                if (($sent[$guest] ?? 0) >= AnswerReminder::AT_MOST_PER_EVENT || [] === $today) {
+                    continue;
+                }
+
+                $sent[$guest] = ($sent[$guest] ?? 0) + 1;
+                $asked[$guest] = $today;
+            }
+
+            $sends[] = ['day' => $planned['day'], 'rules' => $planned['rules'], 'owed' => $asked];
+        }
+
+        return $sends;
+    }
+
+    /** @return int how many days' reminders a guest the event has never reminded can still be sent asking for their reply */
+    public function replyDaysAhead(Event $event): int
+    {
+        if (!$this->isOn($event)) {
+            return 0;
+        }
+
+        $days = Vec\filter(
+            AnswerReminderDates::ahead($event, $this->answersOwed->picksClose($event), $this->clock->now()),
+            static fn (array $planned): bool => Iter\contains($planned['dues'], AnswerDue::Reply),
+        );
+
+        return Math\minva(Iter\count($days), AnswerReminder::AT_MOST_PER_EVENT);
+    }
+
+    private function setTexts(Event $event, bool $on, Uuid $by, string $name): void
+    {
+        if ($event->textsAnswerReminders() === $on) {
+            return;
+        }
+
+        $event->setAnswerReminderTexts($on);
+        $this->auditor->record(self::TEXTS_SWITCHED, 'Event', $event->getId(), Actor::User, $by, $name, ['answerReminderTexts' => [!$on, $on]]);
+        $this->entityManager->flush();
+
+        if (!$on) {
+            $this->cancelPendingTexts($event);
+        }
+    }
+
+    /** A text already fanned out and still waiting, for credits or for 09:00 (sc-112821), never goes once its SMS is off; its email still does. */
+    private function cancelPendingTexts(Event $event): void
+    {
+        $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE notification_deliveries
+                SET status = :cancelled, finished_at = :now
+                WHERE type = :type AND event_id = :event AND channel = :sms AND status = :pending
+                  AND (claimed_until IS NULL OR claimed_until < :now)
+                SQL,
+            [
+                'cancelled' => NotificationDeliveryStatus::Cancelled->value,
+                'now' => $this->clock->now()->format('Y-m-d H:i:s'),
+                'type' => AnswerReminder::NAME,
+                'event' => $event->getId()->toRfc4122(),
+                'sms' => NotificationChannel::Sms->value,
+                'pending' => NotificationDeliveryStatus::Pending->value,
+            ],
+        );
     }
 
     /** Published and not over: a paused event's sends wait (epic 36, §9). */

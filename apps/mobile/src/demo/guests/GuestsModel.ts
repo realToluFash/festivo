@@ -7,6 +7,7 @@ import {
 import { folded } from '../events/EventsModel.ts';
 import {
   ARRIVALS,
+  CHIEF,
   CLOCKS,
   COLLEAGUE,
   COUNTS,
@@ -15,9 +16,15 @@ import {
   FIRST_ROWS,
   FROM_CONTACTS_ADDED,
   GUESTS,
+  KWAME_RECEIPT,
   PAUSED_COUNTS,
   PAUSED_GUESTS,
+  PAUSED_NO_REPLY,
+  PICKED_COUNT,
   PLAN,
+  PLAN_CEILING,
+  PLAN_RAISED,
+  PLAN_SAMPLES,
   READER,
   TODAY,
   WALK_IN,
@@ -29,10 +36,12 @@ import {
   replyByOf,
 } from './GuestsSample.ts';
 import { type Change, changeLabel, changeWhen } from './ChangedSince.ts';
+import { asHouseholdReply } from './Household.ts';
 import { REPLY_WORD, type ReplyKind, W, say } from './GuestsWords.ts';
 import { hasAllergy, needsOf } from './GuestNeeds.ts';
 import { EXPORT_STATES } from './GuestExportModel.ts';
 import { withOptOuts } from './OptOuts.ts';
+import type { Receipt } from './ReplyReceipt.ts';
 import { type HowAgreed, hostAgreed } from './WhatsAppConsent.ts';
 
 export const LIST_STATES = [
@@ -61,6 +70,9 @@ export const LIST_STATES = [
   'draft',
   'draftPast',
   'draftPastReader',
+  'draftLoading',
+  'draftLoadingFr',
+  'draftFailedFr',
   'paused',
   'emptyDraft',
   'emptyDraftViewer',
@@ -93,6 +105,7 @@ export const GUEST_STATES = [
   'linkCopied',
   'replaceAsk',
   'replaced',
+  'replacedSent',
   'notReplaced',
   'flagged',
   'flaggedReplaceAsk',
@@ -134,6 +147,35 @@ export const GUEST_STATES = [
   'askAgain',
   'askAgainWont',
   'replyFromLink',
+  'replyFromWhatsApp',
+  'receiptSending',
+  'receiptSent',
+  'receiptDelivered',
+  'receiptRead',
+  'receiptSpam',
+  'receiptSpamFr',
+  'receiptBounced',
+  'receiptFailed',
+  'receiptOptedOut',
+  'receiptNoEmail',
+  'receiptTwo',
+  'receiptWaiting',
+  'receiptLoading',
+  'receiptFr',
+  'receiptPt',
+  'remindMaybe',
+  'remindNotComing',
+  'remindWalkIn',
+  'remindPaused',
+  'remindFinished',
+  'remindLongFinished',
+  'household',
+  'householdNotComing',
+  'householdNotSure',
+  'conversationWaiting',
+  'conversationStopped',
+  'conversationTold',
+  'conversationMixed',
 ] as const;
 
 export const EDIT_STATES = [
@@ -165,6 +207,8 @@ export const EDIT_STATES = [
   'otherTooLong',
   'noteTooLong',
   'companionNeeds',
+  'editHousehold',
+  'editHouseholdRefused',
 ] as const;
 
 export const RECORD_STATES = [
@@ -174,6 +218,9 @@ export const RECORD_STATES = [
   'recordReplace',
   'recordNotSaved',
   'recordNotYet',
+  'recordHousehold',
+  'recordHouseholdRefused',
+  'recordHouseholdOffline',
 ] as const;
 
 /** sc-3950: the change that records the guest agreed to WhatsApp, open. */
@@ -198,7 +245,37 @@ export const ADD_STATES = [
   'androidRefused',
   'languageAdd',
   'addGroupNeeds',
+  'pasteListNothing',
 ] as const;
+
+/** sc-171839: Pasted list, sc-7579's review list opened from Paste a list on Add guest. */
+export const PASTED_STATES = [
+  'pasted',
+  'pastedTwo',
+  'pastedDiscard',
+  'pasted250',
+  'pastedRemoved',
+  'pastedOverLimit',
+  'pastedOverLimitAsk',
+  'pastedLimitRefused',
+  'pastedAtCeiling',
+  'pastedCeilingRefused',
+] as const;
+
+/** sc-181860: a pasted list past the plan limit meets the review's wall as Pick from contacts does. */
+export const PASTED_PLAN = {
+  pastedOverLimit: 'overLimit',
+  pastedOverLimitAsk: 'overLimitAsk',
+  pastedLimitRefused: 'limitRefused',
+  pastedAtCeiling: 'atCeiling',
+  pastedCeilingRefused: 'ceilingRefused',
+} as const;
+
+export function pastedPlanOf(state: string | null): ReviewState | null {
+  return state != null && state in PASTED_PLAN
+    ? PASTED_PLAN[state as keyof typeof PASTED_PLAN]
+    : null;
+}
 
 export const REVIEW_STATES = [
   'review',
@@ -209,6 +286,10 @@ export const REVIEW_STATES = [
   'overLimitAsk',
   'ownerAsked',
   'limitRefused',
+  'overLimitRaised',
+  'limitRefusedRaised',
+  'atCeiling',
+  'ceilingRefused',
   'adding',
   'contactsFailed',
   'contactsOffline',
@@ -225,6 +306,10 @@ export const PLAN_STATES = [
   'overLimitAsk',
   'ownerAsked',
   'limitRefused',
+  'overLimitRaised',
+  'limitRefusedRaised',
+  'atCeiling',
+  'ceilingRefused',
 ] as const;
 /** Past the limit: before pressing, refused, and for someone who can't change the plan. */
 export const OVER_LIMIT_STATES = [
@@ -232,7 +317,15 @@ export const OVER_LIMIT_STATES = [
   'overLimitAsk',
   'ownerAsked',
   'limitRefused',
+  'overLimitRaised',
+  'limitRefusedRaised',
+  'atCeiling',
+  'ceilingRefused',
 ] as const;
+/** sc-169213: past the limit while Soirely support has raised People per event, before Add and after it. */
+export const RAISED_STATES = ['overLimitRaised', 'limitRefusedRaised'] as const;
+/** sc-181860: past the 10,000 people any event can have (403 event_capacity_reached), where no plan lifts it, before Add and after it. */
+export const CEILING_STATES = ['atCeiling', 'ceilingRefused'] as const;
 /** Someone who can't change the plan: Ask an owner in the plan line's place. */
 export const ASK_OWNER_STATES = ['overLimitAsk', 'ownerAsked'] as const;
 
@@ -262,6 +355,18 @@ export const OVERVIEW_STATES = [
   'overviewViewer',
 ] as const;
 
+/** sc-5223: the states on the Chief's household. */
+export const HOUSEHOLD_STATES = [
+  'household',
+  'householdNotComing',
+  'householdNotSure',
+  'editHousehold',
+  'editHouseholdRefused',
+  'recordHousehold',
+  'recordHouseholdRefused',
+  'recordHouseholdOffline',
+] as const;
+
 export const GUESTS_STATES = [
   ...LIST_STATES,
   ...GUEST_STATES,
@@ -270,6 +375,7 @@ export const GUESTS_STATES = [
   ...AGREE_STATES,
   ...ADD_STATES,
   ...REVIEW_STATES,
+  ...PASTED_STATES,
   ...OVERVIEW_STATES,
   ...EXPORT_STATES,
   ...PASTE_STATES,
@@ -284,6 +390,7 @@ export type AgreeState = (typeof AGREE_STATES)[number];
 export type AddState = (typeof ADD_STATES)[number];
 export type ReviewState = (typeof REVIEW_STATES)[number];
 export type PasteState = (typeof PASTE_STATES)[number];
+export type PastedState = (typeof PASTED_STATES)[number];
 
 export const DOOR_STATES = [
   'door',
@@ -334,6 +441,15 @@ export function addHoldsChange(form: {
 
 export function isIn<T extends string>(states: readonly T[], state: string | null): state is T {
   return state != null && (states as readonly string[]).includes(state);
+}
+
+export function pickedCount(start: ReviewState | null): number {
+  if (start === 'roomLeft') return PLAN_SAMPLES.roomLeft.picked;
+  if (isIn(RAISED_STATES, start)) return PLAN_RAISED.picked;
+  if (isIn(CEILING_STATES, start)) return PLAN_CEILING.picked.picked;
+  if (isIn(OVER_LIMIT_STATES, start)) return PLAN_SAMPLES.overLimit.picked;
+  if (start === 'over250') return 250;
+  return PICKED_COUNT;
 }
 
 export type Role = 'owner' | 'viewer' | 'staff';
@@ -403,10 +519,12 @@ const PHASE_LINE: Record<Phase, string> = {
 
 export function eventOf(state: GuestsState | null): string {
   if (state === 'draft' || state === 'paused') return OWN_SAMPLE[state];
+  if (draftNoticeOf(state) != null) return OWN_SAMPLE.draft;
+  if (state === 'remindPaused') return OWN_SAMPLE.paused;
   if (isIn(PAST_DRAFT_STATES, state)) return PAST_DRAFT;
   if (state === 'draftLink' || state === 'pausedLink') return OWN_SAMPLE[LINK_PHASE[state]];
   if (isIn(EMPTY_PHASE_STATES, state)) return EMPTY_PHASE[state].event;
-  if (isIn(PLAN_STATES, state)) return PLAN.ireti;
+  if (isIn(PLAN_STATES, state) || pastedPlanOf(state) != null) return PLAN.ireti;
   return WEDDING;
 }
 
@@ -424,7 +542,12 @@ export function clockOf(state: GuestsState | DoorState | null): Date {
       return new Date(CLOCKS.beforeOpen);
     case 'ended':
     case 'finished':
+    case 'remindFinished':
       return new Date(CLOCKS.ended);
+    case 'remindLongFinished':
+      return new Date(CLOCKS.longFinished);
+    case 'remindWalkIn':
+      return new Date(CLOCKS.onTheDay);
     case 'askAgain':
     case 'askAgainWont':
       return new Date(CLOCKS.askAgain);
@@ -444,6 +567,52 @@ export function companionsAfterEdit(
     name,
     kind: seats[at]?.kind ?? (guestKind === 'coming' ? 'coming' : 'held'),
   }));
+}
+
+/** A place nobody named is a blank field, as the app's form shows it, its name the placeholder. */
+export function unnamedCompanion(g: SampleGuest, name: string): boolean {
+  return name.trim() === '' || name.startsWith(say.guestOf(g.name));
+}
+
+/** A blank field's placeholder: the name that place gets once saved, over the form's names as they stand (sc-172313). */
+export function placeholderOf(names: readonly string[], host: string, at: number): string {
+  return host.trim() === '' ? '' : (namedBlanks(names, host.trim())[at] ?? '');
+}
+
+/** Remove's accessible name, numbered by the same count as `placeholderOf`; `label` stands in when nothing names the place. */
+export function removeNameOf(
+  names: readonly string[],
+  host: string,
+  at: number,
+  label: string,
+): string {
+  const name = names[at]?.trim() ?? '';
+
+  if (name !== '') return say.removeNamed(name);
+  if (host.trim() === '') return say.removeNamed(label);
+
+  return namedBlanks(names, host.trim(), say.removeCompanionOf, say.removeCompanionOfNth)[at] ?? '';
+}
+
+/** A blank companion is "Guest of <host>", numbered from the second blank one, as the app's details name it. */
+export function namedBlanks(
+  names: readonly string[],
+  host: string,
+  first: (host: string) => string = say.guestOf,
+  nth: (host: string, nth: number) => string = say.guestOfNth,
+): string[] {
+  let blanks = 0;
+  return names.map((name) => {
+    if (name.trim() !== '') return name;
+    blanks += 1;
+    return blanks > 1 ? nth(host, blanks) : first(host);
+  });
+}
+
+/** Edit's companion fields differ from the guest's places, an unnamed place reading as a blank field. */
+export function companionsChanged(fields: readonly string[], g: SampleGuest): boolean {
+  const saved = g.companions.map((c) => (unnamedCompanion(g, c.name) ? '' : c.name));
+  return JSON.stringify(fields) !== JSON.stringify(saved);
 }
 
 export function dayWords(day: string, locale: string, weekday = false): string {
@@ -1023,7 +1192,7 @@ export function phoneCheck(typed: string, country: string): string | null {
   return null;
 }
 
-/** A guest typed on Add guest: Not yet invited, with the Language the host chose (sc-3790). */
+/** A guest typed on Add guest: Not yet invited, with the Language the host chose (sc-3790); a blank place is kept, named as its placeholder named it (sc-172313). */
 export function addedGuest(
   key: string,
   typed: {
@@ -1044,9 +1213,10 @@ export function addedGuest(
     phone: typed.phone,
     language: typed.language,
     greetAs: greetAsSaved(typed.greetAs ?? ''),
-    companions: typed.companions
-      .filter((c) => c.trim() !== '')
-      .map((c) => ({ name: c.trim(), kind: 'notyet' })),
+    companions: namedBlanks(
+      typed.companions.map((c) => c.trim()),
+      typed.name.trim(),
+    ).map((name) => ({ name, kind: 'notyet' })),
     invited: null,
   };
 }
@@ -1122,6 +1292,8 @@ export interface ReviewRow {
   listed: boolean;
   numberAt: number;
   places: number;
+  /** sc-171839: a pasted line with more than one number, each as it would be saved, to choose among. */
+  numbers?: readonly string[];
 }
 
 /** A row's problems, field by field: the name (the AC's words), a number that can't be read, an email that is not one. */
@@ -1153,10 +1325,11 @@ export function reviewProblems(rows: readonly ReviewRow[]): { fix: number; liste
 export function planRoom(
   listed: number,
   adding: number,
+  limit: number = PLAN.limit,
 ): { after: number; room: number; over: boolean } | null {
   const after = listed + adding;
-  if (after < PLAN.limit * 0.8) return null;
-  return { after, room: PLAN.limit - after, over: after > PLAN.limit };
+  if (after < limit * 0.8) return null;
+  return { after, room: limit - after, over: after > limit };
 }
 
 export interface DoorPerson {
@@ -1285,10 +1458,89 @@ export const KWAME_SAVED = needsOf({
   note: 'Sits with his grandmother; she needs the step-free way in.',
 });
 
+type ReceiptOnKwame =
+  | 'receiptSending'
+  | 'receiptSent'
+  | 'receiptDelivered'
+  | 'receiptRead'
+  | 'receiptSpam'
+  | 'receiptSpamFr'
+  | 'receiptBounced'
+  | 'receiptFailed'
+  | 'receiptOptedOut'
+  | 'receiptTwo'
+  | 'receiptWaiting'
+  | 'receiptFr'
+  | 'receiptPt';
+
+/** sc-4328's rows on the clock's day: Kwame changed his reply at 09:31 and the receipt went at 09:36, unless the state says otherwise. */
+function receiptGuest(g: SampleGuest, state: ReceiptOnKwame): SampleGuest {
+  const went = (more: Omit<Receipt, 'id' | 'on' | 'at'>, at = '09:36'): Receipt => ({
+    id: `kwame-${state}`,
+    on: TODAY,
+    at,
+    ...more,
+  });
+  const today = { ...g, when: TODAY };
+
+  switch (state) {
+    case 'receiptSending':
+      return { ...today, receipts: [went({ state: 'sending' }, '09:41')] };
+    case 'receiptSent':
+      return { ...today, receipts: [went({ state: 'sent' })] };
+    case 'receiptDelivered':
+      return { ...today, receipts: [went({ state: 'delivered' })] };
+    case 'receiptRead':
+      return { ...today, receipts: [went({ state: 'read' }, '09:38')] };
+    case 'receiptSpam':
+      return { ...today, receipts: [went({ state: 'reportedSpam' }, '09:39')] };
+    case 'receiptSpamFr':
+      return { ...today, receiptLang: 'fr', receipts: [went({ state: 'reportedSpam' }, '09:39')] };
+    case 'receiptBounced':
+      return { ...today, receipts: [went({ state: 'bounced', why: 'doesntExist' })] };
+    case 'receiptFailed':
+      return { ...today, receipts: [went({ state: 'failed' })] };
+    case 'receiptOptedOut':
+      return withOptOuts(
+        { ...today, receipts: [went({ state: 'notSent', why: 'unsubscribed' })] },
+        { email: '2026-10-22' },
+      );
+    case 'receiptTwo':
+      return { ...today, receipts: [KWAME_RECEIPT, went({ state: 'delivered' })] };
+    case 'receiptWaiting':
+      return { ...today, receipts: [KWAME_RECEIPT], receiptDue: '09:44' };
+    case 'receiptFr':
+    case 'receiptPt':
+      return {
+        ...today,
+        receiptLang: state === 'receiptFr' ? 'fr' : 'pt',
+        receipts: [
+          { ...KWAME_RECEIPT, state: 'bounced', why: 'doesntExist' },
+          went({ state: 'notSent', why: 'addressBouncing' }),
+        ],
+      };
+  }
+}
+
+/** sc-5223: the Chief case opens each household state but these, a household as each reply leaves it. */
+function chiefAt(state: GuestsState): SampleGuest {
+  switch (state) {
+    case 'householdNotComing':
+      return asHouseholdReply(CHIEF, 'notcoming');
+    case 'householdNotSure':
+      return asHouseholdReply(CHIEF, 'maybe');
+    case 'editHouseholdRefused':
+      return asHouseholdReply(CHIEF, 'coming', [false, true, false, false]);
+    default:
+      return CHIEF;
+  }
+}
+
 export function guestsAt(state: GuestsState | null): SampleGuest[] {
   const swap = (key: string, change: (g: SampleGuest) => SampleGuest) =>
     GUESTS.map((g) => (g.key === key ? change(g) : g));
   if (isIn(EMPTY_PHASE_STATES, state)) return [];
+  if (isIn(HOUSEHOLD_STATES, state)) return [...GUESTS, chiefAt(state)];
   switch (state) {
     case 'first':
       return [];
@@ -1341,9 +1593,40 @@ export function guestsAt(state: GuestsState | null): SampleGuest[] {
       return swap('lucia', (g) => ({ ...g, askAgain: { kind: 'wont' } }));
     case 'replyFromLink':
       return swap('sophie', (g) => ({ ...g, via: 'emailLink' }));
+    case 'replyFromWhatsApp':
+      return GUESTS.map((g) => {
+        if (g.key === 'kwame')
+          return { ...g, kind: 'notcoming', when: TODAY, receipts: [], via: 'whatsAppButton' };
+        if (g.key === 'sophie') return { ...g, via: 'whatsAppLink' };
+        return g;
+      });
+    case 'receiptSending':
+    case 'receiptSent':
+    case 'receiptDelivered':
+    case 'receiptRead':
+    case 'receiptSpam':
+    case 'receiptSpamFr':
+    case 'receiptBounced':
+    case 'receiptFailed':
+    case 'receiptOptedOut':
+    case 'receiptTwo':
+    case 'receiptWaiting':
+    case 'receiptFr':
+    case 'receiptPt':
+      return swap('kwame', (g) => receiptGuest(g, state));
+    case 'receiptNoEmail':
+      return swap('lucia', (g) => ({
+        ...g,
+        receipts: [
+          { id: 'lucia-r1', state: 'notSent', on: '2026-10-18', at: '20:17', why: 'noEmail' },
+        ],
+      }));
     case 'onTheDay':
     case 'secondDay':
+    case 'remindWalkIn':
       return [...GUESTS, WALK_IN].sort((a, b) => a.name.localeCompare(b.name));
+    case 'remindPaused':
+      return [...PAUSED_GUESTS, PAUSED_NO_REPLY];
     default:
       return [...GUESTS];
   }
@@ -1391,6 +1674,7 @@ export type Overlay =
   | 'picker'
   | 'android'
   | 'review'
+  | 'pasted'
   | 'mark'
   | 'replace'
   | null;
@@ -1416,6 +1700,8 @@ export interface AreaStart {
   toast: GuestToastKind;
   replies: 'closed' | 'reopened' | null;
   replaced: boolean;
+  /** sc-4330: Send was pressed on Tell {name}? after the replace, queued or not. */
+  replacedSent: boolean;
   notReplaced: 'replace' | 'notice' | null;
   /** sc-55558: the guests whose link someone told us reached the wrong person (GET …/guests/flagged). */
   flagged: readonly string[];
@@ -1437,6 +1723,9 @@ export const chooseChanged = (key: ListFilter, fails: boolean) => {
   return { failed, applies: !failed };
 };
 
+/** sc-4330 (#173675): the Link replaced row's body; after Send it no longer says to send. */
+export const replacedLine = (sent: boolean): string => (sent ? W.linkSentLine : W.linkReplacedLine);
+
 export const notCopiedLine = (state: GuestsState | null): string =>
   state === 'copyFailedPt' ? W.notCopiedPt : W.notCopied;
 
@@ -1455,6 +1744,7 @@ const QUIET: AreaStart = {
   toast: null,
   replies: null,
   replaced: false,
+  replacedSent: false,
   notReplaced: null,
   flagged: [],
   copyFailed: false,
@@ -1476,6 +1766,7 @@ export function guestPageShows(
 }
 
 export function guestOf(state: GuestsState | null): string | null {
+  if (isIn(HOUSEHOLD_STATES, state)) return CHIEF.key;
   switch (state) {
     case 'guest':
     case 'recorded':
@@ -1536,6 +1827,25 @@ export function guestOf(state: GuestsState | null): string | null {
     case 'languageSet':
     case 'replyFromLink':
       return 'sophie';
+    case 'replyFromWhatsApp':
+      return 'kwame';
+    case 'receiptNoEmail':
+    case 'conversationTold':
+    case 'conversationMixed':
+      return 'lucia';
+    case 'conversationWaiting':
+      return 'ines';
+    case 'remindMaybe':
+      return 'folasade';
+    case 'remindNotComing':
+      return 'camille';
+    case 'remindWalkIn':
+      return 'kofi';
+    case 'remindPaused':
+      return PAUSED_NO_REPLY.key;
+    case 'remindFinished':
+    case 'remindLongFinished':
+      return 'emeka';
     case 'whatsAppGuestAgreed':
     case 'askAgain':
     case 'askAgainWont':
@@ -1577,6 +1887,13 @@ export function titleRowOf(state: GuestsState | null): { locale: 'en' | 'pt'; ex
   };
 }
 
+/** sc-185025: a Draft's notice above the list while it loads or has failed, as the app draws it, in English or in French. */
+export function draftNoticeOf(state: GuestsState | null): { locale: 'en' | 'fr' } | null {
+  if (state === 'draftLoading') return { locale: 'en' };
+  if (state === 'draftLoadingFr' || state === 'draftFailedFr') return { locale: 'fr' };
+  return null;
+}
+
 /** Whether Refreshing… is held on screen, as a cold or warm reload of a loaded list shows it (sc-71821). */
 export function refreshingAt(state: GuestsState | null): boolean {
   return state === 'refreshing' || state === 'refreshingPt';
@@ -1587,12 +1904,14 @@ export function areaStart(state: GuestsState | null): AreaStart {
   const base = { ...QUIET, open };
 
   if (state != null && isIn(EDIT_STATES, state)) return { ...base, overlay: 'edit' };
-  if (state != null && isIn(RECORD_STATES, state)) return { ...base, overlay: 'record' };
+  if (state != null && isIn(RECORD_STATES, state))
+    return { ...base, overlay: 'record', offline: state === 'recordHouseholdOffline' };
   if (state != null && isIn(AGREE_STATES, state)) return { ...base, overlay: 'whatsApp' };
   if (state === 'picker') return { ...base, overlay: 'picker' };
   if (state === 'androidPick' || state === 'androidNone') return { ...base, overlay: 'android' };
   if (state != null && isIn(ADD_STATES, state)) return { ...base, overlay: 'add' };
   if (state != null && isIn(REVIEW_STATES, state)) return { ...base, overlay: 'review' };
+  if (state != null && isIn(PASTED_STATES, state)) return { ...base, overlay: 'pasted' };
 
   if (isIn(EMPTY_PHASE_STATES, state)) return { ...base, empty: true };
   switch (state) {
@@ -1623,8 +1942,11 @@ export function areaStart(state: GuestsState | null): AreaStart {
     case 'changedFailed':
       return { ...base, looked: null, changeFails: 'failed' };
     case 'loading':
+    case 'draftLoading':
+    case 'draftLoadingFr':
       return { ...base, phase: 'loading' };
     case 'failed':
+    case 'draftFailedFr':
       return { ...base, phase: 'failed' };
     case 'offline':
     case 'offlinePt':
@@ -1643,6 +1965,7 @@ export function areaStart(state: GuestsState | null): AreaStart {
     case 'contactsAdded':
       return { ...base, toast: 'manyAdded', added: 23 };
     case 'guestLoading':
+    case 'receiptLoading':
       return { ...base, guestPhase: 'loading' };
     case 'notFound':
       return { ...base, guestPhase: 'notFound' };
@@ -1666,6 +1989,8 @@ export function areaStart(state: GuestsState | null): AreaStart {
       return { ...base, overlay: 'replace' };
     case 'replaced':
       return { ...base, replaced: true };
+    case 'replacedSent':
+      return { ...base, replaced: true, replacedSent: true, focus: 'replace' };
     case 'notReplaced':
       return { ...base, notReplaced: 'replace' };
     case 'flagged':

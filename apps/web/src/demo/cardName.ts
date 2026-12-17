@@ -20,9 +20,11 @@ const FOLD_WORD_PT = 18;
 const LINE_EM = 1.1;
 const EAST_ASIAN_LINE_EM = 423 / 5 / 72;
 
-/** An East Asian letter is a whole em, as the API's InstrumentSans counts it; any other letter stands in at 0.6 em here, where the API measures each one. */
+/** A Han or kana letter is a whole em in Noto Sans CJK, and a Hangul syllable 0.92 em: the render service sets eight to a line at 72 pt on A4 (qa8, 12 Dec 2026). Any other letter stands in at 0.6 em here, where the API measures each one. */
 const EAST_ASIAN_EM = 1;
+const HANGUL_EM = 0.92;
 const OTHER_EM = 0.6;
+const HANGUL = /\p{Script=Hangul}/u;
 
 const EAST_ASIAN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const BREAKS =
@@ -34,8 +36,10 @@ const letters = (text: string): string[] =>
     (s) => s.segment,
   );
 
-const ems = (text: string): number =>
-  letters(text).reduce((sum, one) => sum + (EAST_ASIAN.test(one) ? EAST_ASIAN_EM : OTHER_EM), 0);
+const em = (one: string): number =>
+  HANGUL.test(one) ? HANGUL_EM : EAST_ASIAN.test(one) ? EAST_ASIAN_EM : OTHER_EM;
+
+const ems = (text: string): number => letters(text).reduce((sum, one) => sum + em(one), 0);
 
 /** How many lines a name takes at a size, breaking as LineBreaks does: after a space or a hyphen and beside an East Asian letter, and inside a word wider than the line, at the edge. */
 export function nameLines(name: string, pt: number, across: number): number {
@@ -75,9 +79,9 @@ export function nameRoom(paper: CardPaper, madeLines = 1): number {
 /** How tall a name is from its first line's letters to its last line's: every line but the last, then the last one's em, as a letter never reaches past its em. */
 export function nameHeight(name: string, pt: number, paper: CardPaper): number {
   const across = PAPER[paper].width - 2 * SIDE_PT;
-  const em = EAST_ASIAN.test(name) ? EAST_ASIAN_LINE_EM : LINE_EM;
+  const line = EAST_ASIAN.test(name) ? EAST_ASIAN_LINE_EM : LINE_EM;
 
-  return ((nameLines(name, pt, across) - 1) * em + 1) * pt;
+  return ((nameLines(name, pt, across) - 1) * line + 1) * pt;
 }
 
 /** The size a card's name prints at: its own size, or the largest smaller one at which every line fits each half; past 48 pt there is none smaller. */

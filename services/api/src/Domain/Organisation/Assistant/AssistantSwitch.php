@@ -32,6 +32,7 @@ final readonly class AssistantSwitch implements AssistantSwitchInterface
         private EntityManagerInterface $entityManager,
         private Connection $connection,
         private ClockInterface $clock,
+        private SupportedRegions $supportedRegions,
     ) {
     }
 
@@ -43,6 +44,22 @@ final readonly class AssistantSwitch implements AssistantSwitchInterface
         );
 
         return 0 === Type\int()->coerce($off);
+    }
+
+    public function notOfferedIn(Uuid $organisationId): ?string
+    {
+        $country = $this->connection->fetchOne(
+            'SELECT country_code FROM organisations WHERE id = :id',
+            ['id' => $organisationId->toRfc4122()],
+        );
+
+        if (false === $country) {
+            return null;
+        }
+
+        $country = Type\string()->coerce($country);
+
+        return $this->supportedRegions->serves($country) ? null : $country;
     }
 
     /** Refused `owner_required` to anyone but an Owner; the same position saved again changes nothing and audits nothing. */

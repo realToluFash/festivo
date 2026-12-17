@@ -84,6 +84,20 @@ describe('creating an organisation', () => {
     expect(untimed).toEqual({ kind: 'limited', until: null });
   });
 
+  it('names the Terms in force when the press did not accept them (sc-158263)', async () => {
+    const refused = new ApiError(
+      {
+        type: 'https://soirely.com/errors/terms_not_accepted',
+        title: 'terms_not_accepted',
+        status: 409,
+        termsInForce: '2027-01-15',
+      },
+      new Response(null, { status: 409 }),
+    );
+
+    expect(await refusing(refused)()).toEqual({ kind: 'termsRefused', terms: '2027-01-15' });
+  });
+
   it('is a failure, not a refusal, for anything else', async () => {
     expect(await refusing(new TypeError('Network request failed'))()).toEqual({ kind: 'failed' });
     expect(await refusing(refusal('internal_error'))()).toEqual({ kind: 'failed' });

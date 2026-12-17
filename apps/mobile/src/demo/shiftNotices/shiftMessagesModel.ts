@@ -17,7 +17,8 @@ export type MessageKind =
   | 'removed'
   | 'called_off'
   | 'event_ended'
-  | 'reminder';
+  | 'reminder'
+  | 'end_of_shift';
 
 export type Channel = 'push' | 'sms' | 'whatsApp';
 
@@ -37,9 +38,15 @@ export const MESSAGE_KINDS: readonly MessageKind[] = [
   'called_off',
   'event_ended',
   'reminder',
+  'end_of_shift',
 ];
 
 export const CHANNELS: readonly Channel[] = ['push', 'sms', 'whatsApp'];
+
+/** sc-12923: the end-of-shift reminder goes by push or SMS only; nobody on the staff is sent WhatsApp (sc-96965, 3 Dec). */
+export function channelsOf(kind: MessageKind): readonly Channel[] {
+  return kind === 'end_of_shift' ? ['push', 'sms'] : CHANNELS;
+}
 
 export const KIND_NAMES: Record<MessageKind, string> = {
   start_time: 'Start time changed',
@@ -57,6 +64,7 @@ export const KIND_NAMES: Record<MessageKind, string> = {
   called_off: 'The event is called off',
   event_ended: 'The event has ended (End now)',
   reminder: 'The reminder the day before',
+  end_of_shift: 'Still clocked in, 15 minutes after the end (sc-12923)',
 };
 
 export const CHANNEL_NAMES: Record<Channel, string> = {
@@ -73,7 +81,7 @@ const NEW_DATE = 'Sunday, Oct 18';
 const ENDED_SHIFT_DATE = 'Sunday, Oct 18';
 const START = '17:00';
 const JOB = 'Waiter';
-const VENUE = 'The Landmark';
+const VENUE = 'The Ashcombe Rooms';
 
 type ChangeKey = 'start' | 'end' | 'job' | 'date' | 'venue';
 
@@ -90,8 +98,8 @@ const CHANGE: Record<
   job: { now: 'Runner', was: JOB, line: (n, w) => `Your job is now ${n} (was ${w}).` },
   date: { now: NEW_DATE, was: DATE, line: (n, w) => `The date is now ${n} (was ${w}).` },
   venue: {
-    now: 'The Landmark',
-    was: 'Eko Hotel',
+    now: 'The Ashcombe Rooms',
+    was: 'The Kestrel Hotel',
     line: (n, w) => `The venue is now ${n} (was ${w}).`,
   },
 };
@@ -226,6 +234,14 @@ export function messageOf(kind: MessageKind, channel: Channel): Message {
       ['It ended before your shift, so you do not need to come.'],
       `${ORGANISATION}: ${EVENT} has ended, so your shift on ${ENDED_SHIFT_DATE} will not take place. You do not need to come.`,
     );
+  if (kind === 'end_of_shift')
+    return {
+      title: `You are still clocked in · ${EVENT}`,
+      lines: ['Clock out when you leave.'],
+      text: `${ORGANISATION}: you are still clocked in at ${EVENT}. Clock out when you leave: ${SAMPLE_LINK}`,
+      link: channel === 'sms' ? SAMPLE_LINK : null,
+      button: null,
+    };
   if (kind === 'reminder')
     return {
       title: `Your shift starts ${DATE} at ${START} · ${EVENT}`,
@@ -263,7 +279,7 @@ export function messageOf(kind: MessageKind, channel: Channel): Message {
   };
 }
 
-/** A change or removal pushed inside 24 hours of the start is time-sensitive on iOS and goes on Android's Event day channel at high importance; the reminder never is (pm #101995). */
+/** A change or removal pushed inside 24 hours of the start is time-sensitive on iOS and goes on Android's Event day channel at high importance; the reminder never is (pm #101995), and the end-of-shift reminder always is (sc-12923). */
 export const CATEGORY = 'Event day';
 export const TIME_SENSITIVE = 'Time Sensitive';
 
@@ -271,33 +287,76 @@ export function canBeTimeSensitive(kind: MessageKind): boolean {
   return kind !== 'reminder';
 }
 
+export function alwaysTimeSensitive(kind: MessageKind): boolean {
+  return kind === 'end_of_shift';
+}
+
 export function urgentOf(kind: MessageKind, raw: string | null | undefined): boolean {
-  return raw === '1' && canBeTimeSensitive(kind);
+  return alwaysTimeSensitive(kind) || (raw === '1' && canBeTimeSensitive(kind));
 }
 
 export function messageKindOf(raw: string | null | undefined): MessageKind {
   return MESSAGE_KINDS.find((one) => one === raw) ?? 'start_time';
 }
 
-export function channelOf(raw: string | null | undefined): Channel {
-  return CHANNELS.find((one) => one === raw) ?? 'push';
+export function channelOf(raw: string | null | undefined, kind?: MessageKind): Channel {
+  const offered = kind == null ? CHANNELS : channelsOf(kind);
+
+  return offered.find((one) => one === raw) ?? 'push';
 }
 
-export const SHIFT_MESSAGE_BOARDS = MESSAGE_KINDS.flatMap((kind) =>
-  [
-    { channel: 'push' as const, urgent: false },
-    { channel: 'push' as const, urgent: true },
-    { channel: 'sms' as const, urgent: false },
-    { channel: 'whatsApp' as const, urgent: false },
-  ]
-    .filter(({ urgent }) => !urgent || canBeTimeSensitive(kind))
-    .map(({ channel, urgent }) => {
-      const message = messageOf(kind, channel);
+/** The push as each system draws it, collapsed to its one line or expanded to the rest. */
+export type System = 'ios' | 'android';
 
-      return {
-        title: `${KIND_NAMES[kind]} · ${CHANNEL_NAMES[channel]}${urgent ? ', inside 24 hours' : ''}`,
-        what: channel === 'push' ? message.title : message.text,
-        href: `/demo/shift-messages?kind=${kind}&channel=${channel}${urgent ? '&urgent=1' : ''}`,
-      };
-    }),
+export function systemOf(raw: string | null | undefined): System {
+  return raw === 'android' ? 'android' : 'ios';
+}
+
+export function expandedOf(raw: string | null | undefined): boolean {
+  return raw !== '0';
+}
+
+/** Where a tap on the message lands: the clock card for the end-of-shift reminder (sc-234), in the app from push and in the browser from the text's link; the shift page for the rest. */
+export function landingOf(kind: MessageKind, channel: Channel): string {
+  if (kind !== 'end_of_shift') return '/demo/my-night';
+
+  return channel === 'push'
+    ? '/demo/shift-clock?state=clocked_in'
+    : '/demo/shift-clock?state=clocked_in&surface=browser';
+}
+
+export const END_OF_SHIFT_MESSAGE_BOARDS = (['ios', 'android'] as const)
+  .flatMap((system) =>
+    [true, false].map((expanded) => ({
+      title: `${KIND_NAMES.end_of_shift} · Push on ${system === 'ios' ? 'iOS' : 'Android'}, ${expanded ? 'expanded' : 'collapsed'}`,
+      what: expanded
+        ? `${messageOf('end_of_shift', 'push').title}, then Clock out when you leave.`
+        : messageOf('end_of_shift', 'push').title,
+      href: `/demo/shift-messages?kind=end_of_shift&channel=push&os=${system}&open=${expanded ? 1 : 0}`,
+    })),
+  )
+  .concat({
+    title: `${KIND_NAMES.end_of_shift} · SMS`,
+    what: messageOf('end_of_shift', 'sms').text,
+    href: '/demo/shift-messages?kind=end_of_shift&channel=sms',
+  });
+
+export const SHIFT_MESSAGE_BOARDS = MESSAGE_KINDS.filter((kind) => kind !== 'end_of_shift').flatMap(
+  (kind) =>
+    [
+      { channel: 'push' as const, urgent: false },
+      { channel: 'push' as const, urgent: true },
+      { channel: 'sms' as const, urgent: false },
+      { channel: 'whatsApp' as const, urgent: false },
+    ]
+      .filter(({ urgent }) => !urgent || canBeTimeSensitive(kind))
+      .map(({ channel, urgent }) => {
+        const message = messageOf(kind, channel);
+
+        return {
+          title: `${KIND_NAMES[kind]} · ${CHANNEL_NAMES[channel]}${urgent ? ', inside 24 hours' : ''}`,
+          what: channel === 'push' ? message.title : message.text,
+          href: `/demo/shift-messages?kind=${kind}&channel=${channel}${urgent ? '&urgent=1' : ''}`,
+        };
+      }),
 );

@@ -1,3 +1,4 @@
+import { isPlan, type Plan } from './planChange.ts';
 /** What a country calls the tax on Soirely's prices (sc-3940); each client words it in the reader's language. */
 export type TaxName = 'vat' | 'gst' | 'iva' | 'sales_tax';
 
@@ -9,14 +10,20 @@ export interface TaxIdRead {
   countries: { code: string; taxName: TaxName }[];
 }
 
-export type InvoiceStatus = 'due' | 'failed' | 'paid' | 'refunded';
+const INVOICE_STATUSES = ['due', 'failed', 'paid', 'refunded', 'cancelled'] as const;
+
+export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
+
+export function invoiceStatusOf(value: unknown): InvoiceStatus | null {
+  return INVOICE_STATUSES.find((status) => status === value) ?? null;
+}
 
 export type InvoiceFilter = 'all' | 'open' | 'paid';
 
 /** What an invoice is for, by the first that fits any of its items (sc-3940); `item` is the provider's own name for it, untranslated. */
 export type InvoiceWhatFor =
   | { kind: 'contract' }
-  | { kind: 'plan'; plan: 'free' | 'enterprise'; interval: 'month' | 'year' | null }
+  | { kind: 'plan'; plan: Plan; interval: 'month' | 'year' | null }
   | { kind: 'credits'; count: number }
   | { kind: 'item'; name: string };
 
@@ -41,7 +48,6 @@ export interface InvoicePage {
 }
 
 const TAX_NAMES: readonly TaxName[] = ['vat', 'gst', 'iva', 'sales_tax'];
-const STATUSES: readonly InvoiceStatus[] = ['due', 'failed', 'paid', 'refunded'];
 
 const record = (value: unknown): Record<string, unknown> =>
   value != null && typeof value === 'object' ? (value as Record<string, unknown>) : {};
@@ -54,7 +60,7 @@ function whatForOf(value: unknown): InvoiceWhatFor | null {
     case 'contract':
       return { kind: 'contract' };
     case 'plan':
-      return what.plan === 'free' || what.plan === 'enterprise'
+      return isPlan(what.plan)
         ? {
             kind: 'plan',
             plan: what.plan,
@@ -111,7 +117,7 @@ export function asInvoicePage(raw: unknown): InvoicePage {
     invoices: body.invoices.flatMap((one): Invoice[] => {
       const invoice = record(one);
       const total = record(invoice.total);
-      const status = STATUSES.find((known) => known === invoice.status);
+      const status = invoiceStatusOf(invoice.status);
       const whatFor = whatForOf(invoice.whatFor);
       if (
         typeof invoice.id !== 'string' ||

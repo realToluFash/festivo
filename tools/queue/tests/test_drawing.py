@@ -19,6 +19,7 @@ class FakeClaude:
     def __init__(self):
         self.calls = []
         self.states = {}
+        self.full = {}
         self.refuse = None
 
     def __call__(self, argv, **kwargs):
@@ -27,7 +28,8 @@ class FakeClaude:
         if argv[1] == "--bg":
             out = self.refuse or "backgrounded · ab12cd34 · draw\n"
         elif argv[1] == "agents":
-            out = json.dumps([{"id": i, "kind": "background", "state": s}
+            out = json.dumps([{"id": i, "kind": "background", "state": s,
+                               "sessionId": self.full.get(i)}
                               for i, s in self.states.items()])
         return subprocess.CompletedProcess(argv, 0, out, "")
 
@@ -109,6 +111,24 @@ class Tick(unittest.TestCase):
         self.claude.states = {"ab12cd34": "blocked"}
         self.tick(NOW + 60)
         self.assertEqual(store.get_meta(self.db, "drawing")["state"], "blocked")
+
+    def test_the_session_is_recorded_as_a_workers_is_once_claude_gives_its_full_id(self):
+        from soirely_queue import sessions
+        full = "ab12cd34-0000-4000-8000-000000000000"
+        store.add_drawing(self.db, 7, "Calendar", "p", NOW)
+        self.tick()
+        self.claude.states, self.claude.full = {"ab12cd34": "working"}, {"ab12cd34": full}
+        self.tick(NOW + 60)
+        self.assertEqual(store.get_meta(self.db, "drawing")["session_id"], full)
+        begun = sessions.current(self.db, "ux-draw")
+        self.assertEqual((begun["session"], begun["bg"], begun["role"], begun["story"],
+                          begun["cwd"], begun["at"]),
+                         (full, "ab12cd34", "ux", 7, str(self.root / "soirely-ux"), NOW))
+        store.drop_drawing(self.db, 7)
+        self.tick(NOW + 120)
+        ended = runlog.last(self.home, "ux")
+        self.assertEqual((ended["session"], ended["bg"], ended["report"], ended["folder"]),
+                         (full, "ab12cd34", "drew sc-7", begun["folder"]))
 
     def test_a_drawn_story_stops_and_removes_its_session_and_the_next_starts(self):
         store.add_drawing(self.db, 7, "Calendar", "p", NOW)

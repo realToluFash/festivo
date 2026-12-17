@@ -99,7 +99,7 @@ final class EnquiriesTest extends ApiTestCase
         $own = $this->create(['clientName' => 'Chidi Okafor', 'email' => 'chidi@example.com', 'assignedTo' => $this->membershipOf($this->owner)->getId()->toRfc4122()]);
         $assigned = Type\shape(['name' => Type\string(), 'you' => Type\bool()], true)->coerce($own['assignedTo']);
         self::assertSame(['Kemi Bello', true], [$assigned['name'], $assigned['you']]);
-        self::assertSame(['edit' => true, 'assign' => false, 'delete' => false, 'book' => true, 'chooseLeader' => false], $own['may']);
+        self::assertSame(['edit' => true, 'assign' => false, 'delete' => false, 'book' => true, 'chooseLeader' => false, 'createEvent' => false], $own['may']);
 
         $list = $this->send('GET', $this->path());
         self::assertSame(['Chidi Okafor'], $this->names($list));

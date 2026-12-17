@@ -5,6 +5,10 @@
 # surface is a separate job with its own trigger and its own name. A failure
 # says which surface failed from the checks list, without opening a log.
 #
+# A job is also a wait for a runner, and at twenty jobs in flight that wait is
+# longer than the work. So a check of a few seconds is a named step of the
+# Repository job, not a job of its own.
+#
 # Drafts ARE checked. GitHub runs `pull_request` on a draft by default and that
 # default is kept deliberately: "no checks appeared" gets diagnosed as a broken
 # pipeline for an afternoon before anybody thinks to look at the draft flag.
@@ -20,12 +24,14 @@ on:
     branches: [main]
 
 concurrency:
-  # A new push to a pull request supersedes the run in flight. Without this a
-  # branch pushed three times holds three sets of runners and the newest result
-  # arrives last. Main's runs are never cancelled: each one is the only check of
-  # what its merge did to main.
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A new push supersedes the run in flight. Without this a branch pushed three
+  # times holds three sets of runners and the newest result arrives last. Main
+  # is the same: its newest commit holds every merge before it, so the newest
+  # run is the check of all of them, and the runs it replaces only held runners
+  # the pull requests were waiting for. The cost is that a red main names the
+  # newest merge, not the one that broke it.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -45,7 +51,6 @@ jobs:
       web: ${{ steps.filter.outputs.web }}
       mobile: ${{ steps.filter.outputs.mobile }}
       packages: ${{ steps.filter.outputs.packages }}
-      locales: ${{ steps.filter.outputs.locales }}
       everything: ${{ steps.filter.outputs.everything }}
     steps:
       - uses: actions/checkout@v4
@@ -58,8 +63,17 @@ jobs:
         env:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
+
+          # On a pull request HEAD is GitHub's merge of the branch into main,
+          # and its first parent is the main it was merged into. The event's
+          # base.sha can be a main from before that, and then every commit
+          # main gained since counts as this pull request's change.
+          if [ "${EVENT}" = "pull_request" ] && git rev-parse -q --verify "${HEAD}^2" > /dev/null; then
+            BASE="$(git rev-parse "${HEAD}^1")"
+          fi
 
           # A force-push or a first commit leaves no usable base. Everything
           # runs rather than nothing — a filter that cannot tell what changed
@@ -88,18 +102,65 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The comments step compares the pull request's head with main, so
+          # both have to exist locally.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run lint:js
+      - run: echo "LINT_CACHE=${RUNNER_TEMP}/lint-cache" >> "$GITHUB_ENV"
+      # lint:actions falls back to actionlint's image if the version drifts.
+      - name: Docker Hub as Soirely's account
+        uses: ./.github/actions/docker-hub-login
+        with:
+          fork: ${{ github.event.pull_request.head.repo.fork == true }}
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # eslint and prettier took six minutes between them to reread files the
+      # change never touched. A pull request starts from the results main's last
+      # run saved and checks only what differs, by content. Main restores
+      # nothing: it checks every file, and is the run that saves. A file that
+      # breaks only because another file changed is the typecheck's to find on
+      # a pull request, and main's uncached run finds it here.
+      - name: Restore main's lint results
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.LINT_CACHE }}
+          key: lint-results-${{ github.event.pull_request.base.sha }}
+          restore-keys: lint-results-
+
+      - run: npm run lint:js -- --cache --cache-strategy content --cache-location "$LINT_CACHE/eslint"
       # The web client's CSS, and the rule that keeps colour literals in the
       # generated token file rather than spreading through the stylesheet.
       - run: npm run lint:css
-      - run: npm run format:check
+      - run: npm run format:check -- --cache --cache-strategy content --cache-location "$LINT_CACHE/prettier"
+
+      - name: Save main's lint results
+        if: github.event_name == 'push'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.LINT_CACHE }}
+          key: lint-results-${{ github.sha }}
       # A Mercure topic written by hand in a client, rather than built from the generated copy.
       - run: npm run lint:topics
+      # Docker Hub refuses anonymous pulls from shared runners with 429. The
+      # version must match scripts/lint-actions.mjs, which ignores any other.
+      - name: Install actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.7
+          ACTIONLINT_SHA256: 023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757
+        run: |
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$archive"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/actionlint"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/actionlint" actionlint
+          echo "$RUNNER_TEMP/actionlint" >> "$GITHUB_PATH"
       # Lints this workflow, including shellcheck over every `run:` block.
       - run: npm run lint:actions
       # And tests the change filter above. It always runs, because a filter that
@@ -111,31 +172,31 @@ jobs:
       - name: Work queue
         run: npm run test:queue
 
-  # ── Comments, because the hook that checks them can be skipped ──────────────
-  #
-  # The pre-commit hook runs the same script, and `--no-verify` turns it off.
-  # This is the copy that cannot be bypassed.
-  comments:
-    name: Comments
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          # Both sides of the comparison have to exist locally.
-          fetch-depth: 0
+      # The two below run whatever came before them: each is a check of its
+      # own, and a lint failure above must not hide its result.
+
+      # The pre-commit hook runs the same script, and `--no-verify` turns it
+      # off. This is the copy that cannot be bypassed.
+      - name: Comments added by this change
+        if: ${{ !cancelled() }}
+        env:
           # The pull request's own head, not the merge with main: compared
           # against the merge, main's newer comment lines count as its own.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Comments added by this change
-        env:
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
           # base.sha can be older than main by the time the job runs.
           BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.event.pull_request.base.ref) || github.event.before }}
         # No commit to compare against means nothing to say, and the script
         # reports that rather than passing silently.
-        run: node scripts/check-comments.mjs --against "$BASE"
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/head" "$HEAD"
+          cd "$RUNNER_TEMP/head"
+          node scripts/check-comments.mjs --against "$BASE"
+
+      # Every failure this catches renders fluently in the wrong way. It runs
+      # on every change, since it costs seconds and a filter could miss one.
+      - name: Localisation
+        if: ${{ !cancelled() }}
+        run: npm run test --workspace @soirely/i18n-lint
 
   # ── The API, in the same container a developer runs ─────────────────────────
   #
@@ -144,13 +205,39 @@ jobs:
   # shape on every machine" true rather than aspirational: CI runs the exact
   # command from the README, against the exact image, with the same extensions.
   # A green CI and a red laptop is worse than a slow CI.
+  #
+  # The suite took twenty-two minutes on one runner's four processes, nineteen of
+  # them one file, the seating prints, in one process. Four runners each take a
+  # quarter of the other files. The seating prints wait on the PDF service, which
+  # has one CPU as it ships, so more processes would only queue on it: four more
+  # runners, each with a PDF service of its own, took a quarter of that file's
+  # tests. They are off for now, at the owner's word (sc-184415): the four other
+  # runners still leave the seating prints out, so no runner runs that file.
+  # Putting "seating print 1/4" to "4/4" back in the matrix, and removing `off` from
+  # their entry in scripts/api-test-shard.mjs, turns them on again.
+  # The checks that are not tests have a job of their own.
   api:
-    name: API
+    name: API ${{ matrix.part }}
     needs: changes
     if: needs.changes.outputs.api == 'true' || needs.changes.outputs.everything == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      # Every shard reports its own failures rather than being cancelled by
+      # the first one to fail.
+      fail-fast: false
+      matrix:
+        part: [1/4, 2/4, 3/4, 4/4]
     steps:
       - uses: actions/checkout@v4
+      - name: Docker Hub through a mirror
+        id: docker-hub
+        uses: ./.github/actions/docker-hub-mirror
+      - name: Docker Hub as Soirely's account
+        uses: ./.github/actions/docker-hub-login
+        with:
+          fork: ${{ github.event.pull_request.head.repo.fork == true }}
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - uses: actions/setup-node@v4
         with:
@@ -186,11 +273,6 @@ jobs:
         # mocked store cannot catch it.
         run: docker compose up -d --wait postgres redis storage render
 
-      - name: Create the buckets
-        # A one-shot that exits. Without it the store is up and empty, and
-        # every upload fails on a bucket that does not exist.
-        run: docker compose up storage-init
-
       # Built from scratch, the image spends most of two minutes compiling PHP
       # extensions that change only when the Dockerfile does. The key follows
       # the two files that decide the layers; a miss falls back to the newest
@@ -213,8 +295,169 @@ jobs:
         env:
           API_BUILD_CACHE: ${{ runner.temp }}/api-build-cache
           API_BUILD_CACHE_NEXT: ${{ runner.temp }}/api-build-cache-next
+          BUILDKITD_CONFIG: ${{ steps.docker-hub.outputs.buildkitd-config }}
         run: |
-          docker buildx create --use --driver docker-container
+          docker buildx create --use --driver docker-container --config "$BUILDKITD_CONFIG"
+          docker buildx build services/api \
+            --target dev \
+            --tag "$(docker compose config --format json | jq -r .name)-api" \
+            --cache-from "type=local,src=${API_BUILD_CACHE}" \
+            --cache-to "type=local,dest=${API_BUILD_CACHE_NEXT},mode=max" \
+            --load
+          rm -rf "$API_BUILD_CACHE"
+          mv "$API_BUILD_CACHE_NEXT" "$API_BUILD_CACHE"
+
+      - name: Start the API
+        run: docker compose up -d api
+
+      - name: Let the API container write what it has to write
+        # The checkout is owned by the runner's user and the api container runs
+        # as 1000, so anything the container creates inside the bind mount fails
+        # on permissions. Two places need it, for unrelated reasons:
+        #
+        # mago's composer package is a PHP shim that downloads its platform
+        # binary into vendor on first use, and the path is fixed inside vendor
+        # with no environment variable to move it. The install step cannot warm
+        # it either, because the binary is libc-specific — the composer image is
+        # Alpine and fetches -musl while the api image is Debian and needs -gnu.
+        #
+        # The JWT keys are generated per environment, because a signing key in a
+        # repository is a key every clone can mint tokens with. The directory is
+        # committed (config/jwt/.gitkeep) so only the files need writing.
+        #
+        # Scoped to those two directories rather than to the tree, and the
+        # runner is thrown away afterwards. Neither reproduces locally: Docker
+        # Desktop's bind mount ignores the uid mismatch entirely.
+        run: |
+          chmod -R a+w services/api/vendor/carthage-software/mago
+          chmod a+w services/api/config/jwt
+
+      - name: Generate the JWT signing keypair
+        run: docker compose exec -T api php bin/console lexik:jwt:generate-keypair --skip-if-exists
+
+      - name: Create a throwaway database and migrate it
+        # Drops and recreates, so a removed migration is actually gone — the
+        # only way to be sure of that. One more for each ParaTest process.
+        run: npm run test:db -- --processes 4
+
+      - name: This runner's part of the suite
+        run: node scripts/api-test-shard.mjs --shard "${{ matrix.part }}"
+
+      - name: Tests
+        # Four processes, one per core of the runner. A part of a file apart
+        # is one file, so one process, and the filter names its tests.
+        shell: bash
+        run: |
+          if [ -n "${API_TEST_FILTER:-}" ]; then
+            docker compose exec -T api sh -c "APP_ENV=test vendor/bin/phpunit --filter '${API_TEST_FILTER}'"
+          else
+            npm run test:api:parallel
+          fi 2>&1 | tee "$RUNNER_TEMP/phpunit.log"
+
+      - name: The services' logs
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/diagnostics"
+          docker compose logs --no-color api > "$RUNNER_TEMP/diagnostics/api.log" 2>&1 || true
+          docker compose logs --no-color postgres > "$RUNNER_TEMP/diagnostics/postgres.log" 2>&1 || true
+          echo "::group::api and postgres, last 80 lines (all of it is in the diagnostics artifact)"
+          docker compose logs --no-color --tail 80 api postgres || true
+          echo "::endgroup::"
+
+      - name: Keep the services' logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-diagnostics-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Why it failed
+        # Last, and failing on purpose: `sq ops checks` shows the last lines of
+        # a job's failed steps, so these must be the failing tests rather than
+        # service noise (sc-185301). Without a test result, it was the startup.
+        if: failure()
+        run: |
+          log="$RUNNER_TEMP/phpunit.log"
+          if [ -f "$log" ] && grep -qE '^There (was|were) [0-9]+ (failure|error)' "$log"; then
+            echo "The failing tests, each with its first line:"
+            awk '/^There (was|were) [0-9]+ (failure|error)/ { on = 1 } on && /^[0-9]+\) / { print; if ((getline line) > 0) print "   " line }' "$log"
+            grep -E '^(FAILURES|ERRORS)!|^Tests: ' "$log" | tail -n 2
+          else
+            echo "No test reported a failure, so a step before them failed. The services' last lines:"
+            docker compose logs --no-color --tail 30 api postgres || true
+          fi
+          exit 1
+
+  # ── The API's checks that are not tests ─────────────────────────────────────
+  #
+  # Formatting, lint, static analysis, boundaries and what the clients generate
+  # from the API: once, beside the shards, not in one of them.
+  api-checks:
+    name: API checks
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.everything == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Docker Hub through a mirror
+        id: docker-hub
+        uses: ./.github/actions/docker-hub-mirror
+      - name: Docker Hub as Soirely's account
+        uses: ./.github/actions/docker-hub-login
+        with:
+          fork: ${{ github.event.pull_request.head.repo.fork == true }}
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Local environment
+        # `.env` is gitignored, and compose reads DATABASE_URL and the rest from
+        # it. A fresh clone creates it from the example — `npm run setup` does
+        # exactly this — so CI does too rather than inventing its own values,
+        # which would then drift from what a developer runs against.
+        run: cp .env.example .env
+
+      - run: npm ci
+
+      - name: PHP dependencies, onto the host
+        # Onto the HOST, which looks odd for a containerised service and is
+        # required: compose bind-mounts services/api over the image's /app,
+        # vendor included. That is deliberate (see compose.yaml) — the host's
+        # vendor is always the current one — and it means the host must have
+        # one. Without this the container starts and `bin/console` reports
+        # "Dependencies are missing", naming composer rather than the mount.
+        run: node scripts/php-tool.mjs composer install
+
+      - name: Bring up what the API waits for
+        run: docker compose up -d --wait postgres redis
+
+      - name: Restore the API image's layers
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/api-build-cache
+          key: api-image-${{ hashFiles('services/api/Dockerfile', 'services/api/composer.lock') }}
+          restore-keys: api-image-
+
+      - name: Build the API image
+        # buildx directly rather than `docker compose build`: compose asks for
+        # an interactive approval before writing a cache directory, and CI has
+        # nobody to give it. The tag is the name compose looks for, so the next
+        # step starts this image instead of building its own. The default
+        # docker driver cannot export a cache, hence the docker-container
+        # builder. The cache goes to a fresh directory and is swapped in after;
+        # exporting over the one it read from only ever grows.
+        env:
+          API_BUILD_CACHE: ${{ runner.temp }}/api-build-cache
+          API_BUILD_CACHE_NEXT: ${{ runner.temp }}/api-build-cache-next
+          BUILDKITD_CONFIG: ${{ steps.docker-hub.outputs.buildkitd-config }}
+        run: |
+          docker buildx create --use --driver docker-container --config "$BUILDKITD_CONFIG"
           docker buildx build services/api \
             --target dev \
             --tag "$(docker compose config --format json | jq -r .name)-api" \
@@ -265,16 +508,6 @@ jobs:
             echo "::error::The API sends X-Powered-By; expose_php is on again (services/api/Dockerfile)"
             exit 1
           fi
-
-      - name: Create a throwaway database and migrate it
-        # Drops and recreates, so a removed migration is actually gone — the
-        # only way to be sure of that. One more for each ParaTest process.
-        run: npm run test:db -- --processes 4
-
-      - name: Tests
-        # Four processes, one per core of the runner: in one process the suite
-        # took seven to ten minutes.
-        run: npm run test:api:parallel
 
       - name: The clients' topics match the API's
         run: npm run check-topics --workspace @soirely/api-client
@@ -402,6 +635,40 @@ jobs:
         working-directory: apps/mobile
         run: npx expo export --platform web --output-dir dist
 
+  # The Kotlin unit tests of the app's native modules. Prebuild generates the
+  # android/ project that links the modules; Gradle then runs their JVM tests,
+  # so a failing case or a test that no longer compiles fails this job.
+  # The task names one module: a module that gains Kotlin tests adds its
+  # :<module>:testDebugUnitTest to the Gradle line below, or they run nowhere.
+  mobile-android:
+    name: Mobile Android unit tests
+    needs: changes
+    if: >-
+      needs.changes.outputs.mobile == 'true' ||
+      needs.changes.outputs.packages == 'true' ||
+      needs.changes.outputs.everything == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - name: Expo prebuild (Android)
+        working-directory: apps/mobile
+        env:
+          CI: '1'
+        run: npx expo prebuild --platform android --no-install --clean
+      - name: Module unit tests
+        working-directory: apps/mobile/android
+        run: ./gradlew :screen-reader-focus:testDebugUnitTest --no-daemon --max-workers=4
+
   # ── The shared packages ─────────────────────────────────────────────────────
   packages:
     name: Packages
@@ -430,12 +697,21 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Docker Hub through a mirror
+        id: docker-hub
+        uses: ./.github/actions/docker-hub-mirror
+      - name: Docker Hub as Soirely's account
+        uses: ./.github/actions/docker-hub-login
+        with:
+          fork: ${{ github.event.pull_request.head.repo.fork == true }}
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Build the image
         run: docker build -t soirely-render services/render
       - name: Unit tests
         run: docker run --rm -w /app -v "${PWD}/services/render/tests:/app/tests:ro" soirely-render python -m unittest discover -s tests -p 'test_*.py'
       - name: Start it, one CPU and the memory it ships with
-        run: docker run -d --name render --cpus 1 --memory 512m -p 127.0.0.1:8000:8000 soirely-render
+        run: docker run -d --name render --cpus 1 --memory 1g -p 127.0.0.1:8000:8000 soirely-render
       - name: Wait for health
         run: |
           for _ in $(seq 1 30); do
@@ -457,7 +733,7 @@ jobs:
         run: python3 services/render/tests/two_at_once.py http://127.0.0.1:8000
       - name: PDF/UA-1 with veraPDF
         run: |
-          docker run --rm -v "${RUNNER_TEMP}/pdfs:/pdfs:ro" ghcr.io/verapdf/cli@sha256:deb980d817ac6b9393b2859c480890095707380388717898675f7e59df599198 \
+          docker run --rm -v "${RUNNER_TEMP}/pdfs:/pdfs:ro" verapdf/cli:v1.30.4@sha256:33c75662a7e35b4984b1debb67b6be92aaa7831137d3b78f555f67662f8e2733 \
             --flavour ua1 --format text /pdfs | tee "${RUNNER_TEMP}/verapdf.txt"
           # veraPDF is also the .notdef proof: PDF/UA-1 rule 7.21.8 forbids a .notdef reference.
           expected=$(find "${RUNNER_TEMP}/pdfs" -maxdepth 1 -name '*.pdf' | wc -l)
@@ -469,26 +745,6 @@ jobs:
       - name: What the service logged
         if: failure()
         run: docker logs render
-
-  # ── Localisation, its own status ────────────────────────────────────────────
-  #
-  # Separate from `packages` even though it lives there, because this is the
-  # check whose failure needs to be unmistakable: every failure it catches
-  # renders fluently in the wrong way, and a status reading "Packages" would
-  # bury it.
-  locales:
-    name: Localisation
-    needs: changes
-    if: needs.changes.outputs.locales == 'true' || needs.changes.outputs.everything == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run test --workspace @soirely/i18n-lint
 
   # ── One status for branch protection to require ─────────────────────────────
   #
@@ -504,7 +760,8 @@ jobs:
   required:
     name: All checks
     if: always()
-    needs: [changes, lint, comments, api, render, web, web-tests, mobile, packages, locales]
+    needs:
+      [changes, lint, api, api-checks, render, web, web-tests, mobile, mobile-android, packages]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any check that ran did not pass

@@ -2,6 +2,7 @@ import en from '../../i18n/locales/en.json';
 import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
+import { type CreditRecord, balanceWords, creditRows, creditWhat } from './AuditCredits.ts';
 
 /** sc-611's six with sc-71986's six and sc-114856's two between them, in the AC's order. */
 export const AUDIT_TYPES = [
@@ -97,18 +98,42 @@ export interface AuditEntry {
   on: { name: string; href: string | null; gone: boolean } | null;
   /** The event it is on, for the Event filter. */
   event: string | null;
-  changes: string | null;
+  /** One line per field the edit changed, in the product's order (sc-170306: Name, Served at, Choose by). */
+  changes: string | readonly string[] | null;
   /** What an entry recorded beside any change, each a row of its own: an export's format, filters and count, or a plan change's reason. */
   recorded?: readonly { label: string; value: string }[];
   address: string | null;
   device: string | null;
   reference: string;
+  /** Support's grants and credit backs (sc-169428): the line, the balance and the reasons are read from what the entry recorded, in the reader's language. */
+  credits?: CreditRecord;
 }
 
 const FOLAKE = { who: 'Folake Adeyemi', whoEmail: 'folake@ire.events' };
 const JULIEN = { who: 'Julien Moreau', whoEmail: 'julien@ire.events' };
 const PRIYA = { who: 'Priya Shah', whoEmail: 'priya@ire.events' };
 const quiet = { event: null, changes: null, address: null, device: null };
+
+export const SUPPORT = 'Soirely support';
+const OUTAGE = 'Goodwill after the outage on Oct 13, ticket 4248';
+const TWICE = 'Pack bought twice, ticket 4252';
+const SMS_OUTAGE = 'SMS outage on Oct 14, ticket 4256';
+
+const credit = (id: string, at: string, record: CreditRecord, reference: string): AuditEntry => ({
+  ...quiet,
+  id,
+  at,
+  what: creditWhat(record),
+  who: SUPPORT,
+  whoEmail: null,
+  type: 'Organisation',
+  action: `organisation.credits_${record.action}`,
+  on: null,
+  reference,
+  changes: balanceWords(record),
+  recorded: creditRows(record),
+  credits: record,
+});
 
 export const WEDDING = 'Adaeze & Tunde’s wedding';
 export const IRETI = 'Ireti at 40';
@@ -131,7 +156,7 @@ const section = (type: AuditType, area: string) => ({
   gone: false,
 });
 
-/** Newest first, the instants in UTC: Lagos is an hour ahead. */
+/** Newest first, the instants in UTC: London is an hour ahead until Oct 25, on BST. */
 export const ENTRIES: readonly AuditEntry[] = [
   {
     ...quiet,
@@ -275,6 +300,19 @@ export const ENTRIES: readonly AuditEntry[] = [
   {
     ...quiet,
     ...JULIEN,
+    id: 'courseChanged',
+    at: '2026-10-18T09:15:36Z',
+    what: 'Changed the course Starter',
+    type: 'Menu',
+    action: 'menu.course_changed',
+    on: section('Menu', 'menu'),
+    event: WEDDING,
+    changes: ['Served at: 19:30 → 20:30', 'Choose by: Mar 15, 2027 → Mar 14, 2027'],
+    reference: '2a6f9c14-7e3b-4d58-b0a2-c9e1d4f7b386',
+  },
+  {
+    ...quiet,
+    ...JULIEN,
     id: 'guestGone',
     at: '2026-10-18T08:48:55Z',
     what: 'Changed a guest’s needs',
@@ -382,6 +420,89 @@ export const ENTRIES: readonly AuditEntry[] = [
     changes: 'Plan: Free → Enterprise',
     recorded: [{ label: 'Reason', value: 'QA retest' }],
   },
+  {
+    ...quiet,
+    id: 'overrideEnded',
+    at: '2026-10-15T23:59:00Z',
+    what: 'An override for Ire Events ended',
+    who: 'System',
+    whoEmail: null,
+    type: 'Organisation',
+    action: 'organisation.override_lapsed',
+    on: null,
+    reference: '5c7d2e90-8a1b-4f36-b0e4-2d9f6c1a7b58',
+    changes: 'Live events: 4 → 2',
+  },
+  credit(
+    'creditBackApproved',
+    '2026-10-15T09:40:12Z',
+    { action: 'credit_back_approved', credits: 15_000, balance: [996, 15_996], reason: SMS_OUTAGE },
+    'a3d9e1f7-5c28-4b64-9e0a-7f2c8d1b6e45',
+  ),
+  credit(
+    'creditBackAsked',
+    '2026-10-15T09:00:41Z',
+    { action: 'credit_back_asked', credits: 15_000, balance: [996, 996], reason: SMS_OUTAGE },
+    '91c4f2a8-6d07-4e3b-8a5f-d2e9b1c7f063',
+  ),
+  credit(
+    'creditedBack',
+    '2026-10-15T08:30:05Z',
+    {
+      action: 'credited_back',
+      credits: 400,
+      balance: [596, 996],
+      reason: 'WhatsApp messages failed on Oct 14, ticket 4255',
+    },
+    '6e2b8f04-9d13-4a7c-b5e1-0c4f7a2d9b86',
+  ),
+  credit(
+    'grantWithdrawn',
+    '2026-10-14T10:08:33Z',
+    { action: 'grant_withdrawn', credits: 12_000, balance: [596, 596], reason: TWICE },
+    'c8f1a6d2-3e7b-4f95-a0c4-9b2e5d8f1a37',
+  ),
+  credit(
+    'grantAskedTwice',
+    '2026-10-14T10:00:19Z',
+    { action: 'grant_asked', credits: 12_000, balance: [596, 596], reason: TWICE },
+    '5f8a2c6e-0b49-4d71-9c3e-a7d1f4b8e296',
+  ),
+  credit(
+    'granted',
+    '2026-10-14T09:12:50Z',
+    { action: 'granted', credits: 500, balance: [96, 596], reason: OUTAGE },
+    '2d7c4e91-8b5a-4f03-9e6d-1a3f8c0b7e52',
+  ),
+  credit(
+    'grantDeclined',
+    '2026-10-14T09:05:27Z',
+    {
+      action: 'grant_declined',
+      credits: 15_000,
+      balance: [96, 96],
+      reason: OUTAGE,
+      declinedBecause: 'More than the outage cost. Grant 500 instead.',
+    },
+    'f4b0c7e3-1a96-4d28-8c5f-6e9d2b7a0f14',
+  ),
+  credit(
+    'grantAsked',
+    '2026-10-14T08:20:03Z',
+    { action: 'grant_asked', credits: 15_000, balance: [96, 96], reason: OUTAGE },
+    'e7a3d1b9-4c62-4f08-b5d4-3c8f0e6a2b91',
+  ),
+  credit(
+    'grantedOne',
+    '2026-10-09T08:12:36Z',
+    {
+      action: 'granted',
+      credits: 1,
+      balance: [95, 96],
+      reason: 'Rounding after a refund, ticket 4190',
+    },
+    '0b5e9c27-4f8d-4a13-b7e6-2c1d9f4a8e70',
+  ),
   {
     ...quiet,
     id: 'proved',

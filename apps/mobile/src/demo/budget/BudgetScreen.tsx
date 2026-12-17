@@ -1,4 +1,5 @@
 import {
+  type ComponentProps,
   type RefObject,
   useCallback,
   useEffect,
@@ -21,12 +22,16 @@ import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { AssistantProvider, useAssistant } from '../assistant/AssistantState.tsx';
+import { startOf as assistantStartOf } from '../assistant/assistantModel.ts';
 import { EventFrame } from '../events/EventFrame.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import {
   type BudgetState,
   LIVE_CHANGE,
+  backOf,
+  canSend,
   days,
   dueItemOf,
   money,
@@ -34,6 +39,7 @@ import {
   reduce,
   roomSharedWords,
   startOf,
+  upperLiveOf,
   withRate,
 } from './BudgetModel.ts';
 import { LINES, REMOVED_PAYER, TODAY, type PayerKey } from './BudgetSample.ts';
@@ -52,7 +58,20 @@ const LIVE_MS = 1200;
 const LOAD_MS = 900;
 
 /** Budget A in the event's frame, on sample data: nothing reaches the API, and each wait is a timer. */
-export function BudgetScreen({
+const CLOSED = { ...assistantStartOf('closed'), area: 'budget' as const };
+
+/** The frame's top carries the Assistant before the bell, as the product's does (sc-1300 #163233): closed, unless the assistant's own demo already holds one for the whole event. */
+export function BudgetScreen(props: ComponentProps<typeof BudgetArea>) {
+  const screen = <BudgetArea {...props} />;
+
+  return useAssistant() == null ? (
+    <AssistantProvider start={CLOSED}>{screen}</AssistantProvider>
+  ) : (
+    screen
+  );
+}
+
+function BudgetArea({
   state,
   event,
   now,
@@ -108,6 +127,13 @@ export function BudgetScreen({
     const timer = setTimeout(() => go({ type: 'liveChange', words }), LIVE_MS);
     return () => clearTimeout(timer);
   }, [live, locale]);
+
+  useEffect(() => {
+    const arriving = upperLiveOf(state, locale);
+    if (arriving == null) return undefined;
+    const timer = setTimeout(() => go({ type: 'headsChange', ...arriving }), LIVE_MS);
+    return () => clearTimeout(timer);
+  }, [state, locale]);
 
   const ceilingLive = m.ceilingLive;
   useEffect(() => {
@@ -222,15 +248,16 @@ export function BudgetScreen({
       />
     );
 
-  const phoneBack =
-    view.page === 'payers'
-      ? { label: W.budget, onPress: toBudget }
-      : view.page === 'payer'
-        ? { label: W.whoIsPaying, onPress: toPayers }
-        : undefined;
+  const to = backOf(view, phone);
+  const back =
+    to === 'payers'
+      ? { label: W.whoIsPaying, onPress: toPayers }
+      : to === 'home'
+        ? { label: W.budget, onPress: toBudget }
+        : null;
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const pinned =
-    phone && view.page === 'payer' && m.link !== 'offline' ? (
+    phone && view.page === 'payer' && canSend(m) ? (
       <View style={[styles.pinned, { bottom: foot + PHONE_TAB_BAR + tokens.spaceMd }]}>
         <SendAction m={m} keyOf={view.key} onSend={onSend} />
       </View>
@@ -246,7 +273,7 @@ export function BudgetScreen({
       more={more}
       onMore={onMore}
       scrollRef={scroll}
-      phoneBack={phoneBack}
+      back={back}
       toast={toast == null ? null : { words: toast, onClose: () => setToast(null) }}
       overlay={
         <>

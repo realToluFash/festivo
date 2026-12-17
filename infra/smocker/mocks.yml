@@ -12,20 +12,22 @@
     path:
       matcher: ShouldMatch
       value: '/2010-04-01/Accounts/.*/Messages\.json'
-  response:
-    status: 201
-    headers:
-      Content-Type: [application/json]
-    body: >
-      {
-        "sid": "SM00000000000000000000000000000000",
-        "account_sid": "ACdevelopment00000000000000000000",
-        "status": "queued",
-        "direction": "outbound-api",
-        "num_segments": "1",
-        "error_code": null,
-        "error_message": null
-      }
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 201
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {
+          "sid": "SM{{ randNumeric 32 }}",
+          "account_sid": "ACdevelopment00000000000000000000",
+          "status": "queued",
+          "direction": "outbound-api",
+          "num_segments": "1",
+          "error_code": null,
+          "error_message": null
+        }
 
 # An unroutable number, so the failure path can be exercised deliberately.
 - request:
@@ -89,6 +91,29 @@
           "contacts": [{ "input": "+2348035550142", "wa_id": "2348035550142" }],
           "messages": [{ "id": "wamid.development.{{ randNumeric 12 }}", "message_status": "accepted" }]
         }
+
+# The change notice needs utility approval. The invitation's fixture keeps its marketing approval.
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '/whatsapp/v21\.0/.*/message_templates'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $name := index .Request.QueryParams.name 0 }}
+      {{ $category := "MARKETING" }}
+      {{ if eq $name "soirely_change_notice" }}{{ $category = "UTILITY" }}{{ end }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": [
+          {"name": "{{ $name }}", "language": "en", "category": "{{ $category }}", "status": "APPROVED"},
+          {"name": "{{ $name }}", "language": "es", "category": "{{ $category }}", "status": "APPROVED"},
+          {"name": "{{ $name }}", "language": "fr", "category": "{{ $category }}", "status": "APPROVED"},
+          {"name": "{{ $name }}", "language": "pt_PT", "category": "{{ $category }}", "status": "APPROVED"}
+        ]}
 
 # Meta refusing every message for the account's payment (sc-45470): a code to a number starting
 # +23480397 answers 131042, so the API's critical log line can be seen, and the code goes by SMS.
@@ -450,6 +475,49 @@
       body: >
         {"data": {"id": "add_01development00000000000", "status": "active", "country_code": "{{ .Request.Body.country_code }}"}, "meta": {"request_id": "development"}}
 
+# A tax ID is held on a business of the customer's (`PaddleApi::addTaxId()`). One beginning INVALID is refused as
+# Paddle refuses a tax ID it does not recognise, naming the field; any other is accepted (sc-185057).
+- request:
+    method: POST
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/customers/[^/]+/businesses$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ if hasPrefix "INVALID" (toString .Request.Body.tax_identifier) }}
+      status: 400
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"error": {"type": "request_error", "code": "invalid_field", "detail": "Invalid request.",
+         "errors": [{"field": "tax_identifier", "message": "tax identifier is not valid"}]},
+         "meta": {"request_id": "development"}}
+      {{ else }}
+      status: 201
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "biz_01development00000000000", "status": "active", "name": {{ toJson .Request.Body.name }},
+         "tax_identifier": {{ toJson .Request.Body.tax_identifier }}}, "meta": {"request_id": "development"}}
+      {{ end }}
+
+# Removing a tax ID archives its business.
+- request:
+    method: PATCH
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/customers/[^/]+/businesses/[^/]+$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 5 }}", "status": "{{ if .Request.Body.status }}{{ .Request.Body.status }}{{ else }}active{{ end }}"},
+         "meta": {"request_id": "development"}}
+
 # A transaction: a checkout's, or an invoice issued for a contract, its grand total the first item's amount.
 # Each gets an id of its own, since contract_invoices.provider_ref and credit_pack_purchases are unique (sc-135111),
 # and a billed one carries billed_at and an invoice_number as Paddle's does, so it is listed Due when issued.
@@ -497,7 +565,10 @@
       return { status = 200, headers = { ["Content-Type"] = "application/json" },
                body = { data = { currency_code = b.currency_code, details = details }, meta = { request_id = "development" } } }
 
-# The invoice PDF: Paddle answers with a short-lived URL, which the API then fetches.
+# The invoice PDF: Paddle answers with a short-lived URL, which the API fetches for an email and which Download
+# hands to the browser. The host is `smocker.localhost`, which a browser on this machine resolves to itself and the
+# API's containers resolve to the host (`extra_hosts`), both on Smocker's published port. The loaders put the stack's
+# port in place of SMOCKER_MOCK_PORT (sc-118997).
 - request:
     method: GET
     path:
@@ -508,7 +579,7 @@
     headers:
       Content-Type: [application/json]
     body: >
-      {"data": {"url": "http://smocker:8080/paddle/invoices/development.pdf"}, "meta": {"request_id": "development"}}
+      {"data": {"url": "http://smocker.localhost:SMOCKER_MOCK_PORT/paddle/invoices/development.pdf"}, "meta": {"request_id": "development"}}
 
 - request:
     method: GET
@@ -517,7 +588,19 @@
     status: 200
     headers:
       Content-Type: [application/pdf]
-    body: "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n"
+    body: "%PDF-1.4\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n2 0 obj\n<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n3 0 obj\n<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>>\nendobj\nxref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n0000000054 00000 n \n0000000105 00000 n \ntrailer\n<</Size 4/Root 1 0 R>>\nstartxref\n170\n%%EOF\n"
+
+# Paddle's notifications, which the nightly run lists with status=failed to report webhooks that were never
+# delivered (`PaddleApi::undeliveredEvents()`). None failed, in Paddle's paginated shape, so the run answers on every stack.
+- request:
+    method: GET
+    path: /paddle/notifications
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 200, "next": null, "has_more": false, "estimated_total": 0}}}
 
 # Listing a customer's transactions: the hourly contracts run looks for the invoices of contract saves that did
 # not finish (sc-121152). None by default, so the run on every stack has an answer; QA serves its own to test it.
@@ -530,6 +613,19 @@
       Content-Type: [application/json]
     body: >
       {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 200, "next": null, "has_more": false, "estimated_total": 0}}}
+
+# Listing a payment's refunds: the refunds run reads the adjustments Paddle holds on a payment whose refund's
+# answer was lost (sc-166197). None by default, so the run on every stack has an answer and the refund ends as
+# Refund not made; QA serves its own to test a refund Paddle made.
+- request:
+    method: GET
+    path: /paddle/adjustments
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 50, "next": null, "has_more": false, "estimated_total": 0}}}
 
 # Reading a transaction by id: the contracts run (`app:invoices:list-contract-invoices`) reads each contract invoice
 # again from Paddle (sc-123317). Smocker keeps no state, so this cannot give back what was issued. `updated_at` is
@@ -688,3 +784,58 @@
       Content-Type: [application/json]
     body: >
       {"data": {"id": "txn_01developmentcard0000000", "status": "ready", "collection_mode": "automatic", "origin": "subscription_payment_method_change"}, "meta": {"request_id": "development"}}
+
+# Twilio's Pricing API, Messaging Countries (sc-148721): any country with no price of its own below has none published.
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '^/v1/Messaging/Countries/[A-Z]{2}$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $iso := index (splitList "/" .Request.Path) 4 }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"country": "{{ $iso }}", "iso_country": "{{ $iso }}", "price_unit": "USD", "outbound_sms_prices": [], "inbound_sms_prices": [],
+         "url": "https://pricing.twilio.com/v1/Messaging/Countries/{{ $iso }}"}
+
+# Two carriers, the dearer 0.0600, and a discounted current_price that must not be used: 10 credits a segment.
+- request:
+    method: GET
+    path: /v1/Messaging/Countries/AU
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"country": "Australia", "iso_country": "AU", "price_unit": "USD", "inbound_sms_prices": [], "outbound_sms_prices": [
+        {"carrier": "Telstra", "mcc": "505", "mnc": "01", "prices": [{"number_type": "mobile", "base_price": "0.0515", "current_price": "0.0412"}]},
+        {"carrier": "Optus", "mcc": "505", "mnc": "02", "prices": [{"number_type": "mobile", "base_price": "0.0600", "current_price": "0.0480"}]}],
+       "url": "https://pricing.twilio.com/v1/Messaging/Countries/AU"}
+
+# 12 credits a segment.
+- request:
+    method: GET
+    path: /v1/Messaging/Countries/JP
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"country": "Japan", "iso_country": "JP", "price_unit": "USD", "inbound_sms_prices": [], "outbound_sms_prices": [
+        {"carrier": "NTT DoCoMo", "mcc": "440", "mnc": "10", "prices": [{"number_type": "mobile", "base_price": "0.0750", "current_price": "0.0750"}]}],
+       "url": "https://pricing.twilio.com/v1/Messaging/Countries/JP"}
+
+# Iceland's price is never readable, so a text there has no price yet.
+- request:
+    method: GET
+    path: /v1/Messaging/Countries/IS
+  response:
+    status: 500
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"code": 20500, "message": "Internal server error", "more_info": "https://www.twilio.com/docs/errors/20500", "status": 500}

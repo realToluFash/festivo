@@ -65,6 +65,15 @@ export function pickable(): readonly Pickable[] {
   return made;
 }
 
+/** sc-3981: the guest list's guests Send reminder chose or left out, added to the picker under their own names when the sample does not already hold them, so To shows them and Change can add any back. */
+export function adopt(extra: readonly Pickable[]): void {
+  const have = new Set(pickable().map((guest) => guest.name));
+  const fresh = extra.filter((guest) => !have.has(guest.name));
+
+  if (fresh.length === 0) return;
+  made = [...pickable(), ...fresh].sort((one, other) => BY_NAME.compare(one.name, other.name));
+}
+
 export function idOf(name: string): string {
   return pickable().find((guest) => guest.name === name)?.id ?? '';
 }

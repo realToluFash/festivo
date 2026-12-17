@@ -2,6 +2,7 @@
 opens the one it chooses with `sq <role> story sc-<n>`."""
 
 import re
+import subprocess
 import time
 
 from . import machine, store
@@ -275,6 +276,44 @@ def ops(p, db, stories):
         p.add("", "Draft PRs:", *[f"  #{pr['number']} {pr['title']}" for pr in drafts])
 
 
+# Ops's queue in the order it picks: what came back from review or QA, then what it holds, then
+# what waits to be built, oldest first in each.
+OPS_ORDER = ("Failed QA", "Failed Code Review", "In Progress", "Ready For Dev", "To Do")
+
+
+def pushed_branches(story_id):
+    """The story's branches on origin, as last fetched: `ops/sc-N-slug` as well as
+    `feature/sc-N/slug`."""
+    try:
+        out = subprocess.run(["git", "branch", "-r", "--list", f"origin/ops/sc-{story_id}-*",
+                              f"origin/feature/sc-{story_id}/*"],
+                             capture_output=True, text=True, timeout=10).stdout.split()
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [name.removeprefix("origin/") for name in out]
+
+
+def ops_pick(p, db, stories):
+    prs = store.prs(db)
+    stories = sorted(W.queued("ops", stories, store.get_meta(db, "epics"), prs=prs),
+                     key=lambda s: (OPS_ORDER.index(s["state"]), s["moved_at"] or ""))
+    p.add(f"Your queue ({len(stories)}), in the order you pick:")
+    for story in stories:
+        open_ = [f"PR #{pr['number']}" for pr in prs
+                 if pr.get("story_id") == story["id"] and pr["state"] == "open"]
+        merged = {pr.get("branch") for pr in prs
+                  if pr.get("story_id") == story["id"] and pr["state"] == "merged"}
+        branches = [b for b in pushed_branches(story["id"]) if b not in merged]
+        p.add(line(story, ", ".join(open_) or (f"pushed, no PR: {', '.join(branches)}"
+                                              if branches else "nothing pushed")))
+    p.add("", "This is a pick, not a sweep: move the first story above on, one story this run. "
+              "A pushed branch with no pull request: merge origin/main into it, check it, and "
+              f"open it with `{SQ} ops pr-create`. Nothing pushed: build it. If it cannot be "
+              "finished from this machine (a device, the Mac, a decision only the owner can "
+              "make), say what it needs on the story and move it to Waiting On Owner, so it "
+              "leaves your queue rather than coming back each pick.")
+
+
 DIGESTS = {"pm": product_manager, "ux": designer, "bm": business_manager, "cd": creative,
            "legal": counsel, "mkt": marketing, "studio": marketing,
            "ops": ops, **{d: developer for d in R.DEVS}, **{t: tester for t in R.TESTERS},
@@ -288,6 +327,8 @@ def render(p, db, row=None):
         p.add("", "This is a pick, not a sweep: take the first ticket above that waits on "
                   "nothing and do it (your skill's section 4), or hand one whose work is done "
                   "to QA (section 5). One ticket this run; file nothing new.")
+    elif row and row["kind"] == "pick" and p.role == "ops":
+        ops_pick(p, db, stories)
     else:
         DIGESTS.get(p.role, lambda *_: p.add("Nothing to sweep for this role."))(p, db, stories)
     if row:

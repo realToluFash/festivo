@@ -9,6 +9,7 @@ import type {
 import { numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
+import { orderPlanFeatures } from '../../../planFeatures.ts';
 import { money, size } from './planAndBilling.ts';
 
 export const LIMITS = [
@@ -31,8 +32,8 @@ const MET: Readonly<Record<string, LimitKey>> = {
 
 /** The first plan that allows more of the limit that was met, as a refusal or its email's link names it (sc-100169); Enterprise itself from a locked Enterprise page (sc-72241); null for any other word. */
 export function roomierPlan(comparison: PlanComparison, met: string | null): Plan | null {
-  if (met === 'enterprise') {
-    return comparison.plans.find((one) => one.plan === 'enterprise')?.plan ?? null;
+  if (met === 'solo' || met === 'agency' || met === 'enterprise') {
+    return comparison.plans.find((one) => one.plan === met)?.plan ?? null;
   }
 
   const key = met == null ? undefined : MET[met];
@@ -51,7 +52,7 @@ export function roomierPlan(comparison: PlanComparison, met: string | null): Pla
 }
 
 export function planName(plan: string, t: TFunction): string {
-  return t(`planAndBilling.planName.${plan}`);
+  return t(`plan.name.${plan}`);
 }
 
 export function amountWords(amount: PlanAmount, key: LimitKey, t: TFunction, locale: string) {
@@ -73,6 +74,7 @@ export function priceLines(
   t: TFunction,
   locale: string,
   tax?: PlanComparison['tax'],
+  period?: 'month' | 'year',
 ): PriceLines {
   const price = plan.price;
   const shown = (amount: number) => {
@@ -97,6 +99,16 @@ export function priceLines(
   if (price == null || month == null) return { main: '', under: null };
   const main = t('planAndBilling.compare.perMonth', { price: month });
   if (price.year === 0) return { main, under: null };
+
+  if (period != null) {
+    return {
+      main:
+        period === 'month'
+          ? main
+          : t('planAndBilling.compare.perYear', { price: shown(price.year) }),
+      under: null,
+    };
+  }
 
   return {
     main,
@@ -178,11 +190,17 @@ export function changeLines(
   }
   if (eventsFreed != null) {
     lines.push(
-      t('planAndBilling.compare.eventsFreed', {
-        count: eventsFreed.have,
-        allowed: eventsFreed.allowed,
-        plan: own,
-      }),
+      t(
+        changes.eventsAllowed != null
+          ? 'planAndBilling.compare.eventsRaised'
+          : 'planAndBilling.compare.eventsFreed',
+        {
+          count: eventsFreed.have,
+          allowed: eventsFreed.allowed,
+          next: changes.eventsAllowed,
+          plan: own,
+        },
+      ),
     );
   }
   if (peopleFreed != null) {
@@ -195,11 +213,17 @@ export function changeLines(
   }
   if (seatsFreed != null) {
     lines.push(
-      t('planAndBilling.compare.seatsFreed', {
-        count: seatsFreed.have,
-        allowed: seatsFreed.allowed,
-        plan: own,
-      }),
+      t(
+        changes.seatsAllowed != null
+          ? 'planAndBilling.compare.seatsRaised'
+          : 'planAndBilling.compare.seatsFreed',
+        {
+          count: seatsFreed.have,
+          allowed: seatsFreed.allowed,
+          next: changes.seatsAllowed,
+          plan: own,
+        },
+      ),
     );
   }
 
@@ -226,7 +250,9 @@ export function changeLines(
   }
   if (changes.adds.length > 0) {
     lines.push(
-      t('planAndBilling.compare.adds', { names: list(changes.adds.map(feature), locale) }),
+      t('planAndBilling.compare.adds', {
+        names: list(orderPlanFeatures(changes.adds).map(feature), locale),
+      }),
     );
   }
 

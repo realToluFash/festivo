@@ -141,7 +141,12 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   carries a WhatsApp flag.
 - **SMS and WhatsApp are priced by destination**: credits per message = ⌈provider cost ÷
   0.0063⌉, about a 30% margin in the smallest pack, with the table by country in #4131. SMS
-  is charged per segment, and WhatsApp by the category Meta charged for the message. AI is
+  is charged per segment, and WhatsApp by the category Meta charged for the message. An SMS to
+  a country the table leaves out takes the same formula on Twilio's published list price, read
+  at most once in 24 hours (sc-148721); with no published price it is not sent. A read that
+  fails leaves the country's last price in use and is not tried again for 60 seconds. A
+  WhatsApp message to a country its category leaves out takes the formula on Meta's rate card
+  in force (sc-149052); with no card in force it is not sent. AI is
   13 credits per delivered proposal on the model in force (claude-opus-5-5); questions about
   the host's own event cost 0 (sc-3928 #4278). Guest email takes no credits and has no quota.
 - **Payment rails** (epic 37, bm #5168): Enterprise is USD 249 a month or 2,490 a year, sold
@@ -185,6 +190,39 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   `app:catalogue:move-subscribers` (says how many moved) and `app:catalogue:withdraw` (only a
   version nothing uses), each audited. A version is never updated: a trigger refuses it.
 
+## Built, sc-149052: Meta's WhatsApp rate cards
+
+- `whatsapp_rate_cards` holds each of Meta's cards as dated data: its markets, each with a USD
+  price for `utility` and `marketing` (kept in micro-dollars) and its countries, and **Other**
+  for every country no market names. `WhatsAppPriceBook` reads the card in force, and
+  `UnitPricer` applies the formula to it only where the unit costs list no figure. A service
+  message takes the utility price.
+- A card applies from 00:00 UTC on its effective date, or from its load when that is later,
+  until the next card applies. With no later card it stays in force. A reservation keeps its
+  price; a message Meta bills in another category is priced from the card in force at its
+  reserve.
+- Staff load a card with `app:whatsapp-rates:load <file> <date> --agent --note`, checked first
+  with `--dry-run`, and take back one not yet in force with
+  `app:whatsapp-rates:withdraw <date> --agent --reason`. Both are audited.
+  `docs/ops/whatsapp-rate-cards.md` is the runbook.
+- The local and QA stacks put `config/billing/whatsapp-rates/stand-in.json` in force from
+  2026-10-01 (`app:dev:whatsapp-rates`, run when the notification worker starts). The command
+  does not exist in production.
+
+## Built, sc-149077: Message rates
+
+- `GET /api/orgs/{id}/billing/message-rates`, for **billing.read**, answers every country's
+  three rates (SMS per part, WhatsApp per message, per marketing message) in credits now, and
+  each change a pending unit-cost version or a loaded card makes to them, earliest first.
+  `MessageRates` works each figure out as `UnitPricer` charges it: the version's cell, else for
+  WhatsApp the card in force by the formula (`WhatsAppPriceBook::onCard`), else none, which
+  the screen shows as the rule. An SMS cell is never read from Twilio here.
+- The Credits card's `whatsAppRise` is the earliest day a loaded card raises a WhatsApp rate a
+  send would be charged: a figure to a higher figure, coming from the card. A cell the version
+  lists, a fall, and a cell that had no figure are not rises.
+- `config/billing/whatsapp-rates/qa-rise.json` is the stand-in with Rest of Asia Pacific's
+  marketing at USD 0.0968, for QA to load two days ahead and withdraw.
+
 ## Built, sc-3933: Paddle, the first rail
 
 - `PaymentProviderInterface` is the port; `App\Integrations\Paddle` is the only code that knows
@@ -214,7 +252,9 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
 - `app:billing:reconcile` runs nightly: each paying subscription against Paddle, and the
   events Paddle gave up delivering, each logged at critical for ops once, the night after
   Paddle's last attempt (every page of failed notifications from the last three days, kept
-  when their last attempt was in the past day). It never corrects.
+  when their last attempt was in the past day). It never corrects. A subscription staff put
+  on a term (source `manual` or `invoice`) over one Paddle cancelled is not a difference
+  (sc-147457); one Paddle still bills is.
 - Credit packs (sc-3932) and the Plan and billing page (sc-3934) are not built yet, so there is
   no pack checkout or ledger line, and no screen opens these endpoints.
 
@@ -225,14 +265,18 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   force) and what would change in the organisation's numbers; the web words those facts, and the
   Talk to us email to `SUPPORT_EMAIL` words the same ones in English. Talk to us sends once in 24
   hours (`subscriptions.enquiry_sent_at`, under a row lock).
-- No call here changes a plan. An upgrade opens the hosted checkout, Switch to yearly charges the
-  saved payment method (`on_payment_failure=prevent_change`, a decline answered
-  `payment_refused`), and the webhook applies both. A switch from monthly to yearly moves the
-  period start to the new billing period's; a change on the current cycle keeps it (sc-3929).
-- A downgrade or cancellation is Paddle's scheduled cancellation, held on the subscription
-  (`scheduled_plan`, `scheduled_at`) until `subscription.canceled` moves it to **Free**, with no
-  period end and no interval, its status `cancelled`. Only Free is below any plan today; a
-  second paid plan needs a scheduled plan change of its own, which Paddle does not hold.
+- Checkout starts a paid plan and Switch to yearly charges the saved payment method. The webhook
+  applies both. A switch from monthly to yearly moves the period start to the new billing period's.
+  Solo to Agency can preview Paddle's prorated charge in the current interval. Confirmation refreshes
+  the quote and leaves the subscription on Solo until the provider can guarantee the confirmed charge.
+- Moving to Free is Paddle's scheduled cancellation. The subscription holds `scheduled_plan` and
+  `scheduled_at` until `subscription.canceled` moves it to Free with no period end or interval.
+- Agency to Solo replaces the recurring item with Solo's price using `do_not_bill`. Paddle's
+  `custom_data.solo_at` identifies the renewal at which Soirely switches the plan. Before then
+  Soirely grants Agency, even though Paddle already has the new item for renewal. Keep Agency
+  restores the Agency item with `do_not_bill`. Paid-plan moves, Keep Agency and requests to cancel
+  to Free stop 30 minutes before renewal. Paid-plan moves resume once the subscription is active
+  in its next billing period.
 - A provider's plan change is audited, and switching settings off emails the administrators, as
   staff's `app:set-plan` does (`ProviderStates`).
 - A contract organisation (invoiced, or put by hand on a plan sold by contract) never opens
@@ -348,3 +392,21 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   and each choice emails every owner on the account (`mail.billing_account`). A subscription
   invoice records its organisation (`invoices.organisation_id`), named on a list that holds
   several organisations' invoices. Entitlements still read only the organisation's own plan.
+
+## Built, sc-170199: a contract's term takes over from a card
+
+- A term that starts over a card subscription (source `paddle`) keeps its ref in
+  `contract_card_cancels`, and from then that subscription no longer says how the organisation
+  pays: its `subscription.*` events change nothing, and only its transactions and adjustments
+  still list, as payments and refunds.
+- The hourly `app:billing:contracts` run settles it: it asks Paddle to cancel the subscription at
+  once until Paddle confirms, emailing staff once, with Paddle's reason, if that has not happened
+  24 hours after the term started. A cancel is asked only of the subscription it was kept for; if
+  the organisation pays through another one since, nothing is cancelled and staff are told.
+- Once confirmed, and for 40 days after the confirmation, each paid payment of that subscription is
+  refunded once the share of what is left of it, by the days of its billing period the term covers.
+  A refund Paddle refuses when asked adds no line to the organisation's Audit log and is audited as
+  `support.refund_refused`; one refused then, or rejected later by `adjustment.updated`, emails
+  staff once to refund it by hand.
+- `app:billing:reconcile` passes it as any term over a subscription Paddle cancelled (sc-147457);
+  until Paddle confirms the cancel, it is still a difference.

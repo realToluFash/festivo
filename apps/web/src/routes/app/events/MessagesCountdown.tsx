@@ -2,15 +2,18 @@ import {
   COUNTDOWN_SECONDS,
   type Counting,
   countdownDeadline,
+  countdownGone,
   countdownReads,
   countdownShows,
   serverClock,
 } from '@soirely/domain';
-import { useEffect, useRef, useState } from 'react';
+import { ApiError } from '@soirely/api-client';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../../components/Glyph.tsx';
 import { api } from '../../../api.ts';
+import { gate } from './messagesGate.ts';
 
 const RING = 2 * Math.PI * 12.5;
 
@@ -32,17 +35,23 @@ export function useNow(ticking: boolean): Date {
 export function Countdown({
   eventId,
   message,
+  newest,
   say,
   onShown,
   onCancel,
   onOver,
+  onGoneWithFocus,
 }: {
   eventId: string;
   message: Counting;
+  /** The newest of the messages counting: Cmd/Ctrl+Z cancels it, and focus after Send lands on its Cancel. */
+  newest: boolean;
   say: (words: string) => void;
   onShown: () => void;
   onCancel: () => void;
   onOver: (until: string | null, hadFocus: boolean) => void;
+  /** It went before this device's 0, with focus on its Cancel (sc-147622). */
+  onGoneWithFocus: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const [left, setLeft] = useState(() => {
@@ -55,9 +64,12 @@ export function Countdown({
   const cancel = useRef(onCancel);
   const counting = useRef(message);
   const button = useRef<HTMLButtonElement>(null);
+  const gone = useRef(onGoneWithFocus);
+  const ended = useRef(false);
   const { id } = message;
 
   useEffect(() => {
+    gone.current = onGoneWithFocus;
     over.current = onOver;
     cancel.current = onCancel;
     counting.current = message;
@@ -66,10 +78,17 @@ export function Countdown({
   useEffect(onShown, [onShown]);
 
   useEffect(() => {
-    api.startGuestMessageCountdown(eventId, id).catch(() => undefined);
+    gate
+      .write(() => api.startGuestMessageCountdown(eventId, id))
+      .catch((error: unknown) => {
+        if (!(error instanceof ApiError && error.status === 409)) return;
+        countdownGone(counting.current);
+        setLeft(countdownReads(counting.current));
+      });
   }, [eventId, id]);
 
   useEffect(() => {
+    if (!newest) return;
     const keys = (key: KeyboardEvent) => {
       if (key.key.toLowerCase() !== 'z' || !(key.metaKey || key.ctrlKey)) return;
       key.preventDefault();
@@ -78,7 +97,17 @@ export function Countdown({
     document.addEventListener('keydown', keys);
 
     return () => document.removeEventListener('keydown', keys);
-  }, []);
+  }, [newest]);
+
+  // Before the button leaves the page, while it still holds the focus.
+  useLayoutEffect(() => {
+    const cancelButton = button.current;
+
+    return () => {
+      if (!ended.current && cancelButton != null && document.activeElement === cancelButton)
+        gone.current(id);
+    };
+  }, [id]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setLeft(countdownReads(counting.current)), 250);
@@ -89,15 +118,16 @@ export function Countdown({
   useEffect(() => {
     if (left <= 5 && said.current > 5) say(t('eventMessages.sendingIn', { count: 5 }));
     said.current = left;
-    if (left === 0)
-      over.current(
-        countdownDeadline(counting.current),
-        button.current != null && document.activeElement === button.current,
-      );
+    if (left !== 0) return;
+    ended.current = true;
+    over.current(
+      countdownDeadline(counting.current),
+      button.current != null && document.activeElement === button.current,
+    );
   }, [left, say, t]);
 
   return (
-    <div className="mg-countdown">
+    <div className="mg-countdown" data-newest-end={newest ? '' : undefined}>
       <span className="mg-clock" aria-hidden="true">
         <svg viewBox="0 0 28 28" width={28} height={28}>
           <circle className="mg-clock-track" cx={14} cy={14} r={12.5} />
@@ -120,7 +150,7 @@ export function Countdown({
         ref={button}
         type="button"
         className="desk-text"
-        data-focus="cancel"
+        data-focus={newest ? 'cancel' : undefined}
         aria-keyshortcuts="Meta+Z Control+Z"
         onClick={onCancel}
       >

@@ -136,6 +136,15 @@
   flex: 1 1 16rem;
 }
 
+.lr-plan.is-stacked {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.lr-plan.is-stacked > .desk-line {
+  flex: none;
+}
+
 .lr-ask {
   display: flex;
   flex-direction: column;
@@ -157,6 +166,8 @@
 
 .lr-sent,
 .lr-ask .desk-error {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   animation: lr-in 200ms var(--motionEase) both;
 }
 

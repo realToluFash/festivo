@@ -20,21 +20,21 @@ Backlog → To Do (PM) → Needs Design (UX, skipped with no screen) → Ready F
 Any state → Waiting On Owner → back where it came from
 ```
 
-| State                  | Wakes                          | Leaves when                                         |
-| ---------------------- | ------------------------------ | --------------------------------------------------- |
-| Backlog                | business manager               | the product manager takes it into To Do             |
-| To Do                  | product manager                | the AC is settled: to Needs Design or Ready For Dev |
-| **Needs Design**       | designer                       | screens are linked: to Ready For Dev                |
-| **Ready For Dev**      | the developers (one claims it) | a developer claims it: to In Progress               |
-| In Progress            | that story's developer         | the checks are green: to In Review                  |
-| In Review              | tech lead                      | the review: to Passed or Failed Code Review         |
-| **Passed Code Review** | that story's developer         | merged at the passed commit: to Ready For QA        |
-| **Failed Code Review** | that story's developer         | the findings are fixed: back to In Review           |
-| Ready For QA           | the testers (one claims it)    | a tester claims it: to In QA                        |
-| In QA                  | that tester                    | the test: to Passed QA or Failed QA                 |
-| Failed QA              | that story's developer         | fixed: to In Review                                 |
-| Passed QA              | nobody                         | the owner moves it to Done                          |
-| **Waiting On Owner**   | nobody                         | the owner decides: back to the state it came from   |
+| State                  | Wakes                            | Leaves when                                         |
+| ---------------------- | -------------------------------- | --------------------------------------------------- |
+| Backlog                | business manager                 | the product manager takes it into To Do             |
+| To Do                  | product manager                  | the AC is settled: to Needs Design or Ready For Dev |
+| **Needs Design**       | designer                         | screens are linked: to Ready For Dev                |
+| **Ready For Dev**      | the developers (one claims it)   | a developer claims it: to In Progress               |
+| In Progress            | that story's developer           | its pull request is open: to In Review              |
+| In Review              | tech lead, once checks are green | the review: to Passed or Failed Code Review         |
+| **Passed Code Review** | that story's developer           | merged at the passed commit: to Ready For QA        |
+| **Failed Code Review** | that story's developer           | the findings are fixed: back to In Review           |
+| Ready For QA           | the testers (one claims it)      | a tester claims it: to In QA                        |
+| In QA                  | that tester                      | the test: to Passed QA or Failed QA                 |
+| Failed QA              | that story's developer           | fixed: to In Review                                 |
+| Passed QA              | nobody                           | the owner moves it to Done                          |
+| **Waiting On Owner**   | nobody                           | the owner decides: back to the state it came from   |
 
 The new states are in bold. Their names must match exactly, because `sq` matches states by
 name.

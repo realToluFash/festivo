@@ -16,6 +16,7 @@ import {
   nameInSight,
   nameRow,
   nameScroll,
+  offsetToPick,
   rowLabel,
   turnEnded,
   turnTo,
@@ -41,6 +42,14 @@ describe('what Create is answered', () => {
       step: 3,
       sent: 'limited',
       lifts: until,
+    });
+  });
+
+  it('tells a press refused for the Terms which they are, on the same step (sc-158263)', () => {
+    expect(answered(READY, { kind: 'termsRefused', terms: '2027-01-15' })).toMatchObject({
+      step: 3,
+      sent: 'terms',
+      termsNamed: '2027-01-15',
     });
   });
 
@@ -218,12 +227,20 @@ describe('the walk turning between steps (qa3, #39178)', () => {
   });
 
   it('brings a picked country into view when Continue reaches the country step again (sc-100878)', () => {
-    const zimbabwe: Walk = { ...name, country: 'ZW' };
+    const zambia: Walk = { ...name, country: 'ZM' };
 
-    expect(forward(zimbabwe, t).toPick).toBe(true);
+    expect(forward(zambia, t).toPick).toBe(true);
     expect(forward(name, t).toPick).toBe(true);
     expect(forward({ ...name, country: null, step: 1 }, t).refusal).toBeNull();
-    expect(forward({ ...country, country: 'ZW' }, t).toPick).toBe(false);
+    expect(forward({ ...country, country: 'ZM' }, t).toPick).toBe(false);
+  });
+
+  it('stays on the country step with a country not sold, and moves on once a sold one is picked (sc-158854)', () => {
+    const cuba: Walk = { ...country, country: 'CU' };
+
+    expect(forward(cuba, t)).toBe(cuba);
+    expect(forward({ ...cuba, country: 'NG' }, t).step).toBe(3);
+    expect(forward({ ...name, country: 'CU' }, t).step).toBe(2);
   });
 
   it('never scrolls to the pick on the phone with a screen reader on (sc-100878)', () => {
@@ -239,5 +256,32 @@ describe('the walk turning between steps (qa3, #39178)', () => {
 
     expect(turnEnded(twice, 1)).toBe(twice);
     expect(turnEnded(twice, 2).leaving).toBeNull();
+  });
+});
+
+describe('the list after a cleared search (sc-186095)', () => {
+  const heights = { header: 140, heading: 34, row: 61, list: 420 };
+
+  it('stops with All countries on a row edge, so no country under it is cut', () => {
+    for (const index of [10, 37, 38, 39, 120]) {
+      const offset = offsetToPick(heights, index);
+      const firstRow = heights.header + heights.heading;
+      expect((offset + heights.heading - firstRow) % heights.row).toBe(0);
+    }
+  });
+
+  it('keeps the picked row whole and near the middle', () => {
+    const index = 38;
+    const offset = offsetToPick(heights, index);
+    const top = heights.header + heights.heading + index * heights.row;
+    expect(top).toBeGreaterThanOrEqual(offset + heights.heading);
+    expect(top + heights.row).toBeLessThanOrEqual(offset + heights.list);
+    expect(Math.abs(top + heights.row / 2 - (offset + heights.list / 2))).toBeLessThanOrEqual(
+      heights.row / 2,
+    );
+  });
+
+  it('does not scroll for a row already in view at the top', () => {
+    expect(offsetToPick(heights, 0)).toBe(0);
   });
 });

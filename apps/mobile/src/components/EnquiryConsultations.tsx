@@ -28,6 +28,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { ledByWords } from '../kit/enquiries.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import { useSignedIn } from '../signedIn.ts';
@@ -40,9 +41,11 @@ import { Field, FieldError, TextField } from './Field.tsx';
 import { SheetBody } from './FormLayers.tsx';
 import { Glyph } from './Glyph.tsx';
 import { MomentBox, PickerLayer, type Picking, pick } from './MomentPick.tsx';
+import { useSendingWords } from './ReadOut.tsx';
 import { useBroughtIntoViewOn } from './Screen.tsx';
 import { Text } from './Text.tsx';
 import { ZoneChoices } from './ZoneLists.tsx';
+import { useSystemBack } from './useSystemBack.ts';
 
 const HOW_GLYPH: Record<ConsultationHow, 'pin' | 'device' | 'phone'> = {
   in_person: 'pin',
@@ -353,13 +356,18 @@ export function ConsultationForm({
     consultationDraft(change, enquiry.assignedTo?.membershipId ?? null, deviceZone()),
   );
   const [touched, setTouched] = useState(false);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [pressed, setPressed] = useState(false);
   const [refused, setRefused] = useState<Problems>({});
   const [saving, setSaving] = useState(false);
+  const sendingWords =
+    change == null ? t('enquiries.consultations.booking') : t('enquiries.consultations.saving');
+  const sendingSaid = useSendingWords(saving ? sendingWords : undefined);
   const [failed, setFailed] = useState(false);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [zonesOpen, setZonesOpen] = useState(false);
   const [people, setPeople] = useState<EnquiryPerson[]>([]);
+  useSystemBack(zonesOpen, () => setZonesOpen(false));
   const local: Problems = pressed
     ? wordsOf(consultationProblems(draft, touched, now, chooses))
     : {};
@@ -404,7 +412,11 @@ export function ConsultationForm({
     if (saving) return;
     setPressed(true);
     setFailed(false);
-    if (Object.keys(consultationProblems(draft, touched, now, chooses)).length > 0) return;
+    const checked = consultationProblems(draft, touched, now, chooses);
+    if (Object.keys(checked).length > 0) {
+      reportRefusal();
+      return;
+    }
     setSaving(true);
     const input = consultationInput(draft, chooses);
     const send =
@@ -412,19 +424,25 @@ export function ConsultationForm({
         ? api.bookConsultation(organisationId, enquiry.id, input)
         : api.changeConsultation(organisationId, enquiry.id, change.id, input);
     send.then(
-      (next) => {
+      async (next) => {
+        await sendingSaid();
         setSaving(false);
         onDone(next);
       },
-      (error: unknown) => {
-        setSaving(false);
+      async (error: unknown) => {
         if (change == null && error instanceof ApiError && error.status === 409) {
+          await sendingSaid();
+          setSaving(false);
           onNotOpen();
           return;
         }
+        setSaving(false);
         const found = violationsOf(error);
         if (found == null) setFailed(true);
-        else setRefused(found);
+        else {
+          setRefused(found);
+          reportRefusal();
+        }
       },
     );
   };
@@ -469,7 +487,11 @@ export function ConsultationForm({
         )}
         <View style={styles.pair}>
           <View style={styles.grow}>
-            <Field label={t('enquiries.consultations.date')} error={problems.date}>
+            <Field
+              label={t('enquiries.consultations.date')}
+              error={problems.date}
+              errorAttempt={errorAttempt}
+            >
               <MomentBox
                 label={t('enquiries.consultations.date')}
                 mode="date"
@@ -483,7 +505,11 @@ export function ConsultationForm({
             </Field>
           </View>
           <View style={styles.grow}>
-            <Field label={t('enquiries.consultations.startTime')} error={problems.time}>
+            <Field
+              label={t('enquiries.consultations.startTime')}
+              error={problems.time}
+              errorAttempt={errorAttempt}
+            >
               <MomentBox
                 label={t('enquiries.consultations.startTime')}
                 mode="time"
@@ -553,6 +579,7 @@ export function ConsultationForm({
             label={t('enquiries.consultations.where')}
             pill={t('enquiries.consultations.optional')}
             error={problems.where}
+            errorAttempt={errorAttempt}
             help={t('enquiries.consultations.count', {
               typed: [...draft.where].length,
               most: CONSULTATION_WHERE_MOST,
@@ -573,6 +600,7 @@ export function ConsultationForm({
             label={t('enquiries.consultations.link')}
             pill={t('enquiries.consultations.optional')}
             error={problems.link}
+            errorAttempt={errorAttempt}
             help={t('enquiries.consultations.linkHint')}
           >
             <TextField
@@ -593,7 +621,11 @@ export function ConsultationForm({
           </Text>
         )}
         {chooses ? (
-          <Field label={t('enquiries.consultations.ledByLabel')} error={problems.ledBy}>
+          <Field
+            label={t('enquiries.consultations.ledByLabel')}
+            error={problems.ledBy}
+            errorAttempt={errorAttempt}
+          >
             <Chips
               items={choices.map((one) => ({
                 key: one.membershipId,
@@ -628,16 +660,13 @@ export function ConsultationForm({
         )}
         <PrimaryButton
           label={
-            saving
-              ? change == null
-                ? t('enquiries.consultations.booking')
-                : t('enquiries.consultations.saving')
-              : failed
-                ? t('enquiries.consultations.tryAgain')
-                : change == null
-                  ? t('enquiries.consultations.bookIt')
-                  : t('enquiries.consultations.saveChanges')
+            failed
+              ? t('enquiries.consultations.tryAgain')
+              : change == null
+                ? t('enquiries.consultations.bookIt')
+                : t('enquiries.consultations.saveChanges')
           }
+          busyLabel={sendingWords}
           busy={saving}
           onPress={press}
           testID="consultations.form.go"
@@ -706,12 +735,13 @@ export function CancelConsultationAsk({
       }}
       failed={failed ? t('enquiries.consultations.notCancelled') : null}
       onKeep={onKeep}
-      onConfirm={() => {
+      onConfirm={(sendingSaid) => {
         if (busy) return;
         setBusy(true);
         setFailed(false);
         api.cancelConsultation(organisationId, enquiry.id, consultation.id).then(
-          (next) => {
+          async (next) => {
+            await sendingSaid();
             setBusy(false);
             onDone(next);
           },

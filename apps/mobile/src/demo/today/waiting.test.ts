@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 import en from '../../i18n/locales/en.json';
 import { momentOf, sayIn } from '../today.ts';
-import { readEnds, waitingCover, waitingOf } from './waiting.ts';
+import { waitingCover } from '../../kit/todayMoment.ts';
+import { readEnds, waitingOf } from './waiting.ts';
 
 const i18n = createInstance();
 void i18n.init({

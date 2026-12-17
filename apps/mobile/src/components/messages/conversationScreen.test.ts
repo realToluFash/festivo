@@ -24,8 +24,9 @@ describe('An opened message on its own screen (sc-125896)', () => {
   });
 
   it('is laid over the whole frame, as the demo’s EventFrame overlay, and goes with Back', () => {
-    expect(messages).toContain("const overFrame = pushedOpen && open?.kind === 'message';");
-    expect(messages).toMatch(/<OverFrame>\s*\{pushed\}\s*\{toast\}\s*<\/OverFrame>/);
+    expect(messages).toMatch(
+      /\{pushedOpen \? \(\s*<OverFrame>\s*\{pushed\}\s*\{toast\}\s*<\/OverFrame>/,
+    );
     expect(overlay).toContain('useEffect(() => () => store?.set(null), [store]);');
     expect(frame.indexOf('<FrameOverlayHost store={overlay} />')).toBeGreaterThan(
       frame.indexOf('<TabBar inEvent={inEvent} />'),
@@ -41,10 +42,32 @@ describe('An opened message on its own screen (sc-125896)', () => {
   it('draws ‹ Messages and the title on one row, its line under them above a rule', () => {
     const phone = opened.slice(opened.indexOf("if (open.kind === 'message' && phone)"));
     expect(phone).toMatch(
-      /<PhoneBar\s+title=\{title\}\s+onBack=\{\(\) => latestBack\.current\?\.\(\)\}\s+backLabel=\{t\('eventNav\.messages'\)\}\s+headRef=\{headRef\}\s+headFirst/,
+      /<PhoneBar\s+title=\{title\}\s+onBack=\{\(\) => latestBack\.current\?\.\(\)\}\s+backLabel=\{backLabel\}\s+headRef=\{headRef\}\s+headFirst/,
     );
-    expect(phone).toMatch(/<View style=\{styles\.phoneHead\}>\s*<Text[^>]*>\s*\{line\}/);
-    expect(phone.indexOf('<PhoneBar')).toBeLessThan(phone.indexOf('styles.phoneHead'));
+    expect(phone).toMatch(/detail=\{[\s\S]*?<Text[^>]*>\s*\{line\}/);
+    expect(bar.indexOf('{below}')).toBeLessThan(bar.indexOf('style={[styles.detail,'));
+    expect(bar).toContain('{!moveAction && right}');
+    expect(bar).toContain('{!under && moveAction && right}');
+  });
+
+  it('starts the guest title after Back and keeps both actions below it, even when it wraps', () => {
+    const guest = readFileSync(
+      join('src', 'components', 'messages', 'PersonConversation.tsx'),
+      'utf8',
+    );
+    expect(guest).toMatch(
+      /startTitle=\{guestPhone\}\s+wrapTitle=\{guestPhone\}\s+detailActions=\{[\s\S]*?\{actions\}\s+\{writing\.more\}/u,
+    );
+    expect(bar).toContain('const under = wrapTitle && titleUnderBar(sides, tokens.spaceXl)');
+    expect(bar).toMatch(
+      /\{under && \(\s*<Text ref=\{headRef\} size=\{17\} weight="bold" wholeLines=\{1\.3\} accessibilityRole="header">\s*\{title\}\s*<\/Text>\s*\)\}\s*\{detail\}/u,
+    );
+    expect(bar.indexOf('{detail}')).toBeLessThan(bar.indexOf('style={styles.detailActions}'));
+    expect(bar).toContain("justifyContent: 'flex-end'");
+    expect(messages).toContain("guestPhone ? '' : backKey");
+    expect(guest).toMatch(
+      /if \(!guestPhone\) return undefined;\s*const later = setTimeout\(\(\) => moveScreenReaderFocus\(headRef\.current\), SETTLED_MS\)/u,
+    );
   });
 
   it('reads the title before the way back, then the line', () => {
@@ -53,11 +76,12 @@ describe('An opened message on its own screen (sc-125896)', () => {
   });
 
   it('holds the stream to the foot and opens it at its last message', () => {
-    expect(opened).toMatch(/<FootStream phone=\{phone\}>\s*\{shown != null && <DayRule/);
+    expect(opened).toMatch(
+      /<FootStream\s+phone=\{phone\}\s+least=\{footShrinks \? CHECK_FOOT : 0\}[^>]*>\s*\{firstDayAt != null && <DayRule/,
+    );
     expect(foot).toContain('styles.stream');
     expect(messages).toMatch(/ {2}stream: \{ flexGrow: 1, justifyContent: 'flex-end'/);
-    expect(foot).toContain('onLayout={toEnd}');
-    expect(foot).toContain('onContentSizeChange={toEnd}');
+    expect(foot).toContain('const settle = reveal ? revealAfterMount : scrollToEnd;');
     expect(foot).toContain('scrollToEnd({ animated: false })');
   });
 
@@ -71,6 +95,24 @@ describe('An opened message on its own screen (sc-125896)', () => {
     );
   });
 
+  it('defers the open follow-up check on Android phones, keys up or down', () => {
+    expect(opened).toContain('const footShrinks = phone && !keysUp;');
+    expect(opened).toMatch(
+      /revealCheck=\{followToFolded && \(Platform\.OS === 'android' \|\| Platform\.OS === 'ios'\)\}/,
+    );
+    expect(foot).toContain('const reveal = revealCheck || revealCountdown;');
+    expect(foot).toContain('pendingScroll.current = afterMount(');
+  });
+
+  it('wires the measured iPhone follow-up check to the shared settling rules', () => {
+    expect(opened).toContain("holdCheckAtTop={Platform.OS === 'ios'}");
+    expect(opened).toMatch(/<FollowUpCheckPosition>\s*<CheckCard\s+check=\{draft.step.check\}/);
+    expect(foot).toContain('value={holdCheck ? onCheckLayout : undefined}');
+    expect(foot).toContain('const to = settleTo({');
+    expect(foot).toContain("kind: failed ? 'pressFailed' : 'pressAgain'");
+    expect(opened).toContain("going={draft?.step.kind === 'check' ? draft.step.going : undefined}");
+  });
+
   it('starts the tablet’s header with the message’s 44px tile', () => {
     const pane = opened.slice(opened.indexOf("else if (open.kind === 'message')"));
     expect(pane).toMatch(
@@ -80,7 +122,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
 
   it('takes the left-edge swipe from the stack while a page is pushed, and the page follows it back', () => {
     expect(messages).toContain(
-      'const swipe = useEdgeSwipeBack(pushes && open != null, () => back?.());',
+      'const swipe = useEdgeSwipeBack(goesBack && open != null, () => back?.());',
     );
     expect(pushed).toContain('Animated.add(shift, drag)');
   });
@@ -94,5 +136,53 @@ describe('An opened message on its own screen (sc-125896)', () => {
   it('lays the pushed page on the card ground, as the demo does', () => {
     expect(pushed).toContain('backgroundColor: tokens.colorCard,');
     expect(pushed).not.toContain('colorPage');
+  });
+});
+
+describe('Guest conversation triage (sc-3976)', () => {
+  it('hides both actions after an answer and uses triage when the host marks the conversation', () => {
+    const person = readFileSync(
+      join('src', 'components', 'messages', 'PersonConversation.tsx'),
+      'utf8',
+    );
+    expect(person).toContain('conversationTriage(conversation, waiting)');
+    expect(person).toMatch(
+      /\{triage != null && \(\s*<TextAction\b[^>]*onPress=\{\(\) => void mark\(\)\}\s*testID="messages\.conversation\.done"/u,
+    );
+    expect(person).toContain(
+      "await api.markConversationDone(eventId, conversationKey, triage === 'markDone');",
+    );
+  });
+});
+
+describe('Who it reached on a phone (sc-3966, ux #131070)', () => {
+  const reached = opened.slice(
+    opened.indexOf('const reachedHead = phone ? ('),
+    opened.indexOf('<FootStream'),
+  );
+
+  it('is laid over the whole frame as an opened message is', () => {
+    expect(messages).toMatch(
+      /const pushedOpen =\s*phone &&\s*page != null &&\s*\(open\?\.kind === 'message' \|\| open\?\.kind === 'reached' \|\| open\?\.kind === 'person'\)/,
+    );
+  });
+
+  it('has its own top row, Back then the title and its line, clear of both safe areas', () => {
+    expect(reached).toContain('marginTop: insets.top');
+    expect(reached).toContain('Math.max(insets.bottom, tokens.spaceLg)');
+    expect(reached).toMatch(
+      /<View style=\{styles\.reachedTop\}>\s*<Back\s+label=\{backLabel\}\s+onPress=\{\(\) => latestBack\.current\?\.\(\)\}/,
+    );
+    expect(reached.indexOf('styles.reachedTop')).toBeLessThan(
+      reached.indexOf('styles.reachedTitle'),
+    );
+    expect(reached.indexOf('styles.reachedTitle')).toBeLessThan(reached.indexOf('{reachedLine}'));
+  });
+
+  it('shows the sent metadata in the phone’s Who it reached header regardless of who is left', () => {
+    expect(opened).toMatch(
+      /const reachedLine =\s*phone && open\.kind === 'reached' && shown != null\s*\? reachedHeaderLine\(t, shown, zone, locale\)\s*: line;/,
+    );
+    expect(reached).toMatch(/<Text size=\{15\}[^>]*>\s*\{reachedLine\}/);
   });
 });

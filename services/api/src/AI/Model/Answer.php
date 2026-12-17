@@ -9,19 +9,18 @@ final readonly class Answer
     private function __construct(
         public ?string $text,
         public ?ToolCall $toolCall,
-        public int $inputTokens = 0,
-        public int $outputTokens = 0,
+        public Tokens $tokens,
     ) {
     }
 
-    public static function text(string $text, int $inputTokens = 0, int $outputTokens = 0): self
+    public static function text(string $text, Tokens $tokens = new Tokens()): self
     {
-        return new self($text, null, $inputTokens, $outputTokens);
+        return new self($text, null, $tokens);
     }
 
-    public static function call(ToolCall $call, int $inputTokens = 0, int $outputTokens = 0): self
+    public static function call(ToolCall $call, Tokens $tokens = new Tokens()): self
     {
-        return new self(null, $call, $inputTokens, $outputTokens);
+        return new self(null, $call, $tokens);
     }
 
     public function isToolCall(): bool

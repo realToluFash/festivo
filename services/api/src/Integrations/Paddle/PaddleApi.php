@@ -15,10 +15,14 @@ use App\Domain\Billing\Contract\Model\ProviderInvoiceState;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
+use App\Domain\Billing\PlanChange\Exception\RenewalInProgress;
+use App\Domain\Billing\Refund\Exception\RefundRefused;
+use App\Domain\Billing\Refund\Model\ProviderRefund;
 use App\Domain\Billing\Tax\Exception\TaxIdRejected;
 use App\Domain\Billing\Tax\Exception\TaxIdUnchecked;
 use App\Entity\BillingAccount;
 use App\Entity\Contract;
+use App\Entity\Invoice;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
 use App\Enum\Plan;
@@ -26,6 +30,7 @@ use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Exception;
 use Psl\Iter;
+use Psl\Math;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
@@ -46,6 +51,12 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
 
     /** Paddle's largest page of transactions: a larger `per_page` is answered with 30, not refused (List transactions). */
     private const int TRANSACTIONS_PAGE = 30;
+
+    /** Paddle's largest page of adjustments (List adjustments, `per_page`). */
+    private const int ADJUSTMENTS_PAGE = 50;
+
+    /** A payment with more than 1,000 adjustments, this many pages, is a loop in Paddle's pagination, not a payment. */
+    private const int ADJUSTMENTS_PAGES = 20;
 
     /** A customer with more than 10,020 invoices, this many pages, is a loop in Paddle's pagination, not a customer. */
     private const int TRANSACTIONS_PAGES = 334;
@@ -76,7 +87,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
             ...(null === $account->getProviderTaxRef() ? [] : ['business_id' => $account->getProviderTaxRef()]),
             'currency_code' => $account->getCurrency(),
             'custom_data' => ['organisation_id' => $subscription->getOrganisation()->getId()->toRfc4122(), 'plan' => $plan->value],
-            'items' => self::items($plan, $price, $interval, $account->getCurrency()),
+            'items' => self::items($plan, $price, $interval, $account->getCurrency(), $account->getCountryCode()),
         ]);
 
         return Type\shape(['id' => Type\string()], true)->coerce($transaction)['id'];
@@ -269,6 +280,64 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         ]);
     }
 
+    public function paidUpgradePreview(Subscription $subscription, Price $price, BillingInterval $interval): array
+    {
+        $preview = $this->call(
+            'PATCH',
+            $this->subscriptionPath($subscription) . '/preview',
+            $this->agencyUpgrade($subscription, $price, $interval),
+        );
+
+        $transaction = Type\shape(['details' => Type\shape(['totals' => Type\shape([
+            'grand_total' => Type\numeric_string(),
+            'tax' => Type\numeric_string(),
+        ], true)], true)], true);
+        $charges = Type\shape([
+            'immediate_transaction' => Type\nullable($transaction),
+            'next_transaction' => $transaction,
+        ], true)->coerce($preview);
+        $today = $charges['immediate_transaction']['details']['totals'] ?? null;
+        $renewal = $charges['next_transaction']['details']['totals'];
+        $due = (int) ($today['grand_total'] ?? 0);
+        $next = (int) $renewal['grand_total'];
+
+        return [
+            'due' => $due,
+            'dueBeforeTax' => Math\maxva(0, $due - (int) ($today['tax'] ?? 0)),
+            'next' => $next,
+            'nextBeforeTax' => Math\maxva(0, $next - (int) $renewal['tax']),
+        ];
+    }
+
+    public function scheduleSolo(Subscription $subscription, Price $price, BillingInterval $interval, DateTimeImmutable $at): SubscriptionState
+    {
+        $updated = $this->call('PATCH', $this->subscriptionPath($subscription), [
+            'items' => self::items(Plan::Solo, $price, $interval, $subscription->getBillingAccount()->getCurrency(), $subscription->getBillingAccount()->getCountryCode()),
+            'custom_data' => [
+                ...self::subscriptionData($subscription, Plan::Agency),
+                'solo_at' => $at->format(\DATE_ATOM),
+            ],
+            'proration_billing_mode' => 'do_not_bill',
+        ]);
+
+        return $this->paddleSubscriptions->state($updated) ?? throw new RuntimeException(
+            'Paddle returned an unknown subscription state after scheduling Solo.',
+        );
+    }
+
+    public function keepAgency(Subscription $subscription, Price $price, BillingInterval $interval): SubscriptionState
+    {
+        $updated = $this->call('PATCH', $this->subscriptionPath($subscription), [
+            'items' => self::items(Plan::Agency, $price, $interval, $subscription->getBillingAccount()->getCurrency(), $subscription->getBillingAccount()->getCountryCode()),
+            'custom_data' => [...self::subscriptionData($subscription, Plan::Agency), 'solo_at' => null],
+            'proration_billing_mode' => 'do_not_bill',
+        ]);
+
+        return $this->paddleSubscriptions->state($updated) ?? throw new RuntimeException(
+            'Paddle returned an unknown subscription state after keeping Agency.',
+        );
+    }
+
     public function cancelAtPeriodEnd(Subscription $subscription): ?SubscriptionState
     {
         return $this->paddleSubscriptions->state($this->call(
@@ -284,6 +353,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
             'POST',
             $this->subscriptionPath($subscription) . '/cancel',
             ['effective_from' => 'immediately'],
+            refusable: true,
         ));
     }
 
@@ -301,13 +371,18 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     {
         $customer = $this->customer($to);
         $interval = $subscription->getBillingInterval();
+        $plan = Plan::Solo === $subscription->getScheduledPlan() ? Plan::Solo : $subscription->getPlan();
+        $keepsPrice = (Plan::Solo === $plan || Plan::Agency === $plan)
+            && $to->getCurrency() === $subscription->getBillingAccount()->getCurrency();
 
         $this->call('PATCH', $this->subscriptionPath($subscription), [
             'customer_id' => $customer,
             'address_id' => $this->address($customer, $to->getCountryCode()),
             'business_id' => $to->getProviderTaxRef(),
             'currency_code' => $to->getCurrency(),
-            ...(null === $price || null === $interval ? [] : ['items' => self::items($subscription->getPlan(), $price, $interval, $to->getCurrency())]),
+            ...(null === $price || null === $interval || $keepsPrice ? [] : [
+                'items' => self::items($plan, $price, $interval, $to->getCurrency(), $to->getCountryCode()),
+            ]),
             'proration_billing_mode' => 'do_not_bill',
         ]);
     }
@@ -316,7 +391,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     {
         $reference = $subscription->getExternalRef();
 
-        return null === $reference ? null : $this->paddleSubscriptions->state($this->call('GET', '/subscriptions/' . \rawurlencode($reference)));
+        return null === $reference ? null : $this->paddleSubscriptions->state($this->call('GET', '/subscriptions/' . \rawurlencode($reference)), occurredAt: $this->clock->now());
     }
 
     /** Those whose last attempt was in the day before this nightly run, so each is reported once. Paddle's own retries end within two days of the first (Webhooks, "Retry policy"). */
@@ -426,6 +501,72 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         )['url'];
     }
 
+    /** A partial refund names the transaction's items, each up to its own total, in their order (Adjustments, `items`). */
+    public function refund(Invoice $invoice, ?int $amount, string $reason): string
+    {
+        $transaction = $invoice->getProviderRef();
+        $body = ['action' => 'refund', 'transaction_id' => $transaction, 'reason' => $reason, 'type' => 'full'];
+
+        if (null !== $amount) {
+            $body['type'] = 'partial';
+            $body['items'] = $this->refundItems($transaction, $amount);
+        }
+
+        try {
+            $adjustment = $this->call('POST', '/adjustments', $body, refusable: true);
+        } catch (InvoiceRefused $refused) {
+            throw new RefundRefused($refused->getMessage(), previous: $refused);
+        }
+
+        return Type\shape(['id' => Type\non_empty_string()], true)->coerce($adjustment)['id'];
+    }
+
+    /** Paddle's adjustment statuses (developer.paddle.com, Adjustment entity): only approved is refunded, and rejected or reversed never will be. */
+    public function refundsOf(Invoice $invoice): array
+    {
+        $page = Type\shape([
+            'data' => Type\vec(Type\shape([
+                'id' => Type\non_empty_string(),
+                'action' => Type\string(),
+                'transaction_id' => Type\optional(Type\nullable(Type\string())),
+                'status' => Type\string(),
+                'created_at' => Type\non_empty_string(),
+                'totals' => Type\shape(['total' => Type\numeric_string()], true),
+            ], true)),
+            'meta' => Type\optional(Type\shape([
+                'pagination' => Type\optional(Type\shape(['next' => Type\optional(Type\nullable(Type\string())), 'has_more' => Type\optional(Type\bool())], true)),
+            ], true)),
+        ], true);
+        $transaction = $invoice->getProviderRef();
+        $query = Str\format('transaction_id=%s&action=refund&per_page=%d', \rawurlencode($transaction), self::ADJUSTMENTS_PAGE);
+        $refunds = [];
+
+        for ($pages = 1; '' !== $query; ++$pages) {
+            if ($pages > self::ADJUSTMENTS_PAGES) {
+                throw new RuntimeException('Paddle listed more than ' . self::ADJUSTMENTS_PAGES . ' pages of adjustments for transaction ' . $transaction . '.');
+            }
+
+            $answer = $page->coerce($this->request('GET', '/adjustments?' . $query));
+
+            foreach ($answer['data'] as $adjustment) {
+                if ('refund' !== $adjustment['action'] || $transaction !== ($adjustment['transaction_id'] ?? null)) {
+                    continue;
+                }
+
+                $refunds[] = new ProviderRefund($adjustment['id'], (int) $adjustment['totals']['total'], new DateTimeImmutable($adjustment['created_at']), match ($adjustment['status']) {
+                    'approved' => true,
+                    'rejected', 'reversed' => false,
+                    default => null,
+                });
+            }
+
+            $pagination = $answer['meta']['pagination'] ?? [];
+            $query = true === ($pagination['has_more'] ?? false) ? Str\after($pagination['next'] ?? '', '?') ?? '' : '';
+        }
+
+        return $refunds;
+    }
+
     /** One preview of each amount as a one-off item, taxed for the account's country as the checkout would tax it. */
     public function withTax(string $countryCode, string $currency, array $amounts, ?float $within = null): array
     {
@@ -456,6 +597,35 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         return Vec\map($lines, static fn (array $line): int => (int) $line['totals']['total']);
     }
 
+    /** @return list<array{item_id: string, type: string, amount: string}> */
+    private function refundItems(string $transaction, int $amount): array
+    {
+        $lines = Type\shape(['details' => Type\shape(['line_items' => Type\vec(Type\shape([
+            'id' => Type\string(),
+            'totals' => Type\shape(['total' => Type\numeric_string()], true),
+        ], true))], true)], true)->coerce($this->transaction($transaction))['details']['line_items'];
+        $items = [];
+        $left = $amount;
+
+        foreach ($lines as $line) {
+            $total = (int) $line['totals']['total'];
+
+            if ($left <= 0 || $total <= 0) {
+                continue;
+            }
+
+            $taken = Math\minva($left, $total);
+            $items[] = ['item_id' => $line['id'], 'type' => $taken === $total ? 'full' : 'partial', 'amount' => (string) $taken];
+            $left -= $taken;
+        }
+
+        if ([] === $items) {
+            throw new RefundRefused('Paddle holds no item on transaction ' . $transaction . ' to refund.');
+        }
+
+        return $items;
+    }
+
     /** Paddle's transaction statuses (developer.paddle.com, Transaction entity): only a paid one is past cancelling. */
     private static function invoiceState(string $status): ProviderInvoiceState
     {
@@ -477,6 +647,26 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         );
     }
 
+    /** @return array<string, mixed> */
+    private function agencyUpgrade(Subscription $subscription, Price $price, BillingInterval $interval): array
+    {
+        return [
+            'items' => self::items(Plan::Agency, $price, $interval, $subscription->getBillingAccount()->getCurrency(), $subscription->getBillingAccount()->getCountryCode()),
+            'custom_data' => self::subscriptionData($subscription, Plan::Agency),
+            'proration_billing_mode' => 'prorated_immediately',
+            'on_payment_failure' => 'prevent_change',
+        ];
+    }
+
+    /** @return array{organisation_id: string, plan: string} */
+    private static function subscriptionData(Subscription $subscription, Plan $plan): array
+    {
+        return [
+            'organisation_id' => $subscription->getOrganisation()->getId()->toRfc4122(),
+            'plan' => $plan->value,
+        ];
+    }
+
     /** @return array<string, mixed> the year billed from today, what is left of the month taken off it */
     private function yearly(Subscription $subscription, Plan $plan, Price $price): array
     {
@@ -486,17 +676,23 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
                 $price,
                 BillingInterval::Year,
                 $subscription->getBillingAccount()->getCurrency(),
+                $subscription->getBillingAccount()->getCountryCode(),
             ),
             'proration_billing_mode' => 'prorated_immediately',
         ];
     }
 
     /** @return list<array<string, mixed>> */
-    private static function items(Plan $plan, Price $price, BillingInterval $interval, string $currency): array
+    private static function items(Plan $plan, Price $price, BillingInterval $interval, string $currency, ?string $country = null): array
     {
+        $purchase = null !== $country && (Plan::Solo === $plan || Plan::Agency === $plan)
+            ? ['custom_data' => ['purchased_price' => ['country' => $country, 'currency' => $currency, 'month' => $price->monthly, 'year' => $price->yearly]]]
+            : [];
+
         return [[
             'quantity' => 1,
             'price' => [
+                ...$purchase,
                 'description' => $plan->value . ' ' . $interval->value,
                 'unit_price' => [
                     'amount' => (string) (BillingInterval::Month === $interval ? $price->monthly : $price->yearly),
@@ -659,6 +855,13 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
                 && self::PAYMENT_DECLINED === self::errorCode($response->toArray(false))
             ) {
                 throw new PaymentRefused('Paddle refused the charge on ' . $endpoint . '.');
+            }
+
+            if (409 === $status && Iter\contains(
+                ['subscription_locked_renewal', 'subscription_locked_processing'],
+                self::errorCode($response->toArray(false)),
+            )) {
+                throw new RenewalInProgress('Paddle is processing the renewal.');
             }
 
             if ($refusable && $status >= 400 && $status < 500) {

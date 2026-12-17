@@ -2,6 +2,7 @@ import i18next from 'i18next';
 
 import { writtenTime } from './clock.ts';
 import type { DemoLink } from './settings.ts';
+import type { Change, Place, Slot } from './runMove.ts';
 
 /** The event's Schedule page (sc-3893, RunOfShow.dc.html on page e33): a table per place for each event day, and the item form. */
 export const SCHEDULE_EVENT = 'evt-wed-4';
@@ -219,7 +220,6 @@ export function sampleItems(): Item[] {
       fixed: true,
       guests: true,
     }),
-    item('photos', 'Photos', '2026-11-06T15:00', 60, 'Garden', 'Dayo Bello', 'Photographer'),
     item(
       'reception',
       'Drinks reception',
@@ -232,6 +232,7 @@ export function sampleItems(): Item[] {
         guests: true,
       },
     ),
+    item('photos', 'Photos', '2026-11-06T15:00', 60, 'Garden', 'Dayo Bello', 'Photographer'),
     item('entrance', 'Grand entrance', '2026-11-06T17:00', 15, 'Ballroom', 'Kemi Adebayo', 'MC', {
       fixed: true,
       guests: true,
@@ -320,6 +321,53 @@ export function dayOf(starts: string): string {
   return wallOf(wallMinutes(starts) - DAY_TURNS_AT * 3600_000).slice(0, 10);
 }
 
+export function minutesAt(wall: string): number {
+  return wallMinutes(wall) / 60_000;
+}
+
+export function wallAt(minutes: number): string {
+  return wallOf(minutes * 60_000);
+}
+
+export type Mark = 'done' | 'running' | 'skipped';
+
+/** The item's track for Move: its place on its event day, in order (sc-3894). */
+export function trackOf(
+  items: readonly Item[],
+  one: Item,
+  marks: Readonly<Record<string, Mark>> = {},
+): Slot[] {
+  const place = placeOf(one);
+
+  return itemsOn(items, dayOf(one.starts))
+    .filter((other) => placeOf(other) === place)
+    .map((other) => ({
+      id: other.id,
+      title: other.title,
+      start: minutesAt(other.starts),
+      length: other.lasts,
+      fixed: other.fixed,
+      started: marks[other.id] != null,
+    }));
+}
+
+/** A moved start stays within the event's times and on its own event day (sc-3894, Decided 11 Dec). */
+export function fitsOn(day: string): (start: number) => boolean {
+  return (start) => {
+    const wall = wallAt(start);
+
+    return wall >= EARLIEST && wall <= LATEST && dayOf(wall) === day;
+  };
+}
+
+export function withChanges(items: readonly Item[], changes: readonly Change[]): Item[] {
+  return items.map((one) => {
+    const change = changes.find((other) => other.id === one.id);
+
+    return change == null ? one : { ...one, starts: wallAt(change.to) };
+  });
+}
+
 export function endOf(one: Item): string {
   return wallOf(wallMinutes(one.starts) + (one.lasts ?? 0) * 60_000);
 }
@@ -328,8 +376,32 @@ export function placeOf(one: Item): string {
   return one.place ?? MAIN;
 }
 
+/** The id of a place's table heading. */
+export const placeHeadingId = (place: string): string =>
+  `ro-place-${place.replace(/\W+/g, '-').toLowerCase()}`;
+
+/** The page title, which a Move's way out lands on when no item is left beside the deleted one (sc-3894). */
+export const SCHEDULE_TITLE = 'ro-page-title';
+
+/** sc-3894, #154583: the moved item deleted under an open Move. Move keeps its title, and its way out lands on the item that followed it on its track, else the one before it, else the page title: the place's table goes with its last item. */
+export function goneOf(
+  items: readonly Item[],
+  one: Item,
+  marks: Readonly<Record<string, Mark>> = {},
+): { title: string; back: string } {
+  const track = trackOf(items, one, marks);
+  const at = track.findIndex((slot) => slot.id === one.id);
+  const near = track[at + 1] ?? track[at - 1];
+
+  return {
+    title: one.title,
+    back: near == null ? SCHEDULE_TITLE : `ro-open-${near.id}`,
+  };
+}
+
+/** Items that start together keep the order they are kept in, which a move sets (pm, 12 Dec). */
 const byStart = (a: Item, b: Item): number =>
-  a.starts === b.starts ? a.title.localeCompare(b.title) : a.starts < b.starts ? -1 : 1;
+  a.starts === b.starts ? 0 : a.starts < b.starts ? -1 : 1;
 
 export function itemsOn(items: readonly Item[], day: string): Item[] {
   return items.filter((one) => dayOf(one.starts) === day).sort(byStart);
@@ -565,20 +637,34 @@ export function courseLine(
   );
 }
 
-/** Saving an item with a course takes that course from whichever item held it. */
+/** Saving an item with a course takes that course from whichever item held it. A saved item keeps its place in the order unless its start or Place changed, which puts it after the items already starting then (pm, 12 Dec). */
 export function withCourseKept(items: readonly Item[], saved: Item): Item[] {
-  return [
-    ...items
-      .filter((one) => one.id !== saved.id)
-      .map((one) =>
-        saved.course != null && one.course === saved.course ? { ...one, course: null } : one,
-      ),
-    saved,
-  ];
+  const was = items.find((one) => one.id === saved.id);
+  const stays = was != null && was.starts === saved.starts && placeOf(was) === placeOf(saved);
+  const rest = items.map((one) =>
+    one.id !== saved.id && saved.course != null && one.course === saved.course
+      ? { ...one, course: null }
+      : one,
+  );
+
+  return stays
+    ? rest.map((one) => (one.id === saved.id ? saved : one))
+    : [...rest.filter((one) => one.id !== saved.id), saved];
+}
+
+/** A deleted item's Undo puts it back where it was in the order, or last when that is unknown. */
+export function restoredAt(items: readonly Item[], back: Item, at: number): Item[] {
+  return at < 0 || at > items.length
+    ? [...items, back]
+    : [...items.slice(0, at), back, ...items.slice(at)];
 }
 
 export function windowLine(reader: Reader): string {
   return RW.window(dayAndTime(EARLIEST, reader), dayAndTime(LATEST, reader));
+}
+
+export function moveWindow(reader: Reader): string {
+  return `${dayAndTime(EARLIEST, reader)} and ${dayAndTime(LATEST, reader)}`;
 }
 
 export function check(form: Form, reader: Reader): Errors {
@@ -693,6 +779,30 @@ export interface ScheduleStart {
   unlinked: string[];
   notDismissed: NotDismissed[];
   failsNext: DismissFailure[];
+  /** sc-3894: the item whose Move is open, and the place chosen; `stale` once a 412, a 409 or a live update has come back; `offline` once a press never reached the API. */
+  moving: MoveOpen | null;
+  /** The moved item deleted by someone else: the next Move press gets the 412 without it. */
+  deletedNext: boolean;
+  /** The schedule as someone else left it: the next Move press gets the 412 and this list. */
+  staleNext: Item[] | null;
+  /** The night as someone else left it: the next Move press gets the 409 `item_started` or `place_not_offered`. */
+  marksNext: Readonly<Record<string, Mark>> | null;
+  offlineNext: boolean;
+  moved: Change[] | null;
+  /** The moved item, which counts in the toast even when only its place in the order changed. */
+  movedId: string | null;
+  changedSince: { title: string; deleted: boolean } | null;
+  undoOffline: boolean;
+  marks: Readonly<Record<string, Mark>>;
+}
+
+/** sc-3894: an open Move. `gone` once the moved item itself was deleted under it (#154583). */
+export interface MoveOpen {
+  id: string;
+  place: Place | null;
+  stale: boolean;
+  offline?: boolean;
+  gone?: { title: string; back: string };
 }
 
 /** Why a Dismiss on a no-longer-linked notice did not go through (sc-128276). */
@@ -740,6 +850,16 @@ function start(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
     unlinked: [],
     notDismissed: [],
     failsNext: [],
+    moving: null,
+    deletedNext: false,
+    staleNext: null,
+    marksNext: null,
+    offlineNext: false,
+    moved: null,
+    movedId: null,
+    changedSince: null,
+    undoOffline: false,
+    marks: {},
     ...over,
   };
 }
@@ -803,6 +923,59 @@ function longCourse(name: string, label: string): ScheduleStart {
 }
 
 export const LONG_COURSE_NAMES = [LONG_FR, LONG_PT];
+
+const after = (id: string, title: string): Place => ({ kind: 'after', id, title });
+
+/** sc-3894: Speeches lasts 45 minutes now, as someone else saved it after the list was shown. */
+const speechesLonger = (): Item[] =>
+  sampleItems().map((one) => (one.id === 'speeches' ? { ...one, lasts: 45 } : one));
+
+/** sc-3894: two cues with no length at 20:00, ahead of First dance, so a move among them changes the order and no time (pm, 12 Dec). */
+function cueItems(): Item[] {
+  const items = sampleItems();
+  const at = items.findIndex((one) => one.id === 'dance');
+
+  return [
+    ...items.slice(0, at),
+    item('lights', 'Lights down', '2026-11-06T20:00', 0, 'Ballroom', 'Femi Ade', 'DJ'),
+    item('sparklers', 'Sparklers out', '2026-11-06T20:00', 0, 'Ballroom', 'Ebele Nwosu', 'Venue'),
+    ...items.slice(at),
+  ];
+}
+
+/** sc-3894's live update on the night: the Grand entrance and Dinner done, Speeches done, First dance running. */
+const DANCE_RUNNING: Readonly<Record<string, Mark>> = {
+  entrance: 'done',
+  dinner: 'done',
+  speeches: 'done',
+  dance: 'running',
+};
+
+/** sc-3894's refusal: a Saturday in the Garden where a long lunch moved earlier pushes the Farewell toast past the event's end. */
+function lateLunch(): Item[] {
+  return [
+    ...sampleItems(),
+    item('brunch', 'Brunch', '2026-11-07T11:00', 60, 'Garden', 'Ebele Nwosu', 'Venue'),
+    item('games', 'Lawn games', '2026-11-07T12:00', 120, 'Garden', 'Femi Ade', 'Host'),
+    item('toast', 'Farewell toast', '2026-11-07T14:00', 30, 'Garden', 'Ngozi Obi', 'Aunt'),
+    item('lunch', 'Long lunch', '2026-11-07T14:30', 120, 'Garden', 'Amara Eze', 'Kitchen'),
+  ];
+}
+
+const dinnerMoved = (): Change[] => [
+  {
+    id: 'speeches',
+    title: 'Speeches',
+    from: minutesAt('2026-11-06T19:15'),
+    to: minutesAt('2026-11-06T17:45'),
+  },
+  {
+    id: 'dinner',
+    title: 'Dinner',
+    from: minutesAt('2026-11-06T17:30'),
+    to: minutesAt('2026-11-06T18:15'),
+  },
+];
 
 const STATES = {
   populated: () => start({ name: 'Friday, three places' }),
@@ -1077,6 +1250,143 @@ const STATES = {
       name: 'No item has an owner: no Cue links offered',
       items: sampleItems().map((one) => ({ ...one, owner: null, role: null })),
     }),
+  movePlaces: () =>
+    start({
+      name: 'Move on Dinner: the places on the Ballroom’s track',
+      moving: { id: 'dinner', place: null, stale: false },
+    }),
+  moveChanges: () =>
+    start({
+      name: 'Dinner After Speeches: the list of changed times, Move and Cancel · Esc',
+      moving: { id: 'dinner', place: after('speeches', 'Speeches'), stale: false },
+    }),
+  moveCollision: () =>
+    start({
+      name: 'Speeches After Dancing: First dance keeps its fixed time, and the collision flag',
+      moving: { id: 'speeches', place: after('dancing', 'Dancing'), stale: false },
+    }),
+  moveStaleNext: () =>
+    start({
+      name: 'Dinner After Speeches, someone changes Speeches first: press Move for the 412',
+      moving: { id: 'dinner', place: after('speeches', 'Speeches'), stale: false },
+      staleNext: speechesLonger(),
+    }),
+  moveStale: () =>
+    start({
+      name: 'The 412: the list again as the schedule now stands, Move and Cancel · Esc',
+      items: speechesLonger(),
+      moving: { id: 'dinner', place: after('speeches', 'Speeches'), stale: true },
+    }),
+  moveOutside: () =>
+    start({
+      name: 'Long lunch After Brunch: Farewell toast would start after the event, Cancel · Esc only',
+      items: lateLunch(),
+      day: DAYS[2],
+      moving: { id: 'lunch', place: after('brunch', 'Brunch'), stale: false },
+    }),
+  moveGoneNext: () =>
+    start({
+      name: 'Late food After Speeches, First dance starts first: press Move for the 409',
+      moving: { id: 'late', place: after('speeches', 'Speeches'), stale: false },
+      marksNext: DANCE_RUNNING,
+    }),
+  moveGone: () =>
+    start({
+      name: 'The 409: After Speeches is gone, the places again under the amber line',
+      marks: DANCE_RUNNING,
+      moving: { id: 'late', place: null, stale: true },
+    }),
+  moveNoneLeft: () =>
+    start({
+      name: 'Dinner’s place gone and none left: the amber line, No place is left, Cancel · Esc',
+      marks: { entrance: 'done', speeches: 'running' },
+      moving: { id: 'dinner', place: null, stale: true },
+    }),
+  moveDeletedNext: () =>
+    start({
+      name: 'Dinner After Speeches, someone deletes Dinner first: press Move for the 412',
+      moving: { id: 'dinner', place: after('speeches', 'Speeches'), stale: false },
+      deletedNext: true,
+    }),
+  moveDeleted: () => {
+    const items = sampleItems();
+    const dinner = items.find((one) => one.id === 'dinner');
+
+    return start({
+      name: 'Dinner deleted under its Move: the amber line and Cancel · Esc only',
+      items: items.filter((one) => one.id !== 'dinner'),
+      moving: {
+        id: 'dinner',
+        place: null,
+        stale: true,
+        ...(dinner == null ? {} : { gone: goneOf(items, dinner) }),
+      },
+    });
+  },
+  moveOfflineNext: () =>
+    start({
+      name: 'Dinner After Speeches, the connection drops: press Move for the line, again to move',
+      moving: { id: 'dinner', place: after('speeches', 'Speeches'), stale: false },
+      offlineNext: true,
+    }),
+  moveOffline: () =>
+    start({
+      name: 'Not moved: check your connection, Move and Cancel · Esc again',
+      moving: { id: 'dinner', place: after('speeches', 'Speeches'), stale: false, offline: true },
+    }),
+  moveNoTimes: () =>
+    start({
+      name: 'Lights down After Sparklers out: No times change, Move and Cancel · Esc',
+      items: cueItems(),
+      moving: { id: 'lights', place: after('sparklers', 'Sparklers out'), stale: false },
+    }),
+  moveMoved: () =>
+    start({
+      name: '2 items moved, with Undo for 10 seconds',
+      items: withChanges(sampleItems(), dinnerMoved()),
+      moved: dinnerMoved(),
+      movedId: 'dinner',
+    }),
+  moveUndoRefused: () =>
+    start({
+      name: '2 items moved, Speeches edited since: Undo restores nothing and says so',
+      items: withChanges(sampleItems(), dinnerMoved()),
+      moved: dinnerMoved(),
+      movedId: 'dinner',
+      changedSince: { title: 'Speeches', deleted: false },
+    }),
+  moveUndoDeleted: () =>
+    start({
+      name: '2 items moved, Speeches deleted since: Undo names it from the move’s own list',
+      items: withChanges(sampleItems(), dinnerMoved()).filter((one) => one.id !== 'speeches'),
+      moved: dinnerMoved(),
+      movedId: 'dinner',
+      changedSince: { title: 'Speeches', deleted: true },
+    }),
+  moveUndoOffline: () =>
+    start({
+      name: '2 items moved, the connection drops: press Undo for the line, Undo again to restore',
+      items: withChanges(sampleItems(), dinnerMoved()),
+      moved: dinnerMoved(),
+      movedId: 'dinner',
+      undoOffline: true,
+    }),
+  moveUnderWay: () =>
+    start({
+      name: 'On the night: Dinner done, Speeches running, so places begin after Speeches',
+      marks: { entrance: 'done', dinner: 'done', speeches: 'running' },
+    }),
+  moveLate: () =>
+    start({
+      name: 'Later on the night: First dance skipped, Dancing running, so Late food has no place',
+      marks: {
+        entrance: 'done',
+        dinner: 'done',
+        speeches: 'done',
+        dance: 'skipped',
+        dancing: 'running',
+      },
+    }),
 } satisfies Record<string, () => ScheduleStart>;
 
 export type ScheduleStateName = keyof typeof STATES;
@@ -1172,6 +1482,42 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
       {
         to: scheduleAt('coursePicker'),
         name: 'The course list as a sheet at 40rem and under (narrow the window)',
+      },
+    ],
+  },
+  {
+    name: 'Move, with the places, the changed times and Undo (sc-3894)',
+    states: [
+      { to: scheduleAt('populated'), name: 'Drag a Ballroom row by its handle onto another row' },
+      ...(
+        [
+          'movePlaces',
+          'moveChanges',
+          'moveCollision',
+          'moveStaleNext',
+          'moveStale',
+          'moveGoneNext',
+          'moveGone',
+          'moveNoneLeft',
+          'moveDeletedNext',
+          'moveDeleted',
+          'moveOfflineNext',
+          'moveOffline',
+          'moveNoTimes',
+          'moveOutside',
+          'moveMoved',
+          'moveUndoRefused',
+          'moveUndoDeleted',
+          'moveUndoOffline',
+          'moveUnderWay',
+          'moveLate',
+        ] as const
+      ).map(link),
+      { to: scheduleAt('readOnly'), name: 'Read only: no Move and no handle' },
+      { to: scheduleAt('movePlaces', 'locale=fr-FR'), name: 'The places, read in fr-FR' },
+      {
+        to: scheduleAt('moveChanges'),
+        name: 'The list at 320 CSS px (narrow the window)',
       },
     ],
   },

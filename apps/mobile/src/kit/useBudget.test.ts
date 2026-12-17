@@ -1,11 +1,16 @@
+import { ApiError } from '@soirely/api-client';
+import { connection } from '@soirely/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TopicFollower } from '../followTopic.ts';
+import { staleOf } from './budgetView.ts';
+import { heldLineKey } from './payerSends.ts';
 import type { BudgetSeen } from './useBudget.ts';
 
 const held = vi.hoisted(() => ({
   seen: null as unknown,
   online: true,
+  reply: null as Promise<unknown> | null,
   kept: null as unknown,
   follower: null as TopicFollower | null,
   app: null as ((next: string) => void) | null,
@@ -41,7 +46,8 @@ vi.mock('react-native', () => ({
   },
 }));
 const reached = () =>
-  held.online ? Promise.resolve({}) : Promise.reject(new TypeError('Network request failed'));
+  held.reply ??
+  (held.online ? Promise.resolve({}) : Promise.reject(new TypeError('Network request failed')));
 vi.mock('../api.ts', () => ({
   api: {
     budget: reached,
@@ -80,6 +86,8 @@ describe('useBudget, the Live mark (sc-93, Decided 10 Dec 2026, #144325)', () =>
     held.cleanups = [];
     held.seen = null;
     held.online = true;
+    held.reply = null;
+    connection.deviceOnline();
     held.kept = null;
   });
 
@@ -161,5 +169,79 @@ describe('useBudget, the Live mark (sc-93, Decided 10 Dec 2026, #144325)', () =>
     await settle();
 
     expect(marked()).toBe(false);
+  });
+
+  it('shows the empty offline state when the first fetch finishes after the device goes offline', async () => {
+    const late = Promise.withResolvers<unknown>();
+    held.reply = late.promise;
+    useBudget({ id: 'e1', organisationId: 'o1' });
+    expect(seen()).toEqual({ kind: 'loading' });
+
+    connection.deviceOffline();
+    late.resolve({});
+    await settle();
+    expect(seen()).toEqual({ kind: 'never' });
+
+    held.reply = null;
+    connection.deviceOnline();
+    await settle();
+    expect(seen()).toMatchObject({ kind: 'shown', live: true });
+  });
+
+  it('keeps the budget offline when an in-flight refresh succeeds after the device goes offline', async () => {
+    const { retry } = useBudget({ id: 'e1', organisationId: 'o1' });
+    await settle();
+    expect(seen()).toMatchObject({ kind: 'shown', live: true });
+
+    const late = Promise.withResolvers<unknown>();
+    held.reply = late.promise;
+    retry();
+    connection.deviceOffline();
+    late.resolve({});
+    await settle();
+
+    const now = seen();
+    if (now.kind !== 'shown') throw new Error('Expected the last figures to stay visible');
+    expect(now.live).toBe(false);
+    expect(staleOf(now)).toEqual({ notUpdated: false, tryAgain: false, getting: false });
+    expect(heldLineKey(now.failed === true)).toBe('eventBudget.payers.needsConnection');
+  });
+
+  it('switches the strip and held Send from a failed refresh to offline and reconnecting', async () => {
+    const { retry } = useBudget({ id: 'e1', organisationId: 'o1' });
+    await settle();
+
+    const error = new ApiError({ type: 'about:blank', title: 'Server error', status: 500 });
+    held.reply = Promise.reject(error);
+    retry();
+    await settle();
+    expect(seen()).toMatchObject({ kind: 'shown', live: false, failed: true, getting: false });
+
+    const late = Promise.withResolvers<unknown>();
+    held.reply = late.promise;
+    retry();
+    expect(seen()).toMatchObject({ kind: 'shown', live: false, failed: true, getting: true });
+
+    connection.deviceOffline();
+    const expectOffline = (getting: boolean) => {
+      const now = seen();
+      if (now.kind !== 'shown') throw new Error('Expected the last figures to stay visible');
+      expect(staleOf(now)).toEqual({ notUpdated: false, tryAgain: false, getting });
+      expect(heldLineKey(now.failed === true)).toBe('eventBudget.payers.needsConnection');
+    };
+    expectOffline(false);
+
+    late.reject(error);
+    await settle();
+    expectOffline(false);
+
+    const fresh = Promise.withResolvers<unknown>();
+    held.reply = fresh.promise;
+    connection.deviceOnline();
+    expectOffline(true);
+
+    fresh.resolve({});
+    await settle();
+    expect(seen()).toMatchObject({ kind: 'shown', live: true, failed: false, getting: false });
   });
 });

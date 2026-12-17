@@ -147,4 +147,16 @@
     flex: 1 1 10rem;
     overflow-wrap: anywhere;
   }
+
+  /* sc-3981: the left-out words take the line beside their shape, and Change steps down under them. */
+  .today.desk:not(.dp-fit) .mgc-left-line {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .today.desk:not(.dp-fit) .mgc-left-line > .desk-text {
+    grid-column: 2;
+    justify-self: start;
+  }
 }

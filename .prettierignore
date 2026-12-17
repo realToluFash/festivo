@@ -1,4 +1,6 @@
 node_modules/
+# xterm.js as published, served by `sq web` for a live session's terminal.
+tools/queue/soirely_queue/static/
 vendor/
 dist/
 build/

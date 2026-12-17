@@ -1,6 +1,8 @@
-import type { ReactNode, Ref, RefObject } from 'react';
+import { type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent, useRef } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 
+import { readOut } from '../../components/ReadOut.tsx';
+import { focusChecked } from '../../components/Field.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
@@ -14,32 +16,52 @@ import { HeldSentLine } from './HeldPage.tsx';
 import { GroupTile } from './MessagesList.tsx';
 import {
   type Action,
-  type Answer,
   type Draft,
   type Messages,
+  type NotSent,
   type Open,
   type ReachedOf,
+  ANSWER_SECONDS,
+  answeredOf,
   answering,
+  bubbleHeld,
   channelsWords,
   checkOf,
+  composerFollowOf,
   dayWords,
   rowDay,
   draftTitle,
   messageName,
   noticeCostOf,
   noticeCreditsOf,
+  linesUnder,
   resultOf,
+  sendingReach,
+  spokenAt,
   tellNowBy,
   tellingBy,
   draftChip,
+  followChip,
   toChip,
 } from './MessagesModel.ts';
-import { resendOf } from './Reach.ts';
-import { parkingReachOf } from './ReasonsSample.ts';
+import {
+  type ResendTicks,
+  followCountOf,
+  inviteCardOf,
+  inviteReceiptOf,
+  isPageOnly,
+  parkingLeftOf,
+  parkingListedOf,
+  reachViewOf,
+  resendOf,
+  resendTicksOf,
+} from './Reach.ts';
+import { parkingReachOf, parkingWentOn } from './ReasonsSample.ts';
 import {
   GUESTS,
   type GuestKey,
   INVITATION,
+  INVITATION_NOTE,
   type ManyKey,
   PARKING,
   PARKING_BODY,
@@ -48,19 +70,23 @@ import {
   DAYS,
   PARKING_TIME,
   TO_FIGURES,
-  EVENT,
   HOSTS,
   HELD_TOO_LONG,
   RECEIPTS,
   NOW,
   TELL,
   OTHER_CHANNELS,
+  ORG,
+  WROTE_AGAIN,
 } from './MessagesSample.ts';
-import { NOTE_SENT, changeTitle } from './TellKinds.ts';
-import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
+import { changeCardOf, changeFollowOf, changeLineOf, changeTitle } from './TellKinds.ts';
+import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, STOP, W, say } from './MessagesWords.ts';
 import { Preview } from './Preview.tsx';
+import { UNCONFIRMED_WORDS, unconfirmedShown } from './Unconfirmed.ts';
 import { previewOf, previewOffOf } from './PreviewModel.ts';
 import { RefusedSave } from './RefusedSave.tsx';
+import { STW, caughtWholeLines, refusalOf } from './SoirelyStop.ts';
+import { StopNotice, StopRefusalLine } from './SoirelyStopParts.tsx';
 import { SW, pausedWaits, sayNobody, scheduledEnd } from './ScheduledSave.ts';
 import { clockNote } from './Sms.ts';
 import { SMSW } from './SmsWords.ts';
@@ -78,14 +104,19 @@ import {
   guestOf,
   headLineOf,
   languageOf,
+  movesSenders,
+  nameOf,
+  noticeLineOf,
   quietLine,
+  addressesHidden,
   readsOnly,
   refusalOf as noticeRefusal,
 } from './NoticeStates.ts';
-import { NW } from './NoticeWords.ts';
+import { NW, sayNotice } from './NoticeWords.ts';
 import { tapParts } from './TapParts.tsx';
 import { tapFor, tapItemsOf } from './TapStates.ts';
-import { MoreActions, StoppedInset } from './StopWritingParts.tsx';
+import { MoreActions, StoppedInset } from '../../components/messages/StopWritingParts.tsx';
+import { UnconfirmedCancelLine } from '../../components/messages/UnconfirmedCancelLine.tsx';
 import { Held } from './HoldTop.tsx';
 import {
   type Bit,
@@ -95,6 +126,7 @@ import {
   GuestBubble,
   HostBubble,
   NotCancelledLine,
+  NotSentBeside,
   PausedLine,
   Receipt,
   SendingLine,
@@ -104,6 +136,7 @@ import {
   SystemLine,
 } from './Stream.tsx';
 import { autoSentParts } from './AutomaticSent.tsx';
+import { answerBits, noticeBit } from './AnswerBits.ts';
 
 /** What a conversation needs from the screen around it: the model, the refs that take focus, and the overlays it opens. */
 export interface Talk {
@@ -123,6 +156,7 @@ export interface Talk {
   onTyped: (text: string) => void;
   onAnswer: (key: GuestKey) => void;
   onDone: (key: GuestKey) => void;
+  onManyDone: (key: ManyKey) => void;
   onTo: () => void;
   onInsert: () => void;
   onCaret: (at: number) => void;
@@ -136,7 +170,7 @@ export interface Talk {
   onCancelCountdown: () => void;
   onChangeIt: () => void;
   onSend: () => void;
-  onResent: () => void;
+  onResent: (count: number, ticks: ResendTicks) => void;
   onMatch: () => void;
   onChannel: (key: ChannelKey) => void;
   onLater: () => void;
@@ -166,10 +200,9 @@ export interface Parts {
 
 const SAMPLE_CHANNELS: readonly ChannelKey[] = ['email', 'sms'];
 const HELD_CHANNELS: readonly ChannelKey[] = ['email', 'wa'];
-const EMAIL_ONLY: readonly ChannelKey[] = ['email'];
 
 function many(locale: string, channels = SAMPLE_CHANNELS): string {
-  return say.onPageTold(channelsWords(channels, locale));
+  return channels.length === 0 ? say.onPage : say.onPageTold(channelsWords(channels, locale));
 }
 
 function toldBy(channels: Record<ChannelKey, boolean>, locale: string): string {
@@ -185,25 +218,6 @@ function told(channel: keyof typeof CHANNEL_IN_LINE): string {
   return say.toldBy(CHANNEL_IN_LINE[channel]);
 }
 
-/** How the notice of an answer went, as a mark and a word: told, held for credits, or held too long and not sent. */
-function noticeBit(answer: Pick<Answer, 'by' | 'notice' | 'refused' | 'waits'>): Bit {
-  if (answer.refused != null)
-    return {
-      word: say.where(CHANNEL_WORD[answer.by], `${W.notSent} · ${answer.refused.reason}`),
-      mark: answer.refused.mark,
-    };
-  if (answer.waits != null)
-    return { word: say.where(CHANNEL_WORD[answer.by], answer.waits), mark: 'sending' };
-  switch (answer.notice) {
-    case 'held':
-      return { word: say.where(CHANNEL_WORD[answer.by], W.heldForCredits), mark: 'sending' };
-    case 'tooLate':
-      return { word: say.where(CHANNEL_WORD[answer.by], W.tooLate), mark: 'notsent' };
-    default:
-      return { word: told(answer.by), mark: 'delivered' };
-  }
-}
-
 /** A sender Soirely could not match (sc-3976): their message and Choose the guest, then once matched the answer box. */
 function unknownParts(talk: Talk): Parts {
   const { m } = talk;
@@ -211,7 +225,7 @@ function unknownParts(talk: Talk): Parts {
   const matched = m.matched;
   const answer = m.answers.unknown;
   const kase = caseFor(m, 'unknown');
-  const hidden = readsOnly(m);
+  const hidden = addressesHidden(m);
   const reader = m.reader ?? READER;
   const doneOrWaiting = m.done.includes('unknown') ? (
     <TextAction
@@ -233,7 +247,7 @@ function unknownParts(talk: Talk): Parts {
     line:
       matched == null
         ? say.where(CHANNEL_WORD.email, W.notMatched)
-        : say.where(guest.head, W.matchedByHand),
+        : say.where(hidden ? CHANNEL_WORD.email : guest.head, W.matchedByHand),
     right:
       headOf(talk.stop, 'unknown') === 'none' ? undefined : matched == null ? (
         doneOrWaiting
@@ -262,7 +276,14 @@ function unknownParts(talk: Talk): Parts {
             )}
           </View>
         ) : (
-          <SystemLine text={say.matchedLine(matched, READER, guest.head)} glyph="tick" />
+          <SystemLine
+            text={
+              hidden
+                ? sayNotice.matchedLineNoAddress(matched, reader)
+                : say.matchedLine(matched, READER, guest.head)
+            }
+            glyph="tick"
+          />
         )}
         {matched != null && kase?.extras != null && noticeExtras(kase.extras, matched)}
         {answer != null && (
@@ -270,7 +291,7 @@ function unknownParts(talk: Talk): Parts {
             text={answer.text}
             settles={answer.seen == null}
             bits={[
-              { word: W.onTheirPage, where: 'page' },
+              { word: W.onGuestPage, where: 'page' },
               { word: say.byAt(reader, answer.time) },
               { word: told('email'), mark: 'delivered' },
               { word: W.notSeenYet },
@@ -308,10 +329,16 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
   const { m } = talk;
   if (key === 'unknown') return unknownParts(talk);
   const guest = guestOf(m, key);
+  const name = nameOf(guest);
   const kase = caseFor(m, key);
+  const untold = kase?.noChannel === true;
   const reader = m.reader ?? READER;
   const answer = m.answers[key];
+  const answered = answeredOf(m, key);
+  const before = m.wroteAgain?.[key];
+  const again = WROTE_AGAIN[key];
   const done = m.done.includes(key) || key === 'marta';
+  const headLine = headLineOf(m, key, talk.locale);
   const at = m.doneAt[key];
   const history: ReactNode[] = [];
   const asked = (
@@ -377,7 +404,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
         text={HELD_TOO_LONG.answer}
         settles={false}
         bits={[
-          { word: W.onTheirPage, where: 'page' },
+          { word: W.onGuestPage, where: 'page' },
           { word: say.byAt(READER, HELD_TOO_LONG.answeredAt) },
           noticeBit({ by: 'wa', notice: 'tooLate' }),
           { word: W.notSeenYet },
@@ -412,25 +439,27 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
       {history}
       {kase?.askedFirst !== true && tap?.first !== true && asked}
       {key === 'kwame' && kase == null && <SystemLine text={W.cameBySms} mark="sms" />}
-      {kase?.extras != null && noticeExtras(kase.extras, guest.name)}
+      {kase?.extras != null && noticeExtras(kase.extras, name)}
       {!doneLine && taps}
+      {before != null && (
+        <HostBubble text={before.text} settles={false} bits={answerBits(before, reader)} />
+      )}
+      {before != null && again != null && (
+        <GuestBubble text={again} where={guest.asked.where} when={NOW} />
+      )}
       {answer != null && (
         <HostBubble
           text={answer.text}
           settles={answer.seen == null}
-          bits={[
-            { word: W.onTheirPage, where: 'page' },
-            { word: say.byAt(reader, answer.time) },
-            noticeBit(answer),
-            { word: answer.seen == null ? W.notSeenYet : say.seenAt(answer.seen) },
-          ]}
+          bits={answerBits(answer, reader)}
         />
       )}
       {doneLine && at != null && <SystemLine text={say.doneBy(reader, at)} glyph="tick" />}
       {doneLine && taps}
+      {stopRefusal(m, key)}
     </>
   );
-  const doneOrWaiting = done ? (
+  const doneOrWaiting = answered ? null : done ? (
     <TextAction
       label={W.markAsWaiting}
       onPress={() => talk.dispatch({ type: 'markWaiting', key })}
@@ -447,7 +476,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
   const { stop } = talk;
   const stopped = stop.stopped[key];
   const head = headOf(stop, key);
-  const change = kase?.shared != null && (
+  const change = movesSenders(kase) && (
     <TextAction label={W.changeGuest} onPress={talk.onMatch} testID="messages.changeGuest" />
   );
   const right =
@@ -455,20 +484,33 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
       <View style={styles.withMore}>
         {change}
         {doneOrWaiting}
-        <MoreActions open={stop.menu} onPress={talk.onActions} buttonRef={talk.moreRef} />
+        <MoreActions
+          open={stop.menu}
+          onPress={talk.onActions}
+          buttonRef={talk.moreRef}
+          label={STOP.moreActions}
+        />
       </View>
     ) : (
       doneOrWaiting
     );
 
   return {
-    title: guest.name,
-    line: headLineOf(m, key, talk.locale),
+    title: name,
+    line: headLine === '' ? undefined : headLine,
     right,
-    lead: <Avatar initials={guest.initials} side={44} tone={0} />,
+    lead: (
+      <Avatar
+        initials={guest.initials}
+        side={44}
+        tone={0}
+        glyph={guest.initials === '' ? 'person' : undefined}
+      />
+    ),
     under:
       stopped == null ? undefined : (
         <StoppedInset
+          words={STOP}
           line={stoppedLine(stopped, talk.locale)}
           manage={stop.manage}
           saving={stop.saving === 'letAgain'}
@@ -482,22 +524,50 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
     foot: !stop.manage ? (
       <NoManageCard />
     ) : (
-      <AnswerBox
-        name={guest.name}
-        channel={tellingBy(m, key)}
-        cost={noticeCostOf(m, key)}
-        others={tellNowBy(m, key)}
-        value={talk.typed}
-        reason={talk.closed}
-        fieldRef={talk.answerRef}
-        autoFocus={(key === 'kwame' || kase != null) && talk.typed !== ''}
-        onChange={talk.onTyped}
-        onTellBy={(channel) => talk.dispatch({ type: 'tellBy', key, channel })}
-        onSend={() => talk.onAnswer(key)}
-        notice={kase == null ? {} : noticeOf(talk, key, kase)}
-      />
+      stopFoot(
+        m,
+        <AnswerBox
+          name={name}
+          channel={tellingBy(m, key)}
+          cost={untold ? null : noticeCostOf(m, key)}
+          others={untold ? [] : tellNowBy(m, key)}
+          value={talk.typed}
+          reason={talk.closed}
+          fieldRef={talk.answerRef}
+          autoFocus={(key === 'kwame' || kase != null) && talk.typed !== ''}
+          onChange={talk.onTyped}
+          onTellBy={(channel) => talk.dispatch({ type: 'tellBy', key, channel })}
+          onSend={() => talk.onAnswer(key)}
+          notice={kase == null ? {} : noticeOf(talk, key, kase)}
+        />,
+      )
     ),
   };
+}
+
+/** The refusal stays where Send was pressed, under the message it kept. */
+function stopRefusal(m: Messages, where: GuestKey | 'composer') {
+  if (m.stopRefusedIn !== where) return null;
+
+  return (
+    <StopRefusalLine
+      refusal={refusalOf('composer')}
+      press={m.soirelyStop?.refused ?? 0}
+      end
+      testID="messages.soirelyStop.refused"
+    />
+  );
+}
+
+function stopFoot(m: Messages, box: ReactNode) {
+  if (m.soirelyStop?.seen !== true) return box;
+
+  return (
+    <View style={styles.stopFoot}>
+      <StopNotice stop={m.soirelyStop} testID="messages.soirelyStop.notice" />
+      {box}
+    </View>
+  );
 }
 
 function parkingBit(kase: NoticeCase | null): Bit {
@@ -530,14 +600,19 @@ function noticeOf(talk: Talk, key: GuestKey, kase: NoticeCase) {
       refusal == null ? undefined : (
         <RefusedLines
           refusal={refusal}
-          name={guestOf(m, key).name}
+          name={nameOf(guestOf(m, key))}
           channel={by}
           onTellBy={(channel) => talk.dispatch({ type: 'tellBy', key, channel })}
         />
       ),
     quiet: refusal == null && kase.quiet != null ? quietLine(by, kase.quiet) : null,
     ask: kase.ask == null ? undefined : <NoticeAsk start={kase.ask} />,
+    ...lineOf(noticeLineOf(nameOf(guestOf(m, key)), kase, CHANNEL_IN_LINE[by])),
   };
+}
+
+function lineOf(line: string | undefined): { line?: string } {
+  return line == null ? {} : { line };
 }
 
 function othersOf(key: GuestKey, kase: NoticeCase): readonly ChannelKey[] {
@@ -545,16 +620,17 @@ function othersOf(key: GuestKey, kase: NoticeCase): readonly ChannelKey[] {
 }
 
 /** The resend's check, in the conversation of the message whose Who it reached asked for it. */
-function Resend({ talk, of }: { talk: Talk; of: ReachedOf }) {
-  const check = resendOf(talk.m, of);
-
+export function Resend({ talk, of }: { talk: Talk; of: ReachedOf }) {
   return (
     <ResendCheck
-      check={check}
+      opensWith={resendTicksOf(talk.m, of)}
+      checkOf={(ticks) => resendOf(talk.m, of, ticks)}
+      balance={talk.m.balance}
+      waits={talk.m.waits}
       headRef={talk.checkRef}
       onGo={talk.onResent}
       onChange={() => talk.dispatch({ type: 'resending', open: false })}
-      onSeeAll={() => talk.ownDesign(say.seeAll(check.still))}
+      onSeeAll={(still) => talk.ownDesign(say.seeAll(still))}
       onBack={() => {
         talk.dispatch({ type: 'resending', open: false });
         talk.dispatch({ type: 'open', open: { kind: 'reached', of } });
@@ -563,26 +639,95 @@ function Resend({ talk, of }: { talk: Talk; of: ReachedOf }) {
   );
 }
 
+function notSentWords(notSent: NotSent, locale: string): string {
+  const offline = notSent.why === 'offline';
+  if (notSent.at == null) return offline ? W.sendOffline : W.sendRefused;
+  const day = dayWords(notSent.at.date, locale);
+
+  return offline
+    ? say.notScheduledOffline(day, notSent.at.time)
+    : say.notScheduledRefused(day, notSent.at.time);
+}
+
+/** In the demo, Soirely answers a Try again after ANSWER_SECONDS (#172703). Then focus goes to the countdown's Cancel, back to Try again if it failed again, or to the box once a Schedule goes, said only then. */
+function useRetryAnswer(
+  talk: Talk,
+  draft: Draft,
+  index: number | undefined,
+  refs: { retry: RefObject<ViewInstance | null>; cancel: RefObject<ViewInstance | null> },
+) {
+  const notSent = draft.notSent;
+  const waiting = notSent?.waiting === true;
+  const onAnswer = useEffectEvent(() => {
+    if (index == null || notSent == null) return;
+    talk.dispatch({ type: 'answeredEarlier', index });
+    if (notSent.again != null) {
+      setTimeout(() => moveScreenReaderFocus(refs.retry.current), 350);
+      return;
+    }
+    if (notSent.at == null) {
+      setTimeout(() => moveScreenReaderFocus(refs.cancel.current), 350);
+      return;
+    }
+    readOut(say.scheduledSaid(dayWords(notSent.at.date, talk.locale), notSent.at.time));
+    setTimeout(() => focusChecked(talk.bodyRef), 350);
+  });
+
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const timer = setTimeout(() => onAnswer(), ANSWER_SECONDS * 1000);
+
+    return () => clearTimeout(timer);
+  }, [waiting]);
+}
+
+/** An earlier message counting down is said at 10, 5 and 0, as the box's own is (MessagesScreen). */
+function useEarlierSaid(draft: Draft, earlier: boolean) {
+  const step = draft.step;
+  const seconds = draft.seconds;
+  const count = resultOf(draft).count;
+
+  useEffect(() => {
+    if (!earlier) return;
+    if (step === 'countdown') {
+      const words = spokenAt(seconds, count);
+      if (words != null) readOut(words);
+    } else if (step === 'sending' && seconds === 0) readOut(say.queued(count));
+  }, [earlier, step, seconds, count]);
+}
+
 /** A message the hosts sent: their words, then where it went and what happened (the receipt once it is sent). */
 function SentMessage({
   talk,
   draft,
   last,
   follow = false,
+  index,
 }: {
   talk: Talk;
   draft: Draft;
   last: boolean;
   follow?: boolean;
+  /** Its place among the thread's earlier messages, for one that failed or counts after a Cancel (sc-134137). */
+  index?: number;
 }) {
   const result = resultOf(draft);
+  const pageOnly = isPageOnly({ draft }, 'draft');
+  const retryRef = useRef<ViewInstance>(null);
+  const cancelRef = useRef<ViewInstance>(null);
+  useRetryAnswer(talk, draft, index, { retry: retryRef, cancel: cancelRef });
+  useEarlierSaid(draft, !last && index != null);
+  const view = pageOnly && last && draft === talk.m.draft ? reachViewOf(talk.m, 'draft') : null;
   const time = draft.step === 'sent' || !last || follow ? say.byAt(READER, draft.time) : draft.time;
+  const reached = say.reached(result.reached, result.count);
   const reach =
     last || draft.step === 'sending'
       ? []
-      : [{ word: `${say.reached(result.reached, result.count)} · ${say.seenBy(result.seen)}` }];
+      : [{ word: pageOnly ? reached : `${reached} · ${say.seenBy(result.seen)}` }];
+  const held = last && bubbleHeld(talk.m, draft);
+  const sendingCount = sendingReach(talk.m, draft);
   const bits: Bit[] =
-    draft.step === 'sending' || draft.step === 'sent'
+    !held && (draft.step === 'sending' || draft.step === 'sent')
       ? [{ word: W.onTheirPage, where: 'page' }, { word: time }, ...reach]
       : [{ word: draft.time }];
 
@@ -595,26 +740,31 @@ function SentMessage({
         faded={draft.step === 'failed'}
         settles={last && draft.step === 'sending'}
       />
-      {last && draft.step === 'countdown' && (
+      {last && draft.step === 'countdown' && !unconfirmedShown(draft) && (
         <CountdownLine
           seconds={draft.seconds}
           cancelRef={talk.refFor('cancel')}
           onCancel={talk.onCancelCountdown}
         />
       )}
-      {draft.step === 'sending' && <SendingLine soFar={result.soFar} of={result.count} />}
-      {draft.notCancelled != null && ['countdown', 'sending', 'sent'].includes(draft.step) && (
-        <NotCancelledLine line={draft.notCancelled} />
-      )}
-      {last && !follow && draft.step === 'sending' && (
-        <StatusLine text={say.queued(result.count)} />
+      {linesUnder(draft, last, held).map((line) =>
+        line.kind === 'sending' ? (
+          <SendingLine key={line.kind} {...(sendingCount == null ? {} : { reach: sendingCount })} />
+        ) : line.kind === 'queued' ? (
+          <StatusLine key={line.kind} text={line.text} />
+        ) : line.kind === 'unconfirmed' ? (
+          <UnconfirmedCancelLine key={line.kind} words={UNCONFIRMED_WORDS[line.status.language]} />
+        ) : (
+          <NotCancelledLine key={line.kind} line={line.line} />
+        ),
       )}
       {last && draft.step === 'sent' && (
         <Receipt
-          reached={result.reached}
+          reached={view?.parts[0]?.count ?? result.reached}
           of={result.count}
           seen={result.seen}
           onWho={talk.onWhoSent}
+          {...(view == null ? {} : { line: view.line, bar: view.parts })}
         />
       )}
       {last && draft.step === 'sent' && talk.m.heldAfterSend != null && (
@@ -622,6 +772,21 @@ function SentMessage({
       )}
       {last && draft.step === 'failed' && (
         <FailedLine retryRef={talk.refFor('retry')} onRetry={talk.onRetry} />
+      )}
+      {!last && index != null && draft.step === 'countdown' && (
+        <CountdownLine
+          seconds={draft.seconds}
+          cancelRef={cancelRef}
+          onCancel={() => talk.dispatch({ type: 'cancelEarlier', index })}
+        />
+      )}
+      {!last && index != null && draft.notSent != null && (
+        <FailedLine
+          text={notSentWords(draft.notSent, talk.locale)}
+          waiting={draft.notSent.waiting === true}
+          retryRef={retryRef}
+          onRetry={() => talk.dispatch({ type: 'retryEarlier', index })}
+        />
       )}
       {last && talk.m.resending && <Resend talk={talk} of="draft" />}
     </>
@@ -646,10 +811,10 @@ function ownParts(talk: Talk, followUp: string): Own {
   if (draft == null || thread == null)
     return { stream: null, align: 'end', foot: null, writing: false };
   const locked = thread.base != null || thread.earlier.length > 0;
-  const toWord = say.toGroup(draftChip(draft));
+  const toWord = say.toGroup(locked ? followChip(draft) : draftChip(draft));
   const earlier = [
     ...thread.earlier.map((one, index) => (
-      <SentMessage key={index} talk={talk} draft={one} last={false} />
+      <SentMessage key={index} talk={talk} draft={one} last={false} index={index} />
     )),
     ...(thread.earlier.length > 0
       ? [<SystemLine key="followUp" text={say.followUpLine(resultOf(draft).count)} mark="group" />]
@@ -665,7 +830,7 @@ function ownParts(talk: Talk, followUp: string): Own {
       onChannel={(key) => dispatch({ type: 'channel', key })}
     />
   );
-  const composer = (tools: boolean) => (
+  const composer = (tools: boolean, onConfirm?: () => void) => (
     <NewComposer
       draft={draft}
       tools={tools}
@@ -683,6 +848,7 @@ function ownParts(talk: Talk, followUp: string): Own {
       onPreview={() => dispatch({ type: 'preview' })}
       previewOff={previewOffOf(m)}
       onSend={talk.onSend}
+      onConfirm={onConfirm}
     />
   );
 
@@ -692,11 +858,17 @@ function ownParts(talk: Talk, followUp: string): Own {
       stream: (
         <>
           {earlier}
-          {draft.cancelled && talk.wide && <StatusLine text={W.cancelled} />}
+          {draft.cancelled && (talk.wide || draft.failedBeside != null) && (
+            <StatusLine text={W.cancelled} />
+          )}
+          {draft.failedBeside != null && (
+            <NotSentBeside text={notSentWords(draft.failedBeside, talk.locale)} />
+          )}
+          {stopRefusal(m, 'composer')}
         </>
       ),
       align: 'end',
-      foot: composer(true),
+      foot: stopFoot(m, composer(true)),
       writing: true,
     };
   if (draft.step === 'preview')
@@ -759,7 +931,7 @@ function ownParts(talk: Talk, followUp: string): Own {
         </>
       ),
       align: 'end',
-      foot: composer(false),
+      foot: composer(false, !talk.wide && locked ? talk.onConfirm : undefined),
       writing: true,
     };
 
@@ -776,10 +948,11 @@ function ownParts(talk: Talk, followUp: string): Own {
     align: 'end',
     foot: talk.m.resending ? null : (
       <MiniComposer
-        to={draftChip(draft)}
+        to={followChip(draft)}
         placeholder={followUp}
         locked
         off={draft.step !== 'sent' && draft.step !== 'sending'}
+        follow={composerFollowOf(draft)}
         onOpen={() => talk.onFollowUp(thread.base)}
       />
     ),
@@ -789,6 +962,7 @@ function ownParts(talk: Talk, followUp: string): Own {
 
 /** How a scheduled message stands: Scheduled, or how it ended. */
 function scheduledWord(draft: Draft, locale: string): string {
+  if (draft.caught === true) return STW.rowStatus;
   if (draft.step === 'cancelled') return W.cancelledTag;
   if (draft.outcome === 'sent') return say.onPageTold(toldBy(draft.channels, locale));
 
@@ -845,7 +1019,20 @@ function scheduledParts(talk: Talk, draft: Draft): Parts {
       align: 'start',
       foot: <PreviewBar onEdit={() => dispatch({ type: 'edit' })} onSave={talk.onSaveScheduled} />,
     };
-  if (end === 'cancelled')
+  if (end === 'cancelled' && draft.caught === true) {
+    const caught = caughtWholeLines(draft.channels, ORG, talk.locale);
+    rest = (
+      <>
+        <SystemLine
+          text={caught.line}
+          {...(caught.more == null ? {} : { more: caught.more })}
+          glyph="x"
+        />
+        {stopRefusal(talk.m, 'composer')}
+      </>
+    );
+    foot = stopFoot(talk.m, null);
+  } else if (end === 'cancelled')
     rest = (
       <SystemLine
         text={say.cancelledBy(draft.cancelledBy ?? READER, draft.cancelledAt ?? '')}
@@ -1014,16 +1201,63 @@ function draftParts(talk: Talk): Parts {
   };
 }
 
+/** Mark as done on a message to many while Not reached keeps it in Needs you, Mark as waiting once marked done, and who marked it (AC 23). */
+function manyMark(
+  talk: Talk,
+  key: ManyKey,
+  missed: boolean,
+): { right?: ReactNode; line?: ReactNode } {
+  const { m } = talk;
+  const at = m.manyDone[key];
+
+  const line =
+    at == null ? undefined : (
+      <SystemLine
+        text={say.doneByMany(readsOnly(m) ? READER : (m.reader ?? READER), at)}
+        glyph="tick"
+      />
+    );
+
+  if (readsOnly(m)) return { line };
+  if (at != null)
+    return {
+      right: (
+        <TextAction
+          label={W.markAsWaiting}
+          onPress={() => talk.dispatch({ type: 'markManyWaiting', key })}
+          testID="messages.waiting"
+        />
+      ),
+      line,
+    };
+  if (!missed) return {};
+
+  return {
+    right: (
+      <TextAction
+        label={W.markAsDone}
+        glyph="tick"
+        onPress={() => talk.onManyDone(key)}
+        testID="messages.done"
+      />
+    ),
+  };
+}
+
 function manyParts(talk: Talk, key: ManyKey): Parts {
   const { m } = talk;
   const own = m.thread?.base === key && m.draft != null ? ownParts(talk, W.writeAFollowUp) : null;
+  const gone = key === 'change' ? changeFollowOf(m) : null;
   const followUp = (placeholder: string) =>
     own?.foot ?? (
       <MiniComposer
-        to={toChip('all')}
+        to={gone?.to ?? toChip('all')}
+        toWord={gone?.toWord}
         placeholder={placeholder}
         locked
         reason={talk.closed}
+        follow={gone == null ? followCountOf(m, key) : gone.follow}
+        kept={key === 'parking' ? m.followRefused : undefined}
         onOpen={() => talk.onFollowUp(key)}
       />
     );
@@ -1034,8 +1268,9 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
 
   if (key === 'parking' || key === 'receipts') {
     const held = key === 'receipts';
-    const reach = held ? RECEIPTS : parkingReachOf(m.sample);
-    const told = held ? HELD_CHANNELS : m.sample === 'reasons' ? EMAIL_ONLY : undefined;
+    const reach = held ? RECEIPTS : parkingListedOf(m, parkingReachOf(m.sample));
+    const told = held ? HELD_CHANNELS : parkingWentOn(m.sample, m.parkingPageOnly);
+    const mark = manyMark(talk, key, true);
 
     return {
       title: PARKING,
@@ -1047,6 +1282,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
             ? `${W.toAllGuests} · ${ALL} · ${dayWords(DAYS.parking, talk.locale)}`
             : `${W.toAllGuests} · ${ALL} · ${many(talk.locale, told)}`,
       lead: <GroupTile side={44} />,
+      right: own?.writing === true ? undefined : mark.right,
       head: own?.writing === true ? own.head : undefined,
       bare: own?.bare,
       stream:
@@ -1066,8 +1302,15 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
             {m.resending ? (
               <Resend talk={talk} of={key} />
             ) : (
-              <Receipt reached={reach.reached} of={reach.of} seen={reach.seen} onWho={talk.onWho} />
+              <Receipt
+                reached={reach.reached}
+                of={reach.of}
+                seen={reach.seen}
+                gone={!held && parkingLeftOf(m) === 0}
+                onWho={talk.onWho}
+              />
             )}
+            {mark.line}
             {today}
             {own?.stream}
           </>
@@ -1082,6 +1325,8 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       reached: TELL.count - TELL.cannot,
       of: TELL.count,
     };
+    const mark = manyMark(talk, key, m.changeRow != null && m.changeRow.reached < m.changeRow.of);
+    const card = changeCardOf(m);
 
     return {
       title: changeTitle(row.what),
@@ -1089,8 +1334,9 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       line:
         own?.writing === true
           ? undefined
-          : `${say.guestsCount(row.of)} · ${channelsWords(['email', 'sms', 'wa'], talk.locale)}`,
+          : changeLineOf(row, many(talk.locale, m.changeRow?.channels)),
       lead: <GroupTile side={44} />,
+      right: own?.writing === true ? undefined : mark.right,
       head: own?.writing === true ? own.head : undefined,
       bare: own?.bare,
       stream:
@@ -1100,20 +1346,25 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
           <>
             <DayRule text={W.today} />
             <SoirelyCard
-              title={say.changedSubject(EVENT)}
+              title={card.title}
               lines={[...m.change.lines, W.openYourPage]}
               bits={[{ word: W.soirelysOwn }]}
             />
-            <HostBubble
-              text={NOTE_SENT}
-              bits={[{ word: W.onTheirPage, where: 'page' }, { word: say.byAt(READER, NOW) }]}
-            />
+            {card.note == null ? null : (
+              <HostBubble
+                text={card.note}
+                bits={[{ word: W.onTheirPage, where: 'page' }, { word: say.byAt(READER, NOW) }]}
+              />
+            )}
             <Receipt
               reached={row.reached}
               of={row.of}
-              seen={3}
+              seen={0}
+              line={null}
+              gone={card.gone}
               onWho={() => talk.ownDesign(W.whoItReached)}
             />
+            {mark.line}
             {own?.stream}
           </>
         ),
@@ -1121,7 +1372,8 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       foot: readsOnly(m) ? <NoManageCard /> : followUp(W.writeToThem),
     };
   }
-  if (key === 'invite')
+  if (key === 'invite') {
+    const invite = inviteReceiptOf(m);
     return {
       title: W.invitation,
       line:
@@ -1137,12 +1389,19 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
         ) : (
           <>
             <DayRule text={dayWords(DAYS.invite, talk.locale)} />
-            <SystemLine text={say.sentWhenLive(READER)} glyph="events" />
+            {m.inviteAs !== 'note' && <SystemLine text={say.sentWhenLive(READER)} glyph="events" />}
             <SoirelyCard
-              title={say.inviteTitle(EVENT, HOSTS)}
-              lines={INVITATION.lines}
+              {...inviteCardOf(m)}
               bits={[{ word: W.soirelysOwn }]}
+              loading={m.inviteAs === 'loading'}
             />
+            {m.inviteAs === 'note' && (
+              <HostBubble
+                subject={say.noteFrom(HOSTS)}
+                text={INVITATION_NOTE}
+                bits={[{ word: W.onTheirPage, where: 'page' }, { word: say.byAt(READER, NOW) }]}
+              />
+            )}
             {m.resending ? (
               <Resend talk={talk} of="invite" />
             ) : (
@@ -1151,9 +1410,10 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
                 of={INVITATION.of}
                 seen={INVITATION.seen}
                 onWho={talk.onWhoInvited}
+                gone={invite.gone}
               />
             )}
-            <SystemLine text={say.nowInvited(INVITATION.reached)} glyph="tick" />
+            {invite.nowInvited != null && <SystemLine text={invite.nowInvited} glyph="tick" />}
             {today}
             {own?.stream}
           </>
@@ -1161,6 +1421,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       align: own?.align ?? 'end',
       foot: m.resending ? undefined : readsOnly(m) ? <NoManageCard /> : followUp(W.writeToThem),
     };
+  }
   return { title: W.invitation, stream: null, align: 'end' };
 }
 
@@ -1168,17 +1429,14 @@ export function partsOf(talk: Talk, open: Exclude<Open, null | { kind: 'reached'
   if (open.kind === 'guest') return guestParts(talk, open.key);
   if (open.kind === 'draft') return draftParts(talk);
   if (open.key === 'auto')
-    return autoSentParts(
-      talk.m.autoSentLoading === true,
-      talk.m.autoBoth === true,
-      talk.m.autoBefore,
-    );
+    return autoSentParts(talk.m.autoSentLoading === true, talk.m.autoBoth === true);
 
   return manyParts(talk, open.key);
 }
 
 const styles = StyleSheet.create({
   goesOverFoot: { marginBottom: tokens.spaceSm },
+  stopFoot: { gap: tokens.spaceSm },
   goes: {
     alignSelf: 'flex-end',
     maxWidth: '86%',

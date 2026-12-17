@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type NightItem, endNowShows, nightTracks, nightView } from './night.ts';
+import { type NightItem, endNowShows, nightMoveRow, nightTracks, nightView } from './night.ts';
 
 const ZONE = 'Europe/London';
 const RULE = { happening: true, eventsManage: true, manage: true };
@@ -209,5 +209,50 @@ describe('the tracks in the picker and End now (sc-3895)', () => {
 
   it('has no track on a day with nothing on it', () => {
     expect(nightTracks([SPEECHES()], at('2030-11-17T12:00'))).toEqual([]);
+  });
+});
+
+describe('the row an open Move is shown on (sc-3894)', () => {
+  const DONE = { startedAt: '2030-11-15T19:30', endedAt: '2030-11-15T19:50' };
+  const rowOf = (items: NightItem[], id: string) => {
+    const [track] = nightTracks(items, at('2030-11-15T20:05'));
+
+    return nightMoveRow(nightView(track!, at('2030-11-15T20:05'), ZONE), items, id);
+  };
+
+  it('is its Later row while it is still in Later', () => {
+    const items = [SPEECHES(DONE), DANCE(), CAKE()];
+
+    expect(rowOf(items, 'cake')).toEqual({
+      item: items[2],
+      mark: 'notStarted',
+      at: at('2030-11-15T20:30'),
+    });
+  });
+
+  it('stays when the item before it starts and it becomes Next', () => {
+    const items = [SPEECHES(DONE), DANCE({ startedAt: '2030-11-15T20:00' }), CAKE()];
+
+    expect(rowOf(items, 'cake')?.item).toBe(items[2]);
+  });
+
+  it('stays when a colleague starts the item itself', () => {
+    const items = [SPEECHES(DONE), DANCE(), CAKE({ startedAt: '2030-11-15T20:02' })];
+
+    expect(rowOf(items, 'cake')).toEqual({
+      item: items[2],
+      mark: 'done',
+      at: at('2030-11-15T20:02'),
+    });
+  });
+
+  it('stays when a colleague skips the item itself', () => {
+    const items = [SPEECHES(DONE), DANCE(), CAKE({ skipped: true })];
+
+    expect(rowOf(items, 'cake')).toEqual({ item: items[2], mark: 'skipped', at: null });
+  });
+
+  it('is gone with a deleted item', () => {
+    expect(rowOf([SPEECHES(DONE), DANCE()], 'cake')).toBeNull();
   });
 });

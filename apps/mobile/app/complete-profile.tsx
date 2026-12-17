@@ -25,6 +25,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../src/api.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../src/components/Buttons.tsx';
 import { CountryPicker, focusPicker } from '../src/components/CountryPicker.tsx';
+import { Refusal } from '../src/components/CreateWalkParts.tsx';
 import { Field, focusChecked, keysStayDown, TextField } from '../src/components/Field.tsx';
 import { InvitationRows } from '../src/components/InvitationRows.tsx';
 import { LinkedNotice } from '../src/components/LinkedNotice.tsx';
@@ -38,7 +39,10 @@ import {
   useFocusBackToOpener,
   useFocusOnAnswer,
 } from '../src/components/Screen.tsx';
+import { useSendingWords } from '../src/components/ReadOut.tsx';
 import type { ScreenReaderTarget } from '../src/components/screenReaderFocus.ts';
+import { TermsLine } from '../src/components/TermsLine.tsx';
+import { TermsRefused } from '../src/components/TermsRefused.tsx';
 import { Text } from '../src/components/Text.tsx';
 import { dateLocale } from '../src/i18n/index.ts';
 import { type WaitingInvitations, useInvitationsOnOpen } from '../src/invitations.ts';
@@ -48,6 +52,9 @@ import { rememberOrganisation, signOutHere } from '../src/signedIn.ts';
 import { InsideField } from '../src/steps/InsideField.tsx';
 import { Heading, Plain, Says } from '../src/steps/Lines.tsx';
 import { NavBar, StepScreen } from '../src/steps/StepScreen.tsx';
+import { useFieldRefusal } from '../src/kit/fieldRefusal.ts';
+import { notReleasedLine } from '../src/kit/notReleased.ts';
+import { useTermsInForce } from '../src/termsInForce.ts';
 import { tokens } from '../src/theme/tokens.ts';
 
 type Errors = Partial<
@@ -226,6 +233,33 @@ function Waiting({
   );
 }
 
+/** sc-150613's line under Country: said when a country not sold is picked or saved, plain text when the screen opened on it from the device. */
+function useNotReleased(countryCode: string): {
+  line: string | null;
+  say: () => void;
+  shown: ReactNode;
+} {
+  const { t } = useTranslation();
+  const [said, setSaid] = useState<object | null>(null);
+  const line = notReleasedLine(countryCode, t);
+
+  return {
+    line,
+    say: () => setSaid({}),
+    shown: line != null && (
+      <View style={styles.notReleased}>
+        <Refusal
+          words={line}
+          size={13.5}
+          answer={said}
+          announce={said != null}
+          testID="completeProfile.country.notAvailable"
+        />
+      </View>
+    ),
+  };
+}
+
 /** After withdrawing: the organisation the details screen would have founded, through POST /api/orgs. */
 function FoundOrganisation() {
   const { t } = useTranslation();
@@ -237,21 +271,33 @@ function FoundOrganisation() {
         getLocales().map((locale) => locale.languageTag),
       ) ?? '',
   );
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
+  const sendingSaid = useSendingWords(saving ? t('completeProfile.saving') : undefined);
   const [failed, setFailed] = useState<object | null>(null);
   const nameInput = useRef<TextInputInstance>(null);
   const countryPicker = useRef<ViewInstance>(null);
+  const termsRead = useTermsInForce();
+  // Once a press is refused for them, the Terms the refusal named (sc-158263).
+  const [termsNamed, setTermsNamed] = useState<string | null>(null);
+  const [termsTold, setTermsTold] = useState<object | null>(null);
+  const terms = termsNamed ?? termsRead;
+  const refused = useNotReleased(countryCode);
 
   async function found(): Promise<void> {
     if (saving) return;
+    setTermsTold(null);
 
     const checked: Errors = {};
     if (name.trim() === '') checked.organisationName = t('completeProfile.organisationBlank');
     if (countryCode === '') checked.countryCode = t('forms.countryBlank');
+    if (refused.line != null) checked.countryCode = refused.line;
 
     if (Object.keys(checked).length > 0) {
       setErrors(checked);
+      reportRefusal();
+      refused.say();
       if (checked.organisationName != null) focusChecked(nameInput);
       else focusPicker(countryPicker);
       return;
@@ -266,13 +312,23 @@ function FoundOrganisation() {
         name: name.trim(),
         countryCode,
         timezone: getCalendars()[0]?.timeZone ?? 'UTC',
+        termsAccepted: terms,
       });
+      await sendingSaid();
       router.replace('/');
     } catch (error) {
       setSaving(false);
 
+      const named = termsInForceOf(error);
+      if (named != null) {
+        setTermsNamed(named);
+        setTermsTold({});
+        return;
+      }
+
       if (error instanceof ApiError && error.is('validation_failed')) {
         const fields = error.fieldErrors();
+        reportRefusal();
         setErrors({
           organisationName: fields.name,
           countryCode: fields.countryCode,
@@ -301,6 +357,7 @@ function FoundOrganisation() {
         <Field
           label={t('completeProfile.organisation')}
           error={errors.organisationName}
+          errorAttempt={errorAttempt}
           help={t('completeProfile.organisationHelp')}
         >
           <TextField
@@ -319,12 +376,18 @@ function FoundOrganisation() {
             testID="completeProfile.organisation"
           />
         </Field>
-        <Field label={t('completeProfile.country')} error={errors.countryCode ?? errors.timezone}>
+        <Field
+          label={t('completeProfile.country')}
+          error={refused.line ?? errors.countryCode ?? errors.timezone}
+          errorAttempt={errorAttempt}
+          errorAside={refused.line != null}
+        >
           <CountryPicker
             label={t('completeProfile.country')}
             value={countryCode}
             onChange={(code) => {
               setCountryCode(code);
+              refused.say();
               setErrors((previous) => ({
                 ...previous,
                 countryCode: undefined,
@@ -332,18 +395,24 @@ function FoundOrganisation() {
               }));
             }}
             disabled={saving}
-            wrong={(errors.countryCode ?? errors.timezone) != null}
+            wrong={(refused.line ?? errors.countryCode ?? errors.timezone) != null}
             pickerRef={countryPicker}
             testID="completeProfile.country"
           />
+          {refused.shown}
         </Field>
       </View>
-      <PrimaryButton
-        label={saving ? t('completeProfile.saving') : t('completeProfile.save')}
-        onPress={() => void found()}
-        busy={saving}
-        testID="completeProfile.save"
-      />
+      <View style={styles.foot}>
+        {termsTold != null && <TermsRefused answer={termsTold} gap="xs" />}
+        {terms != null && <TermsLine name={null} testID="completeProfile.terms" />}
+        <PrimaryButton
+          label={t('completeProfile.save')}
+          busyLabel={t('completeProfile.saving')}
+          onPress={() => void found()}
+          busy={saving}
+          testID="completeProfile.save"
+        />
+      </View>
     </View>
   );
 }
@@ -373,11 +442,13 @@ function Details({
   );
   // Not asked twice: only when the sign-up, or Apple, left it blank.
   const [asksName] = useState(() => account.name.trim() === '');
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<object | null>(null);
   const organisationInput = useRef<TextInputInstance>(null);
   const countryPicker = useRef<ViewInstance>(null);
+  const refused = useNotReleased(countryCode);
 
   // Read once, when the screen opens asking for an organisation; the rows stay until the person leaves (sc-3353).
   const loaded = useInvitationsOnOpen(account.needsOrganisation);
@@ -427,6 +498,11 @@ function Details({
     };
   }, [account.needsOrganisation]);
 
+  const termsRead = useTermsInForce();
+  // Once a press is refused for them, the Terms the refusal named (sc-158263).
+  const [termsNamed, setTermsNamed] = useState<string | null>(null);
+  const [termsTold, setTermsTold] = useState<object | null>(null);
+  const terms = termsNamed ?? termsRead;
   const offers = offered?.offers ?? [];
   const managed = offered?.managed ?? null;
   const managedBanner = managed != null && (
@@ -462,6 +538,7 @@ function Details({
     if (name.trim() !== '') return true;
 
     setErrors({ name: t('completeProfile.nameBlank') });
+    reportRefusal();
     focusChecked(nameInput);
 
     return false;
@@ -481,6 +558,7 @@ function Details({
     if (showOffers && askToJoin == null) return;
 
     const founds = joined == null && asksForOrganisation && askToJoin == null;
+    setTermsTold(null);
     // Checked before sending, every field at once, and the first that needs attention is focused.
     const checked: Errors = {};
     if (name.trim() === '') checked.name = t('completeProfile.nameBlank');
@@ -489,9 +567,12 @@ function Details({
     }
     // Nothing named a country, so the field started blank: the person chooses rather than us guessing.
     if (founds && countryCode === '') checked.countryCode = t('forms.countryBlank');
+    if (founds && refused.line != null) checked.countryCode = refused.line;
 
     if (Object.keys(checked).length > 0) {
       setErrors(checked);
+      reportRefusal();
+      if (founds) refused.say();
 
       if (checked.name == null && checked.organisationName == null && checked.countryCode != null) {
         focusPicker(countryPicker);
@@ -517,12 +598,14 @@ function Details({
               organisationName: organisationName.trim(),
               countryCode,
               timezone: getCalendars()[0]?.timeZone ?? 'UTC',
+              termsAccepted: terms,
             }
           : {}),
       });
 
       const landsIn = joined ?? firstJoined;
       if (landsIn != null) await rememberOrganisation(saved.account.id, landsIn);
+      await sendingSaid();
       // The number is saved on a step of its own, which Skip passes; a request to join waits after it.
       if (saved.account.waitingFor != null || awaiting(saved.account) == null) {
         router.replace('/phone?from=onboarding');
@@ -536,8 +619,16 @@ function Details({
         return;
       }
 
+      const named = termsInForceOf(error);
+      if (named != null) {
+        setTermsNamed(named);
+        setTermsTold({});
+        return;
+      }
+
       if (error instanceof ApiError && error.is('validation_failed')) {
         setErrors(error.fieldErrors() as Errors);
+        reportRefusal();
         return;
       }
 
@@ -554,15 +645,26 @@ function Details({
     />
   );
 
-  let foot: ReactNode = (
+  const continueButton = (
     <PrimaryButton
-      label={saving ? t('completeProfile.saving') : t('steps.continue')}
+      label={t('steps.continue')}
+      busyLabel={t('completeProfile.saving')}
       onPress={() => void save()}
       busy={saving}
       off={answering}
       testID="completeProfile.save"
     />
   );
+  let foot: ReactNode =
+    asksForOrganisation && terms != null ? (
+      <View style={styles.foot}>
+        {termsTold != null && <TermsRefused answer={termsTold} gap="xs" />}
+        <TermsLine name={null} testID="completeProfile.terms" />
+        {continueButton}
+      </View>
+    ) : (
+      continueButton
+    );
   if (invited && single != null) {
     foot = (
       <>
@@ -588,6 +690,11 @@ function Details({
       </>
     );
   } else if (invited || showOffers) foot = undefined;
+  const sendingSaid = useSendingWords(
+    saving && !invited && singleOffer == null && !showOffers
+      ? t('completeProfile.saving')
+      : undefined,
+  );
 
   // Organisation name focuses as it mounts, so a step that turns out to list invitations must not mount it first: Android's keys stay bound to it once gone, and swallow Tab (sc-41296).
   if (!loaded.read || !offersRead) {
@@ -646,7 +753,7 @@ function Details({
               onSubmitEditing={() => organisationInput.current?.focus()}
               testID="completeProfile.name"
             />
-            {errors.name != null && <Says words={errors.name} />}
+            {errors.name != null && <Says words={errors.name} attempt={errorAttempt} />}
           </View>
         )}
 
@@ -759,19 +866,24 @@ function Details({
                 autoFocus={!asksName && loaded.invitations.length === 0 && !own}
                 testID="completeProfile.organisation"
               />
-              {errors.organisationName != null && <Says words={errors.organisationName} />}
+              {errors.organisationName != null && (
+                <Says words={errors.organisationName} attempt={errorAttempt} />
+              )}
               <Plain>{t('completeProfile.organisationHelp')}</Plain>
             </View>
 
             <Field
               label={t('completeProfile.country')}
-              error={errors.countryCode ?? errors.timezone}
+              error={refused.line ?? errors.countryCode ?? errors.timezone}
+              errorAttempt={errorAttempt}
+              errorAside={refused.line != null}
             >
               <CountryPicker
                 label={t('completeProfile.country')}
                 value={countryCode}
                 onChange={(code) => {
                   setCountryCode(code);
+                  refused.say();
                   setErrors((previous) => ({
                     ...previous,
                     countryCode: undefined,
@@ -779,10 +891,11 @@ function Details({
                   }));
                 }}
                 disabled={saving}
-                wrong={(errors.countryCode ?? errors.timezone) != null}
+                wrong={(refused.line ?? errors.countryCode ?? errors.timezone) != null}
                 pickerRef={countryPicker}
                 testID="completeProfile.country"
               />
+              {refused.shown}
             </Field>
           </View>
         )}
@@ -870,7 +983,9 @@ function SingleInvitation({
 }
 
 const styles = StyleSheet.create({
+  notReleased: { paddingTop: tokens.spaceSm },
   form: { gap: tokens.space3xl },
+  foot: { gap: tokens.spaceXs },
   details: { marginTop: tokens.space3xl },
   fields: { gap: tokens.spaceXl },
   offerAndBanner: { gap: tokens.spaceXl },
@@ -903,3 +1018,10 @@ const styles = StyleSheet.create({
   },
   panelWords: { flex: 1, minWidth: 0, gap: tokens.spaceHair },
 });
+
+/** The Terms in force a refusal named, when the press did not accept them (sc-158263). */
+function termsInForceOf(error: unknown): string | null {
+  return error instanceof ApiError && error.is('terms_not_accepted')
+    ? (error.problem.termsInForce ?? null)
+    : null;
+}

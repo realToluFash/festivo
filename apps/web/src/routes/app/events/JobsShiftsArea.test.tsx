@@ -115,6 +115,7 @@ function person(id: string, fullName: string, job: string | null, shifts: string
     linkText: null,
     linkVia: null,
     linkTextNotDeliveredAt: null,
+    linkTextNotDeliveredReason: null,
     textsStopped: false,
     briefing: 'none',
     briefingCopy: null,

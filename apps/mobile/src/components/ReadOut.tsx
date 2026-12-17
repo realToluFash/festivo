@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { AccessibilityInfo, Platform, View, type ViewProps } from 'react-native';
 
 import { PICK_FOCUS_STALE_MS, pickFocusBackMs } from '../kit/focusBack.ts';
@@ -10,15 +11,18 @@ import {
   shownBeforeAnswer,
   shownOnceSaid,
   spokenMs,
+  TALKBACK_BUSY_AHEAD_MS,
   TALKBACK_SETTLE_MS,
+  type BusyTurn,
   talkBackWaitMs,
+  turningSaid,
 } from '../kit/readOut.ts';
 import { onceKeysDownThen } from './keyboardWatch.ts';
 import { handedToVoiceOver, onceVoiceOverSaid } from './voiceOverSaying.ts';
 
 const talkBack = { saidUntil: 0, waiting: 0, holdsLast: 0 };
 
-/** Hands words to the screen reader to say, without moving its focus; the returned function takes them back unsaid. Pass `afterKeysDown` only for words handed over as the keys go down: the wait then runs from their going down, as TalkBack drops words handed over just before the window grows under keys that close late (sc-43907). On Android, words due while others are still being said wait for them, as TalkBack cuts off what it is saying, and words said `last` wait while `holdLastWords` holds them (sc-110091). */
+/** Hands words to the screen reader to say, without moving its focus; the returned function takes them back unsaid. Pass `aheadMs` for how long TalkBack is still saying something of its own as they are handed over, so they count as said only after it. Pass `afterKeysDown` only for words handed over as the keys go down: the wait then runs from their going down, as TalkBack drops words handed over just before the window grows under keys that close late (sc-43907). On Android, words due while others are still being said wait for them, as TalkBack cuts off what it is saying, and words said `last` wait while `holdLastWords` holds them (sc-110091). */
 export function readOut(
   words: string,
   {
@@ -26,12 +30,14 @@ export function readOut(
     afterMs = settleMs(Platform.OS),
     afterKeysDown = false,
     last = false,
+    aheadMs = 0,
     onSaid,
   }: {
     interrupts?: boolean;
     afterMs?: number;
     afterKeysDown?: boolean;
     last?: boolean;
+    aheadMs?: number;
     onSaid?: (() => void) | undefined;
   } = {},
 ): () => void {
@@ -55,7 +61,7 @@ export function readOut(
         timer = setTimeout(say, wait);
         return;
       }
-      talkBack.saidUntil = Date.now() + spokenMs(words);
+      talkBack.saidUntil = Date.now() + aheadMs + spokenMs(words);
     }
     if (Platform.OS === 'ios') {
       handedToVoiceOver(words);
@@ -171,11 +177,65 @@ export function sayThenMove(words: string, move: () => void): () => void {
   };
 }
 
-/** A button's sending words, said as they replace its label: a screen reader does not say a focused label that changes (WCAG 2.2, 4.1.3). */
-export function useSendingWords(sending: string | undefined): void {
+/** A button's sending words, read out as they replace its label: VoiceOver does not say a focused label that changes, and TalkBack does only now and then, so the button keeps its name there (`sendingName`, sc-162335). The returned wait is awaited before an answer replaces the screen, as TalkBack drops words still waiting when the button goes (sc-166076). */
+export function useSendingWords(sending: string | undefined): () => Promise<void> {
+  const said = useRef('');
   useEffect(() => {
-    if (sending != null) readOut(sending);
+    if (sending == null) return;
+    said.current = sending;
+    inThisTurn().sent = true;
+    readOut(sending, { aheadMs: TALKBACK_BUSY_AHEAD_MS });
   }, [sending]);
+
+  return useCallback(() => onceSendingSaid(said.current), []);
+}
+
+/** Resolves once TalkBack has said `words` in full, behind what it says of the button going busy; at once with no screen reader. A TalkBack that stays busy is waited for a further `MOVE_GIVES_UP_MS`, so "Sending…" can hold the screen about 9 s at most. */
+export async function onceSendingSaid(words: string): Promise<void> {
+  if (Platform.OS !== 'android' || !(await AccessibilityInfo.isScreenReaderEnabled())) return;
+
+  await new Promise<void>((done) => {
+    const atMostMs =
+      TALKBACK_SETTLE_MS + TALKBACK_BUSY_AHEAD_MS + spokenMs(words) + MOVE_GIVES_UP_MS;
+    const timer = setTimeout(done, atMostMs);
+    onceTalkBackQuiet(() => {
+      clearTimeout(timer);
+      done();
+    }, atMostMs);
+  });
+}
+
+let busyTurn: BusyTurn | null = null;
+
+/** The buttons going busy in this commit: their effects run together, and what they say is settled once they all have. */
+function inThisTurn(): BusyTurn {
+  if (busyTurn == null) {
+    const turn: BusyTurn = { sent: false, turning: [] };
+    busyTurn = turn;
+    queueMicrotask(() => {
+      busyTurn = null;
+      const said = turningSaid(turn);
+      if (said != null) readOut(said);
+    });
+  }
+
+  return busyTurn;
+}
+
+/** A button showing only the turning mark says, once as it turns, that the press was taken: `heard`, or "One moment…", never shown. A button that goes busy showing its sending words says only those (sc-170868, WCAG 2.2 SC 1.1.1 and 4.1.3). */
+export function useTurningWords(
+  busy: boolean,
+  sending: string | undefined,
+  heard?: string | undefined,
+): void {
+  const { t } = useTranslation();
+  const words = sending == null ? (heard ?? t('pending.oneMoment')) : null;
+  const wasBusy = useRef(false);
+
+  useEffect(() => {
+    if (busy && !wasBusy.current && words != null) inThisTurn().turning.push(words);
+    wasBusy.current = busy;
+  }, [busy, words]);
 }
 
 export interface ReadOutOptions {
@@ -249,6 +309,14 @@ export function useReadOut(
   }, [aloud, words, afterTyping, typing, interrupts, answer, afterKeysDown, last]);
 
   useEffect(() => () => unsaid.current?.(), []);
+}
+
+/** Says each line it is given, even one in the same words as the last. */
+export function useAnnounce(): (words: string) => void {
+  const [said, setSaid] = useState<{ words: string } | null>(null);
+  useReadOut(said?.words ?? null, { answer: said });
+
+  return useCallback((words: string) => setSaid({ words }), []);
 }
 
 /** A message read out as it appears; `words` are what it says, without its mark or its actions. With nothing to show it takes no room, not even a gap in its column (sc-21232). */

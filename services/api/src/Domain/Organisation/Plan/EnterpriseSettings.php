@@ -26,8 +26,14 @@ final readonly class EnterpriseSettings
 
     public function inForce(Organisation $organisation, PlanFeature $feature): bool
     {
-        return $this->entitlements->of($organisation->getId())->unlocks($feature)
+        return $this->entitlements->of($organisation->getId())->unlocksSetting($feature)
             && Iter\any($this->settings, static fn (EnterpriseSettingInterface $setting): bool => $feature === $setting->feature() && $setting->isConfigured($organisation));
+    }
+
+    /** A feature with no setting behind it can always be overridden. */
+    public function canBeOverridden(Organisation $organisation, PlanFeature $feature): bool
+    {
+        return Iter\all($this->settings, static fn (EnterpriseSettingInterface $setting): bool => $feature !== $setting->feature() || $setting->canBeOverridden($organisation));
     }
 
     /** @return list<PlanFeature> the configured settings `$was` unlocks and `$plan` does not */
@@ -35,7 +41,7 @@ final readonly class EnterpriseSettings
     {
         $settings = Vec\filter(
             Vec\values($this->settings),
-            static fn (EnterpriseSettingInterface $setting): bool => $was->unlocks($setting->feature()) && !$plan->unlocks($setting->feature()) && $setting->isConfigured($organisation),
+            static fn (EnterpriseSettingInterface $setting): bool => $was->unlocksSetting($setting->feature()) && !$plan->unlocksSetting($setting->feature()) && $setting->isConfigured($organisation),
         );
 
         return Vec\map($settings, static fn (EnterpriseSettingInterface $setting): PlanFeature => $setting->feature());

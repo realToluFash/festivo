@@ -72,17 +72,10 @@ describe('the notes the assistant reads (sc-31233)', () => {
 });
 
 describe('what Soirely keeps of the answer', () => {
-  it('keeps Ada’s six changes, and drops the type the form already has', () => {
+  it('keeps Ada’s five changes, and drops the type and the time zone the form already has', () => {
     const kept = proposalsFrom(ADA_ANSWER, notesSent(ADA_NOTES).sent, ADA);
 
-    expect(kept.map((one) => one.field)).toEqual([
-      'name',
-      'host',
-      'start',
-      'end',
-      'venueName',
-      'timeZone',
-    ]);
+    expect(kept.map((one) => one.field)).toEqual(['name', 'host', 'start', 'end', 'venueName']);
     expect(kept.find((one) => one.field === 'start')?.value).toEqual({
       date: '2027-06-19',
       time: '14:00',
@@ -141,17 +134,21 @@ describe('the form at each state', () => {
     const { assist, values } = openingOf('proposed', ADA, 'Ada Okafor');
 
     expect(values.start).toEqual({ date: '2027-06-19', time: '14:00' });
-    expect(assist.said).toBe('6 fields proposed.');
+    expect(assist.said).toBe('5 fields proposed.');
     expect(assist.unread).toBe(2);
     expect(sourceLine(assist.proposals.start?.source ?? 'enquiry', 'en-US')).toBe(
-      'From the note of yesterday: “they’ve moved it to the 19th, same venue. Ceremony at 14:00 in the garden”',
+      'From the note written yesterday: “they’ve moved it to the 19th, same venue. Ceremony at 14:00 in the garden”',
     );
-    expect(sourceLine(assist.proposals.timeZone?.source ?? 'enquiry', 'en-US')).toBe(
-      'From the enquiry',
+    expect(assist.proposals.timeZone).toBeUndefined();
+  });
+
+  it('reads the mark and its source as one stop that names its field', () => {
+    expect(AD.proposedFor('Time zone', 'From the enquiry')).toBe(
+      'Proposed for Time zone. From the enquiry',
     );
   });
 
-  it('puts a dismissed field back to sc-31232’s value and leaves three to decide', () => {
+  it('puts a dismissed field back to sc-31232’s value and leaves two to decide', () => {
     const { assist, values, asking } = openingOf('accepted-dismissed', ADA, 'Ada Okafor');
 
     expect(values.start).toEqual({ date: '2027-06-12', time: '' });
@@ -160,7 +157,7 @@ describe('the form at each state', () => {
       start: 'dismissed',
       host: 'edited',
     });
-    expect(stillProposed(assist)).toEqual(['name', 'end', 'timeZone']);
+    expect(stillProposed(assist)).toEqual(['name', 'end']);
     expect(asking).toBe(false);
     expect(openingOf('confirm', ADA, 'Ada Okafor').asking).toBe(true);
   });

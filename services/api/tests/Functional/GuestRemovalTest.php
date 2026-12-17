@@ -109,12 +109,15 @@ final class GuestRemovalTest extends ApiTestCase
         $counts = $this->counts();
 
         $this->remove($guest);
+        $hub = self::service(RecordingHub::class);
+        $hub->published = [];
         $undone = $this->as($this->owner, 'DELETE', $this->guests() . '/' . $guest . '/removal');
 
         self::assertSame(200, $this->statusCode(), Json\encode($undone));
         self::assertSame(self::ADAEZE, Type\shape(['fullName' => Type\string()], true)->coerce($undone['guest'] ?? null)['fullName']);
         self::assertSame($before, $this->as($this->owner, 'GET', $this->guests()));
         self::assertSame($counts, $this->counts());
+        self::assertNotNull($hub->lastOn('events/' . $this->eventId . '/messages'));
         self::assertSame($token, $this->token($guest));
         $this->open($token);
         self::assertSame(200, $this->statusCode());

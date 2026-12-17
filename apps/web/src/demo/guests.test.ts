@@ -15,6 +15,8 @@ import {
   changedView,
   closeLine,
   countsOf,
+  erasedHouseholds,
+  erasurePendingHousehold,
   guestsCardOf,
   guestsStart,
   replyLine,
@@ -25,10 +27,13 @@ import {
   linesOf,
   markInvited,
   markNotInvited,
+  namedIn,
   namedOf,
   numberMatches,
+  placeName,
   placesTo,
   recordReply,
+  removePlaceName,
   startTicks,
   replyByOf,
   sampleGuests,
@@ -45,6 +50,32 @@ import { GROUPS } from './messagesTo.ts';
 
 const NONE = new Set<never>();
 const DAY = '2026-11-03';
+
+describe('an unnamed place, by the product’s rule (sc-172313)', () => {
+  const names = (list: readonly (string | null)[]) =>
+    list.map((_, at) => placeName('Ada', list, at));
+
+  it('numbers blank places from the second, counting blanks, not positions', () => {
+    expect(names([null, 'Bo', null])).toEqual(['Guest of Ada', 'Bo', 'Guest of Ada · 2']);
+    expect(names(['Bo', 'Cy', ''])).toEqual(['Bo', 'Cy', 'Guest of Ada']);
+    expect(names(['', ' '])).toEqual(['Guest of Ada', 'Guest of Ada · 2']);
+    expect(names(['Bo', null])).toEqual(['Bo', 'Guest of Ada']);
+  });
+
+  it('names Remove by the same count, a named place by its name', () => {
+    const removes = (list: readonly (string | null)[], host = 'Ada') =>
+      list.map((_, at) => removePlaceName(host, list, at, `place ${at + 1}`));
+
+    expect(removes([null, 'Bo', null])).toEqual([
+      'Remove Ada’s guest',
+      'Remove Bo',
+      'Remove Ada’s guest · 2',
+    ]);
+    expect(removes(['Bo', 'Cy', ''])).toEqual(['Remove Bo', 'Remove Cy', 'Remove Ada’s guest']);
+    expect(removes(['', ' '])).toEqual(['Remove Ada’s guest', 'Remove Ada’s guest · 2']);
+    expect(removes(['Bo', ''], '')).toEqual(['Remove Bo', 'Remove place 2']);
+  });
+});
 
 describe('the wedding counts as Messaging B counts it (pm, 7 Nov)', () => {
   const counts = countsOf(sampleGuests(WEDDING));
@@ -190,6 +221,119 @@ describe('the list (sc-3772)', () => {
     expect(viewOf(list, 'all', 'nhs.net', NONE, replyBy).shown).toBe(1);
     expect(viewOf(list, 'all', '900412', NONE, replyBy).shown).toBe(1);
     expect(viewOf(list, 'all', 'ines', NONE, replyBy).shown).toBe(2);
+  });
+});
+
+describe('erased companions are places without names (sc-184191)', () => {
+  const list = erasedHouseholds(sampleGuests(WEDDING));
+  const replyBy = replyByOf(WEDDING);
+  const rowsOf = (holder: string) => {
+    const every = new Set(['coming', 'notSure', 'noReply', 'notComing', 'notYet'] as const);
+    const { view } = viewOf(list, 'all', '', every, replyBy);
+    const rows = view.kind === 'groups' ? view.groups.flatMap((group) => group.rows) : view.rows;
+
+    return rows.filter((row) => row.person.guest.id === holder);
+  };
+  const holder = (id: string) => {
+    const found = list.find((one) => one.id === id);
+    if (found == null) throw new Error(id);
+
+    return found;
+  };
+
+  it('counts three erased places in the total and none as named', () => {
+    expect(namedOf(holder('hadiza-musa'))).toBe(0);
+    expect(rowsOf('hadiza-musa').map((row) => row.person.name)).toEqual([
+      'Erased guest',
+      'Erased guest',
+      'Erased guest',
+      'Erased guest',
+    ]);
+    expect(rowsOf('hadiza-musa')[0]?.line).toMatch(/· 3 companions · 0 of 3 named$/u);
+  });
+
+  it('counts each companion by their own erasure, and spaces as blank', () => {
+    expect(namedOf(holder('tariq-hassan'))).toBe(1);
+    expect(rowsOf('tariq-hassan')[0]?.line).toMatch(/· 3 companions · 1 of 3 named$/u);
+    expect(rowsOf('tariq-hassan').map((row) => row.person.name)).toContain('Erased guest');
+  });
+
+  it('never counts an erased companion as named, whatever name its record still holds', () => {
+    const tariq = holder('tariq-hassan');
+    const kept = {
+      ...tariq,
+      companions: tariq.companions.map((one) =>
+        one.erased === true ? { ...one, name: 'Old Name' } : one,
+      ),
+    };
+
+    expect(kept.companions.some((one) => one.erased === true && one.name === 'Old Name')).toBe(
+      true,
+    );
+    expect(namedOf(kept)).toBe(1);
+  });
+
+  it('opens both holders as states', () => {
+    for (const key of ['erasedPlaces', 'erasedPlacesMixed'] as const)
+      expect(guestsStart(key, new URLSearchParams()).list).toEqual(list);
+  });
+
+  it('opens Edit on an erased place with no name, and counts it as Edit counts it (sc-185659)', () => {
+    const tariq = holder('tariq-hassan');
+    const kept = {
+      ...tariq,
+      companions: tariq.companions.map((one) =>
+        one.erased === true ? { ...one, name: 'Old Name' } : one,
+      ),
+    };
+    const values = valuesOf(kept);
+
+    expect(values.companions.map((one) => one.name)).toEqual(['Amira Hassan', '   ', '']);
+    expect(namedIn(values.companions)).toBe(1);
+    expect(namedIn(values.companions)).toBe(namedOf(kept));
+  });
+
+  it('counts both names while an erasure is only asked for (sc-185659)', () => {
+    const pending = erasurePendingHousehold(sampleGuests(WEDDING)).find(
+      (one) => one.id === 'tariq-hassan',
+    );
+    if (pending == null) throw new Error('tariq-hassan');
+
+    expect(namedOf(pending)).toBe(2);
+    expect(namedIn(valuesOf(pending).companions)).toBe(2);
+  });
+
+  it('keeps an erased place erased when Edit saves', () => {
+    const tariq = holder('tariq-hassan');
+    const saved = saveGuest(list, 'tariq-hassan', valuesOf(tariq), '2026-12-17').find(
+      (one) => one.id === 'tariq-hassan',
+    );
+
+    expect(saved?.companions[2]).toMatchObject({ id: 'tariq-hassan-c3', erased: true, name: null });
+  });
+
+  it('reopens Edit at 1 of 4 named after a blank place is added and saved (sc-185659)', () => {
+    const before = valuesOf(holder('tariq-hassan'));
+    const values = { ...before, companions: [...before.companions, { id: null, name: '' }] };
+    const saved = saveGuest(list, 'tariq-hassan', values, '2026-12-17').find(
+      (one) => one.id === 'tariq-hassan',
+    );
+    if (saved == null) throw new Error('tariq-hassan');
+    const reopened = valuesOf(saved);
+
+    expect(reopened.companions).toHaveLength(4);
+    expect(namedIn(reopened.companions)).toBe(1);
+    expect(reopened.companions[2]).toMatchObject({ name: '', erased: true });
+  });
+
+  it('opens Edit on both households as states', () => {
+    expect(guestsStart('erasedPlacesEdit', new URLSearchParams()).pane).toMatchObject({
+      kind: 'edit',
+      id: 'tariq-hassan',
+    });
+    expect(guestsStart('erasurePendingEdit', new URLSearchParams()).list).toEqual(
+      erasurePendingHousehold(sampleGuests(WEDDING)),
+    );
   });
 });
 
@@ -716,5 +860,23 @@ describe('where a reply came from (sc-1291)', () => {
     expect(line('sophie')).toBe('Coming · replied Oct 12 · from the email link');
     expect(line('camille')).toBe('Not coming · replied Oct 20');
     expect(line('kwame')).toBe('Coming · replied Oct 2');
+  });
+
+  it('names the WhatsApp button and the WhatsApp link (sc-46343)', () => {
+    const { list, pane } = guestsStart('replyFromWhatsApp', new URLSearchParams());
+    const line = (id: string) => {
+      const one = list.find((guest) => guest.id === id);
+      if (one == null) throw new Error(id);
+
+      return replyLine(one, '2026-11-04');
+    };
+
+    expect(line('kwame')).toBe('Not coming · replied Nov 3 · from the WhatsApp button');
+    expect(line('sophie')).toBe('Coming · replied Oct 12 · from the WhatsApp link');
+    expect(line('camille')).toBe('Not coming · replied Oct 20');
+    expect(pane.kind === 'guest' ? [pane.id, pane.conversation?.messages] : null).toEqual([
+      'kwame',
+      2,
+    ]);
   });
 });

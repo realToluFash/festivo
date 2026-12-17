@@ -308,6 +308,35 @@
   margin-inline: 0;
 }
 
+/* sc-164563: Cost it from the menu instead, as BudgetSwitchToMenu.dc.html draws it. */
+.bt-switch {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.bt-switch .desk-text {
+  min-height: 44px;
+  margin-inline: 0;
+  font-size: 15px;
+}
+
+.bt-switch-add {
+  margin: 0 16px;
+}
+
+.bt-switch-refused {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--btRed);
+  font: 600 14px/1.4 var(--fontFamily);
+}
+
+.bt-switch-refused svg {
+  flex: none;
+}
+
 .bt-staff-note {
   display: flex;
   flex-direction: column;
@@ -568,4 +597,47 @@
   .bt.desk-page {
     padding: 0;
   }
+}
+
+/* sc-164881: the Staff line, opened by its name, with Staff rates as its own link under it. */
+.bt-named {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  padding-bottom: var(--spaceSm);
+}
+
+.bt-named.is-on .bt-named-row {
+  background: var(--colorAccentTint);
+}
+
+.bt-named-name {
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--colorInk);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.bt-named-name:hover {
+  text-decoration: underline;
+}
+
+.bt-named-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spaceLg);
+  margin: 0 16px;
+}
+
+.bt-named-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }

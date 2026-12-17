@@ -23,6 +23,11 @@ export function stepAvoidsKeys(os: string, phone: boolean): boolean {
   return phone && os === 'ios';
 }
 
+/** How far under the status bar UIKit pins an iPad's sheet too tall to clear the keys: 14pt on iPadOS 26, taken a little lower so the foot never runs under; 44pt on iPadOS 27, as qa8 measured it (sc-155979). */
+export function sheetPinnedBelowTop(os: string, osVersion: string | number): number {
+  return os === 'ios' && Number.parseInt(String(osVersion), 10) >= 27 ? 44 : 16;
+}
+
 /** Where the scroll view's visible area ends: at the keys, or above them where a bar docked on the keys ends it. */
 export function shownEnd(keyboardTop: number, scrollView: Rect): number {
   return Math.min(keyboardTop, scrollView.y + scrollView.height);
@@ -61,16 +66,17 @@ export function barOver(frame: { screenY: number; height: number }, screenHeight
   return reach < ON_SCREEN_KEYS_MIN ? reach : 0;
 }
 
-/** The keys' top in the window, or, with them down, the top of iOS's bar over a hardware keyboard: iOS reports a refused field's blur as the keys hiding while the bar stays (sc-121298). Null with neither. */
+/** The higher of the keys' top in the window and the top of iOS's bar over a hardware keyboard: after a refusal iOS can last report the keys hidden, or at the screen's foot, while the bar stays (sc-121298). Null with neither. */
 export function keysOrBarTop(
   keysTop: number | null,
   bar: number,
   screenHeight: number,
   origin: number,
 ): number | null {
-  if (keysTop != null) return keysTop;
+  if (bar <= 0) return keysTop;
+  const barTop = keyboardInWindow(screenHeight - bar, origin);
 
-  return bar > 0 ? keyboardInWindow(screenHeight - bar, origin) : null;
+  return keysTop == null ? barTop : Math.min(keysTop, barTop);
 }
 
 export interface StepFootKeys {

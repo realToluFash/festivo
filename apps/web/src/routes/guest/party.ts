@@ -15,10 +15,20 @@ export interface Party {
   tried: boolean;
   renaming: string | null;
   draft: string;
+  /** Invited as a household (sc-5223): the named guest has a toggle of their own, and Who's coming? replaces the three answers. */
+  household: boolean;
+  /** The named guest's own toggle, read only for a household. */
+  own: boolean;
 }
 
 /** Named companions first, then each place nobody has named, as the API lists them. */
 export function partyOf(page: GuestPage): Party {
+  const party = listed(page);
+
+  return party.household && page.guest.reply?.answer === 'notComing' ? nobodyIn(party) : party;
+}
+
+function listed(page: GuestPage): Party {
   return {
     places: page.guest.places,
     people: [
@@ -38,15 +48,24 @@ export function partyOf(page: GuestPage): Party {
     tried: false,
     renaming: null,
     draft: '',
+    household: page.guest.household,
+    own: !page.guest.household || page.guest.coming,
   };
+}
+
+/** A household on Not coming: every row reads Not coming, whatever the toggles were (sc-5223). */
+function nobodyIn(party: Party): Party {
+  return { ...party, own: false, people: party.people.map((one) => ({ ...one, coming: false })) };
 }
 
 export function hasStep(party: Party): boolean {
   return party.places > 0;
 }
 
-/** 0 for "Your guest" (one place in all), else the place's position, named first; fixed for the visit, so naming or declining one renumbers none of the others. */
+/** 0 for "Your guest" (one place in all), else the place's position, named first; fixed for the visit, so naming or declining one renumbers none of the others. A household counts the named guest as its first (sc-5223). */
 export function placeOf(party: Party, id: string): number {
+  if (party.household) return party.people.findIndex((one) => one.id === id) + 2;
+
   return party.places === 1 ? 0 : party.people.findIndex((one) => one.id === id) + 1;
 }
 
@@ -115,4 +134,47 @@ export function choices(
 
 export function comingWith(party: Party): PartyPerson[] {
   return party.people.filter((one) => one.coming);
+}
+
+/** sc-5223: Who's coming? replaces the three answers only for a household with places. */
+export function asksWho(party: Party): boolean {
+  return party.household && party.places > 0;
+}
+
+/** Derived, never stored: Coming when any row is Coming, the named guest's own toggle included. */
+export function householdReply(party: Party): 'coming' | 'notComing' {
+  return party.own || comingWith(party).length > 0 ? 'coming' : 'notComing';
+}
+
+export function householdCount(party: Party): { coming: number; people: number } {
+  return {
+    coming: (party.own ? 1 : 0) + comingWith(party).length,
+    people: party.people.length + 1,
+  };
+}
+
+/** Each person by their own toggle, the named guest first, as Check and send and the returning page list them. */
+export function householdNames(
+  party: Party,
+  you: string,
+  words: PlaceWords,
+): { coming: string[]; notComing: string[] } {
+  const rows = [
+    { name: you, coming: party.own },
+    ...party.people.map((one) => ({ name: labelOf(party, one, words), coming: one.coming })),
+  ];
+
+  return {
+    coming: rows.filter((one) => one.coming).map((one) => one.name),
+    notComing: rows.filter((one) => !one.coming).map((one) => one.name),
+  };
+}
+
+export function ownToggled(party: Party): Party {
+  return { ...party, own: !party.own };
+}
+
+/** Whether the named guest takes a kitchen card and a meal: always, unless a household's named guest isn't coming (sc-5223). */
+export function holderComing(party: Party): boolean {
+  return !party.household || party.own;
 }

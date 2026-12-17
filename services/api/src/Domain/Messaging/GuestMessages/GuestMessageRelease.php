@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\GuestMessages;
 use App\Domain\Messaging\Interfaces\ReleasesDueInterface;
 use App\Entity\GuestMessage;
 use App\Enum\ScheduledNotificationStatus;
+use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Psl\Type;
@@ -26,15 +27,25 @@ final readonly class GuestMessageRelease implements ReleasesDueInterface
         return [GuestMessageDue::COUNTDOWN, GuestMessageDue::LATER];
     }
 
-    public function release(string $sourceId, DateTimeImmutable $now): void
+    public function prepareRelease(string $sourceId, DateTimeImmutable $now): Closure
     {
-        $this->guestMessageSender->release($sourceId, $now);
-        $this->changed($sourceId);
+        $approvals = $this->guestMessageSender->dueInvitationApprovals($sourceId);
+
+        return function () use ($sourceId, $now, $approvals): void {
+            $this->guestMessageSender->release($sourceId, $now, $approvals);
+            $this->changed($sourceId);
+        };
     }
 
     public function stopped(string $sourceId, ScheduledNotificationStatus $status, DateTimeImmutable $now): void
     {
         $this->guestMessageSender->stopped($sourceId, ScheduledNotificationStatus::TooLate === $status ? GuestMessage::TOO_LATE : GuestMessage::EVENT_FINISHED, $now);
+        $this->changed($sourceId);
+    }
+
+    public function messagesStopped(string $sourceId, DateTimeImmutable $now): void
+    {
+        $this->guestMessageSender->stopped($sourceId, GuestMessage::MESSAGES_STOPPED, $now);
         $this->changed($sourceId);
     }
 

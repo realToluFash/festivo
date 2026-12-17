@@ -3,7 +3,14 @@ import { codeWording } from '@soirely/domain';
 import { useCallback, useEffect, useState } from 'react';
 
 import { api } from '../api.ts';
-import { type CodeStatus, codeRefusal, openingStatus, retryAfter } from '../kit/code.ts';
+import { keysStayDown } from '../components/Field.tsx';
+import {
+  type CodeStatus,
+  asksForCode,
+  codeRefusal,
+  openingStatus,
+  retryAfter,
+} from '../kit/code.ts';
 import { useCountdown } from './useCountdown.ts';
 
 export type CheckStatus = CodeStatus | { kind: 'verified'; tapped?: boolean };
@@ -60,14 +67,17 @@ export function useCodeCheck(kind: 'email' | 'phone', id: string | undefined) {
   }, [email, wording.watch, id]);
 
   const verify = useCallback(
-    async (code: string): Promise<Checked> => {
+    /** `sendingSaid` is awaited before an answer that takes the form away (sc-166076). */
+    async (code: string, sendingSaid: () => Promise<void> = async () => {}): Promise<Checked> => {
       try {
         const { primary } = await (email ? api.verifyEmail(code, id) : api.verifyPhone(code, id));
+        await sendingSaid();
         setStatus({ kind: 'verified', tapped: true });
 
         return { verified: true, primary };
       } catch (error) {
         const refusal = codeRefusal(error);
+        if (!asksForCode(refusal)) await sendingSaid();
         setStatus(refusal);
 
         return { verified: false, refusal };
@@ -77,6 +87,9 @@ export function useCodeCheck(kind: 'email' | 'phone', id: string | undefined) {
   );
 
   const resend = useCallback(async (): Promise<Resent> => {
+    keysStayDown();
+    setTextingFailed(null);
+
     try {
       restart(await (email ? api.resendVerification(id) : api.resendPhoneCode(id)));
       setStatus({ kind: 'entering' });
@@ -100,6 +113,7 @@ export function useCodeCheck(kind: 'email' | 'phone', id: string | undefined) {
   }, [email, id, restart]);
 
   const textInstead = useCallback(async (): Promise<void> => {
+    keysStayDown();
     setTextingFailed(null);
     setTextedByTap({});
 

@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Guest\Model\PageReply;
+use App\Domain\Guest\Reply\GuestAnswers;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Event;
+use App\Entity\Guest;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
@@ -14,10 +17,12 @@ use App\Entity\SeatingPlan;
 use App\Entity\SeatingTable;
 use App\Entity\User;
 use App\Enum\EventRole;
+use App\Enum\GuestReply;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Enum\TableShape;
 use App\Locale\NameNormaliser;
+use App\Repository\GuestRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
@@ -171,6 +176,27 @@ final class AutoSeatTest extends ApiTestCase
     }
 
     #[Test]
+    public function aHouseholdComingWithoutItsNamedGuestIsLeftOverUnderItsFirstNamedCompanion(): void
+    {
+        $this->addTable(2);
+        $chief = $this->guest('Chief Okonkwo-Williams', [null, 'Ifeoma Okonkwo-Williams', 'Kamsi Okonkwo-Williams'], household: true);
+        self::em()->clear();
+        $host = self::em()->find(Guest::class, $chief) ?? self::fail('no guest');
+        self::service(GuestAnswers::class)->answer($host, GuestReply::Coming, new PageReply([], null, [], false));
+        self::em()->clear();
+        $named = Vec\filter(self::service(GuestRepository::class)->findCompanionsOf(self::em()->find(Guest::class, $chief) ?? self::fail('no guest')), static fn (Guest $one): bool => null !== $one->getFullName());
+
+        $answer = $this->propose();
+
+        self::assertSame(['guests' => 0, 'tables' => 0, 'leftOver' => 3], $answer['proposed'] ?? null);
+        self::assertSame(
+            [['guestId' => $named[0]->getId()->toRfc4122(), 'size' => 3, 'reason' => 'together']],
+            ($this->proposalNow() ?? self::fail('no proposal'))['leftOver'],
+            'the party is led as Without a seat leads it, by its first named companion, though its unnamed place comes first',
+        );
+    }
+
+    #[Test]
     public function discardDropsOneTablesProposalOrTheWholeOne(): void
     {
         $one = $this->addTable(2);
@@ -308,9 +334,10 @@ final class AutoSeatTest extends ApiTestCase
         self::fail('no ' . $name);
     }
 
-    private function guest(string $name, array $companions = [], ?string $reply = null): string
+    private function guest(string $name, array $companions = [], ?string $reply = null, bool $household = false): string
     {
         $body = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests', [
+            ...$household ? ['invitedAsHousehold' => true] : [],
             'fullName' => $name,
             'companions' => Vec\map($companions, static fn (?string $companion): array => ['fullName' => $companion]),
         ]);

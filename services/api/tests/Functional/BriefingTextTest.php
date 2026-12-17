@@ -8,6 +8,7 @@ use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Messaging\Sms\SmsKeywordAnswerer;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Webhook\SmsStatusWebhook;
+use App\Domain\Organisation\MessagesStop\MessagesStopper;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Staff\Link\StaffLinkIssuer;
 use App\Domain\Staff\Link\Text\StaffLinkTextWording;
@@ -22,6 +23,7 @@ use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Enum\TextPayer;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\Billing\ScriptedSmsPriceList;
 use App\Tests\Double\TextingBetweenListener;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
@@ -556,12 +558,93 @@ final class BriefingTextTest extends ApiTestCase
         self::assertLessThan($nothingQueued, $this->creditsUsed(), 'once one has gone, the line is not counted');
     }
 
+    #[Test]
+    public function whileSoirelyStopsTheOrganisationsMessagesNoBriefingTextGoesAndNothingIsHeld(): void
+    {
+        $this->stopMessages();
+
+        foreach (['briefing/texts/check', 'briefing/texts'] as $path) {
+            $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/' . $path, ['scope' => 'unsent']);
+            $this->assertStoppedAndNothingQueued($path);
+        }
+
+        foreach (['/briefing/text/check', '/briefing/text'] as $path) {
+            $this->as($this->owner, 'POST', $this->path($this->ada . $path));
+            $this->assertStoppedAndNothingQueued($path);
+        }
+    }
+
     /** @return list<string> the bodies of the texts to the number of a person on the first event, in the order they went */
     private function sentTo(string $staffId): array
     {
         $number = Type\string()->coerce(self::service(Connection::class)->fetchOne('SELECT mobile FROM staff_members WHERE id = ?', [$staffId]));
 
         return Vec\values(Vec\map(Vec\filter($this->sent(), static fn (array $text): bool => $text['to'] === $number), static fn (array $text): string => $text['body']));
+    }
+
+    #[Test]
+    public function aBriefingTextIsHeldAtTheCreditsItsCheckShowedWhenThePriceTurnsADayOldAndRises(): void
+    {
+        $jack = $this->onShift('Jack Murray', '0412 345 678', country: 'AU');
+        $this->at('2027-03-02T03:00:00Z');
+        $this->check('unsent');
+        $this->at('2027-03-03T02:59:59Z');
+        $check = $this->check('unsent');
+        self::service(ScriptedSmsPriceList::class)->prices['AU'] = 126_000;
+        $this->at('2027-03-03T03:00:01Z');
+
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/briefing/texts', ['scope' => 'unsent', 'rates' => $check['rates'] ?? null]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->work();
+
+        self::assertSame(10, self::service(Connection::class)->fetchOne("SELECT credits_per_unit FROM usage_records WHERE country = 'AU'"), 'texted: ' . $jack);
+    }
+
+    #[Test]
+    public function aBriefingToACountryWithNoPriceIsCountedInNoFigureAndItsRowSaysWhy(): void
+    {
+        $without = $this->check('unsent');
+        $yoel = $this->onShift('Yoel Cruz', '+53 5 1234567', country: 'CU');
+
+        $check = $this->check('unsent');
+        self::assertSame([$without['people'], $without['credits'], 0], [$check['people'], $check['credits'], $check['waitForCredits']]);
+        $this->send('unsent');
+        $this->work();
+
+        self::assertCount(1, $this->sent());
+        self::assertSame('no_country_price', $this->row($yoel)['linkTextNotDeliveredReason']);
+    }
+
+    #[Test]
+    #[TestWith(['CU', '+53 5 1234567', 'no_country_price'])]
+    #[TestWith(['IS', '+354 611 2345', 'no_reason_given'])]
+    public function whenOnlyPeopleWithNoPriceAreLeftThePressRecordsWhyAtOnce(string $country, string $mobile, string $reason): void
+    {
+        $this->copyAndMark($this->ada);
+        $yoel = $this->onShift('Yoel Cruz', $mobile, country: $country);
+
+        $check = $this->check('unsent');
+        self::assertSame([0, 1, 0], [$check['people'], $check['unpriced'], $check['waitForCredits']]);
+        $result = $this->send('unsent', true);
+
+        self::assertSame([0, 0, 0], [$result['sending'], $result['held'], $result['waits']]);
+        $row = $this->row($yoel);
+        self::assertSame([$reason, null, 'none'], [$row['linkTextNotDeliveredReason'], $row['linkText'], $row['briefing']], 'before any worker runs');
+        self::assertSame(0, self::service(Connection::class)->fetchOne("SELECT count(*) FROM notification_deliveries WHERE type = 'staff.link_text' AND status = 'pending'"), 'nothing is left for the worker');
+        $this->work();
+        self::assertSame([], $this->sent());
+        self::assertSame(1, $this->check('unsent')['unpriced'], 'and it can be pressed again');
+    }
+
+    #[Test]
+    public function aPressForThoseWithNoPriceTextsNobodyPricedSinceItsCheck(): void
+    {
+        $result = $this->send('unsent', true);
+        $this->work();
+
+        self::assertSame(0, $result['sending']);
+        self::assertSame([], $this->sent());
+        self::assertNull($this->row($this->ada)['linkText']);
     }
 
     private function creditsUsed(): int
@@ -587,9 +670,9 @@ final class BriefingTextTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function send(string $scope): array
+    private function send(string $scope, bool $unpricedOnly = false): array
     {
-        $answer = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/briefing/texts', ['scope' => $scope]);
+        $answer = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/briefing/texts', $unpricedOnly ? ['scope' => $scope, 'unpricedOnly' => true] : ['scope' => $scope]);
         self::assertSame(200, $this->statusCode(), Json\encode($answer));
 
         return Type\dict(Type\string(), Type\mixed())->coerce($answer['result'] ?? null);
@@ -771,5 +854,23 @@ final class BriefingTextTest extends ApiTestCase
     private function statusCode(): int
     {
         return $this->client->getResponse()->getStatusCode();
+    }
+
+    private function stopMessages(): void
+    {
+        self::service(MessagesStopper::class)->stop($this->organisation->getId()->toRfc4122(), 'Adaeze from support', 'WhatsApp messages its guests never agreed to', false);
+        self::em()->clear();
+    }
+
+    private function assertStoppedAndNothingQueued(string $path): void
+    {
+        $refused = $this->last();
+        self::assertSame(409, $this->statusCode(), $path . ' ' . Json\encode($refused));
+        self::assertSame('https://soirely.com/errors/messages_stopped', $refused['type'] ?? null, $path);
+        self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne("SELECT count(*) FROM notification_deliveries WHERE channel = 'sms'")), $path);
+        self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne(
+            'SELECT credits_held FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
+            [$this->organisation->getId()->toRfc4122()],
+        )), $path);
     }
 }

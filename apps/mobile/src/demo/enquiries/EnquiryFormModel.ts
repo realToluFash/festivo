@@ -131,7 +131,7 @@ export function newStartOf(state: NewState): NewStart {
     case 'duplicateMember':
       return {
         ...start,
-        typed: { ...blank, name: 'Ada Okafor', number: '07400 123456' },
+        typed: { ...blank, name: 'Ada Okafor', number: '07700 900701' },
         left: { phone: true, email: false },
       };
     case 'noConnection':

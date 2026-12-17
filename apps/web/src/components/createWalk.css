@@ -497,6 +497,41 @@
   }
 }
 
+/* Step 3's foot with the Terms line (sc-150522): the line across the side, the buttons under it. */
+.cw-foot.tf-foot {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--spaceXl);
+}
+
+.cw-foot.tf-foot > .cw-button {
+  align-self: flex-end;
+}
+
+/* At a phone's width the panel fits the window and scrolls as one, its card stacked on top so nothing is lost (sc-150522). */
+@media (width <= 40rem) {
+  .cw-panel {
+    inset: var(--spaceXl);
+    flex-direction: column;
+    width: auto;
+    max-height: calc(100vh - 2 * var(--spaceXl));
+    overflow-y: auto;
+  }
+
+  .cw-panel .cw-card {
+    width: auto;
+    padding: var(--spaceXl);
+    border-right: 0;
+    border-bottom: 1px solid var(--colorBorder);
+  }
+
+  .cw-panel .cw-side {
+    flex: none;
+    padding: var(--spaceXxl) var(--spaceXl);
+    overflow-y: visible;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cw-panel,
   .cw-body.is-on,

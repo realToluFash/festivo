@@ -11,6 +11,7 @@ import { type ChooseView, chooseSeedOf, isChooseState } from './messagesChoose.t
 export { TW };
 
 const mw = demoWords(MW);
+export const READER = 'Folake Adeyemi';
 const tw = demoWords(TW);
 const NUMBER = new Intl.NumberFormat('en-US');
 const COLLATOR = new Intl.Collator('en', { sensitivity: 'base' });
@@ -311,6 +312,21 @@ export function audienceWords(audience: Audience, groups: readonly Group[]): str
     .join(' ');
 }
 
+/** A sending or sent conversation's row, as the product builds it: its audience, who sent it, how, then its status (pm, 13 Dec, on sc-144027). */
+export function sentLine(
+  to: Audience | string,
+  groups: readonly Group[],
+  channels: readonly string[],
+  status: string,
+): string {
+  return [
+    typeof to === 'string' ? to : toLine(to, groups),
+    READER,
+    ...(channels.length === 0 ? [] : [mw.listed(channels)]),
+    status,
+  ].join(' · ');
+}
+
 export function toLine(audience: Audience, groups: readonly Group[]): string {
   if (audience.kind === 'all') return MW.toAll;
   if (audience.kind === 'who' && audience.pick === 'chosen') return MW.toChosen;
@@ -406,6 +422,13 @@ export function without(book: Book, id: string): Book {
 }
 
 export const LONG_NAME = 'Everyone on the bride’s side who hasn’t replied, with mobiles';
+/** The most Name this audience takes, 60 characters, for the To row at 1024 px (sc-162660). */
+export const LONGEST_NAME = 'Everyone on the bride’s side who hasn’t replied, with mobile';
+const LONGEST: Saved = {
+  id: 'longest',
+  name: LONGEST_NAME,
+  conditions: ['notReplied', 'hasMobile'],
+};
 export const TAKEN_NAME = 'élodie’s friends';
 export const NEW_NAME = 'Reminder: Family, no reply';
 
@@ -450,6 +473,8 @@ export function bookOf(state: MessagesState | null): Book {
       return { ...BOOK, saved: [...SAVED, ...MORE_SAVED] };
     case 'saved':
       return { ...BOOK, saved: [...SAVED, FAMILY_REMINDER] };
+    case 'toRowSaved':
+      return { ...BOOK, saved: [...SAVED, LONGEST] };
     case 'renamed':
       return withName(BOOK, 'elodie', 'Élodie’s friends');
     case 'deletedPicked':
@@ -501,6 +526,10 @@ export function toSeedOf(state: MessagesState | null): ToSeed | null {
       return writing(WHO_MANY, 'saved:familyReminder');
     case 'savedChanged':
       return writing(['coming', 'hasEmail'], 'saved:comingMobile');
+    case 'toRowAll':
+      return { kind: 'compose', to: { kind: 'all' }, open: false };
+    case 'toRowSaved':
+      return writing(LONGEST.conditions, 'saved:longest', false);
     case 'audienceMenu':
     case 'rename':
     case 'renamed':
@@ -622,6 +651,7 @@ export const SENT_TO_MESSAGES: Record<
     subject: string;
     body: readonly Segment[];
     to: Audience;
+    channels: readonly string[];
     day: string;
     row: string;
     at: string;
@@ -634,6 +664,7 @@ export const SENT_TO_MESSAGES: Record<
       { kind: 'text', text: ', please reply by Friday so we can plan the tables.' },
     ],
     to: { kind: 'who', conditions: ['notReplied', 'group:family'], pick: 'who' },
+    channels: [MW.email, MW.sms],
     day: 'Thu, Oct 29',
     row: 'Oct 29',
     at: '10:00',
@@ -645,6 +676,7 @@ export const SENT_TO_MESSAGES: Record<
       { kind: 'text', text: ', a reminder to reply on your page by Friday.' },
     ],
     to: { kind: 'who', conditions: ['group:work', 'notReplied'], pick: 'who' },
+    channels: [MW.email, MW.sms],
     day: 'Fri, Oct 30',
     row: 'Oct 30',
     at: '09:00',
@@ -679,7 +711,12 @@ export function sentToRow(id: SentToId, groups: readonly Group[]): Row {
     line:
       id === 'reminder'
         ? `${tw.filled(TW.nobodyDueRow, { time: message.at })} · ${TW.sentNothing}`
-        : `${toLine(message.to, groups)} · ${mw.filled(MW.reached, { count, total: count })}`,
+        : sentLine(
+            message.to,
+            groups,
+            message.channels,
+            mw.filled(MW.reached, { count, total: count }),
+          ),
     when: message.row,
     lead: { kind: 'many' },
     tag: null,
@@ -716,7 +753,11 @@ export function useTo(state: MessagesState | null): ToApi {
     state,
     book,
     setBook,
-    manage: state !== 'noManage' && state !== 'stoppedNoManage' && state !== 'readOnly',
+    manage:
+      state !== 'noManage' &&
+      state !== 'stoppedNoManage' &&
+      state !== 'readOnly' &&
+      state !== 'manyDoneReadOnly',
     view,
     addresses: state !== 'chooseNoAddresses',
     refused,

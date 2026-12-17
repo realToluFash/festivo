@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { EVENT_NAME, HOSTS, noticeOf, noticePrice, sectionsOf, seedOf } from './messages.ts';
+import { EVENT_NAME, HOSTS, noticeOf, noticePrice, rowOf, sectionsOf, seedOf } from './messages.ts';
 import {
   NOTICE_STATES,
   attachmentsWords,
@@ -16,7 +16,7 @@ import {
 } from './messagesNotice.ts';
 
 describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
-  it('has seventeen states, each opening its guest’s conversation', () => {
+  it('has twenty-three states, each opening its guest’s conversation', () => {
     expect(NOTICE_STATES.map((one) => one.key)).toEqual([
       'noticeNoConsent',
       'noticeNoTemplate',
@@ -31,10 +31,21 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'noticeAskOwner',
       'noticeAskSent',
       'noticeAskFailed',
+      'noticeAskLimited',
       'textsBackOn',
       'attachmentsNotKept',
       'sharedNumber',
+      'severalSenders',
+      'severalSendersNoAddresses',
+      'severalSendersAlike',
+      'longNames',
       'readOnly',
+      'noChannel',
+      'noChannelNotSeen',
+      'noChannelSeen',
+      'unnamedGuest',
+      'unnamedNoChannel',
+      'unnamedRefused',
     ]);
     const opened = NOTICE_STATES.map((one) => {
       const pane = seedOf(one.key).pane;
@@ -56,10 +67,21 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'lucia',
       'lucia',
       'lucia',
+      'lucia',
       'kwame',
       'unknown',
       'kwame',
+      'kwame',
+      'kwame',
+      'kwame',
+      'kwame',
       'ines',
+      'marta',
+      'marta',
+      'marta',
+      'valentina',
+      'marta',
+      'valentina',
     ]);
   });
 
@@ -117,7 +139,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'Has not agreed to WhatsApp',
       'WhatsApp message unavailable in Spanish',
       'Stopped WhatsApp',
-      'Stopped texts',
+      'Texted STOP',
       'Address is bouncing',
       'Reported an earlier email as spam',
       'Unsubscribed',
@@ -184,5 +206,16 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       '1 WhatsApp message will wait for credits.',
     );
     expect(noticeCaseOf('noticeAskFailed')?.ask).toBe('failed');
+    expect(noticeCaseOf('noticeAskLimited')?.ask).toBe('limited');
+  });
+});
+
+describe('A guest with no name (sc-3976)', () => {
+  it('keeps a matched guest’s lead, unread, not the Not matched mark', () => {
+    expect(rowOf(seedOf('unnamedGuest'), 'valentina', []).lead).toEqual({
+      kind: 'guest',
+      initials: '',
+      unread: true,
+    });
   });
 });

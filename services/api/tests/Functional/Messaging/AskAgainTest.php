@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Messaging;
 
 use App\Domain\Guest\Reminder\AnswerReminder;
 use App\Domain\Guest\Reply\GuestAskAgain;
+use App\Domain\Guest\Reply\ReplyReceipt;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
@@ -642,7 +643,12 @@ final class AskAgainTest extends ApiTestCase
     /** @return list<array{delivery: string, recipient: Recipient, notification: RenderedNotification}> */
     private function toGuests(): array
     {
-        return Vec\filter(self::service(RecordingEmailSender::class)->sent, static fn (array $sent): bool => NotificationAudienceKind::Guest === $sent['recipient']->kind);
+        $receipts = Vec\map(
+            self::connection()->fetchFirstColumn('SELECT id FROM notification_deliveries WHERE type = :type', ['type' => ReplyReceipt::NAME]),
+            static fn (mixed $id): string => Type\string()->coerce($id),
+        );
+
+        return Vec\filter(self::service(RecordingEmailSender::class)->sent, static fn (array $sent): bool => NotificationAudienceKind::Guest === $sent['recipient']->kind && !Iter\contains($receipts, $sent['delivery']));
     }
 
     private function work(): void
@@ -675,6 +681,7 @@ final class AskAgainTest extends ApiTestCase
     {
         $this->as('POST', '/api/events/' . ($eventId ?? $this->eventId) . '/make-live');
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::connection()->executeStatement('UPDATE events SET answer_reminder_texts = true WHERE id = :id', ['id' => ($eventId ?? $this->eventId)]);
     }
 
     /** @param array<string, mixed> $fields */

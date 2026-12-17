@@ -22,3 +22,10 @@ export function sendGoesOut(
 
   return !inFlight && (offer === 'first' || offer === 'again');
 }
+
+/** The line in place of Send names the strip's cause: a refresh that failed waits for the figures, no connection for one (sc-168874). */
+export function heldLineKey(
+  notUpdated: boolean,
+): 'eventBudget.payers.whenCurrent' | 'eventBudget.payers.needsConnection' {
+  return notUpdated ? 'eventBudget.payers.whenCurrent' : 'eventBudget.payers.needsConnection';
+}

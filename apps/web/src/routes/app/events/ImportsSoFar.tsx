@@ -102,7 +102,12 @@ function RunRow({
     <li className="ir-run">
       <div className="ir-words">
         <h3 id={title} className="ir-title">
-          {t('guestImport.runs.runTitle', { when: at(run.importedAt), file: run.file })}
+          {run.source === 'pasted'
+            ? t('guestImport.paste.runTitle', {
+                when: at(run.importedAt),
+                list: t('guestImport.paste.runLabel'),
+              })
+            : t('guestImport.runs.runTitle', { when: at(run.importedAt), file: run.file })}
         </h3>
         <p className="desk-line is-ink">{counts.join(t('guestImport.runs.countsSeparator'))}</p>
         <p className="desk-line">
@@ -180,7 +185,12 @@ export function ImportRunsLayers({ runs }: { runs: ImportRuns }) {
     <>
       {asking != null && (
         <Ask
-          title={t('guestImport.runs.askTitle', { file: asking.file })}
+          title={t(
+            asking.source === 'pasted'
+              ? 'guestImport.paste.askReverse'
+              : 'guestImport.runs.askTitle',
+            { file: asking.file },
+          )}
           line={t('guestImport.runs.askLine', { count: asking.left })}
           keep={t('guestImport.runs.keep')}
           go={t('guestImport.runs.go')}
@@ -211,6 +221,7 @@ export function ImportRunsLayers({ runs }: { runs: ImportRuns }) {
           onClose={runs.onGone}
         />
       )}
+      {runs.told != null && <Toast key={runs.told} words={runs.told} onClose={runs.onTold} />}
     </>
   );
 }

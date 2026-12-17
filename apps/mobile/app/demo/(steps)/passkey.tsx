@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { PrimaryButton, QuietButton } from '../../../src/components/Buttons.tsx';
@@ -8,7 +9,6 @@ import { SAMPLE } from '../../../src/demo/samples.ts';
 import {
   APP_ON,
   codeInstead,
-  PASSKEY_REFUSED,
   samplePasskeys,
   waitingWords,
 } from '../../../src/demo/settings/PasskeysModel.ts';
@@ -30,7 +30,8 @@ export default function PasskeyStep() {
   const factors = { app: params.only === '1' ? null : APP_ON, passkeys: samplePasskeys(2) };
   const [sheet, setSheet] = useState(params.sheet !== 'closed' && params.refused !== '1');
   const [refused, setRefused] = useState(params.refused === '1');
-  const words = waitingWords(step, email);
+  const { t } = useTranslation();
+  const words = waitingWords(step, email, t);
 
   function accepted(): void {
     setSheet(false);
@@ -39,10 +40,11 @@ export default function PasskeyStep() {
   }
 
   function instead(): void {
-    router.push({
-      pathname: codeInstead(factors) === 'code' ? '/demo/two-factor' : '/demo/recovery',
-      params: { email },
-    });
+    router.push(
+      codeInstead(factors) === 'code'
+        ? { pathname: '/demo/two-factor', params: { email } }
+        : { pathname: '/demo/recovery', params: { email, only: '1' } },
+    );
   }
 
   return (
@@ -51,7 +53,7 @@ export default function PasskeyStep() {
       foot={
         <>
           <PrimaryButton
-            label="Use a passkey"
+            label={t('passkey.use')}
             off={sheet}
             onPress={() => {
               setRefused(false);
@@ -59,14 +61,14 @@ export default function PasskeyStep() {
             }}
             testID="demo.passkey"
           />
-          <QuietButton label="Use a code instead" onPress={instead} testID="demo.codeInstead" />
+          <QuietButton label={t('passkey.useCode')} onPress={instead} testID="demo.codeInstead" />
         </>
       }
     >
       <Heading title={words.title} intro={words.intro} />
       <View style={styles.state}>
         {sheet && <Waiting />}
-        {refused && <Says words={PASSKEY_REFUSED} />}
+        {refused && <Says words={t('passkey.refused')} />}
       </View>
       {sheet && (
         <DemoOnly title="Demo: in the build, the system’s own passkey sheet opens here (iOS’s on iPhone and iPad, Credential Manager on Android). Answer it as the sheet would.">

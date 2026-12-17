@@ -19,6 +19,10 @@ export interface Party {
   tried: boolean;
   renaming: string | null;
   draft: string;
+  /** sc-5223: the host invited this guest as a household, so the named guest has a toggle of their own. */
+  household: boolean;
+  /** The named guest's own toggle, read only for a household. */
+  own: boolean;
 }
 
 export const NO_PLACES: Party = {
@@ -27,6 +31,8 @@ export const NO_PLACES: Party = {
   tried: false,
   renaming: null,
   draft: '',
+  household: false,
+  own: true,
 };
 
 const CHIDI: Companion = {
@@ -61,8 +67,10 @@ export function hasStep(party: Party): boolean {
   return party.places > 0;
 }
 
-/** 0 for "Your guest" (one place in all), else the place's position, named first; fixed for the visit, so naming or declining one renumbers none of the others. */
+/** 0 for "Your guest" (one place in all), else the place's position, named first; fixed for the visit, so naming or declining one renumbers none of the others. A household counts the named guest as its first (sc-5223). */
 export function placeOf(party: Party, one: Companion): number {
+  if (party.household) return party.people.indexOf(one) + 2;
+
   return party.places === 1 ? 0 : party.people.indexOf(one) + 1;
 }
 
@@ -257,7 +265,11 @@ const ALONE = toggled(toggled(toggled(OBI_AND_TWO, 'obi'), 'place-2'), 'place-3'
 const UNNAMED_OFF = toggled(OBI_AND_TWO, 'place-3');
 
 /** With Coming the product always goes through the kitchen step, so Check and send carries For the kitchen, a first reply (sc-3778). */
-function firstKitchen(party: Party, picks: Record<string, Partial<Person>> = {}): GuestKitchen {
+export function firstKitchen(
+  party: Party,
+  picks: Record<string, Partial<Person>> = {},
+  own = true,
+): GuestKitchen {
   const coming = comingWith(party).map((one) => ({
     key: one.key,
     name: one.name,
@@ -265,7 +277,7 @@ function firstKitchen(party: Party, picks: Record<string, Partial<Person>> = {})
   }));
 
   return {
-    people: partyPeople([], coming).map((one) => ({ ...one, ...picks[one.key] })),
+    people: partyPeople([], coming, null, own).map((one) => ({ ...one, ...picks[one.key] })),
     record: null,
     tried: false,
     alert: null,

@@ -113,7 +113,7 @@ export function RequestScreen({
     );
   }
 
-  async function turnDown(): Promise<void> {
+  async function turnDown(sendingSaid: () => Promise<void>): Promise<void> {
     setBusy('turnDown');
     setFailed(null);
     try {
@@ -126,7 +126,9 @@ export function RequestScreen({
       setBusy(null);
       return;
     }
-    onAnswered(await membersAfterWrite(() => reread(member.id), list, withTurnedDown(member.id)), {
+    const after = await membersAfterWrite(() => reread(member.id), list, withTurnedDown(member.id));
+    await sendingSaid();
+    onAnswered(after, {
       kind: 'turnedDown',
       name,
     });
@@ -155,7 +157,7 @@ export function RequestScreen({
             setFailed(null);
             setAsking('none');
           },
-          onConfirm: () => void turnDown(),
+          onConfirm: (sendingSaid) => void turnDown(sendingSaid),
         }
       : asking === 'discarding'
         ? {
@@ -240,7 +242,7 @@ export function RequestScreen({
       </Section>
       {failed?.on === 'approve' && (
         <View accessibilityRole="alert">
-          <FieldError message={failed.words} />
+          <FieldError message={failed.words} attempt={failed} />
         </View>
       )}
       <TextAction

@@ -24,6 +24,7 @@ enum RealtimeTopic: string
     case EventScreens = 'events/{id}/screens';
     case EventGuestPages = 'events/{id}/guest-pages';
     case EventMessages = 'events/{id}/messages';
+    case EventReplies = 'events/{id}/replies';
     case EventBudget = 'events/{id}/budget';
     case EventBudgetMargin = 'events/{id}/budget/margin';
     case EventQuotes = 'events/{id}/budget/quotes';

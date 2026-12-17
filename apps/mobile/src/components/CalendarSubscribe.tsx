@@ -17,9 +17,9 @@ import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { TextAction } from './SummaryRows.tsx';
 import { Text } from './Text.tsx';
 
-const IN_FEED = ['inName', 'inTimes', 'inVenue', 'inMilestones'] as const;
+const IN_FEED = ['inName', 'inTimes', 'inVenue', 'inMilestones', 'inConsultations'] as const;
 
-const NEVER_IN_FEED = ['outGuests', 'outContacts', 'outDietary', 'outMoney'] as const;
+const NEVER_IN_FEED = ['outGuests', 'outClients', 'outContacts', 'outDietary', 'outMoney'] as const;
 
 /** Where the panel's link comes from: the API in the product, the sample in the demo. */
 export interface FeedSource {

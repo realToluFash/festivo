@@ -29,7 +29,7 @@ import {
   sent,
   switchedOn,
   ticketOf,
-  ticketsHtml,
+  ticketHtml,
   tried,
 } from '../../kit/passPrinting.ts';
 import { readOut } from '../ReadOut.tsx';
@@ -108,16 +108,14 @@ export function usePassPrinting({
     freshness?.state === 'noConnection' && freshness.asOf != null ? time(freshness.asOf) : null;
 
   const html = useCallback(
-    (trays: readonly Here[], roll: Roll) =>
-      ticketsHtml(
-        trays.map((one) =>
-          ticketOf(t, one.tray, one.plates, {
-            course: view?.latest ?? '',
-            event,
-            time,
-            asOf,
-          }),
-        ),
+    (one: Here, roll: Roll) =>
+      ticketHtml(
+        ticketOf(t, one.tray, one.plates, {
+          course: view?.latest ?? '',
+          event,
+          time,
+          asOf,
+        }),
         roll,
         t('station.dishFirst'),
       ),
@@ -130,11 +128,11 @@ export function usePassPrinting({
       if (native == null || trays.length === 0 || dialogue.current) return;
       dialogue.current = true;
       const roll = settingsRef.current.roll;
-      const page = html(trays, roll);
+      const pages = trays.map((one) => html(one, roll));
       const ids = trays.map((one) => one.tray.id);
       void lane(async () => {
         await new Promise((resolve) => setTimeout(resolve, afterMs));
-        return native.print(page, rollWidth(roll), t('station.print.jobName', { event }));
+        return native.print(pages, rollWidth(roll), t('station.print.jobName', { event }));
       })
         .then((done) => {
           const at = serverClock.now().toISOString();
@@ -171,7 +169,7 @@ export function usePassPrinting({
       for (const one of trays) {
         const roll = settingsRef.current.roll;
         const done = await lane(() =>
-          native.printTo(printer.url, html([one], roll), rollWidth(roll), job),
+          native.printTo(printer.url, html(one, roll), rollWidth(roll), job),
         ).catch(() => false);
         const at = serverClock.now().toISOString();
         update((was) => (done ? sent(was, [one.tray.id], at) : failed(was, one.tray.id, at)));

@@ -260,7 +260,7 @@ describe('Who gets it: conditions, counted live (sc-3957)', () => {
     expect(done.indexOf('reminder')).toBeLessThan(done.indexOf('replyBy'));
     expect(sentToRow('replyBy', GROUPS)).toMatchObject({
       title: 'Please reply by Friday',
-      line: 'To Guests who… Hasn’t replied · Is in group: Family · Reached 6 of 6',
+      line: 'To Guests who… Hasn’t replied · Is in group: Family · Folake Adeyemi · Email and SMS · Reached 6 of 6',
       when: 'Oct 29',
       tag: null,
     });

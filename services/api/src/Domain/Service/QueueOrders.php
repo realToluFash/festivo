@@ -44,18 +44,20 @@ final readonly class QueueOrders implements SectionsFollowerInterface
         return $this->ordersOf($event, $this->servingTables->of($event));
     }
 
-    /** @return list<string> */
-    public function keys(SeatingSection $section): array
+    /** @return list<ServingTable> the section's queue */
+    public function tablesOf(SeatingSection $section): array
     {
-        return QueuePlaces::keys($this->orders($section->getPlan()->getEvent())[$section->getId()->toRfc4122()] ?? []);
+        return $this->orders($section->getPlan()->getEvent())[$section->getId()->toRfc4122()] ?? [];
     }
 
-    /** @return array<string, PlaceWords> each place's words, by key, as the log records them for AuditEntryView to name in the reader's language */
-    public function placeWords(SeatingSection $section): array
+    /**
+     * @param list<ServingTable> $tables
+     *
+     * @return array<string, PlaceWords> each place's words, by key, as the log records them for AuditEntryView to name in the reader's language
+     */
+    public static function placeWords(array $tables): array
     {
-        $places = $this->orders($section->getPlan()->getEvent())[$section->getId()->toRfc4122()] ?? [];
-
-        return Dict\from_entries(Vec\map($places, static fn (ServingTable $one): array => [$one->key, ServingPlaceNames::wordsFor($one)]));
+        return Dict\from_entries(Vec\map($tables, static fn (ServingTable $one): array => [$one->key, ServingPlaceNames::wordsFor($one)]));
     }
 
     /** @return list<QueueRead> every section with a table, in the plan's section order */
@@ -90,10 +92,10 @@ final readonly class QueueOrders implements SectionsFollowerInterface
     public function following(SeatingPlan $plan): Closure
     {
         $event = $plan->getEvent();
-        $before = $this->servingTables->of($event);
+        $before = $this->servingTables->inSections($event);
 
         return function () use ($event, $before): void {
-            $after = $this->servingTables->of($event);
+            $after = $this->servingTables->inSections($event);
 
             if (QueuePlaces::membership($before) === QueuePlaces::membership($after)) {
                 return;

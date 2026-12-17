@@ -94,10 +94,11 @@ attachments.
 > denied by real S3. The block is configured in `compose.yaml` and is what protects
 > production — but do not use this stack to check whether something is private.
 
-Re-run the bucket setup after changing it:
+The setup is `infra/storage/ready.d/buckets.sh`, which LocalStack runs on every start,
+so the buckets come back after Docker restarts. After changing it, recreate the store:
 
 ```bash
-docker compose up storage-init
+docker compose up -d --force-recreate --wait storage
 ```
 
 ### Addresses

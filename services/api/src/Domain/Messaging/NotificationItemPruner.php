@@ -45,15 +45,18 @@ final readonly class NotificationItemPruner
 
         do {
             $batch = (int) $this->connection->executeStatement(
+                // As an IN (…) subquery the planner may run it once per row, past the limit, and the loop then stops early.
                 <<<'SQL'
-                    DELETE FROM notification_items
-                    WHERE id IN (
+                    WITH batch AS MATERIALIZED (
                         SELECT id
                         FROM notification_items
                         WHERE created_at < :since
                         LIMIT :batch
                         FOR UPDATE SKIP LOCKED
                     )
+                    DELETE FROM notification_items
+                    USING batch
+                    WHERE notification_items.id = batch.id
                     SQL,
                 ['since' => $since, 'batch' => $batchSize],
                 ['since' => Types::DATETIME_IMMUTABLE, 'batch' => ParameterType::INTEGER],

@@ -186,11 +186,12 @@ describe('Text me before each cue (sc-14611)', () => {
       'number_stopped',
       'This number stopped texts from Ìrè Events. Text START to the number they came from to allow them again.',
     ],
+    ['no_country_price', 'Texts cannot be sent to this country. Keep this screen open.'],
     ['codes_today', 'Too many codes for this link today.'],
     ['link_codes_spent', 'Too many codes for this link. Ask Ìrè Events for a new link.'],
   ])('says why Send code was refused: %s', async (reason, said) => {
     answering({
-      '/api/cue-links/texts/code': () => refused(reason, reason === 'number_stopped' ? 409 : 429),
+      '/api/cue-links/texts/code': () => refused(reason, reason.startsWith('n') ? 409 : 429),
     });
     card(OFF);
     fireEvent.click(screen.getByRole('button', { name: 'Text me' }));
@@ -200,6 +201,19 @@ describe('Text me before each cue (sc-14611)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
 
     expect(await screen.findByText(said)).toBeDefined();
+  });
+
+  it('keeps the number typed and takes focus back to it when its country has no price', async () => {
+    answering({ '/api/cue-links/texts/code': () => refused('no_country_price', 409) });
+    card(OFF);
+    fireEvent.click(screen.getByRole('button', { name: 'Text me' }));
+    const typed = () => screen.getByRole('textbox', { name: 'Mobile number' }) as HTMLInputElement;
+    fireEvent.change(typed(), { target: { value: '0803 123 4567' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+
+    await screen.findByText('Texts cannot be sent to this country. Keep this screen open.');
+    expect(typed().value).toBe('0803 123 4567');
+    expect(document.activeElement).toBe(typed());
   });
 
   it('says nothing changed when Soirely does not answer, keeping what was typed', async () => {

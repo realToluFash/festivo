@@ -192,6 +192,7 @@ export const say = {
     `Row ${label} added in the nearest free space, with ${n} seats.`,
   titleLine: (shape: string, section: string, of: string) => `${shape} · ${section} · ${of}`,
   of: (filled: number, usable: number) => `${filled} of ${usable}`,
+  listLine: (of: string, section: string) => `${of} · ${section}`,
   shapeReset: (shape: string, size: string, seats: number) =>
     `Size reset to the ${shape} default, ${size}. Seats kept at ${seats}.`,
   squeeze: (seats: number, size: string) => `${seats} seats will be tight at a ${size} table.`,
@@ -225,6 +226,7 @@ export const say = {
     `${name} just moved ${table}. Your change was not saved.`,
   where: (across: string, down: string) => `${across} across · ${down} down`,
   widthTip: (size: string) => `Width ${size}`,
+  diameterTip: (size: string) => `Diameter ${size}`,
   moreOnPlan: (n: number) => `${n} more on this plan`,
   onPlan: (first: string, others: number) =>
     others === 0 ? `${first} is on this plan` : `${first} and ${plural(others, 'other', 'others')}`,

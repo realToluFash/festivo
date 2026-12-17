@@ -7,6 +7,7 @@ import {
 
 import { followAccount } from './accountLanguage.ts';
 import { takeHeldLink } from './heldLink.ts';
+import { dropHeldScreen } from './heldScreen.ts';
 import { type Landing, landingFor } from './landing.ts';
 
 let held: TwoFactorChallenge | null = null;
@@ -82,8 +83,11 @@ export async function nextAfterSignIn(
   const landing = landingFor(awaiting(outcome.account));
   // A request link opened signed out (sc-562) comes next, once the address is proved.
   const link = landing === '/verify-email' ? null : await takeHeldLink();
+  if (link == null) return landing;
+  // A held invitation wins over a held screen (sc-149971).
+  dropHeldScreen();
 
-  return link == null ? landing : `/join/${link}`;
+  return `/join/${link}`;
 }
 
 /** A provider sign-in from a screen that carries on as the account (sc-94849): there when nothing comes first, else over it, so the screen stays under whatever is asked first. */
@@ -101,6 +105,8 @@ export async function nextAfterRegistration(
   account: Account,
 ): Promise<Landing | `/join/${string}`> {
   const link = await takeHeldLink();
+  if (link == null) return landingFor(awaiting(account));
+  dropHeldScreen();
 
-  return link == null ? landingFor(awaiting(account)) : `/join/${link}`;
+  return `/join/${link}`;
 }

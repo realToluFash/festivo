@@ -49,7 +49,7 @@ export function LeaveHandover({
     }
   }
 
-  async function go(): Promise<void> {
+  async function go(sendingSaid: () => Promise<void>): Promise<void> {
     if (sending === 'sending' || work == null) return;
     setSending('sending');
     setFailed(null);
@@ -64,6 +64,7 @@ export function LeaveHandover({
         return;
       }
       if (error instanceof ApiError && error.is('last_owner')) {
+        await sendingSaid();
         setSending('asking');
         onOnlyOwner();
 
@@ -74,6 +75,7 @@ export function LeaveHandover({
 
       return;
     }
+    await sendingSaid();
     onGone();
   }
 
@@ -114,7 +116,7 @@ export function LeaveHandover({
           sending={sending}
           onPick={setTo}
           onKeep={onKeep}
-          onConfirm={() => void go()}
+          onConfirm={(sendingSaid) => void go(sendingSaid)}
           testID="organisation.leave"
         />
       )}

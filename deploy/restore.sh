@@ -25,7 +25,7 @@ if [ -n "${RESTORE_COMPOSE_FILE:-}" ]; then
   image="${RESTORE_IMAGE:?the backup image, built from deploy/backup}"
 else
   export DEPLOY_SHA="$(git -C "$root" rev-parse HEAD)"
-  compose=(docker compose --project-directory "$here" --env-file "$here/.env" -f "$here/compose.yaml")
+  compose=(docker compose --project-directory "$here" --env-file "$here/.env" -f "$here/compose.yaml" --profile backup)
   network=soirely_default
   backup_env=(--env-file "$here/backup.env")
   image="soirely-backup:$DEPLOY_SHA"
@@ -70,15 +70,18 @@ echo "Replacing the database with the backup of $date."
 
 # Every prune and erasure the scheduler runs, read from the crontab in the image that
 # is about to serve, so a new one is never missed and none it lacks is asked for: what
-# was removed or erased after the backup was taken goes again.
+# was removed or erased after the backup was taken goes again. The record of deletions is
+# replayed before them: a prune first would purge something put back since the backup.
 steps='php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
 test -f config/crontab
+echo "Replaying the record of deletions."
+php bin/console app:replay-deletions --no-interaction
 for command in $(grep -oE "app:(prune|erase)-[a-z-]+" config/crontab | sort -u); do
   echo "Running $command." && php bin/console "$command" --no-interaction
 done
 echo "Replaying the record of erasures."
 php bin/console app:replay-guest-erasures --no-interaction'
-echo "Migrating the restored database to this commit's schema, then pruning and erasing it."
+echo "Migrating the restored database to this commit's schema, then replaying what was deleted since, pruning and erasing it."
 "${compose[@]}" run --rm --no-deps api sh -ec "$steps"
 
 echo "Opening ${present[*]}."

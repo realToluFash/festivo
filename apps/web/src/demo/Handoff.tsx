@@ -1,17 +1,14 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { LOCALES } from '@soirely/domain';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 
-import { Brand } from '../components/Brand.tsx';
-import { DeskPersonFace, DeskSidebar } from '../components/DeskSidebar.tsx';
+import { DeskSidebar } from '../components/DeskSidebar.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Toast } from '../components/Toast.tsx';
-import { SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
-import { useDialogKeys } from '../dialogFocus.ts';
+import { NAV_AREAS, SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
 import { PHONE_WIDTH, usePhoneWidth } from '../phoneWidth.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { NotFound } from '../routes/public/NotFound.tsx';
-import { AREAS } from './events.ts';
+import { AREA_NAMES } from './assistantPanel.ts';
 import {
   type Handoff,
   HW,
@@ -23,8 +20,10 @@ import {
   shownAnyway,
 } from './handoff.ts';
 import { OrgSwitcher } from './OrgSwitcher.tsx';
-import { VIEWERS, settingsPath } from './settings.ts';
+import { MenuSheet } from './PhoneBar.tsx';
+import { VIEWERS } from './settings.ts';
 import '../components/eventSide.css';
+import './events.css';
 import './handoff.css';
 
 const PLACES = [
@@ -156,115 +155,52 @@ function HandoffMenu({
   onClose: () => void;
   tell: (words: string) => void;
 }) {
-  const [language, setLanguage] = useState('en');
-  const you = VIEWERS.folake;
-
-  const dialog = useRef<HTMLDivElement>(null);
-  const close = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => close.current?.focus(), []);
-  useDialogKeys(dialog, onClose, false);
-
   return (
-    <>
-      <button
-        type="button"
-        className="dialog-scrim"
-        tabIndex={-1}
-        aria-label={HW.closeMenu}
-        onClick={onClose}
-      />
-      <div
-        ref={dialog}
-        id={id}
-        className="shell-menu"
-        role="dialog"
-        aria-modal="true"
-        aria-label={HW.menu}
-        tabIndex={-1}
-      >
-        <button
-          ref={close}
-          type="button"
-          className="dialog-close"
-          aria-label={HW.closeMenu}
-          onClick={onClose}
-        >
-          ✕
-        </button>
-        <Brand />
-        {handoff.kind === 'event' ? (
-          <nav className="ev-side-nav" aria-label={handoff.name}>
-            <Link className="today-place ev-side-back" to="/demo/events">
+    <MenuSheet id={id} person={VIEWERS.folake} tell={tell} onClose={onClose}>
+      {handoff.kind === 'event' ? (
+        <nav className="ev-side-nav" aria-label={handoff.name}>
+          <div className="ev-side-event">
+            <Link className="today-place ev-side-back" to="/demo/events" onClick={onClose}>
               <Glyph name="back" size={17} weight={2.4} />
               {HW.events}
             </Link>
-            <ul className="today-places">
-              {AREAS.map((one) => {
-                const current = one.area === handoff.area;
-
-                return (
-                  <li key={one.area}>
-                    <Link
-                      className={current ? 'today-place is-on' : 'today-place'}
-                      to={handoffAt(handoff, one.area, params)}
-                      aria-current={current ? 'page' : undefined}
-                      onClick={onClose}
-                    >
-                      <Glyph name={SIDE_AREA_GLYPHS[one.area]} />
-                      {one.name}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
-        ) : (
+          </div>
           <ul className="today-places">
-            {PLACES.map(([to, name, glyph]) => (
-              <li key={to}>
-                <Link
-                  className={to === '/demo/events' ? 'today-place is-on' : 'today-place'}
-                  to={to}
-                >
-                  <Glyph name={glyph} />
-                  {name}
-                </Link>
-              </li>
-            ))}
+            {NAV_AREAS.map((area) => {
+              const current = area === handoff.area;
+
+              return (
+                <li key={area}>
+                  <Link
+                    className={current ? 'today-place is-on' : 'today-place'}
+                    to={handoffAt(handoff, area, params)}
+                    aria-current={current ? 'page' : undefined}
+                    onClick={onClose}
+                  >
+                    <Glyph name={area === 'service' ? 'flame' : SIDE_AREA_GLYPHS[area]} />
+                    {AREA_NAMES[area]}
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
-        )}
-        <div className="today-places">
-          <Link className="today-place" to="/demo/settings">
-            <Glyph name="settings" />
-            Settings
-          </Link>
-          <Link
-            className="today-person"
-            to={settingsPath('account', you)}
-            aria-label={`${you.name}, ${you.role}`}
-          >
-            <DeskPersonFace person={you} />
-          </Link>
-        </div>
-        <label className="language-picker">
-          <span className="visually-hidden">{HW.language}</span>
-          <select
-            value={language}
-            aria-label={HW.language}
-            onChange={(e) => {
-              setLanguage(e.target.value);
-              tell(HW.languageSaved);
-            }}
-          >
-            {LOCALES.map((locale) => (
-              <option key={locale.code} value={locale.code}>
-                {locale.nativeName}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-    </>
+        </nav>
+      ) : (
+        <ul className="today-places">
+          {PLACES.map(([to, name, glyph]) => (
+            <li key={to}>
+              <Link
+                className={to === '/demo/events' ? 'today-place is-on' : 'today-place'}
+                to={to}
+                onClick={onClose}
+              >
+                <Glyph name={glyph} />
+                {name}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </MenuSheet>
   );
 }

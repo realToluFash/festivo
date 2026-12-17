@@ -1,10 +1,22 @@
-import { type MarkedMilestone, milestoneMoment, namesZone } from '@soirely/domain';
+import {
+  type MarkedMilestone,
+  type MilestoneOwner,
+  milestoneMoment,
+  namesZone,
+} from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
+import { Glyph } from '../components/Glyph.tsx';
 import { dateLocale } from '../i18n/index.ts';
 import { distanceWords } from '../routes/app/events/distanceWords.ts';
 import type { ComingUpShows } from './liveOneDay.ts';
+
+const OWNER_WORD: Record<MilestoneOwner, string> = {
+  event: 'timeline.owner_event',
+  you: 'timeline.owner_you',
+  automatic: 'timeline.owner_automatic',
+};
 
 function readerZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -59,7 +71,7 @@ export function ComingUpPart({
 }
 
 function Row({
-  marked: { milestone, nextUp },
+  marked: { milestone, standing, nextUp },
   timeZone,
   now,
 }: {
@@ -81,12 +93,25 @@ function Row({
         <span className="muted"> · {distanceWords(t, milestone.at, timeZone, now)}</span>
       </p>
       <p className="timeline-title">{milestone.title}</p>
+      {milestone.note != null && <p className="muted timeline-note">{milestone.note}</p>}
       <div className="timeline-marks">
-        <span className="pill-quiet timeline-owner timeline-owner-event">
-          {t('timeline.owner_event')}
+        <span className={`pill-quiet timeline-owner timeline-owner-${milestone.owner}`}>
+          {t(OWNER_WORD[milestone.owner])}
         </span>
+        {standing === 'overdue' && (
+          <span className="pill-quiet timeline-overdue">
+            <span aria-hidden="true">⚠ </span>
+            {t('timeline.overdue')}
+          </span>
+        )}
         {nextUp && <span className="pill-quiet timeline-next-up">{t('timeline.nextUp')}</span>}
       </div>
+      {milestone.action != null && (
+        <Link className="desk-text is-wraps timeline-action" to={milestone.action.link}>
+          {milestone.action.label}
+          <Glyph name="arrow" size={16} weight={2.4} />
+        </Link>
+      )}
     </li>
   );
 }

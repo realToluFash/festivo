@@ -38,13 +38,13 @@ final readonly class ServiceQueues
 
     public function __construct(
         private QueueOrders $queueOrders,
-        private ServiceWrites $serviceWrites,
         private ServiceQueueRepository $serviceQueueRepository,
         private RosterNames $rosterNames,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
         private RealtimePublisher $realtimePublisher,
         private TranslatorInterface $translator,
+        private ServiceWrites $serviceWrites,
     ) {
     }
 
@@ -54,7 +54,8 @@ final readonly class ServiceQueues
         $event = $section->getPlan()->getEvent();
 
         return $this->changed($event, $section, function (DateTimeImmutable $now) use ($event, $section, $key, $move, $by): bool {
-            $places = $this->queueOrders->keys($section);
+            $tables = $this->queueOrders->tablesOf($section);
+            $places = QueuePlaces::keys($tables);
             $from = \array_search($key, $places, true);
 
             if (false === $from) {
@@ -75,7 +76,7 @@ final readonly class ServiceQueues
             $this->kept($event, $section, $places)->reorder([...Vec\slice($others, 0, $to), $key, ...Vec\slice($others, $to)], $by, $now);
             $this->auditor->record(self::MOVED, 'Event', $event->getId(), Actor::User, $by->getId(), $by->getName(), [
                 'section' => [null, $section->getName()],
-                'table' => [null, $this->queueOrders->placeWords($section)[$key] ?? $key],
+                'table' => [null, QueueOrders::placeWords($tables)[$key] ?? $key],
                 'place' => [$from + 1, $to + 1],
             ]);
 
@@ -93,7 +94,8 @@ final readonly class ServiceQueues
         }
 
         return $this->changed($event, $section, function (DateTimeImmutable $now) use ($event, $section, $places, $ifMatch, $by): bool {
-            $standing = $this->queueOrders->keys($section);
+            $tables = $this->queueOrders->tablesOf($section);
+            $standing = QueuePlaces::keys($tables);
             $queue = $this->serviceQueueRepository->findOneOf($section);
 
             if (!EntityTag::matches($ifMatch, EntityTag::of($queue?->getVersion() ?? 0))) {
@@ -114,7 +116,7 @@ final readonly class ServiceQueues
             }
 
             $this->kept($event, $section, $standing)->reorder($places, $by, $now);
-            $words = $this->queueOrders->placeWords($section);
+            $words = QueueOrders::placeWords($tables);
             $named = static fn (array $keys): array => Vec\map($keys, static fn (string $key): array|string => $words[$key] ?? $key);
             $this->auditor->record(self::BUILT, 'Event', $event->getId(), Actor::User, $by->getId(), $by->getName(), [
                 'section' => [null, $section->getName()],
@@ -128,7 +130,7 @@ final readonly class ServiceQueues
     /** @return QueueRead */
     private function changed(Event $event, SeatingSection $section, Closure $change): array
     {
-        $changed = $this->serviceWrites->write($event, [], $change);
+        $changed = $this->serviceWrites->locked($event, [], $change);
         $queue = $this->queueOrders->readOf($section);
 
         if ($changed) {

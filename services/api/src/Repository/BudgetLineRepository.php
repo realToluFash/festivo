@@ -112,9 +112,10 @@ final class BudgetLineRepository extends ServiceEntityRepository implements Even
             ->execute();
     }
 
-    public function findStaffLine(Event $event): ?BudgetLine
+    /** The one line on the budget of a basis a budget holds once: staff time (sc-101) or the menu (sc-163895). */
+    public function findOnlyLine(Event $event, CostBasis $basis): ?BudgetLine
     {
-        return $this->findOneBy(['event' => $event, 'basis' => CostBasis::PerStaffHour, 'removedAt' => null]);
+        return $this->findOneBy(['event' => $event, 'basis' => $basis, 'removedAt' => null]);
     }
 
     /** Removed lines nobody put back by the cutoff, gone for good; a line put back meanwhile holds its row lock, so this waits and leaves it. */

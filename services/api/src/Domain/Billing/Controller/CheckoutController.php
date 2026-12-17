@@ -23,6 +23,7 @@ use App\Http\Exception\ApiException;
 use App\Http\Input;
 use App\Repository\SubscriptionRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Iter;
 use Psl\Type;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -58,12 +59,29 @@ final readonly class CheckoutController
             'interval' => Type\backed_enum(BillingInterval::class),
         ]));
         $subscription = $this->subscriptionRepository->findCurrentOf(Uuid::fromString($organisationId));
-        $terms = $this->catalogue->inForce()->plan($body['plan']);
-        $price = $terms->price($subscription->getBillingAccount()->getCurrency());
 
         if (!$this->countryTable->of($subscription->getBillingAccount()->getCountryCode())->sold) {
             throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_not_sold_here');
         }
+
+        // A contract or a trial is refused as such, whatever the catalogue says of how the plan asked for is sold (sc-147457).
+        if ($this->contracts->covers($subscription)) {
+            throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
+        }
+
+        $catalogue = $this->catalogue->inForce();
+        $target = $body['plan'];
+
+        if (!Iter\contains($catalogue->plans(), $target)
+            || Plan::Free === $target
+            || (Plan::Enterprise !== $target && Plan::Free !== $subscription->getPlan())
+        ) {
+            throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
+        }
+
+        $terms = $catalogue->plan($target);
+        $account = $subscription->getBillingAccount();
+        $price = $this->countryTable->planPrice($terms, $account->getCountryCode(), $account->getCurrency());
 
         if (PlanSales::SelfServe !== $terms->sales) {
             throw new ApiException(ErrorCode::PlanSoldByContract, 'billing.plan_sold_by_contract');
@@ -78,7 +96,7 @@ final readonly class CheckoutController
         }
 
         // A checkout starts a subscription: one already billed is changed in place, or it would be billed twice (sc-3935).
-        if ($this->contracts->covers($subscription) || $this->contracts->isSelfServe($subscription) && SubscriptionStatus::Cancelled !== $subscription->getStatus()) {
+        if ($this->contracts->isSelfServe($subscription) && SubscriptionStatus::Cancelled !== $subscription->getStatus()) {
             throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
         }
 

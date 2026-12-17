@@ -1,4 +1,4 @@
-import { COUNTRY_CODES, countryChoices, pluralLocale } from '@soirely/domain';
+import { COUNTRY_CODES, countryChoices, narrowLocale, pluralLocale } from '@soirely/domain';
 
 import { type Currency, money } from './billing.ts';
 import {
@@ -14,27 +14,15 @@ import {
 } from './comparePlans.ts';
 import { count } from './credits.ts';
 import { size } from './planBillingA.ts';
+import { type CountryRow, rowOf } from './countryRows.ts';
+import { tieredPlan } from './priceTier.ts';
 import type { DemoLink } from './settings.ts';
+
+export { type CountryRow, DEFAULT_ROW, rowOf } from './countryRows.ts';
 
 export type PricingLang = 'en' | 'es' | 'fr' | 'pt';
 
 const PAGE_LANGS: readonly PricingLang[] = ['en', 'es', 'fr', 'pt'];
-
-export interface CountryRow {
-  currency: Currency;
-  tax: TaxName;
-  withTax: boolean;
-  sold: boolean;
-}
-
-const row = (currency: Currency, tax: TaxName, withTax = true, sold = true): CountryRow => ({
-  currency,
-  tax,
-  withTax,
-  sold,
-});
-
-export const DEFAULT_ROW: CountryRow = row('USD', 'sales_tax');
 
 /** What the provider charges a buyer with no tax ID, in basis points: sample rates, as the product asks the provider for them. A country missing here is one the provider cannot say for. */
 const PROVIDER_RATES: Readonly<Record<string, number>> = {
@@ -77,55 +65,6 @@ export function providerRate(country: string, providerSays = true): number | nul
   return providerSays ? (PROVIDER_RATES[country] ?? null) : null;
 }
 
-/** countries.yaml as of 6 Dec 2026, copied as sample data: the product reads it from the API. */
-const ROWS: Readonly<Record<string, CountryRow>> = {
-  AT: row('EUR', 'vat'),
-  BE: row('EUR', 'vat'),
-  BG: row('EUR', 'vat'),
-  CY: row('EUR', 'vat'),
-  DE: row('EUR', 'vat'),
-  EE: row('EUR', 'vat'),
-  ES: row('EUR', 'iva'),
-  FI: row('EUR', 'vat'),
-  FR: row('EUR', 'vat'),
-  GR: row('EUR', 'vat'),
-  HR: row('EUR', 'vat'),
-  IE: row('EUR', 'vat'),
-  IT: row('EUR', 'iva'),
-  LT: row('EUR', 'vat'),
-  LU: row('EUR', 'vat'),
-  LV: row('EUR', 'vat'),
-  MT: row('EUR', 'vat'),
-  NL: row('EUR', 'vat'),
-  PT: row('EUR', 'iva'),
-  SI: row('EUR', 'vat'),
-  SK: row('EUR', 'vat'),
-  CZ: row('USD', 'vat'),
-  DK: row('USD', 'vat'),
-  HU: row('USD', 'vat'),
-  PL: row('USD', 'vat'),
-  RO: row('USD', 'vat'),
-  SE: row('USD', 'vat'),
-  GB: row('GBP', 'vat'),
-  AU: row('USD', 'gst'),
-  IN: row('USD', 'gst'),
-  NZ: row('USD', 'gst'),
-  SG: row('USD', 'gst'),
-  CA: row('USD', 'gst', false),
-  NG: row('USD', 'vat'),
-  US: row('USD', 'sales_tax', false),
-  BY: row('USD', 'vat', true, false),
-  CU: row('USD', 'sales_tax', true, false),
-  IR: row('USD', 'vat', true, false),
-  KP: row('USD', 'vat', true, false),
-  RU: row('USD', 'vat', true, false),
-  SY: row('USD', 'sales_tax', true, false),
-};
-
-export function rowOf(country: string): CountryRow {
-  return ROWS[country] ?? DEFAULT_ROW;
-}
-
 function regionOf(tag: string): string | undefined {
   try {
     return new Intl.Locale(tag).region;
@@ -141,8 +80,9 @@ export function startCountry(languages: readonly string[]): string {
   return region != null && COUNTRY_CODES.includes(region) ? region : 'US';
 }
 
+/** The language Automatic gives a browser, as the header's picker does: its own where Soirely speaks it, else English. */
 export function pageLangOf(tag: string): PricingLang {
-  const language = tag.split('-')[0]?.toLowerCase();
+  const language = narrowLocale(tag);
 
   return PAGE_LANGS.find((one) => one === language) ?? 'en';
 }
@@ -171,9 +111,8 @@ function folded(text: string): string {
     .toLowerCase();
 }
 
-/** The owner's founding offer (sc-127912, #131616): 40% off Enterprise, a contract of up to 12 months starting on or before 31 Mar 2027 (UTC), for GB and NG. */
+/** The owner's founding offer (sc-127912, #131616): 40% off Enterprise, a contract of up to 12 months starting on or before 31 Mar 2027 (UTC), in every country plans are sold in (sc-158800). */
 export const OFFER = {
-  countries: ['GB', 'NG'] as readonly string[],
   off: 0.4,
   months: 12,
   lastStart: Date.UTC(2027, 2, 31),
@@ -181,7 +120,12 @@ export const OFFER = {
 };
 
 export function offerShows(country: string, now: number): boolean {
-  return OFFER.countries.includes(country) && now < OFFER.endsBefore;
+  return rowOf(country).sold && now < OFFER.endsBefore;
+}
+
+/** The front page's founding-offer line (sc-166422), which names no country: until the offer ends, then gone with nothing in its place. */
+export function foundingLineShows(now: number): boolean {
+  return now < OFFER.endsBefore;
 }
 
 export const SUPPORT = 'support@soirely.com';
@@ -208,7 +152,14 @@ export const LIMIT_KEYS: Readonly<Record<LimitKey, string>> = {
 export { FEATURE_ORDER, LIMIT_ORDER };
 export type { Feature, LimitKey, PlanKey };
 
-export const PLANS: readonly PlanKey[] = ['free', 'enterprise'];
+/** Lowest first (sc-181851): Solo and Agency between Free and Enterprise. */
+export const PLANS: readonly PlanKey[] = ['free', 'solo', 'agency', 'enterprise'];
+
+/** Solo and Agency are names, the same in every locale (sc-181851); Free and Enterprise keep their translated names. */
+export const NAMED_PLANS: Readonly<Partial<Record<PlanKey, string>>> = {
+  solo: 'Solo',
+  agency: 'Agency',
+};
 
 export function limitText(plan: PlanKey, key: LimitKey, locale: string): string | null {
   const amount = CATALOGUE[plan].limits[key];
@@ -256,9 +207,10 @@ export function planPrice(
   row: CountryRow,
   rate: number | null,
   published: boolean,
+  country = 'US',
 ): PlanPrice | null {
   if (plan === 'enterprise' && !published) return null;
-  const price = CATALOGUE[plan].prices[row.currency];
+  const price = tieredPlan(CATALOGUE[plan], country).prices[row.currency];
   const buyer = buyerIn(row, rate);
 
   return { month: shown(price.month, buyer), year: shown(price.year, buyer) };
@@ -299,6 +251,7 @@ export const PRICING_WORDS = {
     subject: 'Soirely Enterprise',
     subjectOffer: 'founding offer',
     country: 'Country',
+    billingLine: 'Prices depend on the country of your billing address.',
     countries: 'Countries',
     noCountry: (typed: string) => `No country matches “${typed}”.`,
     offerTitle: (off: string) => `Founding offer: ${off} off`,
@@ -314,6 +267,7 @@ export const PRICING_WORDS = {
     subject: 'Soirely Enterprise',
     subjectOffer: 'oferta fundacional',
     country: 'País',
+    billingLine: 'Los precios dependen del país de su dirección de facturación.',
     countries: 'Países',
     noCountry: (typed: string) => `Ningún país coincide con «${typed}».`,
     offerTitle: (off: string) => `Oferta fundacional: ${off} de descuento`,
@@ -329,6 +283,7 @@ export const PRICING_WORDS = {
     subject: 'Soirely Enterprise',
     subjectOffer: 'offre fondateurs',
     country: 'Pays',
+    billingLine: 'Les prix dépendent du pays de votre adresse de facturation.',
     countries: 'Pays',
     noCountry: (typed: string) => `Aucun pays ne correspond à « ${typed} ».`,
     offerTitle: (off: string) => `Offre fondateurs : ${off} de réduction`,
@@ -345,6 +300,7 @@ export const PRICING_WORDS = {
     subject: 'Soirely Enterprise',
     subjectOffer: 'oferta de fundador',
     country: 'País',
+    billingLine: 'Os preços dependem do país do seu endereço de faturação.',
     countries: 'Países',
     noCountry: (typed: string) => `Nenhum país corresponde a «${typed}».`,
     offerTitle: (off: string) => `Oferta de fundador: ${off} de desconto`,
@@ -385,18 +341,33 @@ export const PRICING_STATES: readonly PricingState[] = [
   },
   {
     key: 'us',
-    name: 'en, no region: United States, $249 plus sales tax, no tax line, no offer',
+    name: 'en, no region: United States, $249 plus sales tax, no tax line, the founding offer',
     browser: 'en',
   },
   { key: 'es-419', name: 'es-419: United States in Spanish', browser: 'es-419' },
-  { key: 'fr', name: 'fr-FR: France in French, € with TVA, no offer', browser: 'fr-FR' },
+  { key: 'fr', name: 'fr-FR: France in French, € with TVA, the founding offer', browser: 'fr-FR' },
   { key: 'es', name: 'es-ES: Spain in Spanish, € with IVA', browser: 'es-ES' },
   {
     key: 'pt',
     name: 'pt-BR: Brazil in Portuguese, the default row, plus sales tax (try it at 320 px)',
     browser: 'pt-BR',
   },
+  {
+    key: 'ng-tier',
+    name: 'en-NG: Nigeria, Tier C: Solo $25 and Agency $65 a month before VAT (sc-181855)',
+    browser: 'en-NG',
+  },
+  {
+    key: 'br-tier',
+    name: 'pt-BR: Brazil, Tier B: Solo $34 and Agency $89 a month (sc-181855)',
+    browser: 'pt-BR',
+  },
   { key: 'not-sold', name: 'ru-RU: Russia, not sold', browser: 'ru-RU' },
+  {
+    key: 'not-sold-iq',
+    name: 'en-IQ: Iraq, not sold on Paddle’s list (sc-158854)',
+    browser: 'en-IQ',
+  },
   {
     key: 'after-offer',
     name: 'en-GB on 1 Apr 2027: no offer, nothing in its place',

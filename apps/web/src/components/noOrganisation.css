@@ -69,7 +69,7 @@
   padding-bottom: 48px;
 }
 
-.cw-none h1 {
+.cw-none > h1 {
   font: 700 32px/1.15 var(--fontFamily);
   letter-spacing: -0.02em;
 }

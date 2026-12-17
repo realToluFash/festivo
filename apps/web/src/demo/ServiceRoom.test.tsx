@@ -166,6 +166,7 @@ describe('/demo/service-room (sc-4026)', () => {
 
     fireEvent.click(button('Go offline') as HTMLElement);
     expect(start()?.getAttribute('aria-disabled')).toBe('true');
+    expect(within(header()).getByText('Starting service needs a connection.')).toBeTruthy();
 
     fireEvent.click(button('View without service.manage') as HTMLElement);
     expect(within(header()).getByText('Service hasn’t started')).toBeTruthy();

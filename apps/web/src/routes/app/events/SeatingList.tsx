@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { sectionOf } from './seatingDraw.ts';
-import { proposedAt } from './autoSeat.ts';
+import { proposedAt, proposedChairWord } from './autoSeat.ts';
 import { chairStateOf, takenAt } from './seatingGuests.ts';
 import { type FloorItem, floorItems, itemName, seatsOf } from './seatingItems.ts';
 import { sayChosen, useRings } from './seatingRings.ts';
@@ -175,9 +175,7 @@ function ListRows({
           const proposed =
             item.kind === 'table' && state === 'empty' ? proposedAt(plan, id, seat) : null;
           const word =
-            proposed == null
-              ? chairStateWord(t, state, guest)
-              : t('autoSeat.chairProposed', { name: proposed.fullName ?? '' });
+            proposed == null ? chairStateWord(t, state, guest) : proposedChairWord(t, proposed);
 
           return (
             <tr key={seat} className="st-chair-row">

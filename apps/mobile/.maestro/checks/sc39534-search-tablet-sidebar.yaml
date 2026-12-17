@@ -9,7 +9,7 @@ appId: host.exp.Exponent
       id: 'events.tab.upcoming'
     timeout: 30000
 - assertNotVisible: '.*⌘.*'
-- tapOn: '^Search$'
+- tapOn: '{{t:todayScreen.search}}'
 - extendedWaitUntil:
     visible:
       id: 'search.field'
@@ -30,7 +30,7 @@ appId: host.exp.Exponent
     visible:
       id: 'calendar.grid'
     timeout: 30000
-- tapOn: '^Search$'
+- tapOn: '{{t:todayScreen.search}}'
 - extendedWaitUntil:
     visible:
       id: 'search.field'
@@ -42,7 +42,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - openLink: ${METRO_URL}/--/settings
 - waitForAnimationToEnd
-- tapOn: '^Search$'
+- tapOn: '{{t:todayScreen.search}}'
 - extendedWaitUntil:
     visible:
       id: 'search.field'

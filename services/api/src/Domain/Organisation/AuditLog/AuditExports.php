@@ -46,6 +46,8 @@ final readonly class AuditExports
 
     public const int AT_MOST = 1_000_000;
 
+    public const string PREFIX = 'audit-exports/';
+
     private const int BATCH = 1_000;
 
     private const array CONTENT_TYPES = ['csv' => 'text/csv; charset=utf-8', 'jsonl' => 'application/x-ndjson'];
@@ -124,7 +126,7 @@ final readonly class AuditExports
         }
 
         try {
-            $key = Str\format('audit-exports/%s/%s-%d.%s', $export->getOrganisation()->getId()->toRfc4122(), $export->getId()->toRfc4122(), $attempt, $export->getFormat());
+            $key = Str\format('%s%s/%s-%d.%s', self::PREFIX, $export->getOrganisation()->getId()->toRfc4122(), $export->getId()->toRfc4122(), $attempt, $export->getFormat());
             $filter = $this->auditFilters->asked($export->getOrganisation()->getId(), $export->getFilters(), new DateTimeZone($export->getZone()), $export->getAskedAt())->upTo($export->getAskedAt());
             $working = fn () => $this->auditExportRepository->working($export, $attempt, $this->clock->now());
             $this->preparedFiles->keep($key, self::contentType($export->getFormat()), fn ($file) => $this->write($file, $filter, $export->getFormat(), $export->getLocale(), $working), $working);

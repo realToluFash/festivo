@@ -41,6 +41,8 @@ final readonly class TheirDataExports
 
     public const string CONTENT_TYPE = 'application/zip';
 
+    public const string PREFIX = 'guest-data-exports/';
+
     public function __construct(
         private CoveredRecords $coveredRecords,
         private GuestDataExportRepository $guestDataExportRepository,
@@ -114,7 +116,7 @@ final readonly class TheirDataExports
             return;
         }
 
-        $key = Str\format('guest-data-exports/%s/%s-%d.zip', $export->getOrganisation()->getId()->toRfc4122(), $export->getId()->toRfc4122(), $export->getAttempts());
+        $key = Str\format('%s%s/%s-%d.zip', self::PREFIX, $export->getOrganisation()->getId()->toRfc4122(), $export->getId()->toRfc4122(), $export->getAttempts());
 
         try {
             $this->preparedFiles->keepAt($key, self::CONTENT_TYPE, fn (string $path) => $this->theirDataArchive->write($export->getOrganisation(), $export->getRecordIds(), $path));

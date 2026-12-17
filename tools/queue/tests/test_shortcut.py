@@ -2,11 +2,14 @@
 
 import http.client
 import io
+import time
 import unittest
 import urllib.error
 from unittest import mock
 
 from soirely_queue.shortcut import OutOfTime, Shortcut, ShortcutError
+
+from .slow_server import slow_server
 
 
 def refusal(code):
@@ -114,6 +117,15 @@ class Deadline(unittest.TestCase):
             with self.assertRaises(OutOfTime):
                 Shortcut("t", deadline=25.0, clock=clock).call("GET", "/api/v3/stories/1")
         opened.assert_not_called()
+
+    def test_an_answer_that_keeps_trickling_is_abandoned_at_the_deadline(self):
+        with slow_server() as (url, served):
+            begun = time.monotonic()
+            with self.assertRaises(OutOfTime):
+                Shortcut("t", deadline=begun + 0.5).call("GET", url + "/api/v3/stories/1")
+            took = time.monotonic() - begun
+        self.assertEqual(served, ["/api/v3/stories/1"])
+        self.assertLess(took, 1.0)
 
     def test_without_a_deadline_a_read_timeout_is_retried(self):
         with mock.patch("urllib.request.urlopen",

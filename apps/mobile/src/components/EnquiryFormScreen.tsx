@@ -29,6 +29,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { api } from '../api.ts';
 import { currentLocale, dateLocale } from '../i18n/index.ts';
 import {
@@ -67,6 +68,7 @@ import { useFocusedFieldInSight } from './focusedFieldInSight.ts';
 import { type Picking, PickerLayer, pick } from './MomentPick.tsx';
 import { Notice } from './Notice.tsx';
 import { PhoneCountryRow } from './PhoneCountryRow.tsx';
+import { useSendingWords } from './ReadOut.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Pill } from './SettingsParts.tsx';
 import { FocusedScreen, TextAction } from './Summary.tsx';
@@ -109,6 +111,7 @@ export function EnquiryFormScreen({
     editing == null ? blankForm(organisation, null) : formOf(editing, organisation),
   );
   const [typed, setTyped] = useState<EnquiryForm>(was);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [flagged, setFlagged] = useState<ReadonlySet<EnquiryField>>(new Set());
   const [refused, setRefused] = useState<Refusals>({});
   const [status, setStatus] = useState<Status>('editing');
@@ -154,6 +157,7 @@ export function EnquiryFormScreen({
   }, [assigns, organisation.id, editing]);
 
   const busy = status === 'saving';
+  const sendingSaid = useSendingWords(busy ? t('enquiries.form.saving') : undefined);
   const today = enquiryToday(account?.timezone ?? null);
   const countryName = (code: string) =>
     countryChoices(currentLocale()).find((one) => one.code === code)?.name ?? code;
@@ -234,11 +238,13 @@ export function EnquiryFormScreen({
                 ? { assignedTo: typed.assignedTo }
                 : {}),
             });
+      await sendingSaid();
       onSaved(saved);
     } catch (error) {
       const fields = apiRefusals(error);
       if (fields != null) {
         setRefused(fields);
+        reportRefusal();
         setStatus('editing');
         const first = firstRefused(fields);
         if (first != null) setTarget({ field: first });
@@ -253,6 +259,7 @@ export function EnquiryFormScreen({
     const found = checked(typed);
     const first = firstRefused(found);
     if (first != null) {
+      reportRefusal();
       setFlagged(new Set(Object.keys(found) as EnquiryField[]));
       setTarget({ field: first });
       return;
@@ -375,7 +382,11 @@ export function EnquiryFormScreen({
             announce
           />
         )}
-        <Field label={t('enquiries.form.clientName')} error={shown.clientName}>
+        <Field
+          label={t('enquiries.form.clientName')}
+          error={shown.clientName}
+          errorAttempt={errorAttempt}
+        >
           <TextField
             ref={nameRef}
             accessibilityLabel={t('enquiries.form.clientName')}
@@ -393,7 +404,7 @@ export function EnquiryFormScreen({
             testID="enquiry.form.name"
           />
         </Field>
-        <Field label={t('enquiries.form.phone')} error={phoneError}>
+        <Field label={t('enquiries.form.phone')} error={phoneError} errorAttempt={errorAttempt}>
           <PhoneCountryRow
             country={typed.country}
             atAccessibilitySizes={atAccessibilitySizes}
@@ -434,6 +445,7 @@ export function EnquiryFormScreen({
         <Field
           label={t('enquiries.form.email')}
           error={emailError}
+          errorAttempt={errorAttempt}
           help={t('enquiries.form.contactHint')}
         >
           <TextField
@@ -463,6 +475,7 @@ export function EnquiryFormScreen({
             label={t('enquiries.form.mind')}
             pill={t('enquiries.form.optional')}
             error={shown.mind}
+            errorAttempt={errorAttempt}
             help={
               mindLength >= NOTE_COUNTER_FROM
                 ? [
@@ -511,6 +524,7 @@ export function EnquiryFormScreen({
           label={t('enquiries.form.date')}
           pill={t('enquiries.form.optional')}
           error={shown.date}
+          errorAttempt={errorAttempt}
         >
           <SelectBox
             ref={dateRef}
@@ -548,6 +562,7 @@ export function EnquiryFormScreen({
           label={t('enquiries.form.guests')}
           pill={t('enquiries.form.optional')}
           error={shown.guests}
+          errorAttempt={errorAttempt}
         >
           <TextField
             ref={guestsRef}
@@ -568,6 +583,7 @@ export function EnquiryFormScreen({
           label={t('enquiries.form.where')}
           pill={t('enquiries.form.optional')}
           error={shown.where}
+          errorAttempt={errorAttempt}
           help={t('enquiries.form.whereHint')}
         >
           <TextField
@@ -587,6 +603,7 @@ export function EnquiryFormScreen({
           label={t('enquiries.form.budget')}
           pill={t('enquiries.form.optional')}
           error={shown.amount ?? shown.currency}
+          errorAttempt={errorAttempt}
         >
           <View style={styles.budget}>
             <TextField
@@ -636,12 +653,9 @@ export function EnquiryFormScreen({
       <View style={[styles.foot, { paddingBottom: Math.max(12, insets.bottom > 0 ? 12 : 34) }]}>
         <Pill
           label={
-            busy
-              ? t('enquiries.form.saving')
-              : editing == null
-                ? t('enquiries.form.saveEnquiry')
-                : t('enquiries.form.saveChanges')
+            editing == null ? t('enquiries.form.saveEnquiry') : t('enquiries.form.saveChanges')
           }
+          busyLabel={t('enquiries.form.saving')}
           busy={busy}
           onPress={save}
           testID="enquiry.form.save"

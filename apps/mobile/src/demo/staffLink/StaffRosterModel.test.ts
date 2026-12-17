@@ -51,13 +51,15 @@ describe('the event’s Staff in the app (sc-77903)', () => {
   });
 
   it('reads several shifts as the first with +{n} more, wherever the shift is written (sc-3908)', () => {
-    expect(shiftWithMore({ shift: 'Saturday 15:00 to 23:00', more: 1 })).toBe(
-      'Saturday 15:00 to 23:00 +1 more',
-    );
-    expect(shiftWithMore({ shift: 'Saturday 15:00 to 23:00', more: 0 })).toBe(
+    expect(
+      shiftWithMore({ shift: 'Saturday 15:00 to 23:00', more: ['Sunday 12:00 to 18:00'] }),
+    ).toBe('Saturday 15:00 to 23:00 +1 more');
+    expect(shiftWithMore({ shift: 'Saturday 15:00 to 23:00', more: [] })).toBe(
       'Saturday 15:00 to 23:00',
     );
-    expect(shiftWithMore({ shift: null, more: 2 })).toBeNull();
+    expect(
+      shiftWithMore({ shift: null, more: ['Sunday 12:00 to 18:00', 'Monday 12:00 to 18:00'] }),
+    ).toBeNull();
   });
 
   it('reads what a link screen changed, and leaves out someone removed', () => {

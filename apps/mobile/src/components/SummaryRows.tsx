@@ -339,6 +339,7 @@ export interface RowProps {
   titleMayBeAddress?: boolean;
   titleLines?: number | undefined;
   line?: string | undefined;
+  lineHiddenFromAccessibility?: boolean;
   /** Under the title in place of a plain line: a line with its own mark. */
   below?: ReactNode;
   lead?: ReactNode;
@@ -362,6 +363,7 @@ export interface RowProps {
   accessibilityRole?: AccessibilityRole;
   accessibilityState?: AccessibilityState;
   testID?: string | undefined;
+  nativeID?: string | undefined;
   ref?: Ref<ViewInstance> | undefined;
 }
 
@@ -371,6 +373,7 @@ export function Row({
   titleMayBeAddress = false,
   titleLines,
   line,
+  lineHiddenFromAccessibility = false,
   below,
   lead,
   tag,
@@ -391,6 +394,7 @@ export function Row({
   accessibilityRole = 'button',
   accessibilityState,
   testID,
+  nativeID,
   ref,
 }: RowProps) {
   const pressed = onPress != null;
@@ -449,6 +453,9 @@ export function Row({
             weight="medium"
             wholeLines={ROW_LINE}
             accessible={grouped ? false : undefined}
+            importantForAccessibility={
+              lineHiddenFromAccessibility ? 'no-hide-descendants' : undefined
+            }
             style={styles.secondary}
           >
             {line}
@@ -486,6 +493,7 @@ export function Row({
         accessible={grouped}
         accessibilityLabel={accessibilityLabel}
         testID={testID}
+        nativeID={nativeID}
       >
         {words}
       </View>
@@ -508,6 +516,7 @@ export function Row({
       }
       aria-invalid={invalid}
       testID={testID}
+      nativeID={nativeID}
     >
       {words}
     </TapPressable>
@@ -564,6 +573,7 @@ export function TextAction({
   accessibilityLabel,
   maxFontSizeMultiplier,
   testID,
+  nativeID,
   ref,
 }: {
   label: string;
@@ -586,6 +596,7 @@ export function TextAction({
   /** Set by a caller that steps its labels down to keep each word whole (sc-13496). */
   maxFontSizeMultiplier?: number | undefined;
   testID?: string | undefined;
+  nativeID?: string | undefined;
   ref?: Ref<ViewInstance> | undefined;
 }) {
   const ink = off
@@ -607,6 +618,7 @@ export function TextAction({
       accessibilityRole="button"
       accessibilityState={off ? { disabled: true } : busy ? { busy: true } : undefined}
       accessibilityLabel={accessibilityLabel ?? label}
+      nativeID={nativeID}
       testID={testID}
     >
       {glyph != null && <Glyph name={glyph} size={17} ink={ink} weight={2.3} />}

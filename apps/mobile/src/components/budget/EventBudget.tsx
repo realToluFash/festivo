@@ -36,7 +36,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../api.ts';
 
 import { dateLocale } from '../../i18n/index.ts';
-import { ageWords, asOfTime } from '../../kit/budgetAge.ts';
+import { budgetAsOf } from '../../kit/budgetAge.ts';
 import { type Moved, movedOf } from '../../kit/budgetLive.ts';
 import type { BudgetFigures } from '../../kit/budgetStore.ts';
 import {
@@ -46,6 +46,7 @@ import {
   cardSentence,
   dayWords,
   dueSoonestFirst,
+  figureLine,
   planRows,
   rangeWords,
   staleOf,
@@ -59,9 +60,10 @@ import type { Shown } from '../../kit/eventsList.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { PaneBell } from '../BellButton.tsx';
+import { PaneTitleRow } from '../PaneTitleRow.tsx';
 import { bodyEdges } from '../bodyEdges.ts';
 import { CardBackdrop } from '../EventCard.tsx';
+import { OverTabs } from '../FrameOverlay.tsx';
 import { readOut } from '../ReadOut.tsx';
 import type { PageBack } from '../messages/EventMessages.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from '../screenReaderFocus.ts';
@@ -288,6 +290,7 @@ export function EventBudget({
     eventId: event.id,
     eventName: event.name,
     live: seen.kind === 'shown' && seen.live,
+    notUpdated,
     timeZone,
     locale,
     retry,
@@ -301,12 +304,13 @@ export function EventBudget({
     vendorsGate(figures.plan, figures.quotes) === 'on' &&
     event.permissions.includes('budget.manage');
 
-  const onMark = (sent: MarkSent) => {
+  const onMark = (sent: MarkSent, sendingSaid: () => Promise<void>) => {
     if (opened == null) return;
     const { payment } = opened;
     setOpened({ ...opened, phase: 'sending' });
     api.markPaid(event.id, payment.id, { ...sent, currency }).then(
-      () => {
+      async () => {
+        await sendingSaid();
         setOpened(null);
         setMarked((was) => [
           ...was.filter((one) => one.payment.id !== payment.id),
@@ -320,12 +324,13 @@ export function EventBudget({
         );
         retry();
       },
-      (error: unknown) => {
+      async (error: unknown) => {
         const refusal = paymentRefusal(error instanceof ApiError ? error : null);
         if (refusal == null) {
           setOpened({ payment, phase: 'form', refusal: failureWords(t, error) });
           return;
         }
+        await sendingSaid();
         const name = new Intl.DisplayNames([locale], { type: 'currency' }).of(currency) ?? currency;
         setOpened({ payment, phase: 'refused', refusal: refusalWords(t, refusal, error, name) });
         retry();
@@ -386,27 +391,38 @@ export function EventBudget({
     if (dueAsked) openDue();
   }, [dueAsked]);
 
+  const pageTitleWords =
+    page.kind === 'tab'
+      ? t('eventNav.budget')
+      : page.kind === 'payers'
+        ? t('eventBudget.payers.title')
+        : (openPayer?.name ?? page.name);
   const heading = (
     <View style={[styles.heading, !phone && styles.tabletHeading]}>
-      <View style={styles.titleRow}>
-        <BodyTitle
-          size={PAGE_TITLE}
-          line={1.12}
-          accessibilityRole="header"
-          ref={titleRef}
-          style={[pageTitle, styles.grow]}
-        >
-          {page.kind === 'tab'
-            ? t('eventNav.budget')
-            : page.kind === 'payers'
-              ? t('eventBudget.payers.title')
-              : (openPayer?.name ?? page.name)}
-        </BodyTitle>
-        {seen.kind === 'shown' && seen.live && seen.liveMark === true && (
-          <LiveMark word={t('eventBudget.liveMark')} />
-        )}
-        <PaneBell />
-      </View>
+      <PaneTitleRow
+        title={
+          <BodyTitle
+            size={PAGE_TITLE}
+            line={1.12}
+            accessibilityRole="header"
+            ref={titleRef}
+            style={[pageTitle, styles.grow]}
+          >
+            {pageTitleWords}
+          </BodyTitle>
+        }
+        words={pageTitleWords}
+        size={PAGE_TITLE}
+        titleStyle={pageTitle}
+        beside={
+          seen.kind === 'shown' &&
+          seen.live &&
+          seen.liveMark === true && <LiveMark word={t('eventBudget.liveMark')} />
+        }
+        gap={tokens.spaceMd}
+        rowStyle={styles.titleRow}
+        testID="budget.titleRow"
+      />
       {phone && onTab && (
         <Text size={15} weight="medium" style={styles.secondary}>
           {event.name}
@@ -417,12 +433,14 @@ export function EventBudget({
 
   const bar =
     phone && openPayer != null && ['first', 'again'].includes(sends.offer(openPayer)) ? (
-      <View
-        style={[styles.sendBar, { bottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd }]}
-        onLayout={(layout) => setBarHeight(layout.nativeEvent.layout.height)}
-      >
-        <SendBar sends={sends} payer={openPayer} />
-      </View>
+      <OverTabs>
+        <View
+          style={[styles.sendBar, { bottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd }]}
+          onLayout={(layout) => setBarHeight(layout.nativeEvent.layout.height)}
+        >
+          <SendBar sends={sends} payer={openPayer} />
+        </View>
+      </OverTabs>
     ) : null;
 
   return (
@@ -476,10 +494,7 @@ export function EventBudget({
           live={seen.kind === 'shown' && seen.live}
           getting={seen.kind === 'shown' && seen.getting}
           failed={notUpdated}
-          asOf={t(notUpdated ? 'eventBudget.dueNow.notUpdated' : 'eventBudget.dueNow.asOf', {
-            time: asOfTime(new Date(figures.at), event.timeZone, locale),
-            age: ageWords(new Date(figures.at), now, locale),
-          })}
+          asOf={budgetAsOf(t, figures.at, now, locale, { notUpdated, of: 'payments' })}
           currency={currency}
           today={today}
           locale={locale}
@@ -554,9 +569,9 @@ function Body({
   const notices = stale != null && (
     <>
       <Strip
-        words={t(stale.notUpdated ? 'eventBudget.notUpdated' : 'eventBudget.asOf', {
-          time: asOfTime(new Date(figures.at), event.timeZone, locale),
-          age: ageWords(new Date(figures.at), now, locale),
+        words={budgetAsOf(t, figures.at, now, locale, {
+          notUpdated: stale.notUpdated,
+          of: 'figures',
         })}
       />
       {stale.tryAgain && (
@@ -761,7 +776,7 @@ function BudgetCard({
         </View>
       )}
       <CardSays text={rangeWords(t, budget, locale)} size={FIGURE[kind]} heading />
-      <OnCard text={t('eventBudget.rangeLine')} />
+      <OnCard text={figureLine(t, budget, locale)} />
       {says != null && <OnCard text={says} strong />}
     </SummaryCard>
   );

@@ -8,12 +8,16 @@ use App\Domain\Billing\Catalogue\Model\CreditPack;
 use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
+use App\Domain\Billing\Refund\Exception\RefundRefused;
+use App\Domain\Billing\Refund\Model\ProviderRefund;
 use App\Domain\Billing\Tax\Exception\TaxIdRejected;
 use App\Domain\Billing\Tax\Exception\TaxIdUnchecked;
 use App\Entity\BillingAccount;
+use App\Entity\Invoice;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
 use App\Enum\Plan;
+use DateTimeImmutable;
 
 /** The merchant of record behind the hosted checkout. Card details go to it and never to Soirely; what it sells is priced from the catalogue (sc-3933). */
 interface PaymentProviderInterface
@@ -49,10 +53,17 @@ interface PaymentProviderInterface
      */
     public function switchToYearly(Subscription $subscription, Plan $plan, Price $price): void;
 
+    /** @return array{due: int, dueBeforeTax: int, next: int, nextBeforeTax: int} the provider's prorated charge and renewal totals */
+    public function paidUpgradePreview(Subscription $subscription, Price $price, BillingInterval $interval): array;
+
+    public function scheduleSolo(Subscription $subscription, Price $price, BillingInterval $interval, DateTimeImmutable $at): SubscriptionState;
+
+    public function keepAgency(Subscription $subscription, Price $price, BillingInterval $interval): SubscriptionState;
+
     /** @return ?SubscriptionState what the provider holds once it will cancel at the period's end */
     public function cancelAtPeriodEnd(Subscription $subscription): ?SubscriptionState;
 
-    /** @return ?SubscriptionState what the provider holds once it has cancelled, for an organisation read-only too long (sc-3937) */
+    /** @return ?SubscriptionState what the provider holds once it has cancelled, for an organisation read-only too long (sc-3937); a refusal is thrown with the provider's reason (sc-170199) */
     public function cancelNow(Subscription $subscription): ?SubscriptionState;
 
     /** Resumes a subscription the provider paused when its retries ran out, billing a new period from today (sc-3937). What it then holds arrives as the provider's events. */
@@ -80,6 +91,22 @@ interface PaymentProviderInterface
     public function removeTaxId(Subscription $subscription): void;
 
     public function invoicePdf(string $invoiceRef): string;
+
+    /**
+     * Asks the provider to refund the payment: all of it when `$amount` is null, else that much, in the currency's minor unit, tax included. Nothing is refunded until its webhook says so (sc-147456).
+     *
+     * @return string the provider's reference for the refund, which its webhook names
+     *
+     * @throws RefundRefused when the provider turns it down, in its own words
+     */
+    public function refund(Invoice $invoice, ?int $amount, string $reason): string;
+
+    /**
+     * Every refund the provider holds on the payment, whoever asked for it (sc-166197).
+     *
+     * @return list<ProviderRefund>
+     */
+    public function refundsOf(Invoice $invoice): array;
 
     /**
      * @param list<int> $amounts in the currency's minor unit, before tax

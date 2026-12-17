@@ -12,6 +12,11 @@ const REFLOW = 'deskReflow.css';
 const SHARED: readonly Family[] = [
   { prefix: 'is', sheets: 'all', part: 'a state on any part (is-open, is-side)' },
   {
+    prefix: 'ap',
+    sheets: ['assistantPanel.css', 'messages.css'],
+    part: 'the Assistant button (AssistantButton), which New message’s To row lets give way at 1024 px',
+  },
+  {
     prefix: 'bud',
     sheets: [
       'budget.css',
@@ -20,8 +25,9 @@ const SHARED: readonly Family[] = [
       'payers.css',
       'payments.css',
       'plan.css',
+      'whatItCosts.css',
     ],
-    part: 'the Budget (BudgetParts) on its home, Plan, Payers, Payments and Decide',
+    part: 'the Budget (BudgetParts) on its home, Plan, Payers, Payments, Decide and What it costs',
   },
   {
     prefix: 'button',
@@ -53,6 +59,7 @@ const SHARED: readonly Family[] = [
       'budget.css',
       'budgetHome.css',
       'comparePlans.css',
+      'creditsWarning.css',
       'dataControl.css',
       'dataSettings.css',
       'decide.css',
@@ -75,6 +82,7 @@ const SHARED: readonly Family[] = [
       'messages.css',
       'messagesChoose.css',
       'messagesStop.css',
+      'messagesWaits.css',
       NARROW,
       'overviewReflow.css',
       'payers.css',
@@ -89,6 +97,7 @@ const SHARED: readonly Family[] = [
       'shareTables.css',
       'singleSignOn.css',
       'stations.css',
+      'switchToMenu.css',
       'thankYou.css',
       WIDE,
       'zonePicker.css',
@@ -137,6 +146,7 @@ const SHARED: readonly Family[] = [
       'guestAsk.css',
       'guestCompanions.css',
       'guestDay.css',
+      'guestHouseholdAnswer.css',
       'guestKitchen.css',
       'guestLink.css',
       'guestProgramme.css',
@@ -169,6 +179,11 @@ const SHARED: readonly Family[] = [
     part: 'the guest list (Guests, GuestsParts), whose rows and pills other lists reuse',
   },
   {
+    prefix: 'hig',
+    sheets: ['howItsGoing.css', 'serviceInEvent.css'],
+    part: 'the floor lead page (HowItsGoing, FloorMain), which Service inside the event insets as the product does',
+  },
+  {
     prefix: 'lib',
     sheets: [
       'dishChoices.css',
@@ -184,6 +199,7 @@ const SHARED: readonly Family[] = [
     prefix: 'mg',
     sheets: [
       REFLOW,
+      'deliveryMark.css',
       'makeLive.css',
       'messages.css',
       'messagesChoose.css',
@@ -193,11 +209,15 @@ const SHARED: readonly Family[] = [
       'messagesPreview.css',
       'messagesScheduled.css',
       'messagesSms.css',
-      'messagesTap.css',
       'messagesTo.css',
       'messagesWaits.css',
     ],
     part: 'Messages (MessagesParts), and its waits on Make live (EventMakeLive)',
+  },
+  {
+    prefix: 'mgc',
+    sheets: [REFLOW, 'messagesChoose.css'],
+    part: 'who Send reminder left out (LeftOutLine), which steps down at 320 px',
   },
   {
     prefix: 'mgt',
@@ -231,6 +251,11 @@ const SHARED: readonly Family[] = [
     prefix: 'queue-initials',
     sheets: ['queue.css', 'team.css'],
     part: 'the initials of the Queue, which Team reuses',
+  },
+  {
+    prefix: 'queue',
+    sheets: ['howItsGoing.css', 'queue.css'],
+    part: 'the Queue (QueueBody), which How it’s going shows beside its own Sections once service has started',
   },
   {
     prefix: 'rd',

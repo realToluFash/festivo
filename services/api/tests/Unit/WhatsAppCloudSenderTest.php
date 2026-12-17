@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit;
 
 use App\Domain\Messaging\Channel\WhatsAppPaymentRefusal;
+use App\Enum\WhatsAppCategory;
 use App\Integrations\Meta\WhatsAppCloudSender;
 use App\Tests\Double\RecordingLogger;
 use PHPUnit\Framework\Attributes\Test;
@@ -14,7 +15,7 @@ use RuntimeException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
-/** sc-45470: Meta answering the send itself with its payment refusal. */
+/** sc-45470: Meta answering the send itself with its payment refusal; sc-45251: the categories a template was approved in. */
 final class WhatsAppCloudSenderTest extends TestCase
 {
     private RecordingLogger $logger;
@@ -53,6 +54,24 @@ final class WhatsAppCloudSenderTest extends TestCase
         }
     }
 
+    #[Test]
+    public function theApprovedCategoriesAreReadByLocaleAndAnUnapprovedLanguageIsLeftOut(): void
+    {
+        $body = Json\encode(['data' => [
+            ['name' => 'soirely_invitation', 'language' => 'en', 'category' => 'MARKETING', 'status' => 'APPROVED'],
+            ['name' => 'soirely_invitation', 'language' => 'pt_PT', 'category' => 'UTILITY', 'status' => 'APPROVED'],
+            ['name' => 'soirely_invitation', 'language' => 'fr', 'category' => 'UTILITY', 'status' => 'PENDING'],
+            ['name' => 'soirely_invitation', 'language' => 'fr', 'category' => 'UTILITY', 'status' => 'PAUSED'],
+            ['name' => 'soirely_invitation', 'language' => 'es', 'category' => 'UTILITY', 'status' => 'DISABLED'],
+            ['name' => 'soirely_invitation_other', 'language' => 'es', 'category' => 'UTILITY', 'status' => 'APPROVED'],
+        ]]);
+
+        self::assertSame(
+            ['en' => WhatsAppCategory::Marketing, 'pt' => WhatsAppCategory::Utility],
+            $this->sender(new MockResponse($body))->approvedCategories('soirely_invitation'),
+        );
+    }
+
     private function refusedWith(int $code, string $message): void
     {
         $body = Json\encode(['error' => ['message' => $message, 'type' => 'OAuthException', 'code' => $code, 'fbtrace_id' => 'trace']]);
@@ -66,6 +85,6 @@ final class WhatsAppCloudSenderTest extends TestCase
 
     private function sender(MockResponse $response): WhatsAppCloudSender
     {
-        return new WhatsAppCloudSender(new MockHttpClient($response), 'http://meta.test/v21.0', '1234', 'token', 'soirely_code', new WhatsAppPaymentRefusal($this->logger), 3);
+        return new WhatsAppCloudSender(new MockHttpClient($response), 'http://meta.test/v21.0', '1234', '5678', 'token', 'soirely_code', new WhatsAppPaymentRefusal($this->logger), 3);
     }
 }

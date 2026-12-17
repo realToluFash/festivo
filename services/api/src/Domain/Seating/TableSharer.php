@@ -6,19 +6,24 @@ namespace App\Domain\Seating;
 
 use App\Audit\Auditor;
 use App\Domain\Event\EventDay;
+use App\Domain\Messaging\ChangeNotices\Interfaces\TableChangeNoticesInterface;
 use App\Domain\Seating\Http\SeatingSerialiser;
 use App\Entity\Event;
 use App\Entity\SeatingPlan;
+use App\Entity\SeatingTable;
 use App\Entity\TableSharing;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
 use App\Enum\EventDayRefusal;
+use App\Enum\GuestReply;
 use App\Enum\RealtimeTopic;
 use App\Http\Exception\ApiException;
 use App\Realtime\RealtimePublisher;
+use App\Repository\SeatAssignmentRepository;
 use App\Repository\TableSharingRepository;
 use DateTimeImmutable;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psr\Clock\ClockInterface;
@@ -42,6 +47,8 @@ final readonly class TableSharer
         private GuestPageSignal $guestPageSignal,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
+        private SeatAssignmentRepository $seatAssignmentRepository,
+        private TableChangeNoticesInterface $tableChangeNotices,
     ) {
     }
 
@@ -52,34 +59,54 @@ final readonly class TableSharer
      */
     public function change(Event $event, SeatingPlan $plan, array $fields, User $by): void
     {
-        $sharing = $this->tableSharingRepository->findOneForPlan($plan) ?? new TableSharing($plan);
-        $wasShared = $sharing->isShared();
-        $wasBy = $sharing->getShareBy()?->format('Y-m-d');
+        $changed = $this->entityManager->wrapInTransaction(function () use ($event, $plan, $fields, $by): bool {
+            $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
+            $sharing = $this->tableSharingRepository->findOneForPlan($plan) ?? new TableSharing($plan);
+            $wasShared = $sharing->isShared();
+            $wasBy = $sharing->getShareBy()?->format('Y-m-d');
 
-        if (Iter\contains_key($fields, 'shareBy')) {
-            $sharing->setShareBy($this->shareBy($event, $fields['shareBy']));
-        }
+            if (Iter\contains_key($fields, 'shareBy')) {
+                $sharing->setShareBy($this->shareBy($event, $fields['shareBy']));
+            }
 
-        if (Iter\contains_key($fields, 'shared')) {
-            $fields['shared'] ? $sharing->share($this->clock->now()) : $sharing->stop();
-        }
+            if (Iter\contains_key($fields, 'shared')) {
+                $fields['shared'] ? $sharing->share($this->clock->now()) : $sharing->stop();
+            }
 
-        $this->entityManager->persist($sharing);
-        $this->entityManager->flush();
+            $this->entityManager->persist($sharing);
+            $this->entityManager->flush();
 
-        $nowBy = $sharing->getShareBy()?->format('Y-m-d');
+            $nowBy = $sharing->getShareBy()?->format('Y-m-d');
 
-        if ($wasBy !== $nowBy) {
-            $this->auditor->record(self::SHARE_BY_CHANGED, 'SeatingPlan', $plan->getId(), Actor::User, $by->getId(), $by->getName(), Auditor::diff(['shareBy' => $wasBy], ['shareBy' => $nowBy]));
-        }
+            if ($wasBy !== $nowBy) {
+                $this->auditor->record(self::SHARE_BY_CHANGED, 'SeatingPlan', $plan->getId(), Actor::User, $by->getId(), $by->getName(), Auditor::diff(['shareBy' => $wasBy], ['shareBy' => $nowBy]));
+            }
 
-        if ($wasShared !== $sharing->isShared()) {
-            $this->auditor->record($sharing->isShared() ? self::SHARED : self::STOPPED, 'SeatingPlan', $plan->getId(), Actor::User, $by->getId(), $by->getName(), []);
-        }
+            if ($wasShared !== $sharing->isShared()) {
+                $this->auditor->record($sharing->isShared() ? self::SHARED : self::STOPPED, 'SeatingPlan', $plan->getId(), Actor::User, $by->getId(), $by->getName(), []);
+            }
+
+            if ($wasShared && !$sharing->isShared()) {
+                $this->tableChangeNotices->tablesUnshared($event);
+            }
+
+            if (!$wasShared && $sharing->isShared()) {
+                foreach ($this->seatAssignmentRepository->findInPlan($plan) as $assignment) {
+                    $guest = $assignment->getGuest();
+                    $place = $assignment->getPlace();
+
+                    if ($place instanceof SeatingTable && null === $guest->getHost() && GuestReply::Coming === $guest->getReply() && !$guest->isComingWithoutHolder()) {
+                        $this->tableChangeNotices->tableShared($guest, $place->getName());
+                    }
+                }
+            }
+
+            return $wasShared !== $sharing->isShared();
+        });
 
         $this->realtimePublisher->publish(RealtimeTopic::EventSeating, $event->getId()->toRfc4122(), $this->seatingSerialiser->seating($event, $plan));
 
-        if ($wasShared !== $sharing->isShared()) {
+        if ($changed) {
             $this->guestPageSignal->send($event);
         }
     }

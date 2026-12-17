@@ -1,4 +1,4 @@
-import { ApiError, type Membership } from '@soirely/api-client';
+import { ApiError, type Enquiry, type Membership } from '@soirely/api-client';
 import {
   COVER_DESCRIPTION_MAXIMUM,
   COVER_MIDDLE,
@@ -6,11 +6,14 @@ import {
   EVENT_NAME_MAXIMUM,
   type EventDraft,
   type HostErrors,
+  type DraftField,
+  type DraftValues,
   type HostRow,
   type VenueDraft,
   arrivalNoteSent,
   arrivalNoteTooLong,
   coverTypeOf,
+  enquiryEventRefusalOf,
   eventFormErrors,
   eventNameLength,
   eventNameOf,
@@ -29,7 +32,7 @@ import {
 } from '@soirely/domain';
 import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { type CoverSent, useCoverSending } from '../../../coverPick.ts';
@@ -52,8 +55,12 @@ import { focusWhereSent, offField } from '../../../offField.ts';
 import { can, useSession } from '../../../session.ts';
 import { currencyChoices } from '../../../zoneAndCurrencyChoices.ts';
 import { Forbidden } from '../Forbidden.tsx';
+import { enquiryPath } from '../enquiries/enquiryWords.ts';
 import { discardCoverUpload, refusalOf } from './coverPhoto.ts';
 import { HostFields, VenueFields } from './EventFormFields.tsx';
+import { FilledNotice, LeadBlock, filledFrom } from './FromEnquiry.tsx';
+import { Proposable } from './Proposable.tsx';
+import { useEnquiryDraft } from './useEnquiryDraft.tsx';
 import { EventCrumb } from './EventOverview.tsx';
 import { type Errors, FIELDS, type Field, hostInputId, inputFor } from './eventFieldOrder.ts';
 import { typeChoices } from './eventTypes.ts';
@@ -73,6 +80,7 @@ export function NewEvent() {
 function NewEventPage({ organisation }: { organisation: Membership }) {
   const { t } = useTranslation();
   const { layers, covered, setHost } = useDeskLayers();
+  const enquiryId = useSearchParams()[0].get('enquiry');
 
   return (
     <LayersContext value={layers}>
@@ -80,11 +88,58 @@ function NewEventPage({ organisation }: { organisation: Membership }) {
         <div className="event-form-page" inert={covered}>
           <EventCrumb name={null} />
           <TitleRow title={t('eventForm.title')} compact />
-          <EventForm organisation={organisation} />
+          {enquiryId == null ? (
+            <EventForm organisation={organisation} from={null} />
+          ) : (
+            <FilledForm key={enquiryId} organisation={organisation} enquiryId={enquiryId} />
+          )}
         </div>
         <div ref={setHost} className="desk-layers" />
       </div>
     </LayersContext>
+  );
+}
+
+type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; enquiry: Enquiry };
+
+/** New event opened from an enquiry's Create event (sc-31232): filled from the enquiry once it has loaded. */
+function FilledForm({ organisation, enquiryId }: { organisation: Membership; enquiryId: string }) {
+  const { t } = useTranslation();
+  const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let current = true;
+    api.enquiry(organisation.id, enquiryId).then(
+      (enquiry) => current && setLoad({ kind: 'loaded', enquiry }),
+      () => current && setLoad({ kind: 'failed' }),
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [organisation.id, enquiryId, attempt]);
+
+  if (load.kind === 'loading') return null;
+  if (load.kind === 'loaded') return <EventForm organisation={organisation} from={load.enquiry} />;
+
+  return (
+    <Broken
+      action={
+        <button
+          type="button"
+          className="button button-primary"
+          onClick={() => {
+            setLoad({ kind: 'loading' });
+            setAttempt((n) => n + 1);
+          }}
+        >
+          {t('enquiries.tryAgain')}
+        </button>
+      }
+    >
+      {t('enquiries.page.loadFailed')}
+    </Broken>
   );
 }
 
@@ -100,25 +155,34 @@ type Status = 'editing' | 'creating' | 'failed' | 'created';
 const OPENING_MS = 1600;
 
 /** New event (sc-48607): the event's own parts in today's order, in headed blocks, and Create event's answer right above it. */
-function EventForm({ organisation }: { organisation: Membership }) {
+function EventForm({ organisation, from }: { organisation: Membership; from: Enquiry | null }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const locale = currentLocale();
+  const organisationCurrency = CURRENCY_CODES.includes(organisation.currency)
+    ? organisation.currency
+    : '';
+  const [filled] = useState(() =>
+    from == null ? null : filledFrom(from, organisationCurrency, t),
+  );
   const [draft, setDraft] = useState<EventDraft>({
-    name: '',
-    type: '',
-    startDate: '',
+    name: filled?.name ?? '',
+    type: filled?.type ?? '',
+    startDate: filled?.date ?? '',
     startTime: '',
-    endDate: '',
+    endDate: filled?.date ?? '',
     endTime: '',
   });
   const [endChosen, setEndChosen] = useState(false);
-  const [venue, setVenue] = useState<VenueDraft>(() => venueDraftOf(null));
+  const [venue, setVenue] = useState<VenueDraft>(() => ({
+    ...venueDraftOf(null),
+    name: filled?.venueName ?? '',
+  }));
   const [timeZone, setTimeZone] = useState(organisation.timezone);
-  const [currency, setCurrency] = useState(
-    CURRENCY_CODES.includes(organisation.currency) ? organisation.currency : '',
-  );
-  const [hosts, setHosts] = useState<HostRow[]>([{ key: 0, name: '' }]);
+  const [currency, setCurrency] = useState(filled?.currency ?? organisationCurrency);
+  const [hosts, setHosts] = useState<HostRow[]>([{ key: 0, name: filled?.host ?? '' }]);
+  const [lead, setLead] = useState(filled?.lead?.membershipId ?? null);
+  const [forbidden, setForbidden] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [hostErrors, setHostErrors] = useState<HostErrors>({});
   const [hostsChecked, setHostsChecked] = useState(false);
@@ -153,6 +217,56 @@ function EventForm({ organisation }: { organisation: Membership }) {
   const [blank] = useState(typed);
   const dirty = typed !== blank || chosen != null || sending;
   const leave = useLeaveGuard({ dirty, busy, body: t('eventForm.leaveBody') });
+  const formRef = useRef<HTMLFormElement>(null);
+  const confirmed = useRef(false);
+  const draftValues: DraftValues = {
+    name: draft.name,
+    type: draft.type,
+    host: hosts[0]?.name ?? '',
+    start: { date: draft.startDate, time: draft.startTime },
+    end: { date: draft.endDate, time: draft.endTime },
+    venueName: venue.name,
+    timeZone,
+  };
+  const [opened] = useState(draftValues);
+  const assistant = useEnquiryDraft({
+    organisationId: organisation.id,
+    enquiryId: from?.id ?? null,
+    client: from?.clientName ?? '',
+    values: draftValues,
+    before: opened,
+    labels: {
+      name: t('eventForm.name'),
+      type: t('eventForm.type'),
+      host: t('eventHosts.heading'),
+      start: t('eventForm.starts'),
+      end: t('eventForm.ends'),
+      venueName: t('eventForm.venueName'),
+      timeZone: t('eventForm.timeZone'),
+    },
+    put: (next) => {
+      setDraft((previous) => ({
+        ...previous,
+        name: next.name,
+        type: isEventType(next.type) ? next.type : '',
+        startDate: next.start.date,
+        startTime: next.start.time,
+        endDate: next.end.date,
+        endTime: next.end.time,
+      }));
+      setHosts((rows) =>
+        rows.map((row, index) => (index === 0 ? { ...row, name: next.host } : row)),
+      );
+      setVenue((previous) => ({ ...previous, name: next.venueName }));
+      setTimeZone(next.timeZone);
+    },
+    focusField: (field) => document.getElementById(proposedControl(field, hosts))?.focus(),
+    proceed: () => {
+      confirmed.current = true;
+      formRef.current?.requestSubmit();
+    },
+    off: busy,
+  });
 
   useEffect(() => {
     focusNext.current?.();
@@ -212,6 +326,7 @@ function EventForm({ organisation }: { organisation: Membership }) {
   }
 
   function editHosts(rows: HostRow[]): void {
+    if (rows[0]?.name !== hosts[0]?.name) assistant?.touch('host');
     setHosts(rows);
     touched();
     if (hostsChecked) setHostErrors(hostErrorsOf(newEventHosts(rows), t));
@@ -349,6 +464,9 @@ function EventForm({ organisation }: { organisation: Membership }) {
     }
 
     setUnsent(0);
+    const sure = confirmed.current;
+    confirmed.current = false;
+    if (!sure && assistant?.holds() === true) return;
     setStatus('creating');
     const copy = copying.onItsWay();
     const land = focusWhereSent();
@@ -356,7 +474,7 @@ function EventForm({ organisation }: { organisation: Membership }) {
     const sentNote = arrivalNoteSent(venue.note);
 
     try {
-      const created = await api.createEvent(organisation.id, {
+      const sent = {
         name: eventNameOf(draft.name),
         type,
         startsAt: localDateTime(draft.startDate, draft.startTime) ?? '',
@@ -366,7 +484,19 @@ function EventForm({ organisation }: { organisation: Membership }) {
         ...(sentVenue == null ? {} : { venue: sentVenue }),
         ...(sentNote == null ? {} : { arrivalNote: sentNote }),
         hosts: hostsSent(sentHosts.map((row) => row.name)),
-      });
+      };
+      const created =
+        from == null
+          ? await api.createEvent(organisation.id, sent)
+          : (
+              await api.createEventFromEnquiry(
+                organisation.id,
+                from.id,
+                sent,
+                lead,
+                assistant?.callId() ?? null,
+              )
+            ).event;
 
       const coverRefused =
         copy == null ? await coverOf(created.id, chosen) : await waited(created.id, copy);
@@ -384,6 +514,17 @@ function EventForm({ organisation }: { organisation: Membership }) {
         setStatus('editing');
         return;
       }
+
+      const enquiryRefused =
+        from != null && error instanceof ApiError ? enquiryEventRefusalOf(error) : null;
+
+      if (from != null && enquiryRefused === 'notOpen') {
+        leave.release();
+        void navigate(enquiryPath(from.id), { replace: true, state: { refused: 'notOpen' } });
+        return;
+      }
+
+      setForbidden(enquiryRefused === 'forbidden');
 
       const refused = error instanceof ApiError && error.status === 422 ? error.fieldErrors() : {};
       const fromServer: Errors = {};
@@ -439,44 +580,72 @@ function EventForm({ organisation }: { organisation: Membership }) {
 
   return (
     <form
+      ref={formRef}
       className="ev-new-form"
       noValidate
       aria-busy={busy}
       onSubmit={(submit) => void create(submit)}
     >
+      {from != null && <FilledNotice client={from.clientName ?? ''} />}
+      {assistant?.panel}
       <FormBlock title={t('eventForm.aboutHeading')}>
-        <EditText
-          id="event-name"
-          label={t('eventForm.name')}
-          value={draft.name}
-          error={errors.name ?? null}
-          help={t('eventForm.nameCount', { count: nameLength, most: EVENT_NAME_MAXIMUM })}
-          input={{ autoComplete: 'off', ...offField(busy) }}
-          onChange={(name) => edit('name', { name })}
-        />
-        <Select
-          id="event-type"
-          label={t('eventForm.type')}
-          value={draft.type}
-          choices={types.map((one) => [one.value, one.label] as const)}
-          error={errors.type}
-          off={busy}
-          onChange={(value) => edit('type', { type: isEventType(value) ? value : '' })}
-        />
+        <Proposable assistant={assistant} field="name">
+          <EditText
+            id="event-name"
+            label={t('eventForm.name')}
+            value={draft.name}
+            error={errors.name ?? null}
+            help={t('eventForm.nameCount', { count: nameLength, most: EVENT_NAME_MAXIMUM })}
+            input={{ autoComplete: 'off', ...offField(busy) }}
+            onChange={(name) => {
+              assistant?.touch('name');
+              edit('name', { name });
+            }}
+          />
+        </Proposable>
+        <Proposable assistant={assistant} field="type">
+          <Select
+            id="event-type"
+            label={t('eventForm.type')}
+            value={draft.type}
+            choices={types.map((one) => [one.value, one.label] as const)}
+            error={errors.type}
+            off={busy}
+            onChange={(value) => {
+              assistant?.touch('type');
+              edit('type', { type: isEventType(value) ? value : '' });
+            }}
+          />
+        </Proposable>
       </FormBlock>
 
       <FormBlock title={t('eventHosts.heading')}>
-        <HostFields
-          rows={hosts}
-          errors={hostErrors}
-          keep={false}
-          off={busy}
-          inputId={hostInputId}
-          onRows={editHosts}
-          onEdited={(key) => setHostErrors((previous) => ({ ...previous, [key]: undefined }))}
-          onLeave={leaveHost}
-        />
+        <Proposable
+          assistant={assistant}
+          field="host"
+          controls={() => [document.getElementById(proposedControl('host', hosts))]}
+        >
+          <HostFields
+            rows={hosts}
+            errors={hostErrors}
+            keep={false}
+            off={busy}
+            inputId={hostInputId}
+            onRows={editHosts}
+            onEdited={(key) => setHostErrors((previous) => ({ ...previous, [key]: undefined }))}
+            onLeave={leaveHost}
+          />
+        </Proposable>
       </FormBlock>
+
+      {filled?.lead != null && (
+        <LeadBlock
+          organisationId={organisation.id}
+          proposed={filled.lead}
+          off={busy}
+          onLead={setLead}
+        />
+      )}
 
       <FormBlock title={t('eventForm.coverHeading')}>
         <div className="ev-new-frame">
@@ -561,7 +730,7 @@ function EventForm({ organisation }: { organisation: Membership }) {
       </FormBlock>
 
       <FormBlock title={t('eventForm.whenHeading')}>
-        <div className="ev-new-when">
+        <Proposable assistant={assistant} field="start" className="ev-new-when">
           <DateTime
             id="event-start"
             legend={t('eventForm.starts')}
@@ -571,13 +740,14 @@ function EventForm({ organisation }: { organisation: Membership }) {
             off={busy}
             onChange={(wall) => {
               setMoved(null);
+              assistant?.touch('start');
               moveStart({ startDate: wall.date, startTime: wall.time });
             }}
           />
           {error('event-start-error', errors.startsAt)}
           <Gap id="event-start-gap" line={startSkipped} />
-        </div>
-        <div className="ev-new-when">
+        </Proposable>
+        <Proposable assistant={assistant} field="end" className="ev-new-when">
           <DateTime
             id="event-end"
             legend={t('eventForm.ends')}
@@ -591,6 +761,7 @@ function EventForm({ organisation }: { organisation: Membership }) {
             off={busy}
             onChange={(wall) => {
               setMoved(null);
+              assistant?.touch('end');
               if (wall.date !== draft.endDate) setEndChosen(wall.date !== '');
               moveEnd({ endDate: wall.date, endTime: wall.time });
             }}
@@ -607,63 +778,82 @@ function EventForm({ organisation }: { organisation: Membership }) {
             </p>
           )}
           <Gap id="event-end-gap" line={endSkipped} />
-        </div>
+        </Proposable>
       </FormBlock>
 
       <FormBlock title={t('eventForm.venueHeading')}>
-        <VenueFields
-          venue={venue}
-          errors={errors}
-          zone={timeZone}
-          off={busy}
-          ids={{
-            name: 'event-venue-name',
-            address: 'event-venue-address',
-            note: 'event-arrival-note',
-          }}
-          onVenue={(change) => {
-            setVenue((previous) => ({ ...previous, ...change }));
-            setErrors((previous) => ({
-              ...previous,
-              ...('name' in change ? { venueName: undefined } : {}),
-              ...('address' in change ? { venueAddress: undefined } : {}),
-              ...(change.note != null && !arrivalNoteTooLong(change.note)
-                ? { arrivalNote: undefined }
-                : {}),
-            }));
-            setUnsent(0);
-            setStatus((was) => (was === 'failed' ? 'editing' : was));
-          }}
-          onUseZone={(zone) => {
-            setTimeZone(zone);
-            setErrors((previous) => ({ ...previous, timeZone: undefined }));
-          }}
-        />
+        <Proposable
+          assistant={assistant}
+          field="venueName"
+          controls={() => [document.getElementById('event-venue-name')]}
+        >
+          <VenueFields
+            venue={venue}
+            errors={errors}
+            zone={timeZone}
+            off={busy}
+            ids={{
+              name: 'event-venue-name',
+              address: 'event-venue-address',
+              note: 'event-arrival-note',
+            }}
+            onVenue={(change) => {
+              if ('name' in change) assistant?.touch('venueName');
+              setVenue((previous) => ({ ...previous, ...change }));
+              setErrors((previous) => ({
+                ...previous,
+                ...('name' in change ? { venueName: undefined } : {}),
+                ...('address' in change ? { venueAddress: undefined } : {}),
+                ...(change.note != null && !arrivalNoteTooLong(change.note)
+                  ? { arrivalNote: undefined }
+                  : {}),
+              }));
+              setUnsent(0);
+              setStatus((was) => (was === 'failed' ? 'editing' : was));
+            }}
+            onUseZone={(zone) => {
+              assistant?.touch('timeZone');
+              setTimeZone(zone);
+              setErrors((previous) => ({ ...previous, timeZone: undefined }));
+            }}
+          />
+        </Proposable>
       </FormBlock>
 
       <FormBlock title={t('eventForm.zoneHeading')}>
         <div className="ev-new-pair">
-          <ZoneField
-            id="event-time-zone"
-            label={t('eventForm.timeZone')}
-            held={organisation.timezone}
-            value={timeZone}
-            error={errors.timeZone}
-            help={t('eventPage.timesIn', { timeZone })}
-            off={busy}
-            onChange={(value) => {
-              setTimeZone(value);
-              setErrors((previous) => ({ ...previous, timeZone: undefined }));
-              touched();
-            }}
-          />
+          <Proposable
+            assistant={assistant}
+            field="timeZone"
+            controls={() => [document.getElementById('event-time-zone')]}
+          >
+            <ZoneField
+              id="event-time-zone"
+              label={t('eventForm.timeZone')}
+              held={organisation.timezone}
+              value={timeZone}
+              error={errors.timeZone}
+              help={t('eventPage.timesIn', { timeZone })}
+              off={busy}
+              onChange={(value) => {
+                assistant?.touch('timeZone');
+                setTimeZone(value);
+                setErrors((previous) => ({ ...previous, timeZone: undefined }));
+                touched();
+              }}
+            />
+          </Proposable>
           <Select
             id="event-currency"
             label={t('eventForm.currency')}
             value={currency}
             choices={currencies.map((one) => [one.value, one.label] as const)}
             error={errors.currency}
-            help={t('eventForm.defaultsHint', { name: organisation.name })}
+            help={
+              filled?.currencyFrom === 'budget'
+                ? t('enquiryEvent.fromBudget')
+                : t('eventForm.defaultsHint', { name: organisation.name })
+            }
             off={busy}
             onChange={(value) => {
               setCurrency(value);
@@ -674,8 +864,12 @@ function EventForm({ organisation }: { organisation: Membership }) {
         </div>
       </FormBlock>
 
+      {assistant?.tail}
+
       <div className="ev-new-foot">
-        {status === 'failed' && <Broken>{t('eventForm.notCreated')}</Broken>}
+        {status === 'failed' && (
+          <Broken>{forbidden ? t('enquiryEvent.forbidden') : t('eventForm.notCreated')}</Broken>
+        )}
         {unsent > 0 && (
           <p className="desk-error" role="alert">
             <Glyph name="alert" size={15} weight={2.2} />
@@ -705,9 +899,26 @@ function EventForm({ organisation }: { organisation: Membership }) {
           onGo={leave.asking.go}
         />
       )}
+      {assistant?.ask}
       {readOnly.dialog}
     </form>
   );
+}
+
+const PROPOSED_CONTROLS: Record<Exclude<DraftField, 'host'>, string> = {
+  name: 'event-name',
+  type: 'event-type',
+  start: 'event-start-date',
+  end: 'event-end-date',
+  venueName: 'event-venue-name',
+  timeZone: 'event-time-zone',
+};
+
+/** The control a proposed field's Accept, Dismiss and Check them put focus on. */
+function proposedControl(field: DraftField, hosts: readonly HostRow[]): string {
+  const first = hosts[0];
+
+  return field === 'host' ? (first == null ? '' : hostInputId(first)) : PROPOSED_CONTROLS[field];
 }
 
 /** What a start or end in the clocks' gap is saved as, in a region that is there before the line is, so it is read out (sc-10638). */

@@ -1,3 +1,4 @@
+import type { FloorBox as Box } from '@soirely/domain';
 import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react';
 
 import { WheelchairGlyph } from './RoomFeatures.tsx';
@@ -32,14 +33,13 @@ import {
 } from './seating.ts';
 import {
   type Anchor,
-  type Box,
   PILL_STEP,
   clearStack,
   pillBox,
   roundPlaces,
   squarePlaces,
   stackPlaces,
-} from './pillStacks.ts';
+} from '../routes/app/events/seatingPills.ts';
 import {
   type Banner,
   CAPTION_FONT,
@@ -68,6 +68,8 @@ export interface Look {
   label?: { id: string; i: number } | null;
   /** sc-1364: each table's broken notes, as the tag's short words and the full words read out. */
   notes?: ReadonlyMap<string, { tag: string; words: string }> | undefined;
+  /** Who proposed a table's dashed seats, said after its name. */
+  proposedWords?: string | undefined;
 }
 
 export interface RoomHands {
@@ -782,7 +784,11 @@ function ItemDrawing({
         faint
           ? undefined
           : [
-              itemName(plan, item, (proposed ? SW.tableProposed : '') + chosenWords(choices)),
+              itemName(
+                plan,
+                item,
+                (proposed ? (look.proposedWords ?? SW.tableProposed) : '') + chosenWords(choices),
+              ),
               note?.words,
             ]
               .filter(Boolean)
@@ -951,7 +957,7 @@ function wordsWide(words: string): number {
   return words.length * 7;
 }
 
-export type { Box } from './pillStacks.ts';
+export type { Box };
 
 /** An item's outline on screen, chairs included, as its rotation leaves it. */
 function footprint(item: Item, s: number, ox: number, oy: number): Box {

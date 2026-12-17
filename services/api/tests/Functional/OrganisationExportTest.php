@@ -86,6 +86,7 @@ final class OrganisationExportTest extends ApiTestCase
         'guests' => ['id', 'event_id', 'host_id', 'full_name', 'email', 'mobile', 'reply', 'replied_at', 'guest_group_id', 'allergens', 'diets', 'access_needs', 'needs_note', 'created_at'],
         'guest_groups' => ['id', 'event_id', 'name', 'created_at'],
         'guest_messages' => ['id', 'event_id', 'audience', 'subject', 'body', 'created_by_name', 'created_at'],
+        'inbound_messages' => ['id', 'event_id', 'guest_id', 'channel', 'kind', 'sender', 'body', 'attachments_dropped', 'received_at'],
         'saved_audiences' => ['id', 'event_id', 'name', 'conditions', 'created_at'],
         'seating_plans' => ['id', 'event_id', 'room_name', 'width_cm', 'length_cm', 'shared_at', 'share_by', 'created_at'],
         'seating_sections' => ['id', 'event_id', 'plan_id', 'name', 'colour'],
@@ -95,6 +96,7 @@ final class OrganisationExportTest extends ApiTestCase
         'seating_seats' => ['id', 'event_id', 'plan_id', 'section_id', 'name', 'unusable', 'x_cm', 'y_cm'],
         'seat_assignments' => ['event_id', 'guest_id', 'full_name', 'table_id', 'row_id', 'seat_id', 'seat'],
         'seating_notes' => ['id', 'event_id', 'guest_id', 'other_guest_id', 'kind'],
+        'seating_layouts' => ['id', 'name', 'room', 'tables', 'seats', 'saved_by', 'created_at'],
         'menu_courses' => ['id', 'event_id', 'position', 'name', 'served_time', 'guests_choose', 'skippable'],
         'menu_course_items' => ['course_id', 'position', 'name'],
         'menu_dishes' => ['id', 'course_id', 'library_dish_id', 'position', 'name', 'description', 'allergens', 'diets', 'cost_minor', 'cost_currency'],
@@ -153,31 +155,46 @@ final class OrganisationExportTest extends ApiTestCase
         'contract_invoices' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov); the PDFs are Paddle's",
         'contracts' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'credit_ledger_entries' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
+        'credit_corrections' => "billing: Soirely's own records of support's corrections, which reach the organisation as ledger lines (sc-147455)",
+        'credits_warnings' => 'notifications: a warning that an automatic send is short of credits (sc-163882)',
         'credit_pack_purchases' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'contract_saves' => "billing: Soirely's own bookkeeping of a contract save in flight, settled within hours (sc-121152)",
+        'contract_card_cancels' => "billing: Soirely's own bookkeeping of a card subscription's cancel in flight, kept until Paddle confirms it (sc-170199)",
         'cue_text_codes' => 'the codes texted for a cue link, kept with no number for its caps and charges (sc-14611)',
         'cue_text_numbers' => "a cue owner's own phone number, erased by the night's end (sc-14611)",
         'cue_texts' => "credits set aside for texts to a cue owner's number, gone with the number (sc-14611)",
         'doctrine_migration_versions' => "Soirely's own records",
         'email_soft_bounces' => "Soirely's own records",
         'email_suppressions' => "Soirely's own records",
+        'conversation_dones' => 'working state: which conversations a host marked done (sc-3976)',
+        'conversation_senders' => 'working state: routing rules for future inbound messages (sc-3976)',
+        'event_reply_addresses' => 'opaque tokens that route inbound mail to an event (sc-3976)',
         'event_changes' => 'change history',
+        'event_change_notice_order' => 'working state: orders untold changes in the banner (sc-4330)',
         'event_covers' => 'photos',
         'event_links' => 'a link that opens without signing in',
         'door_code_redemptions' => 'a link that opens without signing in',
         'door_codes' => 'a link that opens without signing in',
         'event_mutes' => "notifications: one person's, or deliveries",
+        'event_untold_dismissals' => 'working state: tracks which untold changes the host dismissed (sc-4330)',
+        'guest_pending_notices' => 'working state: changes awaiting a decision to notify a guest (sc-4330)',
         'guest_reply_changes' => 'change history',
+        'guest_told' => 'delivery bookkeeping: the last event details a guest was told (sc-4330)',
         'included_credit_grants' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'invoices' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'provider_app_attempts' => "sign-in credentials (sc-611's rule)",
         'support_grants' => "Soirely's own records",
+        'support_overrides' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov); the audit log carries each one (sc-147454)",
+        'terms_acceptances' => "Soirely's own records: its evidence of who accepted its Terms, whose contact details no endpoint returns (sc-154600)",
         'text_stops' => "Soirely's own records",
+        'unsent_deletions' => "Soirely's own records: ids and times waiting for the record a restore replays (sc-156088)",
         'text_stop_lifts' => 'a keyed hash only, in no export',
         'staff_stop_links' => 'a keyed hash only, in no export: a staff text\'s stop link, which names a number, not a person (sc-77904)',
         'guest_suppressions' => 'a keyed hash only, in no export: the guest\'s details show the opt-outs of the addresses on record (pm, 25 Nov, sc-3942; sc-3969)',
         'guest_whatsapp_consents' => 'a keyed hash only, in no export: the guest\'s details show the agreement in force on the number on record (sc-3950)',
         'guest_reply_looks' => "notifications: one person's, or deliveries",
+        'guest_message_looks' => 'notifications: first-open receipts for messages delivered on a guest page (sc-3978)',
+        'guest_message_tolds' => 'notifications: deliveries, a guest marked as told in person standing for one (sc-3966)',
         'proposed_seats' => "Auto-seat's proposal: working state nobody has accepted, read as free chairs (sc-4019)",
         'seat_proposals' => "Auto-seat's proposal: working state nobody has accepted, read as free chairs (sc-4019)",
         'guest_requests' => "the night's service as it ran: its working state, like the run of show's presses",
@@ -185,6 +202,10 @@ final class OrganisationExportTest extends ApiTestCase
         'known_devices' => "sign-in credentials (sc-611's rule)",
         'membership_transitions' => 'change history',
         'staff_link_texts' => "notifications: each text of a staff link, carrying the link's token only in the delivery",
+        'sms_price_reads' => 'what Twilio charges to text a country, no organisation\'s data (sc-148721)',
+        'whatsapp_rate_cards' => 'what Meta charges for a WhatsApp message, no organisation\'s data (sc-149052)',
+        'whatsapp_subsidy_months' => "Soirely's monthly WhatsApp subsidy cap across all organisations (sc-46367)",
+        'whatsapp_subsidised_messages' => "Soirely's own records of the Meta charges it covers for WhatsApp tap replies (sc-46367)",
         'shift_texts' => 'notifications: each change notice texted to a person on the staff, and where its delivery stands (sc-96965)',
         'notification_deliveries' => "notifications: one person's, or deliveries",
         'notification_items' => "notifications: one person's, or deliveries",
@@ -199,6 +220,7 @@ final class OrganisationExportTest extends ApiTestCase
         'owner_claims' => 'change history',
         'password_reset_tokens' => "sign-in credentials (sc-611's rule)",
         'password_set_codes' => "sign-in credentials (sc-611's rule)",
+        'payment_refunds' => "billing: Soirely's own records of support's refunds, which Paddle carries out and the invoice shows (sc-147456)",
         'payment_reminder_send_rows' => "notifications: one person's, or deliveries",
         'payment_reminder_sends' => "notifications: one person's, or deliveries",
         'pending_registrations' => "a person's own account (sc-611's rule)",
@@ -213,6 +235,8 @@ final class OrganisationExportTest extends ApiTestCase
         'refresh_tokens' => "sign-in credentials (sc-611's rule)",
         'shift_absences' => "the night's service as it ran: its working state, cleared on clock-in (sc-112434)",
         'schedule_presses' => "change history: the run of show's presses",
+        'seating_arrangement_saves' => 'the keys and item versions used to confirm earlier saves during Floor plan recovery (sc-5029)',
+        'service_asks' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_cues' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_firings' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_items' => "the night's service as it ran: its working state, like the run of show's presses",
@@ -232,8 +256,10 @@ final class OrganisationExportTest extends ApiTestCase
         'sign_in_proofs' => "sign-in credentials (sc-611's rule)",
         'passkey_challenges' => "sign-in credentials (sc-611's rule)",
         'passkeys' => "sign-in credentials (sc-611's rule)",
+        'station_spells' => "the night's service as it ran: who stood where and when, for How service went (sc-4029)",
         'subscription_changes' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'subscriptions' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
+        'trials' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'two_factor_challenges' => "sign-in credentials (sc-611's rule)",
         'two_factor_factors' => "sign-in credentials (sc-611's rule)",
         'two_factor_recoveries' => "sign-in credentials (sc-611's rule)",
@@ -284,6 +310,16 @@ final class OrganisationExportTest extends ApiTestCase
         ]);
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
 
+        $reply = $this->row('inbound_messages', [
+            'event_id' => $eventId,
+            'channel' => 'email',
+            'kind' => 'message',
+            'sender' => 'bisi@example.com',
+            'body' => 'Thank you for the invitation.',
+            'provider_id' => 'provider-message-reference',
+            'received_at' => '2026-10-17 12:00:00',
+        ]);
+
         $files = $this->archive();
 
         self::assertSame(['archive.json', ...Vec\map(Vec\keys(self::TABLES), static fn (string $table): string => $table . '.csv')], Vec\keys($files));
@@ -309,6 +345,17 @@ final class OrganisationExportTest extends ApiTestCase
             [['Bísí Adéwálé', 'bisi@example.com', '+2348031234567', null, 'noReply'], ['Tunde Adéwálé', null, null, $guests[0]['id'], 'noReply']],
             Vec\map($guests, static fn (array $row): array => [$row['full_name'], $row['email'], $row['mobile'], $row['host_id'], $row['reply']]),
         );
+        self::assertSame([[
+            'id' => $reply,
+            'event_id' => $eventId,
+            'guest_id' => null,
+            'channel' => 'email',
+            'kind' => 'message',
+            'sender' => 'bisi@example.com',
+            'body' => 'Thank you for the invitation.',
+            'attachments_dropped' => 0,
+            'received_at' => '2026-10-17T12:00:00Z',
+        ]], $json['inbound_messages']);
 
         foreach (self::TABLES as $table => $columns) {
             $lines = Str\split(Str\trim(Str\strip_prefix($files[$table . '.csv'], "\u{FEFF}")), "\r\n");
@@ -352,6 +399,7 @@ final class OrganisationExportTest extends ApiTestCase
         $unnamed = Type\string()->coerce($connection->fetchOne("SELECT c.id FROM guests c JOIN guests h ON h.id = c.host_id WHERE h.full_name = 'Plus One Host'"));
         $connection->executeStatement("UPDATE guests SET position = 1000 WHERE full_name = 'Plus One Host'");
         $this->row('seating_notes', ['event_id' => $eventId, 'guest_id' => $guest, 'other_guest_id' => $unnamed, 'kind' => 'apart']);
+        $this->row('seating_layouts', ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'name' => 'Hall A, banquet', 'name_key' => 'hall a, banquet', 'room' => '{"widthCm":2000}', 'tables' => 1, 'seats' => 8, 'saved_by_id' => $this->owner->getId()->toRfc4122(), ...$stamps]);
 
         $library = $this->row('dishes', ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'name' => 'Moi moi', 'allergens' => '["eggs"]', 'diets' => '[]', 'last_price_minor' => 250000, 'last_price_currency' => 'NGN', 'used_by_event' => true, 'archived_at' => '2026-10-15 08:00:00', ...$stamps]);
         $this->row('dish_variants', ['dish_id' => $library, 'name' => 'Small', 'for_children' => true, 'allergens' => '["eggs"]', 'diets' => '[]', 'position' => 1, ...$stamps]);
@@ -395,6 +443,7 @@ final class OrganisationExportTest extends ApiTestCase
         self::assertSame('A', $table('seating_rows')[0]['label']);
         self::assertSame('Lectern', $table('seating_seats')[0]['name']);
         self::assertSame([[$note, $eventId, $guest, $companion, 'together']], Vec\map($table('seating_notes'), static fn (array $row): array => Vec\values($row)), 'a note whose guest is removed or unnamed stays out');
+        self::assertSame(['Hall A, banquet', '{"widthCm": 2000}', 1, 8, 'Folake Adeyemi'], Vec\values(Dict\take(Dict\drop($table('seating_layouts')[0], 1), 5)));
         self::assertSame([$guest, 'Bísí Adéwálé', $table('seating_tables')[0]['id'], 2], [$table('seat_assignments')[0]['guest_id'], $table('seat_assignments')[0]['full_name'], $table('seat_assignments')[0]['table_id'], $table('seat_assignments')[0]['seat']]);
         self::assertSame(['Starters', '19:30', true], [$table('menu_courses')[0]['name'], $table('menu_courses')[0]['served_time'], $table('menu_courses')[0]['guests_choose']]);
         self::assertSame(['Moi moi', $library, 'eggs, fish', 'halal'], [$table('menu_dishes')[0]['name'], $table('menu_dishes')[0]['library_dish_id'], $table('menu_dishes')[0]['allergens'], $table('menu_dishes')[0]['diets']]);
@@ -975,7 +1024,7 @@ final class OrganisationExportTest extends ApiTestCase
         $this->download($this->owner, $this->latest()->getId()->toRfc4122());
 
         $actions = Vec\map(
-            self::em()->getRepository(AuditEntry::class)->findBy(['subjectType' => 'Organisation', 'subjectId' => $this->organisation->getId()], ['occurredAt' => 'ASC']),
+            self::em()->getRepository(AuditEntry::class)->findBy(['subjectType' => 'Organisation', 'subjectId' => $this->organisation->getId()], ['occurredAt' => 'ASC', 'id' => 'ASC']),
             static fn (AuditEntry $entry): string => $entry->getAction(),
         );
 

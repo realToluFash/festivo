@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { sampleEvent } from './events.ts';
 import {
   type Audience,
+  BEFORE_OFF_STATES,
   BEFORE_SENT,
   BEFORE_SENT_STATES,
   autoSendOf,
@@ -13,6 +14,8 @@ import {
   EMPTY_LINE,
   MESSAGE_STATES,
   SLOW_ANSWER_STATES,
+  CANCEL_BESIDE_STATES,
+  FOLLOW_REFUSED_STATES,
   MESSAGES_PAGES,
   MW,
   NEW_MESSAGE,
@@ -56,10 +59,14 @@ import {
   toldOf,
   waitingLine,
 } from './messages.ts';
+import { STOPPED_STATES } from './sendingStopped.ts';
+import { SENT_TO_MESSAGES } from './messagesTo.ts';
+import { CREDITS_WARNING_STATES } from './creditsWarning.ts';
 import { REFUSAL_STATES } from './messagesRefusals.ts';
 import { BOOK, GROUPS } from './messagesTo.ts';
 import { INVITE_STATES } from './messagesInvite.ts';
 import { NOTICE_STATES } from './messagesNotice.ts';
+import { FAILED_STATES } from './messagesFailedStates.ts';
 import { TELL_STATES } from './messagesTellStates.ts';
 import { WAITS_STATES } from './messagesWaits.ts';
 import { HELD_STATES } from './messagesHeld.ts';
@@ -67,30 +74,49 @@ import { SMS_STATES } from './messagesSms.ts';
 import { CHOOSE_STATES } from './messagesChoose.ts';
 import { BELL_STATES } from './bellFeed.ts';
 import { NOT_CANCELLED_STATES } from './messagesNotCancelled.ts';
+import { CANCELLED_AWAY_STATES } from './messagesAway.ts';
 
 const ids = (rows: readonly { id: string }[]) => rows.map((row) => row.id);
 
 describe('Messaging B · Conversations, the rules (sc-31371)', () => {
-  it('has the spec’s 42 states, the notice’s 3, Who it reached’s 8, sc-3942’s 3, sc-3960’s 13, sc-3963’s 9, sc-3950’s 3, sc-3954’s 6, sc-3976’s 17, sc-3971’s 16, sc-3946’s 7, sc-3966’s 7 more, sc-45251’s 14, sc-3978’s 6, sc-4330’s 39, sc-46343’s 19, sc-3942’s 5 refusals, its 10 Choose guests and sc-3974’s list that did not load and its 4 automatic send states, sc-83081’s bell with its 11 and sc-84143’s one, sc-115363’s 3, sc-3932’s 15, sc-134137’s 4, sc-134174’s 7, sc-4329’s 4 Before you come sends, in order, each linked once from the demo home', () => {
+  it('has the spec’s 42 states, the notice’s 3, Who it reached’s 8, sc-3942’s 3, sc-3960’s 13, sc-3963’s 9, sc-3950’s 3, sc-3954’s 6, sc-3976’s 25, sc-3971’s 16, sc-3946’s 7, sc-3966’s 7 more, sc-45251’s 14, sc-3978’s 6, sc-4330’s 48 and sc-183315’s 3 with sc-171830’s 2 WhatsApp-only waits and #182411’s 2 texts-only waits, sc-46343’s 24, sc-3942’s 5 refusals, its 10 Choose guests and sc-3974’s list that did not load and its 4 automatic send states, sc-83081’s bell with its 11 and sc-84143’s one, sc-115363’s 3, sc-3932’s 15, sc-134137’s 9, sc-134174’s 7, sc-4329’s 4 Before you come sends, sc-156159’s 5 stopped states, sc-162660’s 2 To row states, sc-163882’s 15 credits warnings, sc-3966’s 2 resends, one that left some out and one short of credits for Ask an owner, its 2 sent on their page only, sc-171229’s 5 past the hourly limit, ux #172989’s 5 New messages cancelled elsewhere, sc-172092’s 2 with Before you come switched off, sc-174692’s 2 with nobody left, sc-3976’s 3 for a message to many marked done, sc-178356’s 2 follow-ups counting only guests still on the list, sc-178811’s 2 Invitation states with a guest list that did not load, sc-163997’s check with the reminders’ SMS box, #179022’s 8 requests that did not go, sc-182975’s 3 Write it once states with a guest list that did not load, and sc-184409’s 3 follow-ups refused with nobody left, in order, each linked once from the demo home', () => {
     const keys = MESSAGE_STATES.map((one) => one.key);
 
-    expect(keys).toHaveLength(314);
-    expect(keys.slice(251, 256)).toEqual(REFUSAL_STATES.map((one) => one.key));
-    expect(keys.slice(256, 266)).toEqual(CHOOSE_STATES.map((one) => one.key));
-    expect(keys[266]).toBe('notLoaded');
-    expect(keys.slice(267, 271)).toEqual([
+    expect(keys).toHaveLength(418);
+    expect(keys.slice(286, 291)).toEqual(REFUSAL_STATES.map((one) => one.key));
+    expect(keys.slice(291, 301)).toEqual(CHOOSE_STATES.map((one) => one.key));
+    expect(keys[301]).toBe('notLoaded');
+    expect(keys.slice(302, 306)).toEqual([
       'automaticSent',
       'automaticSentOpen',
       'automaticSentLoading',
       'automaticSentBoth',
     ]);
-    expect(keys.slice(271, 284)).toEqual(['bell', ...BELL_STATES.map((one) => one.key)]);
-    expect(keys.slice(284, 299)).toEqual(HELD_STATES.map((one) => one.key));
-    expect(keys.slice(299, 303)).toEqual(SLOW_ANSWER_STATES.map((one) => one.key));
-    expect(keys.slice(303, 310)).toEqual(NOT_CANCELLED_STATES.map((one) => one.key));
-    expect(keys.slice(310)).toEqual(BEFORE_SENT_STATES.map((one) => one.key));
-    expect(keys.slice(101, 104)).toEqual(['whatsAppLine', 'checkWhatsApp', 'whatsAppRead']);
-    expect(keys.slice(104, 110)).toEqual([
+    expect(keys.slice(306, 319)).toEqual(['bell', ...BELL_STATES.map((one) => one.key)]);
+    expect(keys.slice(319, 335)).toEqual(HELD_STATES.map((one) => one.key));
+    expect(keys.slice(335, 344)).toEqual(SLOW_ANSWER_STATES.map((one) => one.key));
+    expect(keys.slice(344, 351)).toEqual(NOT_CANCELLED_STATES.map((one) => one.key));
+    expect(keys.slice(351, 355)).toEqual(BEFORE_SENT_STATES.map((one) => one.key));
+    expect(keys.slice(355, 360)).toEqual(STOPPED_STATES.map((one) => one.key));
+    expect(keys.slice(360, 362)).toEqual(['toRowAll', 'toRowSaved']);
+    expect(keys.slice(362, 379)).toEqual(CREDITS_WARNING_STATES.map((one) => one.key));
+    expect(keys.slice(379, 381)).toEqual(['resendLeftOut', 'resendShortAsk']);
+    expect(keys.slice(381, 383)).toEqual(['sentPageOnly', 'sentPageOnlyResent']);
+    expect(keys.slice(383, 388)).toEqual(CANCELLED_AWAY_STATES.map((one) => one.key));
+    expect(keys.slice(388, 390)).toEqual(BEFORE_OFF_STATES.map((one) => one.key));
+    expect(keys.slice(390, 392)).toEqual(['invitedGone', 'invitedGoneReached']);
+    expect(keys.slice(392, 395)).toEqual(['manyNeedsYou', 'manyDone', 'manyDoneReadOnly']);
+    expect(keys.slice(395, 401)).toEqual(CANCEL_BESIDE_STATES.map((one) => one.key));
+    expect(keys.slice(401, 403)).toEqual(['followFewer', 'followGone']);
+    expect(keys.slice(403, 411)).toEqual(FAILED_STATES.map((one) => one.key));
+    expect(keys.slice(411, 414)).toEqual([
+      'composeListFailed',
+      'composeListFailedAgain',
+      'composeListFailedNobody',
+    ]);
+    expect(keys.slice(414, 418)).toEqual(FOLLOW_REFUSED_STATES.map((one) => one.key));
+    expect(keys.slice(102, 105)).toEqual(['whatsAppLine', 'checkWhatsApp', 'whatsAppRead']);
+    expect(keys.slice(105, 111)).toEqual([
       'channelsWrite',
       'channelsCheck',
       'channelsCant',
@@ -98,7 +124,7 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       'channelsMany',
       'channelsNone',
     ]);
-    expect(keys.slice(110, 123)).toEqual([
+    expect(keys.slice(111, 124)).toEqual([
       'reasons',
       'trySms',
       'trySmsQuiet',
@@ -113,20 +139,20 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       'tallMessage',
       'tallFollowUp',
     ]);
-    expect(keys.slice(123, 133)).toEqual(WAITS_STATES.map((one) => one.key));
-    expect(keys.slice(133, 150)).toEqual(NOTICE_STATES.map((one) => one.key));
-    expect(keys.slice(150, 166)).toEqual(INVITE_STATES.map((one) => one.key));
-    expect(keys.slice(166, 173)).toEqual(SMS_STATES.map((one) => one.key));
-    expect(keys.slice(193, 232)).toEqual(TELL_STATES.map((one) => one.key));
+    expect(keys.slice(124, 135)).toEqual(WAITS_STATES.map((one) => one.key));
+    expect(keys.slice(135, 163)).toEqual(NOTICE_STATES.map((one) => one.key));
+    expect(keys.slice(163, 182)).toEqual(INVITE_STATES.map((one) => one.key));
+    expect(keys.slice(182, 189)).toEqual(SMS_STATES.map((one) => one.key));
+    expect(keys.slice(209, 262)).toEqual(TELL_STATES.map((one) => one.key));
     expect(keys.slice(0, 3)).toEqual(['first', 'loading', 'inUse']);
-    expect(keys.slice(6, 10)).toEqual([
+    expect(keys.slice(7, 11)).toEqual([
       'channelReply',
       'noticeCost',
       'noticeWaits',
       'noticeNotSent',
     ]);
-    expect(keys.slice(25, 28)).toEqual(['scheduled', 'invitedReached', 'sentReached']);
-    expect(keys.slice(56, 59)).toEqual(['tellPlace', 'closedDraft', 'closedEnded']);
+    expect(keys.slice(26, 29)).toEqual(['scheduled', 'invitedReached', 'sentReached']);
+    expect(keys.slice(57, 60)).toEqual(['tellPlace', 'closedDraft', 'closedEnded']);
     expect(keys.slice(keys.indexOf('insert'), keys.indexOf('insert') + 17)).toEqual([
       'insert',
       'previewAs',
@@ -146,7 +172,7 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       'editCancelled',
       'editTooLate',
     ]);
-    expect(new Set(keys).size).toBe(314);
+    expect(new Set(keys).size).toBe(418);
     expect(
       MESSAGES_PAGES.flatMap((page) => page.states.map((one) => one.to)).filter(
         (to) => !to.includes('/messages/automatic'),
@@ -175,7 +201,9 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       title: 'm.dubois@orange.fr',
       tag: { word: 'Not matched' },
     });
-    expect(sections.needs[4]?.line).toBe('To all guests · 11 people didn’t get it');
+    expect(sections.needs[4]?.line).toBe(
+      'To all guests · Folake Adeyemi · Email and SMS · Reached 131 of 142',
+    );
     expect(sections.done[0]?.line).toBe(
       'On their page · Thank you, see you Thursday! · Done by Folake Adeyemi',
     );
@@ -300,6 +328,23 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     expect(changed(ticked, { kind: 'tick' }).outs[0]?.stage).toBe('sending');
   });
 
+  it('puts a sent scheduled message that missed people in Needs you, tagged Not reached', () => {
+    const seed = seedOf('editSent');
+    const sent = {
+      ...seed,
+      scheds: seed.scheds.map((one) => ({ ...one, outcome: 'sent' as const })),
+    };
+    const sections = sectionsOf(sent, GROUPS);
+    const row = sections.needs.find((one) => one.id === 'sched');
+
+    expect(row).toMatchObject({
+      line: 'To Guests who… Is coming · Folake Adeyemi · Email and SMS · Reached 94 of 96',
+      tag: { kind: 'waiting', word: 'Not reached · 2' },
+    });
+    expect(ids(sections.needs)).toEqual(['sched', 'ines', 'lucia', 'kwame', 'unknown', 'parking']);
+    expect(ids(sections.done)).not.toContain('sched');
+  });
+
   it('names a message with no Subject by its first line, shortened, and keeps a follow-up after the sent one', () => {
     expect(outTitle({ subject: '', body: NEW_MESSAGE.body })).toBe(
       'Greeting, a few things before Thursday…',
@@ -309,9 +354,43 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     ).toBe('Bring a coat.');
     expect(rowsInOrder(sectionsOf(seedOf('followUp'), GROUPS))[0]).toMatchObject({
       title: 'Parking and the dress code',
-      line: 'Follow-up · Reached 20 of 96 so far',
+      line: 'Follow-up · To Guests who… Is coming · Folake Adeyemi · Email and SMS · Reached 20 of 96 so far',
       when: '10:05',
     });
+
+    const followUp = seedOf('followUp').outs[1];
+
+    const underEach = [
+      ['parking', 'To all guests', 142],
+      ['invite', 'To all guests', 142],
+      ['receipts', 'To all guests', 142],
+      ['replyBy', 'To Guests who… Hasn’t replied · Is in group: Family', 6],
+    ] as const;
+
+    for (const [thread, audience, count] of underEach) {
+      const busy = seedOf('followUp');
+      const to = thread === 'replyBy' ? SENT_TO_MESSAGES.replyBy.to : ({ kind: 'all' } as const);
+      const under = (stage: 'countdown' | 'sending') =>
+        rowOf(
+          {
+            ...busy,
+            outs: followUp == null ? [] : [{ ...followUp, thread, to, stage, left: 7, soFar: 2 }],
+          },
+          thread,
+          GROUPS,
+        );
+
+      expect(under('countdown')).toMatchObject({
+        line: 'Follow-up · Sending in 7…',
+        when: followUp?.at,
+      });
+      expect(under('sending').line).toBe(
+        `Follow-up · ${audience} · Folake Adeyemi · Email and SMS · Reached 2 of ${count} so far`,
+      );
+    }
+    expect(rowOf(seedOf('followUp'), 'invite', GROUPS).line).toBe(
+      'To all guests · Folake Adeyemi · Email and SMS · Reached 140 of 142',
+    );
 
     const sent = changed(seedOf('sent'), {
       kind: 'compose',
@@ -417,6 +496,24 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     ]);
     expect(lines(wedding, named(null))).toEqual([]);
     expect(lines({ ...wedding, venue: null }, { ...wedding, venue: null })).toEqual([]);
+  });
+
+  it('puts a message to many marked done at the top of Done, above a message sent since, as the app does', () => {
+    const writing = changed(seedOf('manyNeedsYou'), { kind: 'compose', draft: draftOf(COMING) });
+    let sent = changed(writing, { kind: 'go' });
+
+    for (let second = 0; second < 10; second += 1) sent = changed(sent, { kind: 'tick' });
+    sent = changed(sent, { kind: 'stage', from: 'sending', to: 'sent' });
+    sent = changed(sent, { kind: 'open', id: 'parking' });
+    sent = changed(sent, { kind: 'done', id: 'new', at: '10:04' });
+    expect(ids(sectionsOf(sent, GROUPS).done)[0]).toBe('new');
+
+    const done = sectionsOf(
+      changed(sent, { kind: 'done', id: 'parking', at: '10:05' }),
+      GROUPS,
+    ).done;
+
+    expect(ids(done).slice(0, 2)).toEqual(['parking', 'new']);
   });
 
   it('moves a conversation to Done and back, and a reply that arrives to the top', () => {
@@ -565,6 +662,8 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
     expect(resendOf(reached, 'parking', TICKS, GROUPS)).toEqual({
       waiting: 11,
       count: 3,
+      inProgress: 0,
+      held: 0,
       unconfirmed: 2,
       still: 8,
       cant: [
@@ -572,6 +671,9 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
         'Sophie Laurent · Unsubscribed · Stopped texts',
       ],
       credits: 2,
+      whatsAppCredits: 0,
+      texts: 2,
+      whatsApps: 0,
     });
     expect(resendOf(later, 'parking', TICKS, GROUPS)).toMatchObject({ count: 4, still: 7 });
   });
@@ -643,6 +745,8 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
     expect(resendOf(seedOf('resendInvited'), 'invite', TICKS, GROUPS)).toEqual({
       waiting: 2,
       count: 0,
+      inProgress: 0,
+      held: 0,
       unconfirmed: 0,
       still: 2,
       cant: [
@@ -650,6 +754,9 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
         'Mei Lin Chen · No email address · No phone number',
       ],
       credits: 0,
+      whatsAppCredits: 0,
+      texts: 0,
+      whatsApps: 0,
     });
     expect(resendOf(seedOf('resendSent'), 'new', TICKS, GROUPS)).toMatchObject({
       waiting: 2,
@@ -667,6 +774,31 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
         GROUPS,
       ).waiting,
     ).toBe(1);
+  });
+
+  it('names why each one still can’t be told on the ticked channels only', () => {
+    const cant = (state: 'resendSent' | 'resendLeftOut', email: boolean, sms: boolean) =>
+      resendOf(
+        seedOf(state),
+        state === 'resendSent' ? 'new' : 'parking',
+        { email, sms, whatsApp: false },
+        GROUPS,
+      ).cant;
+
+    expect(cant('resendSent', true, false)).toEqual([
+      'Tomás Ferreira · Address is bouncing',
+      'Joaquín Ruiz · No email address',
+    ]);
+    expect(cant('resendSent', false, true)).toEqual([
+      'Tomás Ferreira · No phone number',
+      'Joaquín Ruiz · No phone number',
+    ]);
+    expect(cant('resendLeftOut', true, true)).toEqual([
+      'Tomás Ferreira · This address doesn’t exist (5.1.1) · No phone number',
+      'Diego Herrera · Reported an earlier email as spam · Stopped texts',
+      'Joaquín Ruiz · No email address · No phone number',
+      'Mei Lin Chen · No email address · No phone number',
+    ]);
   });
 
   it('counts a person in a resend once a new address is saved, Send again or Not now or neither', () => {
@@ -920,6 +1052,7 @@ describe('Messaging B · WhatsApp only to guests who agreed (sc-3950)', () => {
     expect(read.present).not.toContain('parking');
     expect(rowOf(read, 'receipts', GROUPS)).toMatchObject({
       title: 'Parking at The Landmark',
+      line: 'To all guests · Folake Adeyemi · Email and WhatsApp · Reached 124 of 142',
       tag: { word: 'Not reached · 18' },
     });
   });
@@ -984,5 +1117,82 @@ describe('A day’s Before you come, sent (sc-4329)', () => {
       'SMS · Delivered',
     ]);
     expect(['Kwame Mensah', 'Lucía Ortega'].map(last)).toEqual(['SMS · Held', 'WhatsApp · Held']);
+  });
+});
+
+describe('Before you come’s resend, sent (sc-159881)', () => {
+  const rowOfName = (inbox: ReturnType<typeof seedOf>, name: string) =>
+    whoOf(inbox, 'before', 'auto', GROUPS)
+      .groups.flatMap((group) => group.people.map((one) => ({ ...one, group: group.key })))
+      .find((one) => one.name === name);
+  const linesOfName = (inbox: ReturnType<typeof seedOf>, name: string) =>
+    rowOfName(inbox, name)?.lines.map((line) => [line.word, line.why].filter(Boolean).join(' · '));
+  const idOf = (inbox: ReturnType<typeof seedOf>, name: string) => rowOfName(inbox, name)?.id ?? '';
+
+  it('emails an added address and texts the same guest when both are ticked, taking what the check showed', () => {
+    const seeded = seedOf('beforeSentEmailOnly');
+    const added = changed(seeded, {
+      kind: 'fixed',
+      id: idOf(seeded, 'Joaquín Ruiz'),
+      thread: 'auto',
+      fix: 'addEmail',
+      address: 'j@example.com',
+    });
+    const ticks = { email: true, sms: true, whatsApp: false };
+    const check = resendOf(added, 'auto', ticks, GROUPS, 'before');
+    const sent = changed(added, { kind: 'resent', thread: 'auto', ticks });
+
+    expect(check.count).toBe(3);
+    expect(check.texts).toBe(3);
+    expect(added.balance - sent.balance).toBe(check.credits);
+    expect(linesOfName(sent, 'Joaquín Ruiz')).toEqual([
+      'SMS · Sent · 09:41',
+      'Email · Sent · 09:44 · j@example.com',
+    ]);
+    expect(linesOfName(sent, 'Mei Lin Chen')).toEqual([
+      'SMS · Waiting until 09:00, their time',
+      'No email address',
+    ]);
+    expect(rowOfName(sent, 'Joaquín Ruiz')?.group).toBe('inProgress');
+  });
+
+  it('tells a guest who agreed to WhatsApp there, at their country’s credits', () => {
+    const seeded = seedOf('beforeSentEmailOnly');
+    const ticks = { email: true, sms: true, whatsApp: true };
+    const check = resendOf(seeded, 'auto', ticks, GROUPS, 'before');
+    const sent = changed(seeded, { kind: 'resent', thread: 'auto', ticks });
+
+    expect(check.whatsApps).toBe(1);
+    expect(check.whatsAppCredits).toBeGreaterThan(0);
+    expect(seeded.balance - sent.balance).toBe(check.credits);
+    expect(linesOfName(sent, 'Chidi Okeke')?.[0]).toBe('WhatsApp · Sending…');
+  });
+
+  it('gives each still left the true reason for each ticked channel', () => {
+    const seeded = seedOf('beforeSentEmailOnly');
+    const emailAndWhatsApp = resendOf(
+      seeded,
+      'auto',
+      { email: true, sms: false, whatsApp: true },
+      GROUPS,
+      'before',
+    );
+
+    expect(emailAndWhatsApp.cant.some((line) => line.startsWith('Chidi Okeke'))).toBe(false);
+    expect(emailAndWhatsApp.cant).toContain(
+      'Joaquín Ruiz · No email address · Has not agreed to WhatsApp',
+    );
+  });
+
+  it('counts the record’s row in All messages as its Who it reached does, marks included', () => {
+    const seeded = seedOf('beforeSentEmailOnly');
+    const marked = changed(seeded, {
+      kind: 'toldInPerson',
+      id: idOf(seeded, 'Joaquín Ruiz'),
+      thread: 'auto',
+    });
+
+    expect(rowOf(seeded, 'auto', GROUPS).line).toBe('Email · Reached 9 of 12');
+    expect(rowOf(marked, 'auto', GROUPS).line).toBe('Email · Reached 10 of 12');
   });
 });

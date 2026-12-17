@@ -1,9 +1,11 @@
 import { ApiError, type OrganisationEvent } from '@soirely/api-client';
 import {
   type Analysis,
+  type Bulks,
   type Decisions,
   IMPORT_FILTERS,
   IMPORT_MEANINGS,
+  IMPORT_ROWS_MOST,
   type ImportColumn,
   type ImportContext,
   type ImportFilter,
@@ -12,11 +14,16 @@ import {
   type ImportPlan,
   type ImportProblem,
   type ImportVerb,
+  type LikeOffer,
   type LimitRefusal,
   type ReadSheet,
+  type RowFate,
+  type PastedGuestRow,
   type Refusals,
   type SheetRefusal,
   analyse,
+  analysePastedImport,
+  applyLike,
   chooseMeaning,
   columnCounts,
   columnsMissing,
@@ -27,19 +34,26 @@ import {
   firstColumnMissing,
   fixId,
   fixesOf,
+  forgetProblem,
   goneGuests,
   importCounts,
   importVerbOf,
+  likeCounts,
+  likeOffer,
+  likeProblems,
   limitRefusalOf,
   numberFormat,
   planOf,
   addRefusals,
+  readPastedGuestRows,
   refusedRows,
   sheetRefusal,
+  shownHeld,
   shownPhase,
   shownProblems,
   undecide,
   undecideRefused,
+  undoPress,
   withRefusals,
 } from '@soirely/domain';
 import {
@@ -74,6 +88,7 @@ import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
 import { canOn } from '../../../session.ts';
 import { writingToGuests } from './messagesArea.ts';
 import { ImportRunsLayers, ImportsSoFar } from './ImportsSoFar.tsx';
+import { GuestImportPasteBox } from './GuestImportPasteBox.tsx';
 import { MovedHere } from './MovedHere.tsx';
 import { useImportRuns } from './useImportRuns.ts';
 import '../../../components/SettingsParts.css';
@@ -84,6 +99,7 @@ import './guestImport.css';
 type Step = 'file' | 'columns' | 'fix' | 'create' | 'created';
 
 const STEPS = ['file', 'columns', 'fix', 'create'] as const;
+const PASTE_STEPS = ['file', 'fix', 'create'] as const;
 
 type FileView =
   | { kind: 'drop' }
@@ -125,8 +141,13 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   const [kept, setKept] = useState<KeptImport | null>(() => keptImport(event.id));
   const [step, setStep] = useState<Step>(kept == null ? 'file' : 'fix');
   const [file, setFile] = useState<FileView>({ kind: 'drop' });
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [pasteError, setPasteError] = useState<number | null>(null);
+  const [pasted, setPasted] = useState<readonly PastedGuestRow[] | null>(kept?.pasted ?? null);
+  const readText = useRef<string | null>(null);
   const [source, setSource] = useState<Source | null>(() =>
-    kept == null
+    kept == null || kept.pasted != null
       ? null
       : {
           file: kept.file,
@@ -139,6 +160,8 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   );
   const [decisions, setDecisions] = useState<Decisions>(kept?.decisions ?? {});
   const [filter, setFilter] = useState<ImportFilter>('all');
+  const [held, setHeld] = useState<string | null>(null);
+  const [bulks, setBulks] = useState<Bulks>({});
   const [load, setLoad] = useState<ContextLoad>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [refused, setRefused] = useState<Refusals>(new Map());
@@ -155,8 +178,11 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const refusedRow = useRef<number | null>(null);
   const reopened = kept != null && step !== 'created';
-  const readOnly = useReadOnlyRefusal('import', () => heading.current?.focus());
-  const runs = useImportRuns(event.id, step === 'file', setSaid);
+  const readOnly = useReadOnlyRefusal(pasted == null ? 'import' : 'importPaste', () =>
+    heading.current?.focus(),
+  );
+  const runs = useImportRuns(event.id, step === 'file');
+  const fixWords = useFixWords(pasted != null);
 
   usePageTitle(pageTitle(t, [t('guestImport.title'), event.name]));
 
@@ -190,8 +216,8 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   useEffect(() => () => reading.current?.abort(), []);
 
   useEffect(() => {
-    if (refusedRow.current == null) heading.current?.focus();
-  }, [step, file.kind, load.kind]);
+    if (refusedRow.current == null && !(step === 'file' && pasteOpen)) heading.current?.focus();
+  }, [step, file.kind, load.kind, pasteOpen]);
 
   useEffect(() => {
     const row = refusedRow.current;
@@ -201,8 +227,17 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
     (name ?? heading.current)?.focus();
   }, [load]);
 
+  const pasteDecisions = pasted == null ? null : decisions;
   const analysis = useMemo<Analysis | null>(() => {
-    if (source == null || load.kind !== 'ready') return null;
+    if (load.kind !== 'ready') return null;
+    if (pasted != null && pasteDecisions != null && event.organisationCountry != null)
+      return analysePastedImport(
+        pasted,
+        pasteDecisions,
+        { ...load.context, homeCountry: event.organisationCountry, gone },
+        refused,
+      );
+    if (source == null) return null;
 
     return withRefusals(
       analyse(source.sheet.rows, columns, { ...load.context, gone }),
@@ -210,13 +245,47 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
       source.sheet.rows,
       columns,
     );
-  }, [source, columns, load, refused, gone]);
+  }, [source, columns, load, refused, gone, pasted, event.organisationCountry, pasteDecisions]);
   const plan = useMemo(
-    () => (analysis == null ? null : planOf(analysis, decisions)),
-    [analysis, decisions],
+    () => (analysis == null ? null : planOf(analysis, decisions, pasted != null)),
+    [analysis, decisions, pasted],
   );
   const toFix = analysis == null ? null : new Set(analysis.problems.map((one) => one.row)).size;
   const guestsAt = `/app/events/${encodeURIComponent(event.id)}/guests`;
+
+  function switchPaste(open: boolean): void {
+    reading.current?.abort();
+    setFile({ kind: 'drop' });
+    setPasteOpen(open);
+    setText('');
+    setPasteError(null);
+    setPasted(null);
+    readText.current = null;
+  }
+
+  function readList(): void {
+    if (event.organisationCountry == null) return;
+    if (readText.current !== text) {
+      const rows = readPastedGuestRows(text, event.organisationCountry);
+      if (rows.length === 0 || rows.length > IMPORT_ROWS_MOST) {
+        setPasteError(rows.length);
+        return;
+      }
+      readText.current = text;
+      setSource(null);
+      setPasted(rows);
+      setColumns([]);
+      setDecisions({});
+      setBulks({});
+      setRefused(new Map());
+      setGone(new Map());
+      setFailed(false);
+    }
+    setPasteError(null);
+    setFilter('all');
+    setHeld(null);
+    setStep('fix');
+  }
 
   function choose(chosen: File): void {
     reading.current?.abort();
@@ -253,10 +322,13 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
       return;
     }
     const read = columnsOf(sheet);
+    setPasted(null);
     setSource({ file: name, sheet });
     setColumns(read);
     setMatched(byHeading(sheet.headings));
     setDecisions({});
+    setBulks({});
+    setHeld(null);
     setRefused(new Map());
     setGone(new Map());
     setFilter('all');
@@ -274,11 +346,65 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   function openRows(to: ImportFilter, rows: readonly ImportProblem[]): void {
     setStep('fix');
     setFilter(to);
+    setHeld(null);
     const first = rows[0];
     if (first == null) return;
     window.setTimeout(() => {
-      root.current?.querySelector<HTMLElement>(`[data-problem="${first.id}"] h3`)?.focus();
+      root.current
+        ?.querySelector<HTMLElement>(
+          pasted == null ? `[data-problem="${first.id}"] h3` : `[data-row="${first.row}"] h3`,
+        )
+        ?.focus();
     }, 0);
+  }
+
+  function stillToDecide(next: Decisions): number {
+    if (analysis == null) return 0;
+    const open = shownProblems(analysis.problems, next, 'open');
+
+    return pasted == null ? open.length : new Set(open.map((problem) => problem.row)).size;
+  }
+
+  function decideOne(id: string, key: string): void {
+    if (analysis == null) return;
+    const next = decide(decisions, id, key);
+    setDecisions(next);
+    setHeld(likeProblems(analysis.problems, next, id).length > 0 ? id : null);
+  }
+
+  function undoOne(problem: ImportProblem): void {
+    setDecisions((was) => undecide(was, problem.id));
+    setBulks((was) => forgetProblem(was, problem.id));
+    setSaid(t('guestImport.undone', { row: problem.row }));
+  }
+
+  function applyToLike(problem: ImportProblem): void {
+    const key = decisions[problem.id];
+    const fix = analysis == null ? null : decidedFix(problem, analysis.problems, decisions);
+    if (analysis == null || key == null || fix == null) return;
+    const ids = likeProblems(analysis.problems, decisions, problem.id);
+    const next = applyLike(decisions, ids, key);
+    setDecisions(next);
+    setBulks((was) => ({ ...was, [problem.id]: { key, ids } }));
+    setSaid(
+      t('guestImport.liked', {
+        fix: fixWords(fix, 'fix'),
+        count: ids.length,
+        open: stillToDecide(next),
+      }),
+    );
+  }
+
+  function undoLike(problem: ImportProblem): void {
+    const undone = undoPress(decisions, bulks, problem.id);
+    setDecisions(undone.decisions);
+    setBulks(undone.bulks);
+    setSaid(
+      t('guestImport.undoneAll', {
+        count: undone.back.length,
+        open: stillToDecide(undone.decisions),
+      }),
+    );
   }
 
   function addNothing(): void {
@@ -292,8 +418,11 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
     setKept(null);
     setDiscarding(false);
     setSource(null);
+    switchPaste(false);
     setColumns([]);
     setDecisions({});
+    setBulks({});
+    setHeld(null);
     setRefused(new Map());
     setGone(new Map());
     setFile({ kind: 'drop' });
@@ -301,14 +430,18 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   }
 
   async function create(keep: boolean): Promise<void> {
-    if (busy || analysis == null || plan == null || source == null) return;
+    if (busy || analysis == null || plan == null || (source == null && pasted == null)) return;
+    const origin =
+      pasted == null
+        ? { file: source?.file ?? '', read: source?.sheet.rows.length ?? 0 }
+        : { source: 'pasted' as const, read: pasted.length };
     if (!keep && plan.open > 0) {
       openRows('open', shownProblems(analysis.problems, decisions, 'open'));
       return;
     }
     const pressed = importVerbOf(plan);
     const counts = importCounts(plan, keep);
-    const sent = JSON.stringify([plan.rows, counts]);
+    const sent = JSON.stringify([plan.rows, counts, origin]);
     pending.current = importKeyFor(pending.current, sent);
     const { key } = pending.current;
     setBusy(true);
@@ -318,23 +451,18 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
       const done =
         plan.rows.length === 0
           ? { created: [], updated: 0 }
-          : await api.importGuests(
-              event.id,
-              plan.rows,
-              counts,
-              { file: source.file, read: source.sheet.rows.length },
-              key,
-            );
+          : await api.importGuests(event.id, plan.rows, counts, origin, key);
       const keptRows = keep ? plan.openRows : [];
       if (keptRows.length > 0) {
         const open = new Set(keptRows);
         const next = keepImport(
           event.id,
           {
-            file: source.file,
+            file: source?.file ?? '',
+            ...(pasted == null ? {} : { pasted: pasted.filter((row) => open.has(row.row)) }),
             created: (kept?.created ?? 0) + done.created.length,
             columns,
-            rows: source.sheet.rows.filter((row) => open.has(row.row)),
+            rows: (source?.sheet.rows ?? []).filter((row) => open.has(row.row)),
             decisions: Object.fromEntries(
               Object.entries(decisions).filter(([id]) => open.has(Number(id.split(':')[0]))),
             ),
@@ -357,7 +485,12 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
     } catch (error) {
       failure = error;
       if (readOnly.refuse(error)) return;
-      const limit = limitRefusalOf(error, 'guestImport', t, dateLocale());
+      const limit = limitRefusalOf(
+        error,
+        pasted == null ? 'guestImport' : 'guestImportPaste',
+        t,
+        dateLocale(),
+      );
       if (limit != null) {
         setLimited(limit);
         return;
@@ -383,6 +516,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
         refusedRow.current = Math.min(...rows.keys());
         setStep('fix');
         setFilter('open');
+        setHeld(null);
         return;
       }
       setFailed(true);
@@ -429,7 +563,13 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
             {desk.bell}
           </div>
           <MovedHere />
-          <StepBar step={step} plan={step === 'file' ? null : plan} />
+          <StepBar
+            step={step}
+            plan={step === 'file' ? null : plan}
+            origin={
+              pasted != null ? 'list' : source != null || file.kind === 'sheets' ? 'file' : 'either'
+            }
+          />
           <p className="visually-hidden" role="status">
             {said}
           </p>
@@ -458,6 +598,46 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
             <FileStep
               file={file}
               heading={heading}
+              paste={
+                pasteOpen ? (
+                  <>
+                    {pasteError != null && pasteError > 0 && (
+                      <div className="gi-refused" role="alert">
+                        <Glyph name="alert" size={20} weight={2.2} />
+                        <div>
+                          <h2 className="gi-refused-title">
+                            {t('guestImport.paste.tooManyTitle')}
+                          </h2>
+                          <p className="desk-line is-ink">
+                            {t('guestImport.paste.tooMany', { count: pasteError })}
+                          </p>
+                          <p className="desk-line">{t('guestImport.nothing')}</p>
+                        </div>
+                      </div>
+                    )}
+                    <ImportsSoFar runs={runs} now={now} timeZone={event.timeZone} />
+                    <GuestImportPasteBox
+                      text={text}
+                      focusBox
+                      nothing={pasteError === 0}
+                      words={{
+                        label: t('guestImport.paste.label'),
+                        hint: t('guestImport.paste.hint'),
+                        nothing: t('guestImport.paste.nothing'),
+                        read: t('guestImport.paste.read'),
+                        useFile: t('guestImport.paste.useFile'),
+                      }}
+                      onText={(value) => {
+                        setText(value);
+                        setPasteError(null);
+                      }}
+                      onRead={readList}
+                      onFile={() => switchPaste(false)}
+                    />
+                  </>
+                ) : null
+              }
+              onPaste={event.organisationCountry == null ? undefined : () => switchPaste(true)}
               onChoose={choose}
               onStop={stopReading}
               onOther={() => setFile({ kind: 'drop' })}
@@ -481,27 +661,42 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
               onNext={() => setStep(toFix === 0 ? 'create' : 'fix')}
             />
           )}
-          {step === 'fix' && analysis != null && plan != null && source != null && (
-            <FixStep
-              analysis={analysis}
-              rows={source.sheet.rows.length}
-              open={plan.open}
-              fine={plan.fates.size - new Set(analysis.problems.map((one) => one.row)).size}
-              kept={reopened ? kept : null}
-              decisions={decisions}
-              filter={filter}
-              heading={heading}
-              onFilter={setFilter}
-              onChooseAnother={() => setDiscarding(true)}
-              onDecide={(id, key) => setDecisions((was) => decide(was, id, key))}
-              onUndo={(problem) => {
-                setDecisions((was) => undecide(was, problem.id));
-                setSaid(t('guestImport.undone', { row: problem.row }));
-              }}
-              onBack={() => setStep('columns')}
-              onNext={() => setStep('create')}
-            />
-          )}
+          {step === 'fix' &&
+            analysis != null &&
+            plan != null &&
+            (source != null || pasted != null) && (
+              <FixStep
+                analysis={analysis}
+                rows={pasted?.length ?? source?.sheet.rows.length ?? 0}
+                pasted={pasted}
+                fates={plan.fates}
+                open={plan.open}
+                fine={plan.fates.size - new Set(analysis.problems.map((one) => one.row)).size}
+                kept={reopened ? kept : null}
+                decisions={decisions}
+                bulks={bulks}
+                held={held}
+                filter={filter}
+                heading={heading}
+                onFilter={(to) => {
+                  setFilter(to);
+                  setHeld(null);
+                }}
+                onChooseAnother={() => setDiscarding(true)}
+                onDecide={decideOne}
+                onUndo={undoOne}
+                onApply={applyToLike}
+                onUndoAll={undoLike}
+                onBack={() => {
+                  setHeld(null);
+                  setStep(pasted == null ? 'columns' : 'file');
+                }}
+                onNext={() => {
+                  setHeld(null);
+                  setStep('create');
+                }}
+              />
+            )}
           {step === 'create' && analysis != null && plan != null && (
             <CreateStep
               analysis={analysis}
@@ -510,6 +705,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
               heading={heading}
               failed={failed}
               busy={busy}
+              pasted={pasted != null}
               onChange={openRows}
               onCreate={(keep) => void create(keep)}
               onNothing={addNothing}
@@ -530,10 +726,13 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
         </div>
         {discarding && kept != null && (
           <Ask
-            title={t('guestImport.discardTitle', { count: kept.rows.length, file: kept.file })}
+            title={t(
+              pasted == null ? 'guestImport.discardTitle' : 'guestImport.paste.discardTitle',
+              { count: pasted?.length ?? kept.rows.length, file: kept.file },
+            )}
             line={t('guestImport.discardLine', { count: kept.created })}
             keep={t('guestImport.discardKeep')}
-            go={t('guestImport.discardGo')}
+            go={t(pasted == null ? 'guestImport.discardGo' : 'guestImport.paste.discardGo')}
             onKeep={() => setDiscarding(false)}
             onGo={discardKeptRows}
           />
@@ -557,15 +756,24 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   );
 }
 
-function StepBar({ step, plan }: { step: Step; plan: ImportPlan | null }) {
+function StepBar({
+  step,
+  plan,
+  origin,
+}: {
+  step: Step;
+  plan: ImportPlan | null;
+  origin: 'either' | 'file' | 'list';
+}) {
   const { t } = useTranslation();
-  const at = step === 'created' ? STEPS.length : STEPS.indexOf(step);
+  const steps: readonly Step[] = origin === 'list' ? PASTE_STEPS : STEPS;
+  const at = step === 'created' ? steps.length : steps.indexOf(step);
   const verb = plan == null ? null : importVerbOf(plan);
 
   return (
     <div className="gi-bar">
       <ol className="gi-steps" aria-label={t('guestImport.stepsLabel')}>
-        {STEPS.map((one, index) => {
+        {steps.map((one, index) => {
           const done = index < at;
           const now = index === at;
 
@@ -578,7 +786,7 @@ function StepBar({ step, plan }: { step: Step; plan: ImportPlan | null }) {
               <span className="gi-step-mark" aria-hidden="true">
                 {done ? <Glyph name="tick" size={14} weight={3} /> : index + 1}
               </span>
-              <span>{t(`guestImport.steps.${one}`)}</span>
+              <span>{t(`guestImport.steps.${one === 'file' ? origin : one}`)}</span>
               {done && <span className="visually-hidden">, {t('guestImport.stepDone')}</span>}
             </li>
           );
@@ -623,6 +831,8 @@ function StepHead({
 function FileStep({
   file,
   heading,
+  paste,
+  onPaste,
   onChoose,
   onStop,
   onOther,
@@ -631,6 +841,8 @@ function FileStep({
 }: {
   file: FileView;
   heading: HeadingRef;
+  paste: ReactNode;
+  onPaste: (() => void) | undefined;
   onChoose: (file: File) => void;
   onStop: () => void;
   onOther: () => void;
@@ -715,61 +927,71 @@ function FileStep({
   return (
     <section className="gi-step-body">
       <StepHead heading={heading} title={t('guestImport.title')} line={t('guestImport.hint')} />
-      <p className="desk-note">{t('guestImport.howTo')}</p>
-      {file.kind === 'refused' && (
-        <div className="gi-refused" role="alert">
-          <Glyph name="alert" size={20} weight={2.2} />
-          <div>
-            <h2 className="gi-refused-title">{t(`guestImport.refusedTitle.${file.why}`)}</h2>
-            <p className="desk-line is-ink">
-              {t(`guestImport.refused.${file.why}`, {
-                file: file.name,
-                size: numberFormat(currentLocale(), { maximumFractionDigits: 1 }).format(
-                  file.size / (1024 * 1024),
-                ),
-                count: file.rows,
-              })}
-            </p>
-            <p className="desk-line">{t('guestImport.nothing')}</p>
-          </div>
-        </div>
+      {paste ?? (
+        <>
+          <p className="desk-note">{t('guestImport.howTo')}</p>
+          {file.kind === 'refused' && (
+            <div className="gi-refused" role="alert">
+              <Glyph name="alert" size={20} weight={2.2} />
+              <div>
+                <h2 className="gi-refused-title">{t(`guestImport.refusedTitle.${file.why}`)}</h2>
+                <p className="desk-line is-ink">
+                  {t(`guestImport.refused.${file.why}`, {
+                    file: file.name,
+                    size: numberFormat(currentLocale(), { maximumFractionDigits: 1 }).format(
+                      file.size / (1024 * 1024),
+                    ),
+                    count: file.rows,
+                  })}
+                </p>
+                <p className="desk-line">{t('guestImport.nothing')}</p>
+              </div>
+            </div>
+          )}
+          {children}
+          {file.kind === 'reading' ? (
+            <div className="gi-drop is-reading" role="status">
+              <span className="pending-spinner desk-turning" aria-hidden="true" />
+              <span className="gi-drop-words">{t('guestImport.reading', { file: file.name })}</span>
+              <button type="button" className="gs-pill is-secondary gi-pill" onClick={onStop}>
+                {t('guestImport.stop')}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className={over ? 'gi-drop is-over' : 'gi-drop'}
+              onClick={() => input.current?.click()}
+              onDragOver={(event) => {
+                event.preventDefault();
+                setOver(true);
+              }}
+              onDragLeave={() => setOver(false)}
+              onDrop={dropped}
+            >
+              <Glyph name="page" size={28} weight={2} />
+              <span className="gi-drop-words">{t('guestImport.drop')}</span>
+              <span className="gs-pill is-secondary gi-pill" aria-hidden="true">
+                {t('guestImport.choose')}
+              </span>
+            </button>
+          )}
+          <input
+            ref={input}
+            type="file"
+            hidden
+            accept=".xlsx,.xls,.ods,.csv,.tsv"
+            data-testid="import-file"
+            onChange={picked}
+          />
+          {file.kind !== 'reading' && onPaste != null && (
+            <button type="button" className="desk-text gi-paste-open" onClick={onPaste}>
+              <Glyph name="pen" size={16} weight={2.4} />
+              {t('guestImport.paste.open')}
+            </button>
+          )}
+        </>
       )}
-      {children}
-      {file.kind === 'reading' ? (
-        <div className="gi-drop is-reading" role="status">
-          <span className="pending-spinner desk-turning" aria-hidden="true" />
-          <span className="gi-drop-words">{t('guestImport.reading', { file: file.name })}</span>
-          <button type="button" className="gs-pill is-secondary gi-pill" onClick={onStop}>
-            {t('guestImport.stop')}
-          </button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          className={over ? 'gi-drop is-over' : 'gi-drop'}
-          onClick={() => input.current?.click()}
-          onDragOver={(event) => {
-            event.preventDefault();
-            setOver(true);
-          }}
-          onDragLeave={() => setOver(false)}
-          onDrop={dropped}
-        >
-          <Glyph name="page" size={28} weight={2} />
-          <span className="gi-drop-words">{t('guestImport.drop')}</span>
-          <span className="gs-pill is-secondary gi-pill" aria-hidden="true">
-            {t('guestImport.choose')}
-          </span>
-        </button>
-      )}
-      <input
-        ref={input}
-        type="file"
-        hidden
-        accept=".xlsx,.xls,.ods,.csv,.tsv"
-        data-testid="import-file"
-        onChange={picked}
-      />
     </section>
   );
 }
@@ -920,38 +1142,74 @@ function ColumnsStep({
 function FixStep({
   analysis,
   rows,
+  pasted,
+  fates,
   open,
   fine,
   kept,
   decisions,
+  bulks,
+  held,
   filter,
   heading,
   onFilter,
   onDecide,
   onUndo,
+  onApply,
+  onUndoAll,
   onBack,
   onNext,
   onChooseAnother,
 }: {
   analysis: Analysis;
   rows: number;
+  pasted: readonly PastedGuestRow[] | null;
+  fates: ReadonlyMap<number, RowFate>;
   open: number;
   fine: number;
   kept: KeptImport | null;
   decisions: Decisions;
+  bulks: Bulks;
+  held: string | null;
   filter: ImportFilter;
   heading: HeadingRef;
   onFilter: (filter: ImportFilter) => void;
   onDecide: (id: string, key: string) => void;
   onUndo: (problem: ImportProblem) => void;
+  onApply: (problem: ImportProblem) => void;
+  onUndoAll: (problem: ImportProblem) => void;
   onBack: () => void;
   onNext: () => void;
   onChooseAnother: () => void;
 }) {
   const { t } = useTranslation();
+  const pasteWords = useFixWords(true);
+  const pasteSentence = useSentence(true);
+  const figures = numberFormat(currentLocale());
   const problems = analysis.problems;
-  const shown = shownProblems(problems, decisions, filter);
-  const count = (one: ImportFilter) => shownProblems(problems, decisions, one).length;
+  const shown = shownHeld(problems, decisions, filter, held);
+  const likes = likeCounts(problems, decisions);
+  const byRow = new Map<number, ImportProblem[]>();
+  if (pasted != null) {
+    for (const problem of problems)
+      byRow.set(problem.row, [...(byRow.get(problem.row) ?? []), problem]);
+  }
+  const rowFilter = (row: number): ImportFilter => {
+    if (fates.get(row) === 'open') return 'open';
+    return byRow.has(row) ? 'decided' : 'all';
+  };
+  const shownPasted = pasted?.filter(
+    (row) =>
+      filter === 'all' ||
+      rowFilter(row.row) === filter ||
+      (filter === 'open' && held?.startsWith(`${row.row}:`) === true),
+  );
+  const count = (one: ImportFilter) =>
+    pasted == null
+      ? shownProblems(problems, decisions, one).length
+      : one === 'all'
+        ? pasted.length
+        : pasted.filter((row) => rowFilter(row.row) === one).length;
   const needing = new Set(problems.map((one) => one.row)).size;
   const day = (iso: string) =>
     new Date(iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'long' });
@@ -962,13 +1220,15 @@ function FixStep({
         heading={heading}
         title={
           open === 0
-            ? t('guestImport.fixAllDecided', { count: needing })
+            ? t('guestImport.fixAllDecided', { count: pasted == null ? needing : rows })
             : t('guestImport.fixTitle', { count: open, rows: kept == null ? rows : needing })
         }
         line={
           kept == null
-            ? t('guestImport.fixLine', { count: fine })
-            : t('guestImport.keptLine', {
+            ? t(pasted == null ? 'guestImport.fixLine' : 'guestImport.paste.fixLine', {
+                count: fine,
+              })
+            : t(pasted == null ? 'guestImport.keptLine' : 'guestImport.paste.keptLine', {
                 file: kept.file,
                 from: day(kept.keptAt),
                 until: day(kept.until),
@@ -977,7 +1237,7 @@ function FixStep({
       >
         {kept != null && (
           <button type="button" className="desk-text" onClick={onChooseAnother}>
-            {t('guestImport.chooseAnother')}
+            {t(pasted == null ? 'guestImport.chooseAnother' : 'guestImport.paste.chooseAnother')}
           </button>
         )}
       </StepHead>
@@ -992,26 +1252,44 @@ function FixStep({
           >
             {one === filter && <Glyph name="tick" size={14} weight={2.8} />}
             {t(`guestImport.filters.${one}`)}
-            <span className="gi-filter-count">
-              {numberFormat(currentLocale()).format(count(one))}
-            </span>
+            <span className="gi-filter-count">{figures.format(count(one))}</span>
           </button>
         ))}
       </div>
-      {shown.length === 0 ? (
+      {(shownPasted?.length ?? shown.length) === 0 ? (
         <p className="gi-nothing">{t('guestImport.nothingHere')}</p>
       ) : (
         <ul className="gi-rows">
-          {shown.map((problem) => (
-            <ProblemRow
-              key={problem.id}
-              problem={problem}
-              done={decidedFix(problem, problems, decisions)}
-              own={decisions[problem.id] != null}
+          {shownPasted?.map((row) => (
+            <PasteProblemRow
+              key={row.row}
+              row={row}
+              problems={byRow.get(row.row) ?? []}
+              fate={fates.get(row.row)}
+              decisions={decisions}
+              t={t}
+              words={pasteWords}
+              sentence={pasteSentence}
+              figures={figures}
+              offer={(problem) => likeOffer(problem, decisions, bulks, likes)}
               onDecide={onDecide}
               onUndo={onUndo}
+              onApply={onApply}
+              onUndoAll={onUndoAll}
             />
-          ))}
+          )) ??
+            shown.map((problem) => (
+              <ProblemRow
+                key={problem.id}
+                problem={problem}
+                done={decidedFix(problem, problems, decisions)}
+                own={decisions[problem.id] != null}
+                like={likeOffer(problem, decisions, bulks, likes)}
+                onDecide={onDecide}
+                onUndo={onUndo}
+                onLike={(like) => (like.kind === 'apply' ? onApply(problem) : onUndoAll(problem))}
+              />
+            ))}
         </ul>
       )}
       <div className="gi-foot">
@@ -1028,7 +1306,150 @@ function FixStep({
   );
 }
 
-function useFixWords() {
+function PasteProblemRow({
+  row,
+  problems,
+  fate,
+  decisions,
+  t,
+  words,
+  sentence,
+  figures,
+  offer,
+  onDecide,
+  onUndo,
+  onApply,
+  onUndoAll,
+}: {
+  row: PastedGuestRow;
+  problems: readonly ImportProblem[];
+  fate: RowFate | undefined;
+  decisions: Decisions;
+  t: ReturnType<typeof useTranslation>['t'];
+  words: ReturnType<typeof useFixWords>;
+  sentence: ReturnType<typeof useSentence>;
+  figures: Intl.NumberFormat;
+  offer: (problem: ImportProblem) => LikeOffer;
+  onDecide: (id: string, key: string) => void;
+  onUndo: (problem: ImportProblem) => void;
+  onApply: (problem: ImportProblem) => void;
+  onUndoAll: (problem: ImportProblem) => void;
+}) {
+  const dropped = problems.find((problem) => problem.kind === 'rowDrop');
+  const fine = problems.length === 0;
+  const rowName = t('guestImport.row', { row: row.row });
+  const fields = [
+    ['name', row.name],
+    ['phone', row.numbers[0] ?? null],
+    ['email', row.email],
+    ['companions', figures.format(row.companions)],
+  ] as const;
+
+  return (
+    <li
+      className={fate === 'open' || fine ? 'gi-row gi-pasted' : 'gi-row gi-pasted is-decided'}
+      data-row={row.row}
+      data-problem={`${row.row}:paste`}
+    >
+      <div className="gi-row-head">
+        <span className="gi-row-no">{rowName}</span>
+        <h3 className={row.name == null ? 'gi-row-name is-none' : 'gi-row-name'} tabIndex={-1}>
+          {row.name ?? t('guestImport.noName')}
+        </h3>
+      </div>
+      {fine && (
+        <dl className="gi-fields">
+          {fields.map(([field, value]) => (
+            <div className="gi-field" key={field}>
+              <dt>{t(`guestImport.meanings.${field}`)}</dt>
+              <dd className={value == null ? 'is-empty' : undefined}>
+                {value ?? t('guestImport.paste.empty')}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {dropped == null &&
+        problems.map((problem) => {
+          const done = decidedFix(problem, problems, decisions);
+          const like = offer(problem);
+          const kind = ['noName', 'noCode', 'phoneLength', 'phoneChoices', 'twice'].includes(
+            problem.kind,
+          )
+            ? `guestImport.paste.kinds.${problem.kind}`
+            : `guestImport.kinds.${problem.kind}`;
+
+          return (
+            <div className={done == null ? 'gi-issue' : 'gi-issue is-decided'} key={problem.id}>
+              <span className="gi-kind">{t(kind)}</span>
+              <p className="desk-line is-ink">{sentence(problem)}</p>
+              {done == null ? (
+                <div className="gi-fixes">
+                  {problem.fixes.map((fix) => (
+                    <button
+                      type="button"
+                      key={fixId(fix)}
+                      className="gs-pill is-secondary gi-pill"
+                      onClick={() => onDecide(problem.id, fixId(fix))}
+                    >
+                      {words(fix, 'fix')}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="gi-done">
+                  <Glyph name="tick" size={16} weight={2.6} />
+                  <span>{words(done, 'done')}</span>
+                  {decisions[problem.id] != null && (
+                    <button type="button" className="desk-text" onClick={() => onUndo(problem)}>
+                      <Glyph name="undo" size={15} weight={2.4} />
+                      {t('guestImport.undo')}
+                    </button>
+                  )}
+                  {like != null && (
+                    <LikeButton
+                      like={like}
+                      fix={words(done, 'fix')}
+                      onLike={(action) =>
+                        action.kind === 'apply' ? onApply(problem) : onUndoAll(problem)
+                      }
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      <p className="gi-in-file">
+        <span className="gi-in-file-word">{t('guestImport.paste.asPasted')}</span>
+        <span className="gi-in-file-value">{row.lines.join('\n')}</span>
+      </p>
+      {dropped == null ? (
+        <div className="gi-fixes">
+          <button
+            type="button"
+            className="desk-text is-red"
+            aria-label={t('guestImport.paste.dropRow', { row: rowName })}
+            onClick={() => onDecide(`${row.row}:rowDrop`, 'drop')}
+          >
+            {t('guestImport.fix.drop')}
+          </button>
+        </div>
+      ) : (
+        <div className="gi-done">
+          <Glyph name="slash" size={16} weight={2.6} />
+          <span>{t('guestImport.done.drop')}</span>
+          <button type="button" className="desk-text" onClick={() => onUndo(dropped)}>
+            <Glyph name="undo" size={15} weight={2.4} />
+            {t('guestImport.undo')}
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function useFixWords(pasted = false) {
   const { t } = useTranslation();
   const allergens = (value: string) =>
     value
@@ -1045,6 +1466,9 @@ function useFixWords() {
           : fix.value;
     if (fix.key === 'companions')
       return t(`guestImport.${words}.companions`, { count: Number(fix.value) });
+
+    if (pasted && words === 'done' && (fix.key === 'update' || fix.key === 'addNew'))
+      return t(`guestImport.paste.done.${fix.key}`);
 
     return t(`guestImport.${words}.${fix.key}`, { value });
   };
@@ -1074,12 +1498,87 @@ function useInFile() {
   };
 }
 
-function useSentence() {
+const ENGLISH_COUNTRIES_WITH_ARTICLE = new Set([
+  'GB',
+  'US',
+  'AE',
+  'NL',
+  'PH',
+  'BS',
+  'GM',
+  'DO',
+  'CF',
+  'KM',
+  'MV',
+  'MH',
+  'SB',
+]);
+
+const SPANISH_COUNTRY_ARTICLES = new Map([
+  ['AC', 'la'],
+  ['AE', 'los'],
+  ['AX', 'las'],
+  ['BQ', 'el'],
+  ['BS', 'las'],
+  ['CC', 'las'],
+  ['CD', 'la'],
+  ['CF', 'la'],
+  ['CK', 'las'],
+  ['CX', 'la'],
+  ['DO', 'la'],
+  ['FK', 'las'],
+  ['FO', 'las'],
+  ['GB', 'el'],
+  ['IM', 'la'],
+  ['IN', 'la'],
+  ['IO', 'el'],
+  ['KM', 'las'],
+  ['KY', 'las'],
+  ['LB', 'el'],
+  ['MH', 'las'],
+  ['MP', 'las'],
+  ['MV', 'las'],
+  ['NF', 'la'],
+  ['NL', 'los'],
+  ['PH', 'las'],
+  ['SB', 'las'],
+  ['SC', 'las'],
+  ['TC', 'las'],
+  ['US', 'los'],
+  ['VA', 'la'],
+  ['VG', 'las'],
+  ['VI', 'las'],
+]);
+
+const SPANISH_FULL_COUNTRY_ARTICLES = new Map([
+  ['RAE de Hong Kong (China)', 'la'],
+  ['RAE de Macao (China)', 'la'],
+  ['Territorios Palestinos', 'los'],
+]);
+
+function useSentence(pasted = false) {
   const { t } = useTranslation();
-  const region = (code: string | null | undefined) => {
+  const countryInSentence = (code: string | null | undefined, kind: 'noCode' | 'phoneLength') => {
     if (code == null) return null;
     try {
-      return new Intl.DisplayNames([currentLocale()], { type: 'region' }).of(code) ?? null;
+      const locale = currentLocale();
+      const spanishLength = locale === 'es' && kind === 'phoneLength';
+      const short = pasted && !(locale === 'fr' && kind === 'noCode');
+      const name = new Intl.DisplayNames([locale], {
+        type: 'region',
+        style: short ? 'short' : 'long',
+      }).of(code);
+      if (name == null) return null;
+      if (spanishLength) {
+        const article =
+          SPANISH_FULL_COUNTRY_ARTICLES.get(name) ?? SPANISH_COUNTRY_ARTICLES.get(code);
+        return article == null ? name : `${article} ${name}`;
+      }
+      if (locale !== 'en') return name;
+      if (ENGLISH_COUNTRIES_WITH_ARTICLE.has(code)) return `the ${name}`;
+
+      const longName = pasted ? new Intl.DisplayNames(['en'], { type: 'region' }).of(code) : name;
+      return longName?.endsWith('Islands') ? `the ${name}` : name;
     } catch {
       return null;
     }
@@ -1097,12 +1596,27 @@ function useSentence() {
               typed: detail.typed,
               suggestion: detail.suggestion,
             });
+      case 'phoneInvalid':
+        return t(
+          detail.multipleNumbers === true
+            ? 'guestImport.sentence.phoneInvalidMultiple'
+            : 'guestImport.sentence.phoneInvalid',
+        );
+      case 'phoneChoices':
+        return t('guestImport.paste.phoneChoices', { count: detail.count });
       case 'noCode':
-        return detail.code == null || detail.code === ''
+        if (pasted)
+          return t(
+            problem.fixes.some((fix) => fix.key === 'addCode')
+              ? 'guestImport.paste.noCode'
+              : 'guestImport.paste.noCodeInvalid',
+            { code: detail.code, country: countryInSentence(detail.country, problem.kind) },
+          );
+        return !problem.fixes.some((fix) => fix.key === 'addCode')
           ? t('guestImport.sentence.noCodeNone')
           : t('guestImport.sentence.noCode', { code: detail.code });
       case 'phoneLength': {
-        const country = region(detail.country);
+        const country = countryInSentence(detail.country, problem.kind);
         const long = detail.too === 'long';
         if (country == null)
           return t(
@@ -1161,14 +1675,18 @@ function ProblemRow({
   problem,
   done,
   own,
+  like,
   onDecide,
   onUndo,
+  onLike,
 }: {
   problem: ImportProblem;
   done: ImportFix | null;
   own: boolean;
+  like: LikeOffer;
   onDecide: (id: string, key: string) => void;
   onUndo: (problem: ImportProblem) => void;
+  onLike: (like: NonNullable<LikeOffer>) => void;
 }) {
   const { t } = useTranslation();
   const words = useFixWords();
@@ -1214,9 +1732,37 @@ function ProblemRow({
               {t('guestImport.undo')}
             </button>
           )}
+          {like != null && <LikeButton like={like} fix={words(done, 'fix')} onLike={onLike} />}
         </div>
       )}
     </li>
+  );
+}
+
+function LikeButton({
+  like,
+  fix,
+  onLike,
+}: {
+  like: NonNullable<LikeOffer>;
+  fix: string;
+  onLike: (like: NonNullable<LikeOffer>) => void;
+}) {
+  const { t } = useTranslation();
+  const words = t(like.kind === 'apply' ? 'guestImport.like' : 'guestImport.undoAll', {
+    count: like.count,
+  });
+
+  return (
+    <button
+      type="button"
+      className="desk-text gi-like"
+      aria-label={t('guestImport.likeName', { words, fix })}
+      onClick={() => onLike(like)}
+    >
+      <Glyph name={like.kind === 'apply' ? 'copy' : 'undo'} size={15} weight={2.4} />
+      {words}
+    </button>
   );
 }
 
@@ -1227,6 +1773,7 @@ function CreateStep({
   heading,
   failed,
   busy,
+  pasted,
   onChange,
   onCreate,
   onNothing,
@@ -1237,6 +1784,7 @@ function CreateStep({
   heading: HeadingRef;
   failed: boolean;
   busy: boolean;
+  pasted: boolean;
   onChange: (filter: ImportFilter, rows: readonly ImportProblem[]) => void;
   onCreate: (keep: boolean) => void;
   onNothing: () => void;
@@ -1277,7 +1825,7 @@ function CreateStep({
     {
       key: 'dropped',
       title: t('guestImport.summary.dropped', { count: plan.dropped }),
-      line: t('guestImport.summary.droppedLine'),
+      line: t(pasted ? 'guestImport.paste.droppedLine' : 'guestImport.summary.droppedLine'),
       rows: decidedAs('drop'),
       filter: 'decided' as const,
     },
@@ -1337,7 +1885,7 @@ function CreateStep({
       {verb === 'nothing' ? (
         <>
           <p className="gi-nothing" role="status">
-            {t('guestImport.nothingToAdd')}
+            {t(pasted ? 'guestImport.paste.nothingToAdd' : 'guestImport.nothingToAdd')}
           </p>
           <div className="gi-foot">
             <button type="button" className="gs-pill is-primary gi-pill" onClick={onNothing}>

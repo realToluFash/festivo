@@ -122,6 +122,8 @@ function answering(live: readonly OutsideEvent[] = [WEDDING, LAUNCH]): void {
       });
     const held = live.find((one) => path === `/api/events/${one.id}`);
     if (held != null) return json({ event: event(held) });
+    if (live.some((one) => path === `/api/assistant/events/${one.id}/switch`))
+      return json({ on: true });
     if (path.startsWith('/api/events/') && path.split('/').length === 4)
       return json({ type: 'not_found', status: 404 }, 404);
     if (path.endsWith('/people'))
@@ -226,6 +228,52 @@ describe('an account with no organisation, inside an event it holds (sc-71)', ()
       expect(router.state.location.pathname).toBe('/app/events/ev_1/service');
     },
   );
+
+  it('opens Assistant beside the area after reading the switch through the held event', async () => {
+    outside([WEDDING]);
+    answering();
+    app('/app/events/ev_1/guests');
+
+    await waitFor(() => {
+      const assistant = screen.getByRole('button', { name: 'Assistant' });
+      if (assistant.getAttribute('aria-expanded') !== 'true') fireEvent.click(assistant);
+      expect(assistant.getAttribute('aria-expanded')).toBe('true');
+    });
+
+    expect(await screen.findByRole('complementary', { name: 'Assistant' })).toBeDefined();
+    const asked = vi.mocked(globalThis.fetch).mock.calls.map(([input]) => String(input));
+    expect(asked.some((url) => url.endsWith('/api/assistant/events/ev_1/switch'))).toBe(true);
+    expect(asked.some((url) => url.endsWith('/api/orgs/org_ire/assistant'))).toBe(false);
+  });
+
+  it('has Assistant on the Overview it lands on (sc-3982)', async () => {
+    outside([WEDDING]);
+    answering();
+    app('/app/events/ev_1');
+
+    await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });
+    expect(await screen.findByRole('button', { name: 'Assistant' })).toBeDefined();
+  });
+
+  it('keeps the panel open on to Overview, and Esc there returns focus to its Assistant (sc-3982)', async () => {
+    outside([WEDDING]);
+    answering();
+    app('/app/events/ev_1/guests');
+
+    await waitFor(() => {
+      const assistant = screen.getByRole('button', { name: 'Assistant' });
+      if (assistant.getAttribute('aria-expanded') !== 'true') fireEvent.click(assistant);
+      expect(assistant.getAttribute('aria-expanded')).toBe('true');
+    });
+    fireEvent.click(screen.getByRole('link', { name: 'Overview' }));
+    await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });
+
+    const panel = await screen.findByRole('complementary', { name: 'Assistant' });
+    fireEvent.keyDown(panel, { key: 'Escape' });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Assistant' })),
+    );
+  });
 
   it('sends an area its level does not open to the event’s Overview', async () => {
     outside([WEDDING, LAUNCH]);
@@ -425,6 +473,35 @@ describe('a member inside another organisation’s event it holds from outside (
     for (const name of ['Today', 'Events', 'Calendar', 'Settings'])
       expect(screen.queryByRole('link', { name })).toBeNull();
     expect(screen.queryByRole('button', { name: /Organisation: /u })).toBeNull();
+  });
+
+  it('reads the held event’s switch even when the person belongs to other organisations', async () => {
+    outside([WEDDING, LAUNCH], [LIGHTS, OKAFOR]);
+    answering();
+    app('/app/events/ev_1/guests');
+
+    expect(await screen.findByRole('button', { name: 'Assistant' })).toBeDefined();
+    const asked = vi.mocked(globalThis.fetch).mock.calls.map(([input]) => String(input));
+    expect(asked.some((url) => url.endsWith('/api/assistant/events/ev_1/switch'))).toBe(true);
+    expect(asked.some((url) => url.endsWith('/api/orgs/org_ire/assistant'))).toBe(false);
+  });
+
+  it('keeps no Assistant over an event its fetch no longer finds (sc-3982)', async () => {
+    outside([WEDDING, LAUNCH], [LIGHTS, OKAFOR]);
+    answering();
+    const answer = vi.mocked(globalThis.fetch).getMockImplementation();
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) =>
+      new URL(String(input)).pathname === '/api/events/ev_1'
+        ? json({ type: 'not_found', status: 404 }, 404)
+        : answer!(input, init),
+    );
+    app('/app/events/ev_1');
+
+    await waitFor(() => {
+      screen.getByRole('heading', { level: 1, name: 'This event is not available' });
+      expect(screen.queryByRole('button', { name: 'Assistant' })).toBeNull();
+      expect(screen.queryByRole('complementary', { name: 'Assistant' })).toBeNull();
+    });
   });
 
   it('lists Your organisations and, with two or more grants, Your events above Your account and Sign out', async () => {

@@ -1,8 +1,12 @@
+import { type Translate, tellWhatsAppHold } from '@soirely/domain';
+
 import { instantOf } from '../events/EventsModel.ts';
 import type { SampleEvent } from '../events/EventsSample.ts';
-import type { TellChange } from './MessagesModel.ts';
+import type { Messages, TellChange } from './MessagesModel.ts';
 import { BALANCE, EVENT, PLACE, TELL } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
+import { quietBy } from './Sms.ts';
+import { saySms } from './SmsWords.ts';
 
 /** sc-4330's states beyond `tell`, `untold` and `tellPlace`, as Messaging-B-Tell-Notes numbers them, each a `?state=` in both demos. */
 export const TELL_KINDS = [
@@ -21,9 +25,14 @@ export const TELL_KINDS = [
   'tellLink',
   'tellSeeWho',
   'tellHeld',
+  'tellHeldWhatsApp',
+  'tellHeldWhatsAppNoEmail',
+  'tellHeldTexts',
+  'tellHeldTextsNoEmail',
   'tellQuiet',
   'tellMerged',
   'tellMixed',
+  'tellMixedOne',
   'untoldEvent',
   'untoldMerged',
   'untoldPaused',
@@ -31,6 +40,14 @@ export const TELL_KINDS = [
   'changeSending',
   'changeRow',
   'changeSent',
+  'changeSentCallOff',
+  'changeSentEndNow',
+  'changeSentLink',
+  'changeSentGone',
+  'changeSentGonePt',
+  'changeSentEmail',
+  'changeSentSms',
+  'changeSentNoChannels',
   'changeMerged',
   'changeDone',
   'tellMenuOne',
@@ -81,6 +98,11 @@ const FIGURES = {
   link: { count: 1, email: 1, sms: 0, wa: 1, cannot: 0, credits: 5, balance: BALANCE },
   one: { count: 1, email: 1, sms: 0, wa: 1, cannot: 0, credits: 4, balance: BALANCE },
   held: { ...STANDARD, credits: 20, balance: 20 },
+  heldWhatsApp: { ...STANDARD, email: 128, sms: 0, wa: 4, credits: 10, balance: 10 },
+  heldWhatsAppNoEmail: { count: 4, email: 0, sms: 0, wa: 4, cannot: 0, credits: 10, balance: 10 },
+  heldTexts: { ...STANDARD, sms: 30, wa: 0, credits: 30, balance: 20 },
+  heldTextsNoEmail: { count: 4, email: 0, sms: 4, wa: 0, cannot: 0, credits: 4, balance: 3 },
+  mixed: { count: 3, email: 3, sms: 1, wa: 1, cannot: 0, credits: 6, balance: BALANCE },
 } satisfies Record<string, TellFigures>;
 
 /** See who's people, A to Z, each with the email's reason then the phone's (pm, 13 Nov, #45227). */
@@ -93,8 +115,46 @@ export const NOTE_TYPED = 'Dinner is still at 20:00.';
 export const NOTE_SENT =
   'We have brought the start forward half an hour, so there is time for photographs before dinner. Dinner is still at 20:00.';
 
-const LANDMARK = 'The Landmark';
-const LANDMARK_AT = '222 Marylebone Road, London NW1 6JQ';
+/** The opened change's card: the guest's subject, the hosts' note unless sent without one, and the receipt's gone line. */
+export function changeCardOf(m: Pick<Messages, 'changeRow'>): {
+  title: string;
+  note: string | null;
+  gone: boolean;
+} {
+  return {
+    title: m.changeRow?.subject ?? say.changedSubject(EVENT),
+    note: m.changeRow?.noNote === true ? null : NOTE_SENT,
+    gone: m.changeRow?.gone === true,
+  };
+}
+
+/** The opened change's follow-up: To beside the audience alone, off once nobody it reached is left (sc-179346, pm on #182573). */
+export function changeFollowOf(m: Pick<Messages, 'changeRow'>): {
+  to: string;
+  toWord: string;
+  follow: number | undefined;
+} | null {
+  const row = m.changeRow;
+
+  return row?.gone === true
+    ? { to: row.chip ?? row.to, toWord: row.toWord ?? W.to, follow: 0 }
+    : null;
+}
+
+/** The opened change's header line: the guests it went to and how, without the count once the one guest has gone (#7337). */
+export function changeLineOf(row: { of: number; gone?: boolean }, channels: string): string {
+  return row.gone === true ? channels : `${say.guestsCount(row.of)} · ${channels}`;
+}
+
+/** pt's To, its gone row and its audience-only chip, the longest pair of the four, for the narrowest phone (sc-179346, l10n on #182596). */
+export const GONE_PT = {
+  toWord: 'Para',
+  to: 'Para uma pessoa que já não está na lista de convidados',
+  chip: 'Uma pessoa que já não está na lista de convidados',
+} as const;
+
+const LANDMARK = 'The Ashcombe Rooms';
+const LANDMARK_AT = '14 Wrenfield Square, London W1';
 const PLACE_VENUE = { name: PLACE.name, address: PLACE.address, place: PLACE.place };
 
 export function fieldEvents(
@@ -119,7 +179,7 @@ export function fieldEvents(
       return {
         told: {
           ...sample,
-          venue: { name: LANDMARK, address: '22 Marylebone Road, London NW1 6JQ', place: 'London' },
+          venue: { name: LANDMARK, address: '12 Wrenfield Square, London W1', place: 'London' },
         },
         now: sample,
       };
@@ -132,7 +192,16 @@ export function fieldEvents(
     case 'untoldMerged':
       return { told: sample, now: { ...startLater, venue: PLACE_VENUE } };
     case 'tellMixed':
-      return { told: sample, now: { ...sample, venue: PLACE_VENUE } };
+    case 'tellMixedOne':
+      return {
+        told: sample,
+        now: {
+          ...sample,
+          startsAt: dayLater(sample.startsAt),
+          endsAt: dayLater(sample.endsAt),
+          venue: PLACE_VENUE,
+        },
+      };
     default:
       return state != null && STARTS_LATER.includes(state)
         ? { told: sample, now: startLater }
@@ -140,9 +209,18 @@ export function fieldEvents(
   }
 }
 
+const dayLater = (iso: string): string => new Date(Date.parse(iso) + 86_400_000).toISOString();
+
+/** sc-183315's two-versus-three: Lucía Ortega, Kwame Mensah and Inês Duarte; the dates for the first two (or the first alone), the venue for all three. */
+const MIXED_FOR = { tellMixed: 2, tellMixedOne: 1 } as const;
+
 const STARTS_LATER: readonly string[] = [
   'tellSeeWho',
   'tellHeld',
+  'tellHeldWhatsApp',
+  'tellHeldWhatsAppNoEmail',
+  'tellHeldTexts',
+  'tellHeldTextsNoEmail',
   'tellQuiet',
   'untoldEvent',
   'changeSending',
@@ -179,25 +257,42 @@ export function dayStillToCome(event: SampleEvent, now: Date): boolean {
 
 const one = (line: string, item: string): TellChange => ({ lines: [line], what: [item] });
 
+/** sc-1526: confirming Replace link offers to tell that guest alone. */
+export function linkChange(name: string): TellChange {
+  return {
+    ...one(say.newLinkSent(EVENT), say.newLinkFor(name)),
+    subject: say.linkSubject(EVENT),
+    who: null,
+    name,
+    figures: FIGURES.link,
+  };
+}
+
 export function sheetOf(state: TellKind, fields: TellChange | null): TellChange {
   const field = fields ?? { lines: [], what: [] };
   switch (state) {
     case 'tellPause':
     case 'untoldPaused':
-      return one(say.pausedFor(EVENT), W.pausedItem);
+      return { ...one(say.pausedFor(EVENT), W.pausedItem), subject: say.pausedSubject(EVENT) };
     case 'tellCallOff':
       return {
         ...one(say.calledOff(EVENT), W.calledOffItem),
+        subject: say.calledOffSubject(EVENT),
         who: W.everyoneInvited,
         figures: FIGURES.callOff,
       };
     case 'tellResume':
-      return { ...one(say.backOn(EVENT), W.backOnItem), who: W.toldItPaused };
+      return {
+        ...one(say.backOn(EVENT), W.backOnItem),
+        subject: say.resumedSubject(EVENT),
+        who: W.toldItPaused,
+      };
     case 'tellEndNow':
-      return one(say.endedEarly(EVENT), W.endedEarlyItem);
+      return { ...one(say.endedEarly(EVENT), W.endedEarlyItem), subject: say.endedSubject(EVENT) };
     case 'tellTables':
       return {
         ...one(say.tableReady(EVENT), W.tablesShared),
+        subject: say.tablesSubject(EVENT),
         who: W.comingWithTable,
         tables: true,
         figures: FIGURES.tables,
@@ -206,39 +301,52 @@ export function sheetOf(state: TellKind, fields: TellChange | null): TellChange 
     case 'changeDone':
       return {
         ...one(say.dishGone(EVENT), W.menuAgain),
+        subject: say.menuSubject(EVENT),
         who: W.chooseAgain,
         figures: FIGURES.menu,
       };
     case 'tellMenuOne':
       return {
         ...one(say.dishGone(EVENT), W.menuAgain),
+        subject: say.menuSubject(EVENT),
         who: W.chooseAgain,
         name: 'Lucía Ortega',
         figures: FIGURES.one,
       };
     case 'tellLink':
-      return {
-        ...one(say.newLinkSent(EVENT), say.newLinkFor('Kwame Mensah')),
-        who: null,
-        name: 'Kwame Mensah',
-        figures: FIGURES.link,
-      };
+      return linkChange('Kwame Mensah');
     case 'tellHeld':
       return { ...field, figures: FIGURES.held, held: 14 };
+    case 'tellHeldWhatsApp':
+      return { ...field, figures: FIGURES.heldWhatsApp, held: 2 };
+    case 'tellHeldWhatsAppNoEmail':
+      return { ...field, figures: FIGURES.heldWhatsAppNoEmail, held: 2 };
+    case 'tellHeldTexts':
+      return { ...field, figures: FIGURES.heldTexts, held: 10 };
+    case 'tellHeldTextsNoEmail':
+      return { ...field, figures: FIGURES.heldTextsNoEmail, held: 1 };
     case 'tellQuiet':
       return { ...field, quiet: { count: 3, time: '09:00' } };
     case 'tellMixed':
+    case 'tellMixedOne': {
+      const [dates = '', venue = ''] = field.lines;
+
       return {
         lines: [],
-        what: [...field.what, W.tablesShared],
+        what: field.what,
         address: field.address === true,
-        tables: true,
         who: null,
+        figures: FIGURES.mixed,
         parts: [
-          { item: field.what[0] ?? W.newVenue, lines: field.lines, who: W.tellWho },
-          { item: W.tablesShared, lines: [say.tableReady(EVENT)], who: W.comingWithTable },
+          {
+            item: field.what[0] ?? W.newDate,
+            lines: [dates],
+            who: say.guestsAffected(MIXED_FOR[state]),
+          },
+          { item: field.what[1] ?? W.newVenue, lines: [venue], who: say.guestsAffected(3) },
         ],
       };
+    }
     default:
       return field;
   }
@@ -346,6 +454,36 @@ export function sendingWords(change: TellChange): string {
   return change.name != null
     ? say.sendingToName(change.name)
     : say.sendingTo((change.figures ?? STANDARD).count);
+}
+
+export function heldWords(change: TellChange, t: Translate): string | null {
+  const count = change.held ?? 0;
+  if (count <= 0) return null;
+
+  const { email, sms, wa } = change.figures ?? STANDARD;
+  const hold = tellWhatsAppHold({
+    toldByEmail: email,
+    toldByTexts: sms,
+    toldByWhatsApp: wa,
+    textsHeld: 0,
+    whatsAppHeld: count,
+  });
+
+  if (hold != null) return t(`tellGuests.${hold.key}`, { count: hold.count });
+
+  return sms > 0 ? say.textsHeld(count, email > 0) : null;
+}
+
+/** The quiet-hours line names exactly the paid channels in the audience (sc-171830). */
+export function quietWords(change: TellChange): string | null {
+  if (change.quiet == null) return null;
+  const figures = change.figures ?? STANDARD;
+
+  return saySms.waits(
+    quietBy(figures.sms > 0, figures.wa > 0),
+    change.quiet.count,
+    change.quiet.time,
+  );
 }
 
 export function changeTitle(what: readonly string[]): string {

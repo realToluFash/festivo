@@ -10,6 +10,7 @@ import { PrimaryButton, QuietButton } from '../../src/components/Buttons.tsx';
 import { AboveKeyboardView, AnswerInView } from '../../src/components/Screen.tsx';
 import { focusChecked, focusRefused, keysStayDown } from '../../src/components/Field.tsx';
 import { ProviderButtons } from '../../src/components/ProviderSignIn.tsx';
+import { useSendingWords } from '../../src/components/ReadOut.tsx';
 import { Text } from '../../src/components/Text.tsx';
 import { tap } from '../../src/steps/haptics.ts';
 import { InsideField } from '../../src/steps/InsideField.tsx';
@@ -89,6 +90,9 @@ export default function SignIn() {
   const sso = found[typedDomain] ?? null;
   const handoff = anotherWay ? null : sso;
   const throughProvider = required ?? handoff;
+  const sendingSaid = useSendingWords(
+    busy && throughProvider == null ? t('signIn.submitting') : undefined,
+  );
 
   const asked = useRef(new Set<string>());
   /** Asked once for each domain typed: one with single sign-on goes to its provider instead of a password. */
@@ -168,7 +172,8 @@ export default function SignIn() {
     void api
       .signIn(address, typed)
       .then((outcome) => nextAfterSignIn(outcome, { alone: !below, typed: address }))
-      .then((next) => {
+      .then(async (next) => {
+        await sendingSaid();
         tap.light();
         router.replace(next);
       })
@@ -217,13 +222,8 @@ export default function SignIn() {
           />
         ) : (
           <PrimaryButton
-            label={
-              locked
-                ? t('signIn.lockedUntil', { time: status.retryAt })
-                : busy
-                  ? t('signIn.submitting')
-                  : t('signIn.submit')
-            }
+            label={locked ? t('signIn.lockedUntil', { time: status.retryAt }) : t('signIn.submit')}
+            busyLabel={t('signIn.submitting')}
             onPress={submit}
             busy={busy}
             off={locked}
@@ -318,7 +318,9 @@ export default function SignIn() {
               autoFocus={carried === ''}
               testID="signIn.email"
             />
-            {checks.errors.email != null && <Says words={checks.errors.email} />}
+            {checks.errors.email != null && (
+              <Says words={checks.errors.email} attempt={checks.attempt} />
+            )}
           </Animated.View>
           {throughProvider != null ? (
             <View style={styles.next}>
@@ -390,11 +392,13 @@ export default function SignIn() {
                     testID="signIn.password"
                   />
                 </Animated.View>
-                {checks.errors.password != null && <Says words={checks.errors.password} />}
+                {checks.errors.password != null && (
+                  <Says words={checks.errors.password} attempt={checks.attempt} />
+                )}
                 {status.kind === 'refused' ? (
                   // The answer brings the reset link into sight too, above a foot docked on the keys.
                   <AnswerInView>
-                    <Says words={t('signIn.refused')} />
+                    <Says words={t('signIn.refused')} attempt={status} />
                     {forgotLink}
                   </AnswerInView>
                 ) : (

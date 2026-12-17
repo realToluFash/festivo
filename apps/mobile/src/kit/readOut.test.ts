@@ -8,6 +8,7 @@ import {
   lastSayMs,
   newWords,
   saidInFullMs,
+  sendingName,
   spokenMs,
   settleMs,
   shownAtMount,
@@ -15,6 +16,7 @@ import {
   shownOnceSaid,
   TALKBACK_SETTLE_MS,
   talkBackWaitMs,
+  turningSaid,
   TYPING_PAUSE_MS,
   type HandOver,
   type Reading,
@@ -381,5 +383,41 @@ describe('words that cut nothing off, as TalkBack has no queue (sc-110091)', () 
       TALKBACK_SETTLE_MS + lastSayMs('android'),
     );
     expect(handOverMs(TALKBACK_SETTLE_MS, false, 'android')).toBe(TALKBACK_SETTLE_MS);
+  });
+});
+
+describe('a button’s name while it sends, its words read out instead (sc-162335)', () => {
+  it('stays as it was on Android, so TalkBack has no new name to say', () => {
+    expect(sendingName('android', 'Add', 'Adding…')).toBe('Add');
+  });
+
+  it('becomes the sending words on iOS', () => {
+    expect(sendingName('ios', 'Add', 'Adding…')).toBe('Adding…');
+  });
+
+  it('is the name itself while nothing is sending', () => {
+    expect(sendingName('android', 'Add', undefined)).toBe('Add');
+    expect(sendingName('ios', 'Add', undefined)).toBe('Add');
+  });
+});
+
+describe('a button showing only the turning mark, as it goes busy (sc-170868)', () => {
+  it('says its words once', () => {
+    expect(turningSaid({ sent: false, turning: ['Checking…'] })).toBe('Checking…');
+  });
+
+  it('says them once however many buttons turn together', () => {
+    expect(turningSaid({ sent: false, turning: ['One moment…', 'One moment…'] })).toBe(
+      'One moment…',
+    );
+  });
+
+  it('says nothing when a button beside it says its sending words', () => {
+    expect(turningSaid({ sent: true, turning: ['One moment…'] })).toBeNull();
+  });
+
+  it('says nothing when no button turns', () => {
+    expect(turningSaid({ sent: true, turning: [] })).toBeNull();
+    expect(turningSaid({ sent: false, turning: [] })).toBeNull();
   });
 });

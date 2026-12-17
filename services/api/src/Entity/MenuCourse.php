@@ -189,6 +189,12 @@ class MenuCourse
         $this->chooseBy = $chooseBy;
     }
 
+    /** The default stays as it is; only the day its picks close moves (sc-165832). */
+    public function moveChooseBy(DateTimeImmutable $chooseBy): void
+    {
+        $this->chooseBy = $chooseBy;
+    }
+
     public function clearDefault(): void
     {
         $this->defaultDish = null;

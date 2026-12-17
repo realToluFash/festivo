@@ -1,3 +1,4 @@
+import subprocess
 import unittest
 from unittest import mock
 
@@ -209,6 +210,7 @@ class Testers(unittest.TestCase):
         self.assertEqual(len(listed), 1)
         self.assertIn("story 2", listed[0])
 
+    @mock.patch.object(digests.R, "MANUAL_TESTING", True)
     def test_in_qa_names_an_agent_s_claim_and_leaves_out_a_person_s_plan(self):
         plan = "[@tester-one] (from qa2)\nAccounts: host@example.com\n1. Sign in\nQA claim: @tester-one"
         stuck = [dict(ready(1), state="In QA", comments=[{"text": plan, "at": "2026-10-29T10:00"}]),
@@ -223,6 +225,7 @@ class Testers(unittest.TestCase):
         self.assertIn("story 2", listed[0])
         self.assertIn("QA claim: qa3 at 11:05", listed[0])
 
+    @mock.patch.object(digests.R, "MANUAL_TESTING", True)
     def test_a_story_a_person_owns_is_not_offered_to_an_agent_tester(self):
         owned = dict(ready(1), state="Ready For QA", owners=["member-1"], comments=[],
                      updated_at="t0")
@@ -265,6 +268,61 @@ class LinguistPick(unittest.TestCase):
         lines = self.render("sweep")
         self.assertEqual(sorted(self.offered(lines)), ["sc-1", "sc-2", "sc-3", "sc-4", "sc-5"])
         self.assertNotIn("This is a pick", " ".join(lines))
+
+
+class OpsPick(unittest.TestCase):
+    STORIES = [{**ready(n), "labels": labels, "state": state, "moved_at": moved}
+               for n, labels, state, moved in [(1, ["ops"], "Ready For Dev", "t2"),
+                                               (2, ["ops"], "Ready For Dev", "t1"),
+                                               (3, ["ops"], "Failed QA", "t3"),
+                                               (4, [], "Ready For Dev", "t0"),
+                                               (5, ["ops"], "In QA", "t0")]]
+    PRS = [{"number": 70, "story_id": 1, "state": "open", "draft": False},
+           {"number": 71, "story_id": 3, "state": "merged", "draft": False,
+            "branch": "ops/sc-3-landed"}]
+
+    def render(self, kind):
+        p = Digest("ops")
+        branches = {2: ["ops/sc-2-gh-timeouts"], 3: ["ops/sc-3-landed"]}
+        with mock.patch.object(digests, "open_stories", return_value=self.STORIES), \
+                mock.patch.object(digests, "pushed_branches",
+                                  side_effect=lambda n: branches.get(n, [])), \
+                mock.patch.object(digests.store, "prs", return_value=self.PRS), \
+                mock.patch.object(digests.store, "get_meta", return_value=None):
+            digests.render(p, None, {"id": 9, "kind": kind})
+        return p.lines
+
+    def test_a_pick_lists_ops_stories_failed_first_with_their_branch_or_pr(self):
+        lines = self.render("pick")
+        offered = [entry for entry in lines if entry.startswith("  sc-")]
+        self.assertEqual([entry.split()[0] for entry in offered], ["sc-3", "sc-2", "sc-1"])
+        self.assertTrue(offered[0].endswith("nothing pushed"))
+        self.assertTrue(offered[1].endswith("pushed, no PR: ops/sc-2-gh-timeouts"))
+        self.assertTrue(offered[2].endswith("PR #70"))
+        self.assertIn("This is a pick, not a sweep", " ".join(lines))
+
+    def test_a_sweep_is_the_ops_sweep_it_was(self):
+        lines = self.render("sweep")
+        self.assertEqual(lines[0], "main, newest first:")
+        self.assertNotIn("This is a pick", " ".join(lines))
+
+
+class PushedBranches(unittest.TestCase):
+    def listed(self, **kw):
+        with mock.patch.object(digests.subprocess, "run", **kw) as run:
+            return digests.pushed_branches(110350), run
+
+    def test_the_patterns_are_anchored_to_the_ops_and_feature_prefixes(self):
+        _, run = self.listed(return_value=mock.Mock(stdout="  origin/ops/sc-110350-x\n"))
+        args = run.call_args.args[0]
+        self.assertIn("origin/ops/sc-110350-*", args)
+        self.assertIn("origin/feature/sc-110350/*", args)
+        self.assertFalse(any(a.startswith("origin/*") for a in args))
+
+    def test_a_missing_git_or_a_timeout_lists_nothing(self):
+        for error in (FileNotFoundError(), subprocess.TimeoutExpired("git", 10)):
+            with self.subTest(error=type(error).__name__):
+                self.assertEqual(self.listed(side_effect=error)[0], [])
 
 
 class Ideas(unittest.TestCase):

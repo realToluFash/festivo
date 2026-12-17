@@ -15,6 +15,8 @@ export type NewOrganisationAnswer<Made> =
   | { kind: 'created'; made: Made }
   | { kind: 'refused'; errors: Partial<Record<NewOrganisationField, string>> }
   | { kind: 'limited'; until: Date | null }
+  /** sc-158263: the Terms in force were not accepted, and these are their effective date. */
+  | { kind: 'termsRefused'; terms: string }
   | { kind: 'failed' };
 
 /** The walk as both clients hold it: the name as typed, the country picked, and the device it started on. */
@@ -47,6 +49,8 @@ export async function createNewOrganisation<Made>(
         kind: 'limited',
         until: lockLiftsAt(Number(refusal.response?.headers.get('Retry-After'))),
       };
+    const terms = refusal?.is('terms_not_accepted') ? refusal.problem.termsInForce : undefined;
+    if (terms != null) return { kind: 'termsRefused', terms };
     if (refusal == null || !refusal.is('validation_failed')) return { kind: 'failed' };
 
     const named = refusal.fieldErrors();

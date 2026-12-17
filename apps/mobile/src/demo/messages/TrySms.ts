@@ -95,7 +95,11 @@ export const TEXTED_LINE: Record<Texted, ReachLine> = {
   held: { mark: 'sending', word: say.where(CHANNEL_WORD.sms, W.held) },
 };
 
+/** The text's line goes above their page's; a person the message reached on no channel has the text's line alone. */
 export function textedLines(lines: readonly ReachLine[], texted: Texted): readonly ReachLine[] {
+  const last = lines.at(-1);
+  if (lines.length === 1 && last?.word === W.pageOnly) return [TEXTED_LINE[texted]];
+
   return [...lines.slice(0, -1), TEXTED_LINE[texted], ...lines.slice(-1)];
 }
 
@@ -112,10 +116,12 @@ export const REASON_STATES = [
   'trySmsSent',
   'closedReached',
   'reachedQuiet',
+  'sentPageOnly',
+  'sentPageOnlyResent',
 ] as const;
 
 export function isReasonState(state: string | null): boolean {
   return REASON_STATES.some((one) => one === state);
 }
 
-export type ReachSample = 'reasons' | 'nightText';
+export type ReachSample = 'reasons' | 'nightText' | 'stopCaught';

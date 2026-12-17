@@ -8,7 +8,8 @@ import {
 } from 'react';
 
 import { Icon, type IconName } from './SeatingGlyph.tsx';
-import { type Item, type Plan, SW, isTable, many, say } from './seating.ts';
+import { TOOL_KEYS, logged } from './floorHistory.ts';
+import { type Item, type Plan, SW, YOU, isTable, many, say } from './seating.ts';
 import { useSeating } from './seatingContext.ts';
 import type { Ui } from './seatingSeed.ts';
 import {
@@ -42,18 +43,24 @@ const EDGE_WORDS: Record<Edge, { word: string; tip: string; done: string; icon: 
   bottom: { word: SW.alignBottom, tip: SW.tipBottom, done: SW.doneBottom, icon: 'alignBottom' },
 };
 
-/** One tool, one step: the whole plan is kept for Undo and the status line says what happened. */
+/** One tool, one step in the room's history (sc-5029): the status line says what happened, and its Undo is that step's. */
 function stepped(now: Ui, plan: Plan, words: string, chosen: string[] = now.chosen): Ui {
-  return {
-    ...now,
-    plan,
-    chosen,
-    undo: { plan: now.plan, tray: now.tray },
-    bar: { kind: 'undo', words, does: 'undo' },
-    save: 'saving',
-    refused: null,
-    notice: null,
-  };
+  return logged(
+    now,
+    {
+      ...now,
+      plan,
+      chosen,
+      undo: null,
+      bar: { kind: 'undo', words, does: 'undo', room: true },
+      save: 'saving',
+      refused: null,
+      notice: null,
+    },
+    YOU.name,
+    now.plan.items,
+    TOOL_KEYS,
+  );
 }
 
 function refusedAtWall(now: Ui, name: string): Ui {

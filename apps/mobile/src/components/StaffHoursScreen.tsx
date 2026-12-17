@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
+import { fieldRefusal, type FieldRefusal } from '../kit/fieldRefusal.ts';
 import { clockAt } from '../kit/myNight.ts';
 import { hoursWords } from '../kit/shiftClock.ts';
 import {
@@ -38,7 +39,7 @@ import { Field, TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { MomentBox, PickerLayer, type Picking, pick } from './MomentPick.tsx';
 import { Notice } from './Notice.tsx';
-import { readOut } from './ReadOut.tsx';
+import { readOut, useSendingWords } from './ReadOut.tsx';
 import { Sheet, SheetActions } from './Sheet.tsx';
 import { Skeleton } from './Skeleton.tsx';
 import { ShapeMark } from './StatusMark.tsx';
@@ -53,6 +54,7 @@ type Open = {
   key: string;
   draft: TimesDraft;
   pressed: boolean;
+  errorAttempt?: FieldRefusal<undefined>;
   refused: { in?: string | undefined; out?: string | undefined };
 };
 
@@ -94,15 +96,16 @@ export function StaffHoursScreen({ eventId, onBack }: { eventId: string; onBack:
   useShownTitle(seen.kind === 'shown' ? t('staffHours.heading', { event: seen.event }) : null);
   const editing = open == null || hours == null ? undefined : rowOf(hours, open.key);
 
-  function save(): void {
+  function save(sendingSaid: () => Promise<void>): void {
     if (open == null || editing == null || seen.kind !== 'shown') return;
     if (timesProblem(open.draft, editing.stillOn) != null) {
-      setOpen({ ...open, pressed: true, refused: {} });
+      setOpen({ ...open, pressed: true, refused: {}, errorAttempt: fieldRefusal(undefined) });
       return;
     }
     setSaving(true);
     api.correctStaffHours(eventId, editing.shiftId, editing.staffId, typedOf(open.draft)).then(
-      (next) => {
+      async (next) => {
+        await sendingSaid();
         const words = t('staffHours.saved', { name: editing.name });
         setSeen({ ...seen, hours: next });
         setSaving(false);
@@ -117,6 +120,7 @@ export function StaffHoursScreen({ eventId, onBack }: { eventId: string; onBack:
           setOpen({
             ...open,
             pressed: false,
+            errorAttempt: fieldRefusal(undefined),
             refused: { in: named.clockedInAt, out: named.clockedOutAt },
           });
         }
@@ -425,11 +429,12 @@ function CorrectForm({
   phone: boolean;
   locale: string;
   onDraft: (draft: TimesDraft) => void;
-  onSave: () => void;
+  onSave: (sendingSaid: () => Promise<void>) => void;
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
   const [first] = useState(open.draft);
+  const sendingSaid = useSendingWords(saving ? t('staffHours.saving') : undefined);
   const [picking, setPicking] = useState<Picking | null>(null);
   const outField = useRef<TextInputInstance>(null);
   const { draft } = open;
@@ -476,9 +481,10 @@ function CorrectForm({
 
   const go = (
     <PrimaryButton
-      label={saving ? t('staffHours.saving') : t('staffHours.save')}
+      label={t('staffHours.save')}
+      busyLabel={t('staffHours.saving')}
       busy={saving}
-      onPress={onSave}
+      onPress={() => onSave(sendingSaid)}
       paired={!phone}
       testID="hours.f.save"
     />
@@ -507,6 +513,7 @@ function CorrectForm({
         dateBox={dateBox('in')}
         first={first.inTime}
         line={words('in')}
+        errorAttempt={open.errorAttempt}
         saving={saving}
         onTime={(inTime) => onDraft({ ...draft, inTime })}
         returnKeyType="next"
@@ -519,10 +526,11 @@ function CorrectForm({
         dateBox={dateBox('out')}
         first={first.outTime}
         line={words('out')}
+        errorAttempt={open.errorAttempt}
         saving={saving}
         onTime={(outTime) => onDraft({ ...draft, outTime })}
         returnKeyType="done"
-        onSubmit={onSave}
+        onSubmit={() => onSave(sendingSaid)}
         fieldRef={outField}
         testID="hours.f.out"
       />
@@ -552,6 +560,7 @@ function TimeGroup({
   dateBox,
   first,
   line,
+  errorAttempt,
   saving,
   onTime,
   returnKeyType,
@@ -564,6 +573,7 @@ function TimeGroup({
   dateBox: ReactNode;
   first: string;
   line: string | null;
+  errorAttempt?: unknown;
   saving: boolean;
   onTime: (time: string) => void;
   returnKeyType: 'next' | 'done';
@@ -586,7 +596,12 @@ function TimeGroup({
       <View style={styles.pair}>
         <View style={styles.half}>{dateBox}</View>
         <View style={styles.half}>
-          <Field label={t('staffHours.time')} help={t('staffHours.timeHelp')} error={line}>
+          <Field
+            label={t('staffHours.time')}
+            help={t('staffHours.timeHelp')}
+            error={line}
+            errorAttempt={errorAttempt}
+          >
             <TextField
               ref={fieldRef}
               defaultValue={first}

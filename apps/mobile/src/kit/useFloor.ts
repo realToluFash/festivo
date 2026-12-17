@@ -19,7 +19,6 @@ import {
   type GuestRequestRead,
   type RequestField,
   type RequestForm,
-  type SectionQueueRead,
   type KeptTap,
   type ServicePhase,
   type TapExpected,
@@ -44,8 +43,14 @@ import { type PlatesRead, readPlates } from './plateDishes.ts';
 import { type QuickWords, readQuickWords } from './quickWords.ts';
 import { followTopic } from '../followTopic.ts';
 import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
+import { serviceMessage } from './queueBoard.ts';
 import { sendKeptOnReturn, sendingKeptOnTopic } from './keptSender.ts';
-import { storedServiceTaps } from './serviceTaps.ts';
+import {
+  connectedNextTaps,
+  nextTrayOwner,
+  replayRefusals,
+  storedServiceTaps,
+} from './serviceTaps.ts';
 
 export type { FloorSeen } from './floorReadOrder.ts';
 
@@ -99,6 +104,16 @@ export function useFloor(eventId: string) {
   );
 
   const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
+  const readAgain = useCallback(
+    () =>
+      void read().then(
+        (phase) => fresh.read(phase),
+        (error: unknown) => {
+          if (!(error instanceof ApiError && error.status < 500)) fresh.readFailed();
+        },
+      ),
+    [fresh, read],
+  );
 
   const send = useCallback(async () => {
     await sendServiceTaps(store, (tap) => api.sendServiceTap(tap), { freshness: fresh });
@@ -109,12 +124,13 @@ export function useFloor(eventId: string) {
       setKept(sent.left);
       answers.answered(sent.accepted);
       fresh.waiting(sent.left.length);
-      if (sent.refused.length > 0)
-        setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
+      for (const tap of sent.left) connectedNextTaps.delete(tap);
+      const lines = replayRefusals(sent.refused);
+      if (lines.length > 0) setNotSent((was) => [...was, ...lines]);
       if (sent.refused.length + sent.dropped.length > 0) setUnsaved((was) => goneAfter(was, sent));
-      if (sent.refetch) void read().catch(() => undefined);
+      if (sent.refetch) readAgain();
     },
-    [answers, fresh, read],
+    [answers, fresh, readAgain],
   );
 
   useEffect(() => {
@@ -132,18 +148,21 @@ export function useFloor(eventId: string) {
       sendingKeptOnTopic(
         {
           subscribe: (signal) => api.serviceSubscription(eventId, { signal }),
-          onGap: () => void read().catch(() => undefined),
-          onDrop: () => fresh.deviceOffline(),
+          onGap: readAgain,
+          onDrop: () => fresh.streamDropped(),
           onData: (data) => {
-            const message = parse(data);
-            if (message?.type === 'heartbeat') {
+            const message = serviceMessage(data);
+            if (message.kind === 'heartbeat') {
               fresh.message('heartbeat');
               return;
             }
             fresh.message('data');
-            if (message?.type === 'queue' && message.queue != null) reads.queue(message.queue);
+            if (message.kind === 'queue') {
+              reads.queue(message.queue);
+              return;
+            }
             // ponytail: reads Floor again on each patch rather than applying it; apply sc-4005's patches if a busy room makes this too many reads.
-            void read().catch(() => undefined);
+            readAgain();
           },
         },
         keptSender.send,
@@ -160,20 +179,49 @@ export function useFloor(eventId: string) {
       line.stop();
       fresh.stop();
     };
-  }, [eventId, fresh, heard, keptSender, read, reads, send, store]);
+  }, [eventId, fresh, heard, keptSender, readAgain, reads, send, store]);
 
-  /** The kept tap's key, or null when it was not made. */
   const tap = useCallback(
-    async (step: FloorTapStep | ServiceTapStep, expected: TapExpected): Promise<string | null> => {
+    async (
+      step: FloorTapStep | ServiceTapStep,
+      expected: TapExpected,
+      {
+        replaceNotOn = false,
+        onTrayRefused,
+      }: { replaceNotOn?: boolean; onTrayRefused?: (owner: string) => void } = {},
+    ) => {
       const now = tapNow(step.kind as KeptTap, fresh.state());
       if (typeof now === 'object') return null;
       const made = keptServiceTap(eventId, step, expected, randomUUID());
-      const taps = await keepServiceTap(store, made);
-      setKept(taps);
-      fresh.waiting(taps.length);
-      if (now === 'send') await keptSender.send();
+      if (now === 'send' && 'trayId' in step && onTrayRefused != null) connectedNextTaps.add(made);
 
-      return made.key;
+      let refused = false;
+      const unheard = hearServiceTaps(store, (sent) => {
+        const answer = sent.refused.find((one) => one.tap.key === made.key);
+        if (answer != null) {
+          refused = true;
+          const owner = nextTrayOwner(answer);
+          if (owner != null) onTrayRefused?.(owner);
+        } else if (sent.dropped.some((one) => one.key === made.key)) {
+          refused = true;
+        }
+      });
+
+      try {
+        const taps = await keepServiceTap(store, made, {
+          replaceNotOn: now === 'keep' && replaceNotOn,
+        });
+        setKept(taps);
+        fresh.waiting(taps.length);
+        if (now === 'send') await keptSender.send();
+
+        return refused
+          ? null
+          : { key: made.key, replacedNotOn: taps.at(-1)?.replacedNotOn === true };
+      } finally {
+        unheard();
+        connectedNextTaps.delete(made);
+      }
     },
     [eventId, fresh, keptSender, store],
   );
@@ -282,15 +330,6 @@ export function useFloor(eventId: string) {
     finishRequest,
     declineRequest,
     plateOptions,
-    retry: () => void read().catch(() => undefined),
+    retry: readAgain,
   };
-}
-
-function parse(data: string | null): { type?: string; queue?: SectionQueueRead } | null {
-  if (data == null) return null;
-  try {
-    return JSON.parse(data) as { type?: string; queue?: SectionQueueRead };
-  } catch {
-    return null;
-  }
 }

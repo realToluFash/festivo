@@ -4,5 +4,6 @@ appId: host.exp.Exponent
 - runFlow:
     file: ../checks/sc46032/pick-landscape.yaml
     env:
-      TAB: 'Events'
+      TAB: 'tab-events|frame.events'
       ROUTE: 'events'
+      ROW: '{{t:any:todayScreen.tab.events}}'

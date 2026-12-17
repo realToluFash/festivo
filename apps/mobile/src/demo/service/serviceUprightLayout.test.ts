@@ -7,6 +7,7 @@ import { classifyLayout } from '../../layout/classify.ts';
 import { closeCard, done, OFFLINE_ACTION, openPanel, roomSeed } from './ServiceRoomModel.ts';
 import {
   columnOrder,
+  fireParts,
   lineInCard,
   panelPlace,
   phoneOrder,
@@ -246,5 +247,28 @@ describe('the views without service.manage', () => {
   it('hands the room’s service.manage to its view buttons', () => {
     const screen = readFileSync(join(__dirname, 'ServiceRoomScreen.tsx'), 'utf8');
     expect(screen).toMatch(/<ViewButtons(?:(?!\/>)[\s\S])*manage={r\.manage}/);
+  });
+});
+
+describe('the service line without service.manage', () => {
+  it('keeps the line and drops Fire, Next course and the offline line', () => {
+    expect(fireParts('Mains', false, true)).toEqual({
+      label: 'Fire mains',
+      buttons: false,
+      offline: false,
+    });
+    expect(fireParts('Mains', false, false).offline).toBe(false);
+  });
+
+  it('gives service.manage the buttons, and the offline line only offline', () => {
+    expect(fireParts('Mains', true, true)).toMatchObject({ buttons: true, offline: false });
+    expect(fireParts('Mains', true, false)).toMatchObject({ buttons: true, offline: true });
+  });
+
+  it('draws the line whenever service has started, in both screens', () => {
+    const room = readFileSync(join(__dirname, 'ServiceRoomScreen.tsx'), 'utf8');
+    const going = readFileSync(join(__dirname, 'HowItsGoingScreen.tsx'), 'utf8');
+    expect(room).toMatch(/\{r\.started && \(\s*<FireControls[^/]*manage={r\.manage}/);
+    expect(going).toMatch(/s\.started && \(\s*<FireControls[^/]*manage={s\.manage}/);
   });
 });

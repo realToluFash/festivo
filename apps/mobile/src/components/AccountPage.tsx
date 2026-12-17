@@ -208,6 +208,7 @@ export function AccountPage({
     what: 'promote' | 'remove',
     proof: string | null,
     atOnce: boolean,
+    sendingSaid: () => Promise<void> = async () => {},
   ): Promise<void> {
     if (acting) return;
     setActing(true);
@@ -220,6 +221,7 @@ export function AccountPage({
           : api.makePhonePrimary(row.id));
       else
         await (kind === 'email' ? api.removeEmailAddress(row.id) : api.removePhoneNumber(row.id));
+      await sendingSaid();
       await onChanged();
       const words =
         what === 'promote'
@@ -228,6 +230,7 @@ export function AccountPage({
       if (atOnce) doneAtOnce(words);
       else done(words);
     } catch (refusal) {
+      await sendingSaid();
       const changed = await rereadAfterRefusal(codeOf(refusal), rereadAccount);
       const message = rowRefusal(refusal, kind, t);
       setAsk(null);
@@ -259,13 +262,13 @@ export function AccountPage({
     );
   }
 
-  function promoteEmail(row: Contact): void {
+  function promoteEmail(row: Contact, sendingSaid: () => Promise<void>): void {
     const proof = heldProof();
     // An address signs the account in, so it is proved first; a proof still standing is enough.
     if (proof == null) {
       setAsk(null);
       show('confirm', 'promote');
-    } else void act('email', row, 'promote', proof, false);
+    } else void act('email', row, 'promote', proof, false, sendingSaid);
   }
 
   const contacts = (kind: ContactKind) => {
@@ -278,6 +281,7 @@ export function AccountPage({
         rows={rows}
         opened={opened}
         error={rowError != null && rowError.id === opened ? rowError.message : null}
+        errorAttempt={rowError}
         addRef={targets[adding]}
         sendRef={targets.send}
         promoteRef={targets.promote}
@@ -369,8 +373,8 @@ export function AccountPage({
         onKeep={() => {
           if (!acting) setAsk(null);
         }}
-        onConfirm={() => {
-          if (openedRow != null) promoteEmail(openedRow);
+        onConfirm={(sendingSaid) => {
+          if (openedRow != null) promoteEmail(openedRow, sendingSaid);
         }}
         testID="account.promote"
       />
@@ -394,8 +398,9 @@ export function AccountPage({
         onKeep={() => {
           if (!acting) setAsk(null);
         }}
-        onConfirm={() => {
-          if (openedRow != null) void act(openedKind, openedRow, 'remove', null, false);
+        onConfirm={(sendingSaid) => {
+          if (openedRow != null)
+            void act(openedKind, openedRow, 'remove', null, false, sendingSaid);
         }}
         testID="account.remove"
       />
@@ -448,11 +453,12 @@ export function AccountPage({
           startCountry={account.organisationCountry ?? ''}
           opener={opener}
           onClose={() => setScreen(null)}
-          onAdd={async ({ typed, country }) => {
+          onAdd={async ({ typed, country }, sendingSaid) => {
             try {
               await (kind === 'email'
                 ? api.addEmailAddress(typed)
                 : api.addPhoneNumber(country, typed));
+              await sendingSaid();
               await onChanged();
               done(t('contacts.added'));
 
@@ -543,11 +549,6 @@ function ConfirmStep({
       opener={opener}
       onClose={onClose}
       onContinue={async (password, code): Promise<ConfirmSays | null> => {
-        const blank = {
-          password: via === 'password' && password === '' ? t('waysCard.passwordBlank') : null,
-          code: proving.codeAsked && code.trim() === '' ? t('waysCard.codeBlank') : null,
-        };
-        if (blank.password != null || blank.code != null) return { ...blank, checked: true };
         const outcome = await proving.submit(password, code);
         if (outcome.kind === 'proved') {
           onProved(outcome.proof);
@@ -587,7 +588,8 @@ function VerifyStep({
   const email = kind === 'email';
   const check = useCodeCheck(kind, row.id);
   const { status, setStatus, cooldown, wording } = check;
-  const [resendFailed, setResendFailed] = useState(false);
+  // A new one with each failed tap, as useCodeCheck's textingFailed.
+  const [resendFailed, setResendFailed] = useState<object | null>(null);
   const line: CodeLine = email ? 'email' : wording.line;
   const words = verifyWords(line, row.shown, t);
   const spent =
@@ -610,10 +612,9 @@ function VerifyStep({
       startError={null}
       opener={opener}
       onClose={onClose}
+      refusesFirst={codeProblem}
       onVerify={async (typed): Promise<CodeSays | null> => {
-        const problem = codeProblem(typed);
-        if (problem != null) return { error: problem, checked: true };
-        setResendFailed(false);
+        setResendFailed(null);
         setStatus({ kind: 'verifying' });
         const checked = await check.verify(cleanCode(typed));
         if (checked.verified) {
@@ -627,16 +628,23 @@ function VerifyStep({
       }}
       onResend={async () => {
         const resent = await check.resend();
-        setResendFailed(resent === 'failed');
+        setResendFailed(resent === 'failed' ? {} : null);
 
         return resent === 'sent';
       }}
-      onTextInstead={!email && wording.offerText ? check.textInstead : null}
+      onTextInstead={
+        !email && wording.offerText
+          ? () => {
+              setResendFailed(null);
+              return check.textInstead();
+            }
+          : null
+      }
       note={
-        check.textingFailed != null
-          ? t('verifyPhone.textInsteadFailed')
-          : resendFailed
-            ? t('verifyEmail.failedBody')
+        resendFailed != null
+          ? { words: t('verifyEmail.failedBody'), answer: resendFailed }
+          : check.textingFailed != null
+            ? { words: t('verifyPhone.textInsteadFailed'), answer: check.textingFailed }
             : null
       }
     />

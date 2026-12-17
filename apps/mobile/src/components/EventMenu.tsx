@@ -146,11 +146,12 @@ export function EventMenu({
     read();
   };
 
-  const shareSheet = async () => {
+  const shareSheet = async (sendingSaid: () => Promise<void> = async () => {}) => {
     setDownload('downloading');
     try {
       const { name, bytes } = await api.kitchenSheetPdf(event.id);
       const file = await writeToShare(bytes, name ?? `${t('menuPicks.kitchenSheet')}.pdf`, PDF);
+      await sendingSaid();
       setDownload('idle');
       await file.hand();
     } catch {
@@ -180,7 +181,7 @@ export function EventMenu({
         <View nativeID={KITCHEN_SHEET_ID}>
           <KitchenSheetPill
             downloading={download === 'downloading'}
-            onPress={() => void shareSheet()}
+            onPress={(sendingSaid) => void shareSheet(sendingSaid)}
           />
         </View>
       )}

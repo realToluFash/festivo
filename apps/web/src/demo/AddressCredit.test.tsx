@@ -106,7 +106,7 @@ describe('Address suggestions credit Google Maps (sc-141232)', () => {
     fireEvent.click(shown);
 
     expect(press).toBe(false);
-    expect(field.value).toBe('Eko Hot');
+    expect(field.value).toBe('Savoy Pl');
     expect(screen.queryByRole('listbox')).not.toBeNull();
   });
 

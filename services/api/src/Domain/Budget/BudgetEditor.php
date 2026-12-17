@@ -18,6 +18,7 @@ use DateInterval;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Str;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -96,7 +97,7 @@ final readonly class BudgetEditor
         $this->budgetPublisher->publish($event);
     }
 
-    /** The same line in its place, for Undo: refused 404 once erased, 410 once the event's currency changed, and as a second staff-time line when the budget has one again. */
+    /** The same line in its place, for Undo: refused 404 once erased, 410 once the event's currency changed, and as a second staff-time or menu line when the budget has one again. */
     public function putBack(Event $event, string $lineId, User $by): BudgetLine
     {
         $line = $this->stored($event, function () use ($event, $lineId, $by): BudgetLine {
@@ -106,8 +107,8 @@ final readonly class BudgetEditor
                 throw new ApiException(ErrorCode::BudgetLineCurrencyChanged, 'budget.currency_changed');
             }
 
-            if (CostBasis::PerStaffHour === $line->getBasis() && null !== $this->budgetLineRepository->findStaffLine($event)) {
-                throw ApiException::validation([$this->lineRules->staffLineTaken()]);
+            if ($line->getBasis()->isOnePerBudget() && null !== $this->budgetLineRepository->findOnlyLine($event, $line->getBasis())) {
+                throw ApiException::validation([$this->lineRules->lineTaken($line->getBasis())]);
             }
 
             $line->putBack();
@@ -130,11 +131,11 @@ final readonly class BudgetEditor
     {
         $details = $this->lineRules->details($sent, $event->getCurrency());
 
-        if (CostBasis::PerStaffHour === $details->basis) {
-            $held = $this->budgetLineRepository->findStaffLine($event);
+        if ($details->basis->isOnePerBudget()) {
+            $held = $this->budgetLineRepository->findOnlyLine($event, $details->basis);
 
             if (null !== $held && $held !== $besides) {
-                throw ApiException::validation([$this->lineRules->staffLineTaken()]);
+                throw ApiException::validation([$this->lineRules->lineTaken($details->basis)]);
             }
         }
 
@@ -152,8 +153,10 @@ final readonly class BudgetEditor
 
                 return $line;
             });
-        } catch (UniqueConstraintViolationException) {
-            throw ApiException::validation([$this->lineRules->staffLineTaken()]);
+        } catch (UniqueConstraintViolationException $taken) {
+            $basis = Str\contains($taken->getMessage(), 'uniq_budget_menu_line') ? CostBasis::FromMenu : CostBasis::PerStaffHour;
+
+            throw ApiException::validation([$this->lineRules->lineTaken($basis)]);
         }
     }
 

@@ -80,13 +80,13 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       .parentElement as HTMLElement;
     const links = within(group).getAllByRole('link');
 
-    expect(links).toHaveLength(150);
+    expect(links).toHaveLength(163);
     expect(links[0]?.getAttribute('href')).toBe(`${AT}?state=first`);
-    expect(links[7]?.getAttribute('href')).toBe(`${AT}?state=noticeCost`);
+    expect(links[8]?.getAttribute('href')).toBe(`${AT}?state=noticeCost`);
     expect(links.some((one) => one.getAttribute('href') === `${AT}?state=bell`)).toBe(false);
-    expect(links[56]?.getAttribute('href')).toBe(`${AT}?state=tellPlace`);
-    expect(links[58]?.getAttribute('href')).toBe(`${AT}?state=closedEnded`);
-    expect(links[83]?.getAttribute('href')).toBe(`${AT}?state=nobodyDue`);
+    expect(links[57]?.getAttribute('href')).toBe(`${AT}?state=tellPlace`);
+    expect(links[59]?.getAttribute('href')).toBe(`${AT}?state=closedEnded`);
+    expect(links[84]?.getAttribute('href')).toBe(`${AT}?state=nobodyDue`);
   });
 
   it('is the event’s own Messages entry, with the count under it', SLOW, async () => {
@@ -930,6 +930,202 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
+  it(
+    'checks a resend that left some out with the ticks it opens on, its texts waiting for credits',
+    SLOW,
+    async () => {
+      await messages('resendLeftOut');
+      const check = screen.getByRole('alertdialog', { name: 'Check it before it goes' });
+
+      expect(within(check).getByText('Sending to 3 people cannot be undone.')).toBeDefined();
+      expect(
+        within(check).getByRole('checkbox', { name: 'Email' }).getAttribute('aria-checked'),
+      ).toBe('true');
+      expect(
+        within(check).getByRole('checkbox', { name: 'SMS' }).getAttribute('aria-checked'),
+      ).toBe('true');
+      expect(within(check).getByText('Still can’t be told · 4')).toBeDefined();
+      expect(within(check).getByText('3 SMS messages will wait for credits.')).toBeDefined();
+      expect(within(check).queryByText(/^Credits after sending/u)).toBeNull();
+      expect(within(check).getByRole('button', { name: 'Send to 3 people' })).toBeDefined();
+    },
+  );
+
+  it(
+    'offers a resend short of credits the role’s way past and no Send without (pm, 14 Dec)',
+    SLOW,
+    async () => {
+      for (const [state, way, notWay] of [
+        ['resendLeftOut', 'Add credits', 'Ask an owner'],
+        ['resendShortAsk', 'Ask an owner', 'Add credits'],
+      ] as const) {
+        await messages(state);
+        const check = () => screen.getByRole('alertdialog', { name: 'Check it before it goes' });
+        const sms = within(check()).getByRole('checkbox', { name: 'SMS' });
+        const order = [
+          within(check()).getByText('3 SMS messages will wait for credits.'),
+          within(check()).getByRole('button', { name: way }),
+          within(check()).getByRole('button', { name: 'Send to 3 people' }),
+        ];
+
+        for (const [before, after] of [order.slice(0, 2), order.slice(1)]) {
+          expect(before?.compareDocumentPosition(after as Node) ?? 0, state).toBe(
+            Node.DOCUMENT_POSITION_FOLLOWING,
+          );
+        }
+        expect(within(check()).queryByRole('button', { name: notWay }), state).toBeNull();
+        expect(
+          within(check()).queryByRole('button', { name: /^Send (without|by email)/u }),
+        ).toBeNull();
+
+        fireEvent.click(sms);
+        expect(within(check()).queryByText(/will wait for credits/u)).toBeNull();
+        expect(within(check()).queryByRole('button', { name: way })).toBeNull();
+        expect(within(check()).getByRole('checkbox', { name: 'SMS' })).toBe(sms);
+        cleanup();
+      }
+    },
+  );
+
+  it(
+    'gives a member without billing.manage Ask an owner on Try SMS instead too (lead, #6751)',
+    SLOW,
+    async () => {
+      await messages('resendShortAsk');
+      fireEvent.click(screen.getByRole('button', { name: 'Change it' }));
+      fireEvent.click(screen.getAllByRole('button', { name: 'Try SMS instead' })[0] as HTMLElement);
+      const card = () => {
+        const one = document.querySelector('.mg-try-sms');
+        if (!(one instanceof HTMLElement)) throw new Error('no Try SMS instead card');
+        return within(one);
+      };
+
+      expect(card().getByText('1 SMS message will wait for credits.')).toBeDefined();
+      expect(card().queryByRole('button', { name: 'Add credits' })).toBeNull();
+      fireEvent.click(card().getByRole('button', { name: 'Ask an owner' }));
+      expect(
+        await card().findByText('The owners have been sent the link to Plan and billing.'),
+      ).toBeDefined();
+    },
+  );
+
+  it(
+    'keeps the owners asked when SMS is unticked and ticked again (lead, #6751)',
+    SLOW,
+    async () => {
+      await messages('resendShortAsk');
+      const check = () => screen.getByRole('alertdialog', { name: 'Check it before it goes' });
+      const sent = 'The owners have been sent the link to Plan and billing.';
+
+      fireEvent.click(within(check()).getByRole('button', { name: 'Ask an owner' }));
+      expect(await within(check()).findByText(sent)).toBeDefined();
+      fireEvent.click(within(check()).getByRole('checkbox', { name: 'SMS' }));
+      fireEvent.click(within(check()).getByRole('checkbox', { name: 'SMS' }));
+      expect(within(check()).getByText(sent)).toBeDefined();
+      expect(within(check()).queryByRole('button', { name: 'Ask an owner' })).toBeNull();
+    },
+  );
+
+  it(
+    'keeps the resend check’s ticks when only an unticked channel would reach them, and counts again',
+    SLOW,
+    async () => {
+      await messages('resendLeftOut');
+      const check = () => screen.getByRole('alertdialog', { name: 'Check it before it goes' });
+      const tick = (name: string) => within(check()).getByRole('checkbox', { name });
+
+      fireEvent.click(tick('SMS'));
+      expect(within(check()).getByText('None of the 7 can be told yet')).toBeDefined();
+      expect(
+        within(check()).getByText(
+          'Add an email address or a phone number first, or mark them as told in person.',
+        ),
+      ).toBeDefined();
+      expect(tick('Email').getAttribute('aria-checked')).toBe('true');
+      expect(tick('SMS').getAttribute('aria-checked')).toBe('false');
+      expect(
+        within(check()).getByText('Leaves out one guest whose delivery is still in progress.'),
+      ).toBeDefined();
+      expect(within(check()).getByText('Still can’t be told · 7')).toBeDefined();
+      expect(within(check()).queryByRole('button', { name: /^Send to/u })).toBeNull();
+      expect(within(check()).queryByText(/will wait for credits/u)).toBeNull();
+      expect(within(check()).getByRole('button', { name: 'Back to Who it reached' })).toBeDefined();
+
+      fireEvent.click(tick('SMS'));
+      expect(within(check()).getByRole('button', { name: 'Send to 3 people' })).toBeDefined();
+
+      fireEvent.click(tick('WhatsApp'));
+      expect(within(check()).getByText('2 SMS messages will wait for credits.')).toBeDefined();
+      expect(within(check()).getByText('1 WhatsApp message will wait for credits.')).toBeDefined();
+
+      fireEvent.click(tick('SMS'));
+      expect(within(check()).getByText('Sending to 1 person cannot be undone.')).toBeDefined();
+      expect(within(check()).getByText('Still can’t be told · 6')).toBeDefined();
+      expect(within(check()).queryByText(/SMS messages? will wait/u)).toBeNull();
+      expect(within(check()).getByText('1 WhatsApp message will wait for credits.')).toBeDefined();
+      expect(within(check()).getByRole('button', { name: 'Send to 1 person' })).toBeDefined();
+    },
+  );
+
+  it(
+    'counts the resend’s credits for every text, and for WhatsApp in place of a text',
+    SLOW,
+    async () => {
+      await messages('reasons');
+      fireEvent.click(screen.getByRole('button', { name: 'Resend to the 9 not reached' }));
+      const check = screen.getByRole('alertdialog', { name: 'Check it before it goes' });
+
+      fireEvent.click(within(check).getByRole('checkbox', { name: 'SMS' }));
+      expect(
+        within(check).getByText('Texts use 151 credits. Credits after sending: 1,349.'),
+      ).toBeDefined();
+      fireEvent.click(within(check).getByRole('checkbox', { name: 'WhatsApp' }));
+      expect(
+        within(check).getByText(
+          'Texts and WhatsApp messages use 143 credits. Credits after sending: 1,357.',
+        ),
+      ).toBeDefined();
+    },
+  );
+
+  it('opens the resend check on the channels the message went on', SLOW, async () => {
+    await messages('reasons');
+    fireEvent.click(screen.getByRole('button', { name: 'Resend to the 9 not reached' }));
+    expect(screen.getAllByText(/told by Email$/u).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/told by Email and SMS/u)).toBeNull();
+    const check = screen.getByRole('alertdialog', { name: 'Check it before it goes' });
+    const ticked = (name: string) =>
+      within(check).getByRole('checkbox', { name }).getAttribute('aria-checked');
+
+    expect(within(check).getByText('None of the 9 can be told yet')).toBeDefined();
+    expect([ticked('Email'), ticked('SMS'), ticked('WhatsApp')]).toEqual([
+      'true',
+      'false',
+      'false',
+    ]);
+    expect(within(check).queryByText(/credits/u)).toBeNull();
+
+    fireEvent.click(within(check).getByRole('checkbox', { name: 'SMS' }));
+    expect(within(check).getByText('Sending to 5 people cannot be undone.')).toBeDefined();
+    expect(within(check).getByRole('button', { name: 'Send to 5 people' })).toBeDefined();
+  });
+
+  it('keeps the resend check’s ticks when no channel would reach them', SLOW, async () => {
+    await messages('resendSent');
+    const check = screen.getByRole('alertdialog', { name: 'Check it before it goes' });
+
+    expect(within(check).getByText('None of the 2 can be told yet')).toBeDefined();
+    expect(
+      within(check).getByRole('checkbox', { name: 'Email' }).getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(within(check).getByRole('checkbox', { name: 'SMS' }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
+    fireEvent.click(within(check).getByRole('checkbox', { name: 'WhatsApp' }));
+    expect(within(check).getByText('None of the 2 can be told yet')).toBeDefined();
+    expect(within(check).queryByRole('button', { name: /^Send to/u })).toBeNull();
+  });
+
   it('opens each of Who it reached’s states as it is named', SLOW, async () => {
     const opens: [string, () => HTMLElement][] = [
       ['addedPhone', () => screen.getByRole('button', { name: 'Send to Lars Johansson again' })],
@@ -939,6 +1135,18 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       ['filtered', () => screen.getByRole('heading', { level: 3, name: 'Bounced · 3' })],
       ['resendInvited', () => screen.getByText('None of the 2 can be told yet')],
       ['resendSent', () => screen.getByText('None of the 2 can be told yet')],
+      [
+        'resendSent',
+        () => screen.getByText('Leaves out 56 guests whose delivery is still in progress.'),
+      ],
+      [
+        'resendLeftOut',
+        () => screen.getByText('Leaves out one guest whose delivery is still in progress.'),
+      ],
+      [
+        'resendLeftOut',
+        () => screen.getByText('Leaves out one guest whose delivery is held for credits.'),
+      ],
     ];
 
     for (const [state, shown] of opens) {
@@ -1029,6 +1237,11 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
 
       expect(within(check).getByText('Sending to 4 people cannot be undone.')).toBeDefined();
       expect(within(check).getByText('Still can’t be told · 7')).toBeDefined();
+      expect(
+        within(check).getByRole('group', {
+          name: 'The message is already on their page. Soirely tells them again by:',
+        }),
+      ).toBeDefined();
     },
   );
 
@@ -1272,6 +1485,184 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       ).toBeDefined();
     },
   );
+
+  describe('a message sent on their page only (sc-3966, pm 14 Dec)', () => {
+    const region = (name: string) => screen.getByRole('region', { name });
+    const rowOf = (name: string) => {
+      const item = screen.getByText(name, { selector: '.mg-person-name' }).closest('li');
+      if (!(item instanceof HTMLElement)) throw new Error(`no row for ${name}`);
+      return within(item);
+    };
+    const linesOf = (name: string) =>
+      rowOf(name)
+        .getAllByRole('listitem')
+        .map((line) => line.textContent);
+
+    it('groups all 96 on their page only, last, with one line and no fix', SLOW, async () => {
+      await messages('sentPageOnly');
+
+      expect(screen.getByRole('heading', { level: 2, name: 'Reached 0 of 96' })).toBeDefined();
+      expect(screen.getByText('96 on their page only')).toBeDefined();
+      expect(screen.queryByText(/seen by/iu)).toBeNull();
+      const group = region('On their page only · 96');
+      expect(
+        within(group)
+          .getAllByText(/./u, { selector: '.mg-person-name' })
+          .map((name) => name.textContent),
+      ).toEqual(['Kwame Mensah', 'Marta Silva', 'Tomás Ferreira', 'Joaquín Ruiz']);
+      expect(within(group).getByText('and 92 more')).toBeDefined();
+      expect(screen.queryByRole('region', { name: /^Reached/u })).toBeNull();
+      for (const name of ['Kwame Mensah', 'Marta Silva', 'Tomás Ferreira', 'Joaquín Ruiz']) {
+        expect(linesOf(name)).toEqual(['On their page only']);
+        expect(rowOf(name).queryByRole('button', { name: /^(Fix|Add)/u })).toBeNull();
+        expect(rowOf(name).getByRole('button', { name: 'Mark as told in person' })).toBeDefined();
+      }
+      expect(rowOf('Kwame Mensah').getByRole('button', { name: 'Try SMS instead' })).toBeDefined();
+      expect(rowOf('Marta Silva').queryByRole('button', { name: 'Try SMS instead' })).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+      expect(screen.getByRole('menuitemradio', { name: 'On their page only · 96' })).toBeDefined();
+      expect(
+        screen.getByRole('menuitemradio', { name: 'Everyone · 96' }).getAttribute('aria-checked'),
+      ).toBe('true');
+    });
+
+    it('resends by email to 94, and leaves 2 on their page only', SLOW, async () => {
+      await messages('sentPageOnly');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Resend to the 96 not reached' }));
+      const check = await screen.findByRole('alertdialog', { name: 'Check it before it goes' });
+
+      expect(
+        within(check).getByRole('checkbox', { name: 'Email' }).getAttribute('aria-checked'),
+      ).toBe('true');
+      expect(
+        within(check).getByRole('checkbox', { name: 'SMS' }).getAttribute('aria-checked'),
+      ).toBe('false');
+      expect(
+        within(check).getByRole('group', {
+          name: 'The message is already on their page. Soirely tells them by:',
+        }),
+      ).toBeDefined();
+      expect(within(check).queryByText(/tells them again/u)).toBeNull();
+      expect(within(check).getByText('Tomás Ferreira · Address is bouncing')).toBeDefined();
+      expect(within(check).getByText('Joaquín Ruiz · No email address')).toBeDefined();
+      fireEvent.click(within(check).getByRole('checkbox', { name: 'Email' }));
+      fireEvent.click(within(check).getByRole('checkbox', { name: 'SMS' }));
+      expect(within(check).getByRole('button', { name: 'Send to 1 person' })).toBeDefined();
+      fireEvent.click(within(check).getByRole('checkbox', { name: 'SMS' }));
+      fireEvent.click(within(check).getByRole('checkbox', { name: 'Email' }));
+      fireEvent.click(within(check).getByRole('button', { name: 'Send to 94 people' }));
+
+      expect(
+        await screen.findByText('Reached 0 of 96 · 94 in progress · 2 on their page only'),
+      ).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Who it reached' }));
+      await screen.findByRole('heading', { level: 2, name: 'Reached 0 of 96 so far' });
+      expect(screen.getByText('94 in progress · 2 on their page only')).toBeDefined();
+      expect(within(region('In progress · 94')).getAllByText('Email')).toHaveLength(2);
+      expect(linesOf('Kwame Mensah')).toEqual(['Email · Sending…']);
+      expect(linesOf('Marta Silva')).toEqual(['Email · Sending…']);
+      expect(linesOf('Tomás Ferreira')).toEqual(['On their page only']);
+      expect(region('On their page only · 2')).toBeDefined();
+    });
+
+    it('opens on their page only from a send with nothing ticked', SLOW, async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('channelsNone');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send to 96 people' }));
+      await seconds(16);
+      expect(screen.getByText('Reached 0 of 96 · 96 on their page only')).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Who it reached' }));
+      await screen.findByRole('heading', { level: 2, name: 'Reached 0 of 96' });
+      expect(region('On their page only · 96')).toBeDefined();
+    });
+
+    it('opens its own reach for a follow-up sent with nothing ticked', SLOW, async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('channelsNone');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send to 96 people' }));
+      await seconds(16);
+      fireEvent.change(screen.getByRole('textbox', { name: 'Write a follow-up' }), {
+        target: { value: 'One more thing.' },
+      });
+      fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+      const check = await screen.findByRole('alertdialog', { name: 'Check it before it goes' });
+      for (const name of ['Email', 'SMS', 'WhatsApp']) {
+        const box = within(check).queryByRole('checkbox', { name });
+        if (box?.getAttribute('aria-checked') === 'true') fireEvent.click(box);
+      }
+      fireEvent.click(within(check).getByRole('button', { name: 'Send to 96 people' }));
+      await seconds(16);
+
+      expect(screen.getByText('Reached 0 of 96 · 96 on their page only')).toBeDefined();
+      expect(screen.queryByText(/seen by/u)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Who it reached' }));
+      await screen.findByRole('heading', { level: 2, name: 'Reached 0 of 96' });
+      expect(region('On their page only · 96')).toBeDefined();
+    });
+
+    it(
+      'opens its own reach for a follow-up under Parking sent with nothing ticked',
+      SLOW,
+      async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        await messages(null);
+        fireEvent.click(row(/^Parking at The Landmark/));
+        fireEvent.change(screen.getByRole('textbox', { name: 'Write a follow-up' }), {
+          target: { value: 'One more thing.' },
+        });
+        fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+        const check = await screen.findByRole('alertdialog', { name: 'Check it before it goes' });
+        for (const name of ['Email', 'SMS', 'WhatsApp']) {
+          const box = within(check).queryByRole('checkbox', { name });
+          if (box?.getAttribute('aria-checked') === 'true') fireEvent.click(box);
+        }
+        fireEvent.click(within(check).getByRole('button', { name: /^Send to 142/u }));
+        await seconds(16);
+
+        expect(screen.getByText('Reached 0 of 142 · 142 on their page only')).toBeDefined();
+        const whos = screen.getAllByRole('button', { name: 'Who it reached' });
+        fireEvent.click(whos.at(-1)!);
+        await screen.findByRole('heading', { level: 2, name: 'Reached 0 of 142' });
+        expect(region('On their page only · 142')).toBeDefined();
+      },
+    );
+
+    it('opens the resent state as the live resend leaves it', SLOW, async () => {
+      await messages('sentPageOnlyResent');
+
+      expect(screen.getByText('94 in progress · 2 on their page only')).toBeDefined();
+      expect(region('In progress · 94')).toBeDefined();
+      expect(region('On their page only · 2')).toBeDefined();
+      expect(screen.getByRole('button', { name: 'Resend to the 2 not reached' })).toBeDefined();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+      const check = await screen.findByRole('alertdialog', { name: 'Check it before it goes' });
+
+      expect(within(check).queryByText(/tells them again/u)).toBeNull();
+    });
+
+    it('texts Kwame by Try SMS instead, and marks Marta as told with an Undo', SLOW, async () => {
+      await messages('sentPageOnly');
+
+      fireEvent.click(rowOf('Kwame Mensah').getByRole('button', { name: 'Try SMS instead' }));
+      fireEvent.click(rowOf('Kwame Mensah').getByRole('button', { name: 'Send by SMS' }));
+      expect(linesOf('Kwame Mensah')).toEqual(['SMS · Sent · 09:41']);
+      expect(region('In progress · 1')).toBeDefined();
+      expect(region('On their page only · 95')).toBeDefined();
+
+      fireEvent.click(rowOf('Marta Silva').getByRole('button', { name: 'Mark as told in person' }));
+      expect(region('Marked as told · 1')).toBeDefined();
+      expect(linesOf('Marta Silva')).toHaveLength(1);
+      expect(linesOf('Marta Silva')[0]).toMatch(/^Marked as told by/u);
+      fireEvent.click(rowOf('Marta Silva').getByRole('button', { name: 'Undo' }));
+      expect(linesOf('Marta Silva')).toEqual(['On their page only']);
+      expect(region('On their page only · 95')).toBeDefined();
+    });
+  });
 
   it(
     'tells guests over Overview; Not now leaves the banner on Messages, and Dismiss takes it away',

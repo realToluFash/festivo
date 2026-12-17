@@ -79,7 +79,7 @@ function RunRow({ run, runs }: { run: Run; runs: Runs }) {
     <li className="ir-run">
       <div className="ir-words">
         <h3 id={title} className="ir-title">
-          {at(run.ranAt)} · “{run.file}”
+          {at(run.ranAt)} · {run.file == null ? RW.pasted : `“${run.file}”`}
         </h3>
         <p className="desk-line is-ink">{RW.counts(run)}</p>
         <p className="desk-line">{RW.by(run.by)}</p>

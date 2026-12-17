@@ -4,13 +4,17 @@ import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../../components/Glyph.tsx';
 import { f } from './seatingDraw.ts';
+import {
+  type Anchor,
+  PILL_STEP,
+  roundPlaces,
+  roundRingRadius,
+  squarePlaces,
+  squareRingHalves,
+} from './seatingPills.ts';
 import { useRings } from './seatingRings.ts';
 
-/** Each further colleague's ring sits outside the last: its 2 px white gap, then its 3 px line. */
-const RING_STEP = 5;
-const PILL_STEP = 24;
-
-/** Who else is on the plan, by the page title: their chips and a line saying so, or that we cannot tell. */
+/** Who else is on the plan, by the page title, and the one read-out of their comings and goings, which stays in place whatever is shown so it is never announced again on arriving (sc-164116). */
 export function Presence({
   people,
   lost,
@@ -20,13 +24,20 @@ export function Presence({
   lost: boolean;
   spoken: string;
 }) {
+  return (
+    <>
+      <Shown people={people} lost={lost} />
+      <p className="desk-unseen" role="status" aria-live="polite">
+        {spoken}
+      </p>
+    </>
+  );
+}
+
+/** Their chips and a line saying so, or that we cannot tell. */
+function Shown({ people, lost }: { people: Colleague[]; lost: boolean }) {
   const { t } = useTranslation();
   const [listOpen, setListOpen] = useState(false);
-  const heard = (
-    <p className="desk-unseen" role="status" aria-live="polite">
-      {spoken}
-    </p>
-  );
 
   if (lost)
     return (
@@ -35,10 +46,9 @@ export function Presence({
           <Glyph name="refresh" size={15} weight={2.2} />
           {t('seating.reconnecting')}
         </p>
-        {heard}
       </div>
     );
-  if (people.length === 0) return heard;
+  if (people.length === 0) return null;
 
   const first = people[0]!;
   const words =
@@ -98,7 +108,6 @@ export function Presence({
           </ul>
         </div>
       )}
-      {heard}
     </div>
   );
 }
@@ -111,7 +120,7 @@ export function Face({ person, size = 32 }: { person: Colleague; size?: 24 | 28 
   );
 }
 
-/** A colleague's ring outside a white gap, with their initials at its top left; fixed screen px at every zoom. The `step`th colleague on an item rings outside the ones before. */
+/** A colleague's ring outside a white gap, fixed screen px at every zoom, with their initials at its top left unless `pill` is false, when the Floor plan places them with the rest of the stack (sc-146691). The `step`th colleague on an item rings outside the ones before. */
 export function ColleagueOutline({
   ring,
   step,
@@ -122,6 +131,7 @@ export function ColleagueOutline({
   ey,
   rotation,
   pad: inner,
+  pill = true,
 }: {
   ring: ColleagueRing;
   step: number;
@@ -132,10 +142,8 @@ export function ColleagueOutline({
   ey: number;
   rotation: number;
   pad: number;
+  pill?: boolean;
 }) {
-  const pad = inner + RING_STEP * step;
-  const lift = PILL_STEP * step;
-
   if (round) {
     const { rr, x, y } = roundPillAt({ cx, cy, r: ex, pad: inner, step });
 
@@ -143,16 +151,13 @@ export function ColleagueOutline({
       <g className={`st-ring p${ring.tone}`} aria-hidden="true">
         <circle className="st-ring-gap" cx={f(cx)} cy={f(cy)} r={f(rr)} />
         <circle className="st-ring-line" cx={f(cx)} cy={f(cy)} r={f(rr + 1.5)} />
-        <InitialsPill x={x} y={y} words={ring.initials} />
+        {pill && <InitialsPill x={x} y={y} words={ring.initials} />}
       </g>
     );
   }
 
-  const gw = ex + pad + 2;
-  const gh = ey + pad + 2;
-  const turn = (rotation * Math.PI) / 180;
-  const px = -gw * Math.cos(turn) + gh * Math.sin(turn);
-  const py = -gw * Math.sin(turn) - gh * Math.cos(turn);
+  const [gw, gh] = squareRingHalves(ex, ey, inner, step);
+  const corner = squarePlaces(cx, cy, gw, gh, rotation)[0]!;
 
   return (
     <g className={`st-ring p${ring.tone}`} aria-hidden="true">
@@ -174,9 +179,28 @@ export function ColleagueOutline({
           rx="10"
         />
       </g>
-      <InitialsPill x={cx + px} y={cy + py - lift} words={ring.initials} />
+      {pill && <InitialsPill x={corner.x} y={corner.y - PILL_STEP * step} words={ring.initials} />}
     </g>
   );
+}
+
+/** One stack's pills where the Floor plan placed them, drawn after every ring on the item so no ring further out crosses a pill (sc-146691). */
+export function StackPills({
+  rings,
+  at,
+}: {
+  rings: readonly ColleagueRing[];
+  at: readonly Anchor[] | undefined;
+}) {
+  return rings.map((ring, step) => {
+    const place = at?.[step];
+
+    return place == null ? null : (
+      <g key={ring.userId} className={`st-pill p${ring.tone}`} aria-hidden="true">
+        <InitialsPill x={place.x} y={place.y} words={ring.initials} />
+      </g>
+    );
+  });
 }
 
 /** The `step`th colleague's ring about a round chair, and where its pill sits at the ring's top left, each later pill a step higher. */
@@ -193,9 +217,10 @@ function roundPillAt({
   pad: number;
   step: number;
 }): { rr: number; x: number; y: number } {
-  const rr = r + pad + RING_STEP * step + 3.5;
+  const rr = roundRingRadius(r, pad, step);
+  const [corner] = roundPlaces(cx, cy, rr);
 
-  return { rr, x: cx - rr * 0.72, y: cy - rr * 0.72 - PILL_STEP * step };
+  return { rr, x: corner!.x, y: corner!.y - PILL_STEP * step };
 }
 
 /** How many more colleagues chose a chair than it rings, in the pill the next of them would have had, with no ring of its own (sc-139836). */

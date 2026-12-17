@@ -1,19 +1,58 @@
 import type {
+  CreditsWarning,
   DeliveryState,
   GuestMessageChannel,
   GuestMessageSummary,
   NotSentReason,
 } from '@soirely/api-client';
 import { wallDay } from './calendar.ts';
-import { formatWallDay } from './datetime.ts';
+import { clockText, eventFormat, formatWallDay } from './datetime.ts';
+import { wallDayNumber } from './dayTiles.ts';
 import { visibleLength } from './visibleText.ts';
 
 /** A host's message to guests (sc-3942): the same limits and the same closed events on the web, in the app and in the API. */
 export const SUBJECT_MAXIMUM = 150;
 export const MESSAGE_MAXIMUM = 10_000;
+export const GUEST_PAGE_MESSAGE_MAXIMUM = 1000;
 const AFTER_END_DAYS = 30;
 
+const AUTOMATIC_MESSAGE_ROW_ORDER = {
+  reminders: 0,
+  beforeYouCome: 1,
+} satisfies Record<CreditsWarning['message'], number>;
+
+export function compareCreditsWarnings(a: CreditsWarning, b: CreditsWarning): number {
+  const bySendTime = Date.parse(a.sendsAt) - Date.parse(b.sendsAt);
+
+  return (
+    bySendTime || AUTOMATIC_MESSAGE_ROW_ORDER[a.message] - AUTOMATIC_MESSAGE_ROW_ORDER[b.message]
+  );
+}
+
 export type Closed = 'closedDraft' | 'closedEnded';
+
+export function followUpRecipientCount(
+  message: { followUpRecipients?: number | null; noRecipientsLeft?: boolean },
+  people: number,
+): number {
+  return message.followUpRecipients ?? (message.noRecipientsLeft ? 0 : people);
+}
+
+export type FollowUpRefusal = { body: string; words: string; readAfter: number };
+
+export function clearRestoredFollowUp(
+  refusals: ReadonlyMap<string, FollowUpRefusal>,
+  message: { id: string; followUpRecipients?: number | null },
+  read: number,
+): ReadonlyMap<string, FollowUpRefusal> {
+  const refusal = refusals.get(message.id);
+  if (refusal == null || read <= refusal.readAfter || (message.followUpRecipients ?? 0) <= 0)
+    return refusals;
+
+  const remaining = new Map(refusals);
+  remaining.delete(message.id);
+  return remaining;
+}
 
 /** Why nothing can be sent on this event: a Draft, or more than 30 days after it finished; a paused one can, so the host can say why. */
 export function closedOf(
@@ -78,8 +117,16 @@ export function notSentKey(reason: NotSentReason | null) {
       return 'cannotEmailAddress';
     case 'too_late':
       return 'notSentTooLate';
+    case 'whatsapp_notice_unavailable':
+      return 'whatsAppNoticeUnavailable';
     case 'no_whatsapp_consent':
       return 'hasNotAgreedWhatsApp';
+    case 'us_number':
+      return 'hasUsNumber';
+    case 'no_country_price':
+      return 'smsNoCountryPrice';
+    case 'no_reason_given':
+      return 'smsNoReasonGiven';
     default:
       return 'couldNotSendEmail';
   }
@@ -104,6 +151,18 @@ export function untoldKeys(one: {
   return [...new Set([...keys, ...(one.smsOff ? ['smsIsOff' as const] : [])])];
 }
 
+export function emailFailed(delivery: {
+  channel: GuestMessageChannel;
+  state: DeliveryState;
+  reason: NotSentReason | null;
+}): boolean {
+  return (
+    delivery.channel === 'email' &&
+    delivery.state === 'not_sent' &&
+    (delivery.reason === 'failed' || delivery.reason === 'provider_blocked')
+  );
+}
+
 /** On a text, Not sent is only Soirely's choice not to send: stopped texts, no number, too late, or stopped after 24 hours. Any other unsent text was tried and failed, and reads Failed (sc-3946, sc-105367). */
 export function smsFailed(delivery: {
   channel: GuestMessageChannel;
@@ -122,7 +181,7 @@ export function smsFailed(delivery: {
   );
 }
 
-/** On WhatsApp, Not sent is only Soirely's choice not to send: no consent, stopped WhatsApp, no number, too late, or stopped after 24 hours. Any other unsent WhatsApp message was tried and failed, and reads Failed as a bounced one does (sc-129828, sc-132216). */
+/** On WhatsApp, Not sent is only Soirely's choice not to send: no consent, a US number while the template is marketing, stopped WhatsApp, no number, too late, or stopped after 24 hours. Any other unsent WhatsApp message was tried and failed, and reads Failed as a bounced one does (sc-129828, sc-132216). */
 export function whatsAppFailed(delivery: {
   channel: GuestMessageChannel;
   state: DeliveryState;
@@ -134,11 +193,25 @@ export function whatsAppFailed(delivery: {
   return (
     delivery.state === 'not_sent' &&
     delivery.reason !== 'no_whatsapp_consent' &&
+    delivery.reason !== 'us_number' &&
     delivery.reason !== 'opted_out' &&
     delivery.reason !== 'no_address' &&
     delivery.reason !== 'too_late' &&
     delivery.reason !== 'stopped_after_24h'
   );
+}
+
+/** Which of the three credit lines a send's credits take, by what it holds: texts, WhatsApp messages, or both (sc-45251). */
+export function creditsUseKey(
+  check: { toldByTexts: number; textsHeld: number; toldByWhatsApp: number; whatsAppHeld: number },
+  channels: readonly GuestMessageChannel[],
+): 'textsUse' | 'whatsAppUse' | 'textsAndWhatsAppUse' {
+  const sms = channels.includes('sms');
+  const whatsApp = channels.includes('whatsapp');
+  const texts = sms && (!whatsApp || check.toldByTexts + check.textsHeld > 0);
+  const messages = whatsApp && (!sms || check.toldByWhatsApp + check.whatsAppHeld > 0);
+
+  return !messages ? 'textsUse' : !texts ? 'whatsAppUse' : 'textsAndWhatsAppUse';
 }
 
 /** A failed or unsent text's reason in sc-3946's words; any reason with none of its own, `failed` and `provider_blocked` among them, is No reason given. */
@@ -159,6 +232,7 @@ export function smsFailureKey(reason: NotSentReason | null) {
 
 /** A failed text's words and the provider's code to fill them with: no code is No reason given, a code with no words of its own is No reason given with the code in brackets (l10n #45569). */
 export function smsFailureLine(reason: NotSentReason | null, code: string | null) {
+  if (reason === 'no_country_price') return { key: 'smsNoCountryPrice' as const, code: null };
   if (code == null) return { key: 'smsNoReasonGiven' as const, code: null };
 
   return { key: smsFailureKey(reason) ?? ('smsNoReasonGivenCode' as const), code };
@@ -209,12 +283,13 @@ export function messageDayAt(message: Dated): string {
 
 /** Which messages of a conversation, oldest first, open a day of their own in the event's zone and so sit under a day line. */
 export function opensDay(messages: readonly Dated[], timeZone: string): boolean[] {
-  return messages.map(
-    (message, index) =>
-      index === 0 ||
-      wallDay(messageDayAt(message), timeZone) !==
-        wallDay(messageDayAt(messages[index - 1] as Dated), timeZone),
-  );
+  return opensDayAt(messages.map(messageDayAt), timeZone);
+}
+
+export function opensDayAt(moments: readonly string[], timeZone: string): boolean[] {
+  const days = moments.map((moment) => wallDay(moment, timeZone));
+
+  return days.map((day, index) => day !== days[index - 1]);
 }
 
 /** A day line's words in CLDR's short weekday and date, the year added outside this one; null for today, whose word is the catalogue's. */
@@ -230,6 +305,22 @@ export function dayLineWords(
   if (day === today) return null;
 
   return formatWallDay(day, locale, day.slice(0, 4) !== today.slice(0, 4));
+}
+
+/** When a row in Messages went, in the event's zone as its day lines are (sc-125897), short so its tag keeps its line, as the demo has it on the app and the web: the time today, the weekday within a week, else the day and month. */
+export function rowWhen(at: string, now: Date, locale: string, timeZone: string): string {
+  const days = wallDayNumber(now, timeZone) - wallDayNumber(at, timeZone);
+  const shape: Intl.DateTimeFormatOptions =
+    days <= 0
+      ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+      : days < 7
+        ? { weekday: 'short' }
+        : { month: 'short', day: 'numeric' };
+
+  const format = eventFormat(locale, { ...shape, timeZone });
+  const moment = new Date(at);
+
+  return days <= 0 ? clockText(format, moment) : format.format(moment);
 }
 
 export interface MessageConversation<R> {
@@ -259,13 +350,121 @@ export function conversationsOf<R extends { id: string; follows: string | null }
   });
 }
 
+export type GuestMessageState =
+  'sent' | 'countdown' | 'scheduled' | 'cancelled' | 'too_late' | 'nobody_matched';
+
 /** "Follow-up" starts a conversation's row only while its newest message, a follow-up, is in its ten seconds or still sending; once sent it reads as any row. */
 export function followUpBusy(conversation: {
   messages: readonly unknown[];
-  newest: { state: string; sending: boolean };
+  newest: { state: GuestMessageState; sending: boolean };
 }): boolean {
   return (
     conversation.messages.length > 1 &&
     (conversation.newest.state === 'countdown' || conversation.newest.sending)
+  );
+}
+
+/** Where a conversation sits in the list, by its newest message whichever session sent it (sc-3963, sc-182578): Scheduled, in its ten seconds or still going out, or Done. */
+export function listSection(
+  newest: { state: GuestMessageState; sending: boolean } | undefined,
+): 'scheduled' | 'sending' | 'done' {
+  if (newest == null) return 'done';
+  if (newest.state === 'scheduled') return 'scheduled';
+  if (newest.state === 'countdown' || newest.sending) return 'sending';
+
+  return 'done';
+}
+
+export type ReceiptRowMark = 'sending' | 'sent' | 'delivered' | 'bounced' | 'notsent';
+
+/** A reply receipt's row with its guest (sc-4328): sc-3942's word and shape, and the line under it. Failed takes Bounced's shape and has no line; Bounced has the provider's reason, Not sent the reason Who it reached gives. Keys are under `eventMessages`. */
+export function receiptRowOf(receipt: {
+  state: DeliveryState;
+  reason: NotSentReason | null;
+  code: string | null;
+}): {
+  mark: ReceiptRowMark;
+  stateKey: string;
+  why: { key: string | null; code: string | null } | null;
+} {
+  switch (receipt.state) {
+    case 'queued':
+      return { mark: 'sending', stateKey: DELIVERY_STATE_KEY.queued, why: null };
+    case 'sent':
+      return { mark: 'sent', stateKey: DELIVERY_STATE_KEY.sent, why: null };
+    case 'bounced':
+      return {
+        mark: 'bounced',
+        stateKey: DELIVERY_STATE_KEY.bounced,
+        why:
+          receipt.code == null
+            ? null
+            : { key: bounceKey('bounced', receipt.code), code: receipt.code },
+      };
+    case 'not_sent':
+      return receipt.reason == null || receipt.reason === 'failed'
+        ? { mark: 'bounced', stateKey: 'receipt.failed', why: null }
+        : {
+            mark: 'notsent',
+            stateKey: DELIVERY_STATE_KEY.not_sent,
+            why: { key: notSentKey(receipt.reason), code: null },
+          };
+    default:
+      return { mark: 'delivered', stateKey: DELIVERY_STATE_KEY[receipt.state], why: null };
+  }
+}
+
+/** When a reply receipt went, or fell due when it was not sent: "Nov 3, 09:36", in the event's zone and on a 24-hour clock (sc-4328). */
+export function formatReceiptMoment(at: string, timeZone: string, locale: string): string {
+  const moment = new Date(at);
+  const day = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone });
+  const time = new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+  });
+
+  return `${day.format(moment)}, ${clockText(time, moment)}`;
+}
+
+/** The invitation's email for one guest, read from its plain-text part: the letter's lines up to the three answers, the answers' labels, and the lines after them. */
+export function invitationWords(text: string): {
+  lines: string[];
+  answers: string[];
+  after: string[];
+  stop: string | null;
+} {
+  const paragraphs = text.split('\n\n');
+  const isAnswer = (one: string) => one.split('\n')[1]?.includes('?answer=') === true;
+  const firstAnswer = paragraphs.findIndex(isAnswer);
+  const answers = paragraphs.filter(isAnswer).map((one) => one.split('\n')[0] ?? '');
+  const lastAnswer = firstAnswer + answers.length;
+  const rest = firstAnswer < 0 ? [] : paragraphs.slice(lastAnswer);
+  const stop = rest.at(-1)?.split('\n')[0] ?? null;
+
+  return {
+    // The event's name and date head the plain-text part; the composer's subject already says them.
+    lines: firstAnswer < 0 ? paragraphs.slice(2) : paragraphs.slice(2, firstAnswer),
+    answers,
+    after: rest.slice(0, -1),
+    stop,
+  };
+}
+
+/** The guest an invitation's card is filled in for, the same on the web and in the app: the first it was sent to, else the first in its audience (`greets`, when the screen that sent it knows it); null when it has neither. */
+export function invitationGuest(
+  message: {
+    guestIds: readonly string[];
+    deliveries: readonly { guestId: string; state: DeliveryState }[];
+  },
+  greets: string | null = null,
+): string | null {
+  return (
+    message.deliveries.find((one) => one.state !== 'not_sent')?.guestId ??
+    message.guestIds[0] ??
+    greets ??
+    message.deliveries[0]?.guestId ??
+    null
   );
 }

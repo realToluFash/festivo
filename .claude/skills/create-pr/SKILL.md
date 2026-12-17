@@ -150,9 +150,11 @@ How you verified it, concretely enough to repeat — **results, not the route to
 commands and their numbers, what each new suite holds, what was checked by hand. Not the
 order you discovered things in.
 
-- The exact commands you ran and their results — `vendor/bin/phpunit --testsuite Feature`,
-  `npx jest <path>`, `npx tsc --noEmit`, with the numbers
-- Which tests are new, and which existing suites you ran for regressions
+- The exact commands you ran and their results — `just test-api <Class>`,
+  `npm test -w apps/web -- <path>`, `npx tsc --noEmit`, with the numbers
+- Which tests are new, and which existing tests you ran for regressions. Do not run a whole
+  suite to have a number to quote: CI runs the suites on the pushed head, and its checks
+  are on the pull request
 - Anything needing a migration or re-seed first, because a reviewer running against a
   stale database will see failures unrelated to the diff
 - For visual changes, **before and after screenshots** — images, not descriptions, and all
@@ -191,9 +193,10 @@ state is the handover: it is how `/soirely-tech-lead` finds work. Once the lead 
 (`soirely-developer`, section 9). A finished story left in `In Progress` is a story nobody
 reviews or tests.
 
-Move it when the work is actually finished — the pull request open and **its checks green**,
-not merely pushed (`sq dev checks <n>`: nothing failed, nothing pending). A story handed
-over on a red branch wastes somebody's pass on code that is about to change.
+Move it when the work is actually finished and the pull request is open. **Do not wait for
+its checks**: the lead is handed a pull request only once they are green, and sq wakes you
+with the failing checks if they go red, so the wait buys nothing and you take your next
+work meanwhile.
 
 Never move a story to **Done**. That is the user's, after a merge.
 

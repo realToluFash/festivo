@@ -12,6 +12,7 @@ import {
   focusRefused,
   keysStayDown,
 } from '../../components/Field.tsx';
+import { AnswerInView } from '../../components/Screen.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { FocusedScreen, Line, TextAction } from '../../components/Summary.tsx';
 import type { CodeError } from '../../kit/accountPage.ts';
@@ -60,8 +61,8 @@ export function VerifyPasteScreen({
   onResend: () => Promise<boolean>;
   /** Offered while the code went by WhatsApp. */
   onTextInstead: (() => Promise<void>) | null;
-  /** Why the last step went nowhere, as a text that could not be sent. */
-  note?: string | null;
+  /** Why the last step went nowhere, as a text that could not be sent: each new `answer` brings it into sight above the keys (sc-149434). */
+  note?: { words: string; answer: object } | null;
 }) {
   const { t } = useTranslation();
   const [sent, setSent] = useState(0);
@@ -163,7 +164,11 @@ export function VerifyPasteScreen({
           testID="account.verify.text"
         />
       )}
-      {note != null && <FieldError message={note} />}
+      {note != null && (
+        <AnswerInView answer={note.answer}>
+          <FieldError message={note.words} />
+        </AnswerInView>
+      )}
     </FocusedScreen>
   );
 }

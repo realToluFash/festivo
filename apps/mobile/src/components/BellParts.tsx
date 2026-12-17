@@ -54,7 +54,7 @@ export interface BellRowData {
   title: string;
   lines: readonly string[];
   /** `{event} · {when}`, or the time alone for an item with no event. */
-  where: string;
+  where: string | null;
   unread: boolean;
   muted: boolean;
   /** Its More, for an item whose event is still there: Mute this event, inline under the item. */
@@ -517,17 +517,19 @@ function BellItem({
                 {line}
               </WholeWords>
             ))}
-            <WholeWords
-              size={ROW_LINE}
-              line={ROW_LINE_LINE}
-              start={labelStart(ROW_LINE, fontScale, under)}
-              room={room}
-              weight="medium"
-              accessible={false}
-              style={[styles.secondary, styles.line]}
-            >
-              {row.where}
-            </WholeWords>
+            {row.where != null && (
+              <WholeWords
+                size={ROW_LINE}
+                line={ROW_LINE_LINE}
+                start={labelStart(ROW_LINE, fontScale, under)}
+                room={room}
+                weight="medium"
+                accessible={false}
+                style={[styles.secondary, styles.line]}
+              >
+                {row.where}
+              </WholeWords>
+            )}
             {(row.unread || row.muted) && (
               <View style={styles.marks}>
                 {row.unread && (

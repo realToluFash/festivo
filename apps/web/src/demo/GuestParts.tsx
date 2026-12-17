@@ -10,22 +10,23 @@ import {
   GUEST,
   LANGUAGES,
   type Lang,
-  MESSAGE_COUNT_FROM,
-  MESSAGE_MOST,
-  type Mine,
   type Visit,
   type Words,
-  characters,
   eventDay,
   eventTime,
-  hostEntries,
+  pageEntries,
   sentWhen,
   shortDay,
   codePath,
   offersWhatsApp,
 } from './guest.ts';
 import { hasWhere, inDayOrder, mapsLink, placeOf } from './guestDay.ts';
-import { ChangeLines } from './GuestChange.tsx';
+import { changeLines } from './GuestChange.tsx';
+import {
+  GuestMessageComposer,
+  GuestWrittenMessage,
+} from '../routes/guest/GuestMessageComposer.tsx';
+import { HostMessage } from '../routes/guest/GuestHostMessages.tsx';
 import { Programme } from './GuestProgramme.tsx';
 import { WalletButton, WalletLine } from './Wallet.tsx';
 import { WalletDevice } from './walletContext.ts';
@@ -554,11 +555,13 @@ const CODE = codePath();
 export function DoorCode({
   words,
   companions,
+  household,
   heading,
   cardRef,
 }: {
   words: Words;
   companions: number;
+  household: boolean;
   heading?: string;
   cardRef?: (card: HTMLDivElement | null) => void;
 }) {
@@ -580,7 +583,7 @@ export function DoorCode({
         <div ref={cardRef} className="gp-day-card">
           <p className="gp-day-door">{words.doorTitle}</p>
           {code}
-          <p className="gp-sub">{words.doorLine(companions)}</p>
+          <p className="gp-sub">{words.doorLine(companions, household)}</p>
           {wallet && <WalletButton {...wallet} />}
         </div>
         {wallet && <WalletLine {...wallet} />}
@@ -593,7 +596,7 @@ export function DoorCode({
       <h2 id="gp-door" className="gp-h2 is-19">
         {words.doorTitle}
       </h2>
-      <p className="gp-sub">{words.doorLine(companions)}</p>
+      <p className="gp-sub">{words.doorLine(companions, household)}</p>
       {code}
       {wallet && <WalletButton {...wallet} start />}
       {wallet && <WalletLine {...wallet} start />}
@@ -639,107 +642,49 @@ export function Messages({
   onDraft: (words: string) => void;
   onSend: () => void;
 }) {
-  const box = useRef<HTMLTextAreaElement>(null);
-  const shown = hostEntries(visit);
-  const live = visit.draft.trim() !== '';
-  const length = characters(visit.draft);
-  const tooLong = visit.draftTried && length > MESSAGE_MOST;
-  const counting = length >= MESSAGE_COUNT_FROM;
-
-  useEffect(() => {
-    const field = box.current;
-    if (field == null) return;
-    field.style.height = 'auto';
-    field.style.height = `${Math.max(48, field.scrollHeight)}px`;
-  }, [visit.draft]);
-
-  useEffect(() => {
-    const field = box.current;
-    const toCaret = () => {
-      if (field != null) field.scrollTop = field.scrollHeight;
-    };
-    toCaret();
-    void document.fonts.ready.then(toCaret);
-  }, []);
+  const shown = pageEntries(visit);
 
   return (
     <section id="messages" className="gp-messages" aria-labelledby="gp-messages-h">
       <h2 id="gp-messages-h" className="gp-h2">
         {words.messages}
       </h2>
-      {shown.map(({ message, note }) => (
-        <article key={message.id} id={message.id} className="gp-message">
-          {note != null && <ChangeLines note={note} visit={visit} words={words} />}
-          <p className="gp-meta">
-            {`${note == null ? words.hosts : words.noteFrom} · ${sentWhen(message.at, visit.lang, visit.readerZone)}`}
-          </p>
-          <p className="gp-bubble" dir="auto">
-            {message.words}
-          </p>
-        </article>
-      ))}
-      {visit.mine.map((mine: Mine, index) => (
-        <article key={index} className="gp-message is-mine">
-          <p className="gp-bubble" dir="auto">
-            {mine.words}
-          </p>
-          <p className="gp-meta" role="status" aria-live="polite">
-            {mine.sent ? (
-              <>
-                <Glyph name="tick" size={13} weight={3} className="gp-sent" />
-                {`${words.sent} · ${sentWhen(mine.at, visit.lang, visit.readerZone)}`}
-              </>
-            ) : (
-              <>
-                <Spinner size={13} />
-                {words.sending}
-              </>
-            )}
-          </p>
-        </article>
-      ))}
-      {visit.box !== 'none' && (
-        <div className="gp-compose">
-          <label htmlFor="gp-box">{words.writeTo}</label>
-          {visit.draftFailed && <Notice kind="broken">{words.messageFailed}</Notice>}
-          <div className={tooLong ? 'gp-compose-row is-wrong' : 'gp-compose-row'}>
-            <textarea
-              ref={box}
-              id="gp-box"
-              className="gp-box"
-              rows={1}
-              value={visit.draft}
-              data-focus="box"
-              aria-invalid={tooLong}
-              aria-describedby={
-                tooLong ? 'gp-box-error gp-box-count' : counting ? 'gp-box-count' : undefined
-              }
-              onChange={(event) => onDraft(event.target.value)}
+      {shown.map((shownEntry, index) => {
+        if (shownEntry.kind === 'mine') {
+          const { mine } = shownEntry;
+
+          return (
+            <GuestWrittenMessage
+              key={`mine-${index}`}
+              text={mine.words}
+              when={mine.sent ? sentWhen(mine.at, visit.lang, visit.readerZone) : undefined}
+              sent={words.sent}
+              sending={words.sending}
             />
-            <button
-              className={live ? 'gp-send is-live' : 'gp-send'}
-              type="button"
-              aria-label={words.sendMessage}
-              data-focus="sendMessage"
-              {...offButton(!live, { dim: false })}
-              onClick={onSend}
-            >
-              <Line name="send" size={20} weight={2.6} />
-            </button>
-          </div>
-          {counting && (
-            <p id="gp-box-count" className={tooLong ? 'gp-count is-over' : 'gp-count'}>
-              {tooLong && <Glyph name="alert" size={14} weight={2.4} />}
-              {words.messageCount(length)}
-            </p>
-          )}
-          {tooLong && (
-            <p id="gp-box-error" className="gp-error">
-              <Glyph name="alert" size={15} weight={2.2} />
-              {words.messageTooLong}
-            </p>
-          )}
-        </div>
+          );
+        }
+        const { message, note } = shownEntry.entry;
+
+        return (
+          <HostMessage
+            key={message.id}
+            id={message.id}
+            header={note == null ? words.hosts : words.noteFrom}
+            when={sentWhen(message.at, visit.lang, visit.readerZone)}
+            text={message.words}
+            lines={note == null ? undefined : changeLines(note, visit, words)}
+          />
+        );
+      })}
+      {visit.box !== 'none' && (
+        <GuestMessageComposer
+          draft={visit.draft}
+          tried={visit.draftTried}
+          failure={visit.draftFailed ? words.messageFailed : undefined}
+          words={words}
+          onDraft={onDraft}
+          onSend={onSend}
+        />
       )}
     </section>
   );

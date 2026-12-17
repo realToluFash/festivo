@@ -1,5 +1,11 @@
-import { LOCALES, formattingLocale, hostsLine } from '@soirely/domain';
+import {
+  GUEST_PAGE_MESSAGE_MAXIMUM as MESSAGE_MOST,
+  LOCALES,
+  formattingLocale,
+  hostsLine,
+} from '@soirely/domain';
 import i18next from 'i18next';
+import { inMessageOrder } from '../routes/guest/hostMessageOrder.ts';
 
 import { writtenTime } from './clock.ts';
 import { repliesOpen } from './replyClose.ts';
@@ -15,6 +21,7 @@ import type { GuestNote } from './arrivalNote.ts';
 import { guestNoteStarts, isGuestNoteState } from './guestNote.ts';
 import { type ChangeLine, guestChangeStarts, isGuestChangeState } from './guestChange.ts';
 import { NO_PLACES, type Party, guestPartyStarts, isGuestPartyState } from './guestCompanions.ts';
+import { guestHouseholdStarts, isGuestHouseholdState } from './guestHouseholdAnswer.ts';
 import {
   type Day,
   type WhereShown,
@@ -55,9 +62,6 @@ export const READER_ZONE = 'Europe/London';
 export const AWAY_ZONE = 'America/Sao_Paulo';
 
 export const SEND_MS = 900;
-/** A guest's message holds at most 1,000 characters, counted from 900 (pm, 7 Nov 2026). */
-export const MESSAGE_MOST = 1000;
-export const MESSAGE_COUNT_FROM = 900;
 export const HOLD_MS = 8000;
 
 export const THANK_YOU =
@@ -136,6 +140,13 @@ export const LONG_NOTE: HostNote = {
 export const MINE = 'Thank you! Is there a cloakroom at The Landmark?';
 export const MINE_AT = '2026-11-03T09:41:00Z';
 
+/** sc-3978 (pm, 17 Dec): the hosts' answer to MINE, sent after it, so the reopened page reads question then answer. */
+export const ANSWER: Message = {
+  id: 'm-answer',
+  at: '2026-11-03T12:05:00Z',
+  words: 'Yes, there is a cloakroom by the main doors, and it is staffed all night.',
+};
+
 export const LONG_MESSAGE =
   'Thank you so much for the invitation, and congratulations to you both! We are travelling ' +
   'from Lisbon on Wednesday and land at Heathrow at about two in the afternoon, so we ' +
@@ -185,7 +196,17 @@ export type StepFrom = 'answer' | 'changing' | 'link';
 
 export type View =
   | { kind: 'answer'; busy: Answer | null; note: 'unsent' | 'notSentTap' | null }
-  | { kind: 'check'; busy: boolean; failed: boolean; refused: boolean; from: StepFrom }
+  | {
+      kind: 'check';
+      busy: boolean;
+      failed: boolean;
+      refused: boolean;
+      from: StepFrom;
+      /** sc-5223: a household's Not coming refused (422) because the hosts changed the invitation. */
+      changed?: true;
+      /** sc-5223: Reload the invitation, pressed after the 422, failed for anything but a 404. */
+      reloadFailed?: true;
+    }
   | { kind: 'kitchen'; busy?: boolean }
   | { kind: 'recorded'; same: boolean; downAs?: true }
   | { kind: 'link'; picked: Answer; busy: boolean; failed?: true }
@@ -264,12 +285,16 @@ export interface Visit {
   messages: number;
   notes: readonly HostNote[];
   followUps: readonly Message[];
+  /** sc-3978 (pm, 17 Dec): the hosts' messages sent after the guest wrote, placed with the guest's by time. */
+  later: readonly Message[];
   mine: readonly Mine[];
   draft: string;
   draftFailed: boolean;
   draftTried: boolean;
   /** sc-3978: the box to write to the hosts, gone once stopped or switched off, refused on a page already open. */
   box: 'open' | 'none' | 'refused';
+  /** sc-3978, ux's proposal on dev3's #182255: Messages with the box alone, before the hosts have written. */
+  asksFirst: boolean;
   arrival: boolean;
   /** sc-3790: the switch said once in the new language, and a choice the guest's record did not take. */
   said: number;
@@ -285,6 +310,8 @@ export interface Visit {
   yours: Yours;
   note: GuestNote;
   party: Party;
+  /** sc-171838: the party as sent, put back when Change my answer is left without sending. */
+  kept?: Pick<Visit, 'party' | 'companionsComing'>;
   /** sc-1363: when to ask a Not sure yet guest again; null with any other answer. */
   ask: AskView | null;
   /** sc-3780: the host let this guest change their reply, so Reply by does not bound the ask. */
@@ -338,11 +365,13 @@ const BASE: Visit = {
   messages: 0,
   notes: [],
   followUps: [],
+  later: [],
   mine: [],
   draft: '',
   draftFailed: false,
   draftTried: false,
   box: 'open',
+  asksFirst: false,
   arrival: false,
   said: 0,
   unsaved: false,
@@ -680,6 +709,34 @@ const STATES = {
     name: 'A message that failed',
     starts: { ...MESSAGED, draft: MINE, draftFailed: true, want: 'sendMessage' },
   },
+  writeFirst: {
+    name: 'Nothing from the hosts yet: the box alone, before an answer',
+    starts: { asksFirst: true },
+  },
+  writeFirstSent: {
+    name: 'Nothing from the hosts yet: the guest has written first',
+    starts: { asksFirst: true, mine: [SENT_MINE] },
+  },
+  writeFirstAnswered: {
+    name: 'Nothing from the hosts yet: the box alone, after an answer',
+    starts: { asksFirst: true, recorded: COMING, view: RECORDED },
+  },
+  noteNoBox: {
+    name: 'No box: the invitation’s note alone in Messages',
+    starts: { asksFirst: true, box: 'none', notes: [INVITATION_NOTE] },
+  },
+  historyAnswered: {
+    name: 'Reopened: the guest’s question, then the hosts’ answer',
+    starts: { ...MESSAGED, mine: [SENT_MINE], later: [ANSWER] },
+  },
+  historyFollowUps: {
+    name: 'Reopened: follow-ups after the guest wrote move their message below it',
+    starts: { ...MESSAGED, mine: [SENT_MINE], followUps: FOLLOW_UPS },
+  },
+  historyNoBox: {
+    name: 'No box: the guest’s own message alone in Messages',
+    starts: { recorded: COMING, view: RECORDED, mine: [SENT_MINE], box: 'none' },
+  },
   noBox: {
     name: 'No box: stopped, or guests can’t write',
     starts: { ...MESSAGED, box: 'none' },
@@ -837,6 +894,7 @@ function startsOf(
   if (isGuestLinkState(value)) return guestLinkStarts(value);
   if (isGuestChangeState(value)) return guestChangeStarts(value);
   if (isGuestPartyState(value)) return guestPartyStarts(value);
+  if (isGuestHouseholdState(value)) return guestHouseholdStarts(value);
   if (isGuestDayState(value)) return guestDayStarts(value);
   if (isGuestProgrammeState(value)) return guestProgrammeStarts(value);
   const table = guestTableStateOf(value);
@@ -956,6 +1014,13 @@ export const GUEST_PAGES: readonly { name: string; states: readonly DemoLink[] }
         'noBox',
         'noBoxOpen',
         'followUps',
+        'writeFirst',
+        'writeFirstSent',
+        'writeFirstAnswered',
+        'noteNoBox',
+        'historyAnswered',
+        'historyFollowUps',
+        'historyNoBox',
       ] as const
     ).map(link),
   },
@@ -1055,24 +1120,54 @@ export interface HostEntry {
 /** The hosts' messages and their notes, newest last; a window of none is none. */
 export function hostEntries(visit: Visit): readonly HostEntry[] {
   const messages = visit.messages === 0 ? [] : MESSAGES.slice(-visit.messages);
-  const at = (message: Message): number => Date.parse(message.at);
-  const under = (message: Message): Message[] =>
-    visit.followUps.filter((one) => one.follows === message.id).sort((a, b) => at(a) - at(b));
-  const groups = [
-    ...messages.map((message) => [
-      { message, note: null },
-      ...under(message).map((one) => ({ message: one, note: null })),
-    ]),
-    ...visit.notes.map((note) => [{ message: note, note }]),
-  ];
-  const newest = (group: readonly HostEntry[]): number => at(group[group.length - 1]!.message);
+  const notes = new Map(visit.notes.map((note) => [note.id, note]));
 
-  return groups.sort((a, b) => newest(a) - newest(b)).flat();
+  return inMessageOrder([...messages, ...visit.followUps, ...visit.later, ...visit.notes]).map(
+    (message) => ({ message, note: notes.get(message.id) ?? null }),
+  );
+}
+
+const ON_ITS_WAY = '9999-12-31T23:59:59Z';
+
+export type PageEntry = { kind: 'host'; entry: HostEntry } | { kind: 'mine'; mine: Mine };
+
+/** sc-3978 (pm, 17 Dec): both sides newest last, a host message and its follow-ups placed by the group's newest; a send still on its way is last. */
+export function pageEntries(visit: Visit): readonly PageEntry[] {
+  const hosts = hostEntries(visit).map((entry) => ({
+    id: entry.message.id,
+    at: entry.message.at,
+    follows: entry.message.follows ?? null,
+    page: { kind: 'host', entry } as const,
+  }));
+  const mine = visit.mine.map((sent, index) => ({
+    id: `mine-${index}`,
+    at: sent.sent ? sent.at : ON_ITS_WAY,
+    page: { kind: 'mine', mine: sent } as const,
+  }));
+
+  return inMessageOrder<{ id: string; at: string; follows?: string | null; page: PageEntry }>([
+    ...hosts,
+    ...mine,
+  ]).map(({ page }) => page);
+}
+
+/** When the demo's next send is written: MINE_AT, or just after the newest entry so it reads last. */
+export function nextSendAt(visit: Visit): string {
+  const newest = Math.max(
+    Date.parse(MINE_AT),
+    ...hostEntries(visit).map(({ message }) => Date.parse(message.at) + 2 * 60_000),
+    ...visit.mine.map((mine) => Date.parse(mine.at) + 2 * 60_000),
+  );
+
+  return new Date(newest).toISOString().replace('.000Z', 'Z');
 }
 
 export function showsMessages(visit: Visit): boolean {
   return (
-    (visit.messages > 0 || visit.notes.length > 0) &&
+    (visit.messages > 0 ||
+      visit.notes.length > 0 ||
+      visit.mine.length > 0 ||
+      (visit.asksFirst && visit.box !== 'none')) &&
     (visit.view.kind === 'answer' || visit.view.kind === 'recorded' || visit.view.kind === 'closed')
   );
 }
@@ -1250,6 +1345,7 @@ const BOARD_ENGLISH = {
   doorTitle: 'Show this at the door',
   doorLine: 'It lets you and anyone coming with you in. A screenshot works too.',
   doorLineAlone: 'A screenshot works too.',
+  doorLineHousehold: 'It lets your household in. A screenshot works too.',
   doorCode: 'Your code for the door. It holds no name.',
   calendarTitle: 'Add to calendar',
   calendarLine: 'Your calendar updates by itself if the date, time or place changes.',
@@ -1467,8 +1563,8 @@ export function wordsFor(lang: Lang) {
     tellLimited: board('tellLimited'),
     tellThanks: board(one ? 'tellThanksOne' : 'tellThanksOther', { hosts }),
     doorTitle: board('doorTitle'),
-    doorLine: (companionsComing: number) =>
-      board(companionsComing > 0 ? 'doorLine' : 'doorLineAlone'),
+    doorLine: (companionsComing: number, household = false) =>
+      board(household ? 'doorLineHousehold' : companionsComing > 0 ? 'doorLine' : 'doorLineAlone'),
     doorCode: board('doorCode'),
     calendarTitle: board('calendarTitle'),
     calendarLine: board('calendarLine'),
@@ -1568,6 +1664,7 @@ export function codePath(size = 25, seed = 1301): string {
     .join('');
 }
 
-export function characters(words: string): number {
-  return Array.from(words).length;
-}
+export {
+  GUEST_PAGE_MESSAGE_MAXIMUM as MESSAGE_MOST,
+  codePoints as characters,
+} from '@soirely/domain';

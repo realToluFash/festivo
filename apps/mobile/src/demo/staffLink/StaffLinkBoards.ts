@@ -1,5 +1,5 @@
 import type { LinkStateName } from './StaffLinkModel.ts';
-import type { TextStateName } from './StaffTextModel.ts';
+import { MESSAGES_STOPPED, type TextStateName } from './StaffTextModel.ts';
 
 const LEAD: Record<LinkStateName, readonly [string, string]> = {
   none: ['No link yet', 'Share link first, then Copy link; nothing issued until one is pressed'],
@@ -40,7 +40,7 @@ const TEXT: Record<TextStateName, readonly [string, string]> = {
   smsOn: ['Text the link', 'Once SMS is in: Text the link first, then Share link and Copy link'],
   textCheck: [
     'Text the link, the check',
-    'This text uses 62 credits. Credits after sending: 1,438.',
+    'This text uses 9 credits. Credits after sending: 1,491.',
   ],
   textCheckShort: [
     'The check with no credits',
@@ -65,6 +65,14 @@ export const STAFF_TEXT_BOARDS = (Object.keys(TEXT) as TextStateName[]).map((sta
   href: `/demo/staff-link?state=${state}`,
 }));
 
+export const STAFF_STOP_BOARDS = [
+  {
+    title: 'Staff link · Messages stopped by Soirely',
+    what: 'Messages are stopped above Text the link; it refuses, and Share link and Copy link still work',
+    href: `/demo/staff-link?state=${MESSAGES_STOPPED}`,
+  },
+];
+
 const ROSTER: readonly (readonly [string, string, string])[] = [
   ['Populated', 'Twelve people in shift order, every status a mark with its word', 'populated'],
   ['Loading', 'The roster’s rows as a skeleton', 'loading'],
@@ -81,7 +89,7 @@ const ROSTER: readonly (readonly [string, string, string])[] = [
   ['Text links to 5', 'Once SMS is in: the button at the head of the list', 'smsOn'],
   [
     'Text links to 5, the check',
-    'Texts use 310 credits. Credits after sending: 1,190.',
+    'Texts use 45 credits. Credits after sending: 1,455.',
     'bulkCheck',
   ],
   ['The check, short of credits', '3 SMS messages will wait for credits', 'bulkCheckShort'],

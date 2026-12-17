@@ -3,6 +3,8 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
+import { AssistantAside, AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
+import { panelStateOf, startOf } from './assistantPanel.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { KeptArea, KeptHere } from './KeptOffline.tsx';
 import { LockLine } from './LockLine.tsx';
@@ -138,14 +140,30 @@ function MenuAt({
 }) {
   const [event] = useState(() => sampleEvent(id));
   const [first] = useState(() => menuStart(raw));
+  const [params] = useSearchParams();
+  const assistant = params.get('assistant');
 
   if (event == null) return <Navigate to="/demo/events" replace />;
   if (event.id !== MENU_EVENT)
     return <Navigate to={`/demo/events/${event.id}?area=menu`} replace />;
 
-  return (
+  const page = (
     <KeptArea eventId={event.id} area="menu" at={clockWords(clockOfKitchen(), event.timeZone)}>
       <EventsShell
+        renderAside={
+          assistant == null
+            ? undefined
+            : (tell, covered) => (
+                <AssistantAside
+                  start={startOf(panelStateOf(assistant))}
+                  eventId={event.id}
+                  eventName={event.name}
+                  areaName={MW.title}
+                  tell={tell}
+                  inert={covered}
+                />
+              )
+        }
         renderSide={(tell, covered) => (
           <EventSidebar
             event={event}
@@ -160,6 +178,12 @@ function MenuAt({
         {(tell) => <Menu first={first} event={event} lang={lang} budget={budget} tell={tell} />}
       </EventsShell>
     </KeptArea>
+  );
+
+  return assistant == null ? (
+    page
+  ) : (
+    <AssistantProvider start={startOf(panelStateOf(assistant))}>{page}</AssistantProvider>
   );
 }
 
@@ -484,7 +508,7 @@ function Menu({
 
   return (
     <div className="desk-page ev-page gs mn">
-      <div className="ev-wide mn-page">
+      <div className="ev-wide mn-page mn-top">
         <KeptHere />
         <div className="ev-crumb-row">
           <nav className="ev-crumb" aria-label={MW.crumb}>
@@ -504,6 +528,7 @@ function Menu({
               </li>
             </ol>
           </nav>
+          <AssistantButton />
           <DemoBell tell={tell} />
         </div>
         <header className="gs-top">

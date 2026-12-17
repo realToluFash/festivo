@@ -26,8 +26,10 @@
 	}
 
 	# Seating and floor plan take up to 180 s with the fallback (sc-3987).
+	# An answer streams as it is written, so nothing here holds it back (sc-3988).
 	handle /api/assistant/* {
 		reverse_proxy api:80 {
+			flush_interval -1
 			transport http {
 				response_header_timeout 200s
 			}

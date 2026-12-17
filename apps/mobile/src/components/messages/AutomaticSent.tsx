@@ -1,5 +1,6 @@
 import type {
   AutomaticSendDetails,
+  AutomaticSendRow,
   GuestMessageChannel,
   GuestMessageDelivery,
 } from '@soirely/api-client';
@@ -7,7 +8,12 @@ import {
   DELIVERY_STATE_KEY,
   RECEIPT_GROUP_KEY,
   type ReceiptGroup,
+  beforeInsetOf,
+  byGuest,
+  formatEventClock,
+  formatEventMoment,
   initials,
+  latestLines,
   legendOrder,
   listFormat,
   notSentOnKey,
@@ -22,9 +28,10 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
-import { MARKS, providerWords, smsFailureWords } from '../../kit/guestMessages.ts';
+import { MARKS, providerWords, smsFailureWords, waitingWords } from '../../kit/guestMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { DeliveryMark, type MarkKey } from '../MessageMarks.tsx';
+import { ShapeMark } from '../StatusMark.tsx';
 import { Avatar } from '../SettingsParts.tsx';
 import { Text } from '../Text.tsx';
 import { ReachBar } from './Thread.tsx';
@@ -34,16 +41,19 @@ const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
   held: 'sending',
   bounced: 'bounced',
   failed: 'bounced',
-  notSent: 'notsent',
+  notConfirmed: 'unconfirmed',
+  tooLate: 'notsent',
+  stopped: 'notsent',
   optedOut: 'optout',
+  skipped: 'notsent',
+  noEmail: 'none',
   cant: 'none',
+  cantBeTold: 'none',
+  pageOnly: 'none',
   reached: 'delivered',
 };
 
 const CHANNEL_KEY = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
-
-/** 09:00, when a text waiting out the guest's night goes. */
-const MORNING = '2000-01-01T09:00:00Z';
 
 /** "Email and SMS", the channels an automatic send went by, as a manual send's head names them (sc-112821). */
 export function sentChannels(t: TFunction, channels: readonly GuestMessageChannel[]): string {
@@ -52,29 +62,31 @@ export function sentChannels(t: TFunction, channels: readonly GuestMessageChanne
   );
 }
 
-export function sentTitle(t: TFunction): string {
-  return t('eventMessages.automatic.sentTitle', { name: t('eventMessages.automatic.reminders') });
+export function automaticName(name: AutomaticSendRow['name'], t: TFunction): string {
+  return t(
+    name === 'beforeYouCome'
+      ? 'eventMessages.automatic.before'
+      : 'eventMessages.automatic.reminders',
+  );
+}
+
+export function sentTitle(t: TFunction, name: AutomaticSendRow['name'] = 'reminders'): string {
+  return t('eventMessages.automatic.sentTitle', { name: automaticName(name, t) });
 }
 
 /** When an automatic send went, in the event's own time, as its time on the card is. */
 export function sentWhen(at: string, timeZone: string): string {
-  return new Intl.DateTimeFormat(currentLocale(), {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone,
-  }).format(new Date(at));
+  return formatEventMoment(at, timeZone, currentLocale());
 }
 
-/** A day's Reminders to answer, opened (sc-3974): the line saying what it was, then its receipt once the deliveries load, quiet shapes until then, every guest by name within their group. */
+/** A day's Reminders to answer (sc-3974) or Before you come (sc-4329), opened: the line saying what it was, then its receipt once the deliveries load, quiet shapes until then, every guest by name within their group. */
 export function AutomaticSent({
+  name,
   send,
   timeZone,
   failed,
 }: {
+  name: AutomaticSendRow['name'];
   send: AutomaticSendDetails | null;
   timeZone: string;
   failed: ReactNode | null;
@@ -84,9 +96,21 @@ export function AutomaticSent({
   return (
     <View style={styles.body} testID="messages.autoSent">
       <Text size={15} weight="medium" style={styles.secondary}>
-        {t('eventMessages.automatic.sentWhat')}
+        {t(
+          name === 'beforeYouCome'
+            ? 'eventMessages.automatic.beforeWhen'
+            : 'eventMessages.automatic.sentWhat',
+        )}
       </Text>
-      {failed ?? (send == null ? <Shapes /> : <Receipt send={send} timeZone={timeZone} />)}
+      {failed == null && send != null && name === 'beforeYouCome' && (
+        <BeforeInset deliveries={byGuest(send.deliveries).flatMap(latestLines)} />
+      )}
+      {failed ??
+        (send == null ? (
+          <Shapes />
+        ) : name === 'beforeYouCome' ? null : (
+          <Receipt send={send} timeZone={timeZone} />
+        ))}
     </View>
   );
 }
@@ -117,6 +141,7 @@ function Receipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone: str
   const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
   const sum = t('eventMessages.reached', { count: send.reached, total: of });
   const count = numberFormat(currentLocale());
+  const groupWord = (group: ReceiptGroup) => t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`);
 
   return (
     <>
@@ -138,14 +163,14 @@ function Receipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone: str
             key={group}
             style={styles.legendItem}
             accessible
-            accessibilityLabel={`${count.format(guests.length)} ${t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)}`}
+            accessibilityLabel={`${count.format(guests.length)} ${groupWord(group)}`}
           >
-            <DeliveryMark mark={RECEIPT_MARK[group]} side={14} />
+            <ReachMark group={group} mark={RECEIPT_MARK[group]} side={14} />
             <Text size={13.5} weight="semibold" accessible={false} style={styles.figures}>
               {count.format(guests.length)}
             </Text>
             <Text size={13.5} weight="medium" accessible={false} style={styles.secondary}>
-              {t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)}
+              {groupWord(group)}
             </Text>
           </View>
         ))}
@@ -153,11 +178,16 @@ function Receipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone: str
       {groups.map(({ group, guests }) => (
         <View key={group} style={styles.group}>
           <Text size={14} weight="bold" accessibilityRole="header">
-            {`${t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)} · ${count.format(guests.length)}`}
+            {`${groupWord(group)} · ${count.format(guests.length)}`}
           </Text>
-          {guests.map((lines) => (
-            <SentTo key={lines[0]?.guestId} lines={lines} timeZone={timeZone} />
-          ))}
+          <View>
+            {guests.map((lines, index) => (
+              <View key={lines[0]?.guestId}>
+                {index > 0 && <View style={styles.hairline} />}
+                <SentTo lines={lines} timeZone={timeZone} />
+              </View>
+            ))}
+          </View>
         </View>
       ))}
     </>
@@ -168,30 +198,65 @@ function Receipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone: str
 function SentTo({ lines, timeZone }: { lines: readonly GuestMessageDelivery[]; timeZone: string }) {
   const { t } = useTranslation();
   const name = lines[0]?.name ?? '';
-  const words = lines.map((delivery) => lineOf(t, delivery, timeZone));
+  const parts = lines.map((delivery) => lineOf(t, delivery, timeZone));
+  const words = parts.map(({ word, reason }) => [word, reason].filter(Boolean).join(' · '));
   const letters = initials(name);
 
   return (
     <View style={styles.person} accessible accessibilityLabel={[name, ...words].join(', ')}>
-      <Avatar initials={letters} side={40} tone={0} />
+      <Avatar initials={letters} side={40} tone={4} />
       <View style={styles.grow}>
-        <Text size={15} weight="semibold" accessible={false}>
+        <Text size={16} weight="semibold" accessible={false} wholeLines={1.3}>
           {name}
         </Text>
-        {lines.map((delivery, index) => (
-          <View key={delivery.channel} style={styles.line}>
-            <DeliveryMark mark={markOf(delivery)} side={14} />
-            <Text size={13.5} weight="medium" accessible={false} style={styles.lineText}>
-              {words[index]}
-            </Text>
-          </View>
-        ))}
+        <View style={styles.lines}>
+          {lines.map((delivery, index) => {
+            const { word, reason } = parts[index] ?? { word: '', reason: null };
+
+            return (
+              <View key={delivery.channel} style={styles.line}>
+                <View style={styles.markAt}>
+                  <ReachMark group={receiptGroupOf(delivery)} mark={markOf(delivery)} side={15} />
+                </View>
+                <View style={styles.words}>
+                  <Text
+                    size={14}
+                    weight="semibold"
+                    accessible={false}
+                    wholeLines={1.4}
+                    style={reason == null && styles.roomy}
+                  >
+                    {word}
+                  </Text>
+                  {reason != null && (
+                    <Text
+                      size={14}
+                      weight="medium"
+                      accessible={false}
+                      wholeLines={1.4}
+                      style={[styles.secondary, styles.roomy]}
+                    >
+                      {`· ${reason}`}
+                    </Text>
+                  )}
+                </View>
+              </View>
+            );
+          })}
+        </View>
       </View>
     </View>
   );
 }
 
-/** A text waiting for the morning or held for credits is still going; a failed one is the bounced cross, a stopped one the optout slash, as the demo draws them. */
+/** Held draws sc-3966's amber bars, as its demo does; every other group its delivery mark. */
+function ReachMark({ group, mark, side }: { group: ReceiptGroup; mark?: MarkKey; side: number }) {
+  if (group === 'held') return <ShapeMark kind="paused" side={side} ink={tokens.colorAttention} />;
+
+  return <DeliveryMark mark={mark ?? RECEIPT_MARK[group]} side={side} />;
+}
+
+/** A text waiting for the morning is still going; a failed one is the bounced cross, a stopped one the optout slash, as the demo draws them. */
 function markOf(delivery: GuestMessageDelivery): MarkKey {
   if (smsFailed(delivery)) return 'bounced';
 
@@ -200,43 +265,79 @@ function markOf(delivery: GuestMessageDelivery): MarkKey {
     : MARKS[delivery.state];
 }
 
-/** The channel, then the state and why, or when it reached them; a guest with no address has only that; a text waiting for the morning, held for credits or too late says so as a manual text does (sc-3946). */
-function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string): string {
-  const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
-  const time = (at: string, timeZone: string) =>
-    new Intl.DateTimeFormat(currentLocale(), {
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-      timeZone,
-    }).format(new Date(at));
+/** The semibold word, the channel and its state as the demo has them, and the secondary reason or time after it. */
+type ReachWords = { word: string; reason: string | null };
 
+const both = (channel: string, state: string) => `${channel} · ${state}`;
+
+/** The channel and the state, then why, or when it reached them; a guest with no address has the channel and why; a text waiting for the morning, held for credits or too late says so as a manual text does (sc-3946). */
+function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string): ReachWords {
+  const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
   if (delivery.state === 'queued' && delivery.waitsForMorning === true)
-    return [channel, t('eventMessages.waitingUntil', { time: time(MORNING, 'UTC') })].join(' · ');
+    return {
+      word: channel,
+      reason: waitingWords(t, currentLocale()),
+    };
   if (delivery.state === 'queued' && delivery.held === 'credits')
-    return [channel, t('eventMessages.heldForCredits')].join(' · ');
+    return { word: both(channel, t('eventMessages.heldForCredits')), reason: null };
   if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
-    return [channel, t('eventMessages.notSentTooLate')].join(' · ');
+    return { word: both(channel, t('eventMessages.notSentTooLate')), reason: null };
   if (smsFailed(delivery))
-    return [
-      channel,
-      t('eventMessages.receipt.failed'),
-      smsFailureWords(t, delivery.reason, delivery.code),
-    ].join(' · ');
+    return {
+      word: both(channel, t('eventMessages.receipt.failed')),
+      reason: smsFailureWords(t, delivery.reason, delivery.code) || null,
+    };
 
   const why =
     delivery.state === 'not_sent'
       ? t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`)
       : (providerWords(t, delivery.state, delivery.code) ??
-        (delivery.at == null || delivery.state === 'queued' ? null : time(delivery.at, eventZone)));
-  const words =
+        (delivery.at == null || delivery.state === 'queued'
+          ? null
+          : formatEventClock(delivery.at, eventZone, currentLocale())));
+  const word =
     delivery.state === 'not_sent' && delivery.reason === 'no_address'
-      ? [why]
-      : [t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`), why];
+      ? channel
+      : both(channel, t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`));
 
-  return [channel, ...words]
-    .filter((word): word is string => word != null && word !== '')
-    .join(' · ');
+  return { word, reason: why || null };
+}
+
+/** The app sells no credits (sc-3948). */
+function BeforeInset({ deliveries }: { deliveries: readonly GuestMessageDelivery[] }) {
+  const { t } = useTranslation();
+  const inset = beforeInsetOf(deliveries);
+
+  if (inset == null) return null;
+
+  const held = inset.kind === 'held';
+  const word = held ? t('eventMessages.receipt.held') : t('eventMessages.notSentTooLate');
+  const line = t(`eventMessages.automatic.${inset.line}`);
+  const notInApp = held ? t('eventMessages.creditsNotInApp') : null;
+
+  return (
+    <View
+      style={styles.inset}
+      accessible
+      accessibilityLabel={[word, line, notInApp].filter(Boolean).join(', ')}
+      testID={`messages.autoSent.${held ? 'held' : 'tooLate'}`}
+    >
+      <View style={styles.insetTop}>
+        <ReachMark group={held ? 'held' : 'tooLate'} mark="none" side={15} />
+        <Text size={15} weight="bold" accessible={false}>
+          {word}
+        </Text>
+      </View>
+      <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
+        {line}
+      </Text>
+      {notInApp != null && (
+        <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
+          {notInApp}
+        </Text>
+      )}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -248,13 +349,27 @@ const styles = StyleSheet.create({
   group: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
   person: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
-    minHeight: 44,
+    alignItems: 'flex-start',
+    gap: tokens.spaceLg,
+    paddingVertical: tokens.spaceLg,
   },
+  hairline: { height: 1, marginLeft: 52, backgroundColor: tokens.colorBorder },
   grow: { flex: 1 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs, flexWrap: 'wrap' },
-  lineText: { color: tokens.colorInkSecondary, flexShrink: 1 },
+  lines: { gap: tokens.spaceXs, marginTop: tokens.spaceXs },
+  line: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
+  markAt: { paddingTop: tokens.spaceHair },
+  words: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXxs },
+  roomy: { flexGrow: 1 },
+  under: { width: '100%' },
+  inset: {
+    gap: tokens.spaceXs,
+    padding: tokens.spaceMd,
+    borderWidth: 1,
+    borderColor: tokens.colorInsetBorder,
+    borderRadius: tokens.radiusInset,
+    backgroundColor: tokens.colorInset,
+  },
+  insetTop: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   bone: { borderRadius: tokens.radiusPill, backgroundColor: tokens.colorInset },
   boneSum: { width: '40%', height: 24 },
   boneBar: { width: '100%', height: 12 },

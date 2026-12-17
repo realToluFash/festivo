@@ -55,11 +55,6 @@ final readonly class RunOfShowCard implements NotificationTypeInterface
         return 'run-of-show:' . Str\slice(Hash\hash($eventId . '|' . $day . '|' . ($place ?? ''), Hash\Algorithm::Sha256), 0, self::KEY_HASH_LENGTH);
     }
 
-    public static function track(ScheduleItem $item): string
-    {
-        return EventDay::of($item->getStartsAt()) . "\0" . ($item->getPlace() ?? '');
-    }
-
     public function name(): string
     {
         return self::NAME;
@@ -143,7 +138,7 @@ final readonly class RunOfShowCard implements NotificationTypeInterface
         $place = self::place($payload);
         $track = Vec\filter(
             $this->scheduleItemRepository->findOnEvent($event),
-            static fn (ScheduleItem $item): bool => self::track($item) === $day . "\0" . ($place ?? ''),
+            static fn (ScheduleItem $item): bool => EventDay::track($item) === $day . "\0" . ($place ?? ''),
         );
         $lines = $this->lines($event, $track, $place, $recipient->locale);
         $title = $this->trans('run_of_show.card.title', ['event' => $event->getName(), 'place' => $this->placeLabel($event, $day, $place, $recipient->locale)], $recipient->locale);

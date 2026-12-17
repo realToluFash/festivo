@@ -36,10 +36,13 @@ export class ReadUnanswered extends Error {
   }
 }
 
-export type ReadGate = <T>(
+export type ReadGate = (<T>(
   read: (signal: AbortSignal) => Promise<T>,
   stopped?: () => boolean,
-) => Promise<T>;
+) => Promise<T>) & {
+  /** A write that cannot wait its turn (a countdown's start, its Cancel). Android counts a host's five requests by its name alone, so Soirely's live lines on another port hold some of them, and a read out could still leave the write queued behind it (qa4's #151533 on sc-134137). Every read out is aborted to free its connection, no read starts until the write is answered or has gone `ms` unanswered, and the aborted reads are asked again then, so their callers never see the abort. */
+  write: <T>(write: () => Promise<T>) => Promise<T>;
+};
 
 /** Every read an area makes waits its turn here, so no more than `atOnce` are out at once however often the area reads again, and a write (a countdown's start, its Cancel) always finds a connection free: Android opens five to a host, iOS four (sc-134137). A read whose `stopped` says so by its turn never starts, and rejects with ReadStopped. A turn lasts `ms` at most: a read on a connection gone silent is aborted and rejects with ReadUnanswered, and its turn goes to the next. */
 export function createReadGate(
@@ -48,27 +51,84 @@ export function createReadGate(
   timers: Timers = globalTimers,
 ): ReadGate {
   let out = 0;
-  const waiting: (() => void)[] = [];
+  let writing = 0;
+  let asked = 0;
+  const waiting: { at: number; turn: () => void }[] = [];
+  const running = new Set<() => void>();
   const next = () => {
-    while (out < atOnce && waiting.length > 0) waiting.shift()?.();
+    while (writing === 0 && out < atOnce && waiting.length > 0) waiting.shift()?.turn();
+  };
+  const queue = (at: number, turn: () => void) => {
+    const before = waiting.findIndex((one) => one.at > at);
+    waiting.splice(before === -1 ? waiting.length : before, 0, { at, turn });
   };
 
-  return <T>(read: (signal: AbortSignal) => Promise<T>, stopped: () => boolean = () => false) =>
+  const read = <T>(
+    load: (signal: AbortSignal) => Promise<T>,
+    stopped: () => boolean = () => false,
+  ) =>
     new Promise<T>((resolve, reject) => {
-      waiting.push(() => {
+      const at = asked;
+      asked += 1;
+      const turn = () => {
         if (stopped()) {
           reject(new ReadStopped());
           return;
         }
         out += 1;
+        const made = new AbortController();
+        let yielded = false;
+        const makeWay = () => {
+          yielded = true;
+          made.abort();
+        };
+        running.add(makeWay);
         Promise.resolve()
-          .then(() => answeredWithin(read, () => new ReadUnanswered(), ms, timers))
-          .then(resolve, reject)
+          .then(() =>
+            answeredWithin(
+              (signal) => {
+                signal.addEventListener('abort', () => made.abort());
+                return load(made.signal);
+              },
+              () => new ReadUnanswered(),
+              ms,
+              timers,
+            ),
+          )
+          .then(resolve, (error: unknown) => {
+            if (yielded) queue(at, turn);
+            else reject(error);
+          })
           .finally(() => {
+            running.delete(makeWay);
             out -= 1;
             next();
           });
-      });
+      };
+      queue(at, turn);
       next();
     });
+
+  const write = <T>(send: () => Promise<T>): Promise<T> => {
+    writing += 1;
+    for (const makeWay of [...running]) makeWay();
+    const going = new Promise<T>((resolve) => {
+      resolve(send());
+    });
+
+    let held = true;
+    const release = () => {
+      if (!held) return;
+      held = false;
+      writing -= 1;
+      next();
+    };
+    answeredWithin(going, () => new Error('write unanswered'), ms, timers)
+      .catch(() => undefined)
+      .finally(release);
+
+    return going;
+  };
+
+  return Object.assign(read, { write });
 }

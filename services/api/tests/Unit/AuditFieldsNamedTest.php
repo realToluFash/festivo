@@ -25,7 +25,7 @@ final class AuditFieldsNamedTest extends TestCase
     private const array SHOWN = ['/src/Domain/Event/', '/src/Domain/Organisation/', '/src/Deletion/'];
 
     /** Keys the scan finds in an audited file that are not a recorded field. */
-    private const array NOT_FIELDS = ['propertyPath', 'message', 'code', 'parameters'];
+    private const array NOT_FIELDS = ['propertyPath', 'message', 'code', 'parameters', 'types', 'channels'];
 
     #[Test]
     public function everyFieldTheLogRecordsIsNamedOrNeverShown(): void

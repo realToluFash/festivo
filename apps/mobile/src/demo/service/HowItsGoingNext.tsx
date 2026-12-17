@@ -1,15 +1,17 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
+import { NextTrayRefusal } from '../../components/NextTrayRefusal.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Text } from '../../components/Text.tsx';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
-import { PausedSince } from '../nextTray/TrayInHand.tsx';
+import { Kicker, PausedSince } from '../nextTray/TrayInHand.tsx';
 import {
   type NextRow,
   type NextState,
@@ -27,17 +29,18 @@ export function HowItsGoingNextRoute() {
   return <WaiterNext key={state} start={state} />;
 }
 
-const ROW_CHIP: Record<
+const ROW_LABEL: Record<
   NextRow['kind'],
-  { word: string; paths: readonly string[]; tone: ChipTone }
+  { word: string; chip?: { paths: readonly string[]; tone: ChipTone } }
 > = {
-  inHand: { word: 'Tray in hand', paths: PATHS.tray, tone: 'accent' },
-  given: { word: 'Given to you', paths: PATHS.given, tone: 'accent' },
-  owed: { word: 'Owed', paths: PATHS.clock, tone: 'plain' },
-  offered: { word: 'Next tray', paths: PATHS.given, tone: 'plain' },
+  inHand: { word: 'Tray in hand' },
+  given: { word: 'Given to you' },
+  owed: { word: 'Owed', chip: { paths: PATHS.clock, tone: 'plain' } },
+  offered: { word: 'Next tray' },
 };
 
 function WaiterNext({ start }: { start: ReturnType<typeof nextStateOf> }) {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [s, setS] = useState<NextState>(() => nextSeed(start));
   const [tab, setTab] = useState<TabId>('next');
@@ -75,17 +78,10 @@ function WaiterNext({ start }: { start: ReturnType<typeof nextStateOf> }) {
         ) : (
           <>
             {s.refused !== '' && (
-              <View accessibilityRole="alert" style={styles.refused}>
-                <Text size={16} weight="semibold">
-                  {s.refused}
-                </Text>
-                <Text size={14} style={shared.secondary}>
-                  Your Next goes on to your next tray.
-                </Text>
-              </View>
+              <NextTrayRefusal line={s.refused} following={t('service.next.afterTrayRefusal')} />
             )}
             {s.rows.map((r, i) => {
-              const chip = ROW_CHIP[r.kind];
+              const label = ROW_LABEL[r.kind];
               const paused = r.kind === 'inHand' && s.paused;
               return (
                 <View
@@ -93,9 +89,13 @@ function WaiterNext({ start }: { start: ReturnType<typeof nextStateOf> }) {
                   style={shared.card}
                   testID={`next.row.${r.kind}`}
                 >
-                  <View style={shared.wrap}>
-                    <Chip word={chip.word} paths={chip.paths} tone={chip.tone} />
-                  </View>
+                  {label.chip == null ? (
+                    <Kicker>{label.word}</Kicker>
+                  ) : (
+                    <View style={shared.wrap}>
+                      <Chip word={label.word} paths={label.chip.paths} tone={label.chip.tone} />
+                    </View>
+                  )}
                   <Text size={i === 0 ? 26 : 20} weight="bold">
                     {`${r.table} · ${plates(r.plates)}`}
                   </Text>
@@ -162,10 +162,4 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorPage },
   body: { padding: tokens.spaceLg, gap: tokens.spaceMd, paddingBottom: tokens.spaceXl },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
-  refused: {
-    padding: tokens.spaceMd,
-    borderRadius: 12,
-    backgroundColor: tokens.colorInset,
-    gap: 4,
-  },
 });

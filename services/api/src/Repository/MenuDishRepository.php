@@ -45,6 +45,8 @@ final class MenuDishRepository extends ServiceEntityRepository implements EventS
     {
         $found = $this->createQueryBuilder('dish')
             ->join('dish.course', 'course')
+            ->leftJoin('dish.libraryDish', 'library')
+            ->addSelect('library')
             ->where('course.event = :event')
             ->setParameter('event', $event->getId(), 'uuid')
             ->orderBy('dish.position', 'ASC')

@@ -1,7 +1,8 @@
 import { Glyph } from '../components/Glyph.tsx';
-import { type Channel, channelWord, filled, whereWord } from './messages.ts';
+import { type Channel, MW, channelWord, filled, whereWord } from './messages.ts';
 import { type Extra, type Refusal, NW, attachmentsWords } from './messagesNotice.ts';
-import { DayRule, DeliveryMark, GuestBubble, SystemLine } from './MessagesParts.tsx';
+import { DeliveryMark } from './DeliveryMark.tsx';
+import { DayRule, GuestBubble, SystemLine } from './MessagesParts.tsx';
 import './messagesNotice.css';
 
 /** What Soirely wrote into a conversation after the guest's question (sc-3976): a stop or start keyword, a shared number, a later message. */
@@ -13,19 +14,29 @@ export function NoticeExtras({ extras, name }: { extras: readonly Extra[]; name:
       case 'stopped':
         return (
           <SystemLine key={index} glyph="slash">
-            {`${filled(extra.channel === 'sms' ? NW.stoppedTexts : NW.stoppedWhatsApp, { guest: name })} · ${extra.at}`}
+            {filled(extra.channel === 'sms' ? NW.stoppedTexts : NW.stoppedWhatsApp, {
+              guest: name,
+            })}
           </SystemLine>
         );
       case 'started':
         return (
           <SystemLine key={index} glyph="sms">
-            {`${filled(NW.startedTexts, { guest: name })} · ${extra.at}`}
+            {filled(NW.startedTexts, { guest: name })}
           </SystemLine>
         );
       case 'shared':
         return (
           <SystemLine key={index} glyph="people">
             {filled(NW.shareNumberLast, { count: extra.count, guest: name })}
+          </SystemLine>
+        );
+      case 'byHand':
+        return (
+          <SystemLine key={index} glyph="tick">
+            {extra.address == null
+              ? filled(NW.matchedLineNoAddress, { name, by: extra.by })
+              : filled(MW.matchedLine, { name, by: extra.by, address: extra.address })}
           </SystemLine>
         );
       default:
@@ -36,7 +47,9 @@ export function NoticeExtras({ extras, name }: { extras: readonly Extra[]; name:
             bits={[
               { words: whereWord('email'), where: 'email' },
               { words: extra.at },
-              { words: attachmentsWords(extra.attachments), clip: true },
+              ...(extra.attachments === 0
+                ? []
+                : [{ words: attachmentsWords(extra.attachments), clip: true }]),
             ]}
           />
         );
@@ -75,7 +88,10 @@ export function RefusedNotice({
     <>
       <p className="mg-answer-line">
         <Glyph name="page" size={15} />
-        {filled(NW.cannotTell, { name, channel: by })}
+        {filled(name === NW.unnamedGuest ? NW.cannotTellNoName : NW.cannotTell, {
+          name,
+          channel: by,
+        })}
       </p>
       <p className="mg-refused-why">
         <DeliveryMark kind={refusal.mark} />

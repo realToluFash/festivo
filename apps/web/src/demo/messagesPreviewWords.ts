@@ -13,6 +13,7 @@ export const PW = {
   typedBraces:
     'Anything you type in braces shows exactly as typed. To fill something in for each guest, use Insert.',
   nothingToFill: 'Nothing to fill in, so every guest gets exactly these words.',
+  listFailed: 'The guest list did not load.',
   nobodyToPreview: 'No guests chosen yet, so there is nobody to preview it as.',
   filling: 'Filling it in for {{name}}…',
   failed: 'We could not fill it in for {{name}}.',

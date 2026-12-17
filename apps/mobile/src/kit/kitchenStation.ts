@@ -17,6 +17,8 @@ import {
   UNDO_MINUTES,
   formatTimeOfDay,
   heldUpMinutes,
+  listFormat,
+  movedTo,
   refusalKey,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -79,7 +81,7 @@ export interface StationTray {
   needs: { key: string; name: string | null; course: string | null; count: number }[];
   startedAt: string;
   hereSince: string | null;
-  /** Paused by its waiter or a lead, so its disher doesn't wait for it (sc-34107). */
+  /** Paused by its waiter or a lead: under Heading here even once here, or last at the Pass, so its disher doesn't wait for it (sc-34107). */
   paused: boolean;
   /** The station it heads to, named for a disher on two (sc-36034). */
   station?: string;
@@ -113,6 +115,21 @@ export function isFlagged(flags: ServiceFlags): boolean {
 }
 
 const time = (iso: string | null): number => (iso == null ? Number.NaN : Date.parse(iso));
+
+function byPlaceHere(a: { tray: StationTray }, b: { tray: StationTray }): number {
+  return (
+    Number(a.tray.paused) - Number(b.tray.paused) || time(a.tray.hereSince) - time(b.tray.hereSince)
+  );
+}
+
+/** The top tray is framed, the one to work first, while another is here and it isn't paused; it reads Arrived first only when no tray here came earlier, which a paused one under it can (sc-34107). */
+export function topOfHere(here: StationView['here']): { framed: boolean; arrivedFirst: boolean } {
+  const top = here[0];
+  if (top == null || top.tray.paused || here.length < 2)
+    return { framed: false, arrivedFirst: false };
+  const since = time(top.tray.hereSince);
+  return { framed: true, arrivedFirst: here.every((one) => time(one.tray.hereSince) >= since) };
+}
 
 function travelling(tray: ServiceTray): boolean {
   return !tray.done && !tray.steps.some((one) => one.step === 'takeToTable');
@@ -341,7 +358,7 @@ export function stationView(
       paused: tray.paused != null,
     };
 
-    if (since == null) {
+    if (since == null || (read.paused && !isPass)) {
       heading.push(read);
       continue;
     }
@@ -386,7 +403,7 @@ export function stationView(
   }
 
   heading.sort((a, b) => time(a.startedAt) - time(b.startedAt));
-  here.sort((a, b) => time(a.tray.hereSince) - time(b.tray.hereSince));
+  here.sort(byPlaceHere);
 
   return { fired: true, pass: isPass, latest: latest.course.name, left, heading, here };
 }
@@ -420,10 +437,49 @@ export function stationsView(
     heading: views
       .flatMap((view) => view.heading)
       .sort((a, b) => time(a.startedAt) - time(b.startedAt)),
-    here: views
-      .flatMap((view) => view.here)
-      .sort((a, b) => time(a.tray.hereSince) - time(b.tray.hereSince)),
+    here: views.flatMap((view) => view.here).sort(byPlaceHere),
   };
+}
+
+/** The stations the screen shows together: both of a disher's two, or the one shown alone. */
+export function shownStations(
+  list: KitchenStationsRead,
+  station: string,
+): { id: string; name: string }[] {
+  const ids = list.allYours.includes(station) ? list.allYours : [station];
+
+  return ids.map((id) => ({ id, name: list.stations.find((one) => one.id === id)?.name ?? '' }));
+}
+
+export function shownStationNames(
+  list: KitchenStationsRead,
+  station: string,
+  locale: string,
+): string {
+  return listFormat(locale, { type: 'conjunction' }).format(
+    shownStations(list, station).map((one) => one.name),
+  );
+}
+
+/** Where the lead's move takes this screen, and the names its line says (sc-36034); null while theirs are the same, so neither a pick nor a read that changes nothing moves it. */
+export function stationsMoved(
+  was: readonly string[],
+  list: KitchenStationsRead,
+): { opens: string; station: string; asWellAs: string | null } | null {
+  const named = (ids: readonly string[]) =>
+    ids.map((id) => ({ id, name: list.stations.find((one) => one.id === id)?.name ?? '' }));
+  const added = movedTo(named(was), named(list.allYours));
+  if (added != null)
+    return {
+      opens: added.asWellAs?.id ?? added.to.id,
+      station: added.to.name,
+      asWellAs: added.asWellAs?.name ?? null,
+    };
+
+  const [kept] = named(list.allYours);
+  if (kept == null || was.every((id) => list.allYours.includes(id))) return null;
+
+  return { opens: kept.id, station: kept.name, asWellAs: null };
 }
 
 /** Where a station's screen opens (sc-4015): the roster's station always; on none, the last one picked on this device for the event if it is still a kitchen station; else the list. */

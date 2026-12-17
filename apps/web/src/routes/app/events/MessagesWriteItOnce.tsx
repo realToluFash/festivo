@@ -11,7 +11,9 @@ import {
   fillMessage,
   hasTokens,
   hasTypedBraces,
+  invitationWords,
   messageSegments,
+  messageWire,
   tokenValues,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -29,12 +31,15 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
+import '../../../components/desk.css';
+import '../../../components/SettingsParts.css';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { meshFor } from '../../../mesh.ts';
 import { useSession } from '../../../session.ts';
 import { languageName, languageNameInSentence } from '../settings/organisationDetails.ts';
 import { tokenName, tokenWord } from './messageWords.ts';
 import { insertOpensUnder, shownBox } from './insertPlacement.ts';
-import { invitationWords } from './messagesInvite.ts';
+import { WhatsAppInvitationPreview } from './WhatsAppInvitationPreview.tsx';
 import './messagesPreview.css';
 
 /** A message's words with each token as its chip, for a bubble and the field alike. */
@@ -106,7 +111,7 @@ export interface FieldHandle {
 /** The Message: typed text and chips that only Insert makes, each removed whole by one Backspace, since a chip is not editable inside. */
 export function MessageField({
   fieldRef,
-  first,
+  wire,
   editable,
   describedBy,
   invalid,
@@ -114,29 +119,40 @@ export function MessageField({
   onKeyDown,
 }: {
   fieldRef: RefObject<FieldHandle | null>;
-  first: readonly MessageSegment[];
+  wire: string;
   editable: boolean;
   describedBy: string | undefined;
   invalid: boolean;
-  onChange: (segments: MessageSegment[]) => void;
+  onChange: (wire: string) => void;
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
 }) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
-  const seeded = useRef(first);
+  const drawn = useRef<{ wire: string; t: TFunction } | null>(null);
   const toEnd = useRef(false);
 
   useLayoutEffect(() => {
     const field = box.current;
 
-    if (field == null) return;
+    if (field == null || (drawn.current?.wire === wire && drawn.current.t === t)) return;
+    drawn.current = { wire, t };
     field.replaceChildren(
-      ...seeded.current.map((part) =>
+      ...messageSegments(wire).map((part) =>
         part.kind === 'text' ? document.createTextNode(part.text) : chipOf(t, part.token),
       ),
     );
     toEnd.current = field.childNodes.length > 0;
-  }, [t]);
+    if (toEnd.current && document.activeElement === field) {
+      caretToEnd(field);
+      toEnd.current = false;
+    }
+  }, [t, wire]);
+
+  function changed(parts: MessageSegment[]): void {
+    const wire = messageWire(parts);
+    drawn.current = { wire, t };
+    onChange(wire);
+  }
 
   useImperativeHandle(fieldRef, () => ({
     insert(token: MessageToken) {
@@ -150,7 +166,7 @@ export function MessageField({
         range.deleteContents();
         range.insertNode(chip);
       } else field.append(chip);
-      onChange(read(field));
+      changed(read(field));
       field.focus();
 
       const after = document.createRange();
@@ -181,7 +197,9 @@ export function MessageField({
 
         if (!toEnd.current || field == null) return;
         toEnd.current = false;
-        queueMicrotask(() => caretToEnd(field));
+        queueMicrotask(() => {
+          if (document.activeElement === field) caretToEnd(field);
+        });
       }}
       onPaste={(event) => {
         event.preventDefault();
@@ -193,7 +211,7 @@ export function MessageField({
 
         if (field != null && now.every((part) => part.kind === 'text' && part.text.trim() === ''))
           field.replaceChildren();
-        onChange(now);
+        changed(now);
       }}
       onKeyDown={onKeyDown}
     />
@@ -351,6 +369,7 @@ export function MessagePreview({
   now,
   onGone,
   invitation = null,
+  waitingForGuests = false,
 }: {
   event: OrganisationEvent;
   people: readonly { id: string; name: string; language: string }[];
@@ -362,18 +381,20 @@ export function MessagePreview({
   onGone: (id: string, asked: string) => void;
   /** Soirely's invitation with the hosts' note (sc-3971): their page only when there is a note, and the invitation's own email and text. */
   invitation?: { note: string } | null;
+  waitingForGuests?: boolean;
 }) {
   const { t } = useTranslation();
-  const [who, setWho] = useState(people[0]?.id ?? '');
+  const [picked, setPicked] = useState(people[0]?.id ?? null);
   const [tries, setTries] = useState(0);
   const [got, setGot] = useState<Load>({ kind: 'loading' });
   const [said, setSaid] = useState<string | null>(null);
   const [askedFor, setAskedFor] = useState<string | null>(null);
-  const load: Load =
-    got.kind !== 'loading' && got.id === who && got.tries === tries ? got : { kind: 'loading' };
   const sendsId = useId();
   const inviting = invitation != null;
-  const person = people.find((one) => one.id === who) ?? people[0];
+  const person = people.find((one) => one.id === picked) ?? people[0];
+  const who = person?.id;
+  const load: Load =
+    got.kind !== 'loading' && got.id === who && got.tries === tries ? got : { kind: 'loading' };
   const gone = useEffectEvent((id: string) => {
     const left = people.filter((one) => one.id !== id);
     const them = people.find((one) => one.id === id);
@@ -384,10 +405,11 @@ export function MessagePreview({
     if (left[0] == null) return;
     setAskedFor(asked);
     setSaid(t('eventMessages.noLongerGuest', { name: asked, next: left[0].name }));
-    setWho(left[0].id);
+    setPicked(left[0].id);
   });
 
   useEffect(() => {
+    if (!who) return;
     let current = true;
 
     api.guestMessagePreview(event.id, who, inviting ? 'invitation' : 'message').then(
@@ -404,32 +426,34 @@ export function MessagePreview({
     };
   }, [event.id, who, tries, inviting]);
 
-  if (person == null) return null;
+  if (person == null && !waitingForGuests) return null;
 
   const segments = messageSegments(wire);
 
   return (
     <div className="mg-preview">
-      <div className="mg-preview-top">
-        <h3 className="mg-preview-heading" tabIndex={-1} data-focus="preview-heading">
-          {t('eventMessages.previewHeading', { name: person.name })}
-        </h3>
-        <PreviewAs
-          who={who}
-          options={people.map((one) => ({
-            id: one.id,
-            words: t('eventMessages.previewOption', {
-              name: one.name,
-              language: languageName(t, one.language),
-            }),
-          }))}
-          onPick={(id) => {
-            setSaid(null);
-            setAskedFor(null);
-            setWho(id);
-          }}
-        />
-      </div>
+      {person != null && (
+        <div className="mg-preview-top">
+          <h3 className="mg-preview-heading" tabIndex={-1} data-focus="preview-heading">
+            {t('eventMessages.previewHeading', { name: person.name })}
+          </h3>
+          <PreviewAs
+            who={person.id}
+            options={people.map((one) => ({
+              id: one.id,
+              words: t('eventMessages.previewOption', {
+                name: one.name,
+                language: languageName(t, one.language),
+              }),
+            }))}
+            onPick={(id) => {
+              setSaid(null);
+              setAskedFor(null);
+              setPicked(id);
+            }}
+          />
+        </div>
+      )}
       <div role="status">
         {said != null && (
           <p className="mg-preview-gone">
@@ -439,9 +463,13 @@ export function MessagePreview({
         )}
       </div>
       <p className="desk-unseen" role="status">
-        {load.kind === 'loading' ? t('eventMessages.filling', { name: person.name }) : ''}
+        {load.kind === 'loading' && person != null
+          ? t('eventMessages.filling', { name: person.name })
+          : ''}
       </p>
-      {load.kind === 'failed' ? (
+      {person == null ? (
+        <PreviewBones />
+      ) : load.kind === 'failed' ? (
         <div className="mg-preview-failed" role="alert">
           <p className="mg-preview-failed-words">
             <Glyph name="alert" size={18} weight={2.2} />
@@ -531,7 +559,9 @@ function Filled({
           ...(hasTokens(segments) ? [] : [t('eventMessages.nothingToFill')]),
         ];
   const lang = guest.language;
-  const notices = preview.notices.filter((notice) => channels.includes(notice.channel));
+  const ticked = preview.notices.filter((notice) => channels.includes(notice.channel));
+  const byWhatsApp = invitation != null && ticked.some((notice) => notice.channel === 'whatsapp');
+  const notices = byWhatsApp ? ticked.filter((notice) => notice.channel !== 'sms') : ticked;
 
   return (
     <>
@@ -542,10 +572,7 @@ function Filled({
       >
         {invitation == null ? (
           <div className="mg-page" lang={lang}>
-            <div className="mg-page-cover">
-              <p className="mg-page-name">{event.name}</p>
-              <p className="mg-page-when">{values.date}</p>
-            </div>
+            <PageCover event={event} date={values.date} />
             <figure className="mg-page-figure">
               {subject.trim() !== '' && <p className="mg-page-subject">{subject}</p>}
               <blockquote>{fillMessage(segments, values)}</blockquote>
@@ -559,10 +586,7 @@ function Filled({
               lang={lang}
               aria-label={t('eventMessages.invite.onTheirPage', { name: guest.name })}
             >
-              <div className="mg-page-cover">
-                <p className="mg-page-name">{event.name}</p>
-                <p className="mg-page-when">{values.date}</p>
-              </div>
+              <PageCover event={event} date={values.date} />
               <div className="mgi-page-messages">
                 <h4 className="mgi-page-head">{t('eventNav.messages')}</h4>
                 <p className="mgi-page-meta">
@@ -596,6 +620,15 @@ function Filled({
                     )}
                   </div>
                 </div>
+              ) : notice.channel === 'whatsapp' && invitation != null ? (
+                <WhatsAppInvitationPreview
+                  key="whatsapp"
+                  label={t('eventMessages.whatsAppTemplate')}
+                  lines={notice.text.split('\n')}
+                  lang={lang}
+                  button={notice.button}
+                  answers={notice.answers}
+                />
               ) : notice.channel === 'whatsapp' ? (
                 <div key="whatsapp" className="mg-email mg-sms">
                   <p className="mg-notice-head" data-testid="whatsapp-head">
@@ -603,7 +636,11 @@ function Filled({
                     {t('eventMessages.whatsAppTemplate')}
                   </p>
                   <div className="mg-wa-bubble" lang={lang}>
-                    <p className="mg-notice-text">{notice.text}</p>
+                    {notice.text.split('\n').map((line) => (
+                      <p key={line} className="mg-notice-text">
+                        {line}
+                      </p>
+                    ))}
                     <span>{notice.button}</span>
                   </div>
                 </div>
@@ -639,6 +676,18 @@ function Filled({
   );
 }
 
+function PageCover({ event, date }: { event: { id: string; name: string }; date: string }) {
+  return (
+    <div className={`mg-page-cover today-cover is-${meshFor(event.id)}`}>
+      {[1, 2, 4].map((piece) => (
+        <span key={piece} className={`desk-piece p${piece}`} aria-hidden="true" />
+      ))}
+      <p className="mg-page-name">{event.name}</p>
+      <p className="mg-page-when">{date}</p>
+    </div>
+  );
+}
+
 /** The invitation's email as the guest reads it: its lines, the three answers as three alike buttons, the foot, and Stop emails. */
 function InvitationEmail({ text }: { text: string }) {
   const words = invitationWords(text);
@@ -665,12 +714,12 @@ function InvitationEmail({ text }: { text: string }) {
   );
 }
 
-function PreviewBones({ name }: { name: string }) {
+function PreviewBones({ name }: { name?: string }) {
   const { t } = useTranslation();
 
   return (
     <div className="mg-preview-bones" aria-hidden="true">
-      <p className="mg-preview-filling">{t('eventMessages.filling', { name })}</p>
+      {name != null && <p className="mg-preview-filling">{t('eventMessages.filling', { name })}</p>}
       <div className="mg-preview-cols">
         <div className="mg-bone-page">
           <span className="mg-bone-cover" />

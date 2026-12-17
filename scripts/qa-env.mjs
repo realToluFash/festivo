@@ -3,6 +3,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, createHmac, randomBytes, X509Certificate } from 'node:crypto';
 import { createServer } from 'node:http';
+import { connect } from 'node:net';
 import {
   chmodSync,
   closeSync,
@@ -21,7 +22,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { homedir, hostname, networkInterfaces, tmpdir } from 'node:os';
+import { cpus, homedir, hostname, loadavg, networkInterfaces, tmpdir } from 'node:os';
 import { basename, dirname, extname, join, posix, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -43,6 +44,17 @@ export const DEVELOPMENT_PORTS = {
   METRO_PORT: 8081,
   AGENT_GATEWAY_PORT: 8095,
 };
+
+// The failure proxy `qa-env proxy` runs: 13491 on the development stack, up by the stack's offset.
+// The lan stack's offset takes it past the last port, so that stack has no proxy.
+export const PROXY_BASE_PORT = 13491;
+const proxyPortFor = (offset) =>
+  PROXY_BASE_PORT + offset <= 65535 ? PROXY_BASE_PORT + offset : null;
+
+export const SHARED_PROJECT = 'soirely-shared';
+export const SHARED_OIDC_PORTS = { developers: 8189, testers: 8190 };
+export const STACK_DATABASE_PASSWORD = 'STACK_DATABASE_PASSWORD';
+const PASSWORD_SLOT = `{{${STACK_DATABASE_PASSWORD}}}`;
 
 export const TESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -96,7 +108,7 @@ export function stackConfig(
   project,
   offset,
   address = '127.0.0.1',
-  { secure = false, browserHost = null } = {},
+  { secure = false, browserHost = null, shared = null } = {},
 ) {
   const scheme = secure ? 'https' : 'http';
   const HOST = `${scheme}://${address}`;
@@ -105,6 +117,7 @@ export function stackConfig(
   const ports = Object.fromEntries(
     Object.entries(DEVELOPMENT_PORTS).map(([key, port]) => [key, port + offset]),
   );
+  if (shared) ports.OIDC_PORT = SHARED_OIDC_PORTS[shared];
   const urls = {
     api: `${HOST}:${ports.API_PORT}`,
     web: `${BROWSER}:${ports.WEB_PORT}`,
@@ -113,6 +126,7 @@ export function stackConfig(
     mercure: `${HOST}:${ports.MERCURE_PORT}/.well-known/mercure`,
     metro: `exp://${address}:${ports.METRO_PORT}`,
     oidc: `${HOST}:${ports.OIDC_PORT}`,
+    proxy: proxyPortFor(offset) === null ? null : `${PLAIN}:${proxyPortFor(offset)}`,
   };
   const browser = {
     api: `${BROWSER}:${ports.API_PORT}`,
@@ -148,11 +162,14 @@ export function stackConfig(
     WEBAUTHN_RP_ID: browserHost ?? address,
     CORS_EXPO_WEB_ORIGIN: `${PLAIN}:${ports.METRO_PORT}`,
     MAILPIT_URL: urls.mailpit,
+    ...(shared ? sharedOverrides(project, shared) : {}),
   };
   // Expo reads these when the bundler starts, not from the stack's .env.
   const app = {
     EXPO_PUBLIC_API_URL: urls.api,
     EXPO_PUBLIC_MERCURE_URL: urls.mercure,
+    // The app's Terms link opens the stack's own web client (sc-150522).
+    EXPO_PUBLIC_WEB_URL: `${HOST}:${ports.WEB_PORT}`,
     EXPO_PUBLIC_GOOGLE_AUTHORIZE_URL: `${urls.oidc}/google/authorize`,
     EXPO_PUBLIC_GOOGLE_TOKEN_URL: `${urls.oidc}/google/token`,
     EXPO_PUBLIC_APPLE_AUTHORIZE_URL: `${urls.oidc}/apple/authorize`,
@@ -176,7 +193,7 @@ export function browserHostOf(text) {
 export function qaConfig(
   tester = 1,
   address = undefined,
-  { browserHost = null, push = null } = {},
+  { browserHost = null, push = null, realPush = null } = {},
 ) {
   const lan = tester === LAN;
   if (!lan && !TESTERS.includes(tester)) {
@@ -190,7 +207,7 @@ export function qaConfig(
     lan ? 'soirely-qa-lan' : tester === 1 ? 'soirely-qa' : `soirely-qa${tester}`,
     lan ? LAN_OFFSET : testerOffset(tester),
     lan ? (address ?? lanAddress()) : '127.0.0.1',
-    { secure: lan, browserHost: host },
+    { secure: lan, browserHost: host, shared: lan ? null : 'testers' },
   );
   // The person brings the phone: setup makes none of its simulators or emulators.
   // The lan stack kept slot 4 when tester 4 came.
@@ -202,10 +219,15 @@ export function qaConfig(
     if (push.EXPO_ACCESS_TOKEN) overrides.EXPO_ACCESS_TOKEN = push.EXPO_ACCESS_TOKEN;
     if (push.EAS_PROJECT_ID) app.EAS_PROJECT_ID = push.EAS_PROJECT_ID;
   }
+  if (realPush && !lan) {
+    overrides.EXPO_PUSH_API_BASE = realPush.push.EXPO_PUSH_API_BASE ?? 'https://exp.host';
+    if (realPush.push.EXPO_ACCESS_TOKEN)
+      overrides.EXPO_ACCESS_TOKEN = realPush.push.EXPO_ACCESS_TOKEN;
+    app.EAS_PROJECT_ID = realPush.push.EAS_PROJECT_ID;
+  }
   if (lan) overrides.COMPOSE_FILE = `compose.yaml:${LAN_PROXY_COMPOSE}`;
-  // QA runs the crontab production runs, so nothing scheduled waits on a hand-run (sc-135112).
-  overrides.COMPOSE_PROFILES = 'scheduler';
-  // Ten jobs start each minute, and stacks on one machine must not start theirs together.
+  // No scheduler profile: `qa-env scheduler on` starts it for a story that needs a timed job.
+  // Its jobs start every minute, and stacks on one machine must not start theirs together.
   overrides.SCHEDULER_DELAY_SECONDS = String((slot - 1) * 6);
   // Two test owners signing in with Google must be two accounts, not the sandbox's one user.
   overrides.OIDC_CONFIG = 'interactive.json';
@@ -234,7 +256,13 @@ export function qaConfig(
   return {
     tester,
     simulated: !lan,
-    nativeApp: lan ? {} : { EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: TESTING_GOOGLE_WEB_CLIENT_ID },
+    nativeApp: lan
+      ? {}
+      : {
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: TESTING_GOOGLE_WEB_CLIENT_ID,
+          ...(realPush ? { GOOGLE_SERVICES_JSON: realPush.firebaseFile } : {}),
+        },
+    realPush: Boolean(realPush),
     project,
     ports,
     urls,
@@ -482,6 +510,25 @@ const EXPO_GO = 'host.exp.Exponent';
 const EXPO_GO_ANDROID = 'host.exp.exponent';
 const ACCOUNT_ORGANISATION = 'QA Organisation';
 
+// Not in .env.example: a person puts them in the stack's .env (sc-135116), so a rewrite carries them.
+export const KEPT_SECRETS = [
+  'OAUTH_GOOGLE_WEB_CLIENT_SECRET',
+  'GOOGLE_TEST_ACCOUNT_EMAIL',
+  'GOOGLE_TEST_ACCOUNT_PASSWORD',
+];
+
+// The stack's own .env first, then the owner's testing file where that machine has one (sc-135116).
+export function keptSecretSource(root, home = homedir()) {
+  const own = existsSync(join(root, '.env')) ? readFileSync(join(root, '.env'), 'utf8') : '';
+  const file = join(home, '.config/soirely/google-testing.env');
+  return `${own}\n${existsSync(file) ? readFileSync(file, 'utf8') : ''}`;
+}
+
+export function writeSecretEnv(path, content) {
+  writeFileSync(path, content, { mode: 0o600 });
+  chmodSync(path, 0o600);
+}
+
 export function renderQaEnv(
   example,
   overrides = QA_OVERRIDES,
@@ -490,8 +537,14 @@ export function renderQaEnv(
     '# Generated by scripts/qa-env.mjs on every checkout. Edits do not survive one.',
     `# A QA stack: compose project ${project}, with ports of its own.`,
   ],
+  previous = '',
+  keptKeys = KEPT_SECRETS,
 ) {
-  const remaining = new Map(Object.entries(overrides));
+  const remaining = new Map(Object.entries(withStackPassword(overrides, previous)));
+  for (const key of keptKeys) {
+    const line = previous.split('\n').find((l) => l.startsWith(`${key}=`));
+    if (line !== undefined && !remaining.has(key)) remaining.set(key, line.slice(key.length + 1));
+  }
 
   const lines = example.split('\n').map((line) => {
     const key = /^([A-Z][A-Z0-9_]*)=/.exec(line)?.[1];
@@ -569,11 +622,49 @@ export function simulatorFor(args) {
   return { open, shut: ['phone', 'ipad', 'se'].filter((key) => key !== open) };
 }
 
+// One per machine, shared by its testers: the launch screen's compat splash runs only below Android 12 (sc-39005).
+export const API30_EMULATOR = { name: 'Soirely_QA_Phone_API30', device: 'pixel_8', ramMb: 4096 };
+
+export function api30Image(arch = process.arch) {
+  return `system-images;android-30;google_apis;${emulatorAbi(arch)}`;
+}
+
+// One per machine too: Android 15 sends a Back on a menu to the background (sc-104924).
+export const API35_EMULATOR = { name: 'Soirely_QA_Phone_API35', device: 'pixel_8', ramMb: 4096 };
+
+export function api35Image(arch = process.arch) {
+  return `system-images;android-35;google_apis;${emulatorAbi(arch)}`;
+}
+
 export function emulatorFor(args) {
+  if (args.includes('--api30')) return { open: 'api30', shut: 'phone' };
+  if (args.includes('--api35')) return { open: 'api35', shut: 'phone' };
   return args.includes('--tablet')
     ? { open: 'tablet', shut: 'phone' }
     : { open: 'phone', shut: 'tablet' };
 }
+
+export const emulatorNamed = (open, emulators = CONFIG.emulators) =>
+  open === 'api30'
+    ? API30_EMULATOR.name
+    : open === 'api35'
+      ? API35_EMULATOR.name
+      : emulators[open].name;
+
+// The emulator refuses a second instance of an AVD, and says only that it exited.
+export function avdHolder(devices, nameOn, name, ours) {
+  const serials = [...(devices ?? '').matchAll(/^(emulator-\d+)\t/gm)].map((m) => m[1]);
+  const serial = serials
+    .filter((s) => s !== ours)
+    .find((s) => (nameOn(s) ?? '').split('\n')[0].trim() === name);
+  if (!serial) return null;
+  const port = Number(serial.slice('emulator-'.length));
+  return { serial, tester: TESTERS.find((t) => qaConfig(t).emulatorPort === port) ?? null };
+}
+
+export const heldAvdMessage = (name, { serial, tester }) =>
+  `${name} is already running on ${serial}${tester ? `, tester ${tester}'s console` : ''}. ` +
+  'One per machine: wait for it to finish, or open your own phone without --api30 or --api35.';
 
 // An emulator's 127.0.0.1 is itself; reversed, these reach the host's, as on a simulator.
 export function reversedPorts(ports, env = process.env) {
@@ -584,6 +675,7 @@ export function reversedPorts(ports, env = process.env) {
     'MERCURE_PORT',
     'STORAGE_PORT',
     'MAILPIT_UI_PORT',
+    'WEB_PORT',
   ];
   return [...reached.map((key) => ports[key]), ...proxyPort(env.QA_API_URL)];
 }
@@ -624,13 +716,18 @@ export function agentsFile(env = process.env, home = homedir()) {
 const WINDOWS_SDK = '%LOCALAPPDATA%\\Android\\Sdk';
 
 // `emulatorHost` (docs/agents/machines.md): a Windows computer, over ssh. Unset, it runs here.
-export function emulatorHostOf(agents, tester) {
-  const value = agents?.roles?.[testerRole(tester)]?.emulatorHost;
-  if (value === undefined || value === null) return null;
+// With `borrow`, the host is the one of that role instead, for a window and without a change to the file.
+export function emulatorHostOf(agents, tester, borrow = null) {
+  const role = borrow ?? testerRole(tester);
+  const value = agents?.roles?.[role]?.emulatorHost;
+  if (value === undefined || value === null) {
+    if (borrow) throw new Error(`${borrow} has no emulatorHost in agents.json to borrow`);
+    return null;
+  }
   const entry = typeof value === 'string' ? { ssh: value } : value;
   if (typeof entry !== 'object' || typeof entry.ssh !== 'string' || !entry.ssh.trim()) {
     throw new Error(
-      `emulatorHost of ${testerRole(tester)} in agents.json is not an ssh destination such as "me@laptop"`,
+      `emulatorHost of ${role} in agents.json is not an ssh destination such as "me@laptop"`,
     );
   }
   return {
@@ -639,6 +736,14 @@ export function emulatorHostOf(agents, tester) {
     sdk: entry.sdk ?? WINDOWS_SDK,
     gpu: entry.gpu ?? 'host',
   };
+}
+
+export const BORROW_FILE = '.qa/emulator-borrow';
+
+export function lenderTester(role) {
+  const match = /^qa(\d*)$/.exec(role ?? '');
+  if (!match) throw new Error(`--borrow takes a tester role such as qa4, not ${role}`);
+  return match[1] ? Number(match[1]) : 1;
 }
 
 // ConnectTimeout covers the handshake too, and a host on Wi-Fi can take over 10 s for it.
@@ -740,12 +845,13 @@ export function androidPackage(appConfig) {
   return id;
 }
 
-export function releaseApk(root, sha) {
-  return join(root, '.qa/release', `soirely-${sha.slice(0, 12)}.apk`);
+// A build that carries the Firebase file is kept apart, so a build without it is never reused for real push.
+export function releaseApk(root, sha, realPush = false) {
+  return join(root, '.qa/release', `soirely-${sha.slice(0, 12)}${realPush ? '-push' : ''}.apk`);
 }
 
-export function releaseBuildLog(root, sha) {
-  return join(root, '.qa/release', `build-${sha.slice(0, 12)}.log`);
+export function releaseBuildLog(root, sha, realPush = false) {
+  return join(root, '.qa/release', `build-${sha.slice(0, 12)}${realPush ? '-push' : ''}.log`);
 }
 
 export function releaseBuildUnit(project, sha) {
@@ -754,7 +860,7 @@ export function releaseBuildUnit(project, sha) {
 
 // A unit starts with the user manager's environment, not the caller's.
 const BUILD_ENV =
-  /^(PATH|HOME|LANG|NODE_OPTIONS|EAS_PROJECT_ID|(ANDROID|JAVA|GRADLE|SOIRELY|EXPO_PUBLIC)_\w+)$/;
+  /^(PATH|HOME|LANG|NODE_OPTIONS|EAS_PROJECT_ID|GOOGLE_SERVICES_JSON|(ANDROID|JAVA|GRADLE|SOIRELY|EXPO_PUBLIC)_\w+)$/;
 
 export function releaseUnitArgs({ unit, log, root, sha, env, node, script, tester }) {
   return [
@@ -874,6 +980,27 @@ export function launchTime(amStartW) {
   return total ? Number(total[1]) : null;
 }
 
+// Expo Go's "Something went wrong" page is an ExperienceActivity too, so a resumed one only
+// counts as the link shown unless the bundler it names refuses connections (sc-18367). A bundler
+// that is up but busy answers late and still counts as there.
+export async function bundlerRefuses(port, get = fetch, within = 3000) {
+  try {
+    await get(`http://127.0.0.1:${port}/status`, { signal: AbortSignal.timeout(within) });
+    return false;
+  } catch (error) {
+    return !['TimeoutError', 'AbortError'].includes(error?.name);
+  }
+}
+
+export const linkedBundlerRefuses = (url, refuses = bundlerRefuses, within) =>
+  refuses(new URL(url.replace(/^exp:/, 'http:')).port, undefined, within);
+
+export function experienceShown({ url, activities, refuses = bundlerRefuses }) {
+  return async (left = 3000) =>
+    experienceResumed(activities() ?? '') &&
+    !(await linkedBundlerRefuses(url, refuses, Math.max(1, Math.min(3000, left))));
+}
+
 // am start says Error on stdout and still exits 0, and a timed-out launch may since have crashed.
 export function launchStarted(amStartW, pid) {
   const output = amStartW ?? '';
@@ -893,7 +1020,7 @@ export function staleBuilds(names, build) {
   const kind = extname(build);
   return names.filter(
     (name) =>
-      /^soirely-[0-9a-f]{12}\.(apk|app)$/.test(name) &&
+      /^soirely-[0-9a-f]{12}(-push)?\.(apk|app)$/.test(name) &&
       extname(name) === kind &&
       name !== basename(build),
   );
@@ -1044,6 +1171,7 @@ export const flowUrls = (urls) => ({
   SMOCKER_URL: urls.smocker,
   API_URL: urls.api,
   WEB_URL: urls.web,
+  ...(urls.proxy ? { PROXY_URL: urls.proxy } : {}),
 });
 
 // Android's package is lower case, and every flow, an old commit's included, names iOS's.
@@ -1125,8 +1253,9 @@ export function experienceResumed(activities) {
 
 // Expo Go drops a link sent before its kernel has loaded, as it is just after launchApp
 // cold-starts it, and stays on Home (sc-18603). The deadline counts the adb calls too, so the
-// answer beats the helper's ten seconds.
+// answer beats the helper's ten seconds. A link never shown fails the Maestro step (sc-18367).
 export async function openUntilShown({
+  link,
   send,
   shown,
   wait = pause,
@@ -1141,26 +1270,29 @@ export async function openUntilShown({
   let last = now();
   for (let left = deadline - now(); left > poll; left = deadline - now()) {
     await wait(poll);
-    if (shown()) return sent;
+    if (await shown(deadline - now())) return sent;
     if (now() - last >= every && deadline - now() > poll) {
       send();
       sent++;
       last = now();
     }
   }
-  return sent;
+  throw new Error(`Expo Go never showed ${link}, sent ${sent} times within ${within / 1000} s`);
 }
 
 // am start says Error on stdout and still exits 0.
 function openOnEmulator(url) {
   const tools = androidTools();
   return openUntilShown({
+    link: url,
     send: () => {
       const said = adbOut(tools, openIntent(url));
       if (said === null || /^Error/m.test(said)) throw new Error(`could not open ${url}: ${said}`);
     },
-    shown: () =>
-      experienceResumed(adbOut(tools, ['shell', 'dumpsys', 'activity', 'activities']) ?? ''),
+    shown: experienceShown({
+      url,
+      activities: () => adbOut(tools, ['shell', 'dumpsys', 'activity', 'activities']),
+    }),
   });
 }
 
@@ -1342,6 +1474,375 @@ export function servicesAfterMigrations(services) {
     .map(([name]) => name);
 }
 
+export function sharedDatabaseName(project) {
+  const name = project.replace(/-/g, '_');
+  if (!/^[a-z][a-z0-9_]{0,40}$/.test(name)) throw new Error(`no database name for ${project}`);
+  return name;
+}
+
+export function sharedOverrides(project, network) {
+  if (!Object.hasOwn(SHARED_OIDC_PORTS, network)) throw new Error(`no shared network ${network}`);
+  const name = sharedDatabaseName(project);
+  return {
+    SHARED_NETWORK: `soirely-shared-${network}`,
+    DATABASE_URL: `postgresql://${name}:${PASSWORD_SLOT}@postgres:5432/${name}?serverVersion=17&charset=utf8`,
+  };
+}
+
+export function withStackPassword(
+  overrides,
+  previous,
+  fresh = () => randomBytes(24).toString('hex'),
+) {
+  if (!Object.values(overrides).some((value) => String(value).includes(PASSWORD_SLOT))) {
+    return overrides;
+  }
+  const kept = new RegExp(`^${STACK_DATABASE_PASSWORD}=([0-9a-f]{16,})$`, 'm').exec(previous)?.[1];
+  const password = kept ?? fresh();
+  const filled = Object.fromEntries(
+    Object.entries(overrides).map(([key, value]) => [
+      key,
+      String(value).replaceAll(PASSWORD_SLOT, password),
+    ]),
+  );
+  return { ...filled, [STACK_DATABASE_PASSWORD]: password };
+}
+
+export function stackDatabase(envText) {
+  if (!envValue(envText, 'SHARED_NETWORK')) return null;
+  const url = new URL(envValue(envText, 'DATABASE_URL'));
+  const name = url.pathname.slice(1);
+  if (url.username !== name || !/^[0-9a-f]{16,}$/.test(url.password)) {
+    throw new Error(`DATABASE_URL is not a shared stack's: role ${url.username}, database ${name}`);
+  }
+  sharedDatabaseName(name);
+  return { name, password: url.password };
+}
+
+// A database the role makes later (a reset, the test setup) stays open to connect until `lock` runs.
+export const MOVING = 'soirely: moving';
+export const MOVED = 'soirely: moved';
+
+export function lockSql(name) {
+  return `SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC', datname) FROM pg_database
+  WHERE datdba = (SELECT oid FROM pg_roles WHERE rolname = '${name}')\\gexec
+`;
+}
+
+// A database still marked as moving was left half-read by an interrupted move, so it is made again.
+export function provisionSql({ name, password }) {
+  return `DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${name}') THEN CREATE ROLE "${name}"; END IF;
+END $$;
+ALTER ROLE "${name}" WITH LOGIN CREATEDB NOSUPERUSER NOCREATEROLE PASSWORD '${password}';
+SELECT format('DROP DATABASE %I WITH (FORCE)', datname) FROM pg_database
+  WHERE datname = '${name}' AND shobj_description(oid, 'pg_database') = '${MOVING}'\\gexec
+SELECT 'created' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '${name}');
+SELECT format('CREATE DATABASE %I OWNER %I', '${name}', '${name}'),
+  format('COMMENT ON DATABASE %I IS %L', '${name}', '${MOVING}')
+  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '${name}')\\gexec
+${lockSql(name)}`;
+}
+
+export function emptySql({ name, password }) {
+  return `SELECT format('DROP DATABASE %I WITH (FORCE)', datname) FROM pg_database
+  WHERE datdba = (SELECT oid FROM pg_roles WHERE rolname = '${name}')\\gexec
+${provisionSql({ name, password })}COMMENT ON DATABASE "${name}" IS '${MOVED}';
+`;
+}
+
+export function sharedDbMoves(compose, name) {
+  const psql = (sql) => [
+    ...compose,
+    'exec',
+    '-T',
+    'postgres',
+    'psql',
+    '-U',
+    'postgres',
+    '-qAt',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-c',
+    sql,
+  ];
+  return {
+    down: psql(
+      `ALTER DATABASE "${name}" ALLOW_CONNECTIONS false; SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '${name}'`,
+    ),
+    up: psql(`ALTER DATABASE "${name}" ALLOW_CONNECTIONS true`),
+  };
+}
+
+const SHARED_SOURCES = ['infra/shared', 'infra/oidc'];
+
+function sharedDir(root) {
+  return join(resolve(root, git(['rev-parse', '--git-common-dir'], root)), 'soirely-shared');
+}
+
+// From origin/main, so stacks on older branches never recreate it under each other.
+export function syncSharedFiles(root) {
+  const dir = sharedDir(root);
+  const ref = ['origin/main', 'HEAD'].find(
+    (candidate) =>
+      spawnSync('git', ['cat-file', '-e', `${candidate}:infra/shared/compose.yaml`], { cwd: root })
+        .status === 0,
+  );
+  if (!ref) throw new Error('neither origin/main nor this checkout has infra/shared/compose.yaml');
+  const names = git(['ls-tree', '-r', '--name-only', ref, '--', ...SHARED_SOURCES], root);
+  for (const name of names.split('\n').filter(Boolean)) {
+    const content = spawnSync('git', ['show', `${ref}:${name}`], { cwd: root }).stdout;
+    const target = join(dir, name);
+    if (existsSync(target) && readFileSync(target).equals(content)) continue;
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, content);
+  }
+  const envFile = join(dir, '.env');
+  if (!existsSync(envFile)) {
+    writeSecretEnv(envFile, `SHARED_POSTGRES_PASSWORD=${randomBytes(24).toString('hex')}\n`);
+  }
+  return dir;
+}
+
+export function sharedCompose(root) {
+  const dir = sharedDir(root);
+  if (!existsSync(join(dir, '.env'))) syncSharedFiles(root);
+  return [
+    '-p',
+    SHARED_PROJECT,
+    '-f',
+    join(dir, 'infra/shared/compose.yaml'),
+    '--env-file',
+    join(dir, '.env'),
+  ];
+}
+
+// Made from the checkout's services, since an older branch has fewer.
+export function sharedOverlay(services, network) {
+  const overlay = {
+    services: {
+      postgres: { profiles: ['own-postgres'] },
+      oidc: { profiles: ['own-oidc'] },
+    },
+    networks: { shared: { external: true, name: network } },
+  };
+  for (const [name, service] of Object.entries(services)) {
+    if (!Object.hasOwn(service.depends_on ?? {}, 'postgres')) continue;
+    overlay.services[name] = {
+      depends_on: { postgres: { condition: 'service_healthy', required: false } },
+      networks: ['default', 'shared'],
+    };
+  }
+  return overlay;
+}
+
+export function withComposeFile(envText, value) {
+  const line = `COMPOSE_FILE=${value}`;
+  if (/^COMPOSE_FILE=.*$/m.test(envText)) return envText.replace(/^COMPOSE_FILE=.*$/m, line);
+  return `${envText.replace(/\n*$/, '\n')}${line}\n`;
+}
+
+// Run after every write of a shared stack's .env, which leaves its COMPOSE_FILE out.
+export function pinSharedOverlay(root) {
+  const env = stackEnvText(root);
+  if (!stackDatabase(env)) return null;
+  const dir = syncSharedFiles(root);
+  const config = spawnSync('docker', ['compose', '--profile', '*', 'config', '--format', 'json'], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, COMPOSE_FILE: 'compose.yaml' },
+  });
+  if (config.status !== 0) throw new Error(`docker compose config failed: ${config.stderr}`);
+  const project = envValue(env, 'COMPOSE_PROJECT_NAME');
+  const file = join(dir, 'stacks', `${project}.yaml`);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(
+    file,
+    `${JSON.stringify(sharedOverlay(JSON.parse(config.stdout).services, envValue(env, 'SHARED_NETWORK')), null, 2)}\n`,
+  );
+  const pinned = withComposeFile(env, `compose.yaml:${file}`);
+  if (pinned !== env) writeSecretEnv(join(root, '.env'), pinned);
+  return file;
+}
+
+export function stackEnvText(root) {
+  return existsSync(join(root, '.env')) ? readFileSync(join(root, '.env'), 'utf8') : '';
+}
+
+export function ownServices(names, services) {
+  return names.filter((name) => Object.hasOwn(services, name));
+}
+
+function sharedServer(root, quiet) {
+  const shared = sharedCompose(root);
+  const up = spawnSync('docker', ['compose', ...shared, 'up', '-d', '--wait', '--quiet-pull'], {
+    stdio: quiet ? 'pipe' : 'inherit',
+  });
+  if (up.status !== 0) throw new Error(`the shared services did not come up: ${up.stderr ?? ''}`);
+  const run = (sql) => {
+    const done = spawnSync(
+      'docker',
+      [...superPsql(shared), '-d', 'postgres', '-qAt', '-v', 'ON_ERROR_STOP=1'],
+      { input: sql, encoding: 'utf8' },
+    );
+    if (done.status !== 0) throw new Error(`the shared server refused: ${done.stderr.trim()}`);
+    return done.stdout.trim();
+  };
+  return { shared, run };
+}
+
+function superPsql(shared) {
+  return ['compose', ...shared, 'exec', '-T', 'postgres', 'psql', '-U', 'postgres'];
+}
+
+// The first time, the stack's own Postgres is read into its new database; its volume stays (sc-46141).
+export function ensureShared(root, { quiet = false } = {}) {
+  const database = stackDatabase(stackEnvText(root));
+  if (!database) return false;
+  pinSharedOverlay(root);
+  const say = (line) => quiet || console.log(`  ${line}`);
+  const { shared, run } = sharedServer(root, quiet);
+  if (run(provisionSql(database)) === 'created') {
+    say(`database ${database.name} made on the shared server`);
+    moveOwnDatabase(root, shared, database, say);
+    run(`COMMENT ON DATABASE "${database.name}" IS '${MOVED}';`);
+  }
+  removeOwnContainers(root, say);
+  return true;
+}
+
+export function lockShared(root) {
+  const database = stackDatabase(stackEnvText(root));
+  if (!database) return false;
+  sharedServer(root, true).run(lockSql(database.name));
+  return true;
+}
+
+// The old volume is kept for going back (sc-46141).
+export function downHardShared(root) {
+  const database = stackDatabase(stackEnvText(root));
+  if (!database) return false;
+  sharedServer(root, true).run(emptySql(database));
+  const project = envValue(stackEnvText(root), 'COMPOSE_PROJECT_NAME');
+  const listed = spawnSync(
+    'docker',
+    ['volume', 'ls', '-q', '--filter', `label=com.docker.compose.project=${project}`],
+    { encoding: 'utf8' },
+  );
+  const volumes = listed.stdout
+    .split('\n')
+    .filter((volume) => volume && volume !== `${project}_postgres-data`);
+  if (volumes.length > 0) spawnSync('docker', ['volume', 'rm', ...volumes], { stdio: 'inherit' });
+  return true;
+}
+
+export function stackPsql(root) {
+  const database = stackDatabase(stackEnvText(root));
+  if (!database)
+    return ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'soirely', '-d', 'soirely'];
+  return [
+    'compose',
+    ...sharedCompose(root),
+    'exec',
+    '-T',
+    'postgres',
+    'psql',
+    '-U',
+    database.name,
+    '-d',
+    database.name,
+  ];
+}
+
+function stackDbMoves(root) {
+  const database = stackDatabase(stackEnvText(root));
+  return database ? sharedDbMoves(sharedCompose(root), database.name) : DB_MOVES;
+}
+
+const OWN = ['compose', '--profile', 'own-postgres', '--profile', 'own-oidc'];
+
+function ownVolume(root) {
+  const project = envValue(stackEnvText(root), 'COMPOSE_PROJECT_NAME');
+  const volume = `${project}_postgres-data`;
+  const found = spawnSync('docker', ['volume', 'inspect', volume], { stdio: 'ignore' });
+  return found.status === 0 ? volume : null;
+}
+
+function moveOwnDatabase(root, shared, { name }, say) {
+  const volume = ownVolume(root);
+  if (!volume) return say('no database of its own to move: the stack migrates from nothing');
+  const env = stackEnvText(root);
+  const user = envValue(env, 'POSTGRES_USER') || 'soirely';
+  const db = envValue(env, 'POSTGRES_DB') || 'soirely';
+  const started = spawnSync('docker', [...OWN, 'up', '-d', '--wait', '--no-deps', 'postgres'], {
+    cwd: root,
+    stdio: 'inherit',
+  });
+  const dump =
+    started.status === 0 &&
+    spawnSync(
+      'docker',
+      [
+        ...OWN,
+        'exec',
+        '-T',
+        'postgres',
+        'pg_dump',
+        '-U',
+        user,
+        '-d',
+        db,
+        '--no-owner',
+        '--no-privileges',
+        '--exclude-extension=*',
+      ],
+      { cwd: root, encoding: 'utf8', maxBuffer: 4 * 1024 ** 3 },
+    );
+  const restored =
+    dump?.status === 0 &&
+    spawnSync(
+      'docker',
+      [
+        'compose',
+        ...shared,
+        'exec',
+        '-T',
+        'postgres',
+        'psql',
+        '-q',
+        '-U',
+        name,
+        '-d',
+        name,
+        '-v',
+        'ON_ERROR_STOP=1',
+      ],
+      { input: dump.stdout, encoding: 'utf8', maxBuffer: 64 * 1024 ** 2 },
+    );
+  if (restored?.status === 0) return say(`${volume} read into ${name}; the volume stays`);
+  say(`${volume} could not be read into ${name}, so it starts empty and migrates as a reset would`);
+  const reason = (restored || dump || started).stderr;
+  if (reason) say(String(reason).trim().split('\n').slice(-3).join('\n  '));
+  const again = [...superPsql(shared), '-qAt', '-v', 'ON_ERROR_STOP=1'];
+  spawnSync('docker', [...again, '-c', `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`], {
+    stdio: 'inherit',
+  });
+  spawnSync('docker', [...again, '-d', 'postgres'], {
+    input: provisionSql({ name, password: stackDatabase(env).password }),
+    stdio: ['pipe', 'ignore', 'inherit'],
+  });
+}
+
+function removeOwnContainers(root, say) {
+  const standing = spawnSync('docker', [...OWN, 'ps', '-aq', 'postgres', 'oidc'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  if (!standing.stdout?.trim()) return;
+  spawnSync('docker', [...OWN, 'rm', '-sf', 'postgres', 'oidc'], { cwd: root, stdio: 'ignore' });
+  say('its own postgres and oidc removed; the shared ones stand in');
+}
+
 export function composeServices(cwd) {
   const result = spawnSync('docker', ['compose', 'config', '--format', 'json'], {
     cwd,
@@ -1355,6 +1856,7 @@ export function composeServices(cwd) {
 
 // An older commit's compose.yaml may not name the worker, and compose leaves its container
 // running, connected to the database the checkout drops.
+export const SCHEDULER_OFF = ['compose', '--profile', 'scheduler', 'rm', '-sf', 'scheduler'];
 export const REBUILD = ['compose', 'up', '-d', '--build', '--remove-orphans'];
 
 export function testerOf(worktree) {
@@ -1420,13 +1922,72 @@ export function savedLanPush(file = lanPushFile(), read = readFileSync) {
   }
 }
 
-export function configFor(tester, root = null, read = readFileSync) {
+// Real push for one checkout (sc-147507): the marker is written by a `checkout --real-push` and
+// removed by the next checkout. It holds no key; the keys are read from their files each time.
+export const REAL_PUSH_FILE = '.qa/real-push';
+
+export function firebaseFile(env = process.env, home = homedir()) {
+  return env.SOIRELY_GOOGLE_SERVICES_JSON ?? join(home, '.config/soirely/google-services.json');
+}
+
+// Names what is missing, so the tester knows what to put on this machine; never a key's value.
+export function realPushMissing({ pushFile, push, firebase, hasFirebase }) {
+  const missing = [];
+  if (!push) missing.push(`the push file ${pushFile}`);
+  else if (!push.EAS_PROJECT_ID) missing.push(`EAS_PROJECT_ID in ${pushFile}`);
+  if (!hasFirebase) missing.push(`the Firebase file ${firebase}`);
+  return missing;
+}
+
+export function realPushKeys({
+  env = process.env,
+  home = homedir(),
+  read = readFileSync,
+  exists = existsSync,
+  asked = true,
+} = {}) {
+  const pushFile = lanPushFile(env, home);
+  const firebase = firebaseFile(env, home);
+  const push = savedLanPush(pushFile, read);
+  const missing = realPushMissing({ pushFile, push, firebase, hasFirebase: exists(firebase) });
+  if (missing.length && !asked) {
+    throw new Error(
+      `This stack is on real push for this checkout, and it lacks ${missing.join(', and ')}. ` +
+        'Run `checkout <target>` without --real-push to go back to the mock.',
+    );
+  }
+  if (missing.length) {
+    throw new Error(
+      `--real-push needs ${missing.join(', and ')}, which this machine lacks. ` +
+        'Nothing was checked out, and the stack is as it was.',
+    );
+  }
+  return { push, firebaseFile: firebase };
+}
+
+// A plain checkout is how a stack leaves real push, so it must start without the keys.
+export function startupOptions(command) {
+  return command === 'checkout' ? { realPush: null } : {};
+}
+
+export function configFor(tester, root = null, read = readFileSync, { realPush } = {}) {
   const plain = qaConfig(tester);
   if (!plain.simulated) {
     return qaConfig(tester, undefined, { push: savedLanPush(lanPushFile(), read) });
   }
-  const browserHost = savedBrowserHost(root ?? qaWorktree(plain.project), read);
-  return browserHost ? qaConfig(tester, undefined, { browserHost }) : plain;
+  const worktree = root ?? qaWorktree(plain.project);
+  const browserHost = savedBrowserHost(worktree, read);
+  let keys = realPush ?? null;
+  if (realPush === undefined) {
+    let marked = true;
+    try {
+      read(join(worktree, REAL_PUSH_FILE), 'utf8');
+    } catch {
+      marked = false;
+    }
+    keys = marked ? realPushKeys({ read, asked: false }) : null;
+  }
+  return browserHost || keys ? qaConfig(tester, undefined, { browserHost, realPush: keys }) : plain;
 }
 
 function browserHost([asked]) {
@@ -1442,12 +2003,19 @@ function browserHost([asked]) {
   }
   CONFIG = configFor(CONFIG.tester);
   step('The environment');
-  writeFileSync(
+  writeSecretEnv(
     join(root, '.env'),
-    renderQaEnv(readFileSync(join(root, '.env.example'), 'utf8'), CONFIG.overrides, CONFIG.project),
+    renderQaEnv(
+      readFileSync(join(root, '.env.example'), 'utf8'),
+      CONFIG.overrides,
+      CONFIG.project,
+      undefined,
+      keptSecretSource(root),
+    ),
   );
   assertQaStack(root);
   step('The stack, on the new environment');
+  ensureShared(root);
   run('docker', ['compose', 'up', '-d'], { cwd: root });
   console.log(`\nWeb ${CONFIG.urls.web}, API ${CONFIG.browser.api} from a browser.`);
   console.log(`The app stays on ${CONFIG.urls.api}.`);
@@ -1457,21 +2025,34 @@ function step(label) {
   process.stdout.write(`\n▸ ${label}\n`);
 }
 
-function run(command, args, { cwd, env, optional = false } = {}) {
+function run(command, args, { cwd, env, optional = false, timeout, name } = {}) {
   const result = spawnSync(command, args, {
     cwd,
     stdio: 'inherit',
     env: { ...process.env, ...env },
+    timeout,
   });
-  if (result.status !== 0 && !optional) {
-    throw new Error(`${command} ${args.join(' ')} exited ${result.status}`);
-  }
+  const failure = stepFailure(result, { command, args, optional, timeout, name });
+  if (failure) throw failure;
   return result.status === 0;
 }
 
-function capture(command, args, options = {}) {
+// Killing the docker client leaves the command it exec'd running in the container.
+export function stepFailure(result, { command, args, optional = false, timeout, name }) {
+  if (optional) return null;
+  if (result.error?.code === 'ETIMEDOUT') {
+    return new Error(
+      `${name ?? `${command} ${args.join(' ')}`} ran past ${timeout / 1000} s; it may still be running in the container, so wait for it to end before rerunning`,
+    );
+  }
+  if (result.status !== 0) return new Error(`${command} ${args.join(' ')} exited ${result.status}`);
+  return null;
+}
+
+export function capture(command, args, { stderr = false, ...options } = {}) {
   const result = spawnSync(command, args, { encoding: 'utf8', ...options });
-  return result.status === 0 ? result.stdout.trim() : null;
+  if (result.status !== 0) return null;
+  return (stderr ? `${result.stdout}${result.stderr}` : result.stdout).trim();
 }
 
 function hashOf(path) {
@@ -1515,6 +2096,9 @@ function setup() {
     return;
   }
 
+  step('Maestro');
+  checkMaestro();
+
   step('The simulators');
   if (capture('xcrun', ['--version']) === null) {
     console.log('  no Xcode here');
@@ -1552,15 +2136,32 @@ function androidTools() {
     emulator: join(sdk, 'emulator/emulator'),
     avdmanager: join(sdk, 'cmdline-tools/latest/bin/avdmanager'),
     vars,
-    env: { ...process.env, ...vars, ...maestroDriverEnv(remoteHost(), process.env) },
+    env: { ...process.env, ...vars, ...maestroDriverEnv(true, remoteHost(), process.env) },
   };
 }
 
 // An emulator on another computer boots, and starts Maestro's driver, far more slowly under load (sc-138873).
 export const bootTries = (host) => (host ? 360 : 180);
 
-export const maestroDriverEnv = (host, env) =>
-  host && !env.MAESTRO_DRIVER_STARTUP_TIMEOUT ? { MAESTRO_DRIVER_STARTUP_TIMEOUT: '120000' } : {};
+export const REMOTE_DRIVER_STARTUP_MS = 2 * 60_000;
+
+// Maestro's own two minutes is not enough for the iOS driver on a Mac other testers load (sc-37041).
+export const IOS_DRIVER_STARTUP_MS = 5 * 60_000;
+
+// 0 leaves the driver to Maestro's own default.
+export const driverStartupMs = (onAndroid, host, env) =>
+  Number(env.MAESTRO_DRIVER_STARTUP_TIMEOUT) ||
+  (onAndroid ? (host ? REMOTE_DRIVER_STARTUP_MS : 0) : IOS_DRIVER_STARTUP_MS);
+
+export const maestroDriverEnv = (onAndroid, host, env) => {
+  const ms = driverStartupMs(onAndroid, host, env);
+  return ms && !env.MAESTRO_DRIVER_STARTUP_TIMEOUT
+    ? { MAESTRO_DRIVER_STARTUP_TIMEOUT: String(ms) }
+    : {};
+};
+
+const maestroEnv = (onAndroid) =>
+  onAndroid ? androidTools().env : maestroDriverEnv(false, null, process.env);
 
 export function missingCmdlineTools({ sdk, avdmanager }, tester = CONFIG.tester) {
   return [
@@ -1665,16 +2266,30 @@ function createEmulators() {
   }
   const tools = androidTools();
   const existing = (capture(tools.emulator, ['-list-avds'], { env: tools.env }) ?? '').split('\n');
-  setUpLocalEmulators(tools, Object.values(CONFIG.emulators), existing);
+  setUpLocalEmulators(
+    tools,
+    [
+      ...Object.values(CONFIG.emulators),
+      { ...API30_EMULATOR, image: api30Image() },
+      { ...API35_EMULATOR, image: api35Image() },
+    ],
+    existing,
+  );
 }
 
 export function setUpLocalEmulators(tools, emulators, existing) {
   const canCreate = existsSync(tools.avdmanager);
   if (!canCreate) console.log(missingCmdlineTools(tools));
-  const image = canCreate ? playImage(tools.sdk) : null;
+  const playStore = canCreate ? playImage(tools.sdk) : null;
   for (const avd of emulators) {
+    const image = avd.image ?? playStore;
     if (existing.includes(avd.name)) {
       console.log(`  ${avd.name}: already there`);
+    } else if (
+      avd.image &&
+      !existsSync(join(tools.sdk, 'system-images', ...image.split(';').slice(1)))
+    ) {
+      console.log(`  ${avd.name}: not made, ${image} is not installed: sdkmanager "${image}"`);
     } else if (canCreate) {
       const created = spawnSync(
         tools.avdmanager,
@@ -1717,6 +2332,10 @@ function raiseAvdRam(dir, avd) {
 function checkout(args) {
   const root = qaWorktree();
   const keepData = args.includes('--keep-data');
+  // Before anything is touched: a tester who asked for real push never lands on the mock.
+  const realPush = args.includes('--real-push') ? realPushKeys() : null;
+  if (realPush && !CONFIG.simulated) throw new Error('the lan stack has real push already');
+  if (CONFIG.simulated) CONFIG = configFor(CONFIG.tester, root, readFileSync, { realPush });
   const target = parseTarget(args.find((a) => !a.startsWith('--')));
 
   if (!existsSync(join(root, '.git'))) {
@@ -1766,12 +2385,29 @@ function checkout(args) {
   clearApiCache(root);
 
   step('The environment');
-  writeFileSync(
+  writeSecretEnv(
     join(root, '.env'),
-    renderQaEnv(readFileSync(join(root, '.env.example'), 'utf8'), CONFIG.overrides, CONFIG.project),
+    renderQaEnv(
+      readFileSync(join(root, '.env.example'), 'utf8'),
+      CONFIG.overrides,
+      CONFIG.project,
+      undefined,
+      keptSecretSource(root),
+    ),
   );
   assertQaStack(root);
+  pinSharedOverlay(root);
   console.log(`  .env for compose project ${CONFIG.project}`);
+  if (CONFIG.simulated) {
+    const marker = join(root, REAL_PUSH_FILE);
+    if (realPush) {
+      mkdirSync(dirname(marker), { recursive: true });
+      writeFileSync(marker, 'real push, for this checkout\n');
+      console.log('  push through Expo, for this checkout only');
+    } else {
+      rmSync(marker, { force: true });
+    }
+  }
   if (!CONFIG.simulated) writeLanProxy(root);
 
   const statePath = join(root, '.qa/state.json');
@@ -1781,7 +2417,7 @@ function checkout(args) {
 
   const steps = dependencySteps(
     state.npmLock === npmLock && existsSync(join(root, 'node_modules')),
-    state.composerLock === composerLock && vendorHasLockedPackages(root),
+    state.composerLock === composerLock && stalePackages(root).length === 0,
   );
   for (const entry of steps) {
     if (entry === 'clearApiCache') {
@@ -1795,6 +2431,9 @@ function checkout(args) {
   writeFileSync(statePath, JSON.stringify({ npmLock, composerLock, head, label }, null, 2));
 
   step('The stack, rebuilt from this commit');
+  // A scheduler left up by an earlier story stays up through a rebuild; each story turns it on itself.
+  ensureShared(root);
+  run('docker', SCHEDULER_OFF, { cwd: root });
   run('docker', REBUILD, { cwd: root });
   run(
     'docker',
@@ -1811,7 +2450,7 @@ function checkout(args) {
   const services = composeServices(root);
   const afterMigrations = servicesAfterMigrations(services);
   for (const args of databaseCommands(console_, afterMigrations, keepData, 'redis' in services)) {
-    run('docker', args, { cwd: root });
+    run('docker', args, { cwd: root, timeout: DATABASE_STEP_MS, name: databaseStepName(args) });
   }
   sellPlansSelfServe(root, console_);
 
@@ -1821,14 +2460,20 @@ function checkout(args) {
   );
 }
 
-// An install that died partway leaves a vendor directory the recorded hash still vouches for (sc-126590).
-export function vendorHasLockedPackages(root) {
+// Compares versions, not directories: an install that died partway (sc-126590) and a lock that
+// moved a package both leave vendor short of what composer.lock names.
+export function stalePackages(root) {
   const api = join(root, 'services/api');
-  if (!existsSync(join(api, 'vendor/autoload.php'))) return false;
-  const lock = JSON.parse(readFileSync(join(api, 'composer.lock'), 'utf8'));
-  return [...(lock.packages ?? []), ...(lock['packages-dev'] ?? [])].every((pkg) =>
-    existsSync(join(api, 'vendor', pkg.name)),
-  );
+  const lockPath = join(api, 'composer.lock');
+  if (!existsSync(lockPath)) return [];
+  const versions = (packages) => new Map(packages.map((entry) => [entry.name, entry.version]));
+  const lock = JSON.parse(readFileSync(lockPath, 'utf8'));
+  const wanted = versions([...(lock.packages ?? []), ...(lock['packages-dev'] ?? [])]);
+  const installedPath = join(api, 'vendor/composer/installed.json');
+  const installed = existsSync(installedPath)
+    ? versions(JSON.parse(readFileSync(installedPath, 'utf8')).packages ?? [])
+    : new Map();
+  return [...wanted].filter(([name, version]) => installed.get(name) !== version).map(([n]) => n);
 }
 
 // The api cache is cleared again once the new vendor is in: a worker restarting during the
@@ -1847,6 +2492,15 @@ export function dependencySteps(npmUnchanged, composerUnchanged) {
   ];
 }
 
+// A step that overruns fails by name; the checkout is recovered by running it again (sc-119717).
+export const DATABASE_STEP_MS = 300_000;
+
+export function databaseStepName(args) {
+  const command = args.find((arg) => /^doctrine:/.test(arg));
+  if (command) return `${command}${args.includes('--env=test') ? ' (test)' : ''}`;
+  return `docker ${args.slice(0, 2).join(' ')}`;
+}
+
 // With no names, compose stop and up act on the whole stack, so an old commit with no
 // worker skips both. Redis is emptied with the database: a cached row, such as the catalogue
 // versions, names ids the new database no longer has, and the API answers 500 (sc-46032).
@@ -1863,6 +2517,8 @@ export function databaseCommands(console_, afterMigrations, keepData, redis = fa
           [...console_, 'doctrine:database:create'],
           ...(redis ? [['compose', 'exec', '-T', 'redis', 'redis-cli', 'FLUSHALL']] : []),
         ]),
+    // A checkout stopped after the drop leaves no database; a rerun keeping the data makes one.
+    ...(keepData ? [[...console_, 'doctrine:database:create', '--if-not-exists']] : []),
     [...console_, 'doctrine:migrations:migrate', '-n', '--allow-no-migration'],
     // Recreated, so a health check failed while waiting for the schema does not end --wait at once.
     ...(waiting ? [['compose', 'up', '-d', '--wait', '--force-recreate', ...afterMigrations]] : []),
@@ -1899,13 +2555,13 @@ QA environment, tester ${CONFIG.tester} — ${root}
   App          ${CONFIG.urls.metro}   (node .qa/bin/qa-env.mjs ios, or android)
   Mailpit      ${CONFIG.urls.mailpit}
   Smocker      ${CONFIG.urls.smocker}
-  Postgres     docker compose exec postgres psql -U soirely -d soirely   (from the worktree)`);
+  Postgres     docker ${stackPsql(root).join(' ')}   (from the worktree)`);
+  const stackEnv = existsSync(join(root, '.env')) ? readFileSync(join(root, '.env'), 'utf8') : '';
+  const pushBase = stackEnv.match(/^EXPO_PUSH_API_BASE=(.+)$/m)?.[1].trim();
+  console.log(
+    `  Push         ${pushBase && !pushBase.includes('smocker') ? pushBase : 'the mock, Smocker'}`,
+  );
   if (!CONFIG.simulated) {
-    const stackEnv = existsSync(join(root, '.env')) ? readFileSync(join(root, '.env'), 'utf8') : '';
-    const pushBase = stackEnv.match(/^EXPO_PUSH_API_BASE=(.+)$/m)?.[1].trim();
-    console.log(
-      `  Push         ${pushBase && !pushBase.includes('smocker') ? pushBase : 'the mock, Smocker'}`,
-    );
     console.log(
       `  CA           ${ca}   (each phone and Mac trusts it once: qa-tester skill, A plan for a person)`,
     );
@@ -2050,40 +2706,52 @@ function withSoftwareKeyboard(udids) {
 // Xcode 27 replaced Simulator.app with DeviceHub, which reads neither preference above. Its
 // keyboard switch is CoreSimulator's own, per device, and reaches a headless simulator too.
 // CoreSimulator ignores a connect while it already counts the keyboard connected, even after iOS
-// has shown the on-screen keys again, so keys off disconnects first and connects after.
-export const HARDWARE_KEYBOARD_SCRIPT = `function run([udid, states, developer]) {
+// has shown the on-screen keys again, so keys off disconnects first and connects after. Sent in
+// one call, back to back, iOS misses the disconnect and the keys stay (qa7, sc-100501 #145973).
+// A second was enough on the iPhone 17 Pro; on the iPhone SE just after a cold launch of Expo Go
+// it was not, and the keys stayed (qa8, sc-167478).
+export const KEYBOARD_SETTLE_MS = 2000;
+// iOS takes the connected keyboard seconds after the connect, as with the first chord after a boot.
+export const KEYBOARD_ATTACH_MS = 3000;
+
+export const HARDWARE_KEYBOARD_SCRIPT = `function run([udid, state, developer]) {
   ObjC.import('Foundation');
   $.NSBundle.bundleWithPath('/Library/Developer/PrivateFrameworks/CoreSimulator.framework').load;
   const context = $.NSClassFromString('SimServiceContext').sharedServiceContextForDeveloperDirError(developer, null);
   const device = context.defaultDeviceSetWithError(null).devicesByUDID.objectForKey($.NSUUID.alloc.initWithUUIDString(udid));
   if (device.isNil()) throw new Error('no simulator ' + udid);
-  for (const state of states.split(','))
-    if (!device.setHardwareKeyboardEnabledKeyboardTypeError(state === 'on', 0, null)) throw new Error('the keyboard did not switch on ' + udid);
+  if (!device.setHardwareKeyboardEnabledKeyboardTypeError(state === 'on', 0, null)) throw new Error('the keyboard did not switch on ' + udid);
   return 'ok';
 }`;
 
-export const hardwareKeyboardCommand = (udid, connected, developer) => [
+export const hardwareKeyboardCommand = (udid, state, developer) => [
   'osascript',
-  [
-    '-l',
-    'JavaScript',
-    '-e',
-    HARDWARE_KEYBOARD_SCRIPT,
-    udid,
-    connected ? 'off,on' : 'off',
-    developer,
-  ],
+  ['-l', 'JavaScript', '-e', HARDWARE_KEYBOARD_SCRIPT, udid, state, developer],
 ];
+
+export const hardwareKeyboardCalls = (udid, connected, developer) =>
+  (connected ? ['off', 'on'] : ['off']).map((state) =>
+    hardwareKeyboardCommand(udid, state, developer),
+  );
 
 export const usesDeviceHub = (xcodeVersion) =>
   Number(/Xcode (\d+)/.exec(xcodeVersion ?? '')?.[1]) >= 27;
 
 const xcodeVersion = () => capture('xcodebuild', ['-version']);
 
-function connectHardwareKeyboard(udid, connected) {
-  const developer = capture('xcode-select', ['-p']);
-  const [command, args] = hardwareKeyboardCommand(udid, connected, developer);
-  return capture(command, args) === 'ok';
+export function connectHardwareKeyboard(
+  udid,
+  connected,
+  {
+    run = capture,
+    sleep = (ms) => sleepSync(ms),
+    developer = capture('xcode-select', ['-p']),
+  } = {},
+) {
+  return hardwareKeyboardCalls(udid, connected, developer).every((command, i) => {
+    if (i > 0) sleep(KEYBOARD_SETTLE_MS);
+    return run(...command) === 'ok';
+  });
 }
 
 export function onScreenKeysSteps(xcodeVersion, own, developer) {
@@ -2091,7 +2759,7 @@ export function onScreenKeysSteps(xcodeVersion, own, developer) {
     return [{ simulatorPreferences: own.map((device) => device.udid) }];
   return own
     .filter((device) => device.state === 'Booted')
-    .map((device) => ({ device, command: hardwareKeyboardCommand(device.udid, false, developer) }));
+    .map((device) => ({ device, command: hardwareKeyboardCommand(device.udid, 'off', developer) }));
 }
 
 function withOnScreenKeys() {
@@ -2154,6 +2822,119 @@ function keys(args) {
       ? `${device.name}: on-screen keys off, as with a hardware keyboard, until keys on or the next ios.`
       : `${device.name}: on-screen keys on.`,
   );
+}
+
+// Hardware key chords go to a booted simulator through tools/sim-keys/hid/sim-hid-keys.m, with
+// a screenshot after each, so a bullet about Tab order or Full Keyboard Access reads from pictures.
+export const PRESS_USAGE =
+  'usage: qa-env press [--se | --ipad | <UDID>] <chord>...  (tab, shift+tab, space, return, escape, up, down, left, right)';
+const PRESS_KEYS = ['tab', 'space', 'return', 'escape', 'up', 'down', 'left', 'right'];
+const PRESS_MODIFIERS = ['shift', 'ctrl', 'alt', 'cmd'];
+
+export function pressRequest(args, own) {
+  const [first, ...rest] = args;
+  const flagged = /^--(se|ipad)$/.exec(first ?? '')?.[1];
+  const byUdid = own.find((d) => d.udid.toLowerCase() === (first ?? '').toLowerCase());
+  const named = flagged || byUdid;
+  const chords = (named ? rest : args).map((chord) => chord.toLowerCase());
+  if (!chords.length) return { refused: PRESS_USAGE };
+  const bad = chords.find((chord) => {
+    const parts = chord.split('+');
+    return (
+      !PRESS_KEYS.includes(parts.at(-1)) ||
+      !parts.slice(0, -1).every((m) => PRESS_MODIFIERS.includes(m))
+    );
+  });
+  if (bad) return { refused: `${bad}: not a chord I can send.\n${PRESS_USAGE}` };
+  const device = flagged
+    ? own.find((d) => d.key === flagged)
+    : (byUdid ?? own.find((d) => d.key === 'phone'));
+  if (!device)
+    return { refused: `${first ?? '--phone'}: not one of this tester's iOS simulators.` };
+  if (device.state !== 'Booted') {
+    const flag = device.key === 'phone' ? '' : ` --${device.key}`;
+    return { refused: `${device.name} is not booted. Run qa-env ios${flag} first.` };
+  }
+  return { device, chords };
+}
+
+export const pressShotName = (index, chord) =>
+  `${String(index + 1).padStart(2, '0')}-${chord.replaceAll('+', '-')}.png`;
+
+// The first chord after a boot lands only once iOS has attached the hardware keyboard, seconds later.
+export const PRESS_SETTLE_SECONDS = 3;
+
+export const pressUnchangedNote = (chords) =>
+  `No visible change after: ${chords.join(' ')}, even ${PRESS_SETTLE_SECONDS} s later. The picture is byte-identical to the one before, so the key may not have arrived, or it changed nothing on screen (the driver cannot tell whether a chord landed; sc-144449). Exit 3.`;
+
+export function hardwareTextChords(text) {
+  if (!text.length || text.length > 32 || /[^A-Za-z .]/.test(text))
+    throw new Error('hardware text takes 1–32 ASCII letters, spaces and periods');
+  return [...text].map((letter) => {
+    if (letter === ' ') return 'space';
+    if (letter === '.') return 'period';
+    return letter === letter.toLowerCase() ? letter : `shift+${letter.toLowerCase()}`;
+  });
+}
+
+function buildHardwareKeyDriver(binary) {
+  const source = join(qaWorktree(), 'tools/sim-keys/hid/sim-hid-keys.m');
+  if (!existsSync(source))
+    throw new Error(`${source} is not there: checkout a commit that has tools/sim-keys`);
+  run('clang', ['-fobjc-arc', '-framework', 'Foundation', '-o', binary, source]);
+}
+
+function typeHardwareKeys(device, chords) {
+  const scratch = mkdtempSync(join(tmpdir(), 'qa-hardware-keys-'));
+  try {
+    const binary = join(scratch, 'sim-hid-keys');
+    buildHardwareKeyDriver(binary);
+    const developer = capture('xcode-select', ['-p']);
+    run(binary, [device, ...chords], {
+      env: { DEVELOPER_DIR: developer },
+      name: 'hardware text input',
+    });
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+function press(args) {
+  const asked = pressRequest(args, ownSimulators());
+  if (asked.refused) {
+    console.error(asked.refused);
+    process.exit(2);
+  }
+  const { device, chords } = asked;
+  const out = join(qaWorktree(), '.qa/keys', new Date().toISOString().replace(/[:.]/g, '-'));
+  mkdirSync(out, { recursive: true });
+  const binary = join(dirname(out), 'sim-hid-keys');
+  buildHardwareKeyDriver(binary);
+  const shoot = (name) => {
+    screenshotDevice(device.udid, false, join(out, name));
+    return createHash('sha256')
+      .update(readFileSync(join(out, name)))
+      .digest('hex');
+  };
+  let previous = shoot('00-start.png');
+  const developer = capture('xcode-select', ['-p']);
+  const unchanged = [];
+  chords.forEach((chord, index) => {
+    run(binary, [device.udid, chord], { env: { DEVELOPER_DIR: developer } });
+    spawnSync('sleep', ['0.6']);
+    let current = shoot(pressShotName(index, chord));
+    if (current === previous) {
+      spawnSync('sleep', [String(PRESS_SETTLE_SECONDS)]);
+      current = shoot(pressShotName(index, chord));
+    }
+    if (current === previous) unchanged.push(chord);
+    previous = current;
+  });
+  console.log(`${device.name}: sent ${chords.join(' ')}. A picture after each, in ${out}`);
+  if (unchanged.length) {
+    console.error(pressUnchangedNote(unchanged));
+    process.exit(3);
+  }
 }
 
 const appVersion = (app) =>
@@ -2231,6 +3012,11 @@ function bootIos(udid) {
   return run('xcrun', bootCommands(udid)[0], { optional: true });
 }
 
+// Xcode 27 ships no Simulator.app; its devices show in DeviceHub, which `open -a` cannot name.
+function openSimulatorApp() {
+  if (!usesDeviceHub(xcodeVersion())) run('open', ['-a', 'Simulator'], { optional: true });
+}
+
 function openSimulator(udid) {
   for (const command of bootCommands(udid)) run('xcrun', command, { optional: true });
 }
@@ -2283,7 +3069,7 @@ async function ios(args) {
     devices.push(udid);
   }
   withOnScreenKeys();
-  run('open', ['-a', 'Simulator'], { optional: true });
+  openSimulatorApp();
 
   for (const command of iosExpoGoStops(args, devices)) run('xcrun', command, { optional: true });
   const metro = await startBundler(root, process.env, args);
@@ -2540,7 +3326,10 @@ export function qrPng(modules, scale = 8, margin = 4) {
 async function serve() {
   const root = qaWorktree();
   assertQaStack(root);
-  const env = bundlerEnv({ PATH: process.env.PATH, HOME: homedir() }, CONFIG.app);
+  const env = bundlerEnv(
+    { PATH: process.env.PATH, HOME: homedir(), ...proxyEnv(root) },
+    CONFIG.app,
+  );
   const npx = join(dirname(process.execPath), 'npx');
 
   step('The bundler, left running');
@@ -2554,7 +3343,7 @@ async function serve() {
   if (CONFIG.android) {
     const android = CONFIG.android;
     const androidEnv = bundlerEnv(
-      { PATH: process.env.PATH, HOME: homedir() },
+      { PATH: process.env.PATH, HOME: homedir(), ...proxyEnv(root) },
       { ...CONFIG.app, ...android.app },
     );
     const started = await serveBundler(root, npx, androidEnv, android.ports.METRO_PORT, '-android');
@@ -2609,14 +3398,44 @@ async function serveBundler(root, npx, env, port, suffix) {
 const LAUNCH_RECORDING = '/sdcard/soirely-launch.mp4';
 
 let REMOTE;
+let BORROW = null;
+function savedBorrow() {
+  const file = join(qaWorktree(), BORROW_FILE);
+  return existsSync(file) ? readFileSync(file, 'utf8').trim() || null : null;
+}
+
+function borrowedRole() {
+  return BORROW ?? savedBorrow();
+}
+
 function remoteHost() {
   if (REMOTE === undefined) {
     const file = agentsFile();
+    const borrow = borrowedRole();
+    if (borrow) lenderTester(borrow);
     REMOTE = existsSync(file)
-      ? emulatorHostOf(JSON.parse(readFileSync(file, 'utf8')), CONFIG.tester)
+      ? emulatorHostOf(JSON.parse(readFileSync(file, 'utf8')), CONFIG.tester, borrow)
       : null;
+    if (!REMOTE && borrow)
+      throw new Error(`${borrow} has no emulatorHost in agents.json to borrow`);
   }
   return REMOTE;
+}
+
+// The lender's own emulators keep their ports on that host, so a borrower waits until they are stopped.
+export function assertLenderIdle(host, role, ask = onHost, tester = CONFIG.tester) {
+  const lender = lenderTester(role);
+  if (lender === tester) return;
+  const answer = ask(host, remoteEmulatorScript(qaConfig(lender).emulatorPort));
+  const count = Number(answer.stdout?.trim());
+  if (answer.status !== 0 || !Number.isFinite(count)) {
+    throw new Error(`${host.name} could not be asked whether ${role} has emulators running on it`);
+  }
+  if (count > 0) {
+    throw new Error(
+      `${role} has ${count} emulator process(es) running on ${host.name}: ask them to stop them (\`android --stop\`), then borrow it`,
+    );
+  }
 }
 
 function onHost(host, command, { input, timeout = 60000 } = {}) {
@@ -2688,6 +3507,11 @@ function adbOut(tools, args) {
   return capture(tools.adb, ['-s', emulatorSerial(), ...args], { env: tools.env });
 }
 
+function adbSaid(tools, args) {
+  seeRemoteEmulator(tools);
+  return capture(tools.adb, ['-s', emulatorSerial(), ...args], { env: tools.env, stderr: true });
+}
+
 function emulatorOnline(tools) {
   return (capture(tools.adb, ['devices'], { env: tools.env }) ?? '').includes(
     `${emulatorSerial()}\tdevice`,
@@ -2735,7 +3559,7 @@ export async function reversePorts(
   {
     see = seeRemoteEmulator,
     adb = (args) => adbOut(tools, args),
-    ports = reversedPorts(CONFIG.ports),
+    ports = reversedPorts(CONFIG.ports, proxyEnv(qaWorktree())),
     wait = pause,
   } = {},
 ) {
@@ -2748,18 +3572,48 @@ export async function reversePorts(
   }
 }
 
+export const STOP_UNIT_AT = 15;
+
+export async function waitForEmulatorStop({
+  online,
+  stopping,
+  stopUnit,
+  wait = pause,
+  seconds = 60,
+}) {
+  for (let i = 0; i < seconds; i++) {
+    if (!online() && !stopping()) return true;
+    if (i === STOP_UNIT_AT) stopUnit();
+    await wait(1000);
+  }
+  return false;
+}
+
+// A unit that outlived its emulator keeps its name, and systemd-run --unit= then refuses to reuse it.
+export function clearEmulatorUnit(unit, { state, stop, reset }) {
+  const was = state(unit);
+  if (!was || was === 'inactive') return;
+  stop(unit);
+  if (was === 'failed' || state(unit) === 'failed') reset(unit);
+}
+
+export function emulatorUnitStopper(unit, { systemd, stop }) {
+  return () => systemd() && stop(unit);
+}
+
 async function stopEmulator(tools) {
   const unit = `${CONFIG.project}-emulator`;
   adbOut(tools, ['emu', 'kill']);
-  for (let i = 0; i < 60; i++) {
-    const stopping =
-      usesSystemd() && ['active', 'activating', 'deactivating'].includes(unitState(unit));
-    if (!emulatorOnline(tools) && !stopping) break;
-    if (remoteHost() && i === 15) capture('systemctl', ['--user', 'stop', unit]);
-    await pause(1000);
-    if (i === 59)
-      throw new Error(`the emulator on ${emulatorSerial()} did not stop within a minute`);
-  }
+  const stopped = await waitForEmulatorStop({
+    online: () => emulatorOnline(tools),
+    stopping: () =>
+      usesSystemd() && ['active', 'activating', 'deactivating'].includes(unitState(unit)),
+    stopUnit: emulatorUnitStopper(unit, {
+      systemd: usesSystemd,
+      stop: (name) => capture('systemctl', ['--user', 'stop', name]),
+    }),
+  });
+  if (!stopped) throw new Error(`the emulator on ${emulatorSerial()} did not stop within a minute`);
   const host = remoteHost();
   if (!host) return;
   capture('systemctl', ['--user', 'stop', unit]);
@@ -2771,12 +3625,27 @@ async function stopEmulator(tools) {
   }
 }
 
+function leftoverUnit(unit) {
+  clearEmulatorUnit(unit, {
+    state: unitState,
+    stop: (name) => capture('systemctl', ['--user', 'stop', name]),
+    reset: (name) => capture('systemctl', ['--user', 'reset-failed', name]),
+  });
+}
+
 async function bootEmulator(tools, name) {
   const running = adbOut(tools, ['emu', 'avd', 'name'])?.split('\n')[0].trim();
   if (running === name) {
     console.log(`  ${name}: already running on ${emulatorSerial()}`);
     return;
   }
+  const holder = avdHolder(
+    capture(tools.adb, ['devices'], { env: tools.env }),
+    (serial) => capture(tools.adb, ['-s', serial, 'emu', 'avd', 'name'], { env: tools.env }),
+    name,
+    emulatorSerial(),
+  );
+  if (holder) throw new Error(heldAvdMessage(name, holder));
   if (running) await stopEmulator(tools);
 
   const args = [
@@ -2797,7 +3666,14 @@ async function bootEmulator(tools, name) {
   if (host) {
     if (!usesSystemd()) throw new Error('an emulator on another computer needs systemd here');
     reachHost(host);
-    capture('systemctl', ['--user', 'stop', unit]);
+    const borrowed = borrowedRole();
+    if (borrowed) {
+      assertLenderIdle(host, borrowed);
+      if (!BORROW) {
+        console.log(`  borrowing ${borrowed}'s host, \`android --stop\` ends it`);
+      }
+    }
+    leftoverUnit(unit);
     remoteEmulators(host, true);
     const since = Math.floor(Date.now() / 1000);
     const remoteArgs = args.map((arg) => (arg === emulatorGpu() ? host.gpu : arg));
@@ -2819,6 +3695,7 @@ async function bootEmulator(tools, name) {
     };
   } else if (usesSystemd()) {
     const env = Object.entries(tools.vars).map(([key, value]) => `--setenv=${key}=${value}`);
+    leftoverUnit(unit);
     const since = Math.floor(Date.now() / 1000);
     run('systemd-run', [
       '--user',
@@ -2865,6 +3742,10 @@ async function bootEmulator(tools, name) {
         : null,
   });
   console.log(`  ${name}: booted on ${emulatorSerial()}`);
+  if (host && BORROW) {
+    mkdirSync(join(qaWorktree(), '.qa'), { recursive: true });
+    writeFileSync(join(qaWorktree(), BORROW_FILE), `${BORROW}\n`);
+  }
 }
 
 export function emulatorJournalArgs(unit, since) {
@@ -2930,6 +3811,44 @@ async function ensureAndroidExpoGo(tools, root) {
   const file = await cachedExpoGo(expoGoApk(versions, expo));
   run(tools.adb, ['-s', emulatorSerial(), 'install', '-r', file], { env: tools.env });
   return true;
+}
+
+// 2.8.0's iOS driver never started under Xcode 26.6 and iOS 26.5, where 2.11.0's does (sc-30091).
+export const MAESTRO_MINIMUM = '2.11.0';
+const MAESTRO_INSTALL = 'curl -fsSL "https://get.maestro.mobile.dev" | bash';
+
+export function maestroVersion(output) {
+  const found = [...String(output ?? '').matchAll(/\b(\d+)\.(\d+)\.(\d+)\b/g)].at(-1);
+  return found ? found.slice(1, 4).map(Number) : null;
+}
+
+export function maestroTooOld(output, minimum = MAESTRO_MINIMUM) {
+  const have = maestroVersion(output);
+  const need = maestroVersion(minimum);
+  if (!have) return true;
+  const differ = have.findIndex((part, i) => part !== need[i]);
+  return differ !== -1 && have[differ] < need[differ];
+}
+
+function checkMaestro() {
+  const binary = maestroBin();
+  if (binary === null) {
+    throw new Error(
+      `Maestro is not installed, and ${MAESTRO_MINIMUM} or later is needed. Install with: ${MAESTRO_INSTALL}`,
+    );
+  }
+  const output = capture(binary, ['--version']);
+  if (maestroVersion(output) === null) {
+    throw new Error(
+      `Maestro printed no version, so it did not run. It needs Java; check \`java -version\`. ${MAESTRO_MINIMUM} or later is needed. Upgrade with: ${MAESTRO_INSTALL}`,
+    );
+  }
+  if (maestroTooOld(output)) {
+    throw new Error(
+      `Maestro ${output.trim()} is older than ${MAESTRO_MINIMUM}. Upgrade with: ${MAESTRO_INSTALL}`,
+    );
+  }
+  console.log(`  ${output.trim()}`);
 }
 
 function maestroBin() {
@@ -3193,6 +4112,7 @@ async function android(args) {
   }
   if (args.includes('--stop')) {
     await stopEmulator(tools);
+    rmSync(join(qaWorktree(), BORROW_FILE), { force: true });
     console.log(`Stopped the emulator on ${emulatorSerial()}${host ? `, on ${host.name}` : ''}.`);
     return;
   }
@@ -3202,7 +4122,7 @@ async function android(args) {
   startAppServices(root);
 
   step(`The ${open}`);
-  await bootEmulator(tools, CONFIG.emulators[open].name);
+  await bootEmulator(tools, emulatorNamed(open));
   const started = { tools, root, args };
   for (const part of startParts(args)) {
     for (const command of part.adb ?? []) adbOut(tools, command);
@@ -3216,6 +4136,65 @@ async function android(args) {
   await new Promise((done) => started.metro.on('exit', done));
 }
 
+// The sandbox's sign-in page is open in Chrome on the emulator, and Android does not hand its
+// soirely:// redirect back to Expo Go. Chrome's devtools list the tab; the form is posted from
+// here and the redirect it answers with goes to the experience as `link` does (sc-98774).
+export function sandboxTab(tabs) {
+  const tab = tabs.find(
+    (t) => t.type === 'page' && /\/(google|apple)\/authorize\?/.test(t.url ?? ''),
+  );
+  if (!tab)
+    throw new Error('no Chrome tab on the sandbox sign-in page: open it from the app first');
+  return tab.url;
+}
+
+export function sandboxForm(who) {
+  const name = String(who ?? '')
+    .trim()
+    .replace(/\s+/g, '-');
+  if (!name) throw new Error('who signs in? `sandbox-return owner-a`');
+  const email = name.includes('@') ? name : `${name}@example.com`;
+  return new URLSearchParams({
+    username: name,
+    claims: JSON.stringify({ email, email_verified: true }),
+  });
+}
+
+export function sandboxRedirect(status, location) {
+  if (status >= 300 && status < 400 && /^soirely:\/\//.test(location ?? '')) return location;
+  throw new Error(
+    `the sandbox answered ${status}${location ? ` to ${location}` : ''}, not a soirely:// redirect`,
+  );
+}
+
+async function sandboxReturn(args) {
+  const tools = androidTools();
+  if (!emulatorOnline(tools)) {
+    throw new Error(`no emulator on ${emulatorSerial()} — run \`android\` first`);
+  }
+  const port = adbOut(tools, ['forward', 'tcp:0', 'localabstract:chrome_devtools_remote']);
+  if (!/^\d+$/.test(port ?? '')) throw new Error('adb gave no port for Chrome on the emulator');
+  try {
+    const tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+    const seen = new URL(sandboxTab(tabs));
+    const open = tabs.filter((t) => /\/(google|apple)\/authorize\?/.test(t.url ?? '')).length;
+    if (open > 1) console.log(`${open} sandbox tabs are open; using the first Chrome lists.`);
+    const url = new URL(`${seen.pathname}${seen.search}`, CONFIG.urls.oidc);
+    const answer = await fetch(url, {
+      method: 'POST',
+      redirect: 'manual',
+      body: sandboxForm(args.find((a) => !a.startsWith('--'))),
+    });
+    const target = sandboxRedirect(answer.status, answer.headers.get('location'));
+    run(tools.adb, ['-s', emulatorSerial(), ...linkIntent(target)], { env: tools.env });
+  } finally {
+    run(tools.adb, ['-s', emulatorSerial(), 'forward', '--remove', `tcp:${port}`], {
+      env: tools.env,
+      optional: true,
+    });
+  }
+}
+
 function link(args) {
   const intent = linkIntent(args.find((a) => !a.startsWith('--')));
   const tools = androidTools();
@@ -3225,18 +4204,43 @@ function link(args) {
   run(tools.adb, ['-s', emulatorSerial(), ...intent], { env: tools.env });
 }
 
-// TalkBack is driven through the emulator's console, which adb authenticates with
-// ~/.emulator_console_auth_token: `adb emu event mouse X Y 0 1|0` is a finger down or up. A tap
+// TalkBack is driven through the emulator's console, authenticated here with the token in
+// ~/.emulator_console_auth_token: `event mouse X Y 0 1|0` is a finger down or up. A tap
 // released at once does not touch-explore, so `touch` holds (sc-18590).
 export const TALKBACK_HOLD_MS = 700;
 const TALKBACK_TAP_GAP_MS = 80;
 const TALKBACK_SWIPE_STEPS = 6;
 
-const finger = (x, y, down) => ({
+const fingerAt = (x, y, down) => ({
   emu: ['event', 'mouse', String(x), String(y), '0', down ? '1' : '0'],
 });
 
-export function talkbackSteps(command, { x, y, width = 1080, height = 2400 } = {}) {
+const PORTRAIT_TABLET_MIN_WIDTH = 1200;
+
+// A landscape-native tablet held upright takes its console points in the panel's own landscape
+// frame (sc-141232). Which way it was turned is the surface rotation: 1 or 3, else 0 for none.
+export function talkbackConsoleRotation(wmSize, rotation) {
+  const size = physicalSize(wmSize);
+  if (!size) return 0;
+  // A portrait-native tablet turned to rotation 1 also takes native-frame points, measured on a
+  // 1600x2560 tablet (sc-179395). A phone and rotation 3 are not measured, so they stay upright.
+  if (size.width <= size.height) {
+    return rotation === 1 && size.width >= PORTRAIT_TABLET_MIN_WIDTH ? 1 : 0;
+  }
+  return rotation === 1 || rotation === 3 ? rotation : 0;
+}
+
+// At rotation 1 the point x,y of an upright screen `height` tall is sent as height-y, x; at 3,
+// the other way round, as y, width-x.
+export function talkbackSteps(
+  command,
+  { x, y, width = 1080, height = 2400, consoleRotation = 0 } = {},
+) {
+  const finger = (px, py, down) => {
+    if (consoleRotation === 1) return fingerAt(height - py, px, down);
+    if (consoleRotation === 3) return fingerAt(py, width - px, down);
+    return fingerAt(px, py, down);
+  };
   const middle = [Math.round(width / 2), Math.round(height / 2)];
   const swipe = (from, to) => {
     const row = Math.round(height / 2);
@@ -3286,20 +4290,79 @@ function talkback(args) {
     console.log(lines.length ? lines.join('\n') : '(nothing spoken since the last command)');
     return;
   }
-  const size = physicalSize(adbOut(tools, ['shell', 'wm', 'size']));
-  const turned = surfaceOrientation(adbOut(tools, ['shell', 'dumpsys', 'input'])) % 2 === 1;
+  const wmSize = adbOut(tools, ['shell', 'wm', 'size']);
+  const size = physicalSize(wmSize);
+  const rotation = surfaceOrientation(adbOut(tools, ['shell', 'dumpsys', 'input']));
+  const turned = rotation % 2 === 1;
+  const consoleRotation = talkbackConsoleRotation(wmSize, rotation);
   const steps = talkbackSteps(command, {
     x: rest[0] === undefined ? undefined : Number(rest[0]),
     y: rest[1] === undefined ? undefined : Number(rest[1]),
+    consoleRotation,
     ...(size
       ? { width: turned ? size.height : size.width, height: turned ? size.width : size.height }
       : {}),
   });
   adbOut(tools, ['logcat', '-c']);
-  for (const step of steps) {
-    if (step.wait) spawnSync('sleep', [String(step.wait / 1000)]);
-    else run(tools.adb, ['-s', emulatorSerial(), 'emu', ...step.emu], { env: tools.env });
-  }
+  const token = readFileSync(join(homedir(), '.emulator_console_auth_token'), 'utf8').trim();
+  return sendConsoleSteps({ port: CONFIG.emulatorPort, token, steps });
+}
+
+// One `adb emu` process per event is too slow under load: TalkBack takes a double-tap for two
+// touches. The events go down one console connection instead, back to back.
+export function sendConsoleSteps({
+  port,
+  token,
+  steps,
+  host = '127.0.0.1',
+  replyTimeoutMs = 5000,
+}) {
+  return new Promise((resolvePromise, reject) => {
+    const socket = connect({ host, port });
+    let sentAll = false;
+    let silence;
+    const fail = (error) => {
+      clearTimeout(silence);
+      socket.destroy();
+      reject(error);
+    };
+    const queue = [`auth ${token}`, ...steps.map((s) => (s.wait ? s : s.emu.join(' ')))];
+    let buffer = '';
+    const next = () => {
+      const item = queue.shift();
+      if (item === undefined) {
+        sentAll = true;
+        clearTimeout(silence);
+        return socket.end();
+      }
+      if (typeof item === 'object') return void setTimeout(next, item.wait);
+      socket.write(`${item}\n`);
+      arm();
+    };
+    const arm = () => {
+      clearTimeout(silence);
+      silence = setTimeout(
+        () => fail(new Error(`emulator console did not answer in ${replyTimeoutMs}ms`)),
+        replyTimeoutMs,
+      );
+    };
+    socket.setEncoding('utf8');
+    socket.on('error', fail);
+    socket.on('close', () => {
+      if (sentAll) return resolvePromise();
+      fail(new Error('emulator console closed before every event was sent'));
+    });
+    arm();
+    socket.on('data', (chunk) => {
+      buffer += chunk;
+      if (/^KO/m.test(buffer)) {
+        return fail(new Error(`emulator console refused: ${buffer.trim().split('\n').pop()}`));
+      }
+      if (!/^OK\r?$/m.test(buffer)) return;
+      buffer = '';
+      next();
+    });
+  });
 }
 
 // The bundle and fonts inside, so the app runs without Metro, offline from first launch.
@@ -3353,7 +4416,7 @@ function unitRunning(unit) {
 // Its own unit, so the worker run that started it can end without ending the build.
 function startReleaseUnit(tools, root, sha) {
   const unit = releaseBuildUnit(CONFIG.project, sha);
-  const log = releaseBuildLog(root, sha);
+  const log = releaseBuildLog(root, sha, CONFIG.realPush);
   mkdirSync(dirname(log), { recursive: true });
   writeFileSync(log, '');
   run(
@@ -3372,7 +4435,7 @@ function startReleaseUnit(tools, root, sha) {
 }
 
 async function releaseBuildInUnit([sha, root]) {
-  buildRelease(androidTools(), root, releaseApk(root, sha), { inUnit: true });
+  buildRelease(androidTools(), root, releaseApk(root, sha, CONFIG.realPush), { inUnit: true });
 }
 
 async function buildReleaseApk(tools, root, sha, apk, rebuild) {
@@ -3381,7 +4444,7 @@ async function buildReleaseApk(tools, root, sha, apk, rebuild) {
     return;
   }
   const unit = releaseBuildUnit(CONFIG.project, sha);
-  const log = releaseBuildLog(root, sha);
+  const log = releaseBuildLog(root, sha, CONFIG.realPush);
   const decision = releaseDecision({
     apk: existsSync(apk),
     rebuild,
@@ -3530,7 +4593,7 @@ async function releaseAndroid(args) {
   const { open } = emulatorFor(args);
   const offline = args.includes('--offline');
 
-  const apk = releaseApk(root, sha);
+  const apk = releaseApk(root, sha, CONFIG.realPush);
   startAppServices(root);
   if (!usesSystemd() && existsSync(apk) && !args.includes('--rebuild')) {
     console.log(`  already built: ${apk}`);
@@ -3539,7 +4602,7 @@ async function releaseAndroid(args) {
   }
 
   step(`The ${open}`);
-  await bootEmulator(tools, CONFIG.emulators[open].name);
+  await bootEmulator(tools, emulatorNamed(open));
   const id = androidPackage(readFileSync(join(root, 'apps/mobile/app.config.ts'), 'utf8'));
   airplaneMode(tools, offline);
   if (offline) {
@@ -3618,8 +4681,10 @@ function buildIosRelease(root, app) {
   }
 }
 
+// A shared sandbox stays up: the other stacks sign in through it.
 function stopAppServices(root) {
-  run('docker', ['compose', 'stop', ...APP_SERVICES], { cwd: root });
+  const own = ownServices(APP_SERVICES, composeServices(root));
+  run('docker', ['compose', 'stop', ...own], { cwd: root });
 }
 
 const lines = (out) =>
@@ -3635,7 +4700,15 @@ const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),
 // until its next probe: `up --wait` gives up on that at once.
 export function startServices(
   services,
-  { run, capture, sleep = sleepSync, now = Date.now, ms = 90_000 },
+  {
+    run,
+    capture,
+    sleep = sleepSync,
+    now = Date.now,
+    ms = 90_000,
+    served = () => false,
+    needs = [],
+  },
 ) {
   const paused = lines(capture(['ps', '--status', 'paused', '--format', '{{.Service}}']));
   if (paused.length) {
@@ -3644,11 +4717,41 @@ export function startServices(
     const unhealthy = () => lines(capture(health)).some((line) => line.endsWith(' unhealthy'));
     for (const deadline = now() + ms; now() < deadline && unhealthy();) sleep(1000);
   }
-  run(['up', '-d', '--wait', '--no-recreate', ...services]);
+  // A service an older `compose run` container already answers for under its alias is left alone:
+  // when Docker Desktop keeps a dead record of it, `up` fails on the record (sc-107455).
+  const standing = services.filter(served);
+  if (standing.length === 0) return run(['up', '-d', '--wait', '--no-recreate', ...services]);
+  // `--no-deps` also skips what the rest need that is not in the list (the database), so those are
+  // named too; when everything is standing there is nothing to name, and `up` must not get none.
+  const names = [...needs, ...services.filter((name) => !standing.includes(name))];
+  if (names.length === 0) return;
+  run(['up', '-d', '--wait', '--no-recreate', '--no-deps', ...names]);
 }
 
 function startAppServices(root) {
-  startServices(APP_SERVICES, {
+  ensureShared(root, { quiet: true });
+  const services = composeServices(root);
+  startServices(ownServices(APP_SERVICES, services), {
+    needs: ownServices(['postgres', 'redis'], services),
+    served: (name) =>
+      lines(
+        capture('docker', [
+          'ps',
+          '--filter',
+          `name=^${CONFIG.project}-${name}-run`,
+          '--format',
+          '{{.Names}}',
+        ]),
+      ).some((container) =>
+        lines(
+          capture('docker', [
+            'inspect',
+            '--format',
+            '{{range .NetworkSettings.Networks}}{{range .Aliases}}{{.}}{{"\\n"}}{{end}}{{end}}',
+            container,
+          ]),
+        ).includes(name),
+      ),
     run: (args) => run('docker', ['compose', ...args], { cwd: root }),
     capture: (args) => capture('docker', ['compose', ...args], { cwd: root }),
   });
@@ -3704,7 +4807,7 @@ async function releaseIos(args) {
   if (!udid) throw new Error(`no ${CONFIG.simulators[open].name} simulator — run setup`);
   withoutPasswordAutoFill(udid);
   openSimulator(udid);
-  run('open', ['-a', 'Simulator'], { optional: true });
+  openSimulatorApp();
   // A fresh install every time, so the launch below is the app's first, with no cache.
   uninstallIos(udid, id);
   run('xcrun', ['simctl', 'install', udid, app]);
@@ -3748,15 +4851,17 @@ export function maestroTarget(device, onAndroid, driverPort) {
   return onAndroid ? target : [...target, '--driver-host-port', String(driverPort)];
 }
 
-function hierarchy(args) {
+async function hierarchy(args) {
   const onAndroid = args.includes('--android');
+  const device = maestroDevice(args);
+  await clearDriver(onAndroid, device);
   const ok = run(
     maestroBin() ?? 'maestro',
-    [...maestroTarget(maestroDevice(args), onAndroid, CONFIG.driverPort), 'hierarchy'],
+    [...maestroTarget(device, onAndroid, CONFIG.driverPort), 'hierarchy'],
     {
       cwd: qaWorktree(),
       optional: true,
-      env: onAndroid ? androidTools().env : {},
+      env: maestroEnv(onAndroid),
     },
   );
   if (!ok) process.exitCode = 1;
@@ -3771,9 +4876,12 @@ async function maestro(args) {
   const device = maestroDevice(args);
 
   const env = [...Object.entries(flowUrls(CONFIG.urls)).map(([k, v]) => `${k}=${v}`), ...vars];
-  // An Android flow's links are opened by the harness: forAndroid.
-  const helper = onAndroid ? await startHelper({ heard: { at: 0 }, device, onAndroid }) : null;
-  if (helper) env.push(`HELPER_URL=http://127.0.0.1:${CONFIG.helperPort}`);
+  const apiState = composeApi(root, onAndroid);
+  // A run killed while its flow held the API or the database left them held.
+  await apiState.db('up');
+  await apiState.move('up');
+  const helper = await aloneHelper({ apiState, vars: parseVars(vars), device, onAndroid });
+  env.push(`HELPER_URL=http://127.0.0.1:${CONFIG.helperPort}`);
   const out = join(root, '.qa', flow);
   spawnSync('rm', ['-rf', out]);
   mkdirSync(out, { recursive: true });
@@ -3785,7 +4893,10 @@ async function maestro(args) {
     onAndroid,
   });
   const file = join(flows, `${flow}.yaml`);
+  await clearDriver(onAndroid, device);
   if (onAndroid) warnUnauthorized(androidTools());
+  // An emulator that went offline comes back with only the API port reversed.
+  if (onAndroid) await reversePorts(androidTools());
 
   const ok = await runAsync(
     maestroBin() ?? 'maestro',
@@ -3797,9 +4908,13 @@ async function maestro(args) {
       ...env.flatMap((e) => ['-e', e]),
       file,
     ],
-    { cwd: root, env: onAndroid ? androidTools().env : {}, timeoutMs: runBudgetMs(1) },
+    {
+      cwd: root,
+      env: maestroEnv(onAndroid),
+      timeoutMs: maestroBudgetMs(1, driverStartupMs(onAndroid, remoteHost(), process.env)),
+    },
   );
-  helper?.close();
+  await helper.close();
   spawnSync('sh', ['-c', `find "${out}" -mindepth 2 -name '*.png' -exec cp {} "${out}/" \\;`]);
   trimMaestroLogs(out, { failed: !ok });
   console.log(`\nEvidence in ${out}`);
@@ -4011,6 +5126,17 @@ export function refuseBareScreenshots(source, name, flow) {
 const MATCHER =
   /^\s*-?\s*(?:visible|notVisible|text|assertVisible|assertNotVisible|tapOn|doubleTapOn|longPressOn):[ \t]*(?:'((?:[^']|'')*)'|"((?:[^"\\]|\\.)*)"|([^'"\s#{[][^#\n]*?))\s*$/;
 
+const INLINE_MATCHER =
+  /[{,]\s*(?:visible|notVisible|text)\s*:[ \t]*(?:'((?:[^']|'')*)'|"((?:[^"\\]|\\.)*)"|([^'"\s,}{#][^,}#\n]*?))\s*(?=[,}])/g;
+
+const matcherValues = (line) => {
+  const match = MATCHER.exec(line);
+  if (match) return [match[1]?.replaceAll("''", "'") ?? match[2] ?? match[3]];
+  return [...line.matchAll(INLINE_MATCHER)].map(
+    (inline) => inline[1]?.replaceAll("''", "'") ?? inline[2] ?? inline[3],
+  );
+};
+
 const leaves = (node, path = []) =>
   typeof node === 'string'
     ? [[path.join('.'), node]]
@@ -4029,25 +5155,26 @@ export function englishMatchers(flow, catalogues) {
   const strings = LEAVES.get(en);
   const found = [];
   flow.split('\n').forEach((line, index) => {
-    const match = MATCHER.exec(line);
-    if (!match) return;
-    const value = match[1]?.replaceAll("''", "'") ?? match[2] ?? match[3];
-    if (!value || value.includes('{{') || value.includes('${')) return;
-    let pattern;
-    try {
-      pattern = new RegExp(`^(?:${value})$`, 's');
-    } catch {
-      return;
+    for (const value of matcherValues(line)) {
+      if (!value || value.includes('{{') || value.includes('${')) continue;
+      let pattern;
+      try {
+        pattern = new RegExp(`^(?:${value})$`, 's');
+      } catch {
+        continue;
+      }
+      const key = strings.find(
+        ([name, text]) =>
+          pattern.test(sampled(text)) &&
+          Object.values(others).some((catalogue) => {
+            const other = name.split('.').reduce((node, part) => node?.[part], catalogue);
+            return typeof other === 'string' && !pattern.test(sampled(other));
+          }),
+      )?.[0];
+      if (key && !found.some((hit) => hit.line === index + 1 && hit.key === key)) {
+        found.push({ line: index + 1, key });
+      }
     }
-    const key = strings.find(
-      ([name, text]) =>
-        pattern.test(sampled(text)) &&
-        Object.values(others).some((catalogue) => {
-          const other = name.split('.').reduce((node, part) => node?.[part], catalogue);
-          return typeof other === 'string' && !pattern.test(sampled(other));
-        }),
-    )?.[0];
-    if (key) found.push({ line: index + 1, key });
   });
   return found;
 }
@@ -4204,6 +5331,12 @@ async function api(path, { method = 'POST', body, token } = {}) {
     throw error;
   }
   return answer;
+}
+
+// Founding accepts the Terms in force, so a request sends the date the app would (sc-150522).
+async function termsAccepted() {
+  const terms = await api('/api/terms', { method: 'GET' });
+  return terms ? { termsAccepted: terms.effectiveOn } : {};
 }
 
 // Kept across runs: five batches in a row are five processes, and each must use a later step.
@@ -4385,12 +5518,7 @@ export function colleagueOnPlan({ member, colleague, hub, open, every }) {
       const { email, session } = await colleague();
       const { members } = await member(`/api/orgs/${org}/members`, { method: 'GET' });
       if (!members.some((m) => m.user.email === email)) {
-        const { roles } = await member(`/api/orgs/${org}/roles`, { method: 'GET' });
-        const roleId = roles.find((r) => r.seededAs === 'administrator').id;
-        const { invitation } = await member(`/api/orgs/${org}/members/invite`, {
-          body: { email, roleId },
-        });
-        await session(`/api/invitations/${invitation.id}/accept`, {});
+        await inviteAndAccept({ inviter: member, org, seededAs: 'administrator', email, session });
       }
       const { token } = await session(`/api/events/${event}/seating-plan/subscriptions`, {});
       const close = open(`${hub}?topic=${encodeURIComponent(`events/${event}/seating`)}`, token);
@@ -4430,7 +5558,14 @@ function openHubLine(url, token) {
 
 // Owners are registered as few as possible: sign-ups are limited to ten an hour per address.
 // `alone` joins a second account instead, one in no other organisation, that the check signs in as.
-export function membershipChanges({ email, member, ownerOf, sql, alone }) {
+export function membershipChanges({
+  email,
+  member,
+  ownerOf,
+  sql,
+  alone,
+  terms = async () => ({}),
+}) {
   let owning = null;
   let away = false;
   const newOwner = (fresh = false) =>
@@ -4440,7 +5575,7 @@ export function membershipChanges({ email, member, ownerOf, sql, alone }) {
     }));
   // Each owner may make five organisations an hour, so a refused one hands over to a new owner.
   const create = async (name) => {
-    const body = { name, countryCode: 'GB', timezone: 'Europe/London' };
+    const body = { name, countryCode: 'GB', timezone: 'Europe/London', ...(await terms()) };
     const owner = await (owning ?? newOwner());
     try {
       return { owner, ...(await owner('/api/orgs', { body })) };
@@ -4470,13 +5605,14 @@ export function membershipChanges({ email, member, ownerOf, sql, alone }) {
       owner,
       organisation: { id },
     } = await create(name);
-    const { roles } = await owner(`/api/orgs/${id}/roles`, { method: 'GET' });
     // A seeded member reads no events, so it would have no Events or Calendar to move to.
-    const roleId = roles.find((r) => r.seededAs === 'administrator').id;
-    const { invitation } = await owner(`/api/orgs/${id}/members/invite`, {
-      body: { email: as, roleId },
+    await inviteAndAccept({
+      inviter: owner,
+      org: id,
+      seededAs: 'administrator',
+      email: as,
+      session,
     });
-    await session(`/api/invitations/${invitation.id}/accept`, {});
     joined.set(name, { id, owner, as });
     return { id };
   };
@@ -4616,6 +5752,39 @@ function turnEmulator(rotationFor) {
 const portraitOnEmulator = () => turnEmulator(portraitRotation);
 const landscapeOnEmulator = () => turnEmulator(landscapeRotation);
 
+function pressEnterOnEmulator() {
+  if (adbOut(androidTools(), ['shell', 'input', 'keyevent', 'KEYCODE_ENTER']) === null)
+    throw new Error('adb could not press Enter');
+}
+
+// Dpad Down moves focus to the next field when the caret is already at the end (sc-41359).
+function pressEndOnEmulator() {
+  if (adbOut(androidTools(), ['shell', 'input', 'keyevent', 'KEYCODE_MOVE_END']) === null)
+    throw new Error('adb could not press End');
+}
+
+// Maestro's setClipboard only fills its own memory and pasteText types the text again, over the
+// same adb link that doubled it (sc-83909). So the address goes onto the device's clipboard here
+// and the paste key goes to the focused field.
+const KEYCODE_PASTE = '279';
+// API 36 images have no `cmd clipboard`; the address is typed by one adb call per attempt.
+// It says so on stderr with exit 0, which a device-side 2>&1 does not always fold into stdout
+// (sc-180596), so the host reads both streams instead.
+const NO_CLIPBOARD_COMMAND = 'No shell command implementation.';
+export const pastable = (text) => /^[\w.+@-]{1,120}$/.test(text ?? '');
+export function pasteOnEmulator(text, { adb = (args) => adbSaid(androidTools(), args) } = {}) {
+  if (!pastable(text)) throw new Error(`paste what? /paste?text=<an address> gave ${text}`);
+  const said = adb(['shell', 'cmd', 'clipboard', 'set-text', `'${text}'`]);
+  if (said !== null && said.includes(NO_CLIPBOARD_COMMAND)) {
+    adb(['shell', 'input', 'text', `'${text}'`]);
+    return true;
+  }
+  if (said === null || said.trim() !== '')
+    throw new Error(`the emulator would not take the clipboard: ${said ?? 'adb failed'}`);
+  adb(['shell', 'input', 'keyevent', KEYCODE_PASTE]);
+  return true;
+}
+
 export function expoGoRunning(launchctlList) {
   return new RegExp(
     `^\\d+\\s+\\S+\\s+UIKitApplication:${EXPO_GO.replaceAll('.', '\\.')}\\[`,
@@ -4729,6 +5898,27 @@ export const apiStateOf = (apiState, mercureState = 'running') => {
   return api === 'stopped' && mercureState.trim() !== 'running' ? 'offline' : api;
 };
 
+export const API_BACK_MS = 10 * 60_000;
+
+const NOT_BACK = {
+  api: 'api did not answer /api/health',
+  mercure: 'mercure did not report healthy',
+};
+
+// `healthy` says true, or what is not back: false means the api, and a list names each service.
+const notBack = (answer) => (answer === true ? [] : Array.isArray(answer) ? answer : ['api']);
+
+export const loadLine = (load, count) => `load ${load.toFixed(1)} on ${count} CPUs`;
+
+function hostLoad() {
+  return loadLine(loadavg()[0], cpus().length);
+}
+
+export function loadWarning(load = loadavg()[0], count = cpus().length) {
+  if (!(load > 0) || !(count > 0) || load <= count) return null;
+  return `Host ${loadLine(load, count)}: a timeout in this batch may be the host, not the product.`;
+}
+
 // A check holds Event View's reads by pausing the API once the list has loaded. Each move waits
 // for the one before it. The state is read from Docker on the first move and after a failed one,
 // since a killed batch or a half-done move leaves the container in a state nobody recorded.
@@ -4740,8 +5930,10 @@ export function apiControl({
   run,
   read,
   healthy = async () => true,
+  load = hostLoad,
   unreached = (moves) => moves(),
   workers = () => [],
+  dbMoves = DB_MOVES,
 }) {
   let state;
   let dbHeld = false;
@@ -4760,7 +5952,7 @@ export function apiControl({
     const restored = to === 'up' && dbHeld;
     // Held before the stop runs: one that half works still has to be undone.
     if (to === 'down') dbHeld = true;
-    await compose(DB_MOVES[to]);
+    await compose(dbMoves[to]);
     const services = restored ? workers() : [];
     if (services.length) {
       await compose(['restart', ...services]);
@@ -4770,6 +5962,7 @@ export function apiControl({
   };
   const move = (to) =>
     queued(async () => {
+      const deadline = Date.now() + API_BACK_MS;
       const restore = to === 'up' && dbHeld;
       if (restore) await database('up');
       state ??= apiStateOf(...(await read()));
@@ -4777,7 +5970,8 @@ export function apiControl({
       const through = moves.length > 1 ? unreached : (only) => only();
       await through(async () => {
         for (const args of moves) {
-          if (!(await run(args))) {
+          // Under load `up --wait` gives up early: the readiness wait below decides.
+          if (!(await run(args, Math.max(0, deadline - Date.now()))) && args[0] !== 'up') {
             state = undefined;
             throw new Error(`docker compose ${args.join(' ')} failed`);
           }
@@ -4791,9 +5985,14 @@ export function apiControl({
                   : 'up';
         }
       });
-      if ((moves.length || restore) && state === 'up' && !(await healthy())) {
-        state = undefined;
-        throw new Error('the api came back but never answered /api/health');
+      if ((moves.length || restore) && state === 'up') {
+        const missing = notBack(await healthy(Math.max(0, deadline - Date.now())));
+        if (missing.length) {
+          state = undefined;
+          const line = `${missing.map((service) => NOT_BACK[service]).join(' and ')} within ${API_BACK_MS / 60_000} min (${load()})`;
+          console.error(`\n${line}`);
+          throw new Error(line);
+        }
       }
     });
   return { move, db: (to) => queued(() => database(to)), state: () => state };
@@ -4821,11 +6020,43 @@ export async function answers(url, { ms = 60_000, every = 500, get = fetch } = {
   }
 }
 
+async function mercureHealthy(root, ms) {
+  for (const deadline = Date.now() + ms; ; await pause(2000)) {
+    const health = capture('docker', ['compose', 'ps', 'mercure', '--format', '{{.Health}}'], {
+      cwd: root,
+    });
+    if (health?.trim() === 'healthy') return true;
+    if (Date.now() >= deadline) return false;
+  }
+}
+
+export async function bothBack(checks) {
+  const names = Object.keys(checks);
+  const back = await Promise.all(names.map((name) => checks[name]()));
+  return names.filter((_, index) => !back[index]);
+}
+
 const composeApi = (root, onAndroid) =>
   apiControl({
-    run: (args) => runAsync('docker', ['compose', ...args], { cwd: root }),
-    healthy: () => answers(`${CONFIG.urls.api}/api/health`),
+    // `up --wait` waits on a healthcheck for minutes: it gets what is left of the move's 10.
+    run: (args, leftMs) =>
+      runAsync(
+        'docker',
+        [
+          'compose',
+          ...(args[0] === 'up' && leftMs !== undefined
+            ? [...args, '--wait-timeout', String(Math.max(1, Math.ceil(leftMs / 1000)))]
+            : args),
+        ],
+        { cwd: root },
+      ),
+    healthy: (ms) =>
+      bothBack({
+        api: () => answers(`${CONFIG.urls.api}/api/health`, { ms }),
+        mercure: () => mercureHealthy(root, ms),
+      }),
     workers: () => servicesAfterMigrations(composeServices(root)),
+    dbMoves: stackDbMoves(root),
     read: () =>
       ['api', 'mercure'].map(
         (service) =>
@@ -4877,6 +6108,84 @@ function runServiceSql(statement) {
   return result.status === 0 ? null : result.stderr?.trim() || `exited ${result.status}`;
 }
 
+// A flow run alone holds the API and changes the account's language as a batch's checks do, and
+// leaves both as it found them (sc-34119).
+export async function aloneHelper({
+  apiState,
+  vars,
+  device,
+  onAndroid,
+  session = apiSession,
+  port = CONFIG.helperPort,
+}) {
+  const { EMAIL: email, PASSWORD: password, TOTP_SECRET: secret } = vars;
+  const signedIn = email && password ? session(email, password, secret) : null;
+  const locale = signedIn ? localeSetter({ apiState, signedIn }) : null;
+  const server = await startHelper({
+    email,
+    secret,
+    setLocale: locale?.set,
+    apiState,
+    heard: { at: 0 },
+    device,
+    onAndroid,
+    port,
+  });
+  return {
+    server,
+    close: async () => {
+      server.close();
+      await releaseApi(apiState);
+      await locale?.restore();
+    },
+  };
+}
+
+// Changes a signed-in account's language with the API up, and puts back the one it had before
+// the first change. The app follows the account's language when it next opens.
+export function localeSetter({ apiState, signedIn }) {
+  let before = null;
+  const put = async (locale) => {
+    await apiState.move('up');
+    await signedIn('/api/auth/locale', { method: 'PUT', body: { locale } });
+  };
+  return {
+    set: async (locale) => {
+      if (!before) {
+        await apiState.move('up');
+        before = (await signedIn('/api/auth/me', { method: 'GET' })).locale ?? 'en';
+      }
+      await put(locale);
+    },
+    restore: async () => {
+      if (before)
+        await put(before).catch((error) =>
+          console.error(`\nThe account is left in another language: ${error.message}`),
+        );
+    },
+  };
+}
+
+export async function releaseApi(apiState) {
+  await apiState
+    .move('up')
+    .catch((error) => console.error(`\nThe API is still held: ${error.message}`));
+}
+
+// What a helper step is handed by the run that started it. A flow run alone has no check list,
+// so a step that needs one answers with its name rather than failing inside the harness.
+const HELPER_NEEDS = {
+  '/two-factor-off': ['apiState', 'turnTwoFactorOff'],
+  '/language': ['apiState', 'setLocale'],
+  '/api': ['apiState'],
+  '/db': ['apiState'],
+  '/service': ['apiState'],
+  '/schedule': ['apiState', 'readSchedule'],
+  '/started': ['apiState', 'begun'],
+  '/shot': ['begun', 'out'],
+  '/passed': ['passed'],
+};
+
 // Under ten seconds an answer: batch/helper.js asks again while this says wait. A check that
 // failed while it held the API leaves it held, its last move perhaps still running, so whatever
 // uses the API next queues an 'up' behind it.
@@ -4895,17 +6204,44 @@ export function startHelper({
   readSchedule,
   turnTwoFactorOff,
   waitMs = 8000,
+  attachMs = KEYBOARD_ATTACH_MS,
   runSql = runServiceSql,
   open = openOnEmulator,
   reload = reloadOnEmulator,
   portrait = portraitOnEmulator,
   landscape = landscapeOnEmulator,
+  paste = pasteOnEmulator,
+  pressEnter = pressEnterOnEmulator,
+  pressEnd = pressEndOnEmulator,
+  keyboard = connectHardwareKeyboard,
+  typeKeys = typeHardwareKeys,
   shoot = (file) => screenshotDevice(device, onAndroid, file),
   out,
   port = CONFIG.helperPort,
 }) {
   // The key the last /totp was asked for: a check turns its two-factor off again from onFlowComplete.
   const setupKey = { held: null, disabling: null };
+  // One move per state, however many asks it takes to see it end; the ask after reads its outcome.
+  const moves = new Map();
+  const apiAsk = async (to) => {
+    if (!moves.has(to)) {
+      // A finished move nobody asked after must not answer for a later one.
+      moves.clear();
+      const entry = { error: null };
+      entry.done = holdClocks(heard, apiState.move(to)).then(
+        () => {},
+        (error) => {
+          entry.error = error;
+        },
+      );
+      moves.set(to, entry);
+    }
+    const entry = moves.get(to);
+    if (!(await within(waitMs, entry.done))) return false;
+    moves.delete(to);
+    if (entry.error) throw entry.error;
+    return true;
+  };
   const server = createServer(async (request, response) => {
     heard.at = Date.now();
     const url = new URL(request.url ?? '/', 'http://helper');
@@ -4914,6 +6250,12 @@ export function startHelper({
       response.end(JSON.stringify(body));
     };
     try {
+      const given = { apiState, setLocale, turnTwoFactorOff, readSchedule, begun, out, passed };
+      const missing = (HELPER_NEEDS[url.pathname] ?? []).filter((name) => !given[name]);
+      if (missing.length)
+        throw new Error(
+          `${url.pathname} is not served by this run: it has no ${missing.join(', ')}`,
+        );
       if (url.pathname === '/code') {
         if (!secret) throw new Error('this batch was given no TOTP_SECRET');
         if (codeStep(Date.now(), usedSteps().used[email]).waitMs > 8000) {
@@ -4933,7 +6275,7 @@ export function startHelper({
         // The disable takes 30 to 60 s, longer than one answer: the first ask starts it, later asks
         // wait on the same one, so nothing else starts while it is still turning two-factor off.
         setupKey.disabling ??= (async () => {
-          await apiState.move('up');
+          await holdClocks(heard, apiState.move('up'));
           await turnTwoFactorOff(setupKey.held);
         })();
         const disabling = setupKey.disabling;
@@ -4959,8 +6301,39 @@ export function startHelper({
       if (url.pathname === '/portrait') {
         return reply(200, { rotation: onAndroid ? portrait() : null });
       }
+      if (url.pathname === '/paste') {
+        if (!onAndroid) throw new Error('/paste is for an Android emulator; iOS types');
+        return reply(200, { pasted: paste(url.searchParams.get('text')) });
+      }
+      if (url.pathname === '/enter') {
+        if (!onAndroid) throw new Error('/enter is for an Android emulator');
+        pressEnter();
+        return reply(200, {});
+      }
+      if (url.pathname === '/end') {
+        if (!onAndroid) throw new Error('/end is for an Android emulator');
+        pressEnd();
+        return reply(200, {});
+      }
       if (url.pathname === '/landscape') {
         return reply(200, { rotation: onAndroid ? landscape() : null });
+      }
+      if (url.pathname === '/keys') {
+        const started = Date.now();
+        const to = url.searchParams.get('to');
+        if (!['off', 'on'].includes(to)) throw new Error(`keys how? /keys?to=off|on gave ${to}`);
+        if (onAndroid) return reply(200, { keys: null });
+        const input = url.searchParams.get('text');
+        if (input !== null && to !== 'off') throw new Error('hardware text requires /keys?to=off');
+        const chords = input === null ? null : hardwareTextChords(input);
+        if (!keyboard(device, to === 'off'))
+          throw new Error(`the on-screen keys did not switch ${to} on ${device}`);
+        if (to === 'off') await pause(attachMs);
+        if (chords) typeKeys(device, chords);
+        console.log(
+          `${new Date().toISOString()} /keys?to=${to} answered for ${device} in ${Date.now() - started} ms`,
+        );
+        return reply(200, { keys: to });
       }
       if (url.pathname === '/shot') {
         const name = url.searchParams.get('name') ?? '';
@@ -4977,7 +6350,7 @@ export function startHelper({
       }
       if (url.pathname === '/language') {
         const locale = url.searchParams.get('to');
-        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        if (!(await apiAsk('up'))) return reply(200, { wait: true, api: true });
         await setLocale(locale);
         return reply(200, { language: locale });
       }
@@ -4985,7 +6358,7 @@ export function startHelper({
         const to = url.searchParams.get('to');
         if (!API_STATES.includes(to))
           throw new Error(`no API state ${to}: ${API_STATES.join(', ')}`);
-        if (!(await within(8000, apiState.move(to)))) return reply(200, { wait: true });
+        if (!(await apiAsk(to))) return reply(200, { wait: true, api: true });
         return reply(200, { api: to });
       }
       if (url.pathname === '/db') {
@@ -4999,7 +6372,7 @@ export function startHelper({
         if (!changeMembership && url.searchParams.get('change') === 'clear')
           return reply(200, { membership: 'clear' });
         if (!changeMembership) throw new Error('this batch makes no membership change');
-        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        if (!(await apiAsk('up'))) return reply(200, { wait: true, api: true });
         return reply(
           200,
           await changeMembership(url.searchParams.get('change'), url.searchParams.get('org')),
@@ -5010,7 +6383,7 @@ export function startHelper({
         const to = url.searchParams.get('to');
         if (to !== 'here' && to !== 'gone')
           throw new Error(`no colleague change ${to}: here, gone`);
-        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        if (!(await apiAsk('up'))) return reply(200, { wait: true, api: true });
         return reply(
           200,
           to === 'here'
@@ -5026,11 +6399,8 @@ export function startHelper({
           table: url.searchParams.get('table') ?? '',
           guest: url.searchParams.get('guest') ?? '',
         });
-        if (
-          !SERVICE_CHANGES_HELD.includes(url.searchParams.get('change')) &&
-          !(await within(8000, apiState.move('up')))
-        )
-          return reply(200, { wait: true });
+        if (!SERVICE_CHANGES_HELD.includes(url.searchParams.get('change')) && !(await apiAsk('up')))
+          return reply(200, { wait: true, api: true });
         const failure = runSql(statement);
         if (failure)
           throw new Error(`service ${url.searchParams.get('change')} failed: ${failure}`);
@@ -5042,7 +6412,7 @@ export function startHelper({
           throw new Error(`whose schedule? /schedule?event=<id> gave ${event}`);
         const want = Number(url.searchParams.get('done') ?? '0');
         const place = url.searchParams.get('place');
-        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        if (!(await apiAsk('up'))) return reply(200, { wait: true, api: true });
         for (const deadline = Date.now() + 8000; ; await pause(1000)) {
           const { items: all } = await readSchedule(event);
           const items = place === null ? all : all.filter((item) => item.place === place);
@@ -5053,7 +6423,7 @@ export function startHelper({
         }
       }
       if (url.pathname === '/started') {
-        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        if (!(await apiAsk('up'))) return reply(200, { wait: true, api: true });
         begun.push(url.searchParams.get('check'));
         return reply(200, {});
       }
@@ -5082,7 +6452,27 @@ export function startHelper({
 // A dead driver either ends Maestro at once or hangs it. For the hang a run gets a budget, and a
 // batch whose flows stop calling the harness for STALL_MS is stopped sooner.
 export const runBudgetMs = (runs) => (3 + 4 * runs) * 60_000;
+
+// A run's budget starts once the driver has had its time to come up.
+export const maestroBudgetMs = (runs, driverMs) => runBudgetMs(runs) + driverMs;
 export const STALL_MS = 5 * 60_000;
+
+// The run budget and the stall stop stand still while the harness waits on the API.
+export async function holdClocks(heard, work) {
+  if ((heard.holds = (heard.holds ?? 0) + 1) === 1) heard.holdSince = Date.now();
+  try {
+    return await work;
+  } finally {
+    if (--heard.holds === 0) {
+      heard.heldMs = (heard.heldMs ?? 0) + Date.now() - heard.holdSince;
+      heard.holdSince = null;
+      heard.at = Date.now();
+    }
+  }
+}
+
+export const heldFor = (heard, now = Date.now()) =>
+  (heard.heldMs ?? 0) + (heard.holdSince ? now - heard.holdSince : 0);
 
 export function runAsync(command, args, { cwd, env, timeoutMs, stall }) {
   return new Promise((done) => {
@@ -5091,13 +6481,23 @@ export function runAsync(command, args, { cwd, env, timeoutMs, stall }) {
       console.error(`\n${command} ${why}: stopped.`);
       child.kill('SIGKILL');
     };
+    const began = Date.now();
+    const heldAtStart = stall ? heldFor(stall.heard) : 0;
     const timer =
       timeoutMs &&
-      setTimeout(() => stop(`still running after ${timeoutMs / 60_000} minutes`), timeoutMs);
+      setInterval(
+        () => {
+          const held = stall ? heldFor(stall.heard) - heldAtStart : 0;
+          if (Date.now() - began - held < timeoutMs) return;
+          stop(`still running after ${timeoutMs / 60_000} minutes`);
+        },
+        Math.min(timeoutMs, 1_000),
+      );
     const watchdog =
       stall &&
       setInterval(
         () => {
+          if (stall.heard.holds > 0) return;
           if (Date.now() - stall.heard.at < stall.ms) return;
           stall.stalled = true;
           stop(`has not reached the harness for ${Math.round(stall.ms / 1000)} s`);
@@ -5105,7 +6505,7 @@ export function runAsync(command, args, { cwd, env, timeoutMs, stall }) {
         Math.min(stall.ms, 10_000),
       );
     const finish = (ok) => {
-      clearTimeout(timer);
+      clearInterval(timer);
       clearInterval(watchdog);
       done(ok);
     };
@@ -5123,12 +6523,16 @@ function catalogues(root) {
   );
 }
 
+export async function clearDriver(onAndroid, device, { stop = stopDriver } = {}) {
+  if (!onAndroid) await stop(device, false, { leftOver: true });
+}
+
 export async function clearForBatch(
   onAndroid,
   device,
   { stop = stopDriver, reset = resetForBatch } = {},
 ) {
-  if (!onAndroid) await stop(device, false, { leftOver: true });
+  await clearDriver(onAndroid, device, { stop });
   await reset(onAndroid, device);
 }
 
@@ -5163,6 +6567,8 @@ async function batch(args) {
     );
   }
 
+  const busy = loadWarning();
+  if (busy) console.log(busy);
   await clearForBatch(onAndroid, device);
   if (onAndroid) warnUnauthorized(androidTools());
 
@@ -5183,7 +6589,6 @@ async function batch(args) {
   await apiState.move('up');
   const named = languages[0] !== 'any';
   const signedIn = named ? apiSession(email, password, secret) : null;
-  const before = named ? (await signedIn('/api/auth/me', { method: 'GET' })).locale : null;
   const passed = new Set();
   const begun = [];
   const heard = { at: Date.now() };
@@ -5191,18 +6596,17 @@ async function batch(args) {
   const unstarted = new Map();
   const watchdog = { stopped: false };
   let resumed = {};
-  const setLocale = async (locale) => {
-    await apiState.move('up');
-    await signedIn('/api/auth/locale', { method: 'PUT', body: { locale } });
-  };
+  const locale = named ? localeSetter({ apiState, signedIn }) : null;
+  const setLocale = locale?.set;
   const member = apiSession(email, password, secret);
   const changeMembership = membershipChanges({
+    terms: termsAccepted,
     email,
     member,
     ownerOf: (asked) => organisationOwner(root, asked),
     alone: () => accountAlone(root),
     sql: async (statement) => {
-      const psql = ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'soirely', '-d', 'soirely'];
+      const psql = stackPsql(root);
       const answer = capture('docker', [...psql, '-v', 'ON_ERROR_STOP=1', '-c', statement], {
         cwd: root,
       });
@@ -5271,6 +6675,7 @@ async function batch(args) {
     // A batch killed inside withoutReverse, or an emulator that went offline, left ports unreversed.
     if (onAndroid) await reversePorts(androidTools());
     const since = Date.now();
+    const driverMs = driverStartupMs(onAndroid, remoteHost(), process.env);
     let failed = true;
     try {
       const after = await runHeld(held, {
@@ -5282,6 +6687,7 @@ async function batch(args) {
         watchdog,
         device,
         onAndroid,
+        driverMs,
         run: (stall) =>
           runAsync(
             maestroBin() ?? 'maestro',
@@ -5295,8 +6701,8 @@ async function batch(args) {
             ],
             {
               cwd: root,
-              env: onAndroid ? androidTools().env : {},
-              timeoutMs: runBudgetMs(held.length),
+              env: maestroEnv(onAndroid),
+              timeoutMs: maestroBudgetMs(held.length, driverMs),
               stall,
             },
           ),
@@ -5329,17 +6735,14 @@ async function batch(args) {
     }
   } finally {
     helper.close();
-    await apiState
-      .move('up')
-      .catch((error) => console.error(`\nThe API is still held: ${error.message}`));
+    await releaseApi(apiState);
     await colleague
       .gone()
       .catch((error) => console.error(`\nA colleague is left on a plan: ${error.message}`));
     await changeMembership('clear').catch((error) =>
       console.error(`\nAn organisation this batch joined is left: ${error.message}`),
     );
-    // The app follows the account's language when it next opens, and later flows expect English.
-    if (named) await setLocale(before ?? 'en');
+    await locale?.restore();
   }
   const seconds = Math.round((Date.now() - started) / 1000);
 
@@ -5375,13 +6778,14 @@ export async function runHeld(
     watchdog = { stopped: false },
     device,
     onAndroid,
+    driverMs = 0,
     run,
     stop = stopDriver,
   },
 ) {
   const from = begun.length;
   const afterStall = watchdog.stopped;
-  heard.at = Date.now();
+  heard.at = Date.now() + driverMs;
   const stall = { ms: STALL_MS, heard };
   await run(stall);
   if (stall.stalled) {
@@ -5475,22 +6879,84 @@ export function rerunHints(name, failures, { args, email, secret, rest = {} }) {
 
 // --ready finishes Complete your profile and founds one organisation; --two-factor also turns it on.
 // --no-organisation founds one too, since the profile is only completed by founding, then deletes it.
+// --second-owner makes a second account an Owner of that organisation, and implies --ready.
+// --role <seeded role> does the same with that role (administrator, member, …) instead.
+const SEEDED_ROLES = ['owner', 'administrator', 'member'];
+
 export function accountKind(args) {
   const asked = (flag) => args.includes(flag);
-  const clash = ['--ready', '--two-factor'].filter(asked);
+  const at = args.indexOf('--role');
+  const role = at === -1 ? null : args[at + 1];
+  if (at !== -1 && (!role || role.startsWith('--'))) {
+    throw new Error('--role needs a role: --role member');
+  }
+  if (role && !SEEDED_ROLES.includes(role)) {
+    throw new Error(`--role ${role} is not a role: ${SEEDED_ROLES.join(', ')}`);
+  }
+  if (role && asked('--second-owner')) {
+    throw new Error('--role cannot go with --second-owner: --role owner is the same');
+  }
+  const clash = ['--ready', '--two-factor', '--second-owner'].filter(asked);
+  if (role) clash.push('--role');
   if (asked('--no-organisation') && clash.length > 0) {
     throw new Error(`--no-organisation cannot go with ${clash.join(' or ')}: pick one`);
   }
-  const passed = args.filter((a) => !['--ready', '--two-factor', '--no-organisation'].includes(a));
-  if (asked('--no-organisation')) return { kind: 'no-organisation', passed };
-  if (asked('--two-factor')) return { kind: 'two-factor', passed };
-  return { kind: asked('--ready') ? 'ready' : 'plain', passed };
+  const passed = args.filter(
+    (a, i) =>
+      !['--ready', '--two-factor', '--no-organisation', '--second-owner', '--role'].includes(a) &&
+      !(at !== -1 && i === at + 1),
+  );
+  const secondRole = role ?? (asked('--second-owner') ? 'owner' : null);
+  const secondOwner = secondRole === 'owner';
+  if (asked('--no-organisation'))
+    return { kind: 'no-organisation', passed, secondOwner, secondRole };
+  if (asked('--two-factor')) return { kind: 'two-factor', passed, secondOwner, secondRole };
+  return {
+    kind: asked('--ready') || secondRole ? 'ready' : 'plain',
+    passed,
+    secondOwner,
+    secondRole,
+  };
+}
+
+export async function inviteAndAccept({ inviter, org, seededAs, email, session, proof }) {
+  const { roles } = await inviter(`/api/orgs/${org}/roles`, { method: 'GET' });
+  const roleId = roles.find((r) => r.seededAs === seededAs)?.id;
+  if (!roleId) {
+    throw new Error(
+      `no role seeded as ${seededAs}: ${roles
+        .map((r) => r.seededAs)
+        .filter(Boolean)
+        .join(', ')}`,
+    );
+  }
+  const body = proof === undefined ? { email, roleId } : { email, roleId, proof };
+  const { invitation } = await inviter(`/api/orgs/${org}/members/invite`, { body });
+  await session(`/api/invitations/${invitation.id}/accept`, {});
+}
+
+// Before two-factor goes on, so the password alone is the proof an Owner invitation asks for.
+export async function secondOwner({ owner, password, second, role = 'owner' }) {
+  const { organisations } = await owner('/api/orgs', { method: 'GET' });
+  const { id } = organisations.find((o) => o.name === ACCOUNT_ORGANISATION) ?? {};
+  if (!id) throw new Error(`the account owns no ${ACCOUNT_ORGANISATION} to add an owner to`);
+  const { proof } = role === 'owner' ? await owner('/api/auth/proof', { body: { password } }) : {};
+  const made = await second();
+  await inviteAndAccept({
+    inviter: owner,
+    org: id,
+    seededAs: role,
+    email: made.email,
+    session: made.session,
+    proof,
+  });
+  return { email: made.email, password: made.password, role };
 }
 
 async function account(args) {
   const root = qaWorktree();
   const env = { SOIRELY_API_URL: CONFIG.urls.api, MAILPIT_URL: CONFIG.urls.mailpit };
-  const { kind, passed } = accountKind(args);
+  const { kind, passed, secondRole } = accountKind(args);
   if (kind === 'plain') {
     run('node', ['scripts/qa-account.mjs', ...args], { cwd: root, env });
     return;
@@ -5501,6 +6967,19 @@ async function account(args) {
     accessToken: token,
     sessionId,
   } = await founder(root, ACCOUNT_ORGANISATION, passed);
+  const second = secondRole
+    ? await secondOwner({
+        role: secondRole,
+        owner: (path, options) => api(path, { ...options, token }),
+        password,
+        second: async () => {
+          const made = await founder(root, 'QA Second Account');
+          // Memberships open oldest first: its own organisation would be the one it signs in to.
+          await leaveNoOrganisation(made.accessToken);
+          return { ...made, session: (path, o) => api(path, { ...o, token: made.accessToken }) };
+        },
+      })
+    : null;
   let secret = null;
   if (kind === 'two-factor') {
     ({ secret } = await api('/api/auth/two-factor/enrol', { token }));
@@ -5509,9 +6988,8 @@ async function account(args) {
   }
   const organisation = kind !== 'no-organisation';
   if (!organisation) await leaveNoOrganisation(token);
-  console.log(
-    readyReport({ email, password, secret, accessToken: token, sessionId, organisation }),
-  );
+  const made = { email, password, secret, accessToken: token, sessionId, organisation, second };
+  console.log(args.includes('--json') ? readyJson(made) : readyReport(made));
 }
 
 async function leaveNoOrganisation(token) {
@@ -5597,6 +7075,24 @@ export function madeAccount({ status, signal, error, stdout, stderr }) {
   throw new Error(`scripts/qa-account.mjs registered no account: ${why}`);
 }
 
+export async function completeProfile(
+  registered,
+  organisationName,
+  { terms = termsAccepted, request = api } = {},
+) {
+  return request('/api/auth/complete-profile', {
+    method: 'PATCH',
+    token: registered.accessToken,
+    body: {
+      name: registered.name,
+      organisationName,
+      countryCode: 'GB',
+      timezone: 'Europe/London',
+      ...(await terms()),
+    },
+  });
+}
+
 async function founder(root, organisationName, args = []) {
   const registered = madeAccount(
     spawnSync('node', ['scripts/qa-account.mjs', '--json', ...args], {
@@ -5605,11 +7101,7 @@ async function founder(root, organisationName, args = []) {
       env: { ...process.env, SOIRELY_API_URL: CONFIG.urls.api, MAILPIT_URL: CONFIG.urls.mailpit },
     }),
   );
-  await api('/api/auth/complete-profile', {
-    method: 'PATCH',
-    token: registered.accessToken,
-    body: { name: registered.name, organisationName, countryCode: 'GB', timezone: 'Europe/London' },
-  });
+  await completeProfile(registered, organisationName);
   return registered;
 }
 
@@ -5621,19 +7113,47 @@ export function readyReport({
   accessToken,
   sessionId,
   organisation = true,
+  second = null,
 }) {
+  const kind = second?.role ?? 'owner';
   const lines = [
     `  email        ${email}`,
     `  password     ${password}`,
     ...(secret ? [`  TOTP_SECRET  ${secret}`] : []),
     `  accessToken  ${accessToken}`,
     `  sessionId    ${sessionId}`,
+    ...(second ? [`  ${`2nd ${kind}`.padEnd(12)} ${second.email} / ${second.password}`] : []),
   ];
   return (
     `\n▸ registered, profile complete, ${organisation ? 'owning QA Organisation' : 'in no organisation'}` +
-    `${secret ? ', two-factor on' : ''}` +
+    `${second ? ` with a second ${kind}` : ''}${secret ? ', two-factor on' : ''}` +
     `\n\n${lines.join('\n')}\n\nbatch <name> <check>… EMAIL=${email} PASSWORD=${password}` +
     `${secret ? ` TOTP_SECRET=${secret}` : ''}\n`
+  );
+}
+
+// The same fields as the text form, for a script to read: secret and second are null when absent.
+export function readyJson({
+  email,
+  password,
+  secret = null,
+  accessToken,
+  sessionId,
+  organisation = true,
+  second = null,
+}) {
+  return JSON.stringify(
+    {
+      email,
+      password,
+      secret,
+      accessToken,
+      sessionId,
+      organisation,
+      second: second ? { email: second.email, password: second.password, role: second.role } : null,
+    },
+    null,
+    2,
   );
 }
 
@@ -5712,7 +7232,7 @@ export const CURRENT_PLANS_SQL = `SELECT terms FROM catalogue_versions WHERE par
   effective_from ASC, published_at DESC LIMIT 1`;
 
 function stackSql(root, statement) {
-  const psql = ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'soirely', '-d', 'soirely'];
+  const psql = stackPsql(root);
   const answer = spawnSync('docker', [...psql, '-v', 'ON_ERROR_STOP=1', '-At', '-c', statement], {
     cwd: root,
     encoding: 'utf8',
@@ -5878,7 +7398,6 @@ export function paddleEvent(
   const ends = new Date(now);
   if (interval === 'year') ends.setUTCFullYear(ends.getUTCFullYear() + 1);
   else ends.setUTCMonth(ends.getUTCMonth() + 1);
-  const at = (date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
   const customData = { organisation_id: organisationId, plan };
   const canceled = event === 'subscription.canceled';
   const data = event.startsWith('subscription.')
@@ -5889,9 +7408,11 @@ export function paddleEvent(
         currency_code: currency,
         custom_data: customData,
         billing_cycle: { interval, frequency: 1 },
-        current_billing_period: canceled ? null : { starts_at: at(now), ends_at: at(ends) },
+        current_billing_period: canceled
+          ? null
+          : { starts_at: paddleTime(now), ends_at: paddleTime(ends) },
         scheduled_change: null,
-        canceled_at: canceled ? at(now) : null,
+        canceled_at: canceled ? paddleTime(now) : null,
       }
     : {
         id: `txn_qa_${randomBytes(8).toString('hex')}`,
@@ -5902,9 +7423,9 @@ export function paddleEvent(
         currency_code: currency,
         custom_data: customData,
         invoice_number: `QA-${now.getTime()}`,
-        billed_at: at(now),
-        updated_at: at(now),
-        billing_period: { starts_at: at(now), ends_at: at(ends) },
+        billed_at: paddleTime(now),
+        updated_at: paddleTime(now),
+        billing_period: { starts_at: paddleTime(now), ends_at: paddleTime(ends) },
         items: [
           {
             price: {
@@ -5931,7 +7452,18 @@ export function paddleEvent(
           },
         ],
       };
-  return { event_id: eventId, event_type: event, occurred_at: at(now), data };
+  return paddleEnvelope(event, data, now, eventId);
+}
+
+const paddleTime = (date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+function paddleEnvelope(
+  eventType,
+  data,
+  now,
+  eventId = `evt_qa_${randomBytes(12).toString('hex')}`,
+) {
+  return { event_id: eventId, event_type: eventType, occurred_at: paddleTime(now), data };
 }
 
 function organisationIdOf(root, asked) {
@@ -6016,6 +7548,124 @@ async function paddle(args) {
   console.log(
     `${payload.event_type} ${payload.event_id} taken: ${asked.plan} ${asked.interval}, ${priced.amount} ${priced.currency}, subscription ${paddleSubscriptionId(organisationId, asked.declined)}`,
   );
+}
+
+// The stub of Paddle.js a QA stack's web loads instead of Paddle's CDN (sc-135113). Paying in it
+// posts the signed transaction.completed to the API, as Paddle would, so the credits arrive the
+// way they do for real. No Paddle token is involved: the client token is a made-up one.
+export const PADDLE_STUB_TOKEN = 'test_qa_stub';
+
+export function paddleStubPort(ports) {
+  return ports.AGENT_GATEWAY_PORT + 2;
+}
+
+export function paddleStubScript(origin) {
+  return `(() => {
+  let callback = () => {};
+  window.Paddle = {
+    Environment: { set() {} },
+    Initialize(options) { callback = options.eventCallback ?? callback; },
+    Checkout: {
+      async open({ transactionId }) {
+        const event = (name) => callback({ name });
+        const answer = await fetch(${JSON.stringify(origin)} + '/complete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: transactionId,
+        });
+        if (answer.ok) event('checkout.completed');
+        else console.error('QA Paddle stub:', await answer.text());
+        event('checkout.closed');
+      },
+    },
+  };
+})();
+`;
+}
+
+export function packTransactionEvent(transactionId, organisationId, credits, now = new Date()) {
+  return paddleEnvelope(
+    'transaction.completed',
+    {
+      id: transactionId,
+      status: 'completed',
+      custom_data: { organisation_id: organisationId, credits },
+    },
+    now,
+  );
+}
+
+async function paddleStub() {
+  if (!CONFIG.simulated) {
+    throw new Error(
+      'paddle-stub is not for the lan stack: the web is served over https and the stub is http on this machine, which a phone or another laptop cannot reach. Use a numbered QA stack.',
+    );
+  }
+  const root = qaWorktree();
+  const port = paddleStubPort(CONFIG.ports);
+  const origin = `http://127.0.0.1:${port}`;
+  const secret = capture(
+    'docker',
+    ['compose', 'exec', '-T', 'api', 'printenv', 'PADDLE_WEBHOOK_SECRET'],
+    { cwd: root },
+  );
+  if (!secret) throw new Error('the api container has no PADDLE_WEBHOOK_SECRET');
+  const cors = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Methods': 'POST, GET',
+  };
+  const server = createServer(async (request, response) => {
+    const send = (status, type, text) => {
+      response.writeHead(status, { ...cors, 'Content-Type': type });
+      response.end(text);
+    };
+    try {
+      const path = new URL(request.url, origin).pathname;
+      if (request.method === 'OPTIONS') return send(204, 'text/plain', '');
+      if (request.method === 'GET' && path === '/paddle.js') {
+        return send(200, 'text/javascript', paddleStubScript(origin));
+      }
+      if (request.method === 'POST' && path === '/complete') {
+        let body = '';
+        for await (const chunk of request) body += chunk;
+        const id = body.trim();
+        if (!/^[\w-]{1,64}$/.test(id)) return send(400, 'text/plain', 'not a transaction id');
+        const rows = stackSql(
+          root,
+          `SELECT organisation_id || ' ' || credits FROM credit_pack_purchases WHERE transaction_ref = '${id}'`,
+        );
+        if (!rows) return send(404, 'text/plain', `no credit pack purchase ${id} on this stack`);
+        const [organisationId, credits] = rows.split(' ');
+        const payload = JSON.stringify(packTransactionEvent(id, organisationId, Number(credits)));
+        const taken = await fetch(`${CONFIG.urls.api}/api/webhooks/paddle`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Paddle-Signature': paddleSignature(secret, payload, Math.floor(Date.now() / 1000)),
+          },
+          body: payload,
+        });
+        console.log(`${id}: ${credits} credits, the API answered ${taken.status}`);
+        return taken.ok
+          ? send(200, 'text/plain', 'paid')
+          : send(502, 'text/plain', `API ${taken.status}`);
+      }
+      return send(404, 'text/plain', 'not found');
+    } catch (error) {
+      return send(500, 'text/plain', error instanceof Error ? error.message : String(error));
+    }
+  });
+  await new Promise((done, fail) => server.once('error', fail).listen(port, '127.0.0.1', done));
+  step('The web, on the stub');
+  run('docker', ['compose', 'up', '-d', 'web'], {
+    cwd: root,
+    env: { PADDLE_CLIENT_TOKEN: PADDLE_STUB_TOKEN, PADDLE_SCRIPT_URL: `${origin}/paddle.js` },
+  });
+  console.log(
+    `\nAdd credits on ${CONFIG.urls.web} now pays in the stub (${origin}). Ctrl-C ends it; \`docker compose up -d web\` puts the web back without it.`,
+  );
+  await new Promise(() => {});
 }
 
 export const GOOGLE_ACCOUNT_VARIABLES = [
@@ -6207,7 +7857,112 @@ function googleLeaks() {
   if (found.length) process.exitCode = 1;
 }
 
+// The crontab's jobs, on this stack, for a story that needs a timed job to run (sc-145329).
+function scheduler([state = 'status']) {
+  const root = qaWorktree();
+  const scheduler = ['--profile', 'scheduler'];
+  if (state === 'on') {
+    run('docker', ['compose', ...scheduler, 'up', '-d', 'scheduler'], { cwd: root });
+  } else if (state === 'off') {
+    run('docker', SCHEDULER_OFF, { cwd: root });
+  } else if (state === 'status') {
+    run('docker', ['compose', ...scheduler, 'ps', '-a', 'scheduler'], { cwd: root });
+  } else {
+    throw new Error(`scheduler ${state}: one of on, off, status`);
+  }
+}
+
+// Which requests the proxy touches: every call to the API, whatever its method.
+export function proxyArgs(urls, root) {
+  const port = new URL(urls.proxy).port;
+  return [
+    join(root, 'scripts/qa-slow-proxy.mjs'),
+    '--target',
+    urls.api,
+    '--method',
+    '*',
+    '--path',
+    '^/api/',
+    '--delay',
+    '0',
+    '--port',
+    port,
+  ];
+}
+
+const psArgs = (pid) =>
+  spawnSync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).stdout;
+
+// The pid file outlives the process: a pid is the proxy's only while its command line says so.
+export function isProxy(pid, args = psArgs) {
+  return Number.isInteger(pid) && pid > 0 && String(args(pid)).includes('qa-slow-proxy.mjs');
+}
+
+function proxyPid(root, args = psArgs) {
+  const file = join(root, '.qa/proxy.pid');
+  if (!existsSync(file)) return null;
+  const pid = Number(readFileSync(file, 'utf8'));
+  return isProxy(pid, args) ? pid : null;
+}
+
+// What the bundler and the reversed ports are told while this stack's proxy is running.
+export function proxyEnv(root, urls = CONFIG.urls, args = psArgs) {
+  return urls.proxy && proxyPid(root, args) !== null ? { QA_API_URL: urls.proxy } : {};
+}
+
+async function proxy([action = 'status']) {
+  const root = qaWorktree();
+  const pidFile = join(root, '.qa/proxy.pid');
+  const url = CONFIG.urls.proxy;
+  if (!url) {
+    throw new Error(`the ${CONFIG.project} stack has no proxy: its port would pass 65535`);
+  }
+  const answers = async () => {
+    try {
+      return (await fetch(`${url}/__qa/mode/off`, { signal: AbortSignal.timeout(2000) })).ok;
+    } catch {
+      return false;
+    }
+  };
+  const stopRunning = () => {
+    const pid = proxyPid(root);
+    if (pid !== null) process.kill(-pid, 'SIGTERM');
+    rmSync(pidFile, { force: true });
+  };
+  if (action === 'status') {
+    const up = proxyPid(root) !== null && (await answers());
+    console.log(up ? `proxy up at ${url}, reaching ${CONFIG.urls.api}` : 'proxy not running');
+    return;
+  }
+  if (action === 'stop') {
+    stopRunning();
+    console.log(
+      'proxy stopped\nA bundler started while it ran still points the app at it: restart it with qa-env serve.',
+    );
+    return;
+  }
+  if (action !== 'start') throw new Error(`proxy ${action}: one of start, stop, status`);
+  stopRunning();
+  mkdirSync(join(root, '.qa'), { recursive: true });
+  const log = openSync(join(root, '.qa/proxy.log'), 'a');
+  const child = spawn(process.execPath, proxyArgs(CONFIG.urls, root), {
+    cwd: root,
+    detached: true,
+    stdio: ['ignore', log, log],
+    env: withoutRunMark(process.env),
+  });
+  writeFileSync(pidFile, String(child.pid));
+  child.unref();
+  for (let i = 0; i < 20 && !(await answers()); i++) await pause(250);
+  if (!(await answers())) throw new Error(`the proxy did not answer at ${url}: see .qa/proxy.log`);
+  console.log(
+    `proxy up at ${url} → ${CONFIG.urls.api}\nRestart the bundler with qa-env serve: it points the app at the proxy while the proxy runs.\nFlows switch it with ${'${PROXY_URL}'}/__qa/mode/<off|delay:<ms>|drop|status:<code>>\nTo stop it: qa-env proxy stop`,
+  );
+}
+
 const COMMANDS = {
+  proxy,
+  scheduler,
   setup,
   'browser-host': browserHost,
   checkout,
@@ -6215,11 +7970,13 @@ const COMMANDS = {
   serve,
   ios,
   keys,
+  press,
   android,
   release,
   'release-build': releaseBuildInUnit,
   push,
   link,
+  'sandbox-return': sandboxReturn,
   talkback,
   maestro,
   'google-sign-in': googleSignIn,
@@ -6231,6 +7988,7 @@ const COMMANDS = {
   'whatsapp-delivered': whatsappDelivered,
   chrome,
   paddle,
+  'paddle-stub': paddleStub,
   plans,
 };
 
@@ -6246,7 +8004,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     CONFIG = qaConfig(asked);
     argv.splice(flag, 2);
   }
-  CONFIG = configFor(CONFIG.tester);
+  const borrow = argv.indexOf('--borrow');
+  if (borrow !== -1) {
+    BORROW = argv[borrow + 1];
+    argv.splice(borrow, 2);
+  }
+  CONFIG = configFor(CONFIG.tester, null, readFileSync, startupOptions(argv[0]));
   // Node reads extra CAs only at start, so the lan harness reaches its https API as a child.
   const ca = join(lanCaDir(), 'ca.crt');
   if (!CONFIG.simulated && existsSync(ca) && process.env.NODE_EXTRA_CA_CERTS !== ca) {

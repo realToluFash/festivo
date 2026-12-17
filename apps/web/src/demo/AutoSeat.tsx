@@ -18,6 +18,7 @@ import {
 } from './autoSeat.ts';
 import { acceptUi, discardUi } from './autoSeatUi.ts';
 import { type Item, type Party, SW, YOU, initials, partyTitle, peopleIn } from './seating.ts';
+import { endedByAuto } from './seatAssist.ts';
 import { useSeating } from './seatingContext.ts';
 import { proposedUi } from './seatingSeed.ts';
 import './autoSeat.css';
@@ -84,7 +85,14 @@ export function AutoSeatBlock() {
           go={AW.propose}
           red={false}
           onKeep={() => set((now) => ({ ...now, auto: { ...now.auto, asking: false } }))}
-          onGo={() => set((now) => proposedUi({ ...now, bar: null, undo: null }, YOU, PROPOSED_AT))}
+          onGo={() =>
+            set((now) =>
+              endedByAuto(
+                proposedUi({ ...now, bar: null, undo: null }, YOU, PROPOSED_AT),
+                now.plan,
+              ),
+            )
+          }
         >
           <p>{AW.askFirst}</p>
           {ui.auto.by != null && (

@@ -110,7 +110,7 @@ final readonly class SeatingSerialiser
     }
 
     /**
-     * A companion's `reply` is their lead's, and `fullName` is null for a companion with no name yet (a Held chair); `seat` is null while Without a seat.
+     * A companion's `reply` is their lead's, and `fullName` is null for a companion with no name yet (a Held chair); `household` names the named guest a household is coming without, who is not in the list (sc-5223); `seat` is null while Without a seat.
      *
      * @param ?array{kind: string, id: string, seat: int} $seat
      *
@@ -124,6 +124,7 @@ final readonly class SeatingSerialiser
             'id' => $guest->getId()->toRfc4122(),
             'fullName' => $guest->getFullName(),
             'leadId' => $guest->getHost()?->getId()->toRfc4122(),
+            'household' => GuestSeater::householdOf($guest)?->getFullName(),
             'position' => $guest->getPosition(),
             'reply' => ($lead->getReply() ?? GuestReply::NoReply)->value,
             'groupId' => $lead->getGroup()?->getId()->toRfc4122(),

@@ -82,7 +82,7 @@ export function time(minutes: number): string {
 }
 
 export const EVENT = 'Adébáyọ̀ at 60';
-export const COUNTRY = 'NG';
+export const COUNTRY = 'GB';
 export const LEAD = { id: 5, station: 'Section A · T1–T6' };
 export const FLOOR_LEAD = 1;
 export const DOOR_LEAD = 2;
@@ -95,7 +95,7 @@ export const SECOND_COVER = {
 };
 export const WALK_ON = 'Oluwafunmilayo Adébáyọ̀-Bankole';
 export const WALK_ON_ID = 90;
-export const WALK_ON_PHONE = '+234 803 555 0144';
+export const WALK_ON_PHONE = '+44 7700 900144';
 
 /** Every job on the event (sc-3908), those with no shift tonight too (pm, 31 Oct). On the sample, Door has none. */
 export const JOBS: readonly string[] = [
@@ -146,29 +146,20 @@ const one = (
 
 function sample(): Staffer[] {
   return [
-    one(1, 'Dayo Okafor', '+234 803 555 0101', 'Floor lead', 'Floor lead', at(14), at(26), at(14)),
-    one(
-      2,
-      'Bisi Adeyemi',
-      '+234 803 555 0102',
-      'Front of house',
-      'Door',
-      at(16),
-      at(23),
-      at(15, 55),
-    ),
-    one(3, 'Chidi Okoro', '+234 802 555 0177', 'Kitchen', 'Kitchen', at(13), at(24), at(13, 5)),
-    one(4, 'Tope Bello', '+234 805 555 0190', 'Waiter', 'Section B · T7–T12', at(17), at(25)),
-    one(5, 'Grace Okon', '+234 806 555 0203', 'Waiter', LEAD.station, at(17), at(25), at(16, 50)),
-    one(6, 'Yusuf Bello', '+234 807 555 0204', 'Waiter', 'Section C · T13–T18', at(17), at(25)),
-    one(7, 'Amina Yusuf', '+234 808 555 0205', 'Runner', 'Pass', at(18), at(25)),
-    one(8, 'Kelechi Nnamdi', '+234 809 555 0206', 'Runner', 'Pass', at(18), at(25), at(17, 40)),
-    one(9, 'Funmi Alabi', '+234 810 555 0207', 'Bar', 'Bar', at(17), at(26), at(16, 58)),
-    one(10, 'Ibrahim Musa', '+234 811 555 0208', 'Bar', 'Bar', at(19), at(26)),
-    one(11, 'Joy Okoro', '+234 812 555 0209', 'Waiter', LEAD.station, at(17), at(25)),
-    one(12, 'Samuel Okafor', '+234 813 555 0210', 'Security', 'Door', at(16), at(26), at(15, 50)),
-    one(13, 'Tunde Adebayo', '+234 814 555 0211', 'MC', 'Stage', at(18), at(23), at(17, 30)),
-    one(14, 'Peter Eze', '+234 815 555 0212', 'Sound', 'Stage', at(15), at(24), at(14, 45)),
+    one(1, 'Dayo Okafor', '+44 7700 900101', 'Floor lead', 'Floor lead', at(14), at(26), at(14)),
+    one(2, 'Bisi Adeyemi', '+44 7700 900102', 'Front of house', 'Door', at(16), at(23), at(15, 55)),
+    one(3, 'Chidi Okoro', '+44 7700 900103', 'Kitchen', 'Kitchen', at(13), at(24), at(13, 5)),
+    one(4, 'Tope Bello', '+44 7700 900104', 'Waiter', 'Section B · T7–T12', at(17), at(25)),
+    one(5, 'Grace Okon', '+44 7700 900105', 'Waiter', LEAD.station, at(17), at(25), at(16, 50)),
+    one(6, 'Yusuf Bello', '+44 7700 900106', 'Waiter', 'Section C · T13–T18', at(17), at(25)),
+    one(7, 'Amina Yusuf', '+44 7700 900107', 'Runner', 'Pass', at(18), at(25)),
+    one(8, 'Kelechi Nnamdi', '+44 7700 900108', 'Runner', 'Pass', at(18), at(25), at(17, 40)),
+    one(9, 'Funmi Alabi', '+44 7700 900109', 'Bar', 'Bar', at(17), at(26), at(16, 58)),
+    one(10, 'Ibrahim Musa', '+44 7700 900110', 'Bar', 'Bar', at(19), at(26)),
+    one(11, 'Joy Okoro', '+44 7700 900111', 'Waiter', LEAD.station, at(17), at(25)),
+    one(12, 'Samuel Okafor', '+44 7700 900112', 'Security', 'Door', at(16), at(26), at(15, 50)),
+    one(13, 'Tunde Adebayo', '+44 7700 900113', 'MC', 'Stage', at(18), at(23), at(17, 30)),
+    one(14, 'Peter Eze', '+44 7700 900114', 'Sound', 'Stage', at(15), at(24), at(14, 45)),
     one(15, 'Ngozi Eze', '', 'Waiter', 'Section C · T13–T18', at(18), at(25)),
   ];
 }
@@ -327,7 +318,7 @@ export function seed(k: WhStateName): WhState {
       list.push({
         id: SECOND_COVER.id,
         name: SECOND_COVER.name,
-        phone: '+234 816 555 0213',
+        phone: '+44 7700 900116',
         job: 'Runner',
         station: 'Section B · T7–T12',
         start: at(17, 30),
@@ -402,7 +393,7 @@ export function seed(k: WhStateName): WhState {
       s.sheet = door({ tried: true });
       break;
     case 'door_number':
-      s.sheet = door({ ...filled, number: '803 555 0144' });
+      s.sheet = door({ ...filled, number: '7700 900144' });
       break;
     case 'door_job_shift_end':
       s.sheet = door(filled);
@@ -415,10 +406,10 @@ export function seed(k: WhStateName): WhState {
       s.sheet = door({ name: WALK_ON, job: 'Door', station: 'Door' });
       break;
     case 'door_mobile_too_short':
-      s.sheet = door({ ...filled, number: '803 555 01', tried: true });
+      s.sheet = door({ ...filled, number: '7700 9001', tried: true });
       break;
     case 'door_mobile_too_long':
-      s.sheet = door({ ...filled, number: '803 555 0144 99999', tried: true });
+      s.sheet = door({ ...filled, number: '7700 900144 99', tried: true });
       break;
     case 'door_failed':
       s.sheet = door({ ...filled, tried: true, failed: true });
@@ -456,9 +447,9 @@ export function seed(k: WhStateName): WhState {
           ...blankMobile(),
           number:
             k === 'add_mobile_too_short'
-              ? '803 555 01'
+              ? '7700 9001'
               : k === 'add_mobile_failed'
-                ? '803 555 0144'
+                ? '7700 900144'
                 : '',
           tried: k !== 'add_mobile',
           failed: k === 'add_mobile_failed',
@@ -488,7 +479,7 @@ export function seed(k: WhStateName): WhState {
       break;
     case 'door_refused_event_ended':
       s.ended = true;
-      s.sheet = door({ ...filled, number: '803 555 0144', tried: true, refused: true });
+      s.sheet = door({ ...filled, number: '7700 900144', tried: true, refused: true });
       break;
     default:
       break;
@@ -728,6 +719,7 @@ export function doorLabel(s: WhState, f: DoorForm): string {
 
 export function shown(dial: string, number: string): string {
   const d = number.replace(/\D/g, '').replace(/^0/, '');
+  if (dial === '+44') return `${dial} ${d.slice(0, 4)} ${d.slice(4)}`.trim();
   return `${dial} ${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}`.trim();
 }
 

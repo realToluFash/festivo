@@ -1,5 +1,6 @@
 import type { CoveredRecord, TheirDataPage } from '@soirely/api-client';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
@@ -7,6 +8,7 @@ import { __setSessionState, type Session } from '../../../session.ts';
 import { membership } from '../../../test-memberships.ts';
 import { atWideWidth } from '../../../test-widths.ts';
 import { routes } from '../../index.tsx';
+import { coveredTitles } from './theirData.ts';
 
 const MEMBER = membership({
   role: { id: 'role_3', seededAs: 'member', name: null },
@@ -74,6 +76,74 @@ const CHANGED: TheirDataPage = {
   ],
   events: 3,
 };
+
+function household(holder: string, names: readonly (string | null)[]): CoveredRecord[] {
+  return [
+    record('holder', { name: holder }),
+    ...names.map((name, index) =>
+      record(`companion-${index}`, { name, match: null, companionOf: holder }),
+    ),
+  ];
+}
+
+describe('Their data row titles', () => {
+  const holder = 'Alhaji Musa Bello';
+  const guestOf = 'Guest of Alhaji Musa Bello';
+
+  it.each([
+    { names: [null, 'Hauwa Bello', null], titles: [guestOf, 'Hauwa Bello', `${guestOf} · 2`] },
+    {
+      names: ['Hauwa Bello', 'Amina Bello', null],
+      titles: ['Hauwa Bello', 'Amina Bello', guestOf],
+    },
+    { names: [null, null], titles: [guestOf, `${guestOf} · 2`] },
+    { names: [null, 'Hauwa Bello', '  '], titles: [guestOf, 'Hauwa Bello', `${guestOf} · 2`] },
+  ])('names the companion rows for $names', ({ names, titles }) => {
+    const records = household(holder, names);
+
+    expect(coveredTitles(i18next.t, { ...COVERED, records })).toEqual([holder, ...titles]);
+  });
+
+  it('starts numbering again for a different holder with the same name at the same event', () => {
+    const records = [
+      ...household(holder, [null, null]),
+      record('another-holder', { name: holder }),
+      record('another-companion', { name: null, match: null, companionOf: holder }),
+    ];
+
+    expect(coveredTitles(i18next.t, { ...COVERED, records })).toEqual([
+      holder,
+      guestOf,
+      `${guestOf} · 2`,
+      holder,
+      guestOf,
+    ]);
+  });
+
+  it.each([
+    { names: ['Obi Eze', 'Ada Eze', null], titles: ['Obi Eze', 'Ada Eze', 'Guest of Ngozi Eze'] },
+    { names: [null, null], titles: ['Guest of Ngozi Eze', 'Guest of Ngozi Eze · 2'] },
+  ])('keeps the companion titles for $names while erasing', ({ names, titles }) => {
+    const records = household('Ngozi Eze', names);
+
+    expect(coveredTitles(i18next.t, { ...COVERED, records, erasing: true })).toEqual([
+      'Ngozi Eze',
+      ...titles,
+    ]);
+  });
+
+  it('shows Erased guest when the erasure has finished', () => {
+    const records = [
+      record('holder', { name: null }),
+      record('companion', { name: null, companionOf: holder }),
+    ];
+
+    expect(coveredTitles(i18next.t, { ...COVERED, records, erased: true })).toEqual([
+      'Erased guest',
+      'Erased guest',
+    ]);
+  });
+});
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -183,6 +253,34 @@ describe('Data and control › A guest’s request (sc-30193)', () => {
     expect(screen.getByText(/Bola’s 60th · .* · Same mobile number/)).toBeDefined();
   });
 
+  it('shows the demo household titles and subtitles in the covered set and erase question', async () => {
+    signedIn();
+    const records = household('Dr Emeka Nwosu', [null, 'Chiamaka Nwosu', '  ']);
+    answering({ [FIND]: () => json({ ...COVERED, records, events: 1 }) });
+    open();
+    await screen.findByRole('heading', { name: 'A guest’s request' });
+    find('emeka.nwosu@nhs.net');
+
+    const titles = ['Guest of Dr Emeka Nwosu', 'Chiamaka Nwosu', 'Guest of Dr Emeka Nwosu · 2'];
+    const section = await screen.findByRole('region', { name: 'Their data' });
+    const rows = within(section).getAllByRole('listitem').slice(1);
+    expect(rows.map((row) => row.querySelector('.desk-row-name')?.textContent)).toEqual(titles);
+    expect(within(section).getAllByText('Companion of Dr Emeka Nwosu')).toHaveLength(3);
+
+    fireEvent.click(within(section).getByRole('button', { name: 'Erase from every event…' }));
+
+    const ask = await screen.findByRole('alertdialog');
+    expect(within(ask).getByRole('heading').textContent).toBe(
+      'Erase Dr Emeka Nwosu from every event?',
+    );
+    expect(
+      within(ask)
+        .getAllByRole('listitem')
+        .slice(1)
+        .map((row) => row.querySelector('.desk-row-name')?.textContent),
+    ).toEqual(titles);
+  });
+
   it('shows the records a request covers now, with the changed line, when an export is refused 409', async () => {
     signedIn();
     const sent = answering({
@@ -208,12 +306,17 @@ describe('Data and control › A guest’s request (sc-30193)', () => {
   it('opens the erase question on Keep their data, and says when the erasure has run', async () => {
     signedIn();
     let erased = false;
+    const covered = {
+      ...COVERED,
+      records: household('Dr Emeka Nwosu', [null, 'Chiamaka Nwosu', '  ']),
+      events: 1,
+    };
     answering({
       // As the API answers: Erasing… over the records it covers, then, once run, nothing matches what they wrote from.
-      [FIND]: () => json(erased ? { ...COVERED, records: [], events: 0 } : COVERED),
+      [FIND]: () => json(erased ? { ...covered, records: [], events: 0 } : covered),
       [ERASE]: () => {
         erased = true;
-        return json({ ...COVERED, erasing: true, erasedAt: '2026-10-19T09:12:00+00:00' }, 202);
+        return json({ ...covered, erasing: true, erasedAt: '2026-10-19T09:12:00+00:00' }, 202);
       },
     });
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -231,6 +334,12 @@ describe('Data and control › A guest’s request (sc-30193)', () => {
     fireEvent.click(within(ask).getByRole('button', { name: 'Erase from every event' }));
 
     expect(await screen.findByText('Erasing…')).toBeDefined();
+    const data = within(screen.getByRole('region', { name: 'Their data' }));
+    expect(data.getByText('Guest of Dr Emeka Nwosu')).toBeDefined();
+    expect(data.getByText('Chiamaka Nwosu')).toBeDefined();
+    expect(data.getByText('Guest of Dr Emeka Nwosu · 2')).toBeDefined();
+    expect(data.getAllByText('Companion of Dr Emeka Nwosu')).toHaveLength(3);
+    expect(data.queryByText('Erased guest')).toBeNull();
     await vi.advanceTimersByTimeAsync(4000);
     vi.useRealTimers();
 

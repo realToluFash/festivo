@@ -22,6 +22,8 @@ import {
   shiftStateOf,
   spendOf,
   stateWordOf,
+  ceilingOf,
+  endReminderAt,
 } from './shiftNoticesModel.ts';
 
 const card = (state: ShiftState, o: Partial<ShiftStart> = {}) => {
@@ -32,6 +34,7 @@ const card = (state: ShiftState, o: Partial<ShiftStart> = {}) => {
     on: s.on,
     finished: s.finished,
     lastSent: s.lastSent,
+    now: s.now,
     balance: s.balance,
     manage: s.manage,
     billing: s.billing,
@@ -99,6 +102,14 @@ describe('the roster’s Briefing lines', () => {
     const lines = rowLines(person('no_credits', 'kelechi'));
 
     expect(lines).toEqual([{ mark: 'failed', words: 'Not delivered: no credits left.' }]);
+  });
+
+  it('reads a country with no SMS price in its own words, never no reason given', () => {
+    const lines = rowLines(person('no_country_price', 'kelechi'));
+
+    expect(lines).toEqual([
+      { mark: 'failed', words: 'Not delivered: texts cannot be sent to this country.' },
+    ]);
   });
 
   it('gives every line kind its own mark', () => {
@@ -170,9 +181,12 @@ describe('the reminder card', () => {
       only: null,
       control: 'switch',
       what: SW.what('10:00'),
+      whatAtEnd: SW.whatAtEnd,
       next: 'Next on Friday, Oct 16, to 5 people as things stand.',
       cost: '2 by text or WhatsApp, using 93 of your credits.',
       shortfall: null,
+      ceiling:
+        'Up to 3 reminders by text or WhatsApp at the end of shifts, only to people still clocked in.',
       leftOut: [
         '1 person has not had their briefing, so will not be reminded.',
         "1 person can't be reached.",
@@ -266,9 +280,11 @@ describe('the reminder card', () => {
       expect(view).toMatchObject({
         control: null,
         what: null,
+        whatAtEnd: null,
         next: null,
         cost: null,
         shortfall: null,
+        ceiling: null,
         leftOut: [],
       });
 
@@ -289,6 +305,85 @@ describe('the reminder card', () => {
     );
     expect(SW.sent('Friday, Oct 16', 1)).toBe('Sent on Friday, Oct 16, to 1 person.');
     expect(SW.cost(1, 62)).toBe('1 by text or WhatsApp, using 62 of your credits.');
+  });
+});
+
+describe('the end-of-shift reminder on the card (sc-12923)', () => {
+  const on = (shift: string, o: Partial<Person> = {}): Person => ({
+    ...person('list', 'chidi'),
+    shift,
+    ...o,
+  });
+
+  it('names both reminders in the switch, and says the second in its own sentence', () => {
+    expect(SW.switchLabel).toBe(
+      'Remind each person the day before their shift, and at the end of it if they are still clocked in',
+    );
+    expect(SW.whatAtEnd).toBe(
+      'Anyone still clocked in 15 minutes after their shift ends is also reminded once to clock out, by push or otherwise by text or WhatsApp.',
+    );
+    expect(card('reminder_off').whatAtEnd).toBe(SW.whatAtEnd);
+  });
+
+  it('says one reminder and many in their own words', () => {
+    expect(SW.ceiling(1)).toBe(
+      'Up to 1 reminder by text or WhatsApp at the end of a shift, only if the person is still clocked in.',
+    );
+    expect(SW.ceiling(2)).toBe(
+      'Up to 2 reminders by text or WhatsApp at the end of shifts, only to people still clocked in.',
+    );
+  });
+
+  it('counts each shift: two shifts by SMS are two, and two people on one shift are two', () => {
+    expect(ceilingOf([on('Saturday 15:00 to 23:00', { more: ['Sunday 12:00 to 18:00'] })])).toBe(2);
+    expect(ceilingOf([on('17:00 to 23:00'), on('17:00 to 23:00', { id: 'other' })])).toBe(2);
+  });
+
+  it('counts people whether briefed or not, and leaves out push, stopped numbers and nobody to reach', () => {
+    expect(ceilingOf([on('17:00 to 23:00', { brief: 'none' })])).toBe(1);
+    expect(ceilingOf([on('17:00 to 23:00', { reach: 'whatsApp' })])).toBe(1);
+    expect(ceilingOf([on('17:00 to 23:00', { reach: 'push' })])).toBe(0);
+    expect(ceilingOf([on('17:00 to 23:00', { stopped: true })])).toBe(0);
+    expect(ceilingOf([on('17:00 to 23:00', { mobile: null, reach: 'none' })])).toBe(0);
+  });
+
+  it('drops a shift once its reminder time, 15 minutes after its end, has passed', () => {
+    expect(endReminderAt('17:00 to 23:00')).toBe(23 * 60 + 15);
+    expect(endReminderAt('16:00 to 00:00')).toBe(24 * 60 + 15);
+    expect(endReminderAt('Sunday 12:00 to 18:00')).toBe(24 * 60 + 18 * 60 + 15);
+    const late = [on('17:00 to 23:00'), on('18:00 to 00:00', { id: 'late' })];
+    expect(ceilingOf(late, 23 * 60 + 14)).toBe(2);
+    expect(ceilingOf(late, 23 * 60 + 15)).toBe(1);
+    expect(ceilingOf(late, 24 * 60 + 20)).toBe(0);
+  });
+
+  it('checks each later shift against its own reminder time, as the web does', () => {
+    const two = [on('Saturday 15:00 to 23:00', { more: ['Sunday 12:00 to 18:00'] })];
+    expect(ceilingOf(two, 23 * 60 + 20)).toBe(1);
+    expect(ceilingOf(two, 24 * 60 + 18 * 60 + 20)).toBe(0);
+  });
+
+  it('shows the line under the cost line, the shortfall, the Sent line and Nobody to remind yet, for staff.read too', () => {
+    const three = SW.ceiling(3);
+    expect(card('cost_credits').ceiling).toBe(three);
+    expect(card('cost_short').ceiling).toBe(three);
+    expect(card('cost_short_read_only')).toMatchObject({ control: 'word', ceiling: three });
+    expect(card('eve')).toMatchObject({
+      next: 'Sent on Friday, Oct 16, to 5 people.',
+      ceiling: three,
+    });
+    expect(card('none_briefed')).toMatchObject({ next: 'Nobody to remind yet.', ceiling: three });
+  });
+
+  it('leaves the line out with the switch off, everyone on push, every time passed, and once Finished', () => {
+    expect(card('reminder_off').ceiling).toBeNull();
+    expect(card('all_push')).toMatchObject({ cost: null, ceiling: null });
+    expect(card('sent_passed')).toMatchObject({
+      next: 'Sent on Friday, Oct 16, to 5 people.',
+      ceiling: null,
+    });
+    expect(card('finished_sent').ceiling).toBeNull();
+    expect(card('event_ended').ceiling).toBeNull();
   });
 });
 

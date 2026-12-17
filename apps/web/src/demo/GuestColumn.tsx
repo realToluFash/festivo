@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import type { SampleEvent } from './events.ts';
 import { Glyph } from '../components/Glyph.tsx';
 import {
+  type Companion,
   type Guest,
   type GuestNote,
   type Invite,
@@ -36,6 +37,7 @@ import {
 } from './GuestsParts.tsx';
 import { GW, HOW_INVITED, type HowInvited, REPLY_WORDS } from './guestsWords.ts';
 import { GUESTS as CONVERSATIONS, MESSAGES_AT } from './messages.ts';
+import { type TheirConversation, conversationRowOf } from './theirConversation.ts';
 import { Turning } from './DataControlParts.tsx';
 import { THEIR_WORDS } from './guestRequest.ts';
 import { type Needs, NW, accessNames, allergyNames, dietNames } from './guestNeeds.ts';
@@ -46,7 +48,18 @@ import { sendOffered, whatsAppHref } from './whatsAppSend.ts';
 import { useLater } from '../useLater.ts';
 import { GGW } from './guestGroups.ts';
 import { RMW, removable, staysBecause } from './guestRemove.ts';
+import { RDW, remindable } from './guestsRemind.ts';
 import { CardStep, Chevron, Head, RowWords, TextAction } from '../components/SettingsParts.tsx';
+import { ReceiptRows } from './ReplyReceiptRows.tsx';
+import { DemoOnly } from './SingleSignOnParts.tsx';
+import { receiptWaitingLine } from './replyReceiptRows.ts';
+import {
+  HW,
+  answeredAsHousehold,
+  householdCount,
+  isHousehold,
+  ownStateOf,
+} from './guestHousehold.ts';
 
 export interface GuestActions {
   onRecord: () => void;
@@ -54,6 +67,8 @@ export interface GuestActions {
   onReopen: () => void;
   onCopy: () => void;
   onSendInvitation: () => void;
+  /** sc-3981: New message with this guest alone chosen. */
+  onSendReminder?: () => void;
   onReplace: () => void;
   onInvite: (invite: Invite | null) => void;
   onMark: (how: HowInvited) => void;
@@ -79,12 +94,14 @@ export function GuestView({
   manages,
   note,
   invite,
+  conversation,
   actions,
   erase = null,
   erasedLine,
   theirData,
   asked = false,
   askFailed = false,
+  reminds = false,
 }: {
   guest: Guest;
   /** sc-3775: their group's name, beside their name; none shows nothing. */
@@ -94,6 +111,8 @@ export function GuestView({
   manages: boolean;
   note: GuestNote | undefined;
   invite: Invite | undefined;
+  /** sc-3976: what Their conversation's row says, when the state gives their latest message. */
+  conversation?: TheirConversation | undefined;
   actions: GuestActions;
   /** sc-30193: while their data is erased nothing changes; once erased, what stays and the line saying so. */
   erase?: 'erasing' | 'erased' | null;
@@ -101,6 +120,8 @@ export function GuestView({
   theirData?: ReactNode;
   asked?: boolean;
   askFailed?: boolean;
+  /** sc-3981: messages.manage on an event that can send. */
+  reminds?: boolean;
 }) {
   const heading = useId();
   const acts = manages && erase == null;
@@ -132,6 +153,7 @@ export function GuestView({
       {note === 'unmarked' && <OkLine>{GW.unmarked}</OkLine>}
       {note === 'backOnList' && <OkLine>{RMW.backOnList}</OkLine>}
       {note === 'linkReplaced' && <OkLine>{GW.linkReplacedNote(guest.name)}</OkLine>}
+      {note === 'linkSent' && <OkLine>{GW.linkSentNote(guest.name)}</OkLine>}
       <Cover mesh={event.mesh} size="guest" label={heading}>
         <ul className="desk-glass-tags">
           <li className="desk-glass">
@@ -173,7 +195,21 @@ export function GuestView({
               <MarkLead reply={guest.reply} />
               <RowWords title={REPLY_WORDS[guest.reply]} lines={[replyTail(guest, replyBy)]} />
             </li>
+            {answeredAsHousehold(guest) && (
+              <li className="desk-row">
+                <HouseLead />
+                <RowWords title={HW.answeredAsHousehold} />
+              </li>
+            )}
+            {manages && guest.receipts != null && (
+              <ReceiptRows receipts={guest.receipts} lang={guest.receiptLang} />
+            )}
           </ul>
+          {manages && guest.receiptDue != null && (
+            <DemoOnly>
+              <p>{receiptWaitingLine(guest.receiptDue)}</p>
+            </DemoOnly>
+          )}
           {acts && !closed && (
             <button
               type="button"
@@ -186,6 +222,7 @@ export function GuestView({
           )}
         </section>
       )}
+      {isHousehold(guest) && <HouseholdBlock guest={guest} heading={heading} />}
       <Details
         guest={guest}
         manages={manages}
@@ -208,12 +245,13 @@ export function GuestView({
           send={sendOffered(guest, event, clock, acts) ? whatsAppHref(guest, event, LINK) : null}
           asked={asked}
           askFailed={askFailed}
+          remind={reminds && erase == null && remindable(guest)}
         />
       ) : (
         !manages && <p className="gs-inset gs-read-only">{GW.readOnlyInvited}</p>
       )}
       {manages && invited && event.id === WEDDING && erase !== 'erased' && (
-        <Conversation guest={guest} heading={heading} />
+        <Conversation guest={guest} heading={heading} conversation={conversation} />
       )}
       {theirData}
     </div>
@@ -335,7 +373,7 @@ function Details({
             </li>
           </>
         )}
-        {guest.companions.length > 0 && (
+        {guest.companions.length > 0 && !isHousehold(guest) && (
           <li className="desk-row">
             <IconLead name="users" />
             <RowWords
@@ -344,31 +382,10 @@ function Details({
             />
           </li>
         )}
-        {guest.companions.map((companion) => (
-          <li
-            key={companion.id}
-            className="desk-row"
-            {...(companion.arrived != null && guest.arrived == null
-              ? { tabIndex: -1, 'data-focus': 'arrival' }
-              : {})}
-          >
-            <MarkLead reply={companion.reply} />
-            <div className="gs-row-words">
-              <RowWords
-                title={companionName(guest, companion)}
-                lines={[
-                  companion.reply === 'held'
-                    ? GW.heldCompanion
-                    : GW.companion(REPLY_WORDS[companion.reply]),
-                  ...(companion.arrived == null ? [] : [RMW.arrived]),
-                ]}
-              />
-              {companion.namedBy === 'guest' && (
-                <span className="gs-named-by">{GW.namedByGuest}</span>
-              )}
-            </div>
-          </li>
-        ))}
+        {!isHousehold(guest) &&
+          guest.companions.map((companion) => (
+            <CompanionRow key={companion.id} guest={guest} companion={companion} />
+          ))}
         {guest.arrived != null && (
           <li className="desk-row" tabIndex={-1} data-focus="arrival">
             <IconLead name="tick" />
@@ -405,6 +422,83 @@ function Details({
           )}
         </div>
       )}
+    </section>
+  );
+}
+
+function CompanionRow({ guest, companion }: { guest: Guest; companion: Companion }) {
+  return (
+    <li
+      className="desk-row"
+      {...(companion.arrived != null && guest.arrived == null
+        ? { tabIndex: -1, 'data-focus': 'arrival' }
+        : {})}
+    >
+      <MarkLead reply={companion.reply} />
+      <div className="gs-row-words">
+        <RowWords
+          title={companionName(guest, companion)}
+          lines={[
+            companion.reply === 'held'
+              ? GW.heldCompanion
+              : GW.companion(REPLY_WORDS[companion.reply]),
+            ...(companion.arrived == null ? [] : [RMW.arrived]),
+          ]}
+        />
+        {companion.namedBy === 'guest' && <span className="gs-named-by">{GW.namedByGuest}</span>}
+      </div>
+    </li>
+  );
+}
+
+/** sc-5223: the house the Answered as a household row leads with; the web's glyphs have none yet. */
+function HouseLead() {
+  return (
+    <span className="gs-lead is-icon" aria-hidden="true">
+      <svg
+        width={20}
+        height={20}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path d="M3 10a2 2 0 0 1 .7-1.53l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+        <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+      </svg>
+    </span>
+  );
+}
+
+/** sc-5223: Companions become the household, headed by how many are coming; the named guest first, with their own state. */
+function HouseholdBlock({ guest, heading }: { guest: Guest; heading: string }) {
+  const { coming, people } = householdCount(guest);
+  const own = ownStateOf(guest) ?? guest.reply;
+
+  return (
+    <section className="desk-block" aria-labelledby={`${heading}-household`}>
+      <Head
+        level={3}
+        title={
+          <span id={`${heading}-household`}>
+            {HW.household}
+            <span className="gs-group-count"> · {HW.comingOf(coming, people)}</span>
+          </span>
+        }
+      />
+      <ul className="desk-rows gs-rows">
+        <li className="desk-row">
+          <MarkLead reply={own} />
+          <RowWords title={guest.name} lines={[HW.holderLine(REPLY_WORDS[own])]} />
+        </li>
+        {guest.companions.map((companion) => (
+          <CompanionRow key={companion.id} guest={guest} companion={companion} />
+        ))}
+      </ul>
     </section>
   );
 }
@@ -509,6 +603,7 @@ function Invitation({
   send,
   asked,
   askFailed,
+  remind,
 }: {
   guest: Guest;
   acts: boolean;
@@ -519,6 +614,7 @@ function Invitation({
   send: string | null;
   asked: boolean;
   askFailed: boolean;
+  remind: boolean;
 }) {
   const notYet = guest.reply === 'notYet';
   const marking = invite === 'mark' || invite === 'markRefused' || invite === 'markNotSaved';
@@ -527,7 +623,7 @@ function Invitation({
   return (
     <section className="desk-block" aria-labelledby={`${heading}-invitation`}>
       <Head level={3} title={<span id={`${heading}-invitation`}>{GW.invitation}</span>} />
-      {(acts || line != null || guest.replaced != null) && (
+      {(acts || remind || line != null || guest.replaced != null) && (
         <ul className="desk-rows gs-rows">
           {line != null && (
             <li className="desk-row">
@@ -552,7 +648,7 @@ function Invitation({
               <IconLead name="refresh" />
               <RowWords
                 title={GW.linkReplaced(dayOf(guest.replaced))}
-                lines={[GW.linkReplacedLine]}
+                lines={[guest.replacedSent === true ? GW.linkSentLine : GW.linkReplacedLine]}
               />
             </li>
           )}
@@ -566,6 +662,19 @@ function Invitation({
               >
                 <IconLead name="mail" />
                 <RowWords title={GW.sendInvitation} lines={[GW.sendInvitationLine]} />
+              </button>
+            </li>
+          )}
+          {remind && (
+            <li>
+              <button
+                type="button"
+                className="desk-row gs-do"
+                data-focus="send-reminder"
+                onClick={actions.onSendReminder}
+              >
+                <IconLead name="bell" />
+                <RowWords title={RDW.sendReminder} lines={[RDW.sendReminderLine]} />
               </button>
             </li>
           )}
@@ -831,8 +940,20 @@ function SentQuestion({
 }
 
 /** Messaging B's conversation with them, or the message they last had from the event. */
-function Conversation({ guest, heading }: { guest: Guest; heading: string }) {
+function Conversation({
+  guest,
+  heading,
+  conversation,
+}: {
+  guest: Guest;
+  heading: string;
+  conversation: TheirConversation | undefined;
+}) {
   const thread = Object.hasOwn(CONVERSATIONS, guest.id) ? guest.id : 'parking';
+  const row =
+    conversation == null
+      ? { title: GW.messages(2), line: GW.conversationLine }
+      : conversationRowOf(conversation);
 
   return (
     <section className="desk-block" aria-labelledby={`${heading}-conversation`}>
@@ -841,7 +962,7 @@ function Conversation({ guest, heading }: { guest: Guest; heading: string }) {
         <li>
           <Link className="desk-row" to={`${MESSAGES_AT}?c=${thread}`}>
             <IconLead name="messages" />
-            <RowWords title={GW.messages(2)} lines={[GW.conversationLine]} />
+            <RowWords title={row.title} lines={[row.line]} />
             <Chevron />
           </Link>
         </li>

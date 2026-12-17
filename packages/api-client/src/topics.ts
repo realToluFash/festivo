@@ -15,6 +15,7 @@ export const REALTIME_TOPICS = {
   EventScreens: 'events/{id}/screens',
   EventGuestPages: 'events/{id}/guest-pages',
   EventMessages: 'events/{id}/messages',
+  EventReplies: 'events/{id}/replies',
   EventBudget: 'events/{id}/budget',
   EventBudgetMargin: 'events/{id}/budget/margin',
   EventQuotes: 'events/{id}/budget/quotes',

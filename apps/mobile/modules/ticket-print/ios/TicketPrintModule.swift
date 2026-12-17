@@ -8,8 +8,9 @@ public class TicketPrintModule: Module {
   public func definition() -> ModuleDefinition {
     Name("TicketPrint")
 
-    AsyncFunction("print") { (html: String, widthMm: Double, jobName: String, promise: Promise) in
-      let controller = self.controller(html: html, widthMm: widthMm, jobName: jobName)
+    AsyncFunction("print") { (pages: [String], widthMm: Double, jobName: String, promise: Promise) in
+      let controller = self.controller(widthMm: widthMm, jobName: jobName)
+      controller.printingItems = pages.map { Self.pdf(html: $0, widthMm: widthMm) }
       let done: UIPrintInteractionController.CompletionHandler = { _, completed, _ in
         self.roll = nil
         promise.resolve(completed)
@@ -60,7 +61,8 @@ public class TicketPrintModule: Module {
             promise.resolve(false)
             return
           }
-          let controller = self.controller(html: html, widthMm: widthMm, jobName: jobName)
+          let controller = self.controller(widthMm: widthMm, jobName: jobName)
+          controller.printFormatter = UIMarkupTextPrintFormatter(markupText: html)
           controller.print(to: printer) { _, completed, error in
             self.roll = nil
             guard completed, error == nil else {
@@ -79,32 +81,55 @@ public class TicketPrintModule: Module {
     appContext?.utilities?.currentViewController()
   }
 
-  private func controller(html: String, widthMm: Double, jobName: String) -> UIPrintInteractionController {
+  private func controller(widthMm: Double, jobName: String) -> UIPrintInteractionController {
     let controller = UIPrintInteractionController.shared
+    controller.printFormatter = nil
+    controller.printingItems = nil
     let info = UIPrintInfo.printInfo()
     info.outputType = .grayscale
     info.jobName = jobName
     controller.printInfo = info
-    controller.printFormatter = UIMarkupTextPrintFormatter(markupText: html)
     let roll = Roll(widthMm: widthMm)
     self.roll = roll
     controller.delegate = roll
     return controller
   }
+
+  /// One ticket laid out on its own, at the roll's width: WebKit hangs or crashes paginating several tickets in one formatter.
+  private static func pdf(html: String, widthMm: Double) -> Data {
+    let page = CGRect(origin: .zero, size: Roll.paper(widthMm: widthMm))
+    let renderer = UIPrintPageRenderer()
+    renderer.addPrintFormatter(UIMarkupTextPrintFormatter(markupText: html), startingAtPageAt: 0)
+    renderer.setValue(NSValue(cgRect: page), forKey: "paperRect")
+    renderer.setValue(NSValue(cgRect: page), forKey: "printableRect")
+    let count = max(renderer.numberOfPages, 1)
+    renderer.prepare(forDrawingPages: NSRange(location: 0, length: count))
+    return UIGraphicsPDFRenderer(bounds: page).pdfData { context in
+      for index in 0..<count {
+        context.beginPage()
+        renderer.drawPage(at: index, in: page)
+      }
+    }
+  }
 }
 
 /// A roll printer offers papers by width: the one nearest the chosen roll.
 private final class Roll: NSObject, UIPrintInteractionControllerDelegate {
-  private let width: CGFloat
+  private let size: CGSize
 
   init(widthMm: Double) {
-    width = CGFloat(widthMm) / 25.4 * 72
+    size = Roll.paper(widthMm: widthMm)
+  }
+
+  static func paper(widthMm: Double) -> CGSize {
+    let width = CGFloat(widthMm) / 25.4 * 72
+    return CGSize(width: width, height: width * 4)
   }
 
   func printInteractionController(
     _ controller: UIPrintInteractionController,
     choosePaper paperList: [UIPrintPaper]
   ) -> UIPrintPaper {
-    UIPrintPaper.bestPaper(forPageSize: CGSize(width: width, height: width * 4), withPapersFrom: paperList)
+    UIPrintPaper.bestPaper(forPageSize: size, withPapersFrom: paperList)
   }
 }

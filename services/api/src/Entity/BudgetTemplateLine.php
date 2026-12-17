@@ -35,13 +35,13 @@ class BudgetTemplateLine
 
     /** Null on a staff-time line, as on BudgetLine. */
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
-    private ?string $priceMinor;
+    private ?int $priceMinor;
 
     #[ORM\Column(type: Types::INTEGER, nullable: true)]
     private ?int $markupTenths;
 
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
-    private ?string $clientPriceMinor;
+    private ?int $clientPriceMinor;
 
     public function __construct(BudgetTemplate $template, string $label, CostCategory $category, CostBasis $basis, ?int $priceMinor, ?int $markupTenths, ?int $clientPriceMinor)
     {
@@ -50,9 +50,9 @@ class BudgetTemplateLine
         $this->label = $label;
         $this->category = $category;
         $this->basis = $basis;
-        $this->priceMinor = null === $priceMinor ? null : (string) $priceMinor;
+        $this->priceMinor = $priceMinor;
         $this->markupTenths = $markupTenths;
-        $this->clientPriceMinor = null === $clientPriceMinor ? null : (string) $clientPriceMinor;
+        $this->clientPriceMinor = $clientPriceMinor;
     }
 
     public function getId(): Uuid
@@ -82,7 +82,7 @@ class BudgetTemplateLine
 
     public function getPriceMinor(): ?int
     {
-        return null === $this->priceMinor ? null : (int) $this->priceMinor;
+        return $this->priceMinor;
     }
 
     public function getMarkupTenths(): ?int
@@ -92,6 +92,6 @@ class BudgetTemplateLine
 
     public function getClientPriceMinor(): ?int
     {
-        return null === $this->clientPriceMinor ? null : (int) $this->clientPriceMinor;
+        return $this->clientPriceMinor;
     }
 }

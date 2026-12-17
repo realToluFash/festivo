@@ -12,9 +12,12 @@ use App\Domain\User\Password\PasswordResolver;
 use App\Domain\User\Password\ScriptedBreachedPasswordChecker;
 use App\Domain\User\Registration\PendingRegistrations;
 use App\Domain\User\UserRegistrar;
+use App\Entity\EmailAddress;
+use App\Entity\PhoneNumber;
 use App\Entity\RefreshToken;
 use App\Entity\User;
 use App\Entity\VerificationChallenge;
+use App\Enum\AccountOrigin;
 use App\Enum\ErrorCode;
 use App\Http\CodeField;
 use App\Http\Exception\ApiException;
@@ -52,6 +55,8 @@ final class RegisterTest extends ApiTestCase
      */
     private const string GOOD_PASSWORD = 'a decent passphrase';
 
+    private const int TIMINGS_PER_PATH = 7;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -78,24 +83,39 @@ final class RegisterTest extends ApiTestCase
         self::assertNull(self::service(UserRepository::class)->findOneByPrimaryEmailAddress('new.person@example.com'), 'no account until the code');
     }
 
-    /** Both hash the password and queue one email with the same writes, so both cost the same; the first start warms the path. */
+    /** Both hash the password and queue one email with the same writes, so both cost the same once each path has run untimed. */
     #[Test]
     public function aTakenAddressAnswersInTheTimeANewOneDoes(): void
     {
         $this->owner('taken@example.com');
         $registrations = self::service(PendingRegistrations::class);
-        $time = static function (callable $attempt): float {
+        $time = static function (string $address) use ($registrations): float {
             $start = \hrtime(true);
-            $attempt();
+            $registrations->start($address, 'Somebody', self::GOOD_PASSWORD, 'en');
 
             return (\hrtime(true) - $start) / 1e6;
         };
 
-        $registrations->start('warm@example.com', 'Warm', self::GOOD_PASSWORD, 'en');
-        $new = $time(static fn () => $registrations->start('fresh@example.com', 'Fresh', self::GOOD_PASSWORD, 'en'));
-        $taken = $time(static fn () => $registrations->start('taken@example.com', 'Taken', self::GOOD_PASSWORD, 'en'));
+        $time('warm@example.com');
+        $time('taken@example.com');
 
-        self::assertLessThan(2.0, Math\maxva($new, $taken) / Math\maxva(1.0, Math\minva($new, $taken)), Str\format('new %.1fms, taken %.1fms', $new, $taken));
+        $new = [];
+        $taken = [];
+
+        foreach (Vec\range(1, self::TIMINGS_PER_PATH) as $round) {
+            $new[] = $time(Str\format('fresh%d@example.com', $round));
+            $taken[] = $time('taken@example.com');
+        }
+
+        $newMedian = Math\median($new);
+        $takenMedian = Math\median($taken);
+        $listed = static fn (array $timings): string => Str\join(Vec\map($timings, static fn (float $ms): string => Str\format('%.1f', $ms)), ', ');
+
+        self::assertLessThan(
+            2.0,
+            Math\maxva($newMedian, $takenMedian) / Math\maxva(1.0, Math\minva($newMedian, $takenMedian)),
+            Str\format('new %s ms, median %.1fms; taken %s ms, median %.1fms', $listed($new), $newMedian, $listed($taken), $takenMedian),
+        );
     }
 
     #[Test]
@@ -217,6 +237,49 @@ final class RegisterTest extends ApiTestCase
 
         self::assertSame(201, $this->statusCode());
         self::assertNull(self::em()->find(User::class, $mistypedId), 'the unverified holder was released');
+    }
+
+    /** @param non-empty-string|null $email */
+    #[Test]
+    #[DataProvider('otherProofs')]
+    public function anUnverifiedAddressIsReleasedAloneFromAnAccountThatProvedAnotherWayIn(?string $email, ?string $number): void
+    {
+        $holder = new User('Ada Obi', null, AccountOrigin::Staff);
+        new EmailAddress($holder, 'mistyped@example.com');
+
+        if (null !== $email) {
+            new EmailAddress($holder, $email, isPrimary: true)->setVerifiedAt(new DateTimeImmutable());
+        }
+
+        if (null !== $number) {
+            $phone = new PhoneNumber($holder, $number, true, 'NG');
+            $phone->setVerifiedAt(new DateTimeImmutable());
+            $holder->addPhoneNumber($phone);
+        }
+
+        self::em()->persist($holder);
+        self::em()->persist(new RefreshToken($holder, 'the holder session', new DateTimeImmutable('+60 days')));
+        self::em()->flush();
+        self::em()->clear();
+
+        $handle = Type\string()->coerce($this->register('mistyped@example.com', 'Real owner', self::GOOD_PASSWORD)['registration']);
+        $this->confirm($handle, $this->codeSentTo('mistyped@example.com'));
+
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::em()->clear();
+        self::assertSame('Real owner', self::service(UserRepository::class)->findOneByPrimaryEmailAddress('mistyped@example.com')?->getName());
+        $kept = self::em()->find(User::class, $holder->getId()) ?? self::fail('the holder was deleted');
+        self::assertSame('Ada Obi', $kept->getName());
+        self::assertSame(null === $email ? [] : [$email], Vec\map($kept->getEmailAddresses(), static fn (EmailAddress $held): string => $held->getAddress()));
+        self::assertSame($number, $kept->getPrimaryPhoneNumber()?->getNumber());
+        self::assertSame(1, self::em()->getRepository(RefreshToken::class)->count(['user' => $kept]));
+    }
+
+    /** @return iterable<string, array{non-empty-string|null, string|null}> */
+    public static function otherProofs(): iterable
+    {
+        yield 'a verified mobile number' => [null, '+2348031110019'];
+        yield 'a verified email address' => ['ada@example.com', null];
     }
 
     /** "Not your address?" starts again: a fresh handle, and the old one still answers only for itself. */

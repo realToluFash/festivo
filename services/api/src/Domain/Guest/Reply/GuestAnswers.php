@@ -50,6 +50,7 @@ final readonly class GuestAnswers
         private ClockInterface $clock,
         private GuestInvitations $guestInvitations,
         private GuestReplyRecorder $guestReplyRecorder,
+        private ReplyReceipts $replyReceipts,
     ) {
     }
 
@@ -99,7 +100,7 @@ final readonly class GuestAnswers
         return $now->setTimezone($zone)->format('Y-m-d') >= $event->getStartsAt()->setTimezone($zone)->format('Y-m-d') && $now < $event->getEndsAt();
     }
 
-    /** Refused 409 `event_paused` while paused, `event_concluded` once over, `replies_closed` from the start or after Reply by, and a recorded reply, which invites a guest not yet invited, `event_state_invalid` unless the phase allows `invite` (sc-52829); the same answer again keeps its date. Needs go only with Coming (sc-3778), keep the hosts' note, and may drop a host's access need but never add one (422, nothing saved). */
+    /** Refused 409 `event_paused` while paused, `event_concluded` once over, `replies_closed` from the start or after Reply by, and a recorded reply, which invites a guest not yet invited, `event_state_invalid` unless the phase allows `invite` (sc-52829); the same answer again keeps its date. Needs go only with Coming (sc-3778), keep the hosts' note, and may drop a host's access need but never add one (422, nothing saved). A recorded Coming with nobody in a household ticked is refused 422 (sc-164526), where the guest's own page reads it as Not coming. */
     public function answer(Guest $guest, GuestReply $reply, ?PageReply $page = null, ?RecordedReply $recorded = null, GuestReplySource $source = GuestReplySource::GuestPage): void
     {
         $page ??= new PageReply([], null);
@@ -120,7 +121,18 @@ final readonly class GuestAnswers
                 throw new ApiException(ErrorCode::ReplyIsTheirs, 'guest.reply_is_theirs');
             }
 
-            [$placed, $unnamed] = $this->chosen($this->guestRepository->findCompanionsOf($guest), $page);
+            if (false === $page->coming && !$guest->isInvitedAsHousehold()) {
+                throw new ApiException(ErrorCode::GuestNotHousehold, 'guest.not_household');
+            }
+
+            $places = $this->guestRepository->findCompanionsOf($guest);
+            [$placed, $unnamed] = $this->chosen($places, $page);
+            $household = self::householdReply($guest, $reply, $page, $places);
+
+            if (null !== $recorded && $household !== $reply) {
+                throw ApiException::validation([$this->guestRules->violation('companions', 'validation.guest_household_tick_who')]);
+            }
+            $reply = $household;
             $needs = GuestReply::Coming === $reply ? $this->needs($guest, $page, $placed, $unnamed) : [];
 
             $previous = $guest->getReply();
@@ -128,6 +140,12 @@ final readonly class GuestAnswers
                 ? $guest->reply($reply, $this->clock->now(), $source)
                 : $guest->reply($reply, $this->clock->now(), GuestReplySource::Host, $recorded->by->getName(), $recorded->how);
             $chose = false;
+
+            if ($guest->isInvitedAsHousehold() && (GuestReply::Coming === $reply || null !== $page->coming)) {
+                $was = $guest->isNotComingByGuest();
+                $guest->markComingByGuest($page->coming ?? true);
+                $chose = $was !== $guest->isNotComingByGuest();
+            }
 
             foreach ($placed as [$place, $choice]) {
                 $was = self::state($place);
@@ -169,6 +187,7 @@ final readonly class GuestAnswers
 
             if ($replied || $chose) {
                 $this->guestReplyRecorder->replied($guest, $previous);
+                $this->replyReceipts->changed($guest, null !== $recorded);
             }
 
             return true;
@@ -321,6 +340,26 @@ final readonly class GuestAnswers
         }
 
         return $needs;
+    }
+
+    /**
+     * A household is Coming while anybody in it is (sc-5223): Coming with every toggle off is Not coming. A toggle not sent keeps the one saved.
+     *
+     * @param list<Guest> $places
+     */
+    private static function householdReply(Guest $guest, GuestReply $reply, PageReply $page, array $places): GuestReply
+    {
+        if (GuestReply::Coming !== $reply || !$guest->isInvitedAsHousehold() || false !== $page->coming) {
+            return $reply;
+        }
+
+        $sent = Dict\from_entries([
+            ...Vec\map($page->companions, static fn (CompanionChoice $choice): array => [$choice->id, $choice->coming]),
+            ...Vec\map($page->unnamed, static fn (PlaceChoice $one): array => [$one->id, $one->coming]),
+        ]);
+        $anybody = Iter\any($places, static fn (Guest $place): bool => $sent[$place->getId()->toRfc4122()] ?? !$place->isNotComingByGuest());
+
+        return $anybody ? $reply : GuestReply::NotComing;
     }
 
     /** @return array{?string, bool} */

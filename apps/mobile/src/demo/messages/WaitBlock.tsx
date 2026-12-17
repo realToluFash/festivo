@@ -6,7 +6,7 @@ import { Pill } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { type Waits, type WaitsCheck } from './CheckWaits.ts';
+import { type Waits, type WaitsCheck, type WaysPast } from './CheckWaits.ts';
 import { DeliveryMark } from './MessageMarks.tsx';
 import { type ChannelKey, W, WW, say } from './MessagesWords.ts';
 import { useOwnerAsk } from './useOwnerAsk.ts';
@@ -25,10 +25,6 @@ export function WaitBlock({
   linesOnly?: boolean;
   off?: boolean;
 }) {
-  const { ask, onAsk, sentRef } = useOwnerAsk(waits.ask);
-  const asks = !linesOnly && !waits.canBill && ask !== 'sent';
-  const sent = say.ownersAsked(waits.owners);
-
   return (
     <View style={styles.block} testID="messages.check.waits">
       {view.either && (
@@ -51,23 +47,55 @@ export function WaitBlock({
           </Text>
         </View>
       ))}
-      {!linesOnly && (view.way != null || asks) && (
+      <WaysPastFor
+        waits={waits}
+        way={view.way}
+        onWithout={onWithout}
+        linesOnly={linesOnly}
+        off={off}
+      />
+    </View>
+  );
+}
+
+/** sc-114844's ways past for the reader's role: Send without where it applies, then the app's line with billing.manage or Ask an owner without it. */
+export function WaysPastFor({
+  waits,
+  way = null,
+  onWithout = () => undefined,
+  linesOnly = false,
+  off = false,
+  testID = 'messages.check',
+  onAsked,
+}: {
+  waits: Waits;
+  way?: WaysPast | null;
+  onWithout?: (drops: readonly ChannelKey[]) => void;
+  linesOnly?: boolean;
+  off?: boolean;
+  testID?: string;
+  /** Kept by a card whose ticks unmount this, so the owners asked stay asked. */
+  onAsked?: () => void;
+}) {
+  const { ask, onAsk, sentRef, notSent } = useOwnerAsk(waits.ask, onAsked);
+  const asks = !linesOnly && !waits.canBill && ask !== 'sent';
+  const sent = say.ownersAsked(waits.owners);
+
+  return (
+    <>
+      {!linesOnly && (way != null || asks) && (
         <View style={styles.ways}>
-          {view.way != null && (
+          {way != null && (
             <Pill
-              label={view.way.label}
+              label={way.label}
               kind={off ? 'off' : 'secondary'}
               height={tokens.sizeHit}
               full={false}
-              onPress={() => {
-                if (view.way != null) onWithout(view.way.drops);
-              }}
-              testID="messages.check.without"
+              onPress={() => onWithout(way.drops)}
+              testID={`${testID}.without`}
             />
           )}
-          {asks && (
-            <TextAction label={WW.askOwner} onPress={onAsk} testID="messages.check.askOwner" />
-          )}
+          {asks && <TextAction label={WW.askOwner} onPress={onAsk} testID={`${testID}.askOwner`} />}
         </View>
       )}
       {!linesOnly && waits.canBill && (
@@ -76,7 +104,7 @@ export function WaitBlock({
         </Text>
       )}
       {!waits.canBill && ask === 'sent' && (
-        <View ref={sentRef} accessible accessibilityLabel={sent} testID="messages.check.askSent">
+        <View ref={sentRef} accessible accessibilityLabel={sent} testID={`${testID}.askSent`}>
           <ReadOut words={sent} style={styles.row}>
             <View style={styles.markTop}>
               <Glyph name="tick" size={15} ink={tokens.colorAccentText} weight={2.8} />
@@ -89,21 +117,21 @@ export function WaitBlock({
       )}
       {!waits.canBill && ask === 'failed' && (
         <ReadOut
-          words={WW.askFailed}
+          words={notSent}
           interrupts
           accessibilityRole="alert"
           style={styles.row}
-          testID="messages.check.askFailed"
+          testID={`${testID}.askFailed`}
         >
           <View style={styles.markTop}>
             <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.3} />
           </View>
           <Text size={13.5} weight="semibold" style={[styles.grow, styles.line, styles.broken]}>
-            {WW.askFailed}
+            {notSent}
           </Text>
         </ReadOut>
       )}
-    </View>
+    </>
   );
 }
 

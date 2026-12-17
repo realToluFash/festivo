@@ -25,7 +25,7 @@ final readonly class PicksClose
         $chooseBy = $course?->getChooseBy();
 
         if (null !== $chooseBy) {
-            return new self(new DateTimeImmutable($chooseBy->format('Y-m-d') . ' 23:59:59', new DateTimeZone($event->getTimeZone())), PicksCloseSource::ChooseBy);
+            return self::ofChooseBy($chooseBy, new DateTimeZone($event->getTimeZone()));
         }
 
         $replyBy = ReplyDeadline::of($event);
@@ -33,6 +33,11 @@ final readonly class PicksClose
         return null === $replyBy
             ? new self($event->getStartsAt(), PicksCloseSource::Start)
             : new self($replyBy->closesAt(), PicksCloseSource::ReplyBy);
+    }
+
+    public static function ofChooseBy(DateTimeImmutable $chooseBy, DateTimeZone $zone): self
+    {
+        return new self(new DateTimeImmutable($chooseBy->format('Y-m-d') . ' 23:59:59', $zone), PicksCloseSource::ChooseBy);
     }
 
     public function passedAt(DateTimeImmutable $now): bool

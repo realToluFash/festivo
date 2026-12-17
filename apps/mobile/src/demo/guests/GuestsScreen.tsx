@@ -1,4 +1,4 @@
-import { exportFileName, exportNarrowing, formattingLocale } from '@soirely/domain';
+import { closedOf, exportFileName, exportNarrowing, formattingLocale } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
 import { type Href, router } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -31,7 +31,9 @@ import { useSideListWidth } from '../../layout/useLayout.ts';
 import { Ask } from '../../components/Summary.tsx';
 import { AddGuest, ChoosePeople, ReviewList } from './GuestAdd.tsx';
 import { EditGuest, MarkInvited, RecordReply } from './GuestEdit.tsx';
+import { conversationRowOn } from './GuestConversation.ts';
 import { GuestPage } from './GuestPage.tsx';
+import { remindOffered } from './SendReminder.ts';
 import { AgreeWhatsApp } from './GuestWhatsApp.tsx';
 import {
   type Counts,
@@ -45,6 +47,7 @@ import {
   EDIT_STATES,
   PASTE_STATES,
   RECORD_STATES,
+  PASTED_STATES,
   REVIEW_STATES,
   cardWords,
   notCopiedLine,
@@ -61,6 +64,7 @@ import {
   filterWord,
   inViewOf,
   refreshingAt,
+  draftNoticeOf,
   titleRowOf,
   chooseChanged,
 } from './GuestsModel.ts';
@@ -77,7 +81,9 @@ import {
   narrowing,
   sheetWordsIn,
 } from './GuestExportModel.ts';
+import { DraftNotice } from './DraftNotice.tsx';
 import { GuestsFailed, GuestsLoading, GuestsRows } from './GuestsList.tsx';
+import { pastedTextOf } from './PasteList.ts';
 import { GuestToast, GuestsCard, GuestsTitle, type Layout } from './GuestsParts.tsx';
 import { type SampleGuest, TODAY, WEDDING } from './GuestsSample.ts';
 import { W, say } from './GuestsWords.ts';
@@ -96,6 +102,7 @@ import {
   waitingCount,
   whoseRows,
 } from './PasteReplyModel.ts';
+import { useAssistant } from '../assistant/AssistantState.tsx';
 
 /** The Portuguese catalogue's word for a filter, for the Export sheet's Filtro line (sc-72136). */
 const PT_FILTER: Partial<Record<string, string>> = {
@@ -132,9 +139,12 @@ export function GuestsScreen({
   behind,
   onWrite,
   onConversation,
+  onRemind,
   onMakeLive,
   openOn = null,
+  onShown,
   seats,
+  tell = null,
 }: {
   state: GuestsState | null;
   event: Shown;
@@ -151,9 +161,22 @@ export function GuestsScreen({
   behind?: Behind | undefined;
   onWrite: () => void;
   onConversation: (guest: string) => void;
+  /** sc-155983: Send reminder on a no-reply guest's details. */
+  onRemind: (guest: SampleGuest) => void;
   onMakeLive: () => void;
+  /** sc-4330: the event's Tell guests sheet, opened over the guest's details on confirming Replace link. */
+  tell?: {
+    sheet: ReactNode;
+    onReplaced: (name: string, opener: ViewInstance | null) => void;
+    /** Send was pressed on Tell {name}? for the last replace, queued or not. */
+    sent: boolean;
+    told: string | null;
+    onToldClose: () => void;
+  } | null;
   /** sc-145124: the guest whose details open first, from Seating's guest states on a tablet. */
   openOn?: string | null;
+  /** sc-155983: the guest whose details are open, or null, each time that changes. */
+  onShown?: ((open: string | null) => void) | undefined;
   /** sc-145124: a guest's Seat card (sc-4027), drawn by Seating's demo. */
   seats?: Readonly<Record<string, ReactNode>>;
 }) {
@@ -169,6 +192,9 @@ export function GuestsScreen({
   const { t, i18n } = useTranslation();
   const titleRow = titleRowOf(state);
   const inPortuguese = titleRow.locale === 'pt';
+  // sc-3983, qa3's #187391: closedFr draws Guests' header, Back and the tab bar in French.
+  const inFrench = useAssistant()?.titleIn === 'fr';
+  const draftNotice = draftNoticeOf(state);
   const portuguese = useMemo(() => i18n.getFixedT('pt'), [i18n]);
   // sc-71821: on the phone Refreshing… keeps main's place beside Back where the pill stays whole, else it takes its own line under the heading.
   const [besideBack, setBesideBack] = useState(false);
@@ -190,9 +216,11 @@ export function GuestsScreen({
   const [phase, setPhase] = useState(start.phase);
   const [offline, setOffline] = useState(start.offline);
   const [open, setOpen] = useState<string | null>(openOn ?? start.open);
+  useEffect(() => onShown?.(open), [open, onShown]);
   const [guestPhase, setGuestPhase] = useState(start.guestPhase);
   const [overlay, setOverlay] = useState(start.overlay);
   const [round, setRound] = useState(0);
+  const [pastedList, setPastedList] = useState(() => ({ text: pastedTextOf(state), at: 0 }));
   const [empty, setEmpty] = useState(start.empty);
   const [expanded, setExpanded] = useState<GroupKey[]>([]);
   const [toast, setToast] = useState<{ words: string; mark?: boolean } | null>(
@@ -206,6 +234,7 @@ export function GuestsScreen({
   );
   const [replies, setReplies] = useState(start.replies);
   const [replaced, setReplaced] = useState(start.replaced);
+  const replacedSent = start.replacedSent || tell?.sent === true;
   const [notReplaced, setNotReplaced] = useState(start.notReplaced);
   const [flagged, setFlagged] = useState(start.flagged);
   const [copyFailed, setCopyFailed] = useState(start.copyFailed);
@@ -457,8 +486,20 @@ export function GuestsScreen({
     <>
       <GuestsTitle
         layout={layout}
-        title={inPortuguese ? portuguese('eventNav.guests') : W.guests}
-        plusLabel={inPortuguese ? portuguese('guestList.addGuest') : W.addGuest}
+        title={
+          draftNotice?.locale === 'fr' || inFrench
+            ? i18n.getFixedT('fr')('eventNav.guests')
+            : inPortuguese
+              ? portuguese('eventNav.guests')
+              : W.guests
+        }
+        plusLabel={
+          inFrench
+            ? i18n.getFixedT('fr')('guestList.addGuest')
+            : inPortuguese
+              ? portuguese('guestList.addGuest')
+              : W.addGuest
+        }
         plus={owner && phase !== 'loading' && !empty}
         onPlus={() => show('add', 'plus')}
         extra={
@@ -489,10 +530,16 @@ export function GuestsScreen({
             : { node: refreshing, row: layout !== 'phone' }
         }
       />
+      {draftNotice != null && phase !== 'ok' && (
+        <DraftNotice locale={draftNotice.locale} onMakeLive={onMakeLive} />
+      )}
       {phase === 'loading' ? (
         <GuestsLoading cardHeight={layout === 'landscape' ? 140 : 180} />
       ) : phase === 'failed' ? (
-        <GuestsFailed onRetry={() => setPhase('ok')} />
+        <GuestsFailed
+          onRetry={() => setPhase('ok')}
+          locale={draftNotice?.locale === 'fr' ? 'fr' : undefined}
+        />
       ) : (
         <>
           {searched.trim() === '' && (
@@ -560,11 +607,14 @@ export function GuestsScreen({
         locale={locale}
         replies={replies}
         replaced={replaced}
+        replacedSent={replacedSent}
         notReplaced={notReplaced}
         flagged={guest != null && flagged.includes(guest.key)}
         copyFailed={copyFailed ? notCopiedLine(state) : null}
         unmarked={unmarked}
         seat={guest == null ? null : seats?.[guest.key]}
+        remind={guest != null && remindOffered(guest.kind, owner, closedOf(event, now))}
+        conversation={conversationRowOn(state, guest?.key ?? null)}
         status={status}
         nameRef={nameRef}
         refFor={refFor}
@@ -588,17 +638,21 @@ export function GuestsScreen({
           onAgree: () => show('whatsApp', 'whatsApp'),
           onLetChange: () => setReplies('reopened'),
           onConversation: () => onConversation(open ?? ''),
+          onRemind: () => {
+            if (guest != null) onRemind(guest);
+          },
           onBack: closeGuest,
         }}
       />
     ) : null;
 
+  const sentToast = toast ?? (tell?.told == null ? null : { words: tell.told });
   const told =
-    toast == null ? null : (
+    sentToast == null ? null : (
       <GuestToast
-        words={toast.words}
+        words={sentToast.words}
         action={
-          toast.mark === true
+          sentToast.mark === true
             ? {
                 label: W.markAsInvited,
                 onPress: () => {
@@ -608,7 +662,10 @@ export function GuestsScreen({
               }
             : null
         }
-        onClose={() => setToast(null)}
+        onClose={() => {
+          setToast(null);
+          tell?.onToldClose();
+        }}
         bottom={
           layout === 'phone'
             ? Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg) +
@@ -620,9 +677,14 @@ export function GuestsScreen({
     );
 
   const adding =
-    overlay === 'add' || overlay === 'picker' || overlay === 'android' || overlay === 'review';
+    overlay === 'add' ||
+    overlay === 'picker' ||
+    overlay === 'android' ||
+    overlay === 'review' ||
+    overlay === 'pasted';
   const overlays = (
     <>
+      {tell?.sheet}
       {paste != null && pasteGuest != null && (
         <RecordReply
           locale={locale}
@@ -662,6 +724,7 @@ export function GuestsScreen({
             open={overlay === 'record'}
             guest={guest}
             start={first != null && isIn(RECORD_STATES, first) ? first : null}
+            offline={offline}
             opener={opener}
             onClose={close}
             onSaved={(next) => {
@@ -713,6 +776,7 @@ export function GuestsScreen({
             onConfirm={() => {
               from.current = 'replace';
               close();
+              tell?.onReplaced(guest.name, refs.current.replace ?? null);
               setNotReplaced(null);
               setReplaced(true);
               setFlagged((keys) => keys.filter((key) => key !== guest.key));
@@ -735,6 +799,10 @@ export function GuestsScreen({
               setGuests((all) => [...all, g].sort((a, b) => a.name.localeCompare(b.name)));
             }}
             onFromContacts={() => setOverlay(Platform.OS === 'android' ? 'android' : 'picker')}
+            onPasted={(text) => {
+              setPastedList((was) => ({ text, at: was.at + 1 }));
+              setOverlay('pasted');
+            }}
             picking={overlay === 'picker'}
             onPicked={() => setOverlay('review')}
             onPickClose={() => setOverlay('add')}
@@ -760,6 +828,25 @@ export function GuestsScreen({
               setToast({ words: say.manyAdded(count) });
             }}
             onPickAgain={() => setOverlay(Platform.OS === 'android' ? 'android' : 'picker')}
+          />
+          <ReviewList
+            key={`pasted:${round}:${pastedList.at}`}
+            open={overlay === 'pasted'}
+            start={null}
+            pasted={{
+              text: pastedList.text,
+              start:
+                pastedList.at === 0 && first != null && isIn(PASTED_STATES, first) ? first : null,
+            }}
+            opener={opener}
+            onClose={() => setOverlay('add')}
+            onAdded={(count) => {
+              setAdded((was) => was + count);
+              setOverlay(null);
+              setFilter('all');
+              setToast({ words: say.manyAdded(count) });
+            }}
+            onPickAgain={() => setOverlay('add')}
           />
         </>
       )}

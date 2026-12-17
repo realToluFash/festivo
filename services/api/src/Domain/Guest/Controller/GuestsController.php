@@ -94,6 +94,7 @@ final readonly class GuestsController
             'language' => Type\optional(Type\nullable(Type\string())),
             'greetAs' => Type\optional(Type\nullable(Type\string())),
             'group' => Type\optional(Type\nullable(self::groupShape())),
+            'invitedAsHousehold' => Type\optional(Type\bool()),
             'allowDuplicate' => Type\optional(Type\bool()),
         ]));
 
@@ -107,6 +108,7 @@ final readonly class GuestsController
             Vec\map($body['companions'] ?? [], static fn (array $companion): ?array => $companion['needs'] ?? null),
             self::groupChoice($body['group'] ?? null),
             $body['greetAs'] ?? null,
+            $body['invitedAsHousehold'] ?? false,
         );
         $guest = $this->guestAdder->add($event, $new, $this->user(), $body['allowDuplicate'] ?? false);
 
@@ -117,6 +119,145 @@ final readonly class GuestsController
     #[Route('/api/events/{eventId}/guests/from-contacts', name: 'guests_add_from_contacts', methods: ['POST'])]
     #[InEvent(Permission::GuestsManage)]
     public function addFromContacts(Request $request, string $eventId): JsonResponse
+    {
+        return $this->addReviewedGuests($request, $eventId, GuestSource::Contacts);
+    }
+
+    #[Route('/api/events/{eventId}/guests/from-paste', name: 'guests_add_from_paste', methods: ['POST'])]
+    #[InEvent(Permission::GuestsManage)]
+    public function addFromPaste(Request $request, string $eventId): JsonResponse
+    {
+        return $this->addReviewedGuests($request, $eventId, GuestSource::Pasted);
+    }
+
+    /** The plan's people per event beside the people on the list, for the review list's room line before it adds (sc-7579). */
+    #[Route('/api/events/{eventId}/guests/room', name: 'guests_room', methods: ['GET'])]
+    #[InEvent(Permission::GuestsManage)]
+    public function room(string $eventId): JsonResponse
+    {
+        return new JsonResponse($this->hardLimits->peopleRoom($this->event($eventId)));
+    }
+
+    #[Route('/api/events/{eventId}/guests/{guestId}', name: 'guests_show', methods: ['GET'])]
+    #[InEvent(Permission::GuestsRead)]
+    public function show(string $eventId, string $guestId): JsonResponse
+    {
+        $event = $this->event($eventId);
+
+        return $this->tagged($this->guest($event, $guestId), $this->seesContacts($event));
+    }
+
+    /** The whole guest: a companion without an `id` is added and one left out removed; a body without `language`, `greetAs`, `needs`, `group` or `invitedAsHousehold`, or a companion without `needs`, keeps them, since a form that does not show a field never changes it. Needs If-Match (sc-3587). */
+    #[Route('/api/events/{eventId}/guests/{guestId}', name: 'guests_update', methods: ['PUT'])]
+    #[InEvent(Permission::GuestsManage)]
+    public function update(Request $request, string $eventId, string $guestId): JsonResponse
+    {
+        $guest = $this->guest($this->event($eventId), $guestId);
+        $body = Input::body($request, Type\shape([
+            'fullName' => Type\string(),
+            'email' => Type\optional(Type\nullable(Type\string())),
+            'mobile' => Type\optional(Type\nullable(Type\shape([
+                'countryCode' => Type\string(),
+                'number' => Type\string(),
+            ]))),
+            'companions' => Type\optional(Type\vec(Type\shape([
+                'id' => Type\optional(Type\nullable(Type\string())),
+                'fullName' => Type\optional(Type\nullable(Type\string())),
+                'needs' => Type\optional(Type\nullable(self::needsShape())),
+            ]))),
+            'needs' => Type\optional(Type\nullable(self::needsShape())),
+            'language' => Type\optional(Type\nullable(Type\string())),
+            'greetAs' => Type\optional(Type\nullable(Type\string())),
+            'group' => Type\optional(Type\nullable(self::groupShape())),
+            'invitedAsHousehold' => Type\optional(Type\bool()),
+            'allowDuplicate' => Type\optional(Type\bool()),
+        ]));
+        $companions = $body['companions'] ?? [];
+
+        $new = $this->guestRules->guest(
+            $body['fullName'],
+            $body['email'] ?? null,
+            $body['mobile'] ?? null,
+            Vec\map($companions, static fn (array $companion): ?string => $companion['fullName'] ?? null),
+            Iter\contains_key($body, 'language') ? $body['language'] : $guest->getLanguage(),
+            $body['needs'] ?? null,
+            Vec\map($companions, static fn (array $companion): ?array => $companion['needs'] ?? null),
+            Iter\contains_key($body, 'group') ? self::groupChoice($body['group']) : null,
+            Iter\contains_key($body, 'greetAs') ? $body['greetAs'] : $guest->getGreetAs(),
+            $body['invitedAsHousehold'] ?? null,
+        );
+        $ids = Vec\map($companions, static fn (array $companion): ?string => $companion['id'] ?? null);
+
+        return $this->tagged(
+            $this->guestEditor->edit($guest, $request->headers->get('If-Match'), $new, $ids, $this->user(), $body['allowDuplicate'] ?? false),
+            contacts: true,
+        );
+    }
+
+    /** Let them change their reply (sc-3780): this guest may answer after Reply by, until the start; refused 409 `replies_open` while replies are open. */
+    #[Route('/api/events/{eventId}/guests/{guestId}/reopen-replies', name: 'guests_reopen_replies', methods: ['POST'])]
+    #[InEvent(Permission::GuestsManage)]
+    public function reopenReplies(string $eventId, string $guestId): JsonResponse
+    {
+        return $this->tagged($this->guestRepliesReopener->reopen($this->guest($this->event($eventId), $guestId), $this->user()), contacts: true);
+    }
+
+    /** Record a reply (sc-3787): the guest's reply as a host heard it, marked as recorded by them, under the guest page's rules (GuestAnswers). Refused 422 without an answer or how they told you, and 409 `reply_is_theirs` over the guest's own answer unless `replace`. `companions` ticks each place, named or not, by its id, and `coming` a household's named guest (sc-164526). */
+    #[Route('/api/events/{eventId}/guests/{guestId}/record-reply', name: 'guests_record_reply', methods: ['POST'])]
+    #[InEvent(Permission::GuestsManage)]
+    public function recordReply(Request $request, string $eventId, string $guestId): JsonResponse
+    {
+        $guest = $this->guest($this->event($eventId), $guestId);
+        $body = Input::body($request, Type\shape([
+            'answer' => Type\optional(Type\nullable(Type\string())),
+            'how' => Type\optional(Type\nullable(Type\string())),
+            'companions' => Type\optional(Type\vec(Type\shape(['id' => Type\string(), 'coming' => Type\bool()]))),
+            'coming' => Type\optional(Type\nullable(Type\bool())),
+            'replace' => Type\optional(Type\bool()),
+        ]));
+        $answer = GuestReply::tryFrom($body['answer'] ?? '');
+        $how = GuestReplyHow::tryFrom($body['how'] ?? '');
+        if (null === $answer || GuestReply::NoReply === $answer || null === $how) {
+            throw ApiException::validation([
+                ...null === $answer || GuestReply::NoReply === $answer ? [$this->guestRules->violation('answer', 'validation.guest_reply_choose')] : [],
+                ...null === $how ? [$this->guestRules->violation('how', 'validation.guest_how_choose')] : [],
+            ]);
+        }
+
+        $places = Dict\from_entries(Vec\map($this->guestRepository->findCompanionsOf($guest), static fn (Guest $place): array => [$place->getId()->toRfc4122(), $place]));
+        $isUnnamed = static fn (array $one): bool => Iter\contains_key($places, $one['id']) && null === $places[$one['id']]->getFullName();
+        $ticks = $body['companions'] ?? [];
+        $page = new PageReply(
+            Vec\map(
+                Vec\filter($ticks, static fn (array $one): bool => !$isUnnamed($one)),
+                static fn (array $one): CompanionChoice => new CompanionChoice($one['id'], ($places[$one['id']] ?? null)?->getFullName() ?? '', ($places[$one['id']] ?? null)?->getNameKey() ?? '', $one['coming']),
+            ),
+            null,
+            Vec\map(Vec\filter($ticks, $isUnnamed), static fn (array $one): PlaceChoice => new PlaceChoice($one['id'], $one['coming'])),
+            $body['coming'] ?? null,
+        );
+
+        $this->guestAnswers->answer($guest, $answer, $page, new RecordedReply($this->user(), $how, $body['replace'] ?? false));
+
+        return $this->tagged($guest, contacts: true);
+    }
+
+    /** A hub token for this event's guest list and its headcount, and with seating.read its seating plan (sc-4025), with no payload so a reader of the list is never shown as having the plan open; each add and edit publishes the whole list there, without contacts, so a manager reads them again. */
+    #[Route('/api/events/{eventId}/guests/subscriptions', name: 'guests_subscribe', methods: ['POST'])]
+    #[InEvent(Permission::GuestsRead)]
+    public function subscribe(string $eventId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $seating = $this->membershipDirectory->grantsOnEvent($this->user(), $event->getOrganisation()->getId(), $event->getId())?->allows(Permission::SeatingRead) ?? false;
+        $issued = $this->subscriberTokenIssuer->issueForEventGuests($event->getId(), $seating);
+
+        return new JsonResponse([
+            'token' => $issued->token,
+            'expiresAt' => $issued->expiresAt->format(\DATE_ATOM),
+        ]);
+    }
+
+    private function addReviewedGuests(Request $request, string $eventId, GuestSource $source): JsonResponse
     {
         $event = $this->event($eventId);
         $body = Input::body($request, Type\shape([
@@ -157,132 +298,9 @@ final readonly class GuestsController
             throw ApiException::validation($violations);
         }
 
-        $added = $this->guestAdder->addAll($event, $news, $this->user(), GuestSource::Contacts);
+        $added = $this->guestAdder->addAll($event, $news, $this->user(), $source);
 
         return new JsonResponse(['added' => Iter\count($added)], Response::HTTP_CREATED);
-    }
-
-    /** The plan's people per event beside the people on the list, for the review list's room line before it adds (sc-7579). */
-    #[Route('/api/events/{eventId}/guests/room', name: 'guests_room', methods: ['GET'])]
-    #[InEvent(Permission::GuestsManage)]
-    public function room(string $eventId): JsonResponse
-    {
-        return new JsonResponse($this->hardLimits->peopleRoom($this->event($eventId)));
-    }
-
-    #[Route('/api/events/{eventId}/guests/{guestId}', name: 'guests_show', methods: ['GET'])]
-    #[InEvent(Permission::GuestsRead)]
-    public function show(string $eventId, string $guestId): JsonResponse
-    {
-        $event = $this->event($eventId);
-
-        return $this->tagged($this->guest($event, $guestId), $this->seesContacts($event));
-    }
-
-    /** The whole guest: a companion without an `id` is added and one left out removed; a body without `language`, `greetAs`, `needs` or `group`, or a companion without `needs`, keeps them, since a form that does not show a field never changes it. Needs If-Match (sc-3587). */
-    #[Route('/api/events/{eventId}/guests/{guestId}', name: 'guests_update', methods: ['PUT'])]
-    #[InEvent(Permission::GuestsManage)]
-    public function update(Request $request, string $eventId, string $guestId): JsonResponse
-    {
-        $guest = $this->guest($this->event($eventId), $guestId);
-        $body = Input::body($request, Type\shape([
-            'fullName' => Type\string(),
-            'email' => Type\optional(Type\nullable(Type\string())),
-            'mobile' => Type\optional(Type\nullable(Type\shape([
-                'countryCode' => Type\string(),
-                'number' => Type\string(),
-            ]))),
-            'companions' => Type\optional(Type\vec(Type\shape([
-                'id' => Type\optional(Type\nullable(Type\string())),
-                'fullName' => Type\optional(Type\nullable(Type\string())),
-                'needs' => Type\optional(Type\nullable(self::needsShape())),
-            ]))),
-            'needs' => Type\optional(Type\nullable(self::needsShape())),
-            'language' => Type\optional(Type\nullable(Type\string())),
-            'greetAs' => Type\optional(Type\nullable(Type\string())),
-            'group' => Type\optional(Type\nullable(self::groupShape())),
-            'allowDuplicate' => Type\optional(Type\bool()),
-        ]));
-        $companions = $body['companions'] ?? [];
-
-        $new = $this->guestRules->guest(
-            $body['fullName'],
-            $body['email'] ?? null,
-            $body['mobile'] ?? null,
-            Vec\map($companions, static fn (array $companion): ?string => $companion['fullName'] ?? null),
-            Iter\contains_key($body, 'language') ? $body['language'] : $guest->getLanguage(),
-            $body['needs'] ?? null,
-            Vec\map($companions, static fn (array $companion): ?array => $companion['needs'] ?? null),
-            Iter\contains_key($body, 'group') ? self::groupChoice($body['group']) : null,
-            Iter\contains_key($body, 'greetAs') ? $body['greetAs'] : $guest->getGreetAs(),
-        );
-        $ids = Vec\map($companions, static fn (array $companion): ?string => $companion['id'] ?? null);
-
-        return $this->tagged(
-            $this->guestEditor->edit($guest, $request->headers->get('If-Match'), $new, $ids, $this->user(), $body['allowDuplicate'] ?? false),
-            contacts: true,
-        );
-    }
-
-    /** Let them change their reply (sc-3780): this guest may answer after Reply by, until the start; refused 409 `replies_open` while replies are open. */
-    #[Route('/api/events/{eventId}/guests/{guestId}/reopen-replies', name: 'guests_reopen_replies', methods: ['POST'])]
-    #[InEvent(Permission::GuestsManage)]
-    public function reopenReplies(string $eventId, string $guestId): JsonResponse
-    {
-        return $this->tagged($this->guestRepliesReopener->reopen($this->guest($this->event($eventId), $guestId), $this->user()), contacts: true);
-    }
-
-    /** Record a reply (sc-3787): the guest's reply as a host heard it, marked as recorded by them, under the guest page's rules (GuestAnswers). Refused 422 without an answer or how they told you, and 409 `reply_is_theirs` over the guest's own answer unless `replace`. `companions` ticks each place, named or not, by its id. */
-    #[Route('/api/events/{eventId}/guests/{guestId}/record-reply', name: 'guests_record_reply', methods: ['POST'])]
-    #[InEvent(Permission::GuestsManage)]
-    public function recordReply(Request $request, string $eventId, string $guestId): JsonResponse
-    {
-        $guest = $this->guest($this->event($eventId), $guestId);
-        $body = Input::body($request, Type\shape([
-            'answer' => Type\optional(Type\nullable(Type\string())),
-            'how' => Type\optional(Type\nullable(Type\string())),
-            'companions' => Type\optional(Type\vec(Type\shape(['id' => Type\string(), 'coming' => Type\bool()]))),
-            'replace' => Type\optional(Type\bool()),
-        ]));
-        $answer = GuestReply::tryFrom($body['answer'] ?? '');
-        $how = GuestReplyHow::tryFrom($body['how'] ?? '');
-        if (null === $answer || GuestReply::NoReply === $answer || null === $how) {
-            throw ApiException::validation([
-                ...null === $answer || GuestReply::NoReply === $answer ? [$this->guestRules->violation('answer', 'validation.guest_reply_choose')] : [],
-                ...null === $how ? [$this->guestRules->violation('how', 'validation.guest_how_choose')] : [],
-            ]);
-        }
-
-        $places = Dict\from_entries(Vec\map($this->guestRepository->findCompanionsOf($guest), static fn (Guest $place): array => [$place->getId()->toRfc4122(), $place]));
-        $isUnnamed = static fn (array $one): bool => Iter\contains_key($places, $one['id']) && null === $places[$one['id']]->getFullName();
-        $ticks = $body['companions'] ?? [];
-        $page = new PageReply(
-            Vec\map(
-                Vec\filter($ticks, static fn (array $one): bool => !$isUnnamed($one)),
-                static fn (array $one): CompanionChoice => new CompanionChoice($one['id'], ($places[$one['id']] ?? null)?->getFullName() ?? '', ($places[$one['id']] ?? null)?->getNameKey() ?? '', $one['coming']),
-            ),
-            null,
-            Vec\map(Vec\filter($ticks, $isUnnamed), static fn (array $one): PlaceChoice => new PlaceChoice($one['id'], $one['coming'])),
-        );
-
-        $this->guestAnswers->answer($guest, $answer, $page, new RecordedReply($this->user(), $how, $body['replace'] ?? false));
-
-        return $this->tagged($guest, contacts: true);
-    }
-
-    /** A hub token for this event's guest list and its headcount, and with seating.read its seating plan (sc-4025), with no payload so a reader of the list is never shown as having the plan open; each add and edit publishes the whole list there, without contacts, so a manager reads them again. */
-    #[Route('/api/events/{eventId}/guests/subscriptions', name: 'guests_subscribe', methods: ['POST'])]
-    #[InEvent(Permission::GuestsRead)]
-    public function subscribe(string $eventId): JsonResponse
-    {
-        $event = $this->event($eventId);
-        $seating = $this->membershipDirectory->grantsOnEvent($this->user(), $event->getOrganisation()->getId(), $event->getId())?->allows(Permission::SeatingRead) ?? false;
-        $issued = $this->subscriberTokenIssuer->issueForEventGuests($event->getId(), $seating);
-
-        return new JsonResponse([
-            'token' => $issued->token,
-            'expiresAt' => $issued->expiresAt->format(\DATE_ATOM),
-        ]);
     }
 
     /** @return Type\TypeInterface<array{id?: ?string, name?: ?string, create?: bool}> */

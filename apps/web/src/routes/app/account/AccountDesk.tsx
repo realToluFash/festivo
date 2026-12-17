@@ -419,7 +419,7 @@ export function AccountDesk() {
                     />
                   </div>
                 ) : (
-                  <Bones count={kind === 'email' ? 2 : 1} label={t('pending.loading')} />
+                  <Bones count={kind === 'email' ? 2 : 1} label={t(KIND_KEYS[kind].loading)} />
                 )}
               </section>
             ))}

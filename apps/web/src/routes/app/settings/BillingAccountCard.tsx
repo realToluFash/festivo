@@ -472,7 +472,7 @@ function OrgRow({
           <span className="desk-row-name">{row.name}</span>
           {row.here && <Tag kind="now" word={t('planAndBilling.account.thisOrganisation')} />}
         </span>
-        <span className="pb-figure">{t(`planAndBilling.planName.${row.plan}`)}</span>
+        <span className="pb-figure">{t(`plan.name.${row.plan}`)}</span>
         {line != null && (
           <span className="ba-line">
             {line.kind === 'joinsOpen' ? (
@@ -542,7 +542,7 @@ function AddList({
               <OrgMark id={org.id} name={org.name} />
               <span className="ba-row-words">
                 <span className="desk-row-name">{org.name}</span>
-                <span className="pb-figure">{t(`planAndBilling.planName.${org.plan}`)}</span>
+                <span className="pb-figure">{t(`plan.name.${org.plan}`)}</span>
               </span>
               <Glyph name="chevron" size={17} weight={2.3} className="desk-chevron" />
             </button>
@@ -622,7 +622,7 @@ function Question({
 
   const joining = asking.org;
   const free = joining.plan === 'free';
-  const plan = t(`planAndBilling.planName.${joining.plan}`);
+  const plan = t(`plan.name.${joining.plan}`);
   const { price, priceHere } = joining;
   const prices = price != null && priceHere != null ? { price, priceHere } : null;
   const when = joining.joinsAt == null ? '' : date(joining.joinsAt);

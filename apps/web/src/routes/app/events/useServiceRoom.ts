@@ -37,8 +37,17 @@ export function useServiceRoom(eventId: string) {
       throw error;
     }
   }, [eventId]);
-  const readAgain = useCallback(() => void read().catch(() => undefined), [read]);
   const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
+  const readAgain = useCallback(
+    () =>
+      void read().then(
+        (phase) => fresh.read(phase),
+        (error: unknown) => {
+          if (!(error instanceof ApiError && error.status < 500)) fresh.readFailed();
+        },
+      ),
+    [fresh, read],
+  );
 
   useEffect(() => {
     const off = fresh.subscribe(setFreshness);

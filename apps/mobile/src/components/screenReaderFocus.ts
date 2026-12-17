@@ -9,6 +9,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 
+import { keyOrderModule } from '../../modules/keyboard-focus/index.ts';
 import { screenReaderFocusModule } from '../../modules/screen-reader-focus/index.ts';
 import { screenReaderNow } from './screenReaderNow.ts';
 import { type TextHandle } from './Text.tsx';
@@ -55,10 +56,101 @@ export function screenReaderHolds(view: ScreenReaderTarget | null): Promise<bool
   return screenReaderFocusModule.holds(tag).catch(() => false);
 }
 
+export async function takeScreenReaderFocus(
+  view: ScreenReaderTarget | null,
+): Promise<boolean | null> {
+  const tag = view == null || !view.isConnected ? null : findNodeHandle(view);
+  if (tag == null) return false;
+  if (screenReaderFocusModule?.focus == null) return null;
+
+  try {
+    return await screenReaderFocusModule.focus(tag);
+  } catch {
+    return false;
+  }
+}
+
+export function watchFocusHandoff(
+  view: ScreenReaderTarget | null,
+  key: string,
+  stops: readonly [string, string],
+): boolean {
+  const module = screenReaderFocusModule;
+  if (module?.watchFocusHandoff == null) return false;
+  const tag = view == null || !view.isConnected ? null : findNodeHandle(view);
+  if (tag == null) return false;
+
+  void module.watchFocusHandoff(tag, key, stops).catch(() => undefined);
+  return true;
+}
+
+export function stopFocusHandoff(key: string): void {
+  void screenReaderFocusModule?.stopFocusHandoff?.(key).catch(() => undefined);
+}
+
+export function watchListFocus(
+  view: ViewInstance | null,
+  sectionIds: readonly string[],
+  rowPrefix: string,
+  titleId: string,
+): (() => void) | undefined {
+  const module = screenReaderFocusModule;
+  if (Platform.OS !== 'android' || view == null || module?.watchListFocus == null) return;
+
+  const tag = findNodeHandle(view);
+  if (tag == null) return;
+
+  void module.watchListFocus(tag, sectionIds, rowPrefix, titleId).catch(() => undefined);
+  return () => {
+    void module.unwatchListFocus?.(tag).catch(() => undefined);
+  };
+}
+
 /** Hands focus back to `view` once what covered it has gone. On Android a keyboard's focus goes to the window's first view when the focused one unmounts, so it is moved as well as TalkBack's. */
 export function moveFocusBack(view: ScreenReaderTarget | null): void {
   moveScreenReaderFocus(view);
   if (Platform.OS === 'android' && view != null && view.isConnected) view.focus();
+}
+
+/** As `moveFocusBack`, for a tablet's keyboard: the view is left focusable in touch mode for good, so a phone's sheet never calls this (sc-146603). */
+export function moveKeysBack(view: ScreenReaderTarget | null): void {
+  moveScreenReaderFocus(view);
+  moveTabletKeys(view);
+}
+
+/** Moves keyboard focus on Android. TalkBack can follow it, so hand off accessibility focus after the keyboard move (sc-164578). */
+export function moveKeys(view: ScreenReaderTarget | null): void {
+  if (Platform.OS === 'android' && view != null && view.isConnected) takeKeys(view);
+}
+
+/** As `moveKeys`, and on an iPad it moves the keys too while a keyboard is in use; only a tablet's room calls it, so an iPhone's keys stay iOS's (sc-164484). */
+export function moveTabletKeys(view: ScreenReaderTarget | null): void {
+  moveKeys(view);
+  const tag =
+    keyOrderModule == null || view == null || !view.isConnected ? null : findNodeHandle(view);
+  if (tag != null) void keyOrderModule?.focus(tag).catch(() => false);
+}
+
+/** Long enough for the flag to reach the view before it is lifted again. */
+const PREFERRED_MS = 200;
+
+/** A plain view's `focus()` does nothing on Android while React Native's `enableImperativeFocus` is off, its default, so the view is given preferred focus, which asks for it (sc-146603). */
+function takeKeys(view: ScreenReaderTarget): void {
+  view.focus();
+  if (!('setNativeProps' in view)) return;
+  view.setNativeProps({ hasTVPreferredFocus: true });
+  // Fabric merges the flag into every later clone of the view, so it would take focus again on each update.
+  setTimeout(() => {
+    if (view.isConnected) view.setNativeProps({ hasTVPreferredFocus: false });
+  }, PREFERRED_MS);
+}
+
+/** Puts the keys and the screen reader in a field whose words came back, on every platform: a field is typed in, so unlike `moveFocusBack` it takes the keyboard's focus on iOS too. */
+export function focusField(view: TextInputInstance | null): void {
+  if (view == null || !view.isConnected) return;
+
+  moveScreenReaderFocus(view);
+  view.focus();
 }
 
 /** Whether a screen reader is on, false until the answer comes. */

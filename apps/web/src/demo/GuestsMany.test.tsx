@@ -48,7 +48,14 @@ describe('select many guests (sc-3776)', () => {
       .getAllByRole('button')
       .map((one) => one.textContent);
 
-    expect(names).toEqual(['Mark as invited', 'Add to group', 'Remove from the list', 'Clear']);
+    expect(names).toEqual([
+      'Mark as invited',
+      'Send invitations',
+      'Send reminder',
+      'Add to group',
+      'Remove from the list',
+      'Clear',
+    ]);
     expect(bar().textContent).toContain('4 selected');
     expect(bar().textContent).toContain('and 1 companion with them');
   });
@@ -120,7 +127,9 @@ describe('select many guests (sc-3776)', () => {
     fireEvent.click(within(ask).getByRole('button', { name: 'Remove 3' }));
 
     await waitFor(() => expect(page()).toContain('3 guests and 1 companion removed.'));
-    expect(page()).toContain('1 not changed: Kwame Mensah has arrived.');
+    expect(page()).toContain(
+      '4 not changed: a companion of Carlos Mendoza has arrived, Kwame Mensah has arrived, Sipho Dlamini has arrived and Yusuf Ibrahim has arrived.',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(page()).toContain('3 guests are back on the list, as they were.'));
   });
@@ -140,6 +149,30 @@ describe('select many guests (sc-3776)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
     await waitFor(() => expect(page()).toContain('4 moved to Bride’s side.'));
+  });
+
+  it('takes Nothing removed away with the selection as it was (sc-181699)', SLOW, async () => {
+    await open('nothingRemoved');
+    expect(page()).toContain('Nothing removed.');
+    expect(screen.queryByRole('region', { name: 'Selected guests' })).toBeNull();
+    const before = screen.getByRole<HTMLInputElement>('checkbox', {
+      name: /^Select all \d+ shown$/u,
+    });
+    const was = { checked: before.checked, indeterminate: before.indeterminate };
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the selection' }));
+
+    await waitFor(() => expect(page()).not.toContain('Nothing removed.'));
+    const all = screen.getByRole<HTMLInputElement>('checkbox', { name: /^Select all \d+ shown$/u });
+    await waitFor(() => expect(document.activeElement).toBe(all));
+    expect({ checked: all.checked, indeterminate: all.indeterminate }).toEqual(was);
+    expect(was).toEqual({ checked: false, indeterminate: true });
+    expect(bar().textContent).toContain('1 selected');
+    expect(within(bar()).getByRole('button', { name: 'Remove from the list' })).toBeTruthy();
+    expect(within(bar()).getByRole('button', { name: 'Clear' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: /^Kwame Mensah/u })).toHaveProperty(
+      'checked',
+      true,
+    );
   });
 
   it('shows the empty event under Undo once everyone is removed (sc-50772)', SLOW, async () => {
@@ -176,9 +209,27 @@ describe('select many guests (sc-3776)', () => {
         expect(screen.getByRole('heading', { level: 2, name: 'No guests match' })).toBeTruthy(),
       );
       expect(page()).not.toContain('No guests yet');
-      fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+      const shown = document.querySelector('.gs-shown');
+      fireEvent.click(within(shown as HTMLElement).getByRole('button', { name: 'Clear' }));
 
       await waitFor(() => expect(screen.getByRole('link', { name: /^Amaka Eze/u })).toBeTruthy());
+      expect(screen.queryByRole('heading', { name: 'No guests match' })).toBeNull();
+    },
+  );
+
+  it(
+    'draws No guests match with the removal line when others stay outside the filter (sc-178168)',
+    SLOW,
+    async () => {
+      await open('removedFiltered');
+      expect(screen.getByRole('heading', { level: 2, name: 'No guests match' })).toBeTruthy();
+      expect(page()).not.toContain('No guests yet');
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+      await waitFor(() => expect(page()).toContain('back on the list, as they were.'));
+      const [, shown = '0', all = '0'] = /(\d+) of (\d+) shown/u.exec(page()) ?? [];
+      expect(Number(shown)).toBeGreaterThan(0);
+      expect(Number(shown)).toBeLessThan(Number(all));
       expect(screen.queryByRole('heading', { name: 'No guests match' })).toBeNull();
     },
   );
@@ -192,6 +243,33 @@ describe('select many guests (sc-3776)', () => {
     expect(cardSays()).not.toBe('No guests yet');
     expect(screen.getByRole('checkbox', { name: /^Select all \d+ shown$/u })).toBeTruthy();
   });
+
+  it(
+    'holds Undo while the focus is on the docked line the arrow keys scroll (sc-173674)',
+    SLOW,
+    async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await open('removedTwelveKept');
+      const said = document.querySelector<HTMLElement>('.gm-said');
+
+      act(() => {
+        said?.focus();
+      });
+      expect(document.activeElement).toBe(said);
+      act(() => {
+        vi.advanceTimersByTime(12000);
+      });
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+
+      act(() => {
+        screen.getByRole('heading', { level: 1, name: 'Guests' }).focus();
+      });
+      act(() => {
+        vi.advanceTimersByTime(11000);
+      });
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    },
+  );
 
   it('moves focus to the title on Done once the Undo has run out (sc-50772)', SLOW, async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -296,5 +374,280 @@ describe('select many guests (sc-3776)', () => {
     await open('viewOnly');
     expect(screen.queryAllByRole('checkbox')).toEqual([]);
     expect(screen.queryByRole('region', { name: 'Selected guests' })).toBeNull();
+  });
+});
+
+describe('the empty event in French beside the line at its cap (sc-178168, #182972)', () => {
+  it('says the removal, No guests yet and Add guest in the product’s French', SLOW, async () => {
+    await open('removedAll&locale=fr');
+
+    expect(cardSays()).toBe('Aucun invité pour l’instant');
+    expect(screen.getByRole('button', { name: 'Ajouter un invité' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Annuler' })).toBeTruthy();
+    expect(page()).toContain(
+      'Vous avez retiré 101 invités de la liste, ainsi que 55 accompagnants.',
+    );
+  });
+
+  it('words the line with guests kept and its seconds in French too', SLOW, async () => {
+    await open('removedTwelveKept&locale=fr');
+
+    const said = document.querySelector('.gm-line p');
+    expect(said?.getAttribute('lang')).toBe('fr');
+    expect(said?.textContent).not.toMatch(/not changed|has arrived/);
+    expect(said?.textContent).toMatch(/12 invités inchangés\s:\sarrivée enregistrée pour/);
+  });
+});
+
+describe('an emptied Draft keeps its guidance beside the line at its cap (sc-178168, 17 Dec)', () => {
+  type Says = readonly [string, string, string, string];
+  const EN: Says = [
+    'No guests yet',
+    'Guests can’t be invited until this event is live.',
+    'Add guest',
+    'Make live',
+  ];
+  const FR: Says = [
+    'Aucun invité pour l’instant',
+    'Vous ne pourrez inviter personne tant que cet événement n’est pas publié.',
+    'Ajouter un invité',
+    'Publier',
+  ];
+  const PT: Says = [
+    'Ainda não há convidados',
+    'Só é possível convidar pessoas depois de este evento ser publicado.',
+    'Adicionar convidado',
+    'Publicar',
+  ];
+
+  it.each([
+    ['removedAllDraft', EN],
+    ['removedAllFilteredDraft', EN],
+    ['removedAllDraft&locale=fr', FR],
+    ['removedAllFilteredDraft&locale=fr', FR],
+    ['removedAllDraft&locale=pt', PT],
+    ['removedAllFilteredDraft&locale=pt', PT],
+  ])(
+    '%s says No guests yet, why, Add guest and Make live',
+    SLOW,
+    async (state, [says, line, add, live]) => {
+      await open(state);
+
+      expect(cardSays()).toBe(says);
+      expect(page()).toContain(line);
+      expect(screen.getByRole('button', { name: add })).toBeTruthy();
+      expect(screen.getByRole('button', { name: live })).toBeTruthy();
+    },
+  );
+});
+
+describe('an emptied Draft’s Make live answers its click (sc-178168, #7481)', () => {
+  it.each(['removedAllDraft', 'removedAllFilteredDraft'])(
+    '%s tells Make live has its own design',
+    SLOW,
+    async (state) => {
+      await open(state);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
+
+      expect(await screen.findByText('Make live has its own design.')).toBeDefined();
+    },
+  );
+});
+
+describe('No guests match in French and Portuguese beside the line at its cap (sc-178168, #185650)', () => {
+  it.each([
+    ['fr', 'Aucun invité ne correspond', 'Effacer'],
+    ['pt', 'Nenhum convidado corresponde', 'Limpar'],
+  ])('says the panel and its Clear in the product’s %s', SLOW, async (lng, heading, clear) => {
+    await open(`removedFiltered&locale=${lng}`);
+
+    const panel = screen.getByRole('heading', { level: 2, name: heading }).closest('.gs-none');
+    expect(panel?.getAttribute('lang')).toBe(lng);
+    fireEvent.click(within(panel as HTMLElement).getByRole('button', { name: clear }));
+
+    await waitFor(() => expect(screen.queryByRole('heading', { name: heading })).toBeNull());
+  });
+});
+
+describe('No guests match carries the product’s Clear (sc-178168, #185650)', () => {
+  it('clears the filter and shows the guests kept', SLOW, async () => {
+    await open('removedFiltered');
+
+    const panel = screen
+      .getByRole('heading', { level: 2, name: 'No guests match' })
+      .closest('.gs-none');
+    fireEvent.click(within(panel as HTMLElement).getByRole('button', { name: 'Clear' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'No guests match' })).toBeNull(),
+    );
+    expect(page()).not.toMatch(/\d+ of \d+ shown/u);
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-focus')).toBe('find'));
+  });
+});
+
+describe('Nothing removed offers its way back in the product’s words (sc-185685)', () => {
+  it.each([
+    ['fr', 'Revenir à la sélection'],
+    ['pt', 'Voltar à seleção'],
+  ])('words Back to the selection in %s', SLOW, async (lng, back) => {
+    await open(`nothingRemovedTwelve&locale=${lng}`);
+
+    fireEvent.click(screen.getByRole('button', { name: back }));
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: back })).toBeNull());
+    expect(document.querySelector('.gm-said:not(:empty)')).toBeNull();
+  });
+});
+
+describe('a removed state opens where a removal from far down leaves the window (sc-178168, #187784)', () => {
+  function docked(matches: boolean) {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({
+        matches,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+      })),
+    );
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    'removed',
+    'removedAll',
+    'removedAllFiltered',
+    'removedAllDraft',
+    'removedAllFilteredDraft',
+    'removedFiltered',
+    'removedTwelveKept',
+  ])('%s goes to the page’s foot at 320 before the reveal', SLOW, async (state) => {
+    docked(true);
+    const to = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+
+    await open(state);
+
+    await waitFor(() => expect(to).toHaveBeenCalledWith(0, document.documentElement.scrollHeight));
+  });
+
+  it.each([
+    ['removed', '.gs-row', -120, -64, -120],
+    ['removedTwelveKept', '.gs-row', -120, -64, -120],
+    ['removedFiltered', '.gs-none', -160, -37, -160],
+  ])(
+    '%s brings the last %s to the window’s top at 320',
+    SLOW,
+    async (state, last, top, bottom, by) => {
+      docked(true);
+      vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        const shown = document.querySelectorAll('.gs-list :is(.gs-row, .gs-none)');
+        if (this.matches('.gm-said')) return DOMRect.fromRect({ y: 118, height: 40 });
+        if (this === shown[shown.length - 1] && this.matches(last)) {
+          return DOMRect.fromRect({ y: top, height: bottom - top });
+        }
+        return DOMRect.fromRect();
+      });
+
+      await open(state);
+
+      await waitFor(() => expect(scroll).toHaveBeenCalledWith(0, by));
+    },
+  );
+
+  it('leaves the window where it is at a desk', SLOW, async () => {
+    docked(false);
+    const to = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+
+    await open('removedAll');
+
+    expect(to).not.toHaveBeenCalledWith(0, document.documentElement.scrollHeight);
+  });
+});
+
+describe('Arrivals during a bulk removal close it into Nothing removed (sc-187956)', () => {
+  const NADIA = 'Nadia Haddad has arrived, so they stay on the list.';
+
+  /** Nadia Haddad arrives first; the line then names them in row order, Sophie Laurent's row above. */
+  it.each([
+    ['removeArriving', ['Sophie Laurent has arrived, so they stay on the list.', NADIA]],
+    [
+      'removeArrivingCompanion',
+      ['A companion of Sophie Laurent has arrived, so they stay on the list.', NADIA],
+    ],
+  ])('in %s, counts down to one, then closes with no press', SLOW, async (state, stays) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open(state);
+    const two = await screen.findByRole('alertdialog', {
+      name: 'Remove 2 guests and their 1 companion?',
+    });
+    const keep = within(two).getByRole('button', { name: 'Keep on the list' });
+
+    act(() => {
+      keep.focus();
+    });
+    expect(document.activeElement).toBe(keep);
+
+    act(() => {
+      vi.advanceTimersByTime(2600);
+    });
+    const one = await screen.findByRole('alertdialog', {
+      name: 'Remove 1 guest and their 1 companion?',
+    });
+
+    expect(one.textContent).toContain(NADIA);
+    expect(within(one).getByRole('button', { name: 'Remove 1' })).toBeTruthy();
+    expect(document.activeElement).toBe(
+      within(one).getByRole('button', { name: 'Keep on the list' }),
+    );
+    expect(document.activeElement).toBe(keep);
+
+    act(() => {
+      vi.advanceTimersByTime(2600);
+    });
+    await waitFor(() => expect(page()).toContain('Nothing removed.'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove 0' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    const said = document.querySelector<HTMLElement>('.gm-said');
+
+    expect(said?.getAttribute('role')).toBe('status');
+    expect(said?.textContent?.indexOf(stays[0] ?? '')).toBeLessThan(
+      said?.textContent?.indexOf(stays[1] ?? '') ?? 0,
+    );
+    for (const why of stays) expect(said?.textContent).toContain(why);
+    await waitFor(() => expect(document.activeElement).toBe(said));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the selection' }));
+    const all = screen.getByRole<HTMLInputElement>('checkbox', { name: /^Select all \d+ shown$/u });
+
+    await waitFor(() => expect(document.activeElement).toBe(all));
+    expect(bar().textContent).toContain('2 selected');
+  });
+
+  it('brings no arrival once the host keeps them on the list', SLOW, async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open('removeArriving');
+    const ask = await screen.findByRole('alertdialog', {
+      name: 'Remove 2 guests and their 1 companion?',
+    });
+
+    fireEvent.click(within(ask).getByRole('button', { name: 'Keep on the list' }));
+    act(() => {
+      vi.advanceTimersByTime(6000);
+    });
+    expect(page()).not.toContain('Nothing removed.');
+    expect(bar().textContent).toContain('2 selected');
   });
 });

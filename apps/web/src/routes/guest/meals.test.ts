@@ -8,6 +8,7 @@ import {
   copyPlates,
   copyable,
   dishRuled,
+  eatersOf,
   markOf,
   nothingSafe,
   partsAllergens,
@@ -359,5 +360,26 @@ describe('a pick a menu change asked again (sc-3913)', () => {
     expect(picksOf(plates, eaters, [main], (key) => key)).toEqual([]);
     expect(copyable(plates['me|main'], main, [])).toBe(false);
     expect(markOf(main, plates['me|main'], ['celery'])).toBeNull();
+  });
+});
+
+describe('who a meal is picked for (sc-5223)', () => {
+  const meals = { you: 'chief', courses: [], answers: {}, excluded: {} };
+  const party = (own: boolean) => ({
+    places: 2,
+    people: [
+      { id: 'ifeoma', name: 'Ifeoma Okonkwo-Williams', byGuest: false, coming: true },
+      { id: 'place', name: null, byGuest: false, coming: true },
+    ],
+    tried: false,
+    renaming: null,
+    draft: '',
+    household: true,
+    own,
+  });
+
+  it('leaves a household’s named guest out once they are Not coming, and keeps each named companion coming', () => {
+    expect(eatersOf(meals, party(false)).map((one) => one.id)).toEqual(['ifeoma']);
+    expect(eatersOf(meals, party(true)).map((one) => one.id)).toEqual(['chief', 'ifeoma']);
   });
 });

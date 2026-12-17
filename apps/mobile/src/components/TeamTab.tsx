@@ -14,7 +14,14 @@ import {
 import type { TFunction } from 'i18next';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../api.ts';
@@ -22,6 +29,7 @@ import { dateLocale } from '../i18n/index.ts';
 import { useServiceRoom } from '../kit/useServiceRoom.ts';
 import { useTeam } from '../kit/useTeam.ts';
 import { useLayout } from '../layout/useLayout.ts';
+import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { Strip } from './FloorScreen.tsx';
@@ -51,6 +59,7 @@ interface Beaten {
 }
 
 const KINDS = ['section', 'kitchen'] as const;
+const LIT_BAR = 3;
 
 function andList(names: readonly string[]): string {
   return listFormat(dateLocale(), { type: 'conjunction' }).format(names);
@@ -65,11 +74,13 @@ export function TeamTab({
   eventId,
   back,
   opens,
+  cyclePageId,
 }: {
   eventId: string;
   back: BackTo;
   /** A place an alert opened Team on, highlighted with focus on its Move control. */
   opens: { place: string; at: number } | null;
+  cyclePageId?: string | undefined;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -89,6 +100,9 @@ export function TeamTab({
   const [lit, setLit] = useState<string | null>(null);
   const movers = useRef(new Map<string, ViewInstance>());
   const opener = useRef<ViewInstance | null>(null);
+  const page = useRef<ScrollViewInstance | null>(null);
+  const listTop = useRef(0);
+  const still = useReducedMotion();
 
   const focusOn = (place: string) =>
     setTimeout(() => moveScreenReaderFocus(movers.current.get(place) ?? null), SETTLED_MS);
@@ -116,6 +130,11 @@ export function TeamTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opens, opensOn?.id]);
 
+  useEffect(() => {
+    if (beaten == null) return;
+    page.current?.scrollTo({ y: Math.max(0, listTop.current - tokens.spaceLg), animated: !still });
+  }, [beaten, still]);
+
   if (online && needs != null) setNeeds(null);
   if (!online && moving != null) setMoving(null);
 
@@ -123,7 +142,10 @@ export function TeamTab({
 
   if (seen.kind === 'loading' || seen.kind === 'failed' || team == null) {
     return (
-      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 120 }]}>
+      <ScrollView
+        nativeID={cyclePageId}
+        contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 120 }]}
+      >
         <BackLink back={back} />
         <BodyTitle size={30} accessibilityRole="header">
           {t('service.team.title')}
@@ -239,8 +261,9 @@ export function TeamTab({
   const places = team.places;
 
   return (
-    <View style={styles.page}>
+    <View style={styles.page} nativeID={moving == null ? cyclePageId : undefined}>
       <ScrollView
+        ref={page}
         contentContainerStyle={[
           styles.body,
           phone && styles.bodyPhone,
@@ -267,7 +290,12 @@ export function TeamTab({
             {t('service.team.empty')}
           </Text>
         ) : (
-          <View style={docked ? styles.side : undefined}>
+          <View
+            style={docked ? styles.side : undefined}
+            onLayout={(e) => {
+              listTop.current = e.nativeEvent.layout.y;
+            }}
+          >
             <View style={docked ? styles.sideList : styles.list}>
               {beaten != null && (
                 <View accessibilityRole="alert" style={styles.alert} testID="team.conflict">
@@ -397,6 +425,7 @@ function PlaceRow({
       style={[styles.row, !first && styles.rowSep, phone && styles.rowPhone, lit && styles.rowLit]}
       testID={`team.place.${place.id}`}
     >
+      {lit && <View style={styles.litBar} />}
       <View
         style={styles.grow}
         accessible
@@ -408,12 +437,9 @@ function PlaceRow({
           {place.name}
         </Text>
         {place.people.length === 0 ? (
-          <View style={styles.person}>
-            <View style={styles.ring} />
-            <Text size={15} style={styles.secondary}>
-              {t('service.team.nobodyOn', { station: place.name })}
-            </Text>
-          </View>
+          <Text size={15} style={styles.secondary}>
+            {t('service.team.nobodyOn', { station: place.name })}
+          </Text>
         ) : (
           place.people.map((one) => {
             const also = one.stations.filter((station) => station.id !== place.id);
@@ -442,7 +468,7 @@ function PlaceRow({
           onPress={onMove}
           accessibilityRole="button"
           accessibilityLabel={t('service.team.moveTo', { station: place.name })}
-          accessibilityState={{ disabled: !online }}
+          accessibilityHint={online ? undefined : t('service.team.needsConnection')}
           style={({ pressed }) => [
             styles.move,
             { minHeight: side },
@@ -558,7 +584,7 @@ function MovePanel({
           <Text size={14} weight="semibold" style={styles.secondary}>
             {t('service.team.offered')}
           </Text>
-          <View accessibilityRole="radiogroup">
+          <View accessibilityRole="radiogroup" style={styles.choices}>
             {people.map((person) => {
               const on = person.id === moving.who;
               const line = candidateLine(t, person);
@@ -718,20 +744,20 @@ const styles = StyleSheet.create({
   rowSep: { borderTopWidth: 1, borderTopColor: tokens.colorBorder },
   rowLit: {
     backgroundColor: tokens.colorAccentTint,
-    borderLeftWidth: 3,
-    borderLeftColor: tokens.colorAccent,
-    paddingHorizontal: tokens.spaceMd,
+    paddingLeft: LIT_BAR + tokens.spaceMd,
+    paddingRight: tokens.spaceMd,
+  },
+  // A view of its own: Android draws a left border added to a row that already has a top one hollow.
+  litBar: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: LIT_BAR,
+    backgroundColor: tokens.colorAccent,
   },
   grow: { flex: 1, minWidth: 0, gap: 4 },
   person: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, minHeight: 40 },
-  ring: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderStyle: 'dashed',
-    borderColor: tokens.colorInkTertiary,
-  },
   disc: {
     width: 32,
     height: 32,
@@ -752,6 +778,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceLg,
     borderRadius: tokens.radiusPill,
     borderWidth: 1,
+    borderStyle: 'solid',
     borderColor: tokens.colorControlBorder,
     backgroundColor: tokens.colorCard,
   },
@@ -788,7 +815,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceMd,
     padding: tokens.spaceMd,
-    marginTop: tokens.spaceXs,
     borderRadius: tokens.radiusRow,
     borderWidth: 1,
     borderColor: tokens.colorBorder,

@@ -11,6 +11,7 @@ import {
   type EventQuote,
   type EventQuotes,
   type OrganisationEvent,
+  type Plan,
   type DuePayment,
   type ScheduledPayment,
   VENDOR_CATEGORIES,
@@ -37,9 +38,11 @@ import type { TFunction } from 'i18next';
 import {
   type ReactNode,
   type RefObject,
+  type RefCallback,
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -48,6 +51,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useParams } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { FeatureLock } from '../../../components/FeatureLock.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import {
   CardStep,
@@ -62,7 +66,7 @@ import {
 } from '../../../components/SettingsParts.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { dateLocale } from '../../../i18n/index.ts';
-import { LayersContext, useDeskLayers } from '../../../layers.ts';
+import { focusLost, LayersContext, useDeskLayers } from '../../../layers.ts';
 import { useOwnOfflineNotice } from '../../../offline.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { can, canOn, useSession } from '../../../session.ts';
@@ -70,6 +74,7 @@ import { Toast } from '../../../components/Toast.tsx';
 import { keptKeys, keptLoad, useAnsweredAgain, useKeptAsShown } from '../../../tabKept.ts';
 import {
   budgetWords,
+  cardFigure,
   NOTE_MAX,
   WHAT_MAX,
   basisLine,
@@ -78,9 +83,11 @@ import {
   lineState,
   priceProblem,
   priceProblemWords,
+  rateInSentence,
   removedWords,
   sentPrice,
   minorMoney,
+  perHeadPairs,
   WASH_MS,
   wholeMoney,
 } from './budgetArea.ts';
@@ -93,7 +100,7 @@ import {
   type MarkupOpening,
 } from './BudgetMargin.tsx';
 import { listedOnMarginFace } from './budgetMargin.ts';
-import { MoneyField } from './BudgetParts.tsx';
+import { MoneyField, Pairs } from './BudgetParts.tsx';
 import {
   CategoryCeiling,
   CeilingBlock,
@@ -136,11 +143,17 @@ import {
   SaveTemplateDialog,
   StartFromArea,
 } from './TemplatesArea.tsx';
+import { TemplateListArea } from './TemplateListArea.tsx';
 import { ShareArea } from './ShareArea.tsx';
 import { sharePath } from './shareArea.ts';
 import { StaffLine, StaffRatesArea } from './StaffRatesArea.tsx';
+import { MenuCostLine } from './MenuCostLine.tsx';
+import { menuPath, perHeadHint, perHeadNamed } from './menuCostLine.ts';
 import { useHubTopics } from './useHubTopics.ts';
 import { MovedHere } from './MovedHere.tsx';
+import { shareBudget, shareBudgetBridge, useAssistantShared } from './assistantShared.ts';
+import { DraftBanner, DraftTag, PendingRow } from './BudgetAssist.tsx';
+import { type DraftLine, addedAtWords, pendingOf } from './budgetAssist.ts';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -168,6 +181,8 @@ interface Removed {
   line: BudgetLine;
   words: string;
   gone?: boolean;
+  /** sc-164563: the bar a switch to From the menu leaves, whose Undo puts `line` back as it was. */
+  switched?: boolean;
 }
 
 /** An event's Budget, or Who is paying (sc-91) or Staff rates (sc-101) under it. */
@@ -181,6 +196,7 @@ export function BudgetArea({ event }: { event: OrganisationEvent }) {
   if (kind === 'plan') return <AgainstPlanArea event={event} />;
   if (kind === 'start') return <StartFromArea event={event} />;
   if (kind === 'calibration') return <CalibrationArea event={event} />;
+  if (kind === 'templates') return <TemplateListArea event={event} />;
   if (kind === 'share') return <ShareArea event={event} />;
 
   return <BudgetHome event={event} />;
@@ -207,11 +223,26 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
   const [toRow, setToRow] = useState<string | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const undoRef = useRef<HTMLButtonElement>(null);
+  const undoRequested = useRef(false);
+  const undoWasFocused = useRef(false);
+  const hasUndoWithoutDrafts = useRef(false);
+  const setUndoButton = useCallback((button: HTMLButtonElement | null) => {
+    undoRef.current = button;
+    if (button == null) return;
+
+    return () => {
+      undoWasFocused.current = document.activeElement === button;
+      undoRef.current = null;
+    };
+  }, []);
   const shown = useRef<EventBudget | null>(null);
   const known = useRef(new Set<string>());
   const own = useRef(0);
   const marginReader = event.permissions.includes('budget.margin');
-  const [margin, setMargin] = useState<BudgetMargin | null>(null);
+  const [marginRead, setMargin] = useState<BudgetMargin | null>(null);
+  const [availableOn, setAvailableOn] = useState<Plan | null>(null);
+  const marginRequest = useRef(0);
+  const margin = marginReader ? marginRead : null;
   const [marginFace, setMarginFace] = useState(false);
   const [markupOpening, setMarkupOpening] = useState<MarkupOpening | null>(null);
   const session = useSession();
@@ -327,13 +358,28 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
     };
   }, [event.id, sourcesReader, attempt, answeredAgain]);
 
-  /** Refused plan_required on a plan without margin: then nothing says it is missing (sc-92). */
   const readMargin = useCallback(() => {
     if (!marginReader) return;
-    api.budgetMargin(event.id).then(setMargin, () => setMargin(null));
+    const request = ++marginRequest.current;
+    api.budgetMargin(event.id).then(
+      (result) => {
+        if (request !== marginRequest.current) return;
+        setMargin(result);
+        setAvailableOn(null);
+      },
+      (error: unknown) => {
+        if (request !== marginRequest.current) return;
+        setMargin(null);
+        setAvailableOn(
+          error instanceof ApiError && error.is('plan_required')
+            ? (error.problem.availableOn ?? null)
+            : null,
+        );
+      },
+    );
   }, [event.id, marginReader]);
 
-  useEffect(readMargin, [readMargin, attempt, answeredAgain]);
+  useEffect(readMargin, [readMargin, attempt, answeredAgain, session.organisation?.plan]);
 
   useEffect(() => {
     if (washed === 0) return;
@@ -380,6 +426,23 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
     }
   }, [adopt, event.id]);
 
+  const lent = useAssistantShared(event.id);
+  const shownBudget = load.kind === 'loaded' ? load.budget : null;
+  useEffect(() => shareBudget(event.id, shownBudget), [event.id, shownBudget]);
+  useEffect(() => {
+    shareBudgetBridge(event.id, {
+      reload: async () => {
+        await readOwn();
+      },
+    });
+
+    return () => {
+      shareBudgetBridge(event.id, null);
+      shareBudget(event.id, null);
+    };
+  }, [event.id, readOwn]);
+  const draft = draftShownOf(lent.budgetCard, event.timeZone, dateLocale());
+
   const readQuotes = useCallback(async (): Promise<void> => {
     try {
       setQuotesLoad({ kind: 'loaded', quotes: await api.quotes(event.id) });
@@ -408,7 +471,9 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
               ));
         adopt(budget);
         if (own.current > 0 || words == null) return;
-        setLive(words);
+        const costsCrossedEmpty =
+          was != null && (was.lines.length === 0) !== (budget.lines.length === 0);
+        setLive(hasUndoWithoutDrafts.current && costsCrossedEmpty ? null : words);
         setWashed((n) => n + 1);
       },
       () => undefined,
@@ -447,9 +512,29 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
     },
     readMargin,
   );
-  const onMarginFace = marginFace && margin != null;
-
   const budget = load.kind === 'loaded' ? load.budget : null;
+  const hasCosts = budget != null && budget.lines.length > 0;
+  const onMarginFace = hasCosts && marginFace && margin != null;
+  const marginLock =
+    marginReader && session.organisation?.id === event.organisationId ? availableOn : null;
+  const onLockedMarginFace = hasCosts && marginFace && marginLock != null;
+
+  const empty = budget != null && budget.lines.length === 0 && draft.pending.length === 0;
+  useLayoutEffect(() => {
+    hasUndoWithoutDrafts.current =
+      removed != null && view.kind === 'home' && !onMarginFace && draft.pending.length === 0;
+    const keepFocus = undoWasFocused.current && focusLost();
+    undoWasFocused.current = false;
+    if (removed == null || removed.gone === true) undoRequested.current = false;
+
+    const button = undoRef.current;
+    if (button == null || button.closest('[inert]') != null) return;
+    if (!undoRequested.current && !keepFocus) return;
+
+    undoRequested.current = false;
+    button.focus();
+  });
+
   const home = budgetPath(event.id);
   const vendorAt = (vendorId: string) => vendorPagePath(event.id, vendorId);
   const writes = quotes != null && quotes.entitled && canOn(event, 'budget.manage');
@@ -618,22 +703,98 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
     focusPayment(payment.id);
   };
 
+  /** sc-164563: the whole line sent with the menu's basis and no rate. A change leaves its quote where it is. */
+  const switchLine = async (line: BudgetLine): Promise<string | null> => {
+    try {
+      await api.changeBudgetLine(event.id, line.id, {
+        label: line.label,
+        category: line.category,
+        basis: 'from_menu',
+        ...(line.note == null ? {} : { note: line.note }),
+      });
+    } catch (error) {
+      const refused = error instanceof ApiError ? error.fieldErrors()['basis'] : undefined;
+
+      return refused ?? t('budgetMenu.switch.failed');
+    }
+    const words =
+      line.notPriced || line.rate == null
+        ? t('budgetMenu.switch.doneNoRate', { name: line.label })
+        : t('budgetMenu.switch.done', {
+            name: line.label,
+            rate: rateInSentence(line.rate, line.currency, locale),
+          });
+    setOpened(null);
+    setSaid(null);
+    setLive(null);
+    undoRequested.current = true;
+    setRemoved({ line, words, switched: true });
+    await readOwn();
+    setLit(line.id);
+    setWashed((n) => n + 1);
+
+    return null;
+  };
+
+  const undoSwitch = async (back: BudgetLine): Promise<void> => {
+    try {
+      await api.changeBudgetLine(event.id, back.id, {
+        label: back.label,
+        category: back.category,
+        basis: back.basis,
+        ...(back.rate == null ? {} : { rate: back.rate }),
+        currency: back.currency,
+        ...(back.note == null ? {} : { note: back.note }),
+      });
+    } catch (error) {
+      const lapsed = error instanceof ApiError && error.status === 404;
+      const currencyChanged = error instanceof ApiError && error.fieldErrors()['currency'] != null;
+      const words = lapsed
+        ? t('budgetMenu.switch.notBackGone', { name: back.label })
+        : currencyChanged
+          ? t('budgetMenu.switch.notBackCurrency')
+          : t('budget.notBack');
+      setRemoved({ line: back, words, gone: lapsed || currencyChanged, switched: true });
+      setHeard(words);
+      return;
+    }
+    await readOwn();
+    setRemoved(null);
+    setHeard(
+      back.notPriced || back.rate == null
+        ? t('budget.back', { name: back.label })
+        : t('budgetMenu.switch.back', {
+            name: back.label,
+            rate: rateInSentence(back.rate, back.currency, locale),
+          }),
+    );
+    setLit(back.id);
+    setWashed((n) => n + 1);
+    setToRow(back.id);
+  };
+
   const undo = async (): Promise<void> => {
     if (removed == null || removed.gone === true) return;
+    if (removed.switched === true) {
+      await undoSwitch(removed.line);
+      return;
+    }
     try {
       await api.putBackBudgetLine(event.id, removed.line.id);
     } catch (error) {
       const lapsed = error instanceof ApiError && error.status === 404;
       const currencyChanged = error instanceof ApiError && error.is('budget_line_currency_changed');
-      const gone = lapsed || currencyChanged;
-      const staff = error instanceof ApiError && error.fieldErrors()['basis'] != null;
+      const taken = error instanceof ApiError && error.fieldErrors()['basis'] != null;
+      const gone = lapsed || currencyChanged || taken;
       const words = t(
         currencyChanged
           ? 'budget.notBackCurrency'
           : lapsed
             ? 'budget.notBackGone'
-            : staff
-              ? 'budget.notBackStaff'
+            : taken
+              ? removed.line.basis === 'from_menu'
+                ? 'budget.notBackMenu'
+                : 'budget.notBackStaff'
               : 'budget.notBack',
       );
       setRemoved({ line: removed.line, words, gone });
@@ -648,7 +809,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
   };
 
   const undoBar = removed != null && (
-    <UndoBar removed={removed} undoRef={undoRef} onUndo={() => void undo()} />
+    <UndoBar removed={removed} undoRef={setUndoButton} onUndo={() => void undo()} />
   );
 
   const dueNext =
@@ -723,9 +884,13 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
               {budget != null && (
                 <div className="bt-title-actions">
                   <TextAction label={t('budget.addCost')} before="plus" onClick={openAdd} />
-                  {margin != null && budget.lines.length > 0 && (
+                  {hasCosts && (margin != null || marginLock != null) && (
                     <TextAction
-                      label={onMarginFace ? t('budget.margin.hide') : t('budget.margin.see')}
+                      label={
+                        onMarginFace || onLockedMarginFace
+                          ? t('budget.margin.hide')
+                          : t('budget.margin.see')
+                      }
                       onClick={() => {
                         setMarginFace((now) => !now);
                         setOpened(null);
@@ -814,8 +979,15 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
               {live != null && stale == null && <LiveLine words={live} />}
               {stale != null && <NotLive at={stale.at} onTry={stale.retry} />}
               {readOnly && <ReadOnlyLine />}
-              {budget.lines.length === 0 && undoBar}
-              {budget.lines.length === 0 ? (
+              {draft.pending.length > 0 && lent.draftActs != null && (
+                <DraftBanner
+                  count={draft.pending.length}
+                  onAccept={lent.draftActs.accept}
+                  onDiscard={lent.draftActs.discard}
+                />
+              )}
+              {empty && undoBar}
+              {empty ? (
                 <>
                   <FirstCard
                     event={event}
@@ -832,6 +1004,12 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                     </div>
                   </div>
                 </>
+              ) : onLockedMarginFace ? (
+                <FeatureLock
+                  title={t('budget.margin.margin')}
+                  plan={marginLock}
+                  feature={{ kind: 'margin', eventId: event.id }}
+                />
               ) : onMarginFace ? (
                 <MarginCard event={event} margin={margin} washed={washed > 0} />
               ) : (
@@ -853,7 +1031,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                   }}
                 />
               )}
-              {budget.lines.length > 0 && onMarginFace && (
+              {!empty && onMarginFace && (
                 <div className="ev-columns">
                   <div className="ev-left">
                     <MarginCosts
@@ -876,16 +1054,19 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                   </div>
                 </div>
               )}
-              {budget.lines.length > 0 && !onMarginFace && (
+              {!empty && !onMarginFace && (
                 <div className="ev-columns">
                   <div className="ev-left">
                     <Costs
                       eventId={event.id}
+                      canSetCost={canOn(event, 'menu.manage')}
                       budget={budget}
+                      draft={draft}
                       opened={opened}
                       lit={lit}
                       said={said}
                       bar={undoBar}
+                      {...(manages ? { onSwitch: switchLine } : {})}
                       onOpen={(id) => {
                         setOpened((now) => (now === id ? null : id));
                         setSaid(null);
@@ -928,9 +1109,9 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                         setOpened(null);
                         setSaid(null);
                         setLive(null);
+                        undoRequested.current = true;
                         setRemoved({ line, words });
                         await readOwn();
-                        window.setTimeout(() => undoRef.current?.focus(), 0);
                       }}
                     />
                   </div>
@@ -1030,6 +1211,21 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
             eventId={event.id}
             budget={budget}
             onDismiss={() => setAdding(false)}
+            onMenuRefused={() => void readOwn()}
+            {...(manages
+              ? {
+                  onSwitch: (line: BudgetLine) => {
+                    setAdding(false);
+                    setMarginFace(false);
+                    void switchLine(line).then((refused) => {
+                      if (refused == null) return;
+                      setOpened(null);
+                      setSaid({ id: line.id, words: refused, ok: false });
+                      setToRow(line.id);
+                    });
+                  },
+                }
+              : {})}
             onAdded={async () => {
               const was = shown.current;
               const now = await readOwn();
@@ -1167,20 +1363,8 @@ function SummaryCard({
 }) {
   const { t, i18n } = useTranslation();
   const locale = dateLocale();
-  const money = (amount: string) => wholeMoney(amount, budget.currency, locale);
-  const pair = (label: string, perHead: EventBudget['perHead']['confirmed']) =>
-    perHead.amount == null
-      ? { label, figure: t('budget.noFigure'), sub: t('budget.nobodyYes') }
-      : {
-          label,
-          figure: money(perHead.amount),
-          sub: t('budget.coming', { count: perHead.heads }),
-        };
+  const figure = cardFigure(t, budget, locale);
   const whole = budget.ceiling.whole;
-  const pairs = [
-    pair(t('budget.perHeadSettled'), budget.perHead.confirmed),
-    pair(t('budget.perHeadIfAll'), budget.perHead.potential),
-  ];
 
   return (
     <CoverCard event={event}>
@@ -1201,19 +1385,9 @@ function SummaryCard({
         </ul>
       )}
       <p className="bt-head">{t('budget.willCost')}</p>
-      <p className={washed ? 'bt-figure is-washed' : 'bt-figure'}>
-        {t('budget.range', { low: money(budget.confirmed), high: money(budget.potential) })}
-      </p>
-      <OnCard>{t('budget.rangeLine')}</OnCard>
-      <dl className={washed ? 'bt-pairs is-washed' : 'bt-pairs'}>
-        {pairs.map((one) => (
-          <div key={one.label} className="bt-pair">
-            <dt>{one.label}</dt>
-            <dd className="bt-pair-figure">{one.figure}</dd>
-            <dd className="bt-pair-sub">{one.sub}</dd>
-          </div>
-        ))}
-      </dl>
+      <p className={washed ? 'bt-figure is-washed' : 'bt-figure'}>{figure.figure}</p>
+      <OnCard>{figure.line}</OnCard>
+      <Pairs pairs={perHeadPairs(t, budget, locale)} washed={washed} />
       {step && next != null && quotes != null ? (
         <div className="bt-card-foot bt-card-foot-stack">
           <p className="bt-card-strong">
@@ -1283,9 +1457,36 @@ function FirstCard({
   );
 }
 
+/** The asker's draft as Budget shows it beside the panel: pending lines not counted, and the tags its Accept and a stale refusal leave (sc-108). */
+interface DraftShown {
+  pending: readonly DraftLine[];
+  byAssistant: ReadonlySet<string>;
+  addedAfter: ReadonlyMap<string, string>;
+}
+
+function draftShownOf(
+  card: ReturnType<typeof useAssistantShared>['budgetCard'],
+  zone: string,
+  locale: string,
+): DraftShown {
+  return {
+    pending: card?.stale == null ? pendingOf(card) : [],
+    byAssistant: new Set(
+      card?.lines.flatMap((one) =>
+        one.fate === 'accepted' && one.lineId != null ? [one.lineId] : [],
+      ) ?? [],
+    ),
+    addedAfter: new Map(
+      (card?.stale ?? []).map((one) => [one.lineId, addedAtWords(one.at, zone, locale)]),
+    ),
+  };
+}
+
 function Costs({
   eventId,
+  canSetCost,
   budget,
+  draft,
   opened,
   lit,
   said,
@@ -1295,9 +1496,12 @@ function Costs({
   onSave,
   onSaveFailed,
   onRemove,
+  onSwitch,
 }: {
   eventId: string;
+  canSetCost: boolean;
   budget: EventBudget;
+  draft: DraftShown;
   opened: string | null;
   lit: string | null;
   said: Said | null;
@@ -1307,6 +1511,7 @@ function Costs({
   onSave: (line: BudgetLine, typed: BudgetLineTyped) => Promise<void>;
   onSaveFailed: (line: BudgetLine) => void;
   onRemove: (line: BudgetLine) => Promise<void>;
+  onSwitch?: (line: BudgetLine) => Promise<string | null>;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -1316,7 +1521,7 @@ function Costs({
     <section className="desk-block bt-block" aria-labelledby={id}>
       <Head title={<span id={id}>{t('budget.costs')}</span>} />
       {bar}
-      {categoriesOf(VENDOR_CATEGORIES, budget.lines).map((category) => (
+      {categoriesOf(VENDOR_CATEGORIES, [...budget.lines, ...draft.pending]).map((category) => (
         <div key={category} className="bt-cat">
           <div className="bt-category">
             <h3>{t(`vendors.categories.${category}`)}</h3>
@@ -1327,14 +1532,7 @@ function Costs({
               .filter((one) => one.category === category)
               .map((one) => (
                 <li key={one.id} data-line={one.id}>
-                  {one.basis === 'per_staff_hour' ? (
-                    <StaffLine
-                      name={one.label}
-                      staff={budget.staff}
-                      currency={budget.currency}
-                      to={staffRatesPath(eventId)}
-                    />
-                  ) : opened === one.id ? (
+                  {opened === one.id ? (
                     <OpenedCost
                       line={one}
                       budget={budget}
@@ -1342,6 +1540,28 @@ function Costs({
                       onSave={onSave}
                       onSaveFailed={onSaveFailed}
                       onRemove={() => onRemove(one)}
+                      {...(onSwitch != null && one.basis === 'per_head'
+                        ? { onSwitch: () => onSwitch(one) }
+                        : {})}
+                    />
+                  ) : one.basis === 'from_menu' ? (
+                    <MenuCostLine
+                      eventId={eventId}
+                      line={one}
+                      menu={budget.menu}
+                      currency={budget.currency}
+                      lit={lit === one.id}
+                      canSet={canSetCost}
+                      onOpen={() => onOpen(one.id)}
+                    />
+                  ) : one.basis === 'per_staff_hour' ? (
+                    <StaffLine
+                      name={one.label}
+                      staff={budget.staff}
+                      currency={budget.currency}
+                      to={staffRatesPath(eventId)}
+                      lit={lit === one.id}
+                      onOpen={() => onOpen(one.id)}
                     />
                   ) : (
                     <button
@@ -1351,7 +1571,23 @@ function Costs({
                       aria-expanded={false}
                       onClick={() => onOpen(one.id)}
                     >
-                      <RowWords title={one.label} lines={[rowLine(budgetWords(t), one, locale)]} />
+                      <RowWords
+                        title={one.label}
+                        lines={[
+                          rowLine(budgetWords(t), one, locale),
+                          ...(draft.byAssistant.has(one.id)
+                            ? [<DraftTag key="tag" kind="byAssistant" />]
+                            : draft.addedAfter.has(one.id)
+                              ? [
+                                  <DraftTag
+                                    key="tag"
+                                    kind="addedAfter"
+                                    time={draft.addedAfter.get(one.id) ?? ''}
+                                  />,
+                                ]
+                              : []),
+                        ]}
+                      />
                       <CostEnd line={one} />
                       <Chevron />
                     </button>
@@ -1364,10 +1600,63 @@ function Costs({
                   )}
                 </li>
               ))}
+            {draft.pending
+              .filter((one) => one.category === category)
+              .map((one) => (
+                <li key={one.key} data-proposed={one.key}>
+                  <PendingRow line={one} currency={budget.currency} />
+                </li>
+              ))}
           </ul>
         </div>
       ))}
     </section>
+  );
+}
+
+/** sc-164563: under an opened Per head line's rate. Refused, it says why under itself and the line stays open. */
+function SwitchAction({
+  taken,
+  onSwitch,
+}: {
+  taken: boolean;
+  onSwitch: () => Promise<string | null>;
+}) {
+  const { t } = useTranslation();
+  const [refused, setRefused] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const said = useId();
+
+  const press = async () => {
+    if (busy) return;
+    if (taken) {
+      setRefused(t('budgetMenu.switch.taken'));
+      return;
+    }
+    setBusy(true);
+    const words = await onSwitch();
+    setBusy(false);
+    setRefused(words);
+  };
+
+  return (
+    <div className="bt-switch">
+      <button
+        type="button"
+        className={busy ? 'desk-text is-off' : 'desk-text'}
+        aria-disabled={busy}
+        aria-describedby={refused == null ? undefined : said}
+        onClick={() => void press()}
+      >
+        {t('budgetMenu.switch.action')}
+      </button>
+      {refused != null && (
+        <p id={said} className="bt-switch-refused" role="alert">
+          <Glyph name="clear" size={15} weight={2.6} />
+          {refused}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -1378,7 +1667,7 @@ function UndoBar({
   onUndo,
 }: {
   removed: Removed;
-  undoRef: RefObject<HTMLButtonElement | null>;
+  undoRef: RefCallback<HTMLButtonElement>;
   onUndo: () => void;
 }) {
   const { t } = useTranslation();
@@ -1470,6 +1759,7 @@ function OpenedCost({
   onSave,
   onSaveFailed,
   onRemove,
+  onSwitch,
 }: {
   line: BudgetLine;
   budget: EventBudget;
@@ -1477,6 +1767,7 @@ function OpenedCost({
   onSave: (line: BudgetLine, typed: BudgetLineTyped) => Promise<void>;
   onSaveFailed: (line: BudgetLine) => void;
   onRemove: () => Promise<void>;
+  onSwitch?: () => Promise<string | null>;
 }) {
   const { t, i18n } = useTranslation();
   const language = moneyLanguage(i18n.language);
@@ -1484,7 +1775,7 @@ function OpenedCost({
   const state = lineState(line);
   const price = linePrice(line);
   const fixed = line.basis === 'fixed';
-  const staff = line.basis === 'per_staff_hour';
+  const staff = line.basis === 'per_staff_hour' || line.basis === 'from_menu';
   const [typed, setTyped] = useState(() =>
     state === 'notPriced' || price == null ? '' : typedAmount(price, language, line.currency),
   );
@@ -1573,7 +1864,11 @@ function OpenedCost({
           })
         : fixed
           ? t('budget.openedNote.fixed')
-          : rowLine(budgetWords(t), line, locale);
+          : line.basis === 'from_menu'
+            ? t('budgetMenu.opened')
+            : staff
+              ? t('budgetTemplates.fallback.staff_time')
+              : rowLine(budgetWords(t), line, locale);
 
   return (
     <div className="bt-opened">
@@ -1601,6 +1896,12 @@ function OpenedCost({
           <RateWarning crossing={crossing} rate={typedPrice} currency={line.currency} />
         )}
         <p className="desk-note">{note}</p>
+        {onSwitch != null && (
+          <SwitchAction
+            taken={budget.lines.some((one) => one.basis === 'from_menu')}
+            onSwitch={onSwitch}
+          />
+        )}
         <div className="bt-opened-actions">
           <button ref={first} type="button" className="desk-text" onClick={onCancel}>
             {t('budget.cancel')}
@@ -1615,7 +1916,7 @@ function OpenedCost({
               {busy ? t('budget.saving') : t('budget.save')}
             </button>
           )}
-          <TextAction label={t('budget.remove')} red onClick={() => void onRemove()} />
+          <TextAction label={t('budget.remove')} red={!staff} onClick={() => void onRemove()} />
         </div>
       </div>
     </div>
@@ -1640,11 +1941,15 @@ function AddCostDialog({
   budget,
   onDismiss,
   onAdded,
+  onMenuRefused,
+  onSwitch,
 }: {
   eventId: string;
   budget: EventBudget;
   onDismiss: () => void;
   onAdded: () => Promise<void>;
+  onMenuRefused: () => void;
+  onSwitch?: (line: BudgetLine) => void;
 }) {
   const { t, i18n } = useTranslation();
   const language = moneyLanguage(i18n.language);
@@ -1653,7 +1958,7 @@ function AddCostDialog({
   const [what, setWhat] = useState('');
   const [category, setCategory] = useState<VendorCategory | ''>('');
   const [note, setNote] = useState('');
-  const [basis, setBasis] = useState<CostBasis | null>(null);
+  const [pickedBasis, setPickedBasis] = useState<CostBasis | null>(null);
   const [rate, setRate] = useState('');
   const [tried, setTried] = useState(false);
   const [server, setServer] = useState<Partial<Record<FormField, string>>>({});
@@ -1666,8 +1971,13 @@ function AddCostDialog({
   const rateRef = useRef<HTMLInputElement>(null);
   const id = useId();
   const taken = budget.lines.some((one) => one.basis === 'per_staff_hour');
+  const menuLine = budget.lines.find((one) => one.basis === 'from_menu') ?? null;
+  const basis = pickedBasis === 'from_menu' && menuLine != null ? null : pickedBasis;
+  const hint = perHeadHint(t, budget.lines, locale);
+  const named = perHeadNamed(budget.lines);
+  const onlyNamed = named.length === 1 ? (named[0] ?? null) : null;
   const fixed = basis === 'fixed';
-  const priced = basis != null && basis !== 'per_staff_hour';
+  const priced = basis != null && basis !== 'per_staff_hour' && basis !== 'from_menu';
   const rateFound = priced ? priceProblem(rate, language, currency) : null;
   const problems: Record<FormField, string | null> = {
     what:
@@ -1728,6 +2038,10 @@ function AddCostDialog({
       if (Object.keys(marked).length === 0) {
         setFailed(true);
         return;
+      }
+      if (basis === 'from_menu' && marked.basis != null) {
+        setPickedBasis((picked) => (picked === 'from_menu' ? null : picked));
+        onMenuRefused();
       }
       setTried(false);
       setServer(marked);
@@ -1812,7 +2126,18 @@ function AddCostDialog({
           <legend className="desk-label">{t('budget.form.basis')}</legend>
           <ul className="desk-rows">
             {COST_BASES.map((one, index) => {
-              const off = taken && one === 'per_staff_hour';
+              const menu = one === 'from_menu';
+              const off = menu ? menuLine != null : taken && one === 'per_staff_hour';
+              const said = menu
+                ? menuLine != null
+                  ? t('budgetMenu.taken', { name: menuLine.label })
+                  : t('budgetMenu.picksIn', {
+                      answered: numberFormat(locale).format(budget.menu.answered),
+                      room: numberFormat(locale).format(budget.menu.room),
+                    })
+                : off
+                  ? t('budget.form.staffTaken')
+                  : basisLine(t, budget, one, locale);
 
               return (
                 <li key={one}>
@@ -1825,17 +2150,46 @@ function AddCostDialog({
                       checked={basis === one}
                       disabled={off}
                       onChange={() => {
-                        setBasis(one);
+                        setPickedBasis(one);
                         setServer(({ basis: _basis, rate: _rate, ...rest }) => rest);
+                        if (menu && category === '') setCategory('catering');
                       }}
                     />
                     <RowWords
                       title={t(`budget.basis.${one}`)}
-                      lines={[
-                        off ? t('budget.form.staffTaken') : basisLine(t, budget, one, locale),
-                      ]}
+                      tag={
+                        menu && off ? (
+                          <span className="bt-tag">
+                            <Glyph name="tick" size={13} weight={2.6} />
+                            {t('budgetMenu.onBudget')}
+                          </span>
+                        ) : undefined
+                      }
+                      lines={[said]}
                     />
+                    {menu && !off && (
+                      <span className="bt-amount">
+                        {minorMoney(budget.menu.confirmed, currency, locale)}
+                      </span>
+                    )}
                   </label>
+                  {menu && !off && hint != null && (
+                    <p className="mcl-left-out mcl-hint">
+                      <Glyph name="alert" size={16} weight={2.3} />
+                      <span>{hint}</span>
+                    </p>
+                  )}
+                  {menu && !off && onlyNamed != null && onSwitch != null && (
+                    <div className="bt-switch bt-switch-add">
+                      <button
+                        type="button"
+                        className="desk-text"
+                        onClick={() => onSwitch(onlyNamed)}
+                      >
+                        {t('budgetMenu.switch.action')}
+                      </button>
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -1855,6 +2209,15 @@ function AddCostDialog({
               <p className="desk-note">{t('staffRates.staffNote')}</p>
               <Link className="desk-text" to={staffRatesPath(eventId)}>
                 {t('staffRates.openStaffRates')}
+                <Glyph name="chevron" size={16} weight={2.4} />
+              </Link>
+            </div>
+          )}
+          {basis === 'from_menu' && (
+            <div className="bt-staff-note">
+              <p className="desk-note">{t('budgetMenu.picked')}</p>
+              <Link className="desk-text" to={menuPath(eventId)}>
+                {t('budgetMenu.openMenu')}
                 <Glyph name="chevron" size={16} weight={2.4} />
               </Link>
             </div>

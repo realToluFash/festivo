@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api } from '../api.ts';
 import { followTopic } from '../followTopic.ts';
+import { readAgainOn } from './queueBoard.ts';
 
 const REREAD_MS = 30_000;
 
@@ -40,7 +41,7 @@ export function useTeam(eventId: string, manage: boolean) {
       onGap: soon,
       onDrop: () => undefined,
       onData: (data) => {
-        if (!(data ?? '').includes('"heartbeat"')) soon();
+        if (readAgainOn(data)) soon();
       },
     });
 

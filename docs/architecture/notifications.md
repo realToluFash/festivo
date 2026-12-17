@@ -128,7 +128,12 @@ between is handled as they are then.
   twice sends once and a resend is a new send. The sign-up's "you already have an account"
   email is queued on every sign-up for a taken address, superseding like a code, and the
   worker records it Cancelled when one went to the address in the last hour, so a taken
-  address costs the request exactly what a fresh one does.
+  address costs the request exactly what a fresh one does. An account email can be due
+  later instead (`MailTiming`): its row and delivery are written due at that moment under
+  the caller's cancellation key, one row per person, with a `send_by` past which it is
+  recorded too late, and `UserMailer::cancel` takes back every one still waiting. To
+  schedule under the key again, the caller cancels it first. A trial's ending-soon email
+  goes this way (sc-147457).
 - **Channels** come from `ChannelSelector`, the one place that applies a member's
   preferences (sc-3980's store; epic 36's product defaults until then). In-app always goes;
   push only rides along with another channel and is never the only way somebody hears,

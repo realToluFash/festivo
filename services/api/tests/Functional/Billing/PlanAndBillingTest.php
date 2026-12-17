@@ -68,7 +68,7 @@ final class PlanAndBillingTest extends ApiTestCase
         $this->signIn($this->owner);
 
         self::assertSame(
-            ['plan' => 'free', 'status' => 'active', 'invoiced' => false, 'interval' => null, 'price' => null, 'periodEnd' => null, 'timeZone' => 'Europe/London', 'onContract' => false, 'selfServe' => false, 'sold' => true, 'scheduled' => null],
+            ['plan' => 'free', 'status' => 'active', 'invoiced' => false, 'interval' => null, 'price' => null, 'periodEnd' => null, 'timeZone' => 'Europe/London', 'onContract' => false, 'trial' => false, 'awaitsTerm' => false, 'selfServe' => false, 'sold' => true, 'movedFromAgency' => false, 'scheduled' => null],
             $this->read('plan'),
         );
 
@@ -88,6 +88,7 @@ final class PlanAndBillingTest extends ApiTestCase
             'packs' => [['credits' => 1000, 'price' => 900], ['credits' => 5000, 'price' => 4000], ['credits' => 20000, 'price' => 14500]],
             'includedEachPeriod' => 50,
             'rise' => null,
+            'whatsAppRise' => null,
             'timeZone' => 'Europe/London',
             'lines' => [],
             'more' => false,
@@ -107,7 +108,7 @@ final class PlanAndBillingTest extends ApiTestCase
         $this->signIn($this->owner);
 
         self::assertSame(
-            ['plan' => 'enterprise', 'status' => 'past_due', 'invoiced' => false, 'interval' => 'month', 'price' => ['amount' => $price->monthly, 'currency' => 'GBP'], 'periodEnd' => '2027-01-02T09:00:00+00:00', 'timeZone' => 'Europe/London', 'onContract' => false, 'selfServe' => false, 'sold' => true, 'scheduled' => null],
+            ['plan' => 'enterprise', 'status' => 'past_due', 'invoiced' => false, 'interval' => 'month', 'price' => ['amount' => $price->monthly, 'currency' => 'GBP'], 'periodEnd' => '2027-01-02T09:00:00+00:00', 'timeZone' => 'Europe/London', 'onContract' => false, 'trial' => false, 'awaitsTerm' => false, 'selfServe' => false, 'sold' => true, 'movedFromAgency' => false, 'scheduled' => null],
             $this->read('plan'),
         );
         self::assertSame(['largest' => null, 'allowed' => 10_000, 'plan' => false], $this->read('usage')['peoplePerEvent']);

@@ -405,12 +405,14 @@ export function NotificationsBell({
       title: item.title,
       lines: item.lines,
       where:
-        item.eventName == null
-          ? when(item.createdAt, zone, t)
-          : t('notifications.whereWhen', {
-              event: item.eventName,
-              when: when(item.createdAt, zone, t),
-            }),
+        item.hideCreatedAt === true
+          ? null
+          : item.eventName == null
+            ? when(item.createdAt, zone, t)
+            : t('notifications.whereWhen', {
+                event: item.eventName,
+                when: when(item.createdAt, zone, t),
+              }),
       unread: !item.read,
       muted: item.muted,
       more:

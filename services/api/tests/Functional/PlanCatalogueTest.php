@@ -41,8 +41,7 @@ final class PlanCatalogueTest extends FunctionalTestCase
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
 
-    /** The plans version a new subscription is sold on: the one Version20261208210000 published. */
-    private const string IN_FORCE = '2026-12-08 enquiries';
+    private const string IN_FORCE = '2026-12-16 country tier prices';
 
     private Catalogue $catalogue;
     private CatalogueKeeper $keeper;
@@ -76,6 +75,7 @@ final class PlanCatalogueTest extends FunctionalTestCase
             ],
             self::limits(Plan::Free),
         );
+        self::assertTrue($free->unlocks(PlanFeature::GuestDataDeletion));
         self::assertSame([PlanSales::SelfServe, 0, 0], [$free->sales, $free->price('USD')?->monthly, $free->price('USD')?->yearly]);
     }
 
@@ -107,6 +107,21 @@ final class PlanCatalogueTest extends FunctionalTestCase
                 'GBP' => [$enterprise->price('GBP')?->monthly, $enterprise->price('GBP')?->yearly],
             ],
         );
+    }
+
+    #[Test]
+    public function eachFeatureLockNamesTheFirstHigherPlanThatIncludesIt(): void
+    {
+        $catalogue = $this->catalogue->inForce();
+
+        self::assertSame(Plan::Solo, $catalogue->featureLift(Plan::Free, PlanFeature::Margin));
+        self::assertSame(Plan::Solo, $catalogue->featureLift(Plan::Free, PlanFeature::Enquiries));
+        self::assertSame(Plan::Agency, $catalogue->featureLift(Plan::Free, PlanFeature::Branding));
+        self::assertSame(Plan::Agency, $catalogue->featureLift(Plan::Solo, PlanFeature::Branding));
+        self::assertSame(Plan::Enterprise, $catalogue->featureLift(Plan::Agency, PlanFeature::EmailDomains));
+        self::assertSame(Plan::Enterprise, $catalogue->featureLift(Plan::Agency, PlanFeature::AuditLog));
+        self::assertSame(Plan::Enterprise, $catalogue->featureLift(Plan::Agency, PlanFeature::Api));
+        self::assertNull($catalogue->featureLift(Plan::Enterprise, PlanFeature::Api));
     }
 
     #[Test]
@@ -375,6 +390,18 @@ final class PlanCatalogueTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function aLimitLiftIsTheFirstPlanThatCanHoldTheWholeAction(): void
+    {
+        $catalogue = $this->catalogue->inForce();
+
+        self::assertSame(['plan' => 'solo', 'allowed' => 10], $catalogue->limitLift(Plan::Free, CatalogueLimit::LiveEvents, 3));
+        self::assertSame(['plan' => 'agency', 'allowed' => 30], $catalogue->limitLift(Plan::Solo, CatalogueLimit::LiveEvents, 11));
+        self::assertSame(['plan' => 'enterprise', 'allowed' => null], $catalogue->limitLift(Plan::Free, CatalogueLimit::LiveEvents, 31));
+        self::assertSame(['plan' => 'agency', 'allowed' => 10], $catalogue->limitLift(Plan::Free, CatalogueLimit::TeamSeats, 4));
+        self::assertSame(['plan' => 'solo', 'allowed' => null], $catalogue->limitLift(Plan::Free, CatalogueLimit::GuestsPerEvent, 101));
+    }
+
+    #[Test]
     public function everyPlanInForceThatTracksOrSellsAlsoPlans(): void
     {
         foreach (Plan::cases() as $plan) {
@@ -467,8 +494,8 @@ final class PlanCatalogueTest extends FunctionalTestCase
             INSERT INTO catalogue_versions (id, part, name, terms, note, published_by, published_at, effective_from)
             SELECT gen_random_uuid(), part, 'behind its back', terms, note, published_by, published_at + INTERVAL '1 second', effective_from + INTERVAL '1 second'
             FROM   catalogue_versions
-            WHERE  part = 'plans' AND name = '2026-12-08 enquiries'
-            SQL);
+            WHERE  part = 'plans' AND name = :name
+            SQL, ['name' => self::IN_FORCE]);
 
         self::assertSame(self::IN_FORCE, $this->catalogue->inForce()->name, 'read again without the database');
 

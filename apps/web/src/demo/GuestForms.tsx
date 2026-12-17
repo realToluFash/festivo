@@ -16,11 +16,16 @@ import {
   type Seated,
   THEIRS,
   type Values,
+  companionName,
   dayOf,
   greetAsLength,
   linesOf,
+  namedIn,
   phoneShown,
+  placeName,
+  placeNames,
   placesTo,
+  removePlaceName,
   sameName,
   seatedOf,
   startTicks,
@@ -44,6 +49,16 @@ import { useLater } from '../useLater.ts';
 import { GroupField } from './GuestGroups.tsx';
 import { RMW, companionArrived } from './guestRemove.ts';
 import type { GuestGroup } from './guestGroups.ts';
+import {
+  HW,
+  type HouseholdRefusal,
+  holderTicked,
+  householdRefused,
+  isHousehold,
+  recordRefused,
+  settledPlaces,
+} from './guestHousehold.ts';
+import '../components/GeneralParts.css';
 
 const SAVE_MS = 900;
 const SHOWN_COMPANIONS = 3;
@@ -152,6 +167,22 @@ interface Removing {
   at: number | null;
 }
 
+/** sc-5223: what the Chief case refuses on the form, and the guest's name for its words. */
+interface HouseholdGuard {
+  name: string;
+  refuses: (next: { household: boolean; companions: Values['companions'] }) => boolean;
+  start?: HouseholdRefusal;
+}
+
+function HouseholdRefused({ id, name }: { id: string; name: string }) {
+  return (
+    <p id={id} className="desk-error">
+      <Glyph name="alert" size={15} weight={2.2} />
+      {HW.comingWithout(name)}
+    </p>
+  );
+}
+
 /** sc-1468's places, each named or not, removed at once while nothing is seated (sc-3773). */
 function CompanionFields({
   host,
@@ -165,6 +196,7 @@ function CompanionFields({
   focus,
   refusedStart = false,
   needs,
+  guard,
 }: {
   host: string;
   values: Values;
@@ -177,9 +209,15 @@ function CompanionFields({
   focus: (...keys: string[]) => void;
   refusedStart?: boolean;
   needs: { lines: Lines; open: ReadonlySet<string>; toggle: (who: string, open: boolean) => void };
+  guard?: HouseholdGuard;
 }) {
   const id = useId();
   const count = values.companions.length;
+  const [refusedAt, setRefusedAt] = useState<HouseholdRefusal | null>(guard?.start ?? null);
+  const householdError = `${id}-household-refused`;
+  const describedBy = (...ids: (string | false | null)[]) =>
+    ids.filter(Boolean).join(' ') || undefined;
+
   const [refused, setRefused] = useState<{ held: number; arrived: boolean } | null>(() => {
     if (!refusedStart) return null;
     const step = placesTo(values.companions, 0, arrived);
@@ -187,7 +225,20 @@ function CompanionFields({
     return 'refused' in step ? { held: step.refused, arrived: step.arrived } : null;
   });
 
+  function householdRefuses(
+    next: { household: boolean; companions: Values['companions'] },
+    at: HouseholdRefusal,
+  ): boolean {
+    if (guard?.refuses(next) !== true) return false;
+    setRefused(null);
+    setRefusedAt(at);
+    focus(at);
+    return true;
+  }
+
   function toPlaces(places: number): void {
+    setRefusedAt(null);
+    if (places <= 0 && householdRefuses({ household: false, companions: [] }, 'places')) return;
     const step = placesTo(values.companions, places, arrived);
 
     if ('refused' in step) {
@@ -201,6 +252,14 @@ function CompanionFields({
       return seat == null ? [] : [{ name: shownAt(at), seat }];
     });
 
+    if (
+      householdRefuses(
+        { household: values.household && step.companions.length > 0, companions: step.companions },
+        'places',
+      )
+    )
+      return;
+
     if (asks.length > 0 && onAsk != null) {
       onAsk({ asks, after: step.companions, at: null });
       return;
@@ -209,8 +268,9 @@ function CompanionFields({
     onChange({ companions: step.companions });
   }
   const placeholder = (at: number) =>
-    host === '' ? '' : at === 0 ? GW.guestOf(host) : GW.guestOfNth(host, at + 1);
+    host === '' ? '' : placeName(host, placeNames(values.companions), at);
   const shownAt = (at: number) => {
+    if (values.companions[at]?.erased === true) return GW.erasedGuest;
     const name = values.companions[at]?.name.trim() ?? '';
 
     return name !== ''
@@ -231,7 +291,11 @@ function CompanionFields({
           {GW.placesFor}
         </label>
         <div className="gs-places-row">
-          <div className={refused == null ? 'gs-stepper' : 'gs-stepper is-wrong'}>
+          <div
+            className={
+              refused == null && refusedAt !== 'places' ? 'gs-stepper' : 'gs-stepper is-wrong'
+            }
+          >
             <button
               type="button"
               className="gs-step"
@@ -249,10 +313,12 @@ function CompanionFields({
               max={MOST_COMPANIONS}
               value={count}
               data-focus="places"
-              aria-invalid={refused != null}
-              aria-describedby={[`${id}-named`, refused == null ? null : `${id}-refused`]
-                .filter(Boolean)
-                .join(' ')}
+              aria-invalid={refused != null || refusedAt === 'places'}
+              aria-describedby={describedBy(
+                `${id}-named`,
+                refused != null && `${id}-refused`,
+                refusedAt === 'places' && householdError,
+              )}
               onChange={(event) => {
                 const typed = Number.parseInt(event.target.value, 10);
 
@@ -270,7 +336,7 @@ function CompanionFields({
             </button>
           </div>
           <p className="gs-count" id={`${id}-named`}>
-            {GW.namedOf(values.companions.filter((one) => one.name.trim() !== '').length, count)}
+            {GW.namedOf(namedIn(values.companions), count)}
           </p>
         </div>
         {refused != null && (
@@ -282,11 +348,64 @@ function CompanionFields({
             )}
           </p>
         )}
+        {refusedAt === 'places' && guard != null && (
+          <HouseholdRefused id={householdError} name={guard.name} />
+        )}
       </div>
+      {count > 0 && (
+        <div className="gs-household">
+          <div className="gs-household-row">
+            <label htmlFor={`${id}-household`} className="desk-label gs-label">
+              {HW.invitedAsHousehold}
+            </label>
+            <button
+              id={`${id}-household`}
+              type="button"
+              role="switch"
+              className={
+                refusedAt === 'household'
+                  ? 'general-switch gs-household-switch is-wrong'
+                  : 'general-switch gs-household-switch'
+              }
+              aria-checked={values.household}
+              aria-invalid={refusedAt === 'household'}
+              aria-describedby={describedBy(
+                `${id}-household-help`,
+                refusedAt === 'household' && householdError,
+              )}
+              data-focus="household"
+              onClick={() => {
+                const next = !values.household;
+
+                setRefusedAt(null);
+                if (
+                  householdRefuses({ household: next, companions: values.companions }, 'household')
+                )
+                  return;
+                onChange({ household: next });
+              }}
+            >
+              <span className="general-track" aria-hidden="true">
+                <span className="general-knob" />
+              </span>
+              <span className="general-word" aria-hidden="true">
+                {values.household ? HW.on : HW.off}
+              </span>
+            </button>
+          </div>
+          <p id={`${id}-household-help`} className="gs-count">
+            {HW.switchHelp}
+          </p>
+          {refusedAt === 'household' && guard != null && (
+            <HouseholdRefused id={householdError} name={guard.name} />
+          )}
+        </div>
+      )}
       {values.companions.map((companion, at) => {
         if (!seen(at)) return null;
         const shown = shownAt(at);
         const stays = arrived?.(companion.id) === true;
+        const removeRefused = refusedAt === `remove-${at}`;
 
         return (
           <div key={at} className="gs-companion-block">
@@ -295,13 +414,16 @@ function CompanionFields({
                 <input
                   type="text"
                   value={companion.name}
-                  placeholder={placeholder(at)}
+                  readOnly={companion.erased === true}
+                  placeholder={companion.erased === true ? GW.erasedGuest : placeholder(at)}
                   spellCheck={false}
                   data-focus={`companion-${at}`}
                   aria-label={GW.companionName(at + 1, count)}
                   aria-describedby={stays ? `${id}-stays-${at}` : undefined}
                   onChange={(event) => {
+                    if (companion.erased === true) return;
                     setRefused(null);
+                    setRefusedAt(null);
                     onChange({
                       companions: values.companions.map((each, index) =>
                         index === at ? { ...each, name: event.target.value } : each,
@@ -314,14 +436,24 @@ function CompanionFields({
                 <button
                   type="button"
                   className="desk-text gs-remove"
+                  data-focus={`remove-${at}`}
+                  aria-describedby={removeRefused ? householdError : undefined}
                   aria-label={
-                    companion.name.trim() !== '' || host === ''
+                    companion.erased === true
                       ? GW.removeNamed(shown)
-                      : at === 0
-                        ? GW.removeCompanionOf(host)
-                        : GW.removeCompanionOfNth(host, at + 1)
+                      : removePlaceName(host, placeNames(values.companions), at, shown)
                   }
                   onClick={() => {
+                    const after = removeCompanion(values, at);
+
+                    setRefusedAt(null);
+                    if (
+                      householdRefuses(
+                        { household: values.household && after.length > 0, companions: after },
+                        `remove-${at}`,
+                      )
+                    )
+                      return;
                     const seat = seated?.(companion.id) ?? null;
 
                     if (seat != null && onAsk != null) {
@@ -347,6 +479,9 @@ function CompanionFields({
                 <Glyph name="tick" size={16} weight={2.6} />
                 {RMW.companionStays(shown)}
               </p>
+            )}
+            {removeRefused && guard != null && (
+              <HouseholdRefused id={householdError} name={guard.name} />
             )}
             <NeedsSection
               title={NW.theirNeeds}
@@ -461,7 +596,7 @@ export function EditForm({
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
 
   function change(next: Partial<Values>): void {
-    setValues((was) => ({ ...was, ...next }));
+    setValues((was) => settledPlaces({ ...was, ...next }));
     if (next.name != null && duplicate === 'asked') setDuplicate(null);
   }
 
@@ -599,7 +734,7 @@ export function EditForm({
           onChange={(needs) => change({ needs })}
         />
         <CompanionFields
-          host={values.name.trim() === '' ? guest.name : values.name.trim()}
+          host={values.name.trim()}
           values={values}
           said={said}
           onChange={change}
@@ -610,6 +745,11 @@ export function EditForm({
           focus={focus}
           refusedStart={start.placesRefused === true}
           needs={{ lines, open: opened.open, toggle: opened.toggle }}
+          guard={{
+            name: guest.name,
+            refuses: (next) => householdRefused(guest, next),
+            ...(start.householdRefused == null ? {} : { start: start.householdRefused }),
+          }}
         />
       </div>
       {removing != null && asking != null && (
@@ -667,7 +807,15 @@ export function RecordForm({
     start.replace === true ? 'asked' : null,
   );
   const [failed, setFailed] = useState(start.notSaved ?? false);
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => startTicks(guest));
+  const household = isHousehold(guest);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(() =>
+    start.ticked != null
+      ? new Set(start.ticked)
+      : holderTicked(guest)
+        ? new Set([guest.id, ...startTicks(guest)])
+        : startTicks(guest),
+  );
+  const [noneTicked, setNoneTicked] = useState(start.householdRefused ?? false);
   const [busy, setBusy] = useState(false);
   const ownReply =
     guest.recorded == null &&
@@ -689,6 +837,11 @@ export function RecordForm({
     if (answer == null || how == null) {
       setTried(true);
       focus(answer == null ? 'answer-coming' : 'how-0');
+      return;
+    }
+    if (recordRefused(guest, answer, ticked)) {
+      setNoneTicked(true);
+      focus(`tick-${guest.id}`);
       return;
     }
     if (ownReply && replace !== 'kept') {
@@ -750,7 +903,10 @@ export function RecordForm({
                 name={`${id}-answer`}
                 checked={answer === one}
                 data-focus={`answer-${one}`}
-                onChange={() => setAnswer(one)}
+                onChange={() => {
+                  setAnswer(one);
+                  setNoneTicked(false);
+                }}
               />
             </label>
           ))}
@@ -792,29 +948,58 @@ export function RecordForm({
           </p>
         )}
       </fieldset>
-      {answer === 'coming' && guest.companions.length > 0 && (
-        <fieldset className="gs-fieldset">
-          <legend className="gs-legend">{GW.whoComing}</legend>
-          <p className="desk-note">{GW.places(guest.companions.length, ticked.size)}</p>
-          {guest.companions.map((companion, at) => (
-            <label key={companion.id} className="gs-tick">
+      {answer === 'coming' && (household || guest.companions.length > 0) && (
+        <fieldset
+          className="gs-fieldset"
+          aria-describedby={noneTicked ? `${id}-ticks-error` : undefined}
+        >
+          <legend className="gs-legend">{household ? HW.whoComing : GW.whoComing}</legend>
+          <p className="desk-note">
+            {household
+              ? HW.people(guest.companions.length + 1, ticked.size)
+              : GW.places(guest.companions.length, ticked.size)}
+          </p>
+          {noneTicked && (
+            <p id={`${id}-ticks-error`} className="desk-error">
+              <Glyph name="alert" size={15} weight={2.2} />
+              {HW.tickWhoComing}
+            </p>
+          )}
+          {[
+            ...(household ? [{ id: guest.id, name: guest.name, holder: true }] : []),
+            ...guest.companions.map((companion) => ({
+              id: companion.id,
+              name: companionName(guest, companion),
+              holder: false,
+            })),
+          ].map((row) => (
+            <label key={row.id} className="gs-tick">
               <input
                 type="checkbox"
                 className="gs-box"
-                checked={ticked.has(companion.id)}
-                onChange={() =>
+                checked={ticked.has(row.id)}
+                data-focus={`tick-${row.id}`}
+                aria-invalid={noneTicked || undefined}
+                aria-describedby={noneTicked ? `${id}-ticks-error` : undefined}
+                onChange={() => {
+                  setNoneTicked(false);
                   setTicked((was) => {
                     const next = new Set(was);
 
-                    if (next.has(companion.id)) next.delete(companion.id);
-                    else next.add(companion.id);
+                    if (next.has(row.id)) next.delete(row.id);
+                    else next.add(row.id);
 
                     return next;
-                  })
-                }
+                  });
+                }}
               />
-              {companion.name ??
-                (at === 0 ? GW.guestOf(guest.name) : GW.guestOfNth(guest.name, at + 1))}
+              {row.name}
+              {row.holder && (
+                <>
+                  {' '}
+                  <span className="gs-named-by">{HW.invitationHolder}</span>
+                </>
+              )}
             </label>
           ))}
         </fieldset>
@@ -853,7 +1038,7 @@ export function AddForm({
   const lines = tried ? linesOf(values, groups) : {};
 
   function change(next: Partial<Values>): void {
-    setValues((was) => ({ ...was, ...next }));
+    setValues((was) => settledPlaces({ ...was, ...next }));
     if (next.name != null) setDuplicate(false);
   }
 

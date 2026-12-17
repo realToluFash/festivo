@@ -23,6 +23,7 @@ import {
   copiedVariants,
   jollofVariants,
   libraryJollof,
+  moneyLine,
   sixWays,
   twoWays,
   variant,
@@ -57,6 +58,14 @@ import { HOME_READER, linkedItems, timeOf } from './schedule.ts';
 import { type Close, type PicksDates, SAMPLE_PICKS, closeOf } from './picksClose.ts';
 import type { DemoLink } from './settings.ts';
 import { type MenuChange, addedAllergens, pickedWithAdded, recordedOf } from './menuChange.ts';
+import {
+  type DietaryStart,
+  allSuitPeople,
+  dietaryStart,
+  noNeedsPeople,
+  oneCoursePeople,
+  otherPeople,
+} from './dietarySample.ts';
 
 /** sc-3902's event Menu at a desk and in a narrow web window (board Menu, page e32): courses in order, and the dishes on each. */
 export const COURSE_MAX = 10;
@@ -78,8 +87,11 @@ export interface EvDish {
   pickers: readonly Picker[];
   /** sc-3903: a dish with variants; its picks are on them. */
   variants?: readonly Variant[];
-  /** The Cost a fold leaves the dish with, from the variant that stays. */
+  /** sc-100: a dish without variants' Cost per cover, in the event's currency; a fold leaves it the staying variant's. */
   cost?: Price | null;
+  /** sc-100: the library's Last price was in this other currency, so the Cost arrived blank. */
+  pricedIn?: string | null;
+  filled?: boolean;
   /** sc-3904: the questions guests answer inside the dish. */
   choices?: readonly Choice[];
 }
@@ -159,7 +171,7 @@ export const CW = {
   suggested: ['Starter', 'Main', 'Dessert'] as const,
   servedAt: 'Served at',
   optional: 'Optional',
-  servedHelp: '24-hour, in the event’s time zone (Lagos), like 20:30.',
+  servedHelp: '24-hour, in the event’s time zone (London), like 20:30.',
   goesLast: 'A new course goes last. Move it up or down once it is added.',
   courseBlank: 'Enter the course’s name.',
   courseLong: 'Shorten the name to 60 characters or fewer.',
@@ -182,12 +194,30 @@ export const CW = {
   addAria: (name: string) => `Add ${name}`,
   onCourse: 'On this course',
   addedTo: (dish: string, course: string) => `${dish} added to ${course}.`,
+  setTheCost: 'Set the cost',
   addedSaved: (dish: string, course: string) =>
     `${dish} added to ${course}. Also saved to the menu library.`,
   onlyEvent: 'Only for this event',
   alsoLibrary: 'Also saved to the menu library, so other events can use it.',
   notLibrary: 'Not saved to the menu library. It stays on this event only.',
   copyOnly: 'This changes this event’s copy only. The library keeps its own.',
+  costSection: 'Cost',
+  costPerCover: 'Cost per cover',
+  noCostYet: 'No cost yet',
+  costBlank: 'Leave blank if the cost is unknown. Enter 0 if the dish is free.',
+  costFilled: 'Filled from the library’s last price. Change it if this caterer quoted differently.',
+  pricedInTyped: (code: string) => `Last priced in ${code}. Nothing is converted.`,
+  costLock: 'Only people who can see budgets see costs. Guests never do.',
+  toLibrary: 'Also make this the library’s last price',
+  toLibraryReplaces: (money: string) =>
+    `Replaces ${money}. Events already using this dish keep their own cost.`,
+  toLibraryNone:
+    'The library has no last price for it yet. Events already using it keep their own cost.',
+  costSaved: (dish: string, money: string) => `${dish} now costs ${money} a cover at this event.`,
+  libraryStays: (money: string) => `Its last price in the library stays ${money}.`,
+  costToLibrary: (dish: string, money: string) =>
+    `${dish} now costs ${money} a cover at this event, and that is its last price in the library.`,
+  costCleared: (dish: string) => `${dish} has no cost at this event now.`,
   eventOnly: 'This dish is only on this event’s menu. The menu library has no copy of it.',
   removeAsk: (dish: string, course: string, inLibrary: boolean) =>
     `Remove ${dish} from ${course}? ${
@@ -346,7 +376,7 @@ export function withDishes(
 let copies = 0;
 
 /** The event's own copy of a library dish: what it is now, and nothing that later changes the library reaches it. */
-export function copyOf(dish: LibDish, id?: string): EvDish {
+export function copyOf(dish: LibDish, id?: string, currency: string = EVENT_CURRENCY): EvDish {
   copies += 1;
   const copyId = id ?? `ev-${dish.id}-${copies}`;
 
@@ -359,9 +389,28 @@ export function copyOf(dish: LibDish, id?: string): EvDish {
     libraryId: dish.id,
     pickers: [],
     ...(dish.variants == null || dish.variants.length === 0
-      ? {}
-      : { variants: copiedVariants(dish.variants, EVENT_CURRENCY, copyId) }),
+      ? costFromLibrary(dish.price, currency)
+      : { variants: copiedVariants(dish.variants, currency, copyId) }),
   };
+}
+
+/** sc-100: a dish that takes variants loses its Cost, and each variant starts blank. */
+export const withoutCost = (dish: EvDish): EvDish => ({
+  ...dish,
+  cost: null,
+  pricedIn: null,
+  filled: false,
+});
+
+/** sc-100: a Last price in the event's currency becomes the copy's Cost; one in another is never converted, and leaves it blank. */
+export function costFromLibrary(
+  price: Price | null,
+  currency: string,
+): Pick<EvDish, 'cost' | 'pricedIn' | 'filled'> {
+  if (price == null) return {};
+  if (price.currency === currency) return { cost: price, filled: true };
+
+  return { pricedIn: price.currency };
 }
 
 export function newCourse(name: string, servedAt: string | null): EvCourse {
@@ -370,7 +419,12 @@ export function newCourse(name: string, servedAt: string | null): EvCourse {
   return { id: `k-new-${copies}`, name, servedAt, answer: 'choose', skip: false, dishes: [] };
 }
 
-export function newDish(form: DishForm, onlyEvent: boolean): EvDish {
+export function newDish(
+  form: DishForm,
+  onlyEvent: boolean,
+  lastPrice: Price | null = null,
+  currency: string = EVENT_CURRENCY,
+): EvDish {
   copies += 1;
 
   return {
@@ -381,7 +435,44 @@ export function newDish(form: DishForm, onlyEvent: boolean): EvDish {
     diets: form.diets.slice(),
     libraryId: onlyEvent ? null : `d-new-${copies}`,
     pickers: [],
+    ...(onlyEvent ? {} : costFromLibrary(lastPrice, currency)),
   };
+}
+
+export interface LibraryPrice {
+  inLibrary: boolean;
+  price: Price | null;
+}
+
+/** sc-100: Also make this the library’s last price shows only when the typed Cost would change the library's. */
+export function offersLibrary(cost: Price | null, library: LibraryPrice): boolean {
+  if (!library.inLibrary || cost == null) return false;
+  const was = library.price;
+
+  return was == null || was.currency !== cost.currency || was.minor !== cost.minor;
+}
+
+const samePrice = (a: Price | null | undefined, b: Price | null | undefined): boolean =>
+  (a ?? null) === null
+    ? (b ?? null) === null
+    : b != null && a?.minor === b.minor && a.currency === b.currency;
+
+export function costSavedLine(
+  dish: string,
+  was: Price | null,
+  cost: Price | null,
+  { toLibrary, library, lang }: { toLibrary: boolean; library: LibraryPrice; lang: Lang },
+): string | null {
+  if (samePrice(was, cost) && !toLibrary) return null;
+  if (cost == null) return CW.costCleared(dish);
+  const money = moneyLine(cost, lang);
+  if (toLibrary) return CW.costToLibrary(dish, money);
+  const stays =
+    library.inLibrary && library.price != null && offersLibrary(cost, library)
+      ? ` ${CW.libraryStays(moneyLine(library.price, lang))}`
+      : '';
+
+  return `${CW.costSaved(dish, money)}${stays}`;
 }
 
 export const onCourse = (course: EvCourse, libraryId: string): boolean =>
@@ -471,6 +562,50 @@ function unlinkedMain(): EvCourse[] {
   );
 }
 
+export function costLibrary(): LibDish[] {
+  return SAMPLE_DISHES.map((one) =>
+    one.id === 'd-suya' ? { ...one, price: { minor: 1400, currency: EVENT_CURRENCY } } : one,
+  );
+}
+
+function costCourses(suya: Partial<EvDish> = {}): EvCourse[] {
+  const lastPrice = (id: string) => costLibrary().find((one) => one.id === id)?.price ?? null;
+  const wrap: EvDish = {
+    ...SUYA_WRAP,
+    id: 'k4-wrap',
+    pickers: [],
+    variants: beefWays().map((one) => ({ ...one, id: `k4-${one.id}`, price: null, pickers: [] })),
+  };
+
+  return sampleCourses().map((one) =>
+    one.id === 'k1'
+      ? {
+          ...one,
+          answer: 'choose',
+          dishes: [
+            from('d-pepper', 'k1-pepper'),
+            {
+              ...from('d-suya', 'k1-suya'),
+              ...costFromLibrary(lastPrice('d-suya'), EVENT_CURRENCY),
+              ...suya,
+            },
+          ],
+        }
+      : one.id === 'k4'
+        ? {
+            ...one,
+            dishes: [
+              {
+                ...from('d-coconut', 'k4-coconut'),
+                ...costFromLibrary(lastPrice('d-coconut'), EVENT_CURRENCY),
+              },
+              wrap,
+            ],
+          }
+        : one,
+  );
+}
+
 export function sampleCourses(): EvCourse[] {
   return [
     course('k1', 'Starter', '18:30', [from('d-pepper', 'k1-pepper')], { answer: 'same' }),
@@ -541,6 +676,15 @@ export function picksCourses(): EvCourse[] {
     { 'k2-coconut': (dish) => ({ ...dish, choices: [sideChoice(false)] }) },
     variantCourses(),
   );
+}
+
+/** sc-3916's sample menu: Jollof rice in its variants, two for children only; Coconut rice asking a side; Zobo sorbet with Allergens not stated, so the optional Dessert warns. */
+export function dietaryCourses(stated = false): EvCourse[] {
+  return changed({
+    'k2-jollof': ways(jollofVariants()),
+    'k2-coconut': (dish) => ({ ...dish, choices: [sideChoice(false)] }),
+    'k3-zobo': (dish) => (stated ? dish : { ...dish, contains: null }),
+  });
 }
 
 /** Main as a set course of Jollof rice alone, nobody having picked it. */
@@ -694,6 +838,7 @@ export type Opened =
       courseId: string;
       dishId: string;
       form?: Partial<DishForm>;
+      toLibrary?: boolean;
       press?: boolean;
     }
   | {
@@ -758,6 +903,8 @@ export interface CoursesStart {
   system: 'none' | 'loading' | 'refreshing' | 'offline' | 'cannotReach' | 'noAccess' | 'gone';
   /** The next save or action fails: no connection, or a role that lost menu.manage. */
   failing: 'none' | 'network' | 'forbidden';
+  /** sc-100: somebody changed the event's currency to this after the open form was opened, so its Cost is refused once. */
+  currencyNow?: string;
   /** The menu library Add dish lists, when a state needs one with variants. */
   library?: readonly LibDish[];
   /** The menu has loaded and the library Add dish lists has not yet. */
@@ -783,6 +930,8 @@ export interface CoursesStart {
   pastDate?: boolean;
   /** sc-4009: the courses fired for any table, by course id. */
   fired?: Readonly<Record<string, FiredCourse>>;
+  /** sc-3916: Dietary needs under the title, its top line, and each warned course's own warnings. */
+  dietary?: DietaryStart | null;
 }
 
 function start(over: Partial<CoursesStart> & { name: string; note: string }): CoursesStart {
@@ -906,7 +1055,7 @@ const fired = (over: Partial<CoursesStart> & { name: string; note: string }): Co
 const AFTER_DATE: PicksDates = { ...SAMPLE_PICKS, today: '2026-10-17', own: STARTER_OWN };
 
 const SIDEBAR_NOTE =
-  ' The sidebar keeps sc-3902’s sample event; the close dates are the picks sample’s, an event starting Saturday, Nov 14 at 16:00, Lagos time.';
+  ' The sidebar keeps sc-3902’s sample event; the close dates are the picks sample’s, an event starting Saturday, Nov 14 at 16:00, London time.';
 
 const STATES = {
   menuPicks: () =>
@@ -2481,6 +2630,191 @@ const STATES = {
       note: 'Every Dessert dish waits on a draft choice: No finished dish · not shown to guests, and 2 of 4 courses ready.',
       courses: dessertDrafts(true),
     }),
+  dietary: () =>
+    start({
+      name: 'Dietary needs, a tie in counts (sc-3916)',
+      note: 'Under the title: 2 milk and 2 peanuts (allergies) above 2 vegan (diet). Dessert, which guests may skip, has nothing for the gluten and milk allergies, and Main nothing kosher: the top line counts 2 courses, and each repeats its warnings. Starter is Everyone gets the same, so it says suits or does not suit and warns nothing.',
+      courses: dietaryCourses(),
+      dietary: dietaryStart(),
+    }),
+  dietaryOneCourse: () =>
+    start({
+      name: 'Dietary needs, a warning on one course (sc-3916)',
+      note: 'No kosher guest: only Dessert warns, and the top line is singular. See dietary needs moves focus to the section’s heading.',
+      courses: dietaryCourses(),
+      dietary: dietaryStart({ people: oneCoursePeople() }),
+    }),
+  dietaryNames: () =>
+    start({
+      name: 'Dietary needs, names shown (sc-3916)',
+      note: 'With guests.manage: Show names opened on 3 gluten (coeliac).',
+      courses: dietaryCourses(),
+      dietary: dietaryStart({ open: ['allergen-gluten'] }),
+    }),
+  dietaryCountsOnly: () =>
+    start({
+      name: 'Dietary needs, counts only (sc-3916)',
+      note: 'Without guests.manage: no Show names, and one line says names are shown to people who can manage guests.',
+      courses: dietaryCourses(),
+      dietary: dietaryStart({ names: false, people: otherPeople() }),
+    }),
+  dietaryOther: () =>
+    start({
+      name: 'Dietary needs, with other needs (sc-3916)',
+      note: 'Two guests wrote their own: 3 other needs, last, not checked against the menu; Show names opened on it gives each person and their words.',
+      courses: dietaryCourses(),
+      dietary: dietaryStart({ people: otherPeople(), open: ['other'] }),
+    }),
+  dietaryAllSuit: () =>
+    start({
+      name: 'Dietary needs, all suit (sc-3916)',
+      note: 'Zobo sorbet states its allergens and every need has a dish on every course: no warning, no top line.',
+      courses: dietaryCourses(true),
+      dietary: dietaryStart({ people: allSuitPeople() }),
+    }),
+  dietaryNone: () =>
+    start({
+      name: 'Dietary needs, none recorded (sc-3916)',
+      note: 'Nobody coming has a need on their record.',
+      courses: dietaryCourses(),
+      dietary: dietaryStart({ people: noNeedsPeople() }),
+    }),
+  dietaryNoCourses: () =>
+    start({
+      name: 'Dietary needs, no courses yet (sc-3916)',
+      note: 'Each need shows its count and no course lines.',
+      courses: [],
+      dietary: dietaryStart(),
+    }),
+  dietaryLoading: () =>
+    start({
+      name: 'Dietary needs, loading (sc-3916)',
+      note: 'The menu has loaded and the section has not.',
+      courses: dietaryCourses(),
+      dietary: dietaryStart({ loading: true }),
+    }),
+  dietaryFailed: () =>
+    start({
+      name: 'Dietary needs, did not load (sc-3916)',
+      note: 'The menu has loaded and the section’s first read failed: no figures, no top line, no warnings on the courses. Try again loads them.',
+      courses: dietaryCourses(),
+      dietary: dietaryStart({ fails: 'first' }),
+    }),
+  dietaryStale: () =>
+    start({
+      name: 'Dietary needs, not up to date (sc-3916)',
+      note: 'The section loaded at 19:42 and a later read failed: the figures, the top line and the warnings are kept, with a line saying when they are from.',
+      courses: dietaryCourses(),
+      dietary: dietaryStart({ fails: 'refresh' }),
+    }),
+  costFilled: () =>
+    start({
+      name: 'Edit dish, a cost filled from the library',
+      note: 'Beef suya skewers came from the library at EUR 14.00, the event’s currency: Cost per cover arrives filled and says so. It matches the library, so there is no checkbox until it changes.',
+      courses: costCourses(),
+      library: costLibrary(),
+      opened: { kind: 'editDish', courseId: 'k1', dishId: 'k1-suya' },
+    }),
+  costOther: () =>
+    start({
+      name: 'Edit dish, last priced in another currency',
+      note: 'Coconut rice was last priced in GBP: the field is blank and says so. Nothing is converted. Type a cost and the line says so, and the checkbox offers it to the library.',
+      courses: costCourses(),
+      library: costLibrary(),
+      opened: { kind: 'editDish', courseId: 'k4', dishId: 'k4-coconut' },
+    }),
+  costUnpriced: () =>
+    start({
+      name: 'Edit dish, unpriced',
+      note: 'Catfish pepper soup has no last price: No cost yet, and blank is unpriced, not 0. Type one and the checkbox offers it to the library.',
+      courses: costCourses(),
+      library: costLibrary(),
+      opened: { kind: 'editDish', courseId: 'k1', dishId: 'k1-pepper' },
+    }),
+  costToLibrary: () =>
+    start({
+      name: 'Edit dish, a new cost and the library checkbox',
+      note: 'EUR 16.00 typed against the library’s EUR 14.00: Also make this the library’s last price, ticked, saying what it replaces.',
+      courses: costCourses(),
+      library: costLibrary(),
+      opened: {
+        kind: 'editDish',
+        courseId: 'k1',
+        dishId: 'k1-suya',
+        form: { amount: '16.00' },
+        toLibrary: true,
+      },
+    }),
+  costWrong: () =>
+    start({
+      name: 'Edit dish, the cost is not a number',
+      note: 'Save changes pressed on “16,5O”: the line under the field, focus on it, and nothing saved.',
+      courses: costCourses(),
+      library: costLibrary(),
+      opened: {
+        kind: 'editDish',
+        courseId: 'k1',
+        dishId: 'k1-suya',
+        form: { amount: '16,5O' },
+        press: true,
+      },
+    }),
+  costStale: () =>
+    start({
+      name: 'Edit dish, the event’s currency changed meanwhile',
+      note: 'Opened in EUR; somebody has since made the event GBP. Save changes is refused once (422): the number stays, the prefix turns GBP and the line says so. Save again saves GBP 16.00.',
+      courses: costCourses(),
+      library: costLibrary(),
+      currencyNow: 'GBP',
+      opened: {
+        kind: 'editDish',
+        courseId: 'k1',
+        dishId: 'k1-pepper',
+        form: { amount: '16.00', currency: EVENT_CURRENCY },
+      },
+    }),
+  costStaleVariant: () =>
+    start({
+      name: 'Edit a variant, the event’s currency changed meanwhile',
+      note: 'Beef’s Cost typed in EUR; the event is GBP now. Save is refused once (422) the same way: the number stays, the prefix turns GBP, focus on the field.',
+      courses: costCourses(),
+      library: costLibrary(),
+      currencyNow: 'GBP',
+      opened: {
+        kind: 'variants',
+        courseId: 'k4',
+        dishId: 'k4-wrap',
+        mode: 'edit',
+        variantId: 'k4-v-beef',
+        forms: [{ amount: '12.00', currency: EVENT_CURRENCY }],
+      },
+    }),
+  costSaved: () =>
+    start({
+      name: 'Edit dish, the cost saved',
+      note: 'The library keeps its own: the line says what it stays at.',
+      courses: costCourses({ cost: { minor: 1600, currency: EVENT_CURRENCY }, filled: false }),
+      library: costLibrary(),
+      said: `${CW.costSaved('Beef suya skewers', 'EUR 16.00')} ${CW.libraryStays('EUR 14.00')}`,
+    }),
+  costSavedLibrary: () =>
+    start({
+      name: 'Edit dish, the cost saved to the library too',
+      note: 'Ticked: the library’s Last price is EUR 16.00 now. Other events keep their own cost.',
+      courses: costCourses({ cost: { minor: 1600, currency: EVENT_CURRENCY }, filled: false }),
+      library: costLibrary().map((one) =>
+        one.id === 'd-suya' ? { ...one, price: { minor: 1600, currency: EVENT_CURRENCY } } : one,
+      ),
+      said: CW.costToLibrary('Beef suya skewers', 'EUR 16.00'),
+    }),
+  costAddLibrary: () =>
+    start({
+      name: 'Add dish, from a library priced in EUR and GBP',
+      note: 'Add Beef suya skewers and its Cost is filled; add Jollof rice and the line under Added says it was last priced in GBP, with Set the cost, which opens Edit dish on it at Cost per cover. Edit dish shows either.',
+      courses: costCourses(),
+      library: costLibrary(),
+      opened: { kind: 'addDish', courseId: 'k3', tab: 'library' },
+    }),
   courseOneFinished: () =>
     start({
       name: 'A course with one finished dish',
@@ -2557,6 +2891,24 @@ export const COURSES_PAGES: readonly { name: string; states: readonly DemoLink[]
         'defaultRemoveVariant',
         'defaultRemoveOption',
         'defaultAsksNothing',
+      ] as const
+    ).map(link),
+  },
+  {
+    name: 'Dietary needs (sc-3916)',
+    states: (
+      [
+        'dietary',
+        'dietaryOneCourse',
+        'dietaryNames',
+        'dietaryCountsOnly',
+        'dietaryOther',
+        'dietaryAllSuit',
+        'dietaryNone',
+        'dietaryNoCourses',
+        'dietaryLoading',
+        'dietaryFailed',
+        'dietaryStale',
       ] as const
     ).map(link),
   },
@@ -2676,6 +3028,26 @@ export const COURSES_PAGES: readonly { name: string; states: readonly DemoLink[]
     states: (
       ['setCourseWay', 'setCourseChildren', 'libToAdd', 'libAdded', 'libAddedOther'] as const
     ).map(link),
+  },
+  {
+    name: 'A dish’s cost (sc-100)',
+    states: [
+      ...(
+        [
+          'costFilled',
+          'costOther',
+          'costUnpriced',
+          'costToLibrary',
+          'costWrong',
+          'costStale',
+          'costStaleVariant',
+          'costSaved',
+          'costSavedLibrary',
+          'costAddLibrary',
+        ] as const
+      ).map(link),
+      { to: coursesAt('costFilled', '&budget=no'), name: 'Edit dish, without budget.read' },
+    ],
   },
   {
     name: 'Variants: the system’s states',

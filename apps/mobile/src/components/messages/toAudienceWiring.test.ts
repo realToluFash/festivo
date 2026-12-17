@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 const read = (file: string) => readFileSync(join('src', 'components', 'messages', file), 'utf8');
 const page = read('EventMessages.tsx');
 const audience = read('ToAudience.tsx');
+const panels = read('ToPanels.tsx');
 const part = (text: string, from: string, to: string) =>
   text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from)));
 
@@ -64,5 +65,11 @@ describe('To in the app (sc-31556)', () => {
     expect(arrival).toContain("onTo({ kind: 'chosen', ids: memory });");
     expect(arrival).toContain("first: 'find'");
     expect(audience).toContain('}, [guestsLoaded, open, panel.kind, memory, onTo]);');
+  });
+
+  it('opens Save this audience and Rename with the name field focused and its keys up (#151425)', () => {
+    const field = part(panels, '<TextField\n          ref={fieldRef}', '/>');
+
+    expect(field).toMatch(/\n\s*autoFocus\n/);
   });
 });

@@ -54,7 +54,7 @@ describe('Paste code on the web (sc-99215)', () => {
   });
 
   it('says Nothing to paste for a phone number and leaves the field as it was, until the person types', async () => {
-    copied(() => Promise.resolve('+234 801 234 5678'));
+    copied(() => Promise.resolve('+44 7700 900142'));
     render(<Board />);
     const field = screen.getByLabelText('Code from WhatsApp');
     fireEvent.change(field, { target: { value: '12' } });

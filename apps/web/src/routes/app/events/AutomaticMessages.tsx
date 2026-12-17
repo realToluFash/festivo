@@ -1,4 +1,9 @@
-import type { AutomaticMessageRow } from '@soirely/api-client';
+import type {
+  AutomaticMessageRow,
+  AutomaticMessages,
+  BeforeYouComeRow,
+  CreditsWarning,
+} from '@soirely/api-client';
 import { formatWallClock } from '@soirely/domain';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,7 +15,8 @@ import { useDialogKeys } from '../../../dialogFocus.ts';
 import { dateLocale } from '../../../i18n/index.ts';
 import { meshFor } from '../../../mesh.ts';
 import { offButton } from '../../../offButton.ts';
-import { type CardLoad, remindersOf, shownOn } from './automaticMessages.ts';
+import { type Asking, type CardLoad, beforeOf, remindersOf, shownOn } from './automaticMessages.ts';
+import { CreditsRowMark } from './CreditsBanners.tsx';
 import { BellRow } from './MessagesBellRow.tsx';
 import '../../../components/GeneralParts.css';
 import './automaticMessages.css';
@@ -66,6 +72,8 @@ export function AutomaticRow({
   );
 }
 
+const BONE_ROWS = ['reminders', 'beforeYouCome'] as const;
+
 /** The card while it loads; while the event itself loads, the frame says so instead, and the card says nothing (sc-130910). */
 export function CardBones({ status }: { status: string | null }) {
   const { t } = useTranslation();
@@ -84,11 +92,13 @@ export function CardBones({ status }: { status: string | null }) {
           </p>
         )}
         <ul className="am-rows" aria-hidden="true">
-          <li className="am-row am-bones">
-            <span className="am-bone am-bone-title" />
-            <span className="am-bone am-bone-line" />
-            <span className="am-bone am-bone-inset" />
-          </li>
+          {BONE_ROWS.map((key) => (
+            <li key={key} className="am-row am-bones">
+              <span className="am-bone am-bone-title" />
+              <span className="am-bone am-bone-line" />
+              <span className="am-bone am-bone-inset" />
+            </li>
+          ))}
         </ul>
       </section>
     </div>
@@ -102,6 +112,7 @@ export function AutomaticCard({
   whyId,
   asking,
   onPress,
+  onPressTexts,
   onKeep,
   onTurnOff,
   onAgain,
@@ -110,8 +121,9 @@ export function AutomaticCard({
   load: CardLoad;
   manage: boolean;
   whyId: string;
-  asking: boolean;
-  onPress: (row: AutomaticMessageRow) => void;
+  asking: Asking | null;
+  onPress: (row: AutomaticMessageRow | BeforeYouComeRow) => void;
+  onPressTexts: (row: AutomaticMessageRow | BeforeYouComeRow) => void;
   onKeep: () => void;
   onTurnOff: () => void;
   onAgain: () => void;
@@ -139,6 +151,7 @@ export function AutomaticCard({
     );
 
   const row = load.kind === 'loaded' ? remindersOf(load.card) : null;
+  const before = load.kind === 'loaded' ? beforeOf(load.card) : null;
 
   if (load.kind === 'loading' || row == null)
     return <CardBones status={t('eventMessages.automatic.loading')} />;
@@ -167,35 +180,74 @@ export function AutomaticCard({
           <RemindersRow
             eventId={eventId}
             row={row}
+            warning={warned(load.card, 'reminders')}
             manage={manage}
             whyId={whyId}
             onPress={onPress}
+            onPressTexts={onPressTexts}
           />
+          {before != null && (
+            <BeforeRow
+              row={before}
+              warning={warned(load.card, 'beforeYouCome')}
+              manage={manage}
+              whyId={whyId}
+              onPress={onPress}
+              onPressTexts={onPressTexts}
+            />
+          )}
         </ul>
         <p className="am-footer">{t('eventMessages.automatic.footerByInvitation')}</p>
       </section>
-      {asking && <TurnOff waiting={row.waiting} onKeep={onKeep} onTurnOff={onTurnOff} />}
+      {asking === 'reminders' && (
+        <TurnOff
+          title={t('eventMessages.automatic.remindersTitle')}
+          body={t('eventMessages.automatic.remindersBody', { count: row.waiting })}
+          onKeep={onKeep}
+          onTurnOff={onTurnOff}
+        />
+      )}
+      {asking === 'beforeYouCome' && before != null && (
+        <TurnOff
+          title={t('eventMessages.automatic.beforeTitle')}
+          body={t('eventMessages.automatic.beforeBody', { count: before.waiting })}
+          onKeep={onKeep}
+          onTurnOff={onTurnOff}
+        />
+      )}
     </div>
   );
+}
+
+function warned(
+  card: AutomaticMessages,
+  message: CreditsWarning['message'],
+): CreditsWarning | null {
+  return (card.creditsWarnings ?? []).find((one) => one.message === message) ?? null;
 }
 
 function RemindersRow({
   eventId,
   row,
+  warning,
   manage,
   whyId,
   onPress,
+  onPressTexts,
 }: {
   eventId: string;
   row: AutomaticMessageRow;
+  warning: CreditsWarning | null;
   manage: boolean;
   whyId: string;
   onPress: (row: AutomaticMessageRow) => void;
+  onPressTexts: (row: AutomaticMessageRow) => void;
 }) {
   const { t } = useTranslation();
   const name = t('eventMessages.automatic.reminders');
   const on = shownOn(row);
   const off = !row.available || !manage;
+  const marked = on && row.texts && warning != null ? warning : null;
 
   return (
     <li className="am-row">
@@ -232,6 +284,19 @@ function RemindersRow({
           {t('eventMessages.automatic.time', { time: formatWallClock(row.time, dateLocale()) })}
         </p>
       </div>
+      {on && (
+        <TextsSwitch
+          name={t('eventMessages.automatic.remindersTexts')}
+          on={row.texts}
+          credits={row.textsCredits}
+          creditsId="am-reminders-paid-credits"
+          focusAt="switch:remindersTexts"
+          told={[manage ? null : whyId, marked == null ? null : 'am-reminders-mark']}
+          off={off}
+          onPress={() => onPressTexts(row)}
+        />
+      )}
+      {marked != null && <CreditsRowMark warning={marked} id="am-reminders-mark" />}
       {on && row.next != null && (
         <p className="am-inset am-next">
           <Glyph name="clock" size={16} weight={2.2} />
@@ -253,12 +318,158 @@ function RemindersRow({
   );
 }
 
+/** A row's second switch, its paid channels (sc-4329, sc-163997): pressed either way it asks nothing, and its figure is what it adds or would add. */
+function TextsSwitch({
+  name,
+  on,
+  credits,
+  creditsId,
+  focusAt,
+  told,
+  off,
+  onPress,
+}: {
+  name: string;
+  on: boolean;
+  credits: number | null | undefined;
+  creditsId: string;
+  focusAt: string;
+  told: (string | null)[];
+  off: boolean;
+  onPress: () => void;
+}) {
+  const { t } = useTranslation();
+  const shown = credits != null && credits > 0 ? credits : null;
+  const describedBy = [...told, shown == null ? null : creditsId].filter(Boolean).join(' ');
+
+  return (
+    <div className="am-inset am-paid">
+      <button
+        type="button"
+        role="switch"
+        className="general-switch am-switch am-paid-switch"
+        aria-checked={on}
+        aria-describedby={describedBy === '' ? undefined : describedBy}
+        data-focus={focusAt}
+        data-dim={off || undefined}
+        {...offButton(off, { dim: false })}
+        onClick={onPress}
+      >
+        <span className="am-paid-name">{name}</span>
+        <span className="am-paid-control" aria-hidden="true">
+          <span className="general-track">
+            <span className="general-knob" />
+          </span>
+          <span className="general-word">
+            {on ? t('eventMessages.automatic.on') : t('eventMessages.automatic.off')}
+          </span>
+        </span>
+      </button>
+      {shown != null && (
+        <span id={creditsId} className="am-paid-credits">
+          <Glyph name="coin" size={16} weight={2.2} />
+          {t('eventMessages.automatic.credits', { count: shown })}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Before you come (sc-4329): its second switch asks nothing either way and shows only while the row is on; it keeps its value while the row is off. */
+function BeforeRow({
+  row,
+  warning,
+  manage,
+  whyId,
+  onPress,
+  onPressTexts,
+}: {
+  row: BeforeYouComeRow;
+  warning: CreditsWarning | null;
+  manage: boolean;
+  whyId: string;
+  onPress: (row: BeforeYouComeRow) => void;
+  onPressTexts: (row: BeforeYouComeRow) => void;
+}) {
+  const { t } = useTranslation();
+  const name = t('eventMessages.automatic.before');
+  const on = shownOn(row);
+  const off = !row.available || !manage;
+  const marked = on && row.texts && warning != null ? warning : null;
+
+  return (
+    <li className="am-row">
+      <div className="am-row-top">
+        <h3 className="am-name">{name}</h3>
+        <button
+          type="button"
+          role="switch"
+          className="general-switch am-switch"
+          aria-checked={on}
+          aria-label={name}
+          aria-describedby={manage ? 'am-before-when' : `${whyId} am-before-when`}
+          data-focus="switch:beforeYouCome"
+          data-dim={off || undefined}
+          {...offButton(off, { dim: false })}
+          onClick={() => onPress(row)}
+        >
+          <span className="general-track" aria-hidden="true">
+            <span className="general-knob" />
+          </span>
+          <span className="general-word" aria-hidden="true">
+            {on ? t('eventMessages.automatic.on') : t('eventMessages.automatic.off')}
+          </span>
+        </button>
+      </div>
+      <div id="am-before-when" className="am-words">
+        <p className="am-line">{t('eventMessages.automatic.beforeWhen')}</p>
+        <p className="am-line">
+          {t('eventMessages.automatic.time', { time: formatWallClock(row.time, dateLocale()) })}
+        </p>
+      </div>
+      {on && (
+        <TextsSwitch
+          name={t('eventMessages.automatic.beforeTexts')}
+          on={row.texts}
+          credits={row.textsCredits}
+          creditsId="am-paid-credits"
+          focusAt="switch:beforeYouComeTexts"
+          told={[manage ? null : whyId, marked == null ? null : 'am-before-mark']}
+          off={off}
+          onPress={() => onPressTexts(row)}
+        />
+      )}
+      {marked != null && <CreditsRowMark warning={marked} id="am-before-mark" />}
+      {on && row.sent != null && (
+        <p className="am-inset am-next">
+          <Glyph name="tick" size={16} weight={2.4} />
+          {t('eventMessages.automatic.gone', {
+            date: nextDay(row.sent.date),
+            count: row.sent.count,
+          })}
+        </p>
+      )}
+      {on && row.next != null && (
+        <p className="am-inset am-next">
+          <Glyph name="clock" size={16} weight={2.2} />
+          {t('eventMessages.automatic.next', {
+            date: nextDay(row.next.date),
+            count: row.next.count,
+          })}
+        </p>
+      )}
+    </li>
+  );
+}
+
 function TurnOff({
-  waiting,
+  title,
+  body,
   onKeep,
   onTurnOff,
 }: {
-  waiting: number;
+  title: string;
+  body: string;
   onKeep: () => void;
   onTurnOff: () => void;
 }) {
@@ -282,8 +493,8 @@ function TurnOff({
         tabIndex={-1}
       >
         <div className="dialog-heading">
-          <h2 id="am-off-title">{t('eventMessages.automatic.remindersTitle')}</h2>
-          <p id="am-off-line">{t('eventMessages.automatic.remindersBody', { count: waiting })}</p>
+          <h2 id="am-off-title">{title}</h2>
+          <p id="am-off-line">{body}</p>
         </div>
         <ActionPair
           className="dialog-actions"

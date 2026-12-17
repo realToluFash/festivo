@@ -37,9 +37,14 @@ import {
 import { GROUPS, chipWords, countIn, countOf, refusalOf, toLine, BOOK } from './messagesTo.ts';
 
 const ALL = { kind: 'all' } as const;
-const check = (to: Parameters<typeof inviteDraftOf>[0], again = false, ticks = INVITE_TICKS) =>
+const check = (
+  to: Parameters<typeof inviteDraftOf>[0],
+  again = false,
+  ticks = INVITE_TICKS,
+  remindersSms = false,
+) =>
   inviteCheck(
-    { to, ticks, invite: { note: '', again, wrong: false, pressed: false } },
+    { to, ticks, invite: { note: '', again, wrong: false, pressed: false, remindersSms } },
     BALANCE,
     GROUPS,
   );
@@ -107,7 +112,34 @@ describe('send invitations from the composer, the rules (sc-3971)', () => {
       whatsApp: null,
       instead: null,
       waits: null,
+      reminders: null,
+      tick: {
+        label: 'Also send Reminders to answer by SMS',
+        cost: 'Up to about 124 credits if nobody answers.',
+        missed: 'Without SMS, 1 guest with no email address will miss these reminders.',
+      },
     });
+  });
+
+  it('counts Reminders to answer for the guests it invites by SMS, and leaves it out with nothing texted (sc-5937)', () => {
+    const emailOnly = check(NOT_YET_INVITED, false, { email: true, sms: false, whatsApp: false });
+    const already = check(ALL);
+
+    if (emailOnly.kind !== 'check' || already.kind !== 'check') throw new Error('refused');
+    expect(emailOnly.reminders).toBeNull();
+    expect(emailOnly.tick).toBeNull();
+    expect(already.reminders).toBeNull();
+    expect(already.tick?.cost).toBe('Up to about 124 credits if nobody answers.');
+  });
+
+  it('shows sc-5937’s line and no checkbox once Reminders to answer go by SMS (sc-163997)', () => {
+    const on = check(NOT_YET_INVITED, false, INVITE_TICKS, true);
+
+    if (on.kind !== 'check') throw new Error('refused');
+    expect(on.tick).toBeNull();
+    expect(on.reminders).toBe(
+      'Reminders to answer then go out too. Their texts use up to about 124 credits if nobody answers.',
+    );
   });
 
   it('lists every one of the 87 already invited under See all, and everyone out of reach', () => {
@@ -286,7 +318,9 @@ describe('send invitations from the composer, the rules (sc-3971)', () => {
       title: 'Invitation',
       line: 'Sending in 7…',
     });
-    expect(rowOf(seedOf('inviteSent'), 'new', GROUPS).line).toBe('Reached 14 of 14');
+    expect(rowOf(seedOf('inviteSent'), 'new', GROUPS).line).toBe(
+      'To Guests who… Not yet invited · Folake Adeyemi · Email and SMS · Reached 14 of 14',
+    );
   });
 
   it('keeps l10n’s English, every plural with its one and its other', () => {

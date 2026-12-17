@@ -1,12 +1,13 @@
 import {
   ApiError,
+  type Companion,
   GUEST_ANSWERS,
   type Guest,
   type GuestAnswer,
   type GuestDetails,
 } from '@soirely/api-client';
 import { type Translate } from './eventWords.ts';
-import { type ReplyWord, blank, namedCount, shownReply } from './guestForm.ts';
+import { type ReplyWord, blank, companionNameOrNull, namedCount, shownReply } from './guestForm.ts';
 import { type Person } from './guestView.ts';
 import { formatPhone } from './phone.ts';
 
@@ -19,6 +20,22 @@ export const REPLY_KEY: Record<ReplyWord, string> = {
   notYetInvited: 'guestList.reply.notYetInvited',
   walkIn: 'guestList.reply.walkIn',
 };
+
+export function repliedKey(
+  guest: Pick<Guest, 'fromEmailLink' | 'whatsAppReplySource'>,
+  datedOnly = false,
+): string {
+  const prefix = datedOnly ? 'guestList.repliedOn' : 'guestList.replied';
+
+  switch (guest.whatsAppReplySource) {
+    case 'whatsAppButton':
+      return `${prefix}FromWhatsAppButton`;
+    case 'whatsAppLink':
+      return `${prefix}FromWhatsAppLink`;
+    default:
+      return guest.fromEmailLink === true ? `${prefix}FromEmailLink` : prefix;
+  }
+}
 
 export function replyDate(repliedAt: string, timeZone: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone }).format(
@@ -101,9 +118,52 @@ export function companionShown(
   const name = names[at];
 
   if (!blank(name ?? null)) return (name ?? '').trim();
-  const nth = names.slice(0, at + 1).filter((one) => blank(one)).length;
+  return blankCompanionShown(t, host, blankCompanionNumber(names, at));
+}
 
+function blankCompanionNumber(names: readonly (string | null)[], at: number): number {
+  return names.slice(0, at + 1).filter(blank).length;
+}
+
+function blankCompanionShown(t: Translate, host: string, nth: number): string {
   return nth > 1 ? t('guestList.guestOfNth', { host, nth }) : t('guestList.guestOf', { host });
+}
+
+export function companionFieldWords(
+  t: Translate,
+  holder: string,
+  names: readonly string[],
+  at: number,
+  label: string,
+): { placeholder: string; removeLabel: string; shown: string } {
+  const name = names[at]?.trim() ?? '';
+  const host = holder.trim();
+
+  if (host === '') {
+    const shown = name || label;
+
+    return {
+      placeholder: '',
+      removeLabel: t('guestList.removeNamed', { name: shown }),
+      shown,
+    };
+  }
+
+  if (name !== '') {
+    return { placeholder: name, removeLabel: t('guestList.removeNamed', { name }), shown: name };
+  }
+
+  const nth = blankCompanionNumber(names, at);
+  const shown = blankCompanionShown(t, host, nth);
+
+  return {
+    placeholder: shown,
+    removeLabel:
+      nth > 1
+        ? t('guestList.removeCompanionOfNth', { host, nth })
+        : t('guestList.removeCompanionOf', { host }),
+    shown,
+  };
 }
 
 /** Record a reply starts each companion as they are, never all ticked (sc-3787). */
@@ -145,7 +205,7 @@ export function rowWords(
       shown.invitation ??
       (guest.repliedAt == null
         ? word
-        : t(guest.fromEmailLink === true ? 'guestList.repliedFromEmailLink' : 'guestList.replied', {
+        : t(repliedKey(guest), {
             reply: word,
             date: replyDate(guest.repliedAt, timeZone, locale),
           }));
@@ -184,6 +244,12 @@ function withGroup(t: Translate, reply: string, guest: Guest, shown: RowLine): s
     : reply;
 }
 
+export function companionPlacesSummary(t: Translate, companions: readonly Companion[]): string {
+  const named = namedCount(companions.map(companionNameOrNull));
+
+  return t('guestList.companionsNamed', { count: companions.length, named });
+}
+
 function withPlaces(t: Translate, reply: string, guest: Guest, places: RowLine['places']): string {
   const count = guest.companions.length;
   if (places == null || count === 0) return reply;
@@ -193,9 +259,6 @@ function withPlaces(t: Translate, reply: string, guest: Guest, places: RowLine['
     places:
       places === 'counted'
         ? t('guestList.countCompanions', { count })
-        : t('guestList.companionsNamed', {
-            count,
-            named: namedCount(guest.companions.map((one) => one.fullName)),
-          }),
+        : companionPlacesSummary(t, guest.companions),
   });
 }

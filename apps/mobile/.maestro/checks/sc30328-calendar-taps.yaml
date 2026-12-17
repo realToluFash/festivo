@@ -13,7 +13,7 @@ appId: host.exp.Exponent
     timeout: 20000
 - takeScreenshot: today
 - tapOn:
-    text: 'Calendar'
+    text: '{{t:todayScreen.tab.calendar}}'
     index: 0
 - extendedWaitUntil:
     visible:

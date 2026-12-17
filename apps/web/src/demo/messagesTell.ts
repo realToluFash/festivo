@@ -1,20 +1,30 @@
+import { type Translate, tellWhatsAppHold } from '@soirely/domain';
+
 import { type SampleEvent, CLOCKS, sampleEvent } from './events.ts';
 import {
   type ConvoId,
   type Out,
   type Told,
+  DAY_LATER_FOR_TWO,
   EVENT_NAME,
   MW,
+  MIXED_GUESTS,
   NEW_PLACE,
+  NEW_PLACE_FOR_ALL,
   ROSEWOOD,
   SAMPLE_EVENT,
   STARTS_LATER,
   TELL,
+  changeId,
   changeOutOf,
   filled,
+  keepInbox,
+  keptInbox,
   many,
   toldOf,
+  usesKey,
 } from './messages.ts';
+import { waitWords } from './messagesSms.ts';
 import type { TellState } from './messagesTellStates.ts';
 
 export type TellKind =
@@ -46,7 +56,7 @@ export interface Figures {
 export interface Part {
   heading: string;
   lines: readonly string[];
-  who: string;
+  guests: number;
 }
 
 export interface Sheet {
@@ -146,6 +156,60 @@ const MENU_ONE: Figures = {
   balance: BALANCE,
 };
 
+/** An audience whose only paid channel is WhatsApp: four guests by WhatsApp, none by text (sc-171830, #175622). */
+const WHATSAPP_ONLY: Figures = {
+  ...STANDARD,
+  pills: [
+    { channel: 'email', count: 128 },
+    { channel: 'whatsApp', count: 4 },
+  ],
+  credits: 20,
+};
+
+/** The guests named on a send's changes: one by email and WhatsApp, one by text (sc-183315). */
+function namedFigures(count: number): Figures {
+  return {
+    count,
+    pills: [
+      { channel: 'email', count },
+      { channel: 'sms', count: Math.min(1, count) },
+      { channel: 'whatsApp', count: Math.min(1, count) },
+    ],
+    unreachable: [],
+    credits: 6,
+    balance: BALANCE,
+  };
+}
+
+/** Texts and email, no WhatsApp: the SMS-only hold (sc-4330, #182411). */
+const TEXTS_ONLY: Figures = {
+  ...STANDARD,
+  pills: [
+    { channel: 'email', count: 128 },
+    { channel: 'sms', count: 30 },
+  ],
+  credits: 30,
+  balance: 20,
+};
+
+/** Four guests reached by text alone: no email, no WhatsApp (sc-4330, #182411). */
+const TEXTS_NO_EMAIL: Figures = {
+  count: 4,
+  pills: [{ channel: 'sms', count: 4 }],
+  unreachable: [],
+  credits: 4,
+  balance: 3,
+};
+
+/** Four guests reached by WhatsApp alone: no email, no texts (sc-171830, #175688). */
+const WHATSAPP_NO_EMAIL: Figures = {
+  count: 4,
+  pills: [{ channel: 'whatsApp', count: 4 }],
+  unreachable: [],
+  credits: 10,
+  balance: 10,
+};
+
 const WHO: Record<TellKind, string | null> = {
   fields: MW.tellWho,
   pause: MW.tellWho,
@@ -181,7 +245,7 @@ export function toldOfKind(kind: Exclude<TellKind, 'fields'>, name = 'Kwame Mens
     case 'menu':
       return { kind, item: MW.itemMenu, line: filled(MW.menuLine, event) };
     case 'link':
-      return { kind, item: filled(MW.itemLink, { name }), line: filled(MW.linkLine, event) };
+      return { kind, name, item: filled(MW.itemLink, { name }), line: filled(MW.linkLine, event) };
   }
 }
 
@@ -197,16 +261,31 @@ function widest(kinds: readonly TellKind[]): Figures {
     .reduce((most, one) => (one.count > most.count ? one : most), FIGURES.menu);
 }
 
-/** One message for one kind, its lines a field each in the copy's order; changes for different guests each under their item with who gets them. */
+const groupOf = (told: Told): string => `${kindOf(told)}:${told.guests?.join('|') ?? ''}`;
+
+function guestsOf(told: Told): number {
+  return told.guests?.length ?? FIGURES[kindOf(told)].count;
+}
+
+/** Every guest a send's changes name, each once; null unless every change names its guests. */
+function namedOf(changes: readonly Told[]): Set<string> | null {
+  return changes.length > 0 && changes.every((told) => told.guests != null)
+    ? new Set(changes.flatMap((told) => told.guests ?? []))
+    : null;
+}
+
+/** One message for one audience, its lines a field each in the copy's order; changes for different guests each under their item with how many it is for. */
 export function sheetOf(changes: readonly Told[], figures: Figures | null = null): Sheet {
   const kinds = [...new Set(changes.map(kindOf))];
+  const groups = [...new Set(inOrder(changes).map(groupOf))];
+  const named = namedOf(changes);
   const hints = [
     MW.eachLanguage,
     ...(changes.some((told) => told.venue === true) ? [MW.addressAdded] : []),
     ...(kinds.includes('tables') ? [MW.tableAdded] : []),
   ];
 
-  if (kinds.length <= 1) {
+  if (groups.length <= 1) {
     const kind = kinds[0] ?? 'fields';
 
     return {
@@ -214,25 +293,30 @@ export function sheetOf(changes: readonly Told[], figures: Figures | null = null
       lines: inOrder(changes).map((told) => told.line),
       parts: null,
       hints,
-      figures: figures ?? FIGURES[kind],
+      figures: figures ?? (named == null ? FIGURES[kind] : namedFigures(named.size)),
     };
   }
 
   return {
     who: null,
     lines: [],
-    parts: kinds.map((kind) => {
-      const of = inOrder(changes.filter((told) => kindOf(told) === kind));
+    parts: groups.map((group) => {
+      const of = inOrder(changes.filter((told) => groupOf(told) === group));
+      const [first] = of;
 
       return {
         heading: of.map((told) => told.item).join(', '),
         lines: of.map((told) => told.line),
-        who: WHO[kind] ?? '',
+        guests: first == null ? 0 : guestsOf(first),
       };
     }),
     hints,
-    figures: figures ?? widest(kinds),
+    figures: figures ?? (named == null ? widest(kinds) : namedFigures(named.size)),
   };
+}
+
+export function guestsAffected(count: number | null): string {
+  return count == null ? MW.audienceUnknown : many('guestsAffected', count);
 }
 
 export function titleOf(figures: Figures | null): string {
@@ -241,6 +325,45 @@ export function titleOf(figures: Figures | null): string {
   return figures.name == null
     ? many('tellTitle', figures.count)
     : filled(MW.tellName, { name: figures.name });
+}
+
+export function creditsWords(figures: Figures): string {
+  const reaches = (channel: Pill['channel']) =>
+    figures.pills.some((pill) => pill.channel === channel && pill.count > 0);
+
+  return many(usesKey(reaches('sms'), reaches('whatsApp')), figures.credits);
+}
+
+export function heldWords(figures: Figures, t: Translate): string | null {
+  const count = figures.held ?? 0;
+  if (count <= 0) return null;
+
+  const reached = (channel: Pill['channel']) =>
+    figures.pills.find((pill) => pill.channel === channel)?.count ?? 0;
+  const toldByWhatsApp = reached('whatsApp');
+  const toldByTexts = reached('sms');
+  const hold = tellWhatsAppHold({
+    toldByEmail: reached('email'),
+    toldByTexts,
+    toldByWhatsApp,
+    textsHeld: 0,
+    whatsAppHeld: count,
+  });
+
+  if (hold != null) return t(`tellGuests.${hold.key}`, { count: hold.count });
+
+  if (toldByTexts === 0) return null;
+
+  return many(reached('email') > 0 ? 'textsHeld' : 'textsHeldNoEmail', count);
+}
+
+/** The quiet-hours line names exactly the paid channels in the audience, as the credits line does (sc-171830). */
+export function quietWords(figures: Figures): string | null {
+  if (figures.quiet == null) return null;
+  const reaches = (channel: Pill['channel']) =>
+    figures.pills.some((pill) => pill.channel === channel && pill.count > 0);
+
+  return waitWords(reaches('sms'), reaches('whatsApp'), figures.quiet.count, figures.quiet.time);
 }
 
 export function sentWords(figures: Figures): string {
@@ -358,6 +481,7 @@ export interface TellSeed {
 const START = STARTS_LATER;
 const PLACE = NEW_PLACE;
 const NOTE = 'Dinner is still at 20:00.';
+const DAY_ONE: Told = { ...DAY_LATER_FOR_TWO, guests: MIXED_GUESTS.slice(0, 1) };
 
 const SEEDS: Partial<Record<TellState, TellSeed>> = {
   tellPause: { page: 'paused', changes: [toldOfKind('pause')] },
@@ -374,6 +498,26 @@ const SEEDS: Partial<Record<TellState, TellSeed>> = {
     changes: [START],
     figures: { ...STANDARD, balance: 20, credits: 20, held: 14 },
   },
+  tellHeldWhatsApp: {
+    page: 'moved',
+    changes: [START],
+    figures: { ...WHATSAPP_ONLY, balance: 10, credits: 10, held: 2 },
+  },
+  tellHeldWhatsAppNoEmail: {
+    page: 'moved',
+    changes: [START],
+    figures: { ...WHATSAPP_NO_EMAIL, held: 2 },
+  },
+  tellHeldTexts: {
+    page: 'moved',
+    changes: [START],
+    figures: { ...TEXTS_ONLY, held: 10 },
+  },
+  tellHeldTextsNoEmail: {
+    page: 'moved',
+    changes: [START],
+    figures: { ...TEXTS_NO_EMAIL, held: 1 },
+  },
   tellQuiet: {
     page: 'moved',
     changes: [START],
@@ -382,8 +526,13 @@ const SEEDS: Partial<Record<TellState, TellSeed>> = {
   tellMerged: { page: 'merged', changes: [PLACE, START], untold: [START, PLACE] },
   tellMixed: {
     page: 'mixed',
-    changes: [PLACE, toldOfKind('tables')],
-    untold: [PLACE, toldOfKind('tables')],
+    changes: [DAY_LATER_FOR_TWO, NEW_PLACE_FOR_ALL],
+    untold: [DAY_LATER_FOR_TWO, NEW_PLACE_FOR_ALL],
+  },
+  tellMixedOne: {
+    page: 'mixed',
+    changes: [DAY_ONE, NEW_PLACE_FOR_ALL],
+    untold: [DAY_ONE, NEW_PLACE_FOR_ALL],
   },
   untoldEvent: { page: 'moved', changes: null, untold: [START] },
   untoldPaused: { page: 'paused', changes: null, untold: [toldOfKind('pause')] },
@@ -456,12 +605,15 @@ export function mergeUntold(untold: readonly Told[], changes: readonly Told[]): 
   return [...withoutTold(untold, changes), ...changes];
 }
 
+/** The receipt keeps each change's own count, as it was at Send, when the changes went to different guests (sc-183315). */
 export function changeFor(
   changes: readonly Told[],
   figures: Figures,
   note: string,
   thread: ConvoId,
 ): Out {
+  const mixed = sheetOf(changes, figures).parts != null;
+
   return changeOutOf(
     changes,
     {
@@ -469,6 +621,7 @@ export function changeFor(
       reached: figures.count - figures.unreachable.length,
       channels: figures.pills.map((pill) => pill.channel),
       note: note.trim(),
+      audiences: mixed ? changes.map(guestsOf) : undefined,
     },
     thread,
   );
@@ -483,8 +636,14 @@ export function pageEvent(page: Page, event: SampleEvent): SampleEvent {
     case 'dateTime':
       return { ...event, startsAt: '2026-11-06T17:00:00Z', endsAt: '2026-11-06T23:00:00Z' };
     case 'venueAdded':
-    case 'mixed':
       return { ...event, venue: ROSEWOOD };
+    case 'mixed':
+      return {
+        ...event,
+        startsAt: dayLater(event.startsAt),
+        endsAt: dayLater(event.endsAt),
+        venue: ROSEWOOD,
+      };
     case 'venueGone':
       return { ...event, venue: null };
     case 'merged':
@@ -500,6 +659,8 @@ export function pageEvent(page: Page, event: SampleEvent): SampleEvent {
   }
 }
 
+const dayLater = (iso: string): string => new Date(Date.parse(iso) + 86_400_000).toISOString();
+
 export function clockOfPage(page: Page): Date | null {
   return page === 'finished' ? CLOCKS.now : null;
 }
@@ -514,4 +675,53 @@ export function dayStillToCome(event: SampleEvent, now: Date): boolean {
 
 export function linkFigures(name: string): Figures {
   return { ...FIGURES.link, name };
+}
+
+/** The sample's figures for {n} guests, so the sheet counts the guests the flow that opened it named. */
+function sized(figures: Figures, n: number): Figures {
+  const reached = Math.max(0, n - figures.unreachable.length);
+
+  return {
+    ...figures,
+    count: n,
+    pills: figures.pills.map((pill) => ({
+      ...pill,
+      count: pill.channel === 'email' ? reached : Math.min(pill.count, reached),
+    })),
+  };
+}
+
+/** Share tables (sc-4022) opens Tell guests for the {n} coming guests it seated. */
+export function tablesFigures(n: number): Figures {
+  return sized(FIGURES.tables, n);
+}
+
+/** A menu change (sc-3913) opens Tell guests for the guests it asks again; one guest is named. */
+export function menuFigures(n: number): Figures {
+  return n === 1 ? MENU_ONE : sized(FIGURES.menu, n);
+}
+
+/** Not now: the change joins the banner on Overview and at the head of Messages, whichever area opened the sheet. */
+export function keepUntoldLater(changes: readonly Told[]): void {
+  const was = keptInbox();
+
+  keepInbox({ ...was, untold: mergeUntold(was.untold, changes) });
+}
+
+/** Send: the change leaves the banner, and one `Change · {what}` row in Messages unless every change was already told. */
+export function keepSent(
+  changes: readonly Told[],
+  sent: { allTold: boolean; note: string; figures: Figures },
+): void {
+  const was = keptInbox();
+
+  if (sent.allTold) {
+    keepInbox({ ...was, untold: withoutTold(was.untold, changes) });
+    return;
+  }
+  keepInbox({
+    ...was,
+    untold: withoutTold(was.untold, changes),
+    outs: [...was.outs, changeFor(changes, sent.figures, sent.note, changeId(was))],
+  });
 }

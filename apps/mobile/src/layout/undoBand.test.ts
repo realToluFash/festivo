@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { bandTextMax, footRoom, tabLabelSize, tabSlot, undoDocks, wholeSize } from './undoBand.ts';
+import {
+  bandTextMax,
+  footRoom,
+  tabLabelSize,
+  tabPad,
+  tabSlot,
+  undoDocks,
+  wholeSize,
+} from './undoBand.ts';
 
 const AX5 = 3.571;
 const SEVENTH = 1.353;
@@ -53,6 +61,18 @@ describe('the tabs read whole', () => {
   it('draw Service and Suivant whole at AX5 at one smaller size', () => {
     expect(tabLabelSize(AX5, 191, 110)).toBe(30);
     expect(tabLabelSize(AX5, 197, 110)).toBe(29);
+  });
+
+  it('give up their padding when the widest label would not fit beside it, so Siguiente stays whole at 320 and 360', () => {
+    expect(tabSlot(304, 4, 4, 8)).toBe(57);
+    expect(tabPad(68, 304, 4, 4, 8)).toBe(0);
+    expect(tabSlot(304, 4, 4, 0)).toBe(73);
+    expect(tabPad(68, 344, 4, 4, 8)).toBe(0);
+  });
+
+  it('keep their padding where the widest label fits', () => {
+    expect(tabPad(68, 377, 4, 4, 8)).toBe(8);
+    expect(tabPad(57, 304, 4, 4, 8)).toBe(8);
   });
 
   it('keep the chosen size where every label fits', () => {

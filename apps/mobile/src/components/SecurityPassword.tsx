@@ -8,6 +8,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { emailMessage } from '../kit/formChecks.ts';
 import { tokens } from '../theme/tokens.ts';
 import { discardAsk } from './AccountName.tsx';
@@ -22,6 +23,7 @@ import {
   TextField,
 } from './Field.tsx';
 import { PasswordField } from './PasswordField.tsx';
+import { AnswerInView } from './Screen.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { SentBody } from './SecurityForgot.tsx';
 import { FocusedScreen, Line, ShapeMark, TextAction } from './Summary.tsx';
@@ -104,7 +106,8 @@ export function ChangePasswordScreen({
     next: null,
   });
   const [other, setOther] = useState<{ message: string } | null>(null);
-  const [emailSays, setEmailSays] = useState<string | null>(null);
+  const [, reportPasswordRefusal, passwordAttempt] = useFieldRefusal<void>(undefined);
+  const [emailSays, setEmailSays, emailSaysAttempt] = useFieldRefusal<string | null>(null);
   const [sentTo, setSentTo] = useState(email);
   const leaves = useLeaveAsk(
     open && changed && !busy && stage !== 'forgot' && stage !== 'sent',
@@ -124,6 +127,7 @@ export function ChangePasswordScreen({
             : t('security.passwordShort', { count: PASSWORD_MINIMUM_LENGTH }),
     };
     setSays(client);
+    reportPasswordRefusal();
     setOther(null);
     if (
       focusFirst(
@@ -144,6 +148,7 @@ export function ChangePasswordScreen({
       setOther({ message: refused.message });
       return;
     }
+    reportPasswordRefusal();
     setSays({ current: null, next: null, [refused.field]: refused.message });
     focusRefused(refused.field === 'current' ? currentField : nextField);
   }
@@ -214,7 +219,7 @@ export function ChangePasswordScreen({
         testID="security.reset.screen"
       >
         <Line text={t('security.resetLead')} />
-        <Field label={t('recovery.email')} error={emailSays}>
+        <Field label={t('recovery.email')} error={emailSays} errorAttempt={emailSaysAttempt}>
           <TextField
             ref={emailField}
             defaultValue={sentTo}
@@ -282,6 +287,7 @@ export function ChangePasswordScreen({
           testID: 'security.change.forgot',
         }}
         error={says.current}
+        errorAttempt={passwordAttempt}
       >
         <PasswordField
           ref={currentField}
@@ -302,7 +308,7 @@ export function ChangePasswordScreen({
           testID="security.change.current"
         />
       </Field>
-      <Field label={t('passwordCard.new')} error={says.next}>
+      <Field label={t('passwordCard.new')} error={says.next} errorAttempt={passwordAttempt}>
         <PasswordField
           ref={nextField}
           wrong={says.next != null}
@@ -361,8 +367,9 @@ export function SetPasswordScreen({
   const chosen = useRef('');
   const codeField = useRef<TextInputInstance>(null);
   const chosenField = useRef<TextInputInstance>(null);
-  const [codeSays, setCodeSays] = useState<string | null>(null);
-  const [chosenSays, setChosenSays] = useState<string | null>(null);
+  const [codeSays, setCodeSays, codeSaysAttempt] = useFieldRefusal<string | null>(null);
+  const [codeRefusal, setCodeRefusal] = useState<object | null>(null);
+  const [chosenSays, setChosenSays, chosenSaysAttempt] = useFieldRefusal<string | null>(null);
   const [other, setOther] = useState<{ message: string } | null>(null);
   const [sent, setSent] = useState(0);
   const [met, setMet] = useState(false);
@@ -379,11 +386,25 @@ export function SetPasswordScreen({
     onClose,
   );
 
-  async function sendCode(): Promise<void> {
+  async function sendCode(): Promise<boolean> {
     setOther(null);
     const seconds = await setting.send();
-    if (seconds == null) setOther({ message: t('passwordCard.setSendFailed') });
-    else setWait(seconds);
+    if (seconds == null) {
+      setOther({ message: t('passwordCard.setSendFailed') });
+      return false;
+    }
+
+    setWait(seconds);
+    return true;
+  }
+
+  async function sendAgain(): Promise<void> {
+    keysStayDown();
+    setCodeSays(null);
+    if (!(await sendCode())) return;
+    code.current = '';
+    setExpired(false);
+    setSent((count) => count + 1);
   }
 
   // Sent once, as the screen opens; Send a new code sends again.
@@ -404,6 +425,7 @@ export function SetPasswordScreen({
     if (busy) return;
     const problem = codeProblem(code.current);
     if (problem != null) {
+      setCodeRefusal(null);
       setCodeSays(
         problem === 'blank' ? t('passwordCard.setCodeBlank') : t('passwordCard.setCodeShort'),
       );
@@ -419,6 +441,7 @@ export function SetPasswordScreen({
       return;
     }
     setCodeSays(refused);
+    setCodeRefusal({});
     focusRefused(codeField);
   }
 
@@ -491,7 +514,11 @@ export function SetPasswordScreen({
         testID="security.choose.screen"
       >
         {other != null && <FieldError message={other.message} answer={other} />}
-        <Field label={t('passwordCard.setNewLabel')} error={chosenSays}>
+        <Field
+          label={t('passwordCard.setNewLabel')}
+          error={chosenSays}
+          errorAttempt={chosenSaysAttempt}
+        >
           <PasswordField
             ref={chosenField}
             defaultValue={kept}
@@ -536,11 +563,20 @@ export function SetPasswordScreen({
       testID="security.code.screen"
     >
       <Line text={t('passwordCard.setCodeIntro', { email })} />
-      {other != null && <FieldError message={other.message} answer={other} />}
+      {other != null && (
+        <AnswerInView answer={other}>
+          <FieldError message={other.message} answer={other} />
+        </AnswerInView>
+      )}
       {expired ? (
         <CodeExpired title={t('verifyEmail.expiredTitle')} line={t('verifyEmail.expiredBody')} />
       ) : (
-        <Field label={t('passwordCard.setCodeLabel')} error={codeSays}>
+        <Field
+          label={t('passwordCard.setCodeLabel')}
+          error={codeSays}
+          errorAttempt={codeSaysAttempt}
+          refusal={codeRefusal}
+        >
           <CodeField
             key={sent}
             ref={codeField}
@@ -569,13 +605,7 @@ export function SetPasswordScreen({
         }
         off={wait > 0 || busy}
         figures
-        onPress={() => {
-          code.current = '';
-          setCodeSays(null);
-          setExpired(false);
-          setSent((count) => count + 1);
-          void sendCode();
-        }}
+        onPress={() => void sendAgain()}
         consequence={t('verifyEmail.resendNote')}
         testID="security.code.resend"
       />

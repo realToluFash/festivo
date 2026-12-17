@@ -132,6 +132,7 @@ export function TeamView({
   const [lit, setLit] = useState<string | null>(null);
   const [litFrom, setLitFrom] = useState<number | null>(null);
   const focusTo = useRef('');
+  const beatenCard = useRef<HTMLDivElement>(null);
   const team = seen.kind === 'shown' ? seen.team : null;
   const opensOn =
     opens == null || team == null
@@ -154,7 +155,9 @@ export function TeamView({
 
   useEffect(() => {
     if (focusTo.current === '') return;
-    document.querySelector<HTMLElement>(focusTo.current)?.focus();
+    const wasBeaten = beaten != null;
+    document.querySelector<HTMLElement>(focusTo.current)?.focus({ preventScroll: wasBeaten });
+    if (wasBeaten) beatenCard.current?.scrollIntoView({ block: 'nearest' });
     focusTo.current = '';
   });
 
@@ -242,7 +245,7 @@ export function TeamView({
         <div className="tm-body">
           <div className="tm-list">
             {beaten != null && (
-              <div className="tm-alert" role="alert">
+              <div ref={beatenCard} className="tm-alert" role="alert">
                 <strong>{t('service.team.beatenTitle', { name: beaten.name })}</strong>
                 <span>
                   {t('service.team.beatenLine', {

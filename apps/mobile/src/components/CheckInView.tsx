@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.ts';
 import { followReadingAgain } from '../followTopic.ts';
 import { currentLocale } from '../i18n/index.ts';
+import { fieldRefusal, type FieldRefusal } from '../kit/fieldRefusal.ts';
 import { beforeOpenTags, clockOf } from '../kit/checkIn.ts';
 import { sidebarCardOf } from '../kit/eventTop.ts';
 import { cardTags } from '../kit/eventsList.ts';
@@ -45,6 +46,7 @@ import { Sheet } from './Sheet.tsx';
 import { PageToast, Row, RowList, TextAction } from './Summary.tsx';
 import { Text } from './Text.tsx';
 import { MeasuredWords } from './Title.tsx';
+import { useSystemBack } from './useSystemBack.ts';
 
 /** The door's list is read again this often while the live channel is quiet, as the night's is. */
 const READ_AGAIN_MS = 10_000;
@@ -55,6 +57,7 @@ type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; checkIn
 interface WalkIn {
   name: string;
   checked: boolean;
+  errorAttempt?: FieldRefusal<undefined>;
   same: { id: string; name: string } | null;
   busy: boolean;
   failed: boolean;
@@ -137,6 +140,7 @@ export function CheckInView({
   const search = useRef<TextInputInstance>(null);
   const opener = useRef<ViewInstance>(null);
   const loaded = door.load.kind === 'loaded';
+  useSystemBack(kind === 'tabletLandscape' && walkIn != null, () => setWalkIn(null));
 
   useEffect(() => {
     if (searchAsk == null || !loaded) return;
@@ -377,7 +381,7 @@ export function CheckInView({
         onAdd={(allowDuplicate) => {
           const problem = walkInProblem(walkIn.name);
           if (problem != null) {
-            setWalkIn({ ...walkIn, checked: true });
+            setWalkIn({ ...walkIn, checked: true, errorAttempt: fieldRefusal(undefined) });
             return;
           }
           const listed = allowDuplicate ? null : listedAs(t, checkIn, walkIn.name, currentLocale());
@@ -678,6 +682,7 @@ function WalkInForm({
     <View style={styles.form}>
       <Field
         label={t('checkIn.fullName')}
+        errorAttempt={form.errorAttempt}
         error={
           problem === 'blank'
             ? t('checkIn.nameBlank')

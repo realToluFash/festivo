@@ -56,6 +56,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* sc-168606: ‹ Events in ink at 600 however the demo's sheets load; a built web repeats desk.css's .today-place after eventSide.css. */
+.today-place.ev-side-back {
+  color: var(--colorInk);
+  font-weight: 600;
+}
+
 /* Messages with sc-3976's count under it: "3 waiting · 1 not matched". */
 .today-place.has-line {
   height: auto;

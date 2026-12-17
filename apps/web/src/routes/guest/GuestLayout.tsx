@@ -59,6 +59,37 @@ export function GuestShell({ token, children }: { token: string | null; children
       <main id="content" className="gp-main">
         {children}
       </main>
+      <GuestFooter />
     </div>
+  );
+}
+
+/** Terms and Privacy open in a new tab, so a guest's unsent answer or an opened share stays as it was; the address carries the shown language and never the page's token. */
+function GuestFooter() {
+  const { t } = useTranslation();
+  const lang = currentLocale();
+
+  return (
+    <footer className="gp-footer">
+      <span>{t('auth.copyright', { year: new Date().getFullYear() })}</span>
+      <span className="gp-footer-links">
+        <a
+          href={`/terms?lang=${lang}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={t('legal.termsNewTab')}
+        >
+          {t('legal.terms')}
+        </a>
+        <a
+          href={`/privacy?lang=${lang}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={t('legal.privacyNewTab')}
+        >
+          {t('legal.privacy')}
+        </a>
+      </span>
+    </footer>
   );
 }

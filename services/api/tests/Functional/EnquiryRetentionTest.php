@@ -106,7 +106,7 @@ final class EnquiryRetentionTest extends ApiTestCase
                 'createdAt' => '2027-01-10T09:00:00+00:00',
                 'closedAt' => '2027-01-10T09:00:00+00:00',
                 'notes' => [],
-                'may' => ['edit' => false, 'assign' => false, 'delete' => true, 'book' => false, 'chooseLeader' => false],
+                'may' => ['edit' => false, 'assign' => false, 'delete' => true, 'book' => false, 'chooseLeader' => false, 'createEvent' => false],
             ],
             Dict\from_keys(
                 ['status', 'clientName', 'eventType', 'date', 'month', 'phone', 'email', 'bestWay', 'guests', 'where', 'budget', 'foundVia', 'lost', 'createdAt', 'closedAt', 'notes', 'may'],

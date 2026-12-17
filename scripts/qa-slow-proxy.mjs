@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-import { request as httpRequest, createServer } from 'node:http';
+import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
-import { request as httpsRequest } from 'node:https';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { forwarder } from './qa-forward.mjs';
 
 export function holds(method, url, pattern, held = 'GET', query) {
   if (held !== '*' && method !== held) return false;
@@ -14,6 +14,30 @@ export function holds(method, url, pattern, held = 'GET', query) {
 export function drops(method, url, pattern) {
   if (pattern === undefined) return false;
   return pattern.test(`${method} ${new URL(url, 'http://proxy').pathname}`);
+}
+
+export function holdMode(text) {
+  if (text === 'off') return { off: true };
+  if (text === 'drop') return { drop: true };
+  const status = /^status:(\d{3})$/.exec(text);
+  if (status && Number(status[1]) >= 100 && Number(status[1]) <= 599)
+    return { status: Number(status[1]) };
+  const delay = /^delay:(\d+)$/.exec(text);
+  if (delay) return { delay: Number(delay[1]) };
+  const answer = /^answer:(\d+)$/.exec(text);
+  if (answer) return { answer: Number(answer[1]) };
+  return undefined;
+}
+
+export function holdSpecs(text) {
+  if (text === '') return [];
+  const specs = text.split(',').map((spec) => {
+    if (spec === 'drop') return { drop: true };
+    if (/^\d+$/.test(spec)) return { answer: Number(spec) };
+    const pre = /^pre(\d+)$/.exec(spec);
+    return pre ? { pre: Number(pre[1]) } : undefined;
+  });
+  return specs.includes(undefined) ? undefined : specs;
 }
 
 export function startProxy({
@@ -28,50 +52,88 @@ export function startProxy({
   port = 0,
   host = '127.0.0.1',
 }) {
-  const upstream = new URL(target);
-  const send = upstream.protocol === 'https:' ? httpsRequest : httpRequest;
+  const forwardRequest = forwarder(target, 'qa-slow-proxy');
+  let mode;
+  let queued = [];
 
   const server = createServer((req, res) => {
-    const forward = () => {
-      const out = send(
-        {
-          protocol: upstream.protocol,
-          hostname: upstream.hostname,
-          port: upstream.port,
-          method: req.method,
-          path: req.url,
-          headers: { ...req.headers, host: upstream.host },
-        },
-        (answer) => {
-          res.writeHead(answer.statusCode ?? 502, answer.headers);
-          answer.pipe(res);
-        },
-      );
-      out.on('error', (error) => {
-        if (!res.headersSent) res.writeHead(502, { 'content-type': 'text/plain' });
-        res.end(`qa-slow-proxy: ${error.message}\n`);
-      });
-      req.pipe(out);
+    const forward = (hold) => forwardRequest(req, res, hold);
+
+    const answer = (code, text) => {
+      req.resume();
+      res.writeHead(code, { 'content-type': 'application/json' });
+      res.end(text ?? '');
     };
 
-    const answer = () => {
+    const control = /^\/__qa\/mode\/(.*)$/.exec(req.url ?? '');
+    if (control) {
       req.resume();
-      res.writeHead(status ?? 200, { 'content-type': 'application/json' });
-      res.end(body ?? '');
-    };
+      const next = control[1] === 'reset' ? null : holdMode(decodeURIComponent(control[1]));
+      if (next === undefined) {
+        res.writeHead(400);
+        return res.end(
+          'qa-slow-proxy: mode is off, drop, status:<code>, delay:<ms>, answer:<ms> or reset\n',
+        );
+      }
+      mode = next ?? undefined;
+      res.writeHead(200);
+      return res.end('ok');
+    }
+
+    const queue = /^\/__qa\/holds\/(.*)$/.exec(req.url ?? '');
+    if (queue) {
+      req.resume();
+      const next = holdSpecs(decodeURIComponent(queue[1]));
+      if (next === undefined) {
+        res.writeHead(400);
+        return res.end('qa-slow-proxy: holds are <ms>, pre<ms> or drop, comma-separated\n');
+      }
+      queued = next;
+      res.writeHead(200);
+      return res.end('ok');
+    }
+
+    const sleep = /^\/__qa\/sleep\/(\d+)$/.exec(req.url ?? '');
+    if (sleep) {
+      req.resume();
+      const woke = setTimeout(() => answer(200, 'ok'), Number(sleep[1]));
+      return res.on('close', () => clearTimeout(woke));
+    }
+
+    if (queued.length > 0 && holds(req.method, req.url, pattern, method, query)) {
+      const spec = queued.shift();
+      if (spec.drop) {
+        req.resume();
+        return;
+      }
+      if (spec.answer !== undefined) return forward(spec.answer);
+      req.pause();
+      const held = setTimeout(() => {
+        req.resume();
+        forward();
+      }, spec.pre);
+      return res.on('close', () => clearTimeout(held));
+    }
 
     if (drops(req.method, req.url, drop)) {
       req.socket.destroy();
-    } else if (holds(req.method, req.url, pattern, method, query)) {
+    } else if (mode?.drop && holds(req.method, req.url, pattern, method, query)) {
+      req.socket.destroy();
+    } else if (mode?.answer !== undefined && holds(req.method, req.url, pattern, method, query)) {
+      forward(mode.answer);
+    } else if (!mode?.off && holds(req.method, req.url, pattern, method, query)) {
+      const plan = mode
+        ? { wait: mode.delay ?? 0, code: mode.status, text: '' }
+        : { wait: delay, code: status ?? (body === undefined ? undefined : 200), text: body };
       req.pause();
       const held = setTimeout(() => {
-        if (status === undefined && body === undefined) {
+        if (plan.code === undefined) {
           req.resume();
           forward();
         } else {
-          answer();
+          answer(plan.code, plan.text);
         }
-      }, delay);
+      }, plan.wait);
       res.on('close', () => clearTimeout(held));
     } else {
       forward();

@@ -34,6 +34,7 @@ use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
+use Throwable;
 
 /**
  * @phpstan-type Chair array{place: SeatingTable|SeatingRow|SeatingSeat, seat: int}
@@ -65,13 +66,17 @@ final readonly class GuestSeater
             $this->refuseUnlessWaiting($guest);
             $current = $this->seatAssignmentRepository->findOneOf($guest);
 
+            if (null !== $current && null !== $chair && $current->getSeat() === $chair && $current->getPlaceId()->equals($place->getId())) {
+                throw $this->seatTaken($guest, ['takenBy' => $guest->getId()->toRfc4122()]);
+            }
+
             $samePlace = null !== $current && null === $chair && $current->getPlaceId()->equals($place->getId());
 
             if ($samePlace && $place instanceof SeatingSeat) {
                 return new Moved([], false);
             }
 
-            $party = null === $current && null === $guest->getHost() && !$justGuest ? $this->unseatedCompanions($guest) : [];
+            $party = null === $current && !$justGuest ? $this->unseatedPartyOf($guest) : [];
             $seats = $this->chairsFor($place, $samePlace ? null : $guest, $chair, $guest, Iter\count($party) + 1);
 
             $moves = [];
@@ -87,7 +92,7 @@ final readonly class GuestSeater
     {
         return $this->acting($event, $plan, $by, $guest, function () use ($guest, $other): Moved {
             $this->refuseUnlessWaiting($guest);
-            $theirs = $this->seatAssignmentRepository->findOneOf($other) ?? throw new ApiException(ErrorCode::SeatingSeatTaken, 'seating.seat_taken', parameters: ['{name}' => $this->nameOf($guest)]);
+            $theirs = $this->seatAssignmentRepository->findOneOf($other) ?? throw $this->seatTaken($guest);
             $mine = $this->seatAssignmentRepository->findOneOf($guest);
             $theirChair = self::chairOf($theirs);
 
@@ -162,13 +167,18 @@ final readonly class GuestSeater
             $moves = [];
             $claimed = [];
             $apart = false;
+            $households = [];
 
             foreach ($selected as $lead) {
-                if (null !== $lead->getRemovedAt()) {
+                $household = (self::householdOf($lead) ?? $lead)->getId()->toRfc4122();
+
+                if (null !== $lead->getRemovedAt() || Iter\contains_key($households, $household)) {
                     continue;
                 }
 
-                $party = [$lead, ...Vec\filter($this->guestRepository->findCompanionsOf($lead), static fn (Guest $one): bool => null === $one->getRemovedAt())];
+                $households[$household] = true;
+
+                $party = [$lead, ...Vec\filter($this->guestRepository->findCompanionsOf(self::householdOf($lead) ?? $lead), static fn (Guest $one): bool => null === $one->getRemovedAt() && $one !== $lead)];
                 $going = Vec\filter($party, self::mayBeSeated(...));
 
                 if ([] === $going) {
@@ -255,10 +265,10 @@ final readonly class GuestSeater
         $host = $guest->getHost();
 
         if (null !== $host) {
-            return !$guest->isNotComingByGuest() && self::mayBeSeated($host);
+            return !$guest->isNotComingByGuest() && null === $host->getRemovedAt() && GuestReply::NotComing !== $host->getReply();
         }
 
-        return GuestReply::NotComing !== $guest->getReply();
+        return GuestReply::NotComing !== $guest->getReply() && !$guest->isComingWithoutHolder();
     }
 
     public function nameOf(Guest $guest): string
@@ -345,7 +355,7 @@ final readonly class GuestSeater
                 return $done;
             });
         } catch (UniqueConstraintViolationException $taken) {
-            throw new ApiException(ErrorCode::SeatingSeatTaken, 'seating.seat_taken', previous: $taken, parameters: ['{name}' => null === $named ? '' : $this->nameOf($named)]);
+            throw null === $named ? new ApiException(ErrorCode::SeatingSeatTaken, 'seating.seat_taken', previous: $taken, parameters: ['{name}' => '']) : $this->seatTaken($named, previous: $taken);
         }
 
         $this->checkInSignal->send($event);
@@ -381,11 +391,61 @@ final readonly class GuestSeater
         $this->entityManager->flush();
     }
 
+    /** @param array<string, mixed> $members `nowAt` is added when a colleague has seated `$guest` (sc-145506) */
+    private function seatTaken(Guest $guest, array $members = [], ?Throwable $previous = null): ApiException
+    {
+        $at = $this->seatAssignmentRepository->findOneOf($guest);
+
+        if (null === $at) {
+            return new ApiException(ErrorCode::SeatingSeatTaken, 'seating.seat_taken', previous: $previous, members: $members, parameters: ['{name}' => $this->nameOf($guest)]);
+        }
+
+        $place = $at->getPlace();
+
+        return new ApiException(
+            ErrorCode::SeatingSeatTaken,
+            $place instanceof SeatingRow ? 'seating.seat_taken_seated_row' : 'seating.seat_taken_seated',
+            previous: $previous,
+            members: [...$members, 'nowAt' => [...self::refOf($place, $at->getSeat()), 'name' => self::placeName($place)]],
+            parameters: ['{name}' => $this->nameOf($guest), '{place}' => self::placeName($place)],
+        );
+    }
+
     private function refuseUnlessWaiting(Guest $guest): void
     {
         if (!self::mayBeSeated($guest)) {
             throw new ApiException(ErrorCode::SeatingGuestNotWaiting, 'seating.guest_not_waiting', parameters: ['{name}' => $this->nameOf($guest)]);
         }
+    }
+
+    /** The named guest of a household coming without them, whose companions are seated as one party led by whichever of them is picked (sc-5223). */
+    public static function householdOf(Guest $guest): ?Guest
+    {
+        $host = $guest->getHost();
+
+        return null !== $host && $host->isComingWithoutHolder() ? $host : null;
+    }
+
+    /** @return list<Guest> */
+    private function unseatedPartyOf(Guest $guest): array
+    {
+        $host = $guest->getHost();
+
+        if (null === $host) {
+            return $this->unseatedCompanions($guest);
+        }
+
+        $household = self::householdOf($guest);
+
+        if (null !== $household) {
+            return Vec\filter($this->unseatedCompanions($household), static fn (Guest $one): bool => $one !== $guest);
+        }
+
+        if (null !== $guest->getFullName() || GuestReply::Coming !== $host->getReply() || null === $this->seatAssignmentRepository->findOneOf($host)) {
+            return [];
+        }
+
+        return Vec\filter($this->unseatedCompanions($host), static fn (Guest $one): bool => $one !== $guest && null === $one->getFullName());
     }
 
     /** @return list<Guest> */
@@ -432,7 +492,7 @@ final readonly class GuestSeater
             }
 
             if (Iter\contains_key($taken, $chair)) {
-                throw new ApiException(ErrorCode::SeatingSeatTaken, 'seating.seat_taken', members: ['takenBy' => $taken[$chair]->getId()->toRfc4122()], parameters: ['{name}' => $this->nameOf($lead)]);
+                throw $this->seatTaken($lead, ['takenBy' => $taken[$chair]->getId()->toRfc4122()]);
             }
 
             $after = Vec\filter($free, static fn (int $seat): bool => $seat >= $chair);

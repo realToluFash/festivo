@@ -1,6 +1,7 @@
 import json
 import pathlib
 import shutil
+import subprocess
 import tempfile
 import threading
 import time
@@ -34,6 +35,21 @@ class Command(unittest.TestCase):
         named = [argv[at + 1] for at, word in enumerate(argv) if word == "--add-dir"]
         self.assertEqual(named, ["/scratch", "/repo/.git"])
 
+    def test_a_worktree_may_write_its_own_git_folder_as_well_as_the_repository(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = pathlib.Path(root).resolve()
+            git = lambda *words, cwd=root / "main": subprocess.run(
+                ["git", *words], cwd=cwd, check=True, capture_output=True)
+            (root / "main").mkdir()
+            git("init", "-q")
+            git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty",
+                "-m", "i")
+            git("worktree", "add", "-q", str(root / "soirely-dev3"))
+            self.assertEqual(runner.git_folders(root / "soirely-dev3"),
+                             [str(root / "main" / ".git"),
+                              str(root / "main" / ".git" / "worktrees" / "soirely-dev3")])
+            self.assertEqual(runner.git_folders(root / "main"), [str(root / "main" / ".git")])
+
     def test_no_claude_token_or_folder_reaches_codex(self):
         with mock.patch.dict("os.environ", {"CLAUDE_CODE_OAUTH_TOKEN": "t",
                                             "CLAUDE_CODE_OAUTH_TOKEN_CLAUDE_X": "u",
@@ -55,6 +71,18 @@ class Rules(unittest.TestCase):
                      'prefix_rule(pattern=["just", "agents"], decision="forbidden")'):
             self.assertIn(line + "\n", text)
         self.assertNotIn('"allow"', text)
+
+    def test_what_the_owner_granted_codex_is_allowed_after_what_is_forbidden(self):
+        text = codex.rules("/home/sq/sq", [["xcrun", "simctl", "install"]])
+        self.assertTrue(text.endswith(
+            'prefix_rule(pattern=["xcrun", "simctl", "install"], decision="allow")\n'))
+        self.assertIn('prefix_rule(pattern=["sq", "stop"], decision="forbidden")\n', text)
+
+    def test_a_new_grant_rewrites_the_file(self):
+        with tempfile.TemporaryDirectory() as home:
+            path = codex.install_rules(home, "/home/sq/sq")
+            codex.install_rules(home, "/home/sq/sq", [["xcrun", "simctl", "install"]])
+            self.assertIn('decision="allow"', path.read_text())
 
     def test_the_file_is_written_once_and_put_back_when_changed(self):
         with tempfile.TemporaryDirectory() as home:
@@ -128,8 +156,12 @@ class Worker(unittest.TestCase):
         self.folder.cleanup()
 
     def work(self, stdout, code=0, last="built it"):
-        def run(argv, input, cwd, env, finished):
+        def run(argv, input, cwd, env, finished, begun):
             self.calls.append((argv, input, env))
+            self.before = sessions.current(self.db, "ops")
+            session = codex.thread(codex.events(stdout))
+            if session:
+                begun(session)
             self.running = sessions.current(self.db, "ops")
             if last is not None:
                 codex.last_message(env["SQ_RUN_DIR"]).write_text(last)
@@ -159,6 +191,23 @@ class Worker(unittest.TestCase):
         self.assertEqual((self.root / "codex" / "rules" / "soirely.rules").read_text(),
                          codex.rules(self.home / "sq" / "sq"))
         self.assertNotIn("claude", entry)
+
+    def test_a_running_session_is_shown_by_its_id_once_codex_writes_it(self):
+        self.work(FIXTURE.read_text())
+        self.assertIsNone(self.before["session"])
+        self.assertEqual(self.running["session"], "01a23304-3faa-7f91-9bb2-9cd17ba91136")
+
+    def test_the_runner_tells_the_id_as_the_stream_brings_it(self):
+        told = []
+        stream = [json.dumps({"type": "thread.started", "thread_id": "t"}) + "\n",
+                  json.dumps({"type": "turn.completed", "usage": {}}) + "\n"]
+
+        def run_until_done(argv, input, cwd, env, finished, wrote_answer):
+            return 0, "", "", [wrote_answer(stream[:1]), told[:], wrote_answer(stream[1:])]
+
+        with mock.patch.object(runner, "run_until_done", run_until_done):
+            *_, seen = runner.run_codex_until_done([], "", None, {}, None, told.append)
+        self.assertEqual(seen, [False, ["t"], True])
 
     def test_a_run_that_ended_without_a_turn_is_logged_as_failed(self):
         entry = self.work("", last=None)

@@ -160,15 +160,20 @@ final readonly class RecentProof
         );
     }
 
+    /** Only for an account with no password: one with a password confirms with it, as `confirmWith` asks. */
     private function passProvider(User $user, IdentityProvider $provider, ProviderClaims $claims): DateTimeImmutable
     {
+        if (null !== $user->getPassword()) {
+            throw new ApiException(ErrorCode::InvalidCredentials, 'proof.sign_in_again');
+        }
+
         $identity = $this->providerIdentityRepository->findOneBySubject($provider, $claims->subject);
 
         if (null === $identity || !$identity->getUser()->getId()->equals($user->getId())) {
             throw new ApiException(ErrorCode::InvalidCredentials, 'proof.provider_not_linked');
         }
 
-        $since = $claims->authenticatedAt;
+        $since = $claims->issuedAt;
         if (null === $since || $since < $this->clock->now()->modify('-' . SignInProof::MINUTES . ' minutes')) {
             throw new ApiException(ErrorCode::InvalidCredentials, 'proof.sign_in_again');
         }

@@ -562,7 +562,7 @@ export function recoveryEnds(asked: string): string {
   return new Date(Date.parse(`${asked}Z`) + RECOVERY_HOURS * 3_600_000).toISOString().slice(0, 16);
 }
 
-/** Kofi's and Priya's, oldest first, as wall clock in Lagos like the sample's other deadlines. */
+/** Kofi's and Priya's, oldest first, as wall clock in London like the sample's other deadlines. */
 export function sampleRecoveries(): Recovery[] {
   return [
     { id: KOFI, asked: '2026-11-03T18:05', provedPhone: true, ended: false },

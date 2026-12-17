@@ -4,22 +4,29 @@ import {
   type GuestMessageCheck,
   type GuestMessagePreview,
 } from '@soirely/api-client';
-import { invitationLine, numberFormat } from '@soirely/domain';
+import { invitationLine, invitationWords } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { useEffect, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
-import { currentLocale, dateLocale } from '../../../i18n/index.ts';
+import { currentLocale, dateLocale, useShownLanguage } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
-import { LetThemKnowBy, SendCredits, SmsReach, SmsWait } from './MessagesChannels.tsx';
 import {
-  INVITE_CHANNELS,
-  type InviteStep,
-  type Unreachable,
-  invitationWords,
-} from './messagesInvite.ts';
+  InsteadOfSms,
+  LetThemKnowBy,
+  SendCredits,
+  SendPills,
+  SmsReach,
+  SmsWait,
+  WhatsAppReach,
+} from './MessagesChannels.tsx';
+import { WaysPast } from './MessagesWaysPast.tsx';
+import { WholeWords } from './WholeWords.tsx';
+import { remindersFigure, remindersTextsOffer } from './makeLiveOffer.ts';
+import { RemindersTick } from './RemindersTick.tsx';
+import { type InviteStep, type Unreachable } from './messagesInvite.ts';
 import './messagesInvite.css';
 
 const SHOWN = 2;
@@ -50,21 +57,22 @@ function useInvitationEmail(eventId: string, guestId: string | null) {
     : { language: preview.guest.language, subject: email.subject, ...invitationWords(email.text) };
 }
 
-/** Soirely's invitation in its conversation, filled in for one of the guests it went to: Soirely's card, never the hosts' bubble (Messaging-B-Web, `invited`). */
 export function InvitationCard({ eventId, guestId }: { eventId: string; guestId: string | null }) {
   const { t } = useTranslation();
+  const shown = useShownLanguage();
   const email = useInvitationEmail(eventId, guestId);
+  const title = guestId == null ? t('eventMessages.invite.title') : email?.subject;
+  const loading = guestId != null && email == null;
 
   return (
     <li className="mg-said is-host">
-      <div className="mg-soirely" lang={email?.language} aria-busy={email == null}>
+      <div className="mg-soirely" lang={email?.language} aria-busy={loading || undefined}>
         <Glyph name="mail" size={16} />
         <div className="mg-soirely-words">
-          {email == null ? (
-            <p className="mg-bone-text" aria-hidden="true" />
-          ) : (
+          {title != null && <p className="mg-soirely-title">{title}</p>}
+          {loading && <p className="mg-bone-text" aria-hidden="true" />}
+          {email != null && (
             <>
-              <p className="mg-soirely-title">{email.subject}</p>
               {email.lines.map((line) => (
                 <p key={line}>{line}</p>
               ))}
@@ -74,7 +82,9 @@ export function InvitationCard({ eventId, guestId }: { eventId: string; guestId:
         </div>
       </div>
       <p className="mg-meta is-end">
-        <span className="mg-bit">{t('eventMessages.invite.soirelysOwn')}</span>
+        <span className="mg-bit is-prose" lang={shown}>
+          {t('eventMessages.invite.soirelysOwn')}
+        </span>
       </p>
     </li>
   );
@@ -139,13 +149,35 @@ function byName<T extends { name: string }>(people: readonly T[]): T[] {
   return [...people].sort((one, other) => order.compare(one.name, other.name));
 }
 
+/** Whether the check shows its credit lines, which sc-5937's line and sc-163997's checkbox go with. */
+function creditLinesShown(
+  check: GuestMessageCheck,
+  channels: readonly GuestMessageChannel[],
+): boolean {
+  return (
+    (channels.includes('sms') || channels.includes('whatsapp')) &&
+    check.credits != null &&
+    (check.credits.used > 0 || check.textsHeld > 0 || check.whatsAppHeld > 0)
+  );
+}
+
+/** Also send Reminders to answer by SMS as the check shows it (sc-163997), so a Send only ever ticks what was shown. */
+export function inviteRemindersOffer(
+  check: GuestMessageCheck,
+  channels: readonly GuestMessageChannel[],
+): { credits: number; noEmail: number } | null {
+  return remindersTextsOffer(check, creditLinesShown(check, channels));
+}
+
 /** The invitation's check (sc-3971), as B's card with an invitation's differences: no sentence about their page, who already has it under the title, who can't be reached, and no Later…; or why it cannot go at all. */
 export function InviteCard({
   step,
   again,
   channels,
-  timeZone,
+  event,
   untold,
+  ticked,
+  onTick,
   onAgain,
   onSeeAll,
   onChannels,
@@ -154,13 +186,15 @@ export function InviteCard({
 }: {
   step: InviteStep;
   again: boolean;
+  ticked: boolean;
+  onTick: (ticked: boolean) => void;
   channels: readonly GuestMessageChannel[];
-  timeZone: string;
+  event: { id: string; organisationId: string; timeZone: string };
   untold: (one: GuestMessageCheck['cantBeTold'][number]) => string;
   onAgain: (again: boolean) => void;
   onSeeAll: (open: 'already' | 'cant' | null) => void;
   onChannels: (next: GuestMessageChannel[]) => void;
-  onGo: (check: GuestMessageCheck) => void;
+  onGo: (check: GuestMessageCheck, without?: GuestMessageChannel[]) => void;
   onChange: () => void;
 }) {
   const { t } = useTranslation();
@@ -240,7 +274,7 @@ export function InviteCard({
             <p className="mg-check-line">
               {t('eventMessages.invite.noneReached', { count: refusal.count })}
             </p>
-            <LetThemKnowBy channels={channels} onChange={onChannels} offered={INVITE_CHANNELS} />
+            <LetThemKnowBy channels={channels} onChange={onChannels} />
             {refusal.guests.length > 0 && (
               <div className="mg-cant">
                 {refusal.guests.slice(0, SHOWN).map((one) => (
@@ -275,8 +309,10 @@ export function InviteCard({
   const goesTo = check.people - cant.length;
   const email = channels.includes('email');
   const sms = channels.includes('sms');
+  const whatsApp = channels.includes('whatsapp');
+  const reminders = remindersFigure(check, creditLinesShown(check, channels));
+  const offer = inviteRemindersOffer(check, channels);
   const open = step.kind === 'check' ? step.seeAll : null;
-  const number = numberFormat(currentLocale());
 
   return (
     <div
@@ -297,7 +333,7 @@ export function InviteCard({
           <ul className="mg-all-list">
             {byName(already).map((one) => (
               <li key={one.guestId} className="mg-all-row">
-                <span>{invitedWords(one, timeZone, t)}</span>
+                <span>{invitedWords(one, event.timeZone, t)}</span>
               </li>
             ))}
           </ul>
@@ -326,7 +362,7 @@ export function InviteCard({
               </p>
               {already.slice(0, SHOWN).map((one) => (
                 <p key={one.guestId} className="mgi-named">
-                  {invitedWords(one, timeZone, t)}
+                  {invitedWords(one, event.timeZone, t)}
                 </p>
               ))}
               {already.length > SHOWN && (
@@ -368,24 +404,8 @@ export function InviteCard({
             channels={channels}
             onChange={onChannels}
             disabled={step.kind === 'sending'}
-            offered={INVITE_CHANNELS}
           />
-          {(email && check.toldByEmail > 0) || (sms && check.toldByTexts > 0) ? (
-            <ul className="mg-pills">
-              {email && check.toldByEmail > 0 && (
-                <li>
-                  <Glyph name="mail" size={15} weight={2} />
-                  {t('eventMessages.email')} · {number.format(check.toldByEmail)}
-                </li>
-              )}
-              {sms && check.toldByTexts > 0 && (
-                <li>
-                  <Glyph name="sms" size={15} weight={2} />
-                  {t('eventMessages.sms')} · {number.format(check.toldByTexts)}
-                </li>
-              )}
-            </ul>
-          ) : null}
+          <SendPills check={check} channels={channels} />
           {sms && <SmsReach check={check} />}
           {cant.length > 0 && (
             <div className="mg-cant">
@@ -407,13 +427,35 @@ export function InviteCard({
               )}
             </div>
           )}
+          {whatsApp && <WhatsAppReach check={check} />}
+          {sms && whatsApp && <InsteadOfSms check={check} />}
           <SendCredits
             check={check}
             email={email}
             sms={sms}
-            whatsApp={false}
-            wait={<SmsWait check={check} sms={sms} whatsApp={false} />}
+            whatsApp={whatsApp}
+            wait={<SmsWait check={check} sms={sms} whatsApp={whatsApp} />}
           />
+          <WaysPast
+            check={check}
+            channels={channels}
+            event={event}
+            sending={step.kind === 'sending'}
+            onWithout={(without) => onGo(check, without)}
+          />
+          {reminders != null && (
+            <p className="mg-credits" data-testid="invite-reminders">
+              {t('eventMessages.remindersLine', { count: reminders })}
+            </p>
+          )}
+          {offer != null && (
+            <RemindersTick
+              offer={offer}
+              ticked={ticked}
+              onTick={onTick}
+              disabled={step.kind === 'sending'}
+            />
+          )}
         </>
       )}
       <div className="mg-check-acts">
@@ -442,6 +484,7 @@ export function NoteBox({
   off,
   refused,
   previewOff,
+  listFailure,
   onNote,
   onBlur,
   onSend,
@@ -453,6 +496,7 @@ export function NoteBox({
   off: string | undefined;
   refused: string | null;
   previewOff: string | null;
+  listFailure?: ReactNode;
   onNote: (note: string) => void;
   onBlur: () => void;
   onSend: () => void;
@@ -533,7 +577,7 @@ export function NoteBox({
             {t('eventMessages.preview')}
           </button>
           <span id={hintId} className="mg-goes-page">
-            {t('eventMessages.invite.noteHint')}
+            <WholeWords text={t('eventMessages.invite.noteHint')} />
           </span>
           <button
             type="submit"
@@ -554,6 +598,7 @@ export function NoteBox({
           <span>{previewOff}</span>
         </p>
       )}
+      {!held && listFailure}
     </form>
   );
 }

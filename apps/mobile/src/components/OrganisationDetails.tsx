@@ -2,6 +2,7 @@ import {
   ORGANISATION_FIELDS,
   type OrganisationDetails,
   type OrganisationField,
+  isNotSold,
   organisationChanges,
   organisationProblem,
 } from '@soirely/domain';
@@ -9,10 +10,13 @@ import { type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { checkAll, type FieldErrors } from '../kit/formChecks.ts';
+import { refusedMove } from '../kit/notReleased.ts';
 import { type CardSaid, cardWords, type SaveOutcome, savedWords } from '../kit/organisationSave.ts';
 import { tokens } from '../theme/tokens.ts';
 import { focusPicker } from './CountryPicker.tsx';
+import { Refusal } from './CreateWalkParts.tsx';
 import { FailureLine } from './FailureLine.tsx';
 import {
   Field,
@@ -32,7 +36,7 @@ import {
 } from './OrganisationPicker.tsx';
 import { Initials } from './Initials.tsx';
 import { PickerEdge } from './PickerEdge.tsx';
-import { useReadOut } from './ReadOut.tsx';
+import { onceSendingSaid, useReadOut } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import {
@@ -272,6 +276,7 @@ export function DetailsScreen({
     ...(opening.contactWrong != null && { contactAddress: t('orgGeneral.contactInvalid') }),
     ...(opening.currencyBlank && { currency: t('orgGeneral.currencyBlank') }),
   }));
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [pressed, setPressed] = useState(opening.contactWrong != null || opening.currencyBlank);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -318,6 +323,8 @@ export function DetailsScreen({
   }, [refused]);
 
   function problem(field: OrganisationField, value: string): string | null {
+    const moved = field === 'countryCode' ? refusedMove(saved.countryCode, value, t) : null;
+    if (moved != null) return moved;
     const found = organisationProblem(field, value);
 
     return found == null ? null : t(`orgGeneral.${found}`);
@@ -350,7 +357,7 @@ export function DetailsScreen({
     const next = { ...picked, [field]: code };
     setPicked(next);
     setChanges(changeCount(saved, next, typed.current));
-    setError(field, null);
+    setError(field, field === 'countryCode' ? problem(field, code) : null);
   }
 
   async function save(): Promise<void> {
@@ -361,14 +368,20 @@ export function DetailsScreen({
     setErrors(found.errors);
     if (found.first === 'name') focusChecked(nameRef);
     if (found.first === 'contactAddress') focusChecked(contactRef);
+    if (found.first === 'countryCode')
+      focusPicker({ current: rowRefs.current.countryCode ?? null });
     if (found.first === 'currency') focusPicker({ current: rowRefs.current.currency ?? null });
-    if (found.first != null) return;
+    if (found.first != null) {
+      reportRefusal();
+      return;
+    }
 
     keysStayDown();
     setSaving(true);
     setFailed(null);
 
     const outcome = await onSave(values);
+    if (outcome.kind === 'saved') await onceSendingSaid(t('orgGeneral.saving'));
 
     setSaving(false);
     if (outcome.kind === 'saved') {
@@ -378,6 +391,7 @@ export function DetailsScreen({
     }
     if (outcome.kind === 'refused') {
       setErrors(outcome.errors);
+      reportRefusal();
       const first = ORGANISATION_FIELDS.find((field) => outcome.errors[field] != null);
       if (first === 'name' || first === 'contactAddress') setRefused({ field: first });
       return;
@@ -446,6 +460,7 @@ export function DetailsScreen({
     const { label, testID } = pickers[field];
     const chosen = choiceName(choices, field, picked[field], t('orgGeneral.currencyPlaceholder'));
     const error = errors[field];
+    const notAvailable = field === 'countryCode' && error != null && isNotSold(picked[field]);
 
     return (
       <View>
@@ -462,11 +477,24 @@ export function DetailsScreen({
               setGiven({ ...typed.current });
               setPicking(field);
             }}
-            accessibilityLabel={`${label}, ${chosen}`}
+            accessibilityLabel={
+              notAvailable ? `${label}, ${chosen}, ${error}` : `${label}, ${chosen}`
+            }
             testID={testID}
           />
         </PickerEdge>
-        {error != null && <FieldError message={error} />}
+        {notAvailable ? (
+          <View style={styles.notAvailable}>
+            <Refusal
+              words={error}
+              size={13.5}
+              answer={picked.countryCode}
+              testID="orgGeneral.country.notAvailable"
+            />
+          </View>
+        ) : (
+          error != null && <FieldError message={error} attempt={errorAttempt} />
+        )}
       </View>
     );
   };
@@ -476,7 +504,10 @@ export function DetailsScreen({
       open={open}
       title={t('orgGeneral.editTitle')}
       verb={{
-        label: saving ? t('orgGeneral.saving') : t('orgGeneral.saveVerb'),
+        label: t('orgGeneral.saveVerb'),
+        busy: saving,
+        busyLabel: t('orgGeneral.saving'),
+        marked: false,
         on: changes > 0 && !saving,
         onPress: () => void save(),
         testID: 'organisation.details.save',
@@ -489,7 +520,7 @@ export function DetailsScreen({
       testID="organisation.details"
     >
       {failed != null && <FailureLine words={failed} testID="organisation.details.failed" />}
-      <Field label={t('orgGeneral.name')} error={errors.name}>
+      <Field label={t('orgGeneral.name')} error={errors.name} errorAttempt={errorAttempt}>
         <TextField
           ref={nameRef}
           defaultValue={given.name}
@@ -508,7 +539,11 @@ export function DetailsScreen({
         />
       </Field>
       {pickerRow('countryCode')}
-      <Field label={t('orgGeneral.contact')} error={errors.contactAddress}>
+      <Field
+        label={t('orgGeneral.contact')}
+        error={errors.contactAddress}
+        errorAttempt={errorAttempt}
+      >
         <TextField
           ref={contactRef}
           defaultValue={given.contactAddress}
@@ -568,4 +603,5 @@ const styles = StyleSheet.create({
   },
   lock: { marginTop: 1 },
   group: { gap: tokens.spaceHair, paddingTop: tokens.spaceXs },
+  notAvailable: { paddingTop: tokens.spaceSm },
 });

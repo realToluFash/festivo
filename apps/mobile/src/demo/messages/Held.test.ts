@@ -59,6 +59,7 @@ describe('Waiting for credits in the app (sc-3932)', () => {
     expect(heldAskOf('heldAskSent')).toEqual({ canBill: false, ask: 'sent', owners: 2 });
     expect(heldAskOf('heldAskSentOne').owners).toBe(1);
     expect(heldAskOf('heldAskFailed').ask).toBe('failed');
+    expect(heldAskOf('heldAskLimited')).toEqual({ canBill: false, ask: 'limited', owners: 2 });
   });
 
   it('tells the sender what waits after a send, in both forms', () => {

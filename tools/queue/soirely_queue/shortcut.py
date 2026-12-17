@@ -5,6 +5,7 @@ import json
 import mimetypes
 import os
 import pathlib
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -17,12 +18,21 @@ OWNER = "6acb7a32-5323-4319-be6c-6d43226fd986"
 WORKFLOW = 500000005
 
 
+def fetch(request, timeout):
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.loads(response.read() or b"null")
+
+
 class ShortcutError(RuntimeError):
     pass
 
 
 class OutOfTime(ShortcutError):
     """The deadline passed before Shortcut answered."""
+
+
+# How often a request waited on under a deadline looks at the clock again.
+WAIT_SLICE_SECONDS = 0.25
 
 
 class Shortcut:
@@ -58,8 +68,7 @@ class Shortcut:
         for attempt in range(attempts):
             timeout = self.time_left(failure)
             try:
-                with urllib.request.urlopen(request, timeout=timeout) as response:
-                    return json.loads(response.read() or b"null")
+                return self.send(request, timeout, f"Shortcut timed out on {where}")
             except urllib.error.HTTPError as error:
                 detail = error.read().decode(errors="replace")[:200]
                 failure = f"Shortcut {error.code} on {where}: {detail}"
@@ -82,6 +91,29 @@ class Shortcut:
                 time.sleep(self.time_left(failure, 2 ** attempt))
         self.time_left(failure)
         raise ShortcutError(failure)
+
+    def send(self, request, timeout, failure):
+        """The request's answer. `timeout` bounds each socket read, not the whole answer, so
+        under a deadline the request runs on a thread of its own and is abandoned once the
+        deadline passes, however steadily a slow answer keeps arriving."""
+        if self.deadline is None:
+            return fetch(request, timeout)
+        done, outcome = threading.Event(), {}
+
+        def run():
+            try:
+                outcome["answer"] = fetch(request, timeout)
+            except BaseException as error:
+                outcome["error"] = error
+            finally:
+                done.set()
+
+        threading.Thread(target=run, daemon=True).start()
+        while not done.wait(min(WAIT_SLICE_SECONDS, max(self.deadline - self.clock(), 0))):
+            self.time_left(failure)
+        if "error" in outcome:
+            raise outcome["error"]
+        return outcome["answer"]
 
     def search(self, query, pages=20):
         found = []

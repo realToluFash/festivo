@@ -374,6 +374,7 @@ function VariantBlock({
   eventCurrency,
   heldCurrency,
   pricedIn,
+  stale,
   forRefused,
   nameLock,
   onPatch,
@@ -388,6 +389,8 @@ function VariantBlock({
   eventCurrency: string;
   heldCurrency: string;
   pricedIn: string | null;
+  /** sc-100: the event's currency now, once a Cost was refused for the one the form was opened in. */
+  stale: string | null;
   forRefused: string | null;
   nameLock: string | null;
   onPatch: (next: Partial<VariantForm>) => void;
@@ -395,7 +398,6 @@ function VariantBlock({
   const { t } = useTranslation();
   const p = variantPrefix(at);
   const forWrong = problems?.for != null || forRefused != null;
-  const optional = <span className="gs-optional">{t('menuLibrary.optional')}</span>;
   const example = amountExample(language, eventCurrency);
   const showPricedIn = pricedIn != null && form.amount.trim() === '';
 
@@ -458,46 +460,33 @@ function VariantBlock({
       />
       {prices &&
         (where === 'event' ? (
-          <div className="desk-field">
-            <label htmlFor={`${p}amount`} className="desk-label gs-label">
-              {t('dishVariants.cost')}
-              {optional}
-            </label>
-            <div className="vr-cost">
-              <span className="vr-currency">{eventCurrency}</span>
-              <div className={problems?.amount == null ? 'desk-box' : 'desk-box is-wrong'}>
-                <input
-                  id={`${p}amount`}
-                  type="text"
-                  inputMode="decimal"
-                  lang={language}
-                  value={form.amount}
-                  autoComplete="off"
-                  aria-invalid={problems?.amount != null}
-                  aria-describedby={describedBy(
-                    problems?.amount == null ? null : `${p}amount-error`,
-                    showPricedIn ? `${p}priced-in` : null,
-                    `${p}cost-help`,
-                  )}
-                  onChange={(event) => onPatch({ amount: event.target.value })}
-                />
-              </div>
-            </div>
-            {problems?.amount != null && (
-              <Wrong id={`${p}amount-error`}>{t('dishVariants.costWrong', { example })}</Wrong>
-            )}
-            {showPricedIn && (
-              <p id={`${p}priced-in`} className="vr-priced-in">
-                <span className="mc-ring is-warn" aria-hidden="true">
-                  !
-                </span>
-                {t('dishVariants.pricedIn', { code: pricedIn })}
-              </p>
-            )}
-            <p id={`${p}cost-help`} className="desk-help">
-              {t('dishVariants.costHelp')}
-            </p>
-          </div>
+          <CostField
+            id={`${p}amount`}
+            label={t('dishVariants.cost')}
+            currency={form.currency === '' ? eventCurrency : form.currency}
+            amount={form.amount}
+            language={language}
+            error={
+              problems?.amount != null
+                ? t('dishVariants.costWrong', { example })
+                : stale != null && form.amount.trim() !== ''
+                  ? t('dishVariants.staleCurrency', { code: stale })
+                  : null
+            }
+            notes={
+              showPricedIn
+                ? [
+                    {
+                      key: 'priced-in',
+                      words: t('dishVariants.pricedIn', { code: pricedIn }),
+                      warn: true,
+                    },
+                  ]
+                : []
+            }
+            help={t('dishVariants.costHelp')}
+            onChange={(amount) => onPatch({ amount })}
+          />
         ) : (
           <LastPriceField
             prefix={p}
@@ -536,6 +525,7 @@ export function VariantFields({
   eventCurrency = '',
   heldCurrency = '',
   pricedIn = null,
+  stale = null,
   after = null,
   forRefused = null,
   nameLock = null,
@@ -551,6 +541,8 @@ export function VariantFields({
   eventCurrency?: string;
   heldCurrency?: string;
   pricedIn?: string | null;
+  /** sc-100: the event's currency now, once the blocks' Costs were refused for the old one. */
+  stale?: string | null;
   after?: ReactNode;
   /** The first block's For refused for another reason than Everyone, in these words (sc-1362). */
   forRefused?: string | null;
@@ -584,6 +576,7 @@ export function VariantFields({
           eventCurrency={eventCurrency}
           heldCurrency={heldCurrency}
           pricedIn={mode === 'edit' ? pricedIn : null}
+          stale={stale}
           forRefused={at === 0 ? forRefused : null}
           nameLock={nameLock}
           onPatch={(next) => onPatch(at, next)}
@@ -623,5 +616,87 @@ export function NameDescFields({
       />
       <p className="desk-help vr-each">{t('dishVariants.eachOwn')}</p>
     </>
+  );
+}
+
+export interface CostNote {
+  key: string;
+  words: string;
+  /** An amber ring before it: the cost is not what the library had. */
+  warn: boolean;
+}
+
+/** sc-100: a Cost in the event's currency, the code a fixed prefix and never a picker; blank is unpriced, not 0. */
+export function CostField({
+  id,
+  label,
+  currency,
+  amount,
+  language,
+  error,
+  notes,
+  help,
+  placeholder,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  currency: string;
+  amount: string;
+  language: MoneyLanguage;
+  error: string | null;
+  notes: readonly CostNote[];
+  help: string;
+  placeholder?: string;
+  onChange: (amount: string) => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="desk-field">
+      <label htmlFor={id} className="desk-label gs-label">
+        {label}
+        <span className="gs-optional">{t('menuLibrary.optional')}</span>
+      </label>
+      <div className="vr-cost">
+        <span className="vr-currency">{currency}</span>
+        <div className={error == null ? 'desk-box' : 'desk-box is-wrong'}>
+          <input
+            id={id}
+            type="text"
+            inputMode="decimal"
+            lang={language}
+            value={amount}
+            placeholder={placeholder}
+            autoComplete="off"
+            aria-invalid={error != null}
+            aria-describedby={describedBy(
+              error == null ? null : `${id}-error`,
+              ...notes.map((one) => `${id}-${one.key}`),
+              `${id}-help`,
+            )}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        </div>
+      </div>
+      {error != null && <Wrong id={`${id}-error`}>{error}</Wrong>}
+      {notes.map((one) => (
+        <p
+          key={one.key}
+          id={`${id}-${one.key}`}
+          className={one.warn ? 'vr-priced-in' : 'desk-help'}
+        >
+          {one.warn && (
+            <span className="mc-ring is-warn" aria-hidden="true">
+              !
+            </span>
+          )}
+          {one.words}
+        </p>
+      ))}
+      <p id={`${id}-help`} className="desk-help">
+        {help}
+      </p>
+    </div>
   );
 }

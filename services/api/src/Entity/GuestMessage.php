@@ -47,6 +47,9 @@ class GuestMessage
 
     public const string NOBODY_MATCHED = 'nobody_matched';
 
+    /** Soirely stopped the organisation's messages while it waited (sc-156159). */
+    public const string MESSAGES_STOPPED = 'messages_stopped';
+
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
     private Uuid $id;
@@ -99,8 +102,16 @@ class GuestMessage
     #[ORM\Column(type: Types::JSON, options: ['jsonb' => true, 'default' => '[]'])]
     private array $droppedChannels = [];
 
+    /** @var array<string, int> credits per segment the check of its Send or Send now showed, by country, which its texts are held at; none on one that goes later (sc-148721) */
+    #[ORM\Column(type: Types::JSON, options: ['jsonb' => true, 'default' => '[]'])]
+    private array $checkedRates = [];
+
     #[ORM\Column(type: Types::STRING, length: 10, options: ['default' => self::NOW])]
     private string $goes = self::NOW;
+
+    /** When Soirely first heard a page show its countdown; its ten seconds run from then, and a Send now again starts without it (sc-134137). */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $countdownShownAt = null;
 
     /** A Later message's time; the countdown's end lives on its due row. */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
@@ -127,6 +138,10 @@ class GuestMessage
     #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
     private ?array $wentCheck = null;
 
+    /** @var ?list<string> the guests it went to on their page, told by a channel or not (sc-3966) */
+    #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
+    private ?array $wentTo = null;
+
     #[ORM\Column(type: Types::INTEGER, options: ['default' => 1])]
     private int $version = 1;
 
@@ -147,6 +162,22 @@ class GuestMessage
     /** An invitation that goes to the guests of its audience already invited too (Send again), rather than leaving them out. */
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $again = false;
+
+    /** An invitation sent with Also send Reminders to answer by SMS ticked (sc-163997): it turns them on once it goes, and not if it is cancelled first. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $remindersBySms = false;
+
+    /**
+     * A change's lines (sc-4330): the event as it now is, and what each guest it went to had been told before.
+     *
+     * @var ?array<string, mixed>
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
+    private ?array $changeDetails = null;
+
+    /** @var ?array<string, int|null> */
+    #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
+    private ?array $changeAudienceCounts = null;
 
     public function getId(): Uuid
     {
@@ -232,9 +263,20 @@ class GuestMessage
         return $this->droppedChannels;
     }
 
+    /** @return array<string, int> */
+    public function getCheckedRates(): array
+    {
+        return $this->checkedRates;
+    }
+
     public function getGoes(): string
     {
         return $this->goes;
+    }
+
+    public function getCountdownShownAt(): ?DateTimeImmutable
+    {
+        return $this->countdownShownAt;
     }
 
     public function getGoesAt(): ?DateTimeImmutable
@@ -273,6 +315,12 @@ class GuestMessage
         return $this->wentCheck;
     }
 
+    /** @return ?list<string> */
+    public function getWentTo(): ?array
+    {
+        return $this->wentTo;
+    }
+
     public function getVersion(): int
     {
         return $this->version;
@@ -291,6 +339,28 @@ class GuestMessage
     public function isInvitation(): bool
     {
         return GuestMessageKind::Invitation === $this->kind;
+    }
+
+    public function isChange(): bool
+    {
+        return GuestMessageKind::Change === $this->kind;
+    }
+
+    /** @return ?array<string, mixed> */
+    public function getChangeDetails(): ?array
+    {
+        return $this->changeDetails;
+    }
+
+    /** @return ?array<string, int|null> */
+    public function getChangeAudienceCounts(): ?array
+    {
+        return $this->changeAudienceCounts;
+    }
+
+    public function turnsOnReminderTexts(): bool
+    {
+        return $this->remindersBySms;
     }
 
     public function isAgain(): bool

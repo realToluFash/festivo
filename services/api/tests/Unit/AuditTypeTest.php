@@ -26,16 +26,16 @@ final class AuditTypeTest extends TestCase
     private const array PERSONAL = ['name', 'email', 'phone', 'provider', 'sessions', 'two_factor_recovery'];
 
     /** Areas about Soirely itself rather than an organisation. */
-    private const array NOT_AN_ORGANISATION = ['catalogue', 'support'];
+    private const array NOT_AN_ORGANISATION = ['catalogue', 'support', 'whatsapp_rate_card'];
 
     /** Codes and areas the scan finds that name something other than an audited action. */
-    private const array NOT_ACTIONS = ['sign_in_rules.notice', 'budget.payment_reminder', 'billing.usage_warning', 'billing.status', 'catalogue.versions', 'replies.close', 'example.com', 'group.id', 'group.name', 'event_changes', 'event_day', 'guest_replies', 'app',
-        'guests.host_message', 'guests.host_message_countdown', 'guests.host_message_later', 'guests.answer_reminder', 'menu.final_numbers', 'menu.kitchen_changes', 'menu.picks_close', 'run_of_show.card', 'run_of_show.cue_soon', 'seating.share_tables',
-        'staff.link_text', 'staff.shift_absence', 'staff.shift_concluded', 'staff.shift_changed', 'staff.shift_reminder', 'staff.removed_from_event',
+    private const array NOT_ACTIONS = ['sign_in_rules.notice', 'budget.payment_reminder', 'billing.usage_warning', 'billing.status', 'billing.support_override', 'catalogue.versions', 'replies.close', 'example.com', 'group.id', 'group.name', 'event_changes', 'event_day', 'guest_replies', 'app',
+        'guests.host_message', 'messages.credits_warning', 'guests.host_message_countdown', 'guests.host_message_later', 'guests.answer_reminder', 'guests.reply_receipt', 'guests.before_you_come', 'menu.final_numbers', 'menu.kitchen_changes', 'menu.picks_close', 'run_of_show.card', 'run_of_show.cue_soon', 'run_of_show.cue_later', 'seating.share_tables',
+        'staff.link_text', 'staff.shift_absence', 'staff.shift_concluded', 'staff.shift_changed', 'staff.shift_reminder', 'staff.clock_out_reminder', 'staff.removed_from_event',
         'enquiries.consultation_notice', 'enquiries.consultation_reminder', 'c.where', 'c.link', 'c.sequence'];
 
     /** Recorded codes that are also error keys, which the scan would otherwise take for translation keys. */
-    private const array ALSO_KEYS = ['guest.arrived', 'run_of_show.item_started', 'run_of_show.item_finished', 'service.ended'];
+    private const array ALSO_KEYS = ['guest.arrived', 'run_of_show.item_started', 'run_of_show.item_finished', 'service.ended', 'organisation.messages_stopped'];
 
     /** Every action whose entry shows what changed on something already there: a new action goes here or on AuditType::CREATES_OR_REMOVES (#74875). */
     private const array CHANGES_A_VALUE = [
@@ -48,11 +48,11 @@ final class AuditTypeTest extends TestCase
         'membership.restored', 'membership.role_changed', 'membership.removed', 'membership.left', 'membership.work_handed_over',
         'owner_claim.found', 'owner_claim.stopped', 'owner_claim.withdrawn', 'owner_claim.lapsed', 'owner_claim.passed', 'owner_claim.ended',
         'sign_in_rules.changed', 'sign_in_rules.two_factor_held',
-        'enquiry.updated', 'enquiry.assigned', 'enquiry.closed_as_lost', 'enquiry.reopened', 'enquiry.consultation_booked', 'enquiry.consultation_changed', 'enquiry.consultation_cancelled',
+        'enquiry.updated', 'enquiry.assigned', 'enquiry.closed_as_lost', 'enquiry.reopened', 'enquiry.consultation_booked', 'enquiry.consultation_changed', 'enquiry.consultation_cancelled', 'enquiry.won', 'enquiry.event_deleted', 'enquiry.event_restored', 'event.made_from_enquiry',
         'email_domain.proved', 'email_domain.failed', 'email_domain.record_missing', 'email_domain.lapsed',
         'email_domain.only_ours_on', 'email_domain.only_ours_notice_sent', 'email_domain.only_ours_applied', 'email_domain.only_ours_cancelled', 'email_domain.only_ours_off',
         'sso.changed', 'sso.tested', 'sso.test_failed', 'sso.switched_on', 'sso.switched_off', 'sso.required_on', 'sso.required_off', 'sso.sign_in_failed',
-        'organisation.plan_changed', 'organisation.subscription_status_changed', 'organisation.plan_change_scheduled', 'organisation.plan_change_undone', 'organisation.plan_enquiry_sent', 'organisation.contract_set_up', 'organisation.upgrade_asked', 'organisation.yearly_billing_asked', 'organisation.payment_reminders_changed', 'organisation.ownership_transferred', 'organisation.export_asked', 'organisation.export_downloaded',
+        'organisation.plan_changed', 'organisation.subscription_status_changed', 'organisation.plan_change_scheduled', 'organisation.plan_change_undone', 'organisation.plan_enquiry_sent', 'organisation.contract_set_up', 'organisation.card_cancelled', 'organisation.trial_started', 'organisation.trial_extended', 'organisation.plans_version_changed', 'organisation.upgrade_asked', 'organisation.yearly_billing_asked', 'organisation.payment_reminders_changed', 'organisation.ownership_transferred', 'organisation.export_asked', 'organisation.export_downloaded', 'organisation.messages_stopped', 'organisation.messages_resumed', 'organisation.credits_granted', 'organisation.credits_grant_asked', 'organisation.credits_grant_approved', 'organisation.credits_grant_declined', 'organisation.credits_grant_withdrawn', 'organisation.credits_credited_back', 'organisation.credits_credit_back_asked', 'organisation.credits_credit_back_approved', 'organisation.credits_credit_back_declined', 'organisation.credits_credit_back_withdrawn', 'organisation.refund_requested', 'organisation.refund_asked', 'organisation.refund_approved', 'organisation.refund_declined', 'organisation.refund_withdrawn',
         'guest_data.period_changed',
         'assistant.turned_on', 'assistant.turned_off',
         AuditType::VIEWED, AuditType::EXPORTED,
@@ -72,6 +72,9 @@ final class AuditTypeTest extends TestCase
         'guest.replies_reopened',
         'guest_group.renamed',
         'guests.answer_reminders_switched',
+        'guests.answer_reminder_texts_switched',
+        'guests.before_you_come_switched',
+        'guests.before_you_come_texts_switched',
         'payer.changed',
         'staff_rate.set',
         'service.next_course',
@@ -149,6 +152,9 @@ final class AuditTypeTest extends TestCase
         'scheduled_payment.marked_paid',
         'scheduled_payment.unmarked',
         'scheduled_payment.cancelled',
+        'organisation.override_added',
+        'organisation.override_ended',
+        'organisation.override_lapsed',
     ];
 
     #[Test]

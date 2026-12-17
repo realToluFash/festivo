@@ -26,6 +26,7 @@ import {
   nameOrBack,
   pillBack,
 } from '../layout/focusedHeader.ts';
+import { sendingName } from '../kit/readOut.ts';
 import type { Family, WeightName } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
 import {
@@ -40,8 +41,10 @@ import {
 } from '../layout/textSize.ts';
 import { useWindowFrame } from '../layout/useLayout.ts';
 import { Glyph, type GlyphName } from './Glyph.tsx';
+import { Initials } from './Initials.tsx';
 import type { ShellSection } from './settingsShell.ts';
 import { TurningMark } from './SummaryRows.tsx';
+import { useTurningWords } from './ReadOut.tsx';
 import { MeasuredWords } from './Title.tsx';
 import type { CoverLayout } from './TodayCover.tsx';
 
@@ -63,12 +66,18 @@ export function Card({
   children,
   gap = 14,
   style,
+  testID,
 }: {
   children: ReactNode;
   gap?: number;
   style?: StyleProp<ViewStyle>;
+  testID?: string;
 }) {
-  return <View style={[styles.card, { gap }, style]}>{children}</View>;
+  return (
+    <View style={[styles.card, { gap }, style]} testID={testID}>
+      {children}
+    </View>
+  );
 }
 
 export function CardHead({
@@ -124,6 +133,7 @@ const PILL: Record<PillKind, { fill: string; ink: string; ring?: string }> = {
 /** B's buttons: a pill, filled for the one thing to do, outlined in red to open something that cannot be undone. */
 export function Pill({
   label,
+  busyLabel,
   kind = 'primary',
   onPress,
   glyph,
@@ -136,6 +146,8 @@ export function Pill({
   ref,
 }: {
   label: string;
+  /** Shown while busy; the caller reads them out (useSendingWords), as TalkBack is not told them (sc-162335). */
+  busyLabel?: string | undefined;
   kind?: PillKind;
   onPress?: () => void;
   glyph?: GlyphName;
@@ -149,16 +161,21 @@ export function Pill({
   ref?: Ref<ViewInstance> | undefined;
 }) {
   const look = PILL[busy ? 'off' : kind];
+  const sending = busy ? busyLabel : undefined;
+  const shown = sending ?? label;
+  useTurningWords(busy, busyLabel);
   const off = busy || kind === 'off';
   const textSize = height >= tokens.sizeHitPhonePrimary ? 16 : TYPE.body;
   const ring = look.ring == null ? 0 : 1.5;
+  const shape = full ? styles.pillFull : styles.pillFit;
+  const quiet = kind === 'quiet' ? styles.pillQuiet : undefined;
   const grown = useGrownLabel({
     on: grows,
-    label,
+    label: shown,
     size: textSize,
     glyph: busy || glyph == null ? 0 : PILL_GLYPH_SIZE / textSize,
     beside: busy ? TURNING_SIDE + tokens.spaceSm : glyph == null ? 0 : tokens.spaceSm,
-    chrome: 2 * (tokens.spaceXxl + ring),
+    chrome: 2 * ((quiet ?? shape).paddingHorizontal + ring),
     pad: grownPad(height, textSize, ring) + ring,
     ring,
   });
@@ -178,13 +195,13 @@ export function Pill({
             ]
           : { height, borderRadius: height / 2 },
         { backgroundColor: look.fill, borderWidth: ring, borderColor: look.ring },
-        full ? styles.pillFull : styles.pillFit,
-        kind === 'quiet' && styles.pillQuiet,
+        shape,
+        quiet,
         pressed && styles.pressed,
       ]}
       accessibilityRole="button"
       accessibilityState={{ disabled: off, busy }}
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityLabel={accessibilityLabel ?? sendingName(Platform.OS, label, sending)}
       testID={testID}
     >
       {grown.measure}
@@ -200,7 +217,7 @@ export function Pill({
         accessible={false}
         style={[{ color: look.ink }, grows && styles.pillWords]}
       >
-        {label}
+        {shown}
       </Text>
     </Pressable>
   );
@@ -604,11 +621,11 @@ const AVATAR_TONES = [
 /** A person's initials in a soft disc, toned by their place in the list, or a glyph when there are none; always beside their name. */
 export function Avatar({
   initials,
+  name,
   side = 40,
   tone = 0,
   glyph,
-}: {
-  initials: string;
+}: ({ initials: string; name?: never } | { name: string; initials?: never }) & {
   side?: number;
   tone?: number;
   glyph?: GlyphName | undefined;
@@ -625,7 +642,9 @@ export function Avatar({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {glyph == null ? (
+      {glyph == null && name != null ? (
+        <Initials name={name} size={size} weight="bold" style={{ color: look.ink }} />
+      ) : glyph == null ? (
         <Text
           size={size}
           weight="bold"

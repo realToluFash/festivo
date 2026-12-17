@@ -522,12 +522,14 @@ export function seed(name: QueueStateName): QueueState {
       for (const p of Object.values(s.places))
         Object.assign(p, {
           served: 0,
-          toServe: p.total,
+          total: 0,
+          toServe: 0,
           onTray: 0,
           kitchen: 0,
           owed: 0,
           owedAt: '',
           trayOf: '',
+          flag: '',
         });
       return s;
     case 'moved':

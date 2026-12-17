@@ -65,7 +65,7 @@ describe('the briefing on the web (sc-3917)', () => {
     await open('checkEnough');
     const dialog = await screen.findByRole('dialog');
     await wait(ISSUE_MS);
-    expect(within(dialog).getByText('Credits after sending: 1,345.')).toBeTruthy();
+    expect(within(dialog).getByText('Credits after sending: 1,451.')).toBeTruthy();
     expect(within(dialog).queryByText(/in usage/)).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Send the briefing to 3' }));
     await wait(ISSUE_MS);

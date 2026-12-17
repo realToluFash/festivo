@@ -289,3 +289,29 @@
     animation: none;
   }
 }
+
+.rout-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+  margin: 0;
+  font: var(--typeSmallStrong);
+}
+
+.rout-guest-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.rout-asking {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  box-sizing: border-box;
+  min-height: var(--sizeHit);
+  padding: 0 var(--spaceMd) 0 0;
+  font: var(--typeSmallStrong);
+}

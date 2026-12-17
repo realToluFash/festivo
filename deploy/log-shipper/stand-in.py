@@ -1,8 +1,9 @@
 """Stands in for Axiom on a QA server, to prove the log shipper (deploy/README.md, "Turning Axiom on").
 
 serve: records every request it is sent, its path, token and events, one JSON line each, in /records.
-check <container>: reads that container's `docker compose logs --no-log-prefix` on stdin and prints
-each line the record lacks, then a count; exits non-zero if any is missing or the token was wrong.
+check <container>: reads that container's stdout, then its stderr, from `docker logs`, on stdin and
+prints each line the record lacks, then a count; exits non-zero if any is missing or the token was
+wrong.
 """
 
 import json

@@ -67,6 +67,7 @@ final readonly class ActualRates
             $paidMinor = null === $engagement ? null : $paid[$engagement] ?? 0;
             $fallback = match (true) {
                 CostBasis::PerStaffHour === $line->getBasis() => LineActual::STAFF_TIME,
+                CostBasis::FromMenu === $line->getBasis() => LineActual::FROM_MENU,
                 null === $engagement || !isset($quoted[$engagement]) => LineActual::NO_QUOTE,
                 ($under[$engagement] ?? 0) > 1 => LineActual::SHARED_QUOTE,
                 0 === ($line->getPriceMinor() ?? 0) => LineActual::NEVER_PRICED,

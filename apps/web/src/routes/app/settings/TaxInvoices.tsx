@@ -15,6 +15,7 @@ import { Ask, Head, TextAction } from '../../../components/SettingsParts.tsx';
 import { offButton } from '../../../offButton.ts';
 import { offField } from '../../../offField.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
+import { InvoiceStatusWord } from './InvoiceStatusWord.tsx';
 import { exactMoney } from './planAndBilling.ts';
 import { type FormLine, invoiceDate, lineOf, PAGE_SIZE } from './taxInvoices.ts';
 import { planName } from './planChange.ts';
@@ -643,8 +644,6 @@ function InvoicesPart({
   );
 }
 
-const STATUS_GLYPH = { due: 'clock', failed: 'warn', refunded: 'undo' } as const;
-
 function WhatFor({
   whatFor,
   organisation,
@@ -712,16 +711,10 @@ function InvoiceRows({
         </td>
         <td>
           <span className="ti-stack">
-            <span className={`ti-status is-${invoice.status}`}>
-              {invoice.status === 'paid' ? (
-                <span className="ti-tick" aria-hidden="true">
-                  <Glyph name="tick" size={11} weight={3} />
-                </span>
-              ) : (
-                <Glyph name={STATUS_GLYPH[invoice.status]} size={16} weight={2.3} />
-              )}
-              {t(`planAndBilling.taxInvoices.statuses.${invoice.status}`)}
-            </span>
+            <InvoiceStatusWord
+              status={invoice.status}
+              label={t(`planAndBilling.taxInvoices.statuses.${invoice.status}`)}
+            />
             {manages && open && (
               <button
                 type="button"

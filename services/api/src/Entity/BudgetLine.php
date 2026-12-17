@@ -22,6 +22,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Index(name: 'idx_budget_line_agreed_in', columns: ['agreed_in_id'])]
 #[ORM\Index(name: 'idx_budget_line_rest_payer', columns: ['rest_payer_id'])]
 #[ORM\UniqueConstraint(name: 'uniq_budget_staff_line', columns: ['event_id'], options: ['where' => "(((basis)::text = 'per_staff_hour'::text) AND (removed_at IS NULL))"])]
+#[ORM\UniqueConstraint(name: 'uniq_budget_menu_line', columns: ['event_id'], options: ['where' => "(((basis)::text = 'from_menu'::text) AND (removed_at IS NULL))"])]
 class BudgetLine
 {
     use Timestampable;
@@ -50,7 +51,7 @@ class BudgetLine
 
     /** In the currency's minor unit: the rate on a per-something line, the amount on a fixed one, null on a staff-time line. */
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
-    private ?string $priceMinor;
+    private ?int $priceMinor;
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $note;
@@ -61,7 +62,7 @@ class BudgetLine
 
     /** Or the line's own client price, in the currency's minor unit, for the whole line; never with a markup. */
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
-    private ?string $clientPriceMinor = null;
+    private ?int $clientPriceMinor = null;
 
     /** Removed and waiting for its Undo (sc-85, decided 19 Nov): in no figure and no read, until BudgetEditor erases it a day after. */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
@@ -92,7 +93,7 @@ class BudgetLine
         $this->label = $label;
         $this->category = $category;
         $this->basis = $basis;
-        $this->priceMinor = null === $priceMinor ? null : (string) $priceMinor;
+        $this->priceMinor = $priceMinor;
         $this->note = $note;
     }
 
@@ -138,12 +139,12 @@ class BudgetLine
 
     public function getPriceMinor(): ?int
     {
-        return null === $this->priceMinor ? null : (int) $this->priceMinor;
+        return $this->priceMinor;
     }
 
     public function setPriceMinor(?int $priceMinor): void
     {
-        $this->priceMinor = null === $priceMinor ? null : (string) $priceMinor;
+        $this->priceMinor = $priceMinor;
     }
 
     public function getNote(): ?string
@@ -163,7 +164,7 @@ class BudgetLine
 
     public function getClientPriceMinor(): ?int
     {
-        return null === $this->clientPriceMinor ? null : (int) $this->clientPriceMinor;
+        return $this->clientPriceMinor;
     }
 
     /** A line at 0 waits for a price (sc-84), unless a client price of its own above 0 says it is the agency's fee, whose cost is nothing (sc-75696). */
@@ -180,7 +181,7 @@ class BudgetLine
 
     public function chargeAt(int $priceMinor): void
     {
-        $this->clientPriceMinor = (string) $priceMinor;
+        $this->clientPriceMinor = $priceMinor;
         $this->markupTenths = null;
     }
 

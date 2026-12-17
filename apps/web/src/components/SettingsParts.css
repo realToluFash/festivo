@@ -1398,6 +1398,7 @@
 .desk-error {
   display: flex;
   align-items: flex-start;
+  margin: 0;
   gap: var(--spaceXs);
   color: var(--colorBroken);
   font: 500 13.5px/1.4 var(--fontFamily);
@@ -1469,4 +1470,10 @@
 
 .desk-said:empty {
   margin-top: calc(-1 * var(--spaceLg));
+}
+
+/* sc-150613: the refused country row's red edge, in General's details. */
+.desk-row.is-plain.is-wrong {
+  box-shadow: inset 3px 0 0 var(--colorBroken);
+  padding-left: var(--spaceMd);
 }

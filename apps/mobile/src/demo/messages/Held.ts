@@ -31,6 +31,7 @@ export const HELD_STATES = [
   'heldAskSent',
   'heldAskSentOne',
   'heldAskFailed',
+  'heldAskLimited',
   'heldArrived',
   'heldSent',
   'heldSentOne',
@@ -58,7 +59,7 @@ export interface Held {
   message: string;
 }
 
-const LANDMARK = 'Parking at The Landmark';
+const LANDMARK = 'Parking at The Ashcombe Rooms';
 const DRESS = 'Parking and the dress code';
 const REMINDERS = 'Automatic · Reminders to answer';
 
@@ -143,6 +144,8 @@ export function heldAskOf(state: HeldState | undefined): {
       return { canBill: false, ask: 'sent', owners };
     case 'heldAskFailed':
       return { canBill: false, ask: 'failed', owners };
+    case 'heldAskLimited':
+      return { canBill: false, ask: 'limited', owners };
     default:
       return { canBill: true, ask: 'ready', owners };
   }

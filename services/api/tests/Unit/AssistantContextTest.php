@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit;
 
 use App\Enum\AssistantContext;
+use App\Enum\Effort;
 use App\Enum\PromptSection;
 use FilesystemIterator;
 use PHPUnit\Framework\Attributes\Test;
@@ -32,17 +33,81 @@ final class AssistantContextTest extends TestCase
 {
     /** A prompt file changed is a change to every organisation's cached prefix: pin the new hash in the same commit once it is meant (sc-3986). */
     private const array PINNED = [
-        'organiser' => '6044fc97e165cef42d50cadc612b8a972397cfb669154c70382ca2f535c9a9d3',
+        'organiser' => '534b33d16cf70be6e2c7dc5cc636bd7f50cd37ba357bb5a22727f6586427e1ed',
+        'overview' => '2e71f01582aede791a9a4e869d7e5a45829f1173e1deb13d3501078707d4382f',
+        'seating' => 'f1eb43878bb093c45ea3e70462be334b51f9b64cd7e4490d720f9aba10f85e30',
+        'messages' => 'ebe6f22f0d9cea47a15b1d57c56b879942a832785f9cb4a16b36dd1885fce398',
+        'schedule' => '478353bea25885b5b0848e137be12e50235a459ff613066fe83a7a475173df80',
+        'budget' => '6905ea84460fe73341bae49e28bb5e81c85dc598ec04dda69995147650d3966c',
+        'enquiry_event' => 'c8613b18e408e5794ae2d881cc6999380a29bd3cba358b9220682a8e51b854f7',
     ];
 
+    /** sc-3987, "Decided, 12 Dec": the organiser's row is sc-141594's measurement. */
     #[Test]
-    public function organiserIsTheOnlyContextUntilTheSecondWritesTheTestsOneCannot(): void
+    public function theOrganiserRunsOnItsMeasuredRow(): void
     {
-        self::assertSame(
-            [AssistantContext::Organiser],
-            AssistantContext::cases(),
-            'A second context owes the two tests sc-77 could not write with one: a tool declared in one context only is neither listed, offered nor run in the other (its call there refused 400 assistant.tool_unknown), and a method naming the second context beside its class\'s is listed in both. Write them, aimed at the context filter in ToolRunner::available, and remove this test.',
+        self::assertEquals(
+            ['primary' => ['claude-haiku-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::Low], 'timeoutSeconds' => 20],
+            AssistantContext::Organiser->models(),
         );
+        self::assertSame(40, AssistantContext::Organiser->worstCaseSeconds());
+    }
+
+    /** sc-3987, "Decided, 21 Oct": Seating's row, whose worst case is 180 s. */
+    #[Test]
+    public function seatingRunsOnItsDeclaredRow(): void
+    {
+        self::assertEquals(
+            ['primary' => ['claude-opus-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::High], 'timeoutSeconds' => 90],
+            AssistantContext::Seating->models(),
+        );
+        self::assertSame(180, AssistantContext::Seating->worstCaseSeconds());
+    }
+
+    /** sc-3987, "Decided, 21 Oct": Messages' row, whose worst case is 60 s. */
+    #[Test]
+    public function messagesRunsOnItsDeclaredRow(): void
+    {
+        self::assertEquals(
+            ['primary' => ['claude-sonnet-5-5', Effort::Medium], 'fallback' => ['claude-opus-5-5', Effort::Low], 'timeoutSeconds' => 30],
+            AssistantContext::Messages->models(),
+        );
+        self::assertSame(60, AssistantContext::Messages->worstCaseSeconds());
+    }
+
+    /** sc-3987, "Decided, 21 Oct": Run of show's row, whose worst case is 120 s (sc-3995). */
+    #[Test]
+    public function scheduleRunsOnTheRunOfShowRow(): void
+    {
+        self::assertEquals(
+            ['primary' => ['claude-opus-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::High], 'timeoutSeconds' => 60],
+            AssistantContext::Schedule->models(),
+        );
+        self::assertSame(120, AssistantContext::Schedule->worstCaseSeconds());
+    }
+
+    /** sc-108: sc-3987's table, its Decided 21 Oct; a turn's worst case is a minute. */
+    #[Test]
+    public function theBudgetRunsOnItsDeclaredRow(): void
+    {
+        self::assertEquals(
+            ['primary' => ['claude-sonnet-5-5', Effort::Medium], 'fallback' => ['claude-opus-5-5', Effort::Low], 'timeoutSeconds' => 30],
+            AssistantContext::Budget->models(),
+        );
+        self::assertSame(60, AssistantContext::Budget->worstCaseSeconds());
+        self::assertFalse(AssistantContext::Budget->readsNeedCodes());
+    }
+
+    /** One model's overload must not take both attempts down. */
+    #[Test]
+    public function everyContextFallsBackToAnotherTier(): void
+    {
+        foreach (AssistantContext::cases() as $context) {
+            $models = $context->models();
+            $tier = static fn (string $model): string => Str\split($model, '-')[1] ?? $model;
+
+            self::assertNotSame($tier($models['primary'][0]), $tier($models['fallback'][0]), $context->value);
+        }
     }
 
     #[Test]

@@ -9,11 +9,15 @@ use App\Domain\User\RefreshTokenPruner;
 use App\Domain\User\TokenIssuer;
 use App\Domain\User\UserRegistrar;
 use App\Entity\RefreshToken;
+use App\Entity\User;
 use App\Enum\PushTargetKind;
 use App\Repository\RefreshTokenRepository;
 use App\Tests\ApiTestCase;
+use App\Tests\Traits\WatchesDeletedBatches;
+use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
 use Psl\Type;
@@ -21,10 +25,12 @@ use SensitiveParameter;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Uid\Uuid;
 
 final class RefreshTokenPruneTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
+    use WatchesDeletedBatches;
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
@@ -63,6 +69,60 @@ final class RefreshTokenPruneTest extends ApiTestCase
             ['ExponentPushToken[live]'],
             self::service(Connection::class)->fetchFirstColumn('SELECT address FROM push_targets ORDER BY address'),
         );
+    }
+
+    #[Test]
+    public function aPushTargetStaysUntilItsSessionsLastTokenGoes(): void
+    {
+        $user = $this->account();
+        $lapsed = $this->session($user, '-2 days', '-1 day');
+        $live = $this->session($user, '-1 day', '+1 day');
+        $pushTargets = self::service(PushTargets::class);
+        $pushTargets->register($user->getId(), $lapsed, PushTargetKind::Expo, 'ExponentPushToken[lapsed]');
+        $pushTargets->register($user->getId(), $live, PushTargetKind::Expo, 'ExponentPushToken[live]');
+
+        self::assertSame(3, self::service(RefreshTokenPruner::class)->prune(1));
+
+        self::assertSame(
+            ['ExponentPushToken[live]'],
+            self::service(Connection::class)->fetchFirstColumn('SELECT address FROM push_targets ORDER BY address'),
+        );
+    }
+
+    /** @param list<int> $batches */
+    #[Test]
+    #[DataProvider('amountsDue')]
+    public function oneRunDeletesEverythingDueAndKeepsTheRest(int $due, array $batches): void
+    {
+        $user = $this->account();
+        $this->expiredTokens($user, $due);
+        $this->session($user, '+1 day');
+        self::watchDeletesFrom('refresh_tokens');
+
+        self::assertStringContainsString('Would delete ' . $due . ' expired refresh tokens.', $this->prune(['--dry-run' => true]));
+        self::assertStringContainsString('Deleted ' . $due . ' expired refresh tokens, in batches of 1000.', $this->prune());
+        self::assertSame($batches, self::deletedBatches());
+        self::assertStringContainsString('Would delete 0 expired refresh tokens.', $this->prune(['--dry-run' => true]));
+        self::assertSame(1, self::service(RefreshTokenRepository::class)->count(['user' => $user->getId()]));
+    }
+
+    /** @return iterable<string, array{int, list<int>}> */
+    public static function amountsDue(): iterable
+    {
+        yield 'none' => [0, [0]];
+        yield 'exactly one batch' => [1000, [1000, 0]];
+        yield 'more than one batch' => [2500, [1000, 1000, 500]];
+    }
+
+    #[Test]
+    public function noBatchGoesPastItsLimitHoweverPostgresPlansIt(): void
+    {
+        $this->expiredTokens($this->account(), 5);
+        self::watchDeletesFrom('refresh_tokens');
+        self::planSubqueriesOncePerRow();
+
+        self::assertSame(5, self::service(RefreshTokenPruner::class)->prune(2));
+        self::assertSame([2, 2, 1], self::deletedBatches());
     }
 
     #[Test]
@@ -146,6 +206,38 @@ final class RefreshTokenPruneTest extends ApiTestCase
         self::assertNotNull($newestRow);
         self::em()->refresh($newestRow);
         self::assertNotNull($newestRow->getRevokedAt(), 'the replay revoked the newest token in the chain');
+    }
+
+    private function account(): User
+    {
+        $user = new User('Pruned');
+        self::em()->persist($user);
+        self::em()->flush();
+
+        return $user;
+    }
+
+    private function session(User $user, string ...$tokensExpire): Uuid
+    {
+        $session = Uuid::v7();
+        foreach ($tokensExpire as $expires) {
+            self::em()->persist(new RefreshToken($user, TokenIssuer::hash($session->toRfc4122() . $expires), new DateTimeImmutable($expires), $session));
+        }
+        self::em()->flush();
+
+        return $session;
+    }
+
+    private function expiredTokens(User $user, int $count): void
+    {
+        self::service(Connection::class)->executeStatement(
+            <<<'SQL'
+                INSERT INTO refresh_tokens (id, user_id, chain_id, token_hash, expires_at, created_at, updated_at)
+                SELECT gen_random_uuid(), :user, gen_random_uuid(), 'expired ' || n, NOW() - INTERVAL '1 day', NOW(), NOW()
+                FROM generate_series(1, :count) n
+                SQL,
+            ['user' => $user->getId()->toRfc4122(), 'count' => $count],
+        );
     }
 
     /** @param array<string, mixed> $input */

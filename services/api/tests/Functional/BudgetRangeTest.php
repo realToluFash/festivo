@@ -75,9 +75,20 @@ final class BudgetRangeTest extends ApiTestCase
                 'per_staff_hour' => ['count' => 0, 'source' => 'staff_hours', 'reason' => 'no_staff_hours'],
                 'per_day' => ['count' => 2, 'source' => 'event_days', 'reason' => null],
                 'fixed' => ['count' => 1, 'source' => 'fixed', 'reason' => null],
+                'from_menu' => ['count' => 0, 'source' => 'accepted', 'reason' => 'no_menu'],
             ],
             'lines' => [],
             'ceiling' => ['whole' => null, 'categories' => []],
+            'menu' => [
+                'hasMenu' => false,
+                'confirmed' => '0.00',
+                'potential' => '0.00',
+                'answered' => 0,
+                'room' => 0,
+                'courses' => [],
+                'atAverage' => ['notChosen' => 0, 'needsHost' => 0, 'menuChanged' => 0, 'notNamed' => 0],
+                'notCounted' => ['dishes' => [], 'courses' => [], 'waiting' => 0],
+            ],
         ], $this->budget());
         self::assertSame(200, $this->statusCode());
     }

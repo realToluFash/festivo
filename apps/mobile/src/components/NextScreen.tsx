@@ -1,9 +1,11 @@
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import type { ServiceTapStep } from '@soirely/api-client';
 import { ApiError } from '@soirely/api-client';
 import {
   type FloorRead,
   type GuestRequestRead,
   type HeldChoice,
+  type NextAsk,
   type NextHeld,
   type NextOffer,
   type NextTray,
@@ -30,8 +32,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
+import { type AskNews, askNews, askTitle, openAskNow } from '../kit/askWords.ts';
 import { blockName } from '../kit/blockName.ts';
-import { heldRunOutLine, landedLine } from '../kit/runOutWords.ts';
+import { itemName } from '../kit/goingWords.ts';
+import {
+  heldRunOutLine,
+  heldRunOutResult,
+  keptRunOutSteps,
+  landedLine,
+  runOutChoices,
+} from '../kit/runOutWords.ts';
 import { type RequestLine, cardActions, refusalWords } from '../kit/floorRequestWords.ts';
 import { type UndoKept, keptSubjects, undoLasts } from '../kit/nextUndo.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
@@ -53,14 +63,18 @@ import {
   movedLine,
 } from './FloorScreen.tsx';
 import { UndoBand, useBandFoot } from './UndoBand.tsx';
+import { AskCard, AskOpen, AskingLine, Offline, useAnswer } from './AskAtTable.tsx';
 import { Glyph } from './Glyph.tsx';
+import { NextTrayRefusal } from './NextTrayRefusal.tsx';
 import { NextTrayInHand, type TrayStep, Waiting, Who, dishOf } from './NextTrayInHand.tsx';
+import { KeptStepChip, ServiceOfflineNotice } from './ServiceOffline.tsx';
 import { MOVED_UP_PATHS, QueueGlyph, TagPill } from './QueueParts.tsx';
-import { ReadOut, useReadOut } from './ReadOut.tsx';
+import { ReadOut, useAnnounce } from './ReadOut.tsx';
 import { PageToast } from './Summary.tsx';
 import { Text } from './Text.tsx';
 
 interface NextUndo extends UndoKept {
+  tapKey?: string;
   line: string;
   until: Date;
   /** The stages the step left its plates at, which its Undo sends as expected. */
@@ -106,8 +120,9 @@ export function NextScreen({
   const [room, setRoom] = useState(0);
   const foot = useBandFoot();
   const floor = useFloor(eventId);
-  const [undo, setUndo] = useState<NextUndo | null>(null);
-  const [heard, setHeard] = useState<string | null>(null);
+  const [offeredUndo, setUndo] = useState<NextUndo | null>(null);
+  const announce = useAnnounce();
+  const [trayRefusal, setTrayRefusal] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const [lines, setLines] = useState<Record<string, RequestLine>>({});
   const [afterTray, setAfterTray] = useState<string | null>(null);
@@ -115,14 +130,14 @@ export function NextScreen({
   const [sendingBack, setSendingBack] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [moved, setMoved] = useState<string | null>(null);
+  const [openAsk, setOpenAsk] = useState<string | null>(null);
+  const answering = useAnswer(eventId, floor.freshness, floor.retry);
   const trayWas = useRef<{ id: string; table: string } | null>(null);
   const yoursWas = useRef<SectionRefs | null>(null);
   const says = useRef(saysMoved);
   useEffect(() => {
     says.current = saysMoved;
   }, [saysMoved]);
-
-  useReadOut(heard);
 
   const read = floor.seen.kind === 'shown' ? floor.seen.floor : null;
   const locale = dateLocale();
@@ -153,11 +168,14 @@ export function NextScreen({
     if (now == null) return;
     const line = movedLine(t, was ?? [], read.yours);
     setMoved(line);
-    if (line != null && says.current) setHeard(line);
-  }, [read, t]);
+    if (line != null && says.current) announce(line);
+  }, [announce, read, t]);
 
-  const lasting = undoLasts(undo, keptOn);
-  if (lasting !== undo) setUndo(lasting);
+  const undo =
+    offeredUndo?.tapKey != null && floor.unsaved.has(offeredUndo.tapKey)
+      ? null
+      : undoLasts(offeredUndo, keptOn);
+  if (undo !== offeredUndo) setUndo(undo);
 
   useEffect(() => {
     if (read == null) return;
@@ -175,8 +193,30 @@ export function NextScreen({
     const fresh = landedKey === '' ? [] : landedKey.split('\n');
     const unsaid = fresh.filter((line) => !landedSaid.current.has(line));
     landedSaid.current = new Set(fresh);
-    if (unsaid.length > 0) setHeard(unsaid.join(' '));
-  }, [landedKey]);
+    if (unsaid.length > 0) announce(unsaid.join(' '));
+  }, [announce, landedKey]);
+
+  const asksSaid = useRef<ReadonlySet<string> | null>(null);
+  const newsNow: AskNews[] | null =
+    view == null
+      ? null
+      : [
+          ...view.asks.map((one) => ({
+            key: askKey(one),
+            line: askTitle(t, one, blockName(t, one.table)),
+          })),
+          ...view.available.map((one) => ({
+            key: `available ${one.courseId} ${one.key}`,
+            line: t('service.ask.available', { item: itemName(t, one.name) }),
+          })),
+        ];
+  const newsKey = newsNow == null ? null : JSON.stringify(newsNow);
+  useEffect(() => {
+    if (newsKey == null) return;
+    const news = askNews(asksSaid.current, JSON.parse(newsKey) as AskNews[]);
+    asksSaid.current = news.said;
+    if (news.line != null) announce(news.line);
+  }, [announce, newsKey]);
 
   useEffect(() => {
     if (undo == null) return;
@@ -209,18 +249,42 @@ export function NextScreen({
     plates: Record<string, PlateStage>,
     line: string,
     undoOf: { subject: string; after: Record<string, PlateStage> } | null,
+    { replaceNotOn = false }: { replaceNotOn?: boolean } = {},
   ) => {
     setRefused(null);
+    setTrayRefusal(null);
     const kept = floor.freshness.state === 'noConnection';
-    void floor.tap(step, { plates }).then((ok) => {
-      if (!ok) return;
-      setHeard(line);
-      setUndo(
-        undoOf == null
-          ? null
-          : { ...undoOf, line, kept, until: new Date(Date.now() + UNDO_MINUTES * 60_000) },
-      );
-    });
+    void floor
+      .tap(
+        step,
+        { plates },
+        {
+          replaceNotOn,
+          onTrayRefused: (owner) => {
+            trayWas.current = null;
+            setAfterTray(null);
+            setUndo(null);
+            const message = t('service.notSent.trayNotYours', { name: owner });
+            setTrayRefusal(message);
+            announce(message);
+          },
+        },
+      )
+      .then((tap) => {
+        if (tap == null) return;
+        announce(line);
+        setUndo(
+          undoOf == null || tap.replacedNotOn
+            ? null
+            : {
+                ...undoOf,
+                tapKey: tap.key,
+                line,
+                kept,
+                until: new Date(Date.now() + UNDO_MINUTES * 60_000),
+              },
+        );
+      });
   };
 
   const trayStep = (step: TrayStep) => {
@@ -247,6 +311,7 @@ export function NextScreen({
           { [step.plateId]: on[step.plateId] ?? 'dishing' },
           line,
           { subject: step.plateId, after: { [step.plateId]: on[step.plateId] ?? 'dishing' } },
+          { replaceNotOn: step.kind === 'bringAfter' && step.runOut },
         );
         return;
       }
@@ -261,7 +326,7 @@ export function NextScreen({
       case 'check':
         if (step.left > 0) {
           setFailedCheck(id);
-          setHeard(t('service.next.leftLine', { count: step.left }));
+          announce(t('service.next.leftLine', { count: step.left }));
           return;
         }
         setFailedCheck(null);
@@ -327,6 +392,7 @@ export function NextScreen({
 
   const start = (offer: NextOffer) => {
     setUndo(null);
+    setTrayRefusal(null);
     const now = tapNow('startTray', floor.freshness);
     if (typeof now === 'object') {
       setRefused(t(NEEDS_CONNECTION_KEYS.startTray ?? ''));
@@ -338,7 +404,7 @@ export function NextScreen({
       .startServiceTray(eventId, offer.courseId, offer.table.key)
       .then((trayId) => {
         const line = t('service.next.step.start', { table: blockName(t, offer.table) });
-        setHeard(line);
+        announce(line);
         setUndo({
           subject: trayId,
           kept: false,
@@ -361,7 +427,7 @@ export function NextScreen({
     if (plates < PLATES_PER_TRIP.least || plates > PLATES_PER_TRIP.most || read.you == null) return;
     setRefused(null);
     void floor.tap({ kind: 'platesPerTrip', waiterId: read.you, plates }, {}).then((ok) => {
-      if (ok) setHeard(t('service.next.perTripNow', { count: plates }));
+      if (ok) announce(t('service.next.perTripNow', { count: plates }));
     });
   };
 
@@ -438,24 +504,30 @@ export function NextScreen({
     if (undo == null) return;
     void floor.tap({ kind: 'undo', subject: undo.subject }, { plates: undo.after });
     setUndo(null);
-    setHeard(t('service.floor.undone'));
+    announce(t('service.floor.undone'));
   };
 
+  const { freshness } = floor;
+  const keptSteps = freshness.state === 'noConnection' ? keptRunOutSteps(floor.kept, read) : 0;
+  const stripFreshness =
+    freshness.state === 'noConnection'
+      ? { ...freshness, waiting: floor.kept.length - keptSteps }
+      : freshness;
   const head = (
     <View style={styles.head}>
       <Text size={30} weight="bold" accessibilityRole="header">
         {t('service.next.title')}
       </Text>
       <WhoLine read={read} />
-      <Strip freshness={floor.freshness} />
+      <Strip freshness={stripFreshness} />
+      {keptSteps > 0 && (
+        <ServiceOfflineNotice line={t('service.next.stepsWaiting', { count: keptSteps })} />
+      )}
       {moved != null && <Moved line={moved} testID="next.moved" />}
-      {refused != null && (
-        <View accessibilityRole="alert" style={styles.notice} testID="next.refused">
-          <Glyph name="wifiOff" ink={tokens.colorInk} />
-          <Text size={15} weight="semibold" style={styles.grow}>
-            {refused}
-          </Text>
-        </View>
+      <Offline line={answering.offline} testID="next.answerOffline" />
+      <Offline line={refused} testID="next.refused" />
+      {trayRefusal != null && (
+        <NextTrayRefusal line={trayRefusal} following={t('service.next.afterTrayRefusal')} />
       )}
       <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
       {!docked && (
@@ -490,10 +562,42 @@ export function NextScreen({
     />
   );
 
+  const portrait = kind === 'tabletPortrait';
+  const side = phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit;
+  const opened = view.asks.find((one) => askKey(one) === openAsk) ?? null;
+  const stillOpen = openAskNow(openAsk, view.asks.map(askKey), phone);
+  if (stillOpen !== openAsk) setOpenAsk(stillOpen);
+  const openCourse =
+    opened == null ? null : (read.courses.find((one) => one.course.id === opened.courseId) ?? null);
+  const askPane =
+    opened != null && openCourse != null ? (
+      <AskOpen
+        ask={opened}
+        course={openCourse}
+        side={side}
+        two={portrait}
+        refused={answering.refused}
+        onAnswer={answering.answer}
+      />
+    ) : (
+      <Text size={15} style={styles.secondary} testID="next.noAsks">
+        {t('service.ask.none')}
+      </Text>
+    );
+  const onOpenAsk = (ask: NextAsk) => {
+    answering.clear();
+    const key = askKey(ask);
+    setOpenAsk(portrait && openAsk === key ? null : key);
+  };
+
   const list = (
     <List
       view={view}
       read={read}
+      layout={phone ? 'phone' : portrait ? 'portrait' : 'landscape'}
+      openAsk={openAsk}
+      askPane={askPane}
+      onOpenAsk={onOpenAsk}
       movedBy={queue.follow.moved}
       phone={phone}
       withTray={!wide}
@@ -506,6 +610,7 @@ export function NextScreen({
       onTake={requests.take}
       onDone={requests.done}
       onDecline={requests.decline}
+      onChoose={choose}
     />
   );
 
@@ -521,7 +626,9 @@ export function NextScreen({
           {band}
         </View>
         <ScrollView style={styles.grow} contentContainerStyle={styles.body} testID="next.tray">
-          {inHand != null || afterTray != null ? (
+          {opened != null ? (
+            askPane
+          ) : inHand != null || afterTray != null ? (
             trayPart
           ) : (
             <Text size={15} style={styles.secondary}>
@@ -530,6 +637,31 @@ export function NextScreen({
           )}
         </ScrollView>
         {toastPart}
+      </View>
+    );
+  }
+
+  if (phone && stillOpen != null) {
+    return (
+      <View style={[styles.page, { paddingTop: insets.top }]}>
+        <ScrollView contentContainerStyle={[styles.body, styles.bodyPhone]} testID="next.askPage">
+          <Pressable
+            onPress={() => {
+              answering.clear();
+              setOpenAsk(null);
+            }}
+            accessibilityRole="button"
+            style={[styles.back, { minHeight: side }]}
+            testID="next.askBack"
+          >
+            <Text size={15} weight="semibold" style={styles.accent}>
+              {t('service.next.title')}
+            </Text>
+          </Pressable>
+          <Strip freshness={floor.freshness} />
+          <Offline line={answering.offline} testID="next.askOffline" />
+          {askPane}
+        </ScrollView>
       </View>
     );
   }
@@ -573,6 +705,10 @@ function WhoLine({ read }: { read: FloorRead }) {
 function List({
   view,
   read,
+  layout,
+  openAsk,
+  askPane,
+  onOpenAsk,
   movedBy,
   phone,
   withTray,
@@ -585,9 +721,14 @@ function List({
   onTake,
   onDone,
   onDecline,
+  onChoose,
 }: {
   view: NextView;
   read: FloorRead;
+  layout: 'phone' | 'portrait' | 'landscape';
+  openAsk: string | null;
+  askPane: React.ReactNode;
+  onOpenAsk: (ask: NextAsk) => void;
   movedBy: QueueMoved | null;
   phone: boolean;
   withTray: boolean;
@@ -600,9 +741,12 @@ function List({
   onTake: (request: GuestRequestRead) => void;
   onDone: (request: GuestRequestRead) => void;
   onDecline: (request: GuestRequestRead, reason: string) => Promise<RequestClosing>;
+  onChoose: (held: NextHeld, choice: HeldChoice) => void;
 }) {
   const { t } = useTranslation();
   const nothing = view.onSection && view.tray == null && view.offer == null;
+  const runOut = view.waiting.filter((held) => held.runOut.length > 0);
+  const kitchen = view.waiting.filter((held) => held.runOut.length === 0);
 
   return (
     <View style={styles.list}>
@@ -629,19 +773,58 @@ function List({
           </View>
         );
       })}
+      {view.available.map((one) => {
+        const line = t('service.ask.available', { item: itemName(t, one.name) });
+
+        return (
+          <View
+            key={`${one.courseId}.${one.key}`}
+            style={[styles.card, styles.landed]}
+            testID={`next.available.${one.key}`}
+          >
+            <Glyph name="tick" size={18} ink={tokens.colorAccentText} />
+            <Text size={16} weight="semibold" style={styles.grow}>
+              {line}
+            </Text>
+          </View>
+        );
+      })}
       {withTray && trayPart}
       {view.given != null && <GivenTray tray={view.given} />}
-      {view.requests.map((request) => (
-        <RequestCard
-          key={request.id}
-          request={request}
-          read={read}
-          line={lines[request.id]}
-          onTake={onTake}
-          onDone={onDone}
-          onDecline={onDecline}
-        />
-      ))}
+      {view.given != null && view.asks.length === 0 && (
+        <Text size={15} style={styles.secondary} testID="next.noAsks">
+          {t('service.ask.none')}
+        </Text>
+      )}
+      {view.open.map((one) => {
+        if (one.kind === 'request')
+          return (
+            <RequestCard
+              key={one.request.id}
+              request={one.request}
+              read={read}
+              line={lines[one.request.id]}
+              onTake={onTake}
+              onDone={onDone}
+              onDecline={onDecline}
+            />
+          );
+        const key = askKey(one.ask);
+        const open = openAsk === key;
+
+        return (
+          <AskCard
+            key={key}
+            ask={one.ask}
+            side={phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit}
+            current={open && layout !== 'phone'}
+            expanded={layout === 'portrait' ? open : null}
+            onOpen={onOpenAsk}
+          >
+            {layout === 'portrait' && open ? askPane : null}
+          </AskCard>
+        );
+      })}
       {view.offer != null && view.onSection && (
         <Offer
           offer={view.offer}
@@ -655,12 +838,34 @@ function List({
           onPerTrip={onPerTrip}
         />
       )}
-      {nothing && view.requests.length === 0 && (
+      {nothing && view.open.length === 0 && (
         <Text size={17} weight="semibold" testID="next.nothing">
           {t('service.next.nothing')}
         </Text>
       )}
-      {view.waiting.length > 0 && (
+      {runOut.length > 0 && (
+        <View style={styles.section} testID="next.runOutHeld">
+          <View style={styles.rowCentre}>
+            <Glyph name="clock" ink={tokens.colorInk} />
+            <Text size={19} weight="bold" accessibilityRole="header">
+              {t('service.runOut.heldTitle', { count: runOut.length })}
+            </Text>
+          </View>
+          <Text size={14} style={styles.secondary}>
+            {t('service.runOut.heldNote')}
+          </Text>
+          {runOut.map((held) => (
+            <RunOutHeld
+              key={held.order.id}
+              held={held}
+              phone={phone}
+              waiting={keptOn.has(held.order.id)}
+              onChoose={onChoose}
+            />
+          ))}
+        </View>
+      )}
+      {kitchen.length > 0 && (
         <View style={styles.section}>
           <View style={styles.rowCentre}>
             <Glyph name="hourglass" ink={tokens.colorInk} />
@@ -668,7 +873,7 @@ function List({
               {t('service.held')}
             </Text>
           </View>
-          {view.waiting.map((held) => (
+          {kitchen.map((held) => (
             <View key={held.order.id} style={styles.card} testID={`next.held.${held.order.id}`}>
               <Text size={13} weight="bold" style={styles.secondary}>
                 {t('service.next.kitchenSeat', {
@@ -699,6 +904,83 @@ function List({
 function itemNames(t: TFunction, names: readonly (string | null)[]): string {
   return new Intl.ListFormat(dateLocale(), { type: 'conjunction' }).format(
     names.map((one) => one ?? t('service.floor.chefsChoiceInSentence')),
+  );
+}
+
+/** A guest waiting for a choice on a run-out item (sc-59384): held, on no tray, with the held guest's two choices as the demo's card has them. */
+function RunOutHeld({
+  held,
+  phone,
+  waiting,
+  onChoose,
+}: {
+  held: NextHeld;
+  phone: boolean;
+  waiting: boolean;
+  onChoose: (held: NextHeld, choice: HeldChoice) => void;
+}) {
+  const { t } = useTranslation();
+  const side = phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit;
+  const guest = held.guest.name ?? t('service.floor.seat', { seat: held.guest.seat });
+  const result = heldRunOutResult(t, held, (names) => itemNames(t, names));
+  const choices = runOutChoices(held);
+  const lead = held.runOut.filter((_, at) => held.asked[at] !== true);
+  const asked = held.runOut.filter((_, at) => held.asked[at] === true);
+
+  return (
+    <View style={styles.card} testID={`next.held.${held.order.id}`}>
+      <Text size={17} weight="semibold">
+        {guest}
+      </Text>
+      <Text size={14} style={styles.secondary}>
+        {t('service.next.kitchenSeat', {
+          table: blockName(t, held.table),
+          seat: t('service.floor.seat', { seat: held.guest.seat }),
+        })}
+      </Text>
+      <FlagWords guest={held.guest} />
+      {waiting && <KeptStepChip word={t('service.waitingToSend')} />}
+      {lead.length > 0 && (
+        <View style={styles.rowCentre}>
+          <Glyph name="clock" size={15} ink={tokens.colorAttentionText} />
+          <Text size={15} weight="semibold" style={[styles.attention, styles.grow]}>
+            {heldRunOutLine(t, lead)}
+          </Text>
+        </View>
+      )}
+      {asked.length > 0 && <AskingLine items={asked.map((one) => itemName(t, one))} />}
+      {choices.length > 0 && (
+        <View style={styles.segments} accessibilityRole="radiogroup">
+          {choices.map((choice) => {
+            const on = held.order.choice === choice;
+
+            return (
+              <Pressable
+                key={choice}
+                onPress={() => onChoose(held, choice)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={t('service.next.choiceFor', {
+                  choice: t(`service.choice.${choice}`),
+                  guest,
+                })}
+                style={[styles.segment, { minHeight: side }, on && styles.segmentOn]}
+                testID={`next.held.${held.order.id}.${choice === 'whatsReadyNow' ? 'now' : 'wait'}`}
+              >
+                <Text size={15} weight={on ? 'bold' : 'semibold'} style={!on && styles.secondary}>
+                  {t(`service.choice.${choice}`)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+      {result != null && (
+        <Text size={14} style={styles.secondary}>
+          {result}
+        </Text>
+      )}
+    </View>
   );
 }
 
@@ -933,7 +1215,11 @@ function AfterTray({
                 testID={`next.held.${one.order.id}.wait`}
               />
             </View>
-            <Waiting on={keptOn.has(one.order.id)} />
+            {one.runOut.length === 0 ? (
+              <Waiting on={keptOn.has(one.order.id)} />
+            ) : (
+              keptOn.has(one.order.id) && <KeptStepChip word={t('service.waitingToSend')} />
+            )}
           </View>
         );
       })}
@@ -960,7 +1246,7 @@ function RequestCard({
   const { t } = useTranslation();
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState('');
-  const [wrong, setWrong] = useState(false);
+  const [wrong, setWrong, wrongAttempt] = useFieldRefusal(false);
   const table = read.courses[0]?.tables.find((one) => one.key === request.table);
   const tableName = table == null ? request.table : blockName(t, table);
   const where =
@@ -1002,6 +1288,7 @@ function RequestCard({
           <Field
             label={t('service.floor.requests.reason')}
             error={wrong ? t('service.floor.requests.sayWhy') : null}
+            errorAttempt={wrongAttempt}
           >
             <TextField
               accessibilityLabel={t('service.floor.requests.reason')}
@@ -1098,6 +1385,7 @@ const styles = StyleSheet.create({
   movedUp: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   secondary: { color: tokens.colorInkSecondary },
   accent: { color: tokens.colorAccentText },
+  back: { alignSelf: 'flex-start', justifyContent: 'center' },
   notice: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1120,6 +1408,22 @@ const styles = StyleSheet.create({
   offer: { gap: tokens.spaceSm },
   landed: { flexDirection: 'row', alignItems: 'center', backgroundColor: tokens.colorAccentTint },
   attention: { color: tokens.colorAttentionText },
+  segments: {
+    flexDirection: 'row',
+    padding: tokens.spaceHair,
+    borderRadius: tokens.radiusInset,
+    backgroundColor: tokens.colorInset,
+    gap: tokens.spaceHair,
+  },
+  segment: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: tokens.spaceSm,
+    borderRadius: tokens.radiusInset - 2,
+  },
+  segmentOn: { backgroundColor: tokens.colorCard },
   offerPlate: {
     gap: tokens.spaceSm,
     paddingTop: tokens.spaceSm,
@@ -1148,3 +1452,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: tokens.opacityPressed },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
 });
+
+function askKey(ask: NextAsk): string {
+  return `${ask.courseId}|${ask.table.key}|${ask.item.key}`;
+}

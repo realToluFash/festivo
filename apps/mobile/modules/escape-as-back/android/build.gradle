@@ -12,4 +12,5 @@ android {
 
 dependencies {
   compileOnly 'androidx.activity:activity:1.8.0'
+  compileOnly 'androidx.core:core:1.12.0'
 }

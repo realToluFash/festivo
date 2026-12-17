@@ -40,3 +40,14 @@
   list-style: none;
   overflow-wrap: anywhere;
 }
+
+/* sc-5223: the household's seats are the block's whole content, so they read at the line's size. */
+.gp-table-elsewhere.is-household {
+  gap: 6px;
+  color: var(--colorInk);
+  font: 400 17px/1.4 var(--fontFamily);
+}
+
+.gp-table-elsewhere.is-household.is-day {
+  padding-left: 0;
+}

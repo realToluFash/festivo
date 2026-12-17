@@ -457,6 +457,15 @@ export interface SecurityStart {
   again: boolean;
   /** How many times the new authenticator key fails to load before it arrives. */
   keyFails: number;
+  everywhereRefused: EverywhereRefusal | null;
+}
+
+export type EverywhereRefusal = 'limited' | 'limitedSoon' | 'failed';
+
+export function everywhereRetryAt(): Date {
+  const at = new Date();
+  at.setHours(21, 36, 0, 0);
+  return at;
 }
 
 /** The app's states after the page at rest, then the moments only the web links to. */
@@ -508,6 +517,9 @@ export const WEB_MOMENTS = [
   'everywhereProve',
   'everywhereBlank',
   'everywhereDone',
+  'everywhereLimited',
+  'everywhereLimitedSoon',
+  'everywhereFailed',
   'factorFailed',
   'factorFailedLinked',
   'factorLoadingSignedOut',
@@ -595,6 +607,7 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
     devices: 'loaded',
     again: false,
     keyFails: 0,
+    everywhereRefused: null,
   };
   const page = (more: Partial<SecurityPage>) => ({ ...REST_PAGE, ...more });
   const googleOnly = page({ ways: { password: false, Google: true, Apple: false }, ...OFF });
@@ -753,6 +766,12 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
         page: page({ devices: here }),
         said: RESULT_WORDS.everywhere(ALL_DEVICES.length - here.length),
       };
+    case 'everywhereLimited':
+      return { ...REST, everywhereRefused: 'limited' };
+    case 'everywhereLimitedSoon':
+      return { ...REST, everywhereRefused: 'limitedSoon' };
+    case 'everywhereFailed':
+      return { ...REST, everywhereRefused: 'failed' };
     case 'factorFailed':
       return { ...REST, page: page({ factor: 'failed' }) };
     case 'failed':
@@ -1042,6 +1061,9 @@ export const SECURITY_PAGES: readonly { name: string; states: readonly DemoLink[
       security('everywhereProve', 'Everywhere, Confirm it’s you'),
       security('everywhereBlank', 'Everywhere, left blank'),
       security('everywhereDone', 'Everywhere else signed out'),
+      security('everywhereLimited', 'Everywhere, refused for too many tries, with the time'),
+      security('everywhereLimitedSoon', 'Everywhere, refused for too many tries, with no time'),
+      security('everywhereFailed', 'Everywhere, no answer'),
       security('devicesFailed', 'The devices did not load (sc-110203)'),
       security('everywhereListFailed', 'Everywhere else signed out, the list did not load'),
     ],

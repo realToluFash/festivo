@@ -204,7 +204,7 @@ export function SectionQueues({
     } else {
       setNotice(null);
       const next = answer.queue.places.find((key) =>
-        on.places.some((one) => one.key === key && one.toServe > 0),
+        on.places.some((one) => one.key === key && one.offered),
       );
       const name = sectionName(t, on);
       setSay(

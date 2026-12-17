@@ -10,7 +10,7 @@ import { tokens } from '../theme/tokens.ts';
 import { Field, TextField } from './Field.tsx';
 import { putKeysAway } from './keyboardWatch.ts';
 import { Glyph } from './Glyph.tsx';
-import { ReadOut, readOut, useReadOut } from './ReadOut.tsx';
+import { onceSendingSaid, ReadOut, readOut, useReadOut } from './ReadOut.tsx';
 import { addressParts, addressRuns, breakableEmail } from '../kit/addressBreaks.ts';
 import { RoleChoices } from './RoleChoices.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
@@ -313,10 +313,16 @@ export function RoleSheet<R extends string>({
   function sendRemove(): void {
     setRemoving('sending');
     setRemoveFailed(null);
-    remove().then(onRemoved, (error: unknown) => {
-      setRemoving('ask');
-      setRemoveFailed(words.removeFailed(error));
-    });
+    remove().then(
+      async () => {
+        await onceSendingSaid(words.removing);
+        onRemoved();
+      },
+      (error: unknown) => {
+        setRemoving('ask');
+        setRemoveFailed(words.removeFailed(error));
+      },
+    );
   }
 
   useEffect(() => {

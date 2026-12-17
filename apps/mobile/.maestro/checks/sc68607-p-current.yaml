@@ -14,7 +14,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'people.remove.confirm' }, timeout: 10000 }
 - tapOn: { id: 'people.remove.confirm' }
 - extendedWaitUntil: { notVisible: { id: 'people.row.${TOM}' }, timeout: 15000 }
-- tapOn: '(Back to|Voltar a|Volver a|Retour à) Overview'
+- tapOn: '{{t:frame.backTo}}'
 - extendedWaitUntil: { visible: { id: 'overview.people.open' }, timeout: 15000 }
 - scrollUntilVisible:
     { element: { id: 'overview.people.open' }, centerElement: true, timeout: 20000 }
@@ -28,7 +28,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'people.remove.confirm' }, timeout: 10000 }
 - tapOn: { id: 'people.remove.confirm' }
 - extendedWaitUntil: { notVisible: { id: 'people.row.${LEAD}' }, timeout: 15000 }
-- tapOn: '(Back to|Voltar a|Volver a|Retour à) Overview'
+- tapOn: '{{t:frame.backTo}}'
 - extendedWaitUntil: { visible: { id: 'overview.people.open' }, timeout: 15000 }
 - scrollUntilVisible:
     { element: { id: 'overview.people.open' }, centerElement: true, timeout: 20000 }

@@ -378,6 +378,22 @@
   min-height: 200px;
 }
 
+.st-card-mesh,
+.st-card-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.st-card-scrim {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--deskDeep) 50%, transparent) 0%,
+    color-mix(in srgb, var(--deskDeep) 30%, transparent) 55%,
+    transparent 85%
+  );
+}
+
 .st-canvas {
   container-type: size;
 
@@ -1466,7 +1482,7 @@
 
 .st-keys {
   right: var(--spaceLg);
-  bottom: 78px;
+  bottom: 142px;
   left: var(--spaceLg);
   display: flex;
   flex-wrap: wrap;
@@ -1475,6 +1491,7 @@
   border-radius: var(--spaceLg);
   background: var(--stSurface);
   box-shadow: 0 0 0 1px var(--colorBorder);
+  pointer-events: none;
 }
 
 /* When even the folded bar meets the zoom, the zoom steps up one line at the floor's right, and whatever stood on that line steps up with it (sc-55937, the demo's is-zoom-up). */
@@ -1484,10 +1501,6 @@
 
 .st-canvas:has(> .st-add.is-crowded) :is(.st-minimap, .st-another) {
   bottom: 144px;
-}
-
-.st-canvas:has(> .st-add.is-crowded) .st-keys {
-  bottom: 142px;
 }
 
 .st-key {
@@ -2865,4 +2878,99 @@
 
 .st-initials.is-more text {
   fill: var(--colorInk);
+}
+
+/* sc-3993: with the assistant docked beside it, Seating takes the arrangement it has under 960 px: the room on top, Arrange and Seat under it, so the room keeps a usable width. */
+.shell:has(> .ap) .st-main:not(.is-none) {
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.shell:has(> .ap) .st-main:not(.is-none) .st-canvas {
+  flex: none;
+  height: 560px;
+}
+
+.shell:has(> .ap) .st-main:not(.is-none) .st-panel {
+  width: auto;
+  border-top: 1px solid var(--colorBorder);
+  border-left: 0;
+}
+
+/* The header wraps too: the breadcrumb with Assistant and the bell on the first line, the summary and who is on the plan under it. */
+.shell:has(> .ap) .st-top {
+  flex-wrap: wrap;
+  row-gap: var(--spaceXs);
+  height: auto;
+}
+
+.shell:has(> .ap) .st-crumb {
+  flex: 1 1 0;
+}
+
+.shell:has(> .ap) .st-summary {
+  flex: 0 1 auto;
+  order: 1;
+}
+
+.shell:has(> .ap) .st-presence {
+  order: 2;
+}
+
+.shell:has(> .ap) .st-top::after {
+  order: 0;
+  flex-basis: 100%;
+  content: '';
+}
+
+.st-history {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: var(--spaceXxs);
+  border-radius: 26px;
+  background: var(--colorCard);
+  box-shadow: var(--stShadow);
+}
+
+.st-history-one {
+  position: relative;
+  display: flex;
+}
+
+.st-history .st-round-button[aria-disabled='true'] {
+  color: var(--colorInkTertiary);
+  cursor: default;
+}
+
+.st-history .st-round-button[aria-disabled='true']:hover {
+  background: none;
+}
+
+.st-history-tip {
+  top: calc(100% + 8px);
+  bottom: auto;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+  white-space: nowrap;
+}
+
+.st-history-one:last-child .st-history-tip {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.st-history-one:hover .st-history-tip,
+.st-history-one:has(:focus-visible) .st-history-tip {
+  display: flex;
+}
+
+.st-history-tip kbd {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--colorInkOnDark) 18%, transparent);
+  font: 600 12px/1.2 var(--fontFamily);
 }

@@ -1,4 +1,4 @@
-import { initials, listFormat } from '@soirely/domain';
+import { copyLocale, initials, listFormat } from '@soirely/domain';
 
 import { type ColleagueChoice, type PlanSubscriber } from './seatingPresence.ts';
 
@@ -33,11 +33,17 @@ export interface PresenceState {
   leaving: string[];
   /** Lost only once a connection has failed, so a page still opening says nothing. */
   connection: 'opening' | 'open' | 'lost';
+  /** Whether a listing has answered since the page started: until one has, the page never knew who was here, so a return from a lost connection reads nobody (sc-168701). */
+  answered: boolean;
   spoken: string;
   /** When each person last said they were here, or arrived. */
   heard: Record<string, number>;
   /** People the hub still lists but who have not been heard for {@link QUIET_MS}. */
   quiet: string[];
+  /** People shown when the connection was lost whom the first listing after it left out: their return, until {@link quieted} reads them as gone, is no arrival, and their absence is no departure before `until` (sc-157931, sc-168701). */
+  returning: Record<string, { until: number; name: string }>;
+  /** Who was shown, or held in {@link returning}, when the connection was lost, by name: the first listing after it reads arrivals against them, and nothing heard before it is read (sc-168701). */
+  shown: Record<string, string>;
 }
 
 export const NOBODY_ELSE: PresenceState = {
@@ -46,10 +52,29 @@ export const NOBODY_ELSE: PresenceState = {
   chosen: [],
   leaving: [],
   connection: 'opening',
+  answered: false,
   spoken: '',
   heard: {},
   quiet: [],
+  returning: {},
+  shown: {},
 };
+
+/** The connection lost: who was shown then is kept, for the listing that brings it back to read against. */
+export function lostLine(state: PresenceState): PresenceState {
+  if (state.connection === 'lost') return state;
+  const shown: Record<string, string> = {};
+  for (const tab of Object.values(state.tabs))
+    if (present(state.tabs, state.quiet, tab.userId)) shown[tab.userId] = tab.name;
+  for (const [userId, held] of Object.entries(state.returning)) shown[userId] = held.name;
+
+  return { ...state, connection: 'lost', shown };
+}
+
+/** Whatever is heard between a lost connection and the listing that ends it is read by that listing, in one read-out, against {@link PresenceState.shown}. */
+function hushed(was: PresenceState, next: PresenceState): PresenceState {
+  return was.connection === 'lost' && was.answered ? { ...next, spoken: was.spoken } : next;
+}
 
 function arrive(state: PresenceState, userId: string): string[] {
   return state.arrived.includes(userId) ? state.arrived : [...state.arrived, userId];
@@ -63,19 +88,79 @@ function present(tabs: Record<string, PlanSubscriber>, quiet: string[], userId: 
   return hereNow(tabs, userId) != null && !quiet.includes(userId);
 }
 
-/** Everyone the hub lists, each given {@link QUIET_MS} to be heard from again unless they had already gone quiet. */
-export function listed(state: PresenceState, list: PlanSubscriber[], now: number): PresenceState {
-  const tabs = Object.fromEntries(list.map((tab) => [tab.subscriber, tab]));
-  const arrived = list.reduce(
+/** Everyone the hub lists. The hub answered before anything heard `meanwhile`, so those arrivals and departures stand over its answer (sc-157931). Back from a lost connection, a close heard while it was lost is read with the others the listing leaves out, one by someone never shown is not read, a new tab of someone quiet is a fresh opening, `say` words who arrived while it was lost, and who left is worded by {@link quieted} (sc-168701). */
+export function listed(
+  state: PresenceState,
+  list: PlanSubscriber[],
+  now: number,
+  meanwhile: readonly PlanSubscriber[] = [],
+  me = '',
+  say?: (key: 'joinedPlan' | 'leftPlan', name: string) => string,
+): PresenceState {
+  const tabs: Record<string, PlanSubscriber> = Object.fromEntries(
+    list.map((tab) => [tab.subscriber, tab]),
+  );
+  const back = state.connection === 'lost' && state.answered;
+  const away = (userId: string) =>
+    userId !== me &&
+    !list.some((tab) => tab.userId === userId) &&
+    !meanwhile.some((tab) => tab.active && tab.userId === userId);
+  const carried = state.leaving.filter((held) => {
+    const tab = state.tabs[held];
+    if (tab == null || !back) return tab != null;
+
+    return state.shown[tab.userId] != null && !Object.keys(state.shown).some(away);
+  });
+  for (const held of carried) tabs[held] = state.tabs[held]!;
+  for (const tab of meanwhile) {
+    if (tab.active) tabs[tab.subscriber] = tab;
+    else if (!carried.includes(tab.subscriber)) delete tabs[tab.subscriber];
+  }
+  const leaving = state.leaving.filter((held) => tabs[held] != null);
+  const all = Object.values(tabs);
+  const arrived = all.reduce(
     (order, tab) => arrive({ ...state, arrived: order }, tab.userId),
     state.arrived,
   );
-  const chosen = state.chosen.filter((choice) => hereNow(tabs, choice.userId) != null);
-  const quiet = state.quiet.filter((userId) => hereNow(tabs, userId) != null);
+  const quiet = state.quiet.filter(
+    (userId) =>
+      hereNow(tabs, userId) != null &&
+      !(back && all.some((tab) => tab.userId === userId && state.tabs[tab.subscriber] == null)),
+  );
   const heard = { ...state.heard };
   for (const tab of list) if (!quiet.includes(tab.userId)) heard[tab.userId] = now;
+  const returning: PresenceState['returning'] = {};
+  for (const [userId, held] of Object.entries(state.returning))
+    if (hereNow(tabs, userId) == null) returning[userId] = held;
+  let { spoken } = state;
+  if (back) {
+    for (const [userId, name] of Object.entries(state.shown))
+      if (userId !== me && hereNow(tabs, userId) == null)
+        returning[userId] = { until: now + QUIET_MS, name };
+    const came = [...new Set(all.map((tab) => tab.userId))].filter(
+      (userId) => userId !== me && state.shown[userId] == null && present(tabs, quiet, userId),
+    );
+    if (say != null && came.length > 0)
+      spoken = came.map((userId) => say('joinedPlan', hereNow(tabs, userId)!.name)).join(' ');
+  }
 
-  return { ...state, tabs, arrived, chosen, quiet, heard, leaving: [], connection: 'open' };
+  return {
+    ...state,
+    tabs,
+    arrived,
+    quiet,
+    heard,
+    leaving,
+    returning,
+    spoken,
+    connection: 'open',
+    answered: true,
+  };
+}
+
+/** Whether someone saying they are here is missing from the page, so the hub should be asked again who is. */
+export function unlisted(state: PresenceState, userId: string, me: string): boolean {
+  return userId !== me && state.connection === 'open' && hereNow(state.tabs, userId) == null;
 }
 
 /** One tab arriving or leaving; `say` words the arrival or departure of a person, not of their second tab, nor of a tab they renewed. */
@@ -98,15 +183,23 @@ export function changed(
   }
 
   const tabs = { ...state.tabs };
-  let { leaving, quiet, heard } = state;
+  let { leaving, quiet, heard, chosen } = state;
   if (tab.active) {
+    if (hereNow(tabs, tab.userId) == null)
+      chosen = chosen.filter((one) => one.userId !== tab.userId);
     for (const held of leaving) if (tabs[held]?.userId === tab.userId) delete tabs[held];
     leaving = leaving.filter((held) => tabs[held] != null);
     quiet = quiet.filter((userId) => userId !== tab.userId);
     heard = { ...heard, [tab.userId]: now };
   }
+  const next = hushed(
+    state,
+    without({ ...state, tabs, leaving, quiet, heard, chosen }, tab, me, say, state),
+  );
+  if (!tab.active || state.returning[tab.userId] == null) return next;
+  const { [tab.userId]: _, ...returning } = state.returning;
 
-  return without({ ...state, tabs, leaving, quiet, heard }, tab, me, say, state);
+  return { ...next, returning, spoken: state.spoken };
 }
 
 /** Someone saying they still have the plan open: one who had gone quiet is back. */
@@ -120,15 +213,15 @@ export function beat(
   const tab = hereNow(state.tabs, userId);
   if (tab == null || !state.quiet.includes(userId)) return { ...state, heard };
 
-  return {
+  return hushed(state, {
     ...state,
     heard,
     quiet: state.quiet.filter((one) => one !== userId),
     spoken: say('joinedPlan', tab.name),
-  };
+  });
 }
 
-/** Lets go of everyone unheard for {@link QUIET_MS}, whose connection died without a word, saying each by name; nobody while your own is not open, since then you cannot hear them. */
+/** Lets go of everyone unheard for {@link QUIET_MS}, whose connection died without a word, and says who a listing after a lost connection left out and who stayed away for {@link QUIET_MS} after it (sc-168701), each by name; nobody while your own is not open, since then you cannot hear them. */
 export function quieted(
   state: PresenceState,
   now: number,
@@ -142,19 +235,33 @@ export function quieted(
       !state.quiet.includes(userId) &&
       (state.heard[userId] ?? now) < now - QUIET_MS,
   );
-  if (gone.length === 0) return state;
-  const spoken = gone.map((userId) => say('leftPlan', hereNow(state.tabs, userId)!.name)).join(' ');
+  const away = Object.entries(state.returning).filter(([, held]) => held.until < now);
+  if (gone.length === 0 && away.length === 0) return state;
+  const returning = { ...state.returning };
+  for (const [userId] of away) delete returning[userId];
+  const spoken = [
+    ...gone.map((userId) => hereNow(state.tabs, userId)!.name),
+    ...away.map(([, held]) => held.name),
+  ]
+    .map((name) => say('leftPlan', name))
+    .join(' ');
 
-  return { ...state, quiet: [...state.quiet, ...gone], spoken };
+  return { ...state, quiet: [...state.quiet, ...gone], returning, spoken };
 }
 
-/** A page held back past a beat, by sleep or a hidden tab, heard nobody while it was held: everyone not already quiet is given {@link QUIET_MS} afresh, as on a listing. */
+/** A page held back past a beat, by sleep or a hidden tab, heard nobody while it was held: everyone not already quiet, and everyone a listing after a lost connection left out, is given {@link QUIET_MS} afresh, as on a listing. */
 export function woke(state: PresenceState, now: number): PresenceState {
   const heard = { ...state.heard };
   for (const tab of Object.values(state.tabs))
     if (!state.quiet.includes(tab.userId)) heard[tab.userId] = now;
+  const returning = Object.fromEntries(
+    Object.entries(state.returning).map(([userId, held]) => [
+      userId,
+      { ...held, until: now + QUIET_MS },
+    ]),
+  );
 
-  return { ...state, heard };
+  return { ...state, heard, returning };
 }
 
 /** A closed tab nobody renewed in time: its person leaves, unless another of their tabs is still here. */
@@ -168,7 +275,7 @@ export function departed(
   if (tab == null || !state.leaving.includes(subscriber)) return state;
   const leaving = state.leaving.filter((held) => held !== subscriber);
 
-  return without({ ...state, leaving }, { ...tab, active: false }, me, say, state);
+  return hushed(state, without({ ...state, leaving }, { ...tab, active: false }, me, say, state));
 }
 
 function without(
@@ -196,23 +303,25 @@ function without(
   return { ...next, tabs, quiet, chosen, spoken, arrived: arrive(next, tab.userId) };
 }
 
+function compareIds(one: string, other: string): number {
+  return one < other ? -1 : one > other ? 1 : 0;
+}
+
 function madeAt(choice: ColleagueChoice): number {
   const at = choice.since == null ? Number.NaN : Date.parse(choice.since);
 
   return Number.isNaN(at) ? Number.POSITIVE_INFINITY : at;
 }
 
-/** An editor's choice, kept in the order the choices were first made, so one told again to a newcomer stays where it was; a viewer's is never shared, and is dropped should one arrive. */
+/** An editor's choice, in place of any earlier one of theirs; a viewer's is never shared, and is dropped should one arrive. */
 export function chose(state: PresenceState, choice: ColleagueChoice): PresenceState {
   const by = hereNow(state.tabs, choice.userId);
   if (by != null && !by.editor) return state;
 
-  const others = state.chosen.filter((one) => one.userId !== choice.userId);
-  const at = madeAt(choice);
-  const after = others.findIndex((one) => madeAt(one) > at);
-  const place = after === -1 ? others.length : after;
-
-  return { ...state, chosen: [...others.slice(0, place), choice, ...others.slice(place)] };
+  return {
+    ...state,
+    chosen: [...state.chosen.filter((one) => one.userId !== choice.userId), choice],
+  };
 }
 
 export function colleaguesOf(state: PresenceState, me: string): Colleague[] {
@@ -234,21 +343,35 @@ export function colleaguesOf(state: PresenceState, me: string): Colleague[] {
   });
 }
 
-/** None while your own connection is lost: a ring you cannot hear cleared is as stale as its chip (#62213). */
-export function ringsOf(state: PresenceState, me: string): Record<string, ColleagueRing[]> {
+/** Each item's colleagues in the order they chose it; a tie, or several choices that never said when, by name in the viewer's language, then by account, so every watcher sees one order that a re-tell never changes (sc-154013). None while your own connection is lost: a ring you cannot hear cleared is as stale as its chip (#62213). */
+export function ringsOf(
+  state: PresenceState,
+  me: string,
+  locale: string,
+): Record<string, ColleagueRing[]> {
   if (state.connection === 'lost') return {};
   const editors = new Map(
     colleaguesOf(state, me)
       .filter((colleague) => colleague.editor)
       .map((colleague) => [colleague.userId, colleague]),
   );
+  const byName = new Intl.Collator(copyLocale(locale));
   const rings: Record<string, ColleagueRing[]> = {};
+  const ringed = state.chosen.flatMap((choice) => {
+    const colleague = editors.get(choice.userId);
+    if (colleague == null || choice.chosen == null) return [];
 
-  for (const { userId, chosen } of state.chosen) {
-    const colleague = editors.get(userId);
-    if (colleague == null || chosen == null) continue;
+    return [{ colleague, chosen: choice.chosen, at: madeAt(choice) }];
+  });
+  ringed.sort(
+    (one, other) =>
+      (one.at === other.at ? 0 : one.at < other.at ? -1 : 1) ||
+      byName.compare(one.colleague.name, other.colleague.name) ||
+      compareIds(one.colleague.userId, other.colleague.userId),
+  );
+
+  for (const { colleague, chosen } of ringed)
     (rings[chosen.id] ??= []).push({ ...colleague, chair: chosen.chair });
-  }
 
   return rings;
 }

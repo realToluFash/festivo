@@ -13,6 +13,7 @@ import {
   keysOnScreen,
   keysOrBarTop,
   keysReach,
+  sheetPinnedBelowTop,
   stepAvoidsKeys,
   stepFoot,
   offsetShowingFoot,
@@ -494,7 +495,27 @@ describe('keysOrBarTop (sc-121298)', () => {
     expect(keysOrBarTop(null, 44, 1376, -20)).toBe(1312);
   });
 
+  // qa8's #151357: refused on the iPad, Send code fell 44 pt under the bar.
+  it("keeps the bar's top over keys last heard at the screen's foot", () => {
+    expect(keysOrBarTop(1376, 44, 1376, 0)).toBe(1332);
+  });
+
   it('finds nothing with neither keys nor a bar', () => {
     expect(keysOrBarTop(null, 0, 1376, 0)).toBeNull();
+  });
+});
+
+describe('sheetPinnedBelowTop (sc-155979)', () => {
+  it('reads iPadOS 26 as pinning the sheet just under the status bar', () => {
+    expect(sheetPinnedBelowTop('ios', '26.5')).toBe(16);
+  });
+
+  it('reads iPadOS 27 as pinning it 44pt under, where qa8 measured it', () => {
+    expect(sheetPinnedBelowTop('ios', '27.2')).toBe(44);
+    expect(sheetPinnedBelowTop('ios', '28')).toBe(44);
+  });
+
+  it('never reads an Android API level as an iPadOS version', () => {
+    expect(sheetPinnedBelowTop('android', 35)).toBe(16);
   });
 });

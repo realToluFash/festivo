@@ -9,7 +9,8 @@ import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { CodeField, Field, focusChecked } from './Field.tsx';
 import { Notice } from './Notice.tsx';
 import { PasteCode, usePasteCode } from './PasteCode.tsx';
-import { useFocusOnAnswer } from './Screen.tsx';
+import { useSendingWords } from './ReadOut.tsx';
+import { AnswerInView, useFocusOnAnswer } from './Screen.tsx';
 import { Text } from './Text.tsx';
 
 /** The code screens' form, an email's and a phone's: `copy` names whose words it speaks in. */
@@ -18,6 +19,7 @@ export function CodeForm({
   status,
   cooldown,
   error,
+  errorAttempt,
   onTyped,
   onLeft,
   onVerify,
@@ -33,9 +35,10 @@ export function CodeForm({
   status: CodeStatus;
   cooldown: number;
   error: string | null;
+  errorAttempt?: unknown;
   onTyped: (code: string) => void;
   onLeft: (code: string) => void;
-  onVerify: (code: string) => void;
+  onVerify: (code: string, sendingSaid: () => Promise<void>) => void;
   onResend: () => void;
   inputRef?: RefObject<TextInputInstance | null> | undefined;
   /** A code sent to a phone number: Paste code shows. It fills the field and sends nothing: the submit button does (sc-99215). */
@@ -45,6 +48,7 @@ export function CodeForm({
   const { t } = useTranslation();
   const typed = useRef('');
   const verifying = status.kind === 'verifying';
+  const sendingSaid = useSendingWords(verifying ? t(`${copy}.submitting`) : undefined);
   const answer = 'opened' in status ? undefined : status;
   const ownInput = useRef<TextInputInstance>(null);
   const input = inputRef ?? ownInput;
@@ -73,36 +77,42 @@ export function CodeForm({
   return (
     <>
       {status.kind === 'expired' && (
-        <Notice
-          tone="attention"
-          mark="!"
-          title={t(`${copy}.expiredTitle`)}
-          body={t(`${copy}.expiredBody`)}
-          answer={answer}
-          takesFocus
-        />
+        <AnswerInView answer={answer ?? null}>
+          <Notice
+            tone="attention"
+            mark="!"
+            title={t(`${copy}.expiredTitle`)}
+            body={t(`${copy}.expiredBody`)}
+            answer={answer}
+            takesFocus
+          />
+        </AnswerInView>
       )}
 
       {status.kind === 'exhausted' && (
-        <Notice
-          tone="attention"
-          mark="!"
-          title={t(`${copy}.exhaustedTitle`)}
-          body={t(`${copy}.exhaustedBody`)}
-          answer={answer}
-          takesFocus
-        />
+        <AnswerInView answer={answer ?? null}>
+          <Notice
+            tone="attention"
+            mark="!"
+            title={t(`${copy}.exhaustedTitle`)}
+            body={t(`${copy}.exhaustedBody`)}
+            answer={answer}
+            takesFocus
+          />
+        </AnswerInView>
       )}
 
       {status.kind === 'failed' && (
-        <Notice
-          tone="broken"
-          mark={tokens.marks.broken.glyph}
-          title={t(`${copy}.failedTitle`)}
-          body={t(`${copy}.failedBody`)}
-          answer={answer}
-          takesFocus={resentInPlace != null}
-        />
+        <AnswerInView answer={answer ?? null}>
+          <Notice
+            tone="broken"
+            mark={tokens.marks.broken.glyph}
+            title={t(`${copy}.failedTitle`)}
+            body={t(`${copy}.failedBody`)}
+            answer={answer}
+            takesFocus={resentInPlace != null}
+          />
+        </AnswerInView>
       )}
 
       {!asksForCode(status) && (
@@ -118,7 +128,12 @@ export function CodeForm({
 
       {asksForCode(status) && (
         <>
-          <Field label={codeLabel ?? t(`${copy}.codeLabel`)} error={error}>
+          <Field
+            label={codeLabel ?? t(`${copy}.codeLabel`)}
+            error={error}
+            errorAttempt={errorAttempt ?? (status.kind === 'wrong' ? status : null)}
+            refusal={status.kind === 'wrong' ? status : null}
+          >
             <CodeField
               key={pasted?.count ?? 0}
               ref={input}
@@ -134,7 +149,7 @@ export function CodeForm({
               }}
               onBlur={() => onLeft(typed.current)}
               onSubmitEditing={() => {
-                if (!verifying) onVerify(typed.current);
+                if (!verifying) onVerify(typed.current, sendingSaid);
               }}
               submitBehavior="submit"
               accessibilityLabel={codeLabel ?? t(`${copy}.codeLabel`)}
@@ -144,10 +159,11 @@ export function CodeForm({
           {pastes && <PasteCode nothing={paste.nothing} onText={paste.onText} />}
 
           <PrimaryButton
-            label={verifying ? t(`${copy}.submitting`) : t(`${copy}.submit`)}
+            label={t(`${copy}.submit`)}
+            busyLabel={t(`${copy}.submitting`)}
             onPress={() => {
               setResentInPlace(undefined);
-              onVerify(typed.current);
+              onVerify(typed.current, sendingSaid);
             }}
             busy={verifying}
             testID={`${copy}.submit`}

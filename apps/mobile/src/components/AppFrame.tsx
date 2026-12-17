@@ -25,7 +25,6 @@ import {
   useState,
 } from 'react';
 import {
-  type LayoutChangeEvent,
   Platform,
   Pressable,
   ScrollView,
@@ -42,7 +41,9 @@ import Svg, { Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
+import { useTermsInForce } from '../termsInForce.ts';
 import { usePushTaps } from '../appPush.ts';
+import { useHeldScreen } from '../heldScreenOpens.ts';
 import { type WaitingInvitations, useWaitingInvitations } from '../invitations.ts';
 import { useDomainOffer } from '../joinOffers.ts';
 import {
@@ -57,21 +58,25 @@ import { type Currencies, freshWalk } from '../kit/createWalk.ts';
 import { phonePillAlone } from '../kit/frameBand.ts';
 import { type Named, openerLabel, pillNames } from '../kit/pillNames.ts';
 import { EDGE_SWIPE_WIDTH, headerDrawsBack, stackSwipes } from '../kit/systemBack.ts';
-import { EVENT_PLACES, type EventPlace, MORE_PLACES } from '../kit/eventNav.ts';
+import type { ConversationBadge } from './messages/useConversationBadge.ts';
+import { type EventPlace, MORE_PLACES } from '../kit/eventNav.ts';
+import { AssistantBeside } from './assistant/AssistantFrame.tsx';
+import { AssistantButton, AssistantUnavailableLine } from './assistant/AssistantParts.tsx';
+import { useEventAssistant } from './assistant/EventAssistant.tsx';
+import { AssistantBar } from './assistant/RunningOrderCard.tsx';
 import { useServerNow } from '../kit/serverNow.ts';
 import {
   chosenHref,
   outsideGroups,
   outsideHref,
   outsideMore,
-  outsidePlaces,
   outsideTabs,
+  shownPlaces,
   switcherOutside,
 } from '../kit/outsideEvent.ts';
 import { leaveThen } from '../leaveHeld.ts';
 import { frameTitleSize } from '../layout/textSize.ts';
 import { backScale } from '../layout/focusedHeader.ts';
-import { statusFits, statusMeasured } from '../layout/titleFit.ts';
 import {
   type LayoutKind,
   useAccessibilitySizes,
@@ -94,6 +99,7 @@ import { lastSayMs, saidInFullMs } from '../kit/readOut.ts';
 import { tokens } from '../theme/tokens.ts';
 import { useTwoFactorStanding } from '../twoFactorStanding.ts';
 import { BellButton, BellInPane } from './BellButton.tsx';
+import { EventHeaderRow, FrameBack } from './EventHeaderRow.tsx';
 import { SearchAndBell } from './SearchButton.tsx';
 import { SEARCH_HREF, searchOffered } from '../kit/searchLinks.ts';
 import { CreateWalkWindow, type WalkOpening, deviceNow } from './CreateWalkWindow.tsx';
@@ -136,7 +142,8 @@ import { stripRest } from './stripRest.ts';
 import { holdLastWords, moveThenLetNoticeGo, ReadsAloud, useReadOut } from './ReadOut.tsx';
 import { Row, RowList, TextAction } from './SummaryRows.tsx';
 import { OutsideEventsGroup, YourOrganisationsGroup } from './OutsideRows.tsx';
-import { Back, NameOrBack, useBackWord } from './SettingsParts.tsx';
+import { useBackWord } from './SettingsParts.tsx';
+import { BesideBack, shownBeside, type BesideBackNode } from './BesideBack.tsx';
 import { BodyTop, SETTLED_MS, useFocusOnAnswer, useWindowOrigin } from './Screen.tsx';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { type TextHandle, Text, TitleCap } from './Text.tsx';
@@ -150,6 +157,7 @@ import { barePhoneNameRoom, bareUprightNameRoom, rowMeasured } from '../layout/p
 import { AccessPaused } from './AccessPaused.tsx';
 import { TwoFactorOverdue } from './TwoFactorOverdue.tsx';
 import {
+  FrameFloat,
   FrameOverlay,
   FrameOverlayHost,
   useFrameOverlayShown,
@@ -240,6 +248,7 @@ export function useHeaderWithoutBack(hidden: boolean): void {
 
 /** Inside an event the navigation is the event's areas, in each layout's own form (sc-22103, #24878). */
 export interface InsideEvent {
+  messageBadge?: ConversationBadge | null;
   area: EventPlace;
   onArea: (area: EventPlace) => void;
   /** The event as the landscape sidebar's card on every page under it, its event null while it loads (sc-30413). */
@@ -255,6 +264,7 @@ export interface InsideEvent {
 }
 
 interface NavEntry {
+  badge?: ConversationBadge | null | undefined;
   key: string;
   label: string;
   glyph: GlyphName;
@@ -279,6 +289,7 @@ function openDoor(eventId: string): void {
 function areaEntry(t: (key: string) => string, inside: InsideEvent, area: EventPlace): NavEntry {
   return {
     key: area,
+    badge: area === 'messages' ? inside.messageBadge : null,
     label: t(`eventNav.${area}`),
     glyph: AREA_GLYPH[area],
     on: area === inside.area,
@@ -350,6 +361,8 @@ export function AppFrame({
         pill?: boolean;
         /** A plain ‹ over the screen's own list top, the pill and the bell on a phone, as an enquiry's page demo draws it (sc-31226). */
         overTop?: boolean;
+        /** With `overTop`, the plain ‹ alone in every layout, with no title, and no pill or bell beside it, as an enquiry's page that did not load draws it (sc-31226). */
+        alone?: boolean;
         /** Read in place of `label` where the name will not sit whole, or alone where `label` is null: a screen with no title (sc-108272). */
         orBack?: { place: string | null; plain: string };
       }
@@ -406,6 +419,7 @@ export function AppFrame({
     [],
   );
   const currencies = useCountryCurrencies(creating);
+  const terms = useTermsInForce(creating);
   const [created, setCreated] = useState<{
     id: string;
     name: string;
@@ -423,6 +437,7 @@ export function AppFrame({
   const [backHidden, setBackHidden] = useState(false);
   const [edgeSwipe, setEdgeSwipe] = useState<EdgeSwipeHandlers | undefined>(undefined);
   const overlay = useNewFrameOverlay();
+  const float = useNewFrameOverlay();
   const overlaid = useFrameOverlayShown(overlay);
   const [backRow] = useState(() => backRowHiding(setBackHidden));
   useEffect(() => backRow.stop, [backRow]);
@@ -430,6 +445,7 @@ export function AppFrame({
   useEffect(() => navigation.setOptions({ gestureEnabled: stackSwipe }), [navigation, stackSwipe]);
   const signedIn = useSignedIn();
   usePushTaps(signedIn.account?.id);
+  useHeldScreen(signedIn.account?.id);
   const now = useServerNow();
   const [outsideMoreOpen, setOutsideMoreOpen] = useState(false);
   const moreOpener = useRef<ViewInstance>(null);
@@ -457,9 +473,9 @@ export function AppFrame({
                   testID: 'event.nav.checkIn',
                 },
               ]),
-          ...(inEvent.outside == null ? EVENT_PLACES : outsidePlaces(inEvent.outside.role))
-            .filter((area) => !(inEvent.hidden ?? []).includes(area))
-            .map((area) => areaEntry(t, inEvent, area)),
+          ...shownPlaces(inEvent.outside?.role ?? null, inEvent.hidden ?? []).map((area) =>
+            areaEntry(t, inEvent, area),
+          ),
           ...(uprightMore
             ? [
                 {
@@ -757,96 +773,118 @@ export function AppFrame({
                 />
               )}
               <View
-                style={[styles.column, sideCard && side.card, sideCard && !sidebar && side.alone]}
+                style={[
+                  styles.column,
+                  styles.besideRow,
+                  sideCard && side.card,
+                  sideCard && !sidebar && side.alone,
+                ]}
                 accessibilityElementsHidden={overlaid}
                 importantForAccessibility={overlaid ? 'no-hide-descendants' : 'auto'}
               >
-                {framed && !ownTop && (
-                  <View style={headerSides}>
-                    <FrameHeader {...header} />
+                <View style={styles.column}>
+                  {framed && !ownTop && (
+                    <View style={headerSides}>
+                      <FrameHeader {...header} />
+                    </View>
+                  )}
+                  {ownTop && <FixedTop {...header} />}
+                  {ownTop && top === 'stays' && (
+                    <View style={sides}>
+                      <ScreenTop {...header} stays />
+                    </View>
+                  )}
+                  <View style={bandOnTop && { paddingTop: insets.top }}>
+                    <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
                   </View>
-                )}
-                {ownTop && <FixedTop {...header} />}
-                {ownTop && top === 'stays' && (
-                  <View style={sides}>
-                    <ScreenTop {...header} stays />
-                  </View>
-                )}
-                <View style={bandOnTop && { paddingTop: insets.top }}>
-                  <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
-                </View>
-                <View
-                  style={[
-                    styles.body,
-                    sides,
-                    (eventTabs || (floatingTabs && underTabs === 0)) && {
-                      paddingBottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd,
-                    },
-                  ]}
-                  onLayout={(event) => setBodyTop(event.nativeEvent.layout.y)}
-                >
-                  <SafeAreaInsetsContext.Provider
-                    value={bandOnTop ? { ...insets, top: 0 } : insets}
+                  {inEvent != null &&
+                    inEvent.bare !== true &&
+                    !(kind === 'tabletPortrait' && framed && !ownTop) && (
+                      <View style={{ paddingHorizontal: LIST_EDGES[kind].paddingHorizontal }}>
+                        <AssistantUnavailableLine />
+                      </View>
+                    )}
+                  <View
+                    style={[
+                      styles.body,
+                      sides,
+                      (eventTabs || (floatingTabs && underTabs === 0)) && {
+                        paddingBottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd,
+                      },
+                    ]}
+                    onLayout={(event) => setBodyTop(event.nativeEvent.layout.y)}
                   >
-                    <BodyTop.Provider value={bodyTop}>
-                      <PageTitleDrawn.Provider value={titleCap.onDrawn}>
-                        <TitleCap.Provider value={cap}>
-                          {!ownTop && switchedNotice}
-                          <OpenSwitcher.Provider value={openSwitcher}>
-                            <StartOrganisation.Provider
-                              value={{ open: startOrganisation, managed: offer.managed }}
-                            >
-                              <OpenJoined.Provider value={openJoined}>
-                                <HideBack.Provider value={backRow.hide}>
-                                  <EdgeSwipeStrip.Provider value={setEdgeSwipe}>
-                                    <FrameOverlay.Provider value={overlay}>
-                                      {standIn === 'paused' ? (
-                                        pausedCard
-                                      ) : standIn === 'overdue' && signedIn.organisation != null ? (
-                                        <TwoFactorOverdue
-                                          organisation={signedIn.organisation.name}
-                                          others={signedIn.organisations.filter(
-                                            (other) => other.id !== signedIn.organisation?.id,
+                    <SafeAreaInsetsContext.Provider
+                      value={bandOnTop ? { ...insets, top: 0 } : insets}
+                    >
+                      <BodyTop.Provider value={bodyTop}>
+                        <PageTitleDrawn.Provider value={titleCap.onDrawn}>
+                          <TitleCap.Provider value={cap}>
+                            {!ownTop && switchedNotice}
+                            <OpenSwitcher.Provider value={openSwitcher}>
+                              <StartOrganisation.Provider
+                                value={{ open: startOrganisation, managed: offer.managed }}
+                              >
+                                <OpenJoined.Provider value={openJoined}>
+                                  <HideBack.Provider value={backRow.hide}>
+                                    <EdgeSwipeStrip.Provider value={setEdgeSwipe}>
+                                      <FrameOverlay.Provider value={overlay}>
+                                        <FrameFloat.Provider value={float}>
+                                          {standIn === 'paused' ? (
+                                            pausedCard
+                                          ) : standIn === 'overdue' &&
+                                            signedIn.organisation != null ? (
+                                            <TwoFactorOverdue
+                                              organisation={signedIn.organisation.name}
+                                              others={signedIn.organisations.filter(
+                                                (other) => other.id !== signedIn.organisation?.id,
+                                              )}
+                                              answer={switchAnswer ?? lapsed}
+                                              headingRef={overdueHeading}
+                                              onTurnOn={() =>
+                                                router.navigate(SECTION_HREF.security)
+                                              }
+                                              onSignOut={signOutHere}
+                                            />
+                                          ) : (
+                                            <FrameSwitch.Provider value={switchAnswer}>
+                                              <ScrolledTop.Provider
+                                                value={ownTop && top === 'scrolls' ? header : null}
+                                              >
+                                                <BodySwitched.Provider value={bodySwitched}>
+                                                  <UnderTabsProvider value={underTabs}>
+                                                    <BellInPane.Provider
+                                                      value={sidebar && untitled && !bareList}
+                                                    >
+                                                      <PausedCard.Provider value={pausedCard}>
+                                                        {children}
+                                                      </PausedCard.Provider>
+                                                    </BellInPane.Provider>
+                                                  </UnderTabsProvider>
+                                                </BodySwitched.Provider>
+                                              </ScrolledTop.Provider>
+                                            </FrameSwitch.Provider>
                                           )}
-                                          answer={switchAnswer ?? lapsed}
-                                          headingRef={overdueHeading}
-                                          onTurnOn={() => router.navigate(SECTION_HREF.security)}
-                                          onSignOut={signOutHere}
-                                        />
-                                      ) : (
-                                        <FrameSwitch.Provider value={switchAnswer}>
-                                          <ScrolledTop.Provider
-                                            value={ownTop && top === 'scrolls' ? header : null}
-                                          >
-                                            <BodySwitched.Provider value={bodySwitched}>
-                                              <UnderTabsProvider value={underTabs}>
-                                                <BellInPane.Provider
-                                                  value={sidebar && untitled && !bareList}
-                                                >
-                                                  <PausedCard.Provider value={pausedCard}>
-                                                    {children}
-                                                  </PausedCard.Provider>
-                                                </BellInPane.Provider>
-                                              </UnderTabsProvider>
-                                            </BodySwitched.Provider>
-                                          </ScrolledTop.Provider>
-                                        </FrameSwitch.Provider>
-                                      )}
-                                    </FrameOverlay.Provider>
-                                  </EdgeSwipeStrip.Provider>
-                                </HideBack.Provider>
-                              </OpenJoined.Provider>
-                            </StartOrganisation.Provider>
-                          </OpenSwitcher.Provider>
-                        </TitleCap.Provider>
-                      </PageTitleDrawn.Provider>
-                    </BodyTop.Provider>
-                  </SafeAreaInsetsContext.Provider>
+                                        </FrameFloat.Provider>
+                                      </FrameOverlay.Provider>
+                                    </EdgeSwipeStrip.Provider>
+                                  </HideBack.Provider>
+                                </OpenJoined.Provider>
+                              </StartOrganisation.Provider>
+                            </OpenSwitcher.Provider>
+                          </TitleCap.Provider>
+                        </PageTitleDrawn.Provider>
+                      </BodyTop.Provider>
+                    </SafeAreaInsetsContext.Provider>
+                  </View>
+                  {floatingTabs && (
+                    <FrameTabBar current={current} organisation={signedIn.organisation} />
+                  )}
+                  {eventTabs && inEvent != null && <TabBar inEvent={inEvent} />}
+                  <FrameOverlayHost store={float} />
+                  {inEvent != null && <AssistantBar />}
                 </View>
-                {floatingTabs && (
-                  <FrameTabBar current={current} organisation={signedIn.organisation} />
-                )}
-                {eventTabs && inEvent != null && <TabBar inEvent={inEvent} />}
+                {sideCard && <AssistantBeside />}
               </View>
               <FrameOverlayHost store={overlay} />
               {edgeSwipe != null && (
@@ -929,11 +967,11 @@ export function AppFrame({
                     startOrganisation(switcherFrom ?? pill);
                   }}
                   onExpand={(id) => setExpanded((open) => (open === id ? null : id))}
-                  onAnswer={(invite, yes) => {
+                  onAnswer={(invite, yes, sendingSaid) => {
                     const invitation = waiting.invitations.find((known) => known.id === invite.id);
                     if (invitation == null) return;
                     setAnsweredHere((answered) => new Set(answered).add(invite.id));
-                    void waiting.answer(invitation, yes ? 'accept' : 'decline');
+                    void waiting.answer(invitation, yes ? 'accept' : 'decline', sendingSaid);
                   }}
                   onAsk={() => {
                     setOfferRefused(false);
@@ -966,9 +1004,14 @@ export function AppFrame({
                       />
                     )
                   }
+                  terms={terms}
                   create={(walk) =>
                     createNewOrganisation(
-                      (organisation) => api.createOrganisation(organisation),
+                      (organisation) =>
+                        api.createOrganisation({
+                          ...organisation,
+                          termsAccepted: walk.termsNamed ?? terms,
+                        }),
                       walk,
                     )
                   }
@@ -1035,6 +1078,7 @@ interface FrameHeaderProps {
         off?: boolean;
         pill?: boolean;
         overTop?: boolean;
+        alone?: boolean;
         orBack?: { place: string | null; plain: string };
       }
     | undefined;
@@ -1197,6 +1241,13 @@ function ScreenTop({
     gap: tokens.spaceMd,
     labelled: kind !== 'phone',
   });
+
+  if (!page && back?.alone === true && !backHidden)
+    return (
+      <View style={[staysStyle, style]}>
+        <BackButton label={back.label} onPress={back.onPress} off={back.off} testID="frame.back" />
+      </View>
+    );
 
   if (!page)
     return (
@@ -1412,7 +1463,11 @@ function FrameHeader({
     );
   }
 
-  // Inside an event upright, the demo's EventFrame top in every phase and while loading: ‹ and the bell in one row, the area pills under it, no organisation pill (sc-30413).
+  const eventBackAndBell = (
+    <EventHeaderRow back={backHidden ? undefined : back} cap={cap} beside={besideBack} />
+  );
+
+  // Inside an event upright, the demo's EventFrame top in every phase and while loading: ‹ and the bell in one row, the assistant's unavailable line under it, then the area pills, no organisation pill (sc-30413, sc-3983).
   if (kind === 'tabletPortrait') {
     return (
       <View
@@ -1422,44 +1477,23 @@ function FrameHeader({
           untitled && styles.flushFoot,
         ]}
       >
-        {bare ? (
-          back != null && (
-            <View style={styles.bareBackRow}>
-              <FrameBack back={back} cap={cap} besideShown={false} />
-            </View>
-          )
-        ) : (
-          <View style={styles.titleRow}>
-            <View style={styles.fill}>
-              {back != null && !backHidden && (
-                <BesideBack beside={besideBack}>
-                  <FrameBack back={back} cap={cap} besideShown={shownBeside(besideBack)} />
-                </BesideBack>
-              )}
-            </View>
-            <BellButton />
-          </View>
-        )}
+        {bare ? <BareTop back={back} cap={cap} /> : eventBackAndBell}
+        {!bare && <AssistantUnavailableLine />}
         <Pills entries={entries} scrolls />
         {!untitled && titleRow()}
       </View>
     );
   }
 
-  // Held from outside over a screen of the app, ‹ in a row of its own above the card, with no bell (sc-113614).
+  // Held from outside, ‹ over a screen of the app and Assistant share a row above the card, with no bell (sc-113614, sc-169463).
   if (bare)
-    return back == null ? (
-      <View style={{ paddingTop: insets.top + tokens.spaceLg }} />
-    ) : (
-      <View
-        style={[
-          styles.bareBackRow,
-          styles.bareBackPhone,
-          { paddingTop: insets.top + tokens.spaceXxs },
-        ]}
-      >
-        <FrameBack back={back} cap={cap} besideShown={false} />
-      </View>
+    return (
+      <BareTop
+        back={back}
+        cap={cap}
+        phone={{ paddingTop: insets.top + tokens.spaceXxs }}
+        empty={{ paddingTop: insets.top + tokens.spaceLg }}
+      />
     );
   if (bareList) return <View style={{ height: insets.top }} />;
 
@@ -1467,16 +1501,7 @@ function FrameHeader({
   if (inEvent && back != null) {
     return (
       <View style={[styles.phoneHeader, top, untitled && styles.flushFoot]}>
-        <View style={styles.titleRow}>
-          <View style={styles.fill}>
-            {!backHidden && (
-              <BesideBack beside={besideBack}>
-                <FrameBack back={back} cap={cap} besideShown={shownBeside(besideBack)} />
-              </BesideBack>
-            )}
-          </View>
-          <BellButton />
-        </View>
+        {eventBackAndBell}
         {!untitled && titleRow()}
       </View>
     );
@@ -1515,6 +1540,34 @@ function FrameHeader({
   );
 }
 
+/** The bare Overview's top row, held from outside: ‹ at its start when a screen is behind, Assistant at its end where the bell is not, and Unavailable's line under it, above the tabs upright and the card on a phone; neither, and on a phone only the status bar's room (sc-113614, sc-169463). */
+function BareTop({
+  back,
+  cap,
+  phone,
+  empty,
+}: {
+  back: FrameHeaderProps['back'];
+  cap: number | null;
+  phone?: ViewStyle;
+  empty?: ViewStyle;
+}) {
+  const assistant = useEventAssistant();
+  const asks = assistant != null && !assistant.off;
+  if (back == null && !asks) return empty == null ? null : <View style={empty} />;
+
+  return (
+    <View style={phone != null && [styles.bareBackPhone, phone]}>
+      <View style={styles.bareBackRow}>
+        {back != null && <FrameBack back={back} cap={cap} besideShown={false} />}
+        <View style={styles.bareApart} />
+        <AssistantButton />
+      </View>
+      <AssistantUnavailableLine />
+    </View>
+  );
+}
+
 /** ‹ Join or start an organisation, where the pill and the tabs would be: on a phone in the pill's row, upright under the status bar's room, on its side at the head of the column (sc-75471). */
 function WayBackToNoneButton({
   kind,
@@ -1540,39 +1593,6 @@ function WayBackToNoneButton({
     <View style={kind === 'tabletPortrait' ? styles.noneBackUpright : styles.noneBackSide}>
       {back}
     </View>
-  );
-}
-
-/** The frame's Back pill over a page title draws no larger than the title, as on the signed-out screens (sc-67471). */
-function FrameBack({
-  back,
-  cap,
-  besideShown,
-}: {
-  back: NonNullable<FrameHeaderProps['back']>;
-  cap: number | null;
-  besideShown: boolean;
-}) {
-  return (
-    <TitleCap.Provider value={cap}>
-      {back.orBack != null ? (
-        <NameOrBack
-          place={back.orBack.place}
-          plain={back.orBack.plain}
-          onPress={back.onPress}
-          besideShown={besideShown}
-          testID="frame.back"
-        />
-      ) : (
-        <Back
-          label={back.label}
-          onPress={back.onPress}
-          off={back.off}
-          besideShown={besideShown}
-          testID="frame.back"
-        />
-      )}
-    </TitleCap.Provider>
   );
 }
 
@@ -1636,85 +1656,6 @@ export function BackButton({
 
   return <BesideBack beside={beside}>{button}</BesideBack>;
 }
-
-/** A status beside Back that gives way to the pill: drawn there only where the pill stays whole beside it, and told where it went, so its screen draws it elsewhere when it does not fit (sc-71821). */
-export interface GivesWay {
-  status: ReactNode;
-  /** Null until Back's row has measured it, so the screen draws it nowhere else in the frames before (sc-57731). */
-  onPlaced: (beside: boolean | null) => void;
-}
-
-type BesideBackNode = ReactNode | GivesWay;
-
-function givesWay(beside: BesideBackNode): beside is GivesWay {
-  return typeof beside === 'object' && beside != null && 'onPlaced' in beside;
-}
-
-/** Whether Back shares its row with something it makes room for; a status that gives way never shrinks its word (sc-68778, sc-71821). */
-function shownBeside(beside: BesideBackNode): boolean {
-  return beside != null && !givesWay(beside);
-}
-
-function BesideBack({ beside, children }: { beside: BesideBackNode; children: ReactNode }) {
-  if (beside === undefined) return <>{children}</>;
-  if (givesWay(beside)) return <GivingWay beside={beside}>{children}</GivingWay>;
-
-  return (
-    <View style={besideRow.row}>
-      {children}
-      {beside}
-    </View>
-  );
-}
-
-/** Back laid out as if the status were not there, the status measured hidden, and drawn beside the pill only in the room left; the bell is outside this row. It stays mounted while the status comes and goes, keeping the status's last width, so where it goes is known again the frame it returns (sc-71821). The drawn status is out of the row's flow: in it, a pill that grew after the status was placed was squeezed, and Back measured the squeezed width as room enough for both (sc-74113). */
-function GivingWay({ beside, children }: { beside: GivesWay; children: ReactNode }) {
-  const [slot, setSlot] = useState(0);
-  const [back, setBack] = useState(0);
-  const [status, setStatus] = useState(0);
-  const row = { room: slot, lead: back, ends: [], status, gap: tokens.spaceMd };
-  const fits = statusFits(row);
-  const measured = statusMeasured(row);
-  const { onPlaced } = beside;
-
-  useEffect(() => {
-    if (measured) onPlaced(fits);
-  }, [measured, fits, onPlaced]);
-  useEffect(() => () => onPlaced(null), [onPlaced]);
-
-  const widthOf = (set: (width: number) => void) => (event: LayoutChangeEvent) =>
-    set(Math.ceil(event.nativeEvent.layout.width));
-
-  return (
-    <View style={besideRow.row} onLayout={widthOf(setSlot)}>
-      <View style={besideRow.back} onLayout={widthOf(setBack)}>
-        {children}
-      </View>
-      <View
-        style={besideRow.measure}
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        {beside.status != null && <View onLayout={widthOf(setStatus)}>{beside.status}</View>}
-      </View>
-      {fits && <View style={besideRow.end}>{beside.status}</View>}
-    </View>
-  );
-}
-
-/** A heading or Back at the start, something small at the far end: Back beside Refreshing…, a title beside Refreshing… (sc-27046). */
-export const besideRow = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: tokens.spaceMd,
-  },
-  back: { flexShrink: 1, minWidth: 0 },
-  measure: { position: 'absolute', opacity: 0 },
-  end: { position: 'absolute', top: 0, right: 0, bottom: 0, justifyContent: 'center' },
-});
 
 function goTo(destination: Destination): void {
   const href = destination === 'home' ? HOME_TAPPED : DESTINATION_HREF[destination];
@@ -1824,6 +1765,7 @@ function TabBar({ inEvent }: { inEvent: InsideEvent }) {
         at={at}
         say={(tab) => t(`eventNav.${tab}`)}
         ids={PHONE_EVENT_IDS}
+        badge={inEvent.messageBadge && { tab: 'messages', ...inEvent.messageBadge }}
         refs={{ more: moreTab }}
         onTab={(tab) => (tab === 'more' ? setMore(true) : inEvent.onArea(tab))}
         stepsBelowDefault
@@ -2112,6 +2054,7 @@ function Pills({ entries, scrolls }: { entries: readonly NavEntry[]; scrolls: bo
       onPress={entry.onPress}
       accessibilityRole="tab"
       accessibilityState={{ selected: entry.on }}
+      accessibilityLabel={entry.badge?.name}
       testID={entry.testID}
     >
       <Glyph
@@ -2122,6 +2065,14 @@ function Pills({ entries, scrolls }: { entries: readonly NavEntry[]; scrolls: bo
       <Text size={15} weight="semibold" style={entry.on ? styles.accentInk : styles.secondaryInk}>
         {entry.label}
       </Text>
+      {entry.badge && (
+        <Text
+          size={15}
+          weight="medium"
+          accessible={false}
+          style={styles.secondaryInk}
+        >{`· ${entry.badge.words}`}</Text>
+      )}
     </Pressable>
   ));
 
@@ -2216,6 +2167,7 @@ function FrameSidebar({
         <SidebarPlace
           key={entry.key}
           label={entry.label}
+          badge={entry.badge}
           glyph={entry.glyph}
           on={entry.on}
           onPress={entry.onPress}
@@ -2364,6 +2316,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: tokens.colorPage },
   edgeSwipe: { position: 'absolute', top: 0, bottom: 0, left: 0, width: EDGE_SWIPE_WIDTH },
   column: { flex: 1, minWidth: 0 },
+  besideRow: { flexDirection: 'row' },
   body: { flex: 1, minHeight: 0 },
   fill: { flex: 1 },
   titled: { gap: tokens.spaceXxs, flexShrink: 1 },
@@ -2380,6 +2333,7 @@ const styles = StyleSheet.create({
   },
   flushFoot: { paddingBottom: 0 },
   bareBackRow: { flexDirection: 'row', alignItems: 'center', minHeight: tokens.sizeHit },
+  bareApart: { flex: 1, minWidth: tokens.spaceSm },
   bareBackPhone: { paddingHorizontal: tokens.spaceXxl, paddingBottom: tokens.spaceLg },
   portraitHeader: {
     gap: tokens.spaceXl,

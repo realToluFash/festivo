@@ -97,7 +97,7 @@ describe('/demo/how-service-went (sc-4029)', () => {
     expect(screen.getByText('No course was fired.')).toBeTruthy();
     expect(within(card('The kitchen')).getAllByText('No item was preparing.')).toHaveLength(4);
     expect(screen.getByText('Nothing ran out.')).toBeTruthy();
-    expect(screen.getByText('No guest had a flag.')).toBeTruthy();
+    expect(screen.getByText('No flagged guest was due an order.')).toBeTruthy();
     expect(screen.getAllByText('Nobody worked this section.')).toHaveLength(4);
     expect(screen.getByText('No requests were raised.')).toBeTruthy();
     expect(within(card('Courses')).getAllByText('Not fired')).toHaveLength(4);

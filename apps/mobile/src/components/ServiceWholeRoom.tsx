@@ -26,7 +26,17 @@ import {
   sortedRows,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  Fragment,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   findNodeHandle,
@@ -35,12 +45,15 @@ import {
   ScrollView,
   type StyleProp,
   StyleSheet,
+  type TextInputInstance,
   View,
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
 import Svg, { Circle, Defs, Text as SvgText } from 'react-native-svg';
 
+import { keyOrderModule } from '../../modules/keyboard-focus/index.ts';
+import { screenReaderFocusModule, TabCycleView } from '../../modules/screen-reader-focus/index.ts';
 import { dateLocale } from '../i18n/index.ts';
 import {
   type RequestLine,
@@ -51,19 +64,59 @@ import {
   sectionName,
 } from '../kit/floorRequestWords.ts';
 import { KEY_FLAGGED, KEY_REQUEST, keyLine, keyWords } from '../kit/roomKey.ts';
+import { SERVICE_TABLET_PAGE, SERVICE_TABLET_PANEL_HEADING } from '../kit/serviceTabs.ts';
 import { SETTLED_MS } from '../kit/keyboard.ts';
-import { focusChain, planStops, roomViews, viewStop } from '../kit/planFocus.ts';
+import {
+  PANEL_BACK,
+  PANEL_CLOSE,
+  PANEL_END,
+  PLAN_END,
+  TAB_BAR,
+  focusChain,
+  intoPlan,
+  keyRound,
+  lastPlanStop,
+  LIST_COLUMNS,
+  PAGE_TOP,
+  listOrder,
+  type ListColumn,
+  panelStops,
+  pastPlanEnd,
+  planEndOpen,
+  planStops,
+  tabStops,
+  roomViews,
+  sortStop,
+  topStops,
+  viewStop,
+} from '../kit/planFocus.ts';
 import {
   type RoomBlock,
   type RoomView,
   type RoomShape,
+  alertsWidth,
   columnFloor,
   columnOrder,
   offlineLines,
   viewsA11y,
 } from '../kit/serviceUpright.ts';
+import {
+  NO_PANEL,
+  STRAY_MS,
+  type OpenedFocus,
+  type RoomPanel,
+  closedPanel,
+  focusAfterTurn,
+  focusDockedAlertPanel,
+  focusOnOpen,
+  keysLeft,
+  keysOn,
+  movePanelKeys,
+  openedPanel,
+  panelHadKeysAtTurn,
+} from '../kit/roomPanel.ts';
 import { wordsIn } from '../layout/textSize.ts';
-import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
+import { type RequestClosing, type RequestTaken, useFloor } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { ClosedRequests, RequestsPart } from './FloorRequests.tsx';
@@ -84,7 +137,13 @@ import { Glyph, type GlyphName } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { StatusChip } from './StatusChip.tsx';
-import { moveFocusBack, moveScreenReaderFocus } from './screenReaderFocus.ts';
+import {
+  moveTabletKeys,
+  moveKeysBack,
+  moveScreenReaderFocus,
+  takeScreenReaderFocus,
+} from './screenReaderFocus.ts';
+import { screenReaderNow } from './screenReaderNow.ts';
 import { Text } from './Text.tsx';
 import { MeasuredWords } from './Title.tsx';
 import { blockName } from '../kit/blockName.ts';
@@ -97,6 +156,7 @@ import { ServiceQueue } from './ServiceQueue.tsx';
 const VIEW_KEY = 'soirely.serviceRoom.view';
 
 const REREAD_MS = 30_000;
+const DOCKED_FOCUS_TIMEOUT_MS = 2_000;
 
 const ALERT_GLYPH: Record<RoomAlertRead['kind'], GlyphName> = {
   request: 'request',
@@ -181,7 +241,7 @@ function useChosenView(hasPlan: boolean, manage: boolean): [RoomView, (view: Roo
   const opened = openingServiceView(stored, hasPlan, manage);
   const view = chosen ?? (opened === 'team' ? 'going' : opened);
 
-  return [view === 'plan' && !hasPlan ? 'list' : view, choose];
+  return [view, choose];
 }
 
 /** Service's whole room on a tablet (sc-4026): on its side the section cards over Plan or List, and beside them Alerts, or the open table's panel docked at the side; upright the same in one column, the panel in the app's sheet (sc-114849). */
@@ -190,12 +250,18 @@ export function ServiceWholeRoom({
   phase,
   shape,
   top,
+  topRefs,
+  barRefs,
   contentStyle,
   onTeam,
 }: {
   eventId: string;
   phase: ServicePhase;
   shape: Exclude<RoomShape, 'phone'>;
+  /** Back, the bar's buttons and When to suggest the next course above the plan, in the page's order, which Tab takes before the plan. */
+  topRefs?: readonly RefObject<ViewInstance | null>[];
+  /** The service tab bar's tabs shown, in order: Tab goes from the plan's last stop to the first, and from the docked panel through each to Back. */
+  barRefs?: readonly RefObject<ViewInstance | null>[] | undefined;
   /** Service's header and what sc-4009 shows under it, above the room. */
   top: ReactNode;
   contentStyle: StyleProp<ViewStyle>;
@@ -244,6 +310,8 @@ export function ServiceWholeRoom({
       phase={phase}
       shape={shape}
       page={{ top, contentStyle }}
+      topRefs={topRefs ?? []}
+      barRefs={barRefs ?? []}
       onTeam={onTeam}
     />
   );
@@ -309,12 +377,19 @@ interface PageProps {
   contentStyle: StyleProp<ViewStyle>;
   body: ReactNode;
   docked: ReactNode;
+  tabCycle?: boolean;
 }
 
-function Page({ top, contentStyle, body, docked }: PageProps) {
+function Page({ top, contentStyle, body, docked, tabCycle }: PageProps) {
   return (
-    <View style={[styles.grow, styles.row]}>
-      <ScrollView style={styles.grow} contentContainerStyle={contentStyle} testID="service.room">
+    <View nativeID={tabCycle ? SERVICE_TABLET_PAGE : undefined} style={[styles.grow, styles.row]}>
+      <ScrollView
+        // TabCycle needs native descendants even before they have scrolled into view.
+        removeClippedSubviews={tabCycle ? false : undefined}
+        style={styles.grow}
+        contentContainerStyle={contentStyle}
+        testID="service.room"
+      >
         {top}
         {body}
       </ScrollView>
@@ -325,11 +400,6 @@ function Page({ top, contentStyle, body, docked }: PageProps) {
 
 type Floor = ReturnType<typeof useFloor>;
 
-interface Opened {
-  key: string;
-  top: string | null;
-}
-
 function Room({
   eventId,
   read,
@@ -337,6 +407,8 @@ function Room({
   phase,
   shape,
   page,
+  topRefs,
+  barRefs,
   onTeam,
 }: {
   eventId: string;
@@ -345,6 +417,8 @@ function Room({
   phase: ServicePhase;
   shape: Exclude<RoomShape, 'phone'>;
   page: Omit<PageProps, 'body' | 'docked'>;
+  topRefs: readonly RefObject<ViewInstance | null>[];
+  barRefs: readonly RefObject<ViewInstance | null>[];
   onTeam?: ((place: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
@@ -354,31 +428,52 @@ function Room({
   const hasPlan = tables.length > 0;
   const [view, choose] = useChosenView(hasPlan, read.manage);
   const [giveFirst, setGiveFirst] = useState<string | null>(null);
-  const [open, setOpen] = useState<Opened | null>(null);
+  const [tablePanel, setPanel] = useState<RoomPanel>(NO_PANEL);
+  const open = tablePanel.open;
+  const [alertInHandoff, setAlertInHandoff] = useState<{
+    open: RoomPanel['open'];
+    keys: boolean;
+  } | null>(null);
+  const [laidOutDock, setLaidOutDock] = useState<RoomPanel['open']>(null);
   const [sort, setSort] = useState<RoomSort>({ key: 'table', reversed: false });
   const [lines, setLines] = useState<Record<string, RequestLine>>({});
   const [offline, setOffline] = useState(false);
   const [refusedInCard, setRefusedInCard] = useState(false);
   const [say, setSay] = useState<string | null>(null);
   const [said, setSaid] = useState(0);
-  const tiles = useRef(new Map<string, ViewInstance | null>());
+  const tiles = useRef(new Map<string, FocusStop | null>());
+  const [panelButtons, setPanelButtons] = useState<readonly string[] | null>(null);
+  const dockedFocus = useRef<{
+    opener: number;
+    table: string;
+    finishing: boolean;
+    timeout?: ReturnType<typeof setTimeout>;
+  } | null>(null);
   const heading = useRef<ViewInstance | null>(null);
-  const focusTo = useRef<'panel' | string | null>(null);
+  const focusTo = useRef<OpenedFocus | string | null>(null);
+  const focusedPanelStop = useRef<string | null>(null);
+  const panelLeft = useRef<{ stop: string; at: number } | null>(null);
+  const focusedStop = useRef<string | null>(null);
   const heard = useRef<Set<string> | null>(null);
-  const openedBy = useRef<string | null>(null);
+  const kept = useRef(tablePanel);
   const cardBack = useRef<ViewInstance | null>(null);
   const column = shape === 'column';
+  const keepAlerts = !column && open != null && alertInHandoff?.open === open;
   const started = phase !== 'notStarted';
   const alerts = read.manage && started ? roomAlerts(read) : [];
   const openTable = tables.find((one) => one.key === open?.key) ?? null;
   const online = floor.freshness.state !== 'noConnection';
   const [queueChosen, setQueueChosen] = useState<string | null>(null);
-  const [runOutRefused, setRunOutRefused] = useState('');
+  const [runOutRefused, setRunOutRefused] = useState<{ line: string; offline: boolean } | null>(
+    null,
+  );
+  if (online && runOutRefused?.offline === true) setRunOutRefused(null);
   const choice = useRunOutChoice({
     eventId,
     freshness: floor.freshness,
-    onRefused: (line) => {
-      setRunOutRefused(line);
+    source: read,
+    onRefused: (line, offline) => {
+      setRunOutRefused({ line, offline });
       announce(line);
     },
     onSaid: announce,
@@ -392,24 +487,101 @@ function Room({
 
   useReadOut(say, { answer: said });
 
+  const panelFocus = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const focusPanel = useEffectEvent((keys: boolean, settled = false): void => {
+    if (keys) moveTabletKeys(tiles.current.get(PANEL_CLOSE) ?? null);
+    const title = heading.current;
+    const focusHeading = () => {
+      if (Platform.OS !== 'android') {
+        moveScreenReaderFocus(title);
+        return;
+      }
+      if (screenReaderNow() === false) return;
+      void takeScreenReaderFocus(title).then((focused) => {
+        if (!focused && heading.current === title) moveScreenReaderFocus(title);
+      });
+    };
+    // TalkBack follows Android's keyboard focus event and drops moves issued before its tree catches up (sc-9950).
+    if (settled && (!keys || Platform.OS !== 'android')) focusHeading();
+    else panelFocus.current = setTimeout(focusHeading, SETTLED_MS);
+  });
+
+  useEffect(() => () => clearTimeout(panelFocus.current), []);
+
+  useEffect(() => {
+    if (!keepAlerts || laidOutDock !== open) return;
+    return focusDockedAlertPanel({
+      moveKeysToClose: alertInHandoff.keys
+        ? () => moveTabletKeys(tiles.current.get(PANEL_CLOSE) ?? null)
+        : null,
+      panelHasKeys: () => focusedPanelStop.current != null,
+      focusHeading: async (active) => {
+        if (screenReaderNow() === false) return;
+        const title = heading.current;
+        const focused = await takeScreenReaderFocus(title);
+        if (active() && !focused && heading.current === title) moveScreenReaderFocus(title);
+      },
+      releaseAlert: () => {
+        setAlertInHandoff((pending) => (pending === alertInHandoff ? null : pending));
+      },
+    });
+  }, [alertInHandoff, keepAlerts, laidOutDock, open]);
+
+  const cancelDockedFocus = useCallback(() => {
+    const pending = dockedFocus.current;
+    if (pending == null) return;
+    dockedFocus.current = null;
+    clearTimeout(pending.timeout);
+    void screenReaderFocusModule?.cancelDockedPanelFocus?.(pending.opener).catch(() => undefined);
+  }, []);
+  useEffect(() => cancelDockedFocus, [cancelDockedFocus, shape, view]);
+
   useEffect(() => {
     const to = focusTo.current;
     if (to == null) return;
     focusTo.current = null;
-    if (to === 'panel') moveScreenReaderFocus(heading.current);
-    else moveFocusBack(tiles.current.get(to) ?? null);
+    clearTimeout(panelFocus.current);
+    if (to !== 'panel' && to !== 'panelKeys') {
+      moveKeysBack(tiles.current.get(to) ?? null);
+      return;
+    }
+    const keys = to === 'panelKeys';
+    if (column) panelFocus.current = setTimeout(() => focusPanel(keys, true), SETTLED_MS);
+    else focusPanel(keys);
+  });
+
+  useEffect(() => {
+    kept.current = tablePanel;
   });
 
   const openKey = open?.key ?? null;
   const shapeBefore = useRef(shape);
-  // The card and a panel moved by a turn of the tablet are drawn once the window settles, so the heading takes focus after it.
+  const turnedAt = useRef(0);
+  // A turn can replace the native window, so wait to move focus until the new one is ready.
   useEffect(() => {
     const turned = shapeBefore.current !== shape;
     shapeBefore.current = shape;
-    if (openKey == null) return;
-    cardBack.current = null;
-    if (shape !== 'column' && !turned) return;
-    const focus = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
+    if (turned) {
+      turnedAt.current = Date.now();
+      clearTimeout(panelFocus.current);
+      setAlertInHandoff(null);
+    }
+    if (openKey != null) cardBack.current = null;
+    if (!turned) return;
+    const to = focusAfterTurn(kept.current);
+    const panelHadKeys = panelHadKeysAtTurn(
+      focusedPanelStop.current,
+      focusedStop.current,
+      panelLeft.current,
+      turnedAt.current,
+    );
+    const keys = movePanelKeys(screenReaderNow(), panelHadKeys);
+    panelLeft.current = null;
+    focusedPanelStop.current = null;
+    const focus = setTimeout(() => {
+      if (to === 'panel') focusPanel(keys, true);
+      else if (to != null) moveKeysBack(tiles.current.get(to) ?? null);
+    }, SETTLED_MS);
 
     return () => clearTimeout(focus);
   }, [shape, openKey]);
@@ -431,23 +603,84 @@ function Room({
     setSaid((n) => n + 1);
   }
 
-  function openPanel(key: string, top: string | null = null, from: string = key): void {
-    setOpen({ key, top });
+  function openPanel(
+    key: string,
+    top: string | null = null,
+    from: string = key,
+    byAlert = false,
+  ): void {
+    cancelDockedFocus();
+    const next = openedPanel(key, top, from);
+    const reader = screenReaderNow();
+    const keys = movePanelKeys(reader, focusedStop.current === from);
+    // Removing the alert before the panel takes focus sends TalkBack to the first page control.
+    const holdAlert = byAlert && !column && Platform.OS === 'android' && reader !== false;
+    setAlertInHandoff(holdAlert ? { open: next.open, keys } : null);
+    setPanel(next);
     setRefusedInCard(false);
-    openedBy.current = from;
-    focusTo.current = 'panel';
+    focusTo.current = holdAlert ? null : focusOnOpen(keys, column || byAlert);
+  }
+
+  async function openFromAlert(alert: RoomAlertRead & { table: string }): Promise<void> {
+    if (keepAlerts) return;
+    const from = `go.${alert.id}`;
+    const top = alert.kind === 'request' ? alert.request : null;
+    const native = screenReaderFocusModule;
+    const node = tiles.current.get(from);
+    const opener = node?.isConnected === true ? (findNodeHandle(node) ?? null) : null;
+    if (
+      !column &&
+      Platform.OS === 'android' &&
+      screenReaderNow() !== true &&
+      native?.claimDockedPanelFocus != null
+    ) {
+      if (dockedFocus.current != null) {
+        void native.discardUnclaimedDockedPanelFocus?.(opener).catch(() => undefined);
+        return;
+      }
+      if (opener != null) {
+        const pending = {
+          opener,
+          table: alert.table,
+          finishing: false,
+        };
+        dockedFocus.current = pending;
+        const armed = await native.claimDockedPanelFocus(opener).catch(() => false);
+        if (dockedFocus.current !== pending) return;
+        if (armed) {
+          focusTo.current = null;
+          clearTimeout(panelFocus.current);
+          setPanelButtons(null);
+          setPanel(openedPanel(alert.table, top, from));
+          setRefusedInCard(false);
+          return;
+        }
+        dockedFocus.current = null;
+      }
+    }
+    void native?.discardUnclaimedDockedPanelFocus?.(opener).catch(() => undefined);
+    openPanel(alert.table, top, from, true);
   }
 
   function closePanel(): void {
-    const key = open?.key ?? null;
-    setOpen(null);
+    cancelDockedFocus();
+    clearTimeout(panelFocus.current);
+    panelLeft.current = null;
+    focusedPanelStop.current = null;
+    const closed = closedPanel(tablePanel, column);
+    setPanel(closed);
+    setAlertInHandoff(null);
     setRefusedInCard(false);
     if (!column) {
-      focusTo.current = key;
+      focusTo.current = closed.keys;
       return;
     }
     // The sheet hands focus back to what opened the card once it has gone.
-    cardBack.current = tiles.current.get(openedBy.current ?? key ?? '') ?? null;
+    cardBack.current = tiles.current.get(closed.keys ?? '') ?? null;
+  }
+
+  function keysAt(stop: string): void {
+    setPanel((now) => keysOn(now, stop));
   }
 
   function refusedOffline(): void {
@@ -470,11 +703,202 @@ function Room({
     else if (answer !== 'blank') lineFor(request.id, answer);
   }
 
-  const tileRef = (key: string) => (node: ViewInstance | null) => {
+  const tileRef = (key: string) => (node: FocusStop | null) => {
     tiles.current.set(key, node);
   };
   const order = planOrder(sections);
-  useFocusChain(view === 'plan' && hasPlan ? planStops(roomViews(read.manage), order) : [], tiles);
+  const docked = !column && openTable != null;
+  const afterPlan =
+    read.manage && !docked ? alerts.flatMap((alert) => alertStop(alert, onTeam != null) ?? []) : [];
+  const rows = sortedRows(tables, sort, locale);
+  const run =
+    !hasPlan || view === 'going'
+      ? null
+      : view === 'plan'
+        ? order
+        : listOrder(rows.map((table) => table.key));
+  const stops =
+    run == null
+      ? []
+      : planStops(roomViews(read.manage), run, afterPlan, docked ? PANEL_CLOSE : TAB_BAR);
+  const pageTop = stops.length > 0 ? topStops(topRefs.length) : [];
+  const tabs = tabStops(barRefs.length);
+  const stopNode = (stop: string) => {
+    if (stop === PAGE_TOP) return topRefs[0]?.current ?? null;
+    const tab = tabs.indexOf(stop);
+    if (tab >= 0) return barRefs[tab]?.current ?? null;
+    const at = pageTop.indexOf(stop);
+
+    return at >= 0 ? (topRefs[at]?.current ?? null) : (tiles.current.get(stop) ?? null);
+  };
+  const panelRun = docked ? panelStops(panelButtons ?? [], barRefs.length) : [];
+  useFocusChain([stops, intoPlan(pageTop, stops), panelRun], stopNode);
+  useKeyRound(keyRound(pageTop, stops, docked ? (panelButtons ?? []) : null, tabs), stopNode);
+  useEffect(() => {
+    const pending = dockedFocus.current;
+    if (pending == null) return;
+    if (!tables.some((table) => table.key === pending.table)) {
+      cancelDockedFocus();
+      return;
+    }
+    if (!docked || pending.finishing) return;
+    const restoreFocus = () => {
+      if (dockedFocus.current !== pending) return;
+      cancelDockedFocus();
+      focusPanel(true);
+    };
+    pending.timeout ??= setTimeout(restoreFocus, DOCKED_FOCUS_TIMEOUT_MS);
+    if (panelButtons == null) return;
+    const tags = panelRun.slice(1, panelRun.indexOf(PANEL_END) + 1).map((stop) => {
+      const node = stopNode(stop);
+      return node?.isConnected === true ? findNodeHandle(node) : null;
+    });
+    if (!tags.every((tag) => tag != null)) return;
+    clearTimeout(pending.timeout);
+    pending.finishing = true;
+    const finish = screenReaderFocusModule?.finishDockedPanelFocus?.(pending.opener, tags);
+    void (finish ?? Promise.resolve(false))
+      .catch(() => false)
+      .then((focused) => {
+        if (dockedFocus.current !== pending) return;
+        if (!focused) restoreFocus();
+        else dockedFocus.current = null;
+      });
+  });
+  const left = useRef<{ stop: string; at: number } | null>(null);
+  const shutting = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const keysGoing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      for (const timer of shutting.current.values()) clearTimeout(timer);
+      clearTimeout(keysGoing.current ?? undefined);
+    },
+    [],
+  );
+  const drawnStops = () => stops.filter((stop) => stopNode(stop)?.isConnected === true);
+  // Docking a panel takes Alerts out of the run under a table that keeps focus, so its plan end opens without a focus event (qa6, #164156).
+  const runKey = stops.join(' ');
+  useEffect(() => {
+    if (focusedStop.current != null) gate(PLAN_END, planEndOpen(drawnStops(), focusedStop.current));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runKey]);
+
+  // Set on the view itself rather than through a render, which two quick Tabs outrun (qa, #160561).
+  function gate(stop: string, open: boolean): void {
+    clearTimeout(shutting.current.get(stop));
+    const node = tiles.current.get(stop);
+    if (node?.isConnected === true) node.setNativeProps({ focusable: open, accessible: open });
+  }
+
+  function shutSoon(stop: string): void {
+    clearTimeout(shutting.current.get(stop));
+    shutting.current.set(
+      stop,
+      setTimeout(() => gate(stop, false), STRAY_MS),
+    );
+  }
+
+  function tileFocused(key: string): void {
+    clearTimeout(keysGoing.current ?? undefined);
+    panelLeft.current = null;
+    focusedStop.current = key;
+    gate(PLAN_END, planEndOpen(drawnStops(), key));
+    keysAt(key);
+  }
+
+  function tileBlurred(key: string): void {
+    left.current = { stop: key, at: Date.now() };
+    shutSoon(PLAN_END);
+    focusedStop.current = null;
+    // A turn drops the keys too, and those it puts back; a stop the room does not hear keeps them.
+    const at = Date.now();
+    clearTimeout(keysGoing.current ?? undefined);
+    keysGoing.current = setTimeout(() => {
+      if (turnedAt.current <= at - SETTLED_MS) setPanel((now) => keysLeft(now, key));
+    }, STRAY_MS);
+  }
+
+  function planEndFocused(): void {
+    clearTimeout(shutting.current.get(PLAN_END));
+    const from =
+      left.current != null && Date.now() - left.current.at < STRAY_MS ? left.current.stop : null;
+    left.current = null;
+    const to = pastPlanEnd(drawnStops(), from);
+    if (to != null) moveKeysBack(stopNode(to));
+  }
+  const planEnd = Platform.OS === 'android' && stops.length > 0 && (
+    <Pressable
+      ref={tileRef(PLAN_END)}
+      onFocus={planEndFocused}
+      onBlur={() => gate(PLAN_END, false)}
+      focusable={false}
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={styles.planEnd}
+      testID="room.plan.end"
+    />
+  );
+
+  function panelBackFocused(): void {
+    clearTimeout(shutting.current.get(PANEL_BACK));
+    const to = lastPlanStop(drawnStops());
+    if (to != null) moveKeysBack(stopNode(to));
+  }
+  const drawnPanel = () => panelRun.filter((stop) => stopNode(stop)?.isConnected === true);
+  // A request closed under the focused button makes it last without a focus event, so the panel end opens on the run changing (lead, PR #6810).
+  const panelKey = panelRun.join(' ');
+  useEffect(() => {
+    if (focusedPanelStop.current != null)
+      gate(PANEL_END, planEndOpen(drawnPanel(), focusedPanelStop.current, PANEL_END));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panelKey]);
+  const panelHeard = (key: string) => ({
+    onFocus: () => {
+      focusedPanelStop.current = key;
+      gate(PANEL_END, planEndOpen(drawnPanel(), key, PANEL_END));
+    },
+    onBlur: () => {
+      focusedPanelStop.current = null;
+      panelLeft.current = { stop: key, at: Date.now() };
+      shutSoon(PANEL_END);
+    },
+  });
+  const closeAtEnd = panelHeard(PANEL_CLOSE);
+
+  function panelEndFocused(): void {
+    clearTimeout(shutting.current.get(PANEL_END));
+    const left = panelLeft.current;
+    const from = left != null && Date.now() - left.at < STRAY_MS ? left.stop : null;
+    panelLeft.current = null;
+    const to = pastPlanEnd(drawnPanel(), from, PANEL_END);
+    if (to != null) moveKeysBack(stopNode(to));
+  }
+  // The panel's ScrollView trades a Tab bound for the tab bar for Close, so its last button names this, which hands focus on (lead, PR #6810).
+  const panelEnd = Platform.OS === 'android' && (
+    <Pressable
+      ref={tileRef(PANEL_END)}
+      onFocus={panelEndFocused}
+      onBlur={() => gate(PANEL_END, false)}
+      focusable={false}
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={styles.panelEnd}
+      testID="room.panel.end"
+    />
+  );
+
+  const panelBack = Platform.OS === 'android' && docked && (
+    <Pressable
+      ref={tileRef(PANEL_BACK)}
+      onFocus={panelBackFocused}
+      onBlur={() => gate(PANEL_BACK, false)}
+      focusable={false}
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={styles.panelBack}
+      testID="room.panel.back"
+    />
+  );
 
   const offlineAt = offlineLines(
     shape,
@@ -483,7 +907,7 @@ function Room({
   );
   const views = (
     <>
-      {view !== 'going' && <Refusal words={runOutRefused} offline={!online} />}
+      {view !== 'going' && <Refusal words={runOutRefused?.line ?? ''} offline={!online} />}
       <Views view={view} manage={read.manage} shape={shape} onChoose={choose} stopRef={tileRef} />
     </>
   );
@@ -534,6 +958,8 @@ function Room({
       open={open?.key ?? null}
       tileRef={tileRef}
       onOpen={(key) => openPanel(key)}
+      onFocus={tileFocused}
+      onBlur={tileBlurred}
     />
   ) : (
     <View style={styles.card} testID="room.noPlan">
@@ -552,12 +978,14 @@ function Room({
   const list = hasPlan ? (
     <List
       read={read}
-      tables={sortedRows(tables, sort, locale)}
+      tables={rows}
       sort={sort}
       open={open?.key ?? null}
       tileRef={tileRef}
       onSort={(key) => setSort(pressSort(sort, key))}
       onOpen={(key) => openPanel(key)}
+      onFocus={tileFocused}
+      onBlur={tileBlurred}
     />
   ) : (
     <View style={styles.card} testID="room.noPlanList">
@@ -572,22 +1000,23 @@ function Room({
   const alertsCard = (
     <Alerts
       alerts={alerts}
+      width={alertsWidth(shape)}
       tables={tables}
-      read={read}
+      dockedPanelOpener={!column}
       tileRef={tileRef}
-      onGo={(alert) =>
-        openPanel(alert.table, alert.kind === 'request' ? alert.request : null, `go.${alert.id}`)
-      }
+      onFocus={tileFocused}
+      onBlur={tileBlurred}
+      onGo={(alert) => void openFromAlert(alert)}
       onGive={(alert) => {
         setGiveFirst(alert.id);
         choose('going');
       }}
       onTeam={onTeam}
       onChoose={(alert, from) => {
-        setRunOutRefused('');
+        setRunOutRefused(null);
         void choice.open(
           alert.course.id,
-          { key: alert.item.key, name: itemName(t, alert.item.name) },
+          { key: alert.item.key, name: itemName(t, alert.item.name), waiting: alert.waiting },
           from,
         );
       }}
@@ -612,6 +1041,7 @@ function Room({
           <Fragment key={block}>{blocks[block]}</Fragment>
         ),
       )}
+      {planEnd}
     </View>
   ) : (
     <View style={styles.room} testID="room">
@@ -625,9 +1055,10 @@ function Room({
             {hasPlan && sectionCards}
             {view === 'plan' ? plan : list}
           </View>
-          {openTable == null && read.manage && alertsCard}
+          {(openTable == null || keepAlerts) && read.manage && alertsCard}
         </View>
       )}
+      {planEnd}
     </View>
   );
 
@@ -635,25 +1066,49 @@ function Room({
     <Panel
       read={read}
       inCard={column}
+      closeRef={tileRef(PANEL_CLOSE)}
+      keysToClose={() => moveTabletKeys(tiles.current.get(PANEL_CLOSE) ?? null)}
+      beforeClose={panelBack}
+      closeHeard={{
+        onFocus: () => {
+          if (Platform.OS === 'android') {
+            // Leaving the preference set lets Fabric take back a fast Tab away from Close.
+            tiles.current.get(PANEL_CLOSE)?.setNativeProps({ hasTVPreferredFocus: false });
+          }
+          gate(PANEL_BACK, true);
+          closeAtEnd.onFocus();
+        },
+        onBlur: () => {
+          clearTimeout(panelFocus.current);
+          shutSoon(PANEL_BACK);
+          closeAtEnd.onBlur();
+        },
+      }}
+      stops={{ ref: tileRef, heard: panelHeard, onRun: setPanelButtons }}
       cardLine={offlineAt.card && <OfflineLine said testID="room.card.offline" />}
       table={openTable}
       top={open?.top ?? null}
       floor={floor}
       lines={lines}
       heading={heading}
+      onHeadingLayout={keepAlerts ? () => setLaidOutDock(open) : undefined}
       onClose={closePanel}
-      onTake={(request) => {
-        void floor.takeRequest(request.id).then((answer) => {
+      onTake={(request) =>
+        floor.takeRequest(request.id).then((answer) => {
           if (answer === 'offline') refusedOffline();
           else lineFor(request.id, answer === 'taken' ? null : answer);
           if (answer === 'taken') announce(t('service.room.said.taken', { words: request.words }));
-        });
-      }}
-      onDone={(request) => {
-        void floor
-          .finishRequest(request.id)
-          .then((answer) => closed(request, answer, 'service.room.said.done'));
-      }}
+
+          return answer;
+        })
+      }
+      onDone={(request) =>
+        floor.finishRequest(request.id).then((answer) => {
+          closed(request, answer, 'service.room.said.done');
+
+          return answer;
+        })
+      }
       onDecline={async (request, reason) => {
         const answer = await floor.declineRequest(request.id, reason);
         closed(request, answer, 'service.room.said.declined');
@@ -666,18 +1121,23 @@ function Room({
       }}
     />
   );
-  const docked =
-    column || openTable == null ? null : (
-      <View style={styles.docked} testID="room.docked">
-        <ScrollView contentContainerStyle={styles.dockedBody} keyboardShouldPersistTaps="handled">
-          {panel}
-        </ScrollView>
-      </View>
-    );
+  const tabCycle = Platform.OS === 'android' && (view === 'going' || !hasPlan);
+  const dockedPanel = !docked ? null : (
+    <View style={[styles.docked, keepAlerts && styles.docking]} testID="room.docked">
+      <ScrollView
+        contentContainerStyle={styles.dockedBody}
+        keyboardShouldPersistTaps="handled"
+        removeClippedSubviews={tabCycle ? false : undefined}
+      >
+        {panel}
+        {panelEnd}
+      </ScrollView>
+    </View>
+  );
 
   return (
     <>
-      <Page {...page} body={body} docked={docked} />
+      <Page {...page} body={body} docked={dockedPanel} tabCycle={tabCycle} />
       <RunOutPanel {...choice.panel} stamp={read} />
       {column && (
         <Sheet
@@ -685,6 +1145,7 @@ function Room({
           onClose={closePanel}
           scrimLabel={t('service.room.close')}
           opener={cardBack}
+          keysBack
           testID="room.sheet"
         >
           {panel}
@@ -823,37 +1284,103 @@ const NO_ID = -1;
 
 const tileId = (key: string) => `room.plan.${key}`;
 
+type FocusStop = ViewInstance | TextInputInstance;
+
 /** Android's Tab goes by where views sit on screen, so each stop names the next by its native tag (sc-146603). */
 function useFocusChain(
-  stops: readonly string[],
-  nodes: RefObject<Map<string, ViewInstance | null>>,
+  runs: readonly (readonly string[])[],
+  nodeOf: (stop: string) => FocusStop | null,
 ): void {
-  const named = useRef(new Map<ViewInstance, number>());
+  const named = useRef(new Map<FocusStop, number>());
+  const unconfirmed = useRef(new Set<FocusStop>());
 
   // A turn of the tablet draws the tiles again under new tags, so the chain is checked after every render.
   useEffect(() => {
     if (Platform.OS !== 'android') return;
-    const drawn = new Map<string, ViewInstance>();
+    const links = named.current;
+    const unconfirmedInputs = unconfirmed.current;
+    const drawn = new Map<string, FocusStop>();
     const tags = new Map<string, number>();
-    for (const stop of stops) {
-      const node = nodes.current.get(stop);
+    for (const stop of runs.flat()) {
+      const node = nodeOf(stop);
       const tag = node == null || !node.isConnected ? null : findNodeHandle(node);
       if (node == null || tag == null) continue;
       drawn.set(stop, node);
       tags.set(stop, tag);
     }
-    const chain = focusChain(stops, tags);
-    const now = new Map<ViewInstance, number>();
+    const chain = new Map(runs.flatMap((run) => [...focusChain(run, tags)]));
+    const now = new Map<FocusStop, number>();
     for (const [stop, node] of drawn) now.set(node, chain.get(stop) ?? NO_ID);
-    for (const [node] of named.current)
-      if (!now.has(node) && node.isConnected) now.set(node, NO_ID);
-    for (const [node, to] of now)
-      if ((named.current.get(node) ?? NO_ID) !== to) node.setNativeProps({ nextFocusForward: to });
-    named.current = new Map([...now].filter(([, to]) => to !== NO_ID));
+    for (const node of new Set([...links.keys(), ...unconfirmedInputs])) {
+      if (!node.isConnected) {
+        links.delete(node);
+        unconfirmedInputs.delete(node);
+      } else if (!now.has(node)) now.set(node, NO_ID);
+    }
+
+    let current = true;
+    const recordLink = (node: FocusStop, to: number) => {
+      if (to === NO_ID) links.delete(node);
+      else links.set(node, to);
+    };
+    for (const [node, to] of now) {
+      if (!unconfirmedInputs.has(node) && (links.get(node) ?? NO_ID) === to) continue;
+      if ('isFocused' in node) {
+        // React Native's Android TextInput manager does not expose nextFocusForward.
+        const tag = findNodeHandle(node);
+        const nativeFocus = screenReaderFocusModule;
+        if (tag == null || !nativeFocus?.setInputNextFocusForward) continue;
+        unconfirmedInputs.add(node);
+        const installLink = async (retry: boolean) => {
+          if (!current || !node.isConnected) return;
+          const installed = await nativeFocus
+            .setInputNextFocusForward?.(tag, to)
+            .catch(() => false);
+          if (!current || !node.isConnected) return;
+          if (installed === true) {
+            recordLink(node, to);
+            unconfirmedInputs.delete(node);
+          } else if (retry) requestAnimationFrame(() => void installLink(false));
+        };
+        void installLink(true);
+      } else {
+        node.setNativeProps({ nextFocusForward: to });
+        recordLink(node, to);
+      }
+    }
+    return () => {
+      current = false;
+    };
   });
 }
 
-/** One focusable button per table, in the plan's order; the app adds no key handling (Decided, 12 Nov). */
+/** Sets the iPad's round after every render, as `useFocusChain` names Android's chain, and clears it when the room goes (sc-164484). */
+function useKeyRound(round: readonly string[], nodeOf: (stop: string) => FocusStop | null): void {
+  const set = useRef('');
+
+  useEffect(() => {
+    if (keyOrderModule == null) return;
+    const tags = round.flatMap((stop) => {
+      const node = nodeOf(stop);
+      const tag = node == null || !node.isConnected ? null : findNodeHandle(node);
+
+      return tag == null ? [] : [tag];
+    });
+    const key = tags.join(' ');
+    if (key === set.current) return;
+    set.current = key;
+    void keyOrderModule.setRound(tags).catch(() => undefined);
+  });
+
+  useEffect(
+    () => () => {
+      void keyOrderModule?.setRound([]).catch(() => undefined);
+    },
+    [],
+  );
+}
+
+/** One focusable button per table, in the plan's order; Tab's order on the iPad is the Room's round (sc-164484). */
 function Plan({
   read,
   sections,
@@ -861,6 +1388,8 @@ function Plan({
   open,
   tileRef,
   onOpen,
+  onFocus,
+  onBlur,
 }: {
   read: FloorRead;
   sections: readonly RoomSection[];
@@ -868,6 +1397,9 @@ function Plan({
   open: string | null;
   tileRef: (key: string) => (node: ViewInstance | null) => void;
   onOpen: (key: string) => void;
+  /** Heard so that `PLAN_END` takes focus only beside the plan's last stop, and knows Tab came from it (sc-146603). */
+  onFocus: (key: string) => void;
+  onBlur: (key: string) => void;
 }) {
   const { t } = useTranslation();
 
@@ -893,6 +1425,8 @@ function Plan({
                     ref={tileRef(table.key)}
                     nativeID={tileId(table.key)}
                     onPress={() => onOpen(table.key)}
+                    onFocus={() => onFocus(table.key)}
+                    onBlur={() => onBlur(table.key)}
                     accessibilityRole="button"
                     accessibilityLabel={tableSaid(t, table, request)}
                     accessibilityState={{ expanded: open === table.key }}
@@ -951,8 +1485,11 @@ function Plan({
   );
 }
 
-const LIST_COLUMNS = ['table', 'section', 'covers', 'state', 'wait', 'onIt'] as const;
-type ListColumn = (typeof LIST_COLUMNS)[number];
+type ListColumnKey = ListColumn['key'];
+
+const LIST_FLEX = Object.fromEntries(
+  LIST_COLUMNS.map((column) => [column.key, column.flex]),
+) as Record<ListColumnKey, number>;
 
 function keyed(widths: Readonly<Record<string, number>>, look: string): Record<string, number> {
   const prefix = `${look}|`;
@@ -972,6 +1509,8 @@ function List({
   tileRef,
   onSort,
   onOpen,
+  onFocus,
+  onBlur,
 }: {
   read: FloorRead;
   tables: readonly FloorTable[];
@@ -980,6 +1519,9 @@ function List({
   tileRef: (key: string) => (node: ViewInstance | null) => void;
   onSort: (key: RoomSortKey) => void;
   onOpen: (key: string) => void;
+  /** Heard so that `PLAN_END` takes focus only beside the list's last row, and a turn puts the keys back on the row (sc-157423, sc-157591). */
+  onFocus: (key: string) => void;
+  onBlur: (key: string) => void;
 }) {
   const { t } = useTranslation();
   const [widths, setWidths] = useState<Readonly<Record<string, number>>>({});
@@ -987,14 +1529,14 @@ function List({
     setWidths((now) =>
       now[`${look}|${word}`] === width ? now : { ...now, [`${look}|${word}`]: width },
     );
-  const headWord = (key: ListColumn) => t(`service.room.column.${key}`);
+  const headWord = (key: ListColumnKey) => t(`service.room.column.${key}`);
   const waitWord = (table: FloorTable) =>
     table.wait == null
       ? t('service.room.nothingWaiting')
       : t('service.room.minutes', { count: table.wait });
   const onItWord = (table: FloorTable) =>
     table.people.length === 0 ? t('service.room.nobody') : peopleOf(table.people, dateLocale());
-  const body: Record<ListColumn, { look: 'row' | 'rowBold'; texts: string[] }> = {
+  const body: Record<ListColumnKey, { look: 'row' | 'rowBold'; texts: string[] }> = {
     table: { look: 'rowBold', texts: tables.map((table) => blockName(t, table)) },
     section: { look: 'row', texts: tables.map((table) => sectionName(t, table.section)) },
     covers: { look: 'row', texts: tables.map((table) => String(table.covers)) },
@@ -1003,22 +1545,26 @@ function List({
     onIt: { look: 'row', texts: tables.map(onItWord) },
   };
   const floors = Object.fromEntries(
-    LIST_COLUMNS.map((key) => [
+    LIST_COLUMNS.map(({ key }) => [
       key,
       Math.max(
         columnFloor(wordsIn([headWord(key)]), keyed(widths, 'head')),
         columnFloor(wordsIn(body[key].texts), keyed(widths, body[key].look)),
       ),
     ]),
-  ) as Record<ListColumn, number>;
-  const floor = (key: ListColumn) => floors[key];
+  ) as Record<ListColumnKey, number>;
+  const floor = (key: ListColumnKey) => floors[key];
   const head = (key: RoomSortKey, flex: number) => {
     const said = ariaSort(sort, key);
     const word = headWord(key);
 
     return (
       <Pressable
+        key={key}
+        ref={tileRef(sortStop(key))}
         onPress={() => onSort(key)}
+        onFocus={() => onFocus(sortStop(key))}
+        onBlur={() => onBlur(sortStop(key))}
         accessibilityRole="button"
         accessibilityLabel={
           said === 'none' ? word : t(`service.room.said.sorted.${said}`, { column: word })
@@ -1034,6 +1580,7 @@ function List({
   };
   const plain = (key: 'covers' | 'state' | 'onIt', flex: number) => (
     <Text
+      key={key}
       size={12}
       weight="bold"
       style={[styles.cell, styles.secondary, { flex, minWidth: floor(key) }]}
@@ -1045,7 +1592,7 @@ function List({
   return (
     <View style={styles.card} testID="room.list">
       <MeasuredWords
-        words={wordsIn(LIST_COLUMNS.map(headWord))}
+        words={wordsIn(LIST_COLUMNS.map((column) => headWord(column.key)))}
         size={12}
         weight="bold"
         onWidth={measured('head')}
@@ -1057,17 +1604,14 @@ function List({
         onWidth={measured('rowBold')}
       />
       <MeasuredWords
-        words={wordsIn(LIST_COLUMNS.flatMap((key) => (key === 'table' ? [] : body[key].texts)))}
+        words={wordsIn(LIST_COLUMNS.flatMap(({ key }) => (key === 'table' ? [] : body[key].texts)))}
         size={14}
         onWidth={measured('row')}
       />
       <View style={styles.listRow}>
-        {head('table', 1)}
-        {head('section', 1.1)}
-        {plain('covers', 0.7)}
-        {plain('state', 2)}
-        {head('wait', 1.1)}
-        {plain('onIt', 1.6)}
+        {LIST_COLUMNS.map((column) =>
+          column.sorts ? head(column.key, column.flex) : plain(column.key, column.flex),
+        )}
       </View>
       {tables.map((table) => {
         const request = hasOpenRequest(read, table.key);
@@ -1077,6 +1621,8 @@ function List({
             key={table.key}
             ref={tileRef(table.key)}
             onPress={() => onOpen(table.key)}
+            onFocus={() => onFocus(table.key)}
+            onBlur={() => onBlur(table.key)}
             accessibilityRole="button"
             accessibilityLabel={tableSaid(t, table, request)}
             accessibilityState={{ expanded: open === table.key }}
@@ -1086,24 +1632,46 @@ function List({
             <Text
               size={14}
               weight="bold"
-              style={[styles.cell, styles.accent, { flex: 1, minWidth: floor('table') }]}
+              style={[
+                styles.cell,
+                styles.accent,
+                { flex: LIST_FLEX.table, minWidth: floor('table') },
+              ]}
             >
               {blockName(t, table)}
             </Text>
-            <Text size={14} style={[styles.cell, { flex: 1.1, minWidth: floor('section') }]}>
+            <Text
+              size={14}
+              style={[styles.cell, { flex: LIST_FLEX.section, minWidth: floor('section') }]}
+            >
               {sectionName(t, table.section)}
             </Text>
-            <Text size={14} style={[styles.cell, { flex: 0.7, minWidth: floor('covers') }]}>
+            <Text
+              size={14}
+              style={[styles.cell, { flex: LIST_FLEX.covers, minWidth: floor('covers') }]}
+            >
               {table.covers}
             </Text>
-            <View style={[styles.cell, styles.tight, { flex: 2, minWidth: floor('state') }]}>
+            <View
+              style={[
+                styles.cell,
+                styles.tight,
+                { flex: LIST_FLEX.state, minWidth: floor('state') },
+              ]}
+            >
               <StateLine table={table} />
               <Extras table={table} request={request} />
             </View>
-            <Text size={14} style={[styles.cell, { flex: 1.1, minWidth: floor('wait') }]}>
+            <Text
+              size={14}
+              style={[styles.cell, { flex: LIST_FLEX.wait, minWidth: floor('wait') }]}
+            >
               {waitWord(table)}
             </Text>
-            <Text size={14} style={[styles.cell, { flex: 1.6, minWidth: floor('onIt') }]}>
+            <Text
+              size={14}
+              style={[styles.cell, { flex: LIST_FLEX.onIt, minWidth: floor('onIt') }]}
+            >
               {onItWord(table)}
             </Text>
           </Pressable>
@@ -1113,47 +1681,58 @@ function List({
   );
 }
 
+/** The one button Alerts draws for an alert, named as its stop in the Tab chain. */
+function alertStop(alert: RoomAlertRead, team: boolean): string | null {
+  if (alert.kind === 'paused') return `give.${alert.id}`;
+  if (alert.kind === 'runOut') return `choose.${alert.id}`;
+  if (team && alertButton(alert, true) === 'team' && alertTeamPlace(alert, '') != null)
+    return `team.${alert.id}`;
+  if (alertButton(alert) === 'goToTable' && 'table' in alert) return `go.${alert.id}`;
+
+  return null;
+}
+
 function Alerts({
   alerts,
+  width,
   tables,
-  read,
+  dockedPanelOpener,
   tileRef,
+  onFocus,
+  onBlur,
   onGo,
   onGive,
   onTeam,
   onChoose,
 }: {
   alerts: readonly RoomAlertRead[];
+  width: number | undefined;
   tables: readonly FloorTable[];
-  read: FloorRead;
+  dockedPanelOpener: boolean;
   tileRef: (key: string) => (node: ViewInstance | null) => void;
+  /** Heard from every button, so that `PLAN_END` takes focus only beside the last one, and knows Tab came from it (sc-146603). */
+  onFocus: (key: string) => void;
+  onBlur: (key: string) => void;
   onGo: (alert: RoomAlertRead & { table: string }) => void;
   onGive: (alert: RoomAlertRead) => void;
   onTeam?: ((place: string) => void) | undefined;
   onChoose: (alert: RunOutAlert, from: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();
+  const NativeGoButtonGroup =
+    dockedPanelOpener && screenReaderFocusModule?.claimDockedPanelFocus != null
+      ? TabCycleView
+      : null;
+  const GoButtonGroup = NativeGoButtonGroup ?? View;
+  const heard = (key: string) => ({ onFocus: () => onFocus(key), onBlur: () => onBlur(key) });
   const nameOf = (key: string) => {
     const table = tables.find((one) => one.key === key);
 
     return table == null ? '' : blockName(t, table);
   };
-  const guestOf = (id: string) =>
-    read.courses
-      .flatMap((course) => course.tables.flatMap((table) => table.guests))
-      .find((one) => one.id === id);
-  const sub = (alert: RoomAlertRead): string => {
-    if (alert.kind !== 'allergy') return alertWords(t, alert, nameOf).line;
-    const guest = guestOf(alert.guestId);
-
-    return t('service.room.alerts.allergyLine', {
-      table: nameOf(alert.table),
-      guest: guest == null ? '' : seatName(t, guest),
-    });
-  };
 
   return (
-    <View style={[styles.card, styles.side]} testID="room.alerts">
+    <View style={[styles.card, { width }]} testID="room.alerts">
       <Text size={20} weight="bold" accessibilityRole="header">
         {t('service.room.alerts.title')}
       </Text>
@@ -1163,7 +1742,7 @@ function Alerts({
         </Text>
       ) : (
         alerts.map((alert, at) => {
-          const guest = alert.kind === 'allergy' ? guestOf(alert.guestId) : undefined;
+          const stop = alertStop(alert, onTeam != null);
 
           return (
             <View
@@ -1185,48 +1764,59 @@ function Alerts({
                   {alertWords(t, alert, nameOf).title}
                 </Text>
                 <Text size={14} style={styles.secondary}>
-                  {sub(alert)}
+                  {alertWords(t, alert, nameOf).line}
                 </Text>
-                {guest != null && <FlagWords guest={guest} />}
+                {alert.kind === 'allergy' && <FlagWords guest={alert.guest} />}
                 {alert.kind === 'leftBehind' &&
                   flagWords(t, alert.guest.flags, 'meal').map((word) => (
                     <Text key={word} size={14} weight="semibold" style={styles.flagged}>
                       {word}
                     </Text>
                   ))}
-                {alert.kind === 'paused' ? (
+                {stop === `give.${alert.id}` ? (
                   <View style={styles.start}>
                     <PrimaryButton
+                      ref={tileRef(`give.${alert.id}`)}
+                      {...heard(`give.${alert.id}`)}
                       label={t('service.room.alerts.giveTo')}
                       onPress={() => onGive(alert)}
                       testID={`room.give.${alert.id}`}
                     />
                   </View>
-                ) : alert.kind === 'runOut' ? (
+                ) : alert.kind === 'runOut' && stop === `choose.${alert.id}` ? (
                   <View style={styles.start}>
-                    <ChooseButton alert={alert} onChoose={onChoose} />
+                    <ChooseButton
+                      alert={alert}
+                      stopRef={tileRef(`choose.${alert.id}`)}
+                      heard={heard(`choose.${alert.id}`)}
+                      onChoose={onChoose}
+                    />
                   </View>
-                ) : alertButton(alert, onTeam != null) === 'team' &&
-                  onTeam != null &&
-                  alertTeamPlace(alert, '') != null ? (
+                ) : stop === `team.${alert.id}` && onTeam != null ? (
                   <View style={styles.start}>
                     <SecondaryButton
+                      ref={tileRef(`team.${alert.id}`)}
+                      {...heard(`team.${alert.id}`)}
                       label={t('service.team.title')}
                       onPress={() => onTeam(alertTeamPlace(alert, '') ?? '')}
                       testID={`room.team.${alert.id}`}
                     />
                   </View>
                 ) : (
-                  alertButton(alert) === 'goToTable' &&
+                  stop === `go.${alert.id}` &&
                   'table' in alert && (
-                    <View style={styles.start}>
+                    <GoButtonGroup
+                      style={styles.start}
+                      {...(NativeGoButtonGroup == null ? {} : { dockedPanelOpener: true })}
+                    >
                       <SecondaryButton
                         ref={tileRef(`go.${alert.id}`)}
+                        {...heard(`go.${alert.id}`)}
                         label={t('service.room.alerts.go')}
                         onPress={() => onGo(alert)}
                         testID={`room.go.${alert.id}`}
                       />
-                    </View>
+                    </GoButtonGroup>
                   )
                 )}
               </View>
@@ -1242,12 +1832,18 @@ function Alerts({
 function Panel({
   read,
   inCard,
+  closeRef,
+  keysToClose,
+  beforeClose,
+  stops,
+  closeHeard,
   cardLine,
   table,
   top,
   floor,
   lines,
   heading,
+  onHeadingLayout,
   onClose,
   onTake,
   onDone,
@@ -1257,15 +1853,21 @@ function Panel({
   read: FloorRead;
   /** Upright, in the app's sheet: its head stays put over the part that scrolls, with the offline line under it. */
   inCard: boolean;
+  closeRef: (node: ViewInstance | null) => void;
+  keysToClose: () => void;
+  beforeClose: ReactNode;
+  stops: ComponentProps<typeof RequestsPart>['stops'];
+  closeHeard: { onFocus: () => void; onBlur: () => void };
   cardLine: ReactNode;
   table: FloorTable;
   top: string | null;
   floor: Floor;
   lines: Readonly<Record<string, RequestLine>>;
   heading: React.RefObject<ViewInstance | null>;
+  onHeadingLayout?: (() => void) | undefined;
   onClose: () => void;
-  onTake: (request: GuestRequestRead) => void;
-  onDone: (request: GuestRequestRead) => void;
+  onTake: (request: GuestRequestRead) => Promise<RequestTaken>;
+  onDone: (request: GuestRequestRead) => Promise<RequestClosing>;
   onDecline: (request: GuestRequestRead, reason: string) => Promise<RequestClosing>;
   onRefused: (request: GuestRequestRead, line: RequestLine) => void;
 }) {
@@ -1288,8 +1890,13 @@ function Panel({
   };
 
   const head = (
-    <View style={styles.panelHead}>
-      <View ref={heading} accessible style={[styles.grow, styles.tight]}>
+    <View style={styles.panelHead} onLayout={onHeadingLayout}>
+      <View
+        ref={heading}
+        accessible
+        nativeID={inCard ? undefined : SERVICE_TABLET_PANEL_HEADING}
+        style={[styles.grow, styles.tight]}
+      >
         <Text size={24} weight="bold" accessibilityRole="header">
           {blockName(t, table)}
         </Text>
@@ -1298,7 +1905,14 @@ function Panel({
           {headerWords(t, table)}
         </Text>
       </View>
-      <SecondaryButton label={t('service.room.close')} onPress={onClose} testID="room.close" />
+      {beforeClose}
+      <SecondaryButton
+        ref={closeRef}
+        label={t('service.room.close')}
+        onPress={onClose}
+        {...closeHeard}
+        testID="room.close"
+      />
     </View>
   );
   const body = (
@@ -1332,11 +1946,12 @@ function Panel({
         freshness={floor.freshness}
         phone={false}
         lines={lines}
-        room={{ top, manage: read.manage }}
+        room={{ top, manage: read.manage, keysToClose }}
         onTake={onTake}
         onDone={onDone}
         onDecline={onDecline}
         onRefused={onRefused}
+        stops={stops}
       />
 
       {table.trays.length > 0 && (
@@ -1524,6 +2139,12 @@ const styles = StyleSheet.create({
   tight: { gap: 4 },
   wrap: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   start: { alignSelf: 'flex-start' },
+  /** One point tall, and its margin takes back the room's gap above it, so the page ends where List's does (lead, PR #6339). */
+  planEnd: { height: 1, marginTop: -(tokens.spaceMd + 1) },
+  /** One point tall, its margin taking back only its own height: the docked panel's body has no gap, so `planEnd`'s would cut the panel's foot (lead, PR #6810). */
+  panelEnd: { height: 1, marginTop: -1 },
+  /** Between the heading and Close, its margin taking back the row's gap: Android keeps a chain where its head sorts, so at the head's start Close came before the heading and Tab from Close looped on it (qa6, #164156). */
+  panelBack: { width: 1, height: 1, marginStart: -(tokens.spaceMd + 1) },
   accent: { color: tokens.colorAccentText },
   secondary: { color: tokens.colorInkSecondary },
   broken: { color: tokens.colorBrokenText },
@@ -1563,7 +2184,6 @@ const styles = StyleSheet.create({
   },
   viewOn: { backgroundColor: tokens.colorCard },
   viewsWrap: { flexWrap: 'wrap' },
-  side: { width: 320 },
   sections: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   section: { flexDirection: 'row', flexGrow: 1, flexBasis: 170, padding: tokens.spaceMd },
   sectionColumn: { flexBasis: 300 },
@@ -1647,6 +2267,7 @@ const styles = StyleSheet.create({
     borderLeftColor: tokens.colorBorder,
     backgroundColor: tokens.colorCard,
   },
+  docking: { position: 'absolute', end: 0, top: 0, bottom: 0 },
   dockedBody: { padding: tokens.spaceLg, paddingTop: tokens.spaceXl },
   panel: { gap: tokens.spaceLg },
   panelHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
@@ -1673,9 +2294,13 @@ const styles = StyleSheet.create({
 
 function ChooseButton({
   alert,
+  stopRef,
+  heard,
   onChoose,
 }: {
   alert: RunOutAlert;
+  stopRef: (node: ViewInstance | null) => void;
+  heard: { onFocus: () => void; onBlur: () => void };
   onChoose: (alert: RunOutAlert, from: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();
@@ -1683,12 +2308,16 @@ function ChooseButton({
 
   return (
     <PrimaryButton
-      ref={ref}
+      ref={(node) => {
+        ref.current = node;
+        stopRef(node);
+      }}
       label={t('service.going.runOut.choose')}
       accessibilityLabel={t('service.going.runOut.chooseLabel', {
         item: itemName(t, alert.item.name),
       })}
       onPress={() => onChoose(alert, ref.current)}
+      {...heard}
       testID={`room.choose.${alert.id}`}
     />
   );

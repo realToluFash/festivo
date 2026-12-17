@@ -16,6 +16,7 @@ import { Chevron, RowWords } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { meshFor } from '../../../mesh.ts';
 import { eventAreaPath } from './EventNav.tsx';
+import { HowServiceWentRow } from './HowServiceWentRow.tsx';
 import '../../../components/SettingsParts.css';
 import '../../../components/EventsList.css';
 import '../../../components/desk.css';
@@ -74,6 +75,7 @@ export function OutsideOverview({
           <p className="desk-on-card">{level.join(' · ')}</p>
         </div>
       </section>
+      <HowServiceWentRow event={event} />
       <ul className="desk-rows has-lead">
         <li>
           <Link className="desk-row" to={eventAreaPath(event.id, 'guests')}>

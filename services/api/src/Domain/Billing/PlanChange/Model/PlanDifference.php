@@ -34,6 +34,8 @@ final readonly class PlanDifference
         public array $settingsOff,
         public array $settingsBack,
         public array $adds,
+        public ?int $eventsAllowed,
+        public ?int $seatsAllowed,
     ) {
     }
 }

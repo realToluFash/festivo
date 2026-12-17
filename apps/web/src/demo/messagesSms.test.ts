@@ -105,5 +105,6 @@ describe('SMS, the rules (sc-3946)', () => {
     expect(failedWhy('30007')).toBe('Blocked by their network (30007)');
     expect(failedWhy('other', '30008')).toBe('No reason given (30008)');
     expect(failedWhy('none')).toBe('No reason given');
+    expect(failedWhy('country')).toBe('Texts cannot be sent to this country');
   });
 });

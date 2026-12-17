@@ -2,6 +2,7 @@ import { EVENT_OF_KEY, sampleEvent } from '../events/EventsSample.ts';
 import { LINK_CHARS, asSent, smsParts, textCost } from '../events/MakeLive.ts';
 import { ORG, formatCount } from '../messages/MessagesSample.ts';
 import { W, WW, say } from '../messages/MessagesWords.ts';
+import { STOP_SEEN, type SoirelyStop, onSendPress, refusedNow } from '../messages/SoirelyStop.ts';
 import {
   type LinkState,
   type Texting,
@@ -166,6 +167,31 @@ export function checkOf(costs: readonly number[], credits: number, m = 0, k = 0)
 
 export function costOfText(s: LinkState): number {
   return textCostOf(s.who.mobile, s.trail);
+}
+
+export const MESSAGES_STOPPED = 'messagesStopped';
+
+export function stoppedSeed(): LinkState {
+  return { ...textSeed('smsOn'), soirelyStop: STOP_SEEN };
+}
+
+/** Text the link while Soirely has stopped the organisation's messages: refused, and no check opens. */
+export function pressTextLink(s: LinkState): LinkState {
+  if (s.soirelyStop != null && onSendPress(s.soirelyStop) === 'refuse')
+    return { ...s, soirelyStop: refusedNow(s.soirelyStop) };
+
+  return askText(s, true);
+}
+
+/** Text links to {n} on the roster: refused while stopped, so its check never opens. */
+export function pressTextAll(stop: SoirelyStop | null): {
+  checking: boolean;
+  soirelyStop: SoirelyStop | null;
+} {
+  if (stop != null && onSendPress(stop) === 'refuse')
+    return { checking: false, soirelyStop: refusedNow(stop) };
+
+  return { checking: true, soirelyStop: stop };
 }
 
 export function askText(s: LinkState, open: boolean): LinkState {
@@ -433,9 +459,9 @@ export function textRoster(state: string): TextRoster | null {
     case 'bulkCheck':
       return list({ checking: true });
     case 'bulkCheckShort':
-      return list({ checking: true, credits: 150 });
+      return list({ checking: true, credits: 20 });
     case 'bulkCheckAsk':
-      return list({ checking: true, credits: 150, billing: false });
+      return list({ checking: true, credits: 20, billing: false });
     case 'bulkCheckQuiet':
       return list({ checking: true, quiet: true });
     case 'bulkSending':
@@ -443,7 +469,7 @@ export function textRoster(state: string): TextRoster | null {
     case 'bulkResult':
       return pressedTo(BALANCE, false, sentOn);
     case 'bulkHeld':
-      return pressedTo(150, false);
+      return pressedTo(20, false);
     case 'bulkQuiet':
       return pressedTo(BALANCE, true);
     case 'bulkNone':

@@ -1,5 +1,5 @@
 import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
-import { listFormat } from '@soirely/domain';
+import { creditsUseKey, listFormat, numberFormat } from '@soirely/domain';
 import { type ReactNode, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -10,20 +10,22 @@ const ORDER: readonly GuestMessageChannel[] = ['email', 'sms', 'whatsapp'];
 
 const CHIP_KEY = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
 
+const GLYPH = { email: 'mail', sms: 'sms', whatsapp: 'whatsApp' } as const;
+
 /** Let them know by: Email, SMS and WhatsApp, each a tick chip, at the head of New message (with its label) and again in the check (sc-3946). */
 export function LetThemKnowBy({
   channels,
   onChange,
   disabled = false,
   labelled = false,
-  offered = ORDER,
+  labelledBy,
 }: {
   channels: readonly GuestMessageChannel[];
   onChange: (next: GuestMessageChannel[]) => void;
   disabled?: boolean;
   labelled?: boolean;
-  /** The chips shown: an invitation offers Email and SMS only (sc-3971). */
-  offered?: readonly GuestMessageChannel[];
+  /** The line above the ticks that names them, in place of Let them know by. */
+  labelledBy?: string;
 }) {
   const { t } = useTranslation();
   const label = useId();
@@ -31,9 +33,10 @@ export function LetThemKnowBy({
     <div
       className="mg-ticks"
       role={labelled ? undefined : 'group'}
-      aria-label={labelled ? undefined : t('eventMessages.letThemKnowBy')}
+      aria-label={labelled || labelledBy != null ? undefined : t('eventMessages.letThemKnowBy')}
+      aria-labelledby={labelled ? undefined : labelledBy}
     >
-      {offered.map((channel) => {
+      {ORDER.map((channel) => {
         const on = channels.includes(channel);
 
         return (
@@ -45,7 +48,7 @@ export function LetThemKnowBy({
             className={on ? 'mg-tick is-on' : 'mg-tick'}
             disabled={disabled}
             onClick={() =>
-              onChange(offered.filter((one) => (one === channel ? !on : channels.includes(one))))
+              onChange(ORDER.filter((one) => (one === channel ? !on : channels.includes(one))))
             }
           >
             {on && <Glyph name="tick" size={15} weight={2.8} />}
@@ -94,7 +97,7 @@ export function SmsReach({ check }: { check: GuestMessageCheck }) {
   );
 }
 
-/** "WhatsApp reaches 12 of 142 · 98 have no mobile number, 2 stopped WhatsApp and 30 haven't agreed to WhatsApp": each guest counted once (sc-110578). */
+/** "WhatsApp reaches 12 of 142 · 98 have no mobile number, 2 stopped WhatsApp, 30 haven't agreed to WhatsApp and 3 have US numbers": each guest counted once (sc-110578, sc-45251). */
 export function WhatsAppReach({ check }: { check: GuestMessageCheck }) {
   const { t } = useTranslation();
   const counted = (reason: string) =>
@@ -102,10 +105,12 @@ export function WhatsAppReach({ check }: { check: GuestMessageCheck }) {
   const noMobile = counted('no_address');
   const stopped = counted('opted_out');
   const notAgreed = counted('no_whatsapp_consent');
+  const usNumbers = counted('us_number');
   const parts = [
     noMobile > 0 ? t('eventMessages.noMobile', { count: noMobile }) : null,
     stopped > 0 ? t('eventMessages.stoppedWhatsAppCount', { count: stopped }) : null,
     notAgreed > 0 ? t('eventMessages.notAgreedWhatsApp', { count: notAgreed }) : null,
+    usNumbers > 0 ? t('eventMessages.usNumbers', { count: usNumbers }) : null,
   ].filter((part) => part != null);
   const head = t('eventMessages.whatsAppReaches', {
     count: check.toldByWhatsApp,
@@ -121,6 +126,33 @@ export function WhatsAppReach({ check }: { check: GuestMessageCheck }) {
           : `${head} · ${listFormat(currentLocale(), { type: 'conjunction' }).format(parts)}`}
       </span>
     </p>
+  );
+}
+
+/** Email · 87, SMS · 39 and WhatsApp · 12 in the check: each ticked channel that tells anybody. */
+export function SendPills({
+  check,
+  channels,
+}: {
+  check: Pick<GuestMessageCheck, 'toldByEmail' | 'toldByTexts' | 'toldByWhatsApp'>;
+  channels: readonly GuestMessageChannel[];
+}) {
+  const { t } = useTranslation();
+  const told = { email: check.toldByEmail, sms: check.toldByTexts, whatsapp: check.toldByWhatsApp };
+  const shown = ORDER.filter((channel) => channels.includes(channel) && told[channel] > 0);
+
+  if (shown.length === 0) return null;
+
+  return (
+    <ul className="mg-pills">
+      {shown.map((channel) => (
+        <li key={channel}>
+          <Glyph name={GLYPH[channel]} size={15} weight={2} />
+          {t(`eventMessages.${CHIP_KEY[channel]}`)} ·{' '}
+          {numberFormat(currentLocale()).format(told[channel])}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -144,51 +176,73 @@ export function SendCredits({
   sms,
   whatsApp,
   wait,
+  heldLine,
+  notice = false,
 }: {
-  check: Pick<GuestMessageCheck, 'credits' | 'textsHeld' | 'whatsAppHeld'>;
+  check: Pick<
+    GuestMessageCheck,
+    'credits' | 'textsHeld' | 'whatsAppHeld' | 'toldByTexts' | 'toldByWhatsApp'
+  >;
   email: boolean;
   sms: boolean;
   whatsApp: boolean;
   /** Who waits for the morning, which reads under the credits and above who waits for credits. */
   wait?: ReactNode;
+  heldLine?: ReactNode;
+  notice?: boolean;
 }) {
   const { t } = useTranslation();
 
   if (check.credits == null) return wait;
 
-  if (!sms && !whatsApp) return <p className="mg-credits">{t('eventMessages.emailNoCredits')}</p>;
+  if (!sms && !whatsApp)
+    return notice ? null : <p className="mg-credits">{t('eventMessages.emailNoCredits')}</p>;
 
   const textsHeld = sms ? check.textsHeld : 0;
   const whatsAppHeld = whatsApp ? check.whatsAppHeld : 0;
-  const uses = !whatsApp ? 'textsUse' : !sms ? 'whatsAppUse' : 'textsAndWhatsAppUse';
+  const uses = creditsUseKey(check, [
+    ...(sms ? (['sms'] as const) : []),
+    ...(whatsApp ? (['whatsapp'] as const) : []),
+  ]);
 
   return (
     <>
       {check.credits.used > 0 && (
-        <p className="mg-credits">
+        <p className={notice ? 'mg-tell-credits' : 'mg-credits'}>
           {t(`eventMessages.${uses}`, { count: check.credits.used })}
           {textsHeld + whatsAppHeld === 0 &&
-            ` ${t('eventMessages.creditsAfter', { count: check.credits.after })}`}
+            (notice ? (
+              <>
+                <br />
+                {t('tellGuests.balanceAfter', { count: check.credits.after })}
+              </>
+            ) : (
+              ` ${t('eventMessages.creditsAfter', { count: check.credits.after })}`
+            ))}
         </p>
       )}
       {wait}
-      {email && textsHeld + whatsAppHeld > 0 && (
-        <p className="mg-sms-wait mg-either-way">
-          <Glyph name="mail" size={15} weight={2} />
-          {t('eventMessages.emailEitherWay')}
-        </p>
-      )}
-      {whatsAppHeld > 0 && (
-        <p className="mg-sms-wait mg-waits-line">
-          <Glyph name="clock" size={15} weight={2.2} />
-          {t('eventMessages.whatsAppHeld', { count: whatsAppHeld })}
-        </p>
-      )}
-      {textsHeld > 0 && (
-        <p className="mg-sms-wait mg-waits-line">
-          <Glyph name="clock" size={15} weight={2.2} />
-          {t('eventMessages.smsHeld', { count: textsHeld })}
-        </p>
+      {heldLine ?? (
+        <>
+          {email && textsHeld + whatsAppHeld > 0 && (
+            <p className="mg-sms-wait mg-either-way">
+              <Glyph name="mail" size={15} weight={2} />
+              {t('eventMessages.emailEitherWay')}
+            </p>
+          )}
+          {whatsAppHeld > 0 && (
+            <p className="mg-sms-wait mg-waits-line">
+              <Glyph name="clock" size={15} weight={2.2} />
+              {t('eventMessages.whatsAppHeld', { count: whatsAppHeld })}
+            </p>
+          )}
+          {textsHeld > 0 && (
+            <p className="mg-sms-wait mg-waits-line">
+              <Glyph name="clock" size={15} weight={2.2} />
+              {t('eventMessages.smsHeld', { count: textsHeld })}
+            </p>
+          )}
+        </>
       )}
     </>
   );
@@ -215,12 +269,7 @@ export function SmsWait({
 
   if (count === 0) return null;
 
-  const time = new Intl.DateTimeFormat(currentLocale(), {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone: 'UTC',
-  }).format(Date.UTC(2000, 0, 1, 9, 0));
+  const time = morningTime();
 
   return (
     <p className="mg-sms-wait">
@@ -228,4 +277,14 @@ export function SmsWait({
       {t(`eventMessages.${key}`, { count, time })}
     </p>
   );
+}
+
+/** 09:00, when a text waiting out the guest's night goes, in the reader's own clock style. */
+export function morningTime(): string {
+  return new Intl.DateTimeFormat(currentLocale(), {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'UTC',
+  }).format(Date.UTC(2000, 0, 1, 9, 0));
 }

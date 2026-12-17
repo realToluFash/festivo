@@ -83,7 +83,7 @@ export function MemberHandover({
   };
   const testID = removing ? 'members.remove.ask' : 'members.handOver.ask';
 
-  async function go(): Promise<void> {
+  async function go(sendingSaid: () => Promise<void>): Promise<void> {
     if (sending === 'sending' || loaded == null) return;
     const handTo = count === 0 ? null : to;
     if (kind === 'hand' && handTo == null) {
@@ -111,6 +111,7 @@ export function MemberHandover({
       return;
     }
     const taker = loaded.offered.find((one) => one.id === handTo);
+    await sendingSaid();
     await onDone(
       handTo == null
         ? null
@@ -151,7 +152,7 @@ export function MemberHandover({
           sending={sending}
           onPick={setPicked}
           onKeep={onKeep}
-          onConfirm={() => void go()}
+          onConfirm={(sendingSaid) => void go(sendingSaid)}
           testID={testID}
         />
       )}

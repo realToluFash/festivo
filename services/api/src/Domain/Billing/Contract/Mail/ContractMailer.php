@@ -9,7 +9,9 @@ use App\Domain\Billing\Contract\ContractPrice;
 use App\Domain\Messaging\Model\MailAttachment;
 use App\Domain\User\Mail\UserMailer;
 use App\Entity\Contract;
+use App\Entity\ContractCardCancel;
 use App\Entity\ContractInvoice;
+use App\Entity\PaymentRefund;
 use App\Enum\AccountMail;
 use App\Locale\Money;
 use App\Locale\SupportedLocales;
@@ -80,6 +82,41 @@ final readonly class ContractMailer
                 source: Str\format('contract-renewal:%s:%s', $contract->getId()->toRfc4122(), Str\lowercase($address)),
             );
         }
+    }
+
+    /** To staff alone, in English, so they cancel by hand what Paddle has not cancelled in 24 hours (sc-170199). */
+    public function cardUncancelled(ContractCardCancel $cancel): void
+    {
+        $contract = $cancel->getContract();
+        $named = ['organisation' => $contract->getOrganisation()->getName()];
+
+        $this->userMailer->send(AccountMail::ContractCard, $this->staffAddress, SupportedLocales::DEFAULT, 'contractCard.uncancelled.subject', [
+            $this->userMailer->line('contractCard.uncancelled.body', SupportedLocales::DEFAULT, [
+                ...$named,
+                'date' => $contract->getStartsOn()->format('Y-m-d'),
+                'subscription' => $cancel->getSubscriptionRef(),
+                'reason' => $cancel->getRefusal() ?? 'none given',
+            ]),
+        ], $named, source: Str\format('contract-card-uncancelled:%s', $cancel->getId()->toRfc4122()));
+    }
+
+    /** To staff alone, in English, once per refund Paddle refused, so they refund it by hand (sc-147456, sc-170199). */
+    public function cardRefundRefused(ContractCardCancel $cancel, PaymentRefund $refund, string $reason): void
+    {
+        $contract = $cancel->getContract();
+        $named = ['organisation' => $contract->getOrganisation()->getName()];
+
+        $this->userMailer->send(AccountMail::ContractCard, $this->staffAddress, SupportedLocales::DEFAULT, 'contractCard.refundRefused.subject', [
+            $this->userMailer->line('contractCard.refundRefused.body', SupportedLocales::DEFAULT, [
+                ...$named,
+                'date' => $contract->getStartsOn()->format('Y-m-d'),
+                'subscription' => $cancel->getSubscriptionRef(),
+                'amount' => Money::written($refund->getAmount(), $refund->getCurrency()),
+                'currency' => $refund->getCurrency(),
+                'invoice' => $refund->getInvoice()->getNumber(),
+                'reason' => $reason,
+            ]),
+        ], $named, source: Str\format('contract-card-refund-refused:%s', $refund->getId()->toRfc4122()));
     }
 
     /**

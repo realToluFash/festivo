@@ -140,10 +140,10 @@ final readonly class UserRegistrar
         return $normalised;
     }
 
-    /** Held by an account that has proved an address: an unverified holder holds nothing. */
+    /** Proved by the account that holds it: an address nobody proved is free to whoever proves it (sc-154617). */
     public function isTaken(string $normalisedEmail): bool
     {
-        return true === $this->emailAddressRepository->findOneByAddress($normalisedEmail)?->getUser()->hasVerifiedEmailAddress();
+        return true === $this->emailAddressRepository->findOneByAddress($normalisedEmail)?->isVerified();
     }
 
     private function build(
@@ -221,7 +221,7 @@ final readonly class UserRegistrar
         return new RegistrationResult($user, $tokens);
     }
 
-    /** Any address counts, alternatives included; an account that never verified one owns nothing. */
+    /** Any address counts, alternatives included. Its holder goes with it only when nothing else of theirs was proved. */
     private function releaseFromUnverifiedHolder(string $address): void
     {
         $held = $this->emailAddressRepository->findOneByAddress($address);
@@ -230,12 +230,20 @@ final readonly class UserRegistrar
             return;
         }
 
-        if ($held->getUser()->hasVerifiedEmailAddress()) {
+        if ($held->isVerified()) {
             throw self::taken();
         }
 
+        $holder = $held->getUser();
+
+        if ($holder->hasVerifiedEmailAddress() || $holder->hasVerifiedPhoneNumber()) {
+            $holder->removeEmailAddress($held);
+            $this->entityManager->remove($held);
+        } else {
+            $this->entityManager->remove($holder);
+        }
+
         // Flushed on its own: Doctrine inserts before it deletes, and the new row needs the address free.
-        $this->entityManager->remove($held->getUser());
         $this->entityManager->flush();
     }
 

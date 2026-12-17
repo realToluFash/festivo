@@ -344,6 +344,44 @@ final class SeatingGuestsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aSeatedLeadsUnnamedCompanionsCanBeSeatedTogetherOrOneAtATime(): void
+    {
+        $leadTable = $this->addTable();
+        $room = $this->addTable();
+        $short = $this->addTable(seats: 2);
+        $filler = $this->guest('Bola Ade', reply: 'coming');
+        $this->seat($filler, $short);
+        $ada = $this->guest('Ada Obi', [null, 'Chidi Obi', null], reply: 'coming');
+        $this->seat($ada, $leadTable, justGuest: true);
+        $companions = Vec\filter($this->guestsNow(), static fn (array $guest): bool => $ada === $guest['leadId'] && null === $guest['fullName']);
+        self::assertCount(2, $companions);
+        [$first, $second] = Vec\map($companions, static fn (array $guest): string => Type\string()->coerce($guest['id']));
+
+        $this->seat($first, $short);
+        self::assertSame(409, $this->statusCode());
+        self::assertSame('https://soirely.com/errors/seating_table_short', $this->last()['type'] ?? null);
+        self::assertSame([1, 2], [$this->last()['free'] ?? null, $this->last()['party'] ?? null]);
+        self::assertSame([[1, $filler]], $this->seatedAt($short));
+
+        $together = $this->seat($first, $room);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame([$first, $second], Vec\map($together['moves'], static fn (array $move): mixed => $move['guestId']));
+        $this->undo($together['moves']);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame([], $this->seatedAt($room));
+
+        $just = $this->seat($first, $short, justGuest: true);
+        self::assertSame(200, $this->statusCode());
+        self::assertCount(1, $just['moves']);
+        self::assertSame([[1, $filler], [2, $first]], $this->seatedAt($short));
+        $last = $this->seat($second, $room);
+        self::assertSame(200, $this->statusCode());
+        self::assertCount(1, $last['moves']);
+        self::assertSame([[1, $second]], $this->seatedAt($room));
+        self::assertSame([[1, $ada]], $this->seatedAt($leadTable));
+    }
+
+    #[Test]
     public function aTakenChairIsRefusedAsTakenAndAnUnusableOneCannotBeChosen(): void
     {
         $table = $this->addTable();
@@ -362,6 +400,54 @@ final class SeatingGuestsTest extends ApiTestCase
         $this->seat($ada, $table, seat: 5);
         self::assertSame(422, $this->statusCode());
         self::assertNull($this->guestNow($ada)['seat']);
+    }
+
+    #[Test]
+    public function aTakenChairSaysWhereAColleagueHasSeatedThePickedGuest(): void
+    {
+        $one = $this->addTable();
+        $two = $this->addTable();
+        $ada = $this->guest('Ada Obi');
+        $bola = $this->guest('Bola Ade');
+        $this->seat($ada, $two, seat: 2);
+        $this->seat($bola, $one, seat: 4);
+
+        $this->seat($ada, $one, seat: 4);
+
+        self::assertSame(409, $this->statusCode());
+        self::assertSame('https://soirely.com/errors/seating_seat_taken', $this->last()['type'] ?? null);
+        self::assertSame('Someone just took that seat. Ada Obi is now at Table 2.', $this->last()['detail'] ?? null);
+        self::assertSame(['kind' => 'table', 'id' => $two, 'seat' => 2, 'name' => 'Table 2'], $this->last()['nowAt'] ?? null);
+        self::assertSame($bola, $this->last()['takenBy'] ?? null);
+
+        $this->seat($ada, $two, seat: 2);
+
+        self::assertSame(409, $this->statusCode());
+        self::assertSame('Someone just took that seat. Ada Obi is now at Table 2.', $this->last()['detail'] ?? null);
+        self::assertSame([[2, 'Ada Obi']], $this->namesAt($two));
+
+        $kemi = $this->guest('Kemi Ade');
+        $this->swap($ada, $kemi);
+
+        self::assertSame(409, $this->statusCode());
+        self::assertSame('Someone just took that seat. Ada Obi is now at Table 2.', $this->last()['detail'] ?? null);
+    }
+
+    #[Test]
+    public function aTakenChairNamesTheRowAColleagueHasSeatedThePickedGuestIn(): void
+    {
+        $table = $this->addTable();
+        $row = $this->addRow();
+        $ada = $this->guest('Ada Obi');
+        $bola = $this->guest('Bola Ade');
+        $this->as($this->owner, 'POST', $this->plan() . '/guests/seat', ['guestId' => $ada, 'kind' => 'row', 'placeId' => $row, 'seat' => 3]);
+        $this->seat($bola, $table, seat: 4);
+
+        $this->seat($ada, $table, seat: 4);
+
+        self::assertSame(409, $this->statusCode());
+        self::assertSame(['kind' => 'row', 'id' => $row, 'seat' => 3, 'name' => 'A'], $this->last()['nowAt'] ?? null);
+        self::assertSame('Someone just took that seat. Ada Obi is now at Row A.', $this->last()['detail'] ?? null);
     }
 
     #[Test]

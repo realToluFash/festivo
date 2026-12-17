@@ -5,6 +5,7 @@ import {
   layerSheetFoot,
   sheetDragCloses,
   sheetDragSpeed,
+  sheetDragRises,
   sheetDragStarts,
   sheetKeysCover,
   sheetPadding,
@@ -188,9 +189,10 @@ describe('one sheet window at a time', () => {
 });
 
 describe('dragging a sheet down', () => {
-  it('starts only in the strip at its top, and only down or up', () => {
+  it('starts only in the strip at its top, and only down', () => {
     expect(sheetDragStarts({ from: 10, dx: 0, dy: 20 })).toBe(true);
-    expect(sheetDragStarts({ from: 44, dx: 2, dy: -20 })).toBe(true);
+    expect(sheetDragStarts({ from: 44, dx: 2, dy: 20 })).toBe(true);
+    expect(sheetDragStarts({ from: 44, dx: 2, dy: -20 })).toBe(false);
     expect(sheetDragStarts({ from: 45, dx: 0, dy: 20 })).toBe(false);
     expect(sheetDragStarts({ from: -10, dx: 0, dy: 20 })).toBe(false);
     expect(sheetDragStarts({ from: 10, dx: 30, dy: 20 })).toBe(false);
@@ -267,5 +269,18 @@ describe('the space under a layer sheet’s last control (sc-108769)', () => {
   it('is 34 on iOS and on a tablet', () => {
     expect(layerSheetFoot({ os: 'ios', phone: true, bottomInset: 48 })).toBe(34);
     expect(layerSheetFoot({ os: 'android', phone: false, bottomInset: 48 })).toBe(34);
+  });
+});
+
+describe('a drag up from the strip (sc-138190)', () => {
+  it('lets the content scroll once it moves more up than across', () => {
+    expect(sheetDragRises({ dx: 0, dy: -20 })).toBe(true);
+    expect(sheetDragRises({ dx: 4, dy: -9 })).toBe(true);
+  });
+
+  it('keeps the hold for a drag down, across or not yet moved', () => {
+    expect(sheetDragRises({ dx: 0, dy: 20 })).toBe(false);
+    expect(sheetDragRises({ dx: 30, dy: -20 })).toBe(false);
+    expect(sheetDragRises({ dx: 0, dy: -4 })).toBe(false);
   });
 });

@@ -6,6 +6,7 @@ namespace App\Deletion;
 
 use App\Audit\Auditor;
 use App\Deletion\Interfaces\PurgedFileRemoverInterface;
+use App\Deletion\Interfaces\PurgedRecordKeeperInterface;
 use App\Deletion\Interfaces\PurgedRowRemoverInterface;
 use App\Enum\DeletedKind;
 use DateInterval;
@@ -18,25 +19,31 @@ use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\Uid\Uuid;
+use Throwable;
 
 /** Purges what support can no longer restore, of every kind; what lies beneath each goes with it by the foreign keys' cascade, and the files it cannot reach are removed after. */
 final readonly class Pruner
 {
     /**
-     * @param iterable<PurgedFileRemoverInterface> $purgedFileRemovers
-     * @param iterable<PurgedRowRemoverInterface>  $purgedRowRemovers
+     * @param iterable<PurgedFileRemoverInterface>  $purgedFileRemovers
+     * @param iterable<PurgedRowRemoverInterface>   $purgedRowRemovers
+     * @param iterable<PurgedRecordKeeperInterface> $purgedRecordKeepers
      */
     public function __construct(
         private Connection $connection,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
         private ClockInterface $clock,
+        private LoggerInterface $logger,
         #[AutowireIterator(PurgedFileRemoverInterface::TAG)]
         private iterable $purgedFileRemovers,
         #[AutowireIterator(PurgedRowRemoverInterface::TAG)]
         private iterable $purgedRowRemovers,
+        #[AutowireIterator(PurgedRecordKeeperInterface::TAG)]
+        private iterable $purgedRecordKeepers,
     ) {
     }
 
@@ -76,6 +83,10 @@ final readonly class Pruner
                     $this->auditor->record($kind->purged(), $kind->subjectType(), Uuid::fromString($id));
                 }
 
+                foreach ($this->purgedRecordKeepers as $keeper) {
+                    $keeper->keep($kind, $ids, $this->clock->now());
+                }
+
                 $this->connection->executeStatement(
                     Str\format('DELETE FROM %s WHERE id IN (:ids)', $kind->table()),
                     ['ids' => $ids],
@@ -93,7 +104,11 @@ final readonly class Pruner
         $this->entityManager->flush();
 
         foreach ($files as [$remover, $keys]) {
-            $remover->remove($keys);
+            try {
+                $remover->remove($keys);
+            } catch (Throwable $e) {
+                $this->logger->error('A purge could not delete these files; nothing tries them again.', ['remover' => $remover::class, 'keys' => $keys, 'exception' => $e::class]);
+            }
         }
 
         return $count;

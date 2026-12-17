@@ -18,14 +18,28 @@ export const LEVEL_OF: Record<HeldLevel, InsideLevel> = {
 /** Your night's event, whose name ‹ reads over it. */
 export const NIGHT_EVENT = 'Adébáyọ̀ at 60';
 /** sc-113614's fit check: 40 characters, whole on ‹'s row or Back. */
-export const LONG_NIGHT_EVENT = 'Adaeze and Tunde’s wedding at Eko Hotels';
+export const LONG_NIGHT_EVENT = 'Adaeze and Tunde’s wedding, The Ashcombe';
+
+/** sc-169463: the assistant on the bare Overview, closed, open empty, open on one of Overview's questions, Off or Unavailable, or on the All dates its Summarise answer opened, the conversation kept. */
+export const HELD_ASKS = [
+  'closed',
+  'open',
+  'summary',
+  'late',
+  'off',
+  'unavailable',
+  'dates',
+] as const;
+export type HeldAsk = (typeof HELD_ASKS)[number];
 
 export interface HeldBoard {
   over: HeldOver;
   level: HeldLevel;
   spanish: boolean;
+  french: boolean;
   long: boolean;
   pushed: boolean;
+  ask: HeldAsk;
 }
 
 export function heldBoardOf(params: {
@@ -34,13 +48,16 @@ export function heldBoardOf(params: {
   lang?: string;
   long?: string;
   pushed?: string;
+  ask?: string;
 }): HeldBoard {
   return {
     over: HELD_OVERS.find((one) => one === params.over) ?? 'night',
     level: HELD_LEVELS.find((one) => one === params.level) ?? 'view',
     spanish: params.lang === 'es',
+    french: params.lang === 'fr',
     long: params.long === '1',
     pushed: params.pushed === '1',
+    ask: HELD_ASKS.find((one) => one === params.ask) ?? 'closed',
   };
 }
 
@@ -76,7 +93,9 @@ export function heldHref(board: Partial<HeldBoard>): string {
     `over=${board.over ?? 'night'}`,
     `level=${board.level ?? 'view'}`,
     ...(board.spanish === true ? ['lang=es'] : []),
+    ...(board.french === true ? ['lang=fr'] : []),
     ...(board.long === true ? ['long=1'] : []),
+    ...(board.ask == null || board.ask === 'closed' ? [] : [`ask=${board.ask}`]),
     ...(board.pushed === true ? ['pushed=1'] : []),
   ];
 
@@ -123,5 +142,99 @@ export const HELD_BOARDS: readonly { title: string; what: string; href: string }
     title: 'The event the account landed on',
     what: 'Nothing behind it (sc-71): no ‹, and the edge swipe does nothing',
     href: heldHref({ over: 'landing', level: 'view' }),
+  },
+];
+
+/** sc-169463: Assistant on the bare Overview, phone, upright and on its side, with ‹ and without it, in English and French. */
+export const HELD_ASSISTANT_BOARDS: readonly { title: string; what: string; href: string }[] = [
+  {
+    title: 'With ‹ · Can view',
+    what: '‹ Adébáyọ̀ at 60 and Assistant on one row, no bell; on its side, Assistant above the card',
+    href: heldHref({ over: 'night', level: 'view' }),
+  },
+  {
+    title: 'Without ‹ · Can view',
+    what: 'Where the account landed: Assistant alone at the row’s end, no bell',
+    href: heldHref({ over: 'landing', level: 'view' }),
+  },
+  {
+    title: 'With ‹ · French, a 40-character name',
+    what: 'iPhone SE: ‹ Retour where the name will not sit whole beside Assistant, neither cut short',
+    href: heldHref({ over: 'night', level: 'view', long: true, french: true }),
+  },
+  {
+    title: 'Without ‹ · French',
+    what: 'Assistant alone at the row’s end, in French',
+    href: heldHref({ over: 'landing', level: 'view', french: true }),
+  },
+  {
+    title: 'With ‹ · Can check guests in',
+    what: 'Assistant beside ‹, Check in on the card as before',
+    href: heldHref({ over: 'link', level: 'checks' }),
+  },
+  {
+    title: 'With ‹ · a service level',
+    what: 'Assistant beside ‹ on Overview alone',
+    href: heldHref({ over: 'night', level: 'service' }),
+  },
+  {
+    title: 'Without ‹ · a service level',
+    what: 'Assistant alone at the row’s end',
+    href: heldHref({ over: 'landing', level: 'service' }),
+  },
+  {
+    title: 'Open · empty, Can view',
+    what: 'The sheet, or the 372 pt panel on its side: Summarise where we stand and What’s late?, no drafting chip',
+    href: heldHref({ over: 'night', level: 'view', ask: 'open' }),
+  },
+  {
+    title: 'Summarise · Can view',
+    what: 'Guests →, Seating → and All dates → open; Messages and Budget plain; five in Looked at, no budget',
+    href: heldHref({ over: 'night', level: 'view', ask: 'summary' }),
+  },
+  {
+    title: 'Summarise · a service level',
+    what: 'Only Dates with All dates →; the event’s details and dates in Looked at',
+    href: heldHref({ over: 'landing', level: 'service', ask: 'summary' }),
+  },
+  {
+    title: 'What’s late? · Can view',
+    what: 'Agree the toasts links Schedule →, which opens; Confirm the cake links All dates →',
+    href: heldHref({ over: 'night', level: 'view', ask: 'late' }),
+  },
+  {
+    title: 'What’s late? · a service level',
+    what: 'Schedule plain, All dates → opens the event’s own All dates with the conversation kept',
+    href: heldHref({ over: 'night', level: 'service', ask: 'late' }),
+  },
+  {
+    title: 'All dates · Can view',
+    what: 'All dates → from Summarise: the naming day’s four dates, ‹ Back to event; upright the tabs and on its side the sidebar are Can view’s, with no Messages or Budget',
+    href: heldHref({ over: 'night', level: 'view', ask: 'dates' }),
+  },
+  {
+    title: 'All dates · Can view, French',
+    what: 'The same page in French: the title, the intro and the rows’ marks',
+    href: heldHref({ over: 'night', level: 'view', ask: 'dates', french: true }),
+  },
+  {
+    title: 'All dates · a service level',
+    what: 'The same four dates, and Overview alone in the tabs and the sidebar',
+    href: heldHref({ over: 'night', level: 'service', ask: 'dates' }),
+  },
+  {
+    title: 'All dates · a service level, French',
+    what: 'The service level’s page in French, Overview alone around it',
+    href: heldHref({ over: 'landing', level: 'service', ask: 'dates', french: true }),
+  },
+  {
+    title: 'Unavailable',
+    what: 'Assistant disabled, with its line under the row',
+    href: heldHref({ over: 'night', level: 'view', ask: 'unavailable' }),
+  },
+  {
+    title: 'Off',
+    what: 'No Assistant: the top as sc-113614 drew it',
+    href: heldHref({ over: 'night', level: 'view', ask: 'off' }),
   },
 ];

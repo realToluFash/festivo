@@ -2,6 +2,7 @@ import { ApiError, type SeatingPlan } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
 import {
+  cardChairTargets,
   fitting,
   inTheWay,
   moveTargets,
@@ -73,6 +74,16 @@ describe('a refused Seat here', () => {
     expect(seatRefusal(refused(code), party)).toEqual({ kind: 'said', key });
   });
 
+  it('says where a colleague has seated the guest (sc-145506)', () => {
+    const nowAt = { kind: 'row', id: 'r1', seat: 3, name: 'B' };
+
+    expect(seatRefusal(refused('seating_seat_taken', { nowAt }), party)).toEqual({
+      kind: 'said',
+      key: 'seating.raceSeated',
+      nowAt,
+    });
+  });
+
   it('says a lost connection did not save', () => {
     expect(seatRefusal(new TypeError('Network request failed'), party)).toEqual({
       kind: 'said',
@@ -121,6 +132,28 @@ describe("a table's sheet", () => {
         chair.choosers.map((one) => one.name),
       ),
     ).toEqual([['Priya', 'Ana', 'Julien', 'Tom', 'Ngozi'], ['Olu'], []]);
+  });
+
+  it('gives a Tables card a target on each taken chair only while someone is picked (sc-187723)', () => {
+    const t1 = rows.find((row) => row.id === 't1')!;
+    const both = {
+      ...plan,
+      guests: [...plan.guests, guest('ed', 't1', 1)],
+    } as unknown as SeatingPlan;
+    const t1Both = listRows(both).find((row) => row.id === 't1')!;
+
+    expect(cardChairTargets(plan, t1, null, false)).toEqual([]);
+    expect(cardChairTargets(plan, t1, null, true)).toEqual([{ seat: 2, mine: false }]);
+    expect(cardChairTargets(both, t1Both, { kind: 'table', id: 't1', seat: 2 }, true)).toEqual([
+      { seat: 2, mine: true },
+      { seat: 1, mine: false },
+    ]);
+    expect(cardChairTargets(both, t1Both, { kind: 'table', id: 't1', seat: 2 }, false)).toEqual([
+      { seat: 2, mine: true },
+    ]);
+    expect(cardChairTargets(plan, t1, { kind: 'table', id: 't2', seat: 1 }, true)).toEqual([
+      { seat: 2, mine: false },
+    ]);
   });
 
   it('moves only to another place with a free chair', () => {

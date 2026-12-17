@@ -1,5 +1,6 @@
 import { AUTO_SENT_BOTH, autoSentHead, autoSentLine } from './AutoSentBoth.ts';
 import { BELL_STATES } from './BellStates.ts';
+import { CREDITS_STATES } from './CreditsWarning.ts';
 import { init } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -10,9 +11,12 @@ import {
   ANSWER_SECONDS,
   type Action,
   COUNTDOWN_SECONDS,
+  GATES,
+  NOT_SCHEDULED_AT,
   MESSAGES_STATES,
   type Messages,
   type RowId,
+  answeredOf,
   badgeOf,
   blankDraft,
   channelsWords,
@@ -32,19 +36,21 @@ import {
   sampleDraft,
   sectionsOf,
   spokenAt,
+  ownThreads,
   startOf,
   tellNowBy,
   tellingBy,
   toChip,
   lengthOf,
   overOf,
+  queuedLine,
+  linesUnder,
 } from './MessagesModel.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
-import { W } from './MessagesWords.ts';
-import { SMS_STATES } from './Sms.ts';
-import { sampleEvent } from '../events/EventsSample.ts';
 import {
+  ANSWERS,
   AUTO_SENT,
+  FOLLOW_UP,
   NOT_REACHED,
   PARKING_GROUPS,
   TO_FIGURES,
@@ -52,12 +58,17 @@ import {
   TO_WORD,
   piecesOf,
 } from './MessagesSample.ts';
+import { W } from './MessagesWords.ts';
+import { SMS_STATES } from './Sms.ts';
+import { SOIRELY_STOP_STATES } from './SoirelyStop.ts';
+import { sampleEvent } from '../events/EventsSample.ts';
 import { filledAs } from './PreviewModel.ts';
 import { PREVIEW_PEOPLE } from './PreviewSample.ts';
 import { tellChange } from './TellChange.ts';
 import { keepWhole, outsideToken, tokenText } from './TokenText.ts';
 import { REASON_STATES } from './TrySms.ts';
 import { HELD_STATES } from './Held.ts';
+import { FOLLOW_AUDIENCE_STATES } from './FollowAudience.ts';
 
 const run = (m: Messages, ...actions: Action[]) => actions.reduce(reduce, m);
 
@@ -71,37 +82,54 @@ beforeAll(() =>
 const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
-  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s four, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends and sc-31556’s 28, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(264);
-    expect(MESSAGES_STATES.slice(-HELD_STATES.length - 3, -3)).toEqual([...HELD_STATES]);
-    expect(MESSAGES_STATES.slice(-30, -18)).toEqual([...BELL_STATES]);
-    expect(MESSAGES_STATES.slice(-33, -30)).toEqual(['titleFr', 'titleFrDraft', 'titleFrEnded']);
-    expect(MESSAGES_STATES.slice(-37, -33)).toEqual([
+  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 23, sc-46343’s 17, sc-3978’s, sc-3946’s, sc-3966’s seven, its two sent on their page only and its resend that left some out, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s nine, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends and sc-172092’s two switched off, sc-31556’s 28, sc-152467’s three invitations, sc-174692’s two with nobody left, sc-156159’s four stops, sc-163882’s fifteen warnings, sc-171229’s five past the hourly limit ux #172989’s five New messages cancelled elsewhere, sc-172489’s follow-up cancelled on Who it reached and sc-171830’s two WhatsApp-only waits and dev3 #177051’s two and #177348’s one for a message to many marked done, sc-178072’s six failed while a Cancel was held, and sc-178356’s two follow-ups counting only guests still on the list, and sc-176552’s one sending beside its row in Done, and sc-174692’s two Who it reached with guests since gone, and sc-179346’s gone guest’s follow-up in pt, and sc-183315’s one-guest mixed sheet, and sc-184409’s three follow-ups refused with nobody left, and sc-185392’s six follow-ups whose Cancel is not yet confirmed, and sc-4330’s three opened changes told by their own channels, and #187786’s answered guest writing again, and #188096’s long guest name, and sc-188197’s two follow-ups to conditions and to a group, by both demos’ names', () => {
+    expect(MESSAGES_STATES).toHaveLength(364);
+    const followAt = MESSAGES_STATES.indexOf('followUpWho');
+    expect(MESSAGES_STATES.slice(followAt, followAt + 2)).toEqual([...FOLLOW_AUDIENCE_STATES]);
+    expect(MESSAGES_STATES.slice(-30, -13)).toEqual([...CREDITS_STATES]);
+    expect(MESSAGES_STATES.slice(-88, -84)).toEqual([...SOIRELY_STOP_STATES]);
+    expect(MESSAGES_STATES.slice(-HELD_STATES.length - 38, -38)).toEqual([...HELD_STATES]);
+    expect(MESSAGES_STATES.slice(-66, -54)).toEqual([...BELL_STATES]);
+    expect(MESSAGES_STATES.slice(-75, -72)).toEqual(['titleFr', 'titleFrDraft', 'titleFrEnded']);
+    expect(MESSAGES_STATES.slice(-72, -66)).toEqual([
+      'cancelBesideSendOffline',
+      'cancelBesideSendRefused',
+      'cancelBesideScheduleOffline',
+      'cancelBesideScheduleRefused',
+      'cancelBesideCleared',
+      'cancelBesideNone',
+    ]);
+    expect(MESSAGES_STATES.slice(-84, -75)).toEqual([
       'checkWaiting',
       'checkOffline',
       'checkRefused',
       'cancelHeld',
+      'cancelThenSendFailed',
+      'cancelThenScheduleFailed',
+      'cancelThenSendFailedAgain',
+      'cancelThenScheduleFailedAgain',
+      'cancelThenNewFailed',
     ]);
     const reasonsAt = MESSAGES_STATES.indexOf('reasons');
-    expect(MESSAGES_STATES.slice(reasonsAt, reasonsAt + 7)).toEqual([...REASON_STATES]);
-    expect(MESSAGES_STATES.slice(MESSAGES_STATES.indexOf('sendWithout') + 1).slice(0, 17)).toEqual([
+    expect(MESSAGES_STATES.slice(reasonsAt, reasonsAt + 9)).toEqual([...REASON_STATES]);
+    expect(MESSAGES_STATES.slice(MESSAGES_STATES.indexOf('sendWithout') + 1).slice(0, 28)).toEqual([
       ...NOTICE_STATES,
     ]);
-    expect(MESSAGES_STATES.slice(128, 135)).toEqual([...SMS_STATES]);
-    expect(MESSAGES_STATES.slice(80, 83)).toEqual([
+    expect(MESSAGES_STATES.slice(147, 154)).toEqual([...SMS_STATES]);
+    expect(MESSAGES_STATES.slice(82, 85)).toEqual([
       'whatsAppLine',
       'checkWhatsApp',
       'whatsAppRead',
     ]);
-    expect(MESSAGES_STATES.indexOf('tellPlace')).toBe(44);
-    expect(MESSAGES_STATES.slice(6, 10)).toEqual([
+    expect(MESSAGES_STATES.indexOf('tellPlace')).toBe(46);
+    expect(MESSAGES_STATES.slice(7, 11)).toEqual([
       'channelReply',
       'noticeCost',
       'noticeWaits',
       'noticeNotSent',
     ]);
     expect(MESSAGES_STATES.slice(0, 3)).toEqual(['first', 'loading', 'inUse']);
-    expect(MESSAGES_STATES.slice(27, 62)).toEqual([
+    expect(MESSAGES_STATES.slice(29, 64)).toEqual([
       'invitedReached',
       'sentReached',
       'notMatched',
@@ -165,11 +193,43 @@ describe('the states', () => {
     expect(startOf('tell', false).telling).toBe(true);
     expect(startOf('untold', false).untold).toBe(true);
     expect(startOf('invited', false).open).toEqual({ kind: 'many', key: 'invite' });
+    expect(MESSAGES_STATES.slice(-35, -30)).toEqual([
+      'invitedNote',
+      'invitedPlain',
+      'invitedLoading',
+      'invitedGone',
+      'invitedGoneReached',
+    ]);
+    expect(startOf('invitedNote', true)).toMatchObject({
+      open: { kind: 'many', key: 'invite' },
+      inviteAs: 'note',
+    });
+    expect(startOf('invitedPlain', false)).toMatchObject({
+      open: { kind: 'many', key: 'invite' },
+      inviteAs: 'plain',
+    });
+    expect(startOf('invitedLoading', true)).toMatchObject({
+      open: { kind: 'many', key: 'invite' },
+      inviteAs: 'loading',
+    });
+    expect(startOf('invitedGone', false)).toMatchObject({
+      open: { kind: 'many', key: 'invite' },
+      inviteGone: true,
+    });
+    expect(startOf('invitedGoneReached', true)).toMatchObject({
+      open: { kind: 'reached', of: 'invite' },
+      inviteGone: true,
+    });
+    expect(startOf('invited', false).inviteAs).toBeUndefined();
     expect(startOf('scheduled', false)).toMatchObject({
       open: { kind: 'draft' },
       thread: { id: 'sched' },
     });
     expect(startOf('bell', false).bell).toBe(true);
+    expect(startOf('creditsWarningBellMuted', false)).toMatchObject({
+      bell: true,
+      credits: 'creditsWarningBellMuted',
+    });
   });
 
   it('keep Inês open beside the list on the iPad, and the list alone on the phone', () => {
@@ -206,12 +266,39 @@ describe('the list', () => {
     expect(badgeOf(m)?.total).toBe(5);
   });
 
-  it('moves a guest to Done and back with Mark as done and Mark as waiting', () => {
+  it('keeps an answered guest in Done with no manual mark until they write again', () => {
     const answered = startOf('answered', false);
     expect(sectionsOf(answered).done[0]).toEqual({ kind: 'guest', key: 'ines' });
+    expect(answeredOf(answered, 'ines')).toBe(true);
+    expect(answered.done).not.toContain('ines');
     expect(badgeOf(answered)?.waiting).toBe(2);
+    expect(reduce(answered, { type: 'markWaiting', key: 'ines' })).toBe(answered);
 
-    const waiting = reduce(answered, { type: 'markWaiting', key: 'ines' });
+    const again = startOf('answeredWritesAgain', false);
+    expect(sectionsOf(again).needs).toContainEqual({ kind: 'guest', key: 'ines' });
+    expect(answeredOf(again, 'ines')).toBe(false);
+    expect(badgeOf(again)?.waiting).toBe(3);
+
+    const answeredAgain = reduce(again, { type: 'answer', key: 'ines', text: 'Yes, beside you.' });
+    expect(sectionsOf(answeredAgain).done[0]).toEqual({ kind: 'guest', key: 'ines' });
+    expect(answeredAgain.wroteAgain?.ines?.text).toBe(ANSWERS.ines);
+  });
+
+  it('moves a guest to Done once answered even when the notice is refused', () => {
+    const bouncing = startOf('noticeBouncing', false);
+    const sent = reduce(bouncing, { type: 'answer', key: 'ines', text: 'Yes' });
+    expect(sent.answers.ines?.refused).toBeDefined();
+    expect(answeredOf(sent, 'ines')).toBe(true);
+    expect(sectionsOf(sent).done[0]).toEqual({ kind: 'guest', key: 'ines' });
+    expect(sectionsOf(sent).needs).not.toContainEqual({ kind: 'guest', key: 'ines' });
+    expect(badgeOf(sent)?.waiting).toBe((badgeOf(bouncing)?.waiting ?? 0) - 1);
+  });
+
+  it('moves a guest to Done and back with Mark as done and Mark as waiting', () => {
+    const marked = reduce(startOf('conversation', false), { type: 'markDone', key: 'ines' });
+    expect(sectionsOf(marked).done[0]).toEqual({ kind: 'guest', key: 'ines' });
+
+    const waiting = reduce(marked, { type: 'markWaiting', key: 'ines' });
     expect(sectionsOf(waiting).needs[0]).toEqual({ kind: 'guest', key: 'ines' });
 
     const done = run(
@@ -329,12 +416,12 @@ describe('the ten seconds', () => {
 
     const gone = ticks(counting, 10);
     expect(gone.draft).toMatchObject({ step: 'sending', seconds: 0 });
-    expect(draftLine(gone.draft ?? blankDraft())).toBe('Reached 38 of 96 so far');
+    expect(draftLine(gone.draft ?? blankDraft())).toBe('To Coming · Reached 38 of 96 so far');
     expect(ticks(gone, 2).draft?.step).toBe('sending');
 
     const sent = ticks(gone, 3);
     expect(sent.draft?.step).toBe('sent');
-    expect(draftLine(sent.draft ?? blankDraft())).toBe('Reached 94 of 96');
+    expect(draftLine(sent.draft ?? blankDraft())).toBe('To Coming · Reached 94 of 96');
     expect(draftTitle(sent.draft ?? blankDraft())).toBe('Parking and the dress code');
   });
 
@@ -372,6 +459,149 @@ describe('the ten seconds', () => {
     expect(later.draft).toMatchObject({ step: 'countdown', seconds: 1, answerIn: 1 });
 
     expect(ticks(later, 1).draft).toMatchObject({ step: 'write', cancelled: true });
+  });
+
+  it('keep a Send that failed after a Cancel under its own bubble, the box as it is (sc-134137)', () => {
+    const failed = startOf('cancelThenSendFailed', false);
+    expect(failed.draft).toMatchObject({ step: 'write', body: GATES, cancelled: true });
+    expect(failed.thread?.earlier[1]).toMatchObject({
+      step: 'failed',
+      body: FOLLOW_UP,
+      notSent: { why: 'offline' },
+    });
+
+    const pressed = run(failed, { type: 'retryEarlier', index: 1 });
+    expect(pressed.thread?.earlier[1]).toMatchObject({
+      step: 'failed',
+      notSent: { why: 'offline', waiting: true },
+    });
+    const retried = run(pressed, { type: 'answeredEarlier', index: 1 });
+    expect(retried.thread?.earlier[1]).toMatchObject({ step: 'countdown', seconds: 10 });
+    expect(retried.thread?.earlier[1]?.notSent).toBeUndefined();
+    expect(retried.draft?.body).toBe(GATES);
+
+    const asked = run(ticks(retried, 2), { type: 'cancelEarlier', index: 1 });
+    const back = ticks(asked, 2);
+    expect(back.thread?.earlier).toHaveLength(1);
+    expect(back.draft).toMatchObject({ body: `${FOLLOW_UP}\n\n${GATES}`, cancelled: true });
+  });
+
+  it('take a failed Schedule’s Try again for its own time, the box as it is (sc-134137)', () => {
+    const failed = startOf('cancelThenScheduleFailed', false);
+    expect(failed.thread?.earlier[1]?.notSent).toEqual({ why: 'refused', at: NOT_SCHEDULED_AT });
+
+    const pressed = run(failed, { type: 'retryEarlier', index: 1 });
+    expect(pressed.thread?.earlier).toHaveLength(2);
+    expect(pressed.thread?.earlier[1]?.notSent?.waiting).toBe(true);
+    const retried = run(pressed, { type: 'answeredEarlier', index: 1 });
+    expect(retried.thread?.earlier).toHaveLength(1);
+    expect(retried.draft).toMatchObject({ body: GATES, cancelled: true });
+    const scheduled = ownThreads(retried).find((one) => one.draft.body === FOLLOW_UP);
+    expect(scheduled?.draft).toMatchObject({ step: 'scheduled', at: NOT_SCHEDULED_AT });
+    expect(sectionsOf(retried).scheduled).toContainEqual({ kind: 'draft', id: scheduled?.id });
+  });
+
+  it('leave a box already on its way alone when an earlier Cancel comes back, the words in a new follow-up (sc-134137)', () => {
+    const failed = startOf('cancelThenSendFailed', false);
+    const retried = run(run(failed, { type: 'retryEarlier', index: 1 }), {
+      type: 'answeredEarlier',
+      index: 1,
+    });
+    const gatesGoing: Messages = {
+      ...retried,
+      draft:
+        retried.draft == null
+          ? null
+          : { ...retried.draft, step: 'countdown', seconds: 9, cancelled: false },
+    };
+    const asked = run(gatesGoing, { type: 'cancelEarlier', index: 1 });
+    const back = ticks(asked, 2);
+
+    expect(back.thread?.earlier.at(-1)).toMatchObject({ body: GATES, step: 'countdown' });
+    expect(back.thread?.earlier.at(-1)?.cancelled).not.toBe(true);
+    expect(back.draft).toMatchObject({ step: 'write', body: FOLLOW_UP, cancelled: true });
+  });
+
+  it('give an earlier Cancel answered while its conversation was closed back on opening it (#173039)', () => {
+    const retried = run(startOf('cancelThenSendFailed', false), { type: 'retryEarlier', index: 1 });
+    const counting = run(retried, { type: 'answeredEarlier', index: 1 });
+    const here = counting.thread?.id ?? '';
+    const cancelled = run(counting, { type: 'cancelEarlier', index: 1 });
+    const other = ownThreads(cancelled).find((one) => one.id !== here)?.id ?? '';
+    const away = ticks(run(cancelled, { type: 'openThread', id: other }), 3);
+    const back = run(away, { type: 'openThread', id: here });
+
+    expect(back.thread?.earlier.some((one) => one.cancelled === true)).toBe(false);
+    expect(back.draft).toMatchObject({
+      step: 'write',
+      body: `${FOLLOW_UP}\n\n${GATES}`,
+      cancelled: true,
+    });
+  });
+
+  it('merge an earlier Cancel into a box at Preview, as into one being written (#172889)', () => {
+    const retried = run(startOf('cancelThenSendFailed', false), { type: 'retryEarlier', index: 1 });
+    const counting = run(retried, { type: 'answeredEarlier', index: 1 });
+    const previewing = run(counting, { type: 'cancelEarlier', index: 1 }, { type: 'preview' });
+    expect(previewing.draft?.step).toBe('preview');
+    const back = ticks(previewing, 2);
+
+    expect(back.thread?.earlier).toHaveLength(1);
+    expect(back.draft).toMatchObject({
+      step: 'write',
+      body: `${FOLLOW_UP}\n\n${GATES}`,
+      cancelled: true,
+    });
+  });
+
+  it('keep a box scheduled from its check in its own Scheduled row when an earlier Cancel comes back (#172889)', () => {
+    const retried = run(startOf('cancelThenSendFailed', false), { type: 'retryEarlier', index: 1 });
+    const counting = run(retried, { type: 'answeredEarlier', index: 1 });
+    const scheduled = run(
+      counting,
+      { type: 'cancelEarlier', index: 1 },
+      { type: 'send' },
+      { type: 'schedule', at: NOT_SCHEDULED_AT },
+    );
+    expect(scheduled.draft).toMatchObject({ step: 'scheduled', body: GATES });
+    const back = ticks(scheduled, 2);
+
+    expect(back.thread?.earlier).toHaveLength(1);
+    expect(back.thread?.earlier.some((one) => one.body === GATES)).toBe(false);
+    expect(back.draft).toMatchObject({ step: 'write', body: FOLLOW_UP, cancelled: true });
+    const gates = ownThreads(back).find((one) => one.draft.body === GATES);
+    expect(gates?.draft).toMatchObject({ step: 'scheduled', at: NOT_SCHEDULED_AT });
+    expect(sectionsOf(back).scheduled).toContainEqual({ kind: 'draft', id: gates?.id });
+  });
+
+  it('bring the line back when a Try again fails too, for its own reason (#172702)', () => {
+    const send = startOf('cancelThenSendFailedAgain', false);
+    const once = run(run(send, { type: 'retryEarlier', index: 1 }), {
+      type: 'answeredEarlier',
+      index: 1,
+    });
+    expect(once.thread?.earlier[1]).toMatchObject({ step: 'failed', notSent: { why: 'refused' } });
+    expect(once.thread?.earlier[1]?.notSent?.waiting).toBeUndefined();
+    const twice = run(run(once, { type: 'retryEarlier', index: 1 }), {
+      type: 'answeredEarlier',
+      index: 1,
+    });
+    expect(twice.thread?.earlier[1]).toMatchObject({ step: 'countdown' });
+
+    const schedule = startOf('cancelThenScheduleFailedAgain', false);
+    const again = run(run(schedule, { type: 'retryEarlier', index: 1 }), {
+      type: 'answeredEarlier',
+      index: 1,
+    });
+    expect(again.thread?.earlier[1]?.notSent).toEqual({ why: 'offline', at: NOT_SCHEDULED_AT });
+    expect(again.draft?.body).toBe(GATES);
+  });
+
+  it('keep a New that failed elsewhere in its own row and check, the box here untouched (#172706)', () => {
+    const m = startOf('cancelThenNewFailed', false);
+    expect(m.draft).toMatchObject({ body: GATES, cancelled: true });
+    expect(m.kept[0]?.draft).toMatchObject({ step: 'check', going: 'offline' });
+    expect(ownThreads(m).map((one) => one.id)).toContain('new-2');
   });
 
   it('grey the check while Soirely answers, then count from 10 (sc-134137)', () => {
@@ -575,7 +805,7 @@ describe('Write a follow-up', () => {
 
     expect(line('countdown')).toMatch(/^Follow-up · /);
     expect(line('sending')).toMatch(/^Follow-up · /);
-    expect(line('sent')).toBe('Reached 94 of 96');
+    expect(line('sent')).toBe('To Coming · Reached 94 of 96');
   });
 
   it('follows up a sample message in its own conversation', () => {
@@ -586,7 +816,7 @@ describe('Write a follow-up', () => {
     expect(next.draft).toMatchObject({ step: 'write', to: 'all' });
   });
 
-  it('keeps a sent conversation when a new message starts, and opens it again', () => {
+  it('keeps a sent conversation when a new message starts, and drops the blank New on opening it again', () => {
     const sent = startOf('sent', false);
     const fresh = reduce(sent, { type: 'newMessage' });
 
@@ -597,7 +827,7 @@ describe('Write a follow-up', () => {
     const back = reduce(fresh, { type: 'openThread', id: 'new-1' });
     expect(back.thread?.id).toBe('new-1');
     expect(back.draft?.step).toBe('sent');
-    expect(back.kept.map((kept) => kept.id)).toEqual(['new-2', 'sched']);
+    expect(back.kept.map((kept) => kept.id)).toEqual(['sched']);
   });
 
   it('opens the message still on its way rather than a new one', () => {
@@ -780,7 +1010,7 @@ describe('pm’s three calls, as states', () => {
   it('names a message with no Subject by its first line', () => {
     const m = startOf('noSubject', false);
     expect(draftTitle(m.draft ?? blankDraft(), m.thread)).toBe(
-      'Greeting, a few things before Thursday. Parking is on Marylebone Road, and the dress code is formal. If anything changes for you, answer here.',
+      'Greeting, a few things before Thursday. Parking is on Wrenfield Mews, and the dress code is formal. If anything changes for you, answer here.',
     );
   });
 
@@ -789,7 +1019,7 @@ describe('pm’s three calls, as states', () => {
     expect(m.thread?.earlier).toHaveLength(1);
     expect(m.draft).toMatchObject({ step: 'sending', soFar: 20, time: '10:05' });
     expect(draftLine(m.draft ?? blankDraft(), m.thread)).toBe(
-      'Follow-up · Reached 20 of 96 so far',
+      'Follow-up · To Coming · Reached 20 of 96 so far',
     );
   });
 
@@ -797,7 +1027,7 @@ describe('pm’s three calls, as states', () => {
     expect(startOf('tellPlace', false)).toMatchObject({
       telling: true,
       change: {
-        lines: ['The venue is now Rosewood London (was The Landmark).'],
+        lines: ['The venue is now Larkspur Hall (was The Ashcombe Rooms).'],
         what: ['New venue'],
         address: true,
       },
@@ -822,13 +1052,13 @@ describe('Tell guests after a change', () => {
       ...wedding,
       startsAt: '2026-11-06T18:00:00Z',
       endsAt: '2026-11-08T15:00:00Z',
-      venue: { name: 'Oslo Hall', address: '1 Oslo Street', place: 'Oslo Hall, London' },
+      venue: { name: 'Larkspur Hall', address: '3 Tallow Yard', place: 'Larkspur Hall, London' },
     };
     const change = tellChange(wedding, moved, 'en-US');
 
     expect(change.what).toEqual(['New date', 'New venue']);
     expect(change.lines[0]).toMatch(/^The dates are now .+ \(was .+\)\.$/u);
-    expect(change.lines[1]).toBe('The venue is now Oslo Hall (was The Landmark).');
+    expect(change.lines[1]).toBe('The venue is now Larkspur Hall (was The Ashcombe Rooms).');
   });
 
   it('offers nothing for an end moved within its last day, a draft, or no change', () => {
@@ -1144,6 +1374,7 @@ describe('an automatic send (sc-3974, #108088)', () => {
     expect(linesOf('Gabriel Mendes')).toEqual(['SMS · Delivered · 10:01']);
     expect(linesOf('Mei Lin Chen')).toEqual(['SMS · Not sent: too late']);
     expect(AUTO_SENT_BOTH.parts.reduce((sum, part) => sum + part.count, 0)).toBe(AUTO_SENT_BOTH.of);
+    expect(AUTO_SENT_BOTH.parts.find((part) => part.word === 'Held')?.held).toBe(true);
   });
 
   it('opens while its deliveries load, as its own state', () => {
@@ -1152,5 +1383,67 @@ describe('an automatic send (sc-3974, #108088)', () => {
     expect(loading.open).toEqual({ kind: 'many', key: 'auto' });
     expect(loading.autoSentLoading).toBe(true);
     expect(startOf('automaticSentOpen', true).autoSentLoading).toBeUndefined();
+  });
+});
+
+describe('The queued line, once the ten seconds end (sc-161763)', () => {
+  const ticks = (m: Messages, count: number) =>
+    run(m, ...Array.from({ length: count }, (): Action => ({ type: 'tick' })));
+  const lineOf = (m: Messages) => (m.draft == null ? null : queuedLine(m.draft, true));
+
+  it('shows under a New message while it sends, and goes once it reads as sent', () => {
+    const counting = startOf('countdown', false);
+    expect(lineOf(counting)).toBeNull();
+
+    const sending = ticks(counting, COUNTDOWN_SECONDS);
+    expect(sending.draft?.step).toBe('sending');
+    expect(lineOf(sending)).toBe(
+      `Message queued. Sending to ${resultOf(sending.draft ?? blankDraft()).count} people now.`,
+    );
+    expect(lineOf(ticks(sending, 3))).toBeNull();
+  });
+
+  it('shows under a follow-up after a sent message, as on the web', () => {
+    const m = startOf('followUp', false);
+    expect(m.thread?.earlier[0]?.step).toBe('sent');
+    expect(lineOf(m)).toBe('Message queued. Sending to 96 people now.');
+    expect(queuedLine(m.thread?.earlier[0] ?? blankDraft(), false)).toBeNull();
+  });
+
+  it('is drawn under a follow-up as under a New message, the bubble deciding nothing by follow', () => {
+    const kinds = (m: Messages) =>
+      m.draft == null ? [] : linesUnder(m.draft, true).map((line) => line.kind);
+    expect(kinds(startOf('followUp', false))).toEqual(['sending', 'queued']);
+    expect(kinds(ticks(startOf('countdown', false), COUNTDOWN_SECONDS))).toEqual([
+      'sending',
+      'queued',
+    ]);
+  });
+
+  it('sits above a not-cancelled line, as the Design section orders them', () => {
+    const offline = startOf('notCancelledOffline', false);
+    expect(offline.draft?.step).toBe('countdown');
+    const atZero = ticks(offline, offline.draft?.seconds ?? 0);
+    expect(atZero.draft?.step).toBe('sending');
+    expect(linesUnder(atZero.draft ?? blankDraft(), true).map((line) => line.kind)).toEqual([
+      'sending',
+      'queued',
+      'notCancelled',
+    ]);
+  });
+
+  it('says one person in the singular', () => {
+    expect(spokenAt(0, 1)).toBe('Message queued. Sending to 1 person now.');
+  });
+
+  it('is never there after a Cancel that stopped the message', () => {
+    const asked = run(startOf('countdown', false), { type: 'tick' }, { type: 'cancelCountdown' });
+    expect(lineOf(asked)).toBeNull();
+    expect(lineOf(ticks(asked, COUNTDOWN_SECONDS))).toBeNull();
+  });
+
+  it('is not there on opening a conversation of sent messages', () => {
+    expect(lineOf(startOf('sent', false))).toBeNull();
+    expect(lineOf(startOf('reached', false))).toBeNull();
   });
 });

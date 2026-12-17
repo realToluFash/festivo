@@ -86,7 +86,17 @@ export function useFloor(eventId: string) {
       throw error;
     }
   }, [readFloor]);
-  const readAgain = useCallback(() => void read().catch(() => undefined), [read]);
+  const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
+  const readAgain = useCallback(
+    () =>
+      void read().then(
+        (phase) => fresh.read(phase),
+        (error: unknown) => {
+          if (!(error instanceof ApiError && error.status < 500)) fresh.readFailed();
+        },
+      ),
+    [fresh, read],
+  );
 
   // A first read with no answer says so after sc-4028's silence; one answering later still shows the room (sc-123011).
   useEffect(() => {
@@ -103,8 +113,6 @@ export function useFloor(eventId: string) {
     setSeen((was) => (was.kind === 'failed' ? { kind: 'loading' } : was));
     readAgain();
   }, [readAgain]);
-
-  const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
 
   const send = useCallback(async () => {
     const sent = await sendServiceTaps(store, (tap) => api.sendServiceTap(tap), {
@@ -124,7 +132,7 @@ export function useFloor(eventId: string) {
     const off = fresh.subscribe(setFreshness);
     const dropped = () => fresh.deviceOffline();
     const back = () => {
-      readAgain();
+      fresh.deviceOnline();
       void keptSender.send();
     };
     fresh.start();

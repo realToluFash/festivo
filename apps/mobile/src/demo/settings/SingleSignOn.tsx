@@ -1,5 +1,6 @@
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { ConfettiSwitch } from '../../components/ConfettiSwitch.tsx';
@@ -9,7 +10,9 @@ import { useShell } from '../../components/settingsShell.ts';
 import {
   Ask,
   CardSays,
+  FailedBlock,
   Line,
+  LoadingBlock,
   OnCard,
   Row,
   RowList,
@@ -18,7 +21,7 @@ import {
   TextAction,
 } from '../../components/Summary.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { writtenTime } from '../clock.ts';
+import { writtenMoment } from '../clock.ts';
 import { dataHref } from './DataModel.ts';
 import { SeenBy } from './Frame.tsx';
 import { memberLooking } from './sample.ts';
@@ -32,6 +35,7 @@ import {
   firstProblem,
   picked,
   providerOf,
+  readSettled,
   removeAsked,
   removed,
   requiredConfirmed,
@@ -52,9 +56,10 @@ import {
   type SsoState,
   standingOf,
   switched,
-  testCame,
+  testReading,
   testStarted,
   testStopped,
+  waitsForTest,
   withSaved,
 } from './SingleSignOnModel.ts';
 import { BrowserStandIn, CardTag, OurValues, ProtocolLine, Refusal } from './SingleSignOnParts.tsx';
@@ -62,12 +67,13 @@ import { SummaryPage } from './SummaryPage.tsx';
 import { SSO_WORDS as W } from './SingleSignOnWords.ts';
 
 const SEND_MS = 600;
+const READ_MS = 1200;
 
 type Opened = 'step' | 'switch' | 'required' | 'testAgain' | 'change' | 'remove';
 const JULIEN = 'julien@ire.events';
 
 function clock(): string {
-  return writtenTime(new Date(), 'en-GB');
+  return writtenMoment(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone);
 }
 
 /** Sign-in rules › Single sign-on (sc-610): an owner connects the identity provider, tests it, then switches it on. */
@@ -116,6 +122,7 @@ function SsoPage({
   owns: boolean;
   plan: 'enterprise' | 'free';
 }) {
+  const { t } = useTranslation();
   const shell = useShell();
   const tell = shell.tell;
   const phone = shell.layout === 'phone';
@@ -124,6 +131,7 @@ function SsoPage({
   const [refused, setRefused] = useState<Refused>(start.refused);
   const [busy, setBusy] = useState(false);
   const [visit, setVisit] = useState(0);
+  const [reloading, setReloading] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const stepRef = useRef<ViewInstance>(null);
   const switchRef = useRef<ViewInstance>(null);
@@ -157,6 +165,22 @@ function SsoPage({
   useEffect(() => {
     if (start.model.toast != null) tell(start.model.toast);
   }, [start, tell]);
+  const reading = model.test === 'reading' && model.pending != null;
+  useEffect(() => {
+    if (!reading) return;
+    const read = setTimeout(() => setModel((now) => readSettled(now, clock())), READ_MS);
+
+    return () => clearTimeout(read);
+  }, [reading]);
+  useEffect(() => {
+    if (!reloading) return;
+    const read = setTimeout(() => {
+      setReloading(false);
+      setModel((now) => readSettled(now, clock()));
+    }, READ_MS);
+
+    return () => clearTimeout(read);
+  }, [reloading]);
 
   const card = ssoCard(model);
   const provider = model.provider;
@@ -191,6 +215,23 @@ function SsoPage({
       setModel((then) => withSaved(then, providerOf(protocol, now.typed)));
     }, SEND_MS);
   };
+
+  if (model.test === 'unread' || reloading)
+    return (
+      <SsoSubPage model={model}>
+        {reloading ? (
+          <LoadingBlock words={t('signInRules.loading')} />
+        ) : (
+          <FailedBlock
+            title={t('signInRules.stand.loadFailedTitle')}
+            line={t('signInRules.stand.loadFailedLine')}
+            onRetry={() => setReloading(true)}
+            testID="sso.retry"
+          />
+        )}
+      </SsoSubPage>
+    );
+  const waiting = waitsForTest(model);
 
   return (
     <>
@@ -270,6 +311,7 @@ function SsoPage({
                             on={model.on}
                             label={W.switchName}
                             locked={!owns}
+                            busy={waiting}
                             stacked={phone}
                             onChange={(next) => pressed('switch', (now) => switched(now, next))}
                             testID="sso.switch"
@@ -331,10 +373,11 @@ function SsoPage({
             />
             {owns && (
               <View style={styles.actions}>
-                {(model.test === 'passed' || model.on) && (
+                {(model.test === 'passed' || model.on || (waiting && model.testedAt != null)) && (
                   <TextAction
                     ref={testAgainRef}
                     label={W.testAgain}
+                    off={waiting}
                     onPress={() => pressed('testAgain', testStarted)}
                     testID="sso.testAgain"
                   />
@@ -420,7 +463,8 @@ function SsoPage({
         opener={opener}
         stop={W.stopTesting}
         checks
-        onCame={(came) => setModel((now) => testCame(now, came, clock()))}
+        onCame={(came) => setModel((now) => testReading(now, came))}
+        onUnread={() => setModel((now) => testReading(now, 'worked', true))}
         onStop={() => setModel(testStopped)}
       />
     </>

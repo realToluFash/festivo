@@ -33,6 +33,7 @@ APPLE_CLIENT_ID="$(json_string SOIRELY_APPLE_CLIENT_ID "${SOIRELY_APPLE_CLIENT_I
 SCHEME="$(json_string SOIRELY_SCHEME "${SOIRELY_SCHEME:-}")"
 SUPPORT_ADDRESS="$(json_string SOIRELY_SUPPORT_EMAIL "${SOIRELY_SUPPORT_EMAIL:-support@soirely.com}")"
 PADDLE_CLIENT_TOKEN="$(json_string SOIRELY_PADDLE_CLIENT_TOKEN "${SOIRELY_PADDLE_CLIENT_TOKEN:-}")"
+PADDLE_SCRIPT_URL="$(json_string SOIRELY_PADDLE_SCRIPT_URL "${SOIRELY_PADDLE_SCRIPT_URL:-}")"
 
 ROOT="${SOIRELY_WEB_ROOT:-/usr/share/nginx/html}"
 TARGET="$ROOT/config.json"
@@ -52,7 +53,8 @@ cat > "$TARGET" <<JSON
   },
   "scheme": ${SCHEME},
   "supportAddress": ${SUPPORT_ADDRESS},
-  "paddleClientToken": ${PADDLE_CLIENT_TOKEN}
+  "paddleClientToken": ${PADDLE_CLIENT_TOKEN},
+  "paddleScriptUrl": ${PADDLE_SCRIPT_URL}
 }
 JSON
 
@@ -175,6 +177,12 @@ if [ -n "${PADDLE_BUY:-}" ]; then
     STYLE="$STYLE https://cdn.paddle.com"
     IMG="$IMG https://cdn.paddle.com"
     FRAME="$FRAME $PADDLE_BUY"
+fi
+# A QA stack's stub of Paddle.js (sc-135113): its origin may serve the script and be asked to finish a checkout.
+STUB_ORIGIN="$(origin_of "${SOIRELY_PADDLE_SCRIPT_URL:-}")"
+if [ -n "$STUB_ORIGIN" ]; then
+    SCRIPT="$SCRIPT $STUB_ORIGIN"
+    CONNECT="$CONNECT $STUB_ORIGIN"
 fi
 
 HEADERS="${SOIRELY_HEADERS_FILE:-/etc/nginx/soirely-security-headers.conf}"

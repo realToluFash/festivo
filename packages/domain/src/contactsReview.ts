@@ -1,4 +1,9 @@
-import { ApiError, ApiUnreachableError } from '@soirely/api-client';
+import {
+  ApiError,
+  ApiUnreachableError,
+  type GuestRoom,
+  higherAllowancesOf,
+} from '@soirely/api-client';
 import { parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js/min';
 
 import { type Translate } from './eventWords.ts';
@@ -135,6 +140,21 @@ export function peopleIn(rows: readonly ReviewRow[]): number {
   return rows.reduce((sum, row) => sum + 1 + row.places, 0);
 }
 
+export interface BatchCapacity {
+  ceiling: number;
+  onEvent: number;
+  after: number;
+}
+
+export function batchCapacityOf(
+  onEvent: number,
+  adding: number,
+  ceiling: number | undefined,
+): BatchCapacity | null {
+  const after = onEvent + adding;
+  return ceiling != null && after > ceiling ? { ceiling, onEvent, after } : null;
+}
+
 /** Below 80% of the plan's people per event, nothing; from it, the room left after these; past the limit, over. A plan with no limit says nothing. */
 export function planRoom(
   room: { allowed: number | null; people: number },
@@ -145,6 +165,13 @@ export function planRoom(
   if (after < room.allowed * USAGE_THRESHOLDS.low) return null;
 
   return { after, room: room.allowed - after, over: after > room.allowed, allowed: room.allowed };
+}
+
+export function peopleLimitLift(room: GuestRoom, needed: number) {
+  if (room.raised != null || room.onContract || (room.ceiling != null && needed > room.ceiling))
+    return null;
+
+  return room.higherAllowances?.find(({ allowed }) => allowed == null || needed <= allowed) ?? null;
 }
 
 export function stepPlaces(places: number, by: 1 | -1): number {
@@ -168,7 +195,8 @@ export function contactsBody(rows: readonly ReviewRow[]): {
 /** Why From contacts' Add did not add: a read-only organisation refuses it as Add guest does, and the review list stays as it was (sc-3937). */
 export type ContactsAddFailure =
   | { kind: 'readOnly'; refusal: ReadOnlyRefusal }
-  | { kind: 'planLimit' }
+  | { kind: 'planLimit'; room: GuestRoom | null }
+  | { kind: 'capacity'; capacity: BatchCapacity }
   | { kind: 'offline' }
   | { kind: 'failed' };
 
@@ -179,6 +207,31 @@ export function contactsAddFailureOf(
 ): ContactsAddFailure {
   const refusal = readOnlyRefusalOf(error, 'guestNotLive', t, organisation);
   if (refusal != null) return { kind: 'readOnly', refusal };
-  if (error instanceof ApiError && error.is('plan_limit_reached')) return { kind: 'planLimit' };
+  if (error instanceof ApiError && error.is('event_capacity_reached')) {
+    const { ceiling, onEvent, adding } = error.problem;
+    const capacity =
+      onEvent == null || adding == null ? null : batchCapacityOf(onEvent, adding, ceiling);
+    if (capacity != null) return { kind: 'capacity', capacity };
+  }
+  if (error instanceof ApiError && error.is('plan_limit_reached')) {
+    const { plan, allowed, used, raised, organisationId, onContract, ceiling, higherAllowances } =
+      error.problem;
+    const room =
+      plan == null || allowed == null || used == null
+        ? null
+        : {
+            plan,
+            allowed,
+            people: used,
+            raised: raised ?? null,
+            organisationId: organisationId ?? null,
+            onContract: onContract === true,
+            ...(ceiling == null ? {} : { ceiling }),
+            ...(higherAllowances == null
+              ? {}
+              : { higherAllowances: higherAllowancesOf(higherAllowances) }),
+          };
+    return { kind: 'planLimit', room };
+  }
   return { kind: error instanceof ApiUnreachableError ? 'offline' : 'failed' };
 }

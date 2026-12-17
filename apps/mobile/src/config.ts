@@ -14,6 +14,7 @@ import Constants from 'expo-constants';
  */
 interface Extra {
   apiUrl?: string;
+  webUrl?: string;
   environment?: string;
   mercureUrl?: string;
   googleAuthorizeUrl?: string;
@@ -27,12 +28,15 @@ interface Extra {
   appleServicesId?: string;
   appleAppLink?: string;
   appStoreId?: string;
+  relyingParty?: string;
   eas?: { projectId?: string };
 }
 
 const extra = (Constants.expoConfig?.extra ?? {}) as Extra;
 
 const DEVELOPMENT_FALLBACK = 'http://localhost:8080';
+/** Compose's web client, reached from a simulator as the API is. */
+const DEVELOPMENT_WEB = 'http://localhost:5173';
 /** Compose's Mercure hub, reached from a simulator as the API is. */
 const DEVELOPMENT_MERCURE = 'http://localhost:3000/.well-known/mercure';
 /** The local sign-in sandbox (compose service `oidc`), reached from a simulator as the API is. */
@@ -43,6 +47,11 @@ const GOOGLE_AUTHORIZE = 'https://accounts.google.com/o/oauth2/v2/auth';
 export const config = {
   apiBaseUrl: (extra.apiUrl ?? DEVELOPMENT_FALLBACK).replace(/\/$/, ''),
   environment: extra.environment ?? 'development',
+  /** Where the web's pages are, such as /terms (sc-150522). */
+  webBaseUrl: (extra.webUrl === undefined || extra.webUrl === ''
+    ? DEVELOPMENT_WEB
+    : extra.webUrl
+  ).replace(/\/$/, ''),
   /** Where the bell's live updates come from (sc-3980). */
   mercureUrl: extra.mercureUrl ?? DEVELOPMENT_MERCURE,
   /** True when nothing configured the URL, so a screen can say so out loud. */
@@ -73,5 +82,7 @@ export const config = {
   },
   /** Soirely's numeric App Store id, for Update (sc-22620); unset until the app is listed, iOS searches the App Store. */
   appStoreId: extra.appStoreId === '' ? undefined : extra.appStoreId,
+  /** The passkeys' relying party; unset, this build offers no passkey anywhere (sc-86888). */
+  relyingParty: extra.relyingParty === '' ? undefined : extra.relyingParty,
   easProjectId: extra.eas?.projectId === '' ? undefined : extra.eas?.projectId,
 } as const;

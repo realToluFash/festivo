@@ -53,7 +53,7 @@ export const DFW = {
   chooseN: (n: number) => `Choose ${n}`,
   chooseBy: 'Choose by',
   chooseByHint: (course: string, event: string) =>
-    `[Picks for ${course} close at 23:59 on this date, Lagos time. It must be before the event, ${event}.]`,
+    `[Picks for ${course} close at 23:59 on this date, London time. It must be before the event, ${event}.]`,
   clear: 'Clear the default and date',
   locked: (date: string) => `[${date} has passed, so the date is locked.]`,
   onlyDefault: 'Enter a choose-by date, or set the default to No default.',

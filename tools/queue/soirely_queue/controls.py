@@ -2,14 +2,17 @@
 Each answers in the words `sq` prints; a line opening with `error:` is a refusal. What the
 page asked for is kept in `<sq home>/runs/controls.jsonl`, with the address it came from."""
 
+import re
 import subprocess
 import time
 
-from . import agents, github, machine, runlog, settings, shared, store
+from . import agents, github, machine, roles, runlog, settings, shared, store
 
 LOG = "controls"
 MACHINE = ("pause", "resume", "pause-everywhere", "resume-everywhere")
 ROLE = ("start", "stop")
+QUEUE = ("/queue/order", "/queue/add", "/queue/drop")
+ASK_MOST = 2000
 
 
 def pause(db, say):
@@ -123,3 +126,89 @@ def undo(home, asked, by, path=None, now=None):
                               "said": answer.get("said") or answer["error"],
                               "failed": status != 200})
     return status, dict(answer, settings=settings.read(path))
+
+
+def queued(db, row, role):
+    story = store.story(db, row["story_id"]) if row["story_id"] else None
+    return {"id": row["id"], "kind": row["kind"], "reason": row["reason"],
+            "story_id": row["story_id"], "story": story and story.get("name"),
+            "url": story and story.get("url"), "pr": row["pr"], "at": row["first_seen"],
+            "owned": row["kind"] == store.OWNER,
+            "shared": [other for other in row["roles"].split(",") if other != role]}
+
+
+def queue(db, role, now=None):
+    """`(status, answer)` for the page: what the role's workers hold, then all that waits
+    for it, in the order it is claimed."""
+    if role not in roles.ROLES:
+        return 404, {"error": f"error: no role called {role}"}
+    return 200, {"role": role,
+                 "held": [dict(queued(db, row, role), worker=row["worker"] or role)
+                          for row in store.held(db, role, now)],
+                 "waiting": [dict(queued(db, row, role), placed=row["place"] is not None)
+                             for row in store.waiting(db, role)]}
+
+
+def story_number(asked):
+    """The story an added item is about, None for none, or False for one that cannot be
+    read."""
+    if asked in (None, ""):
+        return None
+    text = str(asked).strip().lower().removeprefix("sc-")
+    return int(text) if re.fullmatch(r"[0-9]{1,18}", text) else False
+
+
+def reorder(db, role, asked):
+    order = asked.get("order")
+    if not isinstance(order, list) or not all(type(each) is int for each in order):
+        return 400, "error: an order is a list of item ids"
+    placed = store.place(db, role, order)
+    if not placed:
+        return 200, f"{role}: back to sq's order"
+    return 200, (f"{role}: {len(placed)} {'item' if len(placed) == 1 else 'items'} placed "
+                 "first, in your order; the rest follow in sq's")
+
+
+def add(db, role, asked, now):
+    text = " ".join(str(asked.get("text") or "").split())
+    if not text:
+        return 400, "error: say what the role should do"
+    if len(text) > ASK_MOST:
+        return 400, f"error: keep it under {ASK_MOST} characters; put the rest in a story"
+    story_id = story_number(asked.get("story"))
+    if story_id is False:
+        return 400, f"error: {asked.get('story')} is not a story id, like sc-123"
+    if story_id and not store.story(db, story_id):
+        return 409, f"error: sc-{story_id} is not a story sq has synced"
+    work_id = store.add_owned(db, role, text, story_id, now)
+    return 200, f"{role}: added item {work_id}"
+
+
+def drop(db, role, asked):
+    work_id = asked.get("id")
+    if type(work_id) is not int:
+        return 400, "error: name the item by its id"
+    if not store.drop_owned(db, role, work_id):
+        return 409, (f"error: item {work_id} is not one you added that still waits for "
+                     f"{role}")
+    return 200, f"{role}: took item {work_id} out of the queue"
+
+
+def queue_act(db, home, path, asked, by, now=None):
+    """A change to one role's queue from the page: its order, an item added, or an added
+    item taken back. The answer carries the queue as it now is."""
+    role = str(asked.get("role") or "")
+    if path not in QUEUE:
+        return 404, {"error": "no such control"}
+    if role not in roles.ROLES:
+        return 404, {"error": f"error: no role called {role}"}
+    now = now or time.time()
+    status, said = reorder(db, role, asked) if path == "/queue/order" else \
+        add(db, role, asked, now) if path == "/queue/add" else drop(db, role, asked)
+    runlog.append(home, LOG, {"at": now, "action": path[1:], "role": role,
+                              "asked": {key: asked.get(key) for key in ("order", "text",
+                                                                        "story", "id")
+                                        if asked.get(key) is not None},
+                              "from": by, "said": said, "failed": status != 200})
+    return status, dict({"said": said} if status == 200 else {"error": said},
+                        queue=queue(db, role, now)[1])

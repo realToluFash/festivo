@@ -138,6 +138,46 @@ final class OrganisationTest extends ApiTestCase
     }
 
     #[Test]
+    public function movingAnOrganisationToACountryNotSoldIsRefusedAndItKeepsItsCountry(): void
+    {
+        $owner = $this->account('moving@example.com');
+        $organisation = $this->found($owner, 'Thames Events', 'GB', 'Europe/London');
+        $this->signIn($owner);
+
+        $body = $this->patch($organisation, ['countryCode' => ' ve ', 'name' => 'Caracas Events']);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame([['propertyPath' => 'countryCode', 'message' => 'Soirely isn’t available in this country.']], self::violations($body));
+        self::assertSame(['GB', 'Thames Events'], [$this->list()[0]['countryCode'], $this->list()[0]['name']]);
+    }
+
+    #[Test]
+    public function anOrganisationMayMoveToNigeria(): void
+    {
+        $owner = $this->account('to-lagos@example.com');
+        $organisation = $this->found($owner, 'Thames Events', 'GB', 'Europe/London');
+        $this->signIn($owner);
+
+        $body = $this->patch($organisation, ['countryCode' => 'NG']);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame('NG', $body['countryCode']);
+    }
+
+    #[Test]
+    public function anOrganisationAlreadyInACountryNotSoldKeepsItAndSavesItsOtherSettings(): void
+    {
+        $owner = $this->account('kept@example.com');
+        $organisation = $this->found($owner, 'Havana Events', 'CU', 'America/Havana');
+        $this->signIn($owner);
+
+        $body = $this->patch($organisation, ['countryCode' => 'CU', 'name' => 'Havana Events Ltd']);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['CU', 'Havana Events Ltd'], [$body['countryCode'], $body['name']]);
+    }
+
+    #[Test]
     public function aCountryWhoseCurrencyIsNewlyIssuedFoundsWithIt(): void
     {
         $owner = $this->account('freetown@example.com');

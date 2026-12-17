@@ -14,6 +14,7 @@ import type {
   EnquiryList,
   EnquiryLostReason,
   EnquiryPerson,
+  EventEnquiry,
   EnquirySearchResults,
   EnquiryStatus,
   NewEnquiryInput,
@@ -33,6 +34,7 @@ import {
   type FireResult,
   type FloorRead,
   type HowItsGoingRead,
+  type HowServiceWentRead,
   type QueueBoardRead,
   type QueueMove,
   type SectionQueueRead,
@@ -46,8 +48,10 @@ import {
   MEMBERS_MOST,
   MILESTONE_OWNERS,
   type ServerClock,
+  type ServiceEndedLine,
   type ServiceRoom,
   serverClock,
+  zoneOffsets,
 } from '@soirely/domain';
 
 import {
@@ -76,6 +80,8 @@ import {
   type AskAgainWhen,
   type GuestAskAgain,
   type GuestPage,
+  type GuestPageHostMessage,
+  type GuestPageSentMessage,
   type GuestMeals,
   type Headcount,
   type MealAnswer,
@@ -92,13 +98,14 @@ import {
   type ContactGuest,
   type ImportCounts,
   type ImportedGuests,
-  type ImportedFile,
+  type ImportOrigin,
   type ImportReversed,
   type ImportRow,
   type ImportRun,
   asImportReversed,
   asImportRun,
   type GuestRoom,
+  higherAllowancesOf,
   type PageNeeds,
   type PlaceChoice,
   type PlaceNeeds,
@@ -131,13 +138,39 @@ import {
   type GuestDataRetentionPage,
   asGuestDataRetentionPage,
 } from './guestDataRetention.ts';
+import {
+  type AssistantAnswer,
+  type AssistantAsk,
+  type AssistantSeatsTable,
+  type AssistantToolCall,
+  type AssistantToolRun,
+  type AssistantTools,
+  type ProposalOutcome,
+  type ProposedEvent,
+  asAssistantAnswer,
+  asAssistantTools,
+  asProposedEvent,
+  readAssistantStream,
+} from './assistantChat.ts';
 import { type AssistantSwitch, asAssistantSwitch } from './assistantSwitch.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
 import { type TheirDataPage, type TheirStart, asTheirDataPage } from './theirData.ts';
 import { downloadName } from './fileName.ts';
 import type {
+  AnswerCheck,
+  AnswerSent,
+  Conversation,
+  ConversationCounts,
+  ConversationList,
+  PageWritingStop,
+} from './conversations.ts';
+import type {
   AudienceBook,
   AudienceMatch,
+  ChangeNoticeCheck,
+  ChangeNoticeSent,
+  UntoldChanges,
+  ChangeNoticeScope,
   GuestCondition,
   SavedAudience,
   GuestMessageChannel,
@@ -151,6 +184,9 @@ import type {
   GuestMessageEdit,
   GuestMessageList,
   GuestMessageSent,
+  TrySmsCheck,
+  GuestMessageWhatsApp,
+  ResendCheck,
   HeldMessage,
   PickableGuest,
 } from './guestMessages.ts';
@@ -191,6 +227,9 @@ import {
   type SeatingPlaceKind,
   type Seating,
   type SeatingArrangement,
+  type SeatingArrangementVersion,
+  confirmedSeatingArrangements,
+  seatingArrangementSave,
   type SeatingItemRef,
   type SeatingRestoredItem,
   type SeatingRoom,
@@ -205,6 +244,12 @@ import {
   type TableShape,
   versionTag,
 } from './seating.ts';
+import {
+  type SeatingLayout,
+  type SeatingLayouts,
+  asSeatingLayout,
+  asSeatingLayouts,
+} from './seatingLayouts.ts';
 import { type SeatingNumbers, asSeatingNumbers } from './seatingPresence.ts';
 import {
   type StaffAnswer,
@@ -253,6 +298,7 @@ import {
 import {
   type Dish,
   type DishDetails,
+  type DishPrice,
   type DishLibrary,
   type VariantDetails,
   asDish,
@@ -264,12 +310,14 @@ import {
   type MenuAnswer,
   type MenuAskedAgain,
   type MenuChange,
+  type MenuCostSent,
   type MenuCourseDetails,
   type MenuItem,
   type SentCourseDefault,
   asEventMenu,
   asMenuAskedAgain,
 } from './menu.ts';
+import { type MenuNeeds, asMenuNeeds } from './menuNeeds.ts';
 import { type EventPicks, type HostPick, asEventPicks } from './picks.ts';
 import {
   type Schedule,
@@ -277,7 +325,11 @@ import {
   type ScheduleWithItem,
   type ScheduleItemPress,
   type PressSent,
+  type MoveTo,
+  type MoveUndo,
+  type ScheduleMoved,
   asSchedule,
+  isMoveUndo,
 } from './schedule.ts';
 import type { KeptServiceTap } from './serviceTapQueue.ts';
 import { asFireResult, asServiceRoom } from './serviceRoom.ts';
@@ -293,9 +345,11 @@ import { type AgainstPlan, asAgainstPlan } from './againstPlan.ts';
 import {
   type BudgetSourceKind,
   type BudgetSources,
+  type SavedTemplates,
   type Calibration,
   type SourcePreview,
   asBudgetSources,
+  asSavedTemplates,
   asCalibration,
   asSourcePreview,
 } from './budgetSources.ts';
@@ -303,6 +357,7 @@ import {
   type BudgetCeilingTyped,
   type BudgetLineTyped,
   type EventBudget,
+  asBudgetLine,
   asEventBudget,
 } from './budget.ts';
 import { type StaffRateTyped, type StaffRates, asStaffRates } from './staffRates.ts';
@@ -335,6 +390,7 @@ import {
   type BillingAccountOrganisations,
   type BillingContract,
   type BillingCredits,
+  type MessageRates,
   type CreditLinePage,
   type CreditPackStatus,
   type BillingPlan,
@@ -347,20 +403,58 @@ import {
   asBillingAccountOrganisations,
   asBillingContract,
   asBillingCredits,
+  asMessageRates,
   asCreditLinePage,
   asBillingPlan,
   asBillingUsage,
   asStaffContractForm,
 } from './planAndBilling.ts';
 import {
+  type SupportBillingAccount,
+  type SupportBillingOrganisation,
+  type SupportCorrected,
+  type SupportCredits,
+  type SupportHeld,
+  type SupportInvoices,
+  type SupportPaymentRail,
+  type SupportPlansVersion,
+  type SupportRefunded,
+  type SupportSubscription,
+  type SupportTrialAnswer,
+  type SupportUsage,
+  asSupportBillingAccount,
+  asSupportCorrected,
+  asSupportCredits,
+  asSupportHeld,
+  asSupportInvoices,
+  asSupportOrganisation,
+  asSupportPaymentRail,
+  asSupportPlansVersions,
+  asSupportRefunded,
+  asSupportSubscription,
+  asSupportTrialAnswer,
+  asSupportUsage,
+} from './supportBilling.ts';
+import {
+  type SupportOverride,
+  type SupportOverrideAdd,
+  type SupportOverrides,
+  asSupportOverride,
+  asSupportOverrides,
+} from './supportOverrides.ts';
+import {
   type PlanComparison,
   type PlanEnquiryAnswer,
   type PublicPricing,
+  type AgencyConfirmation,
+  type AgencyQuote,
   type UpgradePreview,
   type YearlyPreview,
+  type Plan,
   asPlanComparison,
   asPublicPricing,
   asUpgradePreview,
+  isPlan,
 } from './planChange.ts';
 import {
   type InvoiceFilter,
@@ -525,6 +619,7 @@ export interface NotificationItem {
   place: string | null;
   read: boolean;
   createdAt: string;
+  hideCreatedAt?: true;
 }
 
 /** The bell's count, and the order the server worked it out in: the higher version is the newer count (sc-21805). */
@@ -555,12 +650,12 @@ export interface NotificationArrival extends UnreadCount {
 export type GuestChangeKind = 'replied' | 'changed' | 'needs' | 'flagged';
 const GUEST_CHANGE_KINDS: readonly GuestChangeKind[] = ['replied', 'changed', 'needs', 'flagged'];
 
-/** Make live's offer: Soirely's invitation to the guests Not yet invited, by email and SMS, never by WhatsApp until sc-45251. */
+/** Make live's offer: Soirely's invitation to the guests Not yet invited, by email, SMS and WhatsApp (sc-45251). */
 const INVITATION_OFFER = {
   kind: 'invitation',
   audience: 'conditions',
   conditions: [{ type: 'notInvited' }],
-  channels: ['email', 'sms'],
+  channels: ['email', 'sms', 'whatsapp'],
 } as const;
 
 export interface GuestChange {
@@ -575,8 +670,12 @@ export interface GuestChanges {
   rows: GuestChange[];
 }
 
-const asking = (path: string, askAgain: boolean): string =>
-  askAgain ? `${path}?askAgain=1` : path;
+const asking = (path: string, askAgain: boolean | string): string => {
+  if (typeof askAgain === 'string') {
+    return `${path}?askAgain=1&noticeId=${encodeURIComponent(askAgain)}`;
+  }
+  return askAgain ? `${path}?askAgain=1` : path;
+};
 
 function guestChangesOf(body: Record<string, unknown>): GuestChanges {
   const rows = Array.isArray(body.rows) ? body.rows : [];
@@ -707,6 +806,11 @@ export interface MinimumAppVersions {
   android: string | null;
 }
 
+/** The Terms in force (sc-150522): their effective date, YYYY-MM-DD, or null while they are not published (sc-150305). */
+export interface TermsInForce {
+  effectiveOn: string | null;
+}
+
 export interface LinkedAddress {
   id: string;
   address: string;
@@ -832,11 +936,14 @@ export interface Organisation {
   plan: Plan;
   /** Any member reads it; who pays is `GET /api/orgs/{id}/billing-account`, with billing.read (sc-3927). */
   subscription: OrganisationSubscription;
-  /** What the plan switches on, such as `enquiries` (sc-31226): a feature not listed is shown nowhere. */
+  /** What the plan switches on, such as `enquiries`. */
   features: string[];
+  enquiriesAvailableOn?: Plan | null;
+  /** When Soirely support stopped its messages to guests, staff and clients (sc-156159); null while they go. Every Send is refused `messages_stopped` meanwhile. */
+  messagesStoppedAt?: string | null;
 }
 
-export type Plan = 'free' | 'enterprise';
+export type { Plan } from './planChange.ts';
 
 export type SubscriptionStatus = 'active' | 'past_due' | 'read_only' | 'cancelled';
 
@@ -1036,8 +1143,10 @@ export type EventStatus = EventState;
 
 /** `startsAt` and `endsAt` carry the offset in force at that moment in `timeZone` (sc-1486). */
 export interface OrganisationEvent {
+  guestsCanWrite?: boolean;
   id: string;
   organisationId: string;
+  organisationCountry?: string;
   name: string;
   type: EventType;
   status: EventStatus;
@@ -1188,6 +1297,8 @@ export type EventChanges = Partial<NewEvent>;
 export interface TaggedEvent {
   event: OrganisationEvent;
   tag: string;
+  /** The enquiry the event was made from, or null: none, not one the caller sees, or the organisation off Enterprise (sc-31232). */
+  fromEnquiry?: EventEnquiry | null;
 }
 
 /** The event's version in its tag (`EntityTag::of`), with the coding Caddy suffixes a strong tag with (`"2-zstd"`) left off. */
@@ -1581,6 +1692,8 @@ export interface ProfileDetails {
   phoneCountryCode?: string;
   phoneNumber?: string;
   askToJoin?: string;
+  /** The effective date of the Terms the screen showed over its button, when saving founds an organisation (sc-150522); refused `terms_not_accepted` when not those in force (sc-158263). */
+  termsAccepted?: string | null;
 }
 
 /** `userAgent` and `ipAddress` are what the client claimed; nothing verifies either. */
@@ -1644,6 +1757,9 @@ export interface RequestOptions {
   /** Skip the Authorization header — for sign-in and guest routes. */
   anonymous?: boolean;
 }
+
+const LAYOUT_SHAPE =
+  'The API answered a seating layout in a shape this client does not know. Check SeatingLayoutsController in services/api.';
 
 const DISH_SHAPE =
   'The API answered the menu library in a shape this client does not know. Check DishSerialiser in services/api.';
@@ -2572,8 +2688,11 @@ export class ApiClient {
     };
   }
 
-  async singleSignOn(organisationId: string): Promise<SingleSignOnPage> {
-    const page = await this.get<SingleSignOnPage>(singleSignOnPath(organisationId));
+  async singleSignOn(
+    organisationId: string,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<SingleSignOnPage> {
+    const page = await this.get<SingleSignOnPage>(singleSignOnPath(organisationId), options);
 
     if (!Array.isArray(page?.domains)) {
       throw new Error(
@@ -2672,12 +2791,244 @@ export class ApiClient {
     );
   }
 
+  /** Support's Billing page (sc-3952): the organisation it is about. Staff with the billing permission only; anybody else is answered 404, and an id naming no organisation a 404 with `organisation: 'unknown'`. */
+  async supportBillingOrganisation(organisationId: string): Promise<SupportBillingOrganisation> {
+    return asSupportOrganisation(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '')),
+    );
+  }
+
+  async supportBillingSubscription(organisationId: string): Promise<SupportSubscription> {
+    return asSupportSubscription(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/subscription')),
+    );
+  }
+
+  async supportBillingAccount(organisationId: string): Promise<SupportBillingAccount> {
+    return asSupportBillingAccount(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/account')),
+    );
+  }
+
+  async supportPaymentRail(organisationId: string): Promise<SupportPaymentRail> {
+    return asSupportPaymentRail(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/rail')),
+    );
+  }
+
+  async supportInvoices(organisationId: string): Promise<SupportInvoices> {
+    return asSupportInvoices(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/invoices')),
+    );
+  }
+
+  async supportInvoicePdf(organisationId: string, invoiceId: string): Promise<string> {
+    const body = await this.get<{ url?: unknown }>(
+      this.supportBillingPath(organisationId, `/invoices/${encodeURIComponent(invoiceId)}/pdf`),
+    );
+    if (typeof body.url !== 'string' || body.url === '')
+      throw new Error('The invoice came back with no PDF.');
+
+    return body.url;
+  }
+
+  /** Support's refund of a paid invoice (sc-147456): asked of Paddle at once, or above USD 100 saved as awaiting a second agent. A field's refusal is a 422; Paddle's refusal, or another refund in flight, a 409. The same `key` with the same values answers as the first ask did, and Paddle is not asked twice (sc-166197). */
+  async supportRefund(
+    organisationId: string,
+    invoiceId: string,
+    refund: { how: 'full' | 'part'; amount: string; reason: string },
+    key: string,
+  ): Promise<SupportRefunded> {
+    return asSupportRefunded(
+      await this.post<unknown>(
+        this.supportBillingPath(
+          organisationId,
+          `/invoices/${encodeURIComponent(invoiceId)}/refunds`,
+        ),
+        refund,
+        { headers: { 'Idempotency-Key': key } },
+      ),
+    );
+  }
+
+  /** Another agent approves a waiting refund, and Paddle is asked for it: Paddle's refusal is a 409, and it still waits. */
+  async supportApproveRefund(organisationId: string, id: string): Promise<SupportRefunded> {
+    return asSupportRefunded(
+      await this.post<unknown>(this.supportRefundPath(organisationId, id, 'approve'), {}),
+    );
+  }
+
+  async supportDeclineRefund(
+    organisationId: string,
+    id: string,
+    reason: string,
+  ): Promise<SupportRefunded> {
+    return asSupportRefunded(
+      await this.post<unknown>(this.supportRefundPath(organisationId, id, 'decline'), { reason }),
+    );
+  }
+
+  async supportWithdrawRefund(organisationId: string, id: string): Promise<SupportRefunded> {
+    return asSupportRefunded(
+      await this.post<unknown>(this.supportRefundPath(organisationId, id, 'withdraw'), {}),
+    );
+  }
+
+  private supportRefundPath(organisationId: string, id: string, how: string): string {
+    return this.supportBillingPath(organisationId, `/refunds/${encodeURIComponent(id)}/${how}`);
+  }
+
+  async supportUsage(organisationId: string): Promise<SupportUsage> {
+    return asSupportUsage(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/usage')),
+    );
+  }
+
+  async supportCredits(organisationId: string): Promise<SupportCredits> {
+    return asSupportCredits(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/credits')),
+    );
+  }
+
+  /** Support's grant (sc-147455): applied at once, or above the catalogue's amount saved as awaiting a second agent. A field's refusal is a 422. */
+  async supportGrantCredits(
+    organisationId: string,
+    grant: { credits: string; reason: string },
+  ): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(this.supportBillingPath(organisationId, '/credits/grants'), grant),
+    );
+  }
+
+  /** A credit back against one WhatsApp or SMS use line, named by its key; more than is left on it is a 422. */
+  async supportCreditBack(
+    organisationId: string,
+    creditBack: { line: string; credits: string; reason: string },
+  ): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(
+        this.supportBillingPath(organisationId, '/credits/credit-backs'),
+        creditBack,
+      ),
+    );
+  }
+
+  /** Another agent approves a waiting correction: a 409 with `left` when earlier credit backs left its line too little, and it still waits. */
+  async supportApproveCredits(organisationId: string, id: string): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(this.supportCorrectionPath(organisationId, id, 'approve'), {}),
+    );
+  }
+
+  async supportDeclineCredits(
+    organisationId: string,
+    id: string,
+    reason: string,
+  ): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(this.supportCorrectionPath(organisationId, id, 'decline'), {
+        reason,
+      }),
+    );
+  }
+
+  async supportWithdrawCredits(organisationId: string, id: string): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(this.supportCorrectionPath(organisationId, id, 'withdraw'), {}),
+    );
+  }
+
+  private supportCorrectionPath(organisationId: string, id: string, how: string): string {
+    return this.supportBillingPath(
+      organisationId,
+      `/credits/corrections/${encodeURIComponent(id)}/${how}`,
+    );
+  }
+
+  async supportHeld(organisationId: string): Promise<SupportHeld[]> {
+    return asSupportHeld(await this.get<unknown>(this.supportBillingPath(organisationId, '/held')));
+  }
+
+  /** The Overrides card (sc-147454): what the plan can lift, and the active and ended overrides. */
+  async supportOverrides(organisationId: string): Promise<SupportOverrides> {
+    return asSupportOverrides(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/overrides')),
+    );
+  }
+
+  /** A field's refusal is a 422 under `what`, `value`, `endsOn` or `reason`. */
+  async addSupportOverride(
+    organisationId: string,
+    override: SupportOverrideAdd,
+  ): Promise<SupportOverride> {
+    return asSupportOverride(
+      await this.post<unknown>(this.supportBillingPath(organisationId, '/overrides'), override),
+    );
+  }
+
+  /** A missing reason is a 422 under `reason`; one already ended a 409. */
+  async endSupportOverride(
+    organisationId: string,
+    overrideId: string,
+    reason: string,
+  ): Promise<SupportOverride> {
+    return asSupportOverride(
+      await this.post<unknown>(
+        this.supportBillingPath(organisationId, `/overrides/${encodeURIComponent(overrideId)}/end`),
+        { reason },
+      ),
+    );
+  }
+
+  /** Every published plans version, newest first, marking the one in force and the one this subscription is on (sc-147458). */
+  async supportPlansVersions(organisationId: string): Promise<SupportPlansVersion[]> {
+    return asSupportPlansVersions(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/plans-versions')),
+    );
+  }
+
+  /** Moves this subscription alone onto `to` at once. A 409 with `plansVersion: 'withdrawn'` is a version withdrawn since the list loaded, `plansVersion: 'already_on'` the one it is on; a missing reason a 422. Nothing changes on any of them. */
+  async moveSupportPlansVersion(organisationId: string, to: string, reason: string): Promise<void> {
+    await this.post<unknown>(this.supportBillingPath(organisationId, '/plans-version'), {
+      to,
+      reason,
+    });
+  }
+
+  private supportBillingPath(organisationId: string, card: string): string {
+    return `/api/support/organisations/${encodeURIComponent(organisationId)}/billing${card}`;
+  }
+
   /** Saves a contract once the provider has issued its invoice: a refusal is a 409 whose `reason` is the provider's, a field's problem a 422, and a 500 with `invoice: 'cancelled'` a save that failed after the invoice was issued, which was then cancelled. The same `key` again after a save that finished answers as that save did, with no second invoice (sc-121133). */
   async setUpContract(organisationId: string, contract: ContractSetUp, key: string): Promise<void> {
     await this.post<unknown>(
       `/api/support/organisations/${encodeURIComponent(organisationId)}/contracts`,
       contract,
       { headers: { 'Idempotency-Key': key } },
+    );
+  }
+
+  /** sc-147457: starts the organisation's Enterprise trial; a refusal is a 409 whose detail says why, a missing reason a 422 on `reason`. */
+  async startSupportTrial(organisationId: string, reason: string): Promise<SupportTrialAnswer> {
+    return asSupportTrialAnswer(
+      await this.post<unknown>(
+        `/api/support/organisations/${encodeURIComponent(organisationId)}/trial`,
+        { reason },
+      ),
+    );
+  }
+
+  /** sc-147457: extends the running trial by `days`; a second extension is a 409, days or a reason the API refuses a 422 on the field. */
+  async extendSupportTrial(
+    organisationId: string,
+    days: number,
+    reason: string,
+  ): Promise<SupportTrialAnswer> {
+    return asSupportTrialAnswer(
+      await this.post<unknown>(
+        `/api/support/organisations/${encodeURIComponent(organisationId)}/trial/extension`,
+        { days, reason },
+      ),
     );
   }
 
@@ -2700,6 +3051,15 @@ export class ApiClient {
     );
   }
 
+  /** Message rates (sc-149077): what a message to each country costs, and each coming change. */
+  async messageRates(organisationId: string): Promise<MessageRates> {
+    return asMessageRates(
+      await this.get<unknown>(
+        `/api/orgs/${encodeURIComponent(organisationId)}/billing/message-rates`,
+      ),
+    );
+  }
+
   /** All credit entries (sc-99054), 50 lines a page, each after the line `before` names. */
   async billingCreditEntries(organisationId: string, before?: string): Promise<CreditLinePage> {
     const query = before == null ? '' : `?before=${encodeURIComponent(before)}`;
@@ -2712,15 +3072,47 @@ export class ApiClient {
   }
 
   /** Compare plans (sc-3935), for billing.manage; refused on a contract. */
-  async planComparison(organisationId: string): Promise<PlanComparison> {
-    return asPlanComparison(await this.get<unknown>(this.billingPath(organisationId, 'plans')));
+  async planComparison(
+    organisationId: string,
+    country?: string,
+    signal?: AbortSignal,
+  ): Promise<PlanComparison> {
+    return asPlanComparison(
+      await this.get<unknown>(this.billingPath(organisationId, 'plans'), {
+        ...(country == null ? {} : { query: { country } }),
+        ...(signal == null ? {} : { signal }),
+      }),
+    );
   }
 
   /** Ask an owner: how many owners were emailed the link to Compare plans, which can be none (sc-100169). */
-  async askOwners(organisationId: string, limit: HardLimitKey, eventId?: string): Promise<number> {
+  async askOwners(
+    organisationId: string,
+    limit: HardLimitKey,
+    eventId?: string,
+    needed?: number,
+  ): Promise<number> {
     const body = await this.post<{ owners?: unknown }>(
       `/api/orgs/${encodeURIComponent(organisationId)}/plan-asks`,
-      eventId == null ? { limit } : { limit, eventId },
+      { limit, eventId, needed },
+    );
+
+    return typeof body.owners === 'number' ? body.owners : 0;
+  }
+
+  async askOwnersForEnquiries(organisationId: string): Promise<number> {
+    const body = await this.post<{ owners?: unknown }>(
+      `/api/orgs/${encodeURIComponent(organisationId)}/enquiries/plan-asks`,
+      {},
+    );
+
+    return typeof body.owners === 'number' ? body.owners : 0;
+  }
+
+  async askOwnersForMargin(eventId: string): Promise<number> {
+    const body = await this.post<{ owners?: unknown }>(
+      `/api/events/${encodeURIComponent(eventId)}/budget/margin/plan-asks`,
+      {},
     );
 
     return typeof body.owners === 'number' ? body.owners : 0;
@@ -2841,6 +3233,33 @@ export class ApiClient {
     });
   }
 
+  /** Who Create event may make the event's Lead: the organisation's active Members (sc-31232). */
+  async enquiryLeads(organisationId: string): Promise<EnquiryPerson[]> {
+    const body = await this.get<{ leads: EnquiryPerson[] }>(
+      this.enquiriesPath(organisationId, 'leads'),
+    );
+
+    return body.leads;
+  }
+
+  /** New event's fields and refusals, with `lead` the Member to give the role Lead. Refused `enquiry_not_open` (409), with nothing created, once it is Won or Lost (sc-31232). */
+  /** With `assistantCallId`, the draft a saved field came from: the event is audited as the assistant's proposal (sc-31233). */
+  async createEventFromEnquiry(
+    organisationId: string,
+    enquiryId: string,
+    event: NewEvent,
+    lead: string | null,
+    assistantCallId: string | null = null,
+  ): Promise<{ event: OrganisationEvent; enquiry: Enquiry }> {
+    const body = await this.post<{ event?: unknown; enquiry: Enquiry }>(
+      this.enquiriesPath(organisationId, enquiryId, 'event'),
+      { ...event, lead },
+      assistantCallId == null ? undefined : { headers: { 'Assistant-Call-Id': assistantCallId } },
+    );
+
+    return { event: this.organisationEvent(body), enquiry: body.enquiry };
+  }
+
   async reopenEnquiry(organisationId: string, enquiryId: string): Promise<Enquiry> {
     return this.post<Enquiry>(this.enquiriesPath(organisationId, enquiryId, 'reopen'));
   }
@@ -2921,6 +3340,21 @@ export class ApiClient {
     );
   }
 
+  async agencyPreview(organisationId: string, interval: 'month' | 'year'): Promise<AgencyQuote> {
+    return this.post<AgencyQuote>(this.billingPath(organisationId, 'agency-preview'), { interval });
+  }
+
+  async confirmAgency(
+    organisationId: string,
+    interval: 'month' | 'year',
+    quote: AgencyQuote,
+  ): Promise<AgencyConfirmation> {
+    return this.post<AgencyConfirmation>(this.billingPath(organisationId, 'agency'), {
+      ...quote,
+      interval,
+    });
+  }
+
   /** A pack's hosted checkout (sc-3932), for billing.manage; its credits arrive only by the provider's webhook. */
   async creditPackCheckout(organisationId: string, credits: number): Promise<string> {
     const body = await this.post<{ checkout?: { transactionId?: unknown } }>(
@@ -2958,10 +3392,14 @@ export class ApiClient {
   }
 
   /** The provider's transaction for its hosted checkout (sc-3933); the plan changes only by its webhook. */
-  async planCheckout(organisationId: string, plan: Plan): Promise<string> {
+  async planCheckout(
+    organisationId: string,
+    plan: Plan,
+    interval: 'month' | 'year' = 'month',
+  ): Promise<string> {
     const body = await this.post<{ checkout?: { transactionId?: unknown } }>(
       this.billingPath(organisationId, 'checkout'),
-      { plan, interval: 'month' },
+      { plan, interval },
     );
     const transactionId = body.checkout?.transactionId;
 
@@ -2984,12 +3422,17 @@ export class ApiClient {
   }
 
   /** Downgrade or Cancel plan, at the period's end. */
-  async schedulePlanChange(organisationId: string, plan: Plan): Promise<void> {
-    await this.put(this.billingPath(organisationId, 'scheduled-change'), { plan });
+  async schedulePlanChange(
+    organisationId: string,
+    plan: Plan,
+    interval?: 'month' | 'year',
+  ): Promise<void> {
+    await this.put(this.billingPath(organisationId, 'scheduled-change'), { plan, interval });
   }
 
-  async keepPlan(organisationId: string): Promise<void> {
-    await this.delete(this.billingPath(organisationId, 'scheduled-change'));
+  async keepPlan(organisationId: string, scheduled?: Plan): Promise<void> {
+    const path = this.billingPath(organisationId, 'scheduled-change');
+    await this.delete(scheduled === 'solo' ? `${path}?plan=solo` : path);
   }
 
   /** Tax and invoices' Tax ID (sc-3940), for billing.read. */
@@ -3384,11 +3827,178 @@ export class ApiClient {
     );
   }
 
+  /** One turn about an event (sc-3982): refused `assistant_not_offered` or `assistant_off` (403), `assistant_unavailable` or `assistant_busy` (503), `assistant_refused` (422), 429 with Retry-After, or 500 when it could not answer. */
+  async askAssistant(eventId: string, ask: AssistantAsk): Promise<AssistantAnswer> {
+    const answer = asAssistantAnswer(
+      await this.post<unknown>(`/api/assistant/events/${encodeURIComponent(eventId)}/chat`, ask),
+    );
+
+    if (answer == null) {
+      throw new Error(
+        'The API answered /api/assistant/events/{id}/chat in a shape this client does not know. Check AssistantController in services/api.',
+      );
+    }
+
+    return answer;
+  }
+
+  /** The tools a turn in this context is offered, and the drafting meter (sc-79, sc-3989). */
+  async assistantTools(eventId: string, context: string): Promise<AssistantTools> {
+    const tools = asAssistantTools(
+      await this.get<unknown>(`/api/assistant/events/${encodeURIComponent(eventId)}/tools`, {
+        query: { context },
+      }),
+    );
+
+    if (tools == null) {
+      throw new Error(
+        'The API answered /api/assistant/events/{id}/tools in a shape this client does not know. Check AssistantToolController in services/api.',
+      );
+    }
+
+    return tools;
+  }
+
+  /** Runs the tool a chat answer asked for: `drafting_off` when a propose call finds no draft left. */
+  async callAssistantTool(eventId: string, run: AssistantToolRun): Promise<unknown> {
+    const body = await this.post<{ data?: { result?: unknown } }>(
+      `/api/assistant/events/${encodeURIComponent(eventId)}/tools/call`,
+      run,
+    );
+
+    return body.data?.result ?? null;
+  }
+
+  /** The assistant's seats, table by table, all or none each (sc-3993): `seating_proposal_changed` when the one table named changed. */
+  async acceptAssistantSeats(
+    eventId: string,
+    callId: string,
+    tables: readonly AssistantSeatsTable[],
+  ): Promise<ProposalAccepted> {
+    return this.movedOf(
+      await this.post(
+        `${this.seatingPath(eventId)}/assistant/accept`,
+        { tables },
+        { headers: { 'Assistant-Call-Id': callId } },
+      ),
+      asProposalAccepted,
+    );
+  }
+
+  async recordProposalOutcome(interactionId: string, outcome: ProposalOutcome): Promise<void> {
+    await this.put<unknown>(
+      `/api/assistant/interactions/${encodeURIComponent(interactionId)}/outcome`,
+      { outcome },
+    );
+  }
+
+  /** The same turn as it is written (sc-3988): refused before it starts as askAssistant is; once started, an `error` event throws the same ApiError, a dropped stream AssistantCutOff, and aborting `signal` is Stop. */
+  async streamAssistant(
+    eventId: string,
+    ask: AssistantAsk,
+    onText: (fragment: string, references: AssistantAnswer['references']) => void,
+    signal: AbortSignal,
+  ): Promise<AssistantAnswer> {
+    const response = await this.answered(
+      `/api/assistant/events/${encodeURIComponent(eventId)}/chat`,
+      { method: 'POST', body: ask, headers: { Accept: 'text/event-stream' }, signal },
+    );
+
+    if (response.body == null) {
+      throw new Error('The API streamed /api/assistant/events/{id}/chat with no body.');
+    }
+
+    return readAssistantStream(
+      response.body,
+      onText,
+      (problem) => new ApiError(problem as unknown as Problem, response),
+    );
+  }
+
+  /** The tools a turn in the organisation's `context` is offered, and the drafting meter, read fresh on every call (sc-3989). */
+  async assistantOrganisationTools(
+    organisationId: string,
+    context: string,
+  ): Promise<AssistantTools> {
+    const tools = asAssistantTools(
+      await this.get<unknown>(
+        `/api/assistant/organisations/${encodeURIComponent(organisationId)}/tools`,
+        { query: { context } },
+      ),
+    );
+    if (tools == null)
+      throw new Error(
+        'The API answered /api/assistant/organisations/{id}/tools in a shape this client does not know. Check AssistantToolController in services/api.',
+      );
+
+    return tools;
+  }
+
+  /** A turn in the organisation's conversation that asks for a tool: null when it answered in words. Refused as askAssistant is, and `drafting_off` (403) in a context whose every turn is a draft. */
+  async askAssistantForCall(
+    organisationId: string,
+    ask: AssistantAsk,
+    signal?: AbortSignal,
+  ): Promise<AssistantToolCall | null> {
+    const answer = asAssistantAnswer(
+      await this.post<unknown>(
+        `/api/assistant/organisations/${encodeURIComponent(organisationId)}/chat`,
+        ask,
+        signal == null ? undefined : { signal },
+      ),
+    );
+    if (answer == null)
+      throw new Error(
+        'The API answered /api/assistant/organisations/{id}/chat in a shape this client does not know. Check AssistantController in services/api.',
+      );
+
+    return answer.toolCall;
+  }
+
+  /** Runs `propose_event` for the call the chat asked for (sc-31233): the parts New event takes, each checked. */
+  async proposeEvent(
+    organisationId: string,
+    sessionId: string,
+    call: AssistantToolCall,
+    signal?: AbortSignal,
+  ): Promise<ProposedEvent> {
+    const proposed = asProposedEvent(
+      await this.post<unknown>(
+        `/api/assistant/organisations/${encodeURIComponent(organisationId)}/tools/call`,
+        { sessionId, callId: call.callId, name: call.name, args: call.args },
+        signal == null ? undefined : { signal },
+      ),
+    );
+    if (proposed == null)
+      throw new Error(
+        'The API answered /api/assistant/organisations/{id}/tools/call in a shape this client does not know. Check EnquiryDraft in services/api.',
+      );
+
+    return proposed;
+  }
+
   /** Data and control › Assistant (sc-3991): any member reads it. */
   async assistantSwitch(organisationId: string): Promise<AssistantSwitch> {
     return this.readAssistantSwitch(
       await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/assistant`),
     );
+  }
+
+  /** The same switch read through an event, by anyone who holds it, an outside holder included (sc-169463). */
+  async eventAssistantSwitch(eventId: string): Promise<{ on: boolean }> {
+    const raw = await this.get<unknown>(
+      `/api/assistant/events/${encodeURIComponent(eventId)}/switch`,
+    );
+    const on =
+      typeof raw === 'object' && raw != null ? (raw as Record<string, unknown>).on : undefined;
+
+    if (typeof on !== 'boolean') {
+      throw new Error(
+        'The API answered /api/assistant/events/{id}/switch in a shape this client does not know. Check EventAssistantSwitchController in services/api.',
+      );
+    }
+
+    return { on };
   }
 
   /** The Owner's alone: `owner_required` to an Admin or a Member. */
@@ -3504,11 +4114,12 @@ export class ApiClient {
     return page;
   }
 
-  /** sc-390: the caller its Owner, as `organisations()` lists it. Refused `too_many_attempts` past five an hour. */
+  /** sc-390: the caller its Owner, as `organisations()` lists it. Refused `too_many_attempts` past five an hour. `termsAccepted` is the effective date of the Terms the walk showed over Create organisation (sc-150522); while Terms are in force, any other is refused `terms_not_accepted` (sc-158263). */
   async createOrganisation(organisation: {
     name: string;
     countryCode: string;
     timezone: string;
+    termsAccepted?: string | null;
   }): Promise<Membership> {
     const body = await this.post<{ organisation?: unknown }>('/api/orgs', organisation);
     const membership = asMembership(body?.organisation);
@@ -3818,6 +4429,15 @@ export class ApiClient {
     );
   }
 
+  /** The enquiry the event was made from, or null: none, not one the caller sees, or the organisation off Enterprise (sc-31232). */
+  async eventEnquiry(eventId: string): Promise<EventEnquiry | null> {
+    const body = await this.get<{ fromEnquiry?: EventEnquiry | null }>(
+      `/api/events/${encodeURIComponent(eventId)}`,
+    );
+
+    return body.fromEnquiry ?? null;
+  }
+
   /** Everyone with a role on the event (sc-29912), read by everyone on it and by Owners and Admins, with its Owners' and Admins' names, each under their role. */
   async eventPeople(eventId: string): Promise<EventPeople> {
     const raw = await this.get<{
@@ -4091,6 +4711,65 @@ export class ApiClient {
     return this.seatingOf(await this.delete<{ seating?: unknown }>(this.seatingPath(eventId)));
   }
 
+  /** The organisation's saved rooms (sc-4718); refused 403 without seating.manage. */
+  async seatingLayouts(organisationId: string): Promise<SeatingLayouts> {
+    const layouts = asSeatingLayouts(await this.get<unknown>(this.layoutsPath(organisationId)));
+
+    if (layouts == null) throw new Error(LAYOUT_SHAPE);
+
+    return layouts;
+  }
+
+  /** Saves the event's room, never its guests. Refused `validation_failed` on `name`, and 409 `seating_layout_limit`. */
+  async saveSeatingLayout(eventId: string, name: string): Promise<SeatingLayout> {
+    return this.layoutOf(
+      await this.post<{ layout?: unknown }>(
+        `/api/events/${encodeURIComponent(eventId)}/seating-layouts`,
+        { name },
+      ),
+    );
+  }
+
+  /** Refused `validation_failed` on `name`. */
+  async renameSeatingLayout(
+    organisationId: string,
+    layoutId: string,
+    name: string,
+  ): Promise<SeatingLayout> {
+    return this.layoutOf(
+      await this.patch<{ layout?: unknown }>(this.layoutPath(organisationId, layoutId), { name }),
+    );
+  }
+
+  async deleteSeatingLayout(organisationId: string, layoutId: string): Promise<void> {
+    await this.delete<unknown>(this.layoutPath(organisationId, layoutId));
+  }
+
+  /** The event's plan as a copy of the layout, nobody seated. Refused 409 `seating_plan_exists` once the event has a plan. */
+  async startSeatingPlanFromLayout(eventId: string, layoutId: string): Promise<Seating> {
+    return this.seatingOf(
+      await this.post<{ seating?: unknown }>(`${this.seatingPath(eventId)}/from-layout`, {
+        layoutId,
+      }),
+    );
+  }
+
+  private layoutOf(body: { layout?: unknown }): SeatingLayout {
+    const layout = asSeatingLayout(body.layout);
+
+    if (layout == null) throw new Error(LAYOUT_SHAPE);
+
+    return layout;
+  }
+
+  private layoutsPath(organisationId: string): string {
+    return `/api/orgs/${encodeURIComponent(organisationId)}/seating-layouts`;
+  }
+
+  private layoutPath(organisationId: string, layoutId: string): string {
+    return `${this.layoutsPath(organisationId)}/${encodeURIComponent(layoutId)}`;
+  }
+
   /** With no colour, the least used. Refused `validation_failed` on `name`, and 409 `seating_section_limit`. */
   async addSeatingSection(
     eventId: string,
@@ -4126,10 +4805,30 @@ export class ApiClient {
   }
 
   /** Moves, turns and resizes, saved all or nothing; 412 with `stale` naming each item a colleague changed since its `version`, and `validation_failed` beside `items[n]` for one left outside the room. */
-  async arrangeSeating(eventId: string, items: SeatingArrangement[]): Promise<Seating> {
-    return this.seatingOf(
-      await this.patch<{ seating?: unknown }>(`${this.seatingPath(eventId)}/furniture`, { items }),
+  async arrangeSeating(
+    eventId: string,
+    items: SeatingArrangement[],
+    token?: string,
+  ): Promise<
+    Seating & { arrangement?: { replayed: boolean; versions: SeatingArrangementVersion[] } }
+  > {
+    const body = await this.patch<{ seating?: unknown; arrangement?: unknown }>(
+      `${this.seatingPath(eventId)}/furniture`,
+      { items },
+      token == null ? undefined : { headers: { 'Idempotency-Key': token } },
     );
+    const seating = this.seatingOf(body);
+    if (body.arrangement == null) return seating;
+    return { ...seating, arrangement: seatingArrangementSave(body.arrangement) };
+  }
+
+  async confirmSeatingArrangements(eventId: string, tokens: string[], signal: AbortSignal) {
+    const body = await this.post<{ seating?: unknown; saves?: unknown }>(
+      `${this.seatingPath(eventId)}/furniture/confirm`,
+      { tokens },
+      { signal },
+    );
+    return { seating: this.seatingOf(body), saves: confirmedSeatingArrangements(body.saves) };
   }
 
   /** Renames tables in one step, all or nothing (sc-4717's Renumber); `validation_failed` beside `items[n].name` for a name a table outside the step keeps, 412 with `stale` as for a move. */
@@ -4516,9 +5215,11 @@ export class ApiClient {
   async textStaffLink(
     eventId: string,
     staffId: string,
+    rates: string | null = null,
   ): Promise<{ result: StaffTextResult; staff: StaffEntry }> {
     const body = await this.post<{ result?: unknown; staff?: unknown }>(
       `${this.staffPath(eventId)}/${encodeURIComponent(staffId)}/link/text`,
+      rates == null ? undefined : { rates },
     );
 
     return { result: this.staffTextResultOf(body.result), staff: this.staffAnswerOf(body).staff };
@@ -4531,9 +5232,16 @@ export class ApiClient {
     );
   }
 
-  /** Texts everyone owed a link as the press finds them, answered with the whole roster. */
-  async textStaffLinks(eventId: string): Promise<{ result: StaffTextResult; staff: StaffEntry[] }> {
-    const body = await this.post<{ result?: unknown }>(`${this.staffPath(eventId)}/link-texts`);
+  /** Texts everyone owed a link as the press finds them, answered with the whole roster. `unpricedOnly` texts nobody and records why on the rows of those with no price, for a check that found only them. */
+  async textStaffLinks(
+    eventId: string,
+    rates: string | null = null,
+    unpricedOnly = false,
+  ): Promise<{ result: StaffTextResult; staff: StaffEntry[] }> {
+    const body = await this.post<{ result?: unknown }>(
+      `${this.staffPath(eventId)}/link-texts`,
+      staffTextPress(rates, unpricedOnly),
+    );
 
     return { result: this.staffTextResultOf(body.result), staff: this.staffRosterOf(body) };
   }
@@ -4578,14 +5286,16 @@ export class ApiClient {
     );
   }
 
-  /** Texts the briefing to everyone in the scope as the press finds them, answered with the whole roster and the people held for credits. */
+  /** Texts the briefing to everyone in the scope as the press finds them, answered with the whole roster and the people held for credits. `unpricedOnly` as for textStaffLinks. */
   async sendBriefingTexts(
     eventId: string,
     scope: BriefingTextScope,
+    rates: string | null = null,
+    unpricedOnly = false,
   ): Promise<BriefingTextSent & { staff: StaffEntry[] }> {
     const body = await this.post<unknown>(
       `/api/events/${encodeURIComponent(eventId)}/briefing/texts`,
-      { scope },
+      { scope, ...staffTextPress(rates, unpricedOnly) },
     );
 
     return { ...this.briefingTextSentOf(body), staff: this.staffRosterOf(body) };
@@ -4604,9 +5314,12 @@ export class ApiClient {
   async sendBriefingTextAgain(
     eventId: string,
     staffId: string,
+    rates: string | null = null,
+    unpricedOnly = false,
   ): Promise<BriefingTextSent & { staff: StaffEntry }> {
     const body = await this.post<{ staff?: unknown }>(
       `${this.staffPath(eventId)}/${encodeURIComponent(staffId)}/briefing/text`,
+      staffTextPress(rates, unpricedOnly),
     );
 
     return { ...this.briefingTextSentOf(body), staff: this.staffAnswerOf(body).staff };
@@ -5017,7 +5730,7 @@ export class ApiClient {
     eventId: string,
     courseId: string,
     dish: { libraryDishId: string } | (DishDetails & { onlyForEvent: boolean }),
-    askAgain = false,
+    askAgain: boolean | string = false,
   ): Promise<MenuChange> {
     return this.menuOf(
       await this.post<unknown>(
@@ -5027,19 +5740,27 @@ export class ApiClient {
     );
   }
 
-  /** The event's copy only. Without `askAgain`, a change that asks guests to pick again (sc-3913) is refused 409 `menu_change_asks`, as every change below is. */
+  /** The event's copy only. Without `askAgain`, a change that asks guests to pick again (sc-3913) is refused 409 `menu_change_asks`, as every change below is. Without `cost` the Cost per cover stays as it was; one in another currency is refused 422 naming the event's `currency` (sc-100). */
   async changeMenuDish(
     eventId: string,
     dishId: string,
-    details: Omit<DishDetails, 'lastPrice' | 'allowShared'> & { items?: MenuItem[] },
-    askAgain = false,
+    details: Omit<DishDetails, 'lastPrice' | 'allowShared'> & {
+      items?: MenuItem[];
+      cost?: DishPrice | null;
+      toLibrary?: boolean;
+    },
+    askAgain: boolean | string = false,
   ): Promise<MenuChange> {
     return this.menuOf(
       await this.put<unknown>(asking(this.menuDishPath(eventId, dishId), askAgain), details),
     );
   }
 
-  async removeMenuDish(eventId: string, dishId: string, askAgain = false): Promise<MenuChange> {
+  async removeMenuDish(
+    eventId: string,
+    dishId: string,
+    askAgain: boolean | string = false,
+  ): Promise<MenuChange> {
     return this.menuOf(
       await this.delete<unknown>(asking(this.menuDishPath(eventId, dishId), askAgain)),
     );
@@ -5050,7 +5771,7 @@ export class ApiClient {
     eventId: string,
     dishId: string,
     variants: VariantDetails[],
-    askAgain = false,
+    askAgain: boolean | string = false,
   ): Promise<MenuChange> {
     return this.menuOf(
       await this.post<unknown>(asking(`${this.menuDishPath(eventId, dishId)}/variants`, askAgain), {
@@ -5064,7 +5785,7 @@ export class ApiClient {
     eventId: string,
     variantId: string,
     details: VariantDetails,
-    askAgain = false,
+    askAgain: boolean | string = false,
   ): Promise<MenuChange> {
     return this.menuOf(
       await this.put<unknown>(asking(this.menuVariantPath(eventId, variantId), askAgain), details),
@@ -5075,11 +5796,16 @@ export class ApiClient {
   async removeMenuVariant(
     eventId: string,
     variantId: string,
-    askAgain = false,
+    askAgain: boolean | string = false,
   ): Promise<MenuChange> {
     return this.menuOf(
       await this.delete<unknown>(asking(this.menuVariantPath(eventId, variantId), askAgain)),
     );
+  }
+
+  /** Costs (sc-164045): every Cost sent saved together, or none. Refused 422 with a violation on `costs.N.cost` and the event's `currency`; 403 without budget.read. */
+  async changeMenuCosts(eventId: string, costs: MenuCostSent[]): Promise<MenuChange> {
+    return this.menuOf(await this.put<unknown>(`${this.menuPath(eventId)}/costs`, { costs }));
   }
 
   private menuVariantPath(eventId: string, variantId: string): string {
@@ -5091,7 +5817,7 @@ export class ApiClient {
     eventId: string,
     dishId: string,
     details: ChoiceDetails,
-    askAgain = false,
+    askAgain: boolean | string = false,
   ): Promise<MenuChange> {
     return this.menuOf(
       await this.post<unknown>(
@@ -5106,14 +5832,18 @@ export class ApiClient {
     eventId: string,
     choiceId: string,
     details: ChoiceDetails,
-    askAgain = false,
+    askAgain: boolean | string = false,
   ): Promise<MenuChange> {
     return this.menuOf(
       await this.put<unknown>(asking(this.menuChoicePath(eventId, choiceId), askAgain), details),
     );
   }
 
-  async removeMenuChoice(eventId: string, choiceId: string, askAgain = false): Promise<MenuChange> {
+  async removeMenuChoice(
+    eventId: string,
+    choiceId: string,
+    askAgain: boolean | string = false,
+  ): Promise<MenuChange> {
     return this.menuOf(
       await this.delete<unknown>(asking(this.menuChoicePath(eventId, choiceId), askAgain)),
     );
@@ -5135,6 +5865,19 @@ export class ApiClient {
     return this.picksOf(await this.get<unknown>(`${this.menuPath(eventId)}/picks`));
   }
 
+  /** Dietary needs (sc-3916): refused 403 without menu.read; no one is named without guests.manage. */
+  async menuNeeds(eventId: string): Promise<MenuNeeds> {
+    const body = await this.get<{ needs?: unknown }>(`${this.menuPath(eventId)}/needs`);
+    const needs = asMenuNeeds(body?.needs);
+
+    if (needs == null)
+      throw new Error(
+        'The API answered the dietary needs in a shape this client does not know. Check RoomNeeds in services/api.',
+      );
+
+    return needs;
+  }
+
   /** An event's messages to its guests and its automatic sends, each newest first (sc-3942, sc-3974): refused 403 without messages.read. */
   async guestMessages(
     eventId: string,
@@ -5148,14 +5891,16 @@ export class ApiClient {
     return { messages: body.messages ?? [], automatic: body.automatic ?? [] };
   }
 
-  /** A day's Reminders to answer and every guest in its audience (sc-3974); 404 when that day sent nothing. */
+  /** A day's Reminders to answer (sc-3974), or with `before-you-come` the event's Before you come (sc-4329), and every guest in its audience; 404 when it sent nothing. */
   async automaticSend(
     eventId: string,
     day: string,
     { signal }: { signal?: AbortSignal | undefined } = {},
   ): Promise<AutomaticSendDetails> {
     const body = await this.get<{ send: AutomaticSendDetails }>(
-      `${this.messagesPath(eventId)}/automatic/reminders/${encodeURIComponent(day)}`,
+      day === 'before-you-come'
+        ? `${this.messagesPath(eventId)}/automatic/before-you-come`
+        : `${this.messagesPath(eventId)}/automatic/reminders/${encodeURIComponent(day)}`,
       signal == null ? undefined : { signal },
     );
 
@@ -5181,6 +5926,30 @@ export class ApiClient {
     );
   }
 
+  /** Reminders to answer also by SMS (sc-163997): 403 without messages.manage, 409 `event_state_invalid` while a draft. */
+  async switchAnswerReminderTexts(eventId: string, on: boolean): Promise<AutomaticMessages> {
+    return this.put<AutomaticMessages>(
+      `/api/events/${encodeURIComponent(eventId)}/automatic-messages/reminders/texts`,
+      { on },
+    );
+  }
+
+  /** Before you come on or off (sc-4329): 403 without messages.manage, 409 `event_state_invalid` while a draft. */
+  async switchBeforeYouCome(eventId: string, on: boolean): Promise<AutomaticMessages> {
+    return this.put<AutomaticMessages>(
+      `/api/events/${encodeURIComponent(eventId)}/automatic-messages/before-you-come`,
+      { on },
+    );
+  }
+
+  /** Before you come also by SMS and WhatsApp (sc-4329): 403 without messages.manage, 409 `event_state_invalid` while a draft. */
+  async switchBeforeYouComeTexts(eventId: string, on: boolean): Promise<AutomaticMessages> {
+    return this.put<AutomaticMessages>(
+      `/api/events/${encodeURIComponent(eventId)}/automatic-messages/before-you-come/texts`,
+      { on },
+    );
+  }
+
   /** One message and each delivery's state; the addresses only with guests.manage. */
   async guestMessage(
     eventId: string,
@@ -5195,10 +5964,89 @@ export class ApiClient {
     return body.message;
   }
 
+  /** Tell on WhatsApp's numbers and texts (sc-115363); 403 without guests.manage, 409 on an event that can't send. */
+  async guestMessageWhatsApp(eventId: string, messageId: string): Promise<GuestMessageWhatsApp> {
+    const body = await this.get<{ guests: GuestMessageWhatsApp }>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/whatsapp`,
+    );
+
+    return body.guests;
+  }
+
+  /** Mark as told in person (sc-3966): it sends nothing, so it works on an event that can't send; 403 without messages.manage. */
+  async markGuestMessageTold(eventId: string, messageId: string, guestId: string): Promise<void> {
+    await this.put<unknown>(this.toldPath(eventId, messageId, guestId));
+  }
+
+  async undoGuestMessageTold(eventId: string, messageId: string, guestId: string): Promise<void> {
+    await this.delete<unknown>(this.toldPath(eventId, messageId, guestId));
+  }
+
+  /** Try SMS instead's cost before anything goes (sc-3966); 409 once it is no longer offered, or the event can't send. */
+  trySmsCheck(eventId: string, messageId: string, guestId: string): Promise<TrySmsCheck> {
+    return this.post<TrySmsCheck>(`${this.trySmsPath(eventId, messageId, guestId)}/check`, {});
+  }
+
+  /** Send by SMS: Soirely's notice by text to that one guest, at the prices its check showed. */
+  trySms(
+    eventId: string,
+    messageId: string,
+    guestId: string,
+    rates: string | null | undefined,
+  ): Promise<GuestMessageSent> {
+    return this.post<GuestMessageSent>(this.trySmsPath(eventId, messageId, guestId), {
+      rates: rates ?? null,
+    });
+  }
+
+  /** Resend to the {n} not reached's check, or Send to {name} again's with a `guestId` (sc-3966); 409 when nobody is left to send to, or the event can't send. */
+  resendCheck(
+    eventId: string,
+    messageId: string,
+    channels: GuestMessageChannel[],
+    guestId: string | null = null,
+  ): Promise<ResendCheck> {
+    return this.post<ResendCheck>(`${this.resendPath(eventId, messageId)}/check`, {
+      channels,
+      guestId,
+    });
+  }
+
+  /** Soirely's notice again to whoever the message has not reached, or to one guest, on the channels picked; each delivery is a new one for the meter. */
+  resend(
+    eventId: string,
+    messageId: string,
+    channels: GuestMessageChannel[],
+    guestId: string | null,
+    rates: string | null | undefined,
+  ): Promise<GuestMessageSent> {
+    return this.post<GuestMessageSent>(this.resendPath(eventId, messageId), {
+      channels,
+      guestId,
+      rates: rates ?? null,
+    });
+  }
+
+  private resendPath(eventId: string, messageId: string): string {
+    return `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/resend`;
+  }
+
+  private trySmsPath(eventId: string, messageId: string, guestId: string): string {
+    return `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/try-sms/${encodeURIComponent(guestId)}`;
+  }
+
+  private toldPath(eventId: string, messageId: string, guestId: string): string {
+    return `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/told/${encodeURIComponent(guestId)}`;
+  }
+
   /** Choose guests (sc-3942): every guest a message can go to, A to Z, each flagged with why email can't tell them. */
-  async guestMessageGuests(eventId: string): Promise<PickableGuest[]> {
+  async guestMessageGuests(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<PickableGuest[]> {
     const body = await this.get<{ guests?: PickableGuest[] }>(
       `${this.messagesPath(eventId)}/guests`,
+      signal == null ? undefined : { signal },
     );
 
     return body.guests ?? [];
@@ -5209,9 +6057,11 @@ export class ApiClient {
     eventId: string,
     guestId: string,
     kind: GuestMessageKind = 'message',
+    { signal }: { signal?: AbortSignal } = {},
   ): Promise<GuestMessagePreview> {
     return this.get<GuestMessagePreview>(
       `${this.messagesPath(eventId)}/preview/${encodeURIComponent(guestId)}${kind === 'invitation' ? '?kind=invitation' : ''}`,
+      signal == null ? undefined : { signal },
     );
   }
 
@@ -5226,16 +6076,75 @@ export class ApiClient {
     return this.post<GuestMessageCheck>(`${this.messagesPath(eventId)}/check`, input);
   }
 
-  /** Make live's offer (sc-3971): Soirely's invitation to every guest Not yet invited, by email and SMS. 422 `invitation_unreachable` with `count` when no channel reaches anybody. */
+  /** Guests have not been told yet (sc-4330): what each change goes to, worked out from what each guest was last told. */
+  async untoldChanges(
+    eventId: string,
+    scope?: ChangeNoticeScope,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<UntoldChanges> {
+    const query = new URLSearchParams();
+    if (scope != null) query.set('kind', scope.kind);
+    if (scope?.kind === 'link') query.set('guestId', scope.guestId);
+    if (scope?.kind === 'menu') query.set('noticeId', scope.noticeId);
+    const body = await this.get<UntoldChanges | null>(
+      scope == null ? this.noticesPath(eventId) : `${this.noticesPath(eventId)}?${query}`,
+      signal == null ? undefined : { signal },
+    );
+    if (
+      body == null ||
+      !Array.isArray(body.items) ||
+      typeof body.guests !== 'number' ||
+      (body.name !== null && typeof body.name !== 'string')
+    ) {
+      throw new Error('The API answered with an invalid untold changes response.');
+    }
+
+    return body;
+  }
+
+  changeNoticeCheck(eventId: string, scope?: ChangeNoticeScope): Promise<ChangeNoticeCheck> {
+    return this.post<ChangeNoticeCheck>(this.noticesPath(eventId), { confirm: false, ...scope });
+  }
+
+  /** Each guest gets only what they have not been told, so the same `key`, or another host's press, tells nobody twice. The note goes on each guest's page only. */
+  sendChangeNotice(
+    eventId: string,
+    key: string,
+    note: string,
+    rates: string | null = null,
+    scope?: ChangeNoticeScope,
+  ): Promise<ChangeNoticeSent> {
+    return this.post<ChangeNoticeSent>(
+      this.noticesPath(eventId),
+      { confirm: true, note, ...scope, ...(rates == null ? {} : { rates }) },
+      { headers: { 'Idempotency-Key': key } },
+    );
+  }
+
+  dismissChanges(eventId: string): Promise<void> {
+    return this.post<void>(`${this.noticesPath(eventId)}/dismiss`);
+  }
+
+  /** Make live's offer (sc-3971): Soirely's invitation to every guest Not yet invited, by email, SMS and WhatsApp. 422 `invitation_unreachable` with `count` when no channel reaches anybody. */
   invitationOfferCheck(eventId: string): Promise<GuestMessageCheck> {
     return this.post<GuestMessageCheck>(`${this.messagesPath(eventId)}/check`, INVITATION_OFFER);
   }
 
   /** Send them: at once, with no note. The same `key` again answers as the send it first made, so a retry after a lost answer invites nobody twice. */
-  sendInvitationOffer(eventId: string, key: string): Promise<GuestMessageSent> {
+  sendInvitationOffer(
+    eventId: string,
+    key: string,
+    rates: string | null = null,
+    remindersBySms = false,
+  ): Promise<GuestMessageSent> {
     return this.post<GuestMessageSent>(
       this.messagesPath(eventId),
-      { ...INVITATION_OFFER, goes: 'now' },
+      {
+        ...INVITATION_OFFER,
+        goes: 'now',
+        ...(rates == null ? {} : { rates }),
+        ...(remindersBySms ? { remindersBySms } : {}),
+      },
       { headers: { 'Idempotency-Key': key } },
     );
   }
@@ -5245,8 +6154,14 @@ export class ApiClient {
     return this.post<AudienceMatch>(`${this.messagesPath(eventId)}/audience`, { conditions });
   }
 
-  audienceBook(eventId: string): Promise<AudienceBook> {
-    return this.get<AudienceBook>(`${this.messagesPath(eventId)}/audiences`);
+  audienceBook(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<AudienceBook> {
+    return this.get<AudienceBook>(
+      `${this.messagesPath(eventId)}/audiences`,
+      signal == null ? undefined : { signal },
+    );
   }
 
   /** 422 on a blank or too long name, 409 on a used one or a 21st. */
@@ -5286,15 +6201,15 @@ export class ApiClient {
     eventId: string,
     input: GuestMessageInput,
     key?: string,
-  ): Promise<GuestMessageSent> {
-    return this.post<GuestMessageSent>(
+  ): Promise<GuestMessageSent & { sentAt: string }> {
+    return this.post<GuestMessageSent & { sentAt: string }>(
       this.messagesPath(eventId),
       input.goes === 'countdown' ? { ...input, pressedAt: this.pressedAt() } : input,
       key == null ? undefined : { headers: { 'Idempotency-Key': key } },
     );
   }
 
-  /** The countdown is on the host's screen (sc-134137): the ten seconds run from now, never past the time it was due; answers when it now goes. 409 once it has gone, 404 once it has been cancelled. */
+  /** The countdown is on the host's screen (sc-134137): its ten seconds run from the first time Soirely hears so, and a report again answers that same end. 409 once it has gone, 404 once it has been cancelled. */
   async startGuestMessageCountdown(eventId: string, messageId: string): Promise<string> {
     const body = await this.post<{ sendsAt: string }>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/countdown`,
@@ -5303,11 +6218,15 @@ export class ApiClient {
     return body.sendsAt;
   }
 
-  /** Cancel in the ten seconds (sc-3963): nothing goes; 409 once it has. */
-  async stopGuestMessageCountdown(eventId: string, messageId: string): Promise<void> {
-    await this.delete<unknown>(
+  async stopGuestMessageCountdown(
+    eventId: string,
+    messageId: string,
+  ): Promise<GuestMessageDetails | undefined> {
+    const body = await this.delete<{ message: GuestMessageDetails } | undefined>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/countdown`,
     );
+
+    return body?.message;
   }
 
   /** Cancel… on a Scheduled message; 409 with `state` once it has gone, been cancelled or was too late. */
@@ -5324,21 +6243,22 @@ export class ApiClient {
     );
   }
 
-  /** Send now on a Scheduled message: into its ten seconds, which start when its countdown shows, and it goes by the time answered all the same. */
+  /** Send now on a Scheduled message: into its ten seconds, which start when its countdown shows, and it goes by the time answered all the same. It answers the message as a read gives it, so its countdown shows from the answer. */
   /** `without` is a Send without on its check (sc-114844): ticked paid channels left out, put back if the ten seconds are cancelled. */
   async sendGuestMessageNow(
     eventId: string,
     messageId: string,
     without: GuestMessageChannel[] = [],
-  ): Promise<string> {
-    const body = await this.post<{ sendsAt: string }>(
+    rates: string | null = null,
+  ): Promise<{ sendsAt: string; message: GuestMessageDetails }> {
+    return this.post<{ sendsAt: string; message: GuestMessageDetails }>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/send-now`,
-      without.length > 0
-        ? { without, pressedAt: this.pressedAt() }
-        : { pressedAt: this.pressedAt() },
+      {
+        ...(without.length > 0 ? { without } : {}),
+        ...(rates == null ? {} : { rates }),
+        pressedAt: this.pressedAt(),
+      },
     );
-
-    return body.sendsAt;
   }
 
   /** Now on Soirely's clock, as this page reads it. */
@@ -5368,6 +6288,116 @@ export class ApiClient {
       token: typeof body.token === 'string' ? body.token : '',
       expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : '',
     };
+  }
+
+  conversations(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<ConversationList> {
+    return this.get<ConversationList>(
+      this.conversationsPath(eventId),
+      signal == null ? undefined : { signal },
+    );
+  }
+
+  /** The Messages count: guests waiting, and senders not matched beside it. */
+  conversationCounts(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<ConversationCounts> {
+    return this.get<ConversationCounts>(
+      `${this.conversationsPath(eventId)}/counts`,
+      signal == null ? undefined : { signal },
+    );
+  }
+
+  /** A guest's (`guest:{id}`) or a sender not matched's (`sender:{id}`) conversation. */
+  conversation(
+    eventId: string,
+    key: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<Conversation> {
+    return this.get<Conversation>(
+      `${this.conversationsPath(eventId)}/${encodeURIComponent(key)}`,
+      signal == null ? undefined : { signal },
+    );
+  }
+
+  setConversationPageWriting(
+    eventId: string,
+    key: string,
+    stopped: boolean,
+  ): Promise<{ stop: PageWritingStop | null }> {
+    return this.put(`${this.conversationsPath(eventId)}/${encodeURIComponent(key)}/page-writing`, {
+      stopped,
+    });
+  }
+
+  /** Mark as done, and with `false` Mark as waiting; 403 without messages.manage. */
+  async markConversationDone(eventId: string, key: string, done = true): Promise<void> {
+    const path = `${this.conversationsPath(eventId)}/${encodeURIComponent(key)}/done`;
+
+    await (done ? this.put<unknown>(path) : this.delete<unknown>(path));
+  }
+
+  /** Choose the guest on a sender not matched: This is {guest}. */
+  async chooseConversationGuest(eventId: string, senderId: string, guestId: string): Promise<void> {
+    await this.put<unknown>(
+      `${this.conversationsPath(eventId)}/sender:${encodeURIComponent(senderId)}/guest`,
+      { guestId },
+    );
+  }
+
+  /** Change guest: the sender's messages on `fromGuestId`, and their later ones, go to `toGuestId`. */
+  async changeConversationGuest(
+    eventId: string,
+    fromGuestId: string,
+    senderId: string,
+    toGuestId: string,
+  ): Promise<void> {
+    await this.put<unknown>(
+      `${this.conversationsPath(eventId)}/guest:${encodeURIComponent(fromGuestId)}/senders/${encodeURIComponent(senderId)}`,
+      { guestId: toGuestId },
+    );
+  }
+
+  /** The answer's notice check, on `channels` the host chose after a refusal, else on the conversation's own; 409 on an event that can't send. */
+  answerCheck(
+    eventId: string,
+    guestId: string,
+    channels: GuestMessageChannel[] | null = null,
+  ): Promise<AnswerCheck> {
+    return this.post<AnswerCheck>(
+      `${this.conversationsPath(eventId)}/guest:${encodeURIComponent(guestId)}/answer/check`,
+      channels == null ? {} : { channels },
+    );
+  }
+
+  /** Reply: on the guest's page at once, with Soirely's notice; the same `key` again sends nothing twice. */
+  answerGuest(
+    eventId: string,
+    guestId: string,
+    input: {
+      message: string;
+      channels?: GuestMessageChannel[];
+      rates?: string | null;
+      whatsAppSessionOpen?: boolean;
+    },
+    key: string,
+  ): Promise<AnswerSent> {
+    return this.post<AnswerSent>(
+      `${this.conversationsPath(eventId)}/guest:${encodeURIComponent(guestId)}/answer`,
+      input,
+      { headers: { 'Idempotency-Key': key } },
+    );
+  }
+
+  private conversationsPath(eventId: string): string {
+    return `/api/events/${encodeURIComponent(eventId)}/conversations`;
+  }
+
+  private noticesPath(eventId: string): string {
+    return `/api/events/${encodeURIComponent(eventId)}/notices`;
   }
 
   private messagesPath(eventId: string): string {
@@ -5540,10 +6570,18 @@ export class ApiClient {
     return this.scheduleOf(await this.get<unknown>(this.schedulePath(eventId)));
   }
 
-  /** Refused `validation_failed` beside each field, and 409 `schedule_item_limit` once the event holds its most. */
-  async addScheduleItem(eventId: string, details: ScheduleItemDetails): Promise<ScheduleWithItem> {
+  /** Refused `validation_failed` beside each field, and 409 `schedule_item_limit` once the event holds its most. `callId` names the assistant's propose call whose line this accepts (sc-3995). */
+  async addScheduleItem(
+    eventId: string,
+    details: ScheduleItemDetails,
+    callId?: string,
+  ): Promise<ScheduleWithItem> {
     return this.scheduleWithItem(
-      await this.post<unknown>(`${this.schedulePath(eventId)}/items`, details),
+      await this.post<unknown>(
+        `${this.schedulePath(eventId)}/items`,
+        details,
+        callId == null ? undefined : { headers: { 'Assistant-Call-Id': callId } },
+      ),
     );
   }
 
@@ -5553,12 +6591,18 @@ export class ApiClient {
     itemId: string,
     details: ScheduleItemDetails,
     version: number,
+    callId?: string,
   ): Promise<ScheduleWithItem> {
     return this.scheduleWithItem(
       await this.put<unknown>(
         `${this.schedulePath(eventId)}/items/${encodeURIComponent(itemId)}`,
         details,
-        { headers: { 'If-Match': versionTag(version) } },
+        {
+          headers: {
+            'If-Match': versionTag(version),
+            ...(callId == null ? {} : { 'Assistant-Call-Id': callId }),
+          },
+        },
       ),
     );
   }
@@ -5577,6 +6621,36 @@ export class ApiClient {
       await this.delete<unknown>(
         `${this.schedulePath(eventId)}/items/${encodeURIComponent(itemId)}`,
       ),
+    );
+  }
+
+  /** Move (sc-3894): `seen` is every item on the track with the version the list was worked out from. Refused 412 with the schedule as it stands, 409 `item_started` or `place_not_offered`, and 422 `move_outside` with `movedOutside`. */
+  async moveScheduleItem(
+    eventId: string,
+    itemId: string,
+    place: MoveTo,
+    seen: { id: string; version: number }[],
+  ): Promise<ScheduleMoved> {
+    const body = await this.post<unknown>(
+      `${this.schedulePath(eventId)}/items/${encodeURIComponent(itemId)}/moves`,
+      { ...place, seen },
+    );
+    const record =
+      typeof body === 'object' && body != null ? (body as Record<string, unknown>) : {};
+    const { moved, undo } = record;
+
+    if (typeof moved !== 'number' || !Array.isArray(undo) || !undo.every(isMoveUndo))
+      throw new Error(
+        'The API answered a move in a shape this client does not know. Check the schedule controller in services/api.',
+      );
+
+    return { schedule: this.scheduleOf(body), moved, undo };
+  }
+
+  /** Sends a move's `undo` back whole; 409 `move_undo_stale` with `changedItem` restores nothing. */
+  async undoScheduleMove(eventId: string, undo: MoveUndo[]): Promise<Schedule> {
+    return this.scheduleOf(
+      await this.post<unknown>(`${this.schedulePath(eventId)}/moves/undo`, { undo }),
     );
   }
 
@@ -5687,6 +6761,34 @@ export class ApiClient {
       `${this.servicePath(eventId)}/how-its-going`,
       signal == null ? undefined : { signal },
     );
+  }
+
+  /** How service went (sc-4029), for service.manage or reports.read: 409 `service_not_ended` until it has. */
+  async howServiceWent(eventId: string): Promise<HowServiceWentRead> {
+    return this.get<HowServiceWentRead>(`${this.servicePath(eventId)}/how-it-went`);
+  }
+
+  /** Overview's line once service has ended, null until then. */
+  async serviceEnded(eventId: string): Promise<ServiceEndedLine | null> {
+    const { ended } = await this.get<{ ended: ServiceEndedLine | null }>(
+      `${this.servicePath(eventId)}/ended`,
+    );
+
+    return ended;
+  }
+
+  /** The eight CSV files in a zip, in the request's language; `name` is the server's name for it. */
+  async howServiceWentCsv(
+    eventId: string,
+  ): Promise<{ name: string | null; bytes: Uint8Array<ArrayBuffer> }> {
+    const response = await this.answered(`${this.servicePath(eventId)}/how-it-went/csv`, {
+      method: 'GET',
+    });
+
+    return {
+      name: downloadName(response.headers.get('Content-Disposition')),
+      bytes: new Uint8Array(await response.arrayBuffer()),
+    };
   }
 
   /** Queue on Service (sc-36033): each section's queue with what its tags read; 403 without service.manage. */
@@ -5839,10 +6941,41 @@ export class ApiClient {
     return { changed: body.changed ?? 0, service: asServiceRead(body.service) };
   }
 
-  /** A lead's Pause the tray (sc-34107): sent at once and never kept, as it needs a connection. */
+  /** Guests asked at their tables (sc-59426): `guest` one guest, or null for each guest waiting, and then it stands. Never kept. */
+  async askRunOut(
+    eventId: string,
+    courseId: string,
+    ask: { item: string; guest: string | null },
+    key: string,
+  ): Promise<{ asked: number; service: ServiceRead | null }> {
+    const body = await this.request<{ asked?: number; service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/asks`,
+      { method: 'POST', body: ask, headers: { 'Idempotency-Key': key } },
+    );
+
+    return { asked: body.asked ?? 0, service: asServiceRead(body.service) };
+  }
+
+  /** A guest's answer at their table, or a change to it (sc-59426): `with` null is without. A table write, never kept. */
+  async answerRunOut(
+    eventId: string,
+    courseId: string,
+    answer: { item: string; guest: string; with: string | null },
+    key: string,
+  ): Promise<ServiceRead | null> {
+    const body = await this.request<{ service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/answers`,
+      { method: 'POST', body: answer, headers: { 'Idempotency-Key': key } },
+    );
+
+    return asServiceRead(body.service);
+  }
+
+  /** A lead's Pause the tray (sc-34107): `waiter` is the user the lead saw on the tray; sent at once and never kept, as it needs a connection. */
   async leadPauseTray(
     eventId: string,
     trayId: string,
+    waiter: string,
     expected: TapExpected,
     key: string,
   ): Promise<void> {
@@ -5850,7 +6983,7 @@ export class ApiClient {
       `${this.servicePath(eventId)}/trays/${encodeURIComponent(trayId)}/pause`,
       {
         method: 'POST',
-        body: { expected },
+        body: { expected, waiter },
         headers: { 'Idempotency-Key': key },
       },
     );
@@ -6597,7 +7730,19 @@ export class ApiClient {
 
   /** Every row or none (sc-7579): `validation_failed` on `guests[i].…`, and 403 `plan_limit_reached` for the whole pick. */
   async addGuestsFromContacts(eventId: string, guests: readonly ContactGuest[]): Promise<number> {
-    const body = await this.post<{ added?: unknown }>(`${this.guestsPath(eventId)}/from-contacts`, {
+    return this.addReviewedGuests(eventId, 'from-contacts', guests);
+  }
+
+  async addGuestsFromPaste(eventId: string, guests: readonly ContactGuest[]): Promise<number> {
+    return this.addReviewedGuests(eventId, 'from-paste', guests);
+  }
+
+  private async addReviewedGuests(
+    eventId: string,
+    route: 'from-contacts' | 'from-paste',
+    guests: readonly ContactGuest[],
+  ): Promise<number> {
+    const body = await this.post<{ added?: unknown }>(`${this.guestsPath(eventId)}/${route}`, {
       guests,
     });
 
@@ -6609,7 +7754,7 @@ export class ApiClient {
     eventId: string,
     rows: readonly ImportRow[],
     counts: ImportCounts,
-    from: ImportedFile,
+    from: ImportOrigin,
     key: string,
   ): Promise<ImportedGuests> {
     const body = await this.post<Partial<ImportedGuests>>(
@@ -6660,11 +7805,20 @@ export class ApiClient {
 
   async guestRoom(eventId: string): Promise<GuestRoom> {
     const body = await this.get<Partial<GuestRoom>>(`${this.guestsPath(eventId)}/room`);
+    const raised = body?.raised;
 
     return {
+      raised:
+        typeof raised?.planAllowed === 'number' &&
+        typeof raised.endsAt === 'string' &&
+        typeof raised.until === 'string'
+          ? raised
+          : null,
       plan: typeof body?.plan === 'string' ? body.plan : '',
       allowed: typeof body?.allowed === 'number' ? body.allowed : null,
       people: typeof body?.people === 'number' ? body.people : 0,
+      ...(typeof body?.ceiling === 'number' ? { ceiling: body.ceiling } : {}),
+      higherAllowances: higherAllowancesOf(body?.higherAllowances),
       organisationId: typeof body?.organisationId === 'string' ? body.organisationId : null,
       onContract: body?.onContract === true,
     };
@@ -6674,6 +7828,15 @@ export class ApiClient {
   async guest(eventId: string, guestId: string): Promise<TaggedGuest> {
     return this.taggedGuest(
       await this.exchange<{ guest?: unknown }>(this.guestPath(eventId, guestId), { method: 'GET' }),
+    );
+  }
+
+  async setGuestPageWriting(eventId: string, enabled: boolean): Promise<TaggedEvent> {
+    return this.tagged(
+      await this.exchange<{ event?: unknown }>(
+        `/api/events/${encodeURIComponent(eventId)}/guest-page-writing`,
+        { method: 'PUT', body: { enabled } },
+      ),
     );
   }
 
@@ -6910,14 +8073,38 @@ export class ApiClient {
     await this.post<unknown>(`${this.budgetPath(eventId)}/templates`, { name });
   }
 
+  /** The organisation's templates most recent first (sc-2016). 403 without budget.manage. */
+  async budgetTemplates(eventId: string): Promise<SavedTemplates> {
+    return asSavedTemplates(await this.get<unknown>(`${this.budgetPath(eventId)}/templates`));
+  }
+
+  /** `name` refused as Save as template's; 403 `permission_required` for a template the caller may not change; 404 for one already deleted. */
+  async renameBudgetTemplate(eventId: string, templateId: string, name: string): Promise<void> {
+    await this.patch<unknown>(
+      `${this.budgetPath(eventId)}/templates/${encodeURIComponent(templateId)}`,
+      { name },
+    );
+  }
+
+  /** Permanent; refused as a rename is. */
+  async deleteBudgetTemplate(eventId: string, templateId: string): Promise<void> {
+    await this.delete(`${this.budgetPath(eventId)}/templates/${encodeURIComponent(templateId)}`);
+  }
+
   /** Concluded events' planned against paid, one set per currency; 403 `plan_required` without `vendors`. */
   async calibration(eventId: string): Promise<Calibration> {
     return asCalibration(await this.get<unknown>(`${this.budgetPath(eventId)}/calibration`));
   }
 
-  /** Refused `validation_failed` beside each field at once, `basis` for a second staff-time line. */
-  async addBudgetLine(eventId: string, typed: BudgetLineTyped): Promise<void> {
-    await this.post<unknown>(`${this.budgetPath(eventId)}/lines`, typed);
+  /** Refused `validation_failed` beside each field at once, `basis` for a second staff-time line. With `callId`, the assistant's draft line this accepts (sc-108): 409 `budget_changed_since_draft`, naming the costs `added` since, once the budget changed after it. Answers the new line's id. */
+  async addBudgetLine(eventId: string, typed: BudgetLineTyped, callId?: string): Promise<string> {
+    const body = await this.post<{ line?: unknown }>(
+      `${this.budgetPath(eventId)}/lines`,
+      typed,
+      callId == null ? undefined : { headers: { 'Assistant-Call-Id': callId } },
+    );
+
+    return asBudgetLine(body.line)?.id ?? '';
   }
 
   /** The whole line, checked as Add checks it. */
@@ -6925,9 +8112,12 @@ export class ApiClient {
     await this.put<unknown>(this.budgetLinePath(eventId, lineId), typed);
   }
 
-  /** Kept a day for `putBackBudgetLine`, and out of every figure meanwhile. */
-  async removeBudgetLine(eventId: string, lineId: string): Promise<void> {
-    await this.delete<unknown>(this.budgetLinePath(eventId, lineId));
+  /** Kept a day for `putBackBudgetLine`, and out of every figure meanwhile. With `callId`, an Undo of that draft's own Accept, which stales nothing (sc-108). */
+  async removeBudgetLine(eventId: string, lineId: string, callId?: string): Promise<void> {
+    await this.delete<unknown>(
+      this.budgetLinePath(eventId, lineId),
+      callId == null ? undefined : { headers: { 'Assistant-Call-Id': callId } },
+    );
   }
 
   /** Undo: the same line in its place. 404 once erased, a day after its removal; 410 `budget_line_currency_changed` once the event's currency changed; `basis` refused when another staff-time line holds it. */
@@ -7407,7 +8597,22 @@ export class ApiClient {
     );
   }
 
-  /** Records the guest's answer, and with Coming each place by its id, named (sc-3779) or left unnamed, Coming or Not coming (sc-48740), with the needs of the guest and each person (sc-3778), `emailLink` for one confirmed from an email answer link (sc-1291), and `whatsApp` for Send me updates on WhatsApp ticked, with its words as shown (sc-3950), and answers the page as it now stands (sc-1439). Refused 422 for an answer the page does not offer, a place that is not the guest's or one sent as unnamed that the reply names, a need the API does not know, 409 `event_paused` or `event_concluded` by the event's phase, 409 `replies_closed` from the start, and `not_found` as the page is. */
+  async sendGuestPageMessage(
+    token: string,
+    body: string,
+  ): Promise<{ id?: string; receivedAt: string }> {
+    return this.post<{ id?: string; receivedAt: string }>(
+      '/api/guest-links/messages',
+      { token, body },
+      { anonymous: true },
+    );
+  }
+
+  async markGuestMessagesSeen(token: string, messages: readonly string[]): Promise<void> {
+    await this.post<undefined>('/api/guest-links/messages/seen', { token, messages });
+  }
+
+  /** Records the guest's answer, and with Coming each place by its id, named (sc-3779) or left unnamed, Coming or Not coming (sc-48740), with the needs of the guest and each person (sc-3778), `emailLink` for one confirmed from an email answer link (sc-1291), `whatsApp` for Send me updates on WhatsApp ticked, with its words as shown (sc-3950), and `coming` for a household's named guest's own toggle (sc-5223), and answers the page as it now stands (sc-1439). Refused 422 for an answer the page does not offer, a place that is not the guest's or one sent as unnamed that the reply names, a need the API does not know, 422 `guest_not_household` for `coming` false from a guest who isn't a household, 409 `event_paused` or `event_concluded` by the event's phase, 409 `replies_closed` from the start, and `not_found` as the page is. */
   async sendGuestAnswer(
     token: string,
     answer: GuestAnswer,
@@ -7416,6 +8621,8 @@ export class ApiClient {
     unnamed: readonly PlaceChoice[] = [],
     emailLink = false,
     whatsApp: WhatsAppShown | null = null,
+    coming: boolean | null = null,
+    whatsAppLink = false,
   ): Promise<GuestPage> {
     return this.guestPageOf(
       await this.post<unknown>(
@@ -7423,10 +8630,12 @@ export class ApiClient {
         {
           token,
           answer,
+          ...(coming == null ? {} : { coming }),
           ...(companions.length === 0 ? {} : { companions }),
           ...(needs == null ? {} : { needs }),
           ...(unnamed.length === 0 ? {} : { unnamed }),
           ...(emailLink ? { emailLink } : {}),
+          ...(whatsAppLink ? { whatsAppLink } : {}),
           ...(whatsApp == null ? {} : { whatsApp }),
         },
         { anonymous: true },
@@ -7896,7 +9105,7 @@ export class ApiClient {
     body,
     response,
   }: {
-    body: { event?: unknown } | null | undefined;
+    body: { event?: unknown; fromEnquiry?: unknown } | null | undefined;
     response: Response;
   }): TaggedEvent {
     const tag = response.headers.get('ETag');
@@ -7907,7 +9116,11 @@ export class ApiClient {
       );
     }
 
-    return { event: this.organisationEvent(body), tag };
+    return {
+      event: this.organisationEvent(body),
+      tag,
+      fromEnquiry: asEventEnquiry(body?.fromEnquiry),
+    };
   }
 
   private organisationEvent(body: { event?: unknown } | null | undefined): OrganisationEvent {
@@ -8667,6 +9880,25 @@ export class ApiClient {
     return minimums;
   }
 
+  /** Signed out too. Throws on a failed answer or a shape it does not know. */
+  async termsInForce(): Promise<TermsInForce> {
+    const response = await this.send('/api/terms', {
+      method: 'GET',
+      anonymous: true,
+    });
+    if (!response.ok) throw new ApiError(await toProblem(response), response);
+
+    const terms = asTermsInForce(await response.json().catch(() => null));
+
+    if (terms == null) {
+      throw new Error(
+        'The API answered /api/terms in a shape this client does not know. Check TermsController in services/api.',
+      );
+    }
+
+    return terms;
+  }
+
   private async send(path: string, init: RequestOptions): Promise<Response> {
     const doFetch = this.options.fetch ?? fetch;
     const headers: Record<string, string> = {
@@ -8975,6 +10207,15 @@ export function gateOf(
 const MOST_EVENTS_PER_PAGE = 200;
 
 const REQUEST_STANDINGS = ['member', 'waiting', 'cooling_off'] as const;
+
+function staffTextPress(
+  rates: string | null,
+  unpricedOnly: boolean,
+): { rates?: string; unpricedOnly?: true } | undefined {
+  if (unpricedOnly) return { unpricedOnly };
+
+  return rates == null ? undefined : { rates };
+}
 
 function eventPersonOf(body: { person?: unknown }): EventPerson {
   const person = asEventPerson(body.person);
@@ -9469,6 +10710,16 @@ function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
 }
 
+function asEventEnquiry(raw: unknown): EventEnquiry | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+
+  const { id, clientName } = raw as Record<string, unknown>;
+
+  return typeof id === 'string'
+    ? { id, clientName: typeof clientName === 'string' ? clientName : null }
+    : null;
+}
+
 function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
   if (typeof raw !== 'object' || raw == null) return null;
 
@@ -9481,12 +10732,11 @@ function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
     'name',
     'startsAt',
     'endsAt',
-    'timeZone',
     'currency',
     'createdAt',
   ] as const;
 
-  const dayCount = candidate.dayCount;
+  const { dayCount, timeZone } = candidate;
   const cover = candidate.cover === null ? null : asEventCover(candidate.cover);
   const venue = candidate.venue === null ? null : asEventVenue(candidate.venue);
   const arrivalNote = candidate.arrivalNote;
@@ -9535,17 +10785,21 @@ function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
   return {
     id: candidate.id as string,
     organisationId: candidate.organisationId as string,
+    ...(typeof candidate.organisationCountry === 'string'
+      ? { organisationCountry: candidate.organisationCountry }
+      : {}),
     name: candidate.name as string,
     type,
     status,
     startsAt: candidate.startsAt as string,
     endsAt: candidate.endsAt as string,
-    timeZone: candidate.timeZone as string,
+    timeZone: typeof timeZone === 'string' && zoneOffsets(timeZone) != null ? timeZone : 'UTC',
     dayCount,
     currency: candidate.currency as string,
     cover,
     venue,
     arrivalNote,
+    guestsCanWrite: candidate.guestsCanWrite !== false,
     hosts: hosts as string[],
     thankYou,
     madeLiveAt,
@@ -9606,6 +10860,9 @@ function asGuestPage(raw: unknown): GuestPage | null {
     askAgain,
     language,
     programme,
+    hostMessages,
+    guestMessages,
+    canWrite,
     seating,
     checkInCode,
     meals,
@@ -9653,6 +10910,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
   return {
     guest: {
       fullName: who.fullName,
+      greetAs: typeof who.greetAs === 'string' ? who.greetAs : null,
       reply:
         reply == null || answer == null
           ? null
@@ -9665,6 +10923,8 @@ function asGuestPage(raw: unknown): GuestPage | null {
       places: who.places,
       unnamed: unnamed.filter((one) => one != null),
       companions: companions.filter((one) => one != null),
+      household: who.household === true,
+      coming: who.coming !== false,
     },
     language: {
       chosen: typeof languages.chosen === 'string' ? languages.chosen : null,
@@ -9682,6 +10942,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
       thankYou: typeof what.thankYou === 'string' ? what.thankYou : null,
       organisation: typeof what.organisation === 'string' ? what.organisation : '',
       startsAt: what.startsAt,
+      endsAt: typeof what.endsAt === 'string' ? what.endsAt : what.startsAt,
       timeZone: what.timeZone,
       venue:
         venue == null
@@ -9702,6 +10963,13 @@ function asGuestPage(raw: unknown): GuestPage | null {
     answersOpen,
     calendar: null,
     programme: items.filter((one) => one != null),
+    canWrite: canWrite !== false,
+    hostMessages: Array.isArray(hostMessages)
+      ? hostMessages.map(asGuestPageHostMessage).filter((one) => one != null)
+      : [],
+    guestMessages: Array.isArray(guestMessages)
+      ? guestMessages.map(asGuestPageSentMessage).filter((one) => one != null)
+      : [],
     seating: asGuestSeating(seating),
     checkInCode: door == null ? null : { code: door.code as string, qrSvg: door.qrSvg as string },
     meals: asGuestMeals(meals),
@@ -9711,6 +10979,53 @@ function asGuestPage(raw: unknown): GuestPage | null {
         whatsApp != null &&
         (whatsApp as { offered?: unknown }).offered === true,
     },
+  };
+}
+
+function asGuestPageSentMessage(raw: unknown): GuestPageSentMessage | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+  const { id, at, text } = raw as Record<string, unknown>;
+  if (
+    typeof id !== 'string' ||
+    typeof at !== 'string' ||
+    !Number.isFinite(Date.parse(at)) ||
+    typeof text !== 'string'
+  )
+    return null;
+
+  return { id, at, text };
+}
+
+function asGuestPageHostMessage(raw: unknown): GuestPageHostMessage | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+  const { id, at, follows, kind, text, lines } = raw as Record<string, unknown>;
+  if (
+    typeof id !== 'string' ||
+    typeof at !== 'string' ||
+    !Number.isFinite(Date.parse(at)) ||
+    (kind !== 'message' && kind !== 'answer' && kind !== 'invitation' && kind !== 'change') ||
+    typeof text !== 'string'
+  )
+    return null;
+
+  const prepared =
+    lines == null || typeof lines !== 'object' || Array.isArray(lines)
+      ? []
+      : Object.entries(lines as Record<string, unknown>);
+
+  return {
+    id,
+    at,
+    follows: typeof follows === 'string' ? follows : null,
+    kind,
+    text,
+    lines: Object.fromEntries(
+      prepared.flatMap(([locale, list]) =>
+        Array.isArray(list) && list.every((line): line is string => typeof line === 'string')
+          ? [[locale, list]]
+          : [],
+      ),
+    ),
   };
 }
 
@@ -9915,11 +11230,16 @@ function asOrganisation(raw: unknown): Organisation | null {
     timezone: candidate.timezone as string,
     contactAddress: candidate.contactAddress as string,
     locale: candidate.locale as string,
-    plan: candidate.plan === 'enterprise' ? 'enterprise' : 'free',
+    plan: isPlan(candidate.plan) ? candidate.plan : 'free',
     subscription: subscriptionFrom(candidate.subscription),
     features: Array.isArray(candidate.features)
       ? candidate.features.filter((feature): feature is string => typeof feature === 'string')
       : [],
+    ...(isPlan(candidate.enquiriesAvailableOn)
+      ? { enquiriesAvailableOn: candidate.enquiriesAvailableOn }
+      : {}),
+    messagesStoppedAt:
+      typeof candidate.messagesStoppedAt === 'string' ? candidate.messagesStoppedAt : null,
   };
 }
 
@@ -10618,6 +11938,16 @@ function asMinimumAppVersions(raw: unknown): MinimumAppVersions | null {
   return { ios, android };
 }
 
+function asTermsInForce(raw: unknown): TermsInForce | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+
+  const { effectiveOn } = raw as Record<string, unknown>;
+
+  if (effectiveOn !== null && typeof effectiveOn !== 'string') return null;
+
+  return { effectiveOn };
+}
+
 function asChallenge(raw: unknown): TwoFactorChallenge | null {
   if (typeof raw !== 'object' || raw === null) return null;
 
@@ -10797,6 +12127,7 @@ export function asNotificationItem(raw: unknown): NotificationItem | null {
     place: optionalString(candidate.place),
     read: candidate.read === true,
     createdAt: candidate.createdAt,
+    ...(candidate.hideCreatedAt === true ? { hideCreatedAt: true } : {}),
   };
 }
 

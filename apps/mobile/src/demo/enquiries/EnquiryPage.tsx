@@ -319,13 +319,15 @@ export function EnquiryPage({
         title={enquiry.client}
         pill={<OrgPill />}
         bell={<Bell tell={shell.tell} />}
-        under={won ? <WonLine /> : <StatusLine lost={lost != null} words={status} />}
+        under={
+          won ? <WonLine /> : <StatusLine status={lost == null ? 'open' : 'lost'} words={status} />
+        }
       />
       {warnDay != null && <WarningNote words={E.warning(shortDay(warnDay, locale))} />}
       {lost != null && (
         <View style={styles.banner} testID="enquiry.lost">
           <View style={styles.bannerHead}>
-            <StatusShape lost />
+            <StatusShape status="lost" />
             <Text size={17} weight="bold" accessibilityRole="header" style={styles.grow}>
               {status}
             </Text>
@@ -515,7 +517,7 @@ function ErasedPage({
         title={E.erasedEnquiry}
         pill={<OrgPill />}
         bell={<Bell tell={shell.tell} />}
-        under={<StatusLine lost words={status} />}
+        under={<StatusLine status="lost" words={status} />}
       />
       <ErasedStatus date={shortDay(erased.on, locale)} />
       <PagePart wide={wide} title={W.aboutEvent} testID="enquiry.about">

@@ -12,15 +12,16 @@ use Symfony\Contracts\HttpClient\Exception\DecodingExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
-/** Twilio's Messages API. In development the same request reaches the SMS mock, which answers as Twilio does. */
+/** Twilio's Messages API, authenticated with the account's restricted API key rather than its auth token (sc-556). In development the same request reaches the SMS mock, which answers as Twilio does. */
 final readonly class TwilioTextMessageSender implements TextMessageSenderInterface
 {
     public function __construct(
         private HttpClientInterface $http,
         private string $apiBase,
         private string $accountSid,
+        private string $keySid,
         #[SensitiveParameter]
-        private string $authToken,
+        private string $keySecret,
         private string $from,
     ) {
     }
@@ -31,7 +32,7 @@ final readonly class TwilioTextMessageSender implements TextMessageSenderInterfa
             'POST',
             Str\trim_right($this->apiBase, '/') . '/2010-04-01/Accounts/' . \rawurlencode($this->accountSid) . '/Messages.json',
             [
-                'auth_basic' => [$this->accountSid, $this->authToken],
+                'auth_basic' => [$this->keySid, $this->keySecret],
                 'body' => ['To' => $to, 'From' => $from ?? $this->from, 'Body' => $body] + (null === $statusCallback ? [] : ['StatusCallback' => $statusCallback]),
                 'timeout' => 10,
             ],

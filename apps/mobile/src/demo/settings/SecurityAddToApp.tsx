@@ -27,7 +27,7 @@ import { typedCodeProblem } from '../../kit/twoFactor.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { SAMPLE } from '../samples.ts';
-import { ADD_APP } from './PasskeysModel.ts';
+import { addApp } from './PasskeysModel.ts';
 import { keyCode } from './SecuritySample.ts';
 
 /** The enrolment with the link the API already sends beside the secret and the QR. */
@@ -123,9 +123,9 @@ export function DemoTwoFactorScreen({
   return (
     <FocusedScreen
       open={open}
-      title={onAdded == null ? t('security.setupTitle') : ADD_APP.title}
+      title={onAdded == null ? t('security.setupTitle') : addApp(t).title}
       verb={{
-        label: onAdded == null ? t('security.setupVerb') : ADD_APP.verb,
+        label: onAdded == null ? t('security.setupVerb') : addApp(t).verb,
         on: ready != null,
         busy: checking,
         onPress: () => void turnOn(),
@@ -188,7 +188,7 @@ export function DemoTwoFactorScreen({
           <Field
             label={t('twoFactorCard.enterCode')}
             error={error}
-            help={onAdded == null ? t('twoFactorCard.staysOff') : ADD_APP.help}
+            help={onAdded == null ? t('twoFactorCard.staysOff') : addApp(t).help}
           >
             <CodeField
               ref={field}

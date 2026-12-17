@@ -1,7 +1,9 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   type TextInputInstance,
   View,
@@ -21,6 +23,8 @@ import {
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { Sheet } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
+import { MessageSheetHead } from '../../components/messages/MessageSheetHead.tsx';
+import { ChangeSheetItem } from '../../components/messages/ChangeSheetItem.tsx';
 import { Toast } from '../../components/Toast.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AlertLine, EventField } from '../events/EventEdits.tsx';
@@ -41,50 +45,24 @@ import {
   dayWords,
   laterRefused,
 } from './MessagesModel.ts';
-import { STANDARD, type TellRun, UNREACHABLE, figuresArrive, tellTitle } from './TellKinds.ts';
+import {
+  STANDARD,
+  type TellRun,
+  UNREACHABLE,
+  figuresArrive,
+  heldWords,
+  quietWords,
+  tellTitle,
+} from './TellKinds.ts';
 import type { FilterOption } from './Reach.ts';
-import { formatCount, EVENT_ENDS, MATCHES } from './MessagesSample.ts';
+import { formatCount, EVENT_ENDS } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
+import { type MatchFeed, latestSenderOf, matchWords } from './NoticeStates.ts';
+import { sayNotice } from './NoticeWords.ts';
+import { type SoirelyStop, refusalOf } from './SoirelyStop.ts';
+import { StopNotice, StopRefusalLine } from './SoirelyStopParts.tsx';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
-
-function CloseX({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.close, pressed && styles.pressed]}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      testID="messages.close"
-    >
-      <Glyph name="x" size={18} ink={tokens.colorInk} weight={2.4} />
-    </Pressable>
-  );
-}
-
-function SheetHead({
-  title,
-  close,
-  onClose,
-}: {
-  title: string;
-  close: string;
-  onClose: () => void;
-}) {
-  return (
-    <View style={styles.sheetHead}>
-      <Text
-        size={22}
-        weight="bold"
-        accessibilityRole="header"
-        style={[styles.grow, styles.sheetTitle]}
-      >
-        {title}
-      </Text>
-      <CloseX label={close} onPress={onClose} />
-    </View>
-  );
-}
 
 /** Filter on Who it reached, as a radio group with each count: a sheet on the phone, a 360 popover under Filter on the iPad. */
 export function FilterPicker({
@@ -117,7 +95,7 @@ export function FilterPicker({
 
   const body = (
     <View style={phone ? styles.sheetBody : styles.menuBody}>
-      <SheetHead title={W.filter} close={W.closeFilter} onClose={onClose} />
+      <MessageSheetHead title={W.filter} close={W.closeFilter} onClose={onClose} />
       <View accessibilityRole="radiogroup">
         {options.map((option) => (
           <Row
@@ -177,10 +155,13 @@ export function TellGuests({
   onNotNow,
   onRun,
   before = null,
+  stop,
 }: {
   open: boolean;
   change: TellChange;
   run: TellRun;
+  /** sc-156159: Soirely's stop, and whether it refused this sheet's Send; required so no opener forgets it. */
+  stop: { stop: SoirelyStop | undefined; refused: boolean };
   /** A change the save made beside the guests' message (sc-3780: Reply by moved with the start). */
   before?: string | null;
   phone: boolean;
@@ -189,9 +170,20 @@ export function TellGuests({
   onNotNow: () => void;
   onRun: (run: TellRun) => void;
 }) {
+  const { t } = useTranslation();
   const [note, setNote] = useState(run.note);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const refusedPress = stop.refused ? (stop.stop?.refused ?? 0) : 0;
+  // Not now clears the refusal; the press it answered stays, so closing the sheet scrolls nothing.
+  const [lastPress, setLastPress] = useState(refusedPress);
+  if (refusedPress > 0 && refusedPress !== lastPress) setLastPress(refusedPress);
+  useEffect(() => {
+    if (refusedPress > 0) scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [refusedPress]);
   const figures = change.figures ?? STANDARD;
   const shown = run.figures === 'shown';
+  const waits = quietWords(change);
+  const held = heldWords(change, t);
   const title = tellTitle(change, run);
   const who = change.parts != null ? null : change.who === undefined ? W.tellWho : change.who;
   useEffect(() => {
@@ -222,6 +214,14 @@ export function TellGuests({
   );
   const parts = (
     <>
+      <StopNotice stop={stop.stop} testID="messages.tell.stopNotice" />
+      {stop.refused && (
+        <StopRefusalLine
+          refusal={refusalOf('composer')}
+          press={stop.stop?.refused ?? 0}
+          testID="messages.tell.stopRefused"
+        />
+      )}
       {who != null && (
         <Text size={15} weight="medium" style={[styles.secondary, styles.line15]}>
           {who}
@@ -305,13 +305,9 @@ export function TellGuests({
         {change.parts == null
           ? message(change.lines)
           : change.parts.map((part) => (
-              <View key={part.item} style={styles.block}>
-                <Text size={14} weight="semibold" accessibilityRole="header">
-                  {part.item}
-                </Text>
+              <ChangeSheetItem key={part.item} heading={part.item} audience={part.who}>
                 {message(part.lines)}
-                {quiet(part.who)}
-              </View>
+              </ChangeSheetItem>
             ))}
         {quiet(W.ownLanguage)}
         {change.address === true && quiet(W.addressAdded)}
@@ -334,11 +330,13 @@ export function TellGuests({
         figures.credits != null && (
           <View>
             <Text size={14} weight="medium" style={[styles.line14, styles.figures]}>
-              {say.tellCredits(figures.credits)}
+              {say.tellCredits(figures.credits, figures.sms > 0, figures.wa > 0)}
             </Text>
-            <Text size={14} weight="medium" style={[styles.line14, styles.figures]}>
-              {say.balanceAfter(formatCount(figures.balance - figures.credits))}
-            </Text>
+            {held == null && (
+              <Text size={14} weight="medium" style={[styles.line14, styles.figures]}>
+                {say.balanceAfter(formatCount(figures.balance - figures.credits))}
+              </Text>
+            )}
           </View>
         )
       ) : (
@@ -347,15 +345,8 @@ export function TellGuests({
           <View style={[styles.shapeLine, styles.shapeShort]} />
         </View>
       )}
-      {shown && change.held != null && (
-        <WaitLine words={say.held(change.held)} ink={tokens.colorAttentionText} />
-      )}
-      {shown && change.quiet != null && (
-        <WaitLine
-          words={say.quietWait(change.quiet.count, change.quiet.time)}
-          ink={tokens.colorInkSecondary}
-        />
-      )}
+      {shown && held != null && <WaitLine words={held} ink={tokens.colorAttentionText} />}
+      {shown && waits != null && <WaitLine words={waits} ink={tokens.colorInkSecondary} />}
       {run.line != null &&
         (run.line.alert ? (
           <AlertLine key={run.tries} text={run.line.words} />
@@ -389,6 +380,7 @@ export function TellGuests({
         cancelTestID="messages.tell.notNow"
         opener={opener}
         gap={14}
+        toTop={lastPress}
         testID="messages.tell"
       >
         {parts}
@@ -398,11 +390,12 @@ export function TellGuests({
   return (
     <Sheet open={open} onClose={onNotNow} opener={opener} headingTakesFocus testID="messages.tell">
       <ScrollView
+        ref={scroll}
         style={styles.tellScroll}
         contentContainerStyle={styles.sheetBody}
         keyboardShouldPersistTaps="handled"
       >
-        <SheetHead title={title} close={W.notNow} onClose={onNotNow} />
+        <MessageSheetHead title={title} close={W.notNow} onClose={onNotNow} />
         {parts}
         <Pill label={W.send} onPress={onSend} testID="messages.tell.send" />
         <TextAction label={W.notNow} onPress={onNotNow} testID="messages.tell.notNow" />
@@ -426,12 +419,25 @@ function WaitLine({ words, ink }: { words: string; ink: string }) {
   );
 }
 
-/** A toast at the top of the phone, as the boards draw it over a pushed screen with the keys up. */
-export function TopToast({ words, onClose }: { words: string; onClose: () => void }) {
+/** A toast at the top of the phone; over a pushed screen it sits under the nav bar, so Back stays a 44 pt target (sc-186625). */
+export function TopToast({
+  words,
+  under = null,
+  onClose,
+}: {
+  words: string;
+  /** Where the pushed screen's nav bar ends, from the top of the phone. */
+  under?: number | null;
+  onClose: () => void;
+}) {
   const insets = useSafeAreaInsets();
 
   return (
-    <View style={[styles.topToast, { top: insets.top + tokens.spaceXxs }]} pointerEvents="box-none">
+    <View
+      style={[styles.topToast, { top: (under ?? insets.top) + tokens.spaceXxs }]}
+      pointerEvents="box-none"
+      testID="messages.topToast"
+    >
       <Toast key={words} words={words} onClose={onClose} />
     </View>
   );
@@ -444,21 +450,6 @@ const styles = StyleSheet.create({
   figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },
   markTop: { paddingTop: tokens.spaceHair },
-  close: {
-    width: tokens.sizeHit,
-    height: tokens.sizeHit,
-    borderRadius: tokens.sizeHit / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: tokens.colorInset,
-  },
-  sheetHead: {
-    minHeight: tokens.sizeHit,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceLg,
-  },
-  sheetTitle: { letterSpacing: 22 * -0.015, lineHeight: 22 * 1.2 },
   sheetBody: {
     gap: tokens.spaceLg,
     paddingTop: tokens.spaceXl,
@@ -619,24 +610,20 @@ const styles = StyleSheet.create({
 export function MatchPicker({
   open,
   phone,
-  address,
+  feed,
   opener,
   onMatch,
   onClose,
-  picks = MATCHES,
-  first = { search: 'Dubois', picked: MATCHES[0]?.name ?? '' },
-  hinted = true,
 }: {
   open: boolean;
   phone: boolean;
-  address: string;
+  feed: MatchFeed;
   opener: Opener;
   onMatch: (name: string) => void;
   onClose: () => void;
-  picks?: readonly { name: string; line: string }[];
-  first?: { search: string; picked: string };
-  hinted?: boolean;
 }) {
+  const { picks, first } = feed;
+  const [sender, setSender] = useState(() => latestSenderOf(feed.senders));
   const [search, setSearch] = useState(first.search);
   const [picked, setPicked] = useState(first.picked);
   const searchRef = useRef<TextInputInstance>(null);
@@ -650,8 +637,31 @@ export function MatchPicker({
     return () => clearTimeout(later);
   }, [open, laidOut]);
   const shown = picks.filter((one) => one.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const words = matchWords(feed, sender, picked);
   const body = (
     <>
+      {words.senders.length > 0 && (
+        <View accessibilityRole="radiogroup">
+          <Text size={13.5} weight="semibold" style={[styles.secondary, styles.line135]}>
+            {sayNotice.whichSender}
+          </Text>
+          {words.senders.map((one, index) => (
+            <Row
+              key={one.id}
+              title={one.title}
+              line={one.line}
+              lead={<RadioMark on={index === sender} />}
+              accent={index === sender}
+              pad={tokens.spaceSm}
+              onPress={() => setSender(index)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: index === sender }}
+              accessibilityLabel={`${one.title}, ${one.line}`}
+              testID={`messages.match.sender.${one.id}`}
+            />
+          ))}
+        </View>
+      )}
       <SearchField
         ref={searchRef}
         typed={search}
@@ -672,21 +682,21 @@ export function MatchPicker({
           <Row
             key={one.name}
             title={one.name}
-            line={one.line}
+            {...(one.line === '' ? {} : { line: one.line })}
             lead={<RadioMark on={one.name === picked} />}
             accent={one.name === picked}
             pad={tokens.spaceSm}
             onPress={() => setPicked(one.name)}
             accessibilityRole="radio"
             accessibilityState={{ checked: one.name === picked }}
-            accessibilityLabel={`${one.name}, ${one.line}`}
+            accessibilityLabel={one.line === '' ? one.name : `${one.name}, ${one.line}`}
             testID={`messages.match.${one.name}`}
           />
         ))}
       </View>
-      {hinted && (
+      {words.hint != null && (
         <Text size={13.5} weight="medium" style={[styles.secondary, styles.line135]}>
-          {say.matchHint(address, picked)}
+          {words.hint}
         </Text>
       )}
     </>
@@ -715,7 +725,7 @@ export function MatchPicker({
   return (
     <Sheet open={open} onClose={onClose} scrimLabel="Close" opener={opener} testID="messages.match">
       <ScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
-        <SheetHead title={W.whoIsThis} close="Close" onClose={onClose} />
+        <MessageSheetHead title={W.whoIsThis} close="Close" onClose={onClose} />
         {body}
         <Pill
           label={say.thisIs(picked)}

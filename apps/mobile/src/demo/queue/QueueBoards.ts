@@ -2,7 +2,7 @@ import type { QueueStateName } from './QueueModel.ts';
 
 const LEAD: Record<QueueStateName, readonly [string, string]> = {
   populated: ['Queue', 'Up next, Kunle’s tray, Served and owed, numbered 1 to 6'],
-  beforeStart: ['Queue before Start service', 'Every table to serve, the queue set now'],
+  beforeStart: ['Queue before Start service', 'Nothing fired, nothing to serve; the queue set now'],
   moved: ['Queue after Bring forward', 'Table 4 first, focus kept on it'],
   oneTable: ['Queue · one table', 'Section C: no Bring forward, Move up or Move down'],
   noTables: ['No tables', 'Section E has no Queue'],

@@ -115,7 +115,7 @@ describe('the event day', () => {
     ]);
     expect(day.now?.at).toBeCloseTo((2 + 10 / 120) / 5);
     expect(day.now?.ends).toBe('Ends tomorrow, Sat, Nov 7 at 15:00');
-    expect(day.now?.live).toBe('Day 2 of 3 · The Landmark, London');
+    expect(day.now?.live).toBe('Day 2 of 3 · The Ashcombe Rooms, London');
     expect(day.eyebrow).toBe('Friday, November 6');
   });
 
@@ -123,7 +123,7 @@ describe('the event day', () => {
     const door = momentOf('dayNow', us, t, { at: ARRIVED_AT.live });
 
     expect(door.time).toBe('16:05');
-    expect(door.now?.live).toBe('Day 1 of 3 · The Landmark, London');
+    expect(door.now?.live).toBe('Day 1 of 3 · The Ashcombe Rooms, London');
     expect(door.now?.ends).toBe('Ends Sat, Nov 7 at 15:00');
     expect(door.agenda.map(({ day }) => day)).toEqual(['Today', 'Fri, Nov 6', 'Sat, Nov 7']);
     expect(momentOf('dayNow', us, t).agenda.map(({ day }) => day)).toEqual(['Today', 'Sat, Nov 7']);

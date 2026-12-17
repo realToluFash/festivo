@@ -3,9 +3,10 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-const frame = readFileSync(join('src', 'components', 'AppFrame.tsx'), 'utf8');
+const besideBack = readFileSync(join('src', 'components', 'BesideBack.tsx'), 'utf8');
 const screen = readFileSync(join('src', 'components', 'EventScreen.tsx'), 'utf8');
-const givingWay = frame.slice(frame.indexOf('function GivingWay('));
+const seating = readFileSync(join('src', 'components', 'seating', 'EventSeating.tsx'), 'utf8');
+const givingWay = besideBack.slice(besideBack.indexOf('function GivingWay('));
 
 describe('Refreshing… on Guests opened with its list kept (sc-57731)', () => {
   it('is placed only once Back’s row has measured it', () => {
@@ -19,6 +20,16 @@ describe('Refreshing… on Guests opened with its list kept (sc-57731)', () => {
     expect(screen).toMatch(
       /besideBackRow === 'givingWay' && refreshingBesideBack !== false\s+\? null\s+: refreshing/u,
     );
-    expect(screen).toMatch(/area === 'overview' && refreshingBesideBack === false/u);
+  });
+});
+
+describe('Refreshing… under the heading on Overview and Seating', () => {
+  it('uses a wrapping line only during a refresh once the status cannot fit beside Back', () => {
+    expect(screen).toMatch(
+      /const ownLine =\s+besideBackRow === 'givingWay' && refreshingBesideBack === false && refreshingNow \? \(\s+<Refreshing [^>]+ wraps \/>/u,
+    );
+    expect(screen).toMatch(/<EventSeating\b[^>]+refreshStatus=\{ownLine\}/u);
+    expect(seating).toMatch(/\{event\.name\}\s+<\/Text>\s+<\/View>\s+\{refreshStatus\}/u);
+    expect(screen).toMatch(/\{ownLine\}\s+\{area !== 'overview' && switched\}/u);
   });
 });

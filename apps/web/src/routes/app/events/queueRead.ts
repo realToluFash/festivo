@@ -23,7 +23,7 @@ const CHANGE_SETTLES_MS = 250;
 export type QueueSeen =
   { kind: 'loading' } | { kind: 'failed' } | { kind: 'shown'; read: QueueBoardRead };
 
-/** The sections' queues (sc-36033): read whole, and again on every change to the service, so another lead's change shows within a second. */
+/** The sections' queues (sc-36033): read whole, then kept by each queue the service's messages carry, and read again on any other change. */
 export function useQueueBoard(eventId: string) {
   const [seen, setSeen] = useState<QueueSeen>({ kind: 'loading' });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -64,12 +64,22 @@ export function useQueueBoard(eventId: string) {
     [realtimeTopic('EventService', eventId)],
     () => api.serviceSubscription(eventId),
     (data) => {
-      if ((data as { type?: string } | null)?.type !== 'heartbeat') soon();
+      if ((data as { type?: string } | null)?.type === 'heartbeat') return;
+      const queue = queueIn(data);
+      if (queue == null) soon();
+      else answered(queue);
     },
     soon,
   );
 
   return { seen, readAgain: read, answered };
+}
+
+/** The queue a service message carries whole, which needs no read after it; any other message only says to read again. */
+export function queueIn(data: unknown): SectionQueueRead | null {
+  const message = data as { type?: unknown; queue?: SectionQueueRead | null } | null;
+
+  return message?.type === 'queue' ? (message.queue ?? null) : null;
 }
 
 /** The board with one section's queue as the API answered a change to it. */
@@ -110,13 +120,20 @@ export function placeLine(t: TFunction, place: QueuePlaceRead): string {
     course.due > 0
       ? t('service.queue.line.servedOf', { served: course.served, due: course.due })
       : '',
+    course.choice > 0 ? t('service.queue.line.choice', { count: course.choice }) : '',
     place.toServe > 0 ? t('service.queue.line.toServe', { count: place.toServe }) : '',
     course.onTray > 0 ? t('service.queue.line.onTray', { count: course.onTray }) : '',
     course.kitchen > 0 ? t('service.queue.line.kitchen', { count: course.kitchen }) : '',
     place.owed > 0 ? t('service.queue.line.owed', { count: place.owed }) : '',
   ]
     .filter((part) => part !== '')
-    .join(' · ');
+    .map(keptWhole)
+    .join('\u00A0· ');
+}
+
+/** A narrow line wraps between counts, never inside one, and a wrapped line ends in the dot rather than starting with it. */
+function keptWhole(count: string): string {
+  return count.replaceAll(' ', '\u00A0');
 }
 
 export function onItWords(t: TFunction, section: QueueBoardSection, line: OnItLine): string {

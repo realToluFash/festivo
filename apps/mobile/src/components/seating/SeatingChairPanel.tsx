@@ -12,19 +12,9 @@ import { AlertLine } from '../AlertLine.tsx';
 import { TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { ChairMark } from './SeatingMarks.tsx';
+import { useChairWord } from './proposedSeats.ts';
 
 const STRIP_SHOWN = 5;
-
-type Chair = ReturnType<typeof sheetChairs>[number];
-
-function useChairWords() {
-  const { t } = useTranslation();
-
-  return (chair: Chair) =>
-    chair.state === 'taken'
-      ? (chair.guest?.fullName ?? t('seating.taken'))
-      : t(`seating.${chair.state}` as const);
-}
 
 function MarkAction({
   state,
@@ -65,7 +55,7 @@ export function ChairPanel({
   legend: ReactNode;
 }) {
   const { t } = useTranslation();
-  const wordsOf = useChairWords();
+  const wordOf = useChairWord();
   const chair = sheetChairs(plan, row).find((one) => one.seat === seat);
   if (chair == null) return null;
 
@@ -83,9 +73,9 @@ export function ChairPanel({
         </Text>
       </View>
       <View style={styles.stateRow}>
-        <ChairMark state={chair.state} />
+        <ChairMark state={wordOf(row.id, chair).look} />
         <Text size={16} weight="semibold" style={styles.grow}>
-          {wordsOf(chair)}
+          {wordOf(row.id, chair).word}
         </Text>
       </View>
       {editable && (
@@ -120,7 +110,7 @@ export function RowSeats({
   onMark: (row: ListRow, seat: number) => void;
 }) {
   const { t } = useTranslation();
-  const wordsOf = useChairWords();
+  const wordOf = useChairWord();
   const chairs = sheetChairs(plan, row);
   const chair = chairs.find((one) => one.seat === chosen) ?? null;
   const label = row.item.kind === 'row' ? row.item.one.label : '';
@@ -138,10 +128,13 @@ export function RowSeats({
             style={[styles.stripSeat, chosen === one.seat && styles.lit]}
             accessibilityRole="button"
             accessibilityState={{ selected: chosen === one.seat }}
-            accessibilityLabel={t('seating.seatSaid', { seat: one.seat, state: wordsOf(one) })}
+            accessibilityLabel={t('seating.seatSaid', {
+              seat: one.seat,
+              state: wordOf(row.id, one).word,
+            })}
             testID={`seating.strip.${one.seat}`}
           >
-            <ChairMark state={one.state} side={26} />
+            <ChairMark state={wordOf(row.id, one).look} side={26} />
             <Text
               size={12}
               weight="semibold"
@@ -167,7 +160,7 @@ export function RowSeats({
               state:
                 chair.state === 'taken' && chair.guest?.fullName != null
                   ? t('seating.takenBy', { name: chair.guest.fullName })
-                  : wordsOf(chair),
+                  : wordOf(row.id, chair).word,
             })}
           </Text>
           {editable && (
@@ -198,16 +191,16 @@ export function SingleSeatState({
   refused: string | null;
   onMark: (row: ListRow, seat: number) => void;
 }) {
-  const wordsOf = useChairWords();
+  const wordOf = useChairWord();
   const chair = sheetChairs(plan, row)[0];
   if (chair == null) return null;
 
   return (
     <View>
       <View style={styles.stateRow}>
-        <ChairMark state={chair.state} />
+        <ChairMark state={wordOf(row.id, chair).look} />
         <Text size={15} weight="semibold" style={styles.grow}>
-          {wordsOf(chair)}
+          {wordOf(row.id, chair).word}
         </Text>
       </View>
       {editable && (

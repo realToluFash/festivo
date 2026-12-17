@@ -13,7 +13,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
     name: 'app:prune-unverified-accounts',
-    description: 'Delete accounts that never verified an address, a week after registering',
+    description: 'Delete accounts with no verified email address or mobile number, a week after they were made',
 )]
 final readonly class PruneUnverifiedAccountsCommand
 {

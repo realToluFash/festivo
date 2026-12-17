@@ -22,6 +22,7 @@ vi.mock('./runOfShowCards.ts', () => ({ takeDownRunOfShowCards: cards.takeDown }
 vi.mock('./i18n/index.ts', () => ({ currentLocale: () => shown.language }));
 vi.mock('./tokens.ts', () => ({ tokens: { clear: vi.fn() } }));
 vi.mock('expo-router', () => ({ router }));
+vi.mock('expo-crypto', () => ({ randomUUID: () => 'fresh-id' }));
 const storage = vi.hoisted(() => ({
   getItem: vi.fn(async () => null),
   setItem: vi.fn(async () => {}),
@@ -55,6 +56,7 @@ const { HOME_TAPPED } = await import('./kit/appNav.ts');
 const { useInvitationAnswers, useWaitingInvitations } = await import('./invitations.ts');
 const { waitingInvitations } = await import('@soirely/domain');
 const { default: i18next } = await import('i18next');
+const { holdScreen, takeHeldScreen } = await import('./heldScreen.ts');
 
 const account = {
   id: 'usr_1',
@@ -218,9 +220,11 @@ describe('opening the signed-in home at launch', () => {
     const doorCode = { ...account, verified: false };
     api.me.mockResolvedValue(doorCode);
     api.organisationsWithPaused.mockRejectedValue(new Error('account_unverified'));
+    holdScreen('/calendar');
 
     await expect(launchSignedIn()).resolves.toBe(true);
     expect(useSignedIn()).toMatchObject({ account: doorCode, organisation: null });
+    expect(takeHeldScreen()).toBeNull();
     expect(router.replace).not.toHaveBeenCalled();
 
     api.organisationsWithPaused.mockClear();

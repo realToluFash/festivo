@@ -11,13 +11,18 @@ const stop = page.slice(page.indexOf('const stopCountdown ='), page.indexOf('con
 
 describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
   it('keeps the countdown and its Cancel after a refused Cancel, with the line under it', () => {
-    expect(stop).toContain('const after = afterRefusal(was, id, error);');
-    expect(stop).toMatch(
-      /if \(after\.stopped\) stopped\(message, id\);\s*else setMissed\(after\.missed\);/,
-    );
+    expect(stop).toContain('const after = afterRefusal(was, counting, error);');
+    expect(stop).toContain('if (after.stopped) stopped(message, id);');
+    expect(stop).toContain('else setMissed(after.missed);');
     expect(page).toMatch(
       /<CountdownLine[\s\S]*?onCancel=\{onCancel\}[\s\S]*?\/>\s*\)\}\s*\{mine != null && <NotCancelledLine/,
     );
+  });
+
+  it('hands a refused Cancel the countdown it was pressed on, so its run out says It went (sc-151896)', () => {
+    expect(
+      page.match(/stopCountdown\((null|one|shown), (pendingNew|one|pendingFollow|shown)\)/g),
+    ).toHaveLength(4);
   });
 
   it('puts every countdown on the screen through the one with the line', () => {
@@ -26,11 +31,16 @@ describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
   });
 
   it('gives a Cancel Soirely never answers a time limit, so it ends as an offline one (qa #138171)', () => {
-    expect(stop).toContain('cancelAnswered(api.stopGuestMessageCountdown(event.id, id))');
+    expect(stop).toContain(
+      'const cancel = gate.write(() => api.stopGuestMessageCountdown(event.id, id));',
+    );
+    expect(stop).toMatch(/cancelAnswered\(\s*cancel,\s*\(\) => countdownRunOut\(counting\)/);
   });
 
   it('a second Cancel clears the line as it is pressed, and one that works ends as the first would', () => {
-    expect(stop).toMatch(/const was = missed;\s*setMissed\(null\);/);
+    expect(stop).toMatch(
+      /const was = missed;\s*setMissed\(\(one\) => \(one\?\.id === id \? null : one\)\);/,
+    );
     expect(stop).toContain('() => stopped(message, id),');
   });
 
@@ -38,7 +48,7 @@ describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
     expect(countdown).toContain('over.current?.();');
     expect(page).toContain("mine?.line === 'went' ? (");
     expect(page).toMatch(/onOver=\{mine == null \? undefined : onOver\}/);
-    expect(page).toMatch(/readAsStopped\(found\) && stopped\(message, id\)/);
+    expect(page).toMatch(/if \(readAsStopped\(found\)\) stopped\(message, id\)/);
   });
 
   it('ends a countdown only once its It went can be said, so a late Cancel’s hold that runs past 0 still reaches it (qa8 #144007)', () => {
@@ -48,7 +58,7 @@ describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
   });
 
   it('holds the second a Cancel was pressed on, for as long as its answer may take (sc-138230)', () => {
-    expect(countdown).toContain('holdCountdown(message, shown, CANCEL_ANSWER_MS);');
+    expect(countdown).toContain('holdCountdown(message, shown, NO_ANSWER_MS);');
     expect(countdown.match(/\{shown\}/g)).toHaveLength(1);
     expect(countdown).toContain("t('eventMessages.sendingIn', { count: shown })");
   });
@@ -89,7 +99,7 @@ describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
   });
 
   it('drops the line on the next send, Later and Send now', () => {
-    expect(page.match(/setMissed\(null\);/g)?.length).toBeGreaterThanOrEqual(5);
+    expect(page.match(/setMissed\(null\);/g)?.length).toBeGreaterThanOrEqual(3);
     expect(page).toMatch(/const goNow = [^{]*\{\s*setMissed\(null\);/);
   });
 });

@@ -110,7 +110,7 @@ describe('the counts', () => {
 describe('a row', () => {
   it('says main’s days and the place', () => {
     expect(rowLine(shown('evt-wed-4'), LOCALE)).toBe(
-      'Thursday, Nov 5 to Saturday, Nov 7 · The Landmark, London',
+      'Thursday, Nov 5 to Saturday, Nov 7 · The Ashcombe Rooms, London',
     );
     expect(rowLine(shown('evt-gala-4'), LOCALE)).toBe('Saturday, Nov 14 · Casa de América, Madrid');
     expect(rowLine(shown('evt-cena-4'), LOCALE)).toBe('Saturday, Dec 12 · Venue to be confirmed');
@@ -334,9 +334,9 @@ describe('search and filters (sc-30302)', () => {
       ['drafts', ['Cena benéfica Fundación Lucía']],
       ['past', ['Lucía’s quinceañera']],
     ]);
-    expect(matchesSearch(event('evt-wed-4'), 'landmark')).toBe(true);
+    expect(matchesSearch(event('evt-wed-4'), 'ashcombe')).toBe(true);
     expect(matchesSearch(event('evt-wed-4'), 'l')).toBe(true);
-    expect(matchesSearch(event('evt-ireti-2'), 'landmark')).toBe(false);
+    expect(matchesSearch(event('evt-ireti-2'), 'ashcombe')).toBe(false);
   });
 
   it('widens within a filter and narrows across filters', () => {

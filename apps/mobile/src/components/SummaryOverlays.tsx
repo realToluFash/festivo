@@ -38,7 +38,9 @@ import {
   BodyTop,
   OwnWindowOrigin,
   SETTLED_MS,
+  ScreenScroll,
   bothRefs,
+  useBodyScreenScroll,
   useFocusOnAnswer,
   useWindowOrigin,
 } from './Screen.tsx';
@@ -65,7 +67,7 @@ import {
   nextHeld,
   type HeldSide,
 } from '../kit/anchoredMenu.ts';
-import { tabletSheetScrim } from '../kit/sheet.ts';
+import { DOCKED_SHEET_WIDTH, tabletSheetScrim } from '../kit/sheet.ts';
 import { tokens } from '../theme/tokens.ts';
 import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
@@ -257,6 +259,7 @@ export function FocusedScreen({
   scrollRef,
   toTop = 0,
   fills = false,
+  docked = false,
   gap = tokens.spaceLg,
   children,
   testID,
@@ -284,6 +287,7 @@ export function FocusedScreen({
   toTop?: number;
   /** The body brings its own scroller, sized `flexGrow: 1, flexShrink: 1`: a tablet sheet takes its height from it, so `flex: 1` draws it at none. A FocusedBodyScroll keeps its focused field above the keys. */
   fills?: boolean;
+  docked?: boolean;
   gap?: number;
   children: ReactNode;
   testID?: string;
@@ -293,11 +297,13 @@ export function FocusedScreen({
   if (!open && onScreen) setOnScreen(false);
   const insets = useSafeAreaInsets();
   const phone = layout === 'phone';
+  const docks = docked && layout === 'landscape';
+  const fullHeight = phone || docks;
   const asking = ask != null;
   const covered = asking || over != null;
   const { heading, shown, hidden, focus } = useTitleTakesFocus(title, onScreen, covered);
-  const bottom = phone ? insets.bottom : 0;
   const keysUp = useKeysUp();
+  const bottom = phone || (docks && !keysUp) ? insets.bottom : 0;
   // The avoiding view's padding already holds the keys' whole height, the system bar's strip included (sc-7579).
   const pinnedBottom = keysUp ? 0 : bottom;
   const cancel = waits ? stay : onCancel;
@@ -305,6 +311,7 @@ export function FocusedScreen({
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
   const origin = useRef(0);
+  const screenScroll = useBodyScreenScroll(scroll, offset, origin);
   const {
     hold: holdField,
     resized,
@@ -312,14 +319,18 @@ export function FocusedScreen({
     touched,
     dragged,
     glided,
-  } = useFocusedFieldInSight(scroll, offset, origin);
+  } = useFocusedFieldInSight(scroll, offset, origin, screenScroll.answeringNow);
   const [bodyScroll] = useState<BodyScroll>(() => ({
     ref: scroll,
     scrollEventThrottle: 16,
-    onLayout: () => resized(),
+    onLayout: () => {
+      resized();
+      screenScroll.resized.forEach((follow) => follow());
+    },
     onScroll: (event) => {
       offset.current = event.nativeEvent.contentOffset.y;
       scrolled();
+      screenScroll.scrolled.forEach((landed) => landed(offset.current));
     },
     onTouchStart: () => touched(true),
     onTouchEnd: () => touched(false),
@@ -356,12 +367,18 @@ export function FocusedScreen({
         behavior="padding"
       >
         <View
-          style={phone ? styles.fill : [styles.sheetScrim, tabletSheetScrim({ keysUp, insets })]}
+          style={[
+            styles.fill,
+            docks && styles.dockedScrim,
+            !fullHeight && [styles.sheetScrim, tabletSheetScrim({ keysUp, insets })],
+          ]}
         >
           <View
-            style={
-              phone ? [styles.screen, { paddingTop: insets.top }] : [styles.sheet, styles.sheetUp]
-            }
+            style={[
+              phone ? styles.screen : [styles.sheet, styles.sheetUp],
+              fullHeight && { paddingTop: insets.top },
+              docks && [styles.dockedSheet, { paddingRight: insets.right }],
+            ]}
             accessibilityViewIsModal
             onAccessibilityEscape={cancel}
             accessibilityElementsHidden={covered}
@@ -384,17 +401,22 @@ export function FocusedScreen({
             />
             {fills ? (
               <View
-                style={[phone ? styles.fill : styles.sheetFill, { paddingBottom: pinnedBottom }]}
+                style={[
+                  fullHeight ? styles.fill : styles.sheetFill,
+                  { paddingBottom: pinnedBottom },
+                ]}
               >
                 <BodyScrollContext.Provider value={bodyScroll}>
-                  <TitleFocus.Provider value={focus}>{children}</TitleFocus.Provider>
+                  <ScreenScroll.Provider value={screenScroll}>
+                    <TitleFocus.Provider value={focus}>{children}</TitleFocus.Provider>
+                  </ScreenScroll.Provider>
                 </BodyScrollContext.Provider>
               </View>
             ) : (
               <ScrollView
                 {...bodyScroll}
                 ref={bothRefs(scroll, scrollRef)}
-                style={phone ? styles.fill : styles.sheetBody}
+                style={fullHeight ? styles.fill : styles.sheetBody}
                 contentContainerStyle={[
                   styles.body,
                   { gap, paddingBottom: bottom + tokens.space5xl },
@@ -402,7 +424,9 @@ export function FocusedScreen({
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
               >
-                <TitleFocus.Provider value={focus}>{children}</TitleFocus.Provider>
+                <ScreenScroll.Provider value={screenScroll}>
+                  <TitleFocus.Provider value={focus}>{children}</TitleFocus.Provider>
+                </ScreenScroll.Provider>
               </ScrollView>
             )}
           </View>
@@ -868,10 +892,10 @@ const styles = StyleSheet.create({
   pressed: { opacity: tokens.opacityPressed },
   screen: { flex: 1, backgroundColor: tokens.colorCard },
   sheetScrim: {
-    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  dockedScrim: { alignItems: 'flex-end' },
   dimmed: { backgroundColor: tokens.scrimDialog },
   sheet: {
     width: '100%',
@@ -882,6 +906,13 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorBorder,
     borderRadius: tokens.space3xl,
     backgroundColor: tokens.colorCard,
+  },
+  dockedSheet: {
+    flex: 1,
+    width: DOCKED_SHEET_WIDTH,
+    borderWidth: 0,
+    borderLeftWidth: 1,
+    borderRadius: 0,
   },
   sheetUp: {
     ...tokens.elevationNative.popover.ios,

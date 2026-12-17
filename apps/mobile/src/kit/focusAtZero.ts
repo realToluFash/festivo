@@ -1,3 +1,14 @@
+export function arrivalFocusKey(
+  backKey: string,
+  hasDetail: boolean,
+  openedOnCancel: boolean,
+  waitsForHeading = false,
+) {
+  return openedOnCancel || backKey === '' || (waitsForHeading && !hasDetail)
+    ? ''
+    : `${backKey}.${String(hasDetail)}`;
+}
+
 /** The message whose countdown's Cancel had the screen reader's focus as the countdown went (sc-147622). */
 let held: string | null = null;
 const watching = new Set<() => void>();
