@@ -99,6 +99,7 @@ import {
   type Unloaded,
   type Refusal as ToRefusal,
   TO_STATES,
+  audienceWords,
   baseOf as toBaseOf,
   chipWords,
   chosenAudience,
@@ -109,6 +110,12 @@ import {
   toStartOf,
 } from './ToAudience.ts';
 import { idOf } from './ToSample.ts';
+import {
+  FOLLOW_AUDIENCES,
+  FOLLOW_AUDIENCE_STATES,
+  type FollowAudienceState,
+  isFollowAudienceState,
+} from './FollowAudience.ts';
 import { pageOnlyOf, pageOnlyPerson } from './PageOnlySample.ts';
 import { reasonPerson } from './ReasonsSample.ts';
 import {
@@ -310,6 +317,7 @@ export const MESSAGES_STATES = [
   'checkNoTicks',
   ...CANCELLED_AWAY_STATES,
   FOLLOW_UP_ON_REACHED,
+  ...FOLLOW_AUDIENCE_STATES,
   ...SOIRELY_STOP_STATES,
   'checkWaiting',
   'checkOffline',
@@ -774,6 +782,16 @@ export function draftChip(draft: Draft): string {
   return draft.audience != null && isRich(draft)
     ? chipWords(draft.audience, draft.book ?? BOOK)
     : toChip(draft.to, draft.zero);
+}
+
+/** sc-188197: a follow-up's locked chip, the original audience in full and its count; To stays beside it, never in it. */
+export function followChip(draft: Draft): string {
+  const audience = draft.audience;
+  if (audience == null || !isRich(draft) || audience.kind !== 'who' || audience.pick === 'chosen')
+    return draftChip(draft);
+  const words = audienceWords(audience, (draft.book ?? BOOK).groups);
+
+  return `${words} · ${new Intl.NumberFormat('en-US').format(resultOf(draft).count)}`;
 }
 
 /** To's words in a draft's row: the chip's words for a rich audience, else the group's. */
@@ -1312,8 +1330,25 @@ function cancelledAwayStart(state: CancelledAwayState, wide: boolean): Messages 
   }
 }
 
+/** sc-188197: a sent message to guests matching conditions or a group, and its follow-up being written. */
+function followAudienceStart(state: FollowAudienceState): Messages {
+  const { audience, book } = FOLLOW_AUDIENCES[state];
+
+  return {
+    ...BASE,
+    book,
+    open: { kind: 'draft' },
+    thread: {
+      ...NEW_THREAD,
+      earlier: [{ ...sampleDraft('sent'), to: 'all', audience, book, seen: 41 }],
+    },
+    draft: { ...blankDraft(), audience, book, body: FOLLOW_UP },
+  };
+}
+
 export function startOf(state: MessagesState | null, wide: boolean): Messages {
   if (isToState(state)) return toMessagesStart(state);
+  if (isFollowAudienceState(state)) return followAudienceStart(state);
   if (isCancelledAwayState(state)) return cancelledAwayStart(state, wide);
   if (isSoirelyStopState(state)) return soirelyStopStart(state, wide);
   if (isUnconfirmedState(state)) return unconfirmedStart(state);
@@ -2200,7 +2235,13 @@ function writtenAfter(m: Messages, base: ManyKey | null): Messages {
   return {
     ...anotherDraft(here),
     thread: { ...here.thread, earlier: [...here.thread.earlier, here.draft] },
-    draft: { ...blankDraft(), to: here.draft.to, channels: here.draft.channels },
+    draft: {
+      ...blankDraft(),
+      to: here.draft.to,
+      channels: here.draft.channels,
+      ...(here.draft.audience == null ? {} : { audience: here.draft.audience }),
+      ...(here.draft.book == null ? {} : { book: here.draft.book }),
+    },
   };
 }
 

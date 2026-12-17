@@ -32,6 +32,7 @@ import {
   type NoticeCost,
   SUBJECT_MOST,
   draftChip,
+  followChip,
   matchesNobody,
   reachLines,
 } from './MessagesModel.ts';
@@ -136,7 +137,7 @@ export function ToHead({
 }) {
   const lines = reachLines(draft);
   const instead = matchesNobody(draft) ? null : lines.instead;
-  const chip = draftChip(draft);
+  const chip = locked ? followChip(draft) : draftChip(draft);
 
   return (
     <View style={styles.head}>
