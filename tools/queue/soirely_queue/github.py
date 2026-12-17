@@ -459,13 +459,20 @@ def failed_log(link, tail=40):
     return log_tail(result.stdout, tail)
 
 
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
 def log_tail(log, tail):
+    """The lines up to the job's first error. gh can name every step UNKNOWN STEP and hand
+    back the whole job, whose last lines are only the cleanup after it."""
     lines = []
     for line in log.splitlines():
         # Each line is "<job>\t<step>\t<timestamp> <text>"; the text is what matters.
-        text = line.split("\t", 2)[-1]
+        text = ANSI.sub("", line.split("\t", 2)[-1])
         lines.append(text.split(" ", 1)[1] if text[:4].isdigit() and " " in text else text)
-    return "\n".join(lines[-tail:])
+    end = next((n + 1 for n, text in enumerate(lines) if text.startswith("##[error]")),
+               len(lines))
+    return "\n".join(lines[max(end - tail, 0):end])
 
 
 def run_jobs(run_id):
