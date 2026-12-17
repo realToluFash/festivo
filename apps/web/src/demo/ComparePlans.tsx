@@ -4,10 +4,16 @@ import { BillingCountryConfirmation } from '../components/BillingCountryConfirma
 import { ComparePriceLookup } from '../components/ComparePriceLookup.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Ask, Dialog } from '../components/SettingsParts.tsx';
-import type { Currency } from './billing.ts';
+import { type Currency, money } from './billing.ts';
 import {
   type Buyer,
   COMPARE_WORDS,
+  type MoveTerms,
+  type TermChange,
+  RECHECK_DRIFT,
+  cutoffText,
+  moveTerms,
+  termsChanged,
   type Catalogue,
   FEATURE_ORDER,
   LIMIT_ORDER,
@@ -86,6 +92,7 @@ export function ComparePlans({
   period: startPeriod = 'month',
   billed = startPeriod,
   moves = true,
+  renewing = false,
   onTalk,
   onUpgrade,
   onBuy,
@@ -107,6 +114,8 @@ export function ComparePlans({
   billed?: Period;
   /** Whether a move between Solo and Agency is offered (sc-181853); without it the other plan's box reads as sc-181851 drew it. */
   moves?: boolean;
+  /** From 30 minutes before the renewal: Compare plans stays readable and offers no move between paid plans (sc-181853). */
+  renewing?: boolean;
   onTalk: (talk: Talk) => void;
   onUpgrade: () => void;
   /** Solo or Agency at the interval chosen, with the country whose prices were shown: Paddle's hosted checkout opens at the billing country's price (sc-181851, sc-181855). */
@@ -255,6 +264,7 @@ export function ComparePlans({
               period={period}
               billed={billed}
               moves={moves}
+              renewing={renewing}
               currency={shownCurrency}
               buyer={shownBuyer}
               sold={priced}
@@ -354,6 +364,7 @@ function PlanBox({
   period,
   billed,
   moves,
+  renewing,
   currency,
   buyer,
   sold,
@@ -371,6 +382,7 @@ function PlanBox({
   period: Period;
   billed: Period;
   moves: boolean;
+  renewing: boolean;
   buyer: Buyer;
   sold: boolean;
   /** Whether Buy is offered: not while the prices for a country just chosen are loading or did not load (sc-181855). */
@@ -383,7 +395,7 @@ function PlanBox({
   onDowngrade: (plan: PlanKey) => void;
 }) {
   const w = COMPARE_WORDS[lang];
-  const step = stepOf(plan, current, period, billed, moves);
+  const step = stepOf(plan, current, period, billed, moves, renewing);
   const paid: PaidKey | null = plan.key === 'free' ? null : plan.key;
   const lines = changesFor(plan, catalogue[current], meter, locale, lang);
 
@@ -439,6 +451,12 @@ function PlanBox({
         <p className="cp-talk-line">{billed === 'month' ? w.otherMonthly : w.otherYearly}</p>
       )}
       {step === 'elsewhere' && <p className="cp-talk-line">{w.elsewhere}</p>}
+      {(step === 'renewing' || step === 'cancel_renewing') && (
+        <p className="cp-said" tabIndex={-1} data-renewing={plan.key}>
+          <Glyph name="clock" size={18} weight={2.2} className="cp-said-icon" />
+          {step === 'renewing' ? w.renewingLine : w.cancelRenewing}
+        </p>
+      )}
       {step === 'downgrade' && (
         <button type="button" className="button cp-go" onClick={() => onDowngrade(plan.key)}>
           {w.downgrade}
@@ -527,6 +545,9 @@ function TalkStep({
 
 export type PlanAskKind = 'upgrade' | 'move_up' | 'downgrade' | 'cancel' | 'yearly';
 
+/** Where a move's confirmation stands (sc-181853): asking; the fresh preview's terms differ from those shown; today's charge could not be confirmed; or refused by the renewal cutoff. */
+export type AskPhase = 'ask' | 'changed' | 'unconfirmed' | 'late';
+
 /** The one question each plan change asks: Upgrade with the provider's amount for today, Move to Agency with its prorated amount (sc-181853), Switch to yearly, and Downgrade or Cancel plan at the period's end. */
 export function PlanAsk({
   kind,
@@ -543,6 +564,8 @@ export function PlanAsk({
   to = 'free',
   previewed,
   declined,
+  phase: startPhase = 'ask',
+  renewing = false,
   onKeep,
   onGo,
   onUpdate,
@@ -560,13 +583,19 @@ export function PlanAsk({
   previewed: boolean;
   /** The provider refused the charge on the saved payment method: the yearly one (pm, 28 Nov) or a move up's (sc-181853). */
   declined: boolean;
+  /** Where a move up or down opens: the sample's fresh preview at confirmation, or the cutoff reached. */
+  phase?: AskPhase;
+  /** The renewal cutoff has started, so a confirmation sent now, from a dialog opened earlier, is refused. */
+  renewing?: boolean;
   onKeep: () => void;
   onGo: () => void;
   onUpdate: () => void;
 }) {
   const w = COMPARE_WORDS[lang];
   const [ready, setReady] = useState(previewed || kind === 'downgrade' || kind === 'cancel');
+  const [phase, setPhase] = useState<AskPhase>(startPhase);
   const listId = useId();
+  const confirm = () => (renewing ? setPhase('late') : onGo());
 
   useEffect(() => {
     if (ready) return;
@@ -618,6 +647,48 @@ export function PlanAsk({
     );
   }
 
+  if ((kind === 'cancel' || (kind === 'downgrade' && target === 'free')) && phase === 'late') {
+    return (
+      <Ask
+        title={kind === 'cancel' ? w.askCancel(now) : w.askDowngrade(w.names[target])}
+        line={w.cancelLate}
+        told
+        keep={w.close}
+        onKeep={onKeep}
+      />
+    );
+  }
+
+  if ((kind === 'move_up' || kind === 'downgrade') && phase === 'late') {
+    return (
+      <Ask
+        title={kind === 'move_up' ? w.askMove(w.names[target]) : w.askDowngrade(w.names[target])}
+        line={kind === 'move_up' ? w.moveLate(now) : w.downgradeLate(now, end)}
+        told
+        keep={w.close}
+        onKeep={onKeep}
+      />
+    );
+  }
+
+  if (kind === 'move_up' && phase === 'unconfirmed') {
+    return (
+      <Ask
+        title={w.askMove(w.names[target])}
+        line={w.unconfirmed(now)}
+        told
+        keep={w.close}
+        go={w.tryAgain}
+        red={false}
+        onKeep={onKeep}
+        onGo={() => {
+          setReady(false);
+          setPhase('ask');
+        }}
+      />
+    );
+  }
+
   if (kind === 'move_up' && declined) {
     return (
       <Ask
@@ -638,11 +709,17 @@ export function PlanAsk({
     const up = catalogue[target];
     const { due, days } = moveDue(onPlan, up, currency, period, ends, today);
     const next = priceText(up.prices[currency][period], currency, buyer, locale, lang);
+    const terms = (amount: number) =>
+      moveTerms(amount, buyer, currency, ends, up.prices[currency][period]);
+    const seen = terms(due);
+    const changed = phase === 'changed';
+    const shown = changed ? terms(due - RECHECK_DRIFT) : seen;
 
     return (
       <Ask
         title={w.askMove(w.names[target])}
-        line={ready ? undefined : w.previewing}
+        line={changed ? w.termsChanged(now) : ready ? undefined : w.previewing}
+        told={changed || undefined}
         keep={w.keep(now)}
         go={w.goMove(w.names[target])}
         red={false}
@@ -651,18 +728,32 @@ export function PlanAsk({
         describedBy={listId}
         onKeep={onKeep}
         onGo={() => {
-          if (ready) onGo();
+          if (ready) confirm();
         }}
       >
         <div id={listId} className="cp-ask">
+          {changed && (
+            <>
+              <p className="cp-ask-title">{w.whatChanged}</p>
+              <ul className="cp-lines">
+                {termsChanged(seen, shown).map((change) => (
+                  <li key={change}>
+                    {w.changedLine[change](
+                      termText(change, seen, locale),
+                      termText(change, shown, locale),
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           {ready && (
             <>
               <p className="cp-due">
                 <span>{w.dueToday}</span>
-                <span className="cp-due-amount">
-                  {priceText(due, currency, buyer, locale, lang)}
-                </span>
+                <span className="cp-due-amount">{money(shown.total, currency, locale)}</span>
               </p>
+              <p>{taxText(shown, buyer, locale, lang)}</p>
               <p>{w.moveDays(days, count(days, locale), w.names[target])}</p>
               <p>
                 {w.moveNext(
@@ -728,9 +819,12 @@ export function PlanAsk({
       red={false}
       describedBy={listId}
       onKeep={onKeep}
-      onGo={onGo}
+      onGo={kind === 'downgrade' || kind === 'cancel' ? confirm : onGo}
     >
       <div id={listId} className="cp-ask">
+        {kind === 'downgrade' && target !== 'free' && (
+          <p>{w.keepUntilAsk(now, cutoffText(ends, locale))}</p>
+        )}
         <ChangeList
           lines={changesFor(catalogue[target], catalogue[current], meter, locale, lang)}
           lang={lang}
@@ -738,6 +832,29 @@ export function PlanAsk({
       </div>
     </Ask>
   );
+}
+
+function taxText(terms: MoveTerms, buyer: Buyer, locale: string, lang: Lang): string {
+  const w = COMPARE_WORDS[lang];
+  const tax = money(terms.tax, terms.currency, locale);
+  const name = w.taxNames[buyer.tax];
+
+  return terms.added
+    ? w.taxAdded(
+        money(Math.round((terms.total - terms.tax) * 100) / 100, terms.currency, locale),
+        tax,
+        name,
+      )
+    : w.taxIn(tax, name);
+}
+
+function termText(change: TermChange, terms: MoveTerms, locale: string): string {
+  if (change === 'currency') return terms.currency;
+  if (change === 'next_date') return houseDate(terms.nextDate, locale);
+  if (change === 'tax') return money(terms.tax, terms.currency, locale);
+  if (change === 'next_price') return money(terms.nextPrice, terms.currency, locale);
+
+  return money(terms.total, terms.currency, locale);
 }
 
 function ChangeList({ lines, lang }: { lines: readonly string[]; lang: Lang }) {
