@@ -98,12 +98,12 @@ appId: host.exp.Exponent
     when:
       platform: Android
     commands:
-      # Only from the masked state: a form a failed sign-in left shows it already (sc-41359).
+      # Only from the masked state: a toggle already reading "Hide password" is left alone (sc-41359).
       - runFlow:
           when:
             visible:
               id: 'signIn.password.reveal'
-              text: '{{t:any:signIn.reveal}}'
+              text: '{{t:any:steps.showPassword}}'
           commands:
             - tapOn:
                 id: 'signIn.password.reveal'
@@ -121,12 +121,12 @@ appId: host.exp.Exponent
             - copyTextFrom:
                 id: 'signIn.password'
             - assertTrue: ${maestro.copiedText == PASSWORD}
-      # Hidden again: sign-in's field keeps it shown after a refusal, and a failure screenshot would carry it.
+      # Hidden again: a failure screenshot would carry the shown password.
       - runFlow:
           when:
             visible:
               id: 'signIn.password.reveal'
-              text: '{{t:any:signIn.conceal}}'
+              text: '{{t:any:steps.hidePassword}}'
           commands:
             - tapOn:
                 id: 'signIn.password.reveal'
