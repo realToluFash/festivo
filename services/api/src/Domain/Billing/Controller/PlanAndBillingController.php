@@ -19,6 +19,7 @@ use App\Domain\Billing\Tax\CountryTable;
 use App\Enum\BillingInterval;
 use App\Enum\CatalogueLimit;
 use App\Enum\Permission;
+use App\Enum\Plan;
 use App\Enum\SubscriptionSource;
 use App\Enum\UsageKind;
 use App\Http\Access\Policy\InOrganisation;
@@ -84,6 +85,9 @@ final readonly class PlanAndBillingController
 
         $scheduled = $subscription->getScheduledPlan();
         $scheduledAt = $subscription->getScheduledAt();
+        $lastMove = Plan::Solo === $subscription->getPlan()
+            ? $this->subscriptionRepository->lastPlanChange($subscription)
+            : null;
 
         return new JsonResponse([
             'plan' => $subscription->getPlan()->value,
@@ -103,6 +107,8 @@ final readonly class PlanAndBillingController
             'selfServe' => $this->contracts->isSelfServe($subscription),
             // Plans are not sold where the provider cannot sell (sc-3940): Free there reads so, with Talk to us in place of Change plan.
             'sold' => $this->countryTable->of($subscription->getBillingAccount()->getCountryCode())->sold,
+            'movedFromAgency' => Plan::Agency->value === $lastMove?->getFromValue()
+                && Plan::Solo->value === $lastMove?->getToValue(),
             'scheduled' => null === $scheduled || null === $scheduledAt
                     ? null
                     : ['plan' => $scheduled->value, 'at' => $scheduledAt->format(\DATE_ATOM)],
