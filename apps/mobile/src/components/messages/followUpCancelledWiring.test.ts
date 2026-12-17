@@ -21,7 +21,7 @@ describe('a Cancel that stops a follow-up shows it was cancelled, as New’s doe
     );
     expect(followUp).toContain("if (phone) tell(t('eventMessages.cancelledBack'));");
     expect(page).toMatch(
-      /<FollowLine count=\{followRecipients \?\? draft\.follows\?\.people \?\? 0\} \/>\s*\{draft\.cancelled === true && draft\.step\.kind === 'write' && \(\s*<StatusLine words=\{t\('eventMessages\.cancelledBack'\)\} \/>/,
+      /<FollowLine count=\{followCount\} \/>\s*\{draft\.cancelled === true && draft\.step\.kind === 'write' && \(\s*<StatusLine words=\{t\('eventMessages\.cancelledBack'\)\} \/>/,
     );
   });
 

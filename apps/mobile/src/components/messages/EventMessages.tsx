@@ -3562,7 +3562,11 @@ export function EventMessages({
       sent.sendsAt != null
         ? sent
         : null;
-    const audience = shown == null ? null : followAudience(t, shown, followPeople, currentLocale());
+    const followCount = followRecipients ?? draft?.follows?.people ?? followPeople;
+    const audience =
+      shown == null
+        ? null
+        : followAudience(t, shown, followingOpen ? followCount : followPeople, currentLocale());
     const followTo = audience?.chip ?? (justSent != null ? chip(justSent.written.to) : '');
     const toWho = (id: string) => setOpen({ kind: 'reached', id, of: openId ?? id });
     const resending = open.kind === 'message' ? open.resend : undefined;
@@ -3756,7 +3760,7 @@ export function EventMessages({
           ))}
         {followingOpen && draft != null && (
           <>
-            <FollowLine count={followRecipients ?? draft.follows?.people ?? 0} />
+            <FollowLine count={followCount} />
             {draft.cancelled === true && draft.step.kind === 'write' && (
               <StatusLine words={t('eventMessages.cancelledBack')} />
             )}
