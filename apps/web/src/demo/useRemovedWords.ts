@@ -3,6 +3,7 @@ import { type TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
+import { EVENT_WORDS } from './events.ts';
 import { RMW } from './guestRemove.ts';
 import { type Line, MMW, type Stay, lineWords } from './guestsMany.ts';
 import { GW } from './guestsWords.ts';
@@ -17,6 +18,14 @@ export interface RemovedWords {
   secondsLeft: (left: number) => string;
   noGuests: string;
   addGuest: string;
+  /** An empty Draft's card: why nobody can be invited yet, and Make live or Change dates beside Add guest (sc-178168, 17 Dec). */
+  draft: string;
+  draftLine: string;
+  makeLive: string;
+  changeDates: string;
+  noMatch: string;
+  noMatchLine: string;
+  clear: string;
 }
 
 const ENGLISH: RemovedWords = {
@@ -28,11 +37,18 @@ const ENGLISH: RemovedWords = {
   secondsLeft: RMW.secondsLeft,
   noGuests: GW.noGuests,
   addGuest: GW.addGuest,
+  draft: 'Draft',
+  draftLine: GW.draftLine,
+  makeLive: GW.makeLive,
+  changeDates: EVENT_WORDS.changeDates,
+  noMatch: GW.noMatch,
+  noMatchLine: GW.noMatchLine,
+  clear: GW.clear,
 };
 
 const WORDED: ReadonlySet<Line['kind']> = new Set(['removed', 'nothingRemoved', 'undone']);
 
-/** The removal's line and the empty event card in the product's own words, in English unless `?locale=` names another language, so the French and Portuguese line at its half-window cap can be seen beside No guests yet and Add guest at 320 (sc-178168). */
+/** The removal's line and the empty event card and No guests match with its Clear in the product's own words, in English unless `?locale=` names another language, so the French and Portuguese line at its half-window cap can be seen beside No guests yet and Add guest at 320 (sc-178168). */
 export function useRemovedWords(): RemovedWords {
   const [params] = useSearchParams();
   const { t } = useTranslation();
@@ -51,6 +67,13 @@ export function useRemovedWords(): RemovedWords {
     secondsLeft: (left) => t('toast.secondsLeft', { lng, count: left }),
     noGuests: t('guestList.noGuests', { lng }),
     addGuest: t('guestList.addGuest', { lng }),
+    draft: t('events.draft', { lng }),
+    draftLine: t('eventLive.guestsBlocked', { lng }),
+    makeLive: t('eventLive.makeLive', { lng }),
+    changeDates: t('eventLive.changeDates', { lng }),
+    noMatch: t('guestList.noMatch', { lng }),
+    noMatchLine: t('guestList.noMatchLine', { lng }),
+    clear: t('guestList.clear', { lng }),
   };
 }
 

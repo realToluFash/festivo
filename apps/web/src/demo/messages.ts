@@ -4187,6 +4187,12 @@ const NEW_LINK: Told = {
 
 const LINK_REACH = { count: 1, reached: 1, channels: ['email'], note: '' } as const;
 
+/** Two guests with an email address and no mobile number: told by Email only (qa2's #185782). */
+const EMAIL_REACH = { count: 2, reached: 2, channels: ['email'], note: CHANGE_NOTE } as const;
+const SMS_REACH = { count: 2, reached: 2, channels: ['sms'], note: CHANGE_NOTE } as const;
+/** An older notice whose recorded send cannot establish its channels. */
+const NO_CHANNEL_REACH = { count: 130, reached: 128, channels: [], note: CHANGE_NOTE } as const;
+
 /** The change row's audience, by kind: one guest by name, a send for different guests says so (sc-4330, pm on #178572). */
 export function changeToOf(changes: readonly Told[]): string {
   const kinds = [...new Set(changes.map((told) => told.kind ?? 'fields'))];
@@ -4720,6 +4726,16 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return { ...base, outs: [changeOutOf([STARTS_LATER], CHANGE_REACH)] };
     case 'changeSent':
       return { ...base, pane: open('change'), outs: [changeOutOf([STARTS_LATER], CHANGE_REACH)] };
+    case 'changeSentEmail':
+      return { ...base, pane: open('change'), outs: [changeOutOf([STARTS_LATER], EMAIL_REACH)] };
+    case 'changeSentSms':
+      return { ...base, pane: open('change'), outs: [changeOutOf([STARTS_LATER], SMS_REACH)] };
+    case 'changeSentNoChannels':
+      return {
+        ...base,
+        pane: open('change'),
+        outs: [changeOutOf([STARTS_LATER], NO_CHANNEL_REACH)],
+      };
     case 'changeSentCallOff':
       return { ...base, pane: open('change'), outs: [changeOutOf([CALLED_OFF], CHANGE_REACH)] };
     case 'changeSentEndNow':
@@ -5130,7 +5146,8 @@ export function earlierReachLine(out: Out, groups: readonly Group[]): string {
 /** A sending or sent row names its audience (the conversation's first message), who sent it and how, then its status (pm, 13 Dec, on sc-144027). */
 export function outLine(out: Out, groups: readonly Group[], to: Audience = out.to): string {
   const reach = outReach(out, groups);
-  const channels = (out.change?.channels ?? channelsOf(out.ticks)).map(channelWord);
+  const channels =
+    out.change == null ? channelsOf(out.ticks).map(channelWord) : changeToldBy(out.change.channels);
   const about = (status: string) => sentLine(out.change?.to ?? to, groups, channels, status);
 
   switch (out.stage) {
@@ -5143,6 +5160,13 @@ export function outLine(out: Out, groups: readonly Group[], to: Audience = out.t
     default:
       return MW.nothingWasSent;
   }
+}
+
+/** A change's channels, as its row and opened header name them: `told by` the channels its Send recorded, and nothing with none (sc-4330, pm's Clarified, 17 Dec). */
+export function changeToldBy(channels: readonly Channel[]): readonly string[] {
+  const on = CHANNELS.filter((channel) => channels.includes(channel)).map(channelWord);
+
+  return on.length === 0 ? [] : [filled(MW.toldByChannels, { channels: listed(on) })];
 }
 
 /** A message's name: its Subject, or with none its first line, shortened (pm, 7 Nov). */

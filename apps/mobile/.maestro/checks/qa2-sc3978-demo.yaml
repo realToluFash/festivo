@@ -1,0 +1,9 @@
+# sc-3978: the app demo's LINK (a path with its state), for a side-by-side pair. Needs ${EXPECT}, ${LINK}, ${SHOT}, ${ORIENT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/${LINK}
+- extendedWaitUntil:
+    visible: '${EXPECT}'
+    timeout: 30000
+- takeScreenshot: ${SHOT}
