@@ -1306,9 +1306,10 @@ export function EventMessages({
   useSystemBack(goesBack && open != null, () => back?.());
   const swipe = useEdgeSwipeBack(goesBack && open != null, () => back?.());
 
+  const guestPhone = phone && open?.kind === 'person' && open.key.startsWith('guest:');
   const focusPaneHeading = Platform.OS === 'android' && !phone && open?.kind === 'message';
   const arrived = arrivalFocusKey(
-    backKey,
+    guestPhone ? '' : backKey,
     focusPaneHeading ? conversation != null : detail?.id === openId,
     open?.kind === 'message' && open.openedOnCancel === true,
     focusPaneHeading,
@@ -3534,6 +3535,7 @@ export function EventMessages({
         conversationKey={open.key}
         event={event}
         version={ask}
+        waiting={personRows.some((row) => row.key === open.key && row.section === 'needsYou')}
         phone={phone}
         manages={manages}
         billing={organisation != null && roleHolds(organisation, 'billing.manage')}

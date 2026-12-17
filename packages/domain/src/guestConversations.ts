@@ -16,6 +16,20 @@ import { formatEventClock, formatEventDate } from './datetime.ts';
 import { type Translate } from './eventWords.ts';
 import { notSentOnKey, opensDayAt } from './guestMessages.ts';
 import { listFormat } from './locales.ts';
+import { formatPhone } from './phone.ts';
+
+export function conversationContact(address: Conversation['address']): string | null {
+  return address != null && /^\+\d+$/u.test(address) ? formatPhone(address) : (address ?? null);
+}
+
+export function conversationTriage(
+  conversation: Pick<Conversation, 'kind' | 'triage' | 'done'>,
+  waiting: boolean,
+): NonNullable<Conversation['triage']> | null {
+  if (conversation.triage !== undefined) return conversation.triage;
+  if (conversation.done != null) return 'markWaiting';
+  return conversation.kind === 'sender' || waiting ? 'markDone' : null;
+}
 
 export function messageConversationRows(
   rows: readonly ConversationRow[],

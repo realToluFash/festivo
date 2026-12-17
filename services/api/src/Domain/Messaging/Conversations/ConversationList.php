@@ -54,16 +54,27 @@ final readonly class ConversationList
         return ['waiting' => $needing('guest'), 'notMatched' => $needing('sender')];
     }
 
-    /** @return ?array{by: string, at: string} */
-    public function guestDone(string $eventId, string $guestId): ?array
+    /** @return array{done: ?array{by: string, at: string}, triage: 'markDone'|'markWaiting'|null} */
+    public function guestTriage(string $eventId, string $guestId): array
     {
-        $row = $this->guestConversationQuery->markedGuest($eventId, $guestId);
+        $row = $this->guestConversationQuery->forGuest($eventId, $guestId);
+        if (null === $row) {
+            return ['done' => null, 'triage' => null];
+        }
 
-        return null === $row ? null : self::personDone(
-            null === $row['wrote_at'] ? null : new DateTimeImmutable($row['wrote_at']),
-            null === $row['done_at'] ? null : new DateTimeImmutable($row['done_at']),
-            $row['done_by_name'],
-        );
+        $wroteAt = null === $row['wrote_at'] ? null : new DateTimeImmutable($row['wrote_at']);
+        $answeredAt = null === $row['answered_at'] ? null : new DateTimeImmutable($row['answered_at']);
+        $doneAt = null === $row['done_at'] ? null : new DateTimeImmutable($row['done_at']);
+        $done = self::personDone($wroteAt, $doneAt, $row['done_by_name']);
+
+        return [
+            'done' => $done,
+            'triage' => match (true) {
+                ConversationSection::Done === ConversationSection::ofPerson($wroteAt, $answeredAt, null) => null,
+                null === $done => 'markDone',
+                default => 'markWaiting',
+            },
+        ];
     }
 
     /** @return ?array{by: string, at: string} */

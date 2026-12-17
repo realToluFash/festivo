@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { titleUnderBar } from './TitleUnderBar.ts';
+import { titleUnderBar } from '../../components/messages/barTitlePlace.ts';
 
 const bar = { nav: 390, left: 72, right: 120 };
 

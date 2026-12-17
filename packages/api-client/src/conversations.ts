@@ -126,6 +126,7 @@ export interface Conversation {
   name?: string | null;
   language?: string;
   address?: string | null;
+  triage?: 'markDone' | 'markWaiting' | null;
   items: ConversationItem[];
   senders?: ConversationSender[];
   noticeChannels: GuestMessageChannel[];

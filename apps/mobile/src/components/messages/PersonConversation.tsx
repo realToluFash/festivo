@@ -7,8 +7,10 @@ import type {
 } from '@soirely/api-client';
 import {
   channelWord,
+  conversationContact,
   type ConversationSenderChoice,
   conversationSenders,
+  conversationTriage,
   dayLineWords,
   doneBeforeTap,
   formatEventClock,
@@ -40,12 +42,14 @@ import { SearchField } from '../EventsSearch.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { DeliveryMark, MessageGlyph } from '../MessageMarks.tsx';
 import { RadioMark } from '../RadioMark.tsx';
+import { SETTLED_MS } from '../Screen.tsx';
 import { Avatar, Pill } from '../SettingsParts.tsx';
 import { Sheet, SheetScrollView } from '../Sheet.tsx';
 import { FocusedScreen } from '../SummaryOverlays.tsx';
 import { Row, TextAction } from '../SummaryRows.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { SheetHead } from '../budget/MarkPaid.tsx';
+import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { OnlySendCard } from './Composer.tsx';
 import { PhoneBar } from './PhoneBar.tsx';
 import { ReplyComposer } from './ReplyComposer.tsx';
@@ -57,6 +61,7 @@ export function PersonConversation({
   conversationKey,
   event,
   version,
+  waiting,
   phone,
   manages,
   billing,
@@ -70,6 +75,7 @@ export function PersonConversation({
   conversationKey: string;
   event: OrganisationEvent;
   version: number;
+  waiting: boolean;
   phone: boolean;
   manages: boolean;
   billing: boolean;
@@ -108,6 +114,14 @@ export function PersonConversation({
   }, [eventId, conversationKey, version]);
 
   const sender = conversation?.kind === 'sender';
+  const guestPhone = phone && conversation?.kind === 'guest';
+
+  useEffect(() => {
+    if (!guestPhone) return undefined;
+    const later = setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
+    return () => clearTimeout(later);
+  }, [guestPhone, headRef]);
+
   const name = sender
     ? (conversation.address ?? t('eventMessages.unknownSender'))
     : (conversation?.name ?? t('eventMessages.guestNoName'));
@@ -125,11 +139,12 @@ export function PersonConversation({
         : movedSenderLine(moved, t);
   const now = new Date();
   const clock = (at: string) => formatEventClock(at, timeZone, locale);
+  const triage = conversation == null ? null : conversationTriage(conversation, waiting);
   const mark = async () => {
-    if (conversation == null || saving) return;
+    if (conversation == null || triage == null || saving) return;
     setSaving(true);
     try {
-      await api.markConversationDone(eventId, conversationKey, conversation.done == null);
+      await api.markConversationDone(eventId, conversationKey, triage === 'markDone');
       onChanged();
     } catch {
       setFailed(true);
@@ -175,22 +190,21 @@ export function PersonConversation({
           onPress={() => setPicking({ id: latestId, address: moved?.address ?? name })}
         />
       )}
-      <TextAction
-        label={t(
-          conversation.done == null ? 'eventMessages.markAsDone' : 'eventMessages.markAsWaiting',
-        )}
-        {...(conversation.done == null ? { glyph: 'tick' } : {})}
-        off={saving}
-        onPress={() => void mark()}
-        testID="messages.conversation.done"
-      />
-      {writing.more}
+      {triage != null && (
+        <TextAction
+          label={t(
+            triage === 'markDone' ? 'eventMessages.markAsDone' : 'eventMessages.markAsWaiting',
+          )}
+          {...(triage === 'markDone' ? { glyph: 'tick' } : {})}
+          off={saving}
+          onPress={() => void mark()}
+          testID="messages.conversation.done"
+        />
+      )}
     </>
   );
-  const address =
-    conversation?.kind === 'sender'
-      ? t('eventMessages.notMatched')
-      : (movedLine ?? conversation?.address);
+  const contactLine = conversationContact(conversation?.address);
+  const headLine = sender ? t('eventMessages.notMatched') : (movedLine ?? contactLine);
 
   const doneAt = conversation == null ? -1 : doneBeforeTap(conversation);
   const doneLine =
@@ -223,12 +237,18 @@ export function PersonConversation({
             backLabel={t('eventNav.messages')}
             headRef={headRef}
             headFirst
-            action={actions ? <View style={styles.actions}>{actions}</View> : null}
+            wrapTitle={conversation?.kind === 'guest'}
+            action={writing.more || null}
+            detailActions={actions}
             detail={
-              address == null ? null : (
-                <Text size={14} weight="semibold" wholeLines={1.4} style={styles.secondary}>
-                  {address}
-                </Text>
+              conversation == null ? null : (
+                <>
+                  {headLine != null && (
+                    <Text size={14} weight="semibold" wholeLines={1.4} style={styles.secondary}>
+                      {headLine}
+                    </Text>
+                  )}
+                </>
               )
             }
             testID="messages.conversation.back"
@@ -254,17 +274,19 @@ export function PersonConversation({
                   size={18}
                   weight="bold"
                   accessibilityRole="header"
-                  numberOfLines={1}
+                  numberOfLines={sender ? 1 : undefined}
+                  wholeLines={sender ? false : 1.25}
                 >
                   {name}
                 </Text>
-                {address != null && (
+                {headLine != null && (
                   <Text size={13.5} style={styles.secondary}>
-                    {address}
+                    {headLine}
                   </Text>
                 )}
               </View>
               {actions}
+              {writing.more}
             </View>
           )}
           {writing.inset}
@@ -301,7 +323,11 @@ export function PersonConversation({
                   />
                 ) : item.type === 'theirs' && item.kind !== 'message' ? (
                   <View style={styles.system}>
-                    {item.kind === 'stopped' && <DeliveryMark mark="optout" />}
+                    {item.kind === 'started' ? (
+                      <MessageGlyph name="sms" size={15} ink={tokens.colorInkSecondary} />
+                    ) : (
+                      <DeliveryMark mark="optout" />
+                    )}
                     <Text size={13.5} style={styles.secondary}>
                       {t(
                         item.kind === 'started'
@@ -310,7 +336,7 @@ export function PersonConversation({
                             ? 'eventMessages.stoppedWhatsAppLine'
                             : 'eventMessages.stoppedTextsLine',
                         { name },
-                      ) + ` · ${clock(item.at)}`}
+                      )}
                     </Text>
                   </View>
                 ) : item.type === 'answer' && item.notice != null ? (
@@ -360,7 +386,7 @@ export function PersonConversation({
                       )}
                       <Text size={13} style={styles.secondary}>
                         {(item.type === 'answer'
-                          ? [t('eventMessages.onTheirPage'), item.sentBy, clock(item.at)]
+                          ? [t('eventMessages.onGuestPage'), item.sentBy, clock(item.at)]
                           : [
                               channelWord(item.channel, t),
                               clock(item.at),
@@ -712,13 +738,6 @@ const styles = StyleSheet.create({
     paddingVertical: tokens.spaceMd,
   },
   phoneHead: { marginHorizontal: -tokens.spaceXxl },
-  actions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: tokens.spaceXs,
-  },
   stream: { flexGrow: 1, justifyContent: 'flex-end', gap: 14, paddingVertical: tokens.spaceMd },
   picker: { gap: tokens.spaceMd, padding: tokens.spaceXl },
   secondary: { color: tokens.colorInkSecondary },

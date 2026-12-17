@@ -618,6 +618,42 @@ final class GuestConversationsTest extends ApiTestCase
     }
 
     #[Test]
+    public function clearingAManualMarkKeepsAnAnsweredConversationDoneUntilTheGuestWritesAgain(): void
+    {
+        $guest = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->mail('emeka@example.test', 'Can I bring my sister?', 'm-1');
+        $key = 'guest:' . $guest;
+        $conversations = $this->conversations();
+        $detail = $conversations . '/' . $key;
+        $done = $detail . '/done';
+        self::assertSame('markDone', $this->as($this->owner, 'GET', $detail)['triage']);
+
+        $this->as($this->owner, 'PUT', $done);
+        self::assertSame(204, $this->statusCode());
+        self::assertSame('markWaiting', $this->as($this->owner, 'GET', $detail)['triage']);
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:45:00+00:00'));
+        $this->answer($guest);
+        $row = $this->row($this->as($this->owner, 'GET', $conversations), $key);
+        self::assertSame('done', $row['section']);
+        self::assertNotNull($row['done']);
+        self::assertNull($this->as($this->owner, 'GET', $detail)['triage']);
+
+        $this->as($this->owner, 'DELETE', $done);
+        self::assertSame(204, $this->statusCode());
+        $row = $this->row($this->as($this->owner, 'GET', $conversations), $key);
+        self::assertSame('done', $row['section']);
+        self::assertNull($row['done']);
+        self::assertNull($this->as($this->owner, 'GET', $detail)['triage']);
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T14:00:00+00:00'));
+        $this->mail('emeka@example.test', 'One more thing', 'm-2');
+        $row = $this->row($this->as($this->owner, 'GET', $conversations), $key);
+        self::assertSame('needsYou', $row['section']);
+        self::assertSame('markDone', $this->as($this->owner, 'GET', $detail)['triage']);
+        self::assertNull($row['done']);
+    }
+
+    #[Test]
     public function anUnmatchedSenderCanBeMarkedDoneAndWaiting(): void
     {
         $this->mail('unknown@example.test', 'Is there parking?', 'first-question');
@@ -1108,9 +1144,19 @@ final class GuestConversationsTest extends ApiTestCase
     public function aMemberWhoCanOnlyReadIsRefusedEachActionAndSeesNoAddress(): void
     {
         $kemi = $this->add('Kemi Bello', 'kemi@example.test');
+        $this->changeMobile($kemi, '+447700900412');
         $this->mail('kemi@example.test', 'Hello');
         $this->mail('stranger@example.test', 'Who are you?');
         $viewer = $this->member('viewer@ire.events', EventRole::CanView);
+
+        $path = $this->conversations() . '/guest:' . $kemi;
+        $ownerDetail = $this->as($this->owner, 'GET', $path);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame('kemi@example.test', $ownerDetail['address']);
+
+        $viewerDetail = $this->as($viewer, 'GET', $path);
+        self::assertSame(200, $this->statusCode());
+        self::assertArrayNotHasKey('address', $viewerDetail);
 
         $list = $this->as($viewer, 'GET', $this->conversations());
         self::assertSame(200, $this->statusCode(), Json\encode($list));

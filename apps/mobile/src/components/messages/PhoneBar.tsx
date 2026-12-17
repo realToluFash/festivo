@@ -4,19 +4,20 @@ import { StyleSheet, View } from 'react-native';
 import { tokens } from '../../theme/tokens.ts';
 import { Back } from '../SettingsParts.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
-import { barTitlePlace } from './barTitlePlace.ts';
+import { barTitlePlace, titleUnderBar } from './barTitlePlace.ts';
 
-/** A page's one bar on a phone, ‹ Messages with its title beside it, centred while it fits and cut short, never wrapped (sc-32077). */
 export function PhoneBar({
   title,
   onBack,
   backLabel,
   headRef,
   headFirst = false,
+  wrapTitle = false,
   testID,
   action,
   below,
   detail,
+  detailActions,
   onBottom,
 }: {
   title: string;
@@ -25,10 +26,12 @@ export function PhoneBar({
   headRef: RefObject<TextHandle | null>;
   /** A screen reader reads the title before the way back, as an opened conversation's focus order has it (sc-125896). */
   headFirst?: boolean;
+  wrapTitle?: boolean;
   testID: string;
   action?: ReactNode;
   below?: ReactNode;
   detail?: ReactNode;
+  detailActions?: ReactNode;
   /** Where the bar ends, from the top of the page, so the phone's Cancelled banner sits under it and Back stays in reach (sc-186625). */
   onBottom?: (bottom: number | null) => void;
 }) {
@@ -38,6 +41,8 @@ export function PhoneBar({
     action != null,
     tokens.spaceXl,
   );
+  const under = wrapTitle && titleUnderBar(sides, tokens.spaceXl);
+  const moveAction = place.moved || under;
 
   useEffect(() => () => onBottom?.(null), [onBottom]);
   const back = (
@@ -47,7 +52,7 @@ export function PhoneBar({
       <Back label={backLabel} onPress={onBack} testID={testID} />
     </View>
   );
-  const head = (
+  const head = under ? null : (
     <View
       style={[
         styles.title,
@@ -66,7 +71,7 @@ export function PhoneBar({
     action == null ? null : (
       <View
         onLayout={(event) => setSides((now) => ({ ...now, right: event.nativeEvent.layout.width }))}
-        style={place.moved ? styles.movedRight : undefined}
+        style={place.moved && !under ? styles.movedRight : undefined}
       >
         {action}
       </View>
@@ -100,13 +105,24 @@ export function PhoneBar({
         {back}
         {!headFirst && head}
         {right != null && <View style={styles.grow} />}
-        {!place.moved && right}
+        {!moveAction && right}
       </View>
       {below}
-      {(detail != null || place.moved) && (
-        <View style={styles.detail}>
+      {(detail != null || detailActions || moveAction) && (
+        <View style={[styles.detail, under && styles.detailUnder]}>
+          {under && (
+            <Text ref={headRef} size={17} weight="bold" wholeLines={1.3} accessibilityRole="header">
+              {title}
+            </Text>
+          )}
           {detail}
-          {place.moved && right}
+          {(detailActions || (under && right)) && (
+            <View style={styles.detailActions}>
+              {detailActions}
+              {under && right}
+            </View>
+          )}
+          {!under && moveAction && right}
         </View>
       )}
     </>
@@ -136,6 +152,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
     borderBottomWidth: 1,
     borderBottomColor: tokens.colorBorder,
+  },
+  detailUnder: { gap: tokens.spaceXs },
+  detailActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: tokens.spaceXs,
   },
   titleStart: { alignItems: 'flex-start' },
   measure: { position: 'absolute', top: 0, left: 0, opacity: 0 },

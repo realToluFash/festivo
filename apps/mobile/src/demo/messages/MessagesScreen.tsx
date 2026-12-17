@@ -45,8 +45,7 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { Bell } from '../settings/Frame.tsx';
-import { barTitlePlace } from '../../components/messages/barTitlePlace.ts';
-import { titleUnderBar } from './TitleUnderBar.ts';
+import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
@@ -1397,18 +1396,6 @@ function PhoneConversation({
   const { width, height } = useWindowDimensions();
   const stream = useRef<ScrollViewInstance>(null);
   const page = useRef<ScrollViewInstance>(null);
-  const [sides, setSides] = useState({ left: 0, right: 0, nav: 0, title: 0 });
-  const place = barTitlePlace(sides, parts.right != null, tokens.spaceXl);
-  const { moved } = place;
-  const under = open.kind === 'guest' && titleUnderBar(sides, tokens.spaceXl);
-  const rightAt = (
-    <View
-      onLayout={(event) => setSides((now) => ({ ...now, right: event.nativeEvent.layout.width }))}
-      style={moved ? styles.movedRight : undefined}
-    >
-      {parts.right}
-    </View>
-  );
   const pageView = useRef({
     on: false,
     refusedAt: null as RefusedAt,
@@ -1458,8 +1445,6 @@ function PhoneConversation({
     settlePage();
   }, [sideways, refusals, settlePage]);
 
-  useEffect(() => () => onNavBottom(null), [onNavBottom]);
-
   useEffect(() => {
     if (!sideways) return;
     toHeadRef.current = () => {
@@ -1476,83 +1461,26 @@ function PhoneConversation({
 
   return (
     <KeysClear style={[styles.fill, { paddingTop: insets.top }]}>
-      <View
-        style={styles.nav}
-        onLayout={(event) => {
-          const { y, width, height } = event.nativeEvent.layout;
-          setSides((now) => ({ ...now, nav: width }));
-          onNavBottom(y + height);
-        }}
-      >
-        <Text
-          size={17}
-          weight="bold"
-          numberOfLines={1}
-          accessible={false}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={styles.measure}
-          onLayout={(event) =>
-            setSides((now) => ({ ...now, title: event.nativeEvent.layout.width }))
-          }
-        >
-          {parts.title}
-        </Text>
-        <View
-          onLayout={(event) =>
-            setSides((now) => ({ ...now, left: event.nativeEvent.layout.width }))
-          }
-        >
-          <Back label={backLabel} onPress={onBack} />
-        </View>
-        {!under && (
-          <View
-            style={[
-              styles.navTitle,
-              !place.centred && styles.navTitleStart,
-              { left: place.left, right: place.right },
-            ]}
-            pointerEvents="none"
-          >
-            <Text
-              ref={headRef}
-              size={17}
-              weight="bold"
-              numberOfLines={1}
-              accessibilityRole="header"
-            >
-              {parts.title}
+      <PhoneBar
+        title={parts.title}
+        onBack={onBack}
+        backLabel={backLabel}
+        headRef={headRef}
+        wrapTitle={open.kind === 'guest'}
+        testID="messages.conversation.back"
+        action={parts.right}
+        below={band}
+        onBottom={onNavBottom}
+        detail={
+          headFixed ? (
+            parts.head
+          ) : parts.head == null && parts.line != null ? (
+            <Text size={14} weight="semibold" wholeLines={1.4} style={styles.secondary}>
+              {parts.line}
             </Text>
-          </View>
-        )}
-        <View style={styles.grow} />
-        {!moved && rightAt}
-      </View>
-      {band}
-      {(headFixed || (parts.head == null && parts.line != null) || moved || under) && (
-        <View style={[styles.phoneHead, under && styles.phoneHeadUnder]}>
-          {under && (
-            <Text
-              ref={headRef}
-              size={17}
-              weight="bold"
-              accessibilityRole="header"
-              style={styles.underTitle}
-            >
-              {parts.title}
-            </Text>
-          )}
-          {headFixed
-            ? parts.head
-            : parts.head == null &&
-              parts.line != null && (
-                <Text size={14} weight="semibold" style={[styles.secondary, styles.headLine]}>
-                  {parts.line}
-                </Text>
-              )}
-          {moved && rightAt}
-        </View>
-      )}
+          ) : null
+        }
+      />
       {parts.under != null && <View style={styles.phoneUnder}>{parts.under}</View>}
       <ScrollView
         ref={page}
@@ -1728,32 +1656,6 @@ const styles = StyleSheet.create({
     left: 0,
     backgroundColor: tokens.colorCard,
   },
-  nav: {
-    minHeight: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: tokens.colorBorder,
-  },
-  navTitle: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  navTitleStart: { alignItems: 'flex-start' },
-  measure: { position: 'absolute', top: 0, left: 0, opacity: 0 },
-  movedRight: { alignSelf: 'flex-end' },
-  phoneHead: {
-    paddingVertical: tokens.spaceLg,
-    paddingHorizontal: tokens.spaceXxl,
-    borderBottomWidth: 1,
-    borderBottomColor: tokens.colorBorder,
-  },
-  phoneHeadUnder: { gap: tokens.spaceXs },
-  underTitle: { lineHeight: 17 * 1.3 },
   headLine: { lineHeight: 14 * 1.4 },
   phoneUnder: { paddingTop: tokens.spaceMd, paddingHorizontal: tokens.spaceXxl },
   paneUnder: { paddingTop: tokens.spaceMd },

@@ -9,8 +9,10 @@ import {
 } from '@soirely/api-client';
 import {
   answerNoticeRefusal,
+  conversationContact,
   type ConversationSenderChoice,
   conversationSenders,
+  conversationTriage,
   DELIVERY_STATE_KEY,
   dayLineWords,
   doneBeforeTap,
@@ -56,6 +58,8 @@ import {
 
 type Load =
   { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; conversation: Conversation };
+
+const INBOUND_GLYPH = { email: 'mail', sms: 'sms', whatsapp: 'whatsApp', page: 'page' } as const;
 
 export interface ConversationDesk {
   eventId: string;
@@ -147,8 +151,9 @@ export function ConversationPane({
     );
 
   const conversation = load.conversation;
+  const contactLine = conversationContact(conversation.address);
   const initials = initialsOf(conversation.name ?? null);
-  const done = conversation.done != null;
+  const triage = conversationTriage(conversation, waiting);
 
   const { choices: senders, latestId } = conversationSenders(
     conversation,
@@ -175,7 +180,7 @@ export function ConversationPane({
       </button>
     ) : null;
 
-  const action = !desk.manage ? null : done ? (
+  const action = !desk.manage ? null : triage === 'markWaiting' ? (
     <button
       type="button"
       className="desk-text"
@@ -185,7 +190,7 @@ export function ConversationPane({
     >
       {t('eventMessages.markAsWaiting')}
     </button>
-  ) : waiting ? (
+  ) : triage === 'markDone' ? (
     <button
       type="button"
       className="desk-text"
@@ -221,7 +226,7 @@ export function ConversationPane({
           </span>
         }
         title={name}
-        line={sender ? t('eventMessages.notMatched') : (movedLine ?? conversation.address ?? '')}
+        line={sender ? t('eventMessages.notMatched') : (movedLine ?? contactLine ?? '')}
       >
         {change}
         {action}
@@ -405,7 +410,7 @@ function Item({
       <>
         {line}
         <li className="mg-system" data-newest={item.id}>
-          <Glyph name="sms" size={15} weight={2.1} />
+          <Glyph name={item.kind === 'started' ? 'sms' : 'slash'} size={15} weight={2.1} />
           <p>
             {t(
               item.kind === 'started'
@@ -430,6 +435,7 @@ function Item({
           <p className="mg-bubble is-guest">{item.text}</p>
           <p className="mg-meta">
             <span className="mg-bit">
+              <Glyph name={INBOUND_GLYPH[item.channel]} size={14} weight={2} />
               {[channelWord(item.channel, t), time].filter(Boolean).join(' · ')}
             </span>
             {item.attachmentsDropped > 0 && (
@@ -481,7 +487,7 @@ function Item({
           <p>{item.text}</p>
         </div>
         <p className="mg-meta is-end">
-          <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
+          <span className="mg-bit">{t('eventMessages.onGuestPage')}</span>
           <span aria-hidden="true">·</span>
           <span className="mg-bit">{`${item.sentBy} · ${time}`}</span>
         </p>

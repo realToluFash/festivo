@@ -439,7 +439,7 @@ describe('focus when a New countdown opens the conversation (sc-180438)', () => 
 
   it('skips the heading timer for an opening from New', () => {
     expect(page).toMatch(
-      /const arrived = arrivalFocusKey\(\s*backKey,\s*focusPaneHeading \? conversation != null : detail\?\.id === openId,\s*open\?\.kind === 'message' && open\.openedOnCancel === true,\s*focusPaneHeading,\s*\);\s*useEffect\(\(\) => \{\s*if \(arrived === ''\) return undefined;/,
+      /const arrived = arrivalFocusKey\(\s*guestPhone \? '' : backKey,\s*focusPaneHeading \? conversation != null : detail\?\.id === openId,\s*open\?\.kind === 'message' && open\.openedOnCancel === true,\s*focusPaneHeading,\s*\);\s*useEffect\(\(\) => \{\s*if \(arrived === ''\) return undefined;/,
     );
   });
 

@@ -8438,10 +8438,10 @@ describe('The answer line for a guest with or without a name (sc-3976)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Send' }));
       const conversation = within(screen.getByRole('log', { name: 'Unnamed guest' }));
       const sent = (await conversation.findByText('There is space for one car.')).closest('li')!;
-      expect(within(sent).getByText('On their page')).toBeTruthy();
+      expect(within(sent).getByText('On the guest’s page')).toBeTruthy();
       expect(within(sent).getByText(/^Ana Silva ·/u)).toBeTruthy();
       expect(Array.from(sent.querySelectorAll('.mg-meta'), (line) => line.textContent)).toEqual([
-        expect.stringMatching(/^On their page·Ana Silva ·/u),
+        expect.stringMatching(/^On the guest’s page·Ana Silva ·/u),
         'Not seen yet',
       ]);
     }
@@ -8576,6 +8576,76 @@ describe('Guest conversation review cases (sc-3976)', () => {
     );
   }
 
+  it.each([
+    ['marta@example.test', 'marta@example.test'],
+    ['+525512345678', '+52 55 1234 5678'],
+  ])('shows the single guest contact %s above the conversation', async (address, contact) => {
+    openGuest(
+      {
+        [listPath]: () => json({ waiting: 0, notMatched: 0, conversations: [] }),
+        [guestPath]: () => json({ ...guest, address }),
+        [checkPath]: () => json({ ...check, channels: [] }),
+      },
+      [],
+    );
+    const heading = await screen.findByRole('heading', { name: guest.name, level: 2 });
+    expect(within(heading.closest('header')!).getByText(contact)).toBeTruthy();
+  });
+
+  it('uses the conversation triage for E while the list and manual mark still show the old state', async () => {
+    let answered = false;
+    let wroteAgain = false;
+    const reply = {
+      id: 'follow-up',
+      type: 'theirs',
+      kind: 'message',
+      channel: 'email',
+      at: '2026-12-14T14:00:00Z',
+      text: 'Can I bring another car?',
+      attachmentsDropped: 0,
+    };
+    const requests = openGuest(
+      {
+        [listPath]: () =>
+          json({ waiting: 1, notMatched: 0, conversations: [{ ...row, section: 'needsYou' }] }),
+        [guestPath]: () =>
+          json({
+            ...guest,
+            done: answered && !wroteAgain ? { by: 'Ana Silva', at } : null,
+            triage: answered && !wroteAgain ? null : 'markDone',
+            items: [
+              ...(answered
+                ? [{ id: 'answer', type: 'answer', text: draft, at, deliveries: [] }]
+                : []),
+              ...(wroteAgain ? [reply] : []),
+            ],
+          }),
+        [checkPath]: () => json({ ...check, channels: [] }),
+        [answerPath]: () => {
+          answered = true;
+          return json({ id: 'answer', queued: {}, notSent: {}, held: false }, 202);
+        },
+      },
+      [],
+    );
+
+    await screen.findByRole('button', { name: 'Mark as done' });
+    fireEvent.change(answerField(), { target: { value: draft } });
+    send();
+
+    await stream().findByText(draft);
+    expect(screen.queryByRole('button', { name: /Mark as (done|waiting)/u })).toBeNull();
+    const heading = screen.getByRole('heading', { level: 1, name: 'Messages' });
+    heading.focus();
+    expect(fireEvent.keyDown(heading, { key: 'e' })).toBe(true);
+    expect(requests.some(({ line }) => line.endsWith('/done'))).toBe(false);
+
+    wroteAgain = true;
+    act(() => hubMessage(realtimeTopic('EventReplies', 'ev_1'))?.({}));
+    expect(await stream().findByText(reply.text)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Mark as done' })).toBeTruthy();
+  });
+
   it('keeps the French conversation actions and bell together with a long guest name and address', async () => {
     const name = 'Marie-Christine Delacroix-Beaumont de Saint-Exupéry';
     const address = 'marie-christine.delacroix-beaumont@cabinet-saintexupery-avocats.fr';
@@ -8651,7 +8721,7 @@ describe('Guest conversation review cases (sc-3976)', () => {
 
     const answer = (await screen.findByText(draft)).closest('li')!;
     expect(Array.from(answer.querySelectorAll('.mg-meta'), (line) => line.textContent)).toEqual([
-      'On their page·Ana Silva · 18:45',
+      'On the guest’s page·Ana Silva · 18:45',
       'Seen 18:56',
     ]);
   });
@@ -9097,7 +9167,7 @@ describe('Guest conversation review cases (sc-3976)', () => {
     fireEvent.change(answerField(), { target: { value: draft } });
     send();
     expect(await stream().findByText(draft)).toBeTruthy();
-    expect(stream().getByText('On their page')).toBeTruthy();
+    expect(stream().getByText('On the guest’s page')).toBeTruthy();
     expect(stream().getByText(after).querySelector('.mg-mark.is-held')).toBeTruthy();
     expect(stream().queryByText(/Sending…/u)).toBeNull();
     expect(requests.find(({ line }) => line === answerPath)?.body).toMatchObject({
@@ -9167,7 +9237,7 @@ describe('Guest conversation review cases (sc-3976)', () => {
       send();
 
       const answer = (await stream().findByText(draft)).closest('li')!;
-      expect(within(answer).getByText('On their page')).toBeTruthy();
+      expect(within(answer).getByText('On the guest’s page')).toBeTruthy();
       expect(within(answer).getByText(line)).toBeTruthy();
     },
   );
