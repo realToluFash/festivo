@@ -4280,6 +4280,24 @@ describe('the batch helper', () => {
     }
   });
 
+  it('moves the caret to the end once on Android and refuses it on iOS', async () => {
+    const pressEnd = vi.fn();
+    const android = await helperFor('running', undefined, { onAndroid: true, pressEnd });
+    const ios = await helperFor('running', undefined, { onAndroid: false, pressEnd });
+    try {
+      expect(await android.ask('/end')).toEqual({});
+      expect(await ios.ask('/end')).toEqual({ error: '/end is for an Android emulator' });
+      expect(pressEnd).toHaveBeenCalledTimes(1);
+      pressEnd.mockImplementation(() => {
+        throw new Error('adb could not press End');
+      });
+      expect(await android.ask('/end')).toEqual({ error: 'adb could not press End' });
+    } finally {
+      android.server.close();
+      ios.server.close();
+    }
+  });
+
   it('answers keys off only once iOS has had time to take the keyboard, and keys on at once', async () => {
     const ios = await helperFor('running', undefined, {
       onAndroid: false,
@@ -5351,6 +5369,27 @@ describe('the flows a batch runs', () => {
       expect(readFileSync(join(target, 'batch/sign-in-typed.yaml'), 'utf8')).toMatch(
         /tapOn:\s+id: 'signIn\.password\.reveal'\s+- retry:[\s\S]*?inputText: \$\{PASSWORD\}\s+- copyTextFrom:\s+id: 'signIn\.password'\s+- assertTrue: \$\{maestro\.copiedText == PASSWORD\}/,
       );
+      const typed = readFileSync(join(source, 'batch/sign-in-typed.yaml'), 'utf8');
+      const toEnd =
+        /- evalScript: \$\{output\.end = http\.get\(HELPER_URL \+ '\/end'\)\}\s+- assertTrue:\s+condition: \$\{output\.end\.ok\}\s+label: [^\n]*\s+- eraseText: 120/
+          .source;
+      expect(typed).toMatch(
+        new RegExp(
+          `id: 'signIn\\.email'\\s+(?:#[^\\n]*\\s+)*${toEnd}\\s+- evalScript: \\$\\{output\\.paste`,
+        ),
+      );
+      expect(typed).toMatch(
+        new RegExp(`id: 'signIn\\.password'\\s+${toEnd}\\s+- inputText: \\$\\{PASSWORD\\}`),
+      );
+      expect(typed).not.toMatch(/pressKey: Remote Dpad/);
+      expect(typed.match(/- eraseText: 120/g)).toHaveLength(4);
+      expect(typed).toMatch(
+        /when:\s+visible:\s+id: 'signIn\.password\.reveal'\s+text: '\{\{t:any:signIn\.reveal\}\}'\s+commands:\s+- tapOn:\s+id: 'signIn\.password\.reveal'\s+- retry:/,
+      );
+      expect(typed).toMatch(
+        /\$\{maestro\.copiedText == PASSWORD\}\s+[^\n]*\n\s+- runFlow:\s+when:\s+visible:\s+id: 'signIn\.password\.reveal'\s+text: '\{\{t:any:signIn\.conceal\}\}'\s+commands:\s+- tapOn:\s+id: 'signIn\.password\.reveal'/,
+      );
+      expect(typed.match(/tapOn:\s+id: 'signIn\.password\.reveal'/g)).toHaveLength(2);
       const landed = new RegExp(
         `^(?:${signInForm.match(/extendedWaitUntil:\s+visible: '(.*)'\s+timeout: 30000\s+optional: true/)[1].replaceAll("''", "'")})$`,
       );
