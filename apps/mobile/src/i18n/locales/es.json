@@ -5305,16 +5305,19 @@
       "live_events": {
         "allowed_one": "{{plan}} allows {{count, number}} live event at once.",
         "allowed_other": "{{plan}} allows {{count, number}} live events at once.",
+        "allowed_many": "{{plan}} allows {{count, number}} live events at once.",
         "unlimited": "{{plan}} has no limit on live events."
       },
       "guests_per_event": {
         "allowed_one": "{{plan}} allows {{count, number}} person per event.",
         "allowed_other": "{{plan}} allows {{count, number}} people per event.",
+        "allowed_many": "{{plan}} allows {{count, number}} people per event.",
         "unlimited": "{{plan}} has no limit on people per event."
       },
       "team_seats": {
         "allowed_one": "{{plan}} allows {{count, number}} team seat.",
         "allowed_other": "{{plan}} allows {{count, number}} team seats.",
+        "allowed_many": "{{plan}} allows {{count, number}} team seats.",
         "unlimited": "{{plan}} has no limit on team seats."
       }
     },
