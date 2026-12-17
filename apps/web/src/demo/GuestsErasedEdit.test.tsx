@@ -37,6 +37,16 @@ describe('Edit counts an erased companion as an unnamed place (sc-185659)', () =
     expect(screen.getByText('1 of 4 named')).toBeDefined();
   });
 
+  it('keeps the erased place read-only and empty, labelled Erased guest', SLOW, async () => {
+    await edit('erasedPlacesEdit');
+
+    const erased = screen.getByPlaceholderText('Erased guest') as HTMLInputElement;
+
+    expect(erased.readOnly).toBe(true);
+    expect(erased.value).toBe('');
+    expect(screen.getByText('1 of 3 named')).toBeDefined();
+  });
+
   it('reads 2 of 3 named while the erasure is only asked for', SLOW, async () => {
     const places = await edit('erasurePendingEdit');
 

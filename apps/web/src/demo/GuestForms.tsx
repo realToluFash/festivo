@@ -275,6 +275,7 @@ function CompanionFields({
           at,
         );
   const shownAt = (at: number) => {
+    if (values.companions[at]?.erased === true) return GW.erasedGuest;
     const name = values.companions[at]?.name.trim() ?? '';
 
     return name !== ''
@@ -418,7 +419,8 @@ function CompanionFields({
                 <input
                   type="text"
                   value={companion.name}
-                  placeholder={placeholder(at)}
+                  readOnly={companion.erased === true}
+                  placeholder={companion.erased === true ? GW.erasedGuest : placeholder(at)}
                   spellCheck={false}
                   data-focus={`companion-${at}`}
                   aria-label={GW.companionName(at + 1, count)}
