@@ -236,7 +236,8 @@ describe('the refusal at a limit, on the web (sc-3930)', () => {
       const dialog = screen.getByRole('dialog', { name: title });
 
       expect(within(dialog).getByText('Moving to Free on 8 January 2027.')).toBeDefined();
-      expect(within(dialog).getByRole('link', { name: 'Plan and billing' })).toBeDefined();
+      const billing = within(dialog).getByRole('link', { name: 'Plan and billing' });
+      expect(billing.parentElement?.classList.contains('is-stacked')).toBe(true);
       expect(within(dialog).queryByRole('button', { name: /Move to Agency/u })).toBeNull();
     },
   );

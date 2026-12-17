@@ -184,7 +184,11 @@ export function LimitRefusal({
           </ul>
         )}
         {planWay === 'change' && (
-          <div className="lr-plan">
+          <div
+            className={
+              withheld != null && button.kind === 'move_up' ? 'lr-plan is-stacked' : 'lr-plan'
+            }
+          >
             {refusal.plan?.line != null && <p className="desk-line is-ink">{refusal.plan.line}</p>}
             {button.kind === 'move_up' && withheld != null ? (
               <>
