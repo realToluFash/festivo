@@ -142,7 +142,7 @@ final readonly class GuestMessageSerialiser
         return [
             ...$summary,
             'people' => match ($summary['state']) {
-                self::SENT => Type\nullable(Type\int())->coerce($message->getWentCheck()['people'] ?? null) ?? Iter\count(Vec\unique(Vec\map($deliveries, static fn (array $delivery): string => Type\string()->coerce($delivery['guestId'])))),
+                self::SENT => $summary['people'] ?? Type\nullable(Type\int())->coerce($message->getWentCheck()['people'] ?? null) ?? Iter\count(Vec\unique(Vec\map($deliveries, static fn (array $delivery): string => Type\string()->coerce($delivery['guestId'])))),
                 self::COUNTDOWN, self::SCHEDULED => $this->guestMessageSender->people($message),
                 default => null,
             },
@@ -511,7 +511,6 @@ final readonly class GuestMessageSerialiser
             'endedAt' => Iter\contains([self::CANCELLED, self::TOO_LATE, self::NOBODY_MATCHED], $state) ? $endedAt?->format(DateTimeInterface::ATOM) : null,
             'version' => $message->getVersion(),
             'check' => $message->getWentCheck(),
-            'people' => null,
         ];
     }
 
@@ -562,9 +561,13 @@ final readonly class GuestMessageSerialiser
         $hadRecipients = null === $wentTo
             ? [] !== $channels
             : [] !== $wentTo;
+        $people = $message->isChange() && self::SENT === $standing['state']
+            ? (Type\nullable(Type\int())->coerce($message->getWentCheck()['people'] ?? null) ?? (null === $wentTo ? null : Iter\count($wentTo)))
+            : null;
 
         return [
             ...$standing,
+            'people' => $people,
             'noRecipientsLeft' => self::SENT === $standing['state'] && $hadRecipients && !$hasRecipients,
             'id' => $message->getId()->toRfc4122(),
             'kind' => $message->getKind()->value,
