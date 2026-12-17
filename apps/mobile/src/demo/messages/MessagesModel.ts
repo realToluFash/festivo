@@ -537,6 +537,8 @@ export interface ChangeRow {
   subject?: string;
   /** Its one guest has since been removed or erased (sc-4330, #179094). */
   gone?: boolean;
+  /** The channels its Send recorded, when not the sample's Email and SMS (sc-4330, pm's Clarified, 17 Dec). */
+  channels?: readonly ChannelKey[];
   /** Sent with no note: the opened card shows no hosts' bubble, as the web's (sc-4330, lead on #7198). */
   noNote?: boolean;
   /** The follow-up's To word, when the row's words are another locale's (sc-179346). */
@@ -1000,6 +1002,24 @@ function tellStart(state: TellKind, open: Open): Messages {
       return { ...BASE, changeRow: START_ROW, open };
     case 'changeSent':
       return { ...BASE, changeRow: START_ROW, open: { kind: 'many', key: 'change' } };
+    case 'changeSentEmail':
+      return {
+        ...BASE,
+        changeRow: { ...START_ROW, reached: 2, of: 2, channels: ['email'] },
+        open: { kind: 'many', key: 'change' },
+      };
+    case 'changeSentSms':
+      return {
+        ...BASE,
+        changeRow: { ...START_ROW, reached: 2, of: 2, channels: ['sms'] },
+        open: { kind: 'many', key: 'change' },
+      };
+    case 'changeSentNoChannels':
+      return {
+        ...BASE,
+        changeRow: { ...START_ROW, channels: [] },
+        open: { kind: 'many', key: 'change' },
+      };
     case 'changeSentCallOff':
     case 'changeSentEndNow':
       return sentOf(sheetOf(SENT_KIND[state], null));

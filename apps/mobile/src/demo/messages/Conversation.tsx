@@ -1320,7 +1320,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       line:
         own?.writing === true
           ? undefined
-          : changeLineOf(row, channelsWords(['email', 'sms', 'wa'], talk.locale)),
+          : changeLineOf(row, many(talk.locale, m.changeRow?.channels)),
       lead: <GroupTile side={44} />,
       right: own?.writing === true ? undefined : mark.right,
       head: own?.writing === true ? own.head : undefined,

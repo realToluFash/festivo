@@ -747,6 +747,15 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   changeSending: ['a change, sending', 'Sending to 130 guests.'],
   changeRow: ['a change, its row', 'Change · New start time, Not reached · 2, in Needs you'],
   changeSent: ['a change, opened', 'What Soirely sent, the note on their page, and the reach'],
+  changeSentEmail: [
+    'a change, opened, told by Email only',
+    '2 guests · on their page · told by Email',
+  ],
+  changeSentSms: ['a change, opened, told by SMS only', '2 guests · on their page · told by SMS'],
+  changeSentNoChannels: [
+    'a change, opened, no recorded channels',
+    '130 guests · on their page, with no told by',
+  ],
   changeSentCallOff: ['a call-off, opened', 'Called off: and the call-off line'],
   changeSentEndNow: ['an early end, opened', 'Ended early: and the early end line'],
   changeSentLink: ['a new link, opened', 'Your new link: for Kwame Mensah'],
