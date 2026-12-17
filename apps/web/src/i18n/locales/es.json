@@ -10266,6 +10266,7 @@
       "moveUpLine": "Shows the amount due today before anything is charged.",
       "askMove": "Move to {{plan}}?",
       "moveDays_one": "The difference for the {{count, number}} day left of this period. {{plan}} starts at once, with its limits and features.",
+      "moveDays_many": "The difference for the {{count, number}} days left of this period. {{plan}} starts at once, with its limits and features.",
       "moveDays_other": "The difference for the {{count, number}} days left of this period. {{plan}} starts at once, with its limits and features.",
       "moveNext": "Next payment {{date}}: {{price}}.",
       "goMove": "Move to {{plan}}",
