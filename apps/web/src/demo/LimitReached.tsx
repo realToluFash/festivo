@@ -14,6 +14,7 @@ import {
   type Refusal,
   type Role,
   type Way,
+  type Withheld,
   answerOf,
   endOf,
   limitState,
@@ -21,6 +22,7 @@ import {
   planWayOf,
   refusalOf,
   refusedOn,
+  withheldLine,
 } from './limitReached.ts';
 import {
   type OrgPlan,
@@ -37,6 +39,7 @@ import './limitReached.css';
 
 const GUESTS_AT = '/demo/guests';
 const MEMBERS_AT = '/demo/settings/members';
+const BILLING_AT = '/demo/settings/plan-and-billing?state=scheduled';
 
 /** sc-3930: the refusal, a dialog over the page it was met on at 1280, the web's sheet once reflowed under 40rem. */
 export function LimitReached() {
@@ -64,6 +67,7 @@ function LimitPage({
   limited = false,
   on = 'free',
   sold = true,
+  withheld,
   tell,
 }: {
   limit: Limit;
@@ -74,6 +78,7 @@ function LimitPage({
   firstToEnd?: FirstToEnd;
   on?: OrgPlan;
   sold?: boolean;
+  withheld?: Withheld | undefined;
   tell: Tell;
 }) {
   const [open, setOpen] = useState(true);
@@ -92,7 +97,9 @@ function LimitPage({
             In the demo only. Role:{' '}
             <strong>{role === 'manage' ? 'billing.manage' : 'anyone else'}</strong>. Plan:{' '}
             <strong>{PLAN_NAME[on]}</strong>
-            {sold ? '' : ', paid plans not sold here'}.{' '}
+            {sold ? '' : ', paid plans not sold here'}
+            {withheld === 'renewing' ? ', in the renewal cutoff' : ''}
+            {withheld === 'cancelling' ? ', a cancellation to Free scheduled' : ''}.{' '}
             <Link to="/demo#demo-page-37">All the refusal’s states</Link>
           </p>
           {!open && (
@@ -110,6 +117,7 @@ function LimitPage({
           limited={limited}
           on={on}
           sold={sold}
+          withheld={withheld}
           tell={tell}
           onBack={() => {
             setOpen(false);
@@ -129,6 +137,7 @@ export function LimitRefusal({
   limited = false,
   on = 'free',
   sold = true,
+  withheld,
   tell,
   onBack,
 }: {
@@ -137,6 +146,8 @@ export function LimitRefusal({
   start: Ask;
   on?: OrgPlan;
   sold?: boolean;
+  /** The billing rules withhold the move up: its line takes the button's place. */
+  withheld?: Withheld | undefined;
   /** Opens past the hourly limit, its line already naming the minute (sc-171229). */
   limited?: boolean;
   tell: Tell;
@@ -175,13 +186,31 @@ export function LimitRefusal({
         {planWay === 'change' && (
           <div className="lr-plan">
             {refusal.plan?.line != null && <p className="desk-line is-ink">{refusal.plan.line}</p>}
-            <button
-              type="button"
-              className="button button-primary"
-              onClick={() => tell(planButtonTell(button))}
-            >
-              <span className="button-label">{planButtonLabel(button)}</span>
-            </button>
+            {button.kind === 'move_up' && withheld != null ? (
+              <>
+                <p className="desk-line">{withheldLine(withheld)}</p>
+                {withheld === 'cancelling' && (
+                  <a
+                    href={BILLING_AT}
+                    className="desk-text"
+                    onClick={(click) => {
+                      click.preventDefault();
+                      tell('Plan and billing opens, where Keep Solo stands before the cutoff.');
+                    }}
+                  >
+                    {LW.toBilling}
+                  </a>
+                )}
+              </>
+            ) : (
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => tell(planButtonTell(button))}
+              >
+                <span className="button-label">{planButtonLabel(button)}</span>
+              </button>
+            )}
           </div>
         )}
         {planWay === 'ask' && refusal.plan?.line != null && (
