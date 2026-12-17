@@ -10281,7 +10281,6 @@
       },
       "perYear": "{{price}} par an",
       "buy": "Acheter {{plan}}",
-      "elsewhere": "Vous ne pouvez pas encore passer d’un forfait payant à un autre ici.",
       "buyLine": "Réglez {{price}} sur la page du prestataire de paiement. Votre forfait s’active dès confirmation du paiement.",
       "eventsRaised_one": "Vous avez {{count, number}} événement actif. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Celui-ci en autorise jusqu’à {{next, number}}.",
       "eventsRaised_other": "Vous avez {{count, number}} événements actifs. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Celui-ci en autorise jusqu’à {{next, number}}.",
