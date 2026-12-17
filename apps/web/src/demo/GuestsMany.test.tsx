@@ -500,3 +500,50 @@ describe('Nothing removed offers its way back in the product’s words (sc-18568
     expect(document.querySelector('.gm-said:not(:empty)')).toBeNull();
   });
 });
+
+describe('a removed state opens where a removal from far down leaves the window (sc-178168, #187784)', () => {
+  function docked(matches: boolean) {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({
+        matches,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+      })),
+    );
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    'removed',
+    'removedAll',
+    'removedAllFiltered',
+    'removedAllDraft',
+    'removedAllFilteredDraft',
+    'removedFiltered',
+    'removedTwelveKept',
+  ])('%s goes to the page’s foot at 320 before the reveal', SLOW, async (state) => {
+    docked(true);
+    const to = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+
+    await open(state);
+
+    await waitFor(() => expect(to).toHaveBeenCalledWith(0, document.documentElement.scrollHeight));
+  });
+
+  it('leaves the window where it is at a desk', SLOW, async () => {
+    docked(false);
+    const to = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+
+    await open('removedAll');
+
+    expect(to).not.toHaveBeenCalledWith(0, document.documentElement.scrollHeight);
+  });
+});
