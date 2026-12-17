@@ -1,0 +1,60 @@
+# sc-177001 (qa3): after SMS is ticked in a follow-up's check on a phone, keys up, Change it can be swiped into view and tapped. EV is a live event, FIRST a sent message.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+      text: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+    text: '{{t:eventMessages.writeFollowUp}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'Doors open'
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.sms
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.check.sms
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 2000
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.to
+- takeScreenshot: sms-on
+- swipe:
+    start: 50%, 45%
+    end: 50%, 25%
+    duration: 600
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.to
+- takeScreenshot: swiped-once
+- swipe:
+    start: 50%, 45%
+    end: 50%, 25%
+    duration: 600
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.to
+- takeScreenshot: swiped-twice
+- tapOn:
+    id: messages.check.change
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.to
+- takeScreenshot: changed

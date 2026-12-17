@@ -1,0 +1,56 @@
+# sc-177001 (qa3): a follow-up's check on a phone opens with its heading whole under the one-line To band, keys up, and the channel ticks stay reachable after a WhatsApp tick. EV is a live event, FIRST a sent message.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+      text: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+    text: '{{t:eventMessages.writeFollowUp}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'Doors open'
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.to
+    timeout: 20000
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 3000
+    optional: true
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.to
+- takeScreenshot: follow-open-product
+- runFlow:
+    when:
+      visible:
+        id: messages.check.whatsapp
+    commands:
+      - tapOn:
+          id: messages.check.whatsapp
+      - extendedWaitUntil:
+          visible: 'zz-settle-never-shown'
+          timeout: 2000
+          optional: true
+      - waitForAnimationToEnd
+      - assertVisible:
+          id: messages.check.to
+      - takeScreenshot: follow-whatsapp-on-product
+      - tapOn:
+          id: messages.check.sms
+      - waitForAnimationToEnd
+      - assertVisible:
+          id: messages.check.to
+      - takeScreenshot: follow-sms-on-product

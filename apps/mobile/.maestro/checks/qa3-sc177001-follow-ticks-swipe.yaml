@@ -1,0 +1,49 @@
+# sc-177001 (qa3): with a band that wraps, a follow-up's check on a phone, keys up: a short swipe brings the channel ticks above the composer, and ticking SMS changes the line. EV is a live event, FIRST a sent message.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+      text: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+    text: '{{t:eventMessages.writeFollowUp}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'Doors open'
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.to
+    timeout: 20000
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 3000
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.to
+- takeScreenshot: opened
+- swipe:
+    start: 50%, 42%
+    end: 50%, 32%
+    duration: 800
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.to
+- takeScreenshot: swiped
+- tapOn:
+    id: messages.check.sms
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.to
+- takeScreenshot: sms-on
