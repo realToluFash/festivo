@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
   AUTO_STATES,
+  AUTO_VIEW_ONLY,
   AW,
   type AutoState,
   type Guest,
@@ -22,16 +26,19 @@ import {
   press,
   pressPaid,
   pressRemindersSms,
+  pressWhatsApp,
   remindersTick,
   publish,
   reminderParts,
   reminderSms,
   remindersCredits,
   remindersLine,
+  remindersWhatsAppCredits,
   rowOf,
   seed,
   unavailable,
   waiting,
+  whatsAppCheck,
 } from './AutomaticModel.ts';
 import { smsParts } from '../events/MakeLive.ts';
 
@@ -483,5 +490,126 @@ describe('Reminders to answer by SMS only when the host ticks it (sc-163997)', (
     expect(remindersTick(0, 1, true, false)).toBeNull();
     expect(remindersLine(292, true, false)).toBeNull();
     expect(remindersLine(292, true, true)).not.toBeNull();
+  });
+});
+
+describe('Reminders to answer by WhatsApp (sc-181859)', () => {
+  const words = { on: 'On', off: 'Off' };
+
+  it('adds a third switch, Also by WhatsApp, off by default, its figure one Utility message a guest a day', () => {
+    expect(rowOf(seed('live'), 'reminders').whatsApp).toEqual({
+      name: 'Also by WhatsApp',
+      on: false,
+      live: true,
+      credits: 'About 12 credits',
+      words,
+    });
+    expect(rowOf(seed('remindersWhatsAppOn'), 'reminders').whatsApp?.on).toBe(true);
+    expect(rowOf(seed('remindersWhatsAppOn'), 'reminders').whatsApp?.credits).toBe(
+      'About 12 credits',
+    );
+  });
+
+  it('keeps each channel’s figure to its own guests: SMS’s 256 is unchanged by WhatsApp', () => {
+    const both = rowOf(seed('remindersPaidBoth'), 'reminders');
+
+    expect(both.paid?.credits).toBe('About 256 credits');
+    expect(both.whatsApp?.credits).toBe('About 12 credits');
+    expect(remindersWhatsAppCredits(seed('live').plan)).toBe(12);
+  });
+
+  it('shows the switch with no figure at a calculated 0', () => {
+    expect(rowOf(seed('remindersWhatsAppNone'), 'reminders').whatsApp).toEqual({
+      name: 'Also by WhatsApp',
+      on: false,
+      live: true,
+      credits: null,
+      words,
+    });
+  });
+
+  it('cannot be turned on while its figure loads or cannot be worked out, and can always be turned off', () => {
+    const loading = seed('remindersWhatsAppLoading');
+    const off = seed('remindersWhatsAppUnavailable');
+    const on = seed('remindersWhatsAppUnavailableOn');
+
+    expect(rowOf(loading, 'reminders').whatsApp).toMatchObject({
+      live: false,
+      credits: null,
+      note: 'Working out credits…',
+    });
+    expect(rowOf(off, 'reminders').whatsApp).toMatchObject({
+      live: false,
+      credits: null,
+      note: 'Credits can’t be worked out just now.',
+    });
+    expect(pressWhatsApp(loading)).toBe(loading);
+    expect(pressWhatsApp(off)).toBe(off);
+    expect(rowOf(on, 'reminders').whatsApp).toMatchObject({
+      live: true,
+      note: 'Credits can’t be worked out just now.',
+    });
+    expect(pressWhatsApp(on).remindersWhatsApp).toBe(false);
+  });
+
+  it('turns on and off with no confirm, leaving SMS and Before you come as they were', () => {
+    const on = pressWhatsApp(seed('live'));
+
+    expect(on.remindersWhatsApp).toBe(true);
+    expect(on.confirm).toBeNull();
+    expect(on.remindersSms).toBe(false);
+    expect(on.paid).toBe(false);
+    expect(on.said).toBe('Also by WhatsApp is on.');
+    expect(pressWhatsApp(on).said).toBe('Also by WhatsApp is off.');
+  });
+
+  it('stays with Reminders to answer off while a saved ask is due, counting that ask alone', () => {
+    const row = rowOf(seed('remindersFollowUp'), 'reminders');
+
+    expect(row.shownOn).toBe(false);
+    expect(row.next).toBeNull();
+    expect(row.paid).toBeNull();
+    expect(row.whatsApp).toEqual({
+      name: 'Also by WhatsApp',
+      on: true,
+      live: true,
+      credits: 'About 2 credits',
+      words,
+    });
+    expect(row.savedAsk).toBe(
+      '1 guest who chose when to be asked again still gets it on Saturday, Dec 5.',
+    );
+    expect(pressWhatsApp(seed('remindersFollowUp')).remindersWhatsApp).toBe(false);
+    expect(rowOf(seed('oneOff'), 'reminders').whatsApp).toBeNull();
+    expect(rowOf(seed('oneOff'), 'reminders').savedAsk).toBeNull();
+  });
+
+  it('reads the same without messages.manage, whose screen shows it read-only', () => {
+    const screen = readFileSync(join(import.meta.dirname, 'AutomaticScreen.tsx'), 'utf8');
+
+    expect(AUTO_VIEW_ONLY).toEqual(['viewOnly', 'remindersFollowUpViewOnly']);
+    expect(screen).toContain("AUTO_VIEW_ONLY.map((state) => [state, 'noManage'])");
+    expect(screen).toContain('disabled={!paid.live || !manage}');
+    expect(screen).toContain('onPress={(id) => apply(pressWhatsApp(s), id)}');
+    expect(rowOf(seed('remindersFollowUpViewOnly'), 'reminders')).toEqual(
+      rowOf(seed('remindersFollowUp'), 'reminders'),
+    );
+  });
+
+  it('shows the checkbox while off, the line while on, and neither at 0, with reminders off or without messages.manage', () => {
+    expect(whatsAppCheck(12, 1, true, false).tick).toEqual({
+      label: 'Also send Reminders to answer by WhatsApp',
+      cost: 'Up to about 12 credits if nobody answers.',
+      missed: 'Without WhatsApp, 1 guest with no email address will miss these reminders.',
+    });
+    expect(whatsAppCheck(12, 0, true, false).tick?.missed).toBeNull();
+    expect(whatsAppCheck(12, 0, true, true)).toEqual({
+      line: 'Reminders to answer by WhatsApp use up to about 12 credits if nobody answers.',
+      tick: null,
+    });
+    const none = { line: null, tick: null };
+    expect(whatsAppCheck(0, 1, true, false)).toEqual(none);
+    expect(whatsAppCheck(12, 1, false, false)).toEqual(none);
+    expect(whatsAppCheck(12, 1, true, false, false)).toEqual(none);
   });
 });

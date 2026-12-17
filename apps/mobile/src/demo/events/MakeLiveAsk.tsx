@@ -25,7 +25,7 @@ import {
   reachedOf,
   reduceMakeLive,
 } from './MakeLive.ts';
-import { offerRemindersLine, offerRemindersTick } from './MakeLiveReminders.ts';
+import { offerRemindersLine, offerRemindersTick, offerWhatsAppTick } from './MakeLiveReminders.ts';
 
 /** Make live's run: the answers come back after a beat, and `onLive` turns the page Live, with Host 1 when it was asked. */
 export function useMakeLive(
@@ -111,6 +111,7 @@ export function MakeLiveAsk({
   reach,
   reminders,
   missed,
+  whatsApp,
   name,
   hosts,
   opener,
@@ -125,6 +126,8 @@ export function MakeLiveAsk({
   reminders: number;
   /** Guests invited by SMS with no email address, who would miss the reminders without it (sc-163997). */
   missed: number;
+  /** sc-181859's figure and missed count for the guests invited by WhatsApp. */
+  whatsApp: { reminders: number; missed: number };
   name: string;
   hosts: readonly string[];
   opener: RefObject<ScreenReaderTarget | null>;
@@ -150,6 +153,12 @@ export function MakeLiveAsk({
     offer && credits != null ? offerRemindersLine(credits, reminders, true, false) : null;
   const tick = offer && credits != null ? offerRemindersTick(credits, reminders, missed) : null;
   const [ticked, setTicked] = useState(false);
+  const whatsAppTick =
+    offer && credits != null
+      ? offerWhatsAppTick(credits, whatsApp.reminders, whatsApp.missed)
+      : null;
+  const [whatsAppTicked, setWhatsAppTicked] = useState(false);
+  const sending = live.turn.at === 'offer' && live.turn.sending;
   const extra = [
     offer && live.soirelyStop != null && (
       <StopNotice key="stop" stop={live.soirelyStop} testID="event.makeLive.soirelyStop.notice" />
@@ -190,8 +199,19 @@ export function MakeLiveAsk({
         key="remindersTick"
         tick={tick}
         ticked={ticked}
-        disabled={live.turn.at === 'offer' && live.turn.sending}
+        disabled={sending}
         onTick={() => setTicked((now) => !now)}
+        testID="event.makeLive.remindersTick"
+      />
+    ),
+    whatsAppTick != null && (
+      <RemindersTickBox
+        key="whatsAppTick"
+        tick={whatsAppTick}
+        ticked={whatsAppTicked}
+        disabled={sending}
+        onTick={() => setWhatsAppTicked((now) => !now)}
+        testID="event.makeLive.whatsAppTick"
       />
     ),
     offer && (live.soirelyStop?.refused ?? 0) > 0 && (
@@ -241,11 +261,13 @@ function RemindersTickBox({
   ticked,
   disabled,
   onTick,
+  testID,
 }: {
   tick: RemindersTick;
   ticked: boolean;
   disabled: boolean;
   onTick: () => void;
+  testID: string;
 }) {
   const said = [tick.cost, tick.missed].filter(Boolean).join(' ');
 
@@ -258,7 +280,7 @@ function RemindersTickBox({
       accessibilityState={{ checked: ticked, disabled }}
       accessibilityLabel={tick.label}
       accessibilityHint={said}
-      testID="event.makeLive.remindersTick"
+      testID={testID}
     >
       <CheckMark on={ticked} />
       <View style={styles.grow}>
@@ -273,7 +295,7 @@ function RemindersTickBox({
             size={13.5}
             accessible={false}
             style={[styles.small, styles.secondary]}
-            testID="event.makeLive.remindersTick.missed"
+            testID={`${testID}.missed`}
           >
             {tick.missed}
           </Text>

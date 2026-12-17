@@ -27,6 +27,7 @@ export const MAKE_LIVE_STATES = [
   'makeLiveOfferWhatsAppOnly',
   'makeLiveOfferWhatsAppWaits',
   'makeLiveOfferNoEmail',
+  'makeLiveOfferWhatsAppNoEmail',
   'makeLiveOfferSending',
   'makeLiveOfferSent',
   'makeLiveOfferNotYet',
@@ -87,6 +88,7 @@ const SEEDS: Record<MakeLiveState, LiveSeed> = {
   makeLiveOfferWhatsAppOnly: HOSTED_LIVE,
   makeLiveOfferWhatsAppWaits: HOSTED_LIVE,
   makeLiveOfferNoEmail: HOSTED_LIVE,
+  makeLiveOfferWhatsAppNoEmail: HOSTED_LIVE,
   makeLiveOfferSending: HOSTED_LIVE,
   makeLiveOfferSent: HOSTED_LIVE,
   makeLiveOfferNotYet: HOSTED_LIVE,
@@ -264,6 +266,7 @@ const WHATSAPP: Partial<Record<MakeLiveState, WhatsAppAgreed>> = {
     agreed: ['Tola Bakare', 'Grace Mensah', 'Ryan Cole'],
   },
   makeLiveOfferWhatsAppWaits: { category: 'marketing', agreed: ['Tola Bakare', 'Grace Mensah'] },
+  makeLiveOfferWhatsAppNoEmail: { category: 'marketing', agreed: ['Tola Bakare', 'Grace Mensah'] },
 };
 
 export function whatsAppAgreedOf(state: string | null): WhatsAppAgreed | null {
@@ -434,6 +437,7 @@ const STARTS: Record<MakeLiveState, MakeLive> = {
   makeLiveOfferWhatsAppOnly: LIVE_NOW(OFFER),
   makeLiveOfferWhatsAppWaits: LIVE_NOW(OFFER),
   makeLiveOfferNoEmail: LIVE_NOW(OFFER),
+  makeLiveOfferWhatsAppNoEmail: LIVE_NOW(OFFER),
   makeLiveOfferSending: LIVE_NOW({ ...OFFER, sending: true }),
   makeLiveOfferSent: { turn: CLOSED, live: true, toast: 'queued' },
   makeLiveOfferNotYet: LIVE_NOW(CLOSED),

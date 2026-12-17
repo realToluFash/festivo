@@ -24,6 +24,7 @@ import { Glyph } from '../queue/QueueParts.tsx';
 import { Glyph as Mark } from '../../components/Glyph.tsx';
 import {
   AUTO_KEYS,
+  AUTO_VIEW_ONLY,
   AW,
   CLOCK,
   type AutoKey,
@@ -31,6 +32,7 @@ import {
   type AutoStateName,
   EVENT,
   NO_SWITCH,
+  type PaidView,
   SAID_WORDS,
   autoStateOf,
   confirmOff,
@@ -40,6 +42,7 @@ import {
   press,
   pressPaid,
   pressRemindersSms,
+  pressWhatsApp,
   publish,
   rowOf,
 } from './AutomaticModel.ts';
@@ -68,10 +71,10 @@ export const automaticInMessages = (state: AutoStateName): Href =>
 const AUTO_INBOX: Partial<Record<AutoStateName, string>> = {
   draft: 'closedDraft',
   publishLate: 'closedDraft',
-  viewOnly: 'noManage',
+  ...Object.fromEntries(AUTO_VIEW_ONLY.map((state) => [state, 'noManage'])),
 };
 
-type Focus = AutoKey | 'paid' | 'remindersSms';
+type Focus = AutoKey | 'paid' | 'remindersSms' | 'remindersWhatsApp';
 
 type Apply = (next: AutoState, focus?: Focus | null) => void;
 
@@ -99,6 +102,7 @@ export function AutomaticCard({
     before: useRef<ViewInstance | null>(null),
     paid: useRef<ViewInstance | null>(null),
     remindersSms: useRef<ViewInstance | null>(null),
+    remindersWhatsApp: useRef<ViewInstance | null>(null),
   };
   const focusTo = useRef<Focus | null>(null);
 
@@ -318,11 +322,22 @@ function Row({
       </Text>
       {row.paid != null && (
         <PaidInset
-          s={s}
-          k={k}
-          apply={apply}
+          paid={row.paid}
+          id={k === 'before' ? 'paid' : 'remindersSms'}
+          short={short}
           manage={manage}
           switchRef={k === 'before' ? switches.paid : switches.remindersSms}
+          onPress={(id) => apply(k === 'before' ? pressPaid(s) : pressRemindersSms(s), id)}
+        />
+      )}
+      {row.whatsApp != null && (
+        <PaidInset
+          paid={row.whatsApp}
+          id="remindersWhatsApp"
+          short={null}
+          manage={manage}
+          switchRef={switches.remindersWhatsApp}
+          onPress={(id) => apply(pressWhatsApp(s), id)}
         />
       )}
       {row.paid != null && short != null && <CreditsRowMark words={short} k={k} />}
@@ -339,6 +354,14 @@ function Row({
           <Glyph paths={CLOCK} ink={tokens.colorInk} side={16} />
           <Text size={14} weight="semibold" style={[styles.grow, styles.figures]}>
             {row.next}
+          </Text>
+        </View>
+      )}
+      {row.savedAsk != null && (
+        <View style={styles.inset} testID={`auto.savedAsk.${k}`}>
+          <Glyph paths={CLOCK} ink={tokens.colorInk} side={16} />
+          <Text size={14} weight="semibold" style={[styles.grow, styles.figures]}>
+            {row.savedAsk}
           </Text>
         </View>
       )}
@@ -362,30 +385,29 @@ function Row({
   );
 }
 
-/** A row's second switch with its figure beside it: Before you come's SMS and WhatsApp (sc-4329), Reminders to answer's SMS (sc-163997). */
+/** A row's paid switch with its figure beside it: Before you come's SMS and WhatsApp (sc-4329), Reminders to answer's SMS (sc-163997) and its WhatsApp (sc-181859). */
 function PaidInset({
-  s,
-  k,
-  apply,
+  paid,
+  id,
+  short,
   manage,
   switchRef,
+  onPress,
 }: {
-  s: AutoState;
-  k: AutoKey;
-  apply: Apply;
+  paid: PaidView;
+  id: 'paid' | 'remindersSms' | 'remindersWhatsApp';
+  short: string | null | undefined;
   manage: boolean;
   switchRef: RefObject<ViewInstance | null>;
+  onPress: (id: Focus) => void;
 }) {
-  const paid = rowOf(s, k).paid;
-  const short = useContext(CreditsMarks)[k];
   const [widths, setWidths] = useState<PaidRowWidths>({
     room: undefined,
     label: undefined,
     toggle: undefined,
     estimate: undefined,
   });
-  if (paid == null) return null;
-  const id = k === 'before' ? 'paid' : 'remindersSms';
+  const figure = paid.credits ?? paid.note ?? null;
   const keep = (key: keyof PaidRowWidths, width: number) =>
     setWidths((now) => (now[key] === width ? now : { ...now, [key]: width }));
   const measured = (key: keyof PaidRowWidths) => (event: LayoutChangeEvent) => {
@@ -393,7 +415,7 @@ function PaidInset({
     keep(key, key === 'room' ? width - 2 * (tokens.spaceMd + INSET_BORDER) : width);
   };
   const beside =
-    paid.credits != null &&
+    figure != null &&
     estimateBeside(widths, { label: tokens.spaceSm, estimate: tokens.spaceMd }, PixelRatio.get());
 
   return (
@@ -417,9 +439,9 @@ function PaidInset({
             on={paid.on}
             words={paid.words}
             label={paid.name}
-            hint={[manage ? null : NO_SWITCH, paid.credits, short].filter(Boolean).join(' ')}
+            hint={[manage ? null : NO_SWITCH, figure, short].filter(Boolean).join(' ')}
             disabled={!paid.live || !manage}
-            onChange={() => apply(k === 'before' ? pressPaid(s) : pressRemindersSms(s), id)}
+            onChange={() => onPress(id)}
             testID={`auto.switch.${id}`}
           />
         </View>
@@ -429,6 +451,13 @@ function PaidInset({
           <Glyph paths={COIN} ink={tokens.colorInk} side={16} />
           <Text size={14} weight="semibold" style={styles.figures}>
             {paid.credits}
+          </Text>
+        </View>
+      )}
+      {paid.credits == null && paid.note != null && (
+        <View style={styles.coinLine} onLayout={measured('estimate')} testID={`auto.${id}.note`}>
+          <Text size={14} weight="medium" style={styles.secondary}>
+            {paid.note}
           </Text>
         </View>
       )}

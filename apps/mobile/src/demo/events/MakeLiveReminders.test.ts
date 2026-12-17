@@ -7,6 +7,9 @@ import {
   offerRemindersLine,
   offerRemindersOf,
   offerRemindersTick,
+  offerWhatsAppMissedOf,
+  offerWhatsAppRemindersOf,
+  offerWhatsAppTick,
 } from './MakeLiveReminders.ts';
 
 type State = (typeof MAKE_LIVE_STATES)[number];
@@ -107,5 +110,74 @@ describe('Make live’s offer asks to send Reminders to answer by SMS, unticked 
     expect(
       offerRemindersLine({ line: 'Texts use 146 credits.', waiting: 0 }, 292, true, false),
     ).toBeNull();
+  });
+});
+
+const whatsAppTickIn = (state: State) => {
+  const event = eventIn(state);
+
+  return offerWhatsAppTick(
+    creditsOf(reachOf(state, event)),
+    offerWhatsAppRemindersOf(state, event),
+    offerWhatsAppMissedOf(state, event),
+  );
+};
+
+describe('Make live’s offer asks to send Reminders to answer by WhatsApp, unticked, apart from SMS (sc-181859)', () => {
+  it('counts one Utility message a day for each guest invited by WhatsApp: 2 × (NG 2 + GB 5), and US 1 more alone', () => {
+    expect(
+      offerWhatsAppRemindersOf('makeLiveOfferWhatsApp', eventIn('makeLiveOfferWhatsApp')),
+    ).toBe(14);
+    expect(
+      offerWhatsAppRemindersOf('makeLiveOfferWhatsAppOnly', eventIn('makeLiveOfferWhatsAppOnly')),
+    ).toBe(16);
+    expect(offerWhatsAppRemindersOf('makeLiveOffer', eventIn('makeLiveOffer'))).toBe(0);
+  });
+
+  it('shows its own checkbox under SMS’s where guests go by WhatsApp, with no missed sentence while each has an email', () => {
+    expect(whatsAppTickIn('makeLiveOfferWhatsApp')).toEqual({
+      label: 'Also send Reminders to answer by WhatsApp',
+      cost: 'Up to about 14 credits if nobody answers.',
+      missed: null,
+    });
+    expect(tickIn('makeLiveOfferWhatsApp')?.cost).toBe('Up to about 8 credits if nobody answers.');
+    expect(whatsAppTickIn('makeLiveOfferWhatsAppOnly')?.cost).toBe(
+      'Up to about 16 credits if nobody answers.',
+    );
+    expect(tickIn('makeLiveOfferWhatsAppOnly')).toBeNull();
+    expect(whatsAppTickIn('makeLiveOfferWhatsAppWaits')?.cost).toBe(
+      'Up to about 14 credits if nobody answers.',
+    );
+  });
+
+  it('says who would miss them: guests invited by WhatsApp with no email address, never an SMS guest', () => {
+    expect(whatsAppTickIn('makeLiveOfferWhatsAppNoEmail')?.missed).toBe(
+      'Without WhatsApp, 1 guest with no email address will miss these reminders.',
+    );
+    expect(tickIn('makeLiveOfferWhatsAppNoEmail')).toEqual({
+      label: 'Also send Reminders to answer by SMS',
+      cost: 'Up to about 8 credits if nobody answers.',
+      missed: null,
+    });
+    expect(offerWhatsAppMissedOf('makeLiveOfferNoEmail', eventIn('makeLiveOfferNoEmail'))).toBe(0);
+  });
+
+  it('is left out with no guest by WhatsApp, at 0, with no credit lines, and never shows the on line', () => {
+    expect(whatsAppTickIn('makeLiveOffer')).toBeNull();
+    expect(whatsAppTickIn('makeLiveOfferEmail')).toBeNull();
+    expect(offerWhatsAppTick({ line: 'Texts use 146 credits.', waiting: 0 }, 0, 1)).toBeNull();
+    expect(offerWhatsAppTick({ line: null, waiting: 0 }, 14, 0)).toBeNull();
+    expect(offerWhatsAppTick({ line: null, waiting: 0, whatsAppWaiting: 2 }, 14, 0)?.label).toBe(
+      'Also send Reminders to answer by WhatsApp',
+    );
+  });
+
+  it('has nothing for any other event', () => {
+    expect(
+      offerWhatsAppRemindersOf(
+        'makeLiveOfferWhatsApp',
+        eventIn('makeLiveOfferWhatsApp', 'evt-wed-4'),
+      ),
+    ).toBe(0);
   });
 });
