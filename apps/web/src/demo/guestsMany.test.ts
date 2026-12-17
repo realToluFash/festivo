@@ -204,16 +204,21 @@ describe('the docked line keeps to half the window and scrolls within (sc-173674
 });
 
 describe('the window after a removal empties the event at 320 (sc-178168, #182972)', () => {
-  it('moves up from the foot so Add guest rests just above the line', () => {
-    expect(emptyRevealBy(-180, -188, 118, 8)).toBe(-298);
+  it('moves up from the foot so Add guest rests 8 px above the line while the heading still fits', () => {
+    expect(emptyRevealBy(-180, -296, -188, 118, 8)).toBe(-298);
   });
 
-  it('keeps the whole of Add guest above the line when a Draft’s heading cannot fit too (17 Dec)', () => {
-    expect(emptyRevealBy(-40, -144, 118, 8)).toBe(-254);
+  it('puts the heading’s top at the window’s top when the gap would clip it but both fit without it (#185794)', () => {
+    expect(emptyRevealBy(-180, -300, -188, 118, 8)).toBe(-300);
+    expect(emptyRevealBy(-40, -256, -144, 118, 8)).toBe(-256);
+  });
+
+  it('keeps the whole of Add guest 8 px above the line when a Draft’s heading and button cannot fit together (17 Dec)', () => {
+    expect(emptyRevealBy(-40, -300, -144, 118, 8)).toBe(-254);
   });
 
   it('leaves the window still while any of the card shows, even with Add guest under the line', () => {
-    expect(emptyRevealBy(400, 100, 118, 8)).toBe(0);
-    expect(emptyRevealBy(420, 412, 118, 8)).toBe(0);
+    expect(emptyRevealBy(400, 4, 100, 118, 8)).toBe(0);
+    expect(emptyRevealBy(420, 300, 412, 118, 8)).toBe(0);
   });
 });

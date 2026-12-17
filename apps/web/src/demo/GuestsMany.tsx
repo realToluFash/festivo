@@ -237,7 +237,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
   const card = guestsCardOf(event, list, 'live', CLOCKS.rest, manages);
   const revealed = useRef<Line | null>(null);
 
-  /** sc-178168 (#182972, 17 Dec): at 320, once a removal from far down leaves only the reserved room in view, the window comes to rest with the whole of Add guest above the docked line, as the product's reveal leaves it; a Draft's heading may go above the window. */
+  /** sc-178168 (#182972, 17 Dec): at 320, once a removal from far down leaves only the reserved room in view, the window comes to rest with No guests yet and Add guest both above the docked line when they fit, as the product's reveal leaves it; when they cannot, as in a Draft, the whole of Add guest and the heading above the window. */
   useEffect(() => {
     if (!empty || line?.kind !== 'removed' || revealed.current === line) return;
     revealed.current = line;
@@ -252,6 +252,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
       0,
       emptyRevealBy(
         card.getBoundingClientRect().bottom,
+        heading.getBoundingClientRect().top,
         action.getBoundingClientRect().bottom,
         dock.getBoundingClientRect().top,
         REVEAL_GAP,
