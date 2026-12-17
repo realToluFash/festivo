@@ -255,11 +255,26 @@ describe('Enquiries in the navigation (sc-31226)', () => {
   );
 
   it.each(['/demo/today?plan=free', '/demo/events?plan=free', '/demo/consultations?state=freeOrg'])(
-    'is not there on %s for a Free organisation',
+    'is there with a padlock on %s for a Free organisation (sc-181860)',
     async (path) => {
       open(path);
-      await screen.findAllByRole('link', { name: 'Events' });
-      expect(screen.queryByRole('link', { name: 'Enquiries' })).toBeNull();
+      const [locked] = await screen.findAllByRole('link', { name: 'Enquiries, available on Solo' });
+      expect(locked?.getAttribute('href')).toBe('/demo/enquiries?plan=free');
+    },
+  );
+
+  it.each([
+    ['', 'Buy Solo'],
+    ['&billing=other', 'Ask an owner'],
+    ['&sold=no', 'Talk to us'],
+  ])(
+    'opens the locked page on Free%s with %s and no enquiries (sc-181860)',
+    async (more, button) => {
+      open(`/demo/enquiries?plan=free${more}`);
+      await screen.findByText('Available on Solo');
+      expect(screen.getByRole('button', { name: button })).toBeDefined();
+      expect(screen.queryByRole('tablist')).toBeNull();
+      expect(screen.queryByRole('link', { name: /New enquiry/u })).toBeNull();
     },
   );
 });

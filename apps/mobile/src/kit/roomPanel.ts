@@ -1,3 +1,5 @@
+import { SETTLED_MS } from './keyboard.ts';
+
 /** A table's panel in Service's room on a tablet: the table it shows, the request it opens on, and the stop that opened it. */
 export interface RoomPanel {
   open: { key: string; top: string | null } | null;
@@ -93,4 +95,47 @@ export function pressSettles(
   if (answer === 'stage' || answer === 'flag') return 'stays';
 
   return press === 'decline' && answer === 'refused' ? 'stays' : null;
+}
+const DOCKED_KEYS_ATTEMPTS = 8;
+const DOCKED_KEYS_RETRY_MS = 250;
+
+export function focusDockedAlertPanel({
+  moveKeysToClose,
+  panelHasKeys,
+  focusHeading,
+  releaseAlert,
+}: {
+  moveKeysToClose: (() => void) | null;
+  panelHasKeys: () => boolean;
+  focusHeading: (active: () => boolean) => Promise<void>;
+  releaseAlert: () => void;
+}): () => void {
+  let active = true;
+  let attempts = 0;
+  let timer: ReturnType<typeof setTimeout>;
+
+  const handoff = async () => {
+    await focusHeading(() => active);
+    if (!active) return;
+    timer = setTimeout(() => {
+      // Removing the focused opener sends Android to the page's first control.
+      if (moveKeysToClose == null || panelHasKeys()) releaseAlert();
+    }, SETTLED_MS);
+  };
+
+  const waitForKeys = () => {
+    if (moveKeysToClose == null || panelHasKeys() || attempts === DOCKED_KEYS_ATTEMPTS) {
+      timer = setTimeout(() => void handoff(), SETTLED_MS);
+      return;
+    }
+    attempts++;
+    moveKeysToClose();
+    timer = setTimeout(waitForKeys, DOCKED_KEYS_RETRY_MS);
+  };
+
+  waitForKeys();
+  return () => {
+    active = false;
+    clearTimeout(timer);
+  };
 }

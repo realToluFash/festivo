@@ -152,7 +152,12 @@ export interface GuestMessageDetails extends GuestMessageSummary {
   /** Recipients still on the guest list for the conversation's sent first message. */
   followUpRecipients?: number | null;
   message: string;
-  changePreview?: { title: string; openYourPage: string } & Pick<UntoldChanges, 'items' | 'guests'>;
+  changePreview?: {
+    title: string;
+    openYourPage: string;
+    items: (Omit<UntoldChange, 'guests'> & { guests: number | null })[];
+    guests: number;
+  };
   /** The guests it was written to, when `audience` is `chosen`; kept from the moment it was written, so a Scheduled message has them before it goes. */
   guestIds: string[];
   deliveries: GuestMessageDelivery[];

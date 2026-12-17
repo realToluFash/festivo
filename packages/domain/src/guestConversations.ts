@@ -8,10 +8,11 @@ import type {
   GuestMessageDelivery,
   InboundChannel,
   MessageConversationRow,
+  NotSentReason,
   WhatsAppTap,
   WhatsAppTapItem,
 } from '@soirely/api-client';
-import { formatEventClock } from './datetime.ts';
+import { formatEventClock, formatEventDate } from './datetime.ts';
 import { type Translate } from './eventWords.ts';
 import { notSentOnKey, opensDayAt } from './guestMessages.ts';
 import { listFormat } from './locales.ts';
@@ -114,6 +115,41 @@ export function answerChannelWord(channel: GuestMessageChannel, t: Translate): s
         ? 'eventMessages.answerChannelSms'
         : 'eventMessages.answerChannelWhatsApp',
   );
+}
+
+export function answerNoticeRefusal(
+  { channel, reason }: { channel: GuestMessageChannel; reason: NotSentReason },
+  {
+    smsStopAt,
+    language,
+    locale,
+    timeZone,
+  }: {
+    smsStopAt: string | null | undefined;
+    language: string | undefined;
+    locale: string;
+    timeZone: string;
+  },
+  t: Translate,
+): string {
+  if (channel === 'sms' && reason === 'opted_out' && smsStopAt != null) {
+    return t('eventMessages.textedStopOn', {
+      date: formatEventDate(smsStopAt, timeZone, locale, false),
+      time: formatEventClock(smsStopAt, timeZone, locale),
+    });
+  }
+  return t(`eventMessages.${notSentOnKey(channel, reason)}`, {
+    language: t(`languageNamesInSentence.${language ?? 'en'}`),
+  });
+}
+
+export function conversationNoticeNotSentKey(
+  { channel, reason }: { channel: GuestMessageChannel; reason: NotSentReason | null },
+  isAnswer: boolean,
+) {
+  if (isAnswer && channel === 'sms' && reason === 'opted_out') return 'textedStop';
+  if (reason === 'whatsapp_notice_unavailable') return 'whatsAppNoticeUnavailableDelivery';
+  return notSentOnKey(channel, reason);
 }
 
 export function personRowWords(

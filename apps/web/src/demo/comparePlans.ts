@@ -620,6 +620,10 @@ export const COMPARE_WORDS = {
     country: 'Country',
     billingLine: 'Prices depend on the country of your billing address.',
     notSold: (country: string) => `Soirely’s plans are not sold in ${country}.`,
+    pricesLoading: (country: string) => `Loading the prices for ${country}…`,
+    pricesFailed: (country: string) =>
+      `The prices for ${country} did not load. Try again, or choose another country.`,
+    tryAgain: 'Try again',
     priceFor: 'The price for your billing address',
     priceForLine: (billing: string, shown: string) =>
       `${billing} is the country of your billing address. The prices you were looking at were for another country: ${shown}.`,
@@ -770,6 +774,10 @@ export const COMPARE_WORDS = {
     billingLine: 'Les prix dépendent du pays de votre adresse de facturation.',
     notSold: (country: string) =>
       `Les forfaits Soirely ne sont pas vendus dans ce pays : ${country}.`,
+    pricesLoading: (country: string) => `Chargement des prix pour ce pays : ${country}…`,
+    pricesFailed: (country: string) =>
+      `Les prix pour ce pays ne se sont pas chargés : ${country}. Réessayez, ou choisissez un autre pays.`,
+    tryAgain: 'Réessayer',
     priceFor: 'Le prix pour votre adresse de facturation',
     priceForLine: (billing: string, shown: string) =>
       `Pays de votre adresse de facturation : ${billing}. Les prix que vous regardiez étaient ceux d’un autre pays : ${shown}.`,

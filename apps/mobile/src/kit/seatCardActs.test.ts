@@ -7,11 +7,19 @@ import {
   type SeatingMoved,
   type SeatingPlan,
 } from '@soirely/api-client';
-import { seatCardOf } from '@soirely/domain';
-import type { TFunction } from 'i18next';
+import { seatCardOf, type AssistantTurn } from '@soirely/domain';
+import { createInstance, type TFunction } from 'i18next';
 import { describe, expect, it, vi } from 'vitest';
 
-import { type HeldSeatCard, type SeatCardSaves, seatCardActs } from './seatCardActs.ts';
+import en from '../i18n/locales/en.json';
+import fr from '../i18n/locales/fr.json';
+import { readKept } from './assistantTalks.ts';
+import {
+  type HeldSeatCard,
+  type SeatCardSaves,
+  seatCardActs,
+  seatReceiptWords,
+} from './seatCardActs.ts';
 
 const t = ((key: string, values?: Record<string, unknown>) =>
   values?.count == null ? key : `${key}:${String(values.count)}`) as unknown as TFunction;
@@ -68,8 +76,10 @@ function refusedWith(code: string): ApiError {
   return new ApiError({ type: `${ERROR_TYPE_PREFIX}${code}`, title: code, status: 409 });
 }
 
-function harness(over: { off?: boolean; saves?: Partial<SeatCardSaves> } = {}) {
-  let held = card();
+function harness(
+  over: { off?: boolean; saves?: Partial<SeatCardSaves>; initial?: HeldSeatCard } = {},
+) {
+  let held = over.initial ?? card();
   const said: string[] = [];
   const adopted: Seating[] = [];
   const busy = { current: false };
@@ -84,13 +94,13 @@ function harness(over: { off?: boolean; saves?: Partial<SeatCardSaves> } = {}) {
     undoSeating: vi.fn(async () => ({ seating: SEATING, moves: [], apart: false })),
     ...over.saves,
   };
-  const acts = () =>
+  const acts = (translate = t, locale = 'en') =>
     seatCardActs(held, {
       eventId: 'e1',
       off: over.off ?? false,
       busy,
-      t,
-      locale: 'en',
+      t: translate,
+      locale,
       saves,
       planNow: () => PLAN,
       update: (callId, change) => {
@@ -105,6 +115,22 @@ function harness(over: { off?: boolean; saves?: Partial<SeatCardSaves> } = {}) {
 
   return { acts, ats, said, adopted, busy, saves, held: () => held, settled };
 }
+
+function reopenedCard(seats: HeldSeatCard): HeldSeatCard {
+  const turn = { question: 'Seat everyone', answer: '', lookedAt: [], names: {}, seats };
+  const kept = readKept(JSON.stringify({ sessionId: 's1', turns: [turn] }));
+  const reopened = kept?.turns[0] as (AssistantTurn & { seats: HeldSeatCard }) | undefined;
+  if (reopened == null) throw new Error('Seating turn was not restored');
+
+  return reopened.seats;
+}
+
+const i18n = createInstance();
+await i18n.init({
+  resources: { en: { translation: en }, fr: { translation: fr } },
+  lng: 'en',
+  interpolation: { escapeValue: false },
+});
 
 describe('the app’s seat card (sc-147449)', () => {
   it('does nothing offline: no Accept, Discard or Undo is sent or changes the card', async () => {
@@ -153,12 +179,77 @@ describe('the app’s seat card (sc-147449)', () => {
     ]);
     expect(run.held().rows[0]?.refused).toBe(true);
     expect(run.held().done).toEqual({
-      words: 'seatAssist.seatedAll seatAssist.changed:1',
+      tableName: null,
+      refusedNames: ['Table 8'],
       moves: [MOVE],
       tables: ['t4'],
     });
     expect(run.adopted).toEqual([SEATING]);
     expect(run.said).toEqual(['seatAssist.seatedAll seatAssist.changed:1']);
+  });
+
+  it.each([
+    {
+      tableId: 't4',
+      refused: [],
+      english: '1 seated at Table 4. Guests aren’t told until you message them.',
+      french: 'Placés à Table 4 : 1. Les invités ne sont prévenus que lorsque vous leur écrivez.',
+    },
+    {
+      tableId: null,
+      refused: ['t8'],
+      english:
+        '1 guest seated at 1 table. Table 8 changed since this was proposed. Ask again for Table 8.',
+      french:
+        'Placés : 1 invité à 1 table. Table 8 a changé depuis la proposition. Redemandez-moi pour Table 8.',
+    },
+  ])(
+    'localizes the stored receipt and keeps the Undo target for Accept ($tableId)',
+    async ({ tableId, refused, english, french }) => {
+      const run = harness({
+        saves: {
+          acceptAssistantSeats: vi.fn(async () => ({
+            seating: SEATING,
+            moves: [MOVE],
+            apart: false,
+            accepted: ['t4'],
+            refused,
+          })),
+        },
+      });
+      const enT = i18n.getFixedT('en');
+      const frT = i18n.getFixedT('fr');
+      run.acts(enT).accept(tableId);
+      await run.settled();
+
+      expect(run.said).toEqual([english]);
+      const reopened = reopenedCard(run.held());
+      const receipt = reopened.done!;
+      expect(seatReceiptWords(frT, 'fr', receipt)).toBe(french);
+      expect(frT('seating.undo')).toBe('Annuler');
+      expect(seatReceiptWords(enT, 'en', receipt)).toBe(english);
+
+      const resumed = harness({ initial: reopened });
+      resumed.acts(enT).undo();
+      await resumed.settled();
+
+      expect(resumed.saves.undoSeating).toHaveBeenCalledWith('e1', [MOVE]);
+      expect(resumed.held().done).toBeNull();
+    },
+  );
+
+  it('keeps a sentence-only receipt and still undoes it in French', async () => {
+    const words = '1 seated at Table 4. Guests aren’t told until you message them.';
+    const reopened = reopenedCard({ ...card(), done: { words, moves: [MOVE], tables: ['t4'] } });
+    const frT = i18n.getFixedT('fr');
+    expect(seatReceiptWords(frT, 'fr', reopened.done!)).toBe(words);
+
+    const resumed = harness({ initial: reopened });
+    resumed.acts(frT, 'fr').undo();
+    await resumed.settled();
+
+    expect(resumed.saves.undoSeating).toHaveBeenCalledWith('e1', [MOVE]);
+    expect(resumed.said).toEqual(['Annulé. Tout est revenu comme avant.']);
   });
 
   it('turns every row it sent stale when the server says the proposal changed', async () => {

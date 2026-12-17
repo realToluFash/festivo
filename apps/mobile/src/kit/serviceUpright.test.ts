@@ -123,10 +123,12 @@ describe('Service on a tablet upright (sc-114849)', () => {
     expect(room).toMatch(/onOpen=\{\(key\) => openPanel\(key\)\}/u);
     expect(room).toMatch(/ref=\{tileRef\(`go\.\$\{alert\.id\}`\)\}/u);
     expect(room).toContain('onGo={(alert) => void openFromAlert(alert)}');
-    expect(room).toMatch(
-      /async function openFromAlert[^\n]*\n\s*const from = `go\.\$\{alert\.id\}`;/u,
+    const fromAlert = room.slice(
+      room.indexOf('async function openFromAlert('),
+      room.indexOf('function closePanel('),
     );
-    expect(room).toMatch(/openPanel\(\s*alert\.table,[^;]*\bfrom,\s*true,?\s*\);/u);
+    expect(fromAlert).toContain('const from = `go.${alert.id}`;');
+    expect(fromAlert).toMatch(/openPanel\(\s*alert\.table,[^;]*\bfrom,\s*true,?\s*\);/u);
   });
 
   it('keeps the view, the sort and the open table over a turn, and focus in the panel', () => {

@@ -136,6 +136,7 @@ export interface Conversation {
 export interface AnswerCheck extends GuestMessageCheck {
   whatsAppSessionOpen?: boolean;
   smsNotice?: { parts: number; unicode: boolean } | null;
+  smsStopAt?: string | null;
   channels: GuestMessageChannel[];
   ownChannels: GuestMessageChannel[];
 }

@@ -5562,7 +5562,11 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
   });
 
   it('keeps guests ticked and sends nothing when they or their companions have arrived', async () => {
-    const arrived = { ...KEMI, arrival: { at: '2030-11-14T15:10:00Z', by: 'Door' } };
+    const arrived = {
+      ...KEMI,
+      reply: 'coming' as const,
+      arrival: { at: '2030-11-14T15:10:00Z', by: 'Door' },
+    };
     const withArrival = {
       ...NGOZI,
       companions: NGOZI.companions.map((companion, index) =>
@@ -5579,11 +5583,13 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
 
     fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
 
-    await waitFor(() => expect(said()[0]).toBe('Nothing removed.'));
-    expect(screen.getByText('Kemi Bello has arrived, so they stay on the list.')).toBeDefined();
-    expect(
-      screen.getByText('A companion of Ngozi Eze has arrived, so they stay on the list.'),
-    ).toBeDefined();
+    await waitFor(() =>
+      expect(said()).toEqual([
+        'Nothing removed.',
+        'Kemi Bello has arrived, so they stay on the list.',
+        'A companion of Ngozi Eze has arrived, so they stay on the list.',
+      ]),
+    );
     expect(box('Select Ngozi Eze').checked).toBe(true);
     expect(box('Select Kemi Bello').checked).toBe(true);
     expect(box('Select Chief Amaka Obi').checked).toBe(false);
@@ -5625,21 +5631,28 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
 
   it('shows quiet info when the removal request would leave every selected guest on the list', async () => {
     await selecting({
+      'GET /api/events/ev_1/guests': () =>
+        json({ ...listOf([NGOZI, AMAKA, { ...KEMI, reply: 'coming' }]), groups: [BRIDE] }),
       'POST /api/events/ev_1/guests/removals': () =>
         problem('guest_arrived', 409, {
-          stayed: [{ id: KEMI.id, fullName: KEMI.fullName, why: 'arrived' }],
+          stayed: [
+            { id: NGOZI.id, fullName: NGOZI.fullName, why: 'companionArrived' },
+            { id: KEMI.id, fullName: KEMI.fullName, why: 'arrived' },
+          ],
         }),
     });
+    fireEvent.click(box('Select Ngozi Eze'));
     fireEvent.click(box('Select Kemi Bello'));
     fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
     fireEvent.click(
-      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove 1' }),
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove 2' }),
     );
 
     await waitFor(() =>
       expect(said()).toEqual([
         'Nothing removed.',
         'Kemi Bello has arrived, so they stay on the list.',
+        'A companion of Ngozi Eze has arrived, so they stay on the list.',
       ]),
     );
     expect(box('Select Kemi Bello').checked).toBe(true);
@@ -5654,8 +5667,9 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
       expect(said()).toEqual([
         'No se ha quitado a nadie.',
         'Kemi Bello ya ha llegado, así que se queda en la lista.',
+        i18next.t('guestSelect.staysCompanion', { name: NGOZI.fullName }),
       ]);
-      expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(1);
+      expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2);
       expect(
         document.querySelector('.gm-said .gm-line.is-quiet svg > circle[r="10"]'),
       ).not.toBeNull();
@@ -5664,15 +5678,19 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
       );
       expect(said()).toEqual([]);
       const restored = screen.getByRole('region', { name: 'Invitados seleccionados' });
-      expect(within(restored).getByText('1 seleccionado')).toBeDefined();
-      expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(1);
+      expect(within(restored).getByText('2 seleccionados')).toBeDefined();
+      expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2);
     } finally {
       await act(() => i18next.changeLanguage('en'));
     }
   });
 
-  it('clears the selection and offers Undo when the removal takes one guest and leaves another', async () => {
-    const arrived = { ...KEMI, arrival: { at: '2030-11-14T15:10:00Z', by: 'Door' } };
+  it('clears the selection and offers Undo when the removal takes one guest and leaves others', async () => {
+    const arrived = {
+      ...KEMI,
+      reply: 'coming' as const,
+      arrival: { at: '2030-11-14T15:10:00Z', by: 'Door' },
+    };
     await selecting({
       'GET /api/events/ev_1/guests': () =>
         json({ ...listOf([NGOZI, AMAKA, arrived]), groups: [BRIDE] }),
@@ -5682,24 +5700,29 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
           guests: 1,
           companions: 0,
           gone: 0,
-          stayed: [{ id: KEMI.id, fullName: KEMI.fullName, why: 'arrived' }],
+          stayed: [
+            { id: NGOZI.id, fullName: NGOZI.fullName, why: 'companionArrived' },
+            { id: KEMI.id, fullName: KEMI.fullName, why: 'arrived' },
+          ],
         }),
     });
     fireEvent.click(box('Select Chief Amaka Obi'));
+    fireEvent.click(box('Select Ngozi Eze'));
     fireEvent.click(box('Select Kemi Bello'));
     fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
     fireEvent.click(
-      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove 1' }),
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove 2' }),
     );
 
     await waitFor(() =>
       expect(said()).toEqual([
         '1 guest removed.',
-        '1 not changed: Kemi Bello has arrived.',
+        '2 not changed: Kemi Bello has arrived and a companion of Ngozi Eze has arrived.',
         'Undo puts them all back as they were.',
       ]),
     );
     expect(box('Select Kemi Bello').checked).toBe(false);
+    expect(box('Select Ngozi Eze').checked).toBe(false);
     expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
   });
 
@@ -7600,6 +7623,50 @@ describe('The guest list reads the seating plan (sc-4025)', () => {
 
     expect(screen.queryByText('Zara Bello')).toBeNull();
     expect(screen.getByText('Ngozi Eze')).toBeDefined();
+  });
+
+  it.each([false, true])('orders the removal result by table (mixed: %s)', async (mixed) => {
+    const arrival = { at: '2030-11-14T15:10:00Z', by: 'Door' };
+    const arrived = [NGOZI, TOLU].map((one) => ({ ...one, arrival }));
+    await seated({
+      'GET /api/events/ev_1/guests': () => json(listOf([...arrived, ZARA])),
+      'POST /api/events/ev_1/guests/removals': () =>
+        json({
+          removal: 'rm_1',
+          guests: 1,
+          companions: 0,
+          gone: 0,
+          stayed: arrived.map(({ id, fullName }) => ({ id, fullName, why: 'arrived' })),
+        }),
+    });
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Sort by' }), {
+      target: { value: 'table' },
+    });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Ngozi Eze' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Tolu Ade' }));
+    if (mixed) fireEvent.click(screen.getByRole('checkbox', { name: 'Select Zara Bello' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from the list' }));
+
+    const stays = [
+      'Tolu Ade has arrived, so they stay on the list.',
+      'Ngozi Eze has arrived, so they stay on the list.',
+    ];
+    if (mixed) {
+      const dialog = await screen.findByRole('alertdialog');
+      expect(
+        within(dialog)
+          .getAllByRole('listitem')
+          .map((one) => one.textContent)
+          .filter((one) => one?.includes('has arrived')),
+      ).toEqual(stays);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Remove 1' }));
+      await waitFor(() =>
+        expect(said()).toContain('2 not changed: Tolu Ade has arrived and Ngozi Eze has arrived.'),
+      );
+    } else {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(said()).toEqual(['Nothing removed.', ...stays]);
+    }
   });
 
   it('shows nothing about seating while the plan has nowhere to sit', async () => {

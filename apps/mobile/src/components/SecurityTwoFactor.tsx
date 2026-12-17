@@ -202,8 +202,11 @@ export function TwoFactorScreen({
   onTurnOn,
   onFinished,
   takesLinks,
+  adding = false,
 }: {
   open: boolean;
+  /** Two-factor is already on with passkeys: the same step, worded as adding the app (sc-86888). */
+  adding?: boolean;
   /** Null while it is fetched; once it could not be, its failure takes the key's and the field's place. */
   enrolment: Enrolment | { retry: () => void } | null;
   /** New codes already made: the screen starts at them. */
@@ -239,7 +242,8 @@ export function TwoFactorScreen({
     const answer = await onTurnOn(code.current);
     setChecking(false);
     if ('codes' in answer) {
-      setCodes(answer.codes);
+      // Added beside passkeys: the caller closes the step, and no recovery codes are shown.
+      if (!adding) setCodes(answer.codes);
       return;
     }
     setError(answer.error);
@@ -272,9 +276,9 @@ export function TwoFactorScreen({
   return (
     <FocusedScreen
       open={open}
-      title={t('security.setupTitle')}
+      title={adding ? t('passkey.addApp') : t('security.setupTitle')}
       verb={{
-        label: t('security.setupVerb'),
+        label: adding ? t('passkey.addAppVerb') : t('security.setupVerb'),
         on: ready != null,
         busy: checking,
         onPress: () => void turnOn(),
@@ -332,7 +336,7 @@ export function TwoFactorScreen({
             error={error}
             errorAttempt={errorAttempt}
             refusal={refusal}
-            help={t('twoFactorCard.staysOff')}
+            help={adding ? t('passkey.addAppHelp') : t('twoFactorCard.staysOff')}
           >
             <CodeField
               ref={field}

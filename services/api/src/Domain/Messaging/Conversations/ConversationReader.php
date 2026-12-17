@@ -79,7 +79,7 @@ final readonly class ConversationReader
             'items' => $items,
             'senders' => $this->senders($event, $guest, $inbound, $addresses),
             'noticeChannels' => Vec\map($this->noticeChannels($event, $guest), static fn (GuestChannel $channel): string => $channel->value),
-            'done' => $this->done($event, $key),
+            'done' => $this->conversationList->guestDone($event->getId()->toRfc4122(), $guest->getId()->toRfc4122()),
         ];
     }
 
@@ -96,7 +96,7 @@ final readonly class ConversationReader
             ...($addresses ? ['address' => $first->getSender()] : []),
             'items' => Vec\map($inbound, fn (InboundMessage $message): array => $this->inbound($message, $addresses)),
             'noticeChannels' => [],
-            'done' => $this->done($event, $key),
+            'done' => $this->conversationList->senderDone($event->getId()->toRfc4122(), $first->getSender()),
         ];
     }
 
@@ -236,13 +236,5 @@ final readonly class ConversationReader
                 static fn (array $delivery): bool => $guest->getId()->toRfc4122() === $delivery['guestId'],
             ),
         ];
-    }
-
-    /** @return ?array{by: string, at: string} */
-    private function done(Event $event, string $key): ?array
-    {
-        $mark = $this->conversationList->dones($event->getId()->toRfc4122())[$key] ?? null;
-
-        return null === $mark ? null : ['by' => $mark['by'], 'at' => $mark['at']->format(DateTimeInterface::ATOM)];
     }
 }

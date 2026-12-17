@@ -158,6 +158,7 @@ import {
   reminderOf,
   removeQuestion,
   shownGuests,
+  staysInRowOrder,
 } from './guestSelect.ts';
 import { choiceLine, groupChipsOf, groupRefusal, listOpen, refusedLine } from './guestGroups.ts';
 import { GuestConversationRow } from './GuestConversationRow.tsx';
@@ -1015,8 +1016,9 @@ export function GuestsArea({
     );
   }
 
-  function removeMany(ids: readonly string[] = [...picked]): void {
-    const stays = removeQuestion(guests, new Set(ids)).stays;
+  function removeMany(): void {
+    const ids = [...picked];
+    const stays = removeQuestion(guests, picked, shownIds).stays;
 
     if (stays.length === ids.length) {
       ended({ kind: 'removed', removed: nothingRemoved(stays) });
@@ -1042,12 +1044,18 @@ export function GuestsArea({
         setRemoval(removed.removal);
         setEmptied(guests.every((one) => gone.has(one.id)));
         if (open != null && gone.has(open)) setParams(withGuest(null));
-        ended({ kind: 'removed', removed });
+        ended({
+          kind: 'removed',
+          removed: { ...removed, stayed: staysInRowOrder(removed.stayed, shownIds) },
+        });
       },
       (error: unknown) => {
         if (error instanceof ApiError && error.is('guest_arrived')) {
           setRecount((n) => n + 1);
-          ended({ kind: 'removed', removed: nothingRemoved(stayedOf(error.problem)) });
+          ended({
+            kind: 'removed',
+            removed: nothingRemoved(staysInRowOrder(stayedOf(error.problem), shownIds)),
+          });
           return;
         }
         ended({ kind: 'failed', action: { kind: 'remove' } });
@@ -1068,8 +1076,9 @@ export function GuestsArea({
 
   function pressRemove(): void {
     if (picked.size > GUESTS_TOGETHER_MOST) return;
-    if (removeQuestion(guests, picked).stays.length === picked.size) {
-      removeMany();
+    const asked = removeQuestion(guests, picked, shownIds);
+    if (asked.goes === 0) {
+      ended({ kind: 'removed', removed: nothingRemoved(asked.stays) });
       return;
     }
     setRemoving({ busy: false });
@@ -1794,7 +1803,7 @@ export function GuestsArea({
         )}
         {removing != null && picked.size > 0 && (
           <RemoveMany
-            asked={removeQuestion(guests, picked)}
+            asked={removeQuestion(guests, picked, shownIds)}
             busy={removing.busy}
             onKeep={() => {
               setRemoving(null);

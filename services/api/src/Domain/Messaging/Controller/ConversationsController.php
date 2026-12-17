@@ -15,11 +15,13 @@ use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestMessageSender;
 use App\Domain\Messaging\GuestMessages\GuestPageWriting;
 use App\Domain\Messaging\GuestMessages\GuestReach;
+use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestMessage;
 use App\Entity\InboundMessage;
 use App\Entity\User;
+use App\Enum\DeliveryNotSentReason;
 use App\Enum\ErrorCode;
 use App\Enum\GuestChannel;
 use App\Enum\GuestMessageKind;
@@ -31,6 +33,7 @@ use App\Http\Input;
 use App\Locale\GuestLanguage;
 use App\Repository\EventRepository;
 use App\Repository\GuestRepository;
+use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Str;
@@ -56,6 +59,7 @@ final readonly class ConversationsController
         private GuestMessageSender $guestMessageSender,
         private GuestMessageNotice $guestMessageNotice,
         private GuestReach $guestReach,
+        private GuestSuppressions $guestSuppressions,
         private GuestMessageCheckSerialiser $guestMessageCheckSerialiser,
         private GuestMessageChannels $guestMessageChannels,
         private GuestMessagesChanged $guestMessagesChanged,
@@ -170,12 +174,16 @@ final readonly class ConversationsController
         $preview = null !== $text && $text->isQueued()
             ? $this->guestMessageNotice->smsPreview($event, $guest, GuestLanguage::forMessage($guest), number: $text->address)
             : null;
+        $smsStopAt = DeliveryNotSentReason::OptedOut === $text?->notSent && null !== $text->address
+            ? $this->guestSuppressions->textedStopAt($event->getOrganisation()->getId(), $text->address)
+            : null;
 
         return new JsonResponse([
             ...$this->guestMessageCheckSerialiser->of($event, $plan, GuestMessageKind::Answer),
             'channels' => Vec\map($channels, static fn (GuestChannel $channel): string => $channel->value),
             'ownChannels' => Vec\map($own, static fn (GuestChannel $channel): string => $channel->value),
             'smsNotice' => null === $preview ? null : ['parts' => $preview->count->parts, 'unicode' => $preview->count->unicode],
+            'smsStopAt' => $smsStopAt?->format(DateTimeInterface::ATOM),
             'whatsAppSessionOpen' => Iter\contains($channels, GuestChannel::WhatsApp) && $this->guestReach->answerSessionOpen($event, $guest),
         ]);
     }

@@ -358,10 +358,10 @@ const GUESTS: Record<GuestsState, Board> = {
   reviewPressed: ['Add pressed with rows to fix', 'Fix or remove 3 rows to continue'],
   chooseNumber: ['several numbers', 'Choose a number; only that one kept'],
   roomLeft: ['near the plan limit', 'Room for 6 more on your plan'],
-  overLimit: ['past the plan limit', 'sc-3930’s block, before pressing'],
-  overLimitAsk: ['past the limit, no plan rights', 'Ask an owner, for who can’t change the plan'],
+  overLimit: ['past the plan limit', 'sc-3930’s block, before pressing; sc-181860: Solo named'],
+  overLimitAsk: ['past the limit, no plan rights', 'Solo named above Ask an owner (sc-181860)'],
   ownerAsked: ['an owner asked', 'The owner has been sent the link to Compare plans'],
-  limitRefused: ['pressed past the limit', 'Refused, nothing added, the list kept'],
+  limitRefused: ['pressed past the limit', 'Refused, nothing added, the list kept, Solo named'],
   overLimitRaised: [
     'past the limit raised by Soirely support',
     'sc-169213: 149 listed, 3 picked, raised to 150 until Friday 18 Dec; before pressing',
@@ -396,6 +396,18 @@ const GUESTS: Record<GuestsState, Board> = {
   pastedRemoved: [
     'Pasted list, every row removed',
     'Nobody was added; no Add button, Cancel goes back to Add guest',
+  ],
+  pastedOverLimit: [
+    'Pasted list, past the plan limit',
+    'sc-181860: 95 listed and 9 pasted, the wall names Solo; the plan cannot be changed in the app',
+  ],
+  pastedOverLimitAsk: [
+    'Pasted list, past the limit, no plan rights',
+    'sc-181860: Solo named above Ask an owner',
+  ],
+  pastedLimitRefused: [
+    'Pasted list, pressed past the limit',
+    'sc-181860: Not added, the list kept, Solo named',
   ],
   reviewLongName: ['a name past 200 characters', 'Shorten the name to 200 characters or fewer'],
   overview: ['Overview, the counts', 'Six counts, each opening its guests'],

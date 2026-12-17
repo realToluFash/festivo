@@ -3705,7 +3705,7 @@ export function EventMessages({
                 <Text size={15} weight="semibold">
                   {shown.changePreview.title}
                 </Text>
-                <TellMessage figures={shown.changePreview} />
+                <TellMessage figures={shown.changePreview} receipt={shown.changeAudience} />
                 <Text size={14}>{shown.changePreview.openYourPage}</Text>
               </View>
             </View>

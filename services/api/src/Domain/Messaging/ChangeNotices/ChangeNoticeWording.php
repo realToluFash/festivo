@@ -52,9 +52,9 @@ final readonly class ChangeNoticeWording
     }
 
     /**
-     * @param list<array{kind: string, guests: int, name?: string}> $items
+     * @param list<array{kind: string, guests: ?int, name?: string}> $items
      *
-     * @return array{title: string, openYourPage: string, items: list<array{kind: string, guests: int, line: string, name?: string}>, guests: int}
+     * @return array{title: string, openYourPage: string, items: list<array{kind: string, guests: ?int, line: string, name?: string}>, guests: int}
      */
     public function preview(GuestMessage $message, string $locale, array $items): array
     {

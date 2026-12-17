@@ -17,7 +17,7 @@ import {
   movedSenderLine,
   matchEmailHint,
   moveSenderHint,
-  notSentOnKey,
+  conversationNoticeNotSentKey,
   withDayLines,
   whatsAppTapLine,
   whatsAppTapReceipt,
@@ -372,6 +372,7 @@ export function PersonConversation({
                           key={delivery.channel}
                           delivery={delivery}
                           language={conversation.language}
+                          isAnswer
                         />
                       ))}
                     {item.type === 'answer' && <PageSeenLine at={item.pageSeenAt} />}
@@ -412,6 +413,7 @@ export function PersonConversation({
             conversation.guestId != null && (
               <ReplyComposer
                 eventId={eventId}
+                timeZone={timeZone}
                 organisationId={event.organisationId}
                 guestId={conversation.guestId}
                 name={conversation.name ?? null}
@@ -499,21 +501,20 @@ function PageSeenLine({ at }: { at: string | null | undefined }) {
 function NoticeStatus({
   delivery,
   language,
+  isAnswer = false,
 }: {
   delivery: GuestMessageDelivery;
   language?: string | undefined;
+  isAnswer?: boolean;
 }) {
   const { t } = useTranslation();
   const channel = channelWord(delivery.channel, t);
   const wait = delivery.state === 'queued' && delivery.waitsForMorning === true;
   const off = delivery.state === 'not_sent';
   const state = off
-    ? t(
-        delivery.reason === 'whatsapp_notice_unavailable'
-          ? 'eventMessages.whatsAppNoticeUnavailableDelivery'
-          : `eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`,
-        { language: t(`languageNamesInSentence.${language ?? 'en'}`) },
-      )
+    ? t(`eventMessages.${conversationNoticeNotSentKey(delivery, isAnswer)}`, {
+        language: t(`languageNamesInSentence.${language ?? 'en'}`),
+      })
     : delivery.held === 'credits'
       ? t('eventMessages.held.waitingForCredits')
       : wait

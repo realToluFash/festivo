@@ -856,6 +856,7 @@
     "guest_message.notice.link": "{label}: {url}",
     "guest_message.notice.from": "{organisation} via Soirely",
     "guest_message.notice.footer": "To answer {hosts}, reply on your page. This email cannot take replies.",
+    "guest_message.notice.page_reply": "To answer {hosts}, reply on your page.",
     "guest_message.notice.unsubscribe_label": "Stop emails from {organisation}",
     "validation.guest_message_later_required": "Choose when it goes.",
     "validation.guest_message_later_too_soon": "Choose a time at least {count, plural, one {{count, number, ::group-auto} minute} other {{count, number, ::group-auto} minutes}} from now.",
