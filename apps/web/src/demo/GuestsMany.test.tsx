@@ -501,6 +501,81 @@ describe('Nothing removed offers its way back in the product’s words (sc-18568
   });
 });
 
+describe('a removed state opens where a removal from far down leaves the window (sc-178168, #187784)', () => {
+  function docked(matches: boolean) {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({
+        matches,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+      })),
+    );
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    'removed',
+    'removedAll',
+    'removedAllFiltered',
+    'removedAllDraft',
+    'removedAllFilteredDraft',
+    'removedFiltered',
+    'removedTwelveKept',
+  ])('%s goes to the page’s foot at 320 before the reveal', SLOW, async (state) => {
+    docked(true);
+    const to = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+
+    await open(state);
+
+    await waitFor(() => expect(to).toHaveBeenCalledWith(0, document.documentElement.scrollHeight));
+  });
+
+  it.each([
+    ['removed', '.gs-row', -120, -64, -120],
+    ['removedTwelveKept', '.gs-row', -120, -64, -120],
+    ['removedFiltered', '.gs-none', -160, -37, -160],
+  ])(
+    '%s brings the last %s to the window’s top at 320',
+    SLOW,
+    async (state, last, top, bottom, by) => {
+      docked(true);
+      vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        const shown = document.querySelectorAll('.gs-list :is(.gs-row, .gs-none)');
+        if (this.matches('.gm-said')) return DOMRect.fromRect({ y: 118, height: 40 });
+        if (this === shown[shown.length - 1] && this.matches(last)) {
+          return DOMRect.fromRect({ y: top, height: bottom - top });
+        }
+        return DOMRect.fromRect();
+      });
+
+      await open(state);
+
+      await waitFor(() => expect(scroll).toHaveBeenCalledWith(0, by));
+    },
+  );
+
+  it('leaves the window where it is at a desk', SLOW, async () => {
+    docked(false);
+    const to = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+
+    await open('removedAll');
+
+    expect(to).not.toHaveBeenCalledWith(0, document.documentElement.scrollHeight);
+  });
+});
+
 describe('Arrivals during a bulk removal close it into Nothing removed (sc-187956)', () => {
   const NADIA = 'Nadia Haddad has arrived, so they stay on the list.';
 

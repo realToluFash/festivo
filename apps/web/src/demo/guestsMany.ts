@@ -812,3 +812,10 @@ export function emptyRevealBy(
 
   return emptyGuestCardRevealBy(headingTop, actionFoot, dockTop, gap);
 }
+
+/** sc-178168 (#187784): how far the window moves once a removal that leaves guests shown has taken the last row, or No guests match, wholly above the window at 320, as the product's reveal after removal (#7340, #7480). No guests match comes to rest with its top at the window's top; the last row with its top at the window's top too, or its foot on the docked line if it is taller than the room above it. Anything still in view moves nothing (sc-173674). */
+export function listRevealBy(top: number, foot: number, dockTop: number, panel: boolean): number {
+  if (foot > 0 || dockTop <= 0) return 0;
+
+  return panel ? top : Math.max(top, foot - dockTop);
+}

@@ -296,6 +296,7 @@ type Draft = {
   follows: { id: string; count: number } | null;
   subject?: string;
   channels?: GuestMessageChannel[];
+  fromFollowUpRefusal?: true;
   /** Back in the box after Cancel in its ten seconds, with nothing sent. */
   cancelled?: boolean;
   failure?: string | null;
@@ -441,28 +442,6 @@ export function MessagesArea({
   const [keysSaid, setKeysSaid] = useState('');
   const [stream, setStream] = useState<ReadonlyMap<string, MessageRead>>(() => new Map());
   const latestStream = useRef(stream);
-  const heard = useCallback((read: MessageRead | undefined, generation?: number) => {
-    if (read == null) return;
-    const was = latestStream.current;
-    const previous = was.get(read.message.id);
-    if (previous != null && previous.at > read.at) return;
-    if (generation != null) {
-      setFollowUpReads((current) => {
-        const refusedFollowUps = clearRestoredFollowUp(
-          current.refusedFollowUps,
-          read.message,
-          generation,
-        );
-        return refusedFollowUps === current.refusedFollowUps
-          ? current
-          : { ...current, refusedFollowUps };
-      });
-    }
-    if (previous?.at === read.at) return;
-    const next = new Map(was).set(read.message.id, read);
-    latestStream.current = next;
-    setStream(next);
-  }, []);
   const [pane, setPane] = useState<Pane>(() => {
     const guest = new URLSearchParams(search).get('guest');
     if (guest) return { kind: 'conversation', key: `guest:${guest}` };
@@ -802,6 +781,43 @@ export function MessagesArea({
   useLayoutEffect(() => {
     visible.current = automatic ? null : pane;
   }, [automatic, pane]);
+
+  const heard = useCallback(
+    (read: MessageRead | undefined, generation?: number) => {
+      if (read == null) return;
+      const was = latestStream.current;
+      const previous = was.get(read.message.id);
+      if (previous != null && previous.at > read.at) return;
+      if (generation != null) {
+        const active = document.activeElement;
+        const current = visible.current;
+        if (
+          current?.kind === 'compose' &&
+          current.follows?.id === read.message.id &&
+          active != null &&
+          active === root.current?.querySelector('[data-focus="follow-refused"]') &&
+          clearRestoredFollowUp(refusedFollowUps, read.message, generation) !== refusedFollowUps
+        )
+          focus('body', { stay: true });
+
+        setFollowUpReads((current) => {
+          const remaining = clearRestoredFollowUp(
+            current.refusedFollowUps,
+            read.message,
+            generation,
+          );
+          return remaining === current.refusedFollowUps
+            ? current
+            : { ...current, refusedFollowUps: remaining };
+        });
+      }
+      if (previous?.at === read.at) return;
+      const next = new Map(was).set(read.message.id, read);
+      latestStream.current = next;
+      setStream(next);
+    },
+    [focus, refusedFollowUps, root, visible],
+  );
 
   function retryFollowUp(failed: FailedFollowUp): void {
     if (retrying.current.has(failed.key)) return;
@@ -1211,6 +1227,8 @@ export function MessagesArea({
         }}
         onFollowRefused={(body, words, channels) => {
           if (follows == null) return;
+          const kept = { ...first, body, channels, fromFollowUpRefusal: true } as const;
+          restored.current.set(follows, kept);
           setFollowUpReads((was) => ({
             ask: was.ask + 1,
             refusedFollowUps: new Map(was.refusedFollowUps).set(follows, {
@@ -1220,7 +1238,7 @@ export function MessagesArea({
             }),
           }));
           if (isOpen()) {
-            setPane((was) => (was === first ? { ...first, body, channels } : was));
+            setPane((was) => (was === first ? kept : was));
             focus('follow-refused');
           }
         }}
@@ -1254,8 +1272,9 @@ export function MessagesArea({
           }
           say(t('eventMessages.sendingIn', { count: 10 }));
           heard(draft.known);
+          if (follows != null && (isOpen() || restored.current.get(follows) === first))
+            restored.current.delete(follows);
           if (isOpen()) {
-            if (follows != null) restored.current.delete(follows);
             setPane(
               follows == null
                 ? { kind: 'message', id: draft.id }
@@ -1275,8 +1294,9 @@ export function MessagesArea({
             }),
           );
           heard(known);
+          if (follows != null && (isOpen() || restored.current.get(follows) === first))
+            restored.current.delete(follows);
           if (isOpen()) {
-            if (follows != null) restored.current.delete(follows);
             setPane(
               follows == null
                 ? { kind: 'message', id }
@@ -2516,11 +2536,19 @@ function MiniComposer({
   );
 }
 
-function FollowLine({ count, nobodyId }: { count: number; nobodyId?: string | undefined }) {
+function FollowLine({
+  count,
+  id,
+  nobodyId,
+}: {
+  count: number;
+  id?: string | undefined;
+  nobodyId?: string | undefined;
+}) {
   const { t } = useTranslation();
 
   return (
-    <p className="mg-follow-line" id={nobodyId}>
+    <p className="mg-follow-line" id={nobodyId ?? id}>
       <Glyph name="group" size={15} weight={2.1} />
       {nobodyId == null
         ? t('eventMessages.followLine', { count })
@@ -2655,6 +2683,7 @@ function ComposePane({
   const chip = useRef<HTMLButtonElement>(null);
   const field = useRef<FieldHandle>(null);
   const ids = useId();
+  const followCountId = first.fromFollowUpRefusal === true ? `${ids}-follow-count` : undefined;
   const off = desk.whyOff != null;
   const now = useServerNow();
   const sending = step.kind === 'sending' || later?.busy === true;
@@ -3270,7 +3299,11 @@ function ComposePane({
           wire={message}
           editable={step.kind === 'write' && !off}
           invalid={wrong.message != null}
-          describedBy={wrong.message == null ? desk.whyOff : `${ids}-message`}
+          describedBy={
+            [wrong.message == null ? desk.whyOff : `${ids}-message`, followCountId]
+              .filter(Boolean)
+              .join(' ') || undefined
+          }
           onChange={(wire) => {
             setMessage(wire);
             if (!hasMessageWords('', wire)) setFailure(null);
@@ -3351,7 +3384,9 @@ function ComposePane({
             <span>{previewOff}</span>
           </p>
         )}
-        {first.follows != null && <FollowLine count={followCount ?? first.follows.count} />}
+        {first.follows != null && (
+          <FollowLine count={followCount ?? first.follows.count} id={followCountId} />
+        )}
       </form>
       {readOnly.dialog}
     </div>

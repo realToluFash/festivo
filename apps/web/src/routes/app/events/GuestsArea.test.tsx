@@ -1382,6 +1382,73 @@ describe('Guests, live (sc-1468)', () => {
     expect(await screen.findByText('Not yet invited · tomas@example.com')).toBeDefined();
     expect(reads()).toBe(before + 1);
   });
+
+  it.each([
+    ['guest', 'Ngozi Eze has arrived, so they stay on the list.'],
+    ['companion', 'A companion of Ngozi Eze has arrived, so they stay on the list.'],
+  ])('closes bulk removal when the last arrival is a %s (sc-187956)', async (who, reason) => {
+    const arrival = { at: '2030-11-14T15:10:00Z', by: 'Door' };
+    let listed = listOf([NGOZI, AMAKA]);
+    const { sent, source } = await live(() => listed);
+    const ngozi = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Select Ngozi Eze' });
+    const amaka = screen.getByRole<HTMLInputElement>('checkbox', {
+      name: 'Select Chief Amaka Obi',
+    });
+
+    fireEvent.click(ngozi);
+    fireEvent.click(amaka);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from the list' }));
+    const question = await screen.findByRole('alertdialog', {
+      name: 'Remove 2 guests and their 3 companions?',
+    });
+    const keep = within(question).getByRole('button', { name: 'Keep on the list' });
+    keep.focus();
+
+    const arrived = { ...AMAKA, arrival };
+    listed = listOf([NGOZI, arrived]);
+    source.publish(listed);
+
+    const one = await screen.findByRole('alertdialog', {
+      name: 'Remove 1 guest and their 3 companions?',
+    });
+    const firstReason = 'Chief Amaka Obi has arrived, so they stay on the list.';
+    expect(within(one).getByText(firstReason)).toBeDefined();
+    expect(document.activeElement).toBe(keep);
+
+    const last =
+      who === 'guest'
+        ? { ...NGOZI, arrival }
+        : {
+            ...NGOZI,
+            companions: NGOZI.companions.map((companion, index) =>
+              index === 0 ? { ...companion, arrival } : companion,
+            ),
+          };
+    listed = listOf([last, arrived]);
+    source.publish(listed);
+
+    const heading = await screen.findByText('Nothing removed.');
+    const result = heading.closest<HTMLElement>('[role="status"]')!;
+    expect([...result.querySelectorAll('p > span')].map((word) => word.textContent)).toEqual([
+      'Nothing removed.',
+      reason,
+      firstReason,
+    ]);
+    expect(document.activeElement).toBe(result);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove 0' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(ngozi.checked).toBe(true);
+    expect(amaka.checked).toBe(true);
+    expect(sent.some((request) => request.line.includes('/guests/removals'))).toBe(false);
+
+    fireEvent.click(within(result).getByRole('button', { name: 'Back to the selection' }));
+    const selectAll = screen.getByRole('checkbox', { name: 'Select all 2 shown' });
+    await waitFor(() => expect(document.activeElement).toBe(selectAll));
+    expect(
+      within(screen.getByRole('region', { name: 'Selected guests' })).getByText('2 selected'),
+    ).toBeDefined();
+  });
 });
 
 function tagged(body: unknown, tag: string, status = 200): Response {

@@ -66,6 +66,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Recorded notices in Who it reached** (sc-187811). The empty state covers notices recorded
+  in person or through the WhatsApp action. The row puts the localised clock time or date and
+  time after a middle dot.
+
 - **17 Dec 2026. The plan that lifts a limit or unlocks a feature** (sc-184897). Keep the
   allowance line identical on web and in the app. “Live events” includes paused events.
   “People per event” includes companions. Use “Available on {{plan}}” on the lock card and

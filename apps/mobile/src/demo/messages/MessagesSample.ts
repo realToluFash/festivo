@@ -144,6 +144,11 @@ export const ANSWERS: Partial<Record<GuestKey, string>> = {
   marta: 'You are welcome, Marta. See you on Thursday.',
 };
 
+/** sc-3976 #187786: what an answered guest writes next, which brings their conversation back to Needs you. */
+export const WROTE_AGAIN: Partial<Record<GuestKey, string>> = {
+  ines: 'Thank you! Could he sit with us rather than at the children’s table?',
+};
+
 /** What Soirely's notice to each guest costs, by channel: sc-3928's table for their number's country, an SMS by the part (sc-3946). */
 export const NOTICE_CREDITS: Partial<Record<GuestKey, Partial<Record<ChannelKey, number>>>> = {
   lucia: { wa: 4, sms: 14 },

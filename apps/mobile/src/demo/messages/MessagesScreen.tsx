@@ -46,6 +46,7 @@ import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { Bell } from '../settings/Frame.tsx';
 import { barTitlePlace } from '../../components/messages/barTitlePlace.ts';
+import { titleUnderBar } from './TitleUnderBar.ts';
 import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
@@ -1399,6 +1400,7 @@ function PhoneConversation({
   const [sides, setSides] = useState({ left: 0, right: 0, nav: 0, title: 0 });
   const place = barTitlePlace(sides, parts.right != null, tokens.spaceXl);
   const { moved } = place;
+  const under = open.kind === 'guest' && titleUnderBar(sides, tokens.spaceXl);
   const rightAt = (
     <View
       onLayout={(event) => setSides((now) => ({ ...now, right: event.nativeEvent.layout.width }))}
@@ -1503,24 +1505,43 @@ function PhoneConversation({
         >
           <Back label={backLabel} onPress={onBack} />
         </View>
-        <View
-          style={[
-            styles.navTitle,
-            !place.centred && styles.navTitleStart,
-            { left: place.left, right: place.right },
-          ]}
-          pointerEvents="none"
-        >
-          <Text ref={headRef} size={17} weight="bold" numberOfLines={1} accessibilityRole="header">
-            {parts.title}
-          </Text>
-        </View>
+        {!under && (
+          <View
+            style={[
+              styles.navTitle,
+              !place.centred && styles.navTitleStart,
+              { left: place.left, right: place.right },
+            ]}
+            pointerEvents="none"
+          >
+            <Text
+              ref={headRef}
+              size={17}
+              weight="bold"
+              numberOfLines={1}
+              accessibilityRole="header"
+            >
+              {parts.title}
+            </Text>
+          </View>
+        )}
         <View style={styles.grow} />
         {!moved && rightAt}
       </View>
       {band}
-      {(headFixed || (parts.head == null && parts.line != null) || moved) && (
-        <View style={styles.phoneHead}>
+      {(headFixed || (parts.head == null && parts.line != null) || moved || under) && (
+        <View style={[styles.phoneHead, under && styles.phoneHeadUnder]}>
+          {under && (
+            <Text
+              ref={headRef}
+              size={17}
+              weight="bold"
+              accessibilityRole="header"
+              style={styles.underTitle}
+            >
+              {parts.title}
+            </Text>
+          )}
           {headFixed
             ? parts.head
             : parts.head == null &&
@@ -1731,6 +1752,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: tokens.colorBorder,
   },
+  phoneHeadUnder: { gap: tokens.spaceXs },
+  underTitle: { lineHeight: 17 * 1.3 },
   headLine: { lineHeight: 14 * 1.4 },
   phoneUnder: { paddingTop: tokens.spaceMd, paddingHorizontal: tokens.spaceXxl },
   paneUnder: { paddingTop: tokens.spaceMd },

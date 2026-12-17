@@ -50,6 +50,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Avisos registrados en A quién ha llegado** (sc-187811). El estado vacío abarca los avisos
+  en persona y por WhatsApp. Tras el punto medio se muestra la hora o la fecha con la hora,
+  según el día.
+
 - **17 dic. 2026. El plan que permite continuar** (sc-184897). En la hoja de límites, se
   usan «eventos publicados», «personas por evento» y «plazas de equipo» tanto en la web como
   en la aplicación. En el bloqueo se lee «Disponible con el plan {{plan}}». En el menú y en
