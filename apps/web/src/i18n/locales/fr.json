@@ -10334,7 +10334,7 @@
       "limits": {
         "liveEvents": "Événements actifs",
         "peoplePerEvent": "Personnes par événement",
-        "teamSeats": "Places dans l’équipe",
+        "teamSeats": "Places d’équipe",
         "email": "E-mails par mois",
         "assistantDrafts": "Demandes à l’assistant par mois",
         "storageBytes": "Stockage",
@@ -10376,9 +10376,9 @@
       "peopleFreed_one": "{{count, number}} de vos événements compte plus de {{allowed, number}} personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.",
       "peopleFreed_many": "{{count, number}} de vos événements comptent plus de {{allowed, number}} personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.",
       "peopleFreed_other": "{{count, number}} de vos événements comptent plus de {{allowed, number}} personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.",
-      "seatsFreed_one": "Vous utilisez {{count, number}} place dans l’équipe ; {{plan}} en permet {{allowed, number}}. Ce forfait n’a pas de limite.",
-      "seatsFreed_many": "Vous utilisez {{count, number}} places dans l’équipe ; {{plan}} en permet {{allowed, number}}. Ce forfait n’a pas de limite.",
-      "seatsFreed_other": "Vous utilisez {{count, number}} places dans l’équipe ; {{plan}} en permet {{allowed, number}}. Ce forfait n’a pas de limite.",
+      "seatsFreed_one": "Vous utilisez {{count, number}} place d’équipe. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Les places sont illimitées avec ce forfait.",
+      "seatsFreed_many": "Vous utilisez {{count, number}} de places d’équipe. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Les places sont illimitées avec ce forfait.",
+      "seatsFreed_other": "Vous utilisez {{count, number}} places d’équipe. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Les places sont illimitées avec ce forfait.",
       "monthly": "Chaque mois comprend {{now}}, au lieu de {{was}}.",
       "monthlyItem": {
         "email_one": "{{count, number}} e-mail",
