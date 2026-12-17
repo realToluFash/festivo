@@ -483,6 +483,14 @@
   white-space: normal;
 }
 
+.mg-bit.mg-note-sender {
+  overflow-wrap: anywhere;
+}
+
+.mg-note-sender time {
+  white-space: nowrap;
+}
+
 .mg-receipt {
   display: flex;
   flex-direction: column;

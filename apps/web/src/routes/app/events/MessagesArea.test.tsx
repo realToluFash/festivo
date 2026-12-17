@@ -350,32 +350,52 @@ afterEach(() => {
   signedInTo = IRE;
 });
 
-it('opens a single sent change as the guest’s message', async () => {
-  const change = {
-    ...SENT,
-    kind: 'change',
-    changes: ['link'],
-    changePreview: {
-      title: 'Your new link: Amara’s wedding',
-      guests: 1,
-      items: [{ kind: 'link', guests: 1, line: 'Your old link no longer works.' }],
-      openYourPage: 'Open your page',
-    },
-  };
-  onMessages({
-    'GET /api/events/ev_1/messages': () => json({ messages: [{ ...change, deliveries: 4 }] }),
-    'GET /api/events/ev_1/messages/m_1': () => json({ message: change }),
-  });
+it.each(['Dinner starts at seven', ''])(
+  'opens a single sent change with note %j',
+  async (message) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2030-11-10T22:55:00Z'));
+    const change = {
+      ...SENT,
+      kind: 'change',
+      state: 'sent',
+      message,
+      sentAt: '2030-11-10T22:49:40Z',
+      wentAt: '2030-11-10T22:50:00Z',
+      changes: ['link'],
+      changePreview: {
+        title: 'Your new link: Amara’s wedding',
+        guests: 1,
+        items: [{ kind: 'link', guests: 1, line: 'Your old link no longer works.' }],
+        openYourPage: 'Open your page',
+      },
+    };
+    onMessages({
+      'GET /api/events/ev_1/messages': () => json({ messages: [{ ...change, deliveries: 4 }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: change }),
+    });
 
-  fireEvent.click(await screen.findByRole('button', { name: /Change · New link/ }));
+    const row = await screen.findByRole('button', { name: /Change · New link/ });
+    expect(within(row).getByText('23:49')).toBeTruthy();
+    fireEvent.click(row);
 
-  const card = await screen.findByRole('log');
-  expect(within(card).getByText('Your new link: Amara’s wedding')).toBeTruthy();
-  expect(within(card).getByText('Your old link no longer works.')).toBeTruthy();
-  expect(within(card).getByText('Open your page')).toBeTruthy();
-  expect(within(card).queryByText('Message', { exact: true })).toBeNull();
-  expect(within(card).queryByText('Each guest gets this in their own language.')).toBeNull();
-});
+    const card = await screen.findByRole('log');
+    expect(within(card).getByText('Your new link: Amara’s wedding')).toBeTruthy();
+    expect(within(card).getByText('Your old link no longer works.')).toBeTruthy();
+    expect(within(card).getByText('Open your page')).toBeTruthy();
+    expect(within(card).queryByText('Message', { exact: true })).toBeNull();
+    expect(within(card).queryByText('Each guest gets this in their own language.')).toBeNull();
+    expect(card.firstElementChild?.textContent).toBe('Today');
+    if (message === '') {
+      expect(within(card).queryByText('On their page', { exact: true })).toBeNull();
+    } else {
+      const time = within(card).getByText('23:50', { selector: 'time' });
+      expect(time.parentElement?.textContent).toBe('Folake Adeyemi · 23:50');
+      expect(time.closest('.mg-meta')?.firstElementChild?.textContent).toBe('On their page');
+    }
+    expect(within(card).getByRole('button', { name: 'Who it reached' })).toBeTruthy();
+  },
+);
 
 it.each([
   [1, 1, false, 'one'],
@@ -429,6 +449,8 @@ it.each([
 );
 
 it('keeps an unreached change in Needs you and opens the prepared notice above the hosts’ note', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2030-11-10T23:05:00Z'));
   const change = {
     ...SENT,
     state: 'sent',
@@ -508,6 +530,10 @@ it('keeps an unreached change in Needs you and opens the prepared notice above t
   expect(screen.getByRole('button', { name: 'Who it reached' })).toBeTruthy();
   expect(screen.queryByText(/seen by/iu)).toBeNull();
   expect(screen.getByText('Bring an umbrella.')).toBeTruthy();
+  const log = screen.getByRole('log');
+  expect(log.firstElementChild?.textContent).toBe('Sun, Nov 10');
+  const time = within(log).getByText('19:42', { selector: 'time' });
+  expect(time.parentElement?.textContent).toBe('Folake Adeyemi · 19:42');
 });
 
 it('announces a banner send and focuses the Messages title while the banner reloads', async () => {
