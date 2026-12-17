@@ -11,6 +11,7 @@ use App\Domain\Billing\ProviderStates;
 use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Organisation\Retention\GuestDataRetentions;
+use App\Entity\CatalogueVersion;
 use App\Entity\GuestDataRetention;
 use App\Entity\Organisation;
 use App\Entity\SupportOverride;
@@ -122,7 +123,7 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
     #[Test]
     public function aFreeOrganisationFoundedOnTheFourPlanCatalogueStartsWithFixedRetention(): void
     {
-        self::mockTime(new DateTimeImmutable('2026-12-17T13:20:00+00:00'));
+        self::mockTime($this->fourPlanCatalogue()->getEffectiveFrom());
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Lumen Studio', 'PT', 'Europe/Lisbon');
         self::em()->flush();
 
@@ -151,9 +152,14 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
     #[DataProvider('paidPlans')]
     public function aNoticedRunSurvivesPublicationPurchaseAndReturnToFree(Plan $paid): void
     {
-        self::mockTime(new DateTimeImmutable('2026-12-15T13:20:00+00:00'));
-        $event = $this->ended('Lumen Studio launch', '2025-12-21T13:20:00+00:00');
-        $later = $this->ended('Winter supper', '2025-12-23T13:20:00+00:00');
+        $effectiveFrom = $this->fourPlanCatalogue()->getEffectiveFrom();
+        $noticeAt = $effectiveFrom->modify('-1 day');
+        $runAt = $noticeAt->modify('+7 days');
+        $dueEventEnd = $runAt->modify('-366 days');
+        $laterEventEnd = $runAt->modify('-364 days');
+        self::mockTime($noticeAt);
+        $event = $this->ended('Lumen Studio launch', $dueEventEnd->format(\DATE_ATOM));
+        $later = $this->ended('Winter supper', $laterEventEnd->format(\DATE_ATOM));
         $guest = $this->guest($event, 'Bola Ade', 'bola@example.com');
         $kept = $this->guest($later, 'Adaeze Okonkwo', 'adaeze@example.com');
         $this->shipped();
@@ -164,10 +170,11 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
         self::assertCount(1, $notices);
         self::assertSame([$event], $this->nextRunIds($before));
 
+        self::mockTime($effectiveFrom);
         $this->moveToFourPlanCatalogue();
         self::assertSame($before, $this->as($this->owner, 'GET', $this->path()));
 
-        $purchaseAt = new DateTimeImmutable('2026-12-17T13:20:00+00:00');
+        $purchaseAt = $effectiveFrom->modify('+1 day');
         self::mockTime($purchaseAt);
         $provider = self::service(ProviderStates::class);
         $subscription = self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId());
@@ -181,7 +188,7 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
         $this->as($this->owner, 'DELETE', $this->path('/holds/' . $event));
         self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
 
-        $cancelAt = new DateTimeImmutable('2026-12-21T13:20:00+00:00');
+        $cancelAt = $runAt->modify('-1 day');
         self::mockTime($cancelAt);
         $subscription = self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId());
         self::assertTrue($provider->apply($subscription, new SubscriptionState(SubscriptionSource::Paddle, 'sub_retention', $paid, SubscriptionStatus::Cancelled, null), ChangedBy::provider('evt_cancelled', $cancelAt)));
@@ -191,7 +198,7 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
         self::assertSame(0, $retentions->runDue());
         self::assertNotNull($this->guestRow($guest)['full_name']);
 
-        self::mockTime(new DateTimeImmutable('2026-12-22T13:20:00+00:00'));
+        self::mockTime($runAt);
         self::assertSame(1, $retentions->runDue());
         self::assertNull($this->guestRow($guest)['full_name']);
         self::assertNotNull($this->guestRow($kept)['full_name']);
@@ -325,8 +332,12 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
     private function moveToFourPlanCatalogue(): void
     {
         $subscription = self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId());
-        $version = self::service(CatalogueVersionRepository::class)->findOneByName(CataloguePart::Plans, self::FOUR_PLANS) ?? self::fail('Four-plan catalogue is missing.');
-        self::service(SubscriptionChanger::class)->moveToCatalogueVersion([$subscription], $version, ChangedBy::staff('Ada at Soirely', 'Published four plans'));
+        self::service(SubscriptionChanger::class)->moveToCatalogueVersion([$subscription], $this->fourPlanCatalogue(), ChangedBy::staff('Ada at Soirely', 'Published four plans'));
+    }
+
+    private function fourPlanCatalogue(): CatalogueVersion
+    {
+        return self::service(CatalogueVersionRepository::class)->findOneByName(CataloguePart::Plans, self::FOUR_PLANS) ?? self::fail('Four-plan catalogue is missing.');
     }
 
     private function live(string $name): string
