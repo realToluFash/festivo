@@ -16,6 +16,7 @@ import {
   closeLine,
   countsOf,
   erasedHouseholds,
+  erasurePendingHousehold,
   guestsCardOf,
   guestsStart,
   replyLine,
@@ -26,6 +27,7 @@ import {
   linesOf,
   markInvited,
   markNotInvited,
+  namedIn,
   namedOf,
   numberMatches,
   placeName,
@@ -274,6 +276,50 @@ describe('erased companions are places without names (sc-184191)', () => {
   it('opens both holders as states', () => {
     for (const key of ['erasedPlaces', 'erasedPlacesMixed'] as const)
       expect(guestsStart(key, new URLSearchParams()).list).toEqual(list);
+  });
+
+  it('opens Edit on an erased place with no name, and counts it as Edit counts it (sc-185659)', () => {
+    const tariq = holder('tariq-hassan');
+    const kept = {
+      ...tariq,
+      companions: tariq.companions.map((one) =>
+        one.erased === true ? { ...one, name: 'Old Name' } : one,
+      ),
+    };
+    const values = valuesOf(kept);
+
+    expect(values.companions.map((one) => one.name)).toEqual(['Amira Hassan', '   ', '']);
+    expect(namedIn(values.companions)).toBe(1);
+    expect(namedIn(values.companions)).toBe(namedOf(kept));
+  });
+
+  it('counts both names while an erasure is only asked for (sc-185659)', () => {
+    const pending = erasurePendingHousehold(sampleGuests(WEDDING)).find(
+      (one) => one.id === 'tariq-hassan',
+    );
+    if (pending == null) throw new Error('tariq-hassan');
+
+    expect(namedOf(pending)).toBe(2);
+    expect(namedIn(valuesOf(pending).companions)).toBe(2);
+  });
+
+  it('keeps an erased place erased when Edit saves', () => {
+    const tariq = holder('tariq-hassan');
+    const saved = saveGuest(list, 'tariq-hassan', valuesOf(tariq), '2026-12-17').find(
+      (one) => one.id === 'tariq-hassan',
+    );
+
+    expect(saved?.companions[2]).toMatchObject({ id: 'tariq-hassan-c3', erased: true, name: null });
+  });
+
+  it('opens Edit on both households as states', () => {
+    expect(guestsStart('erasedPlacesEdit', new URLSearchParams()).pane).toMatchObject({
+      kind: 'edit',
+      id: 'tariq-hassan',
+    });
+    expect(guestsStart('erasurePendingEdit', new URLSearchParams()).list).toEqual(
+      erasurePendingHousehold(sampleGuests(WEDDING)),
+    );
   });
 });
 

@@ -20,6 +20,7 @@ import {
   dayOf,
   greetAsLength,
   linesOf,
+  namedIn,
   phoneShown,
   placeName,
   placesTo,
@@ -339,7 +340,7 @@ function CompanionFields({
             </button>
           </div>
           <p className="gs-count" id={`${id}-named`}>
-            {GW.namedOf(values.companions.filter((one) => one.name.trim() !== '').length, count)}
+            {GW.namedOf(namedIn(values.companions), count)}
           </p>
         </div>
         {refused != null && (
