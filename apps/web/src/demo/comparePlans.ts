@@ -666,13 +666,15 @@ export const COMPARE_WORDS = {
     seatsOver: (have: string, allows: string) =>
       `You have ${have} team seats; this plan allows ${allows}. Everyone keeps their seat; you can’t invite anyone until you’re under ${allows}.`,
     eventsFreed: (have: string, allowed: string, plan: string, now: string | null) =>
-      `You have ${have} live events; ${plan} allows ${allowed}. ${now == null ? 'This plan has no limit.' : `This plan allows ${now}.`}`,
+      now == null
+        ? `You have ${have} live events; ${plan} allows ${allowed}. This plan has no limit.`
+        : `You have ${have} live events. ${plan} allows up to ${allowed}. This plan allows up to ${now}.`,
     peopleFreed: (n: number, shown: string) =>
       n === 1
         ? '1 of your events has more than 100 people. This plan has no limit, so you can add to it again.'
         : `${shown} of your events have more than 100 people. This plan has no limit, so you can add to them again.`,
     seatsFreed: (have: string, allowed: string, plan: string, now: string | null) =>
-      `You use ${have} team seats; ${plan} allows ${allowed}. ${now == null ? 'This plan has no limit.' : `This plan allows ${now}.`}`,
+      `You use ${have} team seats. ${plan} allows up to ${allowed}. ${now == null ? 'This plan has no seat limit.' : `This plan allows up to ${now}.`}`,
     monthly: (now: Monthly, was: string) =>
       `Each month includes ${now[0]} emails, ${now[1]} assistant requests, ${now[2]} of storage and ${now[3]} credits, instead of ${was}.`,
     settingsOff: (plan: string, names: string) =>
@@ -704,7 +706,7 @@ export const COMPARE_WORDS = {
     backToPlans: 'Back to plans',
     buy: (plan: string) => `Buy ${plan}`,
     buyLine: (price: string) =>
-      `Opens the payment provider’s checkout at ${price}. The plan starts once the payment is confirmed.`,
+      `Pay ${price} at the payment provider’s checkout. Your plan starts when payment is confirmed.`,
     elsewhere: 'Moving between paid plans is not offered here yet.',
     moveUp: (plan: string) => `Move to ${plan}…`,
     moveUpLine: 'Shows the amount due today before anything is charged.',
