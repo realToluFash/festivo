@@ -141,6 +141,7 @@ final readonly class GuestMessagesController
             ...$this->guestMessageSerialiser->details($message, $this->managesGuests($event)),
             'textable' => $this->holds($event, Permission::MessagesManage) ? $this->notReached->textable($message) : [],
             'whatsAppable' => $this->tellsOnWhatsApp($event) ? $this->notReached->whatsAppable($message) : [],
+            'textsStopped' => $this->managesGuests($event) ? $this->notReached->textsStopped($message) : [],
         ];
     }
 
