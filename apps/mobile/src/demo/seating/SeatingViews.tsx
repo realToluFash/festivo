@@ -206,8 +206,14 @@ function TableCard({
   const marks = cardMarks(choices);
   const [drawnAt, setDrawnAt] = useState<{ x: number; y: number } | null>(null);
   const own = seatOfPick(m.picked);
-  const held = own?.item === it.id && detailOf(s) !== 'out' ? own.chair : null;
-  const target = held == null ? null : chairTarget(it, held, s);
+  const shown = detailOf(s) !== 'out';
+  const held = own?.item === it.id && shown ? own.chair : null;
+  const taken =
+    m.picked == null || !shown
+      ? []
+      : it.chairs.flatMap((chair, i) =>
+          chair.state === 'taken' && !isPickedChair(m, it.id, i) ? [i] : [],
+        );
   return (
     <View style={styles.cardRoom}>
       <Pressable
@@ -257,21 +263,31 @@ function TableCard({
           {detailOf(s) !== 'out' && <SeatRings it={it} s={s} w={w} h={h} choices={choices} />}
         </View>
       </Pressable>
-      {held != null && target != null && drawnAt != null && (
-        <Pressable
-          onPress={() => onChair(held)}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={{
-            position: 'absolute',
-            left: drawnAt.x + w / 2 + target.x - target.side / 2,
-            top: drawnAt.y + h / 2 + target.y - target.side / 2,
-            width: target.side,
-            height: target.side,
-          }}
-          testID={`seating.card.${it.id}.chair.${held}`}
-        />
-      )}
+      {drawnAt != null &&
+        [...(held == null ? [] : [held]), ...taken].map((chair) => {
+          const target = chairTarget(it, chair, s);
+          const mine = chair === held;
+          return (
+            <Pressable
+              key={chair}
+              onPress={() => onChair(chair)}
+              accessibilityElementsHidden={mine}
+              importantForAccessibility={mine ? 'no-hide-descendants' : 'yes'}
+              accessibilityRole={mine ? undefined : 'button'}
+              accessibilityLabel={
+                mine ? undefined : `${it.name}, ${say.chairName(chair + 1, chairWord(it, chair))}`
+              }
+              style={{
+                position: 'absolute',
+                left: drawnAt.x + w / 2 + target.x - target.side / 2,
+                top: drawnAt.y + h / 2 + target.y - target.side / 2,
+                width: target.side,
+                height: target.side,
+              }}
+              testID={`seating.card.${it.id}.chair.${chair}`}
+            />
+          );
+        })}
       {marks.rings.map((one, k) => (
         <CardRing
           key={k}

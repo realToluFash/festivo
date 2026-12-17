@@ -761,6 +761,35 @@ describe('seating a party', () => {
     expect(just.tray.find((p) => p.lead === 'Guest of Amaka Eze')).toMatchObject({ plus: 1 });
   });
 
+  it('Cancel on a tablet choice keeps the pick and its instruction (sc-187723)', () => {
+    const picked = run(pad, { type: 'pick', id: 'amaka' });
+    const short = run(picked, { type: 'tapItem', id: 't4' });
+    expect(short.pop).toEqual({ kind: 'short', id: 't4' });
+    const kept = run(short, { type: 'closeChoice' });
+    expect(kept.picked).toBe('amaka');
+    expect(kept.pop).toBeNull();
+    expect(kept.bar).toEqual(picked.bar);
+    expect(kept.items).toEqual(pad.items);
+    expect(kept.tray).toEqual(pad.tray);
+    expect(run(kept, { type: 'tapItem', id: 't4' }).pop).toEqual({ kind: 'short', id: 't4' });
+  });
+
+  it('on Tables a taken chair offers the swap, and Cancel keeps the pick (sc-187723)', () => {
+    const tables = run(pad, { type: 'setView', view: 'Tables' }, { type: 'pick', id: 'lucia' });
+    expect(tables.view).toBe('Tables');
+    const asked = run(tables, { type: 'tapChair', id: 't4', chair: 2 });
+    expect(asked.pop).toEqual({ kind: 'swap', id: 't4', chair: 2 });
+    const kept = run(asked, { type: 'closeChoice' });
+    expect(kept.picked).toBe('lucia');
+    expect(kept.bar).toEqual(tables.bar);
+    expect(kept.items).toEqual(pad.items);
+    const swapped = run(asked, { type: 'swapDo', id: 't4', chair: 2 });
+    expect(item(swapped, 't4').chairs[2]?.who).toBe('Lucía Ortega');
+    expect(run(swapped, { type: 'undo' }).items).toEqual(pad.items);
+    const views = readFileSync(join(__dirname, 'SeatingViews.tsx'), 'utf8');
+    expect(views).toContain("chair.state === 'taken' && !isPickedChair(m, it.id, i)");
+  });
+
   it('a party seated apart says so', () => {
     expect(startOf('apart', 'landscape').bar?.words).toBe(
       'Inês Duarte and 1 guest are at Table 9, not all side by side.',
@@ -2773,7 +2802,9 @@ describe('the drag label flips rather than be cut off (sc-150266)', () => {
     );
     for (const part of ['add', 'zoom', 'map', 'addMenu'])
       expect(tablet, part).toMatch(new RegExp(`<FootPart\\s+part="${part}"\\s+onFoot={onFoot}`));
-    expect(tablet.match(/<Pop m={m} go={go} out(={false})? onFoot={onFoot} \/>/g)).toHaveLength(2);
+    expect(
+      tablet.match(/<Pop m={m} go={go} out(={false})? onFoot={onFoot} tablesTop={[^}]+} \/>/g),
+    ).toHaveLength(2);
     expect(tablet.match(/<FootPart\b/g)).toHaveLength(4);
     expect(tablet).toContain('inside={inside} onHold={onHold} onFoot={onFoot} />');
     expect(tablet).toMatch(/onBar={setBarBox}\s+onFoot={onFoot}/);
