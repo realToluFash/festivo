@@ -1,0 +1,56 @@
+# sc-184034: on iPad, New message for All guests, type, Send once; the check opens with its heading whole above Let them know by, then Later… , Send to and Change it are reached and Change it keeps the text. Needs EV, ORIENT (LANDSCAPE_LEFT|PORTRAIT), KEYS (up|dismiss|off), DRAG (yes|no).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil: { visible: { id: messages.send }, timeout: 30000, optional: true }
+- runFlow:
+    when:
+      visible: { id: messages.mini }
+    commands:
+      - tapOn: { id: messages.mini }
+- extendedWaitUntil: { visible: { id: messages.body }, timeout: 10000 }
+- tapOn: { id: messages.body }
+- eraseText: 120
+- inputText: 'Doors open at six.'
+- runFlow:
+    when:
+      true: ${KEYS == 'dismiss'}
+    commands:
+      - tapOn: { point: '97%,96%' }
+      - waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${DRAG == 'yes'}
+    commands:
+      - swipe: { start: '50%, 30%', end: '50%, 45%', duration: 400 }
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.to
+    text: '.*{{t:eventMessages.allGuests}}.*'
+- takeScreenshot: before-send
+- tapOn: { id: messages.send, retryTapIfNoChange: false }
+- extendedWaitUntil: { visible: { id: messages.check }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: check-open
+- assertVisible: '.*(Sending to 3 people cannot be undone|L’envoi à 3 personnes ne pourra pas être annulé|El envío a 3 personas no se puede deshacer|O envio a 3 pessoas não pode ser anulado).*'
+- assertVisible: '.*{{t:eventMessages.letThemKnowBy}}.*'
+- scrollUntilVisible:
+    element: { id: messages.check.change }
+    direction: DOWN
+    centerElement: false
+    visibilityPercentage: 100
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible: { id: messages.check.go }
+- assertVisible: { id: messages.check.later }
+- assertVisible: { id: messages.check.change }
+- takeScreenshot: check-foot
+- tapOn: { id: messages.check.change }
+- waitForAnimationToEnd
+- assertNotVisible: { id: messages.check }
+- assertVisible:
+    id: messages.to
+    text: '.*{{t:eventMessages.allGuests}}.*'
+- assertVisible: 'Doors open at six.'
+- takeScreenshot: after-change
