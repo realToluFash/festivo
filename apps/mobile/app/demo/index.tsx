@@ -3082,7 +3082,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'People · a mobile number’s role change fails',
-        what: 'Pick a role offline: the line names +234 803 123 4567 whole',
+        what: 'Pick a role offline: the line names +44 7700 900618 whole',
         href: '/demo/people?state=longMobileRoleFails',
       },
       {

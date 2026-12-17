@@ -75,7 +75,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   answered: ['a reply answered', 'On their page, told by email, seen; in Done'],
   manyNeedsYou: [
     'a message to many in Needs you',
-    'Parking at The Landmark, Not reached: Mark as done moves it to Done',
+    'Parking at The Ashcombe Rooms, Not reached: Mark as done moves it to Done',
   ],
   manyDone: [
     'a message to many marked done',
@@ -332,7 +332,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'a follow-up that went before its Cancel reached Soirely',
     'Not cancelled. It went before your Cancel reached Soirely.',
   ],
-  tellPlace: ['tell guests, a new place', 'The venue is now Rosewood London'],
+  tellPlace: ['tell guests, a new place', 'The venue is now Larkspur Hall'],
   added: [
     'after Add an email address',
     'Joaquín Ruiz: An email address has been added since; Send again or Not now',
@@ -676,14 +676,17 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   tellVenueAdded: [
     'tell guests, a venue added',
-    'The venue is now Rosewood London; the email adds its address',
+    'The venue is now Larkspur Hall; the email adds its address',
   ],
   tellVenueGone: [
     'tell guests, a venue removed',
-    'The venue is to be confirmed (was The Landmark)',
+    'The venue is to be confirmed (was The Ashcombe Rooms)',
   ],
   tellAddress: ['tell guests, only the address changed', 'Both sides give the address'],
-  tellAddressAdded: ['tell guests, an address added', 'The Landmark is at 222 Marylebone Road'],
+  tellAddressAdded: [
+    'tell guests, an address added',
+    'The Ashcombe Rooms is at 14 Wrenfield Square',
+  ],
   tellPause: ['tell guests, Pause', 'Over the paused page: paused for now'],
   tellCallOff: ['tell guests, Call off', 'Everyone invited, 142: called off'],
   tellResume: ['tell guests, Resume', 'Everyone who was told it was paused: back on'],

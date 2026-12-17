@@ -112,7 +112,7 @@ export type VendorKey = 'savour' | 'landmark' | 'lens' | 'bloom';
 
 export const VENDORS: Record<VendorKey, { name: string; quote: number }> = {
   savour: { name: 'Savour Kitchen', quote: 900000 },
-  landmark: { name: 'The Landmark', quote: 630000 },
+  landmark: { name: 'The Ashcombe Rooms', quote: 630000 },
   lens: { name: 'Lens & Light', quote: 240000 },
   bloom: { name: 'Bloom & Co', quote: 120000 },
 };

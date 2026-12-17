@@ -151,7 +151,7 @@ const PAID_WORDS: Record<
 
 export const EVENT = 'Adaeze and Tobi’s wedding';
 export const HOSTS = 'Adaeze and Tobi';
-export const VENUE = 'The Landmark';
+export const VENUE = 'The Ashcombe Rooms';
 export const STARTS = '16:00';
 export const PAGE_LINK = 'https://soirely.com/g/k3Vq9TzX2mLp8RwY4nB7cA';
 export const SEND_TIME = '10:00';

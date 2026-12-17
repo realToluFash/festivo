@@ -86,10 +86,10 @@ export function filledFrom(
 
 /** Exactly 100 clusters, the 60th the one-cluster bride with her skin tone. */
 export const LONG_CLIENT =
-  'Oluwaseun Adebayo-Williams & Chiamaka Nwosu-Okonkwo, bride \u{1F470}\u{1F3FD}‍♀️ and groom, both families, Lagos & Enugu';
+  'Oluwaseun Adebayo-Williams & Chiamaka Nwosu-Okonkwo, bride \u{1F470}\u{1F3FD}‍♀️ and groom, both families, Leeds & Luton';
 
 export const LONG_WHERE =
-  'The Civic Centre, Ozumba Mbadiwe Avenue, Victoria Island, Lagos, the main hall and the garden behind it, with the marquee on the lawn by the water, parking on the north side, guests arrive by the gate';
+  'The Civic Hall, Wrenfield Square, Southwark, London, the main hall and the walled garden behind it, with the marquee on the lawn by the river, parking on the north side, guests arrive by the side gate';
 
 export const EVENT_ENQUIRIES = {
   bisi: {
@@ -97,8 +97,8 @@ export const EVENT_ENQUIRIES = {
     client: 'Bisi Adebayo',
     type: 'anniversary',
     date: '2027-02-14',
-    where: 'Victoria Island, Lagos',
-    budget: { amount: 15_000_000, currency: 'NGN' },
+    where: 'Clapham, London',
+    budget: { amount: 45_000, currency: 'GBP' },
     assignedTo: PEOPLE.tunde,
   },
   chinedu: {
@@ -124,7 +124,7 @@ export const EVENT_ENQUIRIES = {
     client: 'Kunle Adeyemi',
     type: 'birthday',
     date: '2026-11-14',
-    where: 'Ikoyi, Lagos',
+    where: 'Islington, London',
     budget: null,
     assignedTo: PEOPLE.tunde,
   },
@@ -142,7 +142,7 @@ export const EVENT_ENQUIRIES = {
     client: 'Kenji Sato',
     type: 'wedding',
     date: '2027-04-10',
-    where: 'Lekki, Lagos',
+    where: 'Richmond, London',
     budget: { amount: 2_500_000, currency: 'JPY' },
     assignedTo: null,
   },
@@ -160,7 +160,7 @@ export const EVENT_ENQUIRIES = {
     client: 'Femi Ogunleye',
     type: 'birthday',
     date: '2027-04-24',
-    where: 'Ikeja, Lagos',
+    where: 'Peckham, London',
     budget: null,
     assignedTo: { id: 'sade', name: 'Sade Bello', role: 'member', left: true },
   },
@@ -301,7 +301,7 @@ export function draftFromEnquiry(base: SampleEvent): SampleEvent {
     type: bisi.type,
     venue: { name: bisi.where, address: '', place: bisi.where },
     arrivalNote: null,
-    timeZone: 'Africa/Lagos',
+    timeZone: 'Europe/London',
     startsAt: '2027-02-14T13:00:00Z',
     endsAt: '2027-02-14T21:00:00Z',
     hosts: [bisi.client],

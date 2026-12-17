@@ -32,9 +32,9 @@ describe('texting a staff link (sc-77904)', () => {
 
   it('checks one text first, with sc-3963’s lines', () => {
     const check = checkOf([costOfText(textSeed('smsOn'))], BALANCE);
-    expect(TW.thisTextUses(check.uses)).toBe('This text uses 62 credits.');
-    expect(TW.after(check.after)).toBe('Credits after sending: 1,438.');
-    expect(checkOf([62], 0).wait).toBe(1);
+    expect(TW.thisTextUses(check.uses)).toBe('This text uses 9 credits.');
+    expect(TW.after(check.after)).toBe('Credits after sending: 1,491.');
+    expect(checkOf([9], 0).wait).toBe(1);
     expect(TW.smsWaits(1)).toBe('1 SMS message will wait for credits.');
     expect(askText(textSeed('smsOn'), true).texting?.checking).toBe(true);
   });
@@ -47,7 +47,7 @@ describe('texting a staff link (sc-77904)', () => {
     const sent = reportedSent(sending);
     expect(sent.status).toBe('sent');
     expect(trailLine(sent.status, sent.trail)).toBe('Sent by Amara Nwosu · 19:12');
-    expect(sent.texting?.credits).toBe(BALANCE - 62);
+    expect(sent.texting?.credits).toBe(BALANCE - 9);
   });
 
   it('keeps Link opened when an opened link is texted', () => {
@@ -97,9 +97,9 @@ describe('Text links to {n} (sc-77904)', () => {
     const check = bulkCheck(sampleRoster(), BALANCE);
     expect(check.n).toBe(5);
     expect(check.m).toBe(1);
-    expect(TW.textsUse(check.uses)).toBe('Texts use 310 credits.');
-    expect(TW.after(check.after)).toBe('Credits after sending: 1,190.');
-    expect(bulkCheck(sampleRoster(), 150).wait).toBe(3);
+    expect(TW.textsUse(check.uses)).toBe('Texts use 45 credits.');
+    expect(TW.after(check.after)).toBe('Credits after sending: 1,455.');
+    expect(bulkCheck(sampleRoster(), 20).wait).toBe(3);
   });
 
   it('says Sending first, each other sentence only above 0', () => {
@@ -107,7 +107,7 @@ describe('Text links to {n} (sc-77904)', () => {
       'Sending to 5 people.',
       '1 has no mobile number.',
     ]);
-    expect(textAll(sampleRoster(), 150, false).lines).toEqual([
+    expect(textAll(sampleRoster(), 20, false).lines).toEqual([
       'Sending to 2 people.',
       '1 has no mobile number.',
       '3 held: no credits.',

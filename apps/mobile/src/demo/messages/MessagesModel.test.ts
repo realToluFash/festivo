@@ -978,7 +978,7 @@ describe('pm’s three calls, as states', () => {
   it('names a message with no Subject by its first line', () => {
     const m = startOf('noSubject', false);
     expect(draftTitle(m.draft ?? blankDraft(), m.thread)).toBe(
-      'Greeting, a few things before Thursday. Parking is on Marylebone Road, and the dress code is formal. If anything changes for you, answer here.',
+      'Greeting, a few things before Thursday. Parking is on Wrenfield Mews, and the dress code is formal. If anything changes for you, answer here.',
     );
   });
 
@@ -995,7 +995,7 @@ describe('pm’s three calls, as states', () => {
     expect(startOf('tellPlace', false)).toMatchObject({
       telling: true,
       change: {
-        lines: ['The venue is now Rosewood London (was The Landmark).'],
+        lines: ['The venue is now Larkspur Hall (was The Ashcombe Rooms).'],
         what: ['New venue'],
         address: true,
       },
@@ -1020,13 +1020,13 @@ describe('Tell guests after a change', () => {
       ...wedding,
       startsAt: '2026-11-06T18:00:00Z',
       endsAt: '2026-11-08T15:00:00Z',
-      venue: { name: 'Oslo Hall', address: '1 Oslo Street', place: 'Oslo Hall, London' },
+      venue: { name: 'Larkspur Hall', address: '3 Tallow Yard', place: 'Larkspur Hall, London' },
     };
     const change = tellChange(wedding, moved, 'en-US');
 
     expect(change.what).toEqual(['New date', 'New venue']);
     expect(change.lines[0]).toMatch(/^The dates are now .+ \(was .+\)\.$/u);
-    expect(change.lines[1]).toBe('The venue is now Oslo Hall (was The Landmark).');
+    expect(change.lines[1]).toBe('The venue is now Larkspur Hall (was The Ashcombe Rooms).');
   });
 
   it('offers nothing for an end moved within its last day, a draft, or no change', () => {

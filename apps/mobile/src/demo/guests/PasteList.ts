@@ -9,28 +9,28 @@ import {
 
 import type { ReviewRow } from './GuestsModel.ts';
 
-/** The organisation the demo's event belongs to: Ireti at 40 is Ire Events', in Nigeria. */
-export const ORG_COUNTRY = 'NG';
+/** The organisation the demo's event belongs to: Ire Events', in the United Kingdom. The guests pasted here are family in Nigeria, so their numbers carry +234. */
+export const ORG_COUNTRY = 'GB';
 
 export const WORKED = [
   'Good morning, here is our side 🙏🏾',
-  '1. Chief Mrs Adaeze Okonkwo 0803 123 4567',
+  '1. Chief Mrs Adaeze Okonkwo +234 803 123 4567',
   '2. Dr & Mrs Bello +44 7911 123456',
   '3. Tunde Ade + 2',
   '4) Funmi Bakare - funmi.bakare@example.com',
-  '5. 0812 345 6789',
+  '5. +234 812 345 6789',
   '• Uncle Segun',
-  '08099887766',
+  '+2348099887766',
 ].join('\n');
 
-export const TWO_NUMBERS = `${WORKED}\nAunty Bisi 0803 111 2222 / 0705 333 4444`;
+export const TWO_NUMBERS = `${WORKED}\nAunty Bisi +234 803 111 2222 / +234 705 333 4444`;
 
 /** The number comes first, so a name ending in digits is not read into it. */
 export function longList(rows: number): string {
   return Array.from(
     { length: rows },
     (_, at) =>
-      `0803 ${String(at).padStart(3, '0')} ${String(at + 1).padStart(4, '0')} Guest ${at + 1}`,
+      `+234 803 ${String(at).padStart(3, '0')} ${String(at + 1).padStart(4, '0')} Guest ${at + 1}`,
   ).join('\n');
 }
 

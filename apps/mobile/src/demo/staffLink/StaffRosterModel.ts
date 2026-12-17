@@ -52,11 +52,11 @@ const one = (
 /** The web roster's sample (sc-3906, `/demo/events/evt-wed-4/staff/roster`), with a Shared row from the app. */
 export function sampleRoster(): OnRoster[] {
   return [
-    one('bisi', 'Bisi Okon', 'Cook', 'Kitchen', '15:00 to 23:00', '+2348031110002', 'opened', {
+    one('bisi', 'Bisi Okon', 'Cook', 'Kitchen', '15:00 to 23:00', '+447700900002', 'opened', {
       by: '',
       at: '18:20',
     }),
-    one('tayo', 'Tayo Bamidele', 'Cook', 'Grill', '15:00 to 23:00', '+2348031110003', 'sent', {
+    one('tayo', 'Tayo Bamidele', 'Cook', 'Grill', '15:00 to 23:00', '+447700900003', 'sent', {
       by: YOU,
       at: '17:58',
     }),
@@ -67,32 +67,32 @@ export function sampleRoster(): OnRoster[] {
       'Floor lead',
       'Floor',
       '16:00 to 01:00',
-      '+2348031110001',
+      '+447700900001',
       'opened',
       {
         by: '',
         at: '17:41',
       },
     ),
-    one('sade', 'Sade Lawal', 'Bar', 'Bar', '16:00 to 01:00', '+2348031110006', 'sent', {
+    one('sade', 'Sade Lawal', 'Bar', 'Bar', '16:00 to 01:00', '+447700900006', 'sent', {
       by: YOU,
       at: '18:02',
     }),
-    one('tolu', 'Tolu Bello', 'Door', 'Door', '16:30 to 21:00', '+2348031110007', 'none'),
+    one('tolu', 'Tolu Bello', 'Door', 'Door', '16:30 to 21:00', '+447700900007', 'none'),
     one(
       'amina',
       'Amina Yusuf',
       'Waiter',
       'Section B',
       '17:00 to 00:00',
-      '+2348031110010',
+      '+447700900010',
       'copied',
       {
         by: YOU,
         at: '18:44',
       },
     ),
-    one('grace', 'Grace Udo', 'Waiter', 'Section A', '17:00 to 00:00', '+2348031110008', 'opened', {
+    one('grace', 'Grace Udo', 'Waiter', 'Section A', '17:00 to 00:00', '+447700900008', 'opened', {
       by: '',
       at: '19:05',
     }),
@@ -102,19 +102,19 @@ export function sampleRoster(): OnRoster[] {
       'Waiter',
       'Section A',
       '17:00 to 00:00',
-      '+2348031110009',
+      '+447700900009',
       'shared',
       {
         by: KEMI,
         at: '18:44',
       },
     ),
-    one('ronke', 'Ronke Alade', 'Runner', 'Pass', '17:00 to 00:00', '+2348031110005', 'opened', {
+    one('ronke', 'Ronke Alade', 'Runner', 'Pass', '17:00 to 00:00', '+447700900005', 'opened', {
       by: '',
       at: '18:31',
     }),
-    one('emeka', 'Emeka Obi', 'Waiter', null, '19:00 to 23:00', '+2348031110011', 'none'),
-    one('chinedu', 'Chinedu Eze', null, null, null, '+2348031110012', 'none'),
+    one('emeka', 'Emeka Obi', 'Waiter', null, '19:00 to 23:00', '+447700900011', 'none'),
+    one('chinedu', 'Chinedu Eze', null, null, null, '+447700900012', 'none'),
   ];
 }
 

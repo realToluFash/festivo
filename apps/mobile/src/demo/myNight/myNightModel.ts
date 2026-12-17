@@ -161,21 +161,21 @@ const TIMING: readonly Moment[] = [
   { at: '23:30', what: 'Last orders at the bar', for: 'staff' },
 ];
 
-const DAYO: Lead = { name: 'Dayo Okafor', phone: '+2348031234567', floor: false };
-const KEMI: Lead = { name: 'Kemi Adeyinka', phone: '+2348059876543', floor: true };
-const IFEANYI: Lead = { name: 'Ifeanyi Obi', phone: '+2348027654321', floor: false };
+const DAYO: Lead = { name: 'Dayo Okafor', phone: '+447700900101', floor: false };
+const KEMI: Lead = { name: 'Kemi Adeyinka', phone: '+447700900602', floor: true };
+const IFEANYI: Lead = { name: 'Ifeanyi Obi', phone: '+447700900603', floor: false };
 
 const NIGHT: Night = {
   state: 'night',
-  event: 'Adébáyọ̀ at 60',
+  event: STATION_EVENT,
   linkEnds: '02:00',
-  linkEndsDay: 'Sun, Nov 29',
+  linkEndsDay: 'Sat, Nov 7',
   name: 'Grace Okon',
   station: 'Section B',
   job: 'Waiter',
   starts: '17:00',
   ends: '01:00',
-  endsOn: 'Sunday',
+  endsOn: 'Saturday',
   later: null,
   lead: DAYO,
   rules: RULES,
@@ -195,7 +195,7 @@ const NIGHT: Night = {
   whosHere: null,
 };
 
-const RONKE: Lead = { name: 'Ronke Alade', phone: '+2348034567890', floor: false };
+const RONKE: Lead = { name: 'Ronke Alade', phone: '+447700900005', floor: false };
 
 /** Gbenga Salami on the Fryer, on the station's own sample (sc-4015). */
 const KITCHEN: Night = {
@@ -268,7 +268,7 @@ export function nightOf(state: MyNightState): Night {
         name: 'Ronke Alade',
         station: 'Pass',
         job: 'Pass lead',
-        lead: { name: 'Bimpe Ojo', phone: '+2348091112223', floor: true },
+        lead: { name: 'Bimpe Ojo', phone: '+447700900604', floor: true },
         kind: { kind: 'kitchen', name: 'Pass', dishes: 2 },
         opens: '/demo/kitchen-station?from=night&on=pass',
       };
@@ -279,7 +279,7 @@ export function nightOf(state: MyNightState): Night {
         name: 'Ronke Alade',
         station: 'Pass',
         job: 'Pass lead',
-        lead: { name: 'Bimpe Ojo', phone: '+2348091112223', floor: true },
+        lead: { name: 'Bimpe Ojo', phone: '+447700900604', floor: true },
         kind: { kind: 'kitchen', name: 'Pass', dishes: 2 },
         access: 'Lead',
         opens: '/demo/kitchen-station?from=night&on=pass',
@@ -317,7 +317,7 @@ export function nightOf(state: MyNightState): Night {
         ...night,
         station: 'Section A · T1–T6',
         kind: { kind: 'section', name: 'Section A · T1–T6' },
-        lead: { name: 'Dayo Okafor', phone: '+2348035550101', floor: true },
+        lead: { name: 'Dayo Okafor', phone: '+447700900101', floor: true },
         access: 'Lead',
         inApp: true,
         whosHere: '/demo/whos-here?state=station_lead',
@@ -327,7 +327,7 @@ export function nightOf(state: MyNightState): Night {
         ...night,
         station: 'Section B · T7–T12',
         kind: { kind: 'section', name: 'Section B · T7–T12' },
-        lead: { name: 'Dayo Okafor', phone: '+2348035550101', floor: true },
+        lead: { name: 'Dayo Okafor', phone: '+447700900101', floor: true },
         inApp: true,
         updated: 'Section B · T7–T12',
       };
@@ -336,7 +336,7 @@ export function nightOf(state: MyNightState): Night {
         ...night,
         station: 'Section A · T1–T6',
         kind: { kind: 'section', name: 'Section A · T1–T6' },
-        lead: { name: 'Joy Okoro', phone: '+2348125550209', floor: false },
+        lead: { name: 'Joy Okoro', phone: '+447700900111', floor: false },
         inApp: true,
       };
     case 'section_app':

@@ -1095,8 +1095,7 @@ function unconfirmedStart(state: UnconfirmedState): Messages {
   };
 }
 
-export const GATES =
-  'The gates open at 17:30, not 17:00. Come to the side gate on Marylebone Road.';
+export const GATES = 'The gates open at 17:30, not 17:00. Come to the side gate on Wrenfield Mews.';
 
 export const NOT_SCHEDULED_AT: Moment = { date: '2026-11-05', time: '17:00' };
 
@@ -1590,7 +1589,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
         ...BASE,
         telling: true,
         change: {
-          lines: [say.venueMoved(PLACE.name, 'The Landmark')],
+          lines: [say.venueMoved(PLACE.name, 'The Ashcombe Rooms')],
           what: [W.newVenue],
           address: true,
         },

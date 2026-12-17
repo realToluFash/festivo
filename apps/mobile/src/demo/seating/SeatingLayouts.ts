@@ -169,7 +169,7 @@ function ceremony(): SavedLayout {
 function hall(): SavedLayout {
   return {
     id: 'lay-hall',
-    name: 'Main hall, The Landmark',
+    name: 'Main hall, The Ashcombe Rooms',
     room: { ...ROOM },
     sections: [...SECTIONS],
     items: sampleItems(false).map((it) => ({ ...it, chairs: nobodySeated(it.chairs) })),

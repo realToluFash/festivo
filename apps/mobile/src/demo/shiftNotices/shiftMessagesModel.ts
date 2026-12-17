@@ -81,7 +81,7 @@ const NEW_DATE = 'Sunday, Oct 18';
 const ENDED_SHIFT_DATE = 'Sunday, Oct 18';
 const START = '17:00';
 const JOB = 'Waiter';
-const VENUE = 'The Landmark';
+const VENUE = 'The Ashcombe Rooms';
 
 type ChangeKey = 'start' | 'end' | 'job' | 'date' | 'venue';
 
@@ -98,8 +98,8 @@ const CHANGE: Record<
   job: { now: 'Runner', was: JOB, line: (n, w) => `Your job is now ${n} (was ${w}).` },
   date: { now: NEW_DATE, was: DATE, line: (n, w) => `The date is now ${n} (was ${w}).` },
   venue: {
-    now: 'The Landmark',
-    was: 'Eko Hotel',
+    now: 'The Ashcombe Rooms',
+    was: 'The Kestrel Hotel',
     line: (n, w) => `The venue is now ${n} (was ${w}).`,
   },
 };
