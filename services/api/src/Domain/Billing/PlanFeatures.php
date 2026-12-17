@@ -31,7 +31,7 @@ final readonly class PlanFeatures implements PlanFeaturesInterface
     {
         if (!match ($feature) {
             PlanFeature::Margin, PlanFeature::Enquiries, PlanFeature::Branding,
-            PlanFeature::EmailDomains, PlanFeature::AuditLog, PlanFeature::Api => true,
+            PlanFeature::EmailDomains, PlanFeature::AuditLog, PlanFeature::Api, PlanFeature::GuestDataDeletion => true,
             default => false,
         }) {
             return null;

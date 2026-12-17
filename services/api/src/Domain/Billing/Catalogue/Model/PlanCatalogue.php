@@ -38,7 +38,7 @@ final readonly class PlanCatalogue
     {
         return Iter\first(Vec\filter(
             $this->plans(),
-            fn (Plan $plan): bool => $current->isBelow($plan) && $this->plan($plan)->unlocks($feature),
+            fn (Plan $plan): bool => $current->isBelow($plan) && $this->plan($plan)->unlocksSetting($feature),
         ));
     }
 
