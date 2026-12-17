@@ -1,0 +1,10 @@
+# sc-178918 (qa6): the tablet's side panel header on ${EV}'s Overview in landscape, before and after a question.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- runFlow:
+    file: sc178918/head.yaml
+    env:
+      AREA: overview
+      SHOT: panel

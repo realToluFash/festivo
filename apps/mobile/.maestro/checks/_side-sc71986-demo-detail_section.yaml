@@ -1,0 +1,11 @@
+# sc-71986: the demo's entry screen (detail_section), for the side-by-side pair.
+appId: host.exp.Exponent
+---
+- evalScript: "${http.get(HELPER_URL + '/landscape').body}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=detail_section
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Type and action: Staff · stations.floor_lead_set'
+    timeout: 30000
+- takeScreenshot: demo

@@ -1,0 +1,6 @@
+# sc-115791, iOS release build, on the review list: scrolls row ROW's item into view, for `hierarchy`.
+appId: com.soirely.app
+---
+- scrollUntilVisible:
+    { element: { id: 'guests.review.${ROW}.legend' }, timeout: 15000, centerElement: true }
+- takeScreenshot: row

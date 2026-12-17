@@ -1,0 +1,51 @@
+# sc-173976 (pass SWIPE=1 on a phone, where the sheet clips the card under its header): the Budget assistant's cost card counts tables before and after (3 → 0, 1, 2 and 100,000) in the account's language (scripted stack, !tool cost_change). Pass EVENT, SHOT. EVENT must have exactly three tables (every step asserts "3 →"); set the event to three tables before the run.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=budget
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 20000
+- runFlow:
+    when: { visible: { id: assistant.startAgain } }
+    commands:
+      - tapOn: { id: assistant.startAgain }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=off
+- runFlow:
+    file: _qa8-sc173976-ask.yaml
+    env:
+      NAME: to0
+      Q: '!tool cost_change {"tables":-3}'
+      WANT: '3 → 0 .*'
+- runFlow:
+    file: _qa8-sc173976-ask.yaml
+    env:
+      NAME: to1
+      Q: '!tool cost_change {"tables":-2}'
+      WANT: '3 → 1 .*'
+- runFlow:
+    file: _qa8-sc173976-ask.yaml
+    env:
+      NAME: to2
+      Q: '!tool cost_change {"tables":-1}'
+      WANT: '3 → 2 .*'
+- runFlow:
+    file: _qa8-sc173976-ask.yaml
+    env:
+      NAME: to100000
+      Q: '!tool cost_change {"tables":99997}'
+      WANT: '3 → 100.000 .*'

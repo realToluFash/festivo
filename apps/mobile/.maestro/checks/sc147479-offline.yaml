@@ -1,0 +1,32 @@
+# sc-147479: offline, the chips are disabled and a tap sends nothing; L names the layout; needs ${EV}.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- runFlow: _sc147479-open.yaml
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- extendedWaitUntil:
+    visible:
+      id: assistant.chip.summarise
+      enabled: false
+    timeout: 60000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.chip.summarise
+- takeScreenshot: prod-${L}-offline
+- tapOn:
+    id: assistant.chip.summarise
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: assistant.turn
+- takeScreenshot: prod-${L}-offline-tapped
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up

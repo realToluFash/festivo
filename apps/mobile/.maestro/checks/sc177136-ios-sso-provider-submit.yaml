@@ -1,0 +1,7 @@
+# sc-177136 on iOS: on the stack's provider page, signs in as WHO, submits with Return (a text tap on the provider's button reads as the app's own Sign in) and returns at once.
+appId: host.exp.Exponent
+---
+- tapOn:
+    text: owner-a
+- inputText: ${WHO}
+- pressKey: Enter

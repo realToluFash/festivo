@@ -1,0 +1,79 @@
+# sc-180450 (qa3): after zero, every request through the slow proxy on ${PROXY} answers 503 for HOLD seconds, then the proxy is put back to DELAY ms. Screenshots at 5, 15, 30 and 60 seconds after recovery show whether the bubble settles on sent and the row stays in Done, selected. Same variables as qa3-sc180450-new-past-zero (EV, SUBJ, BODY, ORIENT, CASE, LAYOUT, DELAY); HOLD is the outage in seconds after zero. Frames are taken outside Maestro.
+appId: host.exp.Exponent
+---
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(new|mini)'
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: messages.new
+    commands:
+      - tapOn:
+          id: messages.new
+- runFlow:
+    when:
+      notVisible:
+        id: messages.subject
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.subject
+    timeout: 10000
+- runFlow:
+    when:
+      true: ${SUBJ != ''}
+    commands:
+      - tapOn:
+          id: messages.subject
+      - inputText: ${SUBJ}
+- tapOn:
+    id: messages.body
+- inputText: ${BODY}
+- hideKeyboard:
+    optional: true
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 30000
+- waitForAnimationToEnd
+- evalScript: ${http.get(PROXY + '/__qa/mode/delay%3A' + DELAY)}
+- tapOn:
+    id: messages.check.go
+    waitToSettleTimeoutMs: 300
+    retryTapIfNoChange: false
+- evalScript: ${var e = Date.now() + 10000; while (Date.now() < e) {}; true}
+- evalScript: ${http.get(PROXY + '/__qa/mode/status%3A503')}
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${CASE}-${LAYOUT}-outage
+- evalScript: ${var e = Date.now() + Number(HOLD) * 1000; while (Date.now() < e) {}; true}
+- evalScript: ${http.get(PROXY + '/__qa/mode/delay%3A' + DELAY)}
+- evalScript: ${var e = Date.now() + 5000; while (Date.now() < e) {}; true}
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${CASE}-${LAYOUT}-recovered-5s
+- evalScript: ${var e = Date.now() + 10000; while (Date.now() < e) {}; true}
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${CASE}-${LAYOUT}-recovered-15s
+- evalScript: ${var e = Date.now() + 15000; while (Date.now() < e) {}; true}
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${CASE}-${LAYOUT}-recovered-30s
+- evalScript: ${var e = Date.now() + 30000; while (Date.now() < e) {}; true}
+- assertVisible:
+    id: 'messages\..*'
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${CASE}-${LAYOUT}-recovered-60s
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}

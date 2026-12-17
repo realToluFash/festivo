@@ -1,0 +1,93 @@
+# sc-134174: a follow-up's Cancel held by a paused API reaches Soirely once it resumes, after 0 (a lost answer): It went at 0, then the cancelled line once the page reads it as not sent (pm's 8 Dec decision). Needs EV2 (a live event with guests), MSG (its first message), DOWN (paused, or offline for a refused connection) and ORIENT, and the batch helper's /api.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV2}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: messages.row.${MSG}
+    timeout: 30000
+- tapOn:
+    id: messages.row.${MSG}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 15000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'Dress code is formal.'
+- runFlow: ../keys-away.yaml
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 15000
+- tapOn:
+    id: messages.check.to
+    optional: true
+- waitForAnimationToEnd
+- swipe:
+    start: 50%, 45%
+    end: 50%, 15%
+- swipe:
+    start: 50%, 45%
+    end: 50%, 15%
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 10000
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=${DOWN}
+- tapOn:
+    id: messages.countdown.cancel
+- extendedWaitUntil:
+    visible:
+      id: messages.notCancelled
+    timeout: 6000
+- takeScreenshot: notCancelled-connection
+- assertVisible:
+    id: messages.countdown.cancel
+- tapOn:
+    id: messages.countdown.cancel
+- extendedWaitUntil:
+    visible:
+      id: messages.notCancelled
+    timeout: 6000
+- takeScreenshot: notCancelled-second
+- extendedWaitUntil:
+    notVisible:
+      id: messages.countdown
+    timeout: 25000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.notCancelled
+- takeScreenshot: at0-went
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil:
+    visible:
+      text: 'Cancelled\. Nothing was sent.*'
+    timeout: 60000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.notCancelled
+- takeScreenshot: lost-answer-cancelled-line

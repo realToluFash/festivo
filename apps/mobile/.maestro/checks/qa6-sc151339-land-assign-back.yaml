@@ -1,0 +1,25 @@
+# Tablet on its side (LANDSCAPE_LEFT). sc-151339 (qa8), Android: Back over an enquiry's Assigned to closes only the sheet, as its Cancel does; a second Back leaves the page. Vars: ID (date check); the others open Ada Back from Enquiries.
+appId: host.exp.Exponent
+---
+- evalScript: "${http.get(HELPER_URL + '/landscape').body}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/enquiries
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 30000 }
+- tapOn: 'Ada Back.*'
+- extendedWaitUntil: { visible: { id: 'enquiry.createEvent' }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'enquiry.assignedTo.select' }, direction: DOWN, timeout: 15000 }
+- assertVisible: { id: 'enquiry.assignedTo.select' }
+- takeScreenshot: assign-page-before
+- tapOn: { id: 'enquiry.assignedTo.select' }
+- extendedWaitUntil: { visible: { id: 'enquiry.assigned.close' }, timeout: 10000 }
+- takeScreenshot: assign-sheet-open
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'enquiry.assigned.close' }
+- assertVisible: { id: 'enquiry.assignedTo.select' }
+- takeScreenshot: assign-after-back
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 10000 }
+- takeScreenshot: assign-after-second-back
