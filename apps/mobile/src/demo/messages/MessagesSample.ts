@@ -76,7 +76,7 @@ export const GUESTS: Record<GuestKey, SampleGuest> = {
     initials: 'ID',
     name: 'Inês Duarte',
     channel: 'email',
-    head: 'ines.duarte@sapo.pt · Portuguese',
+    head: 'ines.duarte@sapo.pt',
     asked: {
       text: 'Can we bring our son? Our sitter cancelled for Thursday.',
       where: 'page',
@@ -88,7 +88,7 @@ export const GUESTS: Record<GuestKey, SampleGuest> = {
     initials: 'LO',
     name: 'Lucía Ortega',
     channel: 'wa',
-    head: '+34 612 345 678 · Spanish',
+    head: 'lucia.ortega@gmail.com',
     asked: {
       text: 'Is there parking at The Ashcombe Rooms?',
       where: 'page',
@@ -100,7 +100,7 @@ export const GUESTS: Record<GuestKey, SampleGuest> = {
     initials: 'KM',
     name: 'Kwame Mensah',
     channel: 'sms',
-    head: '+44 7700 900412 · English',
+    head: '+44 7700 900412',
     asked: { text: 'What is the dress code?', where: 'sms', day: DAYS.parking, time: '21:14' },
   },
   unknown: {
@@ -126,7 +126,7 @@ export const GUESTS: Record<GuestKey, SampleGuest> = {
     initials: 'VR',
     name: 'Valentina Restrepo',
     channel: 'wa',
-    head: '+57 310 555 0142 · Spanish',
+    head: '+57 310 555 0142',
     asked: {
       text: 'Is there a shuttle from the hotel on Thursday?',
       where: 'wa',
