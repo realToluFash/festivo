@@ -167,6 +167,10 @@ export function waitingWords(n: number): string {
   return `${n} waiting for a choice`;
 }
 
+export function waitingHeading(n: number): string {
+  return n === 0 ? 'Waiting for a choice' : `Waiting for a choice · ${n}`;
+}
+
 export function where(g: Guest): string {
   return `Table ${g.table} · seat ${g.seat}`;
 }
