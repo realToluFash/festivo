@@ -9,7 +9,7 @@ appId: host.exp.Exponent
       selected: true
     timeout: 30000
 - extendedWaitUntil:
-    visible: 'Write a follow-up.*'
+    visible: '{{t:eventMessages.writeFollowUp}}.*'
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: tablet-open
