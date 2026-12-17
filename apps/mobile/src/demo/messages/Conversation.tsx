@@ -41,6 +41,7 @@ import {
   tellNowBy,
   tellingBy,
   draftChip,
+  followChip,
   toChip,
 } from './MessagesModel.ts';
 import {
@@ -810,7 +811,7 @@ function ownParts(talk: Talk, followUp: string): Own {
   if (draft == null || thread == null)
     return { stream: null, align: 'end', foot: null, writing: false };
   const locked = thread.base != null || thread.earlier.length > 0;
-  const toWord = say.toGroup(draftChip(draft));
+  const toWord = say.toGroup(locked ? followChip(draft) : draftChip(draft));
   const earlier = [
     ...thread.earlier.map((one, index) => (
       <SentMessage key={index} talk={talk} draft={one} last={false} index={index} />
@@ -947,7 +948,7 @@ function ownParts(talk: Talk, followUp: string): Own {
     align: 'end',
     foot: talk.m.resending ? null : (
       <MiniComposer
-        to={draftChip(draft)}
+        to={followChip(draft)}
         placeholder={followUp}
         locked
         off={draft.step !== 'sent' && draft.step !== 'sending'}
