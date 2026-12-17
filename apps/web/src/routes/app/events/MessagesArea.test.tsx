@@ -443,7 +443,7 @@ it('keeps an unreached change in Needs you and opens the prepared notice above t
       items: [
         { kind: 'startTime', guests: 4, line: 'The start time is now 17:30 (was 16:00).' },
         { kind: 'link', guests: 1, line: 'Your old link no longer works.', name: 'Dr. Ada Obi' },
-        { kind: 'tables', guests: 2, line: 'The table plan is ready.' },
+        { kind: 'tables', guests: null, line: 'The table plan is ready.' },
       ],
       openYourPage: 'Open your page',
     },
@@ -491,7 +491,8 @@ it('keeps an unreached change in Needs you and opens the prepared notice above t
       'To the guests affected by each change · 4 · on their page · told by Email and SMS',
     ),
   ).toBeTruthy();
-  expect(screen.getByText('The start time is now 17:30 (was 16:00).')).toBeTruthy();
+  const start = screen.getByText('The start time is now 17:30 (was 16:00).');
+  expect(start.nextElementSibling?.textContent).toBe('4 guests affected');
   expect(screen.getByText('Open your page')).toBeTruthy();
   expect(screen.queryByRole('link', { name: 'Open your page' })).toBeNull();
   const link = screen.getByText('Your old link no longer works.');
@@ -499,7 +500,8 @@ it('keeps an unreached change in Needs you and opens the prepared notice above t
   expect(link.parentElement?.previousElementSibling?.textContent).toContain(
     'The start time is now',
   );
-  expect(screen.getByText('The table plan is ready.')).toBeTruthy();
+  const tables = screen.getByText('The table plan is ready.');
+  expect(tables.nextElementSibling?.textContent).toBe('Audience count unavailable');
   expect(screen.queryByText('Message', { exact: true })).toBeNull();
   expect(screen.queryByText('Each guest gets this in their own language.')).toBeNull();
   expect(screen.queryByText('Each guest’s own table is added under your message.')).toBeNull();
@@ -584,7 +586,11 @@ describe('Messages at a desk (sc-3942)', () => {
     });
     fireEvent.click(row);
 
-    expect(await screen.findByRole('heading', { name: 'Waiting for credits' })).toBeTruthy();
+    const heading = await screen.findByRole('heading', { name: 'Waiting for credits' });
+    const bell = within(heading.closest('header')!).getByRole('button', {
+      name: /^Notifications/u,
+    });
+    expect(bell.closest('.mg-head-acts')).not.toBeNull();
     expect(screen.getByText('In the order they were held.')).toBeTruthy();
     const queue = screen.getByRole('list', { name: 'Waiting for credits' });
     expect(
@@ -1665,6 +1671,8 @@ describe('Messages at a desk (sc-3942)', () => {
           return;
         }
 
+        const editor = screen.getByRole('textbox', { name: 'Message' });
+        editor.focus();
         answerCancel?.();
         const cancelled = await within(conversation).findByText(cancelledWords);
         const beside = within(conversation).getByText(failure);
@@ -1676,6 +1684,7 @@ describe('Messages at a desk (sc-3942)', () => {
         expect(beside.getAttribute('aria-live')).toBeNull();
         expect(within(conversation).queryByRole('button', { name: 'Try again' })).toBeNull();
         const box = screen.getByRole('textbox', { name: 'Message' });
+        expect(box).toBe(editor);
         expect(box.textContent).toBe('Gates open at six\n\nParking is round the back');
         await waitFor(() => expect(document.activeElement).toBe(box));
         expect(sent.filter(({ line }) => line === 'POST /api/events/ev_1/messages')).toHaveLength(
@@ -6610,6 +6619,10 @@ describe('An automatic send in Messages (sc-3974)', () => {
       name: 'Automatic · Reminders to answer',
     });
     expect(heading.nextElementSibling?.textContent).toMatch(/^Email and SMS · /);
+    const bell = within(heading.closest('header')!).getByRole('button', {
+      name: /^Notifications/u,
+    });
+    expect(bell.closest('.mg-head-acts')).not.toBeNull();
     expect(await screen.findByRole('heading', { name: 'Reached 3 of 7' })).toBeTruthy();
     expect(screen.getAllByRole('heading', { level: 4 }).map((one) => one.textContent)).toEqual([
       'In progress · 1',
@@ -8054,6 +8067,8 @@ it.each([true, false])(
       expect(missed.getAttribute('aria-label')).toContain('Not reached · 3');
       fireEvent.click(missed);
       const mark = await screen.findByRole('button', { name: 'Mark as done' });
+      const actions = mark.closest<HTMLElement>('.mg-head-acts')!;
+      expect(within(actions).getByRole('button', { name: /^Notifications/u })).toBeTruthy();
       expect(mark.getAttribute('aria-keyshortcuts')).toBe('E');
       mark.focus();
       fireEvent.keyDown(mark, { key: 'e' });
@@ -8350,6 +8365,38 @@ describe('Guest conversation review cases (sc-3976)', () => {
   const draft = 'There is space for one car.';
   const answerField = () => screen.getByRole('textbox', { name: 'Your answer' });
   const send = () => fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+  it.each([
+    [
+      '2026-11-02T20:40:00Z',
+      'Texted STOP on Mon, Nov 2 at 21:40. Texting START brings texts back.',
+    ],
+    [null, 'Stopped texts'],
+  ])('shows the SMS refusal for stop time %s', async (smsStopAt, words) => {
+    onMessages(
+      {
+        [listPath]: () => json({ waiting: 0, notMatched: 0, conversations: [] }),
+        [guestPath]: () => json({ ...guest, noticeChannels: ['sms'] }),
+        [checkPath]: (body) =>
+          (body as { channels?: string[] }).channels == null
+            ? json({
+                ...check,
+                channels: ['sms'],
+                smsStopAt,
+                cantBeTold: [
+                  { guestId: 'g_1', reasons: [{ channel: 'sms', reason: 'opted_out' }] },
+                ],
+              })
+            : json({ ...check, toldByEmail: 1 }),
+      },
+      {},
+      null,
+      '/app/events/ev_1/messages?guest=g_1',
+    );
+
+    expect((await screen.findByText(words)).querySelector('.mg-mark.is-optout')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Tell them now by email' })).toBeTruthy();
+  });
   const stream = () => within(screen.getByRole('log', { name: guest.name }));
 
   function openGuest(answers: Record<string, Answer>, channels: string[]) {
@@ -8360,6 +8407,55 @@ describe('Guest conversation review cases (sc-3976)', () => {
       '/app/events/ev_1/messages?guest=g_1',
     );
   }
+
+  it('keeps the French conversation actions and bell together with a long guest name and address', async () => {
+    const name = 'Marie-Christine Delacroix-Beaumont de Saint-Exupéry';
+    const address = 'marie-christine.delacroix-beaumont@cabinet-saintexupery-avocats.fr';
+    await act(() => i18next.changeLanguage('fr'));
+
+    try {
+      openGuest(
+        {
+          [listPath]: () =>
+            json({
+              waiting: 1,
+              notMatched: 0,
+              conversations: [{ ...row, name, section: 'needsYou' }],
+            }),
+          [guestPath]: () =>
+            json({
+              ...guest,
+              name,
+              address,
+              senders: [
+                { senderId: 'inbound', channel: 'email', address, matched: 'shared', sharedBy: 2 },
+              ],
+            }),
+          [checkPath]: () => json({ ...check, channels: [] }),
+        },
+        [],
+      );
+
+      const heading = await screen.findByRole('heading', { name, level: 2 });
+      const header = heading.closest('header')!;
+      const words = within(header).getByText((line) => line.startsWith(address));
+      const markDone = await within(header).findByRole('button', {
+        name: 'Marquer comme terminée',
+      });
+      const actions = markDone.closest<HTMLElement>('.mg-head-acts')!;
+
+      expect(heading.parentElement?.contains(words)).toBe(true);
+      expect(within(actions).getByRole('button', { name: 'Changer d’invité' })).toBeTruthy();
+      expect(
+        actions.lastElementChild?.contains(
+          within(header).getByRole('button', { name: /^Notifications/u }),
+        ),
+      ).toBe(true);
+      expect(screen.getByRole('textbox', { name: 'Votre réponse' })).toBeTruthy();
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
+  });
 
   it('shows the first look below a page-only answer without a notice line', async () => {
     openGuest(
@@ -8841,16 +8937,16 @@ describe('Guest conversation review cases (sc-3976)', () => {
   });
 
   it.each([
-    ['email', 'bouncing', 'Not sent: Address is bouncing'],
-    ['email', 'complained', 'Not sent: Reported an earlier email as spam'],
-    ['email', 'unsubscribed', 'Not sent: Unsubscribed'],
-    ['sms', 'opted_out', 'Not sent: Stopped texts'],
-    ['whatsapp', 'no_whatsapp_consent', 'Not sent: Has not agreed to WhatsApp'],
-    ['whatsapp', 'opted_out', 'Not sent: Stopped WhatsApp'],
+    ['email', 'bouncing', 'Email · Not sent · Address is bouncing'],
+    ['email', 'complained', 'Email · Not sent · Reported an earlier email as spam'],
+    ['email', 'unsubscribed', 'Email · Not sent · Unsubscribed'],
+    ['sms', 'opted_out', 'SMS · Not sent · Texted STOP'],
+    ['whatsapp', 'no_whatsapp_consent', 'WhatsApp · Not sent · Has not agreed to WhatsApp'],
+    ['whatsapp', 'opted_out', 'WhatsApp · Not sent · Stopped WhatsApp'],
     [
       'whatsapp',
       'whatsapp_notice_unavailable',
-      'Not sent: WhatsApp message unavailable in Portuguese',
+      'WhatsApp · Not sent · WhatsApp message unavailable in Portuguese',
     ],
   ])(
     'shows the full delivery line after Send when %s refuses the notice (%s)',
@@ -9339,6 +9435,23 @@ describe('Who it reached, per person (sc-3966)', () => {
     const row = screen.getByText('Tomás Ferreira').closest('li') as HTMLElement;
     expect(row.textContent).toMatch(/Marked as told by Folake Adeyemi at /);
     expect(within(row).getByRole('button', { name: 'Undo' })).toBeTruthy();
+  });
+
+  it('reads a mark made today with its time alone, and an earlier one with its day (qa6 #185168)', async () => {
+    const today = { by: 'Folake Adeyemi', at: new Date().toISOString() };
+    const earlier = { by: 'Ada Obi', at: '2026-10-26T16:00:00+00:00' };
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: sentWith({ g_tomas: today, g_olu: earlier }) }),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Marked as told/ }));
+
+    expect(screen.getByText(/^Marked as told by Folake Adeyemi at \d{2}:\d{2}$/)).toBeTruthy();
+    expect(screen.getByText(/^Marked as told by Ada Obi at /).textContent).not.toMatch(
+      /at \d{2}:\d{2}$/,
+    );
   });
 
   it('leaves a group the Filter shows for Not reached once it drops to zero', async () => {

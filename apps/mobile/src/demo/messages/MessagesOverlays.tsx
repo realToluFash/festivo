@@ -24,6 +24,7 @@ import { SETTLED_MS } from '../../components/Screen.tsx';
 import { Sheet } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { MessageSheetHead } from '../../components/messages/MessageSheetHead.tsx';
+import { ChangeSheetItem } from '../../components/messages/ChangeSheetItem.tsx';
 import { Toast } from '../../components/Toast.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AlertLine, EventField } from '../events/EventEdits.tsx';
@@ -304,13 +305,9 @@ export function TellGuests({
         {change.parts == null
           ? message(change.lines)
           : change.parts.map((part) => (
-              <View key={part.item} style={styles.block}>
-                <Text size={14} weight="semibold" accessibilityRole="header">
-                  {part.item}
-                </Text>
+              <ChangeSheetItem key={part.item} heading={part.item} audience={part.who}>
                 {message(part.lines)}
-                {quiet(part.who)}
-              </View>
+              </ChangeSheetItem>
             ))}
         {quiet(W.ownLanguage)}
         {change.address === true && quiet(W.addressAdded)}

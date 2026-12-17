@@ -29,6 +29,8 @@ final readonly class GuestConversationQuery
         )
         SQL;
 
+    private const string LATEST_WORDS = '(SELECT MAX(i.received_at) FROM inbound_messages i WHERE i.guest_id = g.id AND i.event_id = :event AND i.kind = :words)::text';
+
     public function __construct(
         private Connection $connection,
     ) {
@@ -56,7 +58,8 @@ final readonly class GuestConversationQuery
                 SELECT guest_id FROM answers
             )
             SELECT g.id::text AS guest_id, g.full_name, g.email, g.mobile,
-                   (SELECT MAX(i.received_at) FROM inbound_messages i WHERE i.guest_id = g.id AND i.event_id = :event AND i.kind = :words)::text AS wrote_at,
+            SQL . self::LATEST_WORDS . <<<'SQL'
+                    AS wrote_at,
                    g.answered_at, g.done_at, g.done_by_name, latest.channel, latest.line, latest.at::text AS last_at
             FROM people p
             JOIN guest_conversations g ON g.id = p.guest_id
@@ -74,6 +77,23 @@ final readonly class GuestConversationQuery
                 LIMIT 1
             ) latest
             SQL, ['event' => $eventId, 'answer' => GuestMessageKind::Answer->value, 'words' => InboundKind::Message->value]));
+    }
+
+    /** @return ?array{wrote_at: ?string, done_at: ?string, done_by_name: ?string} */
+    public function markedGuest(string $eventId, string $guestId): ?array
+    {
+        $row = $this->connection->fetchAssociative('SELECT ' . self::LATEST_WORDS . <<<'SQL'
+                 AS wrote_at, d.done_at::text AS done_at, d.done_by_name
+                 FROM conversation_dones d
+                 JOIN guests g ON g.id = :guest AND g.event_id = d.event_id
+                WHERE d.event_id = :event AND d.conversation = :conversation
+            SQL, ['event' => $eventId, 'guest' => $guestId, 'conversation' => 'guest:' . $guestId, 'words' => InboundKind::Message->value]);
+
+        return false === $row ? null : Type\shape([
+            'wrote_at' => Type\nullable(Type\string()),
+            'done_at' => Type\nullable(Type\string()),
+            'done_by_name' => Type\nullable(Type\string()),
+        ])->coerce($row);
     }
 
     /** @return list<array{name: string, wrote_at: string, answered_at: ?string, done_at: ?string}> */

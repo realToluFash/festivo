@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\PlanChange\Controller;
 
 use App\Audit\Auditor;
+use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\PlanChange\Contracts;
@@ -13,7 +14,9 @@ use App\Domain\Billing\PlanChange\Exception\RenewalInProgress;
 use App\Domain\Billing\PlanChange\PlanComparison;
 use App\Domain\Billing\PlanChange\PlanEnquiries;
 use App\Domain\Billing\PlanChange\ScheduledChanges;
+use App\Domain\Billing\Tax\CountryTable;
 use App\Domain\Organisation\Plan\PlanChanger;
+use App\Domain\Organisation\Regions;
 use App\Entity\Subscription;
 use App\Entity\User;
 use App\Enum\Actor;
@@ -55,16 +58,24 @@ final readonly class PlanChangeController
         private Auditor $auditor,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
+        private CountryTable $countryTable,
+        private Catalogue $catalogue,
     ) {
     }
 
     #[Route('/api/orgs/{organisationId}/billing/plans', name: 'orgs_billing_plans', methods: ['GET'])]
-    public function compare(string $organisationId): JsonResponse
+    public function compare(Request $request, string $organisationId): JsonResponse
     {
         $subscription = $this->subscription($organisationId);
         $this->requireNoContract($subscription);
 
-        return new JsonResponse($this->planComparison->read($subscription));
+        $country = Input::query($request, Type\shape(['country' => Type\optional(Type\string())]))['country'] ?? null;
+
+        if (null !== $country && !Regions::isCountry($country)) {
+            throw new ApiException(ErrorCode::BadRequest, 'validation.country_invalid');
+        }
+
+        return new JsonResponse($this->planComparison->read($subscription, $country));
     }
 
     #[Route('/api/orgs/{organisationId}/billing/enquiry', name: 'orgs_billing_enquiry', methods: ['POST'])]
@@ -95,7 +106,7 @@ final readonly class PlanChangeController
         }
 
         $currency = $subscription->getBillingAccount()->getCurrency();
-        $price = $terms->price($currency) ?? throw new ApiException(
+        $price = $this->countryTable->planPrice($terms, $subscription->getBillingAccount()->getCountryCode(), $currency, $this->catalogue->inForce()) ?? throw new ApiException(
             ErrorCode::PlanNotPriced,
             'billing.plan_not_priced',
         );
@@ -343,14 +354,17 @@ final readonly class PlanChangeController
             throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
         }
 
-        return
-            $this->planComparison
-                ->termsOf($subscription, $subscription->getPlan())
-                ->price($subscription->getBillingAccount()->getCurrency()) ?? throw new ApiException(
-                    ErrorCode::PlanNotPriced,
-                    'billing.plan_not_priced',
-                )
-        ;
+        $account = $subscription->getBillingAccount();
+        $paid = $subscription->getPurchasedPrice();
+
+        if (null !== $paid && $paid['country'] === $account->getCountryCode() && $paid['currency'] === $account->getCurrency()) {
+            return new Price($paid['month'], $paid['year']);
+        }
+
+        $terms = $this->planComparison->termsOf($subscription, $subscription->getPlan());
+
+        return $this->countryTable->planPrice($terms, $account->getCountryCode(), $account->getCurrency(), $this->catalogue->inForce())
+            ?? throw new ApiException(ErrorCode::PlanNotPriced, 'billing.plan_not_priced');
     }
 
     /** @param callable(): int $call */

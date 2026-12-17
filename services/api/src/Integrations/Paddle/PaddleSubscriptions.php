@@ -34,6 +34,11 @@ final readonly class PaddleSubscriptions
                 'action' => Type\string(),
                 'effective_at' => Type\string(),
             ], true))),
+            'items' => Type\optional(Type\vec(Type\shape([
+                'price' => Type\shape([
+                    'custom_data' => Type\optional(Type\nullable(Type\dict(Type\string(), Type\mixed()))),
+                ], true),
+            ], true))),
             'billing_cycle' => Type\optional(Type\nullable(Type\shape([
                 'interval' => Type\string(),
             ], true))),
@@ -73,6 +78,21 @@ final readonly class PaddleSubscriptions
             $movesToSolo = null;
         }
 
+        $purchasedPrice = null;
+
+        if (null === $movesToSolo && (Plan::Solo === $plan || Plan::Agency === $plan)) {
+            $price = $subscription['items'][0]['price']['custom_data']['purchased_price'] ?? null;
+
+            if (null !== $price) {
+                $purchasedPrice = Type\shape([
+                    'country' => Type\string(),
+                    'currency' => Type\string(),
+                    'month' => Type\uint(),
+                    'year' => Type\uint(),
+                ])->coerce($price);
+            }
+        }
+
         return new SubscriptionState(
             SubscriptionSource::Paddle,
             $subscription['id'],
@@ -88,6 +108,7 @@ final readonly class PaddleSubscriptions
             },
             $cancels ? new DateTimeImmutable($scheduled['effective_at']) : $movesToSolo,
             $periodStart,
+            purchasedPrice: $purchasedPrice,
         );
     }
 }

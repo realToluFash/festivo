@@ -232,6 +232,56 @@ final class ChangeNoticesTest extends ApiTestCase
     }
 
     #[Test]
+    #[DataProvider('changeAudienceHistory')]
+    public function aMixedReceiptKeepsItsAudienceCountsWhenAGuestLeaves(?array $savedCounts, array $expected): void
+    {
+        $ada = $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $this->invited('Bisi', 'bisi@example.test');
+        $this->edit(['startsAt' => '2026-12-13T16:00', 'endsAt' => '2026-12-13T23:00']);
+        $this->invited('Chi', 'chi@example.test');
+        $this->edit(['venue' => ['name' => 'Eko Hall', 'address' => null]]);
+
+        $check = $this->check();
+        self::assertSame(3, $check['guests'] ?? null);
+        $itemCounts = static function (mixed $items): array {
+            $items = Type\vec(Type\shape(['kind' => Type\string(), 'guests' => Type\nullable(Type\int())], true))->coerce($items);
+
+            return Dict\from_entries(Vec\map($items, static fn (array $item): array => [$item['kind'], $item['guests']]));
+        };
+        $original = ['date' => 2, 'venueAdded' => 3];
+        self::assertSame($original, $itemCounts($check['items'] ?? null));
+        $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
+        $connection = self::service(Connection::class);
+        self::assertSame($original, Dict\select_keys(
+            Type\dict(Type\string(), Type\int())->coerce(Json\decode(Type\string()->coerce($connection->fetchOne('SELECT change_audience_counts FROM guest_messages WHERE id = :id', ['id' => $id])))),
+            Vec\keys($original),
+        ));
+        if ($savedCounts !== $original) {
+            $connection->update('guest_messages', ['change_audience_counts' => null === $savedCounts ? null : Json\encode($savedCounts)], ['id' => $id]);
+            self::em()->clear();
+        }
+
+        $path = '/api/events/' . $this->eventId . '/messages/' . $id;
+        $receipt = $this->as('GET', $path);
+        self::assertSame($expected, $itemCounts($receipt['message']['changePreview']['items'] ?? null));
+        self::assertTrue($receipt['message']['changeAudience']['mixed'] ?? null);
+
+        $this->as('DELETE', '/api/events/' . $this->eventId . '/guests/' . $ada);
+        self::assertSame(204, $this->statusCode());
+        self::em()->clear();
+        $receipt = $this->as('GET', $path);
+        self::assertSame($expected, $itemCounts($receipt['message']['changePreview']['items'] ?? null));
+    }
+
+    /** @return iterable<string, array{?array<string, int>, array<string, int|null>}> */
+    public static function changeAudienceHistory(): iterable
+    {
+        yield 'a new send' => [['date' => 2, 'venueAdded' => 3], ['date' => 2, 'venueAdded' => 3]];
+        yield 'a complete legacy snapshot' => [null, ['date' => 2, 'venueAdded' => 3]];
+        yield 'a partial historical count' => [['venueAdded' => 3], ['date' => null, 'venueAdded' => 3]];
+    }
+
+    #[Test]
     public function linkReplacementsForDifferentGuestsHaveAMixedAudience(): void
     {
         $ada = $this->invited('Ada', 'ada@example.test');

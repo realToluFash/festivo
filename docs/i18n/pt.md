@@ -50,6 +50,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Avisos por WhatsApp em A quem chegou** (sc-183930, `web:eventMessages.who`).
+  «Avisar por WhatsApp» abre a conversa. «Registar aviso» guarda a confirmação
+  e dá origem ao estado «Aviso registado», comum aos dois canais.
+
 - **16 dez. 2026. Cabeçalho de uma alteração enviada** (sc-182576). Para uma pessoa, «na sua página», com «· aviso por {{channels}}» quando houve aviso. O texto ao lado de «Para» no campo de seguimento é «Uma pessoa que já não está na lista de convidados».
 
 - **16 dez. 2026. Indicativos em listas coladas** (sc-181236, `web:guestImport.paste.noCode|noCodeInvalid`). Nos avisos de uma lista colada, o nome do país aparece entre parênteses depois do indicativo. Assim, o nome pode aparecer como é fornecido, sem depender de um artigo.
@@ -1151,3 +1155,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   aparecia foi aberta. O controlo de escrita refere-se à «própria página» do convidado.
 
 - **16 dez. 2026. Conversas concluídas e ficha do convidado** (sc-173030). Se não for possível pôr a conversa em espera na web, o aviso cita o título da secção «Concluídas». Na ficha, «Conversa do convidado» e «Página do convidado» identificam a quem pertencem, tanto na web como na aplicação.
+
+- **Comparar planos** (sc-183694). Os nomes **Solo** e **Agency** mantêm a grafia. Em Comparar planos, use «lugar de equipa», como no glossário. A forma `many` leva «de» antes do nome.
+
+- **17 dez. 2026. Interrupção dos SMS numa resposta** (sc-173030, `web|mobile:eventMessages.textedStop|textedStopOn`). A linha de entrega diz «Enviou STOP por SMS». No editor de resposta, o aviso indica a data e a hora no fuso do evento e explica que enviar START permite voltar a receber SMS. Os comandos mantêm-se em maiúsculas.

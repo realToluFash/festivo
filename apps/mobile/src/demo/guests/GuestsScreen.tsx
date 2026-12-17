@@ -64,6 +64,7 @@ import {
   filterWord,
   inViewOf,
   refreshingAt,
+  draftNoticeOf,
   titleRowOf,
   chooseChanged,
 } from './GuestsModel.ts';
@@ -80,6 +81,7 @@ import {
   narrowing,
   sheetWordsIn,
 } from './GuestExportModel.ts';
+import { DraftNotice } from './DraftNotice.tsx';
 import { GuestsFailed, GuestsLoading, GuestsRows } from './GuestsList.tsx';
 import { pastedTextOf } from './PasteList.ts';
 import { GuestToast, GuestsCard, GuestsTitle, type Layout } from './GuestsParts.tsx';
@@ -189,6 +191,7 @@ export function GuestsScreen({
   const { t, i18n } = useTranslation();
   const titleRow = titleRowOf(state);
   const inPortuguese = titleRow.locale === 'pt';
+  const draftNotice = draftNoticeOf(state);
   const portuguese = useMemo(() => i18n.getFixedT('pt'), [i18n]);
   // sc-71821: on the phone Refreshing… keeps main's place beside Back where the pill stays whole, else it takes its own line under the heading.
   const [besideBack, setBesideBack] = useState(false);
@@ -480,7 +483,13 @@ export function GuestsScreen({
     <>
       <GuestsTitle
         layout={layout}
-        title={inPortuguese ? portuguese('eventNav.guests') : W.guests}
+        title={
+          draftNotice?.locale === 'fr'
+            ? i18n.getFixedT('fr')('eventNav.guests')
+            : inPortuguese
+              ? portuguese('eventNav.guests')
+              : W.guests
+        }
         plusLabel={inPortuguese ? portuguese('guestList.addGuest') : W.addGuest}
         plus={owner && phase !== 'loading' && !empty}
         onPlus={() => show('add', 'plus')}
@@ -512,6 +521,9 @@ export function GuestsScreen({
             : { node: refreshing, row: layout !== 'phone' }
         }
       />
+      {draftNotice != null && phase !== 'ok' && (
+        <DraftNotice locale={draftNotice.locale} onMakeLive={onMakeLive} />
+      )}
       {phase === 'loading' ? (
         <GuestsLoading cardHeight={layout === 'landscape' ? 140 : 180} />
       ) : phase === 'failed' ? (

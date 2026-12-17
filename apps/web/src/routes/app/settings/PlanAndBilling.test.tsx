@@ -312,9 +312,13 @@ describe('Plan and billing (sc-3934)', () => {
     signedIn();
     answering({
       plan: () => json({ ...PLAN, plan: 'free', interval: null, price: null, periodEnd: null }),
+      'billing-account': () => json({ ...ACCOUNT, countryCode: 'US' }),
       plans: () =>
         json({
           current: 'free',
+          billingCountry: 'US',
+          country: 'US',
+          sold: true,
           currency: 'USD',
           tax: { name: 'sales_tax', shown: 'plus' },
           features: [],
@@ -323,6 +327,8 @@ describe('Plan and billing (sc-3934)', () => {
               plan: 'agency',
               sales: 'self_serve',
               step: 'buy',
+              listPricePublished: true,
+              basePrice: { month: 12900, year: 129000 },
               price: { month: 12900, year: 129000 },
               limits: {},
               features: [],

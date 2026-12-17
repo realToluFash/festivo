@@ -84,9 +84,8 @@ import {
   codeInstead,
   factorRows,
   madeHere,
-  PASSKEY_ON,
   passkeyLead,
-  RECOVERY_INSTEAD,
+  recoveryInstead,
   removeAsk,
   removedLine,
   withoutFactor,
@@ -320,7 +319,7 @@ function SecurityPage({ start }: { start: SecurityStart }) {
     const passkey = madeHere(Platform.OS === 'ios', new Date(), visit);
     if (keyMode === 'add' && factors != null) {
       setFactors({ ...factors, passkeys: [passkey, ...factors.passkeys] });
-      done(addedLine('passkey', SAMPLE.email));
+      done(addedLine('passkey', SAMPLE.email, t));
       return;
     }
     setFactors({ app: null, passkeys: [passkey] });
@@ -412,10 +411,10 @@ function SecurityPage({ start }: { start: SecurityStart }) {
         return;
       case 'remove': {
         if (factors == null || removing == null) return;
-        const row = factorRows(factors, locale).find((each) => each.id === removing);
+        const row = factorRows(factors, locale, t).find((each) => each.id === removing);
         setFactors(withoutFactor(factors, removing));
         setRemoving(null);
-        done(row == null ? '' : removedLine(row, SAMPLE.email));
+        done(row == null ? '' : removedLine(row, SAMPLE.email, t));
         return;
       }
       case 'addPasskey':
@@ -435,7 +434,7 @@ function SecurityPage({ start }: { start: SecurityStart }) {
   const removingRow =
     factors == null || removing == null
       ? null
-      : (factorRows(factors, locale).find((each) => each.id === removing) ?? null);
+      : (factorRows(factors, locale, t).find((each) => each.id === removing) ?? null);
 
   const question = askOf(ask, {
     unlink:
@@ -444,7 +443,7 @@ function SecurityPage({ start }: { start: SecurityStart }) {
     newCodes: newCodesAsk(t),
     signOut: openedDevice == null ? null : signOutAsk(openedDevice.name, t),
     everywhere: others.length > 0 ? everywhereAsk(others.length, true, t) : null,
-    remove: removingRow == null ? null : removeAsk(removingRow, SAMPLE.email),
+    remove: removingRow == null ? null : removeAsk(removingRow, SAMPLE.email, t),
   });
 
   function confirmAsk(): void {
@@ -477,7 +476,7 @@ function SecurityPage({ start }: { start: SecurityStart }) {
 
   const proofs = proofAsks(proof ?? 'link', provider, sample, twoFactor, t);
   const changing = proof === 'remove' || proof === 'addPasskey' || proof === 'addApp';
-  const asks = changing ? { ...proofs, lead: changeLead(proof) } : proofs;
+  const asks = changing ? { ...proofs, lead: changeLead(proof, t) } : proofs;
   const confirmAsks =
     stage === 'password'
       ? { ...asks, code: false }
@@ -489,11 +488,11 @@ function SecurityPage({ start }: { start: SecurityStart }) {
             instead: null,
             ...(factors != null && codeInstead(factors) === 'recovery'
               ? {
-                  lead: changing ? asks.lead : RECOVERY_INSTEAD.lead,
+                  lead: changing ? asks.lead : recoveryInstead(t).lead,
                   codeHelp:
                     proof === 'turnOff'
-                      ? [RECOVERY_INSTEAD.help, asks.codeHelp].flat()
-                      : RECOVERY_INSTEAD.help,
+                      ? [recoveryInstead(t).help, asks.codeHelp].flat()
+                      : recoveryInstead(t).help,
                 }
               : {}),
           }
@@ -731,14 +730,14 @@ function SecurityPage({ start }: { start: SecurityStart }) {
           codesFor === 'addApp' && factors != null
             ? () => {
                 setFactors({ ...factors, app: new Date() });
-                done(addedLine('app', SAMPLE.email));
+                done(addedLine('app', SAMPLE.email, t));
               }
             : undefined
         }
         onFinished={() =>
           done(
             codesFor === 'passkey'
-              ? PASSKEY_ON
+              ? t('passkey.on')
               : codesFor === 'newCodes'
                 ? t('security.newCodesDone')
                 : t('security.twoFactorOn'),
@@ -750,7 +749,7 @@ function SecurityPage({ start }: { start: SecurityStart }) {
         open={screen === 'passkey'}
         mode={keyMode}
         unlock={unlock}
-        lead={passkeyLead(proof ?? 'link', SAMPLE.email)}
+        lead={passkeyLead(proof ?? 'link', SAMPLE.email, t)}
         startSheet={visit === 0 ? start.sheet : keyMode !== 'choose'}
         startRefused={visit === 0 && start.keyRefused}
         opener={opener}

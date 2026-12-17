@@ -335,6 +335,8 @@ export const PLAN_SAMPLES = {
   roomLeft: { listed: 80, picked: 14, places: 0 },
   overLimit: { listed: 80, picked: 23, places: 3 },
   limitRefused: { listed: 80, picked: 23, places: 3 },
+  /** sc-181860: the worked example's seven pasted rows, Tunde Ade's 2 places among them, onto 95 listed. */
+  pasted: { listed: 95, picked: 7, places: 0 },
 } as const;
 
 /** sc-169213: Ireti at 40 at 149 with three picked, while Soirely support has raised People per event from Free's 100 to 150. */

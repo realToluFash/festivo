@@ -9,6 +9,8 @@ set -e
 if [ "${1#-}" != "$1" ] || [ "$1" = frankenphp ]; then
 	php /app/bin/console app:minimum-app-versions:check --no-interaction
 	php /app/bin/console app:terms-in-force:check --no-interaction
+	# Country validation needs intl, which the Composer image's cache warmup lacks.
+	php /app/bin/console app:billing-countries:check --no-interaction
 	php /app/bin/console app:kitchen-copies:forget-gone --no-interaction
 fi
 

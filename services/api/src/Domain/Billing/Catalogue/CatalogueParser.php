@@ -85,16 +85,15 @@ final readonly class CatalogueParser
     private static function planTerms(mixed $terms): array
     {
         try {
+            $price = Type\shape(['month' => Type\uint(), 'year' => Type\uint()]);
             $plans = Type\dict(Type\string(), Type\shape([
                 'sales' => Type\backed_enum(PlanSales::class),
                 'limits' => Type\dict(Type\string(), Type\shape([
                     'kind' => Type\backed_enum(LimitKind::class),
                     'amount' => Type\union(Type\uint(), Type\literal_scalar(Allowance::UNLIMITED)),
                 ])),
-                'prices' => Type\dict(Type\string(), Type\shape([
-                    'month' => Type\uint(),
-                    'year' => Type\uint(),
-                ])),
+                'prices' => Type\dict(Type\string(), $price),
+                'tier_prices' => Type\optional(Type\shape(['B' => $price, 'C' => $price])),
                 'features' => Type\vec(Type\backed_enum(PlanFeature::class)),
                 'list_price_published' => Type\optional(Type\bool()),
                 'non_payment' => Type\optional(Type\shape([
@@ -126,6 +125,11 @@ final readonly class CatalogueParser
 
         foreach ($plans as $key => $plan) {
             self::known(null !== Plan::tryFrom($key), $key, 'plan');
+            $tierPrices = $plan['tier_prices'] ?? [];
+
+            if ([] !== $tierPrices && !Iter\contains([Plan::Solo->value, Plan::Agency->value], $key)) {
+                throw new CatalogueRefused('The ' . $key . ' plan does not have tier prices.');
+            }
 
             foreach (Vec\keys($plan['limits']) as $limit) {
                 self::known(null !== CatalogueLimit::tryFrom($limit), $limit, 'limit');
@@ -168,6 +172,7 @@ final readonly class CatalogueParser
                 null === ($plan['non_payment'] ?? null) ? null : new NonPayment($plan['non_payment']['retry_days'], $plan['non_payment']['read_only_days']),
                 $plan['support_override_days'] ?? null,
                 null === ($plan['trial'] ?? null) ? null : new TrialTerms($plan['trial']['days'], $plan['trial']['per_organisation'], $plan['trial']['extensions'], $plan['trial']['extension_days']),
+                Dict\map($tierPrices, static fn (array $price): Price => new Price($price['month'], $price['year'])),
             );
         }
 

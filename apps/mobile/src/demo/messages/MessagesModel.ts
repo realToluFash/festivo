@@ -327,6 +327,9 @@ export const MESSAGES_STATES = [
   'followGone',
   'reachedFewer',
   'pageOnlyGoneReached',
+  'followLastSend',
+  'followLastCheck',
+  'followRefused',
 ] as const;
 
 export type MessagesState = (typeof MESSAGES_STATES)[number];
@@ -634,6 +637,10 @@ export interface Messages {
   inviteGone?: boolean;
   /** sc-178356: how many of the guests Parking went to have since been removed or erased; a follow-up goes to the rest. */
   parkingGone?: number;
+  /** sc-184409: Parking's last guest is removed in another session as this press reaches Soirely: Send, or the check's Send. */
+  parkingLast?: 'send' | 'check' | undefined;
+  /** sc-184409: the follow-up Soirely refused because nobody was left, kept as typed under the refusal. */
+  followRefused?: string | undefined;
   /** sc-174692: Parking sent with no channel ticked, so it went on the guests' pages alone. */
   parkingPageOnly?: boolean;
   /** sc-4329: the day's Before you come in its place, and how its SMS and WhatsApp went. */
@@ -1550,6 +1557,10 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return { ...BASE, open: { kind: 'many', key: 'parking' }, parkingGone: 2 };
     case 'followGone':
       return { ...BASE, open: { kind: 'many', key: 'parking' }, parkingGone: PARKING_REACH.of };
+    case 'followLastSend':
+    case 'followLastCheck':
+    case 'followRefused':
+      return lastFollowUpStart(state);
     case 'reachedFewer':
       return { ...BASE, open: { kind: 'reached', of: 'parking' }, parkingGone: 2 };
     case 'pageOnlyGoneReached':
@@ -2150,6 +2161,46 @@ function uncancelled(m: Messages): Messages {
   return m.told === W.cancelled ? { ...m, told: null } : m;
 }
 
+/** sc-184409: the follow-up typed to Parking's one guest left. */
+export const LAST_FOLLOW_UP = 'The car park opens at 17:30. Use the north gate.';
+
+function lastFollowUpStart(
+  state: 'followLastSend' | 'followLastCheck' | 'followRefused',
+): Messages {
+  const one: Messages = {
+    ...BASE,
+    open: { kind: 'many', key: 'parking' },
+    parkingGone: PARKING_REACH.of - 1,
+    parkingLast: state === 'followLastCheck' ? 'check' : 'send',
+  };
+  const typed = reduce(reduce(one, { type: 'followUp', base: 'parking' }), {
+    type: 'body',
+    text: LAST_FOLLOW_UP,
+  });
+
+  if (state === 'followRefused') return refusedFollowUp(typed);
+
+  return state === 'followLastCheck' ? reduce(typed, { type: 'send' }) : typed;
+}
+
+/** sc-184409: Soirely's 409 for a follow-up with nobody left: the refusal said in the conversation, the draft kept, the composer off. */
+export function refusedFollowUp(m: Messages): Messages {
+  if (m.draft == null) return m;
+
+  return {
+    ...m,
+    parkingGone: PARKING_REACH.of,
+    parkingLast: undefined,
+    followRefused: m.draft.body,
+    draft: null,
+  };
+}
+
+/** Whether Soirely answers this press to Parking with sc-184409's 409. */
+export function lastGoesAt(m: Messages, at: 'send' | 'check'): boolean {
+  return m.parkingLast === at && m.thread?.base === 'parking' && m.draft != null;
+}
+
 function sendPressed(m: Messages, draft: Draft): Messages {
   if (m.soirelyStop != null && onSendPress(m.soirelyStop) === 'refuse')
     return refusedBy(
@@ -2285,6 +2336,7 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'send': {
       const draft = m.draft;
       if (m.closed != null || readsOnly(m) || draft == null || !canSend(draft)) return m;
+      if (lastGoesAt(m, 'send')) return refusedFollowUp(m);
       return sendPressed(unbeside(uncancelled(m)), draft);
     }
     case 'changeIt':
@@ -2311,6 +2363,13 @@ export function reduce(m: Messages, action: Action): Messages {
       );
     }
     case 'tick':
+      if (
+        lastGoesAt(m, 'check') &&
+        m.draft != null &&
+        answering(m.draft) &&
+        (m.draft.answerIn ?? 1) <= 1
+      )
+        return refusedFollowUp(m);
       return backFromEarlier({
         ...withDraft(m, tickDraft),
         ...(m.thread == null
@@ -2692,7 +2751,10 @@ export function sectionsOf(m: Messages): Sections {
   const changeDone = change != null && !changeMissed ? [many('change')] : [];
   const markedDone = m.manyDone[sent] == null ? [] : [many(sent)];
 
-  const waiting = mine.filter((one) => !isScheduled(one.draft) && !ended(one.draft));
+  // A delivered follow-up's conversation settles under Done with its reach (sc-182578).
+  const settled = (one: Own) =>
+    ended(one.draft) || (one.thread.earlier.length > 0 && one.draft.step === 'sent');
+  const waiting = mine.filter((one) => !isScheduled(one.draft) && !settled(one));
   const away = (one: Own) => isAway(m, one.id);
   const isNew = (one: Own) => one.thread.earlier.length === 0;
   const unsent = (one: Own) => isNew(one) && one.draft.step === 'write';
@@ -2717,7 +2779,7 @@ export function sectionsOf(m: Messages): Sections {
     done: [
       ...markedDone,
       ...changeDone,
-      ...mine.filter((one) => ended(one.draft)).map(own),
+      ...mine.filter(settled).map(own),
       ...m.done.filter((key) => key !== 'marta').map(guest),
       guest('marta'),
       ...(m.autoSent === true ? [many('auto')] : []),

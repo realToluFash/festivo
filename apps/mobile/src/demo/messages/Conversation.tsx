@@ -1238,6 +1238,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
         locked
         reason={talk.closed}
         follow={gone == null ? followCountOf(m, key) : gone.follow}
+        kept={key === 'parking' ? m.followRefused : undefined}
         onOpen={() => talk.onFollowUp(key)}
       />
     );

@@ -47,6 +47,8 @@ import {
   insteadOf,
   smsSampleOf,
   whatsAppLine,
+  FOLLOW_REFUSED_FOCUS,
+  lastGoesAt,
 } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
 import {
@@ -145,6 +147,11 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   const following = !isNew(draft.thread) || outsIn(inbox, draft.thread).length > 0;
 
   function send(): void {
+    if (lastGoesAt(inbox, 'send')) {
+      act({ kind: 'followRefused' });
+      focus(FOLLOW_REFUSED_FOCUS);
+      return;
+    }
     const said = refusalsOfDraft(current);
     const first = firstRefused(said);
     const why = refusalOf(current.to, event.book.groups);

@@ -13,12 +13,14 @@ export function CountryField({
   country,
   inputRef,
   className,
+  disabled,
   onChoose,
 }: {
   label: string;
   country: string;
   inputRef?: RefObject<HTMLInputElement | null>;
   className?: string;
+  disabled?: boolean;
   onChoose: (country: string) => void;
 }) {
   const { t } = useTranslation();
@@ -72,6 +74,7 @@ export function CountryField({
           aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
           autoComplete="off"
           spellCheck={false}
+          disabled={disabled}
           value={shown}
           onClick={() => setOpen(true)}
           onFocus={(event) => event.target.select()}

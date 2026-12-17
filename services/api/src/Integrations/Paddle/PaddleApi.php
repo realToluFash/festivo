@@ -87,7 +87,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
             ...(null === $account->getProviderTaxRef() ? [] : ['business_id' => $account->getProviderTaxRef()]),
             'currency_code' => $account->getCurrency(),
             'custom_data' => ['organisation_id' => $subscription->getOrganisation()->getId()->toRfc4122(), 'plan' => $plan->value],
-            'items' => self::items($plan, $price, $interval, $account->getCurrency()),
+            'items' => self::items($plan, $price, $interval, $account->getCurrency(), $account->getCountryCode()),
         ]);
 
         return Type\shape(['id' => Type\string()], true)->coerce($transaction)['id'];
@@ -312,7 +312,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     public function scheduleSolo(Subscription $subscription, Price $price, BillingInterval $interval, DateTimeImmutable $at): SubscriptionState
     {
         $updated = $this->call('PATCH', $this->subscriptionPath($subscription), [
-            'items' => self::items(Plan::Solo, $price, $interval, $subscription->getBillingAccount()->getCurrency()),
+            'items' => self::items(Plan::Solo, $price, $interval, $subscription->getBillingAccount()->getCurrency(), $subscription->getBillingAccount()->getCountryCode()),
             'custom_data' => [
                 ...self::subscriptionData($subscription, Plan::Agency),
                 'solo_at' => $at->format(\DATE_ATOM),
@@ -328,7 +328,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     public function keepAgency(Subscription $subscription, Price $price, BillingInterval $interval): SubscriptionState
     {
         $updated = $this->call('PATCH', $this->subscriptionPath($subscription), [
-            'items' => self::items(Plan::Agency, $price, $interval, $subscription->getBillingAccount()->getCurrency()),
+            'items' => self::items(Plan::Agency, $price, $interval, $subscription->getBillingAccount()->getCurrency(), $subscription->getBillingAccount()->getCountryCode()),
             'custom_data' => [...self::subscriptionData($subscription, Plan::Agency), 'solo_at' => null],
             'proration_billing_mode' => 'do_not_bill',
         ]);
@@ -372,13 +372,17 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         $customer = $this->customer($to);
         $interval = $subscription->getBillingInterval();
         $plan = Plan::Solo === $subscription->getScheduledPlan() ? Plan::Solo : $subscription->getPlan();
+        $keepsPrice = (Plan::Solo === $plan || Plan::Agency === $plan)
+            && $to->getCurrency() === $subscription->getBillingAccount()->getCurrency();
 
         $this->call('PATCH', $this->subscriptionPath($subscription), [
             'customer_id' => $customer,
             'address_id' => $this->address($customer, $to->getCountryCode()),
             'business_id' => $to->getProviderTaxRef(),
             'currency_code' => $to->getCurrency(),
-            ...(null === $price || null === $interval ? [] : ['items' => self::items($plan, $price, $interval, $to->getCurrency())]),
+            ...(null === $price || null === $interval || $keepsPrice ? [] : [
+                'items' => self::items($plan, $price, $interval, $to->getCurrency(), $to->getCountryCode()),
+            ]),
             'proration_billing_mode' => 'do_not_bill',
         ]);
     }
@@ -647,7 +651,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     private function agencyUpgrade(Subscription $subscription, Price $price, BillingInterval $interval): array
     {
         return [
-            'items' => self::items(Plan::Agency, $price, $interval, $subscription->getBillingAccount()->getCurrency()),
+            'items' => self::items(Plan::Agency, $price, $interval, $subscription->getBillingAccount()->getCurrency(), $subscription->getBillingAccount()->getCountryCode()),
             'custom_data' => self::subscriptionData($subscription, Plan::Agency),
             'proration_billing_mode' => 'prorated_immediately',
             'on_payment_failure' => 'prevent_change',
@@ -672,17 +676,23 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
                 $price,
                 BillingInterval::Year,
                 $subscription->getBillingAccount()->getCurrency(),
+                $subscription->getBillingAccount()->getCountryCode(),
             ),
             'proration_billing_mode' => 'prorated_immediately',
         ];
     }
 
     /** @return list<array<string, mixed>> */
-    private static function items(Plan $plan, Price $price, BillingInterval $interval, string $currency): array
+    private static function items(Plan $plan, Price $price, BillingInterval $interval, string $currency, ?string $country = null): array
     {
+        $purchase = null !== $country && (Plan::Solo === $plan || Plan::Agency === $plan)
+            ? ['custom_data' => ['purchased_price' => ['country' => $country, 'currency' => $currency, 'month' => $price->monthly, 'year' => $price->yearly]]]
+            : [];
+
         return [[
             'quantity' => 1,
             'price' => [
+                ...$purchase,
                 'description' => $plan->value . ' ' . $interval->value,
                 'unit_price' => [
                     'amount' => (string) (BillingInterval::Month === $interval ? $price->monthly : $price->yearly),

@@ -71,6 +71,17 @@ final readonly class PlanAndBillingController
         $currency = $subscription->getBillingAccount()->getCurrency();
         $price = null === $interval ? null : $this->catalogue->soldTo($subscription)->plan($subscription->getPlan())->price($currency);
 
+        $paid = $subscription->getPurchasedPrice();
+        $amount = match ($interval) {
+            BillingInterval::Month => $price?->monthly,
+            BillingInterval::Year => $price?->yearly,
+            null => null,
+        };
+
+        if (null !== $interval && null !== $paid && $paid['currency'] === $currency) {
+            $amount = $paid[$interval->value];
+        }
+
         $scheduled = $subscription->getScheduledPlan();
         $scheduledAt = $subscription->getScheduledAt();
 
@@ -79,8 +90,8 @@ final readonly class PlanAndBillingController
             'status' => $subscription->getStatus()->value,
             'invoiced' => SubscriptionSource::Invoice === $subscription->getSource(),
             'interval' => $interval?->value,
-            'price' => null === $price || null === $interval ? null : [
-                'amount' => BillingInterval::Month === $interval ? $price->monthly : $price->yearly,
+            'price' => null === $amount ? null : [
+                'amount' => $amount,
                 'currency' => $currency,
             ],
             'periodEnd' => $subscription->getPeriodEnd()?->format(\DATE_ATOM),

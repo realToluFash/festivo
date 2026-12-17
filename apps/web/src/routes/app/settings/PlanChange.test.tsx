@@ -63,6 +63,9 @@ const AMOUNTS = { email: 2500, assistantDrafts: 5, storageBytes: 2_000_000_000, 
 
 const COMPARISON = {
   current: 'free',
+  billingCountry: 'US',
+  country: 'US',
+  sold: true,
   currency: 'USD',
   tax: { name: 'sales_tax', shown: 'plus' },
   features: ['audit_log'],
@@ -73,6 +76,7 @@ const COMPARISON = {
       sales: 'self_serve',
       listPricePublished: true,
       price: { month: 0, year: 0 },
+      basePrice: { month: 0, year: 0 },
       limits: { liveEvents: 2, peoplePerEvent: 100, teamSeats: 3, ...AMOUNTS },
       features: [],
       changes: null,
@@ -83,6 +87,7 @@ const COMPARISON = {
       sales: 'contract',
       listPricePublished: true,
       price: { month: 24900, year: 249000 },
+      basePrice: { month: 24900, year: 249000 },
       limits: { liveEvents: null, peoplePerEvent: null, teamSeats: null, ...AMOUNTS },
       features: ['audit_log'],
       changes: {
@@ -102,15 +107,16 @@ const COMPARISON = {
   ],
 };
 
-function answering(plan: unknown, more: Record<string, () => Response> = {}) {
+function answering(plan: unknown, more: Record<string, (url: URL) => Response> = {}) {
   const sent: string[] = [];
 
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-    const path = new URL(String(input)).pathname;
+    const url = new URL(String(input));
+    const path = url.pathname;
     const call = `${init?.method ?? 'GET'} ${path.split('/billing/')[1] ?? path}`;
     sent.push(call);
     const answer = more[call];
-    if (answer != null) return answer();
+    if (answer != null) return answer(url);
     if (call === 'GET plan') return json(plan);
     if (call === 'GET plans') return json(COMPARISON);
     throw new TypeError('Failed to fetch');
@@ -174,6 +180,128 @@ describe('Plan and billing › changing plan (sc-3935)', () => {
     expect(within(dialog).queryByText(/^Prices include/u)).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Talk to us' })).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: 'Upgrade' })).toBeNull();
+  });
+
+  it.each([
+    { name: 'Kenya', country: 'KE', currency: 'USD', sold: true, month: 2500, confirms: false },
+    {
+      name: 'United Kingdom',
+      country: 'GB',
+      currency: 'GBP',
+      sold: true,
+      month: 3900,
+      confirms: true,
+    },
+    { name: 'Russia', country: 'RU', currency: 'USD', sold: false, month: null, confirms: true },
+  ])('handles Buy Solo when the picker is on $name', async (choice) => {
+    signedIn();
+    const solo = {
+      ...COMPARISON.plans[0],
+      plan: 'solo',
+      step: 'buy',
+      basePrice: { month: 2500, year: 25000 },
+      price: { month: 2688, year: 26875 },
+    };
+    const sent = answering(FREE, {
+      'GET plans': (url) => {
+        const billing = url.searchParams.get('country') == null;
+        const basePrice =
+          choice.month == null ? null : { month: choice.month, year: choice.month * 10 };
+        return json({
+          ...COMPARISON,
+          billingCountry: 'NG',
+          country: billing ? 'NG' : choice.country,
+          currency: billing ? 'USD' : choice.currency,
+          sold: billing || choice.sold,
+          tax: { name: 'vat', shown: 'included' },
+          plans: [...COMPARISON.plans, billing ? solo : { ...solo, price: basePrice, basePrice }],
+        });
+      },
+      'POST checkout': () => json({ checkout: { transactionId: 'txn_solo' } }, 201),
+    });
+    open('?plans=compare');
+
+    const picker = await screen.findByRole('combobox', { name: 'Country' });
+    expect(picker).toHaveProperty('value', 'Nigeria');
+    fireEvent.change(picker, { target: { value: choice.name } });
+    fireEvent.click(await screen.findByRole('option', { name: choice.name }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Buy Solo' }));
+
+    if (choice.confirms) {
+      const ask = await screen.findByRole('alertdialog', {
+        name: 'The price for your billing address',
+      });
+      expect(within(ask).getByText('$26.88 a month')).toBeTruthy();
+      expect(sent).not.toContain('POST checkout');
+      fireEvent.click(within(ask).getByRole('button', { name: 'Continue to payment' }));
+    }
+
+    await waitFor(() => expect(sent).toContain('POST checkout'));
+  });
+
+  it('keeps the comparison visible when a country lookup fails and retries that country', async () => {
+    signedIn();
+    const solo = {
+      ...COMPARISON.plans[0],
+      plan: 'solo',
+      step: 'buy',
+      basePrice: { month: 3400, year: 34000 },
+      price: { month: 3400, year: 34000 },
+    };
+    const billing = { ...COMPARISON, plans: [...COMPARISON.plans, solo] };
+    const lookup = vi
+      .fn()
+      .mockImplementationOnce(() => new Response(null, { status: 503 }))
+      .mockImplementationOnce(() => json({ ...billing, country: 'BR' }));
+    answering(FREE, {
+      'GET plans': (url) => (url.searchParams.get('country') === 'BR' ? lookup() : json(billing)),
+    });
+    open('?plans=compare');
+
+    const picker = await screen.findByRole('combobox', { name: 'Country' });
+    expect(button('Buy Solo')).not.toBeNull();
+    fireEvent.change(picker, { target: { value: 'Brazil' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'Brazil' }));
+
+    expect(screen.getByText('Loading the prices for Brazil…')).toBeTruthy();
+    expect(
+      await screen.findByText(
+        'The prices for Brazil did not load. Try again, or choose another country.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole('table')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /^What changes/u })).toBeTruthy();
+    expect(button('Buy Solo')).toBeNull();
+    const dialog = screen.getByRole('dialog', { name: 'Compare plans' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('button', { name: 'Buy Solo' })).toBeTruthy();
+    expect(lookup).toHaveBeenCalledTimes(2);
+  });
+
+  it('hides Buy when the billing country has no price for the plan', async () => {
+    signedIn();
+    const solo = {
+      ...COMPARISON.plans[0],
+      plan: 'solo',
+      step: 'buy',
+      price: null,
+      basePrice: null,
+    };
+    answering(FREE, {
+      'GET plans': () =>
+        json({
+          ...COMPARISON,
+          billingCountry: 'RU',
+          country: 'RU',
+          sold: false,
+          plans: [...COMPARISON.plans, solo],
+        }),
+    });
+    open('?plans=compare');
+
+    expect(await screen.findByRole('columnheader', { name: 'Solo' })).toBeTruthy();
+    expect(button('Buy Solo')).toBeNull();
   });
 
   it('names the tax under the table where the prices include it', async () => {

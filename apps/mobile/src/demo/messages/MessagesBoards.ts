@@ -249,6 +249,18 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'who it reached, no channel, nobody left',
     'To all guests · on their page · the day and time; then No recipients remain on the guest list',
   ],
+  followLastSend: [
+    'a follow-up, its last guest removed as Send is pressed',
+    'Typed to 1 guest; Send is refused: There is nobody left to send a follow-up to.',
+  ],
+  followLastCheck: [
+    'a follow-up, its last guest removed while the check is open',
+    'Send to 1 person is refused; the check closes with no countdown',
+  ],
+  followRefused: [
+    'a follow-up refused, nobody left',
+    'The reason over the composer, the draft kept, Write a follow-up and Send off',
+  ],
   sentReached: ['who it reached, just sent', 'Reached 38 of 96 so far, filling in'],
   notMatched: ['a sender not matched', 'm.dubois@orange.fr, and Choose the guest'],
   matchPicker: ['who is this?', 'Camille Dubois picked, This is Camille Dubois'],
@@ -415,9 +427,9 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   noticeStoppedWhatsApp: [
     'refused: stopped WhatsApp',
-    'Lucía Ortega stopped WhatsApp · 08:15; Email or SMS',
+    'Lucía Ortega stopped WhatsApp; Email or SMS',
   ],
-  noticeStopped: ['refused: texted STOP', 'Kwame Mensah stopped texts · 21:40; Email'],
+  noticeStopped: ['refused: texted STOP', 'Kwame Mensah stopped receiving SMS; Email'],
   noticeBouncing: [
     'refused: address bouncing, none left',
     'Inês Duarte: Address is bouncing; no other channel',
@@ -449,7 +461,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'the notice waits: asking past the hourly limit',
     'Not sent. Try again at the minute.',
   ],
-  textsBackOn: ['texts back on after START', 'Kwame Mensah started texts again · 08:30'],
+  textsBackOn: ['texts back on after START', 'Kwame Mensah started receiving SMS again'],
   attachmentsNotKept: [
     'attachments not kept',
     'Camille Dubois: a later email · 2 attachments not kept',

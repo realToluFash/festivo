@@ -85,6 +85,35 @@ final class PlanChangeTest extends ApiTestCase
     }
 
     #[Test]
+    public function comparingInAnotherCountryChangesTheQuoteAndKeepsBillingActions(): void
+    {
+        $this->signIn($this->owner);
+        $this->paddle(new MockResponse('', ['http_code' => 503]));
+
+        foreach ([
+            ['BR', true, 'USD', ['month' => 3400, 'year' => 34000]],
+            ['RU', false, 'USD', null],
+        ] as [$country, $sold, $currency, $basePrice]) {
+            $this->client->request('GET', $this->path('plans?country=' . $country));
+            self::assertResponseIsSuccessful();
+            $comparison = Json\typed((string) $this->client->getResponse()->getContent(), Type\shape([
+                'billingCountry' => Type\string(),
+                'country' => Type\string(),
+                'sold' => Type\bool(),
+                'currency' => Type\string(),
+                'plans' => Type\vec(Type\dict(Type\string(), Type\mixed())),
+            ], true));
+            self::assertSame(['GB', $country, $sold, $currency], [
+                $comparison['billingCountry'], $comparison['country'], $comparison['sold'], $comparison['currency'],
+            ]);
+            self::assertSame(['solo', 'buy', $basePrice, $basePrice], [
+                $comparison['plans'][1]['plan'], $comparison['plans'][1]['step'],
+                $comparison['plans'][1]['basePrice'], $comparison['plans'][1]['price'],
+            ]);
+        }
+    }
+
+    #[Test]
     public function onlyBillingManageComparesAsksOrChanges(): void
     {
         $this->signIn($this->member('admin@ire.events', SeededRole::Admin));

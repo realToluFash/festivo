@@ -15,11 +15,19 @@ runs:
       env:
         MIRROR: https://mirror.gcr.io
       run: |
+        set -euo pipefail
         daemon=/etc/docker/daemon.json
         current="$(sudo cat "$daemon" 2>/dev/null || echo '{}')"
         jq --arg m "$MIRROR" '.["registry-mirrors"] = [$m]' <<<"$current" | sudo tee "$daemon" >/dev/null
         sudo systemctl restart docker
+        if ! timeout 60 sh -c 'until docker info > /dev/null 2>&1; do sleep 1; done'; then
+          echo "::error::Docker did not come back within 60s after adding the mirror"
+          sudo journalctl -u docker --no-pager -n 50 || true
+          exit 1
+        fi
         docker info --format '{{json .RegistryConfig.Mirrors}}'
         config="$RUNNER_TEMP/buildkitd.toml"
         printf '[registry."docker.io"]\n  mirrors = ["%s"]\n' "${MIRROR#https://}" > "$config"
+        mkdir -p ~/.docker/buildx
+        cp "$config" ~/.docker/buildx/buildkitd.default.toml
         echo "buildkitd-config=$config" >> "$GITHUB_OUTPUT"
