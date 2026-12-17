@@ -366,7 +366,9 @@ describe('Make live’s offer with Reminders to answer by WhatsApp (sc-181859)',
       }) as HTMLInputElement;
 
       expect(whatsApp.checked).toBe(false);
-      expect(within(offer).getByText('Up to about 14 credits if nobody answers.')).toBeDefined();
+      expect(
+        within(offer).getByText('Up to about 14 credits for WhatsApp reminders.'),
+      ).toBeDefined();
       fireEvent.click(whatsApp);
       expect(whatsApp.checked).toBe(true);
       expect(sms.checked).toBe(false);
@@ -380,7 +382,7 @@ describe('Make live’s offer with Reminders to answer by WhatsApp (sc-181859)',
 
     expect(
       within(offer).getByText(
-        'Without WhatsApp, 1 guest with no email address will miss these reminders.',
+        'Without WhatsApp, 1 guest with no usable email address will miss these reminders.',
       ),
     ).toBeDefined();
   });

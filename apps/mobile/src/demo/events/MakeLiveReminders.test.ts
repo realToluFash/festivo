@@ -137,22 +137,22 @@ describe('Make live’s offer asks to send Reminders to answer by WhatsApp, unti
   it('shows its own checkbox under SMS’s where guests go by WhatsApp, with no missed sentence while each has an email', () => {
     expect(whatsAppTickIn('makeLiveOfferWhatsApp')).toEqual({
       label: 'Also send Reminders to answer by WhatsApp',
-      cost: 'Up to about 14 credits if nobody answers.',
+      cost: 'Up to about 14 credits for WhatsApp reminders.',
       missed: null,
     });
     expect(tickIn('makeLiveOfferWhatsApp')?.cost).toBe('Up to about 8 credits if nobody answers.');
     expect(whatsAppTickIn('makeLiveOfferWhatsAppOnly')?.cost).toBe(
-      'Up to about 16 credits if nobody answers.',
+      'Up to about 16 credits for WhatsApp reminders.',
     );
     expect(tickIn('makeLiveOfferWhatsAppOnly')).toBeNull();
     expect(whatsAppTickIn('makeLiveOfferWhatsAppWaits')?.cost).toBe(
-      'Up to about 14 credits if nobody answers.',
+      'Up to about 14 credits for WhatsApp reminders.',
     );
   });
 
   it('says who would miss them: guests invited by WhatsApp with no email address, never an SMS guest', () => {
     expect(whatsAppTickIn('makeLiveOfferWhatsAppNoEmail')?.missed).toBe(
-      'Without WhatsApp, 1 guest with no email address will miss these reminders.',
+      'Without WhatsApp, 1 guest with no usable email address will miss these reminders.',
     );
     expect(tickIn('makeLiveOfferWhatsAppNoEmail')).toEqual({
       label: 'Also send Reminders to answer by SMS',

@@ -151,7 +151,7 @@ export const AW = {
   heading: 'Automatic messages',
   draft: 'These are off while the event is a draft, and turn on when you publish it.',
   footer:
-    'Each guest gets these by email, text or both, as their invitation went, and by email if it went another way. Every message sent appears in All messages, with who it reached.',
+    'Automatic messages follow how each guest was invited. SMS and WhatsApp are used only when enabled for that message. Email can be used as a fallback. See who each message reached in All messages.',
   reminders: 'Reminders to answer',
   before: 'Before you come',
   remindersWhen:
@@ -226,12 +226,14 @@ export const REMINDER_SMS = {
 /** The card's own view-only reason (pm, 29 Nov, #107780), in [en]'s words (#107785). */
 export const NO_SWITCH = 'Only someone who can change Messages can turn these on or off.';
 
-/** sc-181859's host words: pm's working labels and the SMS sentences' shape, until [l10n] settles them (#188502). */
+/** sc-181859's estimate and missed-guest sentence in [l10n]'s settled words (#188510); the figure's loading, unavailable and saved-ask lines are still proposed. */
 export const WA_WORDS = {
-  tickMissed_one: 'Without WhatsApp, {n} guest with no email address will miss these reminders.',
-  tickMissed_other: 'Without WhatsApp, {n} guests with no email address will miss these reminders.',
-  line_one: 'Reminders to answer by WhatsApp use up to about {count} credit if nobody answers.',
-  line_other: 'Reminders to answer by WhatsApp use up to about {count} credits if nobody answers.',
+  tickMissed_one:
+    'Without WhatsApp, {n} guest with no usable email address will miss these reminders.',
+  tickMissed_other:
+    'Without WhatsApp, {n} guests with no usable email address will miss these reminders.',
+  estimate_one: 'Up to about {count} credit for WhatsApp reminders.',
+  estimate_other: 'Up to about {count} credits for WhatsApp reminders.',
   figureLoading: 'Working out credits…',
   figureUnavailable: 'Credits can’t be worked out just now.',
   savedAsk_one: '1 guest who chose when to be asked again still gets it on {date}.',
@@ -576,17 +578,14 @@ export function whatsAppCheck(
   manage = true,
 ): { line: string | null; tick: RemindersTick | null } {
   if (!remindersOn || !manage || count <= 0) return { line: null, tick: null };
-  if (whatsAppOn)
-    return {
-      line: fill(count === 1 ? WA_WORDS.line_one : WA_WORDS.line_other, { count }),
-      tick: null,
-    };
+  const estimate = fill(count === 1 ? WA_WORDS.estimate_one : WA_WORDS.estimate_other, { count });
+  if (whatsAppOn) return { line: estimate, tick: null };
 
   return {
     line: null,
     tick: {
       label: AW.tickWhatsApp,
-      cost: fill(count === 1 ? AW.tickCost_one : AW.tickCost_other, { count }),
+      cost: estimate,
       missed:
         missed <= 0
           ? null

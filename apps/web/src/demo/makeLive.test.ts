@@ -313,7 +313,7 @@ describe('Make live sends WhatsApp in place of the text (sc-45251)', () => {
       whatsAppReminders: null,
       whatsAppTick: {
         label: 'Also send Reminders to answer by WhatsApp',
-        cost: 'Up to about 14 credits if nobody answers.',
+        cost: 'Up to about 14 credits for WhatsApp reminders.',
         missed: null,
       },
     });
@@ -397,7 +397,7 @@ function tickOf(count: number) {
 describe('The offer’s own WhatsApp checkbox for Reminders to answer (sc-181859)', () => {
   const waTick = (count: number, missed: string | null = null) => ({
     label: 'Also send Reminders to answer by WhatsApp',
-    cost: `Up to about ${count} credits if nobody answers.`,
+    cost: `Up to about ${count} credits for WhatsApp reminders.`,
     missed,
   });
 
@@ -418,7 +418,7 @@ describe('The offer’s own WhatsApp checkbox for Reminders to answer (sc-181859
   it('names the guests by WhatsApp with no email address who would miss the reminders', () => {
     expect(offered('makeLiveOfferWhatsAppNoEmail').missedWhatsApp).toBe(1);
     expect(costOf(offered('makeLiveOfferWhatsAppNoEmail')).whatsAppTick?.missed).toBe(
-      'Without WhatsApp, 1 guest with no email address will miss these reminders.',
+      'Without WhatsApp, 1 guest with no usable email address will miss these reminders.',
     );
   });
 

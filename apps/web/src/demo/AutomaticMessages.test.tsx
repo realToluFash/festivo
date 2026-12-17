@@ -42,7 +42,7 @@ describe('/demo/automatic-messages (sc-3974)', () => {
     expect(screen.getByText('Next on Friday, Dec 18, to 9 guests as things stand.')).toBeTruthy();
     expect(
       screen.getAllByText(
-        /by email, text or both, as their invitation went, and by email if it went another way\./,
+        /SMS and WhatsApp are used only when enabled for that message\. Email can be used as a fallback\./,
       ),
     ).toHaveLength(1);
   });

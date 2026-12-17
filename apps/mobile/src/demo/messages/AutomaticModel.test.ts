@@ -199,7 +199,7 @@ describe('Automatic messages (sc-3974)', () => {
 
   it('closes with one footer on how each guest is reached, as the web does (sc-112821)', () => {
     expect(AW.footer).toBe(
-      'Each guest gets these by email, text or both, as their invitation went, and by email if it went another way. Every message sent appears in All messages, with who it reached.',
+      'Automatic messages follow how each guest was invited. SMS and WhatsApp are used only when enabled for that message. Email can be used as a fallback. See who each message reached in All messages.',
     );
   });
 
@@ -599,12 +599,12 @@ describe('Reminders to answer by WhatsApp (sc-181859)', () => {
   it('shows the checkbox while off, the line while on, and neither at 0, with reminders off or without messages.manage', () => {
     expect(whatsAppCheck(12, 1, true, false).tick).toEqual({
       label: 'Also send Reminders to answer by WhatsApp',
-      cost: 'Up to about 12 credits if nobody answers.',
-      missed: 'Without WhatsApp, 1 guest with no email address will miss these reminders.',
+      cost: 'Up to about 12 credits for WhatsApp reminders.',
+      missed: 'Without WhatsApp, 1 guest with no usable email address will miss these reminders.',
     });
     expect(whatsAppCheck(12, 0, true, false).tick?.missed).toBeNull();
     expect(whatsAppCheck(12, 0, true, true)).toEqual({
-      line: 'Reminders to answer by WhatsApp use up to about 12 credits if nobody answers.',
+      line: 'Up to about 12 credits for WhatsApp reminders.',
       tick: null,
     });
     const none = { line: null, tick: null };

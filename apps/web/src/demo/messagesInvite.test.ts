@@ -354,8 +354,8 @@ describe('the check’s own WhatsApp checkbox for Reminders to answer (sc-181859
     expect(mixed.tick?.label).toBe('Also send Reminders to answer by SMS');
     expect(mixed.whatsAppTick).toEqual({
       label: 'Also send Reminders to answer by WhatsApp',
-      cost: 'Up to about 13 credits if nobody answers.',
-      missed: 'Without WhatsApp, 1 guest with no email address will miss these reminders.',
+      cost: 'Up to about 13 credits for WhatsApp reminders.',
+      missed: 'Without WhatsApp, 1 guest with no usable email address will miss these reminders.',
     });
   });
 
@@ -370,9 +370,7 @@ describe('the check’s own WhatsApp checkbox for Reminders to answer (sc-181859
     const on = seeded('inviteCheckRemindersWhatsApp');
 
     expect(on.whatsAppTick).toBeNull();
-    expect(on.whatsAppReminders).toBe(
-      'Reminders to answer by WhatsApp use up to about 15 credits if nobody answers.',
-    );
+    expect(on.whatsAppReminders).toBe('Up to about 15 credits for WhatsApp reminders.');
     expect(on.tick?.label).toBe('Also send Reminders to answer by SMS');
     expect(seeded('inviteCheckRemindersBoth').tick).toBeNull();
     expect(seeded('inviteCheckRemindersBoth').reminders).not.toBeNull();

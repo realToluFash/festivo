@@ -558,12 +558,12 @@ describe('Reminders to answer by WhatsApp (sc-181859)', () => {
   it('shows the checkbox while off, the line while on, and neither at 0, with reminders off or without messages.manage', () => {
     expect(whatsAppCheck(12, 1, true, false).tick).toEqual({
       label: 'Also send Reminders to answer by WhatsApp',
-      cost: 'Up to about 12 credits if nobody answers.',
-      missed: 'Without WhatsApp, 1 guest with no email address will miss these reminders.',
+      cost: 'Up to about 12 credits for WhatsApp reminders.',
+      missed: 'Without WhatsApp, 1 guest with no usable email address will miss these reminders.',
     });
     expect(whatsAppCheck(12, 0, true, false).tick?.missed).toBeNull();
     expect(whatsAppCheck(12, 0, true, true)).toEqual({
-      line: 'Reminders to answer by WhatsApp use up to about 12 credits if nobody answers.',
+      line: 'Up to about 12 credits for WhatsApp reminders.',
       tick: null,
     });
     const none = { line: null, tick: null };
