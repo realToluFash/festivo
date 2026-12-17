@@ -1,3 +1,4 @@
+# sc-163997 (qa3): an email-only send shows no SMS checkbox. Needs ${EMAILONLY} (a fresh Draft, setting off, Reminders to answer on, every guest email-only), ${ORIENT}, ${LAYOUT}, ${METRO_URL}. Makes the event live, so the Draft is used up.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -23,6 +24,8 @@ appId: host.exp.Exponent
     visible:
       id: 'events.makeLive.keep'
     timeout: 10000
+- assertNotVisible:
+    id: 'events.makeLive.remindersTick'
 - takeScreenshot: makeliveoffer-${LAYOUT}-emailonly-product
 - tapOn:
     id: 'events.makeLive.keep'

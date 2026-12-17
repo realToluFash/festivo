@@ -1,3 +1,4 @@
+# sc-163997 (qa3): the box starts unticked and the tap ticks it. Needs ${OFFER} (a fresh Draft, setting off, Reminders to answer on, guests with email and SMS), ${ORIENT}, ${LAYOUT}, ${METRO_URL}. Makes the event live, so the Draft is used up.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -23,14 +24,16 @@ appId: host.exp.Exponent
     visible:
       id: 'events.makeLive.keep'
     timeout: 10000
+- assertVisible:
+    id: 'events.makeLive.remindersTick'
+    checked: false
 - takeScreenshot: makeliveoffer-${LAYOUT}-offer-product
 - tapOn:
     id: 'events.makeLive.remindersTick'
 - waitForAnimationToEnd
-- extendedWaitUntil:
-    visible:
-      id: 'events.makeLive.remindersTick'
-    timeout: 10000
+- assertVisible:
+    id: 'events.makeLive.remindersTick'
+    checked: true
 - takeScreenshot: makeliveoffer-${LAYOUT}-ticked-product
 - tapOn:
     id: 'events.makeLive.keep'

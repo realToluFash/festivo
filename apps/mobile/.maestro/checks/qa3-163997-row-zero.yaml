@@ -1,3 +1,4 @@
+# sc-163997 (qa3): a figure of 0 is not shown on the row. Needs ${L3} (a live event with 0 credits, signed in as an editor), ${ORIENT}, ${LAYOUT}, ${METRO_URL}.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -21,4 +22,6 @@ appId: host.exp.Exponent
     visible:
       id: 'auto.row.reminders'
     timeout: 10000
+- assertNotVisible:
+    id: 'auto.remindersSms.credits'
 - takeScreenshot: automatic-${LAYOUT}-zero-product

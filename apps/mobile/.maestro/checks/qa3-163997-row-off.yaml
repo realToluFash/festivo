@@ -1,3 +1,4 @@
+# sc-163997 (qa3): the Reminders to answer row with the switch off shows its credit figure. Needs ${L1} (a live event, switch off, credits above 0, signed in as an editor), ${ORIENT}, ${LAYOUT}, ${METRO_URL}.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -21,4 +22,6 @@ appId: host.exp.Exponent
     visible:
       id: 'auto.row.reminders'
     timeout: 10000
+- assertVisible:
+    id: 'auto.remindersSms.credits'
 - takeScreenshot: automatic-${LAYOUT}-off-product
