@@ -339,6 +339,12 @@ export const PLAN_SAMPLES = {
   pasted: { listed: 95, picked: 7, places: 0 },
 } as const;
 
+/** sc-181860: Ireti at 40 as if Ire Events were on Enterprise and the event near the 10,000 ceiling; the same picks and pasted rows as the plan wall. */
+export const PLAN_CEILING = {
+  picked: { listed: 9_980, picked: 23, places: 3 },
+  pasted: { listed: 9_995, picked: 7, places: 0 },
+} as const;
+
 /** sc-169213: Ireti at 40 at 149 with three picked, while Soirely support has raised People per event from Free's 100 to 150. */
 export const PLAN_RAISED = {
   listed: 149,
