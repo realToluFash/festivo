@@ -399,23 +399,10 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     expect(demo).toContain("labelledStacked: { flexDirection: 'column' },");
   });
 
-  it('puts Undo on its own line under the message after Accept from the accessibility sizes', () => {
-    const said = demo.slice(
-      demo.indexOf('function SaidView('),
-      demo.indexOf('export function SeatTalk('),
-    );
-    expect(said).toContain('const stacked = atAccessibilitySizes(fontScale);');
-    expect(said).toContain('stacked && styles.saidStacked');
-    expect(demo).toContain("saidStacked: { flexDirection: 'column', alignItems: 'flex-start' },");
-  });
-
-  it('keeps the tick by the first line of the message after Accept from the accessibility sizes', () => {
-    const said = demo.slice(
-      demo.indexOf('function SaidView('),
-      demo.indexOf('export function SeatTalk('),
-    );
-    expect(said).toContain('stacked ? styles.saidWordsStacked : styles.grow');
-    expect(demo).toContain("saidWordsStacked: { alignItems: 'flex-start' },");
+  it('renders the accepted message with the product receipt and shows Undo while available', () => {
+    expect(demo).toContain("from '../../components/assistant/SeatReceipt.tsx'");
+    expect(demo).toContain('<SeatReceipt');
+    expect(demo).toContain('onUndo={seat.said.key != null ? seat.undo : null}');
   });
 
   it('renders the demo table header and pending status with the product components', () => {

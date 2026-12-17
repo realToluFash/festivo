@@ -11,6 +11,7 @@ import {
 import { type LayoutChangeEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SeatReceipt } from '../../components/assistant/SeatReceipt.tsx';
 import {
   SEAT_SMALL_LINE_HEIGHT,
   SEAT_SMALL_TEXT_SIZE,
@@ -572,30 +573,6 @@ function CardView({
   );
 }
 
-/** The message after Accept or Accept all, inline under the card, so Undo can be off offline as the card's buttons are; from the accessibility sizes Undo takes its own line under the message (sc-147449, QA #184981). */
-function SaidView({ said, seat, off }: { said: Said; seat: SeatAssist; off: boolean }) {
-  const { fontScale } = useWindowDimensions();
-  const stacked = atAccessibilitySizes(fontScale);
-  return (
-    <View style={[styles.said, stacked && styles.saidStacked]} testID="seat.said">
-      <View style={[styles.saidWords, stacked ? styles.saidWordsStacked : styles.grow]}>
-        <Glyph name="tick" size={16} ink={tokens.colorInk} weight={2.4} />
-        <View style={styles.grow}>
-          <Small strong>{said.words}</Small>
-        </View>
-      </View>
-      {said.key != null && (
-        <TextAction
-          label={(seat.start.fr ? SP_FR : SP).undo}
-          off={off}
-          onPress={seat.undo}
-          testID="seat.undo"
-        />
-      )}
-    </View>
-  );
-}
-
 export function SeatTalk({ seat }: { seat: SeatAssist }) {
   const { width } = useWindowDimensions();
   const assistant = useAssistant();
@@ -614,7 +591,15 @@ export function SeatTalk({ seat }: { seat: SeatAssist }) {
         : seat.card != null && (
             <View style={styles.answer}>
               <CardView card={seat.card} seat={seat} off={off} wide={width >= 600} />
-              {seat.said != null && <SaidView said={seat.said} seat={seat} off={off} />}
+              {seat.said != null && (
+                <SeatReceipt
+                  words={seat.said.words}
+                  undoLabel={(seat.start.fr ? SP_FR : SP).undo}
+                  onUndo={seat.said.key != null ? seat.undo : null}
+                  off={off}
+                  testID="seat.said"
+                />
+              )}
               <Text
                 size={14}
                 weight="semibold"
@@ -823,23 +808,6 @@ const styles = StyleSheet.create({
   cardActs: { gap: tokens.spaceSm },
   cardActsRow: { flexDirection: 'row', flexWrap: 'wrap' },
   cardActsStack: { flexDirection: 'column' },
-  said: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: tokens.spaceSm,
-    padding: tokens.spaceMd,
-    borderRadius: tokens.radiusRow,
-    backgroundColor: tokens.colorInset,
-  },
-  saidStacked: { flexDirection: 'column', alignItems: 'flex-start' },
-  saidWords: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceSm,
-    alignSelf: 'stretch',
-  },
-  saidWordsStacked: { alignItems: 'flex-start' },
   chips: { gap: tokens.spaceXxs, alignItems: 'flex-start' },
   bar: {
     position: 'absolute',
