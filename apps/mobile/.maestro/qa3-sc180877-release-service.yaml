@@ -1,0 +1,11 @@
+# sc-180877: on the release build, sign in and leave ${EV} on Service, in ${VIEW} (plan or list), for keys sent with adb. Vars: EMAIL, PASSWORD, EV, VIEW.
+appId: com.soirely.app
+---
+- runFlow: release-sign-in.yaml
+- openLink: soirely://events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.service' }
+- extendedWaitUntil: { visible: { id: 'room.view.${VIEW}' }, timeout: 30000 }
+- tapOn: { id: 'room.view.${VIEW}' }
+- waitForAnimationToEnd
+- takeScreenshot: service-${VIEW}
