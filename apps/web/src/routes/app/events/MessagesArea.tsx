@@ -26,6 +26,7 @@ import {
   type PickableGuest,
   cancelAnswered,
   cancelRefusal,
+  followUpRefusalOf,
   guestMessageTitle,
   realtimeTopic,
 } from '@soirely/api-client';
@@ -69,7 +70,9 @@ import {
   dayLineWords,
   rowWhen,
   followUpBusy,
+  clearRestoredFollowUp,
   followUpRecipientCount,
+  type FollowUpRefusal,
   listFormat,
   messageDayAt,
   notSentKey,
@@ -427,6 +430,10 @@ export function MessagesArea({
   const [list, setList] = useState<ListLoad>({ kind: 'loading' });
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
   const [missed, setMissed] = useState<Missed | null>(null);
+  const [{ ask, refusedFollowUps }, setFollowUpReads] = useState<{
+    ask: number;
+    refusedFollowUps: ReadonlyMap<string, FollowUpRefusal>;
+  }>(() => ({ ask: 0, refusedFollowUps: new Map() }));
   /** A message's pane goes while New is open, so the late yes and a reread that both confirm one Cancel are told apart here. */
   const backInTheBoxOnce = useRef(new Set<string>());
   const [held, setHeld] = useState<HeldMessage[]>([]);
@@ -435,10 +442,24 @@ export function MessagesArea({
   const [keysSaid, setKeysSaid] = useState('');
   const [stream, setStream] = useState<ReadonlyMap<string, MessageRead>>(() => new Map());
   const latestStream = useRef(stream);
-  const heard = useCallback((read: MessageRead | undefined) => {
+  const heard = useCallback((read: MessageRead | undefined, generation?: number) => {
     if (read == null) return;
     const was = latestStream.current;
-    if ((was.get(read.message.id)?.at ?? -1) >= read.at) return;
+    const previous = was.get(read.message.id);
+    if (previous != null && previous.at > read.at) return;
+    if (generation != null) {
+      setFollowUpReads((current) => {
+        const refusedFollowUps = clearRestoredFollowUp(
+          current.refusedFollowUps,
+          read.message,
+          generation,
+        );
+        return refusedFollowUps === current.refusedFollowUps
+          ? current
+          : { ...current, refusedFollowUps };
+      });
+    }
+    if (previous?.at === read.at) return;
     const next = new Map(was).set(read.message.id, read);
     latestStream.current = next;
     setStream(next);
@@ -487,7 +508,6 @@ export function MessagesArea({
   });
   const [draftTo, setDraftTo] = useState<Who>({ kind: 'all' });
   const [draftBook, setDraftBook] = useState<AudienceBook>(NO_BOOK);
-  const [ask, setAsk] = useState(0);
   const [guestRead, setGuestRead] = useState<{ loaded: PickableGuest[] | null; failed: boolean }>({
     loaded: null,
     failed: false,
@@ -635,7 +655,7 @@ export function MessagesArea({
     () => [realtimeTopic('EventMessages', event.id), realtimeTopic('EventReplies', event.id)],
     [event.id],
   );
-  const again = useCallback(() => setAsk((n) => n + 1), []);
+  const again = useCallback(() => setFollowUpReads((was) => ({ ...was, ask: was.ask + 1 })), []);
   const reload = useCallback(() => {
     setList({ kind: 'loading' });
     again();
@@ -1190,6 +1210,21 @@ export function MessagesArea({
           }
           return cancelledChecks.current.get(follows ?? '') ?? 0;
         }}
+        onFollowRefused={(body, words, channels) => {
+          if (follows == null) return;
+          setFollowUpReads((was) => ({
+            ask: was.ask + 1,
+            refusedFollowUps: new Map(was.refusedFollowUps).set(follows, {
+              body,
+              words,
+              readAfter: was.ask,
+            }),
+          }));
+          if (isOpen()) {
+            setPane((was) => (was === first ? { ...first, body, channels } : was));
+            focus('follow-refused');
+          }
+        }}
         onFailure={(input, key, version, error) => {
           if (follows == null && input.goes === 'countdown') {
             setKeptNews((was) =>
@@ -1616,6 +1651,7 @@ export function MessagesArea({
               kept={
                 pane.kind === 'compose' && pane.follows?.id === conversation ? pane.body : undefined
               }
+              followRefusal={refusedFollowUps.get(conversation)}
               follow={
                 pane.kind === 'compose'
                   ? (end, onCover, count, cancelHeld) =>
@@ -2382,6 +2418,7 @@ function MiniComposer({
   placeholder,
   follows,
   kept,
+  refusal,
   onWrite,
 }: {
   desk: Desk;
@@ -2389,6 +2426,7 @@ function MiniComposer({
   placeholder: string;
   follows?: number;
   kept?: string | undefined;
+  refusal?: string | undefined;
   onWrite: (openTo: boolean, body: string) => void;
 }) {
   const { t } = useTranslation();
@@ -2408,6 +2446,17 @@ function MiniComposer({
 
   return (
     <div className="mg-mini">
+      {refusal != null && (
+        <p
+          className="desk-error mg-follow-refused"
+          role="alert"
+          tabIndex={-1}
+          data-focus="follow-refused"
+        >
+          <Glyph name="alert" size={15} weight={2.2} />
+          {refusal}
+        </p>
+      )}
       {follows == null && (
         <div className="mg-mini-to">
           <span>{t('eventMessages.to')}</span>
@@ -2426,16 +2475,27 @@ function MiniComposer({
         </div>
       )}
       <div className="mg-mini-row">
-        <input
-          className="mg-mini-field"
-          placeholder={placeholder}
-          aria-label={placeholder}
-          aria-describedby={describedBy}
-          data-focus="follow"
-          disabled={off}
-          value={kept ?? ''}
-          onChange={(event) => onWrite(false, event.target.value)}
-        />
+        {refusal == null ? (
+          <input
+            className="mg-mini-field"
+            placeholder={placeholder}
+            aria-label={placeholder}
+            aria-describedby={describedBy}
+            data-focus="follow"
+            disabled={off}
+            value={kept ?? ''}
+            onChange={(event) => onWrite(false, event.target.value)}
+          />
+        ) : (
+          <textarea
+            className="mg-mini-field is-kept"
+            aria-label={placeholder}
+            aria-describedby={describedBy}
+            disabled
+            readOnly
+            value={kept}
+          />
+        )}
         <button
           type="button"
           className="mg-send is-off"
@@ -2532,6 +2592,7 @@ function ComposePane({
   onWords,
   onRequest,
   onFailure,
+  onFollowRefused,
   cancelHeld,
 }: {
   desk: Desk;
@@ -2545,6 +2606,7 @@ function ComposePane({
   onSent: (sent: Sent, key: string) => void;
   onRequest: (input: GuestMessageInput, key: string, who: Who) => number;
   onFailure: (input: GuestMessageInput, key: string, version: number, error: unknown) => boolean;
+  onFollowRefused: (body: string, words: string, channels: GuestMessageChannel[]) => void;
   onScheduled: (id: string, at: string, known: MessageRead | undefined) => void;
   onWords?: ((words: ComposerWords | null) => void) | undefined;
   cancelHeld?: (() => boolean) | undefined;
@@ -2646,7 +2708,16 @@ function ComposePane({
     desk.focus(STOPPED_FOCUS);
   }
 
+  function followRefused(error: unknown): boolean {
+    const words = first.follows == null ? undefined : followUpRefusalOf(error);
+    if (words == null) return false;
+    checked.current++;
+    onFollowRefused(message, words, channels);
+    return true;
+  }
+
   function fromApi(error: unknown): void {
+    if (followRefused(error)) return;
     if (readOnly.refuse(error)) {
       setStep({ kind: 'write' });
       return;
@@ -2766,6 +2837,7 @@ function ComposePane({
         );
       })
       .catch((error: unknown) => {
+        if (followRefused(error)) return;
         if (!onFailure(input, request.key, version, error)) notSent(error, check);
       });
   }
@@ -2824,6 +2896,7 @@ function ComposePane({
         });
       })
       .catch((error: unknown) => {
+        if (followRefused(error)) return;
         if (onFailure(input, request.key, version, error)) return;
         const said =
           error instanceof ApiError && error.status === 422 ? error.fieldErrors().at : undefined;
@@ -4706,8 +4779,9 @@ function useMessages(
   eventId: string,
   ids: readonly string[],
   ask: number,
+  over: number,
   stream: ReadonlyMap<string, MessageRead>,
-  onRead: (read: MessageRead) => void,
+  onRead: (read: MessageRead, generation: number) => void,
   onGone: (id: string) => void,
 ): (GuestMessageDetails | null | 'failed')[] {
   const [loaded, setLoaded] = useState<Readonly<Record<string, MessageRead | 'failed'>>>({});
@@ -4753,7 +4827,7 @@ function useMessages(
             if (!current) return;
             shown.current.add(id);
             setLoaded((was) => ({ ...was, [id]: found }));
-            heard(found);
+            heard(found, ask);
           },
           (error: unknown) => {
             if (!current) return;
@@ -4769,7 +4843,7 @@ function useMessages(
     return () => {
       current = false;
     };
-  }, [eventId, key, ask]);
+  }, [eventId, key, ask, over]);
 
   return ids.map((id) => {
     const one = loaded[id];
@@ -4856,6 +4930,7 @@ function MessagePane({
   onCancelled,
   onFollow,
   kept,
+  followRefusal,
   follow,
   resend,
 }: {
@@ -4866,7 +4941,7 @@ function MessagePane({
   onMarked: (row: MessageConversationRow, done: boolean) => void;
   ask: number;
   stream: ReadonlyMap<string, MessageRead>;
-  onRead: (read: MessageRead) => void;
+  onRead: (read: MessageRead, generation?: number) => void;
   greets: string | null;
   onWho: (id: string) => void;
   failed: readonly FailedFollowUp[];
@@ -4875,6 +4950,7 @@ function MessagePane({
   onFollow: (who: Who, body: string, count: number) => void;
   /** A returned follow-up's words, shown in the off field once nobody is left to send them to (ux, #180221). */
   kept?: string | undefined;
+  followRefusal?: { body: string; words: string } | undefined;
   /** The follow-up being written, at the foot in place of Write a follow-up, its check at the end of the conversation (sc-131925). */
   follow?:
     | ((
@@ -4897,7 +4973,7 @@ function MessagePane({
   /** From its first read as counting down here until its queued line is said, a message draws no queued line and reads as sending once sent; one already done by then reads as sending, its line drawn, until who it reached is said (sc-165308). */
   const [untold, setUntold] = useState<ReadonlySet<string>>(new Set());
   const [telling, setTelling] = useState<ReadonlySet<string>>(new Set());
-  const read = useMessages(desk.event.id, ids, ask + over, stream, onRead, (id) => {
+  const read = useMessages(desk.event.id, ids, ask, over, stream, onRead, (id) => {
     const one = read.find((it) => it != null && it !== 'failed' && it.id === id);
     if (desk.missed?.id === id && one != null && one !== 'failed') stopped(one);
   });
@@ -5145,7 +5221,7 @@ function MessagePane({
   const title = titleOf(message, t);
   const changePreview = message.changePreview;
   const people = message.people ?? reachedOf(message).of;
-  const followRecipients = followUpRecipientCount(message, people);
+  const followRecipients = followRefusal == null ? followUpRecipientCount(message, people) : 0;
   const writingFollow = followRecipients === 0 ? undefined : follow;
   const covered = writingFollow != null && cover;
   const shown = [message, ...rest.filter((one) => one != null && one !== 'failed')];
@@ -5331,7 +5407,8 @@ function MessagePane({
           chip={audienceWords(message, t)}
           placeholder={t('eventMessages.writeFollowUp')}
           follows={followRecipients}
-          kept={followRecipients === 0 ? kept : undefined}
+          kept={followRefusal?.body ?? (followRecipients === 0 ? kept : undefined)}
+          refusal={followRefusal?.words}
           onWrite={(_openTo, body) => onFollow(followWho(message), body, followRecipients)}
         />
       )}
