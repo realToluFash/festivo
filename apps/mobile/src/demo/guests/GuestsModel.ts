@@ -254,6 +254,8 @@ export const PASTED_STATES = [
   'pastedOverLimit',
   'pastedOverLimitAsk',
   'pastedLimitRefused',
+  'pastedAtCeiling',
+  'pastedCeilingRefused',
 ] as const;
 
 /** sc-181860: a pasted list past the plan limit meets the review's wall as Pick from contacts does. */
@@ -261,6 +263,8 @@ export const PASTED_PLAN = {
   pastedOverLimit: 'overLimit',
   pastedOverLimitAsk: 'overLimitAsk',
   pastedLimitRefused: 'limitRefused',
+  pastedAtCeiling: 'atCeiling',
+  pastedCeilingRefused: 'ceilingRefused',
 } as const;
 
 export function pastedPlanOf(state: string | null): ReviewState | null {
@@ -280,6 +284,8 @@ export const REVIEW_STATES = [
   'limitRefused',
   'overLimitRaised',
   'limitRefusedRaised',
+  'atCeiling',
+  'ceilingRefused',
   'adding',
   'contactsFailed',
   'contactsOffline',
@@ -298,6 +304,8 @@ export const PLAN_STATES = [
   'limitRefused',
   'overLimitRaised',
   'limitRefusedRaised',
+  'atCeiling',
+  'ceilingRefused',
 ] as const;
 /** Past the limit: before pressing, refused, and for someone who can't change the plan. */
 export const OVER_LIMIT_STATES = [
@@ -307,9 +315,13 @@ export const OVER_LIMIT_STATES = [
   'limitRefused',
   'overLimitRaised',
   'limitRefusedRaised',
+  'atCeiling',
+  'ceilingRefused',
 ] as const;
 /** sc-169213: past the limit while Soirely support has raised People per event, before Add and after it. */
 export const RAISED_STATES = ['overLimitRaised', 'limitRefusedRaised'] as const;
+/** sc-181860: past the 10,000 people any event can have (403 event_capacity_reached), where no plan lifts it, before Add and after it. */
+export const CEILING_STATES = ['atCeiling', 'ceilingRefused'] as const;
 /** Someone who can't change the plan: Ask an owner in the plan line's place. */
 export const ASK_OWNER_STATES = ['overLimitAsk', 'ownerAsked'] as const;
 
