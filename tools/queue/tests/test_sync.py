@@ -609,6 +609,25 @@ class OutOfTimeInAPart(unittest.TestCase):
         self.assertEqual(read, [7])
         self.assertEqual(store.story(db, 7)["updated_at"], "t0")
 
+    def test_a_stored_story_gone_from_shortcut_after_a_bump_does_not_stop_the_sync(self):
+        db = store.connect(":memory:")
+        for story_id in (7, 8):
+            store.put_story(db, {"id": story_id, "state": "Passed Code Review", "done": False,
+                                 "labels": [], "links": [], "updated_at": "t0"})
+
+        def story(story_id):
+            if story_id == 8:
+                raise sync.ShortcutError("Shortcut 404 on GET /api/v3/stories/8: gone")
+            return {"id": story_id, "name": "Seven", "updated_at": "t0"}
+        shortcut = FakeShortcut()
+        shortcut.story = story
+        sync.sync_shortcut(db, shortcut, NOW)
+        self.assertEqual(store.story(db, 7)["updated_at"], "t0")
+        self.assertIsNone(store.story(db, 8))
+        self.assertEqual(store.get_meta(db, "missing_stories"), [8])
+        self.assertEqual(store.get_meta(db, "full_at"), NOW)
+
+
 class Budget(unittest.TestCase):
     """A sync that runs out of its budget stops without failing the tick."""
 

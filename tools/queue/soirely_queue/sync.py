@@ -99,7 +99,9 @@ def sync_shortcut(db, shortcut, now, full=False):
                  if (store.story(db, story_id) or {}).get("updated_at") != hit.get("updated_at")]
         if full:
             unread = db.execute("select id from stories where updated_at is null").fetchall()
-            stale += [row["id"] for row in unread if row["id"] not in found]
+            gone = set(store.get_meta(db, "missing_stories") or [])
+            stale += [row["id"] for row in unread
+                      if row["id"] not in found and row["id"] not in gone]
         raws, cut = read_stories(db, shortcut, pool, stale, states, epics)
     if cut:
         # What was read stays stored, so the next sync reads only what is left. The cut
@@ -125,9 +127,20 @@ def read_stories(db, shortcut, pool, stale, states, epics):
             return shortcut.story(story_id)
         except OutOfTime as error:
             return error
+        except ShortcutError as error:
+            if " 404 " in str(error):
+                return story_id
+            raise
 
     results = list(pool.map(read, stale))
-    raws = [raw for raw in results if not isinstance(raw, OutOfTime)]
+    gone = [result for result in results if isinstance(result, int)]
+    if gone:
+        # A story Shortcut no longer has is dropped and not asked for again, as a missing
+        # blocker is.
+        missing = set(store.get_meta(db, "missing_stories") or []) | set(gone)
+        store.set_meta(db, "missing_stories", sorted(missing))
+        db.executemany("delete from stories where id = ?", [(story_id,) for story_id in gone])
+    raws = [raw for raw in results if not isinstance(raw, (OutOfTime, int))]
     cut = next((raw for raw in results if isinstance(raw, OutOfTime)), None)
     prs = store.prs(db) if cut else []
     for raw in raws:
