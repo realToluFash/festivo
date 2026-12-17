@@ -5,7 +5,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd:
     timeout: 3000
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=plan
-- extendedWaitUntil: { visible: '.*Seating.*', timeout: 40000 }
+- extendedWaitUntil: { visible: '.*{{t:eventNav.seating}}.*', timeout: 40000 }
 - tapOn: '{{t:seating.arrangeTab}}'
 - repeat:
     while:
