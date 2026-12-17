@@ -189,7 +189,8 @@ export interface Guest {
   /** sc-5223: the host's switch; the reply is then the household's. */
   invitedAsHousehold?: boolean;
   /** sc-3779's mark, as sc-5223 settled it: the named guest is Not coming while their household is Coming; unset otherwise. */
-  notComingByGuest?: boolean; /** sc-184191: their own erasure has completed; their details read as sc-30193's erased guest, with nothing to change. */
+  notComingByGuest?: boolean;
+  /** sc-184191: their own erasure has completed; their details read as sc-30193's erased guest, with nothing to change. */
   erased?: boolean;
 }
 
