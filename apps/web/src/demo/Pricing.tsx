@@ -42,7 +42,6 @@ import {
 } from './pricing.ts';
 import '../routes/public/pricing.css';
 import '../routes/public/pricingCountry.css';
-import './pricingFour.css';
 
 const COMPARE = 'planAndBilling.compare';
 const AMOUNT = '\u2063';
@@ -94,7 +93,7 @@ function PricingBoard({ state, browser }: { state: PricingState; browser: string
   usePageTitle(pageTitle(t, [w.title]));
 
   return (
-    <div className="demo-page pr-page pr-four" lang={lang}>
+    <div className="demo-page pr-page" lang={lang}>
       <header className="demo-page-header">
         <Brand lockup />
         <div className="demo-page-new">
@@ -104,7 +103,7 @@ function PricingBoard({ state, browser }: { state: PricingState; browser: string
         </div>
       </header>
       <main id="content" className="demo-page-main pr-main">
-        <div className="pr-column">
+        <div className="pr-column pr-four-column">
           <h1 className="pr-title">{w.title}</h1>
           <div className="pr-for">
             <CountryPicker
@@ -156,7 +155,7 @@ function Plans({
 
   if (load === 'loading') {
     return (
-      <div className="pr-plans" aria-busy="true">
+      <div className="pr-plans pr-four-plans" aria-busy="true">
         <p className="visually-hidden" role="status">
           {w.loading}
         </p>
@@ -175,7 +174,7 @@ function Plans({
   }
 
   return (
-    <div className="pr-plans">
+    <div className="pr-plans pr-four-plans">
       {PLANS.map((plan) => (
         <Plan
           key={plan}

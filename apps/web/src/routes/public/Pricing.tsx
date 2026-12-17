@@ -16,10 +16,10 @@ import { CountryField } from '../../components/CountryField.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { currentLocale, dateLocale } from '../../i18n/index.ts';
 import { pageTitle, usePageTitle } from '../../pageTitle.ts';
+import { PLAN_FEATURE_ORDER, orderPlanFeatures } from '../../planFeatures.ts';
 import { money } from '../app/settings/planAndBilling.ts';
 import { LIMITS, amountWords } from '../app/settings/planChange.ts';
 import {
-  FEATURES_BEFORE_LOAD,
   FOUNDING_OFFER,
   PRICES_WAIT_MS,
   SUPPORT,
@@ -46,7 +46,7 @@ export function Pricing() {
     startCountry(navigator.languages.length > 0 ? navigator.languages : [navigator.language]),
   );
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
-  const [features, setFeatures] = useState<readonly string[]>(FEATURES_BEFORE_LOAD);
+  const [features, setFeatures] = useState<readonly string[]>(PLAN_FEATURE_ORDER);
   const [today] = useState(() => Date.now());
   usePageTitle(pageTitle(t, [t('pricing.title')]));
 
@@ -59,8 +59,9 @@ export function Pricing() {
       .publicPricing(country, controller.signal)
       .then((pricing) => {
         if (!live) return;
-        setLoad({ kind: 'ok', pricing });
-        setFeatures(pricing.features);
+        const orderedFeatures = orderPlanFeatures(pricing.features);
+        setLoad({ kind: 'ok', pricing: { ...pricing, features: orderedFeatures } });
+        setFeatures(orderedFeatures);
       })
       .catch(() => {
         if (live) setLoad({ kind: 'failed' });

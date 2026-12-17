@@ -186,6 +186,35 @@ describe('Plan and billing › changing plan (sc-3935)', () => {
     expect(within(dialog).queryByRole('button', { name: 'Upgrade' })).toBeNull();
   });
 
+  it('uses the demo feature order for table rows and plan additions', async () => {
+    signedIn();
+    const features = ['audit_log', 'guest_data_deletion', 'margin', 'enquiries'];
+    const [free, enterprise] = COMPARISON.plans;
+    answering(FREE, {
+      'GET plans': () =>
+        json({
+          ...COMPARISON,
+          features,
+          plans: [
+            free,
+            { ...enterprise, features, changes: { ...enterprise?.changes, adds: features } },
+          ],
+        }),
+    });
+    open('?plans=compare');
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Compare plans' }));
+    expect(
+      await dialog.findByText('Adds Guest data deletion, Margin, Enquiries, and Audit log.'),
+    ).toBeTruthy();
+    expect(
+      dialog
+        .getAllByRole('rowheader')
+        .slice(-4)
+        .map((row) => row.textContent),
+    ).toEqual(['Guest data deletion', 'Margin', 'Enquiries', 'Audit log']);
+  });
+
   it.each([
     { name: 'Kenya', country: 'KE', currency: 'USD', sold: true, month: 2500, confirms: false },
     {
