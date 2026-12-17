@@ -50,6 +50,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Avisos por WhatsApp em A quem chegou** (sc-183930, `web:eventMessages.who`).
+  «Avisar por WhatsApp» abre a conversa. «Registar aviso» guarda a confirmação
+  e dá origem ao estado «Aviso registado», comum aos dois canais.
+
 - **16 dez. 2026. Cabeçalho de uma alteração enviada** (sc-182576). Para uma pessoa, «na sua página», com «· aviso por {{channels}}» quando houve aviso. O texto ao lado de «Para» no campo de seguimento é «Uma pessoa que já não está na lista de convidados».
 
 - **16 dez. 2026. Indicativos em listas coladas** (sc-181236, `web:guestImport.paste.noCode|noCodeInvalid`). Nos avisos de uma lista colada, o nome do país aparece entre parênteses depois do indicativo. Assim, o nome pode aparecer como é fornecido, sem depender de um artigo.
