@@ -20,7 +20,7 @@ export const ASSISTANT_BOARDS: readonly AssistantBoard[] = [
   at(
     'closedFr',
     'Invités · closed, in French',
-    'Retour, Invités, Assistant and the tab bar in French; Assistant whole on its own row where the top is short',
+    'Aperçu, Invités, Assistant and the tab bar in French; Assistant whole on its own row where the top is short',
   ),
   at('empty', 'Empty', 'The AI line, Explains only, the input, Ask disabled'),
   at('answered', 'Answered', 'Looked at: 14 guests with no reply · invitation dates'),
