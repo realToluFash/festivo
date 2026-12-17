@@ -10,13 +10,14 @@ import {
   getCountries,
   getCountryCallingCode,
   parsePhoneNumberFromString,
-} from 'libphonenumber-js/min';
+  validatePhoneNumberLength,
+} from 'libphonenumber-js/max';
 
 import { emailProblem } from './forms.ts';
 import { COMPANIONS_MAXIMUM, GUEST_NAME_MAXIMUM, nameLength } from './guestForm.ts';
 import { foldedName, groupNameLength } from './guestGroups.ts';
 import { IMPORT_ROWS_MOST, importRowProblems } from './guestImportRows.ts';
-import { phoneOutOfLength } from './phone.ts';
+import { formatPhone, phoneOutOfLength } from './phone.ts';
 import type { PastedGuestRow } from './pastedGuestList.ts';
 import { upToVisible } from './visibleText.ts';
 
@@ -245,6 +246,7 @@ export type ProblemKind =
   | 'email'
   | 'noCode'
   | 'phoneLength'
+  | 'phoneInvalid'
   | 'phoneChoices'
   | 'rowDrop'
   | 'companions'
@@ -285,6 +287,7 @@ export interface ProblemDetail {
   suggestion?: string | null;
   country?: string | null;
   too?: 'short' | 'long';
+  multipleNumbers?: boolean;
   code?: string;
   ambiguous?: boolean;
   first?: number;
@@ -306,6 +309,12 @@ export interface ImportProblem {
 }
 
 export const DROP_FIX: ImportFix = { key: 'drop', outcome: 'drop' };
+
+const EMPTY_PHONE_FIX: ImportFix = {
+  key: 'phoneEmpty',
+  outcome: 'create',
+  patch: { mobile: null },
+};
 
 export interface Analysis {
   drafts: readonly Draft[];
@@ -545,27 +554,53 @@ function phoneCountry(country: string | null): CountryCode | null {
   return country != null && PHONE_COUNTRIES.has(country) ? (country as CountryCode) : null;
 }
 
+type NumberRead =
+  | { kind: 'ok'; mobile: NonNullable<Draft['mobile']> }
+  | { kind: 'length'; too: 'short' | 'long'; country: CountryCode | null }
+  | { kind: 'invalid'; country: CountryCode | null };
+
 type PhoneRead =
-  | { kind: 'none' }
-  | { kind: 'ok'; mobile: { countryCode: string; number: string } }
-  | { kind: 'noCode'; typed: string }
-  | { kind: 'length'; typed: string; too: 'short' | 'long'; country: string | null };
+  { kind: 'none' } | { kind: 'noCode'; typed: string } | (NumberRead & { typed: string });
 
 function readPhone(cell: string): PhoneRead {
   const typed = cell.trim();
   if (typed === '') return { kind: 'none' };
   const international = typed.replace(/^00/u, '+');
   if (!international.startsWith('+')) return { kind: 'noCode', typed };
-  const parsed = parsePhoneNumberFromString(international);
-  const too = phoneOutOfLength(international);
-  const country =
-    parsed?.country ?? parsed?.getPossibleCountries()[0] ?? mainCountry(parsed?.countryCallingCode);
 
-  if (parsed == null || country == null || too != null) {
-    return { kind: 'length', typed, too: too ?? 'short', country };
+  return { ...readNumber(international), typed };
+}
+
+function readNumber(typed: string, home?: CountryCode): NumberRead {
+  const parsed = parsePhoneNumberFromString(
+    typed,
+    home == null ? { extract: false } : { defaultCountry: home, extract: false },
+  );
+  const country =
+    parsed?.country ??
+    parsed?.getPossibleCountries()[0] ??
+    mainCountry(parsed?.countryCallingCode) ??
+    home ??
+    null;
+
+  if (
+    country != null &&
+    parsed?.isValid() === true &&
+    (home == null || parsed.countryCallingCode === getCountryCallingCode(home))
+  ) {
+    return { kind: 'ok', mobile: { countryCode: country, number: parsed.number } };
   }
 
-  return { kind: 'ok', mobile: { countryCode: country, number: parsed.number } };
+  const too = phoneOutOfLength(typed, home);
+  if (too != null && validatePhoneNumberLength(typed, home) !== 'INVALID_COUNTRY') {
+    return { kind: 'length', too, country };
+  }
+
+  return { kind: 'invalid', country };
+}
+
+function readLocal(typed: string, country: CountryCode | null): NumberRead {
+  return country == null ? { kind: 'invalid', country } : readNumber(typed, country);
 }
 
 const SHARED_CODES: Readonly<Record<string, CountryCode>> = {
@@ -590,16 +625,6 @@ function mainCountry(code: string | undefined): CountryCode | null {
   const using = getCountries().filter((country) => getCountryCallingCode(country) === code);
 
   return using.length === 1 ? (using[0] ?? null) : null;
-}
-
-function withCountry(
-  typed: string,
-  country: CountryCode,
-): { countryCode: string; number: string } | null {
-  if (phoneOutOfLength(typed, country) != null) return null;
-  const parsed = parsePhoneNumberFromString(typed, country);
-
-  return parsed?.number == null ? null : { countryCode: country, number: parsed.number };
 }
 
 function editDistance(a: string, b: string): number {
@@ -653,17 +678,25 @@ function cellsOf(
 }
 
 function mostCommonCountry(phones: readonly PhoneRead[]): CountryCode | null {
-  const counts = new Map<string, number>();
+  const counts = new Map<string, { country: CountryCode; count: number }>();
 
   for (const one of phones) {
-    if (one.kind === 'ok')
-      counts.set(one.mobile.countryCode, (counts.get(one.mobile.countryCode) ?? 0) + 1);
+    const country =
+      one.kind === 'ok'
+        ? phoneCountry(one.mobile.countryCode)
+        : one.kind === 'invalid'
+          ? one.country
+          : null;
+    if (country == null) continue;
+    const code = getCountryCallingCode(country);
+    const previous = counts.get(code);
+    counts.set(code, { country: previous?.country ?? country, count: (previous?.count ?? 0) + 1 });
   }
-  let best: string | null = null;
-  for (const [country, count] of counts)
-    if (best == null || count > (counts.get(best) ?? 0)) best = country;
 
-  return phoneCountry(best);
+  let best: { country: CountryCode; count: number } | null = null;
+  for (const one of counts.values()) if (best == null || one.count > best.count) best = one;
+
+  return best?.country ?? null;
 }
 
 export function callingCodeOf(country: string): string {
@@ -698,10 +731,9 @@ export function analysePastedImport(
   return withRefusals(analysis, refused, sheet, PASTE_COLUMNS);
 }
 
-function pastedMobile(typed: string, country: CountryCode | null): Draft['mobile'] {
-  const phone = readPhone(typed);
-  if (phone.kind === 'ok') return phone.mobile;
-  return phone.kind === 'noCode' && country != null ? withCountry(typed, country) : null;
+function readCandidate(typed: string, phone: PhoneRead, country: CountryCode | null): NumberRead {
+  if (phone.kind === 'noCode') return readLocal(typed, country);
+  return phone.kind === 'none' ? { kind: 'invalid', country: null } : phone;
 }
 
 export function analyse(
@@ -726,39 +758,39 @@ export function analyse(
     const emailCell = cellsOf(row, columns, 'email')[0] ?? '';
     const numbers = pasted?.rows[index]?.numbers ?? [];
     const picked = pasted?.decisions[`${row.row}:phoneChoices`];
-    const choices =
+    const phone = phones[index] ?? { kind: 'none' };
+    const candidates =
       numbers.length > 1
-        ? numbers.flatMap((typed) => {
-            const mobile = pastedMobile(typed, home);
-            const value =
-              mobile == null
-                ? null
-                : parsePhoneNumberFromString(mobile.number)?.formatInternational();
-            if (mobile == null || value == null) return [];
-            return [
-              {
-                typed,
-                fix: { key: 'useNumber', value, outcome: 'create' as const, patch: { mobile } },
-              },
-            ];
-          })
+        ? numbers.map((typed, at) => ({
+            typed,
+            read: readCandidate(typed, at === 0 ? phone : readPhone(typed), home),
+          }))
         : [];
+    const choices = candidates.flatMap(({ typed, read }) =>
+      read.kind === 'ok'
+        ? [
+            {
+              typed,
+              fix: {
+                key: 'useNumber',
+                value: formatPhone(read.mobile.number),
+                outcome: 'create' as const,
+                patch: { mobile: read.mobile },
+              },
+            },
+          ]
+        : [],
+    );
     const chosen = choices.find(({ fix }) => fixId(fix) === picked);
-    const firstPhone = phones[index] ?? { kind: 'none' };
-    const phone: PhoneRead =
-      numbers.length > 1 && choices.length === 0 && firstPhone.kind === 'noCode'
-        ? {
-            kind: 'length',
-            typed: firstPhone.typed,
-            too: (home == null ? null : phoneOutOfLength(firstPhone.typed, home)) ?? 'short',
-            country: home,
-          }
-        : firstPhone;
+    const local =
+      phone.kind === 'noCode' && candidates.length === 0 ? readLocal(phone.typed, common) : null;
+    const added = local?.kind === 'ok' ? local.mobile : null;
+    const firstCandidate = candidates[0];
     const draft: Draft = {
       row: row.row,
       fullName: nameCell,
       email: null,
-      mobile: phone.kind === 'ok' && choices.length === 0 ? phone.mobile : null,
+      mobile: phone.kind === 'ok' && candidates.length === 0 ? phone.mobile : null,
       companions: 0,
       allergies: [],
       diet: [],
@@ -802,8 +834,23 @@ export function analyse(
         inFile: numbers.join(' / '),
         fixes: choices.map(({ fix }) => fix),
       });
+    } else if (candidates.some(({ read }) => read.kind !== 'length') || phone.kind === 'invalid') {
+      found.push({
+        kind: 'phoneInvalid',
+        detail: { multipleNumbers: numbers.length > 1 },
+        inFile:
+          firstCandidate == null && phone.kind === 'invalid' ? phone.typed : numbers.join(' / '),
+        fixes: [EMPTY_PHONE_FIX],
+      });
+    } else if (firstCandidate?.read.kind === 'length') {
+      const { too, country } = firstCandidate.read;
+      found.push({
+        kind: 'phoneLength',
+        detail: { too, country },
+        inFile: firstCandidate.typed,
+        fixes: [EMPTY_PHONE_FIX],
+      });
     } else if (phone.kind === 'noCode') {
-      const added = common == null ? null : withCountry(phone.typed, common);
       found.push({
         kind: 'noCode',
         detail: {
@@ -818,13 +865,12 @@ export function analyse(
                 {
                   key: 'addCode',
                   value: callingCodeOf(common),
-                  done:
-                    parsePhoneNumberFromString(added.number)?.formatInternational() ?? added.number,
+                  done: formatPhone(added.number),
                   outcome: 'create' as const,
                   patch: { mobile: added },
                 },
               ]),
-          { key: 'phoneEmpty', outcome: 'create', patch: { mobile: null } },
+          EMPTY_PHONE_FIX,
         ],
       });
     } else if (phone.kind === 'length') {
@@ -832,7 +878,7 @@ export function analyse(
         kind: 'phoneLength',
         detail: { too: phone.too, country: phone.country },
         inFile: phone.typed,
-        fixes: [{ key: 'phoneEmpty', outcome: 'create', patch: { mobile: null } }],
+        fixes: [EMPTY_PHONE_FIX],
       });
     }
 
@@ -984,9 +1030,7 @@ export function analyse(
     const email = (draft.email ?? '').toLowerCase();
     const phoneDecision = pasted?.decisions[`${row.row}:noCode`];
     const possibleMobile =
-      numbers.length === 1 && phoneDecision !== 'phoneEmpty'
-        ? pastedMobile(numbers[0] ?? '', home)
-        : null;
+      numbers.length === 1 && phoneDecision !== 'phoneEmpty' ? (draft.mobile ?? added) : null;
     const mobile =
       pasted == null
         ? (draft.mobile?.number ?? '')
@@ -1062,6 +1106,7 @@ const FIELD_OF_KIND: Readonly<Record<ProblemKind, string | null>> = {
   email: 'email',
   noCode: 'mobile',
   phoneLength: 'mobile',
+  phoneInvalid: 'mobile',
   phoneChoices: 'mobile',
   rowDrop: null,
   companions: 'companions',

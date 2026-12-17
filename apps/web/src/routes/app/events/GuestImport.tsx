@@ -1596,6 +1596,12 @@ function useSentence(pasted = false) {
               typed: detail.typed,
               suggestion: detail.suggestion,
             });
+      case 'phoneInvalid':
+        return t(
+          detail.multipleNumbers === true
+            ? 'guestImport.sentence.phoneInvalidMultiple'
+            : 'guestImport.sentence.phoneInvalid',
+        );
       case 'phoneChoices':
         return t('guestImport.paste.phoneChoices', { count: detail.count });
       case 'noCode':
@@ -1606,7 +1612,7 @@ function useSentence(pasted = false) {
               : 'guestImport.paste.noCodeInvalid',
             { code: detail.code, country: countryInSentence(detail.country, problem.kind) },
           );
-        return detail.code == null || detail.code === ''
+        return !problem.fixes.some((fix) => fix.key === 'addCode')
           ? t('guestImport.sentence.noCodeNone')
           : t('guestImport.sentence.noCode', { code: detail.code });
       case 'phoneLength': {
