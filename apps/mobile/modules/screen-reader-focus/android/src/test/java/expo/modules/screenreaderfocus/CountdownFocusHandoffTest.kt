@@ -82,6 +82,44 @@ class CountdownFocusHandoffTest {
   }
 
   @Test
+  fun `zero moves focus from the phone countdown line to its own bubble once`() {
+    val other = node("other-bubble")
+    val (cancel, bubble) = open()
+    val line = node("send.line")
+    focused = line
+
+    mount {}
+    assertEquals(line, focused)
+
+    mount {
+      root.removeView(line)
+      root.removeView(cancel)
+      node("sending")
+    }
+    mount {}
+
+    assertEquals(bubble, focused)
+    assertEquals(1, bubble.focusRequests)
+    assertEquals(0, other.focusRequests)
+  }
+
+  @Test
+  fun `the phone message time keeps focus when the countdown line and Cancel disappear`() {
+    val (cancel, bubble) = open()
+    val line = node("send.line")
+    val time = node("message time")
+    focused = time
+
+    mount {
+      root.removeView(line)
+      root.removeView(cancel)
+    }
+
+    assertEquals(time, focused)
+    assertEquals(0, bubble.focusRequests)
+  }
+
+  @Test
   fun `a move off Cancel survives the conversation read and zero`() {
     val (cancel, bubble) = open()
     focused = row

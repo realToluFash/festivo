@@ -228,6 +228,7 @@ import {
   focusField,
   moveScreenReaderFocus,
   stopFocusHandoff,
+  takeScreenReaderFocus,
   watchFocusHandoff,
   watchListFocus,
 } from '../screenReaderFocus.ts';
@@ -446,6 +447,7 @@ function CountingOn({
   eventId,
   cancelRef,
   countdownFocus,
+  phone = false,
   onCancel,
   onOver,
   cancelOut,
@@ -459,6 +461,7 @@ function CountingOn({
   eventId: string;
   cancelRef: RefObject<ViewInstance | null>;
   countdownFocus?: string | undefined;
+  phone?: boolean;
   onCancel: () => void;
   onOver: () => void;
 }) {
@@ -476,6 +479,9 @@ function CountingOn({
           message={message}
           cancelRef={cancelRef}
           countdownFocus={countdownFocus}
+          countdownLineFocus={
+            phone && countdownFocus != null ? `${countdownFocus}.line` : undefined
+          }
           onCancel={onCancel}
           onOver={mine == null ? undefined : onOver}
           cancelOut={cancelOut}
@@ -1300,10 +1306,12 @@ export function EventMessages({
   useSystemBack(goesBack && open != null, () => back?.());
   const swipe = useEdgeSwipeBack(goesBack && open != null, () => back?.());
 
+  const focusPaneHeading = Platform.OS === 'android' && !phone && open?.kind === 'message';
   const arrived = arrivalFocusKey(
     backKey,
-    detail?.id === openId,
+    focusPaneHeading ? conversation != null : detail?.id === openId,
     open?.kind === 'message' && open.openedOnCancel === true,
+    focusPaneHeading,
   );
 
   useEffect(() => {
@@ -1312,14 +1320,30 @@ export function EventMessages({
       subjectPending.current = false;
       return undefined;
     }
+    let cancelled = false;
     const later = setTimeout(() => {
-      if (focusBody.current) focusMessage();
-      else moveScreenReaderFocus(headRef.current ?? chipRef.current);
+      const body = focusBody.current;
       focusBody.current = false;
+      if (body) {
+        focusMessage();
+        return;
+      }
+
+      const heading = headRef.current;
+      if (focusPaneHeading && heading != null) {
+        void takeScreenReaderFocus(heading).then((focused) => {
+          if (!focused && !cancelled && headRef.current === heading) moveScreenReaderFocus(heading);
+        });
+        return;
+      }
+      moveScreenReaderFocus(heading ?? chipRef.current);
     }, 400);
 
-    return () => clearTimeout(later);
-  }, [arrived, focusMessage]);
+    return () => {
+      cancelled = true;
+      clearTimeout(later);
+    };
+  }, [arrived, focusMessage, focusPaneHeading]);
 
   const stepKind = draft?.step.kind;
 
@@ -3239,6 +3263,7 @@ export function EventMessages({
             eventId={event.id}
             cancelRef={cancelRefOf(pendingNew.id)}
             countdownFocus={countdownFocus}
+            phone={phone}
             onCancel={() => stopCountdown(null, pendingNew)}
             onOver={() => overAfterMissed(null, pendingNew.id)}
           />
@@ -3855,6 +3880,7 @@ export function EventMessages({
           eventId={event.id}
           cancelRef={cancelRefOf(shown.id)}
           countdownFocus={countdownFocus}
+          phone={phone}
           onCancel={() => stopCountdown(shown, shown)}
           onOver={() => overAfterMissed(shown, shown.id)}
         />
@@ -4202,6 +4228,7 @@ export function EventMessages({
             <GroupLead eventId={event.id} side={44} />
             <View style={styles.grow}>
               <Text
+                key={focusPaneHeading ? openId : undefined}
                 ref={headRef}
                 size={18}
                 weight="bold"
