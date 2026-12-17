@@ -16,6 +16,7 @@ vi.mock('react-native', () => ({
   AccessibilityInfo: { isScreenReaderEnabled: () => Promise.resolve(true) },
   findNodeHandle: () => 7,
 }));
+vi.mock('../../modules/keyboard-focus/index.ts', () => ({ keyOrderModule: null }));
 vi.mock('../../modules/screen-reader-focus/index.ts', () => ({
   screenReaderFocusModule: device.focusModule,
 }));

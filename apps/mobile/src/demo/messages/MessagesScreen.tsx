@@ -27,6 +27,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { focusChecked } from '../../components/Field.tsx';
 import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
+import { scrollTopAt } from '../../kit/checkSettle.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
 import { readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
@@ -79,6 +80,7 @@ import {
   spokenAt,
   toChip,
 } from './MessagesModel.ts';
+import { unconfirmedShown } from './Unconfirmed.ts';
 import { FilterPicker, MatchPicker, TopToast, WhenItGoes } from './MessagesOverlays.tsx';
 import { AudiencePicker } from './AudiencePicker.tsx';
 import { LIST_VIEW, refusalOf as toRefusalOf } from './ToAudience.ts';
@@ -333,7 +335,7 @@ export function MessagesScreen({
   const ownDesign = (what: string) => dispatch({ type: 'told', words: say.ownDesign(what) });
   const draft = m.draft;
   const step = draft?.step;
-  const seconds = draft?.seconds;
+  const seconds = draft == null || unconfirmedShown(draft) ? undefined : draft.seconds;
   const count = draft == null ? 0 : resultOf(draft).count;
 
   // A second at a time while any message counts down or is on its way; the countdown is said at 10, 5 and 0 only.
@@ -1425,7 +1427,7 @@ function PhoneConversation({
       refusedAt == null ? subjectRef.current?.isFocused() === true : refusedAt === 'head';
     if (atHead)
       page.current?.scrollTo({
-        y: Math.min(footAt, Math.max(content - height, 0)),
+        y: scrollTopAt({ top: footAt, content, height }),
         animated: false,
       });
     else page.current?.scrollToEnd({ animated: false });

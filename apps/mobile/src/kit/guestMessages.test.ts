@@ -450,10 +450,24 @@ describe('the head of an opened message (sc-117928)', () => {
   const head = (standing: Partial<Parameters<typeof headLine>[1]>, locale = 'en') =>
     headLine(words, { ...sent, ...standing }, locale);
 
-  it('names the channels and guest count on a change sent by WhatsApp', () => {
-    expect(head({ kind: 'change', people: 130, channels: ['email', 'sms', 'whatsapp'] })).toBe(
-      '130 guests · Email, SMS and WhatsApp',
-    );
+  it.each([
+    [['email'], '2 guests · on their page · told by Email'],
+    [['sms'], '2 guests · on their page · told by SMS'],
+    [['email', 'sms'], '2 guests · on their page · told by Email and SMS'],
+    [['email', 'sms', 'whatsapp'], '2 guests · on their page · told by Email, SMS and WhatsApp'],
+    [[], '2 guests · on their page'],
+  ] as const)('shows the opened change count and page line for %j', (channels, line) => {
+    expect(head({ kind: 'change', people: 2, channels: [...channels] })).toBe(line);
+  });
+
+  it('keeps the original channel without the guest count after the only recipient is removed', () => {
+    expect(
+      head({
+        kind: 'change',
+        people: 1,
+        changeAudience: { kind: 'link', name: null, mixed: false, gone: true },
+      }),
+    ).toBe('on their page · told by Email');
   });
 
   it.each([

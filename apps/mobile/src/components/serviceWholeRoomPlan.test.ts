@@ -24,7 +24,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     );
   });
 
-  it('gives each table one button, and adds no key handling to the plan', () => {
+  it('gives each table one button, and listens for no key presses: Tab on the iPad goes by the Room’s round (sc-164484)', () => {
     const plan = source.slice(source.indexOf('function Plan('), source.indexOf('function List('));
 
     expect(plan.match(/<Pressable\b/gu)).toHaveLength(1);

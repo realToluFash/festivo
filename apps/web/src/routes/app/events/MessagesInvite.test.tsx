@@ -1267,6 +1267,7 @@ describe('The Invitation conversation (sc-3971)', () => {
     ).toBeTruthy();
     expect(within(log).getByText('1 guest is now Invited, by Soirely’s message.')).toBeTruthy();
     expect(log.querySelector('.mg-bubble')).toBeNull();
+    expect(within(log).queryByText('On their page', { exact: true })).toBeNull();
     expect(within(log).queryByText(/^Worked out at/u)).toBeNull();
     expect(screen.getByText('To all guests · 2 · Email and SMS')).toBeTruthy();
   });
@@ -1391,6 +1392,41 @@ describe('The Invitation conversation (sc-3971)', () => {
     expect(within(log).getByText('Dress code: {colours}.')).toBeTruthy();
     expect(within(log).queryByText(/made the event live/u)).toBeNull();
     expect(within(log).getByText('1 guest is now Invited, by Soirely’s message.')).toBeTruthy();
+  });
+
+  it.each([
+    ['en', '2030-11-10T22:55:00Z', null],
+    ['es', '2030-11-10T22:55:00Z', null],
+    ['fr', '2030-11-10T22:55:00Z', null],
+    ['pt', '2030-11-10T22:55:00Z', null],
+    ['en', '2030-11-10T23:05:00Z', 'Sun, Nov 10'],
+  ])('shows the invitation note clock in %s at %s', async (language, now, day) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(now));
+    await act(() => i18next.changeLanguage(language));
+
+    try {
+      const sender = 'Folake Oluwafunmilayo Adeyemi Bakare';
+      openInvitation({
+        goes: 'countdown',
+        message: 'Dress code: sunset.',
+        sentBy: sender,
+        sentAt: '2030-11-10T22:49:40Z',
+        wentAt: '2030-11-10T22:50:00Z',
+      });
+
+      const log = await screen.findByRole('log', {
+        name: i18next.t('eventMessages.invite.title'),
+      });
+      expect(log.firstElementChild?.textContent).toBe(day ?? i18next.t('eventMessages.dayToday'));
+      const time = within(log).getByText('23:50', { selector: 'time' });
+      expect(time.parentElement?.textContent).toBe(`${sender} · 23:50`);
+      expect(time.closest('.mg-meta')?.firstElementChild?.textContent).toBe(
+        i18next.t('eventMessages.onTheirPage'),
+      );
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
   });
 
   it('counts only the guests a channel reaches when the ten seconds end', async () => {

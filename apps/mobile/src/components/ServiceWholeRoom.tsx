@@ -52,6 +52,7 @@ import {
 } from 'react-native';
 import Svg, { Circle, Defs, Text as SvgText } from 'react-native-svg';
 
+import { keyOrderModule } from '../../modules/keyboard-focus/index.ts';
 import { screenReaderFocusModule, TabCycleView } from '../../modules/screen-reader-focus/index.ts';
 import { dateLocale } from '../i18n/index.ts';
 import {
@@ -73,6 +74,7 @@ import {
   TAB_BAR,
   focusChain,
   intoPlan,
+  keyRound,
   lastPlanStop,
   LIST_COLUMNS,
   PAGE_TOP,
@@ -136,7 +138,7 @@ import { useReadOut } from './ReadOut.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { StatusChip } from './StatusChip.tsx';
 import {
-  moveKeys,
+  moveTabletKeys,
   moveKeysBack,
   moveScreenReaderFocus,
   takeScreenReaderFocus,
@@ -487,7 +489,7 @@ function Room({
 
   const panelFocus = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const focusPanel = useEffectEvent((keys: boolean, settled = false): void => {
-    if (keys) moveKeys(tiles.current.get(PANEL_CLOSE) ?? null);
+    if (keys) moveTabletKeys(tiles.current.get(PANEL_CLOSE) ?? null);
     const title = heading.current;
     const focusHeading = () => {
       if (Platform.OS !== 'android') {
@@ -510,7 +512,7 @@ function Room({
     if (!keepAlerts || laidOutDock !== open) return;
     return focusDockedAlertPanel({
       moveKeysToClose: alertInHandoff.keys
-        ? () => moveKeys(tiles.current.get(PANEL_CLOSE) ?? null)
+        ? () => moveTabletKeys(tiles.current.get(PANEL_CLOSE) ?? null)
         : null,
       panelHasKeys: () => focusedPanelStop.current != null,
       focusHeading: async (active) => {
@@ -732,6 +734,7 @@ function Room({
   };
   const panelRun = docked ? panelStops(panelButtons ?? [], barRefs.length) : [];
   useFocusChain([stops, intoPlan(pageTop, stops), panelRun], stopNode);
+  useKeyRound(keyRound(pageTop, stops, docked ? (panelButtons ?? []) : null, tabs), stopNode);
   useEffect(() => {
     const pending = dockedFocus.current;
     if (pending == null) return;
@@ -1065,7 +1068,7 @@ function Room({
       read={read}
       inCard={column}
       closeRef={tileRef(PANEL_CLOSE)}
-      keysToClose={() => moveKeys(tiles.current.get(PANEL_CLOSE) ?? null)}
+      keysToClose={() => moveTabletKeys(tiles.current.get(PANEL_CLOSE) ?? null)}
       beforeClose={panelBack}
       closeHeard={{
         onFocus: () => {
@@ -1352,7 +1355,33 @@ function useFocusChain(
   });
 }
 
-/** One focusable button per table, in the plan's order; the app adds no key handling (Decided, 12 Nov). */
+/** Sets the iPad's round after every render, as `useFocusChain` names Android's chain, and clears it when the room goes (sc-164484). */
+function useKeyRound(round: readonly string[], nodeOf: (stop: string) => FocusStop | null): void {
+  const set = useRef('');
+
+  useEffect(() => {
+    if (keyOrderModule == null) return;
+    const tags = round.flatMap((stop) => {
+      const node = nodeOf(stop);
+      const tag = node == null || !node.isConnected ? null : findNodeHandle(node);
+
+      return tag == null ? [] : [tag];
+    });
+    const key = tags.join(' ');
+    if (key === set.current) return;
+    set.current = key;
+    void keyOrderModule.setRound(tags).catch(() => undefined);
+  });
+
+  useEffect(
+    () => () => {
+      void keyOrderModule?.setRound([]).catch(() => undefined);
+    },
+    [],
+  );
+}
+
+/** One focusable button per table, in the plan's order; Tab's order on the iPad is the Room's round (sc-164484). */
 function Plan({
   read,
   sections,

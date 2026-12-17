@@ -9,6 +9,11 @@ const native = vi.hoisted(() => ({
   watchFocusHandoff: vi.fn(async () => undefined),
   watchListFocus: vi.fn(async () => undefined),
   unwatchListFocus: vi.fn(async () => undefined),
+  keyFocus: vi.fn(async () => true),
+}));
+
+vi.mock('../../modules/keyboard-focus/index.ts', () => ({
+  keyOrderModule: { focus: native.keyFocus, setRound: vi.fn() },
 }));
 
 vi.mock('../../modules/screen-reader-focus/index.ts', () => ({
@@ -37,6 +42,7 @@ const {
   moveFocusBack,
   moveKeys,
   moveKeysBack,
+  moveTabletKeys,
   moveScreenReaderFocus,
   screenReaderHolds,
   watchFocusHandoff,
@@ -182,6 +188,34 @@ describe('focus handed back once a panel or card closes (sc-146603)', () => {
     const setNativeProps = vi.fn();
     moveFocusBack(view(true, vi.fn(), setNativeProps));
     expect(setNativeProps).not.toHaveBeenCalled();
+  });
+
+  it('on ios, the tablet’s room asks the iPad’s key order to focus the view, which it does only while a keyboard is in use (sc-164484)', () => {
+    native.platform.OS = 'ios';
+    const focus = vi.fn();
+    moveTabletKeys(view(true, focus));
+    expect(native.keyFocus).toHaveBeenCalledExactlyOnceWith(7);
+    expect(focus).not.toHaveBeenCalled();
+    expect(native.setAccessibilityFocus).not.toHaveBeenCalled();
+  });
+
+  it('on ios, a view that has gone is not given the keys', () => {
+    native.platform.OS = 'ios';
+    moveTabletKeys(view(false));
+    expect(native.keyFocus).not.toHaveBeenCalled();
+  });
+
+  it('on ios, a panel’s keys moved outside the room stay where iOS puts them, so an iPhone with a keyboard is as it was', () => {
+    native.platform.OS = 'ios';
+    moveKeys(view(true));
+    expect(native.keyFocus).not.toHaveBeenCalled();
+  });
+
+  it('on ios, handing the keys back in the tablet’s room moves them as well as VoiceOver', () => {
+    native.platform.OS = 'ios';
+    moveKeysBack(view(true));
+    expect(native.keyFocus).toHaveBeenCalledExactlyOnceWith(7);
+    expect(native.setAccessibilityFocus).toHaveBeenCalledExactlyOnceWith(7);
   });
 
   it('on ios, only VoiceOver’s focus moves', () => {

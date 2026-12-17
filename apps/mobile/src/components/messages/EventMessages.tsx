@@ -13,6 +13,7 @@ import {
   type HeldMessage,
   ApiError,
   cancelAnswered,
+  followUpRefusalOf,
   type OrganisationEvent,
   type PickableGuest,
   realtimeTopic,
@@ -25,7 +26,9 @@ import {
   closedOf,
   conversationsOf,
   followUpBusy,
+  clearRestoredFollowUp,
   followUpRecipientCount,
+  type FollowUpRefusal,
   conversationInitials,
   personRowWords,
   messageDayAt,
@@ -179,6 +182,7 @@ import {
   writtenOf,
 } from '../../kit/scheduledMessages.ts';
 import {
+  scrollTopAt,
   HOLD_STARTS,
   type Hold,
   holdAfter,
@@ -523,7 +527,6 @@ export function EventMessages({
   const [auto, setAuto] = useState<AutomaticLoad>({ kind: 'loading' });
   const autoRowRef = useRef<ViewInstance>(null);
   const heldRowRef = useRef<ViewInstance>(null);
-  const [ask, setAsk] = useState(0);
   const [inbox, setInbox] = useState<ConversationRow[]>([]);
   const [open, setOpen] = useState<Open | null>(() =>
     opens == null
@@ -568,6 +571,10 @@ export function EventMessages({
   );
   const [cancelledMessages, setCancelledMessages] = useState<ReadonlySet<string>>(() => new Set());
   const [failedFollowUps, setFailedFollowUps] = useState<FailedFollowUp[]>([]);
+  const [{ ask, refusedFollowUps }, setFollowUpReads] = useState<{
+    ask: number;
+    refusedFollowUps: ReadonlyMap<string, FollowUpRefusal>;
+  }>(() => ({ ask: 0, refusedFollowUps: new Map() }));
   const retrying = useRef(new Set<string>());
   const visible = useRef(open);
   useLayoutEffect(() => {
@@ -712,7 +719,7 @@ export function EventMessages({
   const [previewing, setPreviewing] = useState<Previewing | null>(null);
   const previewedLast = useRef<Previewing | null>(null);
 
-  const again = useCallback(() => setAsk((n) => n + 1), []);
+  const again = useCallback(() => setFollowUpReads((was) => ({ ...was, ask: was.ask + 1 })), []);
   useEffect(() => {
     if (!reads) return;
     const request = new AbortController();
@@ -877,8 +884,13 @@ export function EventMessages({
       : undefined,
   );
   const followPeople = messagePeople(conversation);
+  const followRefusal = openId == null ? undefined : refusedFollowUps.get(openId);
   const followRecipients =
-    conversation == null ? undefined : followUpRecipientCount(conversation, followPeople);
+    followRefusal != null
+      ? 0
+      : conversation == null
+        ? undefined
+        : followUpRecipientCount(conversation, followPeople);
   const followingOpen =
     open?.kind === 'message' && draft?.follows?.id === openId && followRecipients !== 0;
   const followCheck = followingOpen && draft?.step.kind === 'check' ? draft : null;
@@ -955,6 +967,10 @@ export function EventMessages({
           setFailedId(null);
           if (localNew != null && sendingAfterCountdown(shown)) retryOpenRead(true);
           else failing.answered('open');
+          setFollowUpReads((was) => {
+            const refusedFollowUps = clearRestoredFollowUp(was.refusedFollowUps, found, ask);
+            return refusedFollowUps === was.refusedFollowUps ? was : { ...was, refusedFollowUps };
+          });
         },
         (error: unknown) => {
           if (!current) return;
@@ -1401,6 +1417,30 @@ export function EventMessages({
     return true;
   };
 
+  const refuseFollowUp = (error: unknown, follows: string | null, body: string): boolean => {
+    if (follows == null) return false;
+    const words = followUpRefusalOf(error);
+    if (words == null) return false;
+    setFollowUpReads((was) => ({
+      ask: was.ask + 1,
+      refusedFollowUps: new Map(was.refusedFollowUps).set(follows, {
+        body,
+        words,
+        readAfter: was.ask,
+      }),
+    }));
+    if (currentDraft.current?.follows?.id === follows) {
+      asks.passOver();
+      setDraft((was) =>
+        was?.follows?.id === follows
+          ? { ...was, step: { kind: 'write' }, line: null, scheduling: false, request: undefined }
+          : was,
+      );
+      putKeysAway();
+    }
+    return true;
+  };
+
   const check = () => {
     if (draft == null || !writes || waits(draft.step) || draft.written.message.trim() === '')
       return;
@@ -1453,6 +1493,7 @@ export function EventMessages({
       },
       (error: unknown) => {
         if (!asks.keeps(asked)) return;
+        if (refuseFollowUp(error, draft.follows?.id ?? null, written.message)) return;
         const problem = sendProblem(error);
 
         if (problem.kind === 'nobody') nobody(written.to);
@@ -1484,6 +1525,7 @@ export function EventMessages({
       },
       (error: unknown) => {
         if (!asks.keeps(asked)) return;
+        if (refuseFollowUp(error, draft.follows?.id ?? null, written.message)) return;
         const problem = sendProblem(error);
 
         if (problem.kind === 'nobody') nobody(written.to);
@@ -1666,6 +1708,7 @@ export function EventMessages({
       },
       (error: unknown) => {
         if (countdownFocus != null) stopFocusHandoff(countdownFocus);
+        if (refuseFollowUp(error, follows, written.message)) return;
         if (
           follows == null &&
           (visible.current?.kind !== 'new' || currentDraft.current?.request !== requestKey)
@@ -2046,6 +2089,10 @@ export function EventMessages({
         again();
       },
       (error: unknown) => {
+        if (refuseFollowUp(error, follows, written.message)) {
+          setLater(null);
+          return;
+        }
         if ((cancelledChecks.current.get(follows ?? '') ?? 0) !== beforeSend) {
           if (follows != null) keepFailed(request, written, error);
           return;
@@ -3621,7 +3668,11 @@ export function EventMessages({
           off={footing === 'off'}
           reason={closedWords}
           followRecipients={followRecipients}
-          kept={draft?.follows?.id === openId ? draft.written.message : undefined}
+          kept={
+            followRefusal?.body ??
+            (draft?.follows?.id === openId ? draft.written.message : undefined)
+          }
+          refusal={followRefusal?.words}
           onOpen={startFollow}
         />
       );
@@ -4488,9 +4539,6 @@ function NewPage({
   const checking = step.kind === 'check';
   // On a phone the check has the chips itself, so To folds into one line over it (sc-126757, qa3's #131502).
   const toFolded = phone && checking;
-  // On a phone a check taller than what the keys leave opens at its top, not scrolled past its sentence; the tablet's
-  // pane opens it at its foot, Send whole over the composer, as each demo does (sc-126757, qa5's #135036).
-  const heldAtTop = phone && checking;
   const notSent = step.kind === 'check' ? (step.going?.notSent ?? null) : null;
   // Once the check has been dragged it stays where it was left, as the keys go down or the figures land (sc-137714).
   const hold = useRef<Hold>(HOLD_STARTS);
@@ -4506,14 +4554,14 @@ function NewPage({
     const scroller = sideways ? page : stream;
     const still = sideways ? stream : page;
     const to = settleTo({
-      heldAtTop,
+      heldAtTop: checking,
       hold: hold.current,
       measured: checkAt != null && height > 0,
       sideways: sideways ? { footFirst: subjectRef.current?.isFocused() === true } : undefined,
     });
     still.current?.scrollTo({ y: 0, animated: false });
     // A failed press's line is the check's last, over a composer that scrolls too.
-    if (to === 'end' && sideways && heldAtTop)
+    if (to === 'end' && sideways && checking)
       page.current?.scrollTo({ y: Math.max(footAt - height, 0), animated: false });
     else if (to === 'end') scroller.current?.scrollToEnd({ animated: false });
     else if (to === 'toHead')
@@ -4523,15 +4571,15 @@ function NewPage({
       });
     else if (to === 'footTop')
       scroller.current?.scrollTo({
-        y: Math.min(footAt, Math.max(content - height, 0)),
+        y: scrollTopAt({ top: footAt, content, height }),
         animated: false,
       });
     else if (to === 'checkTop' && checkAt != null)
       scroller.current?.scrollTo({
-        y: Math.min(checkAt, Math.max(content - height, 0)),
+        y: scrollTopAt({ top: checkAt, content, height }),
         animated: false,
       });
-  }, [heldAtTop, sideways, reduced, subjectRef]);
+  }, [checking, sideways, reduced, subjectRef]);
 
   useLayoutEffect(() => {
     if (landscape && checking) return afterMount(settle);
@@ -4540,7 +4588,7 @@ function NewPage({
 
   useLayoutEffect(() => {
     hold.current = holdAfter(hold.current, { kind: 'holdChanged' });
-  }, [heldAtTop]);
+  }, [checking]);
 
   useLayoutEffect(() => {
     hold.current = holdAfter(hold.current, { kind: 'written' });
@@ -4616,7 +4664,7 @@ function NewPage({
   const measureFoot = useCallback(() => {
     const scroll = stream.current;
     const below = composer.current;
-    if (!heldAtTop || sideways || scroll == null || below == null) {
+    if (!phone || !checking || sideways || scroll == null || below == null) {
       setUnderFoot(0);
       return;
     }
@@ -4626,7 +4674,7 @@ function NewPage({
         setUnderFoot(hidden < 1 ? 0 : Math.ceil(hidden));
       });
     });
-  }, [heldAtTop, sideways]);
+  }, [phone, checking, sideways]);
 
   useEffect(() => {
     keysTop.current = keyboardTopNow(origin);
@@ -4710,7 +4758,7 @@ function NewPage({
         ]}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => {
-          hold.current = holdAfter(hold.current, { kind: 'drag', kept: heldAtTop });
+          hold.current = holdAfter(hold.current, { kind: 'drag', kept: checking });
         }}
         onLayout={(event) => {
           view.current.height = event.nativeEvent.layout.height;

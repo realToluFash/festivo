@@ -1544,6 +1544,61 @@ it.each(['Add guest', 'Edit'])(
 );
 
 describe('A guest’s details, and correcting them (sc-3773)', () => {
+  const erasedPlace = { fullName: 'Erased guest', erased: true };
+  const namedPlace = { fullName: 'Obi Eze', erased: false };
+
+  it.each([
+    {
+      label: 'an erased household',
+      places: [erasedPlace, erasedPlace, erasedPlace],
+      erasedAt: '2026-11-05T14:20:07+00:00',
+      expected: '3 companions · 0 of 3 named',
+    },
+    {
+      label: 'a companion erased on their own',
+      places: [namedPlace, { fullName: '   ' }, erasedPlace],
+      expected: '3 companions · 1 of 3 named',
+    },
+    {
+      label: 'names still present during erasure',
+      places: [namedPlace, { fullName: 'Ada Eze' }, { fullName: '' }],
+      expected: '3 companions · 2 of 3 named',
+    },
+    {
+      label: 'a single erased place',
+      places: [erasedPlace],
+      expected: '1 companion · 0 of 1 named',
+    },
+  ])('matches the companion count in the row and details for $label (sc-184191)', async (test) => {
+    const companions = test.places.map((place, index) => ({
+      id: `c_${index + 1}`,
+      state: 'coming',
+      coming: true,
+      namedByGuest: false,
+      ...place,
+    }));
+    const holder =
+      test.erasedAt == null ? NGOZI : guest('g_1', 'Erased guest', { reply: 'coming' });
+    signedIn();
+    await onGuests({
+      'GET /api/events/ev_1/guests': () => json(listOf([{ ...holder, companions }])),
+      'GET /api/events/ev_1/guests/g_1': () =>
+        tagged({ ...DETAILS, ...holder, companions, erasedAt: test.erasedAt }, '"1"'),
+    });
+
+    const row = await screen.findByRole('link', {
+      name: (_, link) => link.getAttribute('data-focus') === 'row:g_1',
+    });
+    expect(row.textContent).toContain(test.expected);
+    fireEvent.click(row);
+    const heading = await screen.findByRole('heading', { level: 2, name: holder.fullName });
+    const details = within(heading.closest('.gs-guest') as HTMLElement);
+    expect(details.getByText(test.expected)).toBeDefined();
+    expect(details.queryAllByText('Erased guest', { selector: '.desk-row-name' })).toHaveLength(
+      companions.filter((place) => 'erased' in place && place.erased).length,
+    );
+  });
+
   it('opens a guest beside the list: their reply, contacts, companions and who added them', async () => {
     await openNgozi();
 
@@ -4939,17 +4994,24 @@ describe('An erased guest’s details (sc-30193)', () => {
 
   async function openErased(erasedAt = ERASED_AT, name = 'Erased guest') {
     signedIn();
+    const holder = {
+      ...ERASED,
+      fullName: name,
+      companions: NGOZI.companions.map((one) => ({ ...one, fullName: name, erased: true })),
+    };
     const sent = await onGuests({
-      'GET /api/events/ev_1/guests': () => json(listOf([{ ...ERASED, fullName: name }, AMAKA])),
-      'GET /api/events/ev_1/guests/g_1': () =>
-        tagged({ ...DETAILS, ...ERASED, fullName: name, erasedAt }, '"1"'),
+      'GET /api/events/ev_1/guests': () => json(listOf([holder, AMAKA])),
+      'GET /api/events/ev_1/guests/g_1': () => tagged({ ...DETAILS, ...holder, erasedAt }, '"1"'),
       'GET /api/orgs/org_1/their-data': () =>
         json({ erased: true, erasing: false, erasedAt, records: [], events: 0 }),
     });
-    fireEvent.click(await screen.findByRole('link', { name: new RegExp(`^${name}`, 'u') }));
+    const row = await screen.findByRole('link', {
+      name: (_, link) => link.getAttribute('data-focus') === 'row:g_1',
+    });
+    fireEvent.click(row);
     const heading = await screen.findByRole('heading', { level: 2, name });
 
-    return { sent, details: heading.closest('.gs-guest') as HTMLElement };
+    return { sent, row, details: heading.closest('.gs-guest') as HTMLElement };
   }
 
   it('says when they were erased and what stays, under their name', async () => {
@@ -4965,9 +5027,12 @@ describe('An erased guest’s details (sc-30193)', () => {
   it('says a la for an erasure at one o’clock, in Spanish', async () => {
     await i18next.changeLanguage('es');
     try {
-      const { details } = await openErased('2026-11-05T01:05:07+00:00', 'Invitado borrado');
+      const { details, row } = await openErased('2026-11-05T01:05:07+00:00', 'Invitado borrado');
 
       expect(within(details).getByText(/^Datos borrados el .+ a la 01:05 UTC\./u)).toBeDefined();
+      const summary = '3 acompañantes · 0 de 3 con nombre';
+      expect(row.textContent).toContain(summary);
+      expect(within(details).getByText(summary)).toBeDefined();
     } finally {
       await i18next.changeLanguage('en');
     }
@@ -5061,6 +5126,9 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
       if (this.matches('.gs-says')) return new DOMRect(10, top + 18, 200, headingHeight);
       if (this.matches('.gs-card-inner .desk-step')) {
         return new DOMRect(10, top + 18 + headingHeight + 13, 110, 44);
+      }
+      if (target === '.gs-none' && this.matches('.gs-none h2')) {
+        return new DOMRect(10, top, 280, headingHeight);
       }
       if (this.matches(target)) return new DOMRect(10, top, 300, content.height);
 
@@ -5172,33 +5240,63 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     expect(scrollBy).toHaveBeenCalledTimes(1);
   });
 
-  it('reveals the top of No guests match above the dock after removing the last group match', async () => {
-    const groupedKemi = { ...KEMI, group: { id: BRIDE.id, name: BRIDE.name } };
-    let listed = { ...listOf([NGOZI, AMAKA, groupedKemi]), groups: [BRIDE] };
-    await selecting({
-      'GET /api/events/ev_1/guests': () => json(listed),
-      'POST /api/events/ev_1/guests/removals': () => {
-        listed = { ...listOf([NGOZI, AMAKA]), groups: [BRIDE] };
+  it.each([
+    { locale: 'en', height: 101, headingHeight: 24, name: 'No guests match', clear: 'Clear' },
+    {
+      locale: 'fr',
+      height: 123,
+      headingHeight: 47,
+      name: 'Aucun invité ne correspond',
+      clear: 'Effacer',
+    },
+    {
+      locale: 'pt',
+      height: 123,
+      headingHeight: 47,
+      name: 'Nenhum convidado corresponde',
+      clear: 'Limpar',
+    },
+  ])(
+    'reveals the full $locale No guests match heading in a $height px panel above the dock',
+    async ({ locale, height, headingHeight, name, clear }) => {
+      const groupedKemi = { ...KEMI, group: { id: BRIDE.id, name: BRIDE.name } };
+      let listed = { ...listOf([NGOZI, AMAKA, groupedKemi]), groups: [BRIDE] };
+      await selecting({
+        'GET /api/events/ev_1/guests': () => json(listed),
+        'POST /api/events/ev_1/guests/removals': () => {
+          listed = { ...listOf([NGOZI, AMAKA]), groups: [BRIDE] };
 
-        return json({ removal: 'rm_1', guests: 1, companions: 0, gone: 0 });
-      },
-    });
-    fireEvent.click(
-      within(screen.getByRole('group', { name: 'Groups' })).getByRole('button', {
-        name: BRIDE.name,
-      }),
-    );
-    const confirm = await confirmRemoval('Select the 1 shown', 1);
-    const { dockTop, scrollBy } = removalLayout('.gs-none', { top: -51.875, height: 52 });
+          return json({ removal: 'rm_1', guests: 1, companions: 0, gone: 0 });
+        },
+      });
+      fireEvent.click(
+        within(screen.getByRole('group', { name: 'Groups' })).getByRole('button', {
+          name: BRIDE.name,
+        }),
+      );
+      const confirm = await confirmRemoval('Select the 1 shown', 1);
+      const { dockTop, scrollBy } = removalLayout(
+        '.gs-none',
+        { top: 0.125 - height, height },
+        true,
+        headingHeight,
+      );
 
-    fireEvent.click(confirm);
-    const heading = await screen.findByRole('heading', { name: 'No guests match' });
-    const panel = heading.closest('.gs-none')!;
-    const { top } = panel.getBoundingClientRect();
-    expect(top).toBeGreaterThanOrEqual(0);
-    expect(top).toBeLessThan(dockTop);
-    expect(scrollBy).toHaveBeenCalledTimes(1);
-  });
+      try {
+        await act(() => i18next.changeLanguage(locale));
+        fireEvent.click(confirm);
+        const heading = await screen.findByRole('heading', { name });
+        const panel = heading.closest<HTMLElement>('.gs-none')!;
+        expect(panel.getBoundingClientRect().top).toBe(0);
+        expect(heading.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+        expect(heading.getBoundingClientRect().bottom).toBeLessThanOrEqual(dockTop);
+        expect(within(panel).getByRole('button', { name: clear })).toBeDefined();
+        expect(scrollBy).toHaveBeenCalledTimes(1);
+      } finally {
+        await act(() => i18next.changeLanguage('en'));
+      }
+    },
+  );
 
   it('gives each guest’s row a box, none to a companion’s, and counts only those shown in Select all', async () => {
     await selecting();

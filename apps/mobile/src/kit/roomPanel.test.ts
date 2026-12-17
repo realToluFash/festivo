@@ -261,7 +261,7 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
       room.indexOf('useEffect(() => () => clearTimeout(panelFocus.current)'),
     );
     expect(handoff).toMatch(
-      /if \(keys\) moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);[\s\S]*?takeScreenReaderFocus\(title\)[\s\S]*?else panelFocus\.current = setTimeout\(focusHeading, SETTLED_MS\);/u,
+      /if \(keys\) moveTabletKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);[\s\S]*?takeScreenReaderFocus\(title\)[\s\S]*?else panelFocus\.current = setTimeout\(focusHeading, SETTLED_MS\);/u,
     );
     expect(handoff).toMatch(
       /if \(!focused && heading\.current === title\) moveScreenReaderFocus\(title\);/u,
@@ -301,8 +301,8 @@ describe('TalkBack going to a table from Plan on its side (sc-180876)', () => {
       room.indexOf('const cancelDockedFocus'),
     );
     expect(handoff).toContain('return focusDockedAlertPanel({');
-    expect(handoff.match(/moveKeys\([^\n]+/gu)).toEqual([
-      'moveKeys(tiles.current.get(PANEL_CLOSE) ?? null)',
+    expect(handoff.match(/moveTabletKeys\([^\n]+/gu)).toEqual([
+      'moveTabletKeys(tiles.current.get(PANEL_CLOSE) ?? null)',
     ]);
     expect(handoff).toContain('const title = heading.current;');
     expect(handoff.match(/(?:take|move)ScreenReaderFocus\([^\n]+/gu)).toEqual([
@@ -438,7 +438,7 @@ describe('a press in a table’s panel leaves the keys on the next request (sc-1
 
   it('puts the keys on the panel’s own Close', () => {
     expect(room).toMatch(
-      /keysToClose=\{\(\) => moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\)\}/u,
+      /keysToClose=\{\(\) => moveTabletKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\)\}/u,
     );
   });
 });

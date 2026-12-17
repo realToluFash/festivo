@@ -844,7 +844,7 @@ describe('a button or link taking keyboard focus moves on from the landing toast
 });
 
 describe("React Native's view reports keyboard focus only on tvOS (sc-41330)", () => {
-  // modules/keyboard-focus defines this method on iOS; an upgrade that defines it there too leaves two, and either may run.
+  // modules/keyboard-focus defines these methods on iOS (sc-164484 added Tab's round); an upgrade that defines one there too leaves two, and either may run.
   it('in RCTViewComponentView.mm', () => {
     const view = join(
       dirname(createRequire(import.meta.url).resolve('react-native/package.json')),
@@ -866,6 +866,9 @@ describe("React Native's view reports keyboard focus only on tvOS (sc-41330)", (
     expect(focusOutsideTv(`#if !TARGET_OS_TV\n#else\n${method}#endif\n`)).toEqual([]);
     expect(focusOutsideTv(`#ifdef FOO\n#else\n${method}#endif\n`)).toEqual([3]);
     expect(focusOutsideTv(method)).toEqual([1]);
+    expect(
+      focusOutsideTv('- (BOOL)shouldUpdateFocusInContext:(UIFocusUpdateContext *)context\n'),
+    ).toEqual([1]);
   });
 });
 
@@ -1979,7 +1982,7 @@ function focusOutsideTv(text: string): number[] {
       );
     }
 
-    return !directive && line.includes('didUpdateFocusInContext') && !open.includes('tv')
+    return !directive && /\b(did|should)UpdateFocusInContext\b/u.test(line) && !open.includes('tv')
       ? [index + 1]
       : [];
   });

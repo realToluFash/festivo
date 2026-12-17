@@ -261,6 +261,30 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'a follow-up refused, nobody left',
     'The reason over the composer, the draft kept, Write a follow-up and Send off',
   ],
+  unconfirmedCancelled: [
+    'a follow-up, Cancel not yet confirmed, then cancelled',
+    'Cancel held at Sending in 1…; We cannot yet confirm…; then Cancelled, the words back once',
+  ],
+  unconfirmedReread: [
+    'a follow-up, Cancel not yet confirmed, then a reread confirms it',
+    'We cannot yet confirm…; a reread finds it cancelled first; one banner, one draft',
+  ],
+  unconfirmedWent: [
+    'a follow-up, Cancel not yet confirmed, then it went',
+    'We cannot yet confirm…; then Not cancelled. It went…, with Who it reached',
+  ],
+  unconfirmedEs: [
+    'a follow-up, Cancel not yet confirmed, in Spanish',
+    'Aún no podemos confirmar si se ha cancelado el mensaje.',
+  ],
+  unconfirmedFr: [
+    'a follow-up, Cancel not yet confirmed, in French',
+    'Nous ne savons pas encore si le message a été annulé.',
+  ],
+  unconfirmedPt: [
+    'a follow-up, Cancel not yet confirmed, in Portuguese',
+    'Ainda não é possível confirmar se a mensagem foi cancelada.',
+  ],
   sentReached: ['who it reached, just sent', 'Reached 38 of 96 so far, filling in'],
   notMatched: ['a sender not matched', 'm.dubois@orange.fr, and Choose the guest'],
   matchPicker: ['who is this?', 'Camille Dubois picked, This is Camille Dubois'],

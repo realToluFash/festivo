@@ -211,8 +211,8 @@ export function stepOf(
   if (current === 'free') return target.key === 'enterprise' ? 'upgrade' : 'buy';
   if (current === 'enterprise') return 'compare_only';
   if (!moves || !MOVABLE.includes(current) || !MOVABLE.includes(target.key)) return 'elsewhere';
-  if (chosen !== billed) return 'other_interval';
   if (renewing) return 'renewing';
+  if (chosen !== billed) return 'other_interval';
 
   return rankOf(target.key) > rankOf(current) ? 'move_up' : 'downgrade';
 }

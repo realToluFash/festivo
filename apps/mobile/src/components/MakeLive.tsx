@@ -14,14 +14,21 @@ import {
   sendInvitationOffer,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
-import { type RefObject, useRef, useState } from 'react';
-import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
+import { type RefObject, useMemo, useRef, useState } from 'react';
+import {
+  StyleSheet,
+  type TextInputInstance,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { creditLines, remindersFigure, remindersTextsOffer } from '../kit/checkCredits.ts';
 import { type EditPart } from '../kit/eventNav.ts';
+import { draftRowLayout } from '../layout/draftRow.ts';
 import { useSignedIn } from '../signedIn.ts';
 import {
   type LiveAsking,
@@ -73,23 +80,30 @@ export function DraftRow({
   const opener = useRef<ViewInstance>(null);
   const makeLive = useMakeLive({ event, onChange, onEdit, opener });
   const row = draftRowOf(event, now, manages);
+  const { fontScale } = useWindowDimensions();
+  const box = useMemo(() => draftRowLayout(fontScale), [fontScale]);
 
   // A refusal reloads the event, which may then be no Draft: its alert stays to say so.
   if (row == null && !makeLive.open) return null;
 
   return (
-    <View style={row == null ? null : styles.row} testID="events.draftRow">
-      {row != null && <GlyphMark mark={tokens.marks.notStarted} />}
+    <View style={row == null ? null : [styles.row, box.row]} testID="events.draftRow">
       {row != null && (
-        <Text size={tokens.typeBody.size} style={styles.line} testID="events.draftLine">
-          {t(DRAFT_LINE[row.line])}
-        </Text>
+        <View style={box.says}>
+          <View style={box.mark}>
+            <GlyphMark mark={tokens.marks.notStarted} />
+          </View>
+          <Text size={tokens.typeBody.size} style={box.line} testID="events.draftLine">
+            {t(DRAFT_LINE[row.line])}
+          </Text>
+        </View>
       )}
       {row?.offersMakeLive === true && (
         <PrimaryButton
           ref={opener}
           label={t('eventLive.makeLive')}
           onPress={makeLive.start}
+          grow={box.stacked}
           testID="events.makeLive"
         />
       )}
@@ -466,10 +480,6 @@ const styles = StyleSheet.create({
   markTop: { marginTop: 1 },
   shrink: { flex: 1, minWidth: 0 },
   row: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
     paddingVertical: tokens.spaceMd,
     paddingHorizontal: tokens.spaceLg,
     borderRadius: tokens.radiusInset,
@@ -477,5 +487,4 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorInsetBorder,
     backgroundColor: tokens.colorInset,
   },
-  line: { flexGrow: 1, flexShrink: 1, flexBasis: 180 },
 });

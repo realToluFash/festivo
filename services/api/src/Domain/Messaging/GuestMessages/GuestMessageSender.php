@@ -725,7 +725,11 @@ final readonly class GuestMessageSender
         $plan = $this->planOf($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, $before, $atOnce, $sentMessage, $changeLines);
 
         if (null === $plan && $followUp) {
-            throw ApiException::conflict('guest_message.no_follow_up_recipients');
+            throw new ApiException(
+                ErrorCode::Conflict,
+                'guest_message.no_follow_up_recipients',
+                members: ['reason' => 'no_follow_up_recipients'],
+            );
         }
 
         return $plan ?? throw ApiException::validation([match ($choice) {
