@@ -427,6 +427,7 @@ export function PlanChangeLayers({
           billed={plan?.interval ?? null}
           renewing={change.renewing}
           moves={plan?.selfServe === true}
+          active={plan?.status === 'active'}
           onPaid={change.paid}
           onRefresh={change.refresh}
           onUpgrade={(target) => {

@@ -36,6 +36,7 @@ export function ComparePlans({
   billed,
   renewing,
   moves,
+  active,
   onDowngrade,
   onClose,
 }: {
@@ -49,6 +50,7 @@ export function ComparePlans({
   billed: PlanPayment['interval'] | null;
   renewing: boolean;
   moves: boolean;
+  active: boolean;
   onDowngrade: (plan: ComparedPlan) => void;
   onClose: () => void;
 }) {
@@ -77,6 +79,7 @@ export function ComparePlans({
             billed={billed}
             renewing={renewing}
             moves={moves}
+            active={active}
             onDowngrade={onDowngrade}
           />
         )}
@@ -95,6 +98,7 @@ function Compared({
   billed,
   renewing,
   moves,
+  active,
   onDowngrade,
 }: {
   organisation: { id: string; name: string };
@@ -106,6 +110,7 @@ function Compared({
   billed: PlanPayment['interval'] | null;
   renewing: boolean;
   moves: boolean;
+  active: boolean;
   onDowngrade: (plan: ComparedPlan) => void;
 }) {
   const { t } = useTranslation();
@@ -389,12 +394,7 @@ function Compared({
             {plan.step === 'elsewhere' &&
               moves &&
               billed != null &&
-              (renewing ? (
-                <BillingRenewalNotice
-                  target={plan.plan}
-                  line={t('planAndBilling.compare.renewingLine')}
-                />
-              ) : billed !== period ? (
+              (billed !== period ? (
                 <p className="cp-talk-line">
                   {t(
                     billed === 'month'
@@ -402,6 +402,11 @@ function Compared({
                       : 'planAndBilling.compare.otherYearly',
                   )}
                 </p>
+              ) : renewing || !active ? (
+                <BillingRenewalNotice
+                  target={plan.plan}
+                  line={t('planAndBilling.compare.renewingLine')}
+                />
               ) : (
                 comparison.plans.some((one) => one.plan === plan.plan && one.basePrice != null) &&
                 (plan.plan === 'agency' ? (
