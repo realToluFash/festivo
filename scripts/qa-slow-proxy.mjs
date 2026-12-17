@@ -28,6 +28,17 @@ export function holdMode(text) {
   return undefined;
 }
 
+export function holdSpecs(text) {
+  if (text === '') return [];
+  const specs = text.split(',').map((spec) => {
+    if (spec === 'drop') return { drop: true };
+    if (/^\d+$/.test(spec)) return { answer: Number(spec) };
+    const pre = /^pre(\d+)$/.exec(spec);
+    return pre ? { pre: Number(pre[1]) } : undefined;
+  });
+  return specs.includes(undefined) ? undefined : specs;
+}
+
 export function startProxy({
   target,
   delay,
@@ -42,6 +53,7 @@ export function startProxy({
 }) {
   const forwardRequest = forwarder(target, 'qa-slow-proxy');
   let mode;
+  let queued = [];
 
   const server = createServer((req, res) => {
     const forward = (hold) => forwardRequest(req, res, hold);
@@ -65,6 +77,41 @@ export function startProxy({
       mode = next ?? undefined;
       res.writeHead(200);
       return res.end('ok');
+    }
+
+    const queue = /^\/__qa\/holds\/(.*)$/.exec(req.url ?? '');
+    if (queue) {
+      req.resume();
+      const next = holdSpecs(decodeURIComponent(queue[1]));
+      if (next === undefined) {
+        res.writeHead(400);
+        return res.end('qa-slow-proxy: holds are <ms>, pre<ms> or drop, comma-separated\n');
+      }
+      queued = next;
+      res.writeHead(200);
+      return res.end('ok');
+    }
+
+    const sleep = /^\/__qa\/sleep\/(\d+)$/.exec(req.url ?? '');
+    if (sleep) {
+      req.resume();
+      const woke = setTimeout(() => answer(200, 'ok'), Number(sleep[1]));
+      return res.on('close', () => clearTimeout(woke));
+    }
+
+    if (queued.length > 0 && holds(req.method, req.url, pattern, method, query)) {
+      const spec = queued.shift();
+      if (spec.drop) {
+        req.resume();
+        return;
+      }
+      if (spec.answer !== undefined) return forward(spec.answer);
+      req.pause();
+      const held = setTimeout(() => {
+        req.resume();
+        forward();
+      }, spec.pre);
+      return res.on('close', () => clearTimeout(held));
     }
 
     if (drops(req.method, req.url, drop)) {
