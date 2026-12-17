@@ -64,6 +64,7 @@ import {
   litOf,
   cancelsAway,
   FOLLOW_REFUSED_FOCUS,
+  RESTORED_AFTER_MS,
   lastGoesAt,
 } from './messages.ts';
 import { ConversationPane, type SortKey } from './MessagesThread.tsx';
@@ -188,6 +189,8 @@ function firstFocus(state: MessagesState | null): string | null {
       return 'to-pick';
     case 'whoNoneSend':
       return 'refused';
+    case 'followRestored':
+      return FOLLOW_REFUSED_FOCUS;
     case 'chooseNone':
     case 'allRefused':
     case 'chosen':
@@ -523,6 +526,21 @@ function Messages({
   }, []);
 
   const waiting = inbox.draft?.going === 'waiting';
+  const back = inbox.followRefused != null && inbox.parkingBack === true;
+
+  const onBack = useEffectEvent(() => {
+    const held = document.activeElement?.getAttribute('data-focus') === FOLLOW_REFUSED_FOCUS;
+
+    act({ kind: 'followRestored' });
+    if (held) focus('body');
+  });
+
+  useEffect(() => {
+    if (!back) return;
+    const timer = window.setTimeout(onBack, RESTORED_AFTER_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [back]);
 
   const answered = useEffectEvent(() => {
     const here = inDraft(inbox);

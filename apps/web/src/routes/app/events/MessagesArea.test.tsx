@@ -9350,6 +9350,14 @@ describe('New message’s To row at a desk too narrow for it (sc-162660)', () =>
   });
 });
 
+const toldLine = (who: string, when: string) => {
+  const [before, after] = i18next
+    .t('eventMessages.who.markedToldLine', { who, when: '\u0000' })
+    .split('\u0000')
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return new RegExp(`^${before}${when}${after}$`);
+};
+
 describe('Who it reached, per person (sc-3966)', () => {
   const line = (guestId: string, name: string, state: string, reason: string | null = null) => ({
     guestId,
@@ -9412,7 +9420,7 @@ describe('Who it reached, per person (sc-3966)', () => {
       'Marked as told0',
     ]);
     fireEvent.click(screen.getByRole('menuitemradio', { name: /^Marked as told/ }));
-    expect(screen.getByText('Nobody is marked as told yet.')).toBeTruthy();
+    expect(screen.getByText(i18next.t('eventMessages.who.nobodyMarked'))).toBeTruthy();
   });
 
   it('names the failed email channel, keeps addresses off the row, and shows the reach legend', async () => {
@@ -9666,7 +9674,7 @@ describe('Who it reached, per person (sc-3966)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: /^Marked as told/ }));
     const row = screen.getByText('Tomás Ferreira').closest('li') as HTMLElement;
-    expect(row.textContent).toMatch(/Marked as told by Folake Adeyemi at /);
+    expect(within(row).getByText(toldLine('Folake Adeyemi', '.+'))).toBeTruthy();
     expect(within(row).getByRole('button', { name: 'Undo' })).toBeTruthy();
   });
 
@@ -9681,10 +9689,9 @@ describe('Who it reached, per person (sc-3966)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: /^Marked as told/ }));
 
-    expect(screen.getByText(/^Marked as told by Folake Adeyemi at \d{2}:\d{2}$/)).toBeTruthy();
-    expect(screen.getByText(/^Marked as told by Ada Obi at /).textContent).not.toMatch(
-      /at \d{2}:\d{2}$/,
-    );
+    expect(screen.getByText(toldLine('Folake Adeyemi', '\\d{2}:\\d{2}'))).toBeTruthy();
+    expect(screen.getByText(toldLine('Ada Obi', '.+'))).toBeTruthy();
+    expect(screen.queryByText(toldLine('Ada Obi', '\\d{2}:\\d{2}'))).toBeNull();
   });
 
   it('leaves a group the Filter shows for Not reached once it drops to zero', async () => {
@@ -11162,7 +11169,7 @@ describe('Tell on WhatsApp in Who it reached (sc-115363)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: /^Marked as told/ }));
-    expect(row('Olu Bello').textContent).toMatch(/Marked as told by Folake Adeyemi at /);
+    expect(within(row('Olu Bello')).getByText(toldLine('Folake Adeyemi', '.+'))).toBeTruthy();
     expect(screen.queryByRole('group', { name: /on WhatsApp\?/ })).toBeNull();
   });
 

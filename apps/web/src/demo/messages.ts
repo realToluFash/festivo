@@ -242,6 +242,10 @@ export const FOLLOW_REFUSED_STATES = [
   { key: 'followLastSend', name: 'One guest left, removed as Send is pressed' },
   { key: 'followLastCheck', name: 'One guest left, removed while the check is open' },
   { key: 'followRefused', name: 'The follow-up refused, nobody left' },
+  {
+    key: 'followRestored',
+    name: 'The follow-up refused, then Undo in another session brings its guest back',
+  },
 ] as const;
 
 /** sc-182975: Write it once when the guest list did not load, and what its Try again finds. */
@@ -736,6 +740,36 @@ export function refusedFollowUp(inbox: Inbox): Inbox {
 
 export const FOLLOW_REFUSED_FOCUS = 'follow-refused';
 
+/** sc-187954: how long after the refusal opens the other session's Undo reaches Messages, time enough to move focus away first. */
+export const RESTORED_AFTER_MS = 4000;
+
+/** sc-187954: Undo in another session brings Parking's last guest back: the refusal goes and the kept draft is a follow-up again, open if Parking is, else waiting in Parking's box. */
+export function restoredFollowUp(inbox: Inbox): Inbox {
+  const kept = inbox.followRefused;
+
+  if (kept == null) return inbox;
+
+  const draft: Draft = {
+    ...lastFollowUp('write'),
+    body: kept.text === '' ? [] : [{ kind: 'text', text: kept.text }],
+    restored: true,
+  };
+  const back = {
+    ...inbox,
+    parkingGone: PARKING_OF - 1,
+    parkingBack: undefined,
+    followRefused: undefined,
+  };
+  const here = inbox.pane.kind === 'convo' && inbox.pane.id === draft.thread;
+
+  if (here) return { ...back, pane: { kind: 'compose' }, draft };
+
+  return {
+    ...back,
+    followUps: [...(inbox.followUps ?? []).filter((one) => one.thread !== draft.thread), draft],
+  };
+}
+
 /** Whether Soirely answers this press to Parking with sc-184409's 409. */
 export function lastGoesAt(inbox: Inbox, at: 'send' | 'check'): boolean {
   return inbox.parkingLast === at && inbox.draft?.thread === 'parking';
@@ -810,7 +844,7 @@ export const GUESTS: Record<GuestId, SampleGuest> = {
   lucia: {
     initials: 'LO',
     name: 'Lucía Ortega',
-    contact: '+34 612 345 678 · lucia.ortega@gmail.com',
+    contact: 'lucia.ortega@gmail.com',
     asked: 'Is there parking at The Landmark?',
     where: 'page',
     day: 'Today',
@@ -822,7 +856,7 @@ export const GUESTS: Record<GuestId, SampleGuest> = {
   kwame: {
     initials: 'KM',
     name: 'Kwame Mensah',
-    contact: '+44 7700 900412 · kwame.mensah@outlook.com',
+    contact: '+44 7700 900412',
     asked: 'What is the dress code?',
     where: 'sms',
     day: 'Mon, Nov 2',
@@ -3675,6 +3709,8 @@ export interface Draft {
   cancelled?: { at: string } | undefined;
   /** sc-173263: a Cancelled row the host opened and left waits untagged, and still opens with the cancelled line. */
   wasCancelled?: boolean;
+  /** sc-187954: the refused follow-up given back by Undo elsewhere; its count line is the field's description. */
+  restored?: boolean;
 }
 
 export interface Sched {
@@ -3809,7 +3845,9 @@ export interface Inbox {
   /** sc-184409: Parking's last guest is removed in another session as this press reaches Soirely: Send, or the check's Send. */
   parkingLast?: 'send' | 'check' | undefined;
   /** sc-184409: the follow-up Soirely refused because nobody was left, kept as typed under the refusal. */
-  followRefused?: { text: string };
+  followRefused?: { text: string } | undefined;
+  /** sc-187954: Undo in another session brings Parking's last guest back while the refusal shows. */
+  parkingBack?: boolean | undefined;
   /** sc-156159: whether the organisation's messages are stopped and the page knows, held here so every pane reads it. */
   halt?: Halt;
   /** sc-156159: where Send was last refused for the stop, and how many times, so each press reads out again. */
@@ -4518,11 +4556,15 @@ function stateSeedOf(state: MessagesState | null): Inbox {
         draft: lastFollowUp(state === 'followLastSend' ? 'write' : 'check'),
       };
     case 'followRefused':
-      return refusedFollowUp({
-        ...base,
-        parkingGone: PARKING_OF - 1,
-        draft: lastFollowUp('write'),
-      });
+    case 'followRestored':
+      return {
+        ...refusedFollowUp({
+          ...base,
+          parkingGone: PARKING_OF - 1,
+          draft: lastFollowUp('write'),
+        }),
+        ...(state === 'followRestored' ? { parkingBack: true } : {}),
+      };
     case 'manyDone':
     case 'manyDoneReadOnly':
       return {
@@ -5646,6 +5688,7 @@ export type Change =
   | { kind: 'go' }
   | { kind: 'press' }
   | { kind: 'followRefused' }
+  | { kind: 'followRestored' }
   | { kind: 'tick' }
   | { kind: 'hold'; at?: number }
   | { kind: 'cancel'; at?: number }
@@ -6444,6 +6487,8 @@ export function changed(inbox: Inbox, change: Change): Inbox {
     }
     case 'followRefused':
       return refusedFollowUp(inbox);
+    case 'followRestored':
+      return restoredFollowUp(inbox);
     case 'press':
       return inbox.draft == null
         ? inbox

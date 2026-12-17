@@ -1,4 +1,12 @@
-import { type FocusEvent, useEffect, useId, useReducer, useRef, useState } from 'react';
+import {
+  type FocusEvent,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
@@ -45,7 +53,9 @@ import {
 } from './guests.ts';
 import { MW, companionsWith } from './guestsMark.ts';
 import {
+  ARRIVE_MS,
   type Action,
+  type Arrival,
   type Line,
   MMW,
   type ManyStart,
@@ -53,6 +63,7 @@ import {
   NEW_GROUP,
   type Sheet,
   type Target,
+  arrive,
   manyStart,
   inviteOpenOf,
   inviteSelection,
@@ -210,6 +221,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
   const [adding, setAdding] = useState(false);
   const [grouping, setGrouping] = useState(false);
   const [emptied, setEmptied] = useState(start.list.length === 0);
+  const [arrived, setArrived] = useState(0);
   const manages = start.manages;
   const counts = countsOf(list);
   const { view, shown } = viewOf(
@@ -312,6 +324,25 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
     setAsking(false);
     focus('line');
   }
+
+  /** sc-187956: another session's check-in, as a live update brings it. Once it leaves nobody to remove, the question closes into sc-1454's Nothing removed with the selection kept, so Remove 0 is never asked. */
+  const arrival = useEffectEvent((next: Arrival) => {
+    const now = arrive(list, next);
+    const asked = removeQuestion(now, selected, ids);
+
+    setList(now);
+    setArrived((count) => count + 1);
+    if (asking && asked.goes === 0) done({ kind: 'nothingRemoved', stayed: asked.stays });
+  });
+
+  useEffect(() => {
+    const next = start.arrivals[arrived];
+
+    if (!asking || next == null) return;
+    const timer = window.setTimeout(() => arrival(next), ARRIVE_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [asking, arrived, start.arrivals]);
 
   function move(to: Target): void {
     let now = groups;
