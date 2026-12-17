@@ -163,7 +163,7 @@
   width: 100%;
 }
 
-.mcost-field .vr-currency {
+.mcost-code {
   flex: none;
   white-space: nowrap;
 }
