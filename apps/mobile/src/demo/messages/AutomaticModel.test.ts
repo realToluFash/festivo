@@ -28,6 +28,10 @@ import {
   pressPaid,
   pressRemindersSms,
   pressWhatsApp,
+  savedAskWords,
+  waEstimateWords,
+  waFigureWords,
+  waMissedWords,
   remindersTick,
   publish,
   reminderParts,
@@ -578,18 +582,18 @@ describe('Reminders to answer by WhatsApp (sc-181859)', () => {
     expect(rowOf(loading, 'reminders').whatsApp).toMatchObject({
       live: false,
       credits: null,
-      note: 'Working out credits…',
+      note: 'Working out the cost…',
     });
     expect(rowOf(off, 'reminders').whatsApp).toMatchObject({
       live: false,
       credits: null,
-      note: 'Credits can’t be worked out just now.',
+      note: 'Credit estimate unavailable.',
     });
     expect(pressWhatsApp(loading)).toBe(loading);
     expect(pressWhatsApp(off)).toBe(off);
     expect(rowOf(on, 'reminders').whatsApp).toMatchObject({
       live: true,
-      note: 'Credits can’t be worked out just now.',
+      note: 'Credit estimate unavailable.',
     });
     expect(pressWhatsApp(on).remindersWhatsApp).toBe(false);
   });
@@ -619,11 +623,79 @@ describe('Reminders to answer by WhatsApp (sc-181859)', () => {
       words,
     });
     expect(row.savedAsk).toBe(
-      '1 guest who chose when to be asked again still gets it on Saturday, Dec 5.',
+      'The reminder requested by 1 guest is still scheduled for Saturday, Dec 5.',
     );
     expect(pressWhatsApp(seed('remindersFollowUp')).remindersWhatsApp).toBe(false);
     expect(rowOf(seed('oneOff'), 'reminders').whatsApp).toBeNull();
     expect(rowOf(seed('oneOff'), 'reminders').savedAsk).toBeNull();
+  });
+
+  it('words the saved ask in l10n’s plural family, the count in the locale and the date with its weekday (#188609)', () => {
+    expect(savedAskWords(0, '2026-12-05')).toBeNull();
+    expect(savedAskWords(2, '2026-12-05')).toBe(
+      'The reminder requested by 2 guests is still scheduled for Saturday, Dec 5.',
+    );
+    expect(savedAskWords(1_000_000, '2026-12-05')).toBe(
+      'The reminder requested by 1,000,000 guests is still scheduled for Saturday, Dec 5.',
+    );
+    expect(savedAskWords(1, '2026-12-05', 'es')).toBe(
+      'El recordatorio que pidió 1 invitado sigue previsto para el sábado, 5 de diciembre.',
+    );
+    expect(savedAskWords(2, '2026-12-05', 'es')).toBe(
+      'El recordatorio que pidieron 2 invitados sigue previsto para el sábado, 5 de diciembre.',
+    );
+    expect(savedAskWords(1_000_000, '2026-12-05', 'es')).toMatch(
+      /^El recordatorio que pidieron 1.000.000 de invitados sigue previsto para el sábado/u,
+    );
+    expect(savedAskWords(1, '2026-12-05', 'fr')).toBe(
+      'Le rappel demandé par 1 invité reste prévu le samedi 5 décembre.',
+    );
+    expect(savedAskWords(1_000_000, '2026-12-05', 'fr')).toMatch(
+      / d’invités reste prévu le samedi/u,
+    );
+    expect(savedAskWords(1, '2026-12-05', 'pt')).toBe(
+      'O lembrete pedido por 1 convidado continua marcado para sábado, 5 de dezembro.',
+    );
+    expect(savedAskWords(1_000_000, '2026-12-05', 'pt')).toMatch(
+      / de convidados continua marcado/u,
+    );
+  });
+
+  it('words the figure’s loading and unavailable lines and the checkbox in each locale (#188510, #188609)', () => {
+    expect([waFigureWords('loading'), waFigureWords('unavailable')]).toEqual([
+      'Working out the cost…',
+      'Credit estimate unavailable.',
+    ]);
+    expect([waFigureWords('loading', 'es'), waFigureWords('unavailable', 'es')]).toEqual([
+      'Calculando el coste…',
+      'Estimación de créditos no disponible.',
+    ]);
+    expect(waFigureWords('loading', 'fr')).toBe('Calcul du coût…');
+    expect(waFigureWords('unavailable', 'pt')).toBe('Estimativa de créditos indisponível.');
+    expect(waEstimateWords(1_000_000)).toBe(
+      'Up to about 1,000,000 credits for WhatsApp reminders.',
+    );
+    expect(waEstimateWords(14, 'es')).toBe(
+      'Hasta aproximadamente 14 créditos para los recordatorios por WhatsApp.',
+    );
+    expect(waMissedWords(1, 'es')).toBe(
+      'Sin WhatsApp, 1 invitado sin una dirección de correo válida para el envío se quedará sin estos recordatorios.',
+    );
+  });
+
+  it('shows the Spanish estimate states and dated notice on their own boards', () => {
+    expect(rowOf(seed('remindersWhatsAppLoadingEs'), 'reminders').whatsApp?.note).toBe(
+      'Calculando el coste…',
+    );
+    expect(rowOf(seed('remindersWhatsAppUnavailableEs'), 'reminders').whatsApp?.note).toBe(
+      'Estimación de créditos no disponible.',
+    );
+    expect(rowOf(seed('remindersFollowUpEs'), 'reminders').savedAsk).toBe(
+      'El recordatorio que pidió 1 invitado sigue previsto para el sábado, 5 de diciembre.',
+    );
+    expect(rowOf(seed('remindersFollowUpEs'), 'reminders').whatsApp?.name).toBe(
+      'También por WhatsApp',
+    );
   });
 
   it('reads the same without messages.manage, whose screen shows it read-only', () => {

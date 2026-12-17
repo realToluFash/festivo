@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { type SampleEvent, sampleEvent } from './EventsSample.ts';
 import { MAKE_LIVE_STATES, creditsOf, reachOf, seededEvent } from './MakeLive.ts';
 import {
+  offerLangOf,
   offerMissedOf,
   offerRemindersLine,
   offerRemindersOf,
@@ -160,6 +161,17 @@ describe('Make live’s offer asks to send Reminders to answer by WhatsApp, unti
       missed: null,
     });
     expect(offerWhatsAppMissedOf('makeLiveOfferNoEmail', eventIn('makeLiveOfferNoEmail'))).toBe(0);
+  });
+
+  it('words the same checkbox in Spanish for its fit at phone width (#188642)', () => {
+    expect(offerLangOf('makeLiveOfferWhatsAppNoEmailEs')).toBe('es');
+    expect(offerLangOf('makeLiveOfferWhatsAppNoEmail')).toBeUndefined();
+    expect(offerWhatsAppTick({ line: 'Texts use 146 credits.', waiting: 0 }, 14, 1, 'es')).toEqual({
+      label: 'Enviar también recordatorios de respuesta por WhatsApp',
+      cost: 'Hasta aproximadamente 14 créditos para los recordatorios por WhatsApp.',
+      missed:
+        'Sin WhatsApp, 1 invitado sin una dirección de correo válida para el envío se quedará sin estos recordatorios.',
+    });
   });
 
   it('is left out with no guest by WhatsApp, at 0, with no credit lines, and never shows the on line', () => {

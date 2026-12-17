@@ -12,6 +12,9 @@ export const AUTO_STATES = [
   'remindersPaidBothEs',
   'remindersPaidBothFr',
   'remindersPaidBothPt',
+  'remindersWhatsAppLoadingEs',
+  'remindersWhatsAppUnavailableEs',
+  'remindersFollowUpEs',
   'alreadyGone',
   'alreadyGonePaid',
   'alreadyGoneRecovery',
@@ -85,6 +88,12 @@ export const AUTO_STATE_WHAT: Record<AutoStateName, string> = {
     'The same in French: Aussi par SMS, Aussi par WhatsApp, Environ 256 crédits, and the longest footer',
   remindersPaidBothPt:
     'The same in Portuguese: Também por SMS, Também por WhatsApp, Cerca de 256 créditos, and the footer',
+  remindersWhatsAppLoadingEs:
+    'WhatsApp’s figure loading, in Spanish: Calculando el coste… beside También por WhatsApp at phone width',
+  remindersWhatsAppUnavailableEs:
+    'WhatsApp’s figure not worked out, in Spanish: Estimación de créditos no disponible.',
+  remindersFollowUpEs:
+    'A saved ask still due, in Spanish: the dated notice, sábado, 5 de diciembre, at phone width',
   remindersWhatsAppNone: 'Also by WhatsApp with nothing to count: the switch, no figure',
   remindersWhatsAppLoading: 'WhatsApp’s figure loading: Also by WhatsApp cannot be turned on yet',
   remindersWhatsAppUnavailable:
@@ -297,7 +306,7 @@ export const THEIR_LINK = '[their own link]';
 /** The card's own view-only reason (pm, 29 Nov, #107780), in [en]'s words (#107785). */
 export const NO_SWITCH = 'Only someone who can change Messages can turn these on or off.';
 
-/** sc-181859's estimate and missed-guest sentence in [l10n]'s settled words (#188510); the figure's loading, unavailable and saved-ask lines are still proposed. */
+/** sc-181859's estimate, missed-guest sentence, figure lines and saved-ask notice in [l10n]'s settled words (#188510, #188609). */
 export const WA_WORDS = {
   tickMissed_one:
     'Without WhatsApp, {n} guest with no usable email address will miss these reminders.',
@@ -305,11 +314,172 @@ export const WA_WORDS = {
     'Without WhatsApp, {n} guests with no usable email address will miss these reminders.',
   estimate_one: 'Up to about {count} credit for WhatsApp reminders.',
   estimate_other: 'Up to about {count} credits for WhatsApp reminders.',
-  figureLoading: 'Working out credits…',
-  figureUnavailable: 'Credits can’t be worked out just now.',
-  savedAsk_one: '1 guest who chose when to be asked again still gets it on {date}.',
-  savedAsk_other: '{count} guests who chose when to be asked again still get it on {date}.',
+  figureLoading: 'Working out the cost…',
+  figureUnavailable: 'Credit estimate unavailable.',
+  savedAsk_one: 'The reminder requested by {count} guest is still scheduled for {date}.',
+  savedAsk_other: 'The reminder requested by {count} guests is still scheduled for {date}.',
 } as const;
+
+type WaLang = 'es' | 'fr' | 'pt';
+
+type WaPlural = { one: string; other: string; many: string };
+
+/** The same lines in es, fr and pt from [l10n]'s tables (#188510, #188609): each family picks its form from the raw count, many included. */
+export const WA_LOCAL: Record<
+  WaLang,
+  {
+    tick: string;
+    estimate: WaPlural;
+    tickMissed: WaPlural;
+    figureLoading: string;
+    figureUnavailable: string;
+    savedAsk: WaPlural;
+  }
+> = {
+  es: {
+    tick: 'Enviar también recordatorios de respuesta por WhatsApp',
+    estimate: {
+      one: 'Hasta aproximadamente {count} crédito para los recordatorios por WhatsApp.',
+      other: 'Hasta aproximadamente {count} créditos para los recordatorios por WhatsApp.',
+      many: 'Hasta aproximadamente {count} de créditos para los recordatorios por WhatsApp.',
+    },
+    tickMissed: {
+      one: 'Sin WhatsApp, {n} invitado sin una dirección de correo válida para el envío se quedará sin estos recordatorios.',
+      other:
+        'Sin WhatsApp, {n} invitados sin una dirección de correo válida para el envío se quedarán sin estos recordatorios.',
+      many: 'Sin WhatsApp, {n} de invitados sin una dirección de correo válida para el envío se quedarán sin estos recordatorios.',
+    },
+    figureLoading: 'Calculando el coste…',
+    figureUnavailable: 'Estimación de créditos no disponible.',
+    savedAsk: {
+      one: 'El recordatorio que pidió {count} invitado sigue previsto para el {date}.',
+      other: 'El recordatorio que pidieron {count} invitados sigue previsto para el {date}.',
+      many: 'El recordatorio que pidieron {count} de invitados sigue previsto para el {date}.',
+    },
+  },
+  fr: {
+    tick: 'Envoyer aussi les rappels de réponse par WhatsApp',
+    estimate: {
+      one: 'Jusqu’à environ {count} crédit pour les rappels par WhatsApp.',
+      other: 'Jusqu’à environ {count} crédits pour les rappels par WhatsApp.',
+      many: 'Jusqu’à environ {count} de crédits pour les rappels par WhatsApp.',
+    },
+    tickMissed: {
+      one: 'Sans WhatsApp, {n} invité sans adresse e-mail utilisable ne recevra pas ces rappels.',
+      other:
+        'Sans WhatsApp, {n} invités sans adresse e-mail utilisable ne recevront pas ces rappels.',
+      many: 'Sans WhatsApp, {n} d’invités sans adresse e-mail utilisable ne recevront pas ces rappels.',
+    },
+    figureLoading: 'Calcul du coût…',
+    figureUnavailable: 'Estimation des crédits indisponible.',
+    savedAsk: {
+      one: 'Le rappel demandé par {count} invité reste prévu le {date}.',
+      other: 'Le rappel demandé par {count} invités reste prévu le {date}.',
+      many: 'Le rappel demandé par {count} d’invités reste prévu le {date}.',
+    },
+  },
+  pt: {
+    tick: 'Enviar também lembretes de resposta por WhatsApp',
+    estimate: {
+      one: 'Até cerca de {count} crédito para os lembretes por WhatsApp.',
+      other: 'Até cerca de {count} créditos para os lembretes por WhatsApp.',
+      many: 'Até cerca de {count} de créditos para os lembretes por WhatsApp.',
+    },
+    tickMissed: {
+      one: 'Sem WhatsApp, {n} convidado sem um endereço de e-mail utilizável ficará sem estes lembretes.',
+      other:
+        'Sem WhatsApp, {n} convidados sem um endereço de e-mail utilizável ficarão sem estes lembretes.',
+      many: 'Sem WhatsApp, {n} de convidados sem um endereço de e-mail utilizável ficarão sem estes lembretes.',
+    },
+    figureLoading: 'A calcular o custo…',
+    figureUnavailable: 'Estimativa de créditos indisponível.',
+    savedAsk: {
+      one: 'O lembrete pedido por {count} convidado continua marcado para {date}.',
+      other: 'O lembrete pedido por {count} convidados continua marcado para {date}.',
+      many: 'O lembrete pedido por {count} de convidados continua marcado para {date}.',
+    },
+  },
+};
+
+const WA_LOCALE: Record<WaLang, string> = { es: 'es-ES', fr: 'fr-FR', pt: 'pt-PT' };
+
+/** One family's line: the form from the raw count, the count formatted in the locale. */
+function waPlural(
+  lang: WaLang | undefined,
+  en: { one: string; other: string },
+  local: (words: (typeof WA_LOCAL)[WaLang]) => WaPlural,
+  slot: 'count' | 'n',
+  count: number,
+  extra: Record<string, string> = {},
+): string {
+  if (lang == null)
+    return fill(count === 1 ? en.one : en.other, {
+      [slot]: count.toLocaleString('en-US'),
+      ...extra,
+    });
+  const locale = WA_LOCALE[lang];
+  const form = new Intl.PluralRules(locale).select(count);
+  const family = local(WA_LOCAL[lang]);
+
+  return fill(form === 'one' ? family.one : form === 'many' ? family.many : family.other, {
+    [slot]: new Intl.NumberFormat(locale).format(count),
+    ...extra,
+  });
+}
+
+/** A saved ask's date, its weekday in the locale, in the event's own days, with no article or preposition before it. */
+export function savedAskDay(day: string, lang?: WaLang): string {
+  return lang == null
+    ? dayWords(day)
+    : new Intl.DateTimeFormat(WA_LOCALE[lang], {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        timeZone: 'UTC',
+      }).format(new Date(`${day}T00:00:00Z`));
+}
+
+/** The notice under Reminders to answer while it is off and a saved ask is still due, for the guests due that date. */
+export function savedAskWords(count: number, day: string, lang?: WaLang): string | null {
+  if (count <= 0) return null;
+
+  return waPlural(
+    lang,
+    { one: WA_WORDS.savedAsk_one, other: WA_WORDS.savedAsk_other },
+    (w) => w.savedAsk,
+    'count',
+    count,
+    {
+      date: savedAskDay(day, lang),
+    },
+  );
+}
+
+export function waEstimateWords(count: number, lang?: WaLang): string {
+  return waPlural(
+    lang,
+    { one: WA_WORDS.estimate_one, other: WA_WORDS.estimate_other },
+    (w) => w.estimate,
+    'count',
+    count,
+  );
+}
+
+export function waMissedWords(count: number, lang?: WaLang): string {
+  return waPlural(
+    lang,
+    { one: WA_WORDS.tickMissed_one, other: WA_WORDS.tickMissed_other },
+    (w) => w.tickMissed,
+    'n',
+    count,
+  );
+}
+
+export function waFigureWords(figure: 'loading' | 'unavailable', lang?: WaLang): string {
+  const words = lang == null ? WA_WORDS : WA_LOCAL[lang];
+
+  return figure === 'loading' ? words.figureLoading : words.figureUnavailable;
+}
 
 export const CLOCK = ['M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20z', 'M12 7v5l3 2'];
 
@@ -642,20 +812,18 @@ export function whatsAppCheck(
   remindersOn: boolean,
   whatsAppOn: boolean,
   manage = true,
+  lang?: WaLang,
 ): { line: string | null; tick: RemindersTick | null } {
   if (!remindersOn || !manage || count <= 0) return { line: null, tick: null };
-  const estimate = fill(count === 1 ? WA_WORDS.estimate_one : WA_WORDS.estimate_other, { count });
+  const estimate = waEstimateWords(count, lang);
   if (whatsAppOn) return { line: estimate, tick: null };
 
   return {
     line: null,
     tick: {
-      label: AW.tickWhatsApp,
+      label: lang == null ? AW.tickWhatsApp : WA_LOCAL[lang].tick,
       cost: estimate,
-      missed:
-        missed <= 0
-          ? null
-          : fill(missed === 1 ? WA_WORDS.tickMissed_one : WA_WORDS.tickMissed_other, { n: missed }),
+      missed: missed <= 0 ? null : waMissedWords(missed, lang),
     },
   };
 }
@@ -741,7 +909,7 @@ export function rowOf(s: AutoState, key: AutoKey): RowView {
         : null,
     savedAsk:
       key === 'reminders' && plan.published && !shownOn && s.savedAsk != null
-        ? fill(WA_WORDS.savedAsk_one, { date: dayWords(s.savedAsk.day) })
+        ? savedAskWords(1, s.savedAsk.day, s.lang)
         : null,
   };
 }
@@ -757,9 +925,7 @@ function whatsAppOf(s: AutoState, on: boolean): PaidView {
     live: s.remindersWhatsApp || figure == null,
     credits: figure == null && credits > 0 ? localCredits(credits, words) : null,
     words: words ?? { on: AW.on, off: AW.off },
-    ...(figure == null
-      ? {}
-      : { note: figure === 'loading' ? WA_WORDS.figureLoading : WA_WORDS.figureUnavailable }),
+    ...(figure == null ? {} : { note: waFigureWords(figure, s.lang) }),
   };
 }
 
@@ -1096,6 +1262,12 @@ export function seed(name: AutoStateName): AutoState {
       return { ...seed('remindersPaidBoth'), lang: 'fr' };
     case 'remindersPaidBothPt':
       return { ...seed('remindersPaidBoth'), lang: 'pt' };
+    case 'remindersWhatsAppLoadingEs':
+      return { ...seed('remindersWhatsAppLoading'), lang: 'es' };
+    case 'remindersWhatsAppUnavailableEs':
+      return { ...seed('remindersWhatsAppUnavailable'), lang: 'es' };
+    case 'remindersFollowUpEs':
+      return { ...seed('remindersFollowUp'), lang: 'es' };
     case 'remindersWhatsAppNone':
       return seed('nextNone');
     case 'remindersWhatsAppLoading':

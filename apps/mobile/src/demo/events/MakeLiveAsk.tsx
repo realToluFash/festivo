@@ -127,7 +127,7 @@ export function MakeLiveAsk({
   /** Guests invited by SMS with no email address, who would miss the reminders without it (sc-163997). */
   missed: number;
   /** sc-181859's figure and missed count for the guests invited by WhatsApp. */
-  whatsApp: { reminders: number; missed: number };
+  whatsApp: { reminders: number; missed: number; lang?: 'es' | undefined };
   name: string;
   hosts: readonly string[];
   opener: RefObject<ScreenReaderTarget | null>;
@@ -155,7 +155,7 @@ export function MakeLiveAsk({
   const [ticked, setTicked] = useState(false);
   const whatsAppTick =
     offer && credits != null
-      ? offerWhatsAppTick(credits, whatsApp.reminders, whatsApp.missed)
+      ? offerWhatsAppTick(credits, whatsApp.reminders, whatsApp.missed, whatsApp.lang)
       : null;
   const [whatsAppTicked, setWhatsAppTicked] = useState(false);
   const sending = live.turn.at === 'offer' && live.turn.sending;

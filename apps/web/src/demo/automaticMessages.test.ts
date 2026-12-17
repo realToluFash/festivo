@@ -517,13 +517,13 @@ describe('Reminders to answer by WhatsApp (sc-181859)', () => {
     expect(rowOf(loading, 'reminders').whatsApp).toMatchObject({
       live: false,
       credits: null,
-      note: 'Working out credits…',
+      note: 'Working out the cost…',
     });
     expect(pressWhatsApp(loading)).toBe(loading);
     expect(pressWhatsApp(off)).toBe(off);
     expect(rowOf(on, 'reminders').whatsApp).toMatchObject({
       live: true,
-      note: 'Credits can’t be worked out just now.',
+      note: 'Credit estimate unavailable.',
     });
     expect(pressWhatsApp(on).remindersWhatsApp).toBe(false);
   });
@@ -550,7 +550,7 @@ describe('Reminders to answer by WhatsApp (sc-181859)', () => {
       credits: 'About 2 credits',
     });
     expect(row.savedAsk).toBe(
-      '1 guest who chose when to be asked again still gets it on Saturday, Dec 5.',
+      'The reminder requested by 1 guest is still scheduled for Saturday, Dec 5.',
     );
     expect(rowOf(seed('oneOff'), 'reminders').whatsApp).toBeNull();
   });

@@ -641,7 +641,7 @@ describe('Reminders to answer by WhatsApp (sc-181859)', () => {
 
   it('cannot be turned on while its figure cannot be worked out, and can be turned off', async () => {
     await open('remindersWhatsAppUnavailable');
-    expect(figure()).toBe('Credits can’t be worked out just now.');
+    expect(figure()).toBe('Credit estimate unavailable.');
     fireEvent.click(whatsApp());
     expect(whatsApp().getAttribute('aria-checked')).toBe('false');
     cleanup();
@@ -655,9 +655,7 @@ describe('Reminders to answer by WhatsApp (sc-181859)', () => {
     expect(toggle('Reminders to answer').getAttribute('aria-checked')).toBe('false');
     expect(screen.queryByRole('switch', { name: 'Also by SMS' })).toBeNull();
     expect(
-      screen.getByText(
-        '1 guest who chose when to be asked again still gets it on Saturday, Dec 5.',
-      ),
+      screen.getByText('The reminder requested by 1 guest is still scheduled for Saturday, Dec 5.'),
     ).toBeTruthy();
     expect(figure()).toBe('About 2 credits');
     fireEvent.click(whatsApp());

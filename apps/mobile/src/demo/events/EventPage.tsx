@@ -45,6 +45,7 @@ import { INVITATION_HREF, liveToastOf, makeLiveStateOf, reachOf, seededEvent } f
 import {
   offerMissedOf,
   offerRemindersOf,
+  offerLangOf,
   offerWhatsAppMissedOf,
   offerWhatsAppRemindersOf,
 } from './MakeLiveReminders.ts';
@@ -348,6 +349,7 @@ export function EventScreen({
     () => ({
       reminders: offerWhatsAppRemindersOf(state, event),
       missed: offerWhatsAppMissedOf(state, event),
+      lang: offerLangOf(state),
     }),
     [state, event],
   );

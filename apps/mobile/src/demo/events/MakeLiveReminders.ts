@@ -89,6 +89,7 @@ export function offerRemindersLine(
 const NO_EMAIL: Partial<Record<string, readonly string[]>> = {
   makeLiveOfferNoEmail: ['Ryan Cole'],
   makeLiveOfferWhatsAppNoEmail: ['Grace Mensah'],
+  makeLiveOfferWhatsAppNoEmailEs: ['Grace Mensah'],
 };
 
 const withoutEmail = (state: string | null) => {
@@ -139,6 +140,14 @@ export function offerWhatsAppTick(
   credits: Credits,
   reminders: number,
   missed: number,
+  lang?: 'es',
 ): RemindersTick | null {
-  return creditLinesShow(credits) ? whatsAppCheck(reminders, missed, true, false).tick : null;
+  return creditLinesShow(credits)
+    ? whatsAppCheck(reminders, missed, true, false, true, lang).tick
+    : null;
+}
+
+/** The checkbox in Spanish for its fit at phone width (#188642): the rest of the alert stays English. */
+export function offerLangOf(state: string | null): 'es' | undefined {
+  return state === 'makeLiveOfferWhatsAppNoEmailEs' ? 'es' : undefined;
 }
