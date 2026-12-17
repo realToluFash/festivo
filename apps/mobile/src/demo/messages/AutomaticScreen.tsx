@@ -1,13 +1,23 @@
 import { Redirect, router, useLocalSearchParams, type Href } from 'expo-router';
 import { type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  type LayoutChangeEvent,
+  PixelRatio,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from 'react-native';
 
 import { DestructiveButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { OnOffSwitch } from '../../components/OnOffSwitch.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Sheet } from '../../components/Sheet.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
+import { MeasuredWords } from '../../components/Title.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { type PaidRowWidths, estimateBeside } from '../../kit/automaticMessages.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../queue/QueueParts.tsx';
@@ -368,16 +378,41 @@ function PaidInset({
 }) {
   const paid = rowOf(s, k).paid;
   const short = useContext(CreditsMarks)[k];
+  const [widths, setWidths] = useState<PaidRowWidths>({
+    room: undefined,
+    label: undefined,
+    toggle: undefined,
+    estimate: undefined,
+  });
   if (paid == null) return null;
   const id = k === 'before' ? 'paid' : 'remindersSms';
+  const keep = (key: keyof PaidRowWidths, width: number) =>
+    setWidths((now) => (now[key] === width ? now : { ...now, [key]: width }));
+  const measured = (key: keyof PaidRowWidths) => (event: LayoutChangeEvent) => {
+    const { width } = event.nativeEvent.layout;
+    keep(key, key === 'room' ? width - 2 * (tokens.spaceMd + INSET_BORDER) : width);
+  };
+  const beside =
+    paid.credits != null &&
+    estimateBeside(widths, { label: tokens.spaceSm, estimate: tokens.spaceMd }, PixelRatio.get());
 
   return (
-    <View style={[styles.inset, styles.paid]} testID={`auto.${id}`}>
+    <View
+      style={[styles.inset, styles.paid, !beside && styles.paidBelow]}
+      onLayout={measured('room')}
+      testID={`auto.${id}`}
+    >
+      <MeasuredWords
+        words={[paid.name]}
+        size={15}
+        weight="semibold"
+        onWidth={(_, width) => keep('label', width)}
+      />
       <View style={styles.paidTop}>
         <Text size={15} weight="semibold" style={styles.paidName}>
           {paid.name}
         </Text>
-        <View ref={switchRef}>
+        <View ref={switchRef} onLayout={measured('toggle')}>
           <OnOffSwitch
             on={paid.on}
             words={paid.words}
@@ -390,7 +425,7 @@ function PaidInset({
         </View>
       </View>
       {paid.credits != null && (
-        <View style={styles.coinLine} testID={`auto.${id}.credits`}>
+        <View style={styles.coinLine} onLayout={measured('estimate')} testID={`auto.${id}.credits`}>
           <Glyph paths={COIN} ink={tokens.colorInk} side={16} />
           <Text size={14} weight="semibold" style={styles.figures}>
             {paid.credits}
@@ -447,6 +482,8 @@ function TurnOff({
   );
 }
 
+const INSET_BORDER = 1;
+
 const styles = StyleSheet.create({
   body: { gap: tokens.spaceLg, padding: tokens.spaceLg, paddingBottom: tokens.space3xl },
   bodyPane: { paddingHorizontal: 0, paddingTop: 22 },
@@ -475,13 +512,13 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: tokens.spaceMd,
     paddingVertical: tokens.spaceSm,
-    borderWidth: 1,
+    borderWidth: INSET_BORDER,
     borderColor: tokens.colorInsetBorder,
     borderRadius: tokens.radiusInset,
     backgroundColor: tokens.colorInset,
   },
-  /** The estimate sits beside the label and switch only while the label reads on one line beside both; otherwise it wraps below them (sc-183125). */
-  paid: { flexWrap: 'wrap', rowGap: tokens.spaceXs, columnGap: tokens.spaceMd },
+  paid: { rowGap: tokens.spaceXs, columnGap: tokens.spaceMd },
+  paidBelow: { flexDirection: 'column', alignItems: 'stretch' },
   paidTop: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -490,7 +527,12 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   paidName: { flexGrow: 1, flexShrink: 1 },
-  coinLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
+  coinLine: {
+    flexDirection: 'row',
+    alignSelf: 'flex-start',
+    alignItems: 'center',
+    gap: tokens.spaceXs,
+  },
   ring: {
     width: 12,
     height: 12,

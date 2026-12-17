@@ -1725,7 +1725,13 @@ export const REASONS_UNREACHED: readonly Unreached[] = [
     address: 'yuki.tanaka@icloud.com',
   },
   withPhone(
-    person('diego', 'Diego Herrera', 'skipped', [emailSkipped(NW.reportedSpam)], ['toldInPerson']),
+    person(
+      'diego',
+      'Diego Herrera',
+      'skipped',
+      [emailSkipped(NW.reportedSpam), { mark: 'none', word: MW.stoppedTexts }],
+      ['toldInPerson'],
+    ),
     { perPart: 8, theirTime: '10:41', stopped: true },
   ),
   person('joaquin', 'Joaquín Ruiz', 'none', NOTHING, ['addEmail', 'addPhone', 'toldInPerson']),

@@ -51,6 +51,7 @@ import {
   countries,
   countryNoMatch,
   forward,
+  offsetToPick,
   picked,
   rowLabel,
   scrollsToPick,
@@ -67,7 +68,6 @@ import {
   continueFrom,
   dockHolds,
   notAvailable,
-  offsetToPick,
 } from './rules.ts';
 
 const PANEL = 760;
@@ -514,7 +514,11 @@ function CountryList({
 
   useEffect(() => {
     const { header: top, heading, row, list } = heights;
-    if (!toPick || placed.current || searching || row === 0 || list === 0) return undefined;
+    if (searching) {
+      placed.current = false;
+      return undefined;
+    }
+    if (!toPick || placed.current || row === 0 || list === 0) return undefined;
     const index = all.findIndex((country) => country.code === walk.country);
     if (index < 0 || walk.country === device?.code) return undefined;
     const wait = setTimeout(() => {

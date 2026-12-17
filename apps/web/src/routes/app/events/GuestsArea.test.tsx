@@ -1594,10 +1594,109 @@ describe('A guest’s details, and correcting them (sc-3773)', () => {
     const heading = await screen.findByRole('heading', { level: 2, name: holder.fullName });
     const details = within(heading.closest('.gs-guest') as HTMLElement);
     expect(details.getByText(test.expected)).toBeDefined();
+    if (test.erasedAt != null) expect(details.queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(details.queryAllByText('Erased guest', { selector: '.desk-row-name' })).toHaveLength(
       companions.filter((place) => 'erased' in place && place.erased).length,
     );
   });
+
+  const companionPlaces = [namedPlace, { fullName: '   ', erased: false }, erasedPlace].map(
+    (place, index) => ({
+      id: `c_${index + 1}`,
+      state: 'coming',
+      coming: true,
+      namedByGuest: false,
+      ...place,
+    }),
+  );
+
+  it('keeps an erased place empty and retains its ID through save and reopening (sc-185659)', async () => {
+    let companions = companionPlaces.map((place) =>
+      place.erased === true ? { ...place, fullName: 'Old name' } : place,
+    );
+    const answers = {
+      'GET /api/events/ev_1/guests': () => json(listOf([{ ...NGOZI, companions }])),
+      'GET /api/events/ev_1/guests/g_1': () => tagged({ ...DETAILS, companions }, '"1"'),
+      'PUT /api/events/ev_1/guests/g_1': () => {
+        companions = [...companions, { ...companions[1]!, id: 'c_4', fullName: '' }];
+
+        return tagged({ ...DETAILS, companions }, '"2"');
+      },
+    };
+    const sent = await editNgozi(answers);
+    const edit = within(column());
+    const erased = edit.getByPlaceholderText<HTMLInputElement>('Erased guest');
+
+    expect(erased.readOnly).toBe(true);
+    expect(erased.value).toBe('');
+    expect(edit.queryByDisplayValue('Old name')).toBeNull();
+    expect(edit.getByRole('button', { name: 'Remove Erased guest' })).toBeDefined();
+    fireEvent.change(erased, { target: { value: 'Ada' } });
+    expect(erased.value).toBe('');
+    expect(edit.getByText('1 of 3 named')).toBeDefined();
+    fireEvent.click(edit.getByRole('button', { name: 'More places' }));
+    expect(edit.getByText('1 of 4 named')).toBeDefined();
+    fireEvent.click(edit.getByRole('button', { name: 'Save' }));
+
+    const reopen = await within(column()).findByRole('button', { name: 'Edit' });
+    expect(
+      within(column()).getByText('Erased guest', { selector: '.desk-row-name' }),
+    ).toBeDefined();
+    expect(puts(sent)[0]?.body).toMatchObject({
+      companions: [
+        { id: 'c_1', fullName: 'Obi Eze' },
+        { id: 'c_2', fullName: null },
+        { id: 'c_3', fullName: null },
+        { id: null, fullName: null },
+      ],
+    });
+    fireEvent.click(reopen);
+    expect(within(column()).getByPlaceholderText<HTMLInputElement>('Erased guest').value).toBe('');
+    expect(within(column()).getByText('1 of 4 named')).toBeDefined();
+  });
+
+  it('counts a companion whose name is still present during erasure (sc-185659)', async () => {
+    const companions = companionPlaces.map((place) =>
+      place.erased === true ? { ...place, fullName: 'Ada Eze', erased: false } : place,
+    );
+
+    await editNgozi({
+      'GET /api/events/ev_1/guests/g_1': () => tagged({ ...DETAILS, companions }, '"1"'),
+    });
+
+    expect(within(column()).getByText('2 of 3 named')).toBeDefined();
+    expect(within(column()).getByDisplayValue<HTMLInputElement>('Ada Eze').readOnly).toBe(false);
+  });
+
+  it.each([
+    ['en', 'Edit', 'Erased guest', '1 of 3 named', '1 of 1 named'],
+    ['es', 'Editar', 'Invitado borrado', '1 de 3 con nombre', '1 de 1 con nombre'],
+    ['fr', 'Modifier', 'Invité effacé', 'Noms : 1 sur 3', 'Noms : 1 sur 1'],
+    ['pt', 'Editar', 'Convidado apagado', '1 de 3 com nome', '1 de 1 com nome'],
+  ])(
+    'renders the mixed and single-place counts in %s (sc-185659)',
+    async (locale, editLabel, erasedLabel, mixed, single) => {
+      for (const [companions, count] of [
+        [companionPlaces, mixed],
+        [companionPlaces.slice(0, 1), single],
+      ] as const) {
+        try {
+          await act(() => i18next.changeLanguage(locale));
+          await openNgozi({
+            'GET /api/events/ev_1/guests/g_1': () => tagged({ ...DETAILS, companions }, '"1"'),
+          });
+          fireEvent.click(within(column()).getByRole('button', { name: editLabel }));
+
+          expect(within(column()).getByText(count)).toBeDefined();
+          if (companions.length === 3)
+            expect(within(column()).getByPlaceholderText(erasedLabel)).toBeDefined();
+        } finally {
+          cleanup();
+          await act(() => i18next.changeLanguage('en'));
+        }
+      }
+    },
+  );
 
   it('opens a guest beside the list: their reply, contacts, companions and who added them', async () => {
     await openNgozi();
@@ -5930,6 +6029,14 @@ describe('Keyboard focus above the Guests dock (sc-173279, sc-173674)', () => {
 
     expect(scroll).toContain('max-height: 50dvh;');
     expect(scroll).toContain('overflow-y: auto;');
+  });
+
+  it('gives the message the full row beside the glyph in the narrow dock', () => {
+    const narrow = mediaBlock('(width <= 720px)', SELECT_CSS);
+
+    expect(cssRule('.gm-dock > .gm-said .gm-line p', narrow)).toContain(
+      'flex-basis: calc(100% - 18px - var(--spaceMd));',
+    );
   });
 
   async function guests() {

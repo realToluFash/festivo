@@ -443,12 +443,16 @@ function CompanionFields({
                   className="desk-text gs-remove"
                   data-focus={`remove-${at}`}
                   aria-describedby={removeRefused ? householdError : undefined}
-                  aria-label={removePlaceName(
-                    host,
-                    values.companions.map((one) => one.name),
-                    at,
-                    shown,
-                  )}
+                  aria-label={
+                    companion.erased === true
+                      ? GW.removeNamed(shown)
+                      : removePlaceName(
+                          host,
+                          values.companions.map((one) => one.name),
+                          at,
+                          shown,
+                        )
+                  }
                   onClick={() => {
                     const after = removeCompanion(values, at);
 

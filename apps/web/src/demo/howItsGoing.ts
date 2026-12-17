@@ -12,6 +12,7 @@ import {
   markAvailable,
   openChoose,
   openPanel,
+  options,
   runOutSample,
   SMALL_CHOPS,
   waiting,
@@ -550,6 +551,7 @@ export const SERVICE_STATES = [
   'runOutWithout',
   'runOutChooseFor',
   'runOutChanged',
+  'runOutNobodyWaiting',
   'runOutAvailable',
   'runOutPlan',
   'runOutNoManage',
@@ -601,6 +603,8 @@ export const SERVICE_STATE_WHAT: Record<ServiceStateName, string> = {
     'Run out: Choose for Funke Adeyemi, Beef and Grilled fish not for her · Fish allergy',
   runOutChanged:
     'Run out: guests already changed, Sola Martins with Choose for, and the 409 when Dishing wins',
+  runOutNobodyWaiting:
+    'Run out: everyone chosen for, Waiting for a choice with no count, “Nobody is waiting for a choice now.”',
   runOutAvailable:
     'Run out: after Mark available again, Chicken Ready, alert and count gone, changes kept',
   runOutPlan: 'Run out: Plan and List, tables 9, 12, 14 and 3 read Waiting for a choice',
@@ -712,6 +716,15 @@ function runOutSeed(name: ServiceStateName): RunOut | null {
       return openChoose(open(base), 'fa', LEAD_ACCESS);
     case 'runOutChanged':
       return { ...open(base), race: 'sm' };
+    case 'runOutNobodyWaiting': {
+      const beef = serveBeef(open(base));
+      return settle(
+        waiting(beef).reduce((ro, x) => {
+          const ok = options(ro, x).find((o) => o.no == null);
+          return ok == null ? ro : chooseFor(ro, x.id, ok.to, LEAD_ACCESS);
+        }, beef),
+      );
+    }
     case 'runOutAvailable':
       return settle(markAvailable(serveBeef(open(base)), LEAD_ACCESS));
     case 'runOutOffline':
