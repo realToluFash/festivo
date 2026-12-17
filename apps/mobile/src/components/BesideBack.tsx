@@ -35,7 +35,7 @@ export interface GivesWay {
 
 export type BesideBackNode = ReactNode | GivesWay;
 
-function givesWay(beside: BesideBackNode): beside is GivesWay {
+export function givesWay(beside: BesideBackNode): beside is GivesWay {
   return typeof beside === 'object' && beside != null && 'onPlaced' in beside;
 }
 

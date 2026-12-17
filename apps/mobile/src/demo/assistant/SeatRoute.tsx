@@ -24,7 +24,13 @@ export function SeatRoute() {
       <SeatAssistProvider key={state} start={start}>
         <AssistantProvider
           key={state}
-          start={{ ...startOf('empty'), open: start.open, typed: start.typed, questionsOnly }}
+          start={{
+            ...startOf('empty'),
+            open: start.open,
+            typed: start.typed,
+            questionsOnly,
+            titleIn: start.fr ? 'fr' : 'en',
+          }}
         >
           <EventScreen id={WEDDING} state={null} area="seating" clock={NOW} />
         </AssistantProvider>

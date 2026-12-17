@@ -788,80 +788,104 @@ describe('Messages at a desk (sc-3942)', () => {
     },
   );
 
-  it.each(['check', 'send'])(
-    'keeps the draft after a refused %s and enables the composer after Undo',
-    async (stage) => {
-      const first = { ...SENT, follows: null };
-      let followUpRecipients = 1;
-      const detail = 'Já não há ninguém a quem enviar a mensagem de seguimento.';
-      const refusal = () => {
-        followUpRecipients = 0;
-        return json(
-          {
-            type: 'https://soirely.com/errors/conflict',
-            status: 409,
-            title: 'Conflict',
-            reason: 'no_follow_up_recipients',
-            detail,
-          },
-          409,
-        );
-      };
-      const requests = onMessages({
-        'GET /api/events/ev_1/messages': () => {
-          const { message: _body, deliveries, ...summary } = first;
-          return json({ messages: [{ ...summary, deliveries: deliveries.length }] });
+  it.each([
+    ['check', 'on the refusal'],
+    ['check', 'on the conversation row'],
+    ['send', 'on the refusal'],
+    ['send', 'on the conversation row'],
+    ['send', 'in another composer'],
+  ])('reopens the draft after a refused %s with focus %s', async (stage, focusAt) => {
+    const first = { ...SENT, follows: null };
+    let followUpRecipients = 1;
+    const detail = 'Já não há ninguém a quem enviar a mensagem de seguimento.';
+    const refusal = () => {
+      followUpRecipients = 0;
+      return json(
+        {
+          type: 'https://soirely.com/errors/conflict',
+          status: 409,
+          title: 'Conflict',
+          reason: 'no_follow_up_recipients',
+          detail,
         },
-        'GET /api/events/ev_1/messages/m_1': () =>
-          json({ message: { ...first, followUpRecipients } }),
-        'POST /api/events/ev_1/messages/check': () =>
-          stage === 'check' ? refusal() : json({ people: 1, toldByEmail: 1, cantBeTold: [] }),
-        'POST /api/events/ev_1/messages': refusal,
-      });
-
-      fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
-      fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
-        target: { value: 'P' },
-      });
-      const draft = 'Parking is behind the hall.\nUse the west gate.';
-      writeMessage(await screen.findByRole('textbox', { name: 'Message' }), draft);
-      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-      if (stage === 'send') {
-        fireEvent.click(
-          within(await screen.findByRole('alertdialog')).getByRole('button', {
-            name: 'Send to 1 person',
-          }),
-        );
-      }
-
-      const alert = await screen.findByRole('alert');
-      expect(alert.textContent).toBe(detail);
-      expect(document.activeElement).toBe(alert);
-      const description = 'No recipients remain on the guest list';
-      const field = screen.getByRole('textbox', { name: 'Write a follow-up', description });
-      expect(field.hasAttribute('disabled')).toBe(true);
-      expect((field as HTMLTextAreaElement).value).toBe(draft);
-      expect(
-        screen.getByRole('button', { name: 'Send', description }).getAttribute('aria-disabled'),
-      ).toBe('true');
-      expect(screen.queryByRole('alertdialog')).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
-      expect(requests.filter(({ line }) => line === 'POST /api/events/ev_1/messages')).toHaveLength(
-        stage === 'send' ? 1 : 0,
+        409,
       );
+    };
+    const requests = onMessages({
+      'GET /api/events/ev_1/messages': () => {
+        const { message: _body, deliveries, ...summary } = first;
+        return json({ messages: [{ ...summary, deliveries: deliveries.length }] });
+      },
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...first, followUpRecipients } }),
+      'POST /api/events/ev_1/messages/check': () =>
+        stage === 'check' ? refusal() : json({ people: 1, toldByEmail: 1, cantBeTold: [] }),
+      'POST /api/events/ev_1/messages': refusal,
+    });
 
-      followUpRecipients = 1;
-      act(() => hubMessage(realtimeTopic('EventMessages', 'ev_1'))?.({}));
+    const conversation = await screen.findByRole('button', { name: /Dinner starts at seven/ });
+    fireEvent.click(conversation);
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+      target: { value: 'P' },
+    });
+    const draft = 'Parking is behind the hall.\nUse the west gate.';
+    writeMessage(await screen.findByRole('textbox', { name: 'Message' }), draft);
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    if (stage === 'send') {
+      fireEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', {
+          name: 'Send to 1 person',
+        }),
+      );
+    }
 
-      const restored = await screen.findByRole('textbox', { name: 'Message' });
-      expect(restored.getAttribute('contenteditable')).toBe('true');
-      expect(restored.textContent).toContain('Parking is behind the hall.');
-      expect(restored.textContent).toContain('Use the west gate.');
-      expect(screen.getByRole('button', { name: 'Send' }).hasAttribute('disabled')).toBe(false);
-      expect(screen.queryByText(detail)).toBeNull();
-      expect(screen.queryByText(description)).toBeNull();
-    },
-  );
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(detail);
+    expect(document.activeElement).toBe(alert);
+    const description = 'No recipients remain on the guest list';
+    const field = screen.getByRole('textbox', { name: 'Write a follow-up', description });
+    expect(field.hasAttribute('disabled')).toBe(true);
+    expect((field as HTMLTextAreaElement).value).toBe(draft);
+    expect(
+      screen.getByRole('button', { name: 'Send', description }).getAttribute('aria-disabled'),
+    ).toBe('true');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(requests.filter(({ line }) => line === 'POST /api/events/ev_1/messages')).toHaveLength(
+      stage === 'send' ? 1 : 0,
+    );
+
+    if (focusAt === 'on the conversation row') conversation.focus();
+    if (focusAt === 'in another composer') {
+      fireEvent.click(screen.getByRole('button', { name: 'New' }));
+      const subject = await screen.findByRole('textbox', { name: /Subject/ });
+      await waitFor(() => expect(document.activeElement).toBe(subject));
+    }
+    followUpRecipients = 1;
+    act(() => hubMessage(realtimeTopic('EventMessages', 'ev_1'))?.({}));
+    if (focusAt === 'in another composer') fireEvent.click(conversation);
+
+    const restored = await screen.findByRole('textbox', {
+      name: 'Message',
+      description: 'A follow-up goes to the same 1 guest, under the first message on their page.',
+    });
+    expect(restored.getAttribute('contenteditable')).toBe('true');
+    expect(restored.textContent).toBe(draft);
+    const send = screen.getByRole('button', { name: 'Send' });
+    expect(send.hasAttribute('disabled')).toBe(false);
+    expect(send.getAttribute('aria-disabled')).not.toBe('true');
+    expect(screen.queryByText(detail)).toBeNull();
+    expect(screen.queryByText(description)).toBeNull();
+    if (focusAt === 'on the conversation row') expect(document.activeElement).toBe(conversation);
+    if (focusAt === 'in another composer') expect(document.activeElement).not.toBe(restored);
+    if (focusAt === 'on the refusal') {
+      expect(document.activeElement).toBe(restored);
+      const caret = window.getSelection()?.getRangeAt(0);
+      expect(caret?.collapsed).toBe(true);
+      expect(caret?.startContainer).toBe(restored);
+      expect(caret?.startOffset).toBe(restored.childNodes.length);
+    }
+  });
 
   it('threads a follow-up under its message, and writes the next one into the same conversation', async () => {
     const FOLLOW = {
@@ -9350,6 +9374,14 @@ describe('New message’s To row at a desk too narrow for it (sc-162660)', () =>
   });
 });
 
+const toldLine = (who: string, when: string) => {
+  const [before, after] = i18next
+    .t('eventMessages.who.markedToldLine', { who, when: '\u0000' })
+    .split('\u0000')
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return new RegExp(`^${before}${when}${after}$`);
+};
+
 describe('Who it reached, per person (sc-3966)', () => {
   const line = (guestId: string, name: string, state: string, reason: string | null = null) => ({
     guestId,
@@ -9412,7 +9444,7 @@ describe('Who it reached, per person (sc-3966)', () => {
       'Marked as told0',
     ]);
     fireEvent.click(screen.getByRole('menuitemradio', { name: /^Marked as told/ }));
-    expect(screen.getByText('Nobody is marked as told yet.')).toBeTruthy();
+    expect(screen.getByText(i18next.t('eventMessages.who.nobodyMarked'))).toBeTruthy();
   });
 
   it('names the failed email channel, keeps addresses off the row, and shows the reach legend', async () => {
@@ -9666,7 +9698,7 @@ describe('Who it reached, per person (sc-3966)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: /^Marked as told/ }));
     const row = screen.getByText('Tomás Ferreira').closest('li') as HTMLElement;
-    expect(row.textContent).toMatch(/Marked as told by Folake Adeyemi at /);
+    expect(within(row).getByText(toldLine('Folake Adeyemi', '.+'))).toBeTruthy();
     expect(within(row).getByRole('button', { name: 'Undo' })).toBeTruthy();
   });
 
@@ -9681,10 +9713,9 @@ describe('Who it reached, per person (sc-3966)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: /^Marked as told/ }));
 
-    expect(screen.getByText(/^Marked as told by Folake Adeyemi at \d{2}:\d{2}$/)).toBeTruthy();
-    expect(screen.getByText(/^Marked as told by Ada Obi at /).textContent).not.toMatch(
-      /at \d{2}:\d{2}$/,
-    );
+    expect(screen.getByText(toldLine('Folake Adeyemi', '\\d{2}:\\d{2}'))).toBeTruthy();
+    expect(screen.getByText(toldLine('Ada Obi', '.+'))).toBeTruthy();
+    expect(screen.queryByText(toldLine('Ada Obi', '\\d{2}:\\d{2}'))).toBeNull();
   });
 
   it('leaves a group the Filter shows for Not reached once it drops to zero', async () => {
@@ -11162,7 +11193,7 @@ describe('Tell on WhatsApp in Who it reached (sc-115363)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: /^Marked as told/ }));
-    expect(row('Olu Bello').textContent).toMatch(/Marked as told by Folake Adeyemi at /);
+    expect(within(row('Olu Bello')).getByText(toldLine('Folake Adeyemi', '.+'))).toBeTruthy();
     expect(screen.queryByRole('group', { name: /on WhatsApp\?/ })).toBeNull();
   });
 

@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import type { LayoutChangeEvent } from 'react-native';
 import { expect, it, vi } from 'vitest';
 
-import { backScale, pillBack, pillWidth } from '../layout/focusedHeader.ts';
+import { backScale, backWordSize, pillBack, pillWidth } from '../layout/focusedHeader.ts';
 import { tokens } from '../theme/tokens.ts';
 import { EventHeaderRow } from './EventHeaderRow.tsx';
 
@@ -69,7 +69,8 @@ vi.mock('./Title.tsx', () => ({
 vi.mock('./Text.tsx', async () => {
   const { createContext } = await import('react');
   return {
-    Text: ({ children }: { children: ReactNode }) => children,
+    Text: ({ children, size }: { children: ReactNode; size: number }) =>
+      createElement('span', { 'data-text-size': size }, children),
     TitleCap: createContext<number | null>(null),
   };
 });
@@ -181,3 +182,70 @@ it.each([
     }
   },
 );
+
+it('keeps the same fitted Back in the top row while Seating refreshes', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const goBack = vi.fn();
+  const container = document.createElement('div');
+  const root = createRoot(container);
+
+  const render = (beside: ReactNode) =>
+    act(() =>
+      root.render(
+        createElement(EventHeaderRow, {
+          back: { label: 'Overview', onPress: goBack },
+          cap: 43,
+          beside,
+        }),
+      ),
+    );
+
+  try {
+    render(null);
+
+    const measured = container.querySelector<HTMLElement>('[data-testid="frame.back.measure"]')!;
+    const header = measured.parentElement!.parentElement!.parentElement!;
+    const assistant = container.querySelector<HTMLButtonElement>('[data-testid="assistant.open"]')!;
+
+    measure(header, 335);
+    measure(measured.parentElement!, 265);
+    measure(assistant.parentElement!, 160);
+
+    const backButton = () =>
+      container.querySelector<HTMLButtonElement>('[data-testid="frame.back"]')!;
+    const back = backButton();
+    const bell = container.querySelector('[data-testid="frame.bell"]');
+    expect(back.parentElement).toBe(header);
+    expect(bell?.parentElement).toBe(header);
+    expect(header.nextElementSibling?.getAttribute('data-testid')).toBe('event.assistant.under');
+
+    const sizing = pillBack(backScale(2, 43));
+    const wordWidth = 200;
+    const expectFittedBack = (room: number) => {
+      measure(back, room);
+      const size = backWordSize(sizing, wordWidth, room);
+      expect(size).toBeLessThan(sizing.full);
+      expect(back.querySelector('span')?.getAttribute('data-text-size')).toBe(String(size));
+    };
+    measure(back.previousElementSibling as HTMLElement, wordWidth);
+    expectFittedBack(220);
+
+    render(createElement('span', { 'data-testid': 'events.page.refreshing' }, 'Refreshing…'));
+    const status = header.querySelector('[data-testid="events.page.refreshing"]');
+    expect(backButton()).toBe(back);
+    expect(back.parentElement).toBe(header);
+    expect(back.nextElementSibling?.contains(status)).toBe(true);
+    expectFittedBack(190);
+
+    render(null);
+    expect(header.querySelector('[data-testid="events.page.refreshing"]')).toBeNull();
+    expect(backButton()).toBe(back);
+    expectFittedBack(220);
+
+    back.click();
+    expect(goBack).toHaveBeenCalledOnce();
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});

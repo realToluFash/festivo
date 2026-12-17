@@ -8,6 +8,7 @@ import {
   useMemo,
   useState,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import { type LayoutChangeEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,6 +21,7 @@ import {
 } from '../../components/assistant/SeatRowHeading.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
+import { Refreshing } from '../../components/Refreshing.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -27,6 +29,7 @@ import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { costLine } from '../enquiries/AssistantDraftModel.ts';
+import type { BesideBackStatus } from '../events/EventFrame.tsx';
 import type { Party } from '../seating/SeatingSample.ts';
 import { planningOf } from '../seating/SeatingStart.ts';
 import { StateMark } from '../seating/SeatingParts.tsx';
@@ -668,6 +671,48 @@ export function SeatDemo({ seat }: { seat: SeatAssist }) {
       <TextAction label={SP.demoAuto} onPress={seat.auto} testID="seat.demo.auto" />
     </DemoOnly>
   );
+}
+
+const REFRESH_SHOWN_MS = 4000;
+
+/** sc-3983 #187603: on the closed Seating states, a control that reloads the plan: Refreshing… beside Back for four seconds, then idle again, so QA can see Back hold its place at the largest text sizes. Where it will not sit whole beside Back it takes its own line under the heading, as Guests' does (sc-71821). */
+export function useSeatRefresh(): {
+  besideBack: BesideBackStatus | undefined;
+  ownLine: ReactNode;
+  control: ReactNode;
+} {
+  const seat = useSeatAssist();
+  const { i18n } = useTranslation();
+  const [refreshing, setRefreshing] = useState(false);
+  const [beside, setBeside] = useState(true);
+
+  useEffect(() => {
+    if (!refreshing) return undefined;
+    const done = setTimeout(() => setRefreshing(false), REFRESH_SHOWN_MS);
+    return () => clearTimeout(done);
+  }, [refreshing]);
+
+  if (seat == null || !seat.start.refreshes)
+    return { besideBack: undefined, ownLine: null, control: null };
+  const words = seat.start.fr ? i18n.getFixedT('fr')('eventsScreen.refreshing') : undefined;
+  const status = (where: string) => (
+    <Refreshing testID={`seat.demo.refreshing.${where}`} words={words} wraps={where === 'line'} />
+  );
+
+  return {
+    besideBack: refreshing ? { node: status('beside'), onPlaced: setBeside } : undefined,
+    ownLine: refreshing && !beside ? status('line') : null,
+    control: (
+      <DemoOnly title={SP.demoRefreshTitle}>
+        <TextAction
+          label={SP.demoRefresh}
+          off={refreshing}
+          onPress={() => setRefreshing(true)}
+          testID="seat.demo.refresh"
+        />
+      </DemoOnly>
+    ),
+  };
 }
 
 /** One row by default; from the accessibility sizes, the two lines across the bar and Review full width under them (sc-147449, QA #178116). */

@@ -358,6 +358,11 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     demo.indexOf('export function useSeatBarRoom('),
   );
 
+  it('offers the refresh control on the closed states only (#187603)', () => {
+    const refreshing = SEAT_STATE_NAMES.filter((name) => seatStart(name).refreshes);
+    expect(refreshing).toEqual(['seatClosed', 'seatClosedFr']);
+  });
+
   it('has a closed state in French, in the app’s own fr words', () => {
     expect(seatStart('seatClosedFr')).toMatchObject({ open: false, fr: true });
     const words = fr.seatAssist;

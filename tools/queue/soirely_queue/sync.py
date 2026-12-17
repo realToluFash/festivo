@@ -78,7 +78,13 @@ def sync_shortcut(db, shortcut, now, full=False):
         full = True
     states, epics = _lookups(db, shortcut, now)
     full_at = store.get_meta(db, "full_at", 0)
-    full = full or now - full_at >= FULL_EVERY_SECONDS
+    # After a whole sync is cut, the next tick reads only what changed, so a slow Shortcut
+    # search holds the board back one tick rather than until a whole sync gets through.
+    # A cut short sync keeps it short. Stories left unread are read only by a whole sync,
+    # so they keep it going.
+    unread = db.execute("select 1 from stories where updated_at is null limit 1").fetchone()
+    full = full or (now - full_at >= FULL_EVERY_SECONDS
+                    and (unread is not None or not store.get_meta(db, "full_cut")))
     inbox = now - INBOX_DAYS * 24 * 60 * 60
     since = (max(full_at - OVERLAP_SECONDS, inbox) if full_at else inbox) if full else \
         max(store.get_meta(db, "shortcut_at", 0) - OVERLAP_SECONDS, now - 24 * 60 * 60)
@@ -91,6 +97,23 @@ def sync_shortcut(db, shortcut, now, full=False):
     asks += [{"workflow_state_id": ids[state]}
              for state in (roles.QUEUE_STATES if full else ["Ready For Dev"] if ready else [])
              if state in ids]
+    try:
+        raws, read = _search_and_read(db, shortcut, asks, states, epics, full)
+        undo_design_branch_moves(db, shortcut, raws, states, epics)
+        fetched = read + sync_blockers(db, shortcut, states, epics)
+    except OutOfTime:
+        store.set_meta(db, "full_cut", full or bool(store.get_meta(db, "full_cut")))
+        raise
+    store.set_meta(db, "full_cut", False)
+    store.set_meta(db, "shortcut_at", now)
+    if full:
+        store.set_meta(db, "full_at", now)
+    if ready:
+        store.set_meta(db, "ready_at", now)
+    return fetched
+
+
+def _search_and_read(db, shortcut, asks, states, epics, full):
     found = {}
     with ThreadPoolExecutor(max_workers=8) as pool:
         for hits in pool.map(lambda ask: shortcut.find(**ask), asks):
@@ -108,14 +131,7 @@ def sync_shortcut(db, shortcut, now, full=False):
         # keeps `shortcut_at`, `full_at` and `ready_at` where they were: the window is not
         # known to be searched until a sync gets through.
         raise cut
-    undo_design_branch_moves(db, shortcut, raws, states, epics)
-    fetched = len(stale) + sync_blockers(db, shortcut, states, epics)
-    store.set_meta(db, "shortcut_at", now)
-    if full:
-        store.set_meta(db, "full_at", now)
-    if ready:
-        store.set_meta(db, "ready_at", now)
-    return fetched
+    return raws, len(stale)
 
 
 def read_stories(db, shortcut, pool, stale, states, epics):

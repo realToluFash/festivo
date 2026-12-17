@@ -7,6 +7,7 @@ import { type Reply, WEDDING, sampleGuests, viewOf } from './guests.ts';
 import {
   MMW,
   emptyRevealBy,
+  listRevealBy,
   lineWords,
   manyStart,
   moveMany,
@@ -232,5 +233,24 @@ describe('the window after a removal empties the event at 320 (sc-178168, #18297
   it('leaves the window still while any of the card shows, even with Add guest under the line', () => {
     expect(emptyRevealBy(400, 4, 100, 118, 8)).toBe(0);
     expect(emptyRevealBy(420, 300, 412, 118, 8)).toBe(0);
+  });
+});
+
+describe('the window after a removal that leaves guests shown at 320 (sc-178168, #187784)', () => {
+  it('brings No guests match back with its top at the window’s top', () => {
+    expect(listRevealBy(-160, -37, 118, true)).toBe(-160);
+  });
+
+  it('brings the last row back with its top at the window’s top', () => {
+    expect(listRevealBy(-120, -64, 118, false)).toBe(-120);
+  });
+
+  it('keeps a row taller than the room with its foot on the docked line', () => {
+    expect(listRevealBy(-300, -20, 118, false)).toBe(-138);
+  });
+
+  it('leaves the window still while any of the last row or the panel shows', () => {
+    expect(listRevealBy(-40, 12, 118, false)).toBe(0);
+    expect(listRevealBy(-100, 23, 118, true)).toBe(0);
   });
 });

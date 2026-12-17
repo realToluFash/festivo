@@ -2,6 +2,7 @@ import {
   type CountryCode,
   getCountries,
   getCountryCallingCode,
+  parseIncompletePhoneNumber,
   parsePhoneNumberFromString,
   validatePhoneNumberLength,
 } from 'libphonenumber-js/min';
@@ -36,15 +37,41 @@ export function phoneOutOfLength(typed: string, country?: string): 'short' | 'lo
 
   if (length === 'TOO_LONG') return 'long';
   if (length != null) return 'short';
-  if (parsePhoneNumberFromString(typed, region)?.isValid() === true) return null;
+  const parsed = parsePhoneNumberFromString(typed, region);
+  if (parsed == null || parsed.isValid()) return null;
 
-  return becomesValidLonger(typed, region) ? 'short' : null;
+  const prefixes: string[] = [parsed.number];
+  const digits = parseIncompletePhoneNumber(typed);
+  const callingPrefix = `+${parsed.countryCallingCode}`;
+  const nationalDigits = digits.startsWith(callingPrefix)
+    ? digits.slice(callingPrefix.length)
+    : digits;
+  // A separated NANP 1 is a dialing prefix. A 1 inside a typed area code is part of the number.
+  if (
+    nationalDigits.startsWith('0') ||
+    (callingPrefix === '+1' && /^1[\s.(-]/u.test(typed.trim()))
+  ) {
+    prefixes.push(`${callingPrefix}${nationalDigits.slice(1)}`);
+  }
+
+  return becomesValidLonger(typed, region, prefixes) ? 'short' : null;
 }
 
-function becomesValidLonger(typed: string, region: CountryCode | undefined): boolean {
+function becomesValidLonger(
+  typed: string,
+  region: CountryCode | undefined,
+  prefixes: readonly string[],
+): boolean {
   for (let extra = 1; extra <= 17; extra += 1) {
     const longer = DIGITS.map((digit) => `${typed}${digit.repeat(extra)}`);
-    if (longer.some((number) => parsePhoneNumberFromString(number, region)?.isValid() === true)) {
+    if (
+      longer.some((candidate) => {
+        const parsed = parsePhoneNumberFromString(candidate, region);
+        return (
+          parsed?.isValid() === true && prefixes.some((prefix) => parsed.number.startsWith(prefix))
+        );
+      })
+    ) {
       return true;
     }
     if (longer.every((number) => validatePhoneNumberLength(number, region) === 'TOO_LONG')) {

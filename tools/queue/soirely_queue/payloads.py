@@ -305,7 +305,8 @@ def job_line(job):
 
 def run_failures(run_id, logs=True, tail=40):
     """A run's failed and cancelled jobs, one line each, the gate last; with logs, each
-    failed job's own last lines under it. The gate's log only when no other job failed."""
+    failed job's own lines up to its first error under it. The gate's log only when no other
+    job failed."""
     try:
         jobs = github.run_jobs(run_id)
     except github.GitHubError as error:
@@ -336,7 +337,8 @@ def main_red(p, db, row):
               f" · {run['displayTitle']} · {run['url']}")
     failing = next((r for r in runs if r.get("conclusion") == "failure"), None)
     if failing:
-        p.add("", f"Failed jobs of {failing['databaseId']}, each with its last 40 lines:",
+        p.add("", f"Failed jobs of {failing['databaseId']}, each with the 40 lines up to "
+                  "its first error:",
               *run_failures(failing["databaseId"]))
     next_lines(p, f"{SQ} ops rerun {failing['databaseId'] if failing else '<run id>'}",
                f"{SQ} ops done {row['id']} --note \"<one line>\"")

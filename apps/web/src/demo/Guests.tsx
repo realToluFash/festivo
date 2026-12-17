@@ -973,7 +973,13 @@ function GuestsPage({
                       asked={!paused && asked.has(paneGuest.id)}
                       askFailed={start.askFailed}
                       reminds={reminds}
-                      erase={paneGuest.id === EMEKA.id ? erase : null}
+                      erase={
+                        paneGuest.id === EMEKA.id
+                          ? erase
+                          : paneGuest.erased === true
+                            ? 'erased'
+                            : null
+                      }
                       erasedLine={erasedLine(locale, zoneFor(their.viewer))}
                       theirData={
                         paneGuest.id === EMEKA.id &&

@@ -89,6 +89,22 @@ class RunFailures(unittest.TestCase):
         self.assertTrue(lines[82].startswith("All checks · "))
         self.assertEqual(len(lines), 83)
 
+    def test_a_whole_job_log_ends_at_its_first_error_not_at_the_cleanup(self):
+        line = "API 4/4\tUNKNOWN STEP\t2026-12-17T18:13:48.9Z "
+        log = "".join(f"{line}test line {n}\n" for n in range(1, 61)) \
+            + f"{line}##[error]Process completed with exit code 2.\n" \
+            + "".join(f"{line}cleanup line {n}\n" for n in range(1, 61)) \
+            + f"{line}\x1b[36;1m  grep summary\x1b[0m\n" \
+            + f"{line}##[error]Process completed with exit code 1.\n"
+        lines = failures(Gh(jobs=[job("API 4/4", 1002, step="Tests")], logs={1002: log}))
+        self.assertEqual(lines[1:], [*(f"  test line {n}" for n in range(22, 61)),
+                                     "  ##[error]Process completed with exit code 2."])
+
+    def test_the_escape_codes_gh_keeps_are_taken_out(self):
+        log = "API\tTests\t2026-12-17T18:13:50.2Z \x1b[36;1mgrep summary\x1b[0m\n"
+        lines = failures(Gh(jobs=[job("API", 1002, step="Tests")], logs={1002: log}))
+        self.assertEqual(lines[1:], ["  grep summary"])
+
     def test_a_job_cancelled_before_any_step_failed_reads_cancelled(self):
         gh = Gh(jobs=[job("Web tests 2/4", 1006, conclusion="cancelled", step=None)])
         self.assertEqual(failures(gh), [
@@ -143,7 +159,7 @@ class MainItem(unittest.TestCase):
         self.assertEqual(p.lines[0], "main, newest first:")
         self.assertEqual([line[:10] for line in p.lines[1:6]],
                          [f"  {n}98d498 " for n in range(5)])
-        self.assertIn(f"Failed jobs of {RUN}, each with its last 40 lines:", text)
+        self.assertIn(f"Failed jobs of {RUN}, each with the 40 lines up to its first error:", text)
         self.assertIn("API · failed at Tests · ", text)
         self.assertIn("  api line 50", text)
         self.assertNotIn("api line 10\n", text + "\n")

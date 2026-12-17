@@ -6,7 +6,9 @@ public class KeyOrderModule: Module {
     Name("KeyOrder")
 
     AsyncFunction("setRound") { (tags: [Int]) in
-      SoirelyKeyOrder.setRound(tags.compactMap { self.appContext?.findView(withTag: $0, ofType: UIView.self) })
+      SoirelyKeyOrder.setRound(tags.map { NSNumber(value: $0) }) { [weak self] tag in
+        self?.appContext?.findView(withTag: tag.intValue, ofType: UIView.self)
+      }
     }.runOnQueue(.main)
 
     AsyncFunction("focus") { (tag: Int) -> Bool in

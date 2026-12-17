@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
 import { MESSAGES_STATES, type Messages, badgeOf, sectionsOf, startOf } from './MessagesModel.ts';
-import { guestOf } from './NoticeStates.ts';
+import { NOTICE_STATES, guestOf } from './NoticeStates.ts';
 import { sayNotice } from './NoticeWords.ts';
 import {
   TAP_STATES,
@@ -48,7 +48,7 @@ const RECORDED_NOT_COMING = [
 
 describe('a WhatsApp tap in a guest’s conversation (sc-46343)', () => {
   it('are seventeen states after sc-3976’s, each with a board in the demo', () => {
-    const at = MESSAGES_STATES.indexOf('unnamedRefused') + 1;
+    const at = MESSAGES_STATES.indexOf(NOTICE_STATES[NOTICE_STATES.length - 1]!) + 1;
 
     expect(MESSAGES_STATES.slice(at, at + 17)).toEqual([...TAP_STATES]);
     expect(
