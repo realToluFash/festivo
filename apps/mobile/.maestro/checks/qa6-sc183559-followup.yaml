@@ -1,0 +1,64 @@
+# sc-183559 (qa6): iPad, keys up in a follow-up, one tap on a Cancelled New row, then one tap on a regular row. ORIENT, LAYOUT; EV, FIRSTTITLE, PROXY, DELAY, WAITS, AT as _qa8-sc173263-cancel-one.
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+---
+- setOrientation: ${ORIENT}
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+- openLink: ${METRO_URL}/--/events/${EV_FU}?area=messages
+- runFlow:
+    file: _qa8-sc173263-cancel-one.yaml
+    env:
+      SUBJ: Band call at five
+      BODY: The band plays from 17:00 in the garden.
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(new|mini|subject|body)'
+    timeout: 10000
+- takeScreenshot: cancelled-row-${LAYOUT}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 20000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: See you at four
+- assertVisible: '(?i)(shift|delete)'
+- takeScreenshot: fu-keysup-before-${LAYOUT}
+- tapOn: 'Band call at five.*'
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.subject
+    text: 'Band call at five.*'
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
+- assertVisible: '(?i)(shift|delete)'
+- takeScreenshot: fu-cancelled-onetap-${LAYOUT}
+- inputText: X
+- assertVisible:
+    id: messages.body
+    text: '.*garden\.X'
+- takeScreenshot: fu-cancelled-typed-${LAYOUT}
+- tapOn: '${FIRSTTITLE}.*'
+- waitForAnimationToEnd
+- assertVisible: '.*dress code is smart casual.*'
+- assertNotVisible: '(?i)(shift|delete)'
+- assertVisible: '.*See you at four.*'
+- assertVisible: '{{t:eventMessages.newMessage}}.*'
+- takeScreenshot: fu-regular-onetap-${LAYOUT}
+- tapOn:
+    id: messages.body
+- waitForAnimationToEnd
+- assertVisible: '(?i)(shift|delete)'
+- takeScreenshot: fu-regular-writetap-${LAYOUT}
+- tapOn: '{{t:eventMessages.newMessage}}.*'
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.body
+    text: '.*garden\.X'
+- takeScreenshot: fu-new-reopened-${LAYOUT}
