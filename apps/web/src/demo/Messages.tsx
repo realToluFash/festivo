@@ -49,6 +49,7 @@ import {
   latestWaitingNew,
   filled,
   guestOf,
+  answeredOf,
   isGuest,
   keepInbox,
   keptInbox,
@@ -655,6 +656,20 @@ function Messages({
     return () => window.clearTimeout(timer);
   }, [arriving, act, tell]);
 
+  const writesAgain =
+    state === 'answeredWritesAgain' && inbox.wroteAgain?.ines == null && answeredOf(inbox, 'ines');
+
+  useEffect(() => {
+    if (!writesAgain) return;
+
+    const timer = window.setTimeout(() => {
+      act({ kind: 'arrive', id: 'ines' });
+      tell(filled(MW.arrived, { name: GUESTS.ines.name }));
+    }, ARRIVES_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [writesAgain, act, tell]);
+
   useEffect(() => {
     if (inbox.fresh == null) return;
 
@@ -788,6 +803,7 @@ function Messages({
           (!inbox.done.includes(lit) && rowOf(inbox, lit, groups).tag?.kind !== 'waiting'))
       )
         return;
+      if (answeredOf(inbox, lit)) return;
       event.preventDefault();
       if (sortKey.current?.(lit) === true) return;
       if (inbox.done.includes(lit)) act({ kind: 'waiting', id: lit });
