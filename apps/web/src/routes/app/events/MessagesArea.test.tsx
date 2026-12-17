@@ -586,7 +586,11 @@ describe('Messages at a desk (sc-3942)', () => {
     });
     fireEvent.click(row);
 
-    expect(await screen.findByRole('heading', { name: 'Waiting for credits' })).toBeTruthy();
+    const heading = await screen.findByRole('heading', { name: 'Waiting for credits' });
+    const bell = within(heading.closest('header')!).getByRole('button', {
+      name: /^Notifications/u,
+    });
+    expect(bell.closest('.mg-head-acts')).not.toBeNull();
     expect(screen.getByText('In the order they were held.')).toBeTruthy();
     const queue = screen.getByRole('list', { name: 'Waiting for credits' });
     expect(
@@ -6615,6 +6619,10 @@ describe('An automatic send in Messages (sc-3974)', () => {
       name: 'Automatic · Reminders to answer',
     });
     expect(heading.nextElementSibling?.textContent).toMatch(/^Email and SMS · /);
+    const bell = within(heading.closest('header')!).getByRole('button', {
+      name: /^Notifications/u,
+    });
+    expect(bell.closest('.mg-head-acts')).not.toBeNull();
     expect(await screen.findByRole('heading', { name: 'Reached 3 of 7' })).toBeTruthy();
     expect(screen.getAllByRole('heading', { level: 4 }).map((one) => one.textContent)).toEqual([
       'In progress · 1',
@@ -8059,6 +8067,8 @@ it.each([true, false])(
       expect(missed.getAttribute('aria-label')).toContain('Not reached · 3');
       fireEvent.click(missed);
       const mark = await screen.findByRole('button', { name: 'Mark as done' });
+      const actions = mark.closest<HTMLElement>('.mg-head-acts')!;
+      expect(within(actions).getByRole('button', { name: /^Notifications/u })).toBeTruthy();
       expect(mark.getAttribute('aria-keyshortcuts')).toBe('E');
       mark.focus();
       fireEvent.keyDown(mark, { key: 'e' });
@@ -8397,6 +8407,55 @@ describe('Guest conversation review cases (sc-3976)', () => {
       '/app/events/ev_1/messages?guest=g_1',
     );
   }
+
+  it('keeps the French conversation actions and bell together with a long guest name and address', async () => {
+    const name = 'Marie-Christine Delacroix-Beaumont de Saint-Exupéry';
+    const address = 'marie-christine.delacroix-beaumont@cabinet-saintexupery-avocats.fr';
+    await act(() => i18next.changeLanguage('fr'));
+
+    try {
+      openGuest(
+        {
+          [listPath]: () =>
+            json({
+              waiting: 1,
+              notMatched: 0,
+              conversations: [{ ...row, name, section: 'needsYou' }],
+            }),
+          [guestPath]: () =>
+            json({
+              ...guest,
+              name,
+              address,
+              senders: [
+                { senderId: 'inbound', channel: 'email', address, matched: 'shared', sharedBy: 2 },
+              ],
+            }),
+          [checkPath]: () => json({ ...check, channels: [] }),
+        },
+        [],
+      );
+
+      const heading = await screen.findByRole('heading', { name, level: 2 });
+      const header = heading.closest('header')!;
+      const words = within(header).getByText((line) => line.startsWith(address));
+      const markDone = await within(header).findByRole('button', {
+        name: 'Marquer comme terminée',
+      });
+      const actions = markDone.closest<HTMLElement>('.mg-head-acts')!;
+
+      expect(heading.parentElement?.contains(words)).toBe(true);
+      expect(within(actions).getByRole('button', { name: 'Changer d’invité' })).toBeTruthy();
+      expect(
+        actions.lastElementChild?.contains(
+          within(header).getByRole('button', { name: /^Notifications/u }),
+        ),
+      ).toBe(true);
+      expect(screen.getByRole('textbox', { name: 'Votre réponse' })).toBeTruthy();
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
+  });
 
   it('shows the first look below a page-only answer without a notice line', async () => {
     openGuest(

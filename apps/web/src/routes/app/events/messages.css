@@ -1265,7 +1265,7 @@ textarea.mg-field::placeholder {
     flex-wrap: wrap;
   }
 
-  .mg-head-words {
+  .mg .mg-head .mg-head-words {
     flex: 1 1 10rem;
     overflow-wrap: anywhere;
   }

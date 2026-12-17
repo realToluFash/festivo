@@ -107,6 +107,7 @@ import { useStopWriting } from './MessagesStop.tsx';
 import { Receipt, StreamItems } from './MessagesStream.tsx';
 import { TapLines } from './MessagesTap.tsx';
 import { BellRow, MessagesBell } from './MessagesBell.tsx';
+import { ConversationHeader } from '../routes/app/events/ConversationHeader.tsx';
 import { BubbleBones } from './MessagesBones.tsx';
 import { AskOwner } from './MessagesWaits.tsx';
 import { newestInView } from '../newestInView.ts';
@@ -299,19 +300,10 @@ export function Head({
   action?: ReactNode;
 }) {
   return (
-    <header className="mg-head">
-      {lead}
-      <div className="mg-head-words">
-        <h2 tabIndex={-1} data-focus="heading">
-          {title}
-        </h2>
-        {line !== '' && <p>{line}</p>}
-      </div>
-      <div className="mg-head-acts">
-        {action}
-        <MessagesBell />
-      </div>
-    </header>
+    <ConversationHeader lead={lead} title={title} line={line}>
+      {action}
+      <MessagesBell />
+    </ConversationHeader>
   );
 }
 

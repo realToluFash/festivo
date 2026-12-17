@@ -267,6 +267,7 @@ import { gate } from './messagesGate.ts';
 import { ToRow } from './MessagesToRow.tsx';
 import { MessagesActionFailure } from './MessagesActionFailure.tsx';
 import { useConversationMark } from './useConversationMark.ts';
+import { ConversationHeader } from './ConversationHeader.tsx';
 import { ConversationPane } from './MessagesConversation.tsx';
 import {
   failureWords,
@@ -5157,14 +5158,11 @@ function MessagePane({
   return (
     <div className="mg-in">
       {!covered && (
-        <header className="mg-head">
-          <GroupMark size={44} />
-          <div className="mg-head-words">
-            <h2 tabIndex={-1} data-focus="heading">
-              {title}
-            </h2>
-            <p>{headWords(message, t)}</p>
-          </div>
+        <ConversationHeader
+          lead={<GroupMark size={44} />}
+          title={title}
+          line={headWords(message, t)}
+        >
           {desk.manage &&
             writingFollow == null &&
             mark != null &&
@@ -5181,7 +5179,7 @@ function MessagePane({
               </button>
             )}
           <PaneBell />
-        </header>
+        </ConversationHeader>
       )}
       {!covered && marking.failed != null && (
         <MessagesActionFailure
@@ -5745,16 +5743,13 @@ function HeldPane({
 
   return (
     <div className="mg-in is-reached">
-      <header className="mg-head">
-        <ClockMark eventId={event.id} size={44} />
-        <div className="mg-head-words">
-          <h2 tabIndex={-1} data-focus="heading">
-            {title}
-          </h2>
-          <p>{heldListLine(held, t)}</p>
-        </div>
+      <ConversationHeader
+        lead={<ClockMark eventId={event.id} size={44} />}
+        title={title}
+        line={heldListLine(held, t)}
+      >
         <PaneBell />
-      </header>
+      </ConversationHeader>
       <div className="mg-reached-body">
         <p className="mg-reached-line">{t('eventMessages.held.inOrder')}</p>
         <div className="mg-held-past">
@@ -6859,18 +6854,13 @@ function AutomaticSentPane({
   }, [event.id, row.id, ask, refresh]);
 
   const head = (
-    <header className="mg-head">
-      <ClockMark eventId={event.id} size={44} />
-      <div className="mg-head-words">
-        <h2 tabIndex={-1} data-focus="heading">
-          {sentTitle(row.name, t)}
-        </h2>
-        <p>
-          {[...channelsWords(row.channels, t), sentWhen(row.sentAt, event.timeZone)].join(' · ')}
-        </p>
-      </div>
+    <ConversationHeader
+      lead={<ClockMark eventId={event.id} size={44} />}
+      title={sentTitle(row.name, t)}
+      line={[...channelsWords(row.channels, t), sentWhen(row.sentAt, event.timeZone)].join(' · ')}
+    >
       <PaneBell />
-    </header>
+    </ConversationHeader>
   );
   const what = (
     <p className="mg-reached-line">
