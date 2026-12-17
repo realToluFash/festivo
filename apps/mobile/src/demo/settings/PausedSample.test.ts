@@ -24,12 +24,12 @@ describe('sc-83881: the paused page in the reader language, its pill, the bell o
 
     expect(suspension.since.written).not.toMatch(ENGLISH);
     expect(suspension.removesAt?.written).not.toMatch(ENGLISH);
-    expect(suspension.since.written).toContain('10:00 WAT');
+    expect(suspension.since.written).toContain('09:00 GMT');
   });
 
   it('keeps English for English and for a language it has no words for', () => {
-    expect(pausedIn('en').suspension.since.written).toBe('Monday, Nov 2 at 10:00 WAT');
-    expect(pausedIn('de').suspension.since.written).toBe('Monday, Nov 2 at 10:00 WAT');
+    expect(pausedIn('en').suspension.since.written).toBe('Monday, Nov 2 at 09:00 GMT');
+    expect(pausedIn('de').suspension.since.written).toBe('Monday, Nov 2 at 09:00 GMT');
   });
 
   it('labels the paused pill with access paused in place of a role, still naming the switch it opens', () => {

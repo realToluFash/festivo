@@ -1512,7 +1512,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Organisation · time zone, the list',
-        what: 'Lagos chosen, A to Z by city',
+        what: 'London chosen, A to Z by city',
         href: '/demo/settings/organisation?state=zone',
       },
       {

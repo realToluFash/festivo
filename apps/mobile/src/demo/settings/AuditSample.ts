@@ -156,7 +156,7 @@ const section = (type: AuditType, area: string) => ({
   gone: false,
 });
 
-/** Newest first, the instants in UTC: Lagos is an hour ahead. */
+/** Newest first, the instants in UTC: London is an hour ahead until Oct 25, on BST. */
 export const ENTRIES: readonly AuditEntry[] = [
   {
     ...quiet,
