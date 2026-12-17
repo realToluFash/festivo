@@ -707,17 +707,21 @@
          "detail": "Payment for this subscription was declined.", "documentation_url": "https://developer.paddle.com/v1/errors/subscriptions/subscription_payment_declined"},
          "meta": {"request_id": "development"}}
       {{ else }}
+      {{ $cd := .Request.Body.custom_data }}
+      {{ $ends := dateInZone "2006-01-02T15:04:05Z" (now | dateModify "+720h") "UTC" }}
       status: 200
       headers:
         Content-Type: [application/json]
       body: >
-        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "active", "custom_data": {"plan": "enterprise"},
-         "billing_cycle": {"interval": "{{ if .Request.Body.items }}year{{ else }}month{{ end }}", "frequency": 1}, "scheduled_change": null,
-         "current_billing_period": {"starts_at": "{{ dateInZone "2006-01-02T15:04:05Z" now "UTC" }}", "ends_at": "{{ dateInZone "2006-01-02T15:04:05Z" (now | dateModify "+720h") "UTC" }}"}},
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "active",
+         "custom_data": {{ if $cd }}{"organisation_id": "{{ $cd.organisation_id }}", "plan": "{{ $cd.plan }}"{{ if $cd.solo_at }}, "solo_at": "{{ $cd.solo_at }}"{{ end }}}{{ else }}{"plan": "enterprise"}{{ end }},
+         "billing_cycle": {"interval": "{{ if .Request.Body.items }}{{ (index .Request.Body.items 0).price.billing_cycle.interval }}{{ else }}month{{ end }}", "frequency": 1}, "scheduled_change": null,
+         "current_billing_period": {"starts_at": "{{ dateInZone "2006-01-02T15:04:05Z" (now | dateModify "-1h") "UTC" }}", "ends_at": "{{ if and $cd $cd.solo_at }}{{ $cd.solo_at }}{{ else }}{{ $ends }}{{ end }}"}},
          "meta": {"request_id": "development"}}
       {{ end }}
 
-# The charge a switch to yearly would make now: the yearly amount sent, untaxed.
+# The charge a switch to yearly would make now: the yearly amount sent, untaxed; its next_transaction
+# is that amount again, which a move to Solo at the period's end (sc-181853) is previewed from.
 - request:
     method: PATCH
     path:
@@ -732,7 +736,8 @@
         Content-Type: [application/json]
       body: >
         {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "active",
-         "immediate_transaction": {"details": {"totals": {"subtotal": "{{ $item.price.unit_price.amount }}", "tax": "0", "total": "{{ $item.price.unit_price.amount }}", "grand_total": "{{ $item.price.unit_price.amount }}", "currency_code": "{{ $item.price.unit_price.currency_code }}"}}}},
+         "immediate_transaction": {"details": {"totals": {"subtotal": "{{ $item.price.unit_price.amount }}", "tax": "0", "total": "{{ $item.price.unit_price.amount }}", "grand_total": "{{ $item.price.unit_price.amount }}", "currency_code": "{{ $item.price.unit_price.currency_code }}"}}},
+         "next_transaction": {"details": {"totals": {"subtotal": "{{ $item.price.unit_price.amount }}", "tax": "0", "total": "{{ $item.price.unit_price.amount }}", "grand_total": "{{ $item.price.unit_price.amount }}", "currency_code": "{{ $item.price.unit_price.currency_code }}"}}}},
          "meta": {"request_id": "development"}}
 
 # A cancellation: at the period's end it is scheduled and the subscription stays active; at once it is canceled.
