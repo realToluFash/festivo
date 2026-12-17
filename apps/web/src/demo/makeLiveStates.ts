@@ -19,6 +19,10 @@ export const MAKE_LIVE_STATES = [
   { key: 'makeLiveOfferWhatsApp', name: 'The offer, texts and WhatsApp at marketing (sc-45251)' },
   { key: 'makeLiveOfferWhatsAppOnly', name: 'The offer, WhatsApp only, at utility (sc-45251)' },
   {
+    key: 'makeLiveOfferWhatsAppNoEmail',
+    name: 'The offer, a guest by WhatsApp with no email: who would miss its reminders (sc-181859)',
+  },
+  {
     key: 'makeLiveOfferWhatsAppWaits',
     name: 'The offer, too few credits: WhatsApp and texts wait (sc-45251)',
   },

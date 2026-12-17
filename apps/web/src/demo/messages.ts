@@ -4056,6 +4056,7 @@ export function inviteCheck(
     groups,
     draft.invite?.wa,
     draft.invite?.remindersSms === true,
+    draft.invite?.remindersWhatsApp === true,
   );
 }
 
