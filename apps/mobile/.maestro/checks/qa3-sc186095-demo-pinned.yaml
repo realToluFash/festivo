@@ -1,0 +1,18 @@
+# sc-186095: the Design demo at ?create=country-not-available-search on the iPad, cleared with iOS's own Clear at ${CLEAR}, then the list swiped up twice: All countries stays pinned over the list. Needs ${METRO_URL}, ${ORIENT}, ${CLEAR} and ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/today?create=country-not-available-search
+- extendedWaitUntil: { visible: '{{t:createOrganisation.whereTitle}}', timeout: 30000 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'createWalk.countries' }, timeout: 10000 }
+- tapOn: { point: '${CLEAR}' }
+- waitForAnimationToEnd
+- swipe: { from: { id: 'createWalk.countries' }, direction: UP }
+- swipe: { from: { id: 'createWalk.countries' }, direction: UP }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '{{t:createOrganisation.allCountries}}', timeout: 10000 }
+- assertNotVisible: { id: 'createWalk.country.CU' }
+- takeScreenshot: pinned-${LAYOUT}-demo
+- setOrientation: PORTRAIT
