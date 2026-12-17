@@ -1,0 +1,44 @@
+# Run on the iPhone QA harness with a sent message FIRST in test event EV.
+# Cancel is tapped by point: tapOn by id takes 7 to 9 s while the countdown animates.
+appId: host.exp.Exponent
+---
+- evalScript: ${output.followUp = 'Cancel point ' + Date.now()}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+      text: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 90000
+- tapOn:
+    id: messages.mini
+    text: '{{t:eventMessages.writeFollowUp}}'
+- tapOn:
+    id: messages.body
+- inputText: ${output.followUp}
+- assertVisible:
+    id: messages.send
+- takeScreenshot: a1-typed-keys-up
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 20000
+- takeScreenshot: a2-check-keys-up
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 15000
+- takeScreenshot: a3-countdown-after-go
+- extendedWaitUntil:
+    visible: '(Sending in|Envío en|Envoi dans|Envio dentro de) 1…'
+    timeout: 15000
+- tapOn:
+    point: '89%,74%'
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 100
+- extendedWaitUntil:
+    visible: '.*Cancel point.*'
+    timeout: 5000
+- takeScreenshot: a5-words-back
