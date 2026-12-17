@@ -8,3 +8,5 @@ countries:
     GB: { currency: GBP, tax_name: vat, with_tax: true, tax_id: true, sold: true }
     US: { currency: USD, tax_name: sales_tax, with_tax: false, tax_id: false, sold: true }
     KP: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+
+tiers: { B: [], C: [] }
