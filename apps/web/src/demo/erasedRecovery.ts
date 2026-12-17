@@ -158,7 +158,6 @@ export interface Opening {
   latestGuest: Guest | null;
 }
 
-/** How Edit opens: as before, or for a sc-188765 state already refused, recovered or with the latest guest not loaded. */
 export function openingOf(guest: Guest, start: EditStart): Opening {
   const base = valuesOf(guest);
   const values = { ...base, ...start.values };
