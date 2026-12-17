@@ -69,7 +69,7 @@ import { AUTO_SENT_TITLE, AutoTile } from './AutomaticSent.tsx';
 import { HW } from './Held.ts';
 import { autoSentLine } from './AutoSentBoth.ts';
 import { beforeSentOf } from './BeforeSent.ts';
-import { inviteRowLineOf, parkingLeftOf, reachViewOf } from './Reach.ts';
+import { inviteRowLineOf, manyRowLineOf, reachViewOf } from './Reach.ts';
 
 export type { RowId };
 
@@ -217,9 +217,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
 
       return {
         title: changeTitle(change.what),
-        line: `${change.to} · ${
-          missed > 0 ? say.didntGetIt(missed) : say.reached(change.reached, change.of)
-        }`,
+        line: `${change.to} · ${say.reached(change.reached, change.of)}`,
         time: NOW,
         lead: <GroupTile />,
         tag:
@@ -231,11 +229,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
     if (id.key === 'parking')
       return {
         title: PARKING,
-        line: `${W.toAllGuests} · ${
-          parkingLeftOf(m) === 0
-            ? W.noRecipientsLeft
-            : say.didntGetIt(parkingReachOf(m.sample).notReached)
-        }`,
+        line: manyRowLineOf(m, 'parking'),
         time: rowDay(DAYS.parking, '', locale),
         lead: <GroupTile />,
         tag:
@@ -246,7 +240,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
     if (id.key === 'receipts')
       return {
         title: PARKING,
-        line: `${W.toAllGuests} · ${say.didntGetIt(RECEIPTS.cant)}`,
+        line: manyRowLineOf(m, 'receipts'),
         time: rowDay(DAYS.parking, '', locale),
         lead: <GroupTile />,
         tag:
