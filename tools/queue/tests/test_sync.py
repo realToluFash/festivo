@@ -119,6 +119,24 @@ class Since(unittest.TestCase):
         self.assertEqual(len([q for q in self.states_of(db, due + 120) if q.startswith("state:")]),
                          len(roles.QUEUE_STATES))
 
+    def test_a_cut_short_sync_after_a_cut_whole_one_is_followed_by_another_short_one(self):
+        db = store.connect(":memory:")
+        self.since(db, NOW)
+        due = NOW + sync.FULL_EVERY_SECONDS
+
+        class Slow(FakeShortcut):
+            def find(self, **filters):
+                raise sync.OutOfTime("out of time")
+        for tick in (0, 60):
+            with self.assertRaises(sync.OutOfTime):
+                sync.sync_shortcut(db, Slow(), due + tick)
+        shortcut = FakeShortcut()
+        sync.sync_shortcut(db, shortcut, due + 120)
+        self.assertEqual([q for q in shortcut.searches if q.startswith("state:")],
+                         ['state:"Ready For Dev"'])
+        self.assertEqual(len([q for q in self.states_of(db, due + 180) if q.startswith("state:")]),
+                         len(roles.QUEUE_STATES))
+
     def states_of(self, db, now):
         shortcut = FakeShortcut()
         sync.sync_shortcut(db, shortcut, now)
@@ -937,10 +955,9 @@ class CatchUp(unittest.TestCase):
     def test_a_backlog_of_a_thousand_is_read_over_ticks_and_ends_whole(self):
         db, shortcut = store.connect(":memory:"), self.board(1000, 150)
         ticks = 0
-        while not self.tick(db, shortcut, NOW + 60 * ticks):
+        while not (self.tick(db, shortcut, NOW + 60 * ticks)
+                   and store.get_meta(db, "full_at") == NOW + 60 * ticks):
             ticks += 1
-            self.assertIsNone(store.get_meta(db, "shortcut_at"))
-            self.assertEqual(store.get_meta(db, "full_at"), NOW - 86400)
             self.assertLess(ticks, 10)
         self.assertEqual(len(store.stories(db)), 1000)
         self.assertEqual(store.get_meta(db, "full_at"), NOW + 60 * ticks)

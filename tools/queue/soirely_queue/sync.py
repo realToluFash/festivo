@@ -101,7 +101,7 @@ def sync_shortcut(db, shortcut, now, full=False):
         undo_design_branch_moves(db, shortcut, raws, states, epics)
         fetched = read + sync_blockers(db, shortcut, states, epics)
     except OutOfTime:
-        store.set_meta(db, "full_cut", full)
+        store.set_meta(db, "full_cut", full or bool(store.get_meta(db, "full_cut")))
         raise
     store.set_meta(db, "full_cut", False)
     store.set_meta(db, "shortcut_at", now)
