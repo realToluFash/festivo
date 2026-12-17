@@ -1,7 +1,7 @@
 # sc-134695: after an offline failure, the host types on in the held-then-released message field and sends; what the bubble says. Needs ${METRO_URL}, ${EV1}.
 appId: host.exp.Exponent
 ---
-- evalScript: ${http.get('http://127.0.0.1:13491/set/pass')}
+- evalScript: ${http.get(PROXY_URL + '/__qa/mode/off')}
 - openLink: ${METRO_URL}/--/events/${EV1}?area=messages
 - extendedWaitUntil: { visible: { id: messages.mini }, timeout: 40000 }
 - tapOn: { id: messages.mini }
@@ -9,10 +9,10 @@ appId: host.exp.Exponent
 - inputText: 'Raffle at ten.'
 - tapOn: { id: messages.send }
 - extendedWaitUntil: { visible: { id: messages.check.go, enabled: true }, timeout: 30000 }
-- evalScript: ${http.get('http://127.0.0.1:13491/set/offline')}
+- evalScript: ${http.get(PROXY_URL + '/__qa/mode/drop')}
 - tapOn: { id: messages.check.go }
 - extendedWaitUntil: { visible: { id: messages.check.notSent }, timeout: 30000 }
-- evalScript: ${http.get('http://127.0.0.1:13491/set/pass')}
+- evalScript: ${http.get(PROXY_URL + '/__qa/mode/off')}
 - tapOn: { id: messages.body }
 - inputText: ' Wear red.'
 - assertVisible: { id: messages.body }

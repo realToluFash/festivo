@@ -181,6 +181,9 @@ import {
   expoGoRunning,
   expoSdkMajor,
   flowUrls,
+  proxyArgs,
+  isProxy,
+  proxyEnv,
   forAndroid,
   openIntent,
   linkIntent,
@@ -2094,6 +2097,7 @@ describe("a flow's URLs", () => {
   it('name the API and the web client, for a second session in a runScript', () => {
     const { urls, ports } = qaConfig(1);
     expect(flowUrls(urls)).toEqual({
+      PROXY_URL: `http://127.0.0.1:${ports.API_PORT + 5411}`,
       METRO_URL: `exp://127.0.0.1:${ports.METRO_PORT}`,
       MAILPIT_URL: `http://127.0.0.1:${ports.MAILPIT_UI_PORT}`,
       SMOCKER_URL: `http://127.0.0.1:${ports.SMOCKER_UI_PORT}`,
@@ -8003,5 +8007,58 @@ describe('the machine’s shared services (sc-158892)', () => {
     const own = readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8');
     const image = /\n {2}postgres:\n(?: +#.*\n)* +image: (\S+)/;
     expect(image.exec(shared)[1]).toBe(image.exec(own)[1]);
+  });
+});
+
+describe('qa-env proxy', () => {
+  it('sits on 13491 plus the stack offset and reaches that stack API', () => {
+    const { urls } = qaConfig(2);
+    expect(urls.proxy).toBe('http://127.0.0.1:33491');
+    expect(flowUrls(urls).PROXY_URL).toBe(urls.proxy);
+    const args = proxyArgs(urls, '/qa');
+    expect(args).toContain(urls.api);
+    expect(args[args.indexOf('--port') + 1]).toBe('33491');
+    expect(qaConfig(1).urls.proxy).not.toBe(urls.proxy);
+  });
+
+  it('has no proxy on the lan stack, whose offset passes the last port, and sends no PROXY_URL', () => {
+    const { urls } = qaConfig('lan', '192.168.1.5');
+    expect(urls.proxy).toBeNull();
+    expect(flowUrls(urls)).not.toHaveProperty('PROXY_URL');
+  });
+
+  it('keeps every stack it does serve under the last port', () => {
+    for (const tester of TESTERS) {
+      expect(Number(new URL(qaConfig(tester).urls.proxy).port)).toBeLessThanOrEqual(65535);
+    }
+  });
+
+  it('takes a pid for the proxy only while its command line says so', () => {
+    const proxy = () => 'node /qa/scripts/qa-slow-proxy.mjs --target http://x';
+    expect(isProxy(4242, proxy)).toBe(true);
+    expect(isProxy(4242, () => 'node metro.js')).toBe(false);
+    expect(isProxy(4242, () => '')).toBe(false);
+    expect(isProxy(Number.NaN, proxy)).toBe(false);
+  });
+
+  describe('proxyEnv', () => {
+    const urls = { proxy: 'http://127.0.0.1:13491' };
+    const stackWith = (pid) => {
+      const root = mkdtempSync(join(tmpdir(), 'qa-proxy-'));
+      mkdirSync(join(root, '.qa'));
+      if (pid !== null) writeFileSync(join(root, '.qa/proxy.pid'), String(pid));
+      return root;
+    };
+    const live = () => 'node /qa/scripts/qa-slow-proxy.mjs --target http://x';
+
+    it('points the app at the proxy while it runs', () => {
+      expect(proxyEnv(stackWith(4242), urls, live)).toEqual({ QA_API_URL: urls.proxy });
+    });
+
+    it('leaves the app alone for a stale pid, no pid file, or a stack without a proxy', () => {
+      expect(proxyEnv(stackWith(4242), urls, () => 'node metro.js')).toEqual({});
+      expect(proxyEnv(stackWith(null), urls, live)).toEqual({});
+      expect(proxyEnv(stackWith(4242), { proxy: null }, live)).toEqual({});
+    });
   });
 });
