@@ -291,7 +291,7 @@ function unknownParts(talk: Talk): Parts {
             text={answer.text}
             settles={answer.seen == null}
             bits={[
-              { word: W.onTheirPage, where: 'page' },
+              { word: W.onGuestPage, where: 'page' },
               { word: say.byAt(reader, answer.time) },
               { word: told('email'), mark: 'delivered' },
               { word: W.notSeenYet },
@@ -404,7 +404,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
         text={HELD_TOO_LONG.answer}
         settles={false}
         bits={[
-          { word: W.onTheirPage, where: 'page' },
+          { word: W.onGuestPage, where: 'page' },
           { word: say.byAt(READER, HELD_TOO_LONG.answeredAt) },
           noticeBit({ by: 'wa', notice: 'tooLate' }),
           { word: W.notSeenYet },

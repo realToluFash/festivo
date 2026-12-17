@@ -25,7 +25,7 @@ export function noticeBit(answer: Pick<Answer, 'by' | 'notice' | 'refused' | 'wa
 /** The lines under an answer on the guest's page: the notice only when a channel told it, the page line always. */
 export function answerBits(answer: Answer, reader: string): Bit[] {
   return [
-    { word: W.onTheirPage, where: 'page' },
+    { word: W.onGuestPage, where: 'page' },
     { word: say.byAt(reader, answer.time) },
     ...(tellsOfAnswer(answer) ? [noticeBit(answer)] : []),
     { word: answer.seen == null ? W.notSeenYet : say.seenAt(answer.seen) },

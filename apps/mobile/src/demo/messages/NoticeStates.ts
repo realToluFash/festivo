@@ -350,6 +350,7 @@ export function noticeStart(state: string | null): Partial<Messages> {
     ...(notice.answered == null
       ? {}
       : {
+          answered: [notice.key],
           answers: {
             [notice.key]: {
               text: ANSWERS[notice.key] ?? '',

@@ -2,7 +2,7 @@ import { type Answer, type Channel, MW, READER, channelWord, filled } from './me
 import type { Bit } from './messagesContext.ts';
 
 export function answerBits(answer: Answer, toldBy: Channel, reader = READER): Bit[] {
-  const base: Bit[] = [{ words: MW.onTheirPage }, { words: `${reader} · ${answer.at}` }];
+  const base: Bit[] = [{ words: MW.onGuestPage }, { words: `${reader} · ${answer.at}` }];
   const by = answer.by ?? toldBy;
   const seen: Bit = {
     words: answer.seen == null ? MW.notSeenYet : filled(MW.seen, { time: answer.seen }),
@@ -33,7 +33,7 @@ export function answerBits(answer: Answer, toldBy: Channel, reader = READER): Bi
 export function answerSaid(answer: Answer, name: string, toldBy: Channel): string {
   if (answer.stage === 'sending') return filled(MW.answerSendingSaid, { name });
   const outcome =
-    answerBits(answer, toldBy).find((bit) => bit.mark != null)?.words ?? MW.onTheirPage;
+    answerBits(answer, toldBy).find((bit) => bit.mark != null)?.words ?? MW.onGuestPage;
 
   return filled(MW.answerSaid, { name, outcome: outcome.replace(/\.$/u, '') });
 }

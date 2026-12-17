@@ -13,6 +13,7 @@ export const W = {
   pickOneClosed: 'Pick a conversation.',
   writeToGuests: 'Write to your guests',
   onTheirPage: 'On their page',
+  onGuestPage: 'On the guest’s page',
   theirPage: 'Their page',
   notMatched: 'Not matched',
   newButton: 'New',
