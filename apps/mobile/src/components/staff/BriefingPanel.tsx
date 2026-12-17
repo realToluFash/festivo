@@ -460,11 +460,12 @@ function Rules({
           error={wrong}
           errorAttempt={errorAttempt}
           errorAside={sideways}
+          help={phone && !sideways ? t('briefing.rulesWhere') : undefined}
         >
           {box}
         </Field>
       </View>
-      {!sideways && (
+      {!phone && (
         <Text size={15} style={styles.secondary}>
           {t('briefing.rulesWhere')}
         </Text>
@@ -483,7 +484,7 @@ function Rules({
             {countShown.limit && <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />}
             <Text
               size={14}
-              weight="semibold"
+              weight={phone ? 'regular' : 'semibold'}
               style={[countShown.limit ? styles.attention : styles.secondary, styles.shrink]}
             >
               {countShown.words}
