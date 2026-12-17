@@ -13,6 +13,7 @@ import {
   type HeldMessage,
   ApiError,
   cancelAnswered,
+  followUpRefusalOf,
   type OrganisationEvent,
   type PickableGuest,
   realtimeTopic,
@@ -25,7 +26,9 @@ import {
   closedOf,
   conversationsOf,
   followUpBusy,
+  clearRestoredFollowUp,
   followUpRecipientCount,
+  type FollowUpRefusal,
   conversationInitials,
   personRowWords,
   messageDayAt,
@@ -61,6 +64,7 @@ import {
   Fragment,
   type ReactNode,
   type RefObject,
+  createContext,
   createRef,
   useCallback,
   useContext,
@@ -74,6 +78,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import {
   AppState,
+  type LayoutChangeEvent,
   Platform,
   ScrollView,
   type ScrollViewInstance,
@@ -109,7 +114,7 @@ import {
   firstOver,
   quickOf,
   whoKey,
-  followChip,
+  followAudience,
   followFoot,
   checkLine,
   draftLine,
@@ -117,14 +122,17 @@ import {
   reachedHeaderLine,
   countedFor,
   confirmNewMessage,
+  followUpsWithConfirmed,
   confirmCheckedFollowUp,
   conversationMessage,
   inputOf,
+  keepSentNew,
   latestAsks,
   messagePeople,
   messageTitle,
   rowsWithNewMessages,
   rowLine,
+  sendingAfterCountdown,
   sendKey,
   messageRequest,
   sendFailed,
@@ -138,7 +146,7 @@ import {
   unloadedOf,
 } from '../../kit/guestMessages.ts';
 import { arrivalFocusKey, forgetFocusAtZero } from '../../kit/focusAtZero.ts';
-import { forgetQueued } from '../../kit/queuedAtZero.ts';
+import { forgetQueued, skipQueued } from '../../kit/queuedAtZero.ts';
 import { refusesAtOnce } from '../../kit/messagesStop.ts';
 import {
   type Reminder,
@@ -149,6 +157,8 @@ import {
 import {
   afterRefusal,
   firstStopped,
+  followUpCancelUnconfirmed,
+  followUpCancelOutcome,
   type Missed,
   overAfter,
   readAsStopped,
@@ -177,6 +187,7 @@ import {
   writtenOf,
 } from '../../kit/scheduledMessages.ts';
 import {
+  scrollTopAt,
   HOLD_STARTS,
   type Hold,
   holdAfter,
@@ -213,7 +224,14 @@ import { TellMessage } from '../TellGuests.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
 import { readOut, ReadsAloud } from '../ReadOut.tsx';
 import { Screen, useWindowOrigin } from '../Screen.tsx';
-import { focusField, moveScreenReaderFocus, watchListFocus } from '../screenReaderFocus.ts';
+import {
+  focusField,
+  moveScreenReaderFocus,
+  stopFocusHandoff,
+  takeScreenReaderFocus,
+  watchFocusHandoff,
+  watchListFocus,
+} from '../screenReaderFocus.ts';
 import { Avatar, Back, Pill } from '../SettingsParts.tsx';
 import {
   type Anchor,
@@ -292,6 +310,7 @@ import {
   Unsent,
   laterParts,
 } from './Unsent.tsx';
+import { UnconfirmedCancelLine } from './UnconfirmedCancelLine.tsx';
 import { showsFailedRead } from './failedRead.ts';
 import { CountedRow } from './CountedRow.tsx';
 import { gate } from './messagesGate.ts';
@@ -306,6 +325,7 @@ import {
 } from '../assistant/messageDraftStore.ts';
 
 const READ_EVERY_MS = 30_000;
+const NEW_READ_RETRY_DELAYS_MS = [5_000, 10_000];
 /** After the new message's heading has taken focus, which would cut the words off. */
 const SAID_AFTER_FOCUS_MS = 1500;
 /** A menu or sheet has closed and the field can take focus again. */
@@ -331,6 +351,7 @@ type Open =
       kind: 'message';
       id: string;
       openedOnCancel?: boolean;
+      countdownFocus?: string | undefined;
       newCountdown?: GuestMessageDetails | undefined;
       resend?: { id: string; channels: GuestMessageChannel[] } | undefined;
     }
@@ -371,6 +392,18 @@ interface Draft {
   scheduling?: boolean;
   request?: SendKey | undefined;
 }
+
+type SentDraft = Counting & {
+  written: Written;
+  sentAt: string;
+  follows: string | null;
+  people?: number;
+};
+
+type UnconfirmedCancel = {
+  snapshot: SentDraft;
+  tries: number;
+};
 
 type FailedFollowUp = ReturnType<typeof messageRequest> & {
   written: Written;
@@ -413,16 +446,22 @@ function CountingOn({
   missed,
   eventId,
   cancelRef,
+  countdownFocus,
+  phone = false,
   onCancel,
   onOver,
   cancelOut,
+  followUp = false,
 }: {
   message: Counting;
+  followUp?: boolean;
   /** A Cancel's answer is still out, or it stopped the message and its row still counts (sc-166073). */
   cancelOut: boolean;
   missed: Missed | null;
   eventId: string;
   cancelRef: RefObject<ViewInstance | null>;
+  countdownFocus?: string | undefined;
+  phone?: boolean;
   onCancel: () => void;
   onOver: () => void;
 }) {
@@ -439,9 +478,14 @@ function CountingOn({
           eventId={eventId}
           message={message}
           cancelRef={cancelRef}
+          countdownFocus={countdownFocus}
+          countdownLineFocus={
+            phone && countdownFocus != null ? `${countdownFocus}.line` : undefined
+          }
           onCancel={onCancel}
           onOver={mine == null ? undefined : onOver}
           cancelOut={cancelOut}
+          quietAtEnd={followUp && (cancelOut || mine != null)}
         />
       )}
       {mine != null && <NotCancelledLine id={message.id} line={mine.line} tries={mine.tries} />}
@@ -510,7 +554,6 @@ export function EventMessages({
   const [auto, setAuto] = useState<AutomaticLoad>({ kind: 'loading' });
   const autoRowRef = useRef<ViewInstance>(null);
   const heldRowRef = useRef<ViewInstance>(null);
-  const [ask, setAsk] = useState(0);
   const [inbox, setInbox] = useState<ConversationRow[]>([]);
   const [open, setOpen] = useState<Open | null>(() =>
     opens == null
@@ -555,6 +598,10 @@ export function EventMessages({
   );
   const [cancelledMessages, setCancelledMessages] = useState<ReadonlySet<string>>(() => new Set());
   const [failedFollowUps, setFailedFollowUps] = useState<FailedFollowUp[]>([]);
+  const [{ ask, refusedFollowUps }, setFollowUpReads] = useState<{
+    ask: number;
+    refusedFollowUps: ReadonlyMap<string, FollowUpRefusal>;
+  }>(() => ({ ask: 0, refusedFollowUps: new Map() }));
   const retrying = useRef(new Set<string>());
   const visible = useRef(open);
   useLayoutEffect(() => {
@@ -582,17 +629,16 @@ export function EventMessages({
   // Counted so a second Cancel in the same words draws the banner afresh and is read out again (sc-161764).
   const [told, setTold] = useState<{ words: string; n: number } | null>(null);
   const tell = (words: string) => setTold((was) => ({ words, n: (was?.n ?? 0) + 1 }));
+  const [navBottom, setNavBottom] = useState<number | null>(null);
   const insets = useSafeAreaInsets();
   const inFront = useContext(ReadsAloud);
   const [failedId, setFailedId] = useState<string | null>(null);
-  const [sent, setSent] = useState<{
-    id: string;
-    written: Written;
-    sentAt: string;
-    sendsAt: string | null;
-    countdownShownAt?: string | null;
-    follows: string | null;
-  } | null>(null);
+  const [sent, setSent] = useState<SentDraft | null>(null);
+  const waitingForOutcome = useRef(new Set<string>());
+  const [unconfirmed, setUnconfirmed] = useState<ReadonlyMap<string, UnconfirmedCancel>>(
+    () => new Map(),
+  );
+  const checkingCancel = useRef(new Set<string>());
   /** The Cancel that did not stop a message, said with it until the next send (sc-134174); `tries` says a repeat again. */
   const [missed, setMissed] = useState<Missed | null>(null);
   /** A message said to have gone whose read did not reach Soirely, read again when the list next loads (sc-134174). */
@@ -651,6 +697,14 @@ export function EventMessages({
   const key = useRef<SendKey | null>(null);
   const headRef = useRef<TextHandle>(null);
   const checkRef = useRef<TextHandle>(null);
+  const confirmRef = useRef<ViewInstance>(null);
+  const focusHandoff = useRef<string>(null);
+  useEffect(
+    () => () => {
+      if (focusHandoff.current != null) stopFocusHandoff(focusHandoff.current);
+    },
+    [],
+  );
   const chipRef = useRef<ViewInstance>(null);
   const sendRef = useRef<ViewInstance>(null);
   const subjectRef = useRef<TextInputInstance>(null);
@@ -691,7 +745,7 @@ export function EventMessages({
   const [previewing, setPreviewing] = useState<Previewing | null>(null);
   const previewedLast = useRef<Previewing | null>(null);
 
-  const again = useCallback(() => setAsk((n) => n + 1), []);
+  const again = useCallback(() => setFollowUpReads((was) => ({ ...was, ask: was.ask + 1 })), []);
   useEffect(() => {
     if (!reads) return;
     const request = new AbortController();
@@ -746,10 +800,27 @@ export function EventMessages({
         const listed = new Map(found.messages.map((row) => [row.id, row.state]));
         lastListed.current = { eventId: event.id, rows: listed };
         failing.answered('list');
-        setList({ kind: 'loaded', rows: found.messages, automatic: found.automatic });
+        const active = visible.current;
+        const newId = active?.kind === 'message' ? active.newCountdown?.id : undefined;
+        setList((was) => {
+          const previousNew =
+            was.kind === 'loaded' && newId != null
+              ? was.rows.find((row) => row.id === newId)
+              : undefined;
+          const rows =
+            previousNew == null
+              ? found.messages
+              : found.messages.map((row) => keepSentNew(row, previousNew));
+
+          return { kind: 'loaded', rows, automatic: found.automatic };
+        });
         setNewMessages((was) => {
           if (was.length === 0) return was;
-          const counting = was.filter((message) => keepsNewCountdown(message, listed, previous));
+          const counting = was.filter((message) =>
+            message.follows != null && message.state === 'sent'
+              ? listed.get(message.id) !== 'sent'
+              : keepsNewCountdown(message, listed, previous),
+          );
 
           return counting.length === was.length ? was : counting;
         });
@@ -814,7 +885,7 @@ export function EventMessages({
     () =>
       rowsWithNewMessages(
         list.kind === 'loaded' ? list.rows : null,
-        phone ? [] : newMessages,
+        phone ? newMessages.filter((one) => one.follows != null) : newMessages,
       ).filter((row) => !cancelledMessages.has(row.id)),
     [list, phone, newMessages, cancelledMessages],
   );
@@ -832,6 +903,8 @@ export function EventMessages({
         ? (rows.find((row) => row.id === open.id)?.follows ?? open.id)
         : open.id;
   const openConversation = conversations.find((one) => one.id === openId) ?? null;
+  const newCountdown = open?.kind === 'message' ? open.newCountdown : undefined;
+  const [newReadRetries] = useState(() => new WeakMap<GuestMessageDetails, number>());
   const conversation = conversationMessage(
     detail,
     openId,
@@ -841,10 +914,17 @@ export function EventMessages({
       : undefined,
   );
   const followPeople = messagePeople(conversation);
+  const followRefusal = openId == null ? undefined : refusedFollowUps.get(openId);
   const followRecipients =
-    conversation == null ? undefined : followUpRecipientCount(conversation, followPeople);
+    followRefusal != null
+      ? 0
+      : conversation == null
+        ? undefined
+        : followUpRecipientCount(conversation, followPeople);
   const followingOpen =
     open?.kind === 'message' && draft?.follows?.id === openId && followRecipients !== 0;
+  const followCheck = followingOpen && draft?.step.kind === 'check' ? draft : null;
+  const followToFolded = phone && followCheck != null;
   const followIds =
     open?.kind === 'message'
       ? (openConversation?.messages.slice(1) ?? []).map((one) => one.id).join(' ')
@@ -885,30 +965,58 @@ export function EventMessages({
       return undefined;
     }
     let current = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const localNew = newCountdown?.id === openId ? newCountdown : undefined;
+    const retryOpenRead = (retrySoon: boolean) => {
+      if (retrySoon && localNew != null) {
+        const attempts = newReadRetries.get(localNew) ?? 0;
+        const delay = NEW_READ_RETRY_DELAYS_MS[attempts];
+        if (delay != null) {
+          failing.answered('open');
+          retry = setTimeout(() => {
+            newReadRetries.set(localNew, attempts + 1);
+            read();
+          }, delay);
+          return;
+        }
+      }
+      failing.failed('open');
+    };
+    const read = () => {
+      void gate(
+        (signal) => api.guestMessage(event.id, openId, { signal }),
+        () => !current,
+      ).then(
+        (found) => {
+          if (!current) return;
+          const shown =
+            localNew == null ? found : keepSentNew(found, sentDetails.current.get(openId));
+          if (shown.state === 'sent' && !shown.sending) sentDetails.current.set(openId, shown);
+          setNewMessages((was) => confirmNewMessage(was, shown));
+          setDetail(shown);
+          setFailedId(null);
+          if (localNew != null && sendingAfterCountdown(shown)) retryOpenRead(true);
+          else failing.answered('open');
+          setFollowUpReads((was) => {
+            const refusedFollowUps = clearRestoredFollowUp(was.refusedFollowUps, found, ask);
+            return refusedFollowUps === was.refusedFollowUps ? was : { ...was, refusedFollowUps };
+          });
+        },
+        (error: unknown) => {
+          if (!current) return;
+          setFailedId(openId);
+          retryOpenRead(!(error instanceof ApiError) || error.status >= 500);
+        },
+      );
+    };
 
-    gate(
-      (signal) => api.guestMessage(event.id, openId, { signal }),
-      () => !current,
-    ).then(
-      (found) => {
-        if (!current) return;
-        failing.answered('open');
-        if (found.state === 'sent' && !found.sending) sentDetails.current.set(openId, found);
-        setNewMessages((was) => confirmNewMessage(was, found));
-        setDetail(found);
-        setFailedId(null);
-      },
-      () => {
-        if (!current) return;
-        failing.failed('open');
-        setFailedId(openId);
-      },
-    );
+    read();
 
     return () => {
       current = false;
+      clearTimeout(retry);
     };
-  }, [event.id, openId, ask, failing]);
+  }, [event.id, openId, ask, failing, newCountdown, newReadRetries]);
 
   useEffect(() => {
     if (openId == null || followIds === '') {
@@ -948,17 +1056,26 @@ export function EventMessages({
     () => followed?.messages.filter((one) => !cancelledMessages.has(one.id)) ?? [],
     [followed, cancelledMessages],
   );
-  const followUps = followIds !== '' && followed?.of === openId ? visibleFollowUps : [];
+  const loadedFollowUps = followIds !== '' && followed?.of === openId ? visibleFollowUps : [];
+  const confirmedFollowUps = newMessages.filter(
+    (one) => one.follows != null && one.follows === openId && !cancelledMessages.has(one.id),
+  );
+  const followUps = followUpsWithConfirmed(loadedFollowUps, confirmedFollowUps);
+  const unconfirmedFollow = [...unconfirmed.values()].find(
+    (one) => one.snapshot.follows === openId,
+  );
+  const unconfirmedWords = t('eventMessages.cancelUnconfirmed');
   const newestFollow =
     openConversation != null && openConversation.messages.length > 1
       ? openConversation.newest
       : null;
+  const localFollow = unconfirmedFollow?.snapshot ?? sent;
   const pendingFollow =
-    sent != null &&
-    sent.follows != null &&
-    sent.follows === openId &&
-    !followUps.some((one) => one.id === sent.id)
-      ? sent
+    localFollow != null &&
+    localFollow.follows != null &&
+    localFollow.follows === openId &&
+    !followUps.some((one) => one.id === localFollow.id)
+      ? localFollow
       : null;
   const messageFailed = showsFailedRead({
     failed: failedId === openId,
@@ -1094,6 +1211,9 @@ export function EventMessages({
   };
 
   const focusDraftBody = () => focusField(bodyRef.current);
+  const lowerKeysBeside = () => {
+    if (!phone) putKeysAway();
+  };
   const openWaitingNew = (row: WaitingNewMessage<Draft>) => {
     leaveWriting();
     setWaitingNews((was) => was.filter((one) => one.id !== row.id));
@@ -1186,10 +1306,13 @@ export function EventMessages({
   useSystemBack(goesBack && open != null, () => back?.());
   const swipe = useEdgeSwipeBack(goesBack && open != null, () => back?.());
 
+  const guestPhone = phone && open?.kind === 'person' && open.key.startsWith('guest:');
+  const focusPaneHeading = Platform.OS === 'android' && !phone && open?.kind === 'message';
   const arrived = arrivalFocusKey(
-    backKey,
-    detail?.id === openId,
+    guestPhone ? '' : backKey,
+    focusPaneHeading ? conversation != null : detail?.id === openId,
     open?.kind === 'message' && open.openedOnCancel === true,
+    focusPaneHeading,
   );
 
   useEffect(() => {
@@ -1198,14 +1321,30 @@ export function EventMessages({
       subjectPending.current = false;
       return undefined;
     }
+    let cancelled = false;
     const later = setTimeout(() => {
-      if (focusBody.current) focusMessage();
-      else moveScreenReaderFocus(headRef.current ?? chipRef.current);
+      const body = focusBody.current;
       focusBody.current = false;
+      if (body) {
+        focusMessage();
+        return;
+      }
+
+      const heading = headRef.current;
+      if (focusPaneHeading && heading != null) {
+        void takeScreenReaderFocus(heading).then((focused) => {
+          if (!focused && !cancelled && headRef.current === heading) moveScreenReaderFocus(heading);
+        });
+        return;
+      }
+      moveScreenReaderFocus(heading ?? chipRef.current);
     }, 400);
 
-    return () => clearTimeout(later);
-  }, [arrived, focusMessage]);
+    return () => {
+      cancelled = true;
+      clearTimeout(later);
+    };
+  }, [arrived, focusMessage, focusPaneHeading]);
 
   const stepKind = draft?.step.kind;
 
@@ -1336,6 +1475,30 @@ export function EventMessages({
     return true;
   };
 
+  const refuseFollowUp = (error: unknown, follows: string | null, body: string): boolean => {
+    if (follows == null) return false;
+    const words = followUpRefusalOf(error);
+    if (words == null) return false;
+    setFollowUpReads((was) => ({
+      ask: was.ask + 1,
+      refusedFollowUps: new Map(was.refusedFollowUps).set(follows, {
+        body,
+        words,
+        readAfter: was.ask,
+      }),
+    }));
+    if (currentDraft.current?.follows?.id === follows) {
+      asks.passOver();
+      setDraft((was) =>
+        was?.follows?.id === follows
+          ? { ...was, step: { kind: 'write' }, line: null, scheduling: false, request: undefined }
+          : was,
+      );
+      putKeysAway();
+    }
+    return true;
+  };
+
   const check = () => {
     if (draft == null || !writes || waits(draft.step) || draft.written.message.trim() === '')
       return;
@@ -1388,6 +1551,7 @@ export function EventMessages({
       },
       (error: unknown) => {
         if (!asks.keeps(asked)) return;
+        if (refuseFollowUp(error, draft.follows?.id ?? null, written.message)) return;
         const problem = sendProblem(error);
 
         if (problem.kind === 'nobody') nobody(written.to);
@@ -1419,6 +1583,7 @@ export function EventMessages({
       },
       (error: unknown) => {
         if (!asks.keeps(asked)) return;
+        if (refuseFollowUp(error, draft.follows?.id ?? null, written.message)) return;
         const problem = sendProblem(error);
 
         if (problem.kind === 'nobody') nobody(written.to);
@@ -1516,6 +1681,19 @@ export function EventMessages({
       without,
     );
     const requestKey = key.current;
+    let countdownFocus: string | undefined;
+    if (follows == null && Platform.OS === 'android') {
+      const handoffKey = randomUUID();
+      if (
+        watchFocusHandoff(confirmRef.current, handoffKey, [
+          `${handoffKey}.cancel`,
+          `${handoffKey}.bubble`,
+        ])
+      ) {
+        countdownFocus = handoffKey;
+        focusHandoff.current = handoffKey;
+      }
+    }
     const input: GuestMessageInput = {
       ...inputOf(written, follows),
       ...(without.length > 0 ? { without } : {}),
@@ -1565,9 +1743,15 @@ export function EventMessages({
               kind: 'message',
               id: answer.id,
               openedOnCancel: answer.goesAt != null,
+              countdownFocus,
               newCountdown: countdown?.state === 'countdown' ? countdown : undefined,
             });
-            setTimeout(() => moveScreenReaderFocus(cancelRefOf(answer.id).current), SETTLED_MS);
+            if (countdownFocus == null) {
+              setTimeout(() => moveScreenReaderFocus(cancelRefOf(answer.id).current), SETTLED_MS);
+            }
+          }
+          if (countdownFocus != null && (!opening || answer.goesAt == null)) {
+            stopFocusHandoff(countdownFocus);
           }
         } else if (
           (cancelledChecks.current.get(follows) ?? 0) === beforeSend &&
@@ -1581,6 +1765,8 @@ export function EventMessages({
         again();
       },
       (error: unknown) => {
+        if (countdownFocus != null) stopFocusHandoff(countdownFocus);
+        if (refuseFollowUp(error, follows, written.message)) return;
         if (
           follows == null &&
           (visible.current?.kind !== 'new' || currentDraft.current?.request !== requestKey)
@@ -1631,28 +1817,75 @@ export function EventMessages({
     );
   };
 
-  /** Cancel in the ten seconds: nothing goes, and a message written here is back in the box; a Scheduled one sent now is Scheduled again. One that does not stop it says why with the message, and Cancel stays (sc-134174), unless its wait ended with the ten seconds over: then it went (sc-151896). */
+  const cancelUnconfirmed = (snapshot: SentDraft, tries: number) => {
+    if (backInTheBoxOnce.current.has(snapshot.id)) return;
+    skipQueued(snapshot.id);
+    waitingForOutcome.current.add(snapshot.id);
+    setUnconfirmed((was) => new Map(was).set(snapshot.id, { snapshot, tries }));
+    setMissed((one) => (one?.id === snapshot.id ? null : one));
+  };
+
+  const clearUnconfirmed = (id: string) => {
+    if (!waitingForOutcome.current.delete(id)) return;
+    setUnconfirmed((was) => {
+      const next = new Map(was);
+      next.delete(id);
+      return next;
+    });
+  };
+
+  const sentSnapshot = (message: GuestMessageDetails | null, id: string): SentDraft | null =>
+    sent?.id === id
+      ? sent
+      : message == null
+        ? null
+        : {
+            id,
+            sentAt: message.sentAt,
+            sendsAt: message.sendsAt,
+            written: writtenOf(message),
+            follows: message.follows,
+            people: messagePeople(message),
+          };
+
   const stopCountdown = (message: GuestMessageDetails | null, counting: Counting) => {
     const { id } = counting;
-    if (stopping.current.has(id)) return;
+    if (stopping.current.has(id) || waitingForOutcome.current.has(id)) return;
     stopping.current.add(id);
     setCancelOut((was) => new Set(was).add(id));
     const was = missed;
     setMissed((one) => (one?.id === id ? null : one));
+    const snapshot = sentSnapshot(message, id);
     let stop = true;
 
-    cancelAnswered(
-      gate.write(() => api.stopGuestMessageCountdown(event.id, id)),
-      () => countdownRunOut(counting),
-      { late: () => stopped(message, id) },
-    )
+    const cancel = gate.write(() => api.stopGuestMessageCountdown(event.id, id));
+    if (snapshot?.follows != null && message?.goes !== 'later') {
+      void cancel.catch((error: unknown) => {
+        if (!waitingForOutcome.current.has(id) || !(error instanceof ApiError)) return;
+        if (error.status === 404 || (error.status === 409 && error.problem.state === 'cancelled')) {
+          stopped(message, id, snapshot);
+        } else if (error.status === 409) {
+          clearUnconfirmed(id);
+          setMissed({ id, line: 'went', tries: (was?.id === id ? was.tries : 0) + 1 });
+          readWent(message, id);
+        }
+      });
+    }
+
+    cancelAnswered(cancel, () => countdownRunOut(counting), { late: () => stopped(message, id) })
       .then(
         () => stopped(message, id),
         (error: unknown) => {
           const after = afterRefusal(was, counting, error);
           stop = after.stopped;
           if (after.stopped) stopped(message, id);
-          else setMissed(after.missed);
+          else if (
+            snapshot?.follows != null &&
+            message?.goes !== 'later' &&
+            followUpCancelUnconfirmed(counting, error)
+          ) {
+            cancelUnconfirmed(snapshot, after.missed.tries);
+          } else setMissed(after.missed);
         },
       )
       .finally(() => {
@@ -1662,14 +1895,13 @@ export function EventMessages({
       });
   };
 
-  const stopped = (message: GuestMessageDetails | null, id: string) => {
+  const stopped = (
+    message: GuestMessageDetails | null,
+    id: string,
+    snapshot = sentSnapshot(message, id),
+  ) => {
     if (!firstStopped(backInTheBoxOnce.current, message, id)) return;
-    const snapshot =
-      sent?.id === id
-        ? sent
-        : message == null
-          ? null
-          : { written: writtenOf(message), follows: message.follows, sentAt: message.sentAt };
+    clearUnconfirmed(id);
 
     setSent((one) => (one?.id === id ? null : one));
     setNewMessages((was) => was.filter((one) => one.id !== id));
@@ -1694,6 +1926,7 @@ export function EventMessages({
         first == null
           ? ((openId === follows ? followRecipients : undefined) ??
             was?.follows?.people ??
+            snapshot.people ??
             messagePeople(message))
           : followUpRecipientCount(first, messagePeople(first));
       const returned: Draft = {
@@ -1748,11 +1981,54 @@ export function EventMessages({
     }
   };
 
-  /** Its ten seconds are over with a Cancel that failed: it went, unless Soirely now reads it as stopped after all (sc-134174). */
   const overAfterMissed = (message: GuestMessageDetails | null, id: string) => {
+    const snapshot = sentSnapshot(message, id);
+    if (snapshot?.follows != null && message?.goes !== 'later' && missed?.id === id) {
+      cancelUnconfirmed(snapshot, missed.tries);
+      again();
+      return;
+    }
     setMissed((was) => overAfter(was, id));
     readWent(message, id);
   };
+
+  const rereadUnconfirmed = useEffectEvent(() => {
+    for (const [id, pending] of unconfirmed) {
+      if (checkingCancel.current.has(id)) continue;
+      checkingCancel.current.add(id);
+      const settle = (read: GuestMessageDetails | null, error?: unknown) => {
+        if (!waitingForOutcome.current.has(id)) return;
+        const outcome = followUpCancelOutcome(read, error);
+        if (outcome === 'cancelled') {
+          stopped(null, id, pending.snapshot);
+        } else if (outcome != null) {
+          clearUnconfirmed(id);
+          setMissed({ id, line: 'went', tries: pending.tries });
+          setSent((one) => (one?.id === id ? null : one));
+          setNewMessages((was) => [outcome, ...was.filter((one) => one.id !== id)]);
+          setFollowed((was) =>
+            was?.of === outcome.follows
+              ? { ...was, messages: was.messages.map((one) => (one.id === id ? outcome : one)) }
+              : was,
+          );
+        }
+      };
+
+      api
+        .guestMessage(event.id, id)
+        .then(
+          (found) => settle(found),
+          (error: unknown) => settle(null, error),
+        )
+        .finally(() => {
+          checkingCancel.current.delete(id);
+        });
+    }
+  });
+
+  useEffect(() => {
+    rereadUnconfirmed();
+  }, [ask]);
 
   /** Soirely's read of a message said to have gone; one that does not answer is read again with the list's next load. */
   const readWent = (message: GuestMessageDetails | null, id: string) => {
@@ -1961,6 +2237,10 @@ export function EventMessages({
         again();
       },
       (error: unknown) => {
+        if (refuseFollowUp(error, follows, written.message)) {
+          setLater(null);
+          return;
+        }
         if ((cancelledChecks.current.get(follows ?? '') ?? 0) !== beforeSend) {
           if (follows != null) keepFailed(request, written, error);
           return;
@@ -2175,16 +2455,15 @@ export function EventMessages({
   };
 
   const editedId = editingOpen ? editing.id : null;
-  const editedAudience = useMemo(
-    () => (editedId == null || edited == null ? null : audienceOf(edited)),
-    [editedId, edited],
-  );
+  const editedAudience = editedId == null || edited == null ? null : audienceOf(edited);
   const [matched, setMatched] = useState<{ id: string; ids: readonly string[] } | null>(null);
 
   useEffect(() => {
-    if (editedId == null || editedAudience?.kind !== 'conditions') return undefined;
+    if (editedId == null || edited == null) return undefined;
+    const audience = audienceOf(edited);
+    if (audience.kind !== 'conditions') return undefined;
     let current = true;
-    api.audienceMatch(event.id, editedAudience.conditions).then(
+    api.audienceMatch(event.id, audience.conditions).then(
       (match) => current && setMatched({ id: editedId, ids: match.guests.map((g) => g.id) }),
       () => undefined,
     );
@@ -2192,7 +2471,7 @@ export function EventMessages({
     return () => {
       current = false;
     };
-  }, [event.id, editedId, editedAudience]);
+  }, [event.id, editedId, edited]);
 
   const editedIds =
     editedAudience == null || editedAudience.kind === 'all'
@@ -2383,6 +2662,7 @@ export function EventMessages({
           tag={undefined}
           selected={selected}
           onPress={() => {
+            lowerKeysBeside();
             leaveWriting();
             setOpen({ kind: 'sent', row });
           }}
@@ -2419,6 +2699,18 @@ export function EventMessages({
     const goes = row.goesAt == null ? '' : formatEventMoment(row.goesAt, zone, locale);
     const ended = row.endedAt == null ? '' : formatEventClock(row.endedAt, zone, locale);
     const selected = !phone && lit === first.id;
+    const uncertain = [...unconfirmed.values()].find((one) => one.snapshot.follows === first.id);
+    const unconfirmedPreview =
+      uncertain == null
+        ? null
+        : {
+            line: t('eventMessages.followUpStatus', {
+              followUp: t('eventMessages.followUp'),
+              status: unconfirmedWords,
+            }),
+            when: rowWhen(uncertain.snapshot.sentAt, now, locale, zone),
+            tag: undefined,
+          };
     const shownAt = (counting: CountdownNow | null, heard: number | null) =>
       row.state === 'scheduled'
         ? {
@@ -2492,7 +2784,7 @@ export function EventMessages({
                 nativeID: messageRowFocusId(row.id),
                 title: messageTitle(t, first),
                 titleLines: first.kind === 'change' ? 0 : 1,
-                ...shownAt(counting, heard),
+                ...(unconfirmedPreview ?? shownAt(counting, heard)),
                 ref,
                 selected,
                 onPress: () => {
@@ -2503,11 +2795,21 @@ export function EventMessages({
                   if (cached != null) setDetail(cached);
                   if (row.state === 'countdown' && newMessages.some((one) => one.id === row.id))
                     countdownShows(row);
+                  lowerKeysBeside();
                   if (open?.kind !== 'message' || openId !== first.id) leaveWriting();
                   restoreFollowUp(first.id);
                   setOpen((was) => ({
                     kind: 'message',
                     id: first.id,
+                    openedOnCancel:
+                      row.state === 'countdown' &&
+                      was?.kind === 'message' &&
+                      was.id === first.id &&
+                      was.openedOnCancel === true,
+                    countdownFocus:
+                      was?.kind === 'message' && was.id === first.id
+                        ? was.countdownFocus
+                        : undefined,
                     newCountdown:
                       was?.kind === 'message' && was.id === first.id ? was.newCountdown : undefined,
                   }));
@@ -2565,6 +2867,7 @@ export function EventMessages({
           selected={selected}
           gutter={10}
           onPress={() => {
+            lowerKeysBeside();
             leaveWriting();
             setOpen({ kind: 'person', key: row.key });
           }}
@@ -2782,6 +3085,7 @@ export function EventMessages({
                   selected={autoLit}
                   gutter={10}
                   onPress={() => {
+                    lowerKeysBeside();
                     leaveWriting();
                     setOpen({ kind: 'automatic' });
                   }}
@@ -2810,6 +3114,7 @@ export function EventMessages({
                         selected={heldLit}
                         gutter={10}
                         onPress={() => {
+                          lowerKeysBeside();
                           leaveWriting();
                           setOpen({ kind: 'held' });
                         }}
@@ -2926,6 +3231,7 @@ export function EventMessages({
       </Screen>
     );
 
+  const countdownFocus = open?.kind === 'message' ? open.countdownFocus : undefined;
   const pendingNew = sent != null && sent.id === openId && open?.kind === 'message' ? sent : null;
   const waiting = messageFailed ? (
     <Failed
@@ -2939,6 +3245,7 @@ export function EventMessages({
       <HostMessage
         id={pendingNew.id}
         key={pendingNew.id}
+        countdownFocus={countdownFocus}
         subject={pendingNew.written.subject}
         message={pendingNew.written.message}
         line={
@@ -2956,6 +3263,8 @@ export function EventMessages({
             cancelOut={cancelOut.has(pendingNew.id)}
             eventId={event.id}
             cancelRef={cancelRefOf(pendingNew.id)}
+            countdownFocus={countdownFocus}
+            phone={phone}
             onCancel={() => stopCountdown(null, pendingNew)}
             onOver={() => overAfterMissed(null, pendingNew.id)}
           />
@@ -3138,6 +3447,7 @@ export function EventMessages({
         offline={offline}
         onBack={() => latestBack.current?.()}
         backLabel={backLabel}
+        onNavBottom={setNavBottom}
         draft={draft}
         picks={picks}
         onPicks={setPicks}
@@ -3145,6 +3455,7 @@ export function EventMessages({
         limits={limits}
         headRef={headRef}
         checkRef={checkRef}
+        confirmRef={confirmRef}
         chipRef={chipRef}
         sendRef={sendRef}
         subjectRef={subjectRef}
@@ -3224,6 +3535,7 @@ export function EventMessages({
         conversationKey={open.key}
         event={event}
         version={ask}
+        waiting={personRows.some((row) => row.key === open.key && row.section === 'needsYou')}
         phone={phone}
         manages={manages}
         billing={organisation != null && roleHolds(organisation, 'billing.manage')}
@@ -3250,12 +3562,8 @@ export function EventMessages({
       sent.sendsAt != null
         ? sent
         : null;
-    const followTo =
-      shown != null
-        ? followChip(t, shown, followPeople, currentLocale())
-        : justSent != null
-          ? chip(justSent.written.to)
-          : '';
+    const audience = shown == null ? null : followAudience(t, shown, followPeople, currentLocale());
+    const followTo = audience?.chip ?? (justSent != null ? chip(justSent.written.to) : '');
     const toWho = (id: string) => setOpen({ kind: 'reached', id, of: openId ?? id });
     const resending = open.kind === 'message' ? open.resend : undefined;
     const resendCard =
@@ -3327,8 +3635,11 @@ export function EventMessages({
     const countingDown = (one: GuestMessageDetails) =>
       one.state === 'countdown' && one.sendsAt != null;
     const linesOf = (one: GuestMessageDetails) =>
-      countingDown(one)
-        ? { line: laterParts(one.sentAt, event.timeZone).time }
+      unconfirmed.has(one.id) || countingDown(one)
+        ? {
+            line: laterParts(unconfirmed.get(one.id)?.snapshot.sentAt ?? one.sentAt, event.timeZone)
+              .time,
+          }
         : { line: sentLine(one, now, event.timeZone), onPage: true };
     const confirmFollowUp = () => confirmCheckedFollowUp(draft, confirmedFollowUp, send);
     const followStream = (
@@ -3338,7 +3649,7 @@ export function EventMessages({
             <Fragment key={one.id}>
               {dayRuleBefore(index)}
               <FollowLine count={one.people ?? followPeople} />
-              {unsent(one.state) ? (
+              {!unconfirmed.has(one.id) && unsent(one.state) ? (
                 <UnsentHere message={one} kit={unsentKit} />
               ) : (
                 <HostMessage
@@ -3347,10 +3658,13 @@ export function EventMessages({
                   message={one.message}
                   {...linesOf(one)}
                 >
-                  {countingDown(one) ? (
+                  {unconfirmed.has(one.id) ? (
+                    <UnconfirmedCancelLine words={unconfirmedWords} />
+                  ) : countingDown(one) ? (
                     <CountingOn
                       message={one}
                       missed={missed}
+                      followUp
                       cancelOut={cancelOut.has(one.id)}
                       eventId={event.id}
                       cancelRef={cancelRefOf(one.id)}
@@ -3393,12 +3707,15 @@ export function EventMessages({
                     : laterParts(pendingFollow.sentAt, event.timeZone).time
                 }
               >
-                {pendingFollow.sendsAt == null ? (
+                {unconfirmed.has(pendingFollow.id) ? (
+                  <UnconfirmedCancelLine words={unconfirmedWords} />
+                ) : pendingFollow.sendsAt == null ? (
                   <SendingLine words={t('eventMessages.sending')} />
                 ) : (
                   <CountingOn
                     message={pendingFollow}
                     missed={missed}
+                    followUp
                     cancelOut={cancelOut.has(pendingFollow.id)}
                     eventId={event.id}
                     cancelRef={cancelRefOf(pendingFollow.id)}
@@ -3444,29 +3761,31 @@ export function EventMessages({
               <StatusLine words={t('eventMessages.cancelledBack')} />
             )}
             {draft.step.kind === 'check' && (
-              <CheckCard
-                check={draft.step.check}
-                channels={draft.step.channels}
-                ticked={draft.written.channels}
-                onChannels={phone ? tick : undefined}
-                busy={!countedFor(draft.step.channels, draft.written.channels)}
-                going={draft.step.going}
-                headRef={checkRef}
-                onGo={phone ? confirmFollowUp : () => send(draft.written)}
-                onChange={() => {
-                  change((was) => (waits(was.step) ? was : { ...was, step: { kind: 'write' } }));
-                  setTimeout(() => moveScreenReaderFocus(sendRef.current), 350);
-                }}
-                onLater={() => openLater('new', null)}
-                laterRef={laterRef}
-              />
+              <FollowUpCheckPosition>
+                <CheckCard
+                  check={draft.step.check}
+                  channels={draft.step.channels}
+                  ticked={draft.written.channels}
+                  onChannels={phone ? tick : undefined}
+                  busy={!countedFor(draft.step.channels, draft.written.channels)}
+                  going={draft.step.going}
+                  headRef={checkRef}
+                  onGo={phone ? confirmFollowUp : () => send(draft.written)}
+                  onChange={() => {
+                    change((was) => (waits(was.step) ? was : { ...was, step: { kind: 'write' } }));
+                    setTimeout(() => moveScreenReaderFocus(sendRef.current), 350);
+                  }}
+                  onLater={() => openLater('new', null)}
+                  laterRef={laterRef}
+                />
+              </FollowUpCheckPosition>
             )}
           </>
         )}
       </>
     );
     const newest =
-      pendingFollow != null || followCounting != null
+      unconfirmedFollow != null || pendingFollow != null || followCounting != null
         ? ({ state: 'countdown' } as const)
         : (newestFollow ?? shown);
     const footing =
@@ -3522,7 +3841,11 @@ export function EventMessages({
           off={footing === 'off'}
           reason={closedWords}
           followRecipients={followRecipients}
-          kept={draft?.follows?.id === openId ? draft.written.message : undefined}
+          kept={
+            followRefusal?.body ??
+            (draft?.follows?.id === openId ? draft.written.message : undefined)
+          }
+          refusal={followRefusal?.words}
           onOpen={startFollow}
         />
       );
@@ -3537,7 +3860,6 @@ export function EventMessages({
       ) : (
         composerFoot
       );
-    const followCheck = followingOpen && draft?.step.kind === 'check' ? draft : null;
     const lockedTo = followingOpen ? (
       <ToHead
         chip=""
@@ -3559,6 +3881,8 @@ export function EventMessages({
           cancelOut={cancelOut.has(shown.id)}
           eventId={event.id}
           cancelRef={cancelRefOf(shown.id)}
+          countdownFocus={countdownFocus}
+          phone={phone}
           onCancel={() => stopCountdown(shown, shown)}
           onOver={() => overAfterMissed(shown, shown.id)}
         />
@@ -3606,7 +3930,7 @@ export function EventMessages({
                 <Text size={15} weight="semibold">
                   {shown.changePreview.title}
                 </Text>
-                <TellMessage figures={shown.changePreview} />
+                <TellMessage figures={shown.changePreview} receipt={shown.changeAudience} />
                 <Text size={14}>{shown.changePreview.openYourPage}</Text>
               </View>
             </View>
@@ -3617,6 +3941,7 @@ export function EventMessages({
             <HostMessage
               id={shown.id}
               key={shown.id}
+              countdownFocus={countdownFocus}
               subject={shown.subject}
               message={shown.message}
               {...linesOf(shown)}
@@ -3704,13 +4029,13 @@ export function EventMessages({
         <FootStream
           phone={phone}
           least={footShrinks ? CHECK_FOOT : 0}
-          revealCheck={
-            Platform.OS === 'android' && phone && followingOpen && draft?.step.kind === 'check'
-          }
+          revealCheck={followToFolded && (Platform.OS === 'android' || Platform.OS === 'ios')}
+          holdCheckAtTop={Platform.OS === 'ios'}
           revealCountdown={
             Platform.OS === 'android' &&
             phone &&
             !followingOpen &&
+            unconfirmedFollow == null &&
             (pendingFollow?.sendsAt != null || shownFollowUps.at(-1)?.state === 'countdown')
           }
           going={draft?.step.kind === 'check' ? draft.step.going : undefined}
@@ -3870,13 +4195,17 @@ export function EventMessages({
             backLabel={backLabel}
             headRef={headRef}
             headFirst
+            onBottom={setNavBottom}
             testID="messages.conversation.back"
             action={bulkAction}
             below={
               <>
                 <OfflineBand stale={offline} inFront={inFront} />
                 {followCheck != null && (
-                  <CheckToBand chip={followTo} channels={followCheck.written.channels} />
+                  <CheckToBand
+                    to={audience?.to ?? t('eventMessages.toAudience', { audience: followTo })}
+                    channels={followCheck.written.channels}
+                  />
                 )}
               </>
             }
@@ -3901,6 +4230,7 @@ export function EventMessages({
             <GroupLead eventId={event.id} side={44} />
             <View style={styles.grow}>
               <Text
+                key={focusPaneHeading ? openId : undefined}
                 ref={headRef}
                 size={18}
                 weight="bold"
@@ -3952,8 +4282,9 @@ export function EventMessages({
   const toast =
     told != null ? (
       <View
-        style={[styles.topToast, { top: insets.top + tokens.spaceXxs }]}
+        style={[styles.topToast, { top: (navBottom ?? insets.top) + tokens.spaceXxs }]}
         pointerEvents="box-none"
+        testID="messages.topToast"
       >
         <Toast key={told.n} words={told.words} onClose={() => setTold(null)} />
       </View>
@@ -3980,7 +4311,7 @@ export function EventMessages({
             <ScrollView style={styles.fill} contentContainerStyle={styles.phoneList}>
               {listColumn}
             </ScrollView>
-            <View style={styles.phoneFoot}>{mini}</View>
+            {!followToFolded && <View style={styles.phoneFoot}>{mini}</View>}
           </View>
         )}
         {pushedOpen ? (
@@ -4018,6 +4349,7 @@ export function EventMessages({
           style={[styles.listPane, { width: landscape ? 330 : 320 }]}
           contentContainerStyle={styles.listBody}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
         >
           {listColumn}
         </ScrollView>
@@ -4167,11 +4499,22 @@ function GroupLead({ eventId, side }: { eventId: string; side: number }) {
   );
 }
 
+const FollowUpCheckLayout = createContext<((event: LayoutChangeEvent) => void) | undefined>(
+  undefined,
+);
+
+function FollowUpCheckPosition({ children }: { children: ReactNode }) {
+  const onLayout = useContext(FollowUpCheckLayout);
+
+  return onLayout == null ? children : <View onLayout={onLayout}>{children}</View>;
+}
+
 /** An opened message's stream, held to the foot and opened at its last message, as a chat reads (sc-125896). */
 function FootStream({
   phone,
   least = 0,
   revealCheck,
+  holdCheckAtTop,
   revealCountdown,
   going,
   children,
@@ -4180,42 +4523,74 @@ function FootStream({
   /** The height a composer that shrinks leaves the stream at the least. */
   least?: number;
   revealCheck: boolean;
+  holdCheckAtTop: boolean;
   revealCountdown: boolean;
   going: Going | undefined;
   children: ReactNode;
 }) {
   const stream = useRef<ScrollViewInstance>(null);
+  const view = useRef<{ content: number; height: number; checkAt: number | null }>({
+    content: 0,
+    height: 0,
+    checkAt: null,
+  });
   const pendingScroll = useRef<(() => void) | null>(null);
-  const draggedCheck = useRef(false);
+  const hold = useRef<Hold>(HOLD_STARTS);
   const scrollToEnd = useCallback(() => stream.current?.scrollToEnd({ animated: false }), []);
   const cancelScroll = useCallback(() => {
     pendingScroll.current?.();
     pendingScroll.current = null;
   }, []);
+  const holdCheck = revealCheck && holdCheckAtTop;
   const revealAfterMount = useCallback(() => {
-    if (draggedCheck.current || pendingScroll.current != null) return;
+    if (hold.current.dragged || pendingScroll.current != null) return;
     // Android can dispatch scroll commands before the same frame's native mount items (sc-172033).
     pendingScroll.current = afterMount(() => {
       pendingScroll.current = null;
-      scrollToEnd();
+      const { checkAt, content, height } = view.current;
+      const to = settleTo({
+        heldAtTop: holdCheck,
+        hold: hold.current,
+        measured: checkAt != null && height > 0,
+      });
+      if (to === 'end') scrollToEnd();
+      else if (to === 'checkTop' && checkAt != null)
+        stream.current?.scrollTo({
+          y: scrollTopAt({ top: checkAt, content, height }),
+          animated: false,
+        });
     });
-  }, [scrollToEnd]);
+  }, [holdCheck, scrollToEnd]);
 
   const reveal = revealCheck || revealCountdown;
+  const settle = reveal ? revealAfterMount : scrollToEnd;
+  const onCheckLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      view.current.checkAt = event.nativeEvent.layout.y;
+      revealAfterMount();
+    },
+    [revealAfterMount],
+  );
+
   useLayoutEffect(() => {
-    draggedCheck.current = false;
+    hold.current = holdAfter(hold.current, { kind: 'holdChanged' });
+    if (!holdCheck) view.current.checkAt = null;
+  }, [holdCheck, revealCheck, revealCountdown]);
+
+  useLayoutEffect(() => {
     if (revealCheck || revealCountdown) revealAfterMount();
     return cancelScroll;
   }, [cancelScroll, revealAfterMount, revealCheck, revealCountdown]);
 
   useLayoutEffect(() => {
-    if (!revealCheck || going?.notSent == null) return;
-    draggedCheck.current = false;
-    cancelScroll();
-    revealAfterMount();
+    if (!revealCheck || going == null) return;
+    const failed = going.notSent != null;
+    hold.current = holdAfter(hold.current, { kind: failed ? 'pressFailed' : 'pressAgain' });
+    if (failed) {
+      cancelScroll();
+      revealAfterMount();
+    }
   }, [cancelScroll, going, revealAfterMount, revealCheck]);
-
-  const toEnd = reveal ? revealAfterMount : scrollToEnd;
 
   return (
     <ScrollView
@@ -4223,29 +4598,31 @@ function FootStream({
       style={[styles.fill, { minHeight: least }]}
       contentContainerStyle={[styles.stream, phone ? styles.phoneStream : styles.paneStream]}
       keyboardShouldPersistTaps="handled"
-      onLayout={toEnd}
-      onContentSizeChange={toEnd}
+      onLayout={(event) => {
+        view.current.height = event.nativeEvent.layout.height;
+        settle();
+      }}
+      onContentSizeChange={(_, height) => {
+        view.current.content = height;
+        settle();
+      }}
       onScrollBeginDrag={
         revealCheck
           ? () => {
-              draggedCheck.current = true;
+              hold.current = holdAfter(hold.current, { kind: 'drag', kept: true });
               cancelScroll();
             }
           : undefined
       }
     >
-      {children}
+      <FollowUpCheckLayout.Provider value={holdCheck ? onCheckLayout : undefined}>
+        {children}
+      </FollowUpCheckLayout.Provider>
     </ScrollView>
   );
 }
 
-function CheckToBand({
-  chip,
-  channels,
-}: {
-  chip: string;
-  channels: readonly GuestMessageChannel[];
-}) {
+function CheckToBand({ to, channels }: { to: string; channels: readonly GuestMessageChannel[] }) {
   const { t } = useTranslation();
 
   return (
@@ -4258,7 +4635,7 @@ function CheckToBand({
         wholeLines={1.4}
         style={styles.secondary}
       >
-        {checkLine(t, chip, channels, currentLocale())}
+        {checkLine(t, to, channels, currentLocale())}
       </Text>
     </View>
   );
@@ -4270,6 +4647,7 @@ function NewPage({
   offline,
   onBack,
   backLabel,
+  onNavBottom,
   picks,
   onPicks,
   draft,
@@ -4279,6 +4657,7 @@ function NewPage({
   refusals,
   headRef,
   checkRef,
+  confirmRef,
   chipRef,
   sendRef,
   subjectRef,
@@ -4310,6 +4689,7 @@ function NewPage({
   offline: Stale | null;
   onBack: () => void;
   backLabel: string;
+  onNavBottom: (bottom: number | null) => void;
   picks: boolean;
   onPicks: (picks: boolean) => void;
   draft: Draft;
@@ -4320,6 +4700,7 @@ function NewPage({
   refusals: number;
   headRef: RefObject<TextHandle | null>;
   checkRef: RefObject<TextHandle | null>;
+  confirmRef: RefObject<ViewInstance | null>;
   chipRef: RefObject<ViewInstance | null>;
   sendRef: RefObject<ViewInstance | null>;
   subjectRef: RefObject<TextInputInstance | null>;
@@ -4388,9 +4769,6 @@ function NewPage({
   const checking = step.kind === 'check';
   // On a phone the check has the chips itself, so To folds into one line over it (sc-126757, qa3's #131502).
   const toFolded = phone && checking;
-  // On a phone a check taller than what the keys leave opens at its top, not scrolled past its sentence; the tablet's
-  // pane opens it at its foot, Send whole over the composer, as each demo does (sc-126757, qa5's #135036).
-  const heldAtTop = phone && checking;
   const notSent = step.kind === 'check' ? (step.going?.notSent ?? null) : null;
   // Once the check has been dragged it stays where it was left, as the keys go down or the figures land (sc-137714).
   const hold = useRef<Hold>(HOLD_STARTS);
@@ -4406,14 +4784,14 @@ function NewPage({
     const scroller = sideways ? page : stream;
     const still = sideways ? stream : page;
     const to = settleTo({
-      heldAtTop,
+      heldAtTop: checking,
       hold: hold.current,
       measured: checkAt != null && height > 0,
       sideways: sideways ? { footFirst: subjectRef.current?.isFocused() === true } : undefined,
     });
     still.current?.scrollTo({ y: 0, animated: false });
     // A failed press's line is the check's last, over a composer that scrolls too.
-    if (to === 'end' && sideways && heldAtTop)
+    if (to === 'end' && sideways && checking)
       page.current?.scrollTo({ y: Math.max(footAt - height, 0), animated: false });
     else if (to === 'end') scroller.current?.scrollToEnd({ animated: false });
     else if (to === 'toHead')
@@ -4423,15 +4801,15 @@ function NewPage({
       });
     else if (to === 'footTop')
       scroller.current?.scrollTo({
-        y: Math.min(footAt, Math.max(content - height, 0)),
+        y: scrollTopAt({ top: footAt, content, height }),
         animated: false,
       });
     else if (to === 'checkTop' && checkAt != null)
       scroller.current?.scrollTo({
-        y: Math.min(checkAt, Math.max(content - height, 0)),
+        y: scrollTopAt({ top: checkAt, content, height }),
         animated: false,
       });
-  }, [heldAtTop, sideways, reduced, subjectRef]);
+  }, [checking, sideways, reduced, subjectRef]);
 
   useLayoutEffect(() => {
     if (landscape && checking) return afterMount(settle);
@@ -4440,7 +4818,7 @@ function NewPage({
 
   useLayoutEffect(() => {
     hold.current = holdAfter(hold.current, { kind: 'holdChanged' });
-  }, [heldAtTop]);
+  }, [checking]);
 
   useLayoutEffect(() => {
     hold.current = holdAfter(hold.current, { kind: 'written' });
@@ -4516,7 +4894,7 @@ function NewPage({
   const measureFoot = useCallback(() => {
     const scroll = stream.current;
     const below = composer.current;
-    if (!heldAtTop || sideways || scroll == null || below == null) {
+    if (!phone || !checking || sideways || scroll == null || below == null) {
       setUnderFoot(0);
       return;
     }
@@ -4526,7 +4904,7 @@ function NewPage({
         setUnderFoot(hidden < 1 ? 0 : Math.ceil(hidden));
       });
     });
-  }, [heldAtTop, sideways]);
+  }, [phone, checking, sideways]);
 
   useEffect(() => {
     keysTop.current = keyboardTopNow(origin);
@@ -4547,6 +4925,7 @@ function NewPage({
       title={heading}
       onBack={onBack}
       backLabel={backLabel}
+      onBottom={onNavBottom}
       headRef={headRef}
       testID="messages.new.back"
     />
@@ -4558,7 +4937,12 @@ function NewPage({
       >
         {bar}
         <OfflineBand stale={offline} inFront={inFront} />
-        {preview == null && toFolded && <CheckToBand chip={miniTo} channels={written.channels} />}
+        {preview == null && toFolded && (
+          <CheckToBand
+            to={t('eventMessages.toAudience', { audience: miniTo })}
+            channels={written.channels}
+          />
+        )}
         {page}
       </View>
     ) : (
@@ -4605,7 +4989,7 @@ function NewPage({
         ]}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => {
-          hold.current = holdAfter(hold.current, { kind: 'drag', kept: heldAtTop });
+          hold.current = holdAfter(hold.current, { kind: 'drag', kept: checking });
         }}
         onLayout={(event) => {
           view.current.height = event.nativeEvent.layout.height;
@@ -4641,6 +5025,7 @@ function NewPage({
                 onWithout: (without) => onGo(without),
               }}
               headRef={checkRef}
+              goRef={confirmRef}
               onGo={() => onGo()}
               onChange={onChangeIt}
               onLater={onLater}

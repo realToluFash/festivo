@@ -15,9 +15,10 @@ use Psl\Iter;
 final readonly class PlanTerms
 {
     /**
-     * @param array<string, LimitTerms> $limits   by `CatalogueLimit` value, every one present
-     * @param array<string, Price>      $prices   by ISO 4217 code
+     * @param array<string, LimitTerms> $limits     by `CatalogueLimit` value, every one present
+     * @param array<string, Price>      $prices     by ISO 4217 code
      * @param list<PlanFeature>         $features
+     * @param array<string, Price>      $tierPrices USD prices by tier
      */
     public function __construct(
         public Plan $plan,
@@ -33,6 +34,7 @@ final readonly class PlanTerms
         public ?int $supportOverrideDays = null,
         /** Null on a plan staff give no trial of, and on a version written before sc-147457. */
         public ?TrialTerms $trial = null,
+        private array $tierPrices = [],
     ) {
     }
 
@@ -63,7 +65,7 @@ final readonly class PlanTerms
             }
         }
 
-        return new self($this->plan, $this->sales, $lifted, $this->prices, $unlocked, $this->listPricePublished, $this->nonPayment, $this->supportOverrideDays, $this->trial);
+        return new self($this->plan, $this->sales, $lifted, $this->prices, $unlocked, $this->listPricePublished, $this->nonPayment, $this->supportOverrideDays, $this->trial, $this->tierPrices);
     }
 
     public function limit(CatalogueLimit $limit): LimitTerms
@@ -76,6 +78,11 @@ final readonly class PlanTerms
         return $this->prices[$currency] ?? null;
     }
 
+    public function tierPrice(string $tier): ?Price
+    {
+        return $this->tierPrices[$tier] ?? null;
+    }
+
     /** @return array<string, Price> by ISO 4217 code */
     public function prices(): array
     {
@@ -85,6 +92,13 @@ final readonly class PlanTerms
     public function unlocks(PlanFeature $feature): bool
     {
         return Iter\contains($this->features, $feature);
+    }
+
+    /** Guest data deletion includes automatic erasure below Enterprise. Its controls are an Enterprise setting (sc-181851). */
+    public function unlocksSetting(PlanFeature $feature): bool
+    {
+        return $this->unlocks($feature)
+            && (PlanFeature::GuestDataDeletion !== $feature || Plan::Enterprise === $this->plan);
     }
 
     /** @return list<PlanFeature> */

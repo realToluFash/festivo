@@ -2,9 +2,10 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { PLAN_FEATURE_ORDER } from '../../planFeatures.ts';
 import { cssRule, mediaBlock, stylesheet } from '../../test-styles.ts';
 import { routes } from '../index.tsx';
-import { FEATURES_BEFORE_LOAD, startCountry } from './pricing.ts';
+import { startCountry } from './pricing.ts';
 
 const LIMITS = {
   liveEvents: 1,
@@ -43,6 +44,31 @@ function pricing(country: string, over: Record<string, unknown> = {}) {
         limits: { ...LIMITS, liveEvents: null },
         features: ['seating', 'budget'],
       },
+    ],
+    ...over,
+  };
+}
+
+function fourPlanPricing(country: string, over: Record<string, unknown> = {}) {
+  const response = pricing(country);
+  const [free, enterprise] = response.plans;
+  const gb = country === 'GB';
+
+  return {
+    ...response,
+    plans: [
+      free,
+      {
+        ...free,
+        plan: 'solo',
+        price: gb ? { month: 4680, year: 46800 } : { month: 4900, year: 49000 },
+      },
+      {
+        ...free,
+        plan: 'agency',
+        price: gb ? { month: 11880, year: 118800 } : { month: 12900, year: 129000 },
+      },
+      enterprise,
     ],
     ...over,
   };
@@ -100,6 +126,27 @@ describe('Where the Country picker starts (sc-131639)', () => {
 });
 
 describe('Pricing (sc-131639)', () => {
+  it('offers Solo and Agency at both intervals and keeps the founding offer on Enterprise', async () => {
+    answering((country) => fourPlanPricing(country));
+    open(['en-US']);
+
+    await screen.findByRole('region', { name: 'Enterprise' });
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(['Free', 'Solo', 'Agency', 'Enterprise']);
+    expect(plan('Solo').textContent).toContain('$49 plus sales tax a month');
+    expect(plan('Solo').textContent).toContain('or $490 plus sales tax a year');
+    expect(plan('Agency').textContent).toContain('$129 plus sales tax a month');
+    expect(plan('Agency').textContent).toContain('or $1,290 plus sales tax a year');
+    for (const name of ['Solo', 'Agency']) {
+      expect(
+        within(plan(name)).getByRole('link', { name: 'Get started' }).getAttribute('href'),
+      ).toBe('/register');
+      expect(within(plan(name)).queryByText(/Founding offer/u)).toBeNull();
+    }
+    expect(within(plan('Enterprise')).getByText(/Founding offer/u)).toBeDefined();
+  });
+
   it('shows Enterprise with VAT, the tax line and the founding offer in the United Kingdom', async () => {
     const asked = answering((country) => pricing(country));
     open(['en-GB']);
@@ -697,13 +744,25 @@ describe('Pricing (sc-131639)', () => {
     loading.unmount();
     vi.restoreAllMocks();
 
-    answering((country) => pricing(country, { features: FEATURES_BEFORE_LOAD }));
+    answering((country) =>
+      fourPlanPricing(country, { features: [...PLAN_FEATURE_ORDER].reverse() }),
+    );
     open(['en-GB']);
     await screen.findByRole('region', { name: 'Enterprise' });
 
     expect(before).toEqual(shape([...document.querySelectorAll('.pr-plan')]));
-    expect(before[1]?.lines).toEqual(['pr-month', 'pr-year', 'pr-contract', 'pr-tax']);
-    expect(before[1]?.offer).toBe(true);
+    expect(before[0]?.rows.slice(-7)).toEqual([
+      'Guest data deletion',
+      'Margin',
+      'Enquiries',
+      'Branding',
+      'Email domains',
+      'Audit log',
+      'API',
+    ]);
+    expect(before[1]?.lines).toEqual(['pr-month', 'pr-year', 'pr-tax']);
+    expect(before[2]?.lines).toEqual(['pr-month', 'pr-year', 'pr-tax']);
+    expect(before.map((card) => card.offer)).toEqual([false, false, false, true]);
   });
 
   it('holds each feature value at the wider of its two words, loading and loaded (dev4 #140913)', async () => {
@@ -717,7 +776,7 @@ describe('Pricing (sc-131639)', () => {
     open(['en-GB']);
     await screen.findByRole('region', { name: 'Enterprise' });
 
-    expect(whileLoading).toHaveLength(2 * FEATURES_BEFORE_LOAD.length);
+    expect(whileLoading).toHaveLength(4 * PLAN_FEATURE_ORDER.length);
     for (const words of whileLoading) {
       expect(words).toEqual(expect.arrayContaining(['Included', 'Not included']));
     }
@@ -731,7 +790,7 @@ describe('Pricing (sc-131639)', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
     open(['en-US']);
 
-    const enterprise = document.querySelectorAll('.pr-plan-loading')[1];
+    const enterprise = document.querySelector('.pr-plan-enterprise.pr-plan-loading');
     expect(enterprise?.querySelector('.pr-tax')).toBeNull();
     expect(enterprise?.querySelector('.pr-offer')).not.toBeNull();
     expect(enterprise?.querySelector('.pr-month')?.textContent).toContain('plus sales tax');
@@ -743,7 +802,7 @@ describe('Pricing (sc-131639)', () => {
     for (const language of ['en-IQ', 'en-CU']) {
       const loading = open([language]);
       expect(
-        document.querySelectorAll('.pr-plan-loading')[1]?.querySelector('.pr-offer'),
+        document.querySelector('.pr-plan-enterprise.pr-plan-loading')?.querySelector('.pr-offer'),
       ).toBeNull();
       loading.unmount();
     }
@@ -758,12 +817,12 @@ describe('Pricing (sc-131639)', () => {
     loading.unmount();
     vi.restoreAllMocks();
 
-    answering((country) => pricing(country));
+    answering((country) => fourPlanPricing(country));
     const loaded = open(['en-US']);
     await screen.findByRole('region', { name: 'Enterprise' });
 
-    expect(whileLoading).toEqual([' plus sales tax a month']);
-    expect(monthWords()).toEqual([' plus sales tax a month']);
+    expect(whileLoading).toEqual(Array.from({ length: 3 }, () => ' plus sales tax a month'));
+    expect(monthWords()).toEqual(Array.from({ length: 3 }, () => ' plus sales tax a month'));
     loaded.unmount();
 
     open(['en-GB']);
@@ -804,6 +863,11 @@ describe('The front page (sc-131639)', () => {
 
 describe('The plans’ buttons (sc-131639)', () => {
   const PRICING = stylesheet(import.meta.dirname, 'pricing.css');
+
+  it('lets the four-plan column set its desktop width (sc-181851)', () => {
+    expect(cssRule('.auth-column-wide')).toContain('max-width: none');
+    expect(cssRule('.pr-four-column', PRICING)).toContain('max-width: 1200px');
+  });
 
   it('are the button’s own 44 at a desk, though the sign-in column makes its buttons 40', () => {
     expect(cssRule('.auth-column .button')).toContain('--buttonHit: var(--sizeControlDesktop)');

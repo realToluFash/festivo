@@ -71,7 +71,7 @@ final readonly class Entitlements
         $limits = $held['limits'] ?? [];
         $features = $held['features'] ?? [];
 
-        return new Entitlement([] === $limits && [] === $features ? $terms : $terms->lifted($limits, $features));
+        return new Entitlement([] === $limits && [] === $features ? $terms : $terms->lifted($limits, $features), $features);
     }
 
     public function forget(Uuid $organisationId): void

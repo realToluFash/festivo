@@ -520,12 +520,12 @@ export function CountdownLine({
   );
 }
 
-export function SendingLine({ soFar, of }: { soFar: number; of: number }) {
+export function SendingLine({ reach }: { reach?: { soFar: number; of: number } }) {
   return (
     <View style={styles.sending}>
       <TurningMark side={18} />
       <Text size={14} weight="semibold" style={styles.figures}>
-        {`${W.sending} · ${say.soFar(soFar, of)}`}
+        {reach == null ? W.sending : `${W.sending} · ${say.soFar(reach.soFar, reach.of)}`}
       </Text>
     </View>
   );
@@ -550,7 +550,7 @@ export function NotCancelledLine({ line }: { line: keyof typeof NOT_CANCELLED })
 
   return (
     <View style={styles.right}>
-      <ReadOut words={words} style={styles.failed}>
+      <ReadOut words={words} style={styles.statusLine}>
         <View style={styles.markTop}>
           <Glyph name="alert" size={15} ink={tokens.colorAttention} weight={2.2} />
         </View>
@@ -704,5 +704,10 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: tokens.spaceSm,
   },
-  failed: { maxWidth: '86%', flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
+  statusLine: {
+    maxWidth: '86%',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceXs,
+  },
 });

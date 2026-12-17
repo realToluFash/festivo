@@ -10,6 +10,7 @@ import {
   PLAN_END,
   focusChain,
   intoPlan,
+  keyRound,
   listOrder,
   lastPlanStop,
   panelStops,
@@ -977,5 +978,138 @@ describe('Tab through the docked panel’s requests (sc-146603)', () => {
     ]);
     expect(panelStops([], 1)).toEqual([PANEL_BACK, PANEL_CLOSE, PANEL_END, TAB_BAR, PAGE_TOP]);
     expect(tabStops(0)).toEqual([]);
+  });
+});
+
+/** SoirelyKeyOrder's step: the next or previous drawn stop in the round, round again past either end. */
+function keyStep(
+  round: readonly string[],
+  from: string,
+  back: boolean,
+  shown: (stop: string) => boolean = () => true,
+): string | null {
+  const at = round.indexOf(from);
+  if (at < 0) return null;
+  for (let step = 1; step < round.length; step++) {
+    const to = round[(at + (back ? round.length - step : step)) % round.length]!;
+    if (shown(to)) return to;
+  }
+
+  return null;
+}
+
+function keyWalk(round: readonly string[], from: string, presses: number, back = false): string[] {
+  const went = [from];
+  for (let press = 0; press < presses; press++) went.push(keyStep(round, went.at(-1)!, back)!);
+
+  return went;
+}
+
+const TABS = tabStops(3);
+
+describe('Tab on the iPad, walked by the app (sc-164484)', () => {
+  it('takes the tables in the plan’s order, not where they sit: Table 2 before Table 10, the row after its section’s tables, No section last', () => {
+    const round = keyRound(TOP_STOPS, PLAN, null, TABS);
+
+    expect(keyWalk(round, 'view.list', ORDER.length)).toEqual(['view.list', ...ORDER]);
+    expect(keyStep(round, 'Table 12', false)).toBe('go.1');
+  });
+
+  it('goes once round from Back to Back on Plan, and back the same way with Shift-Tab', () => {
+    const round = [
+      ...TOP_STOPS,
+      'view.going',
+      'view.plan',
+      'view.list',
+      ...ORDER,
+      ...GO,
+      ...TABS,
+      'header.back',
+    ];
+    const keys = keyRound(TOP_STOPS, PLAN, null, TABS);
+
+    expect(keyWalk(keys, 'header.back', round.length - 1)).toEqual(round);
+    expect(keyWalk(keys, 'header.back', round.length - 1, true)).toEqual([...round].reverse());
+  });
+
+  it('puts no other stop between the first table and the last with Shift-Tab', () => {
+    const round = keyRound(TOP_STOPS, PLAN, null, TABS);
+
+    expect(keyWalk(round, 'Table 12', ORDER.length - 1, true)).toEqual([...ORDER].reverse());
+  });
+
+  it('leaves the stops only Android draws out of the round', () => {
+    const round = keyRound(TOP_STOPS, PLAN, [], TABS);
+
+    expect(round).not.toContain(PLAN_END);
+    expect(round).not.toContain(PANEL_BACK);
+    expect(round).not.toContain(PANEL_END);
+  });
+
+  it.each([
+    ['Alerts showing', LIST, GO],
+    ['no alerts', LIST_NONE, []],
+  ])(
+    'goes once round on List from Back to Back: the bar, the views, the headings, every row, Alerts, the tab bar, %s',
+    (_, stops, alerts) => {
+      const round = [
+        ...TOP_STOPS,
+        'view.going',
+        'view.plan',
+        'view.list',
+        ...SORTS,
+        ...ROWS,
+        ...alerts,
+        ...TABS,
+        'header.back',
+      ];
+      const keys = keyRound(TOP_STOPS, stops, null, TABS);
+
+      expect(keyWalk(keys, 'header.back', round.length - 1)).toEqual(round);
+      expect(keyWalk(keys, 'header.back', round.length - 1, true)).toEqual([...round].reverse());
+    },
+  );
+
+  it('takes a row of chairs and a block of seats first on List when the sort puts them first', () => {
+    const round = keyRound(TOP_STOPS, LIST, null, TABS);
+
+    expect(keyWalk(round, 'sort.wait', 3)).toEqual([
+      'sort.wait',
+      'Row A',
+      'Seats 1 to 6',
+      'Table 1',
+    ]);
+  });
+
+  it('follows a new sort: the last heading leads to whichever row the sort puts first', () => {
+    const waited = ['Table 3', 'Row A', 'Table 1', 'Seats 1 to 6', 'Table 10', 'Table 2'];
+    const stops = planStops(roomViews(true), listOrder(waited), GO, TAB_BAR);
+
+    expect(keyStep(keyRound(TOP_STOPS, stops, null, TABS), 'sort.wait', false)).toBe('Table 3');
+  });
+
+  it('puts the docked panel in Alerts’ place: the last table to Close, through its buttons, out to the tab bar, and Shift-Tab from Close back to the last table', () => {
+    const buttons = requestStops([{ id: 'r1', actions: ['take', 'done'] }], null);
+    const round = keyRound(TOP_STOPS, DOCKED_PLAN, buttons, TABS);
+
+    expect(keyWalk(round, 'Table 12', 2 + buttons.length)).toEqual([
+      'Table 12',
+      PANEL_CLOSE,
+      ...buttons,
+      TAB_BAR,
+    ]);
+    expect(keyStep(round, PANEL_CLOSE, true)).toBe('Table 12');
+  });
+
+  it('passes over a stop not drawn, so the round still closes', () => {
+    const round = keyRound(TOP_STOPS, PLAN, null, TABS);
+    const shown = (stop: string) => !GO.includes(stop);
+
+    expect(keyStep(round, 'Table 12', false, shown)).toBe(TAB_BAR);
+    expect(keyStep(round, TAB_BAR, true, shown)).toBe('Table 12');
+  });
+
+  it('sets no round on How it’s going or without a plan, so Tab is iPadOS’s there', () => {
+    expect(keyRound(TOP_STOPS, [], null, TABS)).toEqual([]);
   });
 });

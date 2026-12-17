@@ -103,6 +103,8 @@ export type Block =
 /** sc-3988: how a turn ended. A turn stopped or cut off keeps the text already shown, and no Looked at, since that event comes after the text. */
 export type TurnEnd = 'stopped' | 'cutOff';
 
+export type FrameIn = 'en' | 'pt' | 'fr';
+
 export interface Turn {
   question: string;
   blocks: readonly Block[];
@@ -448,6 +450,7 @@ export const ASSISTANT_STATES = [
   'titleMessagesLinked',
   'titleSeating',
   'titleBudget',
+  'closedFr',
   'promptFr',
   'knowsLongWord',
   'budget',
@@ -492,7 +495,8 @@ export interface Start {
   /** sc-147479: what Overview's questions read, for the person's access; null where the demo has no Overview answers. */
   overview: null | Overview;
   /** sc-3983, Decided 13 Dec: the language of the title row the demo compares, Assistant's word with it. */
-  titleIn: 'en' | 'pt';
+  /** The frame's words (Back, the title, the tab bar and Assistant) in this locale. */
+  titleIn: FrameIn;
   /** sc-3983, #176827: the input's prompt in French, the longest of the four, for the empty field at the largest text. */
   promptIn: 'en' | 'fr';
   /** sc-178918, #178945: the event's name in the knows line, where the demo shows one longer than the event's own. */
@@ -613,6 +617,8 @@ export function startOf(state: AssistantState): Start {
       return { ...open, area: 'seating' };
     case 'titleBudget':
       return inBudget(LINES, null);
+    case 'closedFr':
+      return { ...CLOSED, titleIn: 'fr' };
     case 'promptFr':
       return { ...open, promptIn: 'fr' };
     case 'knowsLongWord':

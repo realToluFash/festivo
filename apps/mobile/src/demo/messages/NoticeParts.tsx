@@ -31,13 +31,13 @@ export function noticeExtras(extras: readonly Extra[], name: string) {
             mark="slash"
             text={
               extra.channel === 'sms'
-                ? sayNotice.stoppedTexts(name, extra.time)
-                : sayNotice.stoppedWhatsApp(name, extra.time)
+                ? sayNotice.stoppedTexts(name)
+                : sayNotice.stoppedWhatsApp(name)
             }
           />
         );
       case 'started':
-        return <SystemLine key={key} mark="sms" text={sayNotice.startedTexts(name, extra.time)} />;
+        return <SystemLine key={key} mark="sms" text={sayNotice.startedTexts(name)} />;
       case 'shared':
         return (
           <SystemLine key={key} mark="group" text={sayNotice.shareNumberLast(extra.count, name)} />

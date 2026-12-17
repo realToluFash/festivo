@@ -49,7 +49,7 @@ type OrganiserState = (typeof ORGANISER_STATES)[number];
 
 const DAY: EventDay = {
   startDay: '2026-11-28',
-  timeZone: 'Africa/Lagos',
+  timeZone: 'Europe/London',
   finished: false,
   calledOff: false,
 };
@@ -57,7 +57,7 @@ const DAY: EventDay = {
 const ORGANISER_DAY: EventDay = { ...DAY, startDay: '2026-11-05', timeZone: 'Europe/London' };
 
 const TONIGHT = new Date('2026-11-28T18:40:00Z');
-const DAY_BEFORE = new Date('2026-11-27T22:59:00Z');
+const DAY_BEFORE = new Date('2026-11-27T23:59:00Z');
 
 /** How long the demo waits before the floor lead moves Grace to Section D, for the `moving` state. */
 export const MOVES_IN = 3000;
@@ -133,7 +133,7 @@ const ROWS: Record<RowState, Sample<InsideLevel>> = {
   offline: { ...GRACE, lastRead: LAST_READ },
   reconnects: { ...GRACE, lastRead: LAST_READ, reconnects: true },
   refused: { ...GRACE, refused: true },
-  past_midnight: { ...GRACE, now: new Date('2026-11-28T23:30:00Z') },
+  past_midnight: { ...GRACE, now: new Date('2026-11-29T00:30:00Z') },
   day_before: { ...GRACE, now: DAY_BEFORE },
   finished: { ...GRACE, now: new Date('2026-11-29T01:10:00Z'), finished: true },
   pass: {

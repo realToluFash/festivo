@@ -127,10 +127,11 @@ final readonly class InvitationWording
     /**
      * Soirely's approved invitation template (sc-45251): greeting, hosts, event, date and the reply-by date as its body's parameters, the guest's own link at its one button, and never the hosts' note. `body` is its words as WhatsApp shows them, one line of the template to a line.
      *
-     * @param ?WhatsAppCategory $category the category Meta approved it in for $locale
-     * @param bool              $preview  the button's link stops at the page's path
+     * @param ?WhatsAppCategory $category     the category Meta approved it in for $locale
+     * @param bool              $preview      the button's link stops at the page's path
+     * @param list<string>      $quickReplies
      */
-    public function whatsApp(Event $event, Guest $guest, string $locale, string $template, ?WhatsAppCategory $category, bool $preview = false): RenderedNotification
+    public function whatsApp(Event $event, Guest $guest, string $locale, string $template, ?WhatsAppCategory $category, bool $preview = false, bool $answers = false, array $quickReplies = []): RenderedNotification
     {
         $dateLocale = SupportedLocales::dates($locale);
         $datePattern = 'en_GB' === $dateLocale ? 'EEEE d MMMM y' : null;
@@ -144,14 +145,21 @@ final readonly class InvitationWording
         ], WhatsAppParameter::of(...));
         $token = $preview ? '…' : ($guest->getLinkToken() ?? throw new LogicException('An invitation needs the guest\'s page.'));
 
+        $answerLabels = $answers ? [
+            'yes' => $this->trans('invitation.whatsapp.answers_yes', [], $locale),
+            'no' => $this->trans('invitation.whatsapp.answers_no', [], $locale),
+            'maybe' => $this->trans('invitation.whatsapp.answers_maybe', [], $locale),
+        ] : null;
+        $ask = $answers ? 'invitation.whatsapp.answers_ask' : 'invitation.whatsapp.ask';
+
         return new RenderedNotification(
-            $this->trans('invitation.whatsapp.button', [], $locale),
+            $answerLabels['yes'] ?? $this->trans('invitation.whatsapp.button', [], $locale),
             Str\join([
                 $this->trans('invitation.whatsapp.dear', $words, $locale),
                 $this->trans('invitation.whatsapp.body', $words, $locale),
-                $this->trans(null === $replyBy ? 'invitation.whatsapp.ask_no_date' : 'invitation.whatsapp.ask', $words, $locale),
+                $this->trans($ask . (null === $replyBy ? '_no_date' : ''), $words, $locale),
             ], "\n"),
-            whatsApp: new WhatsAppTemplateMessage($template, $locale, Vec\values($words), $token, $category ?? WhatsAppCategory::Marketing, categoryConfirmed: null !== $category),
+            whatsApp: new WhatsAppTemplateMessage($template, $locale, Vec\values($words), $token, $category ?? WhatsAppCategory::Marketing, categoryConfirmed: null !== $category, quickReplies: $quickReplies, answerLabels: $answerLabels),
         );
     }
 

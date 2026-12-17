@@ -308,6 +308,42 @@ describe('the hold a picker takes at its tap (sc-44486)', () => {
   });
 });
 
+describe("Android's Back with the keys up puts them away first (sc-188405)", () => {
+  const module = () =>
+    readFileSync(
+      join(
+        import.meta.dirname,
+        '../../modules/escape-as-back/android/src/main/java/expo/modules/escapeasback/EscapeAsBackModule.kt',
+      ),
+      'utf8',
+    );
+
+  it('hides the keys on the Back key before any layer hears it, and leaves Escape alone', () => {
+    expect(module()).toMatch(
+      /if \(back && event\.action == KeyEvent\.ACTION_DOWN\) keysBack = keysUp\(\)\s*if \(back && keysBack\) \{/,
+    );
+    expect(module().match(/.*keysBack = keysUp\(\)/g)).toEqual([
+      '      if (back && event.action == KeyEvent.ACTION_DOWN) keysBack = keysUp()',
+    ]);
+    expect(module()).toMatch(/val back = event\.keyCode == KeyEvent\.KEYCODE_BACK\n/);
+  });
+
+  it('lets a leaving window pass its Back beneath while its insets still show the keys', () => {
+    expect(module()).toMatch(
+      /private fun keysUp\(\): Boolean \{\s*(\/\/.*\s*)?if \(leaving\) return false/,
+    );
+    expect(module()).toMatch(
+      /keysAway\.isEnabled = keysUp\(\)\s*passing\.isEnabled = passes\(\)\s*passThrough\(\)/,
+    );
+  });
+
+  it("asks its keys callback first on the window's Back dispatcher", () => {
+    expect(module()).toMatch(
+      /addCallback\(owner, passing\)\s*owner\.onBackPressedDispatcher\.addCallback\(owner, keysAway\)/,
+    );
+  });
+});
+
 describe('a Back given past a closed picker (sc-104924)', () => {
   it('reaches the screen beneath as one Back does', () => {
     const screen = vi.fn(() => true);

@@ -46,7 +46,53 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
 
     public function reminders(Event $event): int
     {
-        return $this->remindersWith($event, $this->beforeYouComeTexts($event));
+        return $event->textsAnswerReminders() ? $this->remindersWith($event, $this->beforeYouComeTexts($event)) : 0;
+    }
+
+    /** The row's Also by SMS figure (sc-163997): on, what its texts will spend; off, what switching it on would add. Null for none to show. */
+    public function reminderTexts(Event $event): ?int
+    {
+        if (!$this->answerReminders->isOn($event)) {
+            return null;
+        }
+
+        $credits = $this->remindersWith($event, $this->beforeYouComeTexts($event), true);
+
+        return $credits > 0 ? $credits : null;
+    }
+
+    /** Counts this send's guests and those an earlier send invited by SMS. */
+    public function offer(Event $event, array $texts): ?array
+    {
+        $queued = Vec\filter($texts, static fn (PlannedDelivery $text): bool => $text->isQueued() && null !== $text->address);
+
+        if ($event->textsAnswerReminders() || !$this->answerReminders->isOn($event) || [] === $queued) {
+            return null;
+        }
+
+        $byGuest = Dict\filter($this->sendMessages($event, $queued), static fn (array $messages): bool => [] !== $messages);
+
+        foreach ($this->remindersBySend($event, $this->beforeYouComeTexts($event), true) as $send) {
+            foreach ($send['guests'] as $id => $message) {
+                if (!Iter\any($queued, static fn (PlannedDelivery $text): bool => $text->recipientId->toRfc4122() === $id)) {
+                    $byGuest[$id][] = $message;
+                }
+            }
+        }
+
+        $credits = $this->textsEstimate->credits(Vec\flatten(Vec\values($byGuest)));
+
+        if ($credits <= 0) {
+            return null;
+        }
+
+        $ids = Vec\map(Vec\keys($byGuest), static fn (int|string $id): Uuid => Uuid::fromString((string) $id));
+        $noEmail = Vec\filter(
+            $this->guestReach->deliveries($event->getOrganisation()->getId(), $ids),
+            static fn (PlannedDelivery $email): bool => !$email->isQueued(),
+        );
+
+        return ['credits' => $credits, 'noEmail' => Iter\count($noEmail)];
     }
 
     /** Off, what switching its texts on would add; after the day's send, only the guests it missed for want of an email, and that no text or WhatsApp message of it reached. */
@@ -73,10 +119,16 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
     {
         $queued = Vec\filter($texts, static fn (PlannedDelivery $text): bool => $text->isQueued() && null !== $text->address);
 
-        if ([] === $queued) {
-            return 0;
-        }
+        return [] === $queued ? 0 : $this->textsEstimate->credits(Vec\flatten(Vec\values($this->sendMessages($event, $queued))));
+    }
 
+    /**
+     * @param non-empty-list<PlannedDelivery> $queued
+     *
+     * @return array<string, list<array{number: string, text: string}>>
+     */
+    private function sendMessages(Event $event, array $queued): array
+    {
         $sends = $this->answerReminders->ahead($event);
         $owedBy = [];
 
@@ -88,7 +140,7 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
 
         $days = $this->answerReminders->replyDaysAhead($event);
         $guests = $this->guests(Vec\map($queued, static fn (PlannedDelivery $text): Uuid => $text->recipientId));
-        $messages = [];
+        $byGuest = [];
 
         foreach ($queued as $text) {
             $id = $text->recipientId->toRfc4122();
@@ -101,15 +153,16 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
             $number = Type\string()->coerce($text->address);
             $reminders = $owedBy[$id] ?? ($guest->isInvited() || !Iter\contains([null, GuestReply::NoReply], $guest->getReply()) ? [] : Vec\fill(Math\maxva($days, 0), [AnswerDue::Reply]));
             $rendered = [];
+            $byGuest[$id] = [];
 
             foreach ($reminders as $owed) {
                 $key = Str\join(Vec\map($owed, static fn (AnswerDue $due): string => $due->value), ',');
                 $rendered[$key] ??= $this->reminderText($event, $guest, $owed, $number);
-                $messages[] = $rendered[$key];
+                $byGuest[$id][] = $rendered[$key];
             }
         }
 
-        return $this->textsEstimate->credits($messages);
+        return $byGuest;
     }
 
     /**
@@ -132,19 +185,21 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
         return $sends;
     }
 
-    private function remindersWith(Event $event, bool $beforeYouComeTexts): int
+    private function remindersWith(Event $event, bool $beforeYouComeTexts, bool $asIfTexts = false): int
     {
-        return Iter\reduce($this->remindersBySend($event, $beforeYouComeTexts), static fn (int $sum, array $send): int => $sum + $send['credits'], 0);
+        return Iter\reduce($this->remindersBySend($event, $beforeYouComeTexts, $asIfTexts), static fn (int $sum, array $send): int => $sum + $send['credits'], 0);
     }
 
-    /** @return list<array{day: string, rules: list<string>, credits: int}> */
-    private function remindersBySend(Event $event, bool $beforeYouComeTexts): array
+    /**
+     * @return list<array{day: string, rules: list<string>, credits: int, guests: array<string, array{number: string, text: string}>}>
+     */
+    private function remindersBySend(Event $event, bool $beforeYouComeTexts, bool $asIfTexts = false): array
     {
         $sends = $this->answerReminders->ahead($event);
-        $ids = Vec\unique(Vec\flat_map($sends, static fn (array $send): array => Vec\keys($send['owed'])));
+        $ids = $event->textsAnswerReminders() || $asIfTexts ? Vec\unique(Vec\flat_map($sends, static fn (array $send): array => Vec\keys($send['owed']))) : [];
 
         if ([] === $ids) {
-            return Vec\map($sends, static fn (array $send): array => ['day' => $send['day'], 'rules' => $send['rules'], 'credits' => 0]);
+            return Vec\map($sends, static fn (array $send): array => ['day' => $send['day'], 'rules' => $send['rules'], 'credits' => 0, 'guests' => []]);
         }
 
         $uuids = Vec\map($ids, Uuid::fromString(...));
@@ -172,10 +227,10 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
                     continue;
                 }
 
-                $messages[] = $this->reminderText($event, $guest, $owed, $number);
+                $messages[$id] = $this->reminderText($event, $guest, $owed, $number);
             }
 
-            $bySend[] = ['day' => $send['day'], 'rules' => $send['rules'], 'credits' => $this->textsEstimate->credits($messages)];
+            $bySend[] = ['day' => $send['day'], 'rules' => $send['rules'], 'credits' => $this->textsEstimate->credits(Vec\values($messages)), 'guests' => $messages];
         }
 
         return $bySend;

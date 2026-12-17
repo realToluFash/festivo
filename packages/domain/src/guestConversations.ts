@@ -5,13 +5,31 @@ import type {
   ConversationSender,
   DeliveryState,
   GuestMessageChannel,
+  GuestMessageDelivery,
   InboundChannel,
   MessageConversationRow,
+  NotSentReason,
+  WhatsAppTap,
+  WhatsAppTapItem,
 } from '@soirely/api-client';
-import { formatEventClock } from './datetime.ts';
+import { formatEventClock, formatEventDate } from './datetime.ts';
 import { type Translate } from './eventWords.ts';
-import { opensDayAt } from './guestMessages.ts';
+import { notSentOnKey, opensDayAt } from './guestMessages.ts';
 import { listFormat } from './locales.ts';
+import { formatPhone } from './phone.ts';
+
+export function conversationContact(address: Conversation['address']): string | null {
+  return address != null && /^\+\d+$/u.test(address) ? formatPhone(address) : (address ?? null);
+}
+
+export function conversationTriage(
+  conversation: Pick<Conversation, 'kind' | 'triage' | 'done'>,
+  waiting: boolean,
+): NonNullable<Conversation['triage']> | null {
+  if (conversation.triage !== undefined) return conversation.triage;
+  if (conversation.done != null) return 'markWaiting';
+  return conversation.kind === 'sender' || waiting ? 'markDone' : null;
+}
 
 export function messageConversationRows(
   rows: readonly ConversationRow[],
@@ -58,7 +76,13 @@ export function guestConversationSummary(
   t: Translate,
 ): { count: number; line: string } | null {
   const messages = conversation.items.filter(
-    (item) => item.type === 'answer' || item.kind === 'message',
+    (item) =>
+      item.type === 'answer' ||
+      (item.type === 'theirs' && item.kind === 'message') ||
+      (item.type === 'whatsappTap' &&
+        item.receipt != null &&
+        item.receipt.state !== 'not_sent' &&
+        item.receipt.state !== 'queued'),
   );
   const latest = messages.at(-1);
   if (!latest) return null;
@@ -75,6 +99,9 @@ export function guestConversationSummary(
         : channelWord(latest.channel, t),
       t(conversation.done ? 'eventMessages.doneHeading' : 'guestList.conversationWaiting'),
     ];
+  } else if (latest.type === 'whatsappTap') {
+    const receipt = whatsAppTapReceipt(latest.receipt, t);
+    details = [receipt.word];
   } else if (latest.deliveries.length === 0) {
     details = [t('eventMessages.onTheirPage')];
   } else {
@@ -104,6 +131,41 @@ export function answerChannelWord(channel: GuestMessageChannel, t: Translate): s
   );
 }
 
+export function answerNoticeRefusal(
+  { channel, reason }: { channel: GuestMessageChannel; reason: NotSentReason },
+  {
+    smsStopAt,
+    language,
+    locale,
+    timeZone,
+  }: {
+    smsStopAt: string | null | undefined;
+    language: string | undefined;
+    locale: string;
+    timeZone: string;
+  },
+  t: Translate,
+): string {
+  if (channel === 'sms' && reason === 'opted_out' && smsStopAt != null) {
+    return t('eventMessages.textedStopOn', {
+      date: formatEventDate(smsStopAt, timeZone, locale, false),
+      time: formatEventClock(smsStopAt, timeZone, locale),
+    });
+  }
+  return t(`eventMessages.${notSentOnKey(channel, reason)}`, {
+    language: t(`languageNamesInSentence.${language ?? 'en'}`),
+  });
+}
+
+export function conversationNoticeNotSentKey(
+  { channel, reason }: { channel: GuestMessageChannel; reason: NotSentReason | null },
+  isAnswer: boolean,
+) {
+  if (isAnswer && channel === 'sms' && reason === 'opted_out') return 'textedStop';
+  if (reason === 'whatsapp_notice_unavailable') return 'whatsAppNoticeUnavailableDelivery';
+  return notSentOnKey(channel, reason);
+}
+
 export function personRowWords(
   row: Exclude<ConversationRow, { kind: 'message' }>,
   t: Translate,
@@ -112,6 +174,9 @@ export function personRowWords(
     row.kind === 'guest'
       ? (row.name ?? t('eventMessages.guestNoName'))
       : (row.address ?? t('eventMessages.unknownSender'));
+  if (row.kind === 'guest' && row.tap != null)
+    return { title, line: whatsAppTapLine(row.tap, title, t), tag: null };
+
   const line = [channelWord(row.channel, t), row.firstLine]
     .filter((part): part is string => part != null && part !== '')
     .join(' · ');
@@ -202,6 +267,37 @@ export function conversationInitials(name: string | null): string {
     .join('');
 }
 
+export function whatsAppStoppedLine(
+  items: readonly ConversationItem[],
+  item: WhatsAppTapItem,
+): string | null {
+  if (item.receipt?.reason !== 'opted_out' || item.stoppedAt == null) return null;
+  const covered = items.some(
+    (one) =>
+      (one.type === 'theirs' &&
+        one.channel === 'whatsapp' &&
+        one.kind === 'stopped' &&
+        Date.parse(one.at) >= Date.parse(item.stoppedAt ?? '') &&
+        Date.parse(one.at) <= Date.parse(item.at)) ||
+      (one.type === 'whatsappTap' &&
+        one.id !== item.id &&
+        one.stoppedAt === item.stoppedAt &&
+        one.receipt?.reason === 'opted_out' &&
+        (Date.parse(one.at) < Date.parse(item.at) || (one.at === item.at && one.id < item.id))),
+  );
+
+  return covered ? null : item.stoppedAt;
+}
+
+export function doneBeforeTap(conversation: Pick<Conversation, 'items' | 'done'>): number {
+  const doneAt = conversation.done?.at;
+  if (doneAt == null) return -1;
+
+  return conversation.items.findIndex(
+    (item) => item.type === 'whatsappTap' && Date.parse(item.at) > Date.parse(doneAt),
+  );
+}
+
 export function withDayLines(
   items: readonly ConversationItem[],
   timeZone: string,
@@ -212,4 +308,56 @@ export function withDayLines(
   );
 
   return items.map((item, index) => ({ item, dayLine: dayOpeners[index] === true }));
+}
+
+export function whatsAppTapLine(tap: WhatsAppTap, name: string, t: Translate): string {
+  const key = tap.recorded
+    ? tap.answer === 'notComing'
+      ? 'tapAnsweredNo'
+      : 'tapAnsweredMaybe'
+    : tap.answer === 'notComing'
+      ? 'tapUnchangedNo'
+      : 'tapUnchangedMaybe';
+
+  return t(`eventMessages.${key}`, { name });
+}
+
+export function whatsAppTapReceipt(receipt: GuestMessageDelivery | null, t: Translate) {
+  if (receipt?.state === 'not_sent' && receipt.reason !== 'failed') {
+    const reason =
+      receipt.reason === 'no_credits'
+        ? t('eventMessages.tapNoCredits')
+        : t(`eventMessages.${notSentOnKey('whatsapp', receipt.reason)}`);
+
+    return {
+      sent: false,
+      mark: receipt.reason === 'opted_out' ? ('optout' as const) : ('notsent' as const),
+      word: t('eventMessages.tapNotSent', { reason }),
+    };
+  }
+
+  const state = receipt?.state ?? 'queued';
+  const key = {
+    queued: 'sending',
+    sent: 'stateSent',
+    delivered: 'stateDelivered',
+    read: 'stateRead',
+    bounced: 'stateFailed',
+    reported_as_spam: 'stateFailed',
+    not_sent: 'stateFailed',
+  }[state];
+  const mark =
+    state === 'queued'
+      ? 'sending'
+      : state === 'sent'
+        ? 'sent'
+        : state === 'delivered' || state === 'read'
+          ? 'delivered'
+          : 'bounced';
+
+  return {
+    sent: true,
+    mark,
+    word: `${t('eventMessages.whatsApp')} · ${t(`eventMessages.${key}`)}`,
+  } as const;
 }

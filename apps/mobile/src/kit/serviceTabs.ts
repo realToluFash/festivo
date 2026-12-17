@@ -1,6 +1,7 @@
 export type ServiceTabId = 'next' | 'floor' | 'service' | 'team';
 
-export const SERVICE_GOING_PAGE = 'service.tablet.going';
+export const SERVICE_TABLET_PAGE = 'service.tablet.page';
+export const SERVICE_TABLET_PANEL_HEADING = 'service.tablet.panel.heading';
 
 /** Next (sc-1361), Floor, Service, which has no controls without service.manage (sc-4026), and Team, service.manage's alone (sc-36034). */
 export const SERVICE_TABS: readonly ServiceTabId[] = ['next', 'floor', 'service', 'team'];

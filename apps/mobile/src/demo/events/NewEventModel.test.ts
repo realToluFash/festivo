@@ -26,7 +26,7 @@ describe('New event in the demo (sc-48607)', () => {
   it('opens empty with Host 1 and the organisation’s zone and currency', () => {
     expect(typedFor('new')).toEqual(BLANK);
     expect(BLANK.hosts).toEqual([{ key: 0, name: '' }]);
-    expect(BLANK).toMatchObject({ timeZone: 'Africa/Lagos', currency: 'NGN' });
+    expect(BLANK).toMatchObject({ timeZone: 'Europe/London', currency: 'GBP' });
   });
 
   it('sends a filled form with nothing to fix', () => {

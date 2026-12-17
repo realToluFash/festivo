@@ -38,6 +38,7 @@ import { MessageGlyph } from './MessageMarks.tsx';
 import {
   type Messages,
   type RowId,
+  answeredOf,
   draftLine,
   isAway,
   ownRowTime,
@@ -55,11 +56,10 @@ import {
   READER,
   SAMPLE_EVENT_ID,
   DAYS,
-  RECEIPTS,
   AUTO_SENT,
+  WROTE_AGAIN,
 } from './MessagesSample.ts';
 import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
-import { parkingReachOf } from './ReasonsSample.ts';
 import { STW } from './SoirelyStop.ts';
 import { addressesHidden, caseFor, guestOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
@@ -69,7 +69,7 @@ import { AUTO_SENT_TITLE, AutoTile } from './AutomaticSent.tsx';
 import { HW } from './Held.ts';
 import { autoSentLine } from './AutoSentBoth.ts';
 import { beforeSentOf } from './BeforeSent.ts';
-import { inviteRowLineOf, parkingLeftOf, reachViewOf } from './Reach.ts';
+import { inviteRowLineOf, manyRowLineOf, manyRowMissedOf, reachViewOf } from './Reach.ts';
 
 export type { RowId };
 
@@ -217,9 +217,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
 
       return {
         title: changeTitle(change.what),
-        line: `${change.to} · ${
-          missed > 0 ? say.didntGetIt(missed) : say.reached(change.reached, change.of)
-        }`,
+        line: `${change.to} · ${say.reached(change.reached, change.of)}`,
         time: NOW,
         lead: <GroupTile />,
         tag:
@@ -231,27 +229,23 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
     if (id.key === 'parking')
       return {
         title: PARKING,
-        line: `${W.toAllGuests} · ${
-          parkingLeftOf(m) === 0
-            ? W.noRecipientsLeft
-            : say.didntGetIt(parkingReachOf(m.sample).notReached)
-        }`,
+        line: manyRowLineOf(m, 'parking'),
         time: rowDay(DAYS.parking, '', locale),
         lead: <GroupTile />,
         tag:
-          m.manyDone.parking == null
-            ? { kind: 'waiting', word: say.notReached(parkingReachOf(m.sample).notReached) }
+          m.manyDone.parking == null && manyRowMissedOf(m, 'parking') > 0
+            ? { kind: 'waiting', word: say.notReached(manyRowMissedOf(m, 'parking')) }
             : undefined,
       };
     if (id.key === 'receipts')
       return {
         title: PARKING,
-        line: `${W.toAllGuests} · ${say.didntGetIt(RECEIPTS.cant)}`,
+        line: manyRowLineOf(m, 'receipts'),
         time: rowDay(DAYS.parking, '', locale),
         lead: <GroupTile />,
         tag:
-          m.manyDone.receipts == null
-            ? { kind: 'waiting', word: say.notReached(RECEIPTS.cant) }
+          m.manyDone.receipts == null && manyRowMissedOf(m, 'receipts') > 0
+            ? { kind: 'waiting', word: say.notReached(manyRowMissedOf(m, 'receipts')) }
             : undefined,
       };
     return {
@@ -264,6 +258,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
   const guest = guestOf(m, id.key);
   const later = caseFor(m, id.key)?.extras?.find((one) => one.kind === 'later');
   const answer = m.answers[id.key];
+  const again = m.wroteAgain?.[id.key] == null ? undefined : WROTE_AGAIN[id.key];
   const tap = tapRowOf(m, id.key);
   const done = m.done.includes(id.key) || id.key === 'marta';
   const where = guest.asked.where === 'page' ? W.onTheirPage : CHANNEL_WORD[guest.asked.where];
@@ -294,9 +289,12 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
     line:
       answer != null
         ? say.where(W.onTheirPage, say.you(answer.text))
-        : (tap?.line ?? say.where(where, asked)),
+        : again != null
+          ? say.where(where, again)
+          : (tap?.line ?? say.where(where, asked)),
     time:
       answer?.time ??
+      (again != null ? NOW : undefined) ??
       tap?.time ??
       (later?.kind === 'later'
         ? later.time
@@ -307,7 +305,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
       <Avatar
         initials={initials}
         side={40}
-        tone={done ? 4 : 0}
+        tone={done || answeredOf(m, id.key) ? 4 : 0}
         glyph={initials === '' ? 'person' : undefined}
       />
     ),

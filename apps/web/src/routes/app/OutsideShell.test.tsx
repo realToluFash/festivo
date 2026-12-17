@@ -122,6 +122,8 @@ function answering(live: readonly OutsideEvent[] = [WEDDING, LAUNCH]): void {
       });
     const held = live.find((one) => path === `/api/events/${one.id}`);
     if (held != null) return json({ event: event(held) });
+    if (live.some((one) => path === `/api/assistant/events/${one.id}/switch`))
+      return json({ on: true });
     if (path.startsWith('/api/events/') && path.split('/').length === 4)
       return json({ type: 'not_found', status: 404 }, 404);
     if (path.endsWith('/people'))
@@ -227,7 +229,7 @@ describe('an account with no organisation, inside an event it holds (sc-71)', ()
     },
   );
 
-  it('has Assistant in the area’s header, which opens the panel beside it, and reads no switch it is not a member of (sc-3982)', async () => {
+  it('opens Assistant beside the area after reading the switch through the held event', async () => {
     outside([WEDDING]);
     answering();
     app('/app/events/ev_1/guests');
@@ -240,7 +242,8 @@ describe('an account with no organisation, inside an event it holds (sc-71)', ()
 
     expect(await screen.findByRole('complementary', { name: 'Assistant' })).toBeDefined();
     const asked = vi.mocked(globalThis.fetch).mock.calls.map(([input]) => String(input));
-    expect(asked.some((url) => url.includes('/assistant'))).toBe(false);
+    expect(asked.some((url) => url.endsWith('/api/assistant/events/ev_1/switch'))).toBe(true);
+    expect(asked.some((url) => url.endsWith('/api/orgs/org_ire/assistant'))).toBe(false);
   });
 
   it('has Assistant on the Overview it lands on (sc-3982)', async () => {
@@ -472,14 +475,15 @@ describe('a member inside another organisation’s event it holds from outside (
     expect(screen.queryByRole('button', { name: /Organisation: /u })).toBeNull();
   });
 
-  it('has Assistant in the area’s header, and reads no switch of the event’s organisation (sc-3982)', async () => {
+  it('reads the held event’s switch even when the person belongs to other organisations', async () => {
     outside([WEDDING, LAUNCH], [LIGHTS, OKAFOR]);
     answering();
     app('/app/events/ev_1/guests');
 
     expect(await screen.findByRole('button', { name: 'Assistant' })).toBeDefined();
     const asked = vi.mocked(globalThis.fetch).mock.calls.map(([input]) => String(input));
-    expect(asked.some((url) => url.includes('/assistant'))).toBe(false);
+    expect(asked.some((url) => url.endsWith('/api/assistant/events/ev_1/switch'))).toBe(true);
+    expect(asked.some((url) => url.endsWith('/api/orgs/org_ire/assistant'))).toBe(false);
   });
 
   it('keeps no Assistant over an event its fetch no longer finds (sc-3982)', async () => {

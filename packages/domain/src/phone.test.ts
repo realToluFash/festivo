@@ -6,6 +6,7 @@ import {
   followCountry,
   formatPhone,
   phoneMatches,
+  phoneOutOfLength,
   phoneLengthProblem,
   phoneScreenCountry,
   pickPhoneCountry,
@@ -27,6 +28,33 @@ describe('the phone check before sending', () => {
   it('says too short and too long for the chosen country', () => {
     expect(phoneLengthProblem('803 55', 'NG')).toBe('tooShort');
     expect(phoneLengthProblem('0803 555 0142 9999 9999', 'NG')).toBe('tooLong');
+  });
+
+  it('says short for a length the country uses that no number that short has (sc-183962)', () => {
+    expect(phoneOutOfLength('+31 6 1234')).toBe('short');
+    expect(phoneOutOfLength('6 1234', 'NL')).toBe('short');
+    expect(phoneOutOfLength('+31 6 12')).toBe('short');
+    expect(phoneOutOfLength('+31 6 1234 5678 9012')).toBe('long');
+    expect(phoneOutOfLength('+31 6 1234 5678')).toBeNull();
+    expect(phoneOutOfLength('+44 7911 123456')).toBeNull();
+  });
+
+  it('leaves a number of a length its country uses that no longer number would make one (sc-183962)', () => {
+    expect(phoneOutOfLength('+44 7700 900123')).toBeNull();
+    expect(phoneOutOfLength('07700 900123', 'GB')).toBeNull();
+    expect(phoneOutOfLength('+1 123 456 7890')).toBeNull();
+    expect(phoneOutOfLength('123 456 7890', 'US')).toBeNull();
+  });
+
+  it('says short when the longer number parses with its national dialing prefix removed', () => {
+    expect(phoneOutOfLength('0803 111 222', 'NG')).toBe('short');
+    expect(phoneOutOfLength('+234 0803 111 222')).toBe('short');
+    expect(phoneOutOfLength('1 202 555 012', 'US')).toBe('short');
+  });
+
+  it('keeps an unseparated leading 1 in a ten-digit US number', () => {
+    expect(phoneOutOfLength('1202555012', 'US')).toBeNull();
+    expect(phoneOutOfLength('1234567890', 'US')).toBeNull();
   });
 
   it('checks only presence for a country it has no lengths for', () => {

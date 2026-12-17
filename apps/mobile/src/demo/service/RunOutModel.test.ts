@@ -38,6 +38,7 @@ import {
   markAvailable,
   nowLine,
   openChoose,
+  waitingHeading,
   openPanel,
   options,
   panelParts,
@@ -199,6 +200,15 @@ describe('the counts', () => {
 });
 
 describe('marking it available again, and the refusals', () => {
+  it('chooses for everyone in runOutNobodyWaiting, keeping the run out open (#186275)', () => {
+    const r = runOutSeed('runOutNobodyWaiting');
+    expect(waiting(r)).toEqual([]);
+    expect(alertOf(r)).toBeNull();
+    expect(r.panel).toBe(true);
+    expect(waitingHeading(waiting(r).length)).toBe('Waiting for a choice');
+    expect(waitingHeading(9)).toBe('Waiting for a choice · 9');
+  });
+
   it('ends the run out: the alert and the count go, guests already changed keep theirs', () => {
     const r = runOutSeed('runOutAvailable');
     expect(alertOf(r)).toBeNull();

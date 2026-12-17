@@ -44,6 +44,15 @@ class Guest
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     private Event $event;
 
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $pageWritingStoppedAt = null;
+
+    #[ORM\Column(type: Types::STRING, length: 720, nullable: true)]
+    private ?string $pageWritingStoppedBy = null;
+
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $pageWritingStoppedById = null;
+
     #[ORM\ManyToOne(targetEntity: self::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
     private ?Guest $host;
@@ -250,6 +259,35 @@ class Guest
     public static function companionOf(self $host, ?string $fullName, ?string $nameKey, int $position, ?User $addedBy): self
     {
         return new self($host->event, $host, $fullName, $nameKey, null, null, null, $position, $addedBy, null, null);
+    }
+
+    public function getPageWritingStoppedAt(): ?DateTimeImmutable
+    {
+        return $this->pageWritingStoppedAt;
+    }
+
+    public function getPageWritingStoppedBy(): ?string
+    {
+        return $this->pageWritingStoppedBy;
+    }
+
+    public function getPageWritingStoppedById(): ?Uuid
+    {
+        return $this->pageWritingStoppedById;
+    }
+
+    public function stopPageWriting(User $user, DateTimeImmutable $at): void
+    {
+        $this->pageWritingStoppedAt = $at;
+        $this->pageWritingStoppedBy = $user->getName();
+        $this->pageWritingStoppedById = $user->getId();
+    }
+
+    public function allowPageWriting(): void
+    {
+        $this->pageWritingStoppedAt = null;
+        $this->pageWritingStoppedBy = null;
+        $this->pageWritingStoppedById = null;
     }
 
     public function getId(): Uuid

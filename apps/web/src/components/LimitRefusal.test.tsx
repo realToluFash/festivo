@@ -1,4 +1,4 @@
-import { ApiError } from '@soirely/api-client';
+import { ApiError, type PlanComparison } from '@soirely/api-client';
 import { limitRefusalOf, type LimitMetAt, type Translate } from '@soirely/domain';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import i18next from 'i18next';
@@ -12,8 +12,8 @@ import { OWNER_PERMISSIONS, membership } from '../test-memberships.ts';
 
 import { LimitRefusalDialog } from './LimitRefusal.tsx';
 
-function signedIn(permissions: readonly string[]): void {
-  const organisation = membership({ permissions: [...permissions] });
+function signedIn(permissions: readonly string[], plan: 'free' | 'solo' = 'free'): void {
+  const organisation = membership({ permissions: [...permissions], plan });
   const session: Session = {
     name: 'Folake Adeyemi',
     email: 'folake@ire.events',
@@ -38,8 +38,11 @@ const NOBODY_ELSE = OWNER_PERMISSIONS.filter((one) => one !== 'billing.manage');
 
 const AMOUNTS = { email: 2500, assistantDrafts: 5, storageBytes: 2_000_000_000, credits: 50 };
 
-const COMPARISON = {
+const COMPARISON: PlanComparison = {
   current: 'free',
+  billingCountry: 'US',
+  country: 'US',
+  sold: true,
   currency: 'USD',
   tax: { name: 'sales_tax', shown: 'plus' },
   features: [],
@@ -50,6 +53,7 @@ const COMPARISON = {
       sales: 'self_serve',
       listPricePublished: true,
       price: { month: 0, year: 0 },
+      basePrice: { month: 0, year: 0 },
       limits: { liveEvents: 2, peoplePerEvent: 100, teamSeats: 3, ...AMOUNTS },
       features: [],
       changes: null,
@@ -60,6 +64,7 @@ const COMPARISON = {
       sales: 'contract',
       listPricePublished: false,
       price: null,
+      basePrice: null,
       limits: { liveEvents: null, peoplePerEvent: null, teamSeats: null, ...AMOUNTS },
       features: [],
       changes: {
@@ -96,6 +101,7 @@ function answering(asks: (() => Response | Promise<Response>)[] = []) {
       body: typeof init?.body === 'string' ? init.body : null,
     });
     if (path.endsWith('/billing/plans')) return json(COMPARISON);
+    if (path.endsWith('/billing/enquiry')) return json({ sent: true });
     const next = path.endsWith('/plan-asks') ? asks.shift() : undefined;
     if (next != null) return next();
     throw new TypeError('Failed to fetch');
@@ -144,7 +150,8 @@ function Page(props: { at: LimitMetAt; members?: Record<string, unknown> }) {
 }
 
 const button = (name: string) => screen.queryByRole('button', { name });
-const asked = (sent: { call: string }[]) => sent.filter(({ call }) => call.endsWith('/plan-asks'));
+const asked = (sent: ReturnType<typeof answering>) =>
+  sent.filter(({ call }) => call.endsWith('/plan-asks'));
 
 const scrolled: Element[] = [];
 
@@ -225,21 +232,202 @@ it('shows the support raise, its end and the plan’s own allowance in the refus
 });
 
 describe('a plan limit’s Change plan (sc-100169)', () => {
-  it('opens Compare plans with the Enterprise card in view, and gives focus back when it closes', async () => {
+  it('uses the billed interval and shared Agency confirmation when a Solo owner reaches a limit', async () => {
+    signedIn(OWNER_PERMISSIONS, 'solo');
+    const periodEnd = new Date(Date.now() + 14 * 86_400_000).toISOString();
+    const quote = {
+      due: 4355,
+      dueBeforeTax: 4000,
+      next: 130_800,
+      nextBeforeTax: 120_000,
+      currency: 'USD',
+      nextPaymentAt: periodEnd,
+    };
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith('/billing/plan'))
+        return json({
+          plan: 'solo',
+          status: 'active',
+          interval: 'year',
+          selfServe: true,
+          periodEnd,
+        });
+      if (path.endsWith('/billing/plans')) return json({ ...COMPARISON, current: 'solo' });
+      if (path.endsWith('/billing/agency-preview')) return json(quote);
+      if (path.endsWith('/billing/agency')) return json({ status: 'unavailable', preview: quote });
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    render(
+      <Page
+        at="makeLive"
+        members={{
+          limit: 'live_events',
+          plan: 'solo',
+          used: 10,
+          allowed: 10,
+          lift: { plan: 'agency', allowed: 30 },
+        }}
+      />,
+    );
+
+    const move = await screen.findByRole('button', { name: 'Move to Agency…' });
+    fireEvent.click(move);
+    const ask = await screen.findByRole('alertdialog', { name: 'Move to Agency?' });
+    expect(await within(ask).findByText('$43.55')).toBeTruthy();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/billing\/agency-preview$/u),
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ interval: 'year' }) }),
+    );
+    fireEvent.click(within(ask).getByRole('button', { name: 'Move to Agency' }));
+    expect(await within(ask).findByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/billing\/agency$/u),
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ ...quote, interval: 'year' }),
+      }),
+    );
+    expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/billing/checkout'))).toBe(false);
+    fireEvent.click(within(ask).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(document.activeElement).toBe(move));
+    expect(screen.getByText('Agency allows 30 live events at once.')).toBeTruthy();
+  });
+
+  describe.each([
+    ['makeLive', 'live_events', 10, 30, 'Agency allows 30 live events at once.'],
+    ['seatInvite', 'team_seats', 3, 10, 'Agency allows 10 team seats.'],
+  ] as const)('a Solo owner’s %s wall', (at, limit, allowed, agencyAllowance, line) => {
+    const periodEnd = '2027-01-08T01:00:00Z';
+
+    function showWall(scheduled: boolean, cutoff: boolean) {
+      vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-GB');
+      vi.spyOn(Date, 'now').mockReturnValue(Date.parse(periodEnd) - (cutoff ? 15 : 60) * 60_000);
+      signedIn(OWNER_PERMISSIONS, 'solo');
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const path = new URL(String(input)).pathname;
+        if (!path.endsWith('/billing/plan')) throw new Error(`Unexpected request: ${path}`);
+        return json({
+          plan: 'solo',
+          status: 'active',
+          interval: 'month',
+          selfServe: true,
+          periodEnd,
+          timeZone: 'America/New_York',
+          scheduled: scheduled ? { plan: 'free', at: periodEnd } : null,
+        });
+      });
+      render(
+        <Page
+          at={at}
+          members={{
+            limit,
+            plan: 'solo',
+            used: allowed,
+            allowed,
+            lift: { plan: 'agency', allowed: agencyAllowance },
+          }}
+        />,
+      );
+    }
+
+    it('keeps the allowance and explains the renewal cutoff', async () => {
+      showWall(false, true);
+      expect(
+        await screen.findByText(
+          'Your renewal is being processed. You can change plans once renewal finishes and your subscription is active.',
+        ),
+      ).toBeTruthy();
+      expect(screen.getByText(line)).toBeTruthy();
+      expect(button('Move to Agency…')).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Plan and billing' })).toBeNull();
+    });
+
+    it.each([false, true])('shows the scheduled cancellation with cutoff=%s', async (cutoff) => {
+      showWall(true, cutoff);
+      expect(await screen.findByText('Moving to Free on 7 January 2027.')).toBeTruthy();
+      expect(screen.getByText(line)).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Plan and billing' }).getAttribute('href')).toBe(
+        '/app/settings/plan-and-billing?organisation=org_1',
+      );
+      expect(screen.queryByText(/Your renewal is being processed/u)).toBeNull();
+      expect(button('Move to Agency…')).toBeNull();
+    });
+  });
+
+  it.each([
+    [true, 'Buy Solo'],
+    [false, 'Talk to us'],
+  ])('offers %s-country owners the appropriate action (%s)', async (sold, action) => {
+    signedIn(OWNER_PERMISSIONS);
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith('/billing/plan')) return json({ plan: 'free', status: 'active', sold });
+      if (path.endsWith('/billing/enquiry')) return json({ sent: true });
+      if (path.endsWith('/billing/checkout')) return json({}, 500);
+      throw new Error(`Unexpected request: ${init?.method} ${path}`);
+    });
+    render(
+      <Page
+        at="makeLive"
+        members={{ limit: 'live_events', used: 2, allowed: 2, lift: { plan: 'solo', allowed: 10 } }}
+      />,
+    );
+
+    expect(screen.getByText('Solo allows 10 live events at once.')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: action }));
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringMatching(sold ? /\/billing\/checkout$/ : /\/billing\/enquiry$/),
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify(sold ? { plan: 'solo', interval: 'month' } : { plan: 'solo' }),
+        }),
+      ),
+    );
+    if (!sold)
+      expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/billing/checkout'))).toBe(
+        false,
+      );
+  });
+
+  it.each([
+    ['guestAdded', {}, 'Enterprise has no limit on people per event.'],
+    [
+      'makeLive',
+      {
+        limit: 'live_events',
+        plan: 'agency',
+        used: 30,
+        allowed: 30,
+        lift: { plan: 'enterprise', allowed: null },
+      },
+      'Enterprise has no limit on live events.',
+    ],
+  ] as const)('opens Compare plans with Enterprise in view from %s', async (at, members, line) => {
     signedIn(OWNER_PERMISSIONS);
     const sent = answering();
-    render(<Page at="guestAdded" />);
+    render(<Page at={at} members={members} />);
 
-    expect(screen.getByText('Enterprise has no limit on people per event.')).toBeTruthy();
+    expect(screen.getByText(line)).toBeTruthy();
     expect(button('Ask an owner')).toBeNull();
     const change = screen.getByRole('button', { name: 'Change plan' });
     change.focus();
     fireEvent.click(change);
 
     const compare = await screen.findByRole('dialog', { name: 'Compare plans' });
-    await within(compare).findByRole('button', { name: 'Talk to us' });
+    const talk = await within(compare).findByRole('button', { name: 'Talk to us' });
     expect(scrolled.map((card) => card.getAttribute('aria-label'))).toEqual([
       expect.stringContaining('Enterprise'),
+    ]);
+    expect(sent.filter(({ call }) => !call.startsWith('GET '))).toHaveLength(0);
+    fireEvent.click(talk);
+    await within(compare).findByRole('status');
+    expect(sent.filter(({ call }) => !call.startsWith('GET '))).toEqual([
+      {
+        call: 'POST /api/orgs/org_1/billing/enquiry',
+        body: JSON.stringify({ plan: 'enterprise' }),
+      },
     ]);
 
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -247,11 +435,25 @@ describe('a plan limit’s Change plan (sc-100169)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Compare plans' })).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(change));
     expect(asked(sent)).toHaveLength(0);
-    expect(sent.filter(({ call }) => !call.startsWith('GET '))).toHaveLength(0);
   });
 });
 
 describe('a plan limit’s Ask an owner (sc-100169)', () => {
+  it('shows the same recommendation to a member and sends the refused total to the API', async () => {
+    signedIn(NOBODY_ELSE);
+    const sent = answering([() => json({ owners: 1 })]);
+    render(
+      <Page at="guestImport" members={{ adding: 7, lift: { plan: 'solo', allowed: null } }} />,
+    );
+
+    expect(screen.getByText('Solo has no limit on people per event.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask an owner' }));
+    await screen.findByText('The owner has been sent the link to Compare plans.');
+    expect(asked(sent)[0]?.body).toBe(
+      JSON.stringify({ limit: 'guests_per_event', eventId: 'evt_1', needed: 107 }),
+    );
+  });
+
   it.each([
     [1, 'The owner has been sent the link to Compare plans.'],
     [2, 'The owners have been sent the link to Compare plans.'],

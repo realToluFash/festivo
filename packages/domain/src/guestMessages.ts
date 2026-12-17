@@ -13,6 +13,7 @@ import { visibleLength } from './visibleText.ts';
 /** A host's message to guests (sc-3942): the same limits and the same closed events on the web, in the app and in the API. */
 export const SUBJECT_MAXIMUM = 150;
 export const MESSAGE_MAXIMUM = 10_000;
+export const GUEST_PAGE_MESSAGE_MAXIMUM = 1000;
 const AFTER_END_DAYS = 30;
 
 const AUTOMATIC_MESSAGE_ROW_ORDER = {
@@ -35,6 +36,22 @@ export function followUpRecipientCount(
   people: number,
 ): number {
   return message.followUpRecipients ?? (message.noRecipientsLeft ? 0 : people);
+}
+
+export type FollowUpRefusal = { body: string; words: string; readAfter: number };
+
+export function clearRestoredFollowUp(
+  refusals: ReadonlyMap<string, FollowUpRefusal>,
+  message: { id: string; followUpRecipients?: number | null },
+  read: number,
+): ReadonlyMap<string, FollowUpRefusal> {
+  const refusal = refusals.get(message.id);
+  if (refusal == null || read <= refusal.readAfter || (message.followUpRecipients ?? 0) <= 0)
+    return refusals;
+
+  const remaining = new Map(refusals);
+  remaining.delete(message.id);
+  return remaining;
 }
 
 /** Why nothing can be sent on this event: a Draft, or more than 30 days after it finished; a paused one can, so the host can say why. */

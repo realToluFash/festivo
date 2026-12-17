@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 PR_FIELDS = """
 number title url state isDraft headRefName headRefOid baseRefName mergedAt body updatedAt
@@ -292,8 +293,10 @@ def merged_for_story(story_id):
     owner, name = repository()
     found = api(f"search/issues?q=repo:{owner}/{name}+is:pr+is:merged+%22sc-{story_id}%22"
                 "&per_page=30")
-    prs = [pull(item["number"]) for item in (found or {}).get("items", [])
-           if suffix_story(item.get("title")) in (None, story_id)]
+    numbers = [item["number"] for item in (found or {}).get("items", [])
+               if suffix_story(item.get("title")) in (None, story_id)]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        prs = list(pool.map(pull, numbers))
     return sorted((pr for pr in prs if pr["story_id"] == story_id), key=lambda pr: pr["number"])
 
 
@@ -456,13 +459,20 @@ def failed_log(link, tail=40):
     return log_tail(result.stdout, tail)
 
 
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
 def log_tail(log, tail):
+    """The lines up to the job's first error. gh can name every step UNKNOWN STEP and hand
+    back the whole job, whose last lines are only the cleanup after it."""
     lines = []
     for line in log.splitlines():
         # Each line is "<job>\t<step>\t<timestamp> <text>"; the text is what matters.
-        text = line.split("\t", 2)[-1]
+        text = ANSI.sub("", line.split("\t", 2)[-1])
         lines.append(text.split(" ", 1)[1] if text[:4].isdigit() and " " in text else text)
-    return "\n".join(lines[-tail:])
+    end = next((n + 1 for n, text in enumerate(lines) if text.startswith("##[error]")),
+               len(lines))
+    return "\n".join(lines[max(end - tail, 0):end])
 
 
 def run_jobs(run_id):

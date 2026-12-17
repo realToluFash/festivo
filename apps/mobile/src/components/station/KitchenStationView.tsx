@@ -86,7 +86,7 @@ import {
 } from '../../kit/kitchenStation.ts';
 import { sendKeptOnReturn, sendingKeptOnTopic } from '../../kit/keptSender.ts';
 import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
-import { storedServiceTaps } from '../../kit/serviceTaps.ts';
+import { replayRefusals, storedServiceTaps } from '../../kit/serviceTaps.ts';
 import { trayArrivals } from '../../kit/trayArrivals.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { useSignedIn } from '../../signedIn.ts';
@@ -270,7 +270,8 @@ export function KitchenStationView({
         const gone = goneAfter(new Set(), sent);
         if (gone.size > 0) setMine((was) => withoutRefused(was, gone));
         if (sent.refused.length > 0) {
-          setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
+          const lines = replayRefusals(sent.refused);
+          if (lines.length > 0) setNotSent((was) => [...was, ...lines]);
           setUndoable((was) => withoutRefused(was, gone));
         }
         if (sent.refetch) void read().catch(() => undefined);

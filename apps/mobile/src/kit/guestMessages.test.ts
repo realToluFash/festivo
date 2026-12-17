@@ -15,8 +15,11 @@ import {
   formatReceiptMoment,
   rowWhen,
 } from '@soirely/domain';
-import type { TFunction } from 'i18next';
+import { createInstance, type TFunction } from 'i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import en from '../i18n/locales/en.json';
+import fr from '../i18n/locales/fr.json';
 
 import {
   ALL_GUESTS,
@@ -31,7 +34,7 @@ import {
   countedFor,
   deliveryLines,
   firstOver,
-  followChip,
+  followAudience,
   followFoot,
   headLine,
   reachedHeaderLine,
@@ -389,25 +392,24 @@ describe('the limits (sc-32077)', () => {
 });
 
 describe('the line a phone’s check shows for To (sc-126757, qa3’s #131502)', () => {
-  const words = ((key: string, values?: Record<string, unknown>) =>
+  const words = ((key: string) =>
     ({
-      'eventMessages.toAudience': `To ${String(values?.audience)}`,
       'eventMessages.headEmail': 'Email',
       'eventMessages.sms': 'SMS',
       'eventMessages.whatsApp': 'WhatsApp',
     })[key] ?? key) as unknown as TFunction;
 
   it('folds To, its chip and what is ticked into one line, as the demo has it', () => {
-    expect(checkLine(words, 'Coming · 96', ['email', 'sms'], 'en')).toBe(
+    expect(checkLine(words, 'To Coming · 96', ['email', 'sms'], 'en')).toBe(
       'To Coming · 96 · Email and SMS',
     );
-    expect(checkLine(words, 'All guests · 96', ['email', 'sms', 'whatsapp'], 'en')).toBe(
+    expect(checkLine(words, 'To All guests · 96', ['email', 'sms', 'whatsapp'], 'en')).toBe(
       'To All guests · 96 · Email, SMS and WhatsApp',
     );
   });
 
   it('names only who it goes to when nothing is ticked', () => {
-    expect(checkLine(words, 'Coming · 96', [], 'en')).toBe('To Coming · 96');
+    expect(checkLine(words, 'To Coming · 96', [], 'en')).toBe('To Coming · 96');
   });
 });
 
@@ -448,10 +450,24 @@ describe('the head of an opened message (sc-117928)', () => {
   const head = (standing: Partial<Parameters<typeof headLine>[1]>, locale = 'en') =>
     headLine(words, { ...sent, ...standing }, locale);
 
-  it('names the channels and guest count on a change sent by WhatsApp', () => {
-    expect(head({ kind: 'change', people: 130, channels: ['email', 'sms', 'whatsapp'] })).toBe(
-      '130 guests · Email, SMS and WhatsApp',
-    );
+  it.each([
+    [['email'], '2 guests · on their page · told by Email'],
+    [['sms'], '2 guests · on their page · told by SMS'],
+    [['email', 'sms'], '2 guests · on their page · told by Email and SMS'],
+    [['email', 'sms', 'whatsapp'], '2 guests · on their page · told by Email, SMS and WhatsApp'],
+    [[], '2 guests · on their page'],
+  ] as const)('shows the opened change count and page line for %j', (channels, line) => {
+    expect(head({ kind: 'change', people: 2, channels: [...channels] })).toBe(line);
+  });
+
+  it('keeps the original channel without the guest count after the only recipient is removed', () => {
+    expect(
+      head({
+        kind: 'change',
+        people: 1,
+        changeAudience: { kind: 'link', name: null, mixed: false, gone: true },
+      }),
+    ).toBe('on their page · told by Email');
   });
 
   it.each([
@@ -1108,11 +1124,33 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
   });
 
   it('locks To to the first message’s audience and how many it went to', () => {
-    expect(followChip(t, first, 7, 'en')).toBe('eventMessages.allGuests · 7');
+    expect(followAudience(t, first, 7, 'en').chip).toBe('eventMessages.allGuests · 7');
     expect(
-      followChip(t, { audience: 'conditions', conditions: [{ type: 'notReplied' }] }, 1, 'en'),
+      followAudience(t, { audience: 'conditions', conditions: [{ type: 'notReplied' }] }, 1, 'en')
+        .chip,
     ).toBe('eventMessages.hasntReplied · 1');
   });
+
+  it.each([
+    ['en', en, 'To Guests who… Has an email address · 6 · Email'],
+    ['fr', fr, 'À : Invités qui… A une adresse e-mail · 6 · e-mail'],
+  ] as const)(
+    'labels a conditions audience once in a %s follow-up check',
+    async (locale, translation, expected) => {
+      const words = await createInstance().init({
+        lng: locale,
+        resources: { [locale]: { translation } },
+      });
+      const audience = followAudience(
+        words,
+        { audience: 'conditions', conditions: [{ type: 'hasEmail' }] },
+        6,
+        locale,
+      );
+
+      expect(checkLine(words, audience.to, ['email'], locale)).toBe(expected);
+    },
+  );
 
   it('shows only the audience in the chip for a removed or erased guest', () => {
     const change = {
@@ -1123,8 +1161,8 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
     } as const;
     const translate = vi.fn(t);
 
-    expect(followChip(translate, change, 1, 'en')).toBe('tellGuests.goneAudience');
-    expect(translate).toHaveBeenCalledExactlyOnceWith('tellGuests.goneAudience');
+    expect(followAudience(translate, change, 1, 'en').chip).toBe('tellGuests.goneAudience');
+    expect(translate).toHaveBeenCalledWith('tellGuests.goneAudience');
   });
 });
 

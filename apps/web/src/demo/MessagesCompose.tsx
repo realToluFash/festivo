@@ -1,5 +1,6 @@
 import {
   type KeyboardEvent,
+  type ReactNode,
   useEffect,
   useEffectEvent,
   useId,
@@ -12,6 +13,11 @@ import { currentLocale } from '../i18n/index.ts';
 import { newestInView } from '../newestInView.ts';
 import { BellRow, MessagesBell } from './MessagesBell.tsx';
 import { offButton } from '../offButton.ts';
+import { useLater } from '../useLater.ts';
+import {
+  INVITE_LIST_FILL_MS,
+  InviteGuestListFailure,
+} from '../routes/app/events/InviteGuestListFailure.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import {
   type Check,
@@ -41,6 +47,8 @@ import {
   insteadOf,
   smsSampleOf,
   whatsAppLine,
+  FOLLOW_REFUSED_FOCUS,
+  lastGoesAt,
 } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
 import {
@@ -101,15 +109,49 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   const toWords = useToRowWords();
   const pill = draft == null ? '' : toWords.pill(draft.to, event.book);
   const tight = useToRowTight(toRow, `${pill} ${toWords.lang} ${draft?.step ?? ''}`);
+  const listLater = useLater();
+  const [listTries, setListTries] = useState(0);
+  const [listChecking, setListChecking] = useState(false);
+  const latest = useRef(draft);
 
   useEffect(() => viewed(), [viewed]);
+  useEffect(() => {
+    latest.current = draft;
+  });
 
   if (draft == null) return null;
 
   const current = draft;
+  const listFailed = draft.listFails != null;
+
+  function loadList(): void {
+    if (listChecking) return;
+    setListChecking(true);
+    listLater(INVITE_LIST_FILL_MS, () => {
+      setListChecking(false);
+      const now = latest.current ?? current;
+      const fails = now.listFails ?? 0;
+
+      if (fails > 0) {
+        act({ kind: 'draft', draft: { listFails: fails - 1 } });
+        setListTries((tries) => tries + 1);
+        return;
+      }
+      const onRetry = document.activeElement?.closest('.mgi-list-failed') != null;
+
+      act({ kind: 'draft', draft: { listFails: undefined } });
+      if (!onRetry) return;
+      focus((countOf(now.to, event.book.groups) ?? 0) === 0 ? 'to-chip' : 'preview');
+    });
+  }
   const following = !isNew(draft.thread) || outsIn(inbox, draft.thread).length > 0;
 
   function send(): void {
+    if (lastGoesAt(inbox, 'send')) {
+      act({ kind: 'followRefused' });
+      focus(FOLLOW_REFUSED_FOCUS);
+      return;
+    }
     const said = refusalsOfDraft(current);
     const first = firstRefused(said);
     const why = refusalOf(current.to, event.book.groups);
@@ -326,12 +368,26 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
             refused={refused}
             wrong={wrong}
             follows={draft.follows}
+            listFailed={
+              listFailed ? (
+                <InviteGuestListFailure
+                  message={PW.listFailed}
+                  retryLabel={PW.tryAgain}
+                  key={listTries}
+                  again={listTries > 0}
+                  checking={listChecking}
+                  onRetry={loadList}
+                />
+              ) : null
+            }
             previewOff={
-              draft.nobodyLeft?.to === draft.to
-                ? filled(PW.nobodyLeft, { name: draft.nobodyLeft.name })
-                : (countOf(draft.to, event.book.groups) ?? 0) === 0
-                  ? PW.nobodyToPreview
-                  : null
+              listFailed
+                ? null
+                : draft.nobodyLeft?.to === draft.to
+                  ? filled(PW.nobodyLeft, { name: draft.nobodyLeft.name })
+                  : (countOf(draft.to, event.book.groups) ?? 0) === 0
+                    ? PW.nobodyToPreview
+                    : null
             }
             onDraft={(next) => {
               if (next.subject != null) fixed('subject', next);
@@ -461,6 +517,7 @@ function MessageField({
   seed,
   editable,
   wrongId,
+  countId,
   onChange,
   onSubmit,
 }: {
@@ -468,6 +525,7 @@ function MessageField({
   seed: number;
   editable: boolean;
   wrongId: string | null;
+  countId: string | null;
   onChange: (body: Segment[]) => void;
   onSubmit: () => void;
 }) {
@@ -495,7 +553,7 @@ function MessageField({
       aria-label={MW.message}
       aria-readonly={!editable}
       aria-invalid={wrongId == null ? undefined : true}
-      aria-describedby={wrongId ?? undefined}
+      aria-describedby={wrongId ?? countId ?? undefined}
       data-placeholder={MW.writeToGuests}
       data-focus="body"
       tabIndex={0}
@@ -528,9 +586,10 @@ export function Composer({
   onDraft,
   editing,
   previewOff = null,
+  listFailed = null,
   follows,
 }: {
-  draft: Pick<Draft, 'subject' | 'body' | 'seed' | 'opens'>;
+  draft: Pick<Draft, 'subject' | 'body' | 'seed' | 'opens' | 'restored'>;
   tools: boolean;
   refused: string | null;
   wrong?: Refusals;
@@ -539,6 +598,7 @@ export function Composer({
   onDraft: (draft: Partial<Draft>) => void;
   editing?: { onChangeWhen: () => void };
   previewOff?: string | null;
+  listFailed?: ReactNode;
   follows?: number | undefined;
 }) {
   const words = useFooterWords();
@@ -547,6 +607,7 @@ export function Composer({
   const offId = useId();
   const subjectId = useId();
   const bodyId = useId();
+  const followId = useId();
 
   function insert(token: Token): void {
     const field = document.querySelector<HTMLElement>('.mg-field');
@@ -616,6 +677,7 @@ export function Composer({
         seed={draft.seed}
         editable={tools}
         wrongId={wrong.body == null ? null : bodyId}
+        countId={draft.restored === true && follows != null ? followId : null}
         onChange={(body) => onDraft({ body })}
         onSubmit={onSend}
       />
@@ -643,7 +705,7 @@ export function Composer({
             className="desk-text mg-preview-tool"
             data-focus="preview"
             aria-describedby={previewOff == null ? undefined : offId}
-            {...offButton(previewOff != null)}
+            {...offButton(previewOff != null || listFailed != null)}
             onClick={onPreview}
           >
             <Glyph name="eye" size={17} weight={2.2} />
@@ -689,7 +751,8 @@ export function Composer({
           <span>{previewOff}</span>
         </p>
       )}
-      {follows != null && <FollowLine count={follows} />}
+      {tools && listFailed}
+      {follows != null && <FollowLine count={follows} id={followId} />}
     </form>
   );
 }

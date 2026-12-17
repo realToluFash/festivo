@@ -17,6 +17,7 @@ use App\Entity\Invoice;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
 use App\Enum\Plan;
+use DateTimeImmutable;
 
 /** The merchant of record behind the hosted checkout. Card details go to it and never to Soirely; what it sells is priced from the catalogue (sc-3933). */
 interface PaymentProviderInterface
@@ -51,6 +52,13 @@ interface PaymentProviderInterface
      * @throws PaymentRefused when the charge is refused, and nothing changes
      */
     public function switchToYearly(Subscription $subscription, Plan $plan, Price $price): void;
+
+    /** @return array{due: int, dueBeforeTax: int, next: int, nextBeforeTax: int} the provider's prorated charge and renewal totals */
+    public function paidUpgradePreview(Subscription $subscription, Price $price, BillingInterval $interval): array;
+
+    public function scheduleSolo(Subscription $subscription, Price $price, BillingInterval $interval, DateTimeImmutable $at): SubscriptionState;
+
+    public function keepAgency(Subscription $subscription, Price $price, BillingInterval $interval): SubscriptionState;
 
     /** @return ?SubscriptionState what the provider holds once it will cancel at the period's end */
     public function cancelAtPeriodEnd(Subscription $subscription): ?SubscriptionState;

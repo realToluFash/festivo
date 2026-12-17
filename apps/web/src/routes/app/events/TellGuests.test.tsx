@@ -135,7 +135,30 @@ it('names the Replace link recipient beside the prepared line in a mixed sheet',
   expect(recipient.previousElementSibling?.textContent).toBe('Your old link no longer works.');
 });
 
-it('shows the shared audience beside the prepared line for several replacement links', async () => {
+it.each([1, 2])(
+  'reads each change with its own audience when the date goes to %s',
+  async (count) => {
+    sheet(false, undefined, () =>
+      json({
+        ...FIGURES,
+        guests: 3,
+        items: [
+          { kind: 'date', guests: count, line: 'The date is now Saturday.' },
+          { kind: 'venue', guests: 3, line: 'The venue is now Rosewood London.' },
+        ],
+      }),
+    );
+
+    const date = await screen.findByText('The date is now Saturday.');
+    const venue = screen.getByText('The venue is now Rosewood London.');
+    expect(date.nextElementSibling?.textContent).toBe(
+      count === 1 ? '1 guest affected' : '2 guests affected',
+    );
+    expect(venue.nextElementSibling?.textContent).toBe('3 guests affected');
+  },
+);
+
+it('shows the audience count beside the prepared line for several replacement links', async () => {
   sheet(false, undefined, () =>
     json({
       ...FIGURES,
@@ -146,8 +169,8 @@ it('shows the shared audience beside the prepared line for several replacement l
     }),
   );
 
-  const audience = await screen.findByText('To the guests affected by each change');
-  expect(audience.previousElementSibling?.textContent).toBe('Your old link no longer works.');
+  const line = await screen.findByText('Your old link no longer works.');
+  expect(line.nextElementSibling?.textContent).toBe('2 guests affected');
 });
 
 describe('Tell guests before the figures are ready (sc-4330)', () => {

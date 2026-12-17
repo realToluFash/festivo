@@ -6,6 +6,8 @@ import { arrivedIn } from './guestRemove.ts';
 import { type Reply, WEDDING, sampleGuests, viewOf } from './guests.ts';
 import {
   MMW,
+  emptyRevealBy,
+  listRevealBy,
   lineWords,
   manyStart,
   moveMany,
@@ -110,6 +112,58 @@ describe('select many guests (sc-3776)', () => {
     expect(manyStart('removed').undo?.length).toBe(3);
   });
 
+  it('names who stays in the rows’ order, not as ticked or added (sc-184313)', () => {
+    const now = ['yusuf', 'sipho-dlamini', 'kwame'].reduce(
+      (all, id) => arrivedIn(all, id, '18:05'),
+      list(),
+    );
+    const ticked = new Set(['yusuf', 'sipho-dlamini', 'tomas', 'kwame']);
+    const names = (line: ReturnType<typeof removeMany>['line']) =>
+      line.kind === 'removed' || line.kind === 'nothingRemoved'
+        ? line.stayed.map((one) => one.name)
+        : [];
+
+    expect(names(removeMany(now, ticked).line)).toEqual([
+      'Kwame Mensah',
+      'Sipho Dlamini',
+      'Yusuf Ibrahim',
+    ]);
+    expect(
+      names(removeMany(now, ticked, ['yusuf', 'tomas', 'kwame', 'sipho-dlamini']).line),
+    ).toEqual(['Yusuf Ibrahim', 'Kwame Mensah', 'Sipho Dlamini']);
+    expect(removeQuestion(now, ticked, ['sipho-dlamini']).stays.map((one) => one.name)).toEqual([
+      'Sipho Dlamini',
+      'Kwame Mensah',
+      'Yusuf Ibrahim',
+    ]);
+  });
+
+  it('starts both demo results with names out of the order they were added (sc-184313)', () => {
+    const nothing = manyStart('nothingRemovedTwelve').line;
+    const removed = manyStart('removed').line;
+
+    expect(nothing?.kind === 'nothingRemoved' && nothing.stayed.map((one) => one.name)).toEqual([
+      'Amaka Eze',
+      'Bisi Adewale',
+      'Catarina Reis',
+      'Dami Oladipo',
+      'Elif Kaya',
+      'Femi Ogundipe',
+      'Kwame Mensah',
+      'Lina Saleh',
+      'Noor Rahman',
+      'Sipho Dlamini',
+      'Tomás Ferreira',
+      'Yusuf Ibrahim',
+    ]);
+    expect(removed?.kind === 'removed' && removed.stayed).toEqual([
+      { name: 'Carlos Mendoza', why: 'companionArrived' },
+      { name: 'Kwame Mensah', why: 'arrived' },
+      { name: 'Sipho Dlamini', why: 'arrived' },
+      { name: 'Yusuf Ibrahim', why: 'arrived' },
+    ]);
+  });
+
   it('names twelve arrived guests on the tallest lines the dock holds (sc-173674)', () => {
     const nothing = manyStart('nothingRemovedTwelve');
     const kept = manyStart('removedTwelveKept');
@@ -139,6 +193,18 @@ describe('select many guests (sc-3776)', () => {
       '2 not changed: Kwame Mensah has arrived and a companion of Ada Obi has arrived.',
     );
   });
+
+  it("joins three or more in the product's British English, with no comma before and (sc-184313)", () => {
+    expect(
+      MMW.notChangedArrived([
+        { name: 'Carlos Mendoza', why: 'companionArrived' },
+        { name: 'Sipho Dlamini', why: 'arrived' },
+        { name: 'Yusuf Ibrahim', why: 'arrived' },
+      ]),
+    ).toBe(
+      '3 not changed: a companion of Carlos Mendoza has arrived, Sipho Dlamini has arrived and Yusuf Ibrahim has arrived.',
+    );
+  });
 });
 
 describe('the docked line keeps to half the window and scrolls within (sc-173674)', () => {
@@ -147,5 +213,44 @@ describe('the docked line keeps to half the window and scrolls within (sc-173674
 
     expect(said).toContain('max-height: 50dvh;');
     expect(said).toContain('overflow-y: auto;');
+  });
+});
+
+describe('the window after a removal empties the event at 320 (sc-178168, #182972)', () => {
+  it('moves up from the foot so Add guest rests 8 px above the line while the heading still fits', () => {
+    expect(emptyRevealBy(-180, -296, -188, 118, 8)).toBe(-298);
+  });
+
+  it('puts the heading’s top at the window’s top when the gap would clip it but both fit without it (#185794)', () => {
+    expect(emptyRevealBy(-180, -300, -188, 118, 8)).toBe(-300);
+    expect(emptyRevealBy(-40, -256, -144, 118, 8)).toBe(-256);
+  });
+
+  it('keeps the whole of Add guest 8 px above the line when a Draft’s heading and button cannot fit together (17 Dec)', () => {
+    expect(emptyRevealBy(-40, -300, -144, 118, 8)).toBe(-254);
+  });
+
+  it('leaves the window still while any of the card shows, even with Add guest under the line', () => {
+    expect(emptyRevealBy(400, 4, 100, 118, 8)).toBe(0);
+    expect(emptyRevealBy(420, 300, 412, 118, 8)).toBe(0);
+  });
+});
+
+describe('the window after a removal that leaves guests shown at 320 (sc-178168, #187784)', () => {
+  it('brings No guests match back with its top at the window’s top', () => {
+    expect(listRevealBy(-160, -37, 118, true)).toBe(-160);
+  });
+
+  it('brings the last row back with its top at the window’s top', () => {
+    expect(listRevealBy(-120, -64, 118, false)).toBe(-120);
+  });
+
+  it('keeps a row taller than the room with its foot on the docked line', () => {
+    expect(listRevealBy(-300, -20, 118, false)).toBe(-138);
+  });
+
+  it('leaves the window still while any of the last row or the panel shows', () => {
+    expect(listRevealBy(-40, 12, 118, false)).toBe(0);
+    expect(listRevealBy(-100, 23, 118, true)).toBe(0);
   });
 });

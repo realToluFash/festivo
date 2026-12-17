@@ -110,12 +110,14 @@ export function Bubble({
   onPage = false,
   look = 'sent',
   focusId,
+  nativeID,
 }: {
   subject: string | null;
   message: string;
   line?: string | undefined;
   /** The message it shows, which takes the screen reader's focus when its countdown's Cancel had it at 0 (sc-147622). */
   focusId?: string | undefined;
+  nativeID?: string | undefined;
   /** Sent: the line opens with the page mark and On their page, as the demo's sent message. */
   onPage?: boolean;
   /** Dashed until a Scheduled message goes, dimmed while it is open in the box; greyed once it ended without going (sc-3963). */
@@ -146,6 +148,7 @@ export function Bubble({
       <View
         ref={bubble}
         accessible
+        nativeID={nativeID}
         style={[
           styles.host,
           (look === 'dashed' || look === 'dashedDim') && styles.dashed,
@@ -372,6 +375,7 @@ export function HostMessage({
   line,
   onPage = false,
   faded = false,
+  countdownFocus,
   children,
 }: {
   id: string;
@@ -381,6 +385,7 @@ export function HostMessage({
   /** Sent: the line opens with the page mark, and how far it has got follows. */
   onPage?: boolean;
   faded?: boolean;
+  countdownFocus?: string | undefined;
   children: ReactNode;
 }) {
   return (
@@ -390,6 +395,7 @@ export function HostMessage({
         message={message}
         line={line}
         focusId={id}
+        nativeID={countdownFocus == null ? undefined : `${countdownFocus}.bubble`}
         onPage={onPage}
         look={faded ? 'faded' : 'sent'}
       />
@@ -499,6 +505,7 @@ export function CheckFrame({ children, testID }: { children: ReactNode; testID: 
 export function CheckCard({
   check,
   headRef,
+  goRef,
   onGo,
   onChange,
   instead,
@@ -526,6 +533,7 @@ export function CheckCard({
   /** Send to {count} people pressed: everything greyed until Soirely answers, then the line saying why it was not sent (sc-134695). */
   going?: Going | undefined;
   headRef: RefObject<TextHandle | null>;
+  goRef?: Ref<ViewInstance> | undefined;
   onGo: () => void;
   onChange: () => void;
   /** Send now on a Scheduled message: the line saying when it was to go, in place of where it goes. */
@@ -688,6 +696,7 @@ export function CheckCard({
       )}
       <View style={styles.actions}>
         <Pressable
+          ref={goRef}
           onPress={onGo}
           disabled={busy || waiting}
           style={({ pressed }) => [

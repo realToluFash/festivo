@@ -76,6 +76,66 @@ class ListFocusHandoffTest {
   }
 
   @Test
+  fun `focus follows a follow-up from Needs you into Done`() {
+    for (doneHasRow in listOf(false, true)) {
+      val needs = section("needs")
+      val old = message(needs, "message", focused = true)
+      handoff.willMountItems(uiManager)
+      needs.removeView(old)
+      val done = section("done")
+      val heading = node(root, "done-heading")
+      val other = if (doneHasRow) message(done, "other") else null
+      val new = message(done, "message")
+
+      handoff.didMountItems(uiManager)
+      handoff.willMountItems(uiManager)
+      handoff.didMountItems(uiManager)
+
+      assertEquals(1, new.focusRequests)
+      assertEquals(0, heading.focusRequests)
+      assertEquals(0, other?.focusRequests ?: 0)
+      root.removeView(needs)
+      root.removeView(done)
+      root.removeView(heading)
+    }
+  }
+
+  @Test
+  fun `focus stays on a row the host chose while a follow-up leaves Needs you`() {
+    for (container in listOf("needs", "conversation")) {
+      val needs = section("needs")
+      val holder = if (container == "needs") needs else section(container)
+      val elsewhere = message(holder, "elsewhere", focused = true)
+      val old = message(needs, "message")
+      handoff.willMountItems(uiManager)
+      needs.removeView(old)
+      val done = section("done")
+      val new = message(done, "message")
+
+      handoff.didMountItems(uiManager)
+
+      assertEquals(0, new.focusRequests)
+      assertSame(elsewhere, FocusKeeper.focusedIn(root))
+      root.removeView(needs)
+      root.removeView(holder)
+      root.removeView(done)
+    }
+  }
+
+  @Test
+  fun `a row that leaves Needs you without returning takes nothing else`() {
+    val needs = section("needs")
+    val old = message(needs, "message", focused = true)
+    val next = message(section("done"), "next")
+
+    handoff.willMountItems(uiManager)
+    needs.removeView(old)
+    handoff.didMountItems(uiManager)
+
+    assertEquals(0, next.focusRequests)
+  }
+
+  @Test
   fun `focus stays on a different sending row or in the conversation`() {
     for (container in listOf(sending, section("conversation"))) {
       val elsewhere = message(container, "elsewhere", focused = true)

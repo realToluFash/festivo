@@ -503,6 +503,12 @@ describe('How it’s going (sc-34107)', () => {
   });
 });
 
+it('uses secondary small text for service metadata (sc-59384)', () => {
+  const metadata = cssRule('.hg-meta', stylesheet(import.meta.dirname, 'going.css'));
+  expect(metadata).toContain('color: var(--colorInkSecondary);');
+  expect(metadata).toContain('font: var(--typeSmall);');
+});
+
 describe('How it’s going in a narrow desk window (sc-156471)', () => {
   const sheet = stylesheet(import.meta.dirname, 'going.css');
   const narrow = mediaBlock('(40rem < width <= 60rem)', sheet);

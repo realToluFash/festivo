@@ -51,8 +51,8 @@ export function TwoFactorStep({
   onVerify: (factor: SecondFactor) => Promise<Href>;
   onPassed: (next: Href) => void;
   onExpired: () => void;
-  /** The authenticator from a recovery code, a recovery code from the authenticator. */
-  onOtherWay: () => void;
+  /** The authenticator from a recovery code, a recovery code from the authenticator; none with passkeys and no app. */
+  onOtherWay: (() => void) | undefined;
   onLostBoth: () => void;
   onBack: () => void;
 }) {
@@ -256,11 +256,13 @@ export function TwoFactorStep({
 
       {!done && (
         <View style={styles.ways}>
-          <QuietButton
-            label={recovery ? t('twoFactor.useApp') : t('twoFactor.useRecovery')}
-            onPress={onOtherWay}
-            testID="twoFactor.switch"
-          />
+          {onOtherWay != null && (
+            <QuietButton
+              label={recovery ? t('twoFactor.useApp') : t('twoFactor.useRecovery')}
+              onPress={onOtherWay}
+              testID="twoFactor.switch"
+            />
+          )}
           <QuietButton
             label={recovery ? t('twoFactor.lostBoth') : t('twoFactor.lost')}
             onPress={onLostBoth}

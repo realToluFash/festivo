@@ -1,0 +1,28 @@
+# sc-34107 (qa) [freeze Mercure in the 25 s window]: the waiter's Next with their paused tray ${TRAY}; the lead gives it to ${TO} through the API and the waiter taps Carry on at once: the refusal naming who has it now. Shots as next-refused-<part>-product. Needs ${METRO_URL}, ${API_URL}, ${EV}, ${TRAY}, ${TO}, ${WAITER}, ${TOKEN}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.next' }
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'next.carryOn' }, direction: DOWN, centerElement: true, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'next.carryOn' }
+- takeScreenshot: next-refused-before-product
+- extendedWaitUntil: { visible: 'PAUSE-WINDOW-NEVER', timeout: 3000, optional: true }
+- runScript: sc34107-qa1-give.js
+- tapOn: { id: 'next.carryOn', retryTapIfNoChange: false }
+- waitForAnimationToEnd
+- assertVisible: { id: 'service.tab.next' }
+- takeScreenshot: next-refused-after-product
+- extendedWaitUntil: { visible: 'PAUSE-WINDOW-NEVER', timeout: 6000, optional: true }
+- assertVisible: { id: 'service.tab.next' }
+- takeScreenshot: next-refused-later-product
+- scroll
+- swipe: { direction: DOWN, duration: 300 }
+- swipe: { direction: DOWN, duration: 300 }
+- swipe: { direction: DOWN, duration: 300 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'service.tab.next' }
+- takeScreenshot: next-refused-top-product

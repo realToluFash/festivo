@@ -24,6 +24,7 @@ import { SETTLED_MS } from '../../components/Screen.tsx';
 import { Sheet } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { MessageSheetHead } from '../../components/messages/MessageSheetHead.tsx';
+import { ChangeSheetItem } from '../../components/messages/ChangeSheetItem.tsx';
 import { Toast } from '../../components/Toast.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AlertLine, EventField } from '../events/EventEdits.tsx';
@@ -304,13 +305,9 @@ export function TellGuests({
         {change.parts == null
           ? message(change.lines)
           : change.parts.map((part) => (
-              <View key={part.item} style={styles.block}>
-                <Text size={14} weight="semibold" accessibilityRole="header">
-                  {part.item}
-                </Text>
+              <ChangeSheetItem key={part.item} heading={part.item} audience={part.who}>
                 {message(part.lines)}
-                {quiet(part.who)}
-              </View>
+              </ChangeSheetItem>
             ))}
         {quiet(W.ownLanguage)}
         {change.address === true && quiet(W.addressAdded)}
@@ -422,12 +419,25 @@ function WaitLine({ words, ink }: { words: string; ink: string }) {
   );
 }
 
-/** A toast at the top of the phone, as the boards draw it over a pushed screen with the keys up. */
-export function TopToast({ words, onClose }: { words: string; onClose: () => void }) {
+/** A toast at the top of the phone; over a pushed screen it sits under the nav bar, so Back stays a 44 pt target (sc-186625). */
+export function TopToast({
+  words,
+  under = null,
+  onClose,
+}: {
+  words: string;
+  /** Where the pushed screen's nav bar ends, from the top of the phone. */
+  under?: number | null;
+  onClose: () => void;
+}) {
   const insets = useSafeAreaInsets();
 
   return (
-    <View style={[styles.topToast, { top: insets.top + tokens.spaceXxs }]} pointerEvents="box-none">
+    <View
+      style={[styles.topToast, { top: (under ?? insets.top) + tokens.spaceXxs }]}
+      pointerEvents="box-none"
+      testID="messages.topToast"
+    >
       <Toast key={words} words={words} onClose={onClose} />
     </View>
   );

@@ -11,6 +11,7 @@ import {
   type EventQuote,
   type EventQuotes,
   type OrganisationEvent,
+  type Plan,
   type DuePayment,
   type ScheduledPayment,
   VENDOR_CATEGORIES,
@@ -50,6 +51,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useParams } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { FeatureLock } from '../../../components/FeatureLock.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import {
   CardStep,
@@ -237,7 +239,10 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
   const known = useRef(new Set<string>());
   const own = useRef(0);
   const marginReader = event.permissions.includes('budget.margin');
-  const [margin, setMargin] = useState<BudgetMargin | null>(null);
+  const [marginRead, setMargin] = useState<BudgetMargin | null>(null);
+  const [availableOn, setAvailableOn] = useState<Plan | null>(null);
+  const marginRequest = useRef(0);
+  const margin = marginReader ? marginRead : null;
   const [marginFace, setMarginFace] = useState(false);
   const [markupOpening, setMarkupOpening] = useState<MarkupOpening | null>(null);
   const session = useSession();
@@ -353,13 +358,28 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
     };
   }, [event.id, sourcesReader, attempt, answeredAgain]);
 
-  /** Refused plan_required on a plan without margin: then nothing says it is missing (sc-92). */
   const readMargin = useCallback(() => {
     if (!marginReader) return;
-    api.budgetMargin(event.id).then(setMargin, () => setMargin(null));
+    const request = ++marginRequest.current;
+    api.budgetMargin(event.id).then(
+      (result) => {
+        if (request !== marginRequest.current) return;
+        setMargin(result);
+        setAvailableOn(null);
+      },
+      (error: unknown) => {
+        if (request !== marginRequest.current) return;
+        setMargin(null);
+        setAvailableOn(
+          error instanceof ApiError && error.is('plan_required')
+            ? (error.problem.availableOn ?? null)
+            : null,
+        );
+      },
+    );
   }, [event.id, marginReader]);
 
-  useEffect(readMargin, [readMargin, attempt, answeredAgain]);
+  useEffect(readMargin, [readMargin, attempt, answeredAgain, session.organisation?.plan]);
 
   useEffect(() => {
     if (washed === 0) return;
@@ -492,9 +512,13 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
     },
     readMargin,
   );
-  const onMarginFace = marginFace && margin != null;
-
   const budget = load.kind === 'loaded' ? load.budget : null;
+  const hasCosts = budget != null && budget.lines.length > 0;
+  const onMarginFace = hasCosts && marginFace && margin != null;
+  const marginLock =
+    marginReader && session.organisation?.id === event.organisationId ? availableOn : null;
+  const onLockedMarginFace = hasCosts && marginFace && marginLock != null;
+
   const empty = budget != null && budget.lines.length === 0 && draft.pending.length === 0;
   useLayoutEffect(() => {
     hasUndoWithoutDrafts.current =
@@ -860,9 +884,13 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
               {budget != null && (
                 <div className="bt-title-actions">
                   <TextAction label={t('budget.addCost')} before="plus" onClick={openAdd} />
-                  {margin != null && budget.lines.length > 0 && (
+                  {hasCosts && (margin != null || marginLock != null) && (
                     <TextAction
-                      label={onMarginFace ? t('budget.margin.hide') : t('budget.margin.see')}
+                      label={
+                        onMarginFace || onLockedMarginFace
+                          ? t('budget.margin.hide')
+                          : t('budget.margin.see')
+                      }
                       onClick={() => {
                         setMarginFace((now) => !now);
                         setOpened(null);
@@ -976,6 +1004,12 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                     </div>
                   </div>
                 </>
+              ) : onLockedMarginFace ? (
+                <FeatureLock
+                  title={t('budget.margin.margin')}
+                  plan={marginLock}
+                  feature={{ kind: 'margin', eventId: event.id }}
+                />
               ) : onMarginFace ? (
                 <MarginCard event={event} margin={margin} washed={washed > 0} />
               ) : (
@@ -1177,6 +1211,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
             eventId={event.id}
             budget={budget}
             onDismiss={() => setAdding(false)}
+            onMenuRefused={() => void readOwn()}
             {...(manages
               ? {
                   onSwitch: (line: BudgetLine) => {
@@ -1906,12 +1941,14 @@ function AddCostDialog({
   budget,
   onDismiss,
   onAdded,
+  onMenuRefused,
   onSwitch,
 }: {
   eventId: string;
   budget: EventBudget;
   onDismiss: () => void;
   onAdded: () => Promise<void>;
+  onMenuRefused: () => void;
   onSwitch?: (line: BudgetLine) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -1921,7 +1958,7 @@ function AddCostDialog({
   const [what, setWhat] = useState('');
   const [category, setCategory] = useState<VendorCategory | ''>('');
   const [note, setNote] = useState('');
-  const [basis, setBasis] = useState<CostBasis | null>(null);
+  const [pickedBasis, setPickedBasis] = useState<CostBasis | null>(null);
   const [rate, setRate] = useState('');
   const [tried, setTried] = useState(false);
   const [server, setServer] = useState<Partial<Record<FormField, string>>>({});
@@ -1935,6 +1972,7 @@ function AddCostDialog({
   const id = useId();
   const taken = budget.lines.some((one) => one.basis === 'per_staff_hour');
   const menuLine = budget.lines.find((one) => one.basis === 'from_menu') ?? null;
+  const basis = pickedBasis === 'from_menu' && menuLine != null ? null : pickedBasis;
   const hint = perHeadHint(t, budget.lines, locale);
   const named = perHeadNamed(budget.lines);
   const onlyNamed = named.length === 1 ? (named[0] ?? null) : null;
@@ -2000,6 +2038,10 @@ function AddCostDialog({
       if (Object.keys(marked).length === 0) {
         setFailed(true);
         return;
+      }
+      if (basis === 'from_menu' && marked.basis != null) {
+        setPickedBasis((picked) => (picked === 'from_menu' ? null : picked));
+        onMenuRefused();
       }
       setTried(false);
       setServer(marked);
@@ -2108,7 +2150,7 @@ function AddCostDialog({
                       checked={basis === one}
                       disabled={off}
                       onChange={() => {
-                        setBasis(one);
+                        setPickedBasis(one);
                         setServer(({ basis: _basis, rate: _rate, ...rest }) => rest);
                         if (menu && category === '') setCategory('catering');
                       }}

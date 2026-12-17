@@ -3,18 +3,18 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { FEATURES_BEFORE_LOAD, FOUNDING_OFFER, TAX_ADDED_IN, offerShowsIn } from './pricing.ts';
+import { PLAN_FEATURE_ORDER } from '../../planFeatures.ts';
+import { FOUNDING_OFFER, TAX_ADDED_IN, offerShowsIn } from './pricing.ts';
 
 const API = join(import.meta.dirname, '../../../../../services/api');
 const read = (path: string) => readFileSync(join(API, path), 'utf8');
 
 describe("What a loading plan knows matches the API's own (sc-131639)", () => {
-  it('lists PlanFeature case by case, in its order', () => {
+  it('includes every PlanFeature case while prices load', () => {
     const source = read('src/Enum/PlanFeature.php');
 
-    expect(Array.from(source.matchAll(/case \w+ = '([a-z_]+)';/g), ([, value]) => value)).toEqual([
-      ...FEATURES_BEFORE_LOAD,
-    ]);
+    const features = Array.from(source.matchAll(/case \w+ = '([a-z_]+)';/g), ([, value]) => value);
+    expect(features.sort()).toEqual([...PLAN_FEATURE_ORDER].sort());
   });
 
   it("names the countries.yaml rows shown before tax, and each one's tax", () => {

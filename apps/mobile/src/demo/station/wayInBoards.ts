@@ -47,7 +47,7 @@ type OrganiserState = (typeof ORGANISER_STATES)[number];
 
 const DAY: EventDay = {
   startDay: '2026-11-28',
-  timeZone: 'Africa/Lagos',
+  timeZone: 'Europe/London',
   finished: false,
   calledOff: false,
 };
@@ -111,7 +111,7 @@ const ADA: Sample = {
   opens: 'picked-grill',
 };
 
-const DAY_BEFORE = new Date('2026-11-27T22:59:00Z');
+const DAY_BEFORE = new Date('2026-11-27T23:59:00Z');
 
 const FUNMI: Sample = {
   ...GBENGA,
@@ -137,7 +137,7 @@ const SAMPLES: Record<RowState, Sample> = {
   },
   answering: { ...GBENGA, answering: true },
   offline: { ...GBENGA, lastRead: new Date('2026-11-28T18:38:00Z') },
-  past_midnight: { ...GBENGA, now: new Date('2026-11-28T23:30:00Z') },
+  past_midnight: { ...GBENGA, now: new Date('2026-11-29T00:30:00Z') },
   last_pick: ADA,
   pick: { ...ADA, where: { ...ADA.where, lastPick: null }, opens: 'none' },
   day_before: { ...GBENGA, now: DAY_BEFORE },

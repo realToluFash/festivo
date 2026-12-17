@@ -20,7 +20,11 @@ import {
   PAUSED_COUNTS,
   PAUSED_GUESTS,
   PAUSED_NO_REPLY,
+  PICKED_COUNT,
   PLAN,
+  PLAN_CEILING,
+  PLAN_RAISED,
+  PLAN_SAMPLES,
   READER,
   TODAY,
   WALK_IN,
@@ -66,6 +70,9 @@ export const LIST_STATES = [
   'draft',
   'draftPast',
   'draftPastReader',
+  'draftLoading',
+  'draftLoadingFr',
+  'draftFailedFr',
   'paused',
   'emptyDraft',
   'emptyDraftViewer',
@@ -248,7 +255,27 @@ export const PASTED_STATES = [
   'pastedDiscard',
   'pasted250',
   'pastedRemoved',
+  'pastedOverLimit',
+  'pastedOverLimitAsk',
+  'pastedLimitRefused',
+  'pastedAtCeiling',
+  'pastedCeilingRefused',
 ] as const;
+
+/** sc-181860: a pasted list past the plan limit meets the review's wall as Pick from contacts does. */
+export const PASTED_PLAN = {
+  pastedOverLimit: 'overLimit',
+  pastedOverLimitAsk: 'overLimitAsk',
+  pastedLimitRefused: 'limitRefused',
+  pastedAtCeiling: 'atCeiling',
+  pastedCeilingRefused: 'ceilingRefused',
+} as const;
+
+export function pastedPlanOf(state: string | null): ReviewState | null {
+  return state != null && state in PASTED_PLAN
+    ? PASTED_PLAN[state as keyof typeof PASTED_PLAN]
+    : null;
+}
 
 export const REVIEW_STATES = [
   'review',
@@ -261,6 +288,8 @@ export const REVIEW_STATES = [
   'limitRefused',
   'overLimitRaised',
   'limitRefusedRaised',
+  'atCeiling',
+  'ceilingRefused',
   'adding',
   'contactsFailed',
   'contactsOffline',
@@ -279,6 +308,8 @@ export const PLAN_STATES = [
   'limitRefused',
   'overLimitRaised',
   'limitRefusedRaised',
+  'atCeiling',
+  'ceilingRefused',
 ] as const;
 /** Past the limit: before pressing, refused, and for someone who can't change the plan. */
 export const OVER_LIMIT_STATES = [
@@ -288,9 +319,13 @@ export const OVER_LIMIT_STATES = [
   'limitRefused',
   'overLimitRaised',
   'limitRefusedRaised',
+  'atCeiling',
+  'ceilingRefused',
 ] as const;
 /** sc-169213: past the limit while Soirely support has raised People per event, before Add and after it. */
 export const RAISED_STATES = ['overLimitRaised', 'limitRefusedRaised'] as const;
+/** sc-181860: past the 10,000 people any event can have (403 event_capacity_reached), where no plan lifts it, before Add and after it. */
+export const CEILING_STATES = ['atCeiling', 'ceilingRefused'] as const;
 /** Someone who can't change the plan: Ask an owner in the plan line's place. */
 export const ASK_OWNER_STATES = ['overLimitAsk', 'ownerAsked'] as const;
 
@@ -408,6 +443,15 @@ export function isIn<T extends string>(states: readonly T[], state: string | nul
   return state != null && (states as readonly string[]).includes(state);
 }
 
+export function pickedCount(start: ReviewState | null): number {
+  if (start === 'roomLeft') return PLAN_SAMPLES.roomLeft.picked;
+  if (isIn(RAISED_STATES, start)) return PLAN_RAISED.picked;
+  if (isIn(CEILING_STATES, start)) return PLAN_CEILING.picked.picked;
+  if (isIn(OVER_LIMIT_STATES, start)) return PLAN_SAMPLES.overLimit.picked;
+  if (start === 'over250') return 250;
+  return PICKED_COUNT;
+}
+
 export type Role = 'owner' | 'viewer' | 'staff';
 
 export function roleOf(state: GuestsState | null): Role {
@@ -475,11 +519,12 @@ const PHASE_LINE: Record<Phase, string> = {
 
 export function eventOf(state: GuestsState | null): string {
   if (state === 'draft' || state === 'paused') return OWN_SAMPLE[state];
+  if (draftNoticeOf(state) != null) return OWN_SAMPLE.draft;
   if (state === 'remindPaused') return OWN_SAMPLE.paused;
   if (isIn(PAST_DRAFT_STATES, state)) return PAST_DRAFT;
   if (state === 'draftLink' || state === 'pausedLink') return OWN_SAMPLE[LINK_PHASE[state]];
   if (isIn(EMPTY_PHASE_STATES, state)) return EMPTY_PHASE[state].event;
-  if (isIn(PLAN_STATES, state)) return PLAN.ireti;
+  if (isIn(PLAN_STATES, state) || pastedPlanOf(state) != null) return PLAN.ireti;
   return WEDDING;
 }
 
@@ -1842,6 +1887,13 @@ export function titleRowOf(state: GuestsState | null): { locale: 'en' | 'pt'; ex
   };
 }
 
+/** sc-185025: a Draft's notice above the list while it loads or has failed, as the app draws it, in English or in French. */
+export function draftNoticeOf(state: GuestsState | null): { locale: 'en' | 'fr' } | null {
+  if (state === 'draftLoading') return { locale: 'en' };
+  if (state === 'draftLoadingFr' || state === 'draftFailedFr') return { locale: 'fr' };
+  return null;
+}
+
 /** Whether Refreshing… is held on screen, as a cold or warm reload of a loaded list shows it (sc-71821). */
 export function refreshingAt(state: GuestsState | null): boolean {
   return state === 'refreshing' || state === 'refreshingPt';
@@ -1890,8 +1942,11 @@ export function areaStart(state: GuestsState | null): AreaStart {
     case 'changedFailed':
       return { ...base, looked: null, changeFails: 'failed' };
     case 'loading':
+    case 'draftLoading':
+    case 'draftLoadingFr':
       return { ...base, phase: 'loading' };
     case 'failed':
+    case 'draftFailedFr':
       return { ...base, phase: 'failed' };
     case 'offline':
     case 'offlinePt':

@@ -25,6 +25,7 @@ final readonly class ConversationList
         private Connection $connection,
         private GuestMessageRepository $guestMessageRepository,
         private GuestMessageSerialiser $guestMessageSerialiser,
+        private GuestConversationQuery $guestConversationQuery,
     ) {
     }
 
@@ -53,8 +54,37 @@ final readonly class ConversationList
         return ['waiting' => $needing('guest'), 'notMatched' => $needing('sender')];
     }
 
+    /** @return array{done: ?array{by: string, at: string}, triage: 'markDone'|'markWaiting'|null} */
+    public function guestTriage(string $eventId, string $guestId): array
+    {
+        $row = $this->guestConversationQuery->forGuest($eventId, $guestId);
+        if (null === $row) {
+            return ['done' => null, 'triage' => null];
+        }
+
+        $wroteAt = null === $row['wrote_at'] ? null : new DateTimeImmutable($row['wrote_at']);
+        $answeredAt = null === $row['answered_at'] ? null : new DateTimeImmutable($row['answered_at']);
+        $doneAt = null === $row['done_at'] ? null : new DateTimeImmutable($row['done_at']);
+        $done = self::personDone($wroteAt, $doneAt, $row['done_by_name']);
+
+        return [
+            'done' => $done,
+            'triage' => match (true) {
+                ConversationSection::Done === ConversationSection::ofPerson($wroteAt, $answeredAt, null) => null,
+                null === $done => 'markDone',
+                default => 'markWaiting',
+            },
+        ];
+    }
+
+    /** @return ?array{by: string, at: string} */
+    public function senderDone(string $eventId, string $sender): ?array
+    {
+        return $this->senders($eventId, false, $sender)[0]['done'] ?? null;
+    }
+
     /** @return array<string, array{by: string, at: DateTimeImmutable}> */
-    public function dones(string $eventId): array
+    private function dones(string $eventId): array
     {
         $rows = Type\vec(Type\shape(['conversation' => Type\string(), 'done_by_name' => Type\string(), 'done_at' => Type\string()]))->coerce(
             $this->connection->fetchAllAssociative('SELECT conversation, done_by_name, done_at FROM conversation_dones WHERE event_id = :event', ['event' => $eventId]),
@@ -66,49 +96,13 @@ final readonly class ConversationList
     /** @return list<array<string, mixed>> */
     private function guests(string $eventId, bool $addresses): array
     {
-        $done = $this->dones($eventId);
-        $rows = Type\vec(Type\shape([
-            'guest_id' => Type\string(),
-            'full_name' => Type\nullable(Type\string()),
-            'email' => Type\nullable(Type\string()),
-            'mobile' => Type\nullable(Type\string()),
-            'wrote_at' => Type\nullable(Type\string()),
-            'answered_at' => Type\nullable(Type\string()),
-            'channel' => Type\nullable(Type\string()),
-            'line' => Type\nullable(Type\string()),
-            'last_at' => Type\string(),
-        ]))->coerce($this->connection->fetchAllAssociative(<<<'SQL'
-            WITH people AS (
-                SELECT guest_id FROM inbound_messages WHERE event_id = :event AND guest_id IS NOT NULL
-                UNION
-                SELECT (chosen_guest_ids->>0)::uuid FROM guest_messages WHERE event_id = :event AND kind = :answer
-            )
-            SELECT g.id::text AS guest_id, g.full_name, g.email, g.mobile,
-                   (SELECT MAX(i.received_at) FROM inbound_messages i WHERE i.guest_id = g.id AND i.event_id = :event AND i.kind = :words)::text AS wrote_at,
-                   (SELECT MAX(m.created_at) FROM guest_messages m WHERE m.event_id = :event AND m.kind = :answer AND m.chosen_guest_ids->>0 = g.id::text)::text AS answered_at,
-                   latest.channel, latest.line, latest.at::text AS last_at
-              FROM people p
-              JOIN guests g ON g.id = p.guest_id AND g.removed_at IS NULL
-              CROSS JOIN LATERAL (
-                  SELECT * FROM (
-                      SELECT i.channel, i.body AS line, i.received_at AS at, i.id::text AS id
-                        FROM inbound_messages i
-                       WHERE i.guest_id = g.id AND i.event_id = :event
-                      UNION ALL
-                      SELECT 'page', m.body, m.created_at, m.id::text
-                        FROM guest_messages m
-                       WHERE m.event_id = :event AND m.kind = :answer AND m.chosen_guest_ids->>0 = g.id::text
-                  ) items
-                  ORDER BY at DESC, id DESC
-                  LIMIT 1
-              ) latest
-            SQL, ['event' => $eventId, 'answer' => GuestMessageKind::Answer->value, 'words' => InboundKind::Message->value]));
-
-        return Vec\map($rows, static function (array $row) use ($done, $addresses): array {
+        return Vec\map($this->guestConversationQuery->forList($eventId), static function (array $row) use ($addresses): array {
+            $kind = InboundKind::tryFrom($row['kind'] ?? '');
+            $tap = true === $kind?->isWhatsAppAnswer();
             $key = 'guest:' . $row['guest_id'];
-            $mark = $done[$key] ?? null;
+            $doneAt = null === $row['done_at'] ? null : new DateTimeImmutable($row['done_at']);
             $wroteAt = null === $row['wrote_at'] ? null : new DateTimeImmutable($row['wrote_at']);
-            $section = ConversationSection::ofPerson($wroteAt, null === $row['answered_at'] ? null : new DateTimeImmutable($row['answered_at']), $mark['at'] ?? null);
+            $section = ConversationSection::ofPerson($wroteAt, null === $row['answered_at'] ? null : new DateTimeImmutable($row['answered_at']), $doneAt);
 
             return [
                 'key' => $key,
@@ -118,16 +112,17 @@ final readonly class ConversationList
                 ...($addresses ? ['address' => $row['email'] ?? $row['mobile']] : []),
                 'channel' => $row['channel'],
                 'firstLine' => self::firstLine($row['line'] ?? ''),
-                'at' => self::atom(null !== $wroteAt && ConversationSection::NeedsYou === $section ? $wroteAt : new DateTimeImmutable($row['last_at'])),
+                ...$tap ? ['tap' => ['answer' => $row['line'], 'recorded' => InboundKind::TapReply === $kind]] : [],
+                'at' => self::atom(!$tap && null !== $wroteAt && ConversationSection::NeedsYou === $section ? $wroteAt : new DateTimeImmutable($row['last_at'])),
                 'section' => $section->value,
                 'tag' => null,
-                'done' => self::done(ConversationSection::Done === $section && null !== $mark && null !== $wroteAt && $mark['at'] >= $wroteAt ? $mark : null),
+                'done' => self::personDone($wroteAt, $doneAt, $row['done_by_name']),
             ];
         });
     }
 
-    /** @return list<array<string, mixed>> */
-    private function senders(string $eventId, bool $addresses): array
+    /** @return list<array{key: string, kind: string, senderId: string, address?: string, channel: string, firstLine: string, at: string, section: string, tag: string, done: ?array{by: string, at: string}}> */
+    private function senders(string $eventId, bool $addresses, ?string $sender = null): array
     {
         $done = $this->dones($eventId);
         $rows = Type\vec(Type\shape([
@@ -142,8 +137,9 @@ final readonly class ConversationList
                    i.sender, i.channel, i.body AS line, i.received_at::text AS wrote_at
               FROM inbound_messages i
              WHERE i.event_id = :event AND i.guest_id IS NULL
+               AND (CAST(:sender AS TEXT) IS NULL OR i.sender = :sender)
              ORDER BY i.sender, i.received_at DESC, i.id DESC
-            SQL, ['event' => $eventId]));
+            SQL, ['event' => $eventId, 'sender' => $sender]));
 
         return Vec\map($rows, static function (array $row) use ($done, $addresses): array {
             $key = 'sender:' . $row['first_id'];
@@ -161,7 +157,7 @@ final readonly class ConversationList
                 'at' => self::atom($wroteAt),
                 'section' => $section->value,
                 'tag' => 'notMatched',
-                'done' => self::done(ConversationSection::Done === $section ? $mark : null),
+                'done' => self::personDone($wroteAt, $mark['at'] ?? null, $mark['by'] ?? null),
             ];
         });
     }
@@ -204,6 +200,14 @@ final readonly class ConversationList
     private static function firstLine(string $body): string
     {
         return Iter\first(Vec\filter(Vec\map(Str\split($body, "\n"), Str\trim(...)), static fn (string $line): bool => '' !== $line)) ?? '';
+    }
+
+    /** @return ?array{by: string, at: string} */
+    private static function personDone(?DateTimeImmutable $wroteAt, ?DateTimeImmutable $doneAt, ?string $by): ?array
+    {
+        return null !== $doneAt && null !== $by && ConversationSection::isMarkedDone($wroteAt, $doneAt)
+            ? ['by' => $by, 'at' => self::atom($doneAt)]
+            : null;
     }
 
     /** @param ?array{by: string, at: DateTimeImmutable} $mark */

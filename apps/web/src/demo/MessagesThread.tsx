@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useId, useState } from 'react';
+import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useState } from 'react';
 
 import { offButton } from '../offButton.ts';
 import { Glyph } from '../components/Glyph.tsx';
@@ -13,6 +13,7 @@ import {
   type Out,
   type Sched,
   ANSWERS,
+  WROTE_AGAIN,
   HELD_TOO_LONG,
   MATCHES,
   MW,
@@ -35,6 +36,7 @@ import {
   freshId,
   guestOf,
   isFixedThread,
+  answeredOf,
   isGuest,
   isSched,
   listed,
@@ -49,6 +51,7 @@ import {
   toldWords,
   wentOnOf,
   whoOf,
+  FOLLOW_REFUSED_FOCUS,
 } from './messages.ts';
 import { Composer, ComposePane, ResendCard } from './MessagesCompose.tsx';
 import { NoManage, SentToHead, SentToThread } from './MessagesSentTo.tsx';
@@ -106,6 +109,7 @@ import { useStopWriting } from './MessagesStop.tsx';
 import { Receipt, StreamItems } from './MessagesStream.tsx';
 import { TapLines } from './MessagesTap.tsx';
 import { BellRow, MessagesBell } from './MessagesBell.tsx';
+import { ConversationHeader } from '../routes/app/events/ConversationHeader.tsx';
 import { BubbleBones } from './MessagesBones.tsx';
 import { AskOwner } from './MessagesWaits.tsx';
 import { newestInView } from '../newestInView.ts';
@@ -187,6 +191,7 @@ export function MiniComposer({
   const { act, focus, inbox, whyOff: closed, to: event } = useInbox();
   const nobody = follows === 0;
   const whyOff = closed ?? (nobody ? FOLLOW_GONE_ID : undefined);
+  const kept = nobody && thread === 'parking' ? inbox.followRefused?.text : undefined;
 
   if (!event.manage) return <NoManage />;
 
@@ -209,6 +214,17 @@ export function MiniComposer({
 
   return (
     <div className="mg-mini">
+      {kept != null && (
+        <p
+          className="desk-error mg-follow-refused"
+          role="alert"
+          tabIndex={-1}
+          data-focus={FOLLOW_REFUSED_FOCUS}
+        >
+          <Glyph name="alert" size={15} weight={2.2} />
+          {MW.noFollowUpRecipients}
+        </p>
+      )}
       {follows == null && (
         <div className="mg-mini-to">
           <span>{MW.to}</span>
@@ -227,16 +243,28 @@ export function MiniComposer({
         </div>
       )}
       <div className="mg-mini-row">
-        <input
-          className="mg-mini-field"
-          placeholder={placeholder}
-          aria-label={placeholder}
-          aria-describedby={whyOff}
-          data-focus="follow"
-          disabled={whyOff != null}
-          value=""
-          onChange={(event) => open(event.target.value, false)}
-        />
+        {kept == null ? (
+          <input
+            className="mg-mini-field"
+            placeholder={placeholder}
+            aria-label={placeholder}
+            aria-describedby={whyOff}
+            data-focus="follow"
+            disabled={whyOff != null}
+            value=""
+            onChange={(event) => open(event.target.value, false)}
+          />
+        ) : (
+          <textarea
+            className="mg-mini-field is-kept"
+            aria-label={placeholder}
+            aria-describedby={whyOff}
+            data-focus="follow"
+            disabled
+            readOnly
+            value={kept}
+          />
+        )}
         <button
           type="button"
           className="mg-send is-off"
@@ -274,17 +302,10 @@ export function Head({
   action?: ReactNode;
 }) {
   return (
-    <header className="mg-head">
-      {lead}
-      <div className="mg-head-words">
-        <h2 tabIndex={-1} data-focus="heading">
-          {title}
-        </h2>
-        {line !== '' && <p>{line}</p>}
-      </div>
+    <ConversationHeader lead={lead} title={title} line={line}>
       {action}
       <MessagesBell />
-    </header>
+    </ConversationHeader>
   );
 }
 
@@ -350,6 +371,9 @@ function GuestThread({
   const name = guest?.name ?? match?.name ?? (unaddressed ? NW.unknownSender : UNKNOWN.address);
   const reader = readerOf(state)?.name ?? READER;
   const answers = inbox.answers[id] ?? [];
+  const answered = answeredOf(inbox, id);
+  const againAfter = guest == null ? undefined : inbox.wroteAgain?.[id as GuestId];
+  const again = guest == null ? undefined : WROTE_AGAIN[id as GuestId];
   const doneAt = inbox.doneAt[id];
   const toldBy = guest?.toldBy ?? 'email';
   const stop = useStopWriting(id, state);
@@ -364,14 +388,15 @@ function GuestThread({
     if (!doneFail.fails()) onDone(id);
   };
   useEffect(() => {
-    onSortKey((one) => one === id && (done ? waitFail.fails() : doneFail.fails()));
+    onSortKey((one) => one === id && !answered && (done ? waitFail.fails() : doneFail.fails()));
     return () => {
       onSortKey(null);
     };
   });
+  const french = kase?.frenchActions === true;
   const change = (
     <button type="button" className="desk-text" onClick={() => setPicking(true)}>
-      {MW.changeGuest}
+      {french ? NW.changeGuestFr : MW.changeGuest}
     </button>
   );
   const action =
@@ -387,10 +412,10 @@ function GuestThread({
           onClick={markDone}
         >
           <Glyph name="tick" size={17} weight={2.3} />
-          {MW.markAsDone}
+          {french ? NW.markAsDoneFr : MW.markAsDone}
         </button>
       </>
-    ) : !to.manage ? null : done ? (
+    ) : !to.manage || answered ? null : done ? (
       <button
         type="button"
         className="desk-text"
@@ -567,13 +592,23 @@ function GuestThread({
         )}
         {kase?.extras != null && <NoticeExtras extras={kase.extras} name={name} />}
         {answers.map((answer, index) => (
-          <HostBubble
-            key={index}
-            body={answer.text}
-            bits={answerBits(answer, toldBy, reader)}
-            look={answer.stage === 'sending' ? 'arriving' : 'sent'}
-          />
+          <Fragment key={index}>
+            {index === againAfter && again != null && guest != null && (
+              <GuestBubble text={again} bits={whereBits(guest.where, NOW)} />
+            )}
+            <HostBubble
+              body={answer.text}
+              bits={answerBits(answer, toldBy, reader)}
+              look={answer.stage === 'sending' ? 'arriving' : 'sent'}
+            />
+          </Fragment>
         ))}
+        {againAfter != null && againAfter >= answers.length && again != null && guest != null && (
+          <GuestBubble
+            text={again}
+            bits={whereBits(guest.where, inbox.fresh === id ? MW.now : NOW)}
+          />
+        )}
         {done && doneAt != null && (
           <SystemLine glyph="tick">{filled(MW.doneBy, { name: reader, time: doneAt })}</SystemLine>
         )}

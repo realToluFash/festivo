@@ -67,6 +67,7 @@ export const W = {
   sending: 'Sending…',
   whoItReached: 'Who it reached',
   noRecipientsLeft: 'No recipients remain on the guest list',
+  noFollowUpRecipients: 'There is nobody left to send a follow-up to.',
   failed: 'Nothing was sent. There is no connection; your message is still here.',
   nothingWasSent: 'Nothing was sent',
   tryAgain: 'Try again',
@@ -277,7 +278,6 @@ export const say = {
   where: (where: string, text: string) => `${where} · ${text}`,
   automaticRow: (name: string) => `Automatic · ${name}`,
   notReached: (count: number) => `Not reached · ${count}`,
-  didntGetIt: (count: number) => `${count} people didn’t get it`,
   doneBy: (name: string, time: string) =>
     `Done by ${name} at ${time}. It comes back to Needs you if they write again.`,
   doneByShort: (name: string) => `Done by ${name}`,
@@ -388,6 +388,7 @@ export const say = {
   changeToName: (name: string) => `To ${name}`,
   sendingTo: (count: number) => `Sending to ${count} guests.`,
   guestsCount: (count: number) => `${count} guests`,
+  guestsAffected: (count: number) => `${count} ${count === 1 ? 'guest' : 'guests'} affected`,
   sendingToName: (name: string) => `Sending to ${name}.`,
   pausedFor: (event: string) =>
     `${event} is paused for now. Your hosts will tell you when it is back on.`,

@@ -201,7 +201,7 @@ describe('the audit log’s states (sc-611)', () => {
 
   it('writes Made Ireti at 40 live as the spec has it', () => {
     expect(detail('detail')).toEqual({
-      When: 'Saturday, Oct 17, 2026 at 09:12:44 WAT',
+      When: 'Saturday, Oct 17, 2026 at 09:12:44 BST',
       Who: 'Folake Adeyemi · folake@ire.events',
       What: 'Made Ireti at 40 live',
       On: 'Ireti at 40',

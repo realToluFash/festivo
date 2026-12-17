@@ -459,9 +459,9 @@ export function textRoster(state: string): TextRoster | null {
     case 'bulkCheck':
       return list({ checking: true });
     case 'bulkCheckShort':
-      return list({ checking: true, credits: 150 });
+      return list({ checking: true, credits: 20 });
     case 'bulkCheckAsk':
-      return list({ checking: true, credits: 150, billing: false });
+      return list({ checking: true, credits: 20, billing: false });
     case 'bulkCheckQuiet':
       return list({ checking: true, quiet: true });
     case 'bulkSending':
@@ -469,7 +469,7 @@ export function textRoster(state: string): TextRoster | null {
     case 'bulkResult':
       return pressedTo(BALANCE, false, sentOn);
     case 'bulkHeld':
-      return pressedTo(150, false);
+      return pressedTo(20, false);
     case 'bulkQuiet':
       return pressedTo(BALANCE, true);
     case 'bulkNone':

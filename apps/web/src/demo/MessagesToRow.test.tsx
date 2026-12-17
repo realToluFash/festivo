@@ -117,8 +117,16 @@ describe('New message’s To row with Assistant before the bell (sc-162660)', ()
     expect(within(row).getByText('O assistente não está disponível neste momento.')).toBeDefined();
   });
 
-  it('shows no Assistant in the row without ?assistant=, as before', SLOW, async () => {
+  it('shows Assistant before the bell without ?assistant=, as the product does', SLOW, async () => {
     const row = await toRow(`${AT}?state=toRowAll`);
+    const assistant = within(row).getByRole('button', { name: 'Assistant' });
+    const bell = within(row).getByRole('button', { name: /^Notifications/u });
+
+    expect(follows(assistant, bell)).toBe(true);
+  });
+
+  it('shows no Assistant with ?assistant=off', SLOW, async () => {
+    const row = await toRow(`${AT}?state=toRowAll&assistant=off`);
 
     expect(within(row).queryByRole('button', { name: 'Assistant' })).toBeNull();
   });

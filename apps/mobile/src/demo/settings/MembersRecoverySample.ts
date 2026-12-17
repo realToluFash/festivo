@@ -19,7 +19,7 @@ export const RECOVERY_WORDS = {
 export interface RecoverySample {
   id: string;
   provedPhone: boolean;
-  /** The sample's wall clock in Lagos, as the other deadlines are. */
+  /** The sample's wall clock in London, as the other deadlines are. */
   asked: string;
 }
 

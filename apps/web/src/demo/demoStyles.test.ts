@@ -209,7 +209,6 @@ const SHARED: readonly Family[] = [
       'messagesPreview.css',
       'messagesScheduled.css',
       'messagesSms.css',
-      'messagesTap.css',
       'messagesTo.css',
       'messagesWaits.css',
     ],

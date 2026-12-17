@@ -47,6 +47,7 @@ import { InvalidInvitation } from './InvalidInvitation.tsx';
 import { AskAgain } from './AskAgain.tsx';
 import { Programme } from './Programme.tsx';
 import { YourTable } from './YourTable.tsx';
+import { GuestHostMessages } from './GuestHostMessages.tsx';
 import { useHubTopics } from '../app/events/useHubTopics.ts';
 import {
   KITCHEN_SAVED_ID,
@@ -131,7 +132,12 @@ type Load =
 type StepFrom = 'answer' | 'changing' | 'link';
 
 type View =
-  | { kind: 'answer'; busy: GuestAnswer | null; note: 'unsent' | 'notSentTap' | null }
+  | {
+      kind: 'answer';
+      fromLink?: true;
+      busy: GuestAnswer | null;
+      note: 'unsent' | 'notSentTap' | null;
+    }
   | { kind: 'link'; picked: GuestAnswer; busy: boolean; failed: boolean }
   | { kind: 'withYou'; from: StepFrom }
   | {
@@ -298,11 +304,11 @@ function focused(): { on: string | null; was: Element } | null {
 }
 
 /** The guest's own page in A · The cover card (sc-1526). Opening it records nothing; only an answer sent does (sc-1439). */
-export function Invitation() {
+export function Invitation({ fromWhatsApp = false }: { fromWhatsApp?: boolean }) {
   const token = useOutletContext<string>();
   const [search] = useSearchParams();
-  const [linked] = useState(
-    () => GUEST_ANSWERS.find((one) => one === search.get('answer')) ?? null,
+  const [linked] = useState(() =>
+    fromWhatsApp ? 'coming' : (GUEST_ANSWERS.find((one) => one === search.get('answer')) ?? null),
   );
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -348,7 +354,7 @@ export function Invitation() {
 
   if (load.kind === 'loading') return <PageLoading />;
 
-  return <Card token={token} first={load.page} linked={linked} />;
+  return <Card token={token} first={load.page} linked={linked} whatsAppLink={fromWhatsApp} />;
 }
 
 export function PageUnreachable({ retrying, onRetry }: { retrying: boolean; onRetry: () => void }) {
@@ -483,12 +489,14 @@ export function Card({
   token,
   first,
   linked = null,
+  whatsAppLink = false,
   preview = null,
 }: {
   token: string;
   first: GuestPage;
   /** The answer an answer link in the invitation email carries (sc-1291): chosen, and recorded only once confirmed. */
   linked?: GuestAnswer | null;
+  whatsAppLink?: boolean;
   preview?: { onClose: () => void } | null;
 }) {
   const { t } = useTranslation();
@@ -623,9 +631,10 @@ export function Card({
         companions,
         me == null ? null : needsOf(me),
         unnamed,
-        link,
+        link && !whatsAppLink,
         whatsApp,
         household && answer !== 'maybe' ? coming && party.own : null,
+        link && whatsAppLink,
       )
       .then(
         (next) => {
@@ -700,7 +709,7 @@ export function Card({
   function whoNext(): void {
     if (view.kind !== 'answer' && view.kind !== 'changing') return;
     if (view.busy != null) return;
-    const from = view.kind;
+    const from = view.kind === 'answer' && view.fromLink === true ? 'link' : view.kind;
     if (from === 'answer') markStarted(token);
     if (householdReply(party) === 'coming') {
       toKitchen(from);
@@ -783,7 +792,7 @@ export function Card({
     if (answer === 'coming') {
       markStarted(token);
       if (asksWho(party)) {
-        setView({ kind: 'answer', busy: null, note: null });
+        setView({ kind: 'answer', fromLink: true, busy: null, note: null });
         focus('whoHead');
       } else if (hasStep(party)) {
         setView({ kind: 'withYou', from: 'link' });
@@ -1586,6 +1595,11 @@ export function Card({
             onKitchenAfter={kitchenAfter}
           />
           {comingBack}
+          <GuestHostMessages
+            page={page}
+            hosts={hosts}
+            token={preview == null ? token : undefined}
+          />
           {page.calendar != null && <AddToCalendar calendar={page.calendar} />}
         </div>
       )}
@@ -1655,6 +1669,14 @@ export function Card({
           {tell.kind === 'card' && (view.kind === 'recorded' || view.kind === 'closed') && (
             <YourTable page={page} />
           )}
+          {tell.kind === 'card' &&
+            (view.kind === 'answer' || view.kind === 'recorded' || view.kind === 'closed') && (
+              <GuestHostMessages
+                page={page}
+                hosts={hosts}
+                token={preview == null ? token : undefined}
+              />
+            )}
           {tell.kind === 'card' && forTheDay(page, view) && page.checkInCode != null && (
             <DoorCode qrSvg={page.checkInCode.qrSvg} line={t(doorLine(page))} />
           )}

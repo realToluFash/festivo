@@ -197,7 +197,7 @@ export function dateFor(person: PreviewPerson): string {
 export function coverFor(person: PreviewPerson): string {
   const day = eventDay(person, { weekday: 'short', month: 'short', day: 'numeric' });
 
-  return `${day} · ${writtenTime('18:00', person.language)} · The Landmark`;
+  return `${day} · ${writtenTime('18:00', person.language)} · The Ashcombe Rooms`;
 }
 
 const FILL: Record<Token, (person: PreviewPerson) => string> = {

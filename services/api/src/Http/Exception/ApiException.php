@@ -6,6 +6,7 @@ namespace App\Http\Exception;
 
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
+use App\Enum\Plan;
 use App\Enum\PlanFeature;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -58,9 +59,11 @@ class ApiException extends RuntimeException
         return new self(ErrorCode::PermissionRequired, 'access.permission_required', [], null, [], ['permission' => $permission->value, ...$members], ['{permission}' => $permission->value]);
     }
 
-    public static function planRequired(PlanFeature $feature): self
+    public static function planRequired(PlanFeature $feature, ?Plan $availableOn = null): self
     {
-        return new self(ErrorCode::PlanRequired, 'access.plan_required', [], null, [], ['feature' => $feature->value]);
+        $members = ['feature' => $feature->value, ...(null === $availableOn ? [] : ['availableOn' => $availableOn->value])];
+
+        return new self(ErrorCode::PlanRequired, 'access.plan_required', [], null, [], $members);
     }
 
     public static function twoFactorRequired(Permission $permission): self
@@ -75,7 +78,7 @@ class ApiException extends RuntimeException
     }
 
     /** A 429 that names the minute the window ends, in UTC and saying so: its key has {time}, and {hour} for the article es and pt agree with it. */
-    public static function tooManyAttempts(string $refusal, DateTimeImmutable $windowEnd): self
+    public static function tooManyAttempts(string $refusal, DateTimeImmutable $windowEnd, ?DateTimeImmutable $now = null): self
     {
         $minute = self::statedMinute($windowEnd)->setTimezone(new DateTimeZone('UTC'));
 
@@ -84,7 +87,7 @@ class ApiException extends RuntimeException
             $refusal,
             [],
             null,
-            ['Retry-After' => (string) self::secondsUntil($windowEnd)],
+            ['Retry-After' => (string) self::secondsUntil($windowEnd, $now)],
             [],
             ['{time}' => $minute->format('H:i') . ' UTC', '{hour}' => (int) $minute->format('G')],
         );
@@ -136,8 +139,8 @@ class ApiException extends RuntimeException
     }
 
     /** One past the window's end: a fixed window still counts its hits at the end second itself. */
-    private static function secondsUntil(DateTimeImmutable $moment): int
+    private static function secondsUntil(DateTimeImmutable $moment, ?DateTimeImmutable $now = null): int
     {
-        return Math\maxva(1, $moment->getTimestamp() - new DateTimeImmutable()->getTimestamp() + 1);
+        return Math\maxva(1, $moment->getTimestamp() - ($now ?? new DateTimeImmutable())->getTimestamp() + 1);
     }
 }

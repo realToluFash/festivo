@@ -43,9 +43,12 @@ import {
 import {
   ASK_OWNER_STATES,
   type AddState,
+  CEILING_STATES,
   OVER_LIMIT_STATES,
   RAISED_STATES,
   type PastedState,
+  pastedPlanOf,
+  pickedCount,
   type ReviewRow,
   type ReviewState,
   START_COUNTRY,
@@ -67,6 +70,8 @@ import {
 } from './GuestsModel.ts';
 import { Amber, AmberChoices, AmberLine } from '../../components/Amber.tsx';
 import { DoneLine } from './GuestsParts.tsx';
+import { liftLine, lifterOf } from '../limitReached/planLift.ts';
+import { CEILING } from '../limitReached/limitRules.ts';
 import { GreetAsField } from './GuestGreetAs.tsx';
 import { LanguageField } from './GuestLanguage.tsx';
 import {
@@ -76,6 +81,7 @@ import {
   PICKED,
   PICKED_COUNT,
   PLAN,
+  PLAN_CEILING,
   PLAN_RAISED,
   PLAN_SAMPLES,
   type SampleGuest,
@@ -721,12 +727,11 @@ function PlanWay({ asks, asked, onAsk }: { asks: boolean; asked: boolean; onAsk:
   );
 }
 
-function pickedCount(start: ReviewState | null): number {
-  if (start === 'roomLeft') return PLAN_SAMPLES.roomLeft.picked;
-  if (isIn(RAISED_STATES, start)) return PLAN_RAISED.picked;
-  if (isIn(OVER_LIMIT_STATES, start)) return PLAN_SAMPLES.overLimit.picked;
-  if (start === 'over250') return 250;
-  return PICKED_COUNT;
+/** The count under the wall's title: the plan's, support's raise, or the ceiling's, which names no plan. */
+function figureOf(after: number, raised: boolean, ceiling: boolean): string {
+  if (raised) return say.peopleOfRaised(after);
+  if (ceiling) return say.peopleOfCeiling(after);
+  return say.peopleOf(after);
 }
 
 function Stepper({
@@ -855,8 +860,9 @@ export function ReviewList({
   const [failed, setFailed] = useState<'failed' | 'offline' | null>(
     start === 'contactsFailed' ? 'failed' : start === 'contactsOffline' ? 'offline' : null,
   );
+  const limitAt = pasted == null ? start : pastedPlanOf(pasted.start);
   const [refused, setRefused] = useState(
-    start === 'limitRefused' || start === 'limitRefusedRaised',
+    limitAt === 'limitRefused' || limitAt === 'limitRefusedRaised' || limitAt === 'ceilingRefused',
   );
   const [choosing, setChoosing] = useState<string | null>(
     start === 'chooseNumber' ? 'kofi' : pasted?.start === 'pastedTwo' ? AUNTY_BISI : null,
@@ -864,24 +870,36 @@ export function ReviewList({
   const [discarding, setDiscarding] = useState(
     start === 'contactsDiscard' || pasted?.start === 'pastedDiscard',
   );
-  const asks = isIn(ASK_OWNER_STATES, start);
-  const [asked, setAsked] = useState(start === 'ownerAsked');
+  const asks = isIn(ASK_OWNER_STATES, limitAt);
+  const [asked, setAsked] = useState(limitAt === 'ownerAsked');
   const fields = useRef<Partial<Record<string, TextInputInstance | null>>>({});
   const cards = useRef<Partial<Record<string, ViewInstance | null>>>({});
   const scroll = useRef<ScrollViewInstance>(null);
   const problems = reviewProblems(rows);
-  const raised = isIn(RAISED_STATES, start);
+  const raised = isIn(RAISED_STATES, limitAt);
+  const ceiling = isIn(CEILING_STATES, limitAt);
   const sample =
-    start === 'roomLeft'
+    limitAt === 'roomLeft'
       ? PLAN_SAMPLES.roomLeft
       : raised
         ? PLAN_RAISED
-        : isIn(OVER_LIMIT_STATES, start)
-          ? PLAN_SAMPLES.overLimit
-          : null;
-  const limit = raised ? PLAN_RAISED.limit : PLAN.limit;
+        : ceiling
+          ? read != null
+            ? PLAN_CEILING.pasted
+            : PLAN_CEILING.picked
+          : isIn(OVER_LIMIT_STATES, limitAt)
+            ? read != null
+              ? PLAN_SAMPLES.pasted
+              : PLAN_SAMPLES.overLimit
+            : null;
+  const limit = raised ? PLAN_RAISED.limit : ceiling ? CEILING : PLAN.limit;
   const places = rows.reduce((sum, row) => sum + row.places, 0) + (sample?.places ?? 0);
   const plan = sample == null ? null : planRoom(sample.listed, count + places, limit);
+  /** sc-181860: the lowest plan with room for them all, named after the ways past; a raised limit and the ceiling name none. */
+  const lift =
+    plan == null || raised || ceiling
+      ? null
+      : liftLine('people', lifterOf('people', 'free', plan.after));
 
   useEffect(() => {
     if (!adding || start === 'adding') return;
@@ -948,15 +966,19 @@ export function ReviewList({
         {pressed && problems.fix > 0 && <AlertLine text={say.fixRows(problems.fix)} />}
         {plan != null && !plan.over && <RoomLeft room={plan.room} />}
         {plan?.over === true && (
-          <Amber title={raised ? say.raisedTitle : W.planAllows} testID="guests.review.limit">
+          <Amber
+            title={raised ? say.raisedTitle : ceiling ? say.ceilingTitle : W.planAllows}
+            testID="guests.review.limit"
+          >
             {raised && <AmberLine ink text={say.raisedUntil} />}
             <Text size={14} weight="medium" style={[styles.secondary, styles.figures]}>
-              {raised ? say.peopleOfRaised(plan.after) : say.peopleOf(plan.after)}
+              {figureOf(plan.after, raised, ceiling)}
             </Text>
             <AmberLine ink text={say.makeRoom(sample?.listed ?? 0, plan.after - limit)} />
             <AmberLine ink text={`· ${W.removeRows}`} />
             <AmberLine ink text={`· ${W.removeOnWeb}`} />
-            <PlanWay asks={asks} asked={asked} onAsk={() => setAsked(true)} />
+            {lift != null && <AmberLine ink text={lift} />}
+            {!ceiling && <PlanWay asks={asks} asked={asked} onAsk={() => setAsked(true)} />}
           </Amber>
         )}
         {adding ? (
@@ -1069,7 +1091,13 @@ export function ReviewList({
                         companions={places}
                         listed={sample?.listed ?? 0}
                         raised={raised}
-                        way={<PlanWay asks={asks} asked={asked} onAsk={() => setAsked(true)} />}
+                        ceiling={ceiling}
+                        lift={lift}
+                        way={
+                          ceiling ? null : (
+                            <PlanWay asks={asks} asked={asked} onAsk={() => setAsked(true)} />
+                          )
+                        }
                       />
                       <Pill
                         label={W.backToList}
@@ -1277,6 +1305,8 @@ function Refused({
   companions,
   listed,
   raised,
+  ceiling,
+  lift,
   way,
 }: {
   after: number;
@@ -1284,6 +1314,8 @@ function Refused({
   companions: number;
   listed: number;
   raised: boolean;
+  ceiling: boolean;
+  lift: string | null;
   way: ReactNode;
 }) {
   const notAdded = say.notAddedLine(people, companions, listed);
@@ -1296,11 +1328,12 @@ function Refused({
       </Text>
       {raised && <ContactsRaisedDetails title={say.raisedTitle} line={say.raisedUntil} />}
       <Text size={14} weight="medium" style={[styles.secondary, styles.figures]}>
-        {raised ? say.peopleOfRaised(after) : say.peopleOf(after)}
+        {figureOf(after, raised, ceiling)}
       </Text>
       <DoneLine text={W.listKept} size={14.5} />
       <AmberLine ink text={`· ${W.removeRows}`} />
       <AmberLine ink text={`· ${W.removeOnWeb}`} />
+      {lift != null && <AmberLine ink text={lift} />}
       {way}
     </View>
   );

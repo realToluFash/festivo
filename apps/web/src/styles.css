@@ -6486,7 +6486,8 @@ button.members-row {
 }
 
 .auth-column-wide {
-  max-width: 960px;
+  align-items: center;
+  max-width: none;
 }
 
 .auth-column h1 {

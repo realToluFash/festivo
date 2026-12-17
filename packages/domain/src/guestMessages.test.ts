@@ -5,6 +5,7 @@ import type { NotSentReason } from '@soirely/api-client';
 import {
   type GuestMessageState,
   bounceKey,
+  clearRestoredFollowUp,
   closedOf,
   conversationsOf,
   creditsUseKey,
@@ -27,6 +28,25 @@ import {
   untoldKeys,
   whatsAppFailed,
 } from './guestMessages.ts';
+
+describe('clearRestoredFollowUp', () => {
+  const refusal = { body: 'Use the west gate.', words: 'Nobody left.', readAfter: 2 };
+  const refused = new Map([
+    ['first', refusal],
+    ['other', refusal],
+  ]);
+
+  it('keeps the refusal on reads started before it and on a fresh zero count', () => {
+    expect(clearRestoredFollowUp(refused, { id: 'first', followUpRecipients: 1 }, 2)).toBe(refused);
+    expect(clearRestoredFollowUp(refused, { id: 'first', followUpRecipients: 0 }, 3)).toBe(refused);
+  });
+
+  it('clears only the restored conversation when a fresh read has recipients', () => {
+    expect(clearRestoredFollowUp(refused, { id: 'first', followUpRecipients: 1 }, 3)).toEqual(
+      new Map([['other', refusal]]),
+    );
+  });
+});
 
 describe('closedOf', () => {
   const now = new Date('2026-11-25T12:00:00Z');

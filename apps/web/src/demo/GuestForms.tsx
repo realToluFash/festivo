@@ -20,6 +20,7 @@ import {
   dayOf,
   greetAsLength,
   linesOf,
+  namedIn,
   phoneShown,
   placeName,
   placesTo,
@@ -274,6 +275,7 @@ function CompanionFields({
           at,
         );
   const shownAt = (at: number) => {
+    if (values.companions[at]?.erased === true) return GW.erasedGuest;
     const name = values.companions[at]?.name.trim() ?? '';
 
     return name !== ''
@@ -339,7 +341,7 @@ function CompanionFields({
             </button>
           </div>
           <p className="gs-count" id={`${id}-named`}>
-            {GW.namedOf(values.companions.filter((one) => one.name.trim() !== '').length, count)}
+            {GW.namedOf(namedIn(values.companions), count)}
           </p>
         </div>
         {refused != null && (
@@ -417,12 +419,14 @@ function CompanionFields({
                 <input
                   type="text"
                   value={companion.name}
-                  placeholder={placeholder(at)}
+                  readOnly={companion.erased === true}
+                  placeholder={companion.erased === true ? GW.erasedGuest : placeholder(at)}
                   spellCheck={false}
                   data-focus={`companion-${at}`}
                   aria-label={GW.companionName(at + 1, count)}
                   aria-describedby={stays ? `${id}-stays-${at}` : undefined}
                   onChange={(event) => {
+                    if (companion.erased === true) return;
                     setRefused(null);
                     setRefusedAt(null);
                     onChange({
@@ -439,12 +443,16 @@ function CompanionFields({
                   className="desk-text gs-remove"
                   data-focus={`remove-${at}`}
                   aria-describedby={removeRefused ? householdError : undefined}
-                  aria-label={removePlaceName(
-                    host,
-                    values.companions.map((one) => one.name),
-                    at,
-                    shown,
-                  )}
+                  aria-label={
+                    companion.erased === true
+                      ? GW.removeNamed(shown)
+                      : removePlaceName(
+                          host,
+                          values.companions.map((one) => one.name),
+                          at,
+                          shown,
+                        )
+                  }
                   onClick={() => {
                     const after = removeCompanion(values, at);
 

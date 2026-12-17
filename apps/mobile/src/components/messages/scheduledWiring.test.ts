@@ -80,7 +80,7 @@ describe('a Scheduled message while its event is paused', () => {
 describe('the ten seconds on the message (qa4, #129149)', () => {
   it('keeps the time under the bubble while it counts down', () => {
     expect(page).toMatch(
-      /countingDown\(one\)\s*\? \{ line: laterParts\(one\.sentAt, event\.timeZone\)\.time \}/,
+      /countingDown\(one\)\s*\? \{\s*line: laterParts\(unconfirmed\.get\(one\.id\)\?\.snapshot\.sentAt \?\? one\.sentAt, event\.timeZone\)\s*\.time,\s*\}/,
     );
     expect(page).toMatch(
       /const shownProgress =\s*shown == null \? null : countingDown\(shown\) \? \(\s*<CountingOn/,

@@ -31,6 +31,7 @@ export interface GuestConversationRow extends ConversationRowBase {
   address?: string | null;
   channel: InboundChannel | null;
   firstLine: string;
+  tap?: WhatsAppTap;
   tag: null;
 }
 
@@ -81,9 +82,25 @@ export interface HostsAnswer {
   sentBy: string;
   at: string;
   deliveries: GuestMessageDelivery[];
+  pageSeenAt?: string | null;
 }
 
-export type ConversationItem = TheirWords | HostsAnswer;
+export interface WhatsAppTap {
+  answer: 'notComing' | 'maybe';
+  recorded: boolean;
+}
+
+export interface WhatsAppTapItem extends WhatsAppTap {
+  id: string;
+  type: 'whatsappTap';
+  at: string;
+  text: string;
+  language: string | null;
+  receipt: GuestMessageDelivery | null;
+  stoppedAt?: string | null;
+}
+
+export type ConversationItem = TheirWords | HostsAnswer | WhatsAppTapItem;
 
 /** A sender on a guest's conversation that Soirely did not match by their own address or number alone: matched by hand, or writing from one several guests hold. */
 export interface ConversationSender {
@@ -94,7 +111,14 @@ export interface ConversationSender {
   address?: string;
 }
 
+export interface PageWritingStop {
+  at: string;
+  by: string;
+  byYou: boolean;
+}
+
 export interface Conversation {
+  pageWritingStop?: PageWritingStop | null;
   key: string;
   kind: 'guest' | 'sender';
   guestId?: string;
@@ -102,6 +126,7 @@ export interface Conversation {
   name?: string | null;
   language?: string;
   address?: string | null;
+  triage?: 'markDone' | 'markWaiting' | null;
   items: ConversationItem[];
   senders?: ConversationSender[];
   noticeChannels: GuestMessageChannel[];
@@ -112,6 +137,7 @@ export interface Conversation {
 export interface AnswerCheck extends GuestMessageCheck {
   whatsAppSessionOpen?: boolean;
   smsNotice?: { parts: number; unicode: boolean } | null;
+  smsStopAt?: string | null;
   channels: GuestMessageChannel[];
   ownChannels: GuestMessageChannel[];
 }

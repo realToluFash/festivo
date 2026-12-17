@@ -74,7 +74,7 @@ function FromTheEvent({ night }: { night: Night }) {
         day: '2026-11-28',
         starts: night.starts,
         ends: { date: '2026-11-29', time: night.linkEnds },
-        venue: 'Eko Hotel, Victoria Island',
+        venue: 'The Ashcombe Rooms, London',
         job: night.job,
       }}
       night={{

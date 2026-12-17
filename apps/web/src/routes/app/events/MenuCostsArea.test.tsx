@@ -297,25 +297,28 @@ describe('Costs (sc-164045)', () => {
     expect(clearance.mock.results[0]?.value).toBe('97px');
   });
 
-  it('keeps every field as typed when the API refuses one, with its own line under it', async () => {
-    open({
-      'PUT /api/events/ev_1/menu/costs': () =>
-        problem(422, {
-          currency: 'NGN',
-          violations: [{ propertyPath: 'costs.1.cost', message: 'gone', code: 'not_found' }],
-        }),
-    });
-    await screen.findByText('2 of 4 not priced yet');
+  it.each(['not_found', 'cost_currency_required'])(
+    'keeps every field as typed and shows the generic refusal for %s',
+    async (code) => {
+      open({
+        'PUT /api/events/ev_1/menu/costs': () =>
+          problem(422, {
+            currency: 'NGN',
+            violations: [{ propertyPath: 'costs.1.cost', message: 'API detail', code }],
+          }),
+      });
+      await screen.findByText('2 of 4 not priced yet');
 
-    fireEvent.change(field('Pepper soup'), { target: { value: '10000' } });
-    fireEvent.change(field('Asun'), { target: { value: '4000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save costs' }));
+      fireEvent.change(field('Pepper soup'), { target: { value: '10000' } });
+      fireEvent.change(field('Asun'), { target: { value: '4000' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save costs' }));
 
-    expect(await screen.findByText('Nothing saved. What you typed is still here.')).toBeTruthy();
-    expect(screen.getByText('This cost was not saved. Check it and save again.')).toBeTruthy();
-    expect(field('Pepper soup').value).toBe('10000');
-    await waitFor(() => expect(document.activeElement).toBe(field('Asun')));
-  });
+      expect(await screen.findByText('Nothing saved. What you typed is still here.')).toBeTruthy();
+      expect(screen.getByText('This cost was not saved. Check it and save again.')).toBeTruthy();
+      expect(field('Pepper soup').value).toBe('10000');
+      await waitFor(() => expect(document.activeElement).toBe(field('Asun')));
+    },
+  );
 
   it('prioritises the last input and its API refusal when the field caption clips the input', async () => {
     open({
@@ -354,7 +357,9 @@ describe('Costs (sc-164045)', () => {
       'PUT /api/events/ev_1/menu/costs': () =>
         problem(422, {
           currency: 'GBP',
-          violations: [{ propertyPath: 'costs.0.cost', message: 'x', code: 'validation_failed' }],
+          violations: [
+            { propertyPath: 'costs.0.cost', message: 'x', code: 'cost_currency_changed' },
+          ],
         }),
     });
     await screen.findByText('2 of 4 not priced yet');
@@ -418,6 +423,13 @@ describe('Costs (sc-164045)', () => {
     expect(sheet.indexOf(shortViewport)).toBeGreaterThan(
       sheet.indexOf(cssRule('.mcost-bar', sheet)),
     );
+  });
+
+  it('keeps currency prefixes on one line when the cost field narrows', () => {
+    const sheet = stylesheet(import.meta.dirname, 'menuCosts.css');
+
+    expect(cssRule('.mcost-field .vr-currency', sheet)).toMatch(/white-space:\s*nowrap;/u);
+    expect(cssRule('.mcost-field .mcost-box', sheet)).toMatch(/min-width:\s*0;/u);
   });
 
   it('keeps a row priced by someone else in view and focused while Show unpriced only is on, with what was typed in it', async () => {

@@ -23,6 +23,8 @@ EPICS_EVERY_SECONDS = 60
 # The timer fires every minute and skips a fire while a tick still runs, so a sync stops
 # here and the roles are ticked from the last whole one.
 BUDGET_SECONDS = 25
+# Shortcut stops this long before the budget ends, so GitHub always gets a turn.
+GITHUB_SECONDS = 5
 # A demo-only story's demo that merged before the sync's window of 15 merges is found by
 # search, and searched for again this often while the story waits on it.
 DEMO_SEARCH_SECONDS = 24 * 60 * 60
@@ -69,14 +71,22 @@ def _lookups(db, shortcut, now):
 
 def sync_shortcut(db, shortcut, now, full=False):
     if store.get_meta(db, "slim_version") != SLIM_VERSION:
-        db.execute("delete from stories")
+        db.execute("update stories set updated_at = null, json = json_remove(json, '$.updated_at')")
         store.set_meta(db, "lookups_at", 0)
-        store.set_meta(db, "full_at", 0)
+        store.set_meta(db, "full_at", now - 24 * 60 * 60)
         store.set_meta(db, "slim_version", SLIM_VERSION)
         full = True
     states, epics = _lookups(db, shortcut, now)
-    full = full or now - store.get_meta(db, "full_at", 0) >= FULL_EVERY_SECONDS
-    since = now - INBOX_DAYS * 24 * 60 * 60 if full else \
+    full_at = store.get_meta(db, "full_at", 0)
+    # After a whole sync is cut, the next tick reads only what changed, so a slow Shortcut
+    # search holds the board back one tick rather than until a whole sync gets through.
+    # A cut short sync keeps it short. Stories left unread are read only by a whole sync,
+    # so they keep it going.
+    unread = db.execute("select 1 from stories where updated_at is null limit 1").fetchone()
+    full = full or (now - full_at >= FULL_EVERY_SECONDS
+                    and (unread is not None or not store.get_meta(db, "full_cut")))
+    inbox = now - INBOX_DAYS * 24 * 60 * 60
+    since = (max(full_at - OVERLAP_SECONDS, inbox) if full_at else inbox) if full else \
         max(store.get_meta(db, "shortcut_at", 0) - OVERLAP_SECONDS, now - 24 * 60 * 60)
     ready = full or now - store.get_meta(db, "ready_at", 0) >= READY_EVERY_SECONDS
     ids = {name: int(state_id) for state_id, name in states.items()}
@@ -87,26 +97,41 @@ def sync_shortcut(db, shortcut, now, full=False):
     asks += [{"workflow_state_id": ids[state]}
              for state in (roles.QUEUE_STATES if full else ["Ready For Dev"] if ready else [])
              if state in ids]
-    found = {}
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        for hits in pool.map(lambda ask: shortcut.find(**ask), asks):
-            found.update({s["id"]: s for s in hits})
-        stale = [story_id for story_id, hit in found.items()
-                 if (store.story(db, story_id) or {}).get("updated_at") != hit.get("updated_at")]
-        raws, cut = read_stories(db, shortcut, pool, stale, states, epics)
-    if cut:
-        # What was read stays stored, so the next sync reads only what is left. The cut
-        # keeps `shortcut_at`, `full_at` and `ready_at` where they were: the window is not
-        # known to be searched until a sync gets through.
-        raise cut
-    undo_design_branch_moves(db, shortcut, raws, states, epics)
-    fetched = len(stale) + sync_blockers(db, shortcut, states, epics)
+    try:
+        raws, read = _search_and_read(db, shortcut, asks, states, epics, full)
+        undo_design_branch_moves(db, shortcut, raws, states, epics)
+        fetched = read + sync_blockers(db, shortcut, states, epics)
+    except OutOfTime:
+        store.set_meta(db, "full_cut", full or bool(store.get_meta(db, "full_cut")))
+        raise
+    store.set_meta(db, "full_cut", False)
     store.set_meta(db, "shortcut_at", now)
     if full:
         store.set_meta(db, "full_at", now)
     if ready:
         store.set_meta(db, "ready_at", now)
     return fetched
+
+
+def _search_and_read(db, shortcut, asks, states, epics, full):
+    found = {}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for hits in pool.map(lambda ask: shortcut.find(**ask), asks):
+            found.update({s["id"]: s for s in hits})
+        stale = [story_id for story_id, hit in found.items()
+                 if (store.story(db, story_id) or {}).get("updated_at") != hit.get("updated_at")]
+        if full:
+            unread = db.execute("select id from stories where updated_at is null").fetchall()
+            gone = set(store.get_meta(db, "missing_stories") or [])
+            stale += [row["id"] for row in unread
+                      if row["id"] not in found and row["id"] not in gone]
+        raws, cut = read_stories(db, shortcut, pool, stale, states, epics)
+    if cut:
+        # What was read stays stored, so the next sync reads only what is left. The cut
+        # keeps `shortcut_at`, `full_at` and `ready_at` where they were: the window is not
+        # known to be searched until a sync gets through.
+        raise cut
+    return raws, len(stale)
 
 
 def read_stories(db, shortcut, pool, stale, states, epics):
@@ -118,9 +143,20 @@ def read_stories(db, shortcut, pool, stale, states, epics):
             return shortcut.story(story_id)
         except OutOfTime as error:
             return error
+        except ShortcutError as error:
+            if " 404 " in str(error):
+                return story_id
+            raise
 
     results = list(pool.map(read, stale))
-    raws = [raw for raw in results if not isinstance(raw, OutOfTime)]
+    gone = [result for result in results if isinstance(result, int)]
+    if gone:
+        # A story Shortcut no longer has is dropped and not asked for again, as a missing
+        # blocker is.
+        missing = set(store.get_meta(db, "missing_stories") or []) | set(gone)
+        store.set_meta(db, "missing_stories", sorted(missing))
+        db.executemany("delete from stories where id = ?", [(story_id,) for story_id in gone])
+    raws = [raw for raw in results if not isinstance(raw, (OutOfTime, int))]
     cut = next((raw for raw in results if isinstance(raw, OutOfTime)), None)
     prs = store.prs(db) if cut else []
     for raw in raws:
@@ -487,7 +523,8 @@ def sync(db, now=None, force=False, full=False, budget=BUDGET_SECONDS, clock=tim
             errors.append(str(error))
         took[name] = round(clock() - begun, 1)
 
-    shortcut = client(deadline=deadline, clock=clock)
+    shortcut = client(deadline=None if deadline is None else deadline - GITHUB_SECONDS,
+                      clock=clock)
     part("shortcut", lambda: sync_shortcut(db, shortcut, now, full))
     with github.deadline(deadline, clock) if deadline else contextlib.nullcontext():
         part("github", lambda: sync_github(db))
@@ -495,9 +532,22 @@ def sync(db, now=None, force=False, full=False, budget=BUDGET_SECONDS, clock=tim
             part("demo prs", lambda: demo_prs(db, now))
             part("merged prs", lambda: merged_prs(db, now))
     if not errors and not cut:
-        part("pr stories", lambda: pr_stories(db, shortcut, now))
-    store.set_meta(db, "sync_errors", errors)
-    store.set_meta(db, "sync_report", {"at": now, "took": took, "cut": cut})
-    if not errors and not cut:
-        store.set_meta(db, "synced_ok_at", now)
+        part("pr stories", lambda: pr_stories(db, client(deadline=deadline, clock=clock), now))
+    publish(db, now, errors, took, cut)
     return errors
+
+
+def publish(db, now, errors, took, cut):
+    """Stores the sync's report, unless a sync that started later has already stored its
+    own: a late finisher does not describe the board."""
+    db.execute("begin immediate")
+    try:
+        if (store.get_meta(db, "sync_report") or {}).get("at", 0) <= now:
+            store.set_meta(db, "sync_errors", errors)
+            store.set_meta(db, "sync_report", {"at": now, "took": took, "cut": cut})
+        if not errors and not cut and store.get_meta(db, "synced_ok_at", 0) < now:
+            store.set_meta(db, "synced_ok_at", now)
+    except BaseException:
+        db.execute("rollback")
+        raise
+    db.execute("commit")

@@ -64,6 +64,7 @@ import {
   filterWord,
   inViewOf,
   refreshingAt,
+  draftNoticeOf,
   titleRowOf,
   chooseChanged,
 } from './GuestsModel.ts';
@@ -80,6 +81,7 @@ import {
   narrowing,
   sheetWordsIn,
 } from './GuestExportModel.ts';
+import { DraftNotice } from './DraftNotice.tsx';
 import { GuestsFailed, GuestsLoading, GuestsRows } from './GuestsList.tsx';
 import { pastedTextOf } from './PasteList.ts';
 import { GuestToast, GuestsCard, GuestsTitle, type Layout } from './GuestsParts.tsx';
@@ -100,6 +102,7 @@ import {
   waitingCount,
   whoseRows,
 } from './PasteReplyModel.ts';
+import { useAssistant } from '../assistant/AssistantState.tsx';
 
 /** The Portuguese catalogue's word for a filter, for the Export sheet's Filtro line (sc-72136). */
 const PT_FILTER: Partial<Record<string, string>> = {
@@ -189,6 +192,9 @@ export function GuestsScreen({
   const { t, i18n } = useTranslation();
   const titleRow = titleRowOf(state);
   const inPortuguese = titleRow.locale === 'pt';
+  // sc-3983, qa3's #187391: closedFr draws Guests' header, Back and the tab bar in French.
+  const inFrench = useAssistant()?.titleIn === 'fr';
+  const draftNotice = draftNoticeOf(state);
   const portuguese = useMemo(() => i18n.getFixedT('pt'), [i18n]);
   // sc-71821: on the phone Refreshing… keeps main's place beside Back where the pill stays whole, else it takes its own line under the heading.
   const [besideBack, setBesideBack] = useState(false);
@@ -480,8 +486,20 @@ export function GuestsScreen({
     <>
       <GuestsTitle
         layout={layout}
-        title={inPortuguese ? portuguese('eventNav.guests') : W.guests}
-        plusLabel={inPortuguese ? portuguese('guestList.addGuest') : W.addGuest}
+        title={
+          draftNotice?.locale === 'fr' || inFrench
+            ? i18n.getFixedT('fr')('eventNav.guests')
+            : inPortuguese
+              ? portuguese('eventNav.guests')
+              : W.guests
+        }
+        plusLabel={
+          inFrench
+            ? i18n.getFixedT('fr')('guestList.addGuest')
+            : inPortuguese
+              ? portuguese('guestList.addGuest')
+              : W.addGuest
+        }
         plus={owner && phase !== 'loading' && !empty}
         onPlus={() => show('add', 'plus')}
         extra={
@@ -512,10 +530,16 @@ export function GuestsScreen({
             : { node: refreshing, row: layout !== 'phone' }
         }
       />
+      {draftNotice != null && phase !== 'ok' && (
+        <DraftNotice locale={draftNotice.locale} onMakeLive={onMakeLive} />
+      )}
       {phase === 'loading' ? (
         <GuestsLoading cardHeight={layout === 'landscape' ? 140 : 180} />
       ) : phase === 'failed' ? (
-        <GuestsFailed onRetry={() => setPhase('ok')} />
+        <GuestsFailed
+          onRetry={() => setPhase('ok')}
+          locale={draftNotice?.locale === 'fr' ? 'fr' : undefined}
+        />
       ) : (
         <>
           {searched.trim() === '' && (

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\GuestReplies;
 
 use App\Domain\Messaging\Audience\MemberAudienceResolver;
+use App\Domain\Messaging\Conversations\ConversationSection;
+use App\Domain\Messaging\Conversations\GuestConversationQuery;
 use App\Domain\Messaging\Credits\WaitingForCredits;
 use App\Domain\Messaging\Interfaces\MealsNotChosenInterface;
 use App\Domain\Messaging\Interfaces\NotSeatedInterface;
@@ -12,6 +14,8 @@ use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Entity\Event;
+use App\Enum\InboundChannel;
+use App\Enum\InboundKind;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationPriority;
@@ -34,7 +38,10 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Uid\Uuid;
 
-/** The morning's summary (AC 6 to 9): per event the member still sees and has not muted, what is unseen since the last one; with nothing unseen it is not sent. */
+/**
+ * @phpstan-type WaitingGuest array{name: string, at: DateTimeImmutable}
+ * @phpstan-type EventSection array{event: Event, tally: Model\GuestReplyTally, waiting: list<WaitingGuest>, canReadMessages: bool}
+ */
 final readonly class GuestRepliesSummary extends GuestRepliesType
 {
     public const string NAME = 'guest_replies.summary';
@@ -47,6 +54,7 @@ final readonly class GuestRepliesSummary extends GuestRepliesType
         private EntityManagerInterface $entityManager,
         private GuestReplyLog $guestReplyLog,
         private GuestReplyWording $guestReplyWording,
+        private GuestConversationQuery $guestConversationQuery,
         private GuestRepliesUnsubscribe $guestRepliesUnsubscribe,
         /** @var Closure(): MemberAudienceResolver resolved only when a summary is rendered, so the registry builds without the access layer */
         #[AutowireServiceClosure(MemberAudienceResolver::class)]
@@ -105,11 +113,12 @@ final readonly class GuestRepliesSummary extends GuestRepliesType
         $locale = $recipient->locale;
         $zone = $this->zoneOf($recipient->id);
         $origin = Str\trim_right($this->webOrigin, '/');
-        $since = $this->lastSummaryAt($organisationId, $recipient->id) ?? Iter\last($first['tally']->rows)?->at ?? $this->clock->now();
+        $since = $this->lastSummaryAt($organisationId, $recipient->id) ?? $this->clock->now();
 
         foreach ($sections as $section) {
-            $oldest = Iter\last($section['tally']->rows)?->at;
-            $since = null !== $oldest && $oldest < $since ? $oldest : $since;
+            foreach ([Iter\last($section['tally']->rows)?->at, Iter\last($section['waiting'])['at'] ?? null] as $oldest) {
+                $since = null !== $oldest && $oldest < $since ? $oldest : $since;
+            }
         }
 
         $body = [
@@ -119,7 +128,7 @@ final readonly class GuestRepliesSummary extends GuestRepliesType
         ];
 
         foreach ($sections as $section) {
-            $body = [...$body, '', ...$this->section($section['event'], $section['tally'], $recipient->id, $locale, $origin)];
+            $body = [...$body, '', ...$this->section($section, $locale, $origin)];
         }
 
         $body = [
@@ -138,7 +147,7 @@ final readonly class GuestRepliesSummary extends GuestRepliesType
         );
     }
 
-    /** @param non-empty-list<array{event: Event, tally: Model\GuestReplyTally}> $sections */
+    /** @param non-empty-list<EventSection> $sections */
     private function subject(array $sections, string $locale): string
     {
         $replying = Vec\filter($sections, static fn (array $section): bool => $section['tally']->replies() > 0);
@@ -153,9 +162,14 @@ final readonly class GuestRepliesSummary extends GuestRepliesType
         };
     }
 
-    /** @return list<string> */
-    private function section(Event $event, Model\GuestReplyTally $tally, Uuid $userId, string $locale, string $origin): array
+    /**
+     * @param EventSection $section
+     *
+     * @return list<string>
+     */
+    private function section(array $section, string $locale, string $origin): array
     {
+        ['event' => $event, 'tally' => $tally, 'waiting' => $waitingForAnswer, 'canReadMessages' => $canReadMessages] = $section;
         $eventId = $event->getId()->toRfc4122();
         $lines = [$event->getName(), $this->guestReplyWording->date($event->getStartsAt(), $event->getTimeZone(), $locale)];
         $counts = $tally->byCount();
@@ -191,7 +205,7 @@ final readonly class GuestRepliesSummary extends GuestRepliesType
             $lines[] = $this->guestReplyWording->line('guestReplies.email.flaggedFix', [], $locale);
         }
 
-        $held = $this->canSee($event->getOrganisation()->getId(), $event, $userId, Permission::MessagesRead) ? ($this->waitingForCredits)()->toGuestsOn($event) : 0;
+        $held = $canReadMessages ? ($this->waitingForCredits)()->toGuestsOn($event) : 0;
 
         if ($held > 0) {
             $lines[] = $this->guestReplyWording->line('guestReplies.email.waitingForCredits', ['count' => $held], $locale);
@@ -210,23 +224,35 @@ final readonly class GuestRepliesSummary extends GuestRepliesType
             $lines[] = $this->guestReplyWording->line('guestReplies.email.noMealChosen', ['count' => $unchosen], $locale);
         }
 
+        if ([] !== $waitingForAnswer) {
+            $lines[] = $this->guestReplyWording->line('guestReplies.email.waitingForAnswer', ['count' => Iter\count($waitingForAnswer)], $locale);
+            $lines[] = $this->guestReplyWording->names(Vec\map($waitingForAnswer, static fn (array $guest): string => $guest['name']), $locale);
+            $lines[] = $this->link('guestReplies.email.openMessages', $origin . '/app/events/' . $eventId . '/messages', $locale);
+        }
+
         $lines[] = $this->link('guestReplies.email.openGuestList', $origin . '/app/events/' . $eventId . '/guests', $locale);
 
         return $lines;
     }
 
-    /** @return list<array{event: Event, tally: Model\GuestReplyTally}> soonest event first */
+    /** @return list<EventSection> soonest event first */
     private function sections(Uuid $organisationId, Uuid $userId): array
     {
         $last = $this->lastSummaryAt($organisationId, $userId);
         $eventIds = $this->connection->fetchFirstColumn(
             <<<'SQL'
-                SELECT DISTINCT c.event_id
+                SELECT c.event_id
                 FROM guest_reply_changes c
                 JOIN events e ON e.id = c.event_id
                 WHERE e.organisation_id = :organisation AND (CAST(:last AS TIMESTAMP) IS NULL OR c.created_at >= :last)
+                UNION
+                SELECT i.event_id
+                FROM inbound_messages i
+                JOIN events e ON e.id = i.event_id
+                WHERE e.organisation_id = :organisation AND i.channel = :page AND i.kind = :words
+                  AND (CAST(:last AS TIMESTAMP) IS NULL OR i.received_at >= :last)
                 SQL,
-            ['organisation' => $organisationId->toRfc4122(), 'last' => $last],
+            ['organisation' => $organisationId->toRfc4122(), 'last' => $last, 'page' => InboundChannel::Page->value, 'words' => InboundKind::Message->value],
             ['last' => Types::DATETIME_IMMUTABLE],
         );
         $sections = [];
@@ -242,13 +268,34 @@ final readonly class GuestRepliesSummary extends GuestRepliesType
             $looked = $this->guestReplyLog->lookedAt($userId, $eventId);
             $from = null === $last || (null !== $looked && $looked > $last) ? $looked : $last;
             $tally = $this->guestReplyLog->after($eventId, $from);
+            $canReadMessages = $this->canSee($organisationId, $event, $userId, Permission::MessagesRead);
+            $waiting = $canReadMessages ? $this->waitingForAnswer($eventId, $last) : [];
 
-            if (!$tally->isEmpty()) {
-                $sections[] = ['event' => $event, 'tally' => $tally];
+            if (!$tally->isEmpty() || [] !== $waiting) {
+                $sections[] = ['event' => $event, 'tally' => $tally, 'waiting' => $waiting, 'canReadMessages' => $canReadMessages];
             }
         }
 
         return Vec\sort_by($sections, static fn (array $section): int => $section['event']->getStartsAt()->getTimestamp());
+    }
+
+    /** @return list<WaitingGuest> */
+    private function waitingForAnswer(string $eventId, ?DateTimeImmutable $since): array
+    {
+        $zone = new DateTimeZone('UTC');
+        $waiting = [];
+
+        foreach ($this->guestConversationQuery->withPageMessagesSince($eventId, $since) as $row) {
+            $wroteAt = new DateTimeImmutable($row['wrote_at'], $zone);
+            $answeredAt = null === $row['answered_at'] ? null : new DateTimeImmutable($row['answered_at'], $zone);
+            $doneAt = null === $row['done_at'] ? null : new DateTimeImmutable($row['done_at'], $zone);
+
+            if (ConversationSection::NeedsYou === ConversationSection::ofPerson($wroteAt, $answeredAt, $doneAt)) {
+                $waiting[] = ['name' => $row['name'], 'at' => $wroteAt];
+            }
+        }
+
+        return $waiting;
     }
 
     private function canSee(Uuid $organisationId, Event $event, Uuid $userId, Permission $permission = Permission::GuestsRead): bool

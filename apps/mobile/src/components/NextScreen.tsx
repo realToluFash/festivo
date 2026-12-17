@@ -65,6 +65,7 @@ import {
 import { UndoBand, useBandFoot } from './UndoBand.tsx';
 import { AskCard, AskOpen, AskingLine, Offline, useAnswer } from './AskAtTable.tsx';
 import { Glyph } from './Glyph.tsx';
+import { NextTrayRefusal } from './NextTrayRefusal.tsx';
 import { NextTrayInHand, type TrayStep, Waiting, Who, dishOf } from './NextTrayInHand.tsx';
 import { KeptStepChip, ServiceOfflineNotice } from './ServiceOffline.tsx';
 import { MOVED_UP_PATHS, QueueGlyph, TagPill } from './QueueParts.tsx';
@@ -73,6 +74,7 @@ import { PageToast } from './Summary.tsx';
 import { Text } from './Text.tsx';
 
 interface NextUndo extends UndoKept {
+  tapKey?: string;
   line: string;
   until: Date;
   /** The stages the step left its plates at, which its Undo sends as expected. */
@@ -118,8 +120,9 @@ export function NextScreen({
   const [room, setRoom] = useState(0);
   const foot = useBandFoot();
   const floor = useFloor(eventId);
-  const [undo, setUndo] = useState<NextUndo | null>(null);
+  const [offeredUndo, setUndo] = useState<NextUndo | null>(null);
   const announce = useAnnounce();
+  const [trayRefusal, setTrayRefusal] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const [lines, setLines] = useState<Record<string, RequestLine>>({});
   const [afterTray, setAfterTray] = useState<string | null>(null);
@@ -168,8 +171,11 @@ export function NextScreen({
     if (line != null && says.current) announce(line);
   }, [announce, read, t]);
 
-  const lasting = undoLasts(undo, keptOn);
-  if (lasting !== undo) setUndo(lasting);
+  const undo =
+    offeredUndo?.tapKey != null && floor.unsaved.has(offeredUndo.tapKey)
+      ? null
+      : undoLasts(offeredUndo, keptOn);
+  if (undo !== offeredUndo) setUndo(undo);
 
   useEffect(() => {
     if (read == null) return;
@@ -246,16 +252,39 @@ export function NextScreen({
     { replaceNotOn = false }: { replaceNotOn?: boolean } = {},
   ) => {
     setRefused(null);
+    setTrayRefusal(null);
     const kept = floor.freshness.state === 'noConnection';
-    void floor.tap(step, { plates }, { replaceNotOn }).then((tap) => {
-      if (tap == null) return;
-      announce(line);
-      setUndo(
-        undoOf == null || tap.replacedNotOn
-          ? null
-          : { ...undoOf, line, kept, until: new Date(Date.now() + UNDO_MINUTES * 60_000) },
-      );
-    });
+    void floor
+      .tap(
+        step,
+        { plates },
+        {
+          replaceNotOn,
+          onTrayRefused: (owner) => {
+            trayWas.current = null;
+            setAfterTray(null);
+            setUndo(null);
+            const message = t('service.notSent.trayNotYours', { name: owner });
+            setTrayRefusal(message);
+            announce(message);
+          },
+        },
+      )
+      .then((tap) => {
+        if (tap == null) return;
+        announce(line);
+        setUndo(
+          undoOf == null || tap.replacedNotOn
+            ? null
+            : {
+                ...undoOf,
+                tapKey: tap.key,
+                line,
+                kept,
+                until: new Date(Date.now() + UNDO_MINUTES * 60_000),
+              },
+        );
+      });
   };
 
   const trayStep = (step: TrayStep) => {
@@ -363,6 +392,7 @@ export function NextScreen({
 
   const start = (offer: NextOffer) => {
     setUndo(null);
+    setTrayRefusal(null);
     const now = tapNow('startTray', floor.freshness);
     if (typeof now === 'object') {
       setRefused(t(NEEDS_CONNECTION_KEYS.startTray ?? ''));
@@ -496,6 +526,9 @@ export function NextScreen({
       {moved != null && <Moved line={moved} testID="next.moved" />}
       <Offline line={answering.offline} testID="next.answerOffline" />
       <Offline line={refused} testID="next.refused" />
+      {trayRefusal != null && (
+        <NextTrayRefusal line={trayRefusal} following={t('service.next.afterTrayRefusal')} />
+      )}
       <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
       {!docked && (
         <UndoLine

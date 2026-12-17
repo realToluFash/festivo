@@ -22,6 +22,18 @@ describe('‹ Event on All dates (sc-18776)', () => {
     expect(upToEvent([home, dates('ev-1')], 1, 'ev-1')).toBe('open');
   });
 
+  it('goes back to a held page a link opened, whether or not it carries shown (sc-169463)', () => {
+    const page = { name: 'events/[id]/index', params: { id: 'ev-1' } };
+
+    expect(upToEvent([page, dates('ev-1')], 1, 'ev-1')).toBe('back');
+  });
+
+  it('opens the event when the page behind is another event', () => {
+    const page = { name: 'events/[id]/index', params: { id: 'ev-2' } };
+
+    expect(upToEvent([page, dates('ev-1')], 1, 'ev-1')).toBe('open');
+  });
+
   it('opens the event when a link opened it over a different event', () => {
     expect(upToEvent([home, showing('ev-2'), dates('ev-1')], 2, 'ev-1')).toBe('open');
   });

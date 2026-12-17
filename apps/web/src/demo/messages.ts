@@ -237,6 +237,24 @@ const FOLLOW_GONE_STATES = [
   { key: 'followGone', name: 'A follow-up, nobody left' },
 ] as const;
 
+/** sc-184409: Parking's last guest removed or erased in another session just as a follow-up's Send, or its check's Send, reaches Soirely. */
+export const FOLLOW_REFUSED_STATES = [
+  { key: 'followLastSend', name: 'One guest left, removed as Send is pressed' },
+  { key: 'followLastCheck', name: 'One guest left, removed while the check is open' },
+  { key: 'followRefused', name: 'The follow-up refused, nobody left' },
+  {
+    key: 'followRestored',
+    name: 'The follow-up refused, then Undo in another session brings its guest back',
+  },
+] as const;
+
+/** sc-182975: Write it once when the guest list did not load, and what its Try again finds. */
+const LIST_FAILED_STATES = [
+  { key: 'composeListFailed', name: 'The guest list did not load, Try again loads it' },
+  { key: 'composeListFailedAgain', name: 'The guest list did not load, Try again fails once more' },
+  { key: 'composeListFailedNobody', name: 'The guest list did not load, Try again finds nobody' },
+] as const;
+
 /** sc-178072: a follow-up that failed while an earlier Cancel was held keeps its Not sent line beside the cancelled one. */
 export const CANCEL_BESIDE_STATES = [
   {
@@ -276,6 +294,7 @@ export const MESSAGE_STATES = [
   { key: 'conversation', name: 'A conversation' },
   { key: 'replyArrived', name: 'A reply arriving' },
   { key: 'answered', name: 'A reply answered' },
+  { key: 'answeredWritesAgain', name: 'An answered guest writes again' },
   { key: 'channelReply', name: 'A reply that came by a channel' },
   { key: 'noticeCost', name: 'The notice’s cost before Send' },
   { key: 'noticeWaits', name: 'Too few credits: the notice waits' },
@@ -425,6 +444,8 @@ export const MESSAGE_STATES = [
   ...CANCEL_BESIDE_STATES,
   ...FOLLOW_GONE_STATES,
   ...FAILED_STATES,
+  ...LIST_FAILED_STATES,
+  ...FOLLOW_REFUSED_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -489,7 +510,9 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !MANY_DONE_STATES.some((many) => many.key === one.key) &&
         !CANCEL_BESIDE_STATES.some((beside) => beside.key === one.key) &&
         !FOLLOW_GONE_STATES.some((gone) => gone.key === one.key) &&
-        !FAILED_STATES.some((failed) => failed.key === one.key),
+        !FAILED_STATES.some((failed) => failed.key === one.key) &&
+        !LIST_FAILED_STATES.some((failed) => failed.key === one.key) &&
+        !FOLLOW_REFUSED_STATES.some((refused) => refused.key === one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -671,7 +694,86 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
       name: one.name,
     })),
   },
+  {
+    name: 'Write it once with a guest list that did not load (sc-182975)',
+    states: LIST_FAILED_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: 'A follow-up refused because its last guest was removed (sc-184409)',
+    states: FOLLOW_REFUSED_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
 ];
+
+/** sc-184409: the follow-up typed to Parking's one guest left. */
+export const LAST_FOLLOW_UP = 'The car park opens at 17:30. Use the north gate.';
+
+function lastFollowUp(step: Draft['step']): Draft {
+  return {
+    ...draftOf({ kind: 'all' }, step, false, 'parking'),
+    body: [{ kind: 'text', text: LAST_FOLLOW_UP }],
+    follows: 1,
+    listed: 1,
+  };
+}
+
+/** sc-184409: Soirely's 409 for a follow-up with nobody left: the refusal said in the conversation, the draft kept, the composer off. */
+export function refusedFollowUp(inbox: Inbox): Inbox {
+  const draft = inbox.draft;
+
+  if (draft == null) return inbox;
+
+  return {
+    ...inbox,
+    parkingGone: PARKING_OF,
+    parkingLast: undefined,
+    followRefused: { text: plainOf(draft.body) },
+    draft: null,
+    pane: { kind: 'convo', id: draft.thread },
+  };
+}
+
+export const FOLLOW_REFUSED_FOCUS = 'follow-refused';
+
+/** sc-187954: how long after the refusal opens the other session's Undo reaches Messages, time enough to move focus away first. */
+export const RESTORED_AFTER_MS = 4000;
+
+/** sc-187954: Undo in another session brings Parking's last guest back: the refusal goes and the kept draft is a follow-up again, open if Parking is, else waiting in Parking's box. */
+export function restoredFollowUp(inbox: Inbox): Inbox {
+  const kept = inbox.followRefused;
+
+  if (kept == null) return inbox;
+
+  const draft: Draft = {
+    ...lastFollowUp('write'),
+    body: kept.text === '' ? [] : [{ kind: 'text', text: kept.text }],
+    restored: true,
+  };
+  const back = {
+    ...inbox,
+    parkingGone: PARKING_OF - 1,
+    parkingBack: undefined,
+    followRefused: undefined,
+  };
+  const here = inbox.pane.kind === 'convo' && inbox.pane.id === draft.thread;
+
+  if (here) return { ...back, pane: { kind: 'compose' }, draft };
+
+  return {
+    ...back,
+    followUps: [...(inbox.followUps ?? []).filter((one) => one.thread !== draft.thread), draft],
+  };
+}
+
+/** Whether Soirely answers this press to Parking with sc-184409's 409. */
+export function lastGoesAt(inbox: Inbox, at: 'send' | 'check'): boolean {
+  return inbox.parkingLast === at && inbox.draft?.thread === 'parking';
+}
 
 /** sc-178356: Parking's guests still on the guest list, whom a follow-up goes to. */
 export function parkingLeft(inbox: Inbox): number {
@@ -742,7 +844,7 @@ export const GUESTS: Record<GuestId, SampleGuest> = {
   lucia: {
     initials: 'LO',
     name: 'Lucía Ortega',
-    contact: '+34 612 345 678 · lucia.ortega@gmail.com',
+    contact: 'lucia.ortega@gmail.com',
     asked: 'Is there parking at The Landmark?',
     where: 'page',
     day: 'Today',
@@ -754,7 +856,7 @@ export const GUESTS: Record<GuestId, SampleGuest> = {
   kwame: {
     initials: 'KM',
     name: 'Kwame Mensah',
-    contact: '+44 7700 900412 · kwame.mensah@outlook.com',
+    contact: '+44 7700 900412',
     asked: 'What is the dress code?',
     where: 'sms',
     day: 'Mon, Nov 2',
@@ -816,6 +918,11 @@ export const ANSWERS: Partial<Record<GuestId, string>> = {
   lucia: 'Yes: free parking under the hotel, entrance on Calle Mayor.',
   valentina: 'Yes. It leaves the hotel at 17:00 and again at 17:30.',
   marta: 'You are welcome, Marta. See you on Thursday.',
+};
+
+/** sc-3976 #187786: what an answered guest writes next, which brings their conversation back to Needs you. */
+export const WROTE_AGAIN: Partial<Record<GuestId, string>> = {
+  ines: 'Thank you! Could he sit with us rather than at the children’s table?',
 };
 
 /** What Soirely's notice costs per guest's number (sc-3928's utility credits for their number's country, and an SMS part's; the app's `NOTICE_CREDITS`), as sc-3929's preview would give it. */
@@ -1658,7 +1765,13 @@ export const REASONS_UNREACHED: readonly Unreached[] = [
     address: 'yuki.tanaka@icloud.com',
   },
   withPhone(
-    person('diego', 'Diego Herrera', 'skipped', [emailSkipped(NW.reportedSpam)], ['toldInPerson']),
+    person(
+      'diego',
+      'Diego Herrera',
+      'skipped',
+      [emailSkipped(NW.reportedSpam), { mark: 'none', word: MW.stoppedTexts }],
+      ['toldInPerson'],
+    ),
     { perPart: 8, theirTime: '10:41', stopped: true },
   ),
   person('joaquin', 'Joaquín Ruiz', 'none', NOTHING, ['addEmail', 'addPhone', 'toldInPerson']),
@@ -3557,6 +3670,8 @@ export interface ChangeOut {
   channels: readonly Channel[];
   /** sc-4330 (#179094): its one guest has since been removed or erased. */
   gone?: boolean;
+  /** Each item's guests at send time, in the items' order, when they differ (sc-183315); null where an older receipt kept no count. */
+  audiences?: readonly (number | null)[];
 }
 
 export interface Draft {
@@ -3578,6 +3693,8 @@ export interface Draft {
   goneSaid?: PersonId | undefined;
   /** Nobody was left in Preview as: Preview is not offered while To is this one. */
   nobodyLeft?: { name: string; to: Audience };
+  /** sc-182975: the guest list did not load, and this many more Try agains fail too. */
+  listFails?: number | undefined;
   seeAll?: boolean;
   hour?: Hour;
   invite?: InviteDraft;
@@ -3592,6 +3709,8 @@ export interface Draft {
   cancelled?: { at: string } | undefined;
   /** sc-173263: a Cancelled row the host opened and left waits untagged, and still opens with the cancelled line. */
   wasCancelled?: boolean;
+  /** sc-187954: the refused follow-up given back by Undo elsewhere; its count line is the field's description. */
+  restored?: boolean;
 }
 
 export interface Sched {
@@ -3662,6 +3781,8 @@ export interface Told {
   field?: Field;
   /** The one guest it goes to, for Replace link. */
   name?: string;
+  /** The guests this change is for, when a send's changes go to different guests (sc-183315). */
+  guests?: readonly string[];
 }
 
 export interface Inbox {
@@ -3670,6 +3791,10 @@ export interface Inbox {
   done: readonly ConvoId[];
   doneAt: Partial<Record<ConvoId, string>>;
   answers: Partial<Record<GuestId | 'unknown', readonly Answer[]>>;
+  /** sc-3976 (Decided, 17 Dec): guests whose latest message is answered; they sit in Done with neither Mark as done nor Mark as waiting until they write again. */
+  answered?: readonly GuestId[];
+  /** Answered guests who have written again since: how many answers their new message comes after. */
+  wroteAgain?: Partial<Record<GuestId, number>>;
   balance: number;
   /** `noticeNotSent`: Lucía's earlier question, whose answer's notice was held 48 hours for credits. */
   heldTooLong?: boolean;
@@ -3717,6 +3842,12 @@ export interface Inbox {
   inviteGone?: boolean;
   /** sc-178356: how many of the guests Parking went to have since been removed or erased; a follow-up goes to the rest. */
   parkingGone?: number;
+  /** sc-184409: Parking's last guest is removed in another session as this press reaches Soirely: Send, or the check's Send. */
+  parkingLast?: 'send' | 'check' | undefined;
+  /** sc-184409: the follow-up Soirely refused because nobody was left, kept as typed under the refusal. */
+  followRefused?: { text: string } | undefined;
+  /** sc-187954: Undo in another session brings Parking's last guest back while the refusal shows. */
+  parkingBack?: boolean | undefined;
   /** sc-156159: whether the organisation's messages are stopped and the page knows, held here so every pane reads it. */
   halt?: Halt;
   /** sc-156159: where Send was last refused for the stop, and how many times, so each press reads out again. */
@@ -4056,6 +4187,27 @@ export const NEW_PLACE: Told = {
   venue: true,
 };
 
+/** sc-183315's two-versus-three: three guests, the days for the first two, the venue for all three. */
+export const MIXED_GUESTS = ['Lucía Ortega', 'Kwame Mensah', 'Inês Duarte'] as const;
+
+export const DAY_LATER: Told = {
+  field: 'date',
+  item: MW.newDates,
+  line: filled(MW.datesMoved, { new: 'Fri, Nov 6 – Sun, Nov 8', old: 'Thu, Nov 5 – Sat, Nov 7' }),
+};
+
+export const DAY_LATER_FOR_TWO: Told = { ...DAY_LATER, guests: MIXED_GUESTS.slice(0, 2) };
+export const NEW_PLACE_FOR_ALL: Told = { ...NEW_PLACE, guests: MIXED_GUESTS };
+
+/** Three guests: one by email and WhatsApp, one whose text waits for credits; each counted once per item. */
+const MIXED_REACH = {
+  count: 3,
+  reached: 3,
+  channels: ['email', 'sms', 'whatsApp'],
+  note: '',
+  audiences: [2, 3],
+} as const;
+
 const CHANGE_NOTE =
   'We have brought the start forward half an hour, so there is time for photographs before dinner. Dinner is still at 20:00.';
 
@@ -4089,14 +4241,21 @@ const NEW_LINK: Told = {
 
 const LINK_REACH = { count: 1, reached: 1, channels: ['email'], note: '' } as const;
 
+/** Two guests with an email address and no mobile number: told by Email only (qa2's #185782). */
+const EMAIL_REACH = { count: 2, reached: 2, channels: ['email'], note: CHANGE_NOTE } as const;
+const SMS_REACH = { count: 2, reached: 2, channels: ['sms'], note: CHANGE_NOTE } as const;
+/** An older notice whose recorded send cannot establish its channels. */
+const NO_CHANNEL_REACH = { count: 130, reached: 128, channels: [], note: CHANGE_NOTE } as const;
+
 /** The change row's audience, by kind: one guest by name, a send for different guests says so (sc-4330, pm on #178572). */
 export function changeToOf(changes: readonly Told[]): string {
   const kinds = [...new Set(changes.map((told) => told.kind ?? 'fields'))];
   const names = [...new Set(changes.map((told) => told.name))];
+  const groups = new Set(changes.map((told) => told.guests?.join('|')));
   const [kind] = kinds;
   const [name] = names;
 
-  if (kinds.length > 1 || names.length > 1) return MW.changeToEach;
+  if (kinds.length > 1 || names.length > 1 || groups.size > 1) return MW.changeToEach;
   if (name != null) return filled(MW.changeToGuest, { name });
 
   switch (kind) {
@@ -4137,7 +4296,13 @@ export function changeSubjectOf(changes: readonly Told[]): string {
 /** What Send on Tell guests leaves in Messages (sc-4330): one row for the message, its reach and the hosts' note. */
 export function changeOutOf(
   changes: readonly Told[],
-  reach: { count: number; reached: number; channels: readonly Channel[]; note: string },
+  reach: {
+    count: number;
+    reached: number;
+    channels: readonly Channel[];
+    note: string;
+    audiences?: readonly (number | null)[] | undefined;
+  },
   thread: ConvoId = 'change',
   gone = false,
 ): Out {
@@ -4162,6 +4327,7 @@ export function changeOutOf(
       count: reach.count,
       reached: reach.reached,
       channels: reach.channels,
+      ...(reach.audiences == null ? {} : { audiences: reach.audiences }),
     },
   };
 }
@@ -4380,6 +4546,25 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return { ...base, pane: open('parking'), parkingGone: 2 };
     case 'followGone':
       return { ...base, pane: open('parking'), parkingGone: PARKING_OF };
+    case 'followLastSend':
+    case 'followLastCheck':
+      return {
+        ...base,
+        pane: { kind: 'compose' },
+        parkingGone: PARKING_OF - 1,
+        parkingLast: state === 'followLastSend' ? 'send' : 'check',
+        draft: lastFollowUp(state === 'followLastSend' ? 'write' : 'check'),
+      };
+    case 'followRefused':
+    case 'followRestored':
+      return {
+        ...refusedFollowUp({
+          ...base,
+          parkingGone: PARKING_OF - 1,
+          draft: lastFollowUp('write'),
+        }),
+        ...(state === 'followRestored' ? { parkingBack: true } : {}),
+      };
     case 'manyDone':
     case 'manyDoneReadOnly':
       return {
@@ -4389,10 +4574,10 @@ function stateSeedOf(state: MessagesState | null): Inbox {
         pane: open('parking'),
       };
     case 'answered':
+    case 'answeredWritesAgain':
       return {
         ...base,
-        done: ['ines', 'marta'],
-        doneAt: { ines: '09:20' },
+        answered: ['ines'],
         answers: {
           ines: [{ text: ANSWERS.ines ?? '', at: '09:20', stage: 'seen', seen: '09:31' }],
         },
@@ -4599,6 +4784,16 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return { ...base, outs: [changeOutOf([STARTS_LATER], CHANGE_REACH)] };
     case 'changeSent':
       return { ...base, pane: open('change'), outs: [changeOutOf([STARTS_LATER], CHANGE_REACH)] };
+    case 'changeSentEmail':
+      return { ...base, pane: open('change'), outs: [changeOutOf([STARTS_LATER], EMAIL_REACH)] };
+    case 'changeSentSms':
+      return { ...base, pane: open('change'), outs: [changeOutOf([STARTS_LATER], SMS_REACH)] };
+    case 'changeSentNoChannels':
+      return {
+        ...base,
+        pane: open('change'),
+        outs: [changeOutOf([STARTS_LATER], NO_CHANNEL_REACH)],
+      };
     case 'changeSentCallOff':
       return { ...base, pane: open('change'), outs: [changeOutOf([CALLED_OFF], CHANGE_REACH)] };
     case 'changeSentEndNow':
@@ -4613,6 +4808,21 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       };
     case 'changeMerged':
       return { ...base, outs: [changeOutOf([STARTS_LATER, NEW_PLACE], CHANGE_REACH)] };
+    case 'changeMixed':
+    case 'changeMixedPartial':
+      return {
+        ...base,
+        pane: open('change'),
+        outs: [
+          {
+            ...changeOutOf(
+              [DAY_LATER_FOR_TWO, NEW_PLACE_FOR_ALL],
+              state === 'changeMixed' ? MIXED_REACH : { ...MIXED_REACH, audiences: [null, 3] },
+            ),
+            heldAfterSend: { sms: 1, whatsApp: 0, guests: 1 },
+          },
+        ],
+      };
     case 'changeDone':
       return {
         ...base,
@@ -4681,6 +4891,20 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       };
     case 'previewNobody':
       return compose(base, { kind: 'who', conditions: [] }, 'write');
+    case 'composeListFailed':
+    case 'composeListFailedAgain':
+      return {
+        ...base,
+        pane: { kind: 'compose' },
+        draft: { ...draftOf(COMING), listFails: state === 'composeListFailed' ? 0 : 1 },
+      };
+    case 'composeListFailedNobody': {
+      const nobody = compose(base, { kind: 'who', conditions: [] }, 'write');
+
+      return nobody.draft == null
+        ? nobody
+        : { ...nobody, draft: { ...nobody.draft, listFails: 0 } };
+    }
     case 'previewGoneLast': {
       const to = choseAudience([idOf('Camille Dubois')]);
 
@@ -4886,6 +5110,11 @@ export function isGuest(id: ConvoId): id is GuestId {
   return (GUEST_IDS as readonly string[]).includes(id);
 }
 
+/** A guest whose latest message the hosts answered: in Done, offering neither Mark as done nor Mark as waiting (sc-3976, Decided, 17 Dec). */
+export function answeredOf(inbox: Pick<Inbox, 'answered'>, id: ConvoId): boolean {
+  return isGuest(id) && (inbox.answered ?? []).includes(id);
+}
+
 export function whereWord(where: Where): string {
   return where === 'page' ? MW.onTheirPage : channelWord(where);
 }
@@ -4896,7 +5125,10 @@ function guestRow(inbox: Inbox, id: GuestId): Row {
   const answer = inbox.answers[id]?.at(-1);
   const arrived = inbox.arrived === id;
   const fresh = inbox.fresh === id;
-  const said = answer == null ? guest.asked : filled(MW.you, { text: answer.text });
+  const after = inbox.wroteAgain?.[id];
+  const again =
+    after != null && (inbox.answers[id]?.length ?? 0) <= after ? WROTE_AGAIN[id] : undefined;
+  const said = again ?? (answer == null ? guest.asked : filled(MW.you, { text: answer.text }));
   const line = [
     whereWord(guest.where),
     said,
@@ -4908,8 +5140,10 @@ function guestRow(inbox: Inbox, id: GuestId): Row {
     id,
     title: guest.name,
     line: tapped?.line ?? line,
-    when: tapped?.when ?? (fresh ? MW.now : (answer?.at ?? (arrived ? NOW : guest.row))),
-    lead: { kind: 'guest', initials: guest.initials, unread: !done },
+    when:
+      tapped?.when ??
+      (fresh ? MW.now : again != null ? NOW : (answer?.at ?? (arrived ? NOW : guest.row))),
+    lead: { kind: 'guest', initials: guest.initials, unread: !done && !answeredOf(inbox, id) },
     tag: null,
     fresh,
   };
@@ -4980,7 +5214,8 @@ export function earlierReachLine(out: Out, groups: readonly Group[]): string {
 /** A sending or sent row names its audience (the conversation's first message), who sent it and how, then its status (pm, 13 Dec, on sc-144027). */
 export function outLine(out: Out, groups: readonly Group[], to: Audience = out.to): string {
   const reach = outReach(out, groups);
-  const channels = (out.change?.channels ?? channelsOf(out.ticks)).map(channelWord);
+  const channels =
+    out.change == null ? channelsOf(out.ticks).map(channelWord) : changeToldBy(out.change.channels);
   const about = (status: string) => sentLine(out.change?.to ?? to, groups, channels, status);
 
   switch (out.stage) {
@@ -4993,6 +5228,13 @@ export function outLine(out: Out, groups: readonly Group[], to: Audience = out.t
     default:
       return MW.nothingWasSent;
   }
+}
+
+/** A change's channels, as its row and opened header name them: `told by` the channels its Send recorded, and nothing with none (sc-4330, pm's Clarified, 17 Dec). */
+export function changeToldBy(channels: readonly Channel[]): readonly string[] {
+  const on = CHANNELS.filter((channel) => channels.includes(channel)).map(channelWord);
+
+  return on.length === 0 ? [] : [filled(MW.toldByChannels, { channels: listed(on) })];
 }
 
 /** A message's name: its Subject, or with none its first line, shortened (pm, 7 Nov). */
@@ -5328,7 +5570,7 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
   const waiting = [
     ...[
       ...(['ines', 'lucia', 'valentina', 'kwame', 'unknown'] as const).filter(
-        (id) => id !== arrived && here(id) && !inbox.done.includes(id),
+        (id) => id !== arrived && here(id) && !inbox.done.includes(id) && !answeredOf(inbox, id),
       ),
       ...(here('parking') && inbox.unreached.length > 0 && !marked('parking')
         ? (['parking'] as const)
@@ -5338,7 +5580,12 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
     ...ended.filter((one) => one.row.tag?.kind === 'waiting' && !marked(one.row.id)),
   ].sort((one, two) => two.at.localeCompare(one.at));
 
-  if (arrived != null && here(arrived) && !inbox.done.includes(arrived))
+  if (
+    arrived != null &&
+    here(arrived) &&
+    !inbox.done.includes(arrived) &&
+    !answeredOf(inbox, arrived)
+  )
     needs.push(rowOf(inbox, arrived, groups));
   needs.push(...waiting.map((one) => one.row));
   done.push(
@@ -5347,7 +5594,7 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
       .map((one) => doneRow(one.row)),
   );
   const toMany = (id: ConvoId) => id === 'parking' || id === 'receipts';
-  const markedDone = inbox.done
+  const markedDone = [...new Set([...(inbox.answered ?? []), ...inbox.done])]
     .filter((id) => here(id) && !threads.includes(id) && !scheds.some((one) => one.id === id))
     .map((id) => ({ id, row: doneRow(rowOf(inbox, id, groups)) }));
 
@@ -5397,7 +5644,8 @@ export function rowsInOrder(sections: Sections): readonly Row[] {
 }
 
 export function countsOf(inbox: Inbox): { waiting: number; notMatched: number } {
-  const open = (id: ConvoId) => inbox.present.includes(id) && !inbox.done.includes(id);
+  const open = (id: ConvoId) =>
+    inbox.present.includes(id) && !inbox.done.includes(id) && !answeredOf(inbox, id);
   const guests = (['ines', 'lucia', 'kwame', 'valentina'] as const).filter(open).length;
 
   return {
@@ -5439,6 +5687,8 @@ export type Change =
   | { kind: 'draft'; draft: Partial<Draft> }
   | { kind: 'go' }
   | { kind: 'press' }
+  | { kind: 'followRefused' }
+  | { kind: 'followRestored' }
   | { kind: 'tick' }
   | { kind: 'hold'; at?: number }
   | { kind: 'cancel'; at?: number }
@@ -6121,6 +6371,15 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ...inbox,
         present: inbox.present.includes(change.id) ? inbox.present : [...inbox.present, change.id],
         done: inbox.done.filter((id) => id !== change.id),
+        ...(answeredOf(inbox, change.id)
+          ? {
+              answered: (inbox.answered ?? []).filter((id) => id !== change.id),
+              wroteAgain: {
+                ...inbox.wroteAgain,
+                [change.id]: inbox.answers[change.id as GuestId]?.length ?? 0,
+              },
+            }
+          : {}),
         arrived: change.id,
         fresh: change.id,
       };
@@ -6153,10 +6412,16 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ...(change.waits == null ? {} : { waits: change.waits }),
       };
 
+      const answered =
+        isGuest(change.id) && !answeredOf(inbox, change.id)
+          ? [...(inbox.answered ?? []), change.id]
+          : inbox.answered;
+
       return {
         ...inbox,
         balance: held ? inbox.balance : inbox.balance - credits,
         answers: { ...inbox.answers, [change.id]: [...(inbox.answers[change.id] ?? []), answer] },
+        ...(answered == null ? {} : { answered }),
       };
     }
     case 'told':
@@ -6203,6 +6468,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
       const draft = inbox.draft;
 
       if (draft == null) return inbox;
+      if (lastGoesAt(inbox, 'check')) return refusedFollowUp(inbox);
 
       const follow = followedUp(inbox, draft.thread);
       const out = draft.invite == null ? going(draft) : invitationOut(draft, inbox);
@@ -6219,6 +6485,10 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         pane: inDraft(inbox) ? { kind: 'convo', id: draft.thread } : inbox.pane,
       };
     }
+    case 'followRefused':
+      return refusedFollowUp(inbox);
+    case 'followRestored':
+      return restoredFollowUp(inbox);
     case 'press':
       return inbox.draft == null
         ? inbox

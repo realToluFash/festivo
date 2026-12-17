@@ -10,4 +10,16 @@ enum InboundKind: string
     case Message = 'message';
     case Stopped = 'stopped';
     case Started = 'started';
+    case TapReply = 'tapReply';
+    case TapNoop = 'tapNoop';
+    case TapRepeat = 'tapRepeat';
+    case TapSilent = 'tapSilent';
+
+    public function isWhatsAppAnswer(): bool
+    {
+        return match ($this) {
+            self::TapReply, self::TapNoop, self::TapRepeat => true,
+            default => false,
+        };
+    }
 }

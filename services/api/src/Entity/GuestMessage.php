@@ -163,6 +163,10 @@ class GuestMessage
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $again = false;
 
+    /** An invitation sent with Also send Reminders to answer by SMS ticked (sc-163997): it turns them on once it goes, and not if it is cancelled first. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $remindersBySms = false;
+
     /**
      * A change's lines (sc-4330): the event as it now is, and what each guest it went to had been told before.
      *
@@ -170,6 +174,10 @@ class GuestMessage
      */
     #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
     private ?array $changeDetails = null;
+
+    /** @var ?array<string, int|null> */
+    #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
+    private ?array $changeAudienceCounts = null;
 
     public function getId(): Uuid
     {
@@ -342,6 +350,17 @@ class GuestMessage
     public function getChangeDetails(): ?array
     {
         return $this->changeDetails;
+    }
+
+    /** @return ?array<string, int|null> */
+    public function getChangeAudienceCounts(): ?array
+    {
+        return $this->changeAudienceCounts;
+    }
+
+    public function turnsOnReminderTexts(): bool
+    {
+        return $this->remindersBySms;
     }
 
     public function isAgain(): bool

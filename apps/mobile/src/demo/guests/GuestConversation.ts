@@ -66,7 +66,7 @@ export function conversationRow(items: readonly Item[]): ConversationRow {
 
 const PARKING: Item = {
   kind: 'ours',
-  text: 'Parking at The Landmark',
+  text: 'Parking at The Ashcombe Rooms',
   told: [{ by: 'sms', got: 'delivered' }],
 };
 
@@ -100,7 +100,7 @@ const SAMPLE: Partial<Record<GuestsState, readonly Item[]>> = {
     { kind: 'line' },
   ],
   conversationTold: [
-    { kind: 'theirs', text: 'Is there parking at The Landmark?', where: 'page' },
+    { kind: 'theirs', text: 'Is there parking at The Ashcombe Rooms?', where: 'page' },
     {
       kind: 'ours',
       text: 'Yes: free parking under the hotel, entrance on Calle Mayor.',
@@ -111,7 +111,7 @@ const SAMPLE: Partial<Record<GuestsState, readonly Item[]>> = {
     },
   ],
   conversationMixed: [
-    { kind: 'theirs', text: 'Is there parking at The Landmark?', where: 'page' },
+    { kind: 'theirs', text: 'Is there parking at The Ashcombe Rooms?', where: 'page' },
     {
       kind: 'ours',
       text: 'Yes: free parking under the hotel, entrance on Calle Mayor.',

@@ -88,7 +88,7 @@ const OIDC_TYPED: Typed = {
   clientId: OIDC_CLIENT,
   secret: OIDC_SECRET,
 };
-const TOO_LONG = 'Okta single sign-on for the Ire Events Lagos office';
+const TOO_LONG = 'Okta single sign-on for the Ire Events London office';
 
 export const FIELDS: Record<Protocol, readonly FieldKey[]> = {
   saml: ['name', 'metadata'],

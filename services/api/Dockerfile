@@ -21,6 +21,10 @@ RUN install-php-extensions \
 # an exact release tells a prober which advisories apply. Set in base so the
 # stacks and production cannot differ on it.
 RUN echo 'expose_php = Off' > "$PHP_INI_DIR/conf.d/zz-soirely.ini"
+# The bound on one request, read from the environment when PHP starts, so a server
+# changes it in deploy/.env without a rebuild.
+ENV PHP_MEMORY_LIMIT=128M
+RUN echo 'memory_limit = ${PHP_MEMORY_LIMIT}' >> "$PHP_INI_DIR/conf.d/zz-soirely.ini"
 
 # Caddy stamps each request with the millisecond it read it, before the request
 # waits for a PHP thread, replacing any value the client sent. A print counts its
@@ -79,11 +83,10 @@ RUN case "$TARGETARCH" in \
 FROM base AS dev
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 ENV APP_ENV=dev
-# The image has no php.ini, so the CLI runs at PHP's 128M default, and a cold
-# container compile of the test environment needs just under that: it passes at
-# 128M locally and the CI runner tips it over (sc-127977). Here and not in base,
-# so production keeps 128M as the bound on one request.
-RUN echo 'memory_limit = 256M' > "$PHP_INI_DIR/conf.d/zz-soirely-dev.ini"
+# A cold container compile of the test environment needs just under 128M: it passes
+# locally and the CI runner tips it over (sc-127977). Here and not in base, so
+# production keeps its own bound on one request.
+ENV PHP_MEMORY_LIMIT=256M
 # veraPDF checks the kitchen sheet against PDF/UA-1 in the tests
 # (KitchenSheetTest), and CI builds this stage. Here and not in base, so the
 # prod image carries no JVM. The installer asks its questions through the
@@ -136,7 +139,10 @@ RUN composer dump-autoload --no-dev --classmap-authoritative --no-interaction
 FROM base AS prod
 ENV APP_ENV=prod
 COPY --from=autoload /app /app
-RUN php bin/console cache:warmup --no-interaction
+# The warmup compiles the whole container, which no longer fits in 128M. This limit
+# is the build step's alone; a request still runs at PHP_MEMORY_LIMIT.
+ARG PHP_BUILD_MEMORY_LIMIT=512M
+RUN php -d memory_limit="$PHP_BUILD_MEMORY_LIMIT" bin/console cache:warmup --no-interaction
 # The scheduler runs config/crontab from this image: `supercronic /app/config/crontab`.
 COPY --from=supercronic /usr/local/bin/supercronic /usr/local/bin/supercronic
 RUN mkdir -p /app/var /data/caddy /config/caddy \

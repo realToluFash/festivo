@@ -67,7 +67,6 @@ import { ToPopover } from './MessagesTo.tsx';
 import { WaitBlock } from './MessagesWaits.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
 import { STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
-import { WaAnswers } from './MessagesTap.tsx';
 import { demoWords } from './demoWords.ts';
 import './messagesInvite.css';
 
@@ -836,13 +835,8 @@ function InvitePreview({ draft, invite }: { draft: Draft; invite: InviteDraft })
                     label={MW.whatsAppTemplate}
                     lines={wa.lines}
                     lang={wa.lang === 'en' ? undefined : wa.lang}
-                    reply={
-                      wa.answers == null ? (
-                        <span>{wa.button}</span>
-                      ) : (
-                        <WaAnswers answers={wa.answers} />
-                      )
-                    }
+                    button={wa.button}
+                    answers={wa.answers}
                   />
                 )}
               </section>

@@ -22,9 +22,12 @@ import {
   type Open,
   type ReachedOf,
   ANSWER_SECONDS,
+  answeredOf,
   answering,
+  bubbleHeld,
   channelsWords,
   checkOf,
+  composerFollowOf,
   dayWords,
   rowDay,
   draftTitle,
@@ -33,10 +36,12 @@ import {
   noticeCreditsOf,
   linesUnder,
   resultOf,
+  sendingReach,
   spokenAt,
   tellNowBy,
   tellingBy,
   draftChip,
+  followChip,
   toChip,
 } from './MessagesModel.ts';
 import {
@@ -72,10 +77,12 @@ import {
   TELL,
   OTHER_CHANNELS,
   ORG,
+  WROTE_AGAIN,
 } from './MessagesSample.ts';
 import { changeCardOf, changeFollowOf, changeLineOf, changeTitle } from './TellKinds.ts';
-import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
+import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, STOP, W, say } from './MessagesWords.ts';
 import { Preview } from './Preview.tsx';
+import { UNCONFIRMED_WORDS, unconfirmedShown } from './Unconfirmed.ts';
 import { previewOf, previewOffOf } from './PreviewModel.ts';
 import { RefusedSave } from './RefusedSave.tsx';
 import { STW, caughtWholeLines, refusalOf } from './SoirelyStop.ts';
@@ -108,7 +115,8 @@ import {
 import { NW, sayNotice } from './NoticeWords.ts';
 import { tapParts } from './TapParts.tsx';
 import { tapFor, tapItemsOf } from './TapStates.ts';
-import { MoreActions, StoppedInset } from './StopWritingParts.tsx';
+import { MoreActions, StoppedInset } from '../../components/messages/StopWritingParts.tsx';
+import { UnconfirmedCancelLine } from '../../components/messages/UnconfirmedCancelLine.tsx';
 import { Held } from './HoldTop.tsx';
 import {
   type Bit,
@@ -326,6 +334,9 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
   const untold = kase?.noChannel === true;
   const reader = m.reader ?? READER;
   const answer = m.answers[key];
+  const answered = answeredOf(m, key);
+  const before = m.wroteAgain?.[key];
+  const again = WROTE_AGAIN[key];
   const done = m.done.includes(key) || key === 'marta';
   const headLine = headLineOf(m, key, talk.locale);
   const at = m.doneAt[key];
@@ -430,6 +441,12 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
       {key === 'kwame' && kase == null && <SystemLine text={W.cameBySms} mark="sms" />}
       {kase?.extras != null && noticeExtras(kase.extras, name)}
       {!doneLine && taps}
+      {before != null && (
+        <HostBubble text={before.text} settles={false} bits={answerBits(before, reader)} />
+      )}
+      {before != null && again != null && (
+        <GuestBubble text={again} where={guest.asked.where} when={NOW} />
+      )}
       {answer != null && (
         <HostBubble
           text={answer.text}
@@ -442,7 +459,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
       {stopRefusal(m, key)}
     </>
   );
-  const doneOrWaiting = done ? (
+  const doneOrWaiting = answered ? null : done ? (
     <TextAction
       label={W.markAsWaiting}
       onPress={() => talk.dispatch({ type: 'markWaiting', key })}
@@ -467,7 +484,12 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
       <View style={styles.withMore}>
         {change}
         {doneOrWaiting}
-        <MoreActions open={stop.menu} onPress={talk.onActions} buttonRef={talk.moreRef} />
+        <MoreActions
+          open={stop.menu}
+          onPress={talk.onActions}
+          buttonRef={talk.moreRef}
+          label={STOP.moreActions}
+        />
       </View>
     ) : (
       doneOrWaiting
@@ -488,6 +510,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
     under:
       stopped == null ? undefined : (
         <StoppedInset
+          words={STOP}
           line={stoppedLine(stopped, talk.locale)}
           manage={stop.manage}
           saving={stop.saving === 'letAgain'}
@@ -701,8 +724,10 @@ function SentMessage({
     last || draft.step === 'sending'
       ? []
       : [{ word: pageOnly ? reached : `${reached} · ${say.seenBy(result.seen)}` }];
+  const held = last && bubbleHeld(talk.m, draft);
+  const sendingCount = sendingReach(talk.m, draft);
   const bits: Bit[] =
-    draft.step === 'sending' || draft.step === 'sent'
+    !held && (draft.step === 'sending' || draft.step === 'sent')
       ? [{ word: W.onTheirPage, where: 'page' }, { word: time }, ...reach]
       : [{ word: draft.time }];
 
@@ -715,18 +740,20 @@ function SentMessage({
         faded={draft.step === 'failed'}
         settles={last && draft.step === 'sending'}
       />
-      {last && draft.step === 'countdown' && (
+      {last && draft.step === 'countdown' && !unconfirmedShown(draft) && (
         <CountdownLine
           seconds={draft.seconds}
           cancelRef={talk.refFor('cancel')}
           onCancel={talk.onCancelCountdown}
         />
       )}
-      {linesUnder(draft, last).map((line) =>
+      {linesUnder(draft, last, held).map((line) =>
         line.kind === 'sending' ? (
-          <SendingLine key={line.kind} soFar={result.soFar} of={result.count} />
+          <SendingLine key={line.kind} {...(sendingCount == null ? {} : { reach: sendingCount })} />
         ) : line.kind === 'queued' ? (
           <StatusLine key={line.kind} text={line.text} />
+        ) : line.kind === 'unconfirmed' ? (
+          <UnconfirmedCancelLine key={line.kind} words={UNCONFIRMED_WORDS[line.status.language]} />
         ) : (
           <NotCancelledLine key={line.kind} line={line.line} />
         ),
@@ -784,7 +811,7 @@ function ownParts(talk: Talk, followUp: string): Own {
   if (draft == null || thread == null)
     return { stream: null, align: 'end', foot: null, writing: false };
   const locked = thread.base != null || thread.earlier.length > 0;
-  const toWord = say.toGroup(draftChip(draft));
+  const toWord = say.toGroup(locked ? followChip(draft) : draftChip(draft));
   const earlier = [
     ...thread.earlier.map((one, index) => (
       <SentMessage key={index} talk={talk} draft={one} last={false} index={index} />
@@ -803,7 +830,7 @@ function ownParts(talk: Talk, followUp: string): Own {
       onChannel={(key) => dispatch({ type: 'channel', key })}
     />
   );
-  const composer = (tools: boolean) => (
+  const composer = (tools: boolean, onConfirm?: () => void) => (
     <NewComposer
       draft={draft}
       tools={tools}
@@ -821,6 +848,7 @@ function ownParts(talk: Talk, followUp: string): Own {
       onPreview={() => dispatch({ type: 'preview' })}
       previewOff={previewOffOf(m)}
       onSend={talk.onSend}
+      onConfirm={onConfirm}
     />
   );
 
@@ -903,7 +931,7 @@ function ownParts(talk: Talk, followUp: string): Own {
         </>
       ),
       align: 'end',
-      foot: composer(false),
+      foot: composer(false, !talk.wide && locked ? talk.onConfirm : undefined),
       writing: true,
     };
 
@@ -920,10 +948,11 @@ function ownParts(talk: Talk, followUp: string): Own {
     align: 'end',
     foot: talk.m.resending ? null : (
       <MiniComposer
-        to={draftChip(draft)}
+        to={followChip(draft)}
         placeholder={followUp}
         locked
         off={draft.step !== 'sent' && draft.step !== 'sending'}
+        follow={composerFollowOf(draft)}
         onOpen={() => talk.onFollowUp(thread.base)}
       />
     ),
@@ -1228,6 +1257,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
         locked
         reason={talk.closed}
         follow={gone == null ? followCountOf(m, key) : gone.follow}
+        kept={key === 'parking' ? m.followRefused : undefined}
         onOpen={() => talk.onFollowUp(key)}
       />
     );
@@ -1304,7 +1334,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       line:
         own?.writing === true
           ? undefined
-          : changeLineOf(row, channelsWords(['email', 'sms', 'wa'], talk.locale)),
+          : changeLineOf(row, many(talk.locale, m.changeRow?.channels)),
       lead: <GroupTile side={44} />,
       right: own?.writing === true ? undefined : mark.right,
       head: own?.writing === true ? own.head : undefined,

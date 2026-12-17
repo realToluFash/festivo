@@ -99,7 +99,7 @@ function HeldBack({ board }: { board: HeldBoard }) {
           day: '2026-11-29',
           starts: '12:00',
           ends: { date: '2026-11-29', time: '18:00' },
-          venue: 'Eko Hotel, Victoria Island',
+          venue: 'The Kestrel Hotel, Southwark',
           job: board.level === 'service' ? 'Waiter' : null,
         }}
         behind={

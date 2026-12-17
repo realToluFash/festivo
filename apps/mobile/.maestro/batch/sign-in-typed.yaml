@@ -32,6 +32,12 @@ appId: host.exp.Exponent
           commands:
             - tapOn:
                 id: 'signIn.email'
+            # The tap can land mid-field and erase only deletes backwards: the caret goes to the end
+            # first, by End, since Dpad Down at the end moves focus to the next field (sc-41359).
+            - evalScript: ${output.end = http.get(HELPER_URL + '/end')}
+            - assertTrue:
+                condition: ${output.end.ok}
+                label: the harness's /end refused
             - eraseText: 120
             - evalScript: ${output.paste = http.get(HELPER_URL + '/paste?text=' + encodeURIComponent(EMAIL))}
             - assertTrue:
@@ -92,21 +98,38 @@ appId: host.exp.Exponent
     when:
       platform: Android
     commands:
-      - tapOn:
-          id: 'signIn.password.reveal'
+      # Only from the masked state: a toggle already reading "Hide password" is left alone (sc-41359).
+      - runFlow:
+          when:
+            visible:
+              id: 'signIn.password.reveal'
+              text: '{{t:any:steps.showPassword}}'
+          commands:
+            - tapOn:
+                id: 'signIn.password.reveal'
       - retry:
           maxRetries: 2
           commands:
             - tapOn:
                 id: 'signIn.password'
+            - evalScript: ${output.end = http.get(HELPER_URL + '/end')}
+            - assertTrue:
+                condition: ${output.end.ok}
+                label: the harness's /end refused
             - eraseText: 120
             - inputText: ${PASSWORD}
             - copyTextFrom:
                 id: 'signIn.password'
             - assertTrue: ${maestro.copiedText == PASSWORD}
-      # Hidden again: sign-in's field keeps it shown after a refusal, and a failure screenshot would carry it.
-      - tapOn:
-          id: 'signIn.password.reveal'
+      # Hidden again: a failure screenshot would carry the shown password.
+      - runFlow:
+          when:
+            visible:
+              id: 'signIn.password.reveal'
+              text: '{{t:any:steps.hidePassword}}'
+          commands:
+            - tapOn:
+                id: 'signIn.password.reveal'
 # On iOS the password field's Go key, not a tap: on an iPad hideKeyboard can scroll the
 # form instead, and the tap lands where the button was (sc-19359). On Android Enter can
 # type into the field instead of submitting (sc-18648), so it taps. No retry.

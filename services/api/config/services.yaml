@@ -278,6 +278,7 @@ services:
         arguments:
             $relyingPartyId: '%env(WEBAUTHN_RP_ID)%'
             $origin: '%env(CORS_WEB_ORIGIN)%'
+            $androidCertificates: '%env(SOIRELY_ANDROID_CERT_SHA256)%'
     App\Domain\User\Recovery\RecoveryMailer:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'

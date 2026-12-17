@@ -14,6 +14,7 @@ use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestReach;
 use App\Domain\Messaging\Interfaces\AudienceResolverInterface;
+use App\Domain\Messaging\Interfaces\ChannelsByPayloadInterface;
 use App\Domain\Messaging\Interfaces\ClosesForGuestsInterface;
 use App\Domain\Messaging\Interfaces\EventRuleByPayloadInterface;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
@@ -33,6 +34,8 @@ use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\WhatsApp\WhatsAppInvitationTemplate;
 use App\Domain\Messaging\WhatsApp\WhatsAppMeteredUse;
 use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
+use App\Domain\Messaging\WhatsApp\WhatsAppSubsidy;
+use App\Domain\Messaging\WhatsApp\WhatsAppTapNotice;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\EventStatus;
 use App\Enum\GuestChannel;
@@ -104,6 +107,7 @@ final class NotificationWorker implements StopsReleasedInterface
         private readonly GuestReach $guestReach,
         private readonly UsageMeter $usageMeter,
         private readonly WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
+        private readonly WhatsAppSubsidy $whatsAppSubsidy,
         private readonly MessagesStop $messagesStop,
         private readonly ClockInterface $clock,
         private readonly LoggerInterface $logger,
@@ -404,7 +408,7 @@ final class NotificationWorker implements StopsReleasedInterface
             $closes = $type instanceof ClosesForGuestsInterface ? $type->closesFor($payload, $recipients) : [];
             $planned = $type instanceof GuestChannelsInterface
                 ? $this->guestReach->bySwitches(Uuid::fromString($eventId), $recipients, $type->emails($payload), $type->texts($payload))
-                : $this->guestReach->automatic(Uuid::fromString($eventId), $recipients, $type->channels());
+                : $this->guestReach->automatic(Uuid::fromString($eventId), $recipients, $type instanceof ChannelsByPayloadInterface ? $type->channelsFor($payload) : $type->channels());
 
             return Vec\map(
                 $planned,
@@ -637,7 +641,9 @@ final class NotificationWorker implements StopsReleasedInterface
         $collapsed = null === $collapseKey ? [] : $this->claimCollapsible($row, $collapseKey, $now);
         $payloads = [self::dict($row['payload']), ...Vec\map($collapsed, static fn (array $sibling): array => self::dict($sibling['payload']))];
 
-        $rendered = $type->render($channel, $recipient, $payloads);
+        $rendered = $type instanceof GuestMessageNotice
+            ? $type->renderGuestMessage($channel, $recipient, $payloads, deliveryId: $id)
+            : $type->render($channel, $recipient, $payloads);
         $organisation = \is_string($row['organisation_id']) ? Uuid::fromString($row['organisation_id']) : null;
 
         if ($type instanceof GuestMessageNotice && null !== $rendered->whatsApp && $type->isWhatsAppChange($rendered->whatsApp)) {
@@ -669,6 +675,7 @@ final class NotificationWorker implements StopsReleasedInterface
 
         $reservation = null;
         $use = null;
+        $subsidised = $type instanceof WhatsAppTapNotice && $this->whatsAppSubsidy->hasReservation($id);
 
         $guestChannel = match (true) {
             NotificationChannel::WhatsApp === $channel => GuestChannel::WhatsApp,
@@ -690,7 +697,7 @@ final class NotificationWorker implements StopsReleasedInterface
             return;
         }
 
-        if ((NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && ($type->isGuestMessage() || $type instanceof PaidTextInterface) && null !== $organisation) {
+        if (!$subsidised && (NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && ($type->isGuestMessage() || $type instanceof PaidTextInterface) && null !== $organisation) {
             if (NotificationHold::Credits->value === $row['held'] && $this->creditsWaitExpired($row, $now)) {
                 $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late', notSent: DeliveryNotSentReason::WaitedForCredits);
 
@@ -734,11 +741,20 @@ final class NotificationWorker implements StopsReleasedInterface
             try {
                 $reservation = $this->usageMeter->reserve($organisation, $use);
             } catch (ReservationRefused) {
-                $waits
-                    ? $this->waitForCredits($id, $row, $now)
-                    : $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'no credits', notSent: DeliveryNotSentReason::NoCredits);
+                $subsidised = $type instanceof WhatsAppTapNotice && null !== $use->country
+                    && $this->whatsAppSubsidy->reserve($id, $organisation, $use->country, $now);
 
-                return;
+                if (!$subsidised) {
+                    if ($type instanceof WhatsAppTapNotice) {
+                        $type->markTapRead(self::dict($row['payload']));
+                    }
+
+                    $waits
+                        ? $this->waitForCredits($id, $row, $now)
+                        : $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'no credits', notSent: DeliveryNotSentReason::NoCredits);
+
+                    return;
+                }
             } catch (Unpriced $unpriced) {
                 $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'unpriced', notSent: $unpriced->gap->notSent());
 
@@ -763,6 +779,10 @@ final class NotificationWorker implements StopsReleasedInterface
         try {
             $providerId = $sender->send(Uuid::fromString($id), $recipient, $type->category(), $rendered, $collapseKey);
         } catch (Unreachable $unreachable) {
+            if ($subsidised) {
+                $this->whatsAppSubsidy->release($id);
+            }
+
             $this->giveBackCredits($reservation);
             $this->giveBackHeldBefore($id, $heldBefore);
 
@@ -781,6 +801,10 @@ final class NotificationWorker implements StopsReleasedInterface
 
             return;
         } catch (Throwable $failure) {
+            if ($subsidised) {
+                $this->whatsAppSubsidy->release($id);
+            }
+
             $this->giveBackCredits($reservation);
 
             if (null !== $heldBefore) {

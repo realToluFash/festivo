@@ -93,6 +93,7 @@ final class GuestAnswersTest extends ApiTestCase
         $obi = $this->companionsOn($token)[0]['id'] ?? self::fail('no companion');
         self::assertSame([
             'fullName' => self::ADAEZE,
+            'greetAs' => null,
             'reply' => null,
             'needs' => self::NO_NEEDS,
             'places' => 1,
@@ -168,6 +169,20 @@ final class GuestAnswersTest extends ApiTestCase
         $this->reply($token, 'maybe');
 
         self::assertSame(['maybe', 'guestPage'], [$this->row($guest)['reply'], $this->row($guest)['replySource']]);
+    }
+
+    #[Test]
+    public function aWhatsAppAnswerLinkRecordsItsSourceOnlyWhenSent(): void
+    {
+        $guest = $this->add(self::ADAEZE);
+        $token = $this->token($guest);
+
+        $this->anonymous('/api/guest-links/page', ['token' => $token]);
+        self::assertNull($this->row($guest)['replySource']);
+
+        $this->anonymous('/api/guest-links/reply', ['token' => $token, 'answer' => 'coming', 'whatsAppLink' => true]);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(['coming', 'whatsAppLink'], [$this->row($guest)['reply'], $this->row($guest)['replySource']]);
     }
 
     #[Test]

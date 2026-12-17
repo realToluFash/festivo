@@ -8,7 +8,10 @@ import unittest
 from unittest import mock
 
 from soirely_queue import github, roles, store, sync
+from soirely_queue import shortcut as shortcut_api
 from soirely_queue.shortcut import ShortcutError
+
+from .slow_server import slow_server
 
 NOW = 1_000_000.0
 
@@ -77,9 +80,9 @@ class Since(unittest.TestCase):
     def at(self, seconds):
         return "updated:" + datetime.datetime.fromtimestamp(seconds, datetime.UTC).isoformat()
 
-    def test_a_full_sync_reads_fourteen_days_and_the_next_from_the_last_less_overlap(self):
+    def test_a_first_sync_reads_a_day_and_the_next_from_the_last_less_overlap(self):
         db = store.connect(":memory:")
-        self.assertEqual(self.since(db, NOW), [self.at(NOW - sync.INBOX_DAYS * 86400)])
+        self.assertEqual(self.since(db, NOW), [self.at(NOW - 86400 - sync.OVERLAP_SECONDS)])
         self.assertEqual(self.since(db, NOW + 60),
                          [self.at(NOW - sync.OVERLAP_SECONDS)])
 
@@ -98,6 +101,45 @@ class Since(unittest.TestCase):
             sync.sync_shortcut(db, Late(), NOW + 60)
         self.assertEqual(self.since(db, NOW + 120), [self.at(NOW - sync.OVERLAP_SECONDS)])
 
+    def test_a_cut_whole_sync_is_followed_by_a_short_one_then_tried_again(self):
+        db = store.connect(":memory:")
+        self.since(db, NOW)
+        due = NOW + sync.FULL_EVERY_SECONDS
+
+        class Slow(FakeShortcut):
+            def find(self, **filters):
+                raise sync.OutOfTime("out of time")
+        with self.assertRaises(sync.OutOfTime):
+            sync.sync_shortcut(db, Slow(), due)
+        shortcut = FakeShortcut()
+        sync.sync_shortcut(db, shortcut, due + 60)
+        self.assertEqual(shortcut.searches[0], self.at(NOW - sync.OVERLAP_SECONDS))
+        self.assertEqual([q for q in shortcut.searches if q.startswith("state:")],
+                         ['state:"Ready For Dev"'])
+        self.assertEqual(len([q for q in self.states_of(db, due + 120) if q.startswith("state:")]),
+                         len(roles.QUEUE_STATES))
+
+    def test_a_cut_short_sync_after_a_cut_whole_one_keeps_the_next_short(self):
+        db = store.connect(":memory:")
+        self.since(db, NOW)
+        due = NOW + sync.FULL_EVERY_SECONDS
+
+        class Slow(FakeShortcut):
+            def find(self, **filters):
+                raise sync.OutOfTime("out of time")
+        for at in (due, due + 60):
+            with self.assertRaises(sync.OutOfTime):
+                sync.sync_shortcut(db, Slow(), at)
+        self.assertEqual([q for q in self.states_of(db, due + 120) if q.startswith("state:")],
+                         ['state:"Ready For Dev"'])
+        self.assertEqual(len([q for q in self.states_of(db, due + 180) if q.startswith("state:")]),
+                         len(roles.QUEUE_STATES))
+
+    def states_of(self, db, now):
+        shortcut = FakeShortcut()
+        sync.sync_shortcut(db, shortcut, now)
+        return shortcut.searches
+
     def test_a_story_archived_since_is_asked_for_and_stored_archived(self):
         db = store.connect(":memory:")
         store.put_story(db, {"id": 7, "state": "Done", "done": True, "labels": [],
@@ -113,8 +155,20 @@ class Since(unittest.TestCase):
                         "updated_at": "t1", "archived": True}
         shortcut = Archived()
         sync.sync_shortcut(db, shortcut, NOW)
-        self.assertIn("archived " + self.at(NOW - sync.INBOX_DAYS * 86400), shortcut.searches)
+        self.assertIn("archived " + self.at(NOW - 86400 - sync.OVERLAP_SECONDS), shortcut.searches)
         self.assertTrue(store.story(db, 7)["archived"])
+
+    def test_a_whole_sync_after_a_whole_one_reads_from_it_less_overlap(self):
+        db = store.connect(":memory:")
+        self.since(db, NOW)
+        later = NOW + sync.FULL_EVERY_SECONDS
+        self.assertEqual(self.since(db, later), [self.at(NOW - sync.OVERLAP_SECONDS)])
+
+    def test_a_whole_sync_reads_no_further_back_than_fourteen_days(self):
+        db = store.connect(":memory:")
+        self.since(db, NOW)
+        later = NOW + 30 * 86400
+        self.assertEqual(self.since(db, later), [self.at(later - sync.INBOX_DAYS * 86400)])
 
     def test_never_further_back_than_a_day_between_full_syncs(self):
         db = store.connect(":memory:")
@@ -572,10 +626,46 @@ class OutOfTimeInAPart(unittest.TestCase):
                              "links": [], "updated_at": "t0"})
         with self.assertRaises(sync.OutOfTime):
             sync.sync_shortcut(db, LateSearch(), NOW)
-        self.assertIsNone(store.story(db, 1))
+        self.assertIsNone(store.story(db, 1).get("updated_at"))
         shortcut = FakeShortcut()
+        shortcut.story = lambda story_id: {"id": story_id, "name": "One", "updated_at": "t0"}
         sync.sync_shortcut(db, shortcut, NOW + 60)
         self.assertIn('state:"In Review"', shortcut.searches)
+        self.assertEqual(store.story(db, 1)["updated_at"], "t0")
+
+    def test_a_slim_bump_keeps_stored_stories_and_reads_them_again(self):
+        db = store.connect(":memory:")
+        store.put_story(db, {"id": 7, "state": "Passed Code Review", "done": False,
+                             "labels": [], "links": [], "updated_at": "t0"})
+        read = []
+
+        def story(story_id):
+            read.append(story_id)
+            return {"id": story_id, "name": "Seven", "updated_at": "t0"}
+        shortcut = FakeShortcut()
+        shortcut.story = story
+        sync.sync_shortcut(db, shortcut, NOW)
+        self.assertEqual(read, [7])
+        self.assertEqual(store.story(db, 7)["updated_at"], "t0")
+
+    def test_a_stored_story_gone_from_shortcut_after_a_bump_does_not_stop_the_sync(self):
+        db = store.connect(":memory:")
+        for story_id in (7, 8):
+            store.put_story(db, {"id": story_id, "state": "Passed Code Review", "done": False,
+                                 "labels": [], "links": [], "updated_at": "t0"})
+
+        def story(story_id):
+            if story_id == 8:
+                raise sync.ShortcutError("Shortcut 404 on GET /api/v3/stories/8: gone")
+            return {"id": story_id, "name": "Seven", "updated_at": "t0"}
+        shortcut = FakeShortcut()
+        shortcut.story = story
+        sync.sync_shortcut(db, shortcut, NOW)
+        self.assertEqual(store.story(db, 7)["updated_at"], "t0")
+        self.assertIsNone(store.story(db, 8))
+        self.assertEqual(store.get_meta(db, "missing_stories"), [8])
+        self.assertEqual(store.get_meta(db, "full_at"), NOW)
+
 
 class Budget(unittest.TestCase):
     """A sync that runs out of its budget stops without failing the tick."""
@@ -583,7 +673,7 @@ class Budget(unittest.TestCase):
     def setUp(self):
         self.db = store.connect(":memory:")
         self.clock = 0.0
-        self.made = []
+        self.made, self.find_deadlines = [], []
 
     def client(self, slow):
         test = self
@@ -595,6 +685,7 @@ class Budget(unittest.TestCase):
                 test.made.append(self)
 
             def find(self, **filters):
+                test.find_deadlines.append(self.deadline)
                 if slow:
                     test.clock = self.deadline
                     raise sync.OutOfTime("out of time: Shortcut timed out")
@@ -612,10 +703,32 @@ class Budget(unittest.TestCase):
         self.assertEqual((report["at"], report["cut"]), (NOW, ["shortcut"]))
         self.assertEqual(store.get_meta(self.db, "synced_ok_at"), NOW - 60)
 
-    def test_the_deadline_is_the_budget_from_the_start(self):
+    def test_shortcut_stops_short_of_the_budget_so_github_has_the_rest(self):
         self.clock = 100.0
         self.run_sync()
-        self.assertEqual(self.made[0].deadline, 100.0 + sync.BUDGET_SECONDS)
+        self.assertEqual(set(self.find_deadlines),
+                         {100.0 + sync.BUDGET_SECONDS - sync.GITHUB_SECONDS})
+        self.assertEqual([made.deadline for made in self.made],
+                         [100.0 + sync.BUDGET_SECONDS - sync.GITHUB_SECONDS,
+                          100.0 + sync.BUDGET_SECONDS])
+        self.assertEqual(store.get_meta(self.db, "synced_ok_at"), NOW)
+
+    def test_a_shortcut_that_finishes_early_hands_over_at_once(self):
+        def started(db):
+            self.github_at = self.clock
+
+        class Quick(FakeShortcut):
+            def __init__(this, deadline, clock):
+                super().__init__()
+                this.deadline = deadline
+
+            def find(this, **filters):
+                self.clock = 3.0
+                return []
+
+        with mock.patch.object(sync, "sync_github", side_effect=started):
+            sync.sync(self.db, NOW, clock=lambda: self.clock, client=Quick)
+        self.assertEqual(self.github_at, 3.0)
         self.assertEqual(store.get_meta(self.db, "synced_ok_at"), NOW)
 
     def test_github_out_of_time_is_cut_and_pr_stories_and_demos_skipped(self):
@@ -642,6 +755,154 @@ class Budget(unittest.TestCase):
         with mock.patch.object(sync, "sync_github"), mock.patch.object(sync, "pr_stories"):
             sync.sync(self.db, NOW, budget=None, client=self.client(False))
         self.assertIsNone(self.made[0].deadline)
+
+
+class SlowShortcut(unittest.TestCase):
+    """Against a real socket: a Shortcut answer that never completes, one that is refused and
+    retried, and several searches in flight at once each give way to GitHub on time, and the
+    whole sync stops at its budget. The budget is scaled down from 25 s with GitHub's share."""
+
+    BUDGET, GITHUB = 1.0, 0.2
+
+    def setUp(self):
+        self.db = store.connect(":memory:")
+        store.set_meta(self.db, "slim_version", sync.SLIM_VERSION)
+        store.set_meta(self.db, "states", {str(i): name
+                                           for i, name in enumerate(roles.QUEUE_STATES, 1)})
+        store.set_meta(self.db, "epics", {})
+        store.set_meta(self.db, "lookups_at", NOW)
+        store.set_meta(self.db, "epics_at", NOW)
+        store.set_meta(self.db, "synced_ok_at", NOW - 60)
+        self.github_at = None
+
+    def run_sync(self, mode, github_step=None, full=False):
+        def started(db):
+            self.github_at = time.monotonic()
+            if github_step:
+                github_step()
+
+        with slow_server(mode) as (url, served), \
+                mock.patch.object(shortcut_api, "API", url), \
+                mock.patch.object(sync, "GITHUB_SECONDS", self.GITHUB), \
+                mock.patch.object(sync, "sync_github", side_effect=started):
+            self.begun = time.monotonic()
+            errors = sync.sync(self.db, NOW, full=full, budget=self.BUDGET,
+                               client=lambda deadline, clock: shortcut_api.Shortcut(
+                                   "t", deadline=deadline, clock=clock))
+            self.ended = time.monotonic()
+        self.served = served
+        return errors
+
+    def assert_github_on_time(self):
+        self.assertLess(self.github_at - self.begun, self.BUDGET - self.GITHUB + 0.3)
+        self.assertLess(self.ended - self.begun, self.BUDGET + 0.3)
+        self.assertEqual(store.get_meta(self.db, "sync_report")["cut"], ["shortcut"])
+        self.assertEqual(store.get_meta(self.db, "synced_ok_at"), NOW - 60)
+        self.assertIsNone(store.get_meta(self.db, "shortcut_at"))
+
+    def test_an_answer_that_never_completes(self):
+        self.assertEqual(self.run_sync("trickle"), [])
+        self.assert_github_on_time()
+
+    def test_a_request_waiting_to_retry(self):
+        self.assertEqual(self.run_sync("refuse"), [])
+        self.assert_github_on_time()
+        self.assertGreater(len(self.served), 2)
+
+    def test_several_slow_searches_in_flight(self):
+        self.assertEqual(self.run_sync("trickle", full=True), [])
+        self.assert_github_on_time()
+        self.assertGreater(len(self.served), 2)
+
+    def test_both_held_past_the_budget_stop_at_it(self):
+        real_run = github.subprocess.run
+
+        def gh_hangs(args, **kwargs):
+            return real_run(["sleep", "30"], **kwargs)
+
+        with mock.patch.object(github.subprocess, "run", side_effect=gh_hangs):
+            self.assertEqual(self.run_sync("trickle", lambda: github.gh("api", "graphql")), [])
+        self.assertLess(self.ended - self.begun, self.BUDGET + 0.3)
+        report = store.get_meta(self.db, "sync_report")
+        self.assertEqual(report["cut"], ["shortcut", "github"])
+        self.assertEqual(store.get_meta(self.db, "synced_ok_at"), NOW - 60)
+
+
+class SlowWindow(unittest.TestCase):
+    """The 14-day search took 20 s of the 25 s budget (sc-186626): a whole sync must finish
+    inside the budget the timer uses when the search is slow only for a wide window."""
+
+    def whole_sync(self, db, now, clock):
+        class Slow(FakeShortcut):
+            def find(self, **filters):
+                super().find(**filters)
+                since = filters.get("updated_at_start")
+                wide = since and (datetime.datetime.fromisoformat(since).timestamp()
+                                  < now - 2 * 86400)
+                clock.now += 20 if wide else 1
+                if clock.now > self.deadline:
+                    raise sync.OutOfTime("out of time")
+                return []
+
+        def client(deadline, clock):
+            shortcut = Slow()
+            shortcut.deadline = deadline
+            return shortcut
+
+        with mock.patch.object(sync, "sync_github"), mock.patch.object(sync, "pr_stories"):
+            sync.sync(db, now, force=True, full=True, clock=clock, client=client)
+
+    def test_a_whole_sync_after_a_whole_one_completes_in_the_budget(self):
+        class Clock:
+            now = 0.0
+
+            def __call__(self):
+                return self.now
+        db = store.connect(":memory:")
+        store.set_meta(db, "slim_version", sync.SLIM_VERSION)
+        store.set_meta(db, "full_at", NOW - sync.FULL_EVERY_SECONDS)
+        self.whole_sync(db, NOW, Clock())
+        self.assertEqual(store.get_meta(db, "sync_report")["cut"], [])
+        self.assertEqual(store.get_meta(db, "full_at"), NOW)
+        self.assertEqual(store.get_meta(db, "synced_ok_at"), NOW)
+
+    def test_the_first_whole_sync_after_a_slim_bump_completes_in_the_budget(self):
+        class Clock:
+            now = 0.0
+
+            def __call__(self):
+                return self.now
+        db = store.connect(":memory:")
+        self.whole_sync(db, NOW, Clock())
+        self.assertEqual(store.get_meta(db, "sync_report")["cut"], [])
+        self.assertEqual(store.get_meta(db, "full_at"), NOW)
+
+
+class Overlap(unittest.TestCase):
+    """A sync that finishes after a later-started one leaves the later one's report."""
+
+    def test_the_later_started_sync_keeps_the_report(self):
+        db = store.connect(":memory:")
+
+        def client(deadline, clock):
+            shortcut = FakeShortcut()
+            shortcut.deadline = deadline
+            return shortcut
+
+        with mock.patch.object(sync, "sync_github"), mock.patch.object(sync, "pr_stories"):
+            sync.sync(db, NOW + 10, client=client)
+            sync.sync(db, NOW, force=True, client=client)
+        self.assertEqual(store.get_meta(db, "sync_report")["at"], NOW + 10)
+        self.assertEqual(store.get_meta(db, "synced_ok_at"), NOW + 10)
+
+    def test_a_report_that_fails_to_store_leaves_no_transaction_open(self):
+        db = store.connect(":memory:")
+        with mock.patch.object(store, "set_meta", side_effect=sqlite3.OperationalError("full")):
+            with self.assertRaises(sqlite3.OperationalError):
+                sync.publish(db, NOW, [], {}, [])
+        self.assertFalse(db.in_transaction)
+        sync.publish(db, NOW, [], {}, [])
+        self.assertEqual(store.get_meta(db, "synced_ok_at"), NOW)
 
 
 class CatchUp(unittest.TestCase):
@@ -695,9 +956,11 @@ class CatchUp(unittest.TestCase):
         while not self.tick(db, shortcut, NOW + 60 * ticks):
             ticks += 1
             self.assertIsNone(store.get_meta(db, "shortcut_at"))
-            self.assertFalse(store.get_meta(db, "full_at"))
+            self.assertEqual(store.get_meta(db, "full_at"), NOW - 86400)
             self.assertLess(ticks, 10)
         self.assertEqual(len(store.stories(db)), 1000)
+        ticks += 1
+        self.assertTrue(self.tick(db, shortcut, NOW + 60 * ticks))
         self.assertEqual(store.get_meta(db, "full_at"), NOW + 60 * ticks)
 
     def test_a_cut_keeps_what_it_read_so_the_next_tick_reads_only_the_rest(self):

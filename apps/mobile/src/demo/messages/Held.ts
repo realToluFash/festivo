@@ -59,7 +59,7 @@ export interface Held {
   message: string;
 }
 
-const LANDMARK = 'Parking at The Landmark';
+const LANDMARK = 'Parking at The Ashcombe Rooms';
 const DRESS = 'Parking and the dress code';
 const REMINDERS = 'Automatic · Reminders to answer';
 

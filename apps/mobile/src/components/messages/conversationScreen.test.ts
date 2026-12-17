@@ -45,9 +45,28 @@ describe('An opened message on its own screen (sc-125896)', () => {
       /<PhoneBar\s+title=\{title\}\s+onBack=\{\(\) => latestBack\.current\?\.\(\)\}\s+backLabel=\{backLabel\}\s+headRef=\{headRef\}\s+headFirst/,
     );
     expect(phone).toMatch(/detail=\{[\s\S]*?<Text[^>]*>\s*\{line\}/);
-    expect(bar.indexOf('{below}')).toBeLessThan(bar.indexOf('style={styles.detail}'));
-    expect(bar).toContain('{!place.moved && right}');
-    expect(bar).toMatch(/style=\{styles\.detail\}>\s*\{detail\}\s*\{place\.moved && right\}/);
+    expect(bar.indexOf('{below}')).toBeLessThan(bar.indexOf('style={[styles.detail,'));
+    expect(bar).toContain('{!moveAction && right}');
+    expect(bar).toContain('{!under && moveAction && right}');
+  });
+
+  it('wraps a guest title above the contact and end-aligned actions', () => {
+    const guest = readFileSync(
+      join('src', 'components', 'messages', 'PersonConversation.tsx'),
+      'utf8',
+    );
+    expect(guest).toContain("wrapTitle={conversation?.kind === 'guest'}");
+    expect(guest).toContain('detailActions={actions}');
+    expect(bar).toContain('const under = wrapTitle && titleUnderBar(sides, tokens.spaceXl)');
+    expect(bar).toMatch(
+      /\{under && \(\s*<Text ref=\{headRef\} size=\{17\} weight="bold" wholeLines=\{1\.3\} accessibilityRole="header">\s*\{title\}\s*<\/Text>\s*\)\}\s*\{detail\}/u,
+    );
+    expect(bar.indexOf('{detail}')).toBeLessThan(bar.indexOf('style={styles.detailActions}'));
+    expect(bar).toContain("justifyContent: 'flex-end'");
+    expect(messages).toContain("guestPhone ? '' : backKey");
+    expect(guest).toMatch(
+      /if \(!guestPhone\) return undefined;\s*const later = setTimeout\(\(\) => moveScreenReaderFocus\(headRef\.current\), SETTLED_MS\)/u,
+    );
   });
 
   it('reads the title before the way back, then the line', () => {
@@ -61,8 +80,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
     );
     expect(foot).toContain('styles.stream');
     expect(messages).toMatch(/ {2}stream: \{ flexGrow: 1, justifyContent: 'flex-end'/);
-    expect(foot).toContain('onLayout={toEnd}');
-    expect(foot).toContain('onContentSizeChange={toEnd}');
+    expect(foot).toContain('const settle = reveal ? revealAfterMount : scrollToEnd;');
     expect(foot).toContain('scrollToEnd({ animated: false })');
   });
 
@@ -79,19 +97,19 @@ describe('An opened message on its own screen (sc-125896)', () => {
   it('defers the open follow-up check on Android phones, keys up or down', () => {
     expect(opened).toContain('const footShrinks = phone && !keysUp;');
     expect(opened).toMatch(
-      /revealCheck=\{\s*Platform\.OS === 'android' && phone && followingOpen && draft\?\.step\.kind === 'check'\s*\}/,
+      /revealCheck=\{followToFolded && \(Platform\.OS === 'android' \|\| Platform\.OS === 'ios'\)\}/,
     );
     expect(foot).toContain('const reveal = revealCheck || revealCountdown;');
-    expect(foot).toContain('const toEnd = reveal ? revealAfterMount : scrollToEnd;');
     expect(foot).toContain('pendingScroll.current = afterMount(');
   });
 
-  it('cancels a pending reveal on drag and reveals the error after a failed press', () => {
+  it('wires the measured iPhone follow-up check to the shared settling rules', () => {
+    expect(opened).toContain("holdCheckAtTop={Platform.OS === 'ios'}");
+    expect(opened).toMatch(/<FollowUpCheckPosition>\s*<CheckCard\s+check=\{draft.step.check\}/);
+    expect(foot).toContain('value={holdCheck ? onCheckLayout : undefined}');
+    expect(foot).toContain('const to = settleTo({');
+    expect(foot).toContain("kind: failed ? 'pressFailed' : 'pressAgain'");
     expect(opened).toContain("going={draft?.step.kind === 'check' ? draft.step.going : undefined}");
-    expect(foot).toMatch(/draggedCheck\.current = true;\s*cancelScroll\(\);/);
-    expect(foot).toMatch(
-      /if \(!revealCheck \|\| going\?\.notSent == null\) return;\s*draggedCheck\.current = false;\s*cancelScroll\(\);\s*revealAfterMount\(\);\s*\}, \[cancelScroll, going, revealAfterMount, revealCheck\]\);/,
-    );
   });
 
   it('starts the tablet’s header with the message’s 44px tile', () => {
@@ -117,6 +135,22 @@ describe('An opened message on its own screen (sc-125896)', () => {
   it('lays the pushed page on the card ground, as the demo does', () => {
     expect(pushed).toContain('backgroundColor: tokens.colorCard,');
     expect(pushed).not.toContain('colorPage');
+  });
+});
+
+describe('Guest conversation triage (sc-3976)', () => {
+  it('hides both actions after an answer and uses triage when the host marks the conversation', () => {
+    const person = readFileSync(
+      join('src', 'components', 'messages', 'PersonConversation.tsx'),
+      'utf8',
+    );
+    expect(person).toContain('conversationTriage(conversation, waiting)');
+    expect(person).toMatch(
+      /\{triage != null && \(\s*<TextAction\b[^>]*onPress=\{\(\) => void mark\(\)\}\s*testID="messages\.conversation\.done"/u,
+    );
+    expect(person).toContain(
+      "await api.markConversationDone(eventId, conversationKey, triage === 'markDone');",
+    );
   });
 });
 

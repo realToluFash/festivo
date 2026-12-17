@@ -8,18 +8,25 @@ import {
   type PickableGuest,
 } from '@soirely/api-client';
 import {
+  answerNoticeRefusal,
+  conversationContact,
   type ConversationSenderChoice,
   conversationSenders,
+  conversationTriage,
   DELIVERY_STATE_KEY,
   dayLineWords,
+  doneBeforeTap,
   formatEventClock,
   matchEmailHint,
   moveSenderHint,
-  notSentOnKey,
+  conversationNoticeNotSentKey,
   receiptRowOf,
+  whatsAppTapLine,
+  whatsAppTapReceipt,
+  whatsAppStoppedLine,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../api.ts';
 import { WaysPast } from './MessagesWaysPast.tsx';
@@ -29,8 +36,11 @@ import { currentLocale } from '../../../i18n/index.ts';
 import { newestMarkedInView } from '../../../newestInView.ts';
 import { offButton } from '../../../offButton.ts';
 import { useServerNow } from '../../../serverNow.ts';
+import { ConversationHeader } from './ConversationHeader.tsx';
 import { DeliveryMark } from './DeliveryMark.tsx';
+import { WhatsAppTapLine, WhatsAppTapMessage } from './WhatsAppTap.tsx';
 import { MessagesActionFailure, MessagesFailureAlert } from './MessagesActionFailure.tsx';
+import { useGuestWritingControls } from './useGuestWritingControls.tsx';
 import { useConversationMark } from './useConversationMark.ts';
 import { PaneBell } from './MessagesBellRow.tsx';
 import { Bones } from './MessagesBones.tsx';
@@ -48,6 +58,8 @@ import {
 
 type Load =
   { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; conversation: Conversation };
+
+const INBOUND_GLYPH = { email: 'mail', sms: 'sms', whatsapp: 'whatsApp', page: 'page' } as const;
 
 export interface ConversationDesk {
   eventId: string;
@@ -109,6 +121,27 @@ export function ConversationPane({
     };
   }, [eventId, conversationKey, ask]);
 
+  const current = load.kind === 'loaded' ? load.conversation : null;
+  const sender = current?.kind === 'sender';
+  const name = sender
+    ? (current.address ?? t('eventMessages.unknownSender'))
+    : (current?.name ?? t('eventMessages.guestNoName'));
+  const writing = useGuestWritingControls({
+    eventId,
+    conversationKey,
+    name,
+    timeZone: desk.timeZone,
+    manage: current?.guestId != null && desk.manage,
+    stop: current?.pageWritingStop ?? null,
+    onSaved: (stop) =>
+      setLoad((now) =>
+        now.kind === 'loaded'
+          ? { ...now, conversation: { ...now.conversation, pageWritingStop: stop } }
+          : now,
+      ),
+    say: desk.say,
+  });
+
   if (load.kind === 'loading') return <Bones bubbles={4} />;
   if (load.kind === 'failed')
     return (
@@ -118,12 +151,9 @@ export function ConversationPane({
     );
 
   const conversation = load.conversation;
-  const sender = conversation.kind === 'sender';
-  const name = sender
-    ? (conversation.address ?? t('eventMessages.unknownSender'))
-    : (conversation.name ?? t('eventMessages.guestNoName'));
+  const contactLine = conversationContact(conversation.address);
   const initials = initialsOf(conversation.name ?? null);
-  const done = conversation.done != null;
+  const triage = conversationTriage(conversation, waiting);
 
   const { choices: senders, latestId } = conversationSenders(
     conversation,
@@ -150,7 +180,7 @@ export function ConversationPane({
       </button>
     ) : null;
 
-  const action = !desk.manage ? null : done ? (
+  const action = !desk.manage ? null : triage === 'markWaiting' ? (
     <button
       type="button"
       className="desk-text"
@@ -160,7 +190,7 @@ export function ConversationPane({
     >
       {t('eventMessages.markAsWaiting')}
     </button>
-  ) : waiting ? (
+  ) : triage === 'markDone' ? (
     <button
       type="button"
       className="desk-text"
@@ -173,32 +203,38 @@ export function ConversationPane({
     </button>
   ) : null;
 
+  const doneAt = doneBeforeTap(conversation);
+  const doneLine =
+    conversation.done == null ? null : (
+      <li className="mg-system">
+        <Glyph name="tick" size={15} weight={2.1} />
+        <p>
+          {t('eventMessages.doneBy', {
+            name: conversation.done.by,
+            time: formatEventClock(conversation.done.at, desk.timeZone, currentLocale()),
+          })}
+        </p>
+      </li>
+    );
+
   return (
     <div className="mg-in">
-      <header className="mg-head">
-        {sender ? (
+      <ConversationHeader
+        lead={
           <span className="mg-avatar is-44" aria-hidden="true">
-            ?
+            {sender ? '?' : initials || <Glyph name="user" size={22} weight={2.1} />}
           </span>
-        ) : (
-          <span className="mg-avatar is-44" aria-hidden="true">
-            {initials || <Glyph name="user" size={22} weight={2.1} />}
-          </span>
-        )}
-        <div className="mg-head-words">
-          <h2 tabIndex={-1} data-focus="heading">
-            {name}
-          </h2>
-          {sender && <p>{t('eventMessages.notMatched')}</p>}
-          {!sender && movedLine != null && <p>{movedLine}</p>}
-          {!sender && movedLine == null && conversation.address != null && (
-            <p>{conversation.address}</p>
-          )}
-        </div>
+        }
+        title={name}
+        line={sender ? t('eventMessages.notMatched') : (movedLine ?? contactLine ?? '')}
+      >
         {change}
         {action}
+        {writing.more}
         <PaneBell />
-      </header>
+      </ConversationHeader>
+      {writing.inset}
+      {writing.dialog}
       {mark.failed != null && (
         <MessagesActionFailure
           action={{ kind: mark.failed.done ? 'done' : 'waiting' }}
@@ -212,15 +248,20 @@ export function ConversationPane({
         ref={newestMarkedInView}
         aria-label={name}
       >
-        {withDayLines(conversation.items, desk.timeZone).map(({ item, dayLine }) => (
-          <Item
-            key={item.id}
-            item={item}
-            dayLine={dayLine}
-            name={name}
-            language={conversation.language}
-            timeZone={desk.timeZone}
-          />
+        {withDayLines(conversation.items, desk.timeZone).map(({ item, dayLine }, index) => (
+          <Fragment key={item.id}>
+            {doneAt === index && doneLine}
+            <Item
+              item={item}
+              dayLine={dayLine}
+              name={name}
+              language={conversation.language}
+              timeZone={desk.timeZone}
+              stoppedAt={
+                item.type === 'whatsappTap' ? whatsAppStoppedLine(conversation.items, item) : null
+              }
+            />
+          </Fragment>
         ))}
         {sender && (
           <li className="mg-match">
@@ -241,17 +282,7 @@ export function ConversationPane({
             )}
           </li>
         )}
-        {conversation.done != null && (
-          <li className="mg-system">
-            <Glyph name="tick" size={15} weight={2.1} />
-            <p>
-              {t('eventMessages.doneBy', {
-                name: conversation.done.by,
-                time: formatEventClock(conversation.done.at, desk.timeZone, currentLocale()),
-              })}
-            </p>
-          </li>
-        )}
+        {doneAt < 0 && doneLine}
       </ol>
       {!desk.manage ? (
         <p className="mg-manage">
@@ -335,8 +366,10 @@ function Item({
   name,
   language,
   timeZone,
+  stoppedAt,
 }: {
   item: ConversationItem;
+  stoppedAt: string | null;
   dayLine: boolean;
   name: string;
   language?: string | undefined;
@@ -346,15 +379,45 @@ function Item({
   const time = formatEventClock(item.at, timeZone, currentLocale());
   const line = dayLine ? <DayLine at={item.at} timeZone={timeZone} /> : null;
 
+  if (item.type === 'whatsappTap') {
+    const receipt = whatsAppTapReceipt(item.receipt, t);
+    const receiptAt =
+      item.receipt?.state === 'read' && item.receipt.at != null
+        ? formatEventClock(item.receipt.at, timeZone, currentLocale())
+        : null;
+
+    return (
+      <>
+        {line}
+        {stoppedAt != null && (
+          <WhatsAppTapLine line={t('eventMessages.stoppedWhatsAppLine', { name })} />
+        )}
+        <WhatsAppTapLine id={item.id} line={`${whatsAppTapLine(item, name, t)} · ${time}`} />
+        <WhatsAppTapMessage
+          lines={receipt.sent ? item.text.split(/\n\n/u) : []}
+          language={item.language ?? undefined}
+          receipt={{
+            mark: receipt.mark,
+            word: receiptAt == null ? receipt.word : `${receipt.word} · ${receiptAt}`,
+          }}
+        />
+      </>
+    );
+  }
+
   if (item.type === 'theirs' && item.kind !== 'message')
     return (
       <>
         {line}
         <li className="mg-system" data-newest={item.id}>
-          <Glyph name="sms" size={15} weight={2.1} />
+          <Glyph name={item.kind === 'started' ? 'sms' : 'slash'} size={15} weight={2.1} />
           <p>
             {t(
-              item.kind === 'stopped' ? 'eventMessages.stoppedTexts' : 'eventMessages.startedTexts',
+              item.kind === 'started'
+                ? 'eventMessages.startedTexts'
+                : item.channel === 'whatsapp'
+                  ? 'eventMessages.stoppedWhatsAppLine'
+                  : 'eventMessages.stoppedTexts',
               {
                 name,
               },
@@ -372,6 +435,7 @@ function Item({
           <p className="mg-bubble is-guest">{item.text}</p>
           <p className="mg-meta">
             <span className="mg-bit">
+              <Glyph name={INBOUND_GLYPH[item.channel]} size={14} weight={2} />
               {[channelWord(item.channel, t), time].filter(Boolean).join(' · ')}
             </span>
             {item.attachmentsDropped > 0 && (
@@ -383,6 +447,15 @@ function Item({
         </li>
       </>
     );
+
+  const pageLine =
+    item.pageSeenAt === undefined
+      ? null
+      : item.pageSeenAt === null
+        ? t('eventMessages.pageNotSeen')
+        : t('eventMessages.pageSeenAt', {
+            time: formatEventClock(item.pageSeenAt, timeZone, currentLocale()),
+          });
 
   if (item.notice != null)
     return (
@@ -396,9 +469,10 @@ function Item({
               <span className="mg-meta">{`${item.sentBy} · ${time}`}</span>
               {item.deliveries.map((delivery, index) => (
                 <span className="mg-meta" key={`${delivery.channel}.${index}`}>
-                  {deliveryWords(delivery, t, language)}
+                  {deliveryWords(delivery, t, language, false)}
                 </span>
               ))}
+              {pageLine != null && <span className="mg-meta">{pageLine}</span>}
             </div>
           </div>
         </li>
@@ -413,7 +487,7 @@ function Item({
           <p>{item.text}</p>
         </div>
         <p className="mg-meta is-end">
-          <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
+          <span className="mg-bit">{t('eventMessages.onGuestPage')}</span>
           <span aria-hidden="true">·</span>
           <span className="mg-bit">{`${item.sentBy} · ${time}`}</span>
         </p>
@@ -428,10 +502,11 @@ function Item({
                     : receiptRowOf(delivery).mark
                 }
               />
-              {deliveryWords(delivery, t, language)}
+              {deliveryWords(delivery, t, language, true)}
             </span>
           </p>
         ))}
+        {pageLine != null && <p className="mg-meta is-end">{pageLine}</p>}
       </li>
     </>
   );
@@ -444,18 +519,21 @@ function deliveryWords(
   delivery: GuestMessageDelivery,
   t: TFunction,
   language: string | undefined,
+  isAnswer: boolean,
 ): string {
   const told = t(`eventMessages.${TOLD_BY[delivery.channel]}`);
 
   if (delivery.state === 'not_sent') {
-    const reasonKey =
-      delivery.reason === 'whatsapp_notice_unavailable'
-        ? 'eventMessages.whatsAppNoticeUnavailableDelivery'
-        : `eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`;
-
-    return t('eventMessages.noticeNotSentWithReason', {
-      reason: t(reasonKey, { language: t(`languageNamesInSentence.${language ?? 'en'}`) }),
+    const reasonKey = conversationNoticeNotSentKey(delivery, isAnswer);
+    const reason = t(`eventMessages.${reasonKey}`, {
+      language: t(`languageNamesInSentence.${language ?? 'en'}`),
     });
+    if (isAnswer)
+      return [channelWord(delivery.channel, t), t('eventMessages.stateNotSent'), reason].join(
+        ' · ',
+      );
+
+    return t('eventMessages.noticeNotSentWithReason', { reason });
   }
   if (delivery.held === 'credits') return t('eventMessages.heldForCredits');
   if (delivery.state === 'queued' && delivery.waitsForMorning === true)
@@ -664,9 +742,16 @@ function AnswerBox({
                     : 'notsent'
                 }
               />
-              {t(`eventMessages.${notSentOnKey(reason.channel, reason.reason)}`, {
-                language: t(`languageNamesInSentence.${language ?? 'en'}`),
-              })}
+              {answerNoticeRefusal(
+                reason,
+                {
+                  smsStopAt: checked?.smsStopAt,
+                  language,
+                  locale: currentLocale(),
+                  timeZone: desk.timeZone,
+                },
+                t,
+              )}
             </p>
           ))}
           {alternatives != null &&

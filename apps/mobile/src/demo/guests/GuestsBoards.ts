@@ -60,6 +60,18 @@ const GUESTS: Record<GuestsState, Board> = {
     'a Draft whose end has passed, Can view',
     'sc-111057: someone who can edit this event can change its dates, and no button',
   ],
+  draftLoading: [
+    'a Draft while the list loads',
+    'sc-185025: the circle beside the first line of Guests can’t be invited…, Make live under it from the accessibility sizes',
+  ],
+  draftLoadingFr: [
+    'a Draft while the list loads, in French',
+    'sc-185025: Invités, and « Vous ne pourrez inviter personne… » wrapping between words beside its circle, Publier under it',
+  ],
+  draftFailedFr: [
+    'a Draft whose list failed, in French',
+    'sc-185025: Invités, « Vous ne pourrez inviter personne… » and Publier above the failed list and its retry',
+  ],
   paused: ['a Paused event', 'The card says why nobody new can be invited'],
   emptyDraft: ['first time on a Draft', 'Draft, No guests yet, the line, Add guest and Make live'],
   emptyDraftViewer: ['first time on a Draft, Can view', 'Draft, No guests yet and the line alone'],
@@ -358,10 +370,10 @@ const GUESTS: Record<GuestsState, Board> = {
   reviewPressed: ['Add pressed with rows to fix', 'Fix or remove 3 rows to continue'],
   chooseNumber: ['several numbers', 'Choose a number; only that one kept'],
   roomLeft: ['near the plan limit', 'Room for 6 more on your plan'],
-  overLimit: ['past the plan limit', 'sc-3930’s block, before pressing'],
-  overLimitAsk: ['past the limit, no plan rights', 'Ask an owner, for who can’t change the plan'],
+  overLimit: ['past the plan limit', 'sc-3930’s block, before pressing; sc-181860: Solo named'],
+  overLimitAsk: ['past the limit, no plan rights', 'Solo named above Ask an owner (sc-181860)'],
   ownerAsked: ['an owner asked', 'The owner has been sent the link to Compare plans'],
-  limitRefused: ['pressed past the limit', 'Refused, nothing added, the list kept'],
+  limitRefused: ['pressed past the limit', 'Refused, nothing added, the list kept, Solo named'],
   overLimitRaised: [
     'past the limit raised by Soirely support',
     'sc-169213: 149 listed, 3 picked, raised to 150 until Friday 18 Dec; before pressing',
@@ -369,6 +381,14 @@ const GUESTS: Record<GuestsState, Board> = {
   limitRefusedRaised: [
     'pressed past the raised limit',
     'sc-169213: Not added, raised to 150 until Friday 18 Dec, Free’s 100 after',
+  ],
+  atCeiling: [
+    'past the 10,000 ceiling',
+    'sc-181860: 9,980 listed, 23 picked with 3 places; no plan named, no plan action, for any role',
+  ],
+  ceilingRefused: [
+    'pressed past the ceiling',
+    'sc-181860: event_capacity_reached, Not added, the list kept, no plan named',
   ],
   adding: ['adding', 'Adding 23 guests: every row or none'],
   contactsFailed: ['adding failed', 'Nothing created, the list as it was'],
@@ -396,6 +416,26 @@ const GUESTS: Record<GuestsState, Board> = {
   pastedRemoved: [
     'Pasted list, every row removed',
     'Nobody was added; no Add button, Cancel goes back to Add guest',
+  ],
+  pastedOverLimit: [
+    'Pasted list, past the plan limit',
+    'sc-181860: 95 listed and 9 pasted, the wall names Solo; the plan cannot be changed in the app',
+  ],
+  pastedOverLimitAsk: [
+    'Pasted list, past the limit, no plan rights',
+    'sc-181860: Solo named above Ask an owner',
+  ],
+  pastedLimitRefused: [
+    'Pasted list, pressed past the limit',
+    'sc-181860: Not added, the list kept, Solo named',
+  ],
+  pastedAtCeiling: [
+    'Pasted list, past the 10,000 ceiling',
+    'sc-181860: 9,995 listed and 9 pasted; no plan named, no plan action',
+  ],
+  pastedCeilingRefused: [
+    'Pasted list, pressed past the ceiling',
+    'sc-181860: event_capacity_reached, Not added, the list kept, no plan named',
   ],
   reviewLongName: ['a name past 200 characters', 'Shorten the name to 200 characters or fewer'],
   overview: ['Overview, the counts', 'Six counts, each opening its guests'],

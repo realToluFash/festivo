@@ -48,7 +48,7 @@ describe('New message’s head (sc-32077, on ux’s #117841 on sc-93683)', () =>
   it('folds To into one line over the check on a phone, so its chips show once (sc-126757, qa3’s #131502)', () => {
     expect(page).toContain('const toFolded = phone && checking;');
     expect(page).toMatch(
-      /<OfflineBand[^>]+\/>\s*\{preview == null && toFolded &&\s*<CheckToBand chip=\{miniTo\} channels=\{written.channels\} \/>\s*\}\s*\{page\}/,
+      /<OfflineBand[^>]+\/>\s*\{preview == null && toFolded && \(\s*<CheckToBand\s+to=\{t\('eventMessages\.toAudience', \{ audience: miniTo \}\)\}\s+channels=\{written.channels\}\s+\/>\s*\)\}\s*\{page\}/,
     );
     expect(page).toContain('{!toFolded && toFixed && (');
     expect(page).toContain('{!toFixed && !toFolded && toHead}');

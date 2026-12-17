@@ -66,6 +66,19 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Individual answer in Messages** (sc-188083, `web|mobile:eventMessages.onGuestPage`). Use “On the guest’s page” under an answer in an individual conversation. Group receipts use “On their page”.
+
+- **Recorded notices in Who it reached** (sc-187811). The empty state covers notices recorded
+  in person or through the WhatsApp action. The row puts the localised clock time or date and
+  time after a middle dot.
+
+- **17 Dec 2026. The plan that lifts a limit or unlocks a feature** (sc-184897). Keep the
+  allowance line identical on web and in the app. “Live events” includes paused events.
+  “People per event” includes companions. Use “Available on {{plan}}” on the lock card and
+  name the feature in the sidebar and the owner’s email.
+
+- **17 Dec 2026. Guest counts for individual changes** (sc-184419). Use “1 guest affected” or “{count} guests affected” under each change in Tell guests and in the opened receipt. “Audience count unavailable” means the count is unknown. Delivery outcomes appear in Who it reached.
+
 - **16 Dec 2026. Opened change receipts** (sc-182576). Use “on their page” for one guest and for a group. Add “· told by {{channels}}” when channels were used. The mobile follow-up chip says “A guest no longer on the guest list” beside the separate “To” label.
 
 - **15 Dec 2026. Guest conversations in Messages** (sc-173030 for sc-3976). Use the existing Needs you label when a new reply brings a conversation back. Matching an email routes future emails to the guest’s conversation. Change guest moves existing and future messages in this event. The guest’s contact details stay the same in both cases. Say “receiving SMS” on the stop and restart lines. Keep the WhatsApp expiry explanation identical in the app, web and API.
@@ -1188,3 +1201,10 @@ startedToday|calledOffOn|showMore|moreShown|moreFailed`, `eventsScreen.*` the sa
 
 - **Cancelled invoices** (sc-175107, `web:planAndBilling.taxInvoices.statuses.cancelled`). Use
   “Cancelled” for the invoice in both Invoices and payments and Support Billing.
+
+- **16 Dec 2026. Guest-page messages and page opens** (sc-182260 for sc-3978,
+  `web|mobile:eventMessages.pageSeenAt|pageNotSeen`, `guestPageWriting.*`). Use "Seen {{time}}"
+  and "Not seen yet" on both host surfaces. The timestamp records when the guest opened a page
+  showing the message. Use "write from their page" for the writing controls so the scope is clear.
+
+- **Compare plans** (sc-183694). **Solo** and **Agency** keep these names in every locale. The checkout line gives the full displayed price and says the plan starts when payment is confirmed. The limit line gives current usage, the current plan’s cap and then the compared plan’s cap.

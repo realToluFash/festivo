@@ -48,6 +48,7 @@ import {
   changed,
   closePanel,
   confirmBulk,
+  waitingHeading,
   confirmNote,
   confirmTitle,
   countLine,
@@ -163,9 +164,11 @@ export function RunOutPanel({
                       {TITLE}
                     </Text>
                   </View>
-                  <Text size={14} weight="medium" style={shared.secondary}>
-                    {MARKED}
-                  </Text>
+                  {r.unloaded !== true && (
+                    <Text size={14} weight="medium" style={shared.secondary}>
+                      {MARKED}
+                    </Text>
+                  )}
                 </View>
                 <Pressable
                   onPress={close}
@@ -314,7 +317,7 @@ function Loaded({ r, can, onChange, remember, phone }: Omit<Parts, 'backTo'>) {
       </View>
       <View style={styles.part}>
         <Text size={17} weight="bold" accessibilityRole="header">
-          {`Waiting for a choice · ${list.length}`}
+          {waitingHeading(list.length)}
         </Text>
         {list.length === 0 && (
           <Text size={15} style={shared.secondary}>

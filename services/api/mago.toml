@@ -721,12 +721,14 @@ permit = [
 # An organisation that has not paid messages no guest of an event that is not live (sc-3937).
 # Its counts are an assistant resource, declared and loaded through the assistant's (sc-3992).
 # The assistant's draft of a message is declared and checked through the assistant's (sc-3994).
+# A WhatsApp invitation tap records its reply through the guest page's answer rules (sc-46343).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Messaging\\"
 permit = [
     "@layer:ai",
     "App\\Domain\\Billing\\Interfaces\\BillingReadOnlyInterface",
     "App\\Domain\\Billing\\Meter\\**",
+    "App\\Domain\\Guest\\Reply\\GuestAnswers",
     "@layer:audit",
     "@layer:native",
     "@layer:external",

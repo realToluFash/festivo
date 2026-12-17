@@ -7,6 +7,7 @@ namespace App\Domain\Organisation\Retention;
 use App\Audit\Auditor;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Entitlements;
+use App\Domain\Billing\PlanFeatures;
 use App\Domain\Guest\TheirData\GuestErasures;
 use App\Domain\Organisation\Interfaces\EnterpriseSettingInterface;
 use App\Domain\Organisation\Members\OwnerCheck;
@@ -57,6 +58,7 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         private GuestErasures $guestErasures,
         private OwnerCheck $ownerCheck,
         private Entitlements $entitlements,
+        private PlanFeatures $planFeatures,
         private SubscriptionRepository $subscriptionRepository,
         private TrialRepository $trialRepository,
         private Catalogue $catalogue,
@@ -87,7 +89,7 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
 
     public function unlocked(Organisation $organisation): bool
     {
-        return $this->entitlements->of($organisation->getId())->unlocks(PlanFeature::GuestDataDeletion);
+        return $this->entitlements->of($organisation->getId())->unlocksSetting(PlanFeature::GuestDataDeletion);
     }
 
     public function retentionOf(Organisation $organisation): ?GuestDataRetention
@@ -135,8 +137,8 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
     /** Refused `owner_required` to anyone but an Owner. Off cancels the next run; a period sends the first run's notice now when that run has events, and replaces any run already noticed. */
     public function setPeriod(Organisation $organisation, User $by, ?int $days): void
     {
+        $this->requireControls($organisation);
         $this->ownerCheck->require($organisation, $by, 'guest_data.owner_required');
-        $this->refuseFixed($organisation);
 
         if (null !== $days && !Iter\contains(GuestDataRetention::PERIODS, $days)) {
             throw ApiException::validation([[
@@ -166,7 +168,7 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
     /** An Owner or an Admin, from the next run's events: a blank reason, or one over 500 characters once trimmed, holds nothing (422 on `reason`). */
     public function hold(Organisation $organisation, User $by, string $eventId, string $typed): void
     {
-        $this->refuseFixed($organisation);
+        $this->requireControls($organisation);
         $reason = Str\trim($typed);
 
         if ('' === $reason || VisibleText::tooLong($reason, GuestDataHold::REASON_MOST)) {
@@ -202,7 +204,7 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
     /** An Owner or an Admin, also while it is Off: the event is named in the next notice and erased in that run. */
     public function release(Organisation $organisation, User $by, string $eventId): void
     {
-        $this->refuseFixed($organisation);
+        $this->requireControls($organisation);
         $this->entityManager->wrapInTransaction(function () use ($organisation, $by, $eventId): void {
             $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
             $hold = Uuid::isValid($eventId) ? $this->guestDataHoldRepository->findOf($this->event($eventId)) : null;
@@ -380,15 +382,16 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
     {
         $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
 
-        return $this->catalogue->soldTo($subscription)->plan($subscription->getPlan())->unlocks(PlanFeature::GuestDataDeletion)
+        return $this->catalogue->soldTo($subscription)->plan($subscription->getPlan())->unlocksSetting(PlanFeature::GuestDataDeletion)
             && null === $this->trialRepository->findRunningOf($organisation->getId());
     }
 
-    /** While its period is fixed, a support override lifting the setting still changes nothing (sc-150569). */
-    private function refuseFixed(Organisation $organisation): void
+    private function requireControls(Organisation $organisation): void
     {
-        if ($this->hasFixedPeriod($organisation)) {
-            throw ApiException::planRequired(PlanFeature::GuestDataDeletion);
+        if ($this->hasFixedPeriod($organisation) || !$this->unlocked($organisation)) {
+            $feature = $this->feature();
+
+            throw ApiException::planRequired($feature, $this->planFeatures->availableOn($organisation->getId(), $feature));
         }
     }
 

@@ -61,16 +61,22 @@ export function CountdownLine({
   onCancel,
   onOver,
   cancelRef,
+  countdownFocus,
+  countdownLineFocus,
   cancelOut = false,
+  quietAtEnd = false,
 }: {
   eventId: string;
   message: Counting;
   /** A Cancel's answer is still out, or it stopped the message and its row still counts: the countdown says nothing more (sc-166073). */
   cancelOut?: boolean;
+  quietAtEnd?: boolean;
   onCancel: () => void;
   /** Its ten seconds are over on the host's clock (sc-134174). */
   onOver?: (() => void) | undefined;
   cancelRef?: RefObject<ViewInstance | null> | undefined;
+  countdownFocus?: string | undefined;
+  countdownLineFocus?: string | undefined;
 }) {
   const { t } = useTranslation();
   const reduced = useReducedMotion();
@@ -83,6 +89,7 @@ export function CountdownLine({
   const round = 2 * Math.PI * 12;
   const counting = useRef(message);
   const over = useRef(onOver);
+  const end = useRef({ quiet: quietAtEnd, waiting: quietAtEnd && cancelOut });
   const own = useRef<ViewInstance>(null);
   const cancel = cancelRef ?? own;
   const holds = useRef(false);
@@ -96,6 +103,7 @@ export function CountdownLine({
   useEffect(() => {
     counting.current = message;
     over.current = onOver;
+    end.current = { quiet: quietAtEnd, waiting: quietAtEnd && cancelOut };
   });
 
   useEffect(() => {
@@ -109,7 +117,7 @@ export function CountdownLine({
 
   // A Cancel that goes once the ten seconds are over hands the screen reader's focus to the message (sc-147622).
   useEffect(() => {
-    if (!reading) return undefined;
+    if (!reading || countdownFocus != null) return undefined;
     let gone = false;
     const timer = setInterval(() => {
       if (wentOver.current) return;
@@ -122,12 +130,12 @@ export function CountdownLine({
       gone = true;
       clearInterval(timer);
     };
-  }, [reading, cancel]);
+  }, [reading, cancel, countdownFocus]);
 
   // Soirely's word that it went can come before this device's 0, and the Cancel goes with it (sc-147622).
   useEffect(
     () => () => {
-      if (!wentOver.current) cancelWent(id, holds.current);
+      if (!wentOver.current && !end.current.quiet) cancelWent(id, holds.current);
     },
     [id],
   );
@@ -137,10 +145,13 @@ export function CountdownLine({
     const timer = setInterval(() => {
       const now = countdownNow(counting.current);
       if (!now.sending) setSeconds(now.count);
+      if (end.current.waiting) return;
       if (!wentOver.current && now.sending) {
         wentOver.current = true;
-        cancelWent(counting.current.id, holds.current);
-        setCounted(true);
+        if (!end.current.quiet) {
+          cancelWent(counting.current.id, holds.current);
+          setCounted(true);
+        }
       }
       if (ended || over.current == null || countdownReads(counting.current) > 0) return;
       ended = true;
@@ -231,7 +242,7 @@ export function CountdownLine({
           </Text>
         </View>
       </View>
-      <Text size={14.5} weight="semibold" style={styles.figures}>
+      <Text size={14.5} weight="semibold" style={styles.figures} nativeID={countdownLineFocus}>
         {t('eventMessages.sendingIn', { count: shown })}
       </Text>
       <TextAction
@@ -242,6 +253,7 @@ export function CountdownLine({
           holdCountdown(message, shown, NO_ANSWER_MS);
           onCancel();
         }}
+        nativeID={countdownFocus == null ? undefined : `${countdownFocus}.cancel`}
         testID="messages.countdown.cancel"
       />
     </View>

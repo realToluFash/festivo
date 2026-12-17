@@ -124,7 +124,7 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     await messages('noticeStopped');
     const log = screen.getByRole('log', { name: 'Kwame Mensah' });
 
-    expect(within(log).getByText('Kwame Mensah stopped texts · 21:40')).toBeDefined();
+    expect(within(log).getByText('Kwame Mensah stopped receiving SMS')).toBeDefined();
     expect(within(log).queryByText(/This came by SMS/)).toBeNull();
     expect(
       screen.getByText('Texted STOP on Mon, Nov 2 at 21:40. Texting START brings texts back.'),
@@ -249,7 +249,7 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     await messages('textsBackOn');
     const log = screen.getByRole('log', { name: 'Kwame Mensah' });
 
-    expect(within(log).getByText('Kwame Mensah started texts again · 08:30')).toBeDefined();
+    expect(within(log).getByText('Kwame Mensah started receiving SMS again')).toBeDefined();
     expect(
       screen.getByText('This text uses 9 credits. Credits after sending: 1,491.'),
     ).toBeDefined();
@@ -277,6 +277,31 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
 
     expect(screen.getByRole('dialog', { name: 'Who is this?' })).toBeDefined();
   });
+
+  it(
+    'keeps a long name, its address and both French actions in the header, which wraps (QA #184371)',
+    SLOW,
+    async () => {
+      await messages('longNames');
+      const head = screen
+        .getByRole('heading', {
+          level: 2,
+          name: 'Marie-Christine Delacroix-Beaumont de Saint-Exupéry',
+        })
+        .closest('.mg-head') as HTMLElement;
+
+      expect(
+        within(head).getByText(
+          'marie-christine.delacroix-beaumont@cabinet-saintexupery-avocats.fr',
+        ),
+      ).toBeDefined();
+      const acts = head.querySelector('.mg-head-acts') as HTMLElement;
+
+      expect(within(acts).getByRole('button', { name: 'Changer d’invité' })).toBeDefined();
+      expect(within(acts).getByRole('button', { name: 'Marquer comme terminée' })).toBeDefined();
+      expect(field()).toBeDefined();
+    },
+  );
 
   it('asks which sender Change guest moves when two can be moved', SLOW, async () => {
     await messages('severalSenders');
@@ -503,4 +528,19 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
       expect(screen.queryByText('Has not agreed to WhatsApp')).toBeNull();
     },
   );
+
+  it('heads a guest’s conversation with their one contact (QA #187747)', SLOW, async () => {
+    await messages('conversation');
+
+    for (const [name, contact] of [
+      ['Lucía Ortega', 'lucia.ortega@gmail.com'],
+      ['Kwame Mensah', '+44 7700 900412'],
+    ] as const) {
+      fireEvent.click(within(list()).getByRole('link', { name: new RegExp(`^${name}`) }));
+      const heading = await screen.findByRole('heading', { level: 2, name }, WAIT);
+      const head = heading.closest('.mg-head') as HTMLElement;
+
+      expect(head.querySelector('.mg-head-words p')?.textContent).toBe(contact);
+    }
+  });
 });

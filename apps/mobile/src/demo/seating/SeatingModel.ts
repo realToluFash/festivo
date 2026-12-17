@@ -12,6 +12,8 @@ import {
   free,
   inReadingOrder,
   metres,
+  cardScale,
+  detailOf,
   usable,
 } from './SeatingGeometry.ts';
 import {
@@ -482,6 +484,19 @@ export const isPickedChair = (m: Seating, id: string, chair: number): boolean =>
   const seat = seatOfPick(m.picked);
   return seat?.item === id && seat.chair === chair;
 };
+
+export function cardChairTargets(m: Seating, it: Item): { chair: number; mine: boolean }[] {
+  if (detailOf(cardScale(it)) === 'out') return [];
+  const own = seatOfPick(m.picked);
+  const held = own?.item === it.id ? [{ chair: own.chair, mine: true }] : [];
+  const taken =
+    m.picked == null
+      ? []
+      : it.chairs.flatMap((chair, i) =>
+          chair.state === 'taken' && !isPickedChair(m, it.id, i) ? [{ chair: i, mine: false }] : [],
+        );
+  return [...held, ...taken];
+}
 
 export function swapLine(m: Seating, id: string, chair: number): string {
   const who = itemOf(m, id)?.chairs[chair]?.who ?? '';

@@ -93,6 +93,7 @@ export function WhoReachedPane({
     | 'channels'
     | 'deliveries'
     | 'told'
+    | 'pageSeen'
     | 'updated'
     | 'textable'
     | 'untold'
@@ -406,7 +407,8 @@ export function WhoReachedPane({
         filterRef={filterRef}
         status={status}
         rows={rows}
-        timeOf={(at) => whenWords(at, event.timeZone)}
+        timeOf={(at) => reachWhen(at, now, event.timeZone, currentLocale())}
+        timeZone={event.timeZone}
         refFor={refFor}
         actions={actions}
         onFilter={openFilter}

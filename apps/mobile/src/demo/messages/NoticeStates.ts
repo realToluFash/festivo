@@ -47,6 +47,7 @@ export const NOTICE_STATES = [
   'unnamedGuest',
   'unnamedNoChannel',
   'unnamedRefused',
+  'longName',
 ] as const;
 
 export type NoticeState = (typeof NOTICE_STATES)[number];
@@ -66,7 +67,7 @@ export type Block =
 
 export type Extra =
   | { kind: 'today' }
-  | { kind: 'stopped'; channel: 'sms' | 'wa'; time: string }
+  | { kind: 'stopped'; channel: 'sms' | 'wa'; time?: string }
   | { kind: 'started'; time: string }
   | { kind: 'shared'; count: number }
   | { kind: 'byHand'; address?: string; by: string }
@@ -118,6 +119,8 @@ export const ANSWERED_AT = '09:20';
 export const ANSWERED_SEEN = '09:31';
 export const TEXTED_STOP_AT = '2026-11-02T21:40:00Z';
 export const QUIET_UNTIL = '09:00';
+/** sc-173030's guest, whose name the phone's bar cut on Android (#188080). */
+export const LONG_NAME = 'Adébáyọ̀ Olúwaseun Ọlátúnjí-Fáṣọlá';
 export const SHARED_NUMBER = '+44 7700 900412';
 export const HAND_ADDRESS = 'kwame.mensah@outlook.com';
 export const HAND_TEXT = 'Is there parking for two cars? My brother is driving too.';
@@ -304,6 +307,8 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         blocks: { wa: 'notAgreed' },
         typed: true,
       };
+    case 'longName':
+      return { key: 'kwame', turn: { name: LONG_NAME, initials: 'AO' } };
     default:
       return null;
   }
@@ -459,7 +464,7 @@ export function notSentWhy(block: Block, language: string): string {
     case 'noTemplate':
       return sayNotice.unavailableIn(language);
     case 'textedStop':
-      return W.stoppedTexts;
+      return sayNotice.textedStop;
     default:
       return reasonOf(block, language);
   }

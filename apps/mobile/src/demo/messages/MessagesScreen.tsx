@@ -27,6 +27,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { focusChecked } from '../../components/Field.tsx';
 import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
+import { scrollTopAt } from '../../kit/checkSettle.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
 import { readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
@@ -44,7 +45,7 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { Bell } from '../settings/Frame.tsx';
-import { barTitlePlace } from '../../components/messages/barTitlePlace.ts';
+import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
@@ -79,6 +80,7 @@ import {
   spokenAt,
   toChip,
 } from './MessagesModel.ts';
+import { unconfirmedShown } from './Unconfirmed.ts';
 import { FilterPicker, MatchPicker, TopToast, WhenItGoes } from './MessagesOverlays.tsx';
 import { AudiencePicker } from './AudiencePicker.tsx';
 import { LIST_VIEW, refusalOf as toRefusalOf } from './ToAudience.ts';
@@ -91,7 +93,7 @@ import {
   PARKING,
   SCHEDULE_AT,
 } from './MessagesSample.ts';
-import { CHANNEL_WORD, W, say, sayStop } from './MessagesWords.ts';
+import { CHANNEL_WORD, STOP, W, say, sayStop } from './MessagesWords.ts';
 import { waitsCheckOf } from './CheckWaits.ts';
 import { SW, refusalLine } from './ScheduledSave.ts';
 import { outsideToken, tokenText } from './TokenText.ts';
@@ -113,8 +115,8 @@ import {
 } from './StopWriting.ts';
 import { guestOf, matchFeedOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NoManageCard } from './NoticeParts.tsx';
-import { StopActions, StopAsk } from './StopWritingParts.tsx';
-import { HoldTop } from './HoldTop.tsx';
+import { StopActions, StopAsk } from '../../components/messages/StopWritingParts.tsx';
+import { HoldTop, useHeldStream } from './HoldTop.tsx';
 import { useCreditsBanners } from './CreditsBanners.tsx';
 import { CreditsMarks } from './CreditsWarning.ts';
 import { markLooked } from '../guests/ChangedSince.ts';
@@ -290,6 +292,7 @@ export function MessagesScreen({
   const banners = credits?.banners ?? null;
   const [heldOpen, setHeldOpen] = useState(() => auto == null && heldOpens(m.held));
   const [movedOn, setMovedOn] = useState(false);
+  const [navBottom, setNavBottom] = useState<number | null>(null);
   if (linked && !movedOn && (m.open != null || autoOpen || heldOpen)) setMovedOn(true);
   const notice = linked && !movedOn ? <SwitchedNotice /> : null;
   const openHeld = () => {
@@ -333,7 +336,7 @@ export function MessagesScreen({
   const ownDesign = (what: string) => dispatch({ type: 'told', words: say.ownDesign(what) });
   const draft = m.draft;
   const step = draft?.step;
-  const seconds = draft?.seconds;
+  const seconds = draft == null || unconfirmedShown(draft) ? undefined : draft.seconds;
   const count = draft == null ? 0 : resultOf(draft).count;
 
   // A second at a time while any message counts down or is on its way; the countdown is said at 10, 5 and 0 only.
@@ -506,6 +509,13 @@ export function MessagesScreen({
   }, [m.bell, phone]);
   useAnchorFollowsTurn(bellRef, m.bell && !phone && bellAt != null, setBellAt);
 
+  const focusAwayBody = (sameKey: boolean) => {
+    if (!sameKey) {
+      focusBody.current = true;
+      return;
+    }
+    setTimeout(() => bodyRef.current?.focus(), 400);
+  };
   const open = (id: RowId) => {
     setHeldOpen(false);
     setAutoOpen(false);
@@ -514,10 +524,12 @@ export function MessagesScreen({
       ownDesign(W.notMatched);
       return;
     }
+    const away = id.kind === 'draft' && isAway(m, id.id);
+    if (!phone && !away) Keyboard.dismiss();
     if (id.kind === 'draft') {
-      const away = isAway(m, id.id);
       dispatch({ type: 'openThread', id: id.id });
       if (away && phone) dispatch({ type: 'told', words: W.cancelled });
+      if (away && !phone) focusAwayBody(m.open?.kind === 'draft');
     } else dispatch({ type: 'open', open: id });
   };
   const onNew = (picking: boolean) => {
@@ -1026,6 +1038,7 @@ export function MessagesScreen({
       <StopActions
         open={stop.menu && stopKey != null && (phone ? sheetSettled : actionsAt != null)}
         phone={phone}
+        cancel={STOP.cancel}
         at={stop.menu ? actionsAt : null}
         item={stopKey == null ? '' : itemLabel(stop, stopKey, stopName)}
         opener={moreRef}
@@ -1034,7 +1047,8 @@ export function MessagesScreen({
       />
       <StopAsk
         open={stop.asking && stopKey != null}
-        name={stopName}
+        title={sayStop.title(stopName)}
+        words={STOP}
         layout={shell.layout}
         saving={stop.saving === 'stop'}
         failed={stop.failed === 'stop'}
@@ -1104,13 +1118,18 @@ export function MessagesScreen({
                     refusedRef={refusedRef}
                     onBack={leave ?? (() => dispatch({ type: 'back' }))}
                     backLabel={leave == null ? W.messages : W.back}
+                    onNavBottom={setNavBottom}
                   />
                 )}
               </Pushed>
             )}
             {overlays}
             {m.told != null && (
-              <TopToast words={m.told} onClose={() => dispatch({ type: 'told', words: null })} />
+              <TopToast
+                words={m.told}
+                under={m.open != null && m.open.kind !== 'reached' ? navBottom : null}
+                onClose={() => dispatch({ type: 'told', words: null })}
+              />
             )}
           </>
         }
@@ -1215,6 +1234,7 @@ export function MessagesScreen({
               style={[styles.listPane, { width: landscape ? 330 : 320 }]}
               contentContainerStyle={styles.listBody}
               showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
             >
               {list}
             </ScrollView>
@@ -1354,6 +1374,7 @@ function PhoneConversation({
   refusedRef,
   onBack,
   backLabel,
+  onNavBottom,
 }: {
   talk: Talk;
   open: Opened;
@@ -1365,6 +1386,8 @@ function PhoneConversation({
   refusedRef: RefObject<(() => void) | null>;
   onBack: () => void;
   backLabel: string;
+  /** Where the nav bar ends, so the phone's banner sits under it and Back stays in reach (sc-186625). */
+  onNavBottom: (bottom: number | null) => void;
 }) {
   const parts = partsOf(talk, open);
   const insets = useSafeAreaInsets();
@@ -1373,22 +1396,6 @@ function PhoneConversation({
   const { width, height } = useWindowDimensions();
   const stream = useRef<ScrollViewInstance>(null);
   const page = useRef<ScrollViewInstance>(null);
-  const [sides, setSides] = useState({ left: 0, right: 0, nav: 0, title: 0 });
-  const place = barTitlePlace(sides, parts.right != null, tokens.spaceXl);
-  const { moved } = place;
-  const rightAt = (
-    <View
-      onLayout={(event) => setSides((now) => ({ ...now, right: event.nativeEvent.layout.width }))}
-      style={moved ? styles.movedRight : undefined}
-    >
-      {parts.right}
-    </View>
-  );
-  const view = useRef<{ content: number; height: number; held: number | null }>({
-    content: 0,
-    height: 0,
-    held: null,
-  });
   const pageView = useRef({
     on: false,
     refusedAt: null as RefusedAt,
@@ -1418,28 +1425,12 @@ function PhoneConversation({
       refusedAt == null ? subjectRef.current?.isFocused() === true : refusedAt === 'head';
     if (atHead)
       page.current?.scrollTo({
-        y: Math.min(footAt, Math.max(content - height, 0)),
+        y: scrollTopAt({ top: footAt, content, height }),
         animated: false,
       });
     else page.current?.scrollToEnd({ animated: false });
   }, [subjectRef]);
-  const settle = useCallback(() => {
-    const { content, height, held } = view.current;
-    if (pageView.current.on) return;
-    if (held == null || height === 0) stream.current?.scrollToEnd({ animated: false });
-    else
-      stream.current?.scrollTo({
-        y: Math.min(held, Math.max(content - height, 0)),
-        animated: false,
-      });
-  }, []);
-  const hold = useCallback(
-    (y: number | null) => {
-      view.current.held = y;
-      if (y != null && toEnd) settle();
-    },
-    [settle, toEnd],
-  );
+  const held = useHeldStream(stream, toEnd, pageView);
 
   // Typing changes the refusal, but the page keeps the place a refused press or a turn gave it (#154171).
   useLayoutEffect(() => {
@@ -1470,60 +1461,26 @@ function PhoneConversation({
 
   return (
     <KeysClear style={[styles.fill, { paddingTop: insets.top }]}>
-      <View
-        style={styles.nav}
-        onLayout={(event) => setSides((now) => ({ ...now, nav: event.nativeEvent.layout.width }))}
-      >
-        <Text
-          size={17}
-          weight="bold"
-          numberOfLines={1}
-          accessible={false}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={styles.measure}
-          onLayout={(event) =>
-            setSides((now) => ({ ...now, title: event.nativeEvent.layout.width }))
-          }
-        >
-          {parts.title}
-        </Text>
-        <View
-          onLayout={(event) =>
-            setSides((now) => ({ ...now, left: event.nativeEvent.layout.width }))
-          }
-        >
-          <Back label={backLabel} onPress={onBack} />
-        </View>
-        <View
-          style={[
-            styles.navTitle,
-            !place.centred && styles.navTitleStart,
-            { left: place.left, right: place.right },
-          ]}
-          pointerEvents="none"
-        >
-          <Text ref={headRef} size={17} weight="bold" numberOfLines={1} accessibilityRole="header">
-            {parts.title}
-          </Text>
-        </View>
-        <View style={styles.grow} />
-        {!moved && rightAt}
-      </View>
-      {band}
-      {(headFixed || (parts.head == null && parts.line != null) || moved) && (
-        <View style={styles.phoneHead}>
-          {headFixed
-            ? parts.head
-            : parts.head == null &&
-              parts.line != null && (
-                <Text size={14} weight="semibold" style={[styles.secondary, styles.headLine]}>
-                  {parts.line}
-                </Text>
-              )}
-          {moved && rightAt}
-        </View>
-      )}
+      <PhoneBar
+        title={parts.title}
+        onBack={onBack}
+        backLabel={backLabel}
+        headRef={headRef}
+        wrapTitle={open.kind === 'guest'}
+        testID="messages.conversation.back"
+        action={parts.right}
+        below={band}
+        onBottom={onNavBottom}
+        detail={
+          headFixed ? (
+            parts.head
+          ) : parts.head == null && parts.line != null ? (
+            <Text size={14} weight="semibold" wholeLines={1.4} style={styles.secondary}>
+              {parts.line}
+            </Text>
+          ) : null
+        }
+      />
       {parts.under != null && <View style={styles.phoneUnder}>{parts.under}</View>}
       <ScrollView
         ref={page}
@@ -1552,16 +1509,10 @@ function PhoneConversation({
             parts.align === 'end' ? styles.toFoot : styles.toTop,
           ]}
           keyboardShouldPersistTaps="handled"
-          onLayout={(event) => {
-            view.current.height = event.nativeEvent.layout.height;
-            if (toEnd) settle();
-          }}
-          onContentSizeChange={(_, height) => {
-            view.current.content = height;
-            if (toEnd) settle();
-          }}
+          onLayout={held.onLayout}
+          onContentSizeChange={held.onContentSizeChange}
         >
-          <HoldTop.Provider value={hold}>{parts.stream}</HoldTop.Provider>
+          <HoldTop.Provider value={held.hold}>{parts.stream}</HoldTop.Provider>
           {parts.head != null && !headFixed && (
             <View
               onLayout={(event) => {
@@ -1603,6 +1554,10 @@ function PaneConversation({
 }) {
   const parts = partsOf(talk, open);
   const stream = useRef<ScrollViewInstance>(null);
+  const toEnd = parts.align === 'end';
+  // With the keys up on an iPad on its side the stream is shorter than the check, which opened at its foot with its
+  // heading under Let them know by; a held block opens at its top, as on the phone (sc-184034).
+  const held = useHeldStream(stream, toEnd);
 
   return (
     <KeysClear style={styles.fill}>
@@ -1642,11 +1597,10 @@ function PaneConversation({
           parts.align === 'end' ? styles.toFoot : styles.toTop,
         ]}
         keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => {
-          if (parts.align === 'end') stream.current?.scrollToEnd({ animated: false });
-        }}
+        onLayout={held.onLayout}
+        onContentSizeChange={held.onContentSizeChange}
       >
-        {parts.stream}
+        <HoldTop.Provider value={held.hold}>{parts.stream}</HoldTop.Provider>
       </ScrollView>
       {parts.foot != null && <View style={styles.paneFoot}>{parts.foot}</View>}
     </KeysClear>
@@ -1701,30 +1655,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     backgroundColor: tokens.colorCard,
-  },
-  nav: {
-    minHeight: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: tokens.colorBorder,
-  },
-  navTitle: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  navTitleStart: { alignItems: 'flex-start' },
-  measure: { position: 'absolute', top: 0, left: 0, opacity: 0 },
-  movedRight: { alignSelf: 'flex-end' },
-  phoneHead: {
-    paddingVertical: tokens.spaceLg,
-    paddingHorizontal: tokens.spaceXxl,
-    borderBottomWidth: 1,
-    borderBottomColor: tokens.colorBorder,
   },
   headLine: { lineHeight: 14 * 1.4 },
   phoneUnder: { paddingTop: tokens.spaceMd, paddingHorizontal: tokens.spaceXxl },

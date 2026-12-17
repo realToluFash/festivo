@@ -140,7 +140,15 @@ final readonly class GuestMessagesController
         return [
             ...$this->guestMessageSerialiser->details($message, $this->managesGuests($event)),
             'textable' => $this->holds($event, Permission::MessagesManage) ? $this->notReached->textable($message) : [],
+            'whatsAppable' => $this->tellsOnWhatsApp($event) ? $this->notReached->whatsAppable($message) : [],
+            'textsStopped' => $this->managesGuests($event) ? $this->notReached->textsStopped($message) : [],
         ];
+    }
+
+    /** Tell on WhatsApp (sc-115363) hands out the guest's number, so guests.manage, and ends in a mark, so messages.manage. */
+    private function tellsOnWhatsApp(Event $event): bool
+    {
+        return $this->managesGuests($event) && $this->holds($event, Permission::MessagesManage);
     }
 
     /** @return array<string, mixed> */
@@ -152,6 +160,32 @@ final readonly class GuestMessagesController
         $this->entityManager->refresh($message);
 
         return ['message' => $this->detailsOf($event, $message)];
+    }
+
+    /** Tell on WhatsApp (sc-115363): each guest it is offered to, with their number and the text Try SMS instead would send them, for the host's own WhatsApp. Soirely sends nothing, so nothing is spent, and it keeps the event's sending window, since the text carries the guest's link. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/whatsapp', name: 'guest_messages_tell_whatsapp', methods: ['GET'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function tellWhatsApp(string $eventId, string $messageId): JsonResponse
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+
+        if (!$this->managesGuests($event)) {
+            throw ApiException::permissionRequired(Permission::GuestsManage);
+        }
+        $this->guestMessageSender->assertCanSend($event);
+
+        $guests = $this->guestRepository->findManyInEvent($event->getId(), $this->notReached->whatsAppable($message));
+        $texts = $this->guestMessageNotice->smsTexts($message, $guests);
+        $told = [];
+        foreach ($guests as $guest) {
+            $text = $texts[$guest->getId()->toRfc4122()] ?? null;
+
+            if (null !== $text) {
+                $told[$guest->getId()->toRfc4122()] = ['mobile' => $guest->getMobile(), 'text' => $text];
+            }
+        }
+
+        return new JsonResponse(['guests' => (object) $told]);
     }
 
     /** Mark as told in person (sc-3966): it records something on the message, so it needs messages.manage, and it sends nothing, so it works on an event that can't send. */
@@ -258,7 +292,7 @@ final readonly class GuestMessagesController
             'notices' => [
                 ['channel' => 'email', 'subject' => $email->subject, 'text' => $email->body, ...$invitation ? ['from' => $email->senderName] : []],
                 ...null === $sms ? [] : [['channel' => 'sms', 'subject' => null, 'text' => $sms->text, 'parts' => $sms->count->parts, 'unicode' => $sms->count->unicode, 'characters' => $sms->count->characters, 'firstText' => $sms->first]],
-                ...null === $whatsApp ? [] : [['channel' => 'whatsapp', 'subject' => null, 'text' => $whatsApp->body, 'button' => $whatsApp->subject]],
+                ...null === $whatsApp ? [] : [['channel' => 'whatsapp', 'subject' => null, 'text' => $whatsApp->body, 'button' => $whatsApp->subject, ...null === $whatsApp->whatsApp?->answerLabels ? [] : ['answers' => $whatsApp->whatsApp->answerLabels]]],
             ],
         ]);
     }
@@ -404,6 +438,7 @@ final readonly class GuestMessagesController
             'without' => Type\optional(Type\vec(Type\string())),
             'pressedAt' => Type\optional(Type\nullable(Type\string())),
             'rates' => Type\optional(Type\nullable(Type\string())),
+            'remindersBySms' => Type\optional(Type\bool()),
         ]));
         $event = $this->event($eventId);
         $kind = GuestMessageKind::from($body['kind'] ?? GuestMessageKind::Message->value);
@@ -411,7 +446,7 @@ final readonly class GuestMessagesController
         $ticked = $this->guestMessageChannels->read($body['channels'] ?? null);
         $dropped = $this->guestMessageChannels->dropped($body['without'] ?? [], $ticked);
         $channels = Vec\values(Vec\filter($ticked, static fn (GuestChannel $channel): bool => !Iter\contains($dropped, $channel)));
-        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $words, $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $channels, $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $dropped, $kind, $body['again'] ?? false, self::instant($body['pressedAt'] ?? null), $this->checkedRateSealer->open($event->getId(), $body['rates'] ?? null));
+        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $words, $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $channels, $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $dropped, $kind, $body['again'] ?? false, self::instant($body['pressedAt'] ?? null), $this->checkedRateSealer->open($event->getId(), $body['rates'] ?? null), remindersBySms: $body['remindersBySms'] ?? false);
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse([

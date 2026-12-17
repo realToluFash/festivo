@@ -5,6 +5,7 @@ import { type Translate } from './eventWords.ts';
 import {
   askLiftsAt,
   askNotSentLine,
+  limitLiftLine,
   limitRefusalOf,
   type OwnerAsk,
   ownerAskPress,
@@ -352,6 +353,17 @@ describe('the plan’s way past (sc-100169)', () => {
 
   it('names Enterprise only on Free', () => {
     expect(met({ plan: 'enterprise' }).planWay?.enterpriseKey).toBeNull();
+  });
+
+  it('words the catalogue recommendation and keeps it off an invitation acceptance', () => {
+    const lift = { plan: 'agency', allowed: 30 };
+    const refusal = met({ plan: 'solo', used: 10, allowed: 10, lift });
+
+    expect(refusal.planWay).toMatchObject({ lift, needed: 11 });
+    expect(limitLiftLine(refusal.planWay, t)).toBe(
+      'limitReached.lift.live_events.allowed {"plan":"plan.name.agency","count":30}',
+    );
+    expect(limitLiftLine(met({ limit: 'team_seats', lift }, 'seatAccept').planWay, t)).toBeNull();
   });
 });
 

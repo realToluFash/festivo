@@ -34,9 +34,10 @@ export const sayNotice = {
       ? `This WhatsApp message waits until ${time}, their time.`
       : `This text waits until ${time}, their time.`,
   waitingUntil: (time: string) => `Waiting until ${time}, their time`,
-  stoppedTexts: (guest: string, time: string) => `${guest} stopped texts · ${time}`,
-  stoppedWhatsApp: (guest: string, time: string) => `${guest} stopped WhatsApp · ${time}`,
-  startedTexts: (guest: string, time: string) => `${guest} started texts again · ${time}`,
+  stoppedTexts: (guest: string) => `${guest} stopped receiving SMS`,
+  stoppedWhatsApp: (guest: string) => `${guest} stopped WhatsApp`,
+  startedTexts: (guest: string) => `${guest} started receiving SMS again`,
+  textedStop: 'Texted STOP',
   attachmentsNotKept: (count: number) =>
     count === 1 ? '1 attachment not kept' : `${count} attachments not kept`,
   sendersToMove: (count: number) => `${count} senders matched by hand or shared`,

@@ -407,7 +407,7 @@ export const SAMPLE = {
     timeZone: READER_ZONE,
     minutes: 90,
     how: 'inPerson',
-    where: 'Ire Events, 12 Marylebone Lane, London W1U 2NE',
+    where: 'Ire Events, 12 Hollisford Lane, London W1',
     link: null,
     ledBy: 'kemi',
     cancelled: false,
@@ -619,7 +619,7 @@ export function consultationStart(state: ConsultationState): ConsultationStart {
         {},
       );
     case 'howInPerson':
-      return booking(start, { ...filled, where: 'Ire Events, 12 Marylebone Lane, London' });
+      return booking(start, { ...filled, where: 'Ire Events, 12 Hollisford Lane, London' });
     case 'howVideo':
       return booking(start, { ...filled, how: 'video', link: 'https://meet.example.com/lucia' });
     case 'howPhone':
@@ -650,7 +650,7 @@ export function consultationStart(state: ConsultationState): ConsultationStart {
         {
           ...filled,
           where:
-            'Ire Events, the meeting room on the second floor at the back of the building, 12 Marylebone Lane, London W1U 2NE. Ring the bell marked Ire and someone will come down to let you in; parking is on Wigmore Street.',
+            'Ire Events, the meeting room on the second floor at the back of the building, 12 Hollisford Lane, Wrenfield Square, London W1. Ring the bell marked Ire and someone will come down to let you in; parking is on Calder Street.',
         },
         true,
         true,

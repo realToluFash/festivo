@@ -838,6 +838,77 @@ describe('The invitation in New message (sc-3971)', () => {
     );
   });
 
+  it('offers Reminders to answer by SMS unticked in the line’s place, and the send carries the tick (sc-163997)', async () => {
+    const sent = inviting({
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_9', goesAt: null, queued: {}, notSent: {} }, 202),
+      'GET /api/events/ev_1/messages/m_9': () => json({ message: COUNTING_INVITATION }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ ...CHECK, reminders: null, remindersTexts: { credits: 8, noEmail: 2 } }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    const tick = within(check).getByRole('checkbox', {
+      name: 'Also send Reminders to answer by SMS',
+    });
+    expect((tick as HTMLInputElement).checked).toBe(false);
+    expect(within(check).queryByTestId('invite-reminders')).toBeNull();
+    expect(within(check).getByText('Up to about 8 credits if nobody answers.')).toBeTruthy();
+    expect(
+      within(check).getByText(
+        'Without SMS, 2 guests with no email address will miss these reminders.',
+      ),
+    ).toBeTruthy();
+
+    fireEvent.click(tick);
+    fireEvent.click(within(check).getByRole('button', { name: 'Send to 2 people' }));
+    await waitFor(() =>
+      expect(
+        sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')?.body,
+      ).toMatchObject({ remindersBySms: true }),
+    );
+  });
+
+  it('sends without the tick when it is left unticked (sc-163997)', async () => {
+    const sent = inviting({
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_9', goesAt: null, queued: {}, notSent: {} }, 202),
+      'GET /api/events/ev_1/messages/m_9': () => json({ message: COUNTING_INVITATION }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ ...CHECK, reminders: null, remindersTexts: { credits: 8, noEmail: 0 } }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    const check = await screen.findByRole('alertdialog');
+    expect(within(check).queryByText(/^Without SMS/u)).toBeNull();
+
+    fireEvent.click(within(check).getByRole('button', { name: 'Send to 2 people' }));
+    await waitFor(() =>
+      expect(sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')).toBeDefined(),
+    );
+    expect(
+      sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')?.body,
+    ).not.toHaveProperty('remindersBySms');
+  });
+
+  it('offers no SMS box while the credit lines cannot be worked out (sc-163997)', async () => {
+    inviting({
+      'POST /api/events/ev_1/messages/check': () =>
+        json({
+          ...CHECK,
+          credits: null,
+          reminders: null,
+          remindersTexts: { credits: 8, noEmail: 2 },
+        }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    const check = await screen.findByRole('alertdialog');
+    expect(
+      within(check).queryByRole('checkbox', { name: 'Also send Reminders to answer by SMS' }),
+    ).toBeNull();
+    expect(within(check).queryByText(/^Without SMS/u)).toBeNull();
+  });
+
   it('says nothing of reminders when they would take none, or while the credit lines are not shown (sc-5937)', async () => {
     inviting({ 'POST /api/events/ev_1/messages/check': () => json({ ...CHECK, reminders: 0 }) });
     fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
@@ -1196,6 +1267,7 @@ describe('The Invitation conversation (sc-3971)', () => {
     ).toBeTruthy();
     expect(within(log).getByText('1 guest is now Invited, by Soirely’s message.')).toBeTruthy();
     expect(log.querySelector('.mg-bubble')).toBeNull();
+    expect(within(log).queryByText('On their page', { exact: true })).toBeNull();
     expect(within(log).queryByText(/^Worked out at/u)).toBeNull();
     expect(screen.getByText('To all guests · 2 · Email and SMS')).toBeTruthy();
   });
@@ -1320,6 +1392,41 @@ describe('The Invitation conversation (sc-3971)', () => {
     expect(within(log).getByText('Dress code: {colours}.')).toBeTruthy();
     expect(within(log).queryByText(/made the event live/u)).toBeNull();
     expect(within(log).getByText('1 guest is now Invited, by Soirely’s message.')).toBeTruthy();
+  });
+
+  it.each([
+    ['en', '2030-11-10T22:55:00Z', null],
+    ['es', '2030-11-10T22:55:00Z', null],
+    ['fr', '2030-11-10T22:55:00Z', null],
+    ['pt', '2030-11-10T22:55:00Z', null],
+    ['en', '2030-11-10T23:05:00Z', 'Sun, Nov 10'],
+  ])('shows the invitation note clock in %s at %s', async (language, now, day) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(now));
+    await act(() => i18next.changeLanguage(language));
+
+    try {
+      const sender = 'Folake Oluwafunmilayo Adeyemi Bakare';
+      openInvitation({
+        goes: 'countdown',
+        message: 'Dress code: sunset.',
+        sentBy: sender,
+        sentAt: '2030-11-10T22:49:40Z',
+        wentAt: '2030-11-10T22:50:00Z',
+      });
+
+      const log = await screen.findByRole('log', {
+        name: i18next.t('eventMessages.invite.title'),
+      });
+      expect(log.firstElementChild?.textContent).toBe(day ?? i18next.t('eventMessages.dayToday'));
+      const time = within(log).getByText('23:50', { selector: 'time' });
+      expect(time.parentElement?.textContent).toBe(`${sender} · 23:50`);
+      expect(time.closest('.mg-meta')?.firstElementChild?.textContent).toBe(
+        i18next.t('eventMessages.onTheirPage'),
+      );
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
   });
 
   it('counts only the guests a channel reaches when the ten seconds end', async () => {

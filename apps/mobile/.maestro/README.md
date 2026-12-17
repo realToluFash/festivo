@@ -224,6 +224,16 @@ A check that changes the answer part way through sets it on the running proxy wi
 puts it back with `off` in its `onFlowComplete`; the mode lives in the proxy's memory. `answer:<ms>` forwards the request at once and holds only
 the response, for a request the API must receive before the screen moves on (a Cancel sent while a
 send is counting down).
+A check that switches the whole API between pass, delay, drop and an error status runs
+against the stack's own proxy: `qa-env.mjs proxy start` (port 13491 up by the stack's offset; `stop`, `status`),
+then `qa-env serve` again, which points the app at the proxy while it runs, and the flow calls `${PROXY_URL}/__qa/mode/<off|delay:<ms>|drop|status:<code>>`
+(`sc134695-*.yaml` do).
+A check that needs each of several requests answered its own way queues them with
+`GET ${QA_API_URL}/__qa/holds/<spec,…>`, one spec per matching request in turn: `<ms>` forwards it at once
+and holds the response, `pre<ms>` holds it before forwarding, `drop` never forwards or answers it;
+once the queue is used up the proxy holds as before, and `/__qa/holds/` empties it (the
+`onFlowComplete` of `checks/qa1-sc182335-*.yaml` does). `GET ${QA_API_URL}/__qa/sleep/<ms>` answers
+after that long without asking the API, for a check to wait while a request is held.
 
 A check whose screen needs data a fresh stack does not seed (no trays on the Service floor) runs with
 `QA_API_URL` pointed at

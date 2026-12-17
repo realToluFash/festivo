@@ -25,7 +25,9 @@ describe('the time under a counting-down bubble shows for the whole countdown (s
   });
 
   it('writes the same time once the read has it', () => {
-    expect(page).toContain('? { line: laterParts(one.sentAt, event.timeZone).time }');
+    expect(page).toContain(
+      'laterParts(unconfirmed.get(one.id)?.snapshot.sentAt ?? one.sentAt, event.timeZone)',
+    );
     expect(page).toMatch(/<HostMessage\s+id=\{one\.id\}[^>]*\{\.\.\.linesOf\(one\)\}/);
   });
 });

@@ -110,10 +110,10 @@ export const ROW_SETS: Readonly<Record<Exclude<BellRows, 'main'>, readonly RowSa
       },
       lines: [
         {
-          en: 'The venue is now Eko Hotel and Suites (was The Landmark).',
-          es: 'Nuevo lugar: Eko Hotel and Suites (antes: The Landmark).',
-          fr: 'Nouveau lieu : Eko Hotel and Suites (avant : The Landmark).',
-          pt: 'Novo local: Eko Hotel and Suites (antes: The Landmark).',
+          en: 'The venue is now The Kestrel Hotel (was The Ashcombe Rooms).',
+          es: 'Nuevo lugar: The Kestrel Hotel (antes: The Ashcombe Rooms).',
+          fr: 'Nouveau lieu : The Kestrel Hotel (avant : The Ashcombe Rooms).',
+          pt: 'Novo local: The Kestrel Hotel (antes: The Ashcombe Rooms).',
         },
       ],
       event: PARTY,

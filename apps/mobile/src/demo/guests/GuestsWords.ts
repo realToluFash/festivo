@@ -1,5 +1,5 @@
 import type { ReplyKind } from '../../components/ReplyMark.tsx';
-import { LW, PLAN, RAISED, SAMPLE, untilOf } from '../limitReached/limitRules.ts';
+import { CEILING, LW, PLAN, RAISED, SAMPLE, figure, untilOf } from '../limitReached/limitRules.ts';
 
 /** Guests A's English, as the boards and guests-a-spec.md §16 give it; main's words where they exist. */
 export const W = {
@@ -408,11 +408,14 @@ export const say = {
   ),
   peopleOfRaised: (count: number) =>
     LW.peopleFigure(count, RAISED.guestAdded.allowed, LW.ofSupport),
+  /** sc-181860: past the ceiling, the limit-reached sheet's title and count, and no plan. */
+  ceilingTitle: LW.ceilingTitle(CEILING),
+  peopleOfCeiling: (count: number) => LW.ceilingFigure(count, CEILING),
   makeRoom: (listed: number, more: number) =>
-    `Ireti at 40 has ${listed} on its list. Make room for ${more} more to add these:`,
+    `Ireti at 40 has ${figure(listed)} on its list. Make room for ${figure(more)} more to add these:`,
   notAddedLine: (people: number, companions: number, listed: number) => {
     const who = people === 1 ? '1 person' : `${people} people`;
-    const on = `Ireti at 40 has ${listed === 1 ? '1 person' : `${listed} people`} on its list.`;
+    const on = `Ireti at 40 has ${listed === 1 ? '1 person' : `${figure(listed)} people`} on its list.`;
     if (companions === 0) return `${who} ${people === 1 ? 'was' : 'were'} not added. ${on}`;
     const along = companions === 1 ? '1 companion' : `${companions} companions`;
     return `${who} and ${along} were not added. ${on}`;

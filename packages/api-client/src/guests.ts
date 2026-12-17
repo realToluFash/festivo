@@ -1,5 +1,6 @@
 import type { EventCover } from './client.ts';
 import type { DeliveryState, NotSentReason } from './guestMessages.ts';
+import { isPlan } from './planChange.ts';
 import type { Problem } from './problem.ts';
 
 /** An event's guest list as the API answers it (sc-1468). A companion is a guest of their own, listed under their host. */
@@ -225,6 +226,7 @@ export interface Guest {
   askAgain?: HostAskAgain | null;
   /** A reply confirmed from one of the invitation email's answer links (sc-1291); false for any other, and absent reads as false. */
   fromEmailLink?: boolean;
+  whatsAppReplySource?: 'whatsAppButton' | 'whatsAppLink';
   /** A reply a host recorded for them (sc-3787): who, and how the guest told them; null for the guest's own, and absent reads as null. */
   replyRecorded?: GuestReplyRecorded | null;
   /** Added at the door with a name and nothing else (sc-1454): their reply reads Walk-in. */
@@ -461,6 +463,18 @@ export interface GuestRoom {
   /** Whose plan it is, which Ask an owner sends to, and whether it is on a contract, which offers no ask (sc-100169). */
   organisationId: string | null;
   onContract: boolean;
+  ceiling?: number;
+  higherAllowances?: NonNullable<Problem['lift']>[];
+}
+
+export function higherAllowancesOf(value: unknown): NonNullable<Problem['lift']>[] {
+  if (!Array.isArray(value)) return [];
+
+  return value.filter((option): option is NonNullable<Problem['lift']> => {
+    if (typeof option !== 'object' || option == null) return false;
+    const { plan, allowed } = option as Record<string, unknown>;
+    return isPlan(plan) && (allowed === null || whole(allowed) != null);
+  });
 }
 
 /** One guest as their details show them (sc-3773). */
@@ -539,9 +553,25 @@ export interface GuestAskAgain {
 export type HostAskAgain = { kind: 'will' | 'asked'; on: string } | { kind: 'wont' };
 
 /** What a guest's own link opens (sc-1526): their name as the host typed it, their answer (sc-1439), and the event behind it. */
+export interface GuestPageHostMessage {
+  id: string;
+  at: string;
+  follows: string | null;
+  kind: 'message' | 'answer' | 'invitation' | 'change';
+  text: string;
+  lines: Record<string, string[]>;
+}
+
+export interface GuestPageSentMessage {
+  id: string;
+  at: string;
+  text: string;
+}
+
 export interface GuestPage {
   guest: {
     fullName: string;
+    greetAs?: string | null;
     /** `at` is in the event's zone. */
     reply: { answer: GuestAnswer; at: string; recordedBy?: string | null } | null;
     /** The guest's own, as the hosts and the guest last left them (sc-3778). */
@@ -574,6 +604,7 @@ export interface GuestPage {
     organisation: string;
     /** With the event's own offset. */
     startsAt: string;
+    endsAt?: string;
     timeZone: string;
     /** The address as the host entered it, and Google's place for it when it was picked from the suggestions (sc-141292). */
     venue: { name: string | null; address: string | null; placeId: string | null } | null;
@@ -598,6 +629,9 @@ export interface GuestPage {
   calendar: GuestCalendarLink | null;
   /** The items the hosts show to guests, by the time shown (sc-3899); none once called off. */
   programme: GuestProgrammeItem[];
+  hostMessages?: GuestPageHostMessage[];
+  guestMessages?: GuestPageSentMessage[];
+  canWrite?: boolean;
   /** Only while the hosts share the tables and this guest is Coming with a seat (sc-4022). */
   seating: GuestSeating | null;
   /** What the guest shows at the door (sc-1301), only while they are Coming: the code, and its QR as an SVG. */
@@ -1041,6 +1075,10 @@ export function asGuest(value: unknown): Guest | null {
     askAgain: reply === 'maybe' ? asHostAskAgain(row.askAgain) : null,
     replyRecorded: reply === 'noReply' ? null : asRecorded(row.replyRecorded),
     fromEmailLink: reply !== 'noReply' && row.replySource === 'emailLink',
+    ...(reply !== 'noReply' &&
+    (row.replySource === 'whatsAppButton' || row.replySource === 'whatsAppLink')
+      ? { whatsAppReplySource: row.replySource }
+      : {}),
     walkIn: row.walkIn === true,
     arrival: asArrival(row.arrival),
     erasedAt: typeof row.erasedAt === 'string' ? row.erasedAt : null,
