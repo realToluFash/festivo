@@ -32,6 +32,7 @@ import { tabBarFit } from '../../components/bodyEdges.ts';
 import { frameTitleSize, wordsIn } from '../../layout/textSize.ts';
 import { eventBarLabelSize, eventBarStart } from './eventBarSize.ts';
 import { statusFits } from '../../layout/titleFit.ts';
+import { AssistantRows, assistantGoesUnder, widthOf } from './AssistantRows.tsx';
 import {
   SidebarBack,
   SidebarColumn,
@@ -199,6 +200,9 @@ export function EventFrame({
   const bellPlace = ownBell ? null : lent?.place;
   const phone = shell.layout === 'phone';
   const assistant = useAssistant();
+  const [room, setRoom] = useState(0);
+  const [backWidth, setBackWidth] = useState(0);
+  const [assistantWidth, setAssistantWidth] = useState(0);
   const seatPending = (useSeatAssist()?.people ?? 0) > 0;
   const form = assistant == null ? null : formOf(shell.layout);
   const areas = {
@@ -326,44 +330,81 @@ export function EventFrame({
         : behind == null
           ? { label: W.backToEvents, onPress: backToEvents }
           : null);
+  const backNode = (drawn: boolean) =>
+    back == null && behind != null ? (
+      <NameOrBack
+        place={behind.name}
+        plain={behind.short}
+        onPress={behind.onPress}
+        {...(drawn ? { testID: 'event.behind.back' } : {})}
+      />
+    ) : (
+      back != null &&
+      ('plain' in back && back.plain === true ? (
+        <NameOrBack place={null} plain={back.label} onPress={back.onPress} />
+      ) : (
+        <Back label={back.label} onPress={back.onPress} />
+      ))
+    );
+  // Back counts at the form it steps down to, so it reads Back before Assistant leaves the line (sc-3983, PR #7446).
+  const backShortest =
+    back == null && behind != null ? (
+      <NameOrBack place={null} plain={behind.short} onPress={behind.onPress} />
+    ) : (
+      backNode(false)
+    );
+  const assistantUnder =
+    assistant != null &&
+    !assistant.off &&
+    assistantGoesUnder({
+      room,
+      sides: phone ? tokens.spaceXxl : tokens.space5xl,
+      back: backWidth,
+      assistant: assistantWidth,
+    });
+  const bell = <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />;
+  const top = (ends: ReactNode) => (
+    <View
+      style={[
+        styles.top,
+        phone
+          ? { paddingTop: insets.top + tokens.spaceXxs, paddingHorizontal: tokens.spaceXxl }
+          : { paddingTop: insets.top + tokens.spaceMd, paddingHorizontal: tokens.space5xl },
+      ]}
+      onLayout={widthOf(setRoom)}
+    >
+      <View
+        style={styles.measure}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <View style={styles.natural} onLayout={widthOf(setBackWidth)}>
+          {capped(backShortest)}
+        </View>
+      </View>
+      <BackSlot beside={besideBack} capped={capped}>
+        {backNode(true)}
+      </BackSlot>
+      {ends}
+    </View>
+  );
   const at = PHONE_TABS.includes(area) ? AREA_WORDS[area] : W.more;
 
   return (
     <View style={styles.page}>
-      <View
-        style={[
-          styles.top,
-          phone
-            ? { paddingTop: insets.top + tokens.spaceXxs, paddingHorizontal: tokens.spaceXxl }
-            : { paddingTop: insets.top + tokens.spaceMd, paddingHorizontal: tokens.space5xl },
-        ]}
-      >
-        <BackSlot beside={besideBack} capped={capped}>
-          {back == null && behind != null ? (
-            <NameOrBack
-              place={behind.name}
-              plain={behind.short}
-              onPress={behind.onPress}
-              testID="event.behind.back"
-            />
-          ) : (
-            back != null &&
-            ('plain' in back && back.plain === true ? (
-              <NameOrBack place={null} plain={back.label} onPress={back.onPress} />
-            ) : (
-              <Back label={back.label} onPress={back.onPress} />
-            ))
-          )}
-        </BackSlot>
-        {assistant == null ? (
-          <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
-        ) : (
-          <View style={styles.ends}>
-            <AssistantButton assistant={assistant} />
-            <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
-          </View>
-        )}
-      </View>
+      {assistant == null ? (
+        top(bell)
+      ) : (
+        <AssistantRows
+          under={assistantUnder}
+          top={top}
+          bell={bell}
+          assistant={<AssistantButton assistant={assistant} />}
+          inset={phone ? styles.unavailablePhone : styles.unavailableUpright}
+          onAssistantWidth={widthOf(setAssistantWidth)}
+        />
+      )}
       {assistant != null && (
         <View style={phone ? styles.unavailablePhone : styles.unavailableUpright}>
           <UnavailableLine assistant={assistant} />
@@ -459,9 +500,6 @@ function BackSlot({
   useEffect(() => {
     placed?.(fits);
   }, [fits, placed]);
-
-  const widthOf = (set: (width: number) => void) => (event: LayoutChangeEvent) =>
-    set(Math.ceil(event.nativeEvent.layout.width));
 
   if (beside == null)
     return (
@@ -1037,6 +1075,7 @@ const styles = StyleSheet.create({
   atEnd: { position: 'absolute', top: 0, right: 0, bottom: 0, justifyContent: 'center' },
   backWhole: { flexShrink: 1, minWidth: 0 },
   measure: { position: 'absolute', opacity: 0 },
+  natural: { alignSelf: 'flex-start' },
   bellRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceLg },
   besideBell: { flex: 1, minWidth: 0, minHeight: tokens.sizeHit, justifyContent: 'center' },
   blocks: { gap: 18 },
