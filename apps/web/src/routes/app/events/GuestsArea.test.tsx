@@ -5932,6 +5932,14 @@ describe('Keyboard focus above the Guests dock (sc-173279, sc-173674)', () => {
     expect(scroll).toContain('overflow-y: auto;');
   });
 
+  it('gives the message the full row beside the glyph in the narrow dock', () => {
+    const narrow = mediaBlock('(width <= 720px)', SELECT_CSS);
+
+    expect(cssRule('.gm-dock > .gm-said .gm-line p', narrow)).toContain(
+      'flex-basis: calc(100% - 18px - var(--spaceMd));',
+    );
+  });
+
   async function guests() {
     signedIn();
     await onGuests({
