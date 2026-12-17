@@ -5500,6 +5500,22 @@ function FollowUp({
   );
 }
 
+function SentNoteMeta({ message, timeZone }: { message: GuestMessageDetails; timeZone: string }) {
+  const { t } = useTranslation();
+  const at = messageDayAt(message);
+
+  return (
+    <p className="mg-meta is-end">
+      <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
+      <span aria-hidden="true">·</span>
+      <span className="mg-bit is-prose mg-note-sender">
+        {message.sentBy} ·{' '}
+        <time dateTime={at}>{formatEventClock(at, timeZone, currentLocale())}</time>
+      </span>
+    </p>
+  );
+}
+
 /** Soirely's invitation in its conversation (Messaging-B-Web, `invited`, `inviteCountdown`, `inviteSent`): Make live's send under the line saying so, with no bubble; the composer's with the hosts' note as their own bubble, none when it had no note; then who it reached and who is now Invited. */
 function InvitationSaid({
   message,
@@ -5523,7 +5539,6 @@ function InvitationSaid({
   const { t } = useTranslation();
   const fromMakeLive = message.goes === 'now';
   const note = message.message.trim();
-  const sentAt = `${message.sentBy} · ${whenWords(message.sentAt, timeZone)}`;
   const guestId = message.noRecipientsLeft ? null : invitationGuest(message, greets);
   const counting = message.state === 'countdown';
 
@@ -5551,19 +5566,14 @@ function InvitationSaid({
             </p>
           </div>
         )}
-        {note !== '' && (
-          <p className="mg-meta is-end">
-            {counting ? (
+        {note !== '' &&
+          (counting ? (
+            <p className="mg-meta is-end">
               <span className="mg-bit">{whenWords(message.sentAt, timeZone)}</span>
-            ) : (
-              <>
-                <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
-                <span aria-hidden="true">·</span>
-                <span className="mg-bit">{sentAt}</span>
-              </>
-            )}
-          </p>
-        )}
+            </p>
+          ) : (
+            <SentNoteMeta message={message} timeZone={timeZone} />
+          ))}
         {countdown}
         {!counting && message.sending && <SendingReceipt message={message} />}
         <NotCancelledLine missed={missed} />
@@ -5724,11 +5734,15 @@ function Said({
                 <MessageWords wire={message.message} />
               </p>
             </div>
-            <p className="mg-meta is-end">
-              <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
-              <span aria-hidden="true">·</span>
-              <span className="mg-bit">{`${message.sentBy} · ${whenWords(message.sentAt, held.timeZone)}`}</span>
-            </p>
+            {message.kind === 'change' ? (
+              <SentNoteMeta message={message} timeZone={held.timeZone} />
+            ) : (
+              <p className="mg-meta is-end">
+                <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
+                <span aria-hidden="true">·</span>
+                <span className="mg-bit">{`${message.sentBy} · ${whenWords(message.sentAt, held.timeZone)}`}</span>
+              </p>
+            )}
           </>
         )}
         {message.audience === 'conditions' && !message.sending && (
