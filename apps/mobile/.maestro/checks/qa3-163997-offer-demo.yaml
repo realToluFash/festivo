@@ -1,0 +1,56 @@
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-draft-4?state=makeLiveOffer
+- extendedWaitUntil:
+    visible:
+      id: 'event.makeLive.keep'
+    timeout: 20000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'event.makeLive.keep'
+    timeout: 10000
+- takeScreenshot: makeliveoffer-${LAYOUT}-makeLiveOffer-demo
+- tapOn:
+    id: 'event.makeLive.remindersTick'
+    optional: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'event.makeLive.keep'
+    timeout: 10000
+- takeScreenshot: makeliveoffer-${LAYOUT}-ticked-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-draft-4?state=makeLiveOfferNoEmail
+- extendedWaitUntil:
+    visible:
+      id: 'event.makeLive.keep'
+    timeout: 20000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'event.makeLive.keep'
+    timeout: 10000
+- takeScreenshot: makeliveoffer-${LAYOUT}-makeLiveOfferNoEmail-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-draft-4?state=makeLiveOfferWhatsAppOnly
+- extendedWaitUntil:
+    visible:
+      id: 'event.makeLive.keep'
+    timeout: 20000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'event.makeLive.keep'
+    timeout: 10000
+- takeScreenshot: makeliveoffer-${LAYOUT}-makeLiveOfferWhatsAppOnly-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-draft-4?state=makeLiveOfferEmail
+- extendedWaitUntil:
+    visible:
+      id: 'event.makeLive.keep'
+    timeout: 20000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'event.makeLive.keep'
+    timeout: 10000
+- takeScreenshot: makeliveoffer-${LAYOUT}-makeLiveOfferEmail-demo
