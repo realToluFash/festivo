@@ -75,6 +75,7 @@ vi.mock('react-native-svg', () => ({ default: Host, Circle: Host, Defs: Host, Te
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => 'list' },
 }));
+vi.mock('../../modules/keyboard-focus/index.ts', () => ({ keyOrderModule: null }));
 vi.mock('../../modules/screen-reader-focus/index.ts', () => ({
   screenReaderFocusModule: native,
   TabCycleView: Host,

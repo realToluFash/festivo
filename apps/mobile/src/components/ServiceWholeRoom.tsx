@@ -52,6 +52,7 @@ import {
 } from 'react-native';
 import Svg, { Circle, Defs, Text as SvgText } from 'react-native-svg';
 
+import { keyOrderModule } from '../../modules/keyboard-focus/index.ts';
 import { screenReaderFocusModule, TabCycleView } from '../../modules/screen-reader-focus/index.ts';
 import { dateLocale } from '../i18n/index.ts';
 import {
@@ -73,6 +74,7 @@ import {
   TAB_BAR,
   focusChain,
   intoPlan,
+  keyRound,
   lastPlanStop,
   LIST_COLUMNS,
   PAGE_TOP,
@@ -732,6 +734,7 @@ function Room({
   };
   const panelRun = docked ? panelStops(panelButtons ?? [], barRefs.length) : [];
   useFocusChain([stops, intoPlan(pageTop, stops), panelRun], stopNode);
+  useKeyRound(keyRound(pageTop, stops, docked ? (panelButtons ?? []) : null, tabs), stopNode);
   useEffect(() => {
     const pending = dockedFocus.current;
     if (pending == null) return;
@@ -1350,6 +1353,32 @@ function useFocusChain(
       current = false;
     };
   });
+}
+
+/** Sets the iPad's round after every render, as `useFocusChain` names Android's chain, and clears it when the room goes (sc-164484). */
+function useKeyRound(round: readonly string[], nodeOf: (stop: string) => FocusStop | null): void {
+  const set = useRef('');
+
+  useEffect(() => {
+    if (keyOrderModule == null) return;
+    const tags = round.flatMap((stop) => {
+      const node = nodeOf(stop);
+      const tag = node == null || !node.isConnected ? null : findNodeHandle(node);
+
+      return tag == null ? [] : [tag];
+    });
+    const key = tags.join(' ');
+    if (key === set.current) return;
+    set.current = key;
+    void keyOrderModule.setRound(tags).catch(() => undefined);
+  });
+
+  useEffect(
+    () => () => {
+      void keyOrderModule?.setRound([]).catch(() => undefined);
+    },
+    [],
+  );
 }
 
 /** One focusable button per table, in the plan's order; the app adds no key handling (Decided, 12 Nov). */
