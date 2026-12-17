@@ -180,6 +180,47 @@ describe('Edit recovers a draft after a companion is erased (sc-188765)', () => 
     expect(screen.getByDisplayValue('Amira N. Hassan')).toBeDefined();
   });
 
+  it.each([
+    ['Use theirs', 'Tariq Al-Hassan', 'Amira Hassan-Ali'],
+    ['Keep mine', 'Tariq A. Hassan', 'Amira N. Hassan'],
+  ])(
+    'asks about Full name and a companion in one panel; %s settles both rows and saves nothing until Save',
+    SLOW,
+    async (choice, name, amira) => {
+      await edit('erasedBothConflict');
+
+      const asked = screen.getByRole('alert');
+      expect(within(asked).getByText('Full name')).toBeDefined();
+      expect(within(asked).getByText('Companions')).toBeDefined();
+      expect(within(asked).getByText('Tariq Al-Hassan')).toBeDefined();
+      expect(within(asked).getByText('Tariq A. Hassan')).toBeDefined();
+      expect(within(asked).getByText('Amira Hassan-Ali')).toBeDefined();
+      expect(within(asked).getByText('Amira N. Hassan')).toBeDefined();
+      expect(within(asked).getAllByRole('button')).toHaveLength(2);
+      expect(save().getAttribute('aria-disabled')).toBe('true');
+
+      fireEvent.click(within(asked).getByRole('button', { name: choice }));
+
+      expect(
+        screen.queryByText('Someone else changed this guest. Here is their version.'),
+      ).toBeNull();
+      expect(field(/^Full name/u).value).toBe(name);
+      expect(screen.getByDisplayValue(amira)).toBeDefined();
+      expect(screen.getByDisplayValue('Yusuf Hassan')).toBeDefined();
+      expect(field(/^Greet as/u).value).toBe('The Hassans');
+      expect(screen.queryByText('Saved')).toBeNull();
+      expect(save().getAttribute('aria-disabled')).toBe('false');
+
+      fireEvent.click(save());
+      expect(await screen.findByText('Saved', {}, WAIT)).toBeDefined();
+      fireEvent.click(within(column()).getByRole('button', { name: 'Edit' }));
+      expect(field(/^Full name/u).value).toBe(name);
+      expect(screen.getByDisplayValue(amira)).toBeDefined();
+      expect(screen.getByDisplayValue('Yusuf Hassan')).toBeDefined();
+      expect(screen.getByText('2 of 3 named')).toBeDefined();
+    },
+  );
+
   it('leaves nothing to save when the only change was to the erased place', SLOW, async () => {
     await edit('erasedOnlyPlace');
 

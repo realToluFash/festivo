@@ -1317,7 +1317,11 @@ export function erasedHouseholds(list: readonly Guest[]): Guest[] {
 export function erasedMidEdit(state: string): EditStart {
   const named = (amira: string, bilal: string) => [
     { id: 'tariq-hassan-c1', name: amira, needs: NO_NEEDS },
-    { id: 'tariq-hassan-c2', name: '   ', needs: NO_NEEDS },
+    {
+      id: 'tariq-hassan-c2',
+      name: state === 'erasedBothConflict' ? 'Yusuf Hassan' : '   ',
+      needs: NO_NEEDS,
+    },
     { id: 'tariq-hassan-c3', name: bilal, needs: NO_NEEDS },
   ];
   const draft: Partial<Values> =
@@ -1327,9 +1331,13 @@ export function erasedMidEdit(state: string): EditStart {
   const elsewhere: Elsewhere = {
     erase: ['tariq-hassan-c3'],
     greetAs: 'The Hassans',
-    ...(state === 'erasedConflict' ? { renames: { 'tariq-hassan-c1': 'Amira Hassan-Ali' } } : {}),
+    ...(state === 'erasedConflict' || state === 'erasedBothConflict'
+      ? { renames: { 'tariq-hassan-c1': 'Amira Hassan-Ali' } }
+      : {}),
     ...(state === 'erasedSameRename' ? { renames: { 'tariq-hassan-c1': 'Amira N. Hassan' } } : {}),
-    ...(state === 'erasedNameConflict' ? { name: 'Tariq Al-Hassan' } : {}),
+    ...(state === 'erasedNameConflict' || state === 'erasedBothConflict'
+      ? { name: 'Tariq Al-Hassan' }
+      : {}),
     ...(state === 'erasedAgain' ? { then: { erase: ['tariq-hassan-c1'] } } : {}),
   };
   const at: Partial<Record<string, EditStart['refusedAt']>> = {
@@ -1338,6 +1346,7 @@ export function erasedMidEdit(state: string): EditStart {
     erasedConflict: 'recovered',
     erasedSameRename: 'recovered',
     erasedNameConflict: 'recovered',
+    erasedBothConflict: 'recovered',
     erasedOnlyPlace: 'recovered',
     erasedAgain: 'recovered',
   };
@@ -2337,6 +2346,10 @@ export const GUESTS_STATES = [
     name: 'Edit, recovered with Full name changed in both sessions: Theirs or Yours (sc-188765)',
   },
   {
+    key: 'erasedBothConflict',
+    name: 'Edit, recovered with Full name and Amira Hassan both changed in both sessions: one choice settles both, Yusuf’s new name kept (sc-188765)',
+  },
+  {
     key: 'erasedOnlyPlace',
     name: 'Edit, recovered when the only change was to the erased place: nothing left to save (sc-188765)',
   },
@@ -3063,6 +3076,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'erasedConflict':
     case 'erasedSameRename':
     case 'erasedNameConflict':
+    case 'erasedBothConflict':
     case 'erasedOnlyPlace':
     case 'erasedAgain':
       return {
