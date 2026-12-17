@@ -4145,6 +4145,7 @@
       "answer": "Une connexion est nécessaire pour enregistrer une réponse. Rien n’est gardé pour être envoyé plus tard."
     },
     "next": {
+      "afterTrayRefusal": "Your Next goes on to your next tray.",
       "title": "Suivant",
       "trayInHand": "Plateau en cours",
       "trayTitle_one": "{{table}} · {{count, number}} assiette",

@@ -134,7 +134,10 @@ vi.mock('../../kit/serverNow.ts', () => ({
   useServerNow: () => new Date('2027-03-06T19:00:00Z'),
   useServerNowAt: () => new Date('2027-03-06T19:00:00Z'),
 }));
-vi.mock('../../kit/serviceTaps.ts', () => ({ storedServiceTaps: () => held.store }));
+vi.mock('../../kit/serviceTaps.ts', async (actual) => ({
+  ...(await actual<typeof import('../../kit/serviceTaps.ts')>()),
+  storedServiceTaps: () => held.store,
+}));
 vi.mock('../../signedIn.ts', () => ({ useSignedIn: () => ({ account: null }) }));
 vi.mock('../NightCards.tsx', () => ({ Glyph: 'Glyph' }));
 vi.mock('../ReadOut.tsx', () => ({ readOut: () => undefined }));
