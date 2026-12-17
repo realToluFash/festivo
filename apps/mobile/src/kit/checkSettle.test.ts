@@ -62,6 +62,21 @@ describe('a press on the held check failing and pressed again (sc-134695)', () =
   });
 });
 
+describe('the iPhone follow-up check (sc-177001)', () => {
+  it('reveals the heading once measured and keeps the retry buttons in view after a failure', () => {
+    const held = { heldAtTop: true, measured: true };
+    const failed = holdAfter(HOLD_STARTS, { kind: 'pressFailed' });
+    const retry = holdAfter(failed, { kind: 'pressAgain' });
+    const draggedRetry = holdAfter(retry, { kind: 'drag', kept: true });
+
+    expect(settleTo({ ...held, measured: false, hold: HOLD_STARTS })).toBe('end');
+    expect(settleTo({ ...held, hold: HOLD_STARTS })).toBe('checkTop');
+    expect(settleTo({ ...held, hold: failed })).toBe('end');
+    expect(settleTo({ ...held, hold: retry })).toBe('end');
+    expect(settleTo({ ...held, hold: draggedRetry })).toBe('stays');
+  });
+});
+
 describe('holdAfter, the drag (sc-137714)', () => {
   it('counts a drag made while the check is held', () => {
     expect(after({ kind: 'drag', kept: true }).dragged).toBe(true);
