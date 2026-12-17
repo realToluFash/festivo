@@ -521,7 +521,7 @@ export function GuestsScreen({
             : { node: refreshing, row: layout !== 'phone' }
         }
       />
-      {draftNotice != null && phase === 'loading' && (
+      {draftNotice != null && phase !== 'ok' && (
         <DraftNotice locale={draftNotice.locale} onMakeLive={onMakeLive} />
       )}
       {phase === 'loading' ? (

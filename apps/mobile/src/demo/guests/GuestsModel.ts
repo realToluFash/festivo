@@ -68,6 +68,7 @@ export const LIST_STATES = [
   'draftPastReader',
   'draftLoading',
   'draftLoadingFr',
+  'draftFailedFr',
   'paused',
   'emptyDraft',
   'emptyDraftViewer',
@@ -1861,10 +1862,10 @@ export function titleRowOf(state: GuestsState | null): { locale: 'en' | 'pt'; ex
   };
 }
 
-/** sc-185025: a Draft's notice above the list while it loads, as the app draws it, in English or in French. */
+/** sc-185025: a Draft's notice above the list while it loads or has failed, as the app draws it, in English or in French. */
 export function draftNoticeOf(state: GuestsState | null): { locale: 'en' | 'fr' } | null {
   if (state === 'draftLoading') return { locale: 'en' };
-  if (state === 'draftLoadingFr') return { locale: 'fr' };
+  if (state === 'draftLoadingFr' || state === 'draftFailedFr') return { locale: 'fr' };
   return null;
 }
 
@@ -1920,6 +1921,7 @@ export function areaStart(state: GuestsState | null): AreaStart {
     case 'draftLoadingFr':
       return { ...base, phase: 'loading' };
     case 'failed':
+    case 'draftFailedFr':
       return { ...base, phase: 'failed' };
     case 'offline':
     case 'offlinePt':

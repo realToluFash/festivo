@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { draftNoticeLayout } from './DraftNoticeLayout.ts';
 import { GUESTS_STATES, areaStart, draftNoticeOf, eventOf } from './GuestsModel.ts';
 
 const notice = readFileSync(join('src', 'demo', 'guests', 'DraftNotice.tsx'), 'utf8');
@@ -32,23 +33,30 @@ describe('a Draft’s notice while the list loads (sc-185025)', () => {
   });
 
   it('keeps the circle and its sentence on a row of their own, the sentence taking what is left', () => {
-    expect(notice).toMatch(
-      /<View style=\{\[styles\.says, !stacked && styles\.saysBeside\]\}>\s*<View style=\{stacked && styles\.markTop\}>\s*<GlyphMark mark=\{tokens\.marks\.notStarted\} \/>/u,
-    );
-    expect(notice).toContain('line: { flex: 1, minWidth: 0 },');
-    expect(notice).toContain('saysBeside: { flexGrow: 1, flexShrink: 1, flexBasis: 180 },');
+    for (const fontScale of [1, 1.35, 2, 3.1]) {
+      const { says, line } = draftNoticeLayout(fontScale);
+      expect(says.flexDirection).toBe('row');
+      expect(line).toEqual({ flex: 1, minWidth: 0 });
+    }
+    expect(draftNoticeLayout(1).row.flexDirection).toBe('row');
+    expect(draftNoticeLayout(1).says.flexGrow).toBe(1);
   });
 
   it('puts Make live under the sentence from the accessibility sizes, the circle by the first line', () => {
-    expect(notice).toContain('const stacked = atAccessibilitySizes(fontScale);');
-    expect(notice).toContain("stacked: { flexDirection: 'column', alignItems: 'stretch' },");
-    expect(notice).toContain("markTop: { alignSelf: 'flex-start', marginTop: tokens.spaceXxs },");
-    expect(notice).toContain('grow={stacked}');
+    expect(draftNoticeLayout(1.35).stacked).toBe(false);
+    const largest = draftNoticeLayout(3.1);
+    expect(largest.stacked).toBe(true);
+    expect(largest.row).toMatchObject({ flexDirection: 'column', alignItems: 'stretch' });
+    expect(largest.says.flexBasis).toBeUndefined();
+    expect(largest.mark.alignSelf).toBe('flex-start');
   });
 
-  it('draws the notice above the loading rows, with Invités as the French title', () => {
+  it('draws the notice above the loading rows and above the failed list, with Invités as the French title', () => {
+    expect(draftNoticeOf('draftFailedFr')).toEqual({ locale: 'fr' });
+    expect(areaStart('draftFailedFr').phase).toBe('failed');
+    expect(eventOf('draftFailedFr')).toBe(eventOf('draft'));
     expect(screen).toMatch(
-      /\{draftNotice != null && phase === 'loading' && \(\s*<DraftNotice locale=\{draftNotice\.locale\} onMakeLive=\{onMakeLive\} \/>\s*\)\}\s*\{phase === 'loading' \? \(/u,
+      /\{draftNotice != null && phase !== 'ok' && \(\s*<DraftNotice locale=\{draftNotice\.locale\} onMakeLive=\{onMakeLive\} \/>\s*\)\}\s*\{phase === 'loading' \? \(/u,
     );
     expect(screen).toContain("i18n.getFixedT('fr')('eventNav.guests')");
   });

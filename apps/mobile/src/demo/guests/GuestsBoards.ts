@@ -68,6 +68,10 @@ const GUESTS: Record<GuestsState, Board> = {
     'a Draft while the list loads, in French',
     'sc-185025: Invités, and « Vous ne pourrez inviter personne… » wrapping between words beside its circle, Publier under it',
   ],
+  draftFailedFr: [
+    'a Draft whose list failed, in French',
+    'sc-185025: Invités, « Vous ne pourrez inviter personne… » and Publier above the failed list and its retry',
+  ],
   paused: ['a Paused event', 'The card says why nobody new can be invited'],
   emptyDraft: ['first time on a Draft', 'Draft, No guests yet, the line, Add guest and Make live'],
   emptyDraftViewer: ['first time on a Draft, Can view', 'Draft, No guests yet and the line alone'],
