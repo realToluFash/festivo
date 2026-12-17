@@ -146,6 +146,47 @@ describe('recoverDraft (sc-188765)', () => {
     expect(got.values.companions[0]?.name).toBe('Amira Hassan-Ali');
   });
 
+  it('keeps the other session’s rename when the host changed only that companion’s needs', () => {
+    const theirs = valuesOf(
+      latestOf(guest, {
+        erase: ['tariq-hassan-c3'],
+        renames: { 'tariq-hassan-c1': 'Amira Hassan-Ali' },
+      }),
+    );
+    const vegan = { ...NO_NEEDS, diet: ['vegan' as const] };
+    const draft: Values = {
+      ...opened,
+      companions: opened.companions.map((one) =>
+        one.id === 'tariq-hassan-c1' ? { ...one, needs: vegan } : one,
+      ),
+    };
+    const got = recoverDraft(draft, opened, theirs);
+
+    expect(got.renamed).toEqual([]);
+    expect(got.values.companions[0]?.name).toBe('Amira Hassan-Ali');
+    expect(got.values.companions[0]?.needs).toEqual(vegan);
+  });
+
+  it('keeps the other session’s needs when the host changed only that companion’s name', () => {
+    const halal = { ...NO_NEEDS, diet: ['halal' as const] };
+    const theirs: Values = {
+      ...latest,
+      companions: latest.companions.map((one) =>
+        one.id === 'tariq-hassan-c1' ? { ...one, needs: halal } : one,
+      ),
+    };
+    const draft: Values = {
+      ...opened,
+      companions: opened.companions.map((one) =>
+        one.id === 'tariq-hassan-c1' ? { ...one, name: 'Amira N. Hassan' } : one,
+      ),
+    };
+    const got = recoverDraft(draft, opened, theirs);
+
+    expect(got.values.companions[0]?.name).toBe('Amira N. Hassan');
+    expect(got.values.companions[0]?.needs).toEqual(halal);
+  });
+
   it('leaves nothing to save when the only change was to the erased place', () => {
     const draft: Values = {
       ...opened,

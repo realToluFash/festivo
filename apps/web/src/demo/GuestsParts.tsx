@@ -376,14 +376,18 @@ export function Refused({ children }: { children: ReactNode }) {
 export function Amber({
   title,
   focusKey,
+  role = 'alert',
+  busy = false,
   children,
 }: {
   title: string;
   focusKey: string;
+  role?: 'alert' | 'status';
+  busy?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="gs-amber" role="alert">
+    <div className="gs-amber" role={role} aria-busy={busy || undefined}>
       <h3 className="gs-amber-head" tabIndex={-1} data-focus={focusKey}>
         <Glyph name="alert" size={17} weight={2.2} />
         {title}

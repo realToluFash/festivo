@@ -50,6 +50,10 @@ function placeOf(one: Companion | undefined): string {
   return JSON.stringify(one == null ? null : [one.name, one.needs ?? null]);
 }
 
+function needsOf(one: Companion | undefined): string {
+  return JSON.stringify(one?.needs ?? null);
+}
+
 export function latestOf(guest: Guest, elsewhere: Elsewhere): Guest {
   const erase = new Set(elsewhere.erase);
   const renames = elsewhere.renames ?? {};
@@ -85,12 +89,16 @@ function placesOf(draft: Values, opened: Values, current: Values) {
       kept.push(one);
     } else if (before != null && drafted == null) continue;
     else if (drafted != null && placeOf(drafted) !== placeOf(before)) {
-      const needs = drafted.needs ?? one.needs;
-      const theirs = one.name !== before?.name;
+      const named = drafted.name !== before?.name;
+      const needed = needsOf(drafted) !== needsOf(before);
 
-      if (one.id != null && theirs && drafted.name !== before?.name && drafted.name !== one.name)
+      if (one.id != null && named && one.name !== before?.name && drafted.name !== one.name)
         renamed.push(one.id);
-      kept.push({ ...one, name: drafted.name, ...(needs == null ? {} : { needs }) });
+      kept.push({
+        ...one,
+        ...(named ? { name: drafted.name } : {}),
+        ...(needed && drafted.needs != null ? { needs: drafted.needs } : {}),
+      });
     } else kept.push(one);
   }
 

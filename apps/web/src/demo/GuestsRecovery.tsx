@@ -1,12 +1,11 @@
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
 
-import { Glyph } from '../components/Glyph.tsx';
 import { useLater } from '../useLater.ts';
-import { type Guest, type Values, phoneShown, valuesOf } from './guests.ts';
-import { Pair, Pill } from './GuestsParts.tsx';
+import { type Guest, type Values, languageName, phoneShown, valuesOf } from './guests.ts';
+import { Amber, Pair, Pill } from './GuestsParts.tsx';
 import { GW } from './guestsWords.ts';
-import { NW } from './guestNeeds.ts';
-import { GGW } from './guestGroups.ts';
+import { NW, needsChips } from './guestNeeds.ts';
+import { GGW, type GuestGroup, groupNameOf } from './guestGroups.ts';
 import { HW } from './guestHousehold.ts';
 import {
   type Elsewhere,
@@ -31,9 +30,29 @@ const LABELS: Record<Field, string> = {
   household: HW.invitedAsHousehold,
 };
 
-function shown(values: Values, field: Field): string {
-  if (field === 'mobile') return phoneShown(values);
-  const value = field === 'name' || field === 'greetAs' || field === 'email' ? values[field] : '';
+function shown(values: Values, field: Field, groups: readonly GuestGroup[]): string {
+  const value = (() => {
+    switch (field) {
+      case 'mobile':
+        return values.number.trim() === '' ? '' : phoneShown(values);
+      case 'language':
+        return languageName(values.language) ?? GW.notSet;
+      case 'needs':
+        return needsChips(values.needs)
+          .map((chip) => chip.word)
+          .join(', ');
+      case 'group':
+        return values.group == null
+          ? ''
+          : 'name' in values.group
+            ? values.group.name
+            : (groupNameOf(groups, values.group.id) ?? '');
+      case 'household':
+        return values.household ? HW.on : HW.off;
+      default:
+        return values[field];
+    }
+  })();
 
   return value.trim() === '' ? GW.none : value;
 }
@@ -55,6 +74,7 @@ export function useErasedRecovery({
   setBase,
   focus,
   onLatest,
+  groups,
 }: {
   guest: Guest;
   opening: Opening;
@@ -64,6 +84,7 @@ export function useErasedRecovery({
   setBase: (values: Values) => void;
   focus: (...keys: string[]) => void;
   onLatest: (guest: Guest) => void;
+  groups: readonly GuestGroup[];
 }) {
   const later = useLater();
   const [elsewhere, setElsewhere] = useState<Elsewhere | null>(opening.elsewhere);
@@ -139,22 +160,18 @@ export function useErasedRecovery({
           />
         )}
         {latest != null && asking && (
-          <div className="gs-amber" role="alert">
-            <h3 className="gs-amber-head" tabIndex={-1} data-focus="conflict">
-              <Glyph name="alert" size={17} weight={2.2} />
-              {GW.conflict}
-            </h3>
+          <Amber title={GW.conflict} focusKey="conflict">
             <dl className="gs-differ">
               {differs.map((field) => (
                 <div key={field} className="gs-differ-field">
                   <dt>{LABELS[field]}</dt>
                   <dd>
                     <span className="gs-who">{GW.theirs}</span>
-                    {shown(latest, field)}
+                    {shown(latest, field, groups)}
                   </dd>
                   <dd>
                     <span className="gs-who">{GW.yours}</span>
-                    {shown(values, field)}
+                    {shown(values, field, groups)}
                   </dd>
                 </div>
               ))}
@@ -190,7 +207,7 @@ export function useErasedRecovery({
                 }}
               />
             </Pair>
-          </div>
+          </Amber>
         )}
       </>
     ),
@@ -220,15 +237,12 @@ function RecoveryPanel({
           ];
 
   return (
-    <div
-      className="gs-amber"
+    <Amber
+      title={title}
+      focusKey="recovery"
       role={failed ? 'alert' : 'status'}
-      aria-busy={refusal.at === 'loading' || undefined}
+      busy={refusal.at === 'loading'}
     >
-      <h3 className="gs-amber-head" tabIndex={-1} data-focus="recovery">
-        <Glyph name="alert" size={17} weight={2.2} />
-        {title}
-      </h3>
       {lines.map((line) => (
         <p key={line} className="gs-amber-line">
           {line}
@@ -239,6 +253,6 @@ function RecoveryPanel({
           <Pill label={GW.tryAgain} onClick={onRetry} />
         </Pair>
       )}
-    </div>
+    </Amber>
   );
 }

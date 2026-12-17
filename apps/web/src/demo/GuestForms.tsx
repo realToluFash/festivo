@@ -595,6 +595,7 @@ export function EditForm({
     setBase,
     focus,
     onLatest,
+    groups,
   });
   const [tried, setTried] = useState(start.tried ?? false);
   const [duplicate, setDuplicate] = useState<'asked' | 'kept' | null>(
