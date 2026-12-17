@@ -15,6 +15,7 @@ import {
 } from './guestRemove.ts';
 import { type EventState, listFormat } from '@soirely/domain';
 
+import { emptyGuestCardRevealBy } from '../guestRemovalReveal.ts';
 import {
   type Choice,
   DRAFT,
@@ -760,8 +761,6 @@ export function emptyRevealBy(
   gap: number,
 ): number {
   if (cardFoot > 0) return 0;
-  const by = actionFoot + gap - dockTop;
-  if (headingTop >= by || actionFoot - headingTop > dockTop) return by;
 
-  return headingTop;
+  return emptyGuestCardRevealBy(headingTop, actionFoot, dockTop, gap);
 }
