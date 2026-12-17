@@ -26,6 +26,7 @@ const TITLE: Record<ServiceStateName, string> = {
   runOutWithout: 'Run out · Serve without Chicken',
   runOutChooseFor: 'Run out · Choose for Funke Adeyemi',
   runOutChanged: 'Run out · already changed',
+  runOutNobodyWaiting: 'Run out · nobody waiting',
   runOutAvailable: 'Run out · available again',
   runOutNoManage: 'Run out · without service.manage',
   runOutOffline: 'Run out · no connection',

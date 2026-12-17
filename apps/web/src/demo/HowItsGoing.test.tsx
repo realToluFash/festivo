@@ -324,6 +324,15 @@ describe('/demo/how-its-going with Chicken run out (sc-59384)', () => {
     expect(within(alerts()).getByText('Grill · 9 waiting for a choice')).toBeTruthy();
   });
 
+  it('heads the empty list with no count once everyone is chosen for (#186275)', async () => {
+    await open('runOutNobodyWaiting');
+    const p = panel();
+    expect(within(p).getByText('Nobody is waiting for a choice now.')).toBeTruthy();
+    expect(within(p).getByRole('heading', { name: 'Waiting for a choice' })).toBeTruthy();
+    expect(within(p).queryByRole('heading', { name: /Waiting for a choice · / })).toBeNull();
+    expect(within(kitchen()).getByText('Chicken · Grill · Run out')).toBeTruthy();
+  });
+
   it('marks Chicken available again: Ready, the alert and the count gone', async () => {
     await open('runOutPanel');
     fireEvent.click(within(panel()).getByRole('button', { name: 'Mark available again' }));
