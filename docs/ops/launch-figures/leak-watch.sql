@@ -3,7 +3,7 @@
 -- Read only. Run at release + 30 and + 90, next to sc-131641's: psql -v release=YYYY-MM-DD -f leak-watch.sql
 -- It reads subscriptions and events as they stand when it runs; the release date only names, on the ALL row, the day after release it was read on (30 or 90).
 -- Counted: on Solo or Agency, active, billed by a provider (not a plan staff set by hand), with a Tier B or C billing country.
--- Mostly held: the venue country with strictly more of the organisation's events than any other (events with no venue country left out) is Tier A, that is in neither list below. An organisation with no venue country, or a tie, is not watched.
+-- Mostly held: the venue country with strictly more of the organisation's events than any other (events in the bin, and events with no venue country, left out) is Tier A, that is in neither list below. An organisation with no venue country, or a tie, is not watched.
 -- share is watched over every counted subscription in Tier B and C, on every row, so the country rows add up to the ALL row.
 -- The tiers are copied from services/api/config/billing/countries.yaml (`tiers`); scripts/launch-figures.test.mjs fails when they differ.
 -- The country is the billing account's. Soirely's own organisations (staff and test) are listed by id in `excluded`.
@@ -50,6 +50,7 @@ venues AS (
     FROM events e
     WHERE e.organisation_id IN (SELECT organisation_id FROM counted)
       AND e.venue_country_code IS NOT NULL
+      AND e.deleted_at IS NULL
     GROUP BY e.organisation_id, e.venue_country_code
 ),
 mostly_held AS (
