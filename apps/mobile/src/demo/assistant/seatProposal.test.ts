@@ -198,6 +198,25 @@ describe('the card', () => {
     expect(done?.card.rows.map((row) => row.at)).toEqual(['accepted', 'stale', 'accepted']);
   });
 
+  it('says both receipts in French beside Annuler, as the app’s fr.json words them', () => {
+    const words = (
+      JSON.parse(readFileSync(join('src', 'i18n', 'locales', 'fr.json'), 'utf8')) as {
+        seatAssist: Record<string, string>;
+      }
+    ).seatAssist;
+    const card = proposalFor(plan(), 'everyone');
+    expect(accept(plan(), card, 't8', SP_FR)?.words).toBe(
+      words['seatedAt_other']?.replace('{{table}}', 'Table 8').replace('{{count, number}}', '3'),
+    );
+    const changed = seatedOn(plan(), colleagueSeats(plan(), 't8'));
+    expect(accept(changed, card, null, SP_FR)?.words).toBe(
+      `${words['seatedAll']?.replace('{{guests}}', '6 invités').replace('{{tables}}', '2 tables')} Table 8 a changé depuis la proposition. Redemandez-moi pour Table 8.`,
+    );
+    expect(SP_FR.undo).toBe('Annuler');
+    expect(seatStart('seatAcceptedFr')).toMatchObject({ fr: true });
+    expect(seatStart('seatAllOneRefusedFr')).toMatchObject({ fr: true });
+  });
+
   it('counts Accept all by the guests still pending', () => {
     const card = proposalFor(plan(), 'everyone');
     expect(SP.acceptAll(acceptable(plan(), card))).toBe('Accept all (9 guests)');
@@ -317,7 +336,7 @@ describe('the card', () => {
 
 describe('the demo’s states', () => {
   it('opens every state, and an unknown one on the chips', () => {
-    expect(SEAT_STATE_NAMES).toHaveLength(22);
+    expect(SEAT_STATE_NAMES).toHaveLength(24);
     for (const state of SEAT_STATE_NAMES) expect(seatStart(state).name).not.toBe('');
     expect(seatStateOf('nonsense')).toBe('seatEmpty');
   });
@@ -378,6 +397,25 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     expect(labelled).toContain('const stacked = atAccessibilitySizes(fontScale);');
     expect(labelled).toContain('stacked && styles.labelledStacked');
     expect(demo).toContain("labelledStacked: { flexDirection: 'column' },");
+  });
+
+  it('puts Undo on its own line under the message after Accept from the accessibility sizes', () => {
+    const said = demo.slice(
+      demo.indexOf('function SaidView('),
+      demo.indexOf('export function SeatTalk('),
+    );
+    expect(said).toContain('const stacked = atAccessibilitySizes(fontScale);');
+    expect(said).toContain('stacked && styles.saidStacked');
+    expect(demo).toContain("saidStacked: { flexDirection: 'column', alignItems: 'flex-start' },");
+  });
+
+  it('keeps the tick by the first line of the message after Accept from the accessibility sizes', () => {
+    const said = demo.slice(
+      demo.indexOf('function SaidView('),
+      demo.indexOf('export function SeatTalk('),
+    );
+    expect(said).toContain('stacked ? styles.saidWordsStacked : styles.grow');
+    expect(demo).toContain("saidWordsStacked: { alignItems: 'flex-start' },");
   });
 
   it('renders the demo table header and pending status with the product components', () => {
