@@ -119,6 +119,22 @@ describe('An opened message on its own screen (sc-125896)', () => {
   });
 });
 
+describe('Guest conversation triage (sc-3976)', () => {
+  it('hides both actions after an answer and uses triage when the host marks the conversation', () => {
+    const person = readFileSync(
+      join('src', 'components', 'messages', 'PersonConversation.tsx'),
+      'utf8',
+    );
+    expect(person).toContain('conversationTriage(conversation, waiting)');
+    expect(person).toMatch(
+      /\{triage != null && \(\s*<TextAction\b[^>]*onPress=\{\(\) => void mark\(\)\}\s*testID="messages\.conversation\.done"/u,
+    );
+    expect(person).toContain(
+      "await api.markConversationDone(eventId, conversationKey, triage === 'markDone');",
+    );
+  });
+});
+
 describe('Who it reached on a phone (sc-3966, ux #131070)', () => {
   const reached = opened.slice(
     opened.indexOf('const reachedHead = phone ? ('),

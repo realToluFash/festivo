@@ -12,6 +12,7 @@ import {
   conversationContact,
   type ConversationSenderChoice,
   conversationSenders,
+  conversationTriage,
   DELIVERY_STATE_KEY,
   dayLineWords,
   doneBeforeTap,
@@ -152,7 +153,7 @@ export function ConversationPane({
   const conversation = load.conversation;
   const contactLine = conversationContact(conversation.address);
   const initials = initialsOf(conversation.name ?? null);
-  const done = conversation.done != null;
+  const triage = conversationTriage(conversation, waiting);
 
   const { choices: senders, latestId } = conversationSenders(
     conversation,
@@ -179,7 +180,7 @@ export function ConversationPane({
       </button>
     ) : null;
 
-  const action = !desk.manage ? null : done ? (
+  const action = !desk.manage ? null : triage === 'markWaiting' ? (
     <button
       type="button"
       className="desk-text"
@@ -189,7 +190,7 @@ export function ConversationPane({
     >
       {t('eventMessages.markAsWaiting')}
     </button>
-  ) : waiting ? (
+  ) : triage === 'markDone' ? (
     <button
       type="button"
       className="desk-text"

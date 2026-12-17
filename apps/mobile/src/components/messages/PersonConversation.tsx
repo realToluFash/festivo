@@ -10,6 +10,7 @@ import {
   conversationContact,
   type ConversationSenderChoice,
   conversationSenders,
+  conversationTriage,
   dayLineWords,
   doneBeforeTap,
   formatEventClock,
@@ -58,6 +59,7 @@ export function PersonConversation({
   conversationKey,
   event,
   version,
+  waiting,
   phone,
   manages,
   billing,
@@ -71,6 +73,7 @@ export function PersonConversation({
   conversationKey: string;
   event: OrganisationEvent;
   version: number;
+  waiting: boolean;
   phone: boolean;
   manages: boolean;
   billing: boolean;
@@ -126,11 +129,12 @@ export function PersonConversation({
         : movedSenderLine(moved, t);
   const now = new Date();
   const clock = (at: string) => formatEventClock(at, timeZone, locale);
+  const triage = conversation == null ? null : conversationTriage(conversation, waiting);
   const mark = async () => {
-    if (conversation == null || saving) return;
+    if (conversation == null || triage == null || saving) return;
     setSaving(true);
     try {
-      await api.markConversationDone(eventId, conversationKey, conversation.done == null);
+      await api.markConversationDone(eventId, conversationKey, triage === 'markDone');
       onChanged();
     } catch {
       setFailed(true);
@@ -176,15 +180,17 @@ export function PersonConversation({
           onPress={() => setPicking({ id: latestId, address: moved?.address ?? name })}
         />
       )}
-      <TextAction
-        label={t(
-          conversation.done == null ? 'eventMessages.markAsDone' : 'eventMessages.markAsWaiting',
-        )}
-        {...(conversation.done == null ? { glyph: 'tick' } : {})}
-        off={saving}
-        onPress={() => void mark()}
-        testID="messages.conversation.done"
-      />
+      {triage != null && (
+        <TextAction
+          label={t(
+            triage === 'markDone' ? 'eventMessages.markAsDone' : 'eventMessages.markAsWaiting',
+          )}
+          {...(triage === 'markDone' ? { glyph: 'tick' } : {})}
+          off={saving}
+          onPress={() => void mark()}
+          testID="messages.conversation.done"
+        />
+      )}
     </>
   );
   const contactLine = conversationContact(conversation?.address);

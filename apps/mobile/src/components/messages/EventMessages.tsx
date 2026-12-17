@@ -3509,6 +3509,7 @@ export function EventMessages({
         conversationKey={open.key}
         event={event}
         version={ask}
+        waiting={personRows.some((row) => row.key === open.key && row.section === 'needsYou')}
         phone={phone}
         manages={manages}
         billing={organisation != null && roleHolds(organisation, 'billing.manage')}

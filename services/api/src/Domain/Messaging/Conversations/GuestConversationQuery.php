@@ -80,18 +80,18 @@ final readonly class GuestConversationQuery
             SQL, ['event' => $eventId, 'answer' => GuestMessageKind::Answer->value, 'words' => InboundKind::Message->value, 'silent' => InboundKind::TapSilent->value]));
     }
 
-    /** @return ?array{wrote_at: ?string, done_at: ?string, done_by_name: ?string} */
-    public function markedGuest(string $eventId, string $guestId): ?array
+    /** @return ?array{wrote_at: ?string, answered_at: ?string, done_at: ?string, done_by_name: ?string} */
+    public function forGuest(string $eventId, string $guestId): ?array
     {
-        $row = $this->connection->fetchAssociative('SELECT ' . self::LATEST_WORDS . <<<'SQL'
-                 AS wrote_at, d.done_at::text AS done_at, d.done_by_name
-                 FROM conversation_dones d
-                 JOIN guests g ON g.id = :guest AND g.event_id = d.event_id
-                WHERE d.event_id = :event AND d.conversation = :conversation
-            SQL, ['event' => $eventId, 'guest' => $guestId, 'conversation' => 'guest:' . $guestId, 'words' => InboundKind::Message->value]);
+        $row = $this->connection->fetchAssociative(self::CONVERSATIONS . ' SELECT ' . self::LATEST_WORDS . <<<'SQL'
+                AS wrote_at, g.answered_at, g.done_at, g.done_by_name
+            FROM guest_conversations g
+            WHERE g.id = :guest
+            SQL, ['event' => $eventId, 'guest' => $guestId, 'answer' => GuestMessageKind::Answer->value, 'words' => InboundKind::Message->value]);
 
         return false === $row ? null : Type\shape([
             'wrote_at' => Type\nullable(Type\string()),
+            'answered_at' => Type\nullable(Type\string()),
             'done_at' => Type\nullable(Type\string()),
             'done_by_name' => Type\nullable(Type\string()),
         ])->coerce($row);

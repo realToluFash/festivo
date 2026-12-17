@@ -22,6 +22,15 @@ export function conversationContact(address: Conversation['address']): string | 
   return address != null && /^\+\d+$/u.test(address) ? formatPhone(address) : (address ?? null);
 }
 
+export function conversationTriage(
+  conversation: Pick<Conversation, 'kind' | 'triage' | 'done'>,
+  waiting: boolean,
+): NonNullable<Conversation['triage']> | null {
+  if (conversation.triage !== undefined) return conversation.triage;
+  if (conversation.done != null) return 'markWaiting';
+  return conversation.kind === 'sender' || waiting ? 'markDone' : null;
+}
+
 export function messageConversationRows(
   rows: readonly ConversationRow[],
 ): ReadonlyMap<string, MessageConversationRow> {
