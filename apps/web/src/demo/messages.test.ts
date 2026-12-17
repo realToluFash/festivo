@@ -297,7 +297,7 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     ]);
     expect(reach.reached).toBe(131);
     expect(reachLine(reach)).toBe(
-      'Seen by 87 on their page · 3 bounced · 2 not confirmed · 4 opted out · 2 no email or phone',
+      '3 bounced · 2 not confirmed · 4 opted out · 2 no email or phone',
     );
   });
 
@@ -1067,7 +1067,7 @@ describe('Messaging B · WhatsApp only to guests who agreed (sc-3950)', () => {
       'Marked as told · 0',
       'Reached · 124',
     ]);
-    expect(who.line).toBe('Seen by 87 on their page · 18 can’t be told');
+    expect(who.line).toBe('18 can’t be told');
     expect(showItems(who).map((item) => `${item.word} ${item.count}`)).toEqual([
       'Everyone 142',
       'Not reached 18',

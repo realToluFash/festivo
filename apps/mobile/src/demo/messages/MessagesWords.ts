@@ -345,7 +345,6 @@ export const say = {
       : `Message queued. Sending to ${count} people now.`,
   reached: (reached: number, of: number) => `Reached ${reached} of ${of}`,
   seenBy: (count: number) => `seen by ${count} on their page`,
-  seenByStart: (count: number) => `Seen by ${count} on their page`,
   resend: (count: number) => `Resend to the ${count} not reached`,
   wasAddress: (address: string, bounced: boolean) =>
     bounced ? `Was ${address}, which bounced.` : `Was ${address}.`,
