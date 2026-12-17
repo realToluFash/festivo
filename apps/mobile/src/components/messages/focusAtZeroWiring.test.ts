@@ -22,13 +22,13 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
 
   it('hands it to the message when the Cancel goes before this device’s 0 because the message went', () => {
     expect(countdown).toMatch(
-      /\(\) => \(\) => \{\s*if \(!wentOver\.current\) cancelWent\(id, holds\.current\);\s*\}/,
+      /\(\) => \(\) => \{\s*if \(!wentOver\.current && !end\.current\.quiet\) cancelWent\(id, holds\.current\);\s*\}/,
     );
   });
 
   it('hands it to the message once, at 0, not again when the countdown goes after it', () => {
     expect(countdown).toMatch(
-      /if \(!wentOver\.current && now\.sending\) \{\s*wentOver\.current = true;\s*cancelWent\(counting\.current\.id, holds\.current\);/,
+      /if \(!wentOver\.current && now\.sending\) \{\s*wentOver\.current = true;\s*if \(!end\.current\.quiet\) \{\s*cancelWent\(counting\.current\.id, holds\.current\);/,
     );
   });
 

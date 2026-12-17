@@ -1,4 +1,9 @@
-import type { PricedPlan, PublicPricing } from '@soirely/api-client';
+import {
+  PLANS,
+  type Plan as PlanKey,
+  type PricedPlan,
+  type PublicPricing,
+} from '@soirely/api-client';
 import { numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { useEffect, useId, useState } from 'react';
@@ -26,6 +31,7 @@ import {
   talkHref,
 } from './pricing.ts';
 import './pricing.css';
+import './pricingCountry.css';
 
 const COMPARE = 'planAndBilling.compare';
 const AMOUNT = '⁣';
@@ -78,17 +84,20 @@ export function Pricing() {
         </Link>
       }
     >
-      <div className="pr-column">
+      <div className="pr-column pr-four-column">
         <h1 className="pr-title">{t('pricing.title')}</h1>
-        <CountryField
-          label={t('pricing.country')}
-          country={country}
-          onChoose={(chosen) => {
-            if (chosen === country) return;
-            setCountry(chosen);
-            setLoad({ kind: 'loading' });
-          }}
-        />
+        <div className="pr-for">
+          <CountryField
+            label={t('pricing.country')}
+            country={country}
+            onChoose={(chosen) => {
+              if (chosen === country) return;
+              setCountry(chosen);
+              setLoad({ kind: 'loading' });
+            }}
+          />
+          <p className="pr-billing-line">{t('pricing.billingAddress')}</p>
+        </div>
         {load.kind === 'failed' && (
           <div className="pr-failed" role="alert">
             <Glyph name="alert" size={20} weight={2.2} className="pr-failed-mark" />
@@ -96,16 +105,23 @@ export function Pricing() {
           </div>
         )}
         {load.kind === 'loading' && (
-          <div className="pr-plans" aria-busy="true">
+          <div className="pr-plans pr-four-plans" aria-busy="true">
             <p className="visually-hidden" role="status">
               {t('pricing.loading')}
             </p>
-            <LoadingPlan plan="free" country={country} today={today} features={features} />
-            <LoadingPlan plan="enterprise" country={country} today={today} features={features} />
+            {PLANS.map((plan) => (
+              <LoadingPlan
+                key={plan}
+                plan={plan}
+                country={country}
+                today={today}
+                features={features}
+              />
+            ))}
           </div>
         )}
         {load.kind === 'ok' && (
-          <div className="pr-plans">
+          <div className="pr-plans pr-four-plans">
             {load.pricing.plans.map((plan) => (
               <Plan key={plan.plan} plan={plan} pricing={load.pricing} />
             ))}
@@ -199,11 +215,10 @@ function Plan({ plan, pricing }: { plan: PricedPlan; pricing: PublicPricing }) {
   const id = useId();
   const locale = dateLocale();
   const contract = plan.sales === 'contract';
-  const offer = contract ? pricing.offer : null;
+  const offer = plan.plan === 'enterprise' && contract ? pricing.offer : null;
   const country = countryName(pricing.country, currentLocale());
   const price = plan.price;
-  const taxLine =
-    contract && pricing.tax.shown === 'included' && price != null && price.month !== 0;
+  const taxLine = pricing.tax.shown === 'included' && price != null && price.month !== 0;
 
   return (
     <section className={`pr-plan pr-plan-${plan.plan}`} aria-labelledby={id}>
@@ -365,7 +380,7 @@ function LoadingPlan({
   today,
   features,
 }: {
-  plan: 'free' | 'enterprise';
+  plan: PlanKey;
   country: string;
   today: number;
   features: readonly string[];
@@ -373,7 +388,8 @@ function LoadingPlan({
   const { t } = useTranslation();
   const locale = dateLocale();
   const enterprise = plan === 'enterprise';
-  const plus = enterprise ? TAX_ADDED_IN[country] : undefined;
+  const paid = plan !== 'free';
+  const plus = paid ? TAX_ADDED_IN[country] : undefined;
   const frame =
     plus == null
       ? AMOUNT
@@ -394,20 +410,20 @@ function LoadingPlan({
             wordsClass={plus == null ? undefined : 'pr-month-words'}
           />
         </p>
+        {paid && (
+          <p className="pr-year">
+            <BarWritten text={year} amountClass="pr-ghost-year" />
+          </p>
+        )}
         {enterprise && (
-          <>
-            <p className="pr-year">
-              <BarWritten text={year} amountClass="pr-ghost-year" />
-            </p>
-            <p className="pr-contract">
-              <Bar text={t(`${COMPARE}.soldByContract`)} />
-            </p>
-            {plus == null && (
-              <p className="pr-tax">
-                <Bar className="pr-ghost-tax" />
-              </p>
-            )}
-          </>
+          <p className="pr-contract">
+            <Bar text={t(`${COMPARE}.soldByContract`)} />
+          </p>
+        )}
+        {paid && plus == null && (
+          <p className="pr-tax">
+            <Bar className="pr-ghost-tax" />
+          </p>
         )}
       </div>
       {enterprise && offerShowsIn(country, today) && (

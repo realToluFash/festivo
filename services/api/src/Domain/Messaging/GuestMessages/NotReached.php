@@ -14,6 +14,7 @@ use App\Enum\GuestChannel;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationHold;
 use App\Http\Exception\ApiException;
+use Closure;
 use DateTimeImmutable;
 use Psl\Dict;
 use Psl\Iter;
@@ -93,7 +94,7 @@ final readonly class NotReached
         }
     }
 
-    /** @param array{group: string, lines: list<string>, channels: array<string, string>, texted: bool} $guest */
+    /** @param array{group: string, lines: list<string>, channels: array<string, string>, texted: bool, textRefused: bool} $guest */
     private static function offersText(array $guest): bool
     {
         return self::REACHED !== $guest['group'] && !$guest['texted'] && [] === Vec\filter($guest['lines'], static fn (string $group): bool => Iter\contains([self::IN_PROGRESS, self::HELD, self::TOO_LATE], $group));
@@ -104,20 +105,50 @@ final readonly class NotReached
     {
         $candidates = Vec\keys(Dict\filter($this->groups($message, recovery: true), self::offersText(...)));
 
-        if ([] === $candidates) {
-            return [];
-        }
-
-        $event = $message instanceof Event ? $message : $message->getEvent();
-        $texts = $this->guestReach->texts($event, $this->guestReach->deliveries($event->getOrganisation()->getId(), Vec\map($candidates, Uuid::fromString(...))));
-
-        return Vec\map(
-            Vec\filter($texts, static fn (PlannedDelivery $text): bool => null === $text->notSent && null !== $text->address),
-            static fn (PlannedDelivery $text): string => $text->recipientId->toRfc4122(),
-        );
+        return [] === $candidates ? [] : $this->withLiveNumbers($message, $candidates);
     }
 
-    /** @return array<string, array{group: string, lines: list<string>, channels: array<string, string>, texted: bool}> each guest of the message, by id */
+    /** @return list<string> The guests Tell on WhatsApp is offered to (sc-115363): every one not reached, as Mark as told in person is, with a mobile number that has not stopped texts. */
+    public function whatsAppable(GuestMessage $message): array
+    {
+        $candidates = Vec\keys(Dict\filter($this->groups($message), static fn (array $guest): bool => self::REACHED !== $guest['group']));
+
+        return [] === $candidates ? [] : $this->withLiveNumbers($message, $candidates);
+    }
+
+    /** @return list<string> The guests not reached whose mobile number has stopped texts (sc-3946), but for one whose text for this message was refused for it, whose SMS line already says so: their row says so whether or not a text went (sc-115363). */
+    public function textsStopped(GuestMessage $message): array
+    {
+        $candidates = Vec\keys(Dict\filter($this->groups($message), static fn (array $guest): bool => self::REACHED !== $guest['group'] && !$guest['textRefused']));
+
+        return [] === $candidates ? [] : $this->numbersWhere($message, $candidates, static fn (PlannedDelivery $text): bool => DeliveryNotSentReason::OptedOut === $text->notSent);
+    }
+
+    /**
+     * @param list<string> $guestIds
+     *
+     * @return list<string> those of them with a mobile number that has not stopped texts (sc-3946)
+     */
+    private function withLiveNumbers(GuestMessage|Event $message, array $guestIds): array
+    {
+        return $this->numbersWhere($message, $guestIds, static fn (PlannedDelivery $text): bool => null === $text->notSent && null !== $text->address);
+    }
+
+    /**
+     * @param list<string>                  $guestIds
+     * @param Closure(PlannedDelivery):bool $standing how a text to their mobile number would stand now
+     *
+     * @return list<string>
+     */
+    private function numbersWhere(GuestMessage|Event $message, array $guestIds, Closure $standing): array
+    {
+        $event = $message instanceof Event ? $message : $message->getEvent();
+        $texts = $this->guestReach->texts($event, $this->guestReach->deliveries($event->getOrganisation()->getId(), Vec\map($guestIds, Uuid::fromString(...))));
+
+        return Vec\map(Vec\filter($texts, $standing), static fn (PlannedDelivery $text): string => $text->recipientId->toRfc4122());
+    }
+
+    /** @return array<string, array{group: string, lines: list<string>, channels: array<string, string>, texted: bool, textRefused: bool}> each guest of the message, by id */
     private function groups(GuestMessage|Event $message, bool $recovery = false): array
     {
         $now = $this->clock->now();
@@ -157,7 +188,7 @@ final readonly class NotReached
             };
             $text = $channels[GuestChannel::Texts->value] ?? null;
 
-            return ['group' => $group, 'lines' => $lines, 'channels' => $byChannel, 'texted' => null !== $text && DeliveryNotSentReason::NoAddress->value !== $text['reason']];
+            return ['group' => $group, 'lines' => $lines, 'channels' => $byChannel, 'texted' => null !== $text && DeliveryNotSentReason::NoAddress->value !== $text['reason'], 'textRefused' => null !== $text && DeliveryNotSentReason::OptedOut->value === $text['reason']];
         });
     }
 

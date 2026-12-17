@@ -172,7 +172,9 @@ export function RunOutPanel({
 
               <section className="rout-part" aria-labelledby="rout-waiting">
                 <h3 id="rout-waiting" className="rout-part-title">
-                  Waiting for a choice · {rows.length}
+                  {rows.length === 0
+                    ? 'Waiting for a choice'
+                    : `Waiting for a choice · ${rows.length}`}
                 </h3>
                 {rows.length === 0 ? (
                   <p className="hig-meta">Nobody is waiting for a choice now.</p>

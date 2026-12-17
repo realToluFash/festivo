@@ -66,7 +66,7 @@ export type Block =
 
 export type Extra =
   | { kind: 'today' }
-  | { kind: 'stopped'; channel: 'sms' | 'wa'; time: string }
+  | { kind: 'stopped'; channel: 'sms' | 'wa'; time?: string }
   | { kind: 'started'; time: string }
   | { kind: 'shared'; count: number }
   | { kind: 'byHand'; address?: string; by: string }
@@ -459,7 +459,7 @@ export function notSentWhy(block: Block, language: string): string {
     case 'noTemplate':
       return sayNotice.unavailableIn(language);
     case 'textedStop':
-      return W.stoppedTexts;
+      return sayNotice.textedStop;
     default:
       return reasonOf(block, language);
   }

@@ -9,17 +9,21 @@ use App\Domain\Messaging\ChangeNotices\ChangeNoticeWording;
 use App\Domain\Messaging\EventGate;
 use App\Entity\Guest;
 use App\Entity\GuestMessage;
+use App\Entity\InboundMessage;
 use App\Enum\GuestMessageKind;
 use App\Locale\SupportedLocales;
 use App\Repository\GuestMessageRepository;
+use App\Repository\InboundMessageRepository;
 use DateTimeInterface;
 use Psl\Str;
+use Psl\Vec;
 use Psr\Clock\ClockInterface;
 
 final readonly class GuestPageMessages
 {
     public function __construct(
         private GuestMessageRepository $guestMessages,
+        private InboundMessageRepository $inboundMessageRepository,
         private ChangeNoticeWording $changeWording,
         private ClockInterface $clock,
     ) {
@@ -58,6 +62,20 @@ final readonly class GuestPageMessages
         }
 
         return $entries;
+    }
+
+    /** @return list<array{id: string, at: string, text: string}> */
+    public function sentBy(Guest $guest): array
+    {
+        if (null !== EventGate::hostMessagesClosed($guest->getEvent(), $this->clock->now())) {
+            return [];
+        }
+
+        return Vec\map($this->inboundMessageRepository->sentFromPage($guest), static fn (InboundMessage $message): array => [
+            'id' => $message->getId()->toRfc4122(),
+            'at' => $message->getReceivedAt()->format(DateTimeInterface::ATOM),
+            'text' => $message->getBody(),
+        ]);
     }
 
     /** @return list<GuestMessage> */

@@ -12,7 +12,7 @@ const at = (state: LimitStateName, title: string, what: string): LimitBoard => (
   href: `/demo/limit-reached?state=${state}`,
 });
 
-/** The app does not invite (Members) or import guests, so neither has a refusal here; Duplicate is web only. */
+/** The app does not invite (Members), so it has no refusal here; Duplicate is web only. Pick from contacts and Paste a list meet the wall in their review, on Guests' pages (`overLimit`, `pastedOverLimit`). */
 export const LIMIT_BOARDS: readonly LimitBoard[] = [
   at(
     'liveManage',

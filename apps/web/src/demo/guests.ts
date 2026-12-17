@@ -2,11 +2,13 @@ import {
   LOCALES,
   type Translate,
   callingCode,
+  companionNameOrNull,
   companionShown,
   compareGuestNames,
   emailProblem,
   eventAllows,
   eventPhase,
+  namedCount,
 } from '@soirely/domain';
 
 import { CLOCKS, EVENT_WORDS, type SampleEvent, cardOf, localDay, sampleEvent } from './events.ts';
@@ -121,6 +123,8 @@ export interface Phone {
 export interface Companion {
   id: string;
   name: string | null;
+  /** sc-184191: their erasure has completed; the place stays and reads Erased guest, with no name. */
+  erased?: boolean;
   reply: Reply;
   /** Their seat and meal pick (epics 31, 32): removing them says what goes first (sc-3773). */
   table?: string;
@@ -778,6 +782,8 @@ export function removePlaceName(
 }
 
 export function companionName(host: Guest, companion: Companion): string {
+  if (companion.erased === true) return GW.erasedGuest;
+
   return placeName(
     host.name,
     host.companions.map((one) => one.name),
@@ -1180,7 +1186,8 @@ export interface Values {
   language: GuestLanguage | null;
   greetAs: string;
   needs: Needs;
-  companions: readonly { id: string | null; name: string; needs?: Needs }[];
+  /** An erased place (sc-184191) opens with no name, whatever its record still holds, and is never named (sc-185659). */
+  companions: readonly { id: string | null; name: string; needs?: Needs; erased?: boolean }[];
   /** sc-3775's Group field: a group chosen, or a new name made on save. */
   group?: GroupPick;
   household: boolean;
@@ -1198,8 +1205,9 @@ export function valuesOf(one: Guest | null): Values {
     companions:
       one?.companions.map((companion) => ({
         id: companion.id,
-        name: companion.name ?? '',
+        name: companionNameOrNull({ ...companion, fullName: companion.name }) ?? '',
         needs: companion.needs ?? NO_NEEDS,
+        ...(companion.erased === true ? { erased: true } : {}),
       })) ?? [],
     group: one?.group == null ? null : { id: one.group },
     household: one?.invitedAsHousehold === true,
@@ -1264,8 +1272,57 @@ function groupOfPick(one: Guest, pick: GroupPick | undefined): Guest {
   return withGroup(one, pick != null && 'id' in pick ? pick.id : null);
 }
 
+/** Named means the companion still has a name: an erased place counts in the places, never as named (sc-184191). The row, the details and Edit all count this way (sc-185659). */
+export function namedIn(companions: readonly { name: string | null; erased?: boolean }[]): number {
+  return namedCount(companions.map((one) => companionNameOrNull({ ...one, fullName: one.name })));
+}
+
 export function namedOf(one: Guest): number {
-  return one.companions.filter((companion) => (companion.name ?? '').trim() !== '').length;
+  return namedIn(one.companions);
+}
+
+/** sc-184191's households: Hadiza Musa and her three companions erased from every event, and Tariq Hassan's three places, one named, one blank and one erased on a request of its own. */
+export function erasedHouseholds(list: readonly Guest[]): Guest[] {
+  const erased = (id: string): Companion => ({ id, name: null, reply: 'coming', erased: true });
+
+  return list.map((one) => {
+    if (one.id === 'hadiza-musa')
+      return {
+        ...one,
+        name: GW.erasedGuest,
+        email: null,
+        phone: null,
+        greetAs: null,
+        companions: ['hadiza-musa-c1', 'hadiza-musa-c2', 'hadiza-musa-c3'].map(erased),
+      };
+    if (one.id === 'tariq-hassan')
+      return {
+        ...one,
+        companions: [
+          { id: 'tariq-hassan-c1', name: 'Amira Hassan', reply: 'coming' },
+          { id: 'tariq-hassan-c2', name: '   ', reply: 'coming' },
+          erased('tariq-hassan-c3'),
+        ],
+      };
+
+    return one;
+  });
+}
+
+/** sc-185659: Tariq Hassan before Bilal Hassan's erasure completes, asked for or not: two named and one blank, both names still there. */
+export function erasurePendingHousehold(list: readonly Guest[]): Guest[] {
+  return list.map((one) =>
+    one.id === 'tariq-hassan'
+      ? {
+          ...one,
+          companions: [
+            { id: 'tariq-hassan-c1', name: 'Amira Hassan', reply: 'coming' },
+            { id: 'tariq-hassan-c2', name: '   ', reply: 'coming' },
+            { id: 'tariq-hassan-c3', name: 'Bilal Hassan', reply: 'coming' },
+          ],
+        }
+      : one,
+  );
 }
 
 export type PlacesStep =
@@ -2194,6 +2251,22 @@ export const GUESTS_STATES = [
     name: 'Fewer places when the place left has arrived: refused, arrived stay',
   },
   { key: 'placesMax', name: 'Add guest: ten places, the most' },
+  {
+    key: 'erasedPlaces',
+    name: 'An erased household of three: 3 companions · 0 of 3 named, in the row and the details (sc-184191)',
+  },
+  {
+    key: 'erasedPlacesMixed',
+    name: 'One named, one blank, one erased on its own: 3 companions · 1 of 3 named (sc-184191)',
+  },
+  {
+    key: 'erasedPlacesEdit',
+    name: 'Edit, one named, one blank, one erased on its own: Places for companions 1 of 3 named (sc-185659)',
+  },
+  {
+    key: 'erasurePendingEdit',
+    name: 'Edit, a companion’s erasure asked for and not done: still 2 of 3 named (sc-185659)',
+  },
   { key: 'namedByGuest', name: 'Details: Named by the guest' },
   { key: 'needsDetails', name: 'Details: Dr Emeka Nwosu’s allergies, diet and note' },
   { key: 'needsNone', name: 'Details: No dietary notes.' },
@@ -2893,6 +2966,20 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
         },
         at: 'places',
       });
+    case 'erasedPlaces':
+      return column(guestPane('hadiza-musa'), {
+        choice: 'all',
+        list: erasedHouseholds(start.list),
+      });
+    case 'erasedPlacesMixed':
+      return column(guestPane('tariq-hassan'), {
+        choice: 'all',
+        list: erasedHouseholds(start.list),
+      });
+    case 'erasedPlacesEdit':
+      return { ...edit('tariq-hassan'), choice: 'all', list: erasedHouseholds(start.list) };
+    case 'erasurePendingEdit':
+      return { ...edit('tariq-hassan'), choice: 'all', list: erasurePendingHousehold(start.list) };
     case 'namedByGuest':
       return column(guestPane('sophie'), { choice: 'coming' });
     case 'needsDetails':

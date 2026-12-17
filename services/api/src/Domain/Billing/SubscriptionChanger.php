@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing;
 
+use App\Domain\Billing\Catalogue\Model\PlanCatalogue;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\Model\SubscriptionState;
 use App\Entity\BillingAccount;
@@ -19,6 +20,7 @@ use Closure;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Type;
 use Psr\Clock\ClockInterface;
 
 /** Every write to a subscription, whatever the rail: each provider's adapter turns its events into these calls, so nothing branches on `source` (sc-3927). */
@@ -36,6 +38,7 @@ final readonly class SubscriptionChanger
     {
         $this->entityManager->wrapInTransaction(function () use ($subscription, $plan, $source, $by, $alongside): void {
             if ($subscription->getPlan() !== $plan) {
+                $subscription->setPurchasedPrice(null);
                 $this->record($subscription, SubscriptionChangeKind::Plan, $subscription->getPlan()->value, $plan->value, $by);
             }
 
@@ -60,6 +63,7 @@ final readonly class SubscriptionChanger
         SubscriptionState $state,
         ChangedBy $by,
         ?Closure $alongside = null,
+        ?PlanCatalogue $purchase = null,
     ): bool {
         $at = $by->at ?? $this->clock->now();
         $last = $subscription->getProviderUpdatedAt();
@@ -74,11 +78,28 @@ final readonly class SubscriptionChanger
             return false;
         }
 
-        $this->entityManager->wrapInTransaction(function () use ($subscription, $state, $by, $at, $alongside, $ended): void {
+        $this->entityManager->wrapInTransaction(function () use ($subscription, $state, $by, $at, $alongside, $ended, $purchase): void {
             $plan = self::planUnder($state);
+
+            if (Plan::Solo === $plan || Plan::Agency === $plan) {
+                if (null !== $state->purchasedPrice || $subscription->getPlan() !== $plan
+                    || ($state->interval ?? $subscription->getBillingInterval()) !== $subscription->getBillingInterval()
+                ) {
+                    $subscription->setPurchasedPrice($state->purchasedPrice);
+                }
+            } else {
+                $subscription->setPurchasedPrice(null);
+            }
 
             if ($subscription->getPlan() !== $plan) {
                 $this->record($subscription, SubscriptionChangeKind::Plan, $subscription->getPlan()->value, $plan->value, $by);
+                if (null !== $purchase && !$subscription->getCatalogueVersion()->getId()->equals($purchase->versionId)) {
+                    $version = Type\instance_of(CatalogueVersion::class)->coerce(
+                        $this->entityManager->getReference(CatalogueVersion::class, $purchase->versionId),
+                    );
+                    $this->record($subscription, SubscriptionChangeKind::CatalogueVersion, $subscription->getCatalogueVersion()->getName(), $purchase->name, $by);
+                    $subscription->setCatalogueVersion($version);
+                }
                 $subscription->changePlan($plan, $state->source);
             }
 

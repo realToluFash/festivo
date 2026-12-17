@@ -1,6 +1,8 @@
 import { type RefObject, useEffect, useLayoutEffect } from 'react';
 import type { RemovedTogether } from '@soirely/api-client';
 
+import { scrollBy, scrollContainer } from '../../../shellScroll.ts';
+
 const EMPTY_EVENT_DOCK_GAP = 8;
 
 export function useGuestDockFocus(
@@ -93,27 +95,18 @@ export function useRevealAfterRemoval(
 
     const heading = target.querySelector('.gs-says');
     const action = target.querySelector('.ev-card-foot .desk-step');
-    const distance =
-      heading != null && action != null
-        ? Math.min(
-            action.getBoundingClientRect().bottom + EMPTY_EVENT_DOCK_GAP - dockTop,
-            heading.getBoundingClientRect().top - top,
-          )
-        : Math.max(bounds.top - top, bounds.bottom - dockTop);
+    let distance = bounds.top - top;
+    if (heading != null && action != null) {
+      distance = Math.min(
+        action.getBoundingClientRect().bottom + EMPTY_EVENT_DOCK_GAP - dockTop,
+        heading.getBoundingClientRect().top - top,
+      );
+    } else if (!target.matches('.gs-none')) {
+      distance = Math.max(distance, bounds.bottom - dockTop);
+    }
 
     scrollBy(scroller, distance);
   }, [page, dockRef, removal]);
-}
-
-function scrollContainer(target: HTMLElement): HTMLElement | null {
-  const card = target.closest<HTMLElement>('.shell-content.is-card');
-
-  return card != null && getComputedStyle(card).overflowY === 'auto' ? card : null;
-}
-
-function scrollBy(scroller: HTMLElement | null, distance: number): void {
-  if (scroller == null) window.scrollBy(0, distance);
-  else scroller.scrollTop += distance;
 }
 
 function revealAboveDock(target: HTMLElement, dock: HTMLElement): void {

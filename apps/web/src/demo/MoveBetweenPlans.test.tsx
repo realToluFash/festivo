@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -32,7 +32,8 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
     fireEvent.click(within(box('Agency')).getByRole('button', { name: 'Move to Agency…' }));
     const ask = await screen.findByRole('alertdialog', { name: 'Move to Agency?' }, FIRST_LOAD);
 
-    expect(await within(ask).findByText('$40 plus sales tax', {}, FIRST_LOAD)).toBeDefined();
+    expect(await within(ask).findByText('$43.55', {}, FIRST_LOAD)).toBeDefined();
+    expect(within(ask).getByText('$40 + $3.55 (sales tax).')).toBeDefined();
     expect(
       within(ask).getByText(
         /^The difference for the 15 days left of this period\. Agency starts at once/u,
@@ -52,6 +53,7 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
     await billing('?state=move_up_ask&currency=GBP');
     const ask = await screen.findByRole('alertdialog', { name: 'Move to Agency?' });
     expect(within(ask).getByText('£36')).toBeDefined();
+    expect(within(ask).getByText('Includes £6 (VAT).')).toBeDefined();
     cleanup();
   });
 
@@ -112,6 +114,173 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
     await billing('?state=move_scheduled&as=julien');
     expect(within(yourPlan()).getByText(/^Moving to Solo on /u)).toBeDefined();
     expect(within(yourPlan()).queryByRole('button', { name: 'Keep Agency' })).toBeNull();
+  });
+});
+
+describe('The renewal cutoff and the rechecked charge (sc-181853)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+  it('names the last time to keep Agency in the downgrade and on the scheduled move', async () => {
+    await billing('?state=move_down_ask');
+    const ask = await screen.findByRole('alertdialog', { name: 'Downgrade to Solo?' });
+    expect(
+      within(ask).getByText(
+        /^If you change your mind, you can keep Agency by acting before .*13.*08:44 GMT\.$/u,
+      ),
+    ).toBeDefined();
+    cleanup();
+
+    await billing('?state=move_scheduled');
+    expect(
+      within(yourPlan()).getByText(/^To keep Agency, act before .*08:44 GMT\.$/u),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: /the renewal cutoff starts$/u }));
+    expect(within(yourPlan()).queryByRole('button', { name: 'Keep Agency' })).toBeNull();
+    expect(
+      within(yourPlan()).getByText(
+        /^Your renewal is being processed\. The move to Solo will go ahead/u,
+      ),
+    ).toBeDefined();
+    cleanup();
+  });
+
+  it('keeps the scheduled line with no Keep Agency during the cutoff, and only the line for an Admin', async () => {
+    await billing('?state=move_scheduled_renewing');
+    expect(within(yourPlan()).getByText(/^Moving to Solo on /u)).toBeDefined();
+    expect(within(yourPlan()).queryByRole('button', { name: 'Keep Agency' })).toBeNull();
+    cleanup();
+
+    await billing('?state=move_scheduled_renewing&as=julien');
+    expect(within(yourPlan()).getByText(/^Moving to Solo on /u)).toBeDefined();
+    expect(within(yourPlan()).queryByText(/will go ahead/u)).toBeNull();
+    cleanup();
+  });
+
+  it('refuses Keep Agency pressed on a page opened before the cutoff', async () => {
+    await billing('?state=keep_late');
+    fireEvent.click(within(yourPlan()).getByRole('button', { name: 'Keep Agency' }));
+    expect(within(yourPlan()).getByRole('alert').textContent).toMatch(
+      /^It is too late to keep Agency\. Your renewal is being processed/u,
+    );
+    expect(within(yourPlan()).getByText(/^Moving to Solo on /u)).toBeDefined();
+    expect(within(yourPlan()).queryByRole('button', { name: 'Keep Agency' })).toBeNull();
+  });
+
+  it.each([
+    ['compare_solo_renewing', 'Agency'],
+    ['compare_agency_renewing', 'Solo'],
+  ])('%s: Compare plans stays readable with no move to %s', async (state, other) => {
+    await billing(`?state=${state}`);
+    expect(within(box(other)).queryByRole('button')).toBeNull();
+    expect(within(box(other)).getByText(/^Your renewal is being processed\./u)).toBeDefined();
+    cleanup();
+  });
+
+  it.each([
+    ['compare_solo_renewing'],
+    ['compare_agency_renewing'],
+    ['compare_agency_renewing_yearly'],
+  ])('%s: Free has no Downgrade… during the cutoff, only why', async (state) => {
+    await billing(`?state=${state}`);
+    expect(within(box('Free')).queryByRole('button')).toBeNull();
+    expect(
+      within(box('Free')).getByText(
+        'Your renewal is being processed and will go ahead as scheduled. You can request cancellation once it finishes.',
+      ),
+    ).toBeDefined();
+    cleanup();
+  });
+
+  it.each(['plan_renewing', 'plan_renewing_yearly'])(
+    '%s: Your plan says why in place of Cancel plan…',
+    async (state) => {
+      await billing(`?state=${state}`);
+      expect(within(yourPlan()).queryByRole('button', { name: 'Cancel plan…' })).toBeNull();
+      expect(
+        within(yourPlan()).getByText(/^Your renewal is being processed and will go ahead/u),
+      ).toBeDefined();
+      cleanup();
+    },
+  );
+
+  it.each([
+    ['cancel_late', 'Cancel Agency?'],
+    ['free_downgrade_late', 'Downgrade to Free?'],
+  ])(
+    '%s: a cancellation sent in the cutoff is not scheduled, Close only, and the view refreshes',
+    async (state, title) => {
+      await billing(`?state=${state}`);
+      const ask = await screen.findByRole('alertdialog', { name: title });
+      expect(within(ask).getByRole('alert').textContent).toBe(
+        'Cancellation was not scheduled. Your renewal will go ahead as scheduled. You can request cancellation once renewal finishes.',
+      );
+      expect(
+        within(ask)
+          .getAllByRole('button')
+          .map((b) => b.textContent),
+      ).toEqual(['Close']);
+      fireEvent.click(within(ask).getByRole('button', { name: 'Close' }));
+      if (state === 'cancel_late') {
+        expect(within(yourPlan()).queryByRole('button', { name: 'Cancel plan…' })).toBeNull();
+        expect(within(yourPlan()).queryByText(/^Moving to Free/u)).toBeNull();
+      } else {
+        expect(within(box('Free')).queryByRole('button')).toBeNull();
+        await waitFor(() => expect(document.activeElement?.closest('section')).toBe(box('Free')));
+      }
+      cleanup();
+    },
+  );
+
+  it.each([
+    ['move_up_late', 'Move to Agency?', /^Your renewal is being processed.*stays on Solo\./u],
+    [
+      'move_down_late',
+      'Downgrade to Solo?',
+      /^Your renewal is being processed\. No change was scheduled\..*will renew on Agency/u,
+    ],
+  ])(
+    '%s: a confirmation sent in the cutoff is refused, and the page then reads as renewing',
+    async (state, title, says) => {
+      await billing(`?state=${state}`);
+      const ask = await screen.findByRole('alertdialog', { name: title });
+      expect(within(ask).getByRole('alert').textContent).toMatch(says);
+      fireEvent.click(within(ask).getByRole('button', { name: 'Close' }));
+      const target = box(state === 'move_up_late' ? 'Agency' : 'Solo');
+      expect(within(target).queryByRole('button')).toBeNull();
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          within(target)
+            .getByText(/renewal/u)
+            .closest('p'),
+        ),
+      );
+      cleanup();
+    },
+  );
+
+  it('shows the changed terms, and moves only on a second confirmation', async () => {
+    await billing('?state=move_up_changed');
+    const ask = await screen.findByRole('alertdialog', { name: 'Move to Agency?' });
+    expect(within(ask).getByRole('alert').textContent).toMatch(
+      /^The payment terms have changed\./u,
+    );
+    expect(within(ask).getByText('Due today went from $43.55 to $43.48.')).toBeDefined();
+    expect(within(ask).getByText('Tax went from $3.55 to $3.54.')).toBeDefined();
+    expect(within(yourPlan()).getByText('Solo')).toBeDefined();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Move to Agency' }));
+    expect(await within(yourPlan()).findByText('Agency')).toBeDefined();
+    cleanup();
+  });
+
+  it('says today’s charge could not be confirmed, and Try again asks the provider again', async () => {
+    await billing('?state=move_up_unconfirmed');
+    const ask = await screen.findByRole('alertdialog', { name: 'Move to Agency?' });
+    expect(within(ask).getByRole('alert').textContent).toMatch(
+      /^We could not confirm the exact amount due today\. Nothing was charged and Ire Events stays on Solo\./u,
+    );
+    fireEvent.click(within(ask).getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('$43.55', {}, FIRST_LOAD)).toBeDefined();
+    cleanup();
   });
 });
 

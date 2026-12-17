@@ -249,6 +249,42 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'who it reached, no channel, nobody left',
     'To all guests · on their page · the day and time; then No recipients remain on the guest list',
   ],
+  followLastSend: [
+    'a follow-up, its last guest removed as Send is pressed',
+    'Typed to 1 guest; Send is refused: There is nobody left to send a follow-up to.',
+  ],
+  followLastCheck: [
+    'a follow-up, its last guest removed while the check is open',
+    'Send to 1 person is refused; the check closes with no countdown',
+  ],
+  followRefused: [
+    'a follow-up refused, nobody left',
+    'The reason over the composer, the draft kept, Write a follow-up and Send off',
+  ],
+  unconfirmedCancelled: [
+    'a follow-up, Cancel not yet confirmed, then cancelled',
+    'Cancel held at Sending in 1…; We cannot yet confirm…; then Cancelled, the words back once',
+  ],
+  unconfirmedReread: [
+    'a follow-up, Cancel not yet confirmed, then a reread confirms it',
+    'We cannot yet confirm…; a reread finds it cancelled first; one banner, one draft',
+  ],
+  unconfirmedWent: [
+    'a follow-up, Cancel not yet confirmed, then it went',
+    'We cannot yet confirm…; then Not cancelled. It went…, with Who it reached',
+  ],
+  unconfirmedEs: [
+    'a follow-up, Cancel not yet confirmed, in Spanish',
+    'Aún no podemos confirmar si se ha cancelado el mensaje.',
+  ],
+  unconfirmedFr: [
+    'a follow-up, Cancel not yet confirmed, in French',
+    'Nous ne savons pas encore si le message a été annulé.',
+  ],
+  unconfirmedPt: [
+    'a follow-up, Cancel not yet confirmed, in Portuguese',
+    'Ainda não é possível confirmar se a mensagem foi cancelada.',
+  ],
   sentReached: ['who it reached, just sent', 'Reached 38 of 96 so far, filling in'],
   notMatched: ['a sender not matched', 'm.dubois@orange.fr, and Choose the guest'],
   matchPicker: ['who is this?', 'Camille Dubois picked, This is Camille Dubois'],
@@ -415,9 +451,9 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   noticeStoppedWhatsApp: [
     'refused: stopped WhatsApp',
-    'Lucía Ortega stopped WhatsApp · 08:15; Email or SMS',
+    'Lucía Ortega stopped WhatsApp; Email or SMS',
   ],
-  noticeStopped: ['refused: texted STOP', 'Kwame Mensah stopped texts · 21:40; Email'],
+  noticeStopped: ['refused: texted STOP', 'Kwame Mensah stopped receiving SMS; Email'],
   noticeBouncing: [
     'refused: address bouncing, none left',
     'Inês Duarte: Address is bouncing; no other channel',
@@ -449,7 +485,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'the notice waits: asking past the hourly limit',
     'Not sent. Try again at the minute.',
   ],
-  textsBackOn: ['texts back on after START', 'Kwame Mensah started texts again · 08:30'],
+  textsBackOn: ['texts back on after START', 'Kwame Mensah started receiving SMS again'],
   attachmentsNotKept: [
     'attachments not kept',
     'Camille Dubois: a later email · 2 attachments not kept',
@@ -536,6 +572,26 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   tapFirst: [
     'A tap from a guest with no conversation: one starts in Done',
     'Valentina Restrepo answered Not coming by WhatsApp. · 08:20, under the invitation; first in Done, not unread, not counted',
+  ],
+  tapPaused: [
+    'A tap while the event is paused',
+    'Kwame Mensah tapped Not sure yet; Answers are closed while the event is paused.; WhatsApp · Read',
+  ],
+  tapPausedNeedsYou: [
+    'A tap while paused, under a question that waits',
+    'Lucía Ortega tapped Not coming; the message in Spanish; still in Needs you',
+  ],
+  tapPausedNoCredits: [
+    'A tap while paused, not enough credits',
+    'Kwame Mensah tapped Not coming; Not sent · Not enough credits',
+  ],
+  tapPausedFirst: [
+    'A tap while paused from a guest with no conversation',
+    'Valentina Restrepo tapped Not sure yet, under the invitation; first in Done, not unread, not counted',
+  ],
+  tapPausedStopped: [
+    'A tap while paused, the guest stopped WhatsApp',
+    'Lucía Ortega tapped Not coming; Not sent · Stopped WhatsApp; Lucía Ortega stopped WhatsApp',
   ],
   stopAction: [
     'the conversation’s actions, open',
@@ -672,7 +728,11 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   tellMixed: [
     'tell guests, changes for different guests',
-    'A new venue and tables shared, each with who gets it',
+    'New dates for 2 guests and the venue for all 3, each with how many it is for',
+  ],
+  tellMixedOne: [
+    'tell guests, changes for different guests, one of them alone',
+    'New dates for 1 guest and the venue for all 3: 1 guest affected',
   ],
   untoldEvent: [
     'not told yet, on the event’s page',
@@ -687,6 +747,15 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   changeSending: ['a change, sending', 'Sending to 130 guests.'],
   changeRow: ['a change, its row', 'Change · New start time, Not reached · 2, in Needs you'],
   changeSent: ['a change, opened', 'What Soirely sent, the note on their page, and the reach'],
+  changeSentEmail: [
+    'a change, opened, told by Email only',
+    '2 guests · on their page · told by Email',
+  ],
+  changeSentSms: ['a change, opened, told by SMS only', '2 guests · on their page · told by SMS'],
+  changeSentNoChannels: [
+    'a change, opened, no recorded channels',
+    '130 guests · on their page, with no told by',
+  ],
   changeSentCallOff: ['a call-off, opened', 'Called off: and the call-off line'],
   changeSentEndNow: ['an early end, opened', 'Ended early: and the early end line'],
   changeSentLink: ['a new link, opened', 'Your new link: for Kwame Mensah'],

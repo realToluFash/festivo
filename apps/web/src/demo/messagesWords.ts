@@ -169,6 +169,7 @@ export const MW = {
   seenByStart: 'Seen by {{count, number}} on their page',
   whoItReached: 'Who it reached',
   noRecipientsLeft: 'No recipients remain on the guest list',
+  noFollowUpRecipients: 'There is nobody left to send a follow-up to.',
   failed: 'Nothing was sent. There is no connection; your message is still here.',
   tryAgain: 'Try again',
   loadFailed: 'The messages did not load.',
@@ -263,7 +264,7 @@ export const MW = {
   keepIt: 'Keep it',
   repliesBatch:
     '{{coming, number}} coming, {{notComing, number}} not coming, {{changed, number}} changed their reply',
-  move: 'Move',
+  move: 'Navigate',
   reply: 'Reply',
   turnOff: 'Turn off',
   turnOffName: 'Turn off single-key shortcuts',
@@ -435,6 +436,9 @@ export const MW = {
   sendingTo_one: 'Sending to {{count, number}} guest.',
   sendingTo_other: 'Sending to {{count, number}} guests.',
   sendingToName: 'Sending to {{name}}.',
+  guestsAffected_one: '{{count, number}} guest affected',
+  guestsAffected_other: '{{count, number}} guests affected',
+  audienceUnknown: 'Audience count unavailable',
   failOffline: 'Not sent. Check your connection and try again.',
   failUnconfirmed:
     'Soirely could not confirm this was sent. Press Send again. Nobody is told twice.',

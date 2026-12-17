@@ -5,7 +5,7 @@ import { followCountOf, parkingLeftOf, reachViewOf } from './Reach.ts';
 
 describe('a follow-up counts only guests still on the list (sc-178356)', () => {
   it('ends the states with the fewer and the nobody-left follow-ups, then their Who it reached (sc-174692)', () => {
-    expect(MESSAGES_STATES.slice(-4)).toEqual([
+    expect(MESSAGES_STATES.slice(-13, -9)).toEqual([
       'followFewer',
       'followGone',
       'reachedFewer',

@@ -8,7 +8,14 @@ import {
 import { countdownReads, countdownShows, forgetCountdowns, holdCountdown } from '@soirely/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { afterRefusal, firstStopped, overAfter, readAsStopped } from './notCancelled.ts';
+import {
+  afterRefusal,
+  firstStopped,
+  followUpCancelOutcome,
+  followUpCancelUnconfirmed,
+  overAfter,
+  readAsStopped,
+} from './notCancelled.ts';
 
 const problem = (status: number, state?: 'sent' | 'cancelled') =>
   new ApiError({ type: 'about:blank', title: '', status, ...(state == null ? {} : { state }) });
@@ -182,5 +189,30 @@ describe('a follow-up whose Cancel Soirely confirms after the wait ended (sc-182
 
     expect(firstStopped(back, later, 'm_1')).toBe(true);
     expect(firstStopped(back, later, 'm_1')).toBe(true);
+  });
+});
+
+describe('a follow-up whose cancellation is unconfirmed (sc-185392)', () => {
+  it('keeps Cancel available after a connection failure with seconds left', () => {
+    vi.setSystemTime(1_009_000);
+    expect(followUpCancelUnconfirmed(counting, new ApiUnreachableError())).toBe(false);
+  });
+
+  it('leaves a connection failure or a server error unconfirmed after the countdown', () => {
+    vi.setSystemTime(1_011_000);
+    expect(followUpCancelUnconfirmed(counting, new ApiUnreachableError())).toBe(true);
+    expect(followUpCancelUnconfirmed(counting, problem(500))).toBe(true);
+    expect(followUpCancelUnconfirmed(counting, problem(409, 'sent'))).toBe(false);
+    expect(followUpCancelUnconfirmed(counting, problem(409, 'cancelled'))).toBe(false);
+  });
+
+  it('settles only on a definitive reread', () => {
+    expect(followUpCancelOutcome(null, new ApiUnreachableError())).toBeNull();
+    expect(followUpCancelOutcome(null, problem(500))).toBeNull();
+    expect(followUpCancelOutcome(read('countdown'))).toBeNull();
+    expect(followUpCancelOutcome(null, problem(404))).toBe('cancelled');
+    expect(followUpCancelOutcome(read('cancelled'))).toBe('cancelled');
+    const sent = read('sent');
+    expect(followUpCancelOutcome(sent)).toBe(sent);
   });
 });

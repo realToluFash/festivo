@@ -233,11 +233,13 @@ import {
 } from './floorHistory.ts';
 import {
   type KeptStep,
+  afterKeptSave,
   forgetKept,
   forgetStep,
   keepStep,
   keptSteps,
   updateKeptSteps,
+  withoutConfirmedSaves,
 } from './floorKept.ts';
 import {
   CHAIRS_FROM_SCALE,
@@ -832,8 +834,11 @@ function Plan({
   const readOnly = !canOn(event, 'seating.manage');
   const session = useSession();
   const userId = session.userId;
+  const [sitting] = useState(stepToken);
   const fromOutside = outsideOn(session, event.id) != null;
   const [kept, setKept] = useState<KeptStep[]>(() => (readOnly ? [] : keptSteps(event.id, userId)));
+  const [checkingKept, setCheckingKept] = useState(() => kept.some((step) => step.sitting != null));
+  const [restoringKept, setRestoringKept] = useState(false);
   useEffect(() => {
     if (readOnly) forgetKept(event.id, userId);
   }, [readOnly, event.id, userId]);
@@ -1202,6 +1207,32 @@ function Plan({
   useEffect(() => {
     newest.current = given.plan;
   }, [given.plan]);
+
+  const showConfirmedPlan = useEffectEvent((now: Seating) => {
+    newest.current = now.plan;
+    onSeating(now);
+  });
+  useEffect(() => {
+    if (!held || !checkingKept) return;
+    let active = true;
+    const before = newest.current;
+
+    void confirmKept(event.id, kept).then((confirmed) => {
+      if (!active) return;
+      if (confirmed != null && confirmed.saves.size > 0) {
+        const remaining = (steps: readonly KeptStep[]) =>
+          withoutConfirmedSaves(steps, confirmed.saves);
+        updateKeptSteps(event.id, userId, remaining);
+        setKept(remaining(kept));
+        if (newest.current === before) showConfirmedPlan(confirmed.seating);
+      }
+      setCheckingKept(false);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [checkingKept, event.id, held, kept, userId]);
 
   const hasRoom = plan != null;
   const { zoomTo, panBy, view, centreOn } = camera;
@@ -1651,9 +1682,10 @@ function Plan({
     sent: Iterable<readonly [string, number]>,
     plan: SeatingPlan | null,
     savedToken?: string,
+    exact?: ReadonlyMap<string, number>,
   ) => {
     for (const [id, version] of sent) {
-      const saved = savedVersion(id, plan);
+      const saved = exact == null ? savedVersion(id, plan) : exact.get(id);
 
       if (saved != null && saved !== version) ownSteps.current.set(`${id}@${version}`, saved);
     }
@@ -1670,7 +1702,7 @@ function Plan({
   };
 
   const showPlacements = (items: Placement[], token: string) => {
-    keepStep(event.id, userId, { token, items: items.map(withSavedVersion) });
+    keepStep(event.id, userId, { token, sitting, items: items.map(withSavedVersion) });
     setPlacements((was) => ({ ...was, ...Object.fromEntries(items.map((one) => [one.id, one])) }));
   };
 
@@ -1689,12 +1721,17 @@ function Plan({
     waitingToSave.current.delete(token);
     for (let tries = 1; ; tries += 1) {
       try {
-        const now = await api.arrangeSeating(event.id, versioned);
+        const now = await api.arrangeSeating(event.id, versioned, token);
+        const exact =
+          now.arrangement == null
+            ? undefined
+            : new Map(now.arrangement.versions.map(({ id, version }) => [id, version]));
 
         rememberSavedVersions(
           versioned.map(({ id, version }) => [id, version] as const),
           now.plan,
           token,
+          exact,
         );
         newest.current = now.plan;
         onSeating(now);
@@ -1704,8 +1741,9 @@ function Plan({
                 histNow(),
                 versioned.map((one) => one.id),
                 now.plan,
+                exact,
               )
-            : recorded(histNow(), step, now.plan),
+            : recorded(histNow(), step, now.plan, exact),
         );
         settle(items);
         setNote((was) => (was != null && items.some((item) => item.id === was.id) ? null : was));
@@ -2064,27 +2102,36 @@ function Plan({
 
   /** The kept steps saved in the order they were made, against the versions they were made on, each one after the next carrying the version the one before it saved; Restore is then one step in the history. */
   const restoreKept = () => {
-    const steps = kept;
-
-    setKept([]);
+    setRestoringKept(true);
     queue.current = queue.current.then(async () => {
       const made = new Map<string, PlaceChange>();
+      const savedVersions = new Map<string, number>();
       const ids: string[] = [];
-      const ownSince = new Map<string, number>();
-      const since = <I extends { id: string; version: number }>(item: I): I => ({
-        ...item,
-        version: ownSince.get(`${item.id}@${item.version}`) ?? item.version,
-      });
       let saved = 0;
       let lost = 0;
-      let rest: KeptStep[] = [];
+      let rest = kept;
 
       setSave('saving');
-      for (const [at, one] of steps.entries()) {
-        const forget = () => forgetStep(event.id, userId, one.token);
-        const there = (id: string) =>
-          itemOf(id, newest.current) != null ||
-          (newest.current?.features.some((feature) => feature.id === id) ?? false);
+      const before = newest.current;
+      const confirmed = await confirmKept(event.id, rest);
+      if (confirmed != null) {
+        if (newest.current === before) {
+          newest.current = confirmed.seating.plan;
+          onSeating(confirmed.seating);
+        }
+        const remaining = (steps: readonly KeptStep[]) =>
+          withoutConfirmedSaves(steps, confirmed.saves);
+        updateKeptSteps(event.id, userId, remaining);
+        rest = remaining(rest);
+      }
+
+      while (rest.length > 0) {
+        const one = rest[0]!;
+        const forget = () => {
+          forgetStep(event.id, userId, one.token);
+          rest = rest.slice(1);
+        };
+        const there = (id: string) => savedVersion(id, newest.current) != null;
 
         if (!one.items.every((item) => there(item.id))) {
           lost += 1;
@@ -2093,14 +2140,25 @@ function Plan({
         }
         const step = placeStep(newest.current, one.items, nameById);
         try {
-          const now = await api.arrangeSeating(event.id, one.items.map(since));
+          const now = await api.arrangeSeating(
+            event.id,
+            [...one.items],
+            one.sitting == null ? undefined : one.token,
+          );
 
           newest.current = now.plan;
           onSeating(now);
-          forget();
+          const versions =
+            now.arrangement?.versions ??
+            one.items.map(({ id }) => ({ id, version: versionOf(id) }));
+          const remaining = (steps: readonly KeptStep[]) =>
+            afterKeptSave(steps, one.token, versions);
+          updateKeptSteps(event.id, userId, remaining);
+          rest = remaining(rest);
+          if (now.arrangement?.replayed === true) continue;
+
           saved += 1;
-          for (const item of one.items)
-            ownSince.set(`${item.id}@${item.version}`, versionOf(item.id));
+          for (const { id, version } of versions) savedVersions.set(id, version);
           for (const change of step?.kind === 'place' ? step.changes : [])
             made.set(change.id, {
               ...change,
@@ -2113,22 +2171,29 @@ function Plan({
             forget();
             continue;
           }
-          rest = steps.slice(at);
           break;
         }
       }
       setSave('saved');
+      setKept(rest);
+      setRestoringKept(false);
       const restored = made.size > 0;
 
       if (restored)
         setHist(
-          recorded(histNow(), { kind: 'place', changes: [...made.values()] }, newest.current),
+          recorded(
+            histNow(),
+            { kind: 'place', changes: [...made.values()] },
+            newest.current,
+            savedVersions,
+          ),
         );
       if (rest.length > 0) {
-        setKept(rest);
         setNotice(t('seating.notSaved'));
         return;
       }
+      if (saved === 0 && lost === 0) return;
+
       const words =
         lost === 0
           ? t('seating.keptRestored', { count: saved })
@@ -3422,11 +3487,12 @@ function Plan({
                 onKindMenu={setKindMenu}
               />
             )}
-            {held ? (
-              <KeptAsk count={kept.length} onDiscard={discardKept} onRestore={restoreKept} />
-            ) : (
-              shownBar != null && <StepLine bar={shownBar} onUndo={undo} />
-            )}
+            {held
+              ? !checkingKept &&
+                !restoringKept && (
+                  <KeptAsk count={kept.length} onDiscard={discardKept} onRestore={restoreKept} />
+                )
+              : shownBar != null && <StepLine bar={shownBar} onUndo={undo} />}
           </div>
         )}
         {moveFrom != null && itemOf(moveFrom) != null && (
@@ -4414,12 +4480,33 @@ type UnsavedStep = {
   room: boolean;
 };
 
-let tokens = 0;
-
-/** Names a step kept on this device, so its save takes it off again. */
 function stepToken(): string {
-  tokens += 1;
-  return `${Date.now().toString(36)}-${tokens}`;
+  return crypto.randomUUID();
+}
+
+async function confirmKept(eventId: string, steps: readonly KeptStep[]) {
+  const tokens = steps.filter((step) => step.sitting != null).map((step) => step.token);
+  if (tokens.length === 0) return null;
+
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      resolve(null);
+    }, 3_000);
+  });
+
+  try {
+    return await Promise.race([
+      api.confirmSeatingArrangements(eventId, tokens, controller.signal),
+      deadline,
+    ]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function onSaveWords(): boolean {

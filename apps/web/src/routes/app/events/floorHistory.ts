@@ -119,23 +119,34 @@ export function stepIds(step: RoomStep): string[] {
 }
 
 /** A new step: Redo empties, the oldest past the cap goes, and what it saved is your own. */
-export function recorded(history: History, step: RoomStep, plan: SeatingPlan | null): History {
+export function recorded(
+  history: History,
+  step: RoomStep,
+  plan: SeatingPlan | null,
+  versions?: ReadonlyMap<string, number>,
+): History {
   if (stepIds(step).length === 0) return history;
   return saw(
     { ...history, past: [...history.past, step].slice(-HISTORY_CAP), future: [] },
     stepIds(step),
     plan,
+    versions,
   );
 }
 
-export function saw(history: History, ids: readonly string[], plan: SeatingPlan | null): History {
+export function saw(
+  history: History,
+  ids: readonly string[],
+  plan: SeatingPlan | null,
+  versions?: ReadonlyMap<string, number>,
+): History {
   const seen = { ...history.seen };
 
   for (const id of ids) {
     const one = present(plan, id);
 
     if (one == null) delete seen[id];
-    else seen[id] = one.version;
+    else seen[id] = versions?.get(id) ?? one.version;
   }
   return { ...history, seen };
 }

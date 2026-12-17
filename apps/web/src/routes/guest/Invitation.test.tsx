@@ -151,7 +151,7 @@ describe("a guest's own link", () => {
       fireEvent.click(messages.getByRole('button', { name: 'Send' }));
 
       expect(await messages.findByText(/^Sent ·/u)).toBeTruthy();
-      expect(messages.getByText(draft)).toBeTruthy();
+      expect(messages.getAllByText(draft)).toHaveLength(1);
       expect(box).toHaveProperty('value', '');
       expect(sent).toContainEqual({
         path: '/api/guest-links/messages',
@@ -160,7 +160,7 @@ describe("a guest's own link", () => {
     },
   );
 
-  it('omits Messages when writing is unavailable and there are no host entries', async () => {
+  it('omits Messages when writing is unavailable and neither side has entries', async () => {
     api({
       '/api/guest-links/page': [
         { status: 200, body: { ...PAGE, canWrite: false, hostMessages: [] } },
@@ -171,6 +171,68 @@ describe("a guest's own link", () => {
     await screen.findByRole('heading', { name: 'You are invited' });
     expect(screen.queryByRole('region', { name: 'Messages' })).toBeNull();
   });
+
+  it('reopens the guest’s first question above the writing box', async () => {
+    api({
+      '/api/guest-links/page': [
+        {
+          status: 200,
+          body: {
+            ...PAGE,
+            canWrite: true,
+            guestMessages: [
+              { id: 'question', at: '2026-12-10T10:00:00Z', text: 'Where should I park?' },
+            ],
+          },
+        },
+      ],
+    });
+    open();
+
+    const messages = within(await screen.findByRole('region', { name: 'Messages' }));
+    expect(messages.getAllByText('Where should I park?')).toHaveLength(1);
+    expect(messages.getByText(/^Sent ·/u)).toBeTruthy();
+    expect(messages.getByRole('textbox', { name: /Write to Amara and Tobi/u })).toHaveProperty(
+      'value',
+      '',
+    );
+  });
+
+  it.each([
+    { hostMessages: [] },
+    {
+      hostMessages: [
+        { id: 'answer', at: '2026-12-10T10:05:00Z', kind: 'answer', text: 'Use the side door' },
+      ],
+    },
+  ])(
+    'keeps saved guest history read-only when writing is unavailable with host entries %j',
+    async ({ hostMessages }) => {
+      api({
+        '/api/guest-links/page': [
+          {
+            status: 200,
+            body: {
+              ...PAGE,
+              canWrite: false,
+              guestMessages: [
+                { id: 'question', at: '2026-12-10T10:00:00Z', text: 'Where should I park?' },
+              ],
+              hostMessages,
+            },
+          },
+        ],
+      });
+      open();
+
+      const messages = await screen.findByRole('region', { name: 'Messages' });
+      expect(
+        Array.from(messages.querySelectorAll('.gp-bubble'), (entry) => entry.textContent),
+      ).toEqual(['Where should I park?', ...hostMessages.map(({ text }) => text)]);
+      expect(within(messages).getByText(/^Sent · .* · \d{2}:\d{2}$/u)).toBeTruthy();
+      expect(within(messages).queryByRole('textbox')).toBeNull();
+    },
+  );
 
   it('shows the hosts’ messages without a writing box when the page disallows writing', async () => {
     api({
@@ -275,6 +337,9 @@ describe("a guest's own link", () => {
           status: 200,
           body: {
             ...PAGE,
+            guestMessages: [
+              { id: 'question', at: '2026-12-11T11:00:00Z', text: 'A saved guest question' },
+            ],
             hostMessages: [
               { id: 'first', at: '2026-12-10T10:00:00Z', kind: 'message', text: 'First message' },
               { id: 'note', at: '2026-12-11T10:00:00Z', kind: 'invitation', text: note },
@@ -296,7 +361,7 @@ describe("a guest's own link", () => {
     const messages = await screen.findByRole('region', { name: 'Messages' });
     expect(
       Array.from(messages.querySelectorAll('.gp-bubble'), (entry) => entry.textContent),
-    ).toEqual([note, 'First message', 'Follow-up text']);
+    ).toEqual([note, 'A saved guest question', 'First message', 'Follow-up text']);
     expect(within(messages).getByText(/^A note from Amara and Tobi/)).toBeDefined();
   });
 

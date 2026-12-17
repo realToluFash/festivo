@@ -6,6 +6,8 @@ import pt from '../../../services/api/translations/plan.pt.json';
 function planNames(catalogue: typeof en) {
   return {
     free: catalogue['plan.name.free'],
+    solo: catalogue['plan.name.solo'],
+    agency: catalogue['plan.name.agency'],
     enterprise: catalogue['plan.name.enterprise'],
   } as const;
 }

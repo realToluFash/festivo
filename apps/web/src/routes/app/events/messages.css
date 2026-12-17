@@ -483,6 +483,14 @@
   white-space: normal;
 }
 
+.mg-bit.mg-note-sender {
+  overflow-wrap: anywhere;
+}
+
+.mg-note-sender time {
+  white-space: nowrap;
+}
+
 .mg-receipt {
   display: flex;
   flex-direction: column;
@@ -687,6 +695,17 @@
 
 .mg-mini-field:disabled {
   cursor: default;
+}
+
+.mg-mini-field.is-kept {
+  padding: 11px 0;
+  color: var(--colorInk);
+  field-sizing: content;
+  resize: none;
+}
+
+.mg-follow-refused {
+  margin: 0;
 }
 
 .mg-to-chip[data-off] {
@@ -1265,7 +1284,7 @@ textarea.mg-field::placeholder {
     flex-wrap: wrap;
   }
 
-  .mg-head-words {
+  .mg .mg-head .mg-head-words {
     flex: 1 1 10rem;
     overflow-wrap: anywhere;
   }
@@ -2562,6 +2581,25 @@ textarea.mg-field::placeholder {
   padding: var(--spaceLg) 0;
   color: var(--colorInkSecondary);
   font: 500 14px/1.45 var(--fontFamily);
+}
+
+/* Tell on WhatsApp's question (sc-115363), in place of the row's actions as the web demo draws it. */
+.mg-told-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  max-width: 520px;
+  margin-top: var(--spaceXs);
+}
+
+.mg .mg-told-ask-question {
+  color: var(--colorInk);
+  font: 600 15px/1.4 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.mg-told-ask .mg-acts {
+  row-gap: var(--spaceSm);
 }
 
 /* Try SMS instead, pressed (sc-3966): as the web demo's TrySmsCard draws it. */

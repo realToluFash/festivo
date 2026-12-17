@@ -140,6 +140,13 @@ export const LONG_NOTE: HostNote = {
 export const MINE = 'Thank you! Is there a cloakroom at The Landmark?';
 export const MINE_AT = '2026-11-03T09:41:00Z';
 
+/** sc-3978 (pm, 17 Dec): the hosts' answer to MINE, sent after it, so the reopened page reads question then answer. */
+export const ANSWER: Message = {
+  id: 'm-answer',
+  at: '2026-11-03T12:05:00Z',
+  words: 'Yes, there is a cloakroom by the main doors, and it is staffed all night.',
+};
+
 export const LONG_MESSAGE =
   'Thank you so much for the invitation, and congratulations to you both! We are travelling ' +
   'from Lisbon on Wednesday and land at Heathrow at about two in the afternoon, so we ' +
@@ -278,6 +285,8 @@ export interface Visit {
   messages: number;
   notes: readonly HostNote[];
   followUps: readonly Message[];
+  /** sc-3978 (pm, 17 Dec): the hosts' messages sent after the guest wrote, placed with the guest's by time. */
+  later: readonly Message[];
   mine: readonly Mine[];
   draft: string;
   draftFailed: boolean;
@@ -356,6 +365,7 @@ const BASE: Visit = {
   messages: 0,
   notes: [],
   followUps: [],
+  later: [],
   mine: [],
   draft: '',
   draftFailed: false,
@@ -715,6 +725,18 @@ const STATES = {
     name: 'No box: the invitation’s note alone in Messages',
     starts: { asksFirst: true, box: 'none', notes: [INVITATION_NOTE] },
   },
+  historyAnswered: {
+    name: 'Reopened: the guest’s question, then the hosts’ answer',
+    starts: { ...MESSAGED, mine: [SENT_MINE], later: [ANSWER] },
+  },
+  historyFollowUps: {
+    name: 'Reopened: follow-ups after the guest wrote move their message below it',
+    starts: { ...MESSAGED, mine: [SENT_MINE], followUps: FOLLOW_UPS },
+  },
+  historyNoBox: {
+    name: 'No box: the guest’s own message alone in Messages',
+    starts: { recorded: COMING, view: RECORDED, mine: [SENT_MINE], box: 'none' },
+  },
   noBox: {
     name: 'No box: stopped, or guests can’t write',
     starts: { ...MESSAGED, box: 'none' },
@@ -996,6 +1018,9 @@ export const GUEST_PAGES: readonly { name: string; states: readonly DemoLink[] }
         'writeFirstSent',
         'writeFirstAnswered',
         'noteNoBox',
+        'historyAnswered',
+        'historyFollowUps',
+        'historyNoBox',
       ] as const
     ).map(link),
   },
@@ -1097,15 +1122,52 @@ export function hostEntries(visit: Visit): readonly HostEntry[] {
   const messages = visit.messages === 0 ? [] : MESSAGES.slice(-visit.messages);
   const notes = new Map(visit.notes.map((note) => [note.id, note]));
 
-  return inMessageOrder([...messages, ...visit.followUps, ...visit.notes]).map((message) => ({
-    message,
-    note: notes.get(message.id) ?? null,
+  return inMessageOrder([...messages, ...visit.followUps, ...visit.later, ...visit.notes]).map(
+    (message) => ({ message, note: notes.get(message.id) ?? null }),
+  );
+}
+
+const ON_ITS_WAY = '9999-12-31T23:59:59Z';
+
+export type PageEntry = { kind: 'host'; entry: HostEntry } | { kind: 'mine'; mine: Mine };
+
+/** sc-3978 (pm, 17 Dec): both sides newest last, a host message and its follow-ups placed by the group's newest; a send still on its way is last. */
+export function pageEntries(visit: Visit): readonly PageEntry[] {
+  const hosts = hostEntries(visit).map((entry) => ({
+    id: entry.message.id,
+    at: entry.message.at,
+    follows: entry.message.follows ?? null,
+    page: { kind: 'host', entry } as const,
   }));
+  const mine = visit.mine.map((sent, index) => ({
+    id: `mine-${index}`,
+    at: sent.sent ? sent.at : ON_ITS_WAY,
+    page: { kind: 'mine', mine: sent } as const,
+  }));
+
+  return inMessageOrder<{ id: string; at: string; follows?: string | null; page: PageEntry }>([
+    ...hosts,
+    ...mine,
+  ]).map(({ page }) => page);
+}
+
+/** When the demo's next send is written: MINE_AT, or just after the newest entry so it reads last. */
+export function nextSendAt(visit: Visit): string {
+  const newest = Math.max(
+    Date.parse(MINE_AT),
+    ...hostEntries(visit).map(({ message }) => Date.parse(message.at) + 2 * 60_000),
+    ...visit.mine.map((mine) => Date.parse(mine.at) + 2 * 60_000),
+  );
+
+  return new Date(newest).toISOString().replace('.000Z', 'Z');
 }
 
 export function showsMessages(visit: Visit): boolean {
   return (
-    (visit.messages > 0 || visit.notes.length > 0 || (visit.asksFirst && visit.box !== 'none')) &&
+    (visit.messages > 0 ||
+      visit.notes.length > 0 ||
+      visit.mine.length > 0 ||
+      (visit.asksFirst && visit.box !== 'none')) &&
     (visit.view.kind === 'answer' || visit.view.kind === 'recorded' || visit.view.kind === 'closed')
   );
 }

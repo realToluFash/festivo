@@ -15,7 +15,7 @@ describe('a Cancel at Sending in 1… on a long conversation, in the app (qa4 #1
     expect(page).toContain(
       "<CountedRow message={row} beside={selected && open?.kind === 'message'}>",
     );
-    expect(page).toContain('...shownAt(counting, heard),');
+    expect(page).toContain('...(unconfirmedPreview ?? shownAt(counting, heard)),');
   });
 
   it('never draws the whole open conversation for a second of the countdown (qa4 #155476)', () => {
@@ -37,7 +37,7 @@ describe('a Cancel at Sending in 1… on a long conversation, in the app (qa4 #1
       /gate\s*\.write\(\(\) => api\.startGuestMessageCountdown\(eventId, id\)\)/,
     );
     expect(page).toContain(
-      'gate.write(() => api.stopGuestMessageCountdown(event.id, id)),\n      () => countdownRunOut(counting),',
+      'const cancel = gate.write(() => api.stopGuestMessageCountdown(event.id, id));',
     );
   });
 });

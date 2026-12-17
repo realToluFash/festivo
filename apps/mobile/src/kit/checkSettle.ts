@@ -1,4 +1,4 @@
-/** What New message's conversation remembers of the check held on a phone: whether the host dragged it, and whether a press on it has failed, so a retry waiting after a failure stays where the failure left it (sc-137714, qa6's #144123 on sc-134695); and where Send was last refused (sc-31556). */
+/** What New message's conversation remembers of the check: whether the host dragged it, and whether a press on it has failed, so a retry waiting after a failure stays where the failure left it (sc-137714, qa6's #144123 on sc-134695); and where Send was last refused (sc-31556). */
 export type Hold = { dragged: boolean; failed: boolean; refusedAt: RefusedAt | null };
 
 /** Where the line of a refused Send is: beside To, at the composer's head (the line over it, or the Subject's), or at its end under the Message. */
@@ -64,6 +64,18 @@ export function settleTo({
   return heldAtTop && measured ? 'checkTop' : 'end';
 }
 
+export function scrollTopAt({
+  top,
+  content,
+  height,
+}: {
+  top: number;
+  content: number;
+  height: number;
+}): number {
+  return Math.min(top, Math.max(content - height, 0));
+}
+
 /** How far the whole page scrolls for a refusal beside To: To's row at the top of the room, or on until its line sits at the room's foot when the row is too tall to show both (ux, #153894 on sc-31556). `lineFoot` is from the row's top. */
 export function toHeadAt({
   top,
@@ -76,5 +88,5 @@ export function toHeadAt({
   content: number;
   height: number;
 }): number {
-  return Math.min(Math.max(top, top + lineFoot - height), Math.max(content - height, 0));
+  return scrollTopAt({ top: Math.max(top, top + lineFoot - height), content, height });
 }

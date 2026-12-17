@@ -10,12 +10,11 @@ import {
   conversationSenders,
   dayLineWords,
   formatEventClock,
-  formatTimeOfDay,
   conversationInitials,
   movedSenderLine,
   matchEmailHint,
   moveSenderHint,
-  notSentOnKey,
+  conversationNoticeNotSentKey,
   withDayLines,
 } from '@soirely/domain';
 import { Fragment, type RefObject, useEffect, useRef, useState } from 'react';
@@ -30,7 +29,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
-import { currentLocale, dateLocale } from '../../i18n/index.ts';
+import { currentLocale } from '../../i18n/index.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { SearchField } from '../EventsSearch.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -161,28 +160,31 @@ export function PersonConversation({
     onSaved: (stop) =>
       setConversation((now) => (now == null ? now : { ...now, pageWritingStop: stop })),
   });
-  const actions = conversation != null && (
+  const actions = conversation != null && manages && (
     <>
-      {manages && latestId != null && (
+      {latestId != null && (
         <TextAction
           ref={pickerOpener}
           label={t('eventMessages.changeGuest')}
           onPress={() => setPicking({ id: latestId, address: moved?.address ?? name })}
         />
       )}
-      {manages && (
-        <TextAction
-          label={t(
-            conversation.done == null ? 'eventMessages.markAsDone' : 'eventMessages.markAsWaiting',
-          )}
-          off={saving}
-          onPress={() => void mark()}
-          testID="messages.conversation.done"
-        />
-      )}
+      <TextAction
+        label={t(
+          conversation.done == null ? 'eventMessages.markAsDone' : 'eventMessages.markAsWaiting',
+        )}
+        {...(conversation.done == null ? { glyph: 'tick' } : {})}
+        off={saving}
+        onPress={() => void mark()}
+        testID="messages.conversation.done"
+      />
       {writing.more}
     </>
   );
+  const address =
+    conversation?.kind === 'sender'
+      ? t('eventMessages.notMatched')
+      : (movedLine ?? conversation?.address);
 
   return (
     <View
@@ -196,14 +198,24 @@ export function PersonConversation({
       ]}
     >
       {phone && (
-        <PhoneBar
-          title={conversation == null ? '' : name}
-          onBack={onBack}
-          backLabel={t('eventNav.messages')}
-          headRef={headRef}
-          headFirst
-          testID="messages.conversation.back"
-        />
+        <View style={styles.phoneHead}>
+          <PhoneBar
+            title={conversation == null ? '' : name}
+            onBack={onBack}
+            backLabel={t('eventNav.messages')}
+            headRef={headRef}
+            headFirst
+            action={actions ? <View style={styles.actions}>{actions}</View> : null}
+            detail={
+              address == null ? null : (
+                <Text size={14} weight="semibold" wholeLines={1.4} style={styles.secondary}>
+                  {address}
+                </Text>
+              )
+            }
+            testID="messages.conversation.back"
+          />
+        </View>
       )}
       {conversation == null ? (
         <Text size={15} style={styles.secondary}>
@@ -211,16 +223,14 @@ export function PersonConversation({
         </Text>
       ) : (
         <>
-          <View style={styles.header}>
-            {!phone && (
+          {!phone && (
+            <View style={styles.header}>
               <Avatar
                 initials={sender ? '?' : conversationInitials(conversation.name ?? null)}
                 side={44}
                 tone={0}
               />
-            )}
-            <View style={styles.grow}>
-              {!phone && (
+              <View style={styles.grow}>
                 <Text
                   ref={headRef}
                   size={18}
@@ -230,16 +240,15 @@ export function PersonConversation({
                 >
                   {name}
                 </Text>
-              )}
-              {(conversation.address != null || sender || movedLine != null) && (
-                <Text size={13.5} style={styles.secondary}>
-                  {sender ? t('eventMessages.notMatched') : (movedLine ?? conversation.address)}
-                </Text>
-              )}
+                {address != null && (
+                  <Text size={13.5} style={styles.secondary}>
+                    {address}
+                  </Text>
+                )}
+              </View>
+              {actions}
             </View>
-            {!phone && actions}
-          </View>
-          {phone && manages && <View style={styles.actions}>{actions}</View>}
+          )}
           {writing.inset}
           <ScrollView
             ref={stream}
@@ -300,7 +309,7 @@ export function PersonConversation({
                             language={conversation.language}
                           />
                         ))}
-                        <PageSeenLine at={item.pageSeenAt} />
+                        <PageSeenLine at={item.pageSeenAt} clock={clock} />
                       </View>
                     </View>
                   </View>
@@ -343,9 +352,10 @@ export function PersonConversation({
                           key={delivery.channel}
                           delivery={delivery}
                           language={conversation.language}
+                          isAnswer
                         />
                       ))}
-                    {item.type === 'answer' && <PageSeenLine at={item.pageSeenAt} />}
+                    {item.type === 'answer' && <PageSeenLine at={item.pageSeenAt} clock={clock} />}
                   </View>
                 )}
               </Fragment>
@@ -391,6 +401,7 @@ export function PersonConversation({
             conversation.guestId != null && (
               <ReplyComposer
                 eventId={eventId}
+                timeZone={timeZone}
                 organisationId={event.organisationId}
                 guestId={conversation.guestId}
                 name={conversation.name ?? null}
@@ -423,7 +434,13 @@ export function PersonConversation({
   );
 }
 
-function PageSeenLine({ at }: { at: string | null | undefined }) {
+function PageSeenLine({
+  at,
+  clock,
+}: {
+  at: string | null | undefined;
+  clock: (at: string) => string;
+}) {
   const { t } = useTranslation();
   if (at === undefined) return null;
 
@@ -431,7 +448,7 @@ function PageSeenLine({ at }: { at: string | null | undefined }) {
     <Text size={13} style={styles.secondary}>
       {at === null
         ? t('eventMessages.pageNotSeen')
-        : t('eventMessages.pageSeenAt', { time: formatTimeOfDay(at, dateLocale()) })}
+        : t('eventMessages.pageSeenAt', { time: clock(at) })}
     </Text>
   );
 }
@@ -439,21 +456,20 @@ function PageSeenLine({ at }: { at: string | null | undefined }) {
 function NoticeStatus({
   delivery,
   language,
+  isAnswer = false,
 }: {
   delivery: GuestMessageDelivery;
   language?: string | undefined;
+  isAnswer?: boolean;
 }) {
   const { t } = useTranslation();
   const channel = channelWord(delivery.channel, t);
   const wait = delivery.state === 'queued' && delivery.waitsForMorning === true;
   const off = delivery.state === 'not_sent';
   const state = off
-    ? t(
-        delivery.reason === 'whatsapp_notice_unavailable'
-          ? 'eventMessages.whatsAppNoticeUnavailableDelivery'
-          : `eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`,
-        { language: t(`languageNamesInSentence.${language ?? 'en'}`) },
-      )
+    ? t(`eventMessages.${conversationNoticeNotSentKey(delivery, isAnswer)}`, {
+        language: t(`languageNamesInSentence.${language ?? 'en'}`),
+      })
     : delivery.held === 'credits'
       ? t('eventMessages.held.waitingForCredits')
       : wait
@@ -635,7 +651,14 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
     paddingVertical: tokens.spaceMd,
   },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
+  phoneHead: { marginHorizontal: -tokens.spaceXxl },
+  actions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: tokens.spaceXs,
+  },
   stream: { flexGrow: 1, justifyContent: 'flex-end', gap: 14, paddingVertical: tokens.spaceMd },
   picker: { gap: tokens.spaceMd, padding: tokens.spaceXl },
   secondary: { color: tokens.colorInkSecondary },

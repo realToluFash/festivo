@@ -24,16 +24,3 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-
-/* The country the prices are for, and why it matters (sc-181855). */
-.pr-for {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceXs);
-}
-
-.pr-billing-line {
-  margin: 0;
-  font: var(--typeBody);
-  color: var(--colorInkSecondary);
-}

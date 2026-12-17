@@ -940,7 +940,7 @@ function RulesPanel({
     <>
       {sideways == null && <PanelHead title={BW.rules} onClose={onClose} />}
       {saved && sideways == null && (
-        <View style={styles.inline}>
+        <View style={styles.saved}>
           <Glyph name="tick" size={16} ink={tokens.colorAccentText} />
           <Text size={15} weight="semibold" style={[styles.accent, styles.shrink]}>
             {BW.saved}
@@ -1250,6 +1250,7 @@ const styles = StyleSheet.create({
     rowGap: tokens.spaceSm,
   },
   inline: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, flexWrap: 'wrap' },
+  saved: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   acts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceMd },
   wholeRow: { flexBasis: '100%' },
   below: { gap: tokens.spaceXs, paddingTop: tokens.spaceXs },

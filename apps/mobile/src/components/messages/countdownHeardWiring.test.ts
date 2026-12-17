@@ -28,7 +28,10 @@ describe('the countdown heard again at 5, in the app (sc-166073)', () => {
   });
 
   it('keeps a Cancel out once it stopped the message, so a row still counting says nothing more, and lets it go only on a refusal', () => {
-    expect(messages).toMatch(/let stop = true;\s*cancelAnswered\(/);
+    expect(messages).toMatch(
+      /let stop = true;\s*const cancel = gate\.write\(\(\) => api\.stopGuestMessageCountdown\(event\.id, id\)\);/,
+    );
+    expect(messages).toMatch(/cancelAnswered\(cancel, \(\) => countdownRunOut\(counting\)/);
     expect(messages).toMatch(
       /const after = afterRefusal\(was, counting, error\);\s*stop = after\.stopped;/,
     );

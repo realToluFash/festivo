@@ -1,4 +1,4 @@
-import type { SeatingArrangement } from '@soirely/api-client';
+import type { SeatingArrangement, SeatingArrangementVersion } from '@soirely/api-client';
 
 const PREFIX = 'soirely:floorKept:';
 export const KEPT_DAYS = 7;
@@ -8,7 +8,48 @@ export type KeptItem = SeatingArrangement & { version: number };
 
 export interface KeptStep {
   token: string;
+  sitting?: string;
   items: readonly KeptItem[];
+}
+
+export function afterKeptSave(
+  steps: readonly KeptStep[],
+  token: string,
+  versions: readonly SeatingArrangementVersion[],
+): KeptStep[] {
+  const at = steps.findIndex((step) => step.token === token);
+  const saved = steps[at];
+  if (saved == null) return [...steps];
+  const before = new Map(saved.items.map((item) => [item.id, item.version]));
+  const after = new Map(versions.map((item) => [item.id, item.version]));
+
+  return [
+    ...steps.slice(0, at),
+    ...steps.slice(at + 1).map((step) =>
+      step.sitting !== saved.sitting
+        ? step
+        : {
+            ...step,
+            items: step.items.map((item) =>
+              before.get(item.id) === item.version
+                ? { ...item, version: after.get(item.id) ?? item.version }
+                : item,
+            ),
+          },
+    ),
+  ];
+}
+
+export function withoutConfirmedSaves(
+  steps: readonly KeptStep[],
+  saves: ReadonlyMap<string, SeatingArrangementVersion[]>,
+): KeptStep[] {
+  let remaining = [...steps];
+  for (const { token } of steps) {
+    const versions = saves.get(token);
+    if (versions != null) remaining = afterKeptSave(remaining, token, versions);
+  }
+  return remaining;
 }
 
 interface Stored {

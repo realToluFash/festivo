@@ -21,6 +21,7 @@ use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Http\Exception\ApiException;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\Messaging\RecordingHub;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
@@ -146,10 +147,13 @@ final class GuestsTogetherTest extends ApiTestCase
         $before = $this->as($this->owner, 'GET', $this->guests());
         $counts = $this->counts();
         $removal = $this->removal($ids);
+        $hub = self::service(RecordingHub::class);
+        $hub->published = [];
 
         $undone = $this->as($this->owner, 'DELETE', $this->guests() . '/removals/' . $removal);
 
         self::assertSame([200, ['guests' => 2]], [$this->statusCode(), $undone]);
+        self::assertNotNull($hub->lastOn('events/' . $this->eventId . '/messages'), 'bulk Undo refreshes open follow-up composers');
         self::assertSame($before, $this->as($this->owner, 'GET', $this->guests()));
         self::assertSame($counts, $this->counts());
         $this->as($this->owner, 'DELETE', $this->guests() . '/removals/' . $removal);

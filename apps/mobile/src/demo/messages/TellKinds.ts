@@ -32,6 +32,7 @@ export const TELL_KINDS = [
   'tellQuiet',
   'tellMerged',
   'tellMixed',
+  'tellMixedOne',
   'untoldEvent',
   'untoldMerged',
   'untoldPaused',
@@ -44,6 +45,9 @@ export const TELL_KINDS = [
   'changeSentLink',
   'changeSentGone',
   'changeSentGonePt',
+  'changeSentEmail',
+  'changeSentSms',
+  'changeSentNoChannels',
   'changeMerged',
   'changeDone',
   'tellMenuOne',
@@ -98,6 +102,7 @@ const FIGURES = {
   heldWhatsAppNoEmail: { count: 4, email: 0, sms: 0, wa: 4, cannot: 0, credits: 10, balance: 10 },
   heldTexts: { ...STANDARD, sms: 30, wa: 0, credits: 30, balance: 20 },
   heldTextsNoEmail: { count: 4, email: 0, sms: 4, wa: 0, cannot: 0, credits: 4, balance: 3 },
+  mixed: { count: 3, email: 3, sms: 1, wa: 1, cannot: 0, credits: 6, balance: BALANCE },
 } satisfies Record<string, TellFigures>;
 
 /** See who's people, A to Z, each with the email's reason then the phone's (pm, 13 Nov, #45227). */
@@ -187,13 +192,27 @@ export function fieldEvents(
     case 'untoldMerged':
       return { told: sample, now: { ...startLater, venue: PLACE_VENUE } };
     case 'tellMixed':
-      return { told: sample, now: { ...sample, venue: PLACE_VENUE } };
+    case 'tellMixedOne':
+      return {
+        told: sample,
+        now: {
+          ...sample,
+          startsAt: dayLater(sample.startsAt),
+          endsAt: dayLater(sample.endsAt),
+          venue: PLACE_VENUE,
+        },
+      };
     default:
       return state != null && STARTS_LATER.includes(state)
         ? { told: sample, now: startLater }
         : null;
   }
 }
+
+const dayLater = (iso: string): string => new Date(Date.parse(iso) + 86_400_000).toISOString();
+
+/** sc-183315's two-versus-three: Lucía Ortega, Kwame Mensah and Inês Duarte; the dates for the first two (or the first alone), the venue for all three. */
+const MIXED_FOR = { tellMixed: 2, tellMixedOne: 1 } as const;
 
 const STARTS_LATER: readonly string[] = [
   'tellSeeWho',
@@ -309,17 +328,25 @@ export function sheetOf(state: TellKind, fields: TellChange | null): TellChange 
     case 'tellQuiet':
       return { ...field, quiet: { count: 3, time: '09:00' } };
     case 'tellMixed':
+    case 'tellMixedOne': {
+      const [dates = '', venue = ''] = field.lines;
+
       return {
         lines: [],
-        what: [...field.what, W.tablesShared],
+        what: field.what,
         address: field.address === true,
-        tables: true,
         who: null,
+        figures: FIGURES.mixed,
         parts: [
-          { item: field.what[0] ?? W.newVenue, lines: field.lines, who: W.tellWho },
-          { item: W.tablesShared, lines: [say.tableReady(EVENT)], who: W.comingWithTable },
+          {
+            item: field.what[0] ?? W.newDate,
+            lines: [dates],
+            who: say.guestsAffected(MIXED_FOR[state]),
+          },
+          { item: field.what[1] ?? W.newVenue, lines: [venue], who: say.guestsAffected(3) },
         ],
       };
+    }
     default:
       return field;
   }

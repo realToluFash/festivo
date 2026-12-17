@@ -2,6 +2,7 @@ import { type RefObject, useEffect, useId, useMemo, useRef, useState } from 'rea
 import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../components/Glyph.tsx';
+import { ChangeSheetItem } from '../routes/app/events/ChangeNoticeItems.tsx';
 import { type Told, MW, changeId, channelWord, many } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
@@ -16,6 +17,7 @@ import {
   changeFor,
   creditsWords,
   figuresArrive,
+  guestsAffected,
   heldWords,
   lineWords,
   pressSend,
@@ -180,11 +182,13 @@ export function TellDialog({
             <TellBox lines={sheet.lines} />
           ) : (
             sheet.parts.map((part) => (
-              <div key={part.heading} className="mg-tell-change">
-                <p className="mg-tell-head">{part.heading}</p>
+              <ChangeSheetItem
+                key={part.heading}
+                heading={part.heading}
+                audience={guestsAffected(part.guests)}
+              >
                 <TellBox lines={part.lines} />
-                <p className="mg-tell-hint">{part.who}</p>
-              </div>
+              </ChangeSheetItem>
             ))
           )}
           {sheet.hints.map((hint) => (

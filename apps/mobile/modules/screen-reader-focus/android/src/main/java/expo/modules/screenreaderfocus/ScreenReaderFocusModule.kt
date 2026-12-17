@@ -106,7 +106,10 @@ class ScreenReaderFocusModule : Module() {
 
     View(TabCycleView::class) {
       Prop("cycle") { view: TabCycleView, ids: List<String>? ->
-        view.cycle = ids?.let { (page, bar) -> TabCycle(page, bar) }
+        view.cycle = ids?.let { (page, bar) -> TabCycle(page, bar, ids.getOrNull(2)) }
+      }
+      Prop("dockedPanelOpener") { view: TabCycleView, enabled: Boolean ->
+        view.dockedPanelFocus = dockedPanelFocus.takeIf { enabled }
       }
     }
 
@@ -178,11 +181,8 @@ class ScreenReaderFocusModule : Module() {
       true
     }.runOnQueue(Queues.MAIN)
 
-    AsyncFunction("beginDockedPanelFocus") { openerTag: Int ->
-      val window = appContext.currentActivity?.window ?: return@AsyncFunction false
-      val opener = appContext.findView<View>(openerTag) ?: return@AsyncFunction false
-      if (FocusKeeper.talkBackOn(opener.context)) return@AsyncFunction false
-      dockedPanelFocus.begin(window, opener)
+    AsyncFunction("claimDockedPanelFocus") { openerTag: Int ->
+      dockedPanelFocus.claim(openerTag)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("finishDockedPanelFocus") { openerTag: Int, stops: List<Int>, promise: Promise ->
@@ -191,6 +191,10 @@ class ScreenReaderFocusModule : Module() {
 
     AsyncFunction("cancelDockedPanelFocus") { openerTag: Int ->
       dockedPanelFocus.cancel(openerTag)
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("discardUnclaimedDockedPanelFocus") { openerTag: Int? ->
+      dockedPanelFocus.discardUnclaimed(openerTag)
     }.runOnQueue(Queues.MAIN)
   }
 }

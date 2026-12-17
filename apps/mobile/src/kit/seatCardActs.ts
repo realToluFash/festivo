@@ -23,11 +23,26 @@ import type { TFunction } from 'i18next';
 
 import { undoRefusal } from './seatingActs.ts';
 
-/** The message after Accept or Accept all, under the card with Undo, so Undo is off offline as the card's buttons are and never times out. */
-export interface SeatDone {
-  words: string;
+export type SeatDone = {
   moves: SeatingMove[];
   tables: string[];
+} & ({ words: string } | { tableName: string | null; refusedNames: string[] });
+
+export function seatReceiptWords(t: TFunction, locale: string, receipt: SeatDone): string {
+  if ('words' in receipt) return receipt.words;
+
+  const count = receipt.moves.length;
+  const accepted =
+    receipt.tableName == null
+      ? t('seatAssist.seatedAll', {
+          guests: t('seatAssist.guests', { count }),
+          tables: t('seatAssist.tables', { count: receipt.tables.length }),
+        })
+      : t('seatAssist.seatedAt', { count, table: receipt.tableName });
+
+  return receipt.refusedNames.length === 0
+    ? accepted
+    : [accepted, seatChangedLine(t, locale, receipt.refusedNames)].join(' ');
 }
 
 /** sc-3993's card as the app keeps it in the conversation, with the message after its last Accept. */
@@ -93,33 +108,23 @@ export function seatCardActs(
         .then(
           (done) => {
             on.adopt(done.seating);
-            const refusal =
-              done.refused.length > 0 ? seatChangedLine(t, locale, names(done.refused)) : null;
+            const refusedNames = names(done.refused);
             if (done.accepted.length === 0) {
               settle([], done.refused, shown.done ?? null);
-              on.readOut(refusal ?? '');
+              on.readOut(refusedNames.length > 0 ? seatChangedLine(t, locale, refusedNames) : '');
               return;
             }
-            const words = [
-              tableId != null && done.accepted.length === 1 && refusal == null
-                ? t('seatAssist.seatedAt', {
-                    count: done.moves.length,
-                    table: names(done.accepted)[0] ?? '',
-                  })
-                : t('seatAssist.seatedAll', {
-                    guests: t('seatAssist.guests', { count: done.moves.length }),
-                    tables: t('seatAssist.tables', { count: done.accepted.length }),
-                  }),
-              refusal,
-            ]
-              .filter((line) => line != null)
-              .join(' ');
-            settle(done.accepted, done.refused, {
-              words,
+            const receipt: SeatDone = {
+              tableName:
+                tableId != null && done.accepted.length === 1 && refusedNames.length === 0
+                  ? (names(done.accepted)[0] ?? '')
+                  : null,
+              refusedNames,
               moves: done.moves,
               tables: done.accepted,
-            });
-            on.readOut(words);
+            };
+            settle(done.accepted, done.refused, receipt);
+            on.readOut(seatReceiptWords(t, locale, receipt));
           },
           (error: unknown) => {
             if (error instanceof ApiError && error.is('seating_proposal_changed')) {

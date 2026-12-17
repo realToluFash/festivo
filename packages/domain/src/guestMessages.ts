@@ -38,6 +38,22 @@ export function followUpRecipientCount(
   return message.followUpRecipients ?? (message.noRecipientsLeft ? 0 : people);
 }
 
+export type FollowUpRefusal = { body: string; words: string; readAfter: number };
+
+export function clearRestoredFollowUp(
+  refusals: ReadonlyMap<string, FollowUpRefusal>,
+  message: { id: string; followUpRecipients?: number | null },
+  read: number,
+): ReadonlyMap<string, FollowUpRefusal> {
+  const refusal = refusals.get(message.id);
+  if (refusal == null || read <= refusal.readAfter || (message.followUpRecipients ?? 0) <= 0)
+    return refusals;
+
+  const remaining = new Map(refusals);
+  remaining.delete(message.id);
+  return remaining;
+}
+
 /** Why nothing can be sent on this event: a Draft, or more than 30 days after it finished; a paused one can, so the host can say why. */
 export function closedOf(
   event: { phase: string; concludedAt: string | null; endsAt: string },

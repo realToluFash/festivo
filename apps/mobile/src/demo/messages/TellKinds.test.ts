@@ -163,8 +163,18 @@ describe('sc-179346: the gone receipt follow-up on the narrowest phone (#182466)
     const change = source.slice(source.indexOf("if (key === 'change') {"));
     const head = change.slice(0, change.indexOf('stream:'));
 
-    expect(head).toContain("changeLineOf(row, channelsWords(['email', 'sms', 'wa'], talk.locale))");
+    expect(head).toContain('changeLineOf(row, many(talk.locale, m.changeRow?.channels))');
     expect(head).not.toContain('say.guestsCount');
+  });
+
+  it('names only the channels the Send recorded, and no told by with none (pm, 17 Dec)', () => {
+    expect(startOf('changeSentEmail', false).changeRow).toMatchObject({
+      of: 2,
+      channels: ['email'],
+    });
+    expect(startOf('changeSentSms', false).changeRow?.channels).toEqual(['sms']);
+    expect(startOf('changeSentNoChannels', false).changeRow?.channels).toEqual([]);
+    expect(startOf('changeSent', false).changeRow?.channels).toBeUndefined();
   });
 
   it('keeps the To wording on the row the follow-up hangs from', () => {
@@ -245,8 +255,28 @@ describe('sc-4330: tell guests about a change', () => {
     expect(sheet('tellLink').who).toBeNull();
     expect(sheet('tellTables').tables).toBe(true);
     const mixed = sheet('tellMixed');
-    expect(mixed.parts?.map((part) => part.item)).toEqual([W.newVenue, W.tablesShared]);
+    expect(mixed.parts?.map((part) => part.item)).toEqual([W.newDate, W.newVenue]);
     expect(mixed.who).toBeNull();
+  });
+
+  it('gives each change for different guests its own count, the totals each guest once (sc-183315)', () => {
+    const parts = (state: (typeof TELL_KINDS)[number]) =>
+      sheet(state).parts?.map((part) => [part.item, ...part.lines, part.who]);
+
+    expect(parts('tellMixed')).toEqual([
+      [
+        W.newDate,
+        'The dates are now Friday, Nov 6 to Sunday, Nov 8 (was Thursday, Nov 5 to Saturday, Nov 7).',
+        '2 guests affected',
+      ],
+      [W.newVenue, expect.stringContaining('Rosewood London'), '3 guests affected'],
+    ]);
+    expect(parts('tellMixedOne')?.map((part) => part.at(-1))).toEqual([
+      '1 guest affected',
+      '3 guests affected',
+    ]);
+    expect(tellTitle(sheet('tellMixed'), RUN)).toBe('Tell 3 guests?');
+    expect(sheet('tellMixed').figures).toMatchObject({ email: 3, sms: 1, wa: 1, credits: 6 });
   });
 
   it('the credits line names only the paid channels the audience gets (sc-171830)', () => {

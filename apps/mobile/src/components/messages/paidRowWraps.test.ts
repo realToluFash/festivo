@@ -1,26 +1,44 @@
-import { readFileSync } from 'node:fs';
-
 import { describe, expect, it } from 'vitest';
 
-const card = readFileSync(new URL('./AutomaticCard.tsx', import.meta.url), 'utf8');
+import { estimateBeside } from '../../kit/automaticMessages.ts';
 
-function styleOf(name: string): string {
-  const at = card.indexOf(`\n  ${name}: {`);
-  expect(at).toBeGreaterThan(-1);
-  return card.slice(at, card.indexOf('}', at) + 1);
-}
+const gaps = { label: 8, estimate: 10 };
+const iPhone = 3;
 
-describe('Before you come’s paid-texts row (sc-183125, on qa6’s sc-152062 #183076)', () => {
-  it('keeps the estimate beside the label and switch only while the label fits on one line beside both', () => {
-    expect(card).toContain('<View style={[styles.inset, styles.paid]} testID="auto.paid">');
-    expect(styleOf('paid')).toContain("flexWrap: 'wrap'");
-    expect(styleOf('paidTop')).not.toContain('flexBasis');
+describe('Before you come’s paid-texts row (sc-183125, on qa6’s sc-152062 #186254)', () => {
+  it('keeps the estimate beside the label and switch while the label reads on one line next to both', () => {
+    expect(estimateBeside({ room: 321, label: 160, toggle: 64, estimate: 78 }, gaps, iPhone)).toBe(
+      true,
+    );
   });
 
-  it('sizes the label to its words, so it wraps only at spaces and leaves the switch whole', () => {
-    expect(card).toContain(
-      '<Text size={15} weight="semibold" style={styles.paidName}>\n              {view.texts.name}',
+  it('drops a 142-credit estimate below a Spanish label that would not read whole beside it on an iPhone SE', () => {
+    expect(estimateBeside({ room: 293, label: 196, toggle: 82, estimate: 104 }, gaps, iPhone)).toBe(
+      false,
     );
-    expect(styleOf('paidName')).toBe('\n  paidName: { flexGrow: 1, flexShrink: 1 }');
+  });
+
+  it('drops the estimate below by a single point short', () => {
+    expect(estimateBeside({ room: 319, label: 160, toggle: 64, estimate: 78 }, gaps, iPhone)).toBe(
+      false,
+    );
+  });
+
+  it('drops the estimate below when the row fills the room to within the pixel layout may have rounded away', () => {
+    expect(estimateBeside({ room: 320, label: 160, toggle: 64, estimate: 78 }, gaps, iPhone)).toBe(
+      false,
+    );
+    expect(
+      estimateBeside({ room: 320.2, label: 160, toggle: 64, estimate: 78 }, gaps, iPhone),
+    ).toBe(false);
+  });
+
+  it('waits below until every width has been laid out, so no first frame crushes the label', () => {
+    expect(
+      estimateBeside({ room: 320, label: undefined, toggle: 64, estimate: 78 }, gaps, iPhone),
+    ).toBe(false);
+    expect(
+      estimateBeside({ room: undefined, label: 100, toggle: 64, estimate: 78 }, gaps, iPhone),
+    ).toBe(false);
   });
 });

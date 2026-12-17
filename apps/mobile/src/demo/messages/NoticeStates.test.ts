@@ -125,7 +125,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'Has not agreed to WhatsApp',
       'WhatsApp message unavailable in Spanish',
       'Stopped WhatsApp',
-      'Stopped texts',
+      'Texted STOP',
       'Address is bouncing',
       'Reported an earlier email as spam',
       'Unsubscribed',
@@ -175,7 +175,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     const sent = answered(startOf('noticeStopped', false), 'kwame');
     const answer = sent.answers.kwame;
 
-    expect(answer?.refused).toEqual({ reason: 'Stopped texts', mark: 'optout' });
+    expect(answer?.refused).toEqual({ reason: 'Texted STOP', mark: 'optout' });
     expect(sent.balance).toBe(startOf('noticeStopped', false).balance);
     expect(sent.typed.kwame).toBe('');
     expect(answered(startOf('noticeNoTemplate', false), 'lucia').answers.lucia?.refused).toEqual({
@@ -250,9 +250,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     expect(sayNotice.sharedBy('+44 7700 900412', 2)).toBe('+44 7700 900412 · shared by 2 guests');
     expect(sayNotice.attachmentsNotKept(1)).toBe('1 attachment not kept');
     expect(sayNotice.attachmentsNotKept(2)).toBe('2 attachments not kept');
-    expect(sayNotice.stoppedTexts('Kwame Mensah', '21:40')).toBe(
-      'Kwame Mensah stopped texts · 21:40',
-    );
+    expect(sayNotice.stoppedTexts('Kwame Mensah')).toBe('Kwame Mensah stopped receiving SMS');
   });
 
   it('tells a guest no channel can tell that they see it on their page, and puts no notice under the answer', () => {

@@ -202,6 +202,22 @@
       "problems": ["mobile"]
     },
     {
+      "name": "a Dutch mobile of a length the Netherlands uses, too short to be one (sc-183962)",
+      "row": {
+        "row": 2,
+        "fullName": "Sanne de Vries",
+        "email": null,
+        "mobile": {
+          "countryCode": "NL",
+          "number": "+3161234"
+        },
+        "companions": 0,
+        "needs": null,
+        "group": null
+      },
+      "problems": ["mobile"]
+    },
+    {
       "name": "a phone too long for its country",
       "row": {
         "row": 2,

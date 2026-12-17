@@ -2,18 +2,37 @@
 
 #import <React/RCTViewComponentView.h>
 
+#import "SoirelyKeyOrder.h"
+
 #if !TARGET_OS_TV
 
 // React Native makes a button or link focusable but reports its focus only on tvOS. A focus
-// with no heading is the system's pick as a screen appears, not a key moving it (sc-41330).
+// with no heading is the system's pick as a screen appears, not a key moving it, unless the
+// key round moved it there (sc-41330, sc-164484).
 @implementation RCTViewComponentView (KeyboardFocus)
+
+- (BOOL)shouldUpdateFocusInContext:(UIFocusUpdateContext *)context
+{
+  UIFocusHeading heading = context.focusHeading;
+  if (context.previouslyFocusedView == self &&
+      (heading & (UIFocusHeadingNext | UIFocusHeadingPrevious)) != 0) {
+    UIView *to = [SoirelyKeyOrder stepFrom:self back:(heading & UIFocusHeadingPrevious) != 0];
+    if (to != nil) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        [SoirelyKeyOrder focus:to];
+      });
+      return NO;
+    }
+  }
+  return [super shouldUpdateFocusInContext:context];
+}
 
 - (void)didUpdateFocusInContext:(UIFocusUpdateContext *)context
        withAnimationCoordinator:(UIFocusAnimationCoordinator *)coordinator
 {
   [super didUpdateFocusInContext:context withAnimationCoordinator:coordinator];
   if (self.class != RCTViewComponentView.class || !_eventEmitter ||
-      context.focusHeading == UIFocusHeadingNone ||
+      (context.focusHeading == UIFocusHeadingNone && !SoirelyKeyOrder.moving) ||
       context.previouslyFocusedView == context.nextFocusedView) {
     return;
   }

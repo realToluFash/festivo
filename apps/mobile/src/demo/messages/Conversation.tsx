@@ -23,8 +23,10 @@ import {
   type ReachedOf,
   ANSWER_SECONDS,
   answering,
+  bubbleHeld,
   channelsWords,
   checkOf,
+  composerFollowOf,
   dayWords,
   rowDay,
   draftTitle,
@@ -76,6 +78,7 @@ import {
 import { changeCardOf, changeFollowOf, changeLineOf, changeTitle } from './TellKinds.ts';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, STOP, W, say } from './MessagesWords.ts';
 import { Preview } from './Preview.tsx';
+import { UNCONFIRMED_WORDS, unconfirmedShown } from './Unconfirmed.ts';
 import { previewOf, previewOffOf } from './PreviewModel.ts';
 import { RefusedSave } from './RefusedSave.tsx';
 import { STW, caughtWholeLines, refusalOf } from './SoirelyStop.ts';
@@ -109,6 +112,7 @@ import { NW, sayNotice } from './NoticeWords.ts';
 import { tapParts } from './TapParts.tsx';
 import { tapFor, tapItemsOf } from './TapStates.ts';
 import { MoreActions, StoppedInset } from '../../components/messages/StopWritingParts.tsx';
+import { UnconfirmedCancelLine } from '../../components/messages/UnconfirmedCancelLine.tsx';
 import { Held } from './HoldTop.tsx';
 import {
   type Bit,
@@ -707,8 +711,9 @@ function SentMessage({
     last || draft.step === 'sending'
       ? []
       : [{ word: pageOnly ? reached : `${reached} · ${say.seenBy(result.seen)}` }];
+  const held = last && bubbleHeld(talk.m, draft);
   const bits: Bit[] =
-    draft.step === 'sending' || draft.step === 'sent'
+    !held && (draft.step === 'sending' || draft.step === 'sent')
       ? [{ word: W.onTheirPage, where: 'page' }, { word: time }, ...reach]
       : [{ word: draft.time }];
 
@@ -721,7 +726,7 @@ function SentMessage({
         faded={draft.step === 'failed'}
         settles={last && draft.step === 'sending'}
       />
-      {last && draft.step === 'countdown' && (
+      {last && draft.step === 'countdown' && !unconfirmedShown(draft) && (
         <CountdownLine
           seconds={draft.seconds}
           cancelRef={talk.refFor('cancel')}
@@ -733,6 +738,8 @@ function SentMessage({
           <SendingLine key={line.kind} soFar={result.soFar} of={result.count} />
         ) : line.kind === 'queued' ? (
           <StatusLine key={line.kind} text={line.text} />
+        ) : line.kind === 'unconfirmed' ? (
+          <UnconfirmedCancelLine key={line.kind} words={UNCONFIRMED_WORDS[line.status.language]} />
         ) : (
           <NotCancelledLine key={line.kind} line={line.line} />
         ),
@@ -809,7 +816,7 @@ function ownParts(talk: Talk, followUp: string): Own {
       onChannel={(key) => dispatch({ type: 'channel', key })}
     />
   );
-  const composer = (tools: boolean) => (
+  const composer = (tools: boolean, onConfirm?: () => void) => (
     <NewComposer
       draft={draft}
       tools={tools}
@@ -827,6 +834,7 @@ function ownParts(talk: Talk, followUp: string): Own {
       onPreview={() => dispatch({ type: 'preview' })}
       previewOff={previewOffOf(m)}
       onSend={talk.onSend}
+      onConfirm={onConfirm}
     />
   );
 
@@ -909,7 +917,7 @@ function ownParts(talk: Talk, followUp: string): Own {
         </>
       ),
       align: 'end',
-      foot: composer(false),
+      foot: composer(false, !talk.wide && locked ? talk.onConfirm : undefined),
       writing: true,
     };
 
@@ -930,6 +938,7 @@ function ownParts(talk: Talk, followUp: string): Own {
         placeholder={followUp}
         locked
         off={draft.step !== 'sent' && draft.step !== 'sending'}
+        follow={composerFollowOf(draft)}
         onOpen={() => talk.onFollowUp(thread.base)}
       />
     ),
@@ -1234,6 +1243,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
         locked
         reason={talk.closed}
         follow={gone == null ? followCountOf(m, key) : gone.follow}
+        kept={key === 'parking' ? m.followRefused : undefined}
         onOpen={() => talk.onFollowUp(key)}
       />
     );
@@ -1310,7 +1320,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       line:
         own?.writing === true
           ? undefined
-          : changeLineOf(row, channelsWords(['email', 'sms', 'wa'], talk.locale)),
+          : changeLineOf(row, many(talk.locale, m.changeRow?.channels)),
       lead: <GroupTile side={44} />,
       right: own?.writing === true ? undefined : mark.right,
       head: own?.writing === true ? own.head : undefined,

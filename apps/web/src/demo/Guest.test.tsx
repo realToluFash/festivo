@@ -4,7 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
-import { GUEST_PAGES, HOLD_MS, LONG_NOTE, SEND_MS, THANK_YOU } from './guest.ts';
+import {
+  ANSWER,
+  FOLLOW_UPS,
+  GUEST_PAGES,
+  HOLD_MS,
+  LONG_NOTE,
+  MESSAGES,
+  MINE,
+  SEND_MS,
+  THANK_YOU,
+} from './guest.ts';
 import { GUEST_ASK_PAGES } from './guestAskStates.ts';
 import { GUEST_DAY_PAGES } from './guestDay.ts';
 import { GUEST_PROGRAMME_PAGES } from './guestProgramme.ts';
@@ -103,7 +113,7 @@ describe('the guest’s own page, A · The cover card (sc-31306)', () => {
     );
 
     expect(guestLinks).toEqual(GUEST_PAGES.flatMap((one) => one.states).map((one) => one.to));
-    expect(guestLinks).toHaveLength(104);
+    expect(guestLinks).toHaveLength(107);
   });
 
   it('opens on the cover card: the invitation, the guest, the event, when and where', async () => {
@@ -307,6 +317,9 @@ const SAYS: [string, () => void][] = [
   ['writeFirstSent', () => screen.getByText(/^Sent · Tue, Nov 3 · 09:41$/u)],
   ['writeFirstAnswered', () => screen.getByLabelText('Write to Adaeze Obi and Tunde Bakare')],
   ['noteNoBox', () => expect(screen.queryByRole('textbox')).toBeNull()],
+  ['historyAnswered', () => screen.getByText(/^Yes, there is a cloakroom/u)],
+  ['historyFollowUps', () => screen.getByText(/^The side door on Dorset Square/u)],
+  ['historyNoBox', () => screen.getByText(/^Sent · Tue, Nov 3 · 09:41$/u)],
   ['noteInvitation', () => screen.getByText(/^We would love you there with us\./u)],
   ['noteAmongMessages', () => screen.getByText(/^We would love you there with us\./u)],
   [
@@ -1676,6 +1689,53 @@ describe('the hosts’ messages and the guest’s own (§4a)', () => {
     expect(count.querySelector('svg')).not.toBeNull();
     expect(box.getAttribute('aria-describedby')).toBe('gp-box-error gp-box-count');
     expect(screen.getAllByRole('article')).toHaveLength(3);
+  });
+
+  function entries(): string[] {
+    return within(screen.getByRole('region', { name: 'Messages' }))
+      .getAllByRole('article')
+      .map((one) => one.querySelector('.gp-bubble')?.textContent ?? '');
+  }
+
+  it('historyAnswered: the guest’s saved question, then the hosts’ answer, once each (pm, 17 Dec)', async () => {
+    await guest('historyAnswered');
+
+    expect(entries()).toEqual([...MESSAGES.map((one) => one.words), MINE, ANSWER.words]);
+    expect(screen.getAllByText(MINE)).toHaveLength(1);
+    expect(screen.getByLabelText('Write to Adaeze Obi and Tunde Bakare')).toBeDefined();
+  });
+
+  it('historyAnswered: a new send reads last, after the hosts’ answer', async () => {
+    await guest('historyAnswered');
+    fireEvent.change(screen.getByLabelText('Write to Adaeze Obi and Tunde Bakare'), {
+      target: { value: 'Thank you!' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(entries().at(-1)).toBe('Thank you!');
+    expect(entries().at(-2)).toBe(ANSWER.words);
+  });
+
+  it('historyFollowUps: a message and its follow-ups stay together, placed by the newest (pm, 17 Dec)', async () => {
+    await guest('historyFollowUps');
+    const [first, ...rest] = MESSAGES;
+
+    expect(entries()).toEqual([
+      ...rest.map((one) => one.words),
+      MINE,
+      first?.words,
+      ...FOLLOW_UPS.map((one) => one.words),
+    ]);
+  });
+
+  it('historyNoBox: the guest’s own message keeps Messages on the page, without a box (pm, 17 Dec)', async () => {
+    await guest('historyNoBox');
+    const messages = screen.getByRole('region', { name: 'Messages' });
+
+    expect(entries()).toEqual([MINE]);
+    expect(within(messages).queryByRole('textbox')).toBeNull();
+    expect(within(messages).queryByRole('button', { name: 'Send' })).toBeNull();
+    expect(screen.queryByText(/^Write to /u)).toBeNull();
   });
 
   it('noBox: the hosts’ messages newest last, and no label, box or Send, nothing said', async () => {

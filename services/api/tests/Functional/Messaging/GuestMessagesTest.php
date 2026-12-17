@@ -39,11 +39,13 @@ use App\Enum\GuestSuppressionReason;
 use App\Enum\MailProviderReport;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
+use App\Enum\Permission;
 use App\Enum\SeededRole;
 use App\Enum\UsageKind;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\AnsweringTextMessageSender;
 use App\Tests\Double\Messaging\RecordingEmailSender;
+use App\Tests\Double\WithholdingMembershipDirectory;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
@@ -796,7 +798,7 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertSame('emeka@example.test', $sent[0]['recipient']->emailAddress);
         self::assertStringContainsString('/i/', $notice->body);
         self::assertSame('Ìrè Events via Soirely', $notice->senderName);
-        self::assertStringContainsString('To answer Funmi Adeyemi, reply on your page. This email cannot take replies.', $notice->body);
+        self::assertStringContainsString('To answer Funmi Adeyemi, reply on your page.', $notice->body);
         self::assertNotNull($notice->unsubscribe);
         self::assertStringEndsWith('Stop emails from Ìrè Events: ' . $notice->unsubscribe, $notice->body);
         self::assertStringNotContainsString('Secret plans', $notice->subject . $notice->body);
@@ -1566,6 +1568,137 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function tellOnWhatsAppIsOfferedToEveryoneNotReachedWithANumberThatTakesTextsAndHandsOutTheirOwnNotice(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->changeMobile($emeka, '+2348031234567');
+        $this->add('Tomás Ferreira', 'tomas@example.test');
+        $stopped = $this->add('Kemi Bello', 'kemi@example.test');
+        $this->changeMobile($stopped, '+2348039876543');
+        self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::Texts, '+2348039876543', GuestSuppressionReason::OptedOut);
+        $told = $this->add('Ada Obi', 'ada@example.test');
+        $this->changeMobile($told, '+2348035550000');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'The venue has moved.'])['id']);
+
+        self::assertEqualsCanonicalizing([$emeka, $told], $this->shown($id)['whatsAppable'], 'Offered while the email is still in progress, as Mark as told in person is; never to Tomás, with no mobile, or Kemi, whose number stopped texts.');
+        self::assertSame([$stopped], $this->shown($id)['textsStopped'], 'Kemi\'s row says why, though no text went for this message.');
+        $this->as($this->owner, 'PUT', $this->messages() . '/' . $id . '/told/' . $told);
+        self::assertSame([$emeka], $this->shown($id)['whatsAppable'], 'Marked as told, so reached.');
+
+        $before = $this->creditsFree();
+        $tell = $this->as($this->owner, 'GET', $this->messages() . '/' . $id . '/whatsapp');
+        self::assertSame(200, $this->statusCode());
+        $guests = Type\dict(Type\string(), Type\shape(['mobile' => Type\string(), 'text' => Type\string()]))->coerce($tell['guests']);
+        self::assertSame([$emeka], Vec\keys($guests));
+        self::assertSame('+2348031234567', $guests[$emeka]['mobile']);
+        self::assertStringContainsString(Guest::PAGE_PATH . $this->pageToken($emeka), $guests[$emeka]['text'], 'The guest\'s own link, whole.');
+        self::assertStringNotContainsString('The venue has moved.', $guests[$emeka]['text'], 'Soirely\'s notice, never the message.');
+        self::assertSame($before, $this->creditsFree(), 'Soirely sends nothing, so nothing is spent.');
+
+        $texts = [];
+        foreach (['en', 'es', 'fr', 'pt'] as $language) {
+            self::em()->clear();
+            (self::em()->find(Guest::class, $emeka) ?? self::fail('no guest'))->setLanguage($language);
+            self::em()->flush();
+            $texts[$language] = Type\string()->coerce(Type\dict(Type\string(), Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages() . '/' . $id . '/whatsapp')['guests'])[$emeka]['text']);
+        }
+        self::assertCount(4, Vec\unique($texts), 'The notice in the guest\'s own language: ' . Json\encode($texts));
+        $was = $this->pageToken($emeka);
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests/' . $emeka . '/link/replace');
+        $replaced = Type\string()->coerce(Type\dict(Type\string(), Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages() . '/' . $id . '/whatsapp')['guests'])[$emeka]['text']);
+        self::assertStringContainsString(Guest::PAGE_PATH . $this->pageToken($emeka), $replaced, 'After Replace link, the new one.');
+        self::assertStringNotContainsString($was, $replaced);
+        self::assertSame([['Ada Obi', 'queued', null], ['Emeka Nwosu', 'queued', null], ['Kemi Bello', 'queued', null], ['Tomás Ferreira', 'queued', null]], $this->states($id), 'No delivery is added.');
+
+        self::service(Connection::class)->executeStatement("UPDATE events SET status = 'draft' WHERE id = :id", ['id' => $this->eventId]);
+        $this->as($this->owner, 'GET', $this->messages() . '/' . $id . '/whatsapp');
+        self::assertSame([409, ErrorCode::EventStateInvalid->type()], [$this->statusCode(), $this->last()['type'] ?? null], 'Off on a Draft.');
+        $this->as($this->owner, 'DELETE', $this->messages() . '/' . $id . '/told/' . $told);
+        self::assertSame(204, $this->statusCode(), 'Mark as told still works on a Draft.');
+        self::service(Connection::class)->executeStatement("UPDATE events SET status = 'live' WHERE id = :id", ['id' => $this->eventId]);
+
+        self::mockTime(new DateTimeImmutable('2031-01-20T12:00:00+00:00'));
+        $this->as($this->owner, 'GET', $this->messages() . '/' . $id . '/whatsapp');
+        self::assertSame([409, ErrorCode::EventStateInvalid->type()], [$this->statusCode(), $this->last()['type'] ?? null], 'Off on an event that can\'t send.');
+        $this->as($this->owner, 'PUT', $this->messages() . '/' . $id . '/told/' . $emeka);
+        self::assertSame(204, $this->statusCode(), 'Mark as told still works there.');
+    }
+
+    #[Test]
+    public function aNumberThatStoppedTextsAfterItsTextWentSaysSoUnlessTheTextWasRefusedForIt(): void
+    {
+        $kemi = $this->add('Kemi Bello', 'kemi@example.test');
+        $this->changeMobile($kemi, '+2348039876543');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'The venue has moved.'])['id']);
+        self::service(Connection::class)->executeStatement("UPDATE notification_deliveries SET channel = 'sms', status = 'failed', not_sent_reason = 'failed' WHERE source_id = :id", ['id' => $id]);
+        self::assertSame([], $this->shown($id)['textsStopped']);
+
+        self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::Texts, '+2348039876543', GuestSuppressionReason::OptedOut);
+        self::assertSame([[$kemi], []], [$this->shown($id)['textsStopped'], $this->shown($id)['whatsAppable']], 'Her text Failed, then she replied STOP: the row says why Tell on WhatsApp is withheld.');
+
+        self::service(Connection::class)->executeStatement("UPDATE notification_deliveries SET not_sent_reason = 'opted_out' WHERE source_id = :id", ['id' => $id]);
+        self::assertSame([], $this->shown($id)['textsStopped'], 'Refused for it, so its SMS line already says so (sc-3946).');
+    }
+
+    /** @return iterable<string, array{string, int}> how the email to the guest stands, and how many hours on Who it reached is read */
+    public static function notReachedByEmail(): iterable
+    {
+        yield 'Sending…' => ["status = 'pending'", 0];
+        yield 'Held' => ["status = 'pending', held = 'credits'", 0];
+        yield 'Bounced' => ["status = 'sent', provider_report = 'bounced'", 0];
+        yield 'Failed' => ["status = 'failed', not_sent_reason = 'failed'", 0];
+        yield 'Not confirmed' => ["status = 'sent'", 25];
+        yield 'Too late' => ["status = 'too_late'", 0];
+        yield 'Unsubscribed' => ["status = 'failed', not_sent_reason = 'unsubscribed'", 0];
+        yield 'Skipped, bouncing' => ["status = 'failed', not_sent_reason = 'bouncing'", 0];
+        yield 'Skipped, complained' => ["status = 'failed', not_sent_reason = 'complained'", 0];
+        yield 'Has not agreed to WhatsApp' => ["channel = 'whatsapp', status = 'failed', not_sent_reason = 'no_whatsapp_consent'", 0];
+    }
+
+    #[Test]
+    #[DataProvider('notReachedByEmail')]
+    public function tellOnWhatsAppIsOfferedInEveryNotReachedGroupAndNeverToACompanion(string $standing, int $hoursLater): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test', ['Ada Nwosu']);
+        $this->changeMobile($emeka, '+2348031234567');
+        $companion = Type\string()->coerce(self::service(Connection::class)->fetchOne("SELECT id FROM guests WHERE full_name = 'Ada Nwosu'"));
+        $this->changeMobile($companion, '+2348035550000');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'The venue has moved.'])['id']);
+        self::service(Connection::class)->executeStatement('UPDATE notification_deliveries SET ' . $standing . ' WHERE source_id = :id', ['id' => $id]);
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:00+00:00')->modify(Str\format('+%d hours', $hoursLater)));
+
+        self::assertSame([$emeka], $this->shown($id)['whatsAppable'], 'Not reached, with a number that takes texts; the companion never.');
+        $tell = $this->as($this->owner, 'GET', $this->messages() . '/' . $id . '/whatsapp');
+        self::assertSame([200, [$emeka]], [$this->statusCode(), Vec\keys(Type\dict(Type\string(), Type\mixed())->coerce($tell['guests']))], Json\encode($tell));
+    }
+
+    #[Test]
+    public function tellOnWhatsAppNeedsGuestsManageAndMessagesManage(): void
+    {
+        $this->client->disableReboot();
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->changeMobile($emeka, '+2348031234567');
+        $stopped = $this->add('Kemi Bello', 'kemi@example.test');
+        $this->changeMobile($stopped, '+2348039876543');
+        self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::Texts, '+2348039876543', GuestSuppressionReason::OptedOut);
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'The venue has moved.'])['id']);
+        self::assertSame([[$emeka], [$stopped]], [$this->shown($id)['whatsAppable'], $this->shown($id)['textsStopped']]);
+        $directory = self::service(WithholdingMembershipDirectory::class);
+
+        $directory->withhold(Permission::GuestsManage);
+        self::assertSame([], $this->shown($id)['whatsAppable'], 'messages.manage without guests.manage: the number is not theirs to see.');
+        self::assertSame([], $this->shown($id)['textsStopped'], 'Nor whose number stopped texts.');
+        $this->as($this->owner, 'GET', $this->messages() . '/' . $id . '/whatsapp');
+        self::assertSame(403, $this->statusCode());
+        $directory->restore();
+
+        $viewer = $this->member('viewer@ire.events', EventRole::CanView);
+        self::assertSame([], Type\shape(['message' => Type\shape(['whatsAppable' => Type\mixed()], true)], true)->coerce($this->as($viewer, 'GET', $this->messages() . '/' . $id))['message']['whatsAppable'], 'Without messages.manage.');
+        $this->as($viewer, 'GET', $this->messages() . '/' . $id . '/whatsapp');
+        self::assertSame(403, $this->statusCode());
+    }
+
+    #[Test]
     public function aGuestWhoSeesTheMessageOnTheirPageIsReachedAfterTheirOnlyDeliveryBounces(): void
     {
         $ada = $this->add('Ada', 'ada@example.test');
@@ -2132,12 +2265,14 @@ final class GuestMessagesTest extends ApiTestCase
         $connection = self::service(Connection::class);
         $deliveries = $connection->fetchOne('SELECT COUNT(*) FROM notification_deliveries');
         $scheduled = $connection->fetchOne('SELECT COUNT(*) FROM scheduled_notifications');
-        $this->as($this->owner, 'POST', $this->messages() . '/check', $input);
+        $refused = $this->as($this->owner, 'POST', $this->messages() . '/check', $input);
         self::assertSame(409, $this->statusCode());
+        self::assertSame('no_follow_up_recipients', $refused['reason']);
 
         foreach ([[], ['goes' => 'countdown']] as $timing) {
             $refused = $this->send([...$input, ...$timing]);
             self::assertSame(409, $this->statusCode());
+            self::assertSame('no_follow_up_recipients', $refused['reason']);
             self::assertSame('There is nobody left to send a follow-up to.', $refused['detail']);
         }
 

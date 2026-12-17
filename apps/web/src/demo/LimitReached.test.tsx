@@ -201,4 +201,44 @@ describe('the refusal at a limit, on the web (sc-3930)', () => {
     expect(within(dialog).getByRole('button', { name: 'Ask an owner' })).toBeDefined();
     expect(within(dialog).queryByRole('button', { name: /Move to Agency|Buy/u })).toBeNull();
   });
+
+  it.each([
+    [
+      'liveSoloRenewing',
+      'Your plan allows 10 live events at once',
+      'Agency allows 30 live events at once.',
+    ],
+    ['inviteSoloRenewing', 'Your plan allows 3 team seats', 'Agency allows 10 team seats.'],
+  ])(
+    '%s: the renewal cutoff takes Move to Agency’s place with why (sc-181860, #186297)',
+    async (state, title, line) => {
+      await refused(state);
+      const dialog = screen.getByRole('dialog', { name: title });
+
+      expect(within(dialog).getByText(line)).toBeDefined();
+      expect(
+        within(dialog).getByText(
+          'Your renewal is being processed. You can change plans once renewal finishes and your subscription is active.',
+        ),
+      ).toBeDefined();
+      expect(within(dialog).queryByRole('button', { name: /Move to Agency/u })).toBeNull();
+      expect(within(dialog).queryByRole('link', { name: 'Plan and billing' })).toBeNull();
+    },
+  );
+
+  it.each([
+    ['liveSoloCancelling', 'Your plan allows 10 live events at once'],
+    ['inviteSoloCancelling', 'Your plan allows 3 team seats'],
+  ])(
+    '%s: a scheduled cancellation shows Moving to Free and Plan and billing, no move (sc-181860, #186297)',
+    async (state, title) => {
+      await refused(state);
+      const dialog = screen.getByRole('dialog', { name: title });
+
+      expect(within(dialog).getByText('Moving to Free on 8 January 2027.')).toBeDefined();
+      const billing = within(dialog).getByRole('link', { name: 'Plan and billing' });
+      expect(billing.parentElement?.classList.contains('is-stacked')).toBe(true);
+      expect(within(dialog).queryByRole('button', { name: /Move to Agency/u })).toBeNull();
+    },
+  );
 });

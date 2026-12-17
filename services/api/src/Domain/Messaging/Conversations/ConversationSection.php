@@ -22,9 +22,12 @@ enum ConversationSection: string
             return self::Done;
         }
 
-        $settled = null === $doneAt || (null !== $answeredAt && $answeredAt > $doneAt) ? $answeredAt : $doneAt;
+        return self::isMarkedDone($wroteAt, $doneAt) || (null !== $answeredAt && $answeredAt >= $wroteAt) ? self::Done : self::NeedsYou;
+    }
 
-        return null !== $settled && $settled >= $wroteAt ? self::Done : self::NeedsYou;
+    public static function isMarkedDone(?DateTimeImmutable $wroteAt, ?DateTimeImmutable $doneAt): bool
+    {
+        return null !== $wroteAt && null !== $doneAt && $doneAt >= $wroteAt;
     }
 
     /** A message to many: Scheduled until it goes, above the sections while it counts down or goes out, in Needs you while anyone is in Not reached until it is marked done; an invitation, and one that ended without going, in Done. */

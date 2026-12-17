@@ -24,6 +24,7 @@ use App\Http\Access\Policy\InEvent;
 use App\Http\EntityTag;
 use App\Http\Exception\ApiException;
 use App\Http\Exception\ShapeRefusal;
+use App\Http\IdempotencyKey;
 use App\Http\Input;
 use App\Realtime\SubscriberTokenIssuer;
 use App\Repository\EventRepository;
@@ -35,6 +36,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Uid\Uuid;
 
 /** An event's seating plan: its room, its sections (sc-3998), its tables (sc-4000), its rows and its single seats (sc-4003). The room's ETag is the plan's; each section, table, row and seat carries its own `version`. */
 final readonly class SeatingPlanController
@@ -336,9 +338,30 @@ final readonly class SeatingPlanController
             ])),
         ]));
         $plan = $this->plan($event);
-        $this->seatingPlanEditor->arrange($event, $plan, $this->user(), $body['items']);
+        $key = null;
 
-        return $this->seating($event, $plan);
+        if ($request->headers->has('Idempotency-Key')) {
+            $key = IdempotencyKey::sent($request, 36, ShapeRefusal::REQUEST);
+            if (!Uuid::isValid($key->key)) {
+                throw new ShapeRefusal('Idempotency-Key');
+            }
+        }
+
+        $save = $this->seatingPlanEditor->arrange($event, $plan, $this->user(), $body['items'], $key);
+
+        return $this->seating($event, $plan, Response::HTTP_OK, null === $save ? [] : ['arrangement' => $save]);
+    }
+
+    #[Route('/api/events/{eventId}/seating-plan/furniture/confirm', name: 'seating_furniture_confirm', methods: ['POST'])]
+    #[InEvent(Permission::SeatingManage)]
+    public function confirmArrangements(Request $request, string $eventId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $tokens = Input::body($request, Type\shape(['tokens' => Type\vec(Type\string())]))['tokens'];
+        $plan = $this->seatingPlanRepository->findOneForEvent($event);
+        $saves = null === $plan || [] === $tokens ? [] : $this->seatingPlanEditor->confirmedArrangements($plan, $this->user(), $tokens);
+
+        return $this->seating($event, $plan, Response::HTTP_OK, ['saves' => $saves]);
     }
 
     /** Renames the chosen tables in one step, all or nothing (sc-4717's Renumber): each with its `id`, `version` and new `name`. A name kept by a table outside the step refuses it beside that name; a stale table refuses it with 412. */
@@ -492,7 +515,7 @@ final readonly class SeatingPlanController
         return new Response(status: Response::HTTP_NO_CONTENT);
     }
 
-    /** @param array<string, string|list<string>|list<array<string, mixed>>> $chosen a table's, row's or seat's id as `tableId`, `rowId` or `seatId`, so a client opens the one it added, the ids it should choose as `chosen`, or the guests a delete freed as `moves` */
+    /** @param array<string, mixed> $chosen an added item's `tableId`, `rowId` or `seatId`, ids to select as `chosen`, freed guests as `moves`, the write receipt as `arrangement`, or confirmed receipts as `saves` */
     private function seating(Event $event, ?SeatingPlan $plan, int $status = Response::HTTP_OK, array $chosen = []): JsonResponse
     {
         return new JsonResponse(

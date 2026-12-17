@@ -130,11 +130,67 @@ final class GuestConversationsTest extends ApiTestCase
     }
 
     #[Test]
+    public function pageHistoryUsesTheInvitationAndSurvivesReplacingItsLink(): void
+    {
+        $id = $this->add('Emeka Nwosu', null);
+        $otherId = $this->add('Ada Okafor', null);
+        $token = $this->guest($id)->getLinkToken() ?? self::fail('no guest link');
+        $otherToken = $this->guest($otherId)->getLinkToken() ?? self::fail('no other guest link');
+        $history = [];
+        foreach (['Where should I park?', 'Can I arrive early?'] as $text) {
+            self::assertSame(201, $this->sendFromGuestPage($token, $text));
+            $saved = $this->last();
+            $history[] = ['id' => $saved['id'], 'at' => $saved['receivedAt'], 'text' => $text];
+        }
+
+        self::service(InboundRecorder::class)->record(
+            new InboundMatch($this->eventId, $id, 1),
+            InboundChannel::Email,
+            InboundKind::Message,
+            'emeka@example.org',
+            'Private email',
+        );
+
+        $senderId = Type\string()->coerce($history[0]['id']);
+        $this->as($this->owner, 'PUT', $this->conversations() . '/guest:' . $id . '/senders/' . $senderId, ['guestId' => $otherId]);
+        self::assertSame(404, $this->statusCode());
+
+        $this->client->jsonRequest('POST', '/api/guest-links/page', ['token' => $otherToken]);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame([], $this->last()['guestMessages']);
+
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests/' . $id . '/link/replace');
+        self::assertSame(204, $this->statusCode());
+        self::em()->clear();
+        $replacement = $this->guest($id)->getLinkToken() ?? self::fail('no replacement link');
+        $this->client->jsonRequest('POST', '/api/guest-links/page', ['token' => $token]);
+        self::assertSame(404, $this->statusCode());
+
+        $this->client->jsonRequest('POST', '/api/guest-links/page', ['token' => $replacement]);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame($history, $this->last()['guestMessages']);
+
+        $this->as($this->owner, 'PUT', $this->conversations() . '/guest:' . $id . '/page-writing', ['stopped' => true]);
+        self::assertSame(200, $this->statusCode());
+        $this->client->jsonRequest('POST', '/api/guest-links/page', ['token' => $replacement]);
+        self::assertFalse($this->last()['canWrite']);
+        self::assertSame($history, $this->last()['guestMessages']);
+
+        $this->as($this->owner, 'PUT', $this->conversations() . '/guest:' . $id . '/page-writing', ['stopped' => false]);
+        $this->as($this->owner, 'PUT', '/api/events/' . $this->eventId . '/guest-page-writing', ['enabled' => false]);
+        self::assertSame(200, $this->statusCode());
+        $this->client->jsonRequest('POST', '/api/guest-links/page', ['token' => $replacement]);
+        self::assertFalse($this->last()['canWrite']);
+        self::assertSame($history, $this->last()['guestMessages']);
+    }
+
+    #[Test]
     public function aFreshInvitationOnlyOffersWritingWithinTheMessagingWindow(): void
     {
         $guest = $this->guest($this->add('Emeka Nwosu', null));
         $token = $guest->getLinkToken() ?? self::fail('no guest link');
         $cutoff = $guest->getEvent()->getEndsAt()->add(new DateInterval('P30D'));
+        self::assertSame(201, $this->sendFromGuestPage($token));
 
         foreach ([true, false] as $canWrite) {
             self::mockTime($canWrite ? $cutoff->sub(new DateInterval('PT1S')) : $cutoff);
@@ -142,12 +198,14 @@ final class GuestConversationsTest extends ApiTestCase
             self::assertSame(200, $this->statusCode());
             self::assertSame($canWrite, $this->last()['canWrite']);
             self::assertSame([], $this->last()['hostMessages']);
+            self::assertCount($canWrite ? 1 : 0, Type\vec(Type\mixed())->coerce($this->last()['guestMessages']));
         }
     }
 
     #[Test]
     public function theSixthPageMessageIsRefusedButTheReplacementTokenGetsFive(): void
     {
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:17Z'));
         $id = $this->add('Emeka Nwosu', null);
         $token = $this->guest($id)->getLinkToken() ?? self::fail('no guest link');
         self::assertSame(422, $this->sendFromGuestPage($token, '   '));
@@ -157,6 +215,7 @@ final class GuestConversationsTest extends ApiTestCase
         }
         self::assertSame(429, $this->sendFromGuestPage($token));
         self::assertSame('3600', $this->client->getResponse()->headers->get('Retry-After'));
+        self::assertSame('Too many tries. Try again at 14:21 UTC.', $this->last()['detail']);
         self::assertSame(5, $this->pageMessageCount());
 
         $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests/' . $id . '/link/replace');
@@ -191,6 +250,7 @@ final class GuestConversationsTest extends ApiTestCase
         }
         self::assertSame(429, $this->sendFromGuestPage($token));
         self::assertSame('3600', $this->client->getResponse()->headers->get('Retry-After'));
+        self::assertSame('Too many tries. Try again at 14:50 UTC.', $this->last()['detail']);
 
         $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests/' . $id . '/link/replace');
         self::assertSame(204, $this->statusCode());
@@ -198,6 +258,7 @@ final class GuestConversationsTest extends ApiTestCase
         $replacement = $this->guest($id)->getLinkToken() ?? self::fail('no replacement link');
         self::assertSame(429, $this->sendFromGuestPage($replacement));
         self::assertSame('1800', $this->client->getResponse()->headers->get('Retry-After'));
+        self::assertSame('Too many tries. Try again at 14:20 UTC.', $this->last()['detail']);
         self::assertSame(100, $this->pageMessageCount());
 
         $fullEvent = $this->eventId;
@@ -528,6 +589,7 @@ final class GuestConversationsTest extends ApiTestCase
     public function markAsDoneSettlesAConversationUntilTheGuestWritesAgain(): void
     {
         $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->changeMobile($emeka, self::NUMBER);
         $this->mail('emeka@example.test', 'Hello', 'm-1');
         $key = 'guest:' . $emeka;
 
@@ -536,14 +598,23 @@ final class GuestConversationsTest extends ApiTestCase
         $row = $this->row($this->as($this->owner, 'GET', $this->conversations()), $key);
         self::assertSame('done', $row['section']);
         self::assertSame('Person', Type\shape(['by' => Type\string()], true)->coerce($row['done'])['by']);
+        self::assertSame($row['done'], $this->as($this->owner, 'GET', $this->conversations() . '/' . $key)['done']);
 
         $this->as($this->owner, 'DELETE', $this->conversations() . '/' . $key . '/done');
         self::assertSame('needsYou', $this->row($this->as($this->owner, 'GET', $this->conversations()), $key)['section']);
 
         $this->as($this->owner, 'PUT', $this->conversations() . '/' . $key . '/done');
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:45:00+00:00'));
+        $this->text(self::NUMBER, 'STOP', 'SM-done');
+        $row = $this->row($this->as($this->owner, 'GET', $this->conversations()), $key);
+        self::assertSame('done', $row['section']);
+        self::assertNotNull($row['done']);
+        self::assertSame($row['done'], $this->as($this->owner, 'GET', $this->conversations() . '/' . $key)['done']);
+
         self::mockTime(new DateTimeImmutable('2026-11-21T14:00:00+00:00'));
         $this->mail('emeka@example.test', 'One more thing', 'm-2');
         self::assertSame('needsYou', $this->row($this->as($this->owner, 'GET', $this->conversations()), $key)['section']);
+        self::assertNull($this->as($this->owner, 'GET', $this->conversations() . '/' . $key)['done']);
     }
 
     #[Test]
@@ -560,6 +631,16 @@ final class GuestConversationsTest extends ApiTestCase
         self::assertSame(204, $this->statusCode());
         $list = $this->as($this->owner, 'GET', $this->conversations());
         self::assertSame(['done', 0], [$this->row($list, $key)['section'], $list['notMatched']]);
+        self::assertSame($this->row($list, $key)['done'], $this->as($this->owner, 'GET', $this->conversations() . '/' . $key)['done']);
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T14:00:00+00:00'));
+        $this->mail('unknown@example.test', 'Found it. Is the car park free?', 'next-question');
+        $list = $this->as($this->owner, 'GET', $this->conversations());
+        self::assertSame(['needsYou', 1], [$this->row($list, $key)['section'], $list['notMatched']]);
+        self::assertNull($this->as($this->owner, 'GET', $this->conversations() . '/' . $key)['done']);
+
+        $this->as($this->owner, 'PUT', $path);
+        self::assertSame(204, $this->statusCode());
 
         $this->as($this->owner, 'DELETE', $path);
         self::assertSame(204, $this->statusCode());
@@ -933,6 +1014,7 @@ final class GuestConversationsTest extends ApiTestCase
             $this->phoneQuestion($channel);
             if ('opted_out' === $reason) {
                 if ('sms' === $channel) {
+                    self::mockTime(new DateTimeImmutable('2026-11-21T13:30:00+00:00'));
                     $this->text(self::NUMBER, 'STOP', 'SM-stop');
                 } else {
                     $this->whatsApp('wamid.stop', body: 'STOP');
@@ -950,12 +1032,14 @@ final class GuestConversationsTest extends ApiTestCase
         self::assertSame([$channel], $check['ownChannels']);
         $refused = Type\vec(Type\shape(['reason' => Type\string()], true))->coerce($check['cantBeTold']);
         self::assertSame($reason, $refused[0]['reason']);
+        self::assertSame('sms' === $channel ? '2026-11-21T13:30:00+00:00' : null, $check['smsStopAt']);
         if ('whatsapp' === $channel && 'opted_out' === $reason) {
             self::assertTrue($check['whatsAppSessionOpen']);
         }
         $other = 'email' === $channel ? $this->answerCheck($guest, ['sms']) : $this->answerCheck($guest, ['email']);
         self::assertSame(1, $other['email' === $channel ? 'toldByTexts' : 'toldByEmail']);
         self::assertSame(0, $other['peopleWaiting']);
+        self::assertNull($other['smsStopAt']);
 
         $this->answer($guest);
         $this->work();
@@ -1046,15 +1130,34 @@ final class GuestConversationsTest extends ApiTestCase
     }
 
     #[Test]
-    public function guestEmailsReplyToTheEventsAddress(): void
+    #[TestWith(['en', 'This email cannot take replies.'])]
+    #[TestWith(['es', 'Este correo no admite respuestas.'])]
+    #[TestWith(['fr', 'Cet e-mail ne peut pas recevoir de réponse.'])]
+    #[TestWith(['pt', 'Este e-mail não aceita respostas.'])]
+    public function guestEmailsReplyToTheEventsAddress(string $locale, string $removedSentence): void
     {
-        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $address = 'emeka@example.test';
+        $guest = $this->add('Emeka Nwosu', $address);
+        $record = self::em()->find(Guest::class, $guest) ?? self::fail('no guest');
+        $record->setLanguage($locale);
+        self::em()->flush();
         $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/messages', ['audience' => 'all', 'message' => 'Dinner starts at seven.'], 'to-all');
         self::assertSame(202, $this->statusCode(), Json\encode($this->last()));
         $this->work();
 
         $sent = Vec\values(Vec\filter(self::service(RecordingEmailSender::class)->sent, static fn (array $one): bool => NotificationAudienceKind::Guest === $one['recipient']->kind))[0] ?? self::fail('nothing sent');
-        self::assertSame($this->replyAddress(), $sent['notification']->replyTo);
+        $notice = $sent['notification'];
+        self::assertSame($locale, $sent['recipient']->locale);
+        self::assertStringContainsString(Guest::PAGE_PATH, $notice->body);
+        self::assertStringNotContainsString($removedSentence, $notice->body);
+        if (null !== $notice->html) {
+            self::assertStringNotContainsString($removedSentence, $notice->html);
+        }
+        self::assertSame($this->replyAddress(), $notice->replyTo);
+
+        $mailbox = Str\after(Str\before($notice->replyTo, '@') ?? '', '+') ?? '';
+        self::assertSame(200, $this->mail($address, 'Is there parking?', mailbox: $mailbox));
+        self::assertContains('Is there parking?', Vec\map($this->items($guest), static fn (array $item): mixed => $item['text']));
     }
 
     /** @param array<string, mixed> $payload */

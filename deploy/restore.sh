@@ -25,7 +25,7 @@ if [ -n "${RESTORE_COMPOSE_FILE:-}" ]; then
   image="${RESTORE_IMAGE:?the backup image, built from deploy/backup}"
 else
   export DEPLOY_SHA="$(git -C "$root" rev-parse HEAD)"
-  compose=(docker compose --project-directory "$here" --env-file "$here/.env" -f "$here/compose.yaml")
+  compose=(docker compose --project-directory "$here" --env-file "$here/.env" -f "$here/compose.yaml" --profile backup)
   network=soirely_default
   backup_env=(--env-file "$here/backup.env")
   image="soirely-backup:$DEPLOY_SHA"

@@ -51,6 +51,7 @@ import {
   type ServiceEndedLine,
   type ServiceRoom,
   serverClock,
+  zoneOffsets,
 } from '@soirely/domain';
 
 import {
@@ -80,6 +81,7 @@ import {
   type GuestAskAgain,
   type GuestPage,
   type GuestPageHostMessage,
+  type GuestPageSentMessage,
   type GuestMeals,
   type Headcount,
   type MealAnswer,
@@ -182,6 +184,7 @@ import type {
   GuestMessageList,
   GuestMessageSent,
   TrySmsCheck,
+  GuestMessageWhatsApp,
   ResendCheck,
   HeldMessage,
   PickableGuest,
@@ -223,6 +226,9 @@ import {
   type SeatingPlaceKind,
   type Seating,
   type SeatingArrangement,
+  type SeatingArrangementVersion,
+  confirmedSeatingArrangements,
+  seatingArrangementSave,
   type SeatingItemRef,
   type SeatingRestoredItem,
   type SeatingRoom,
@@ -439,8 +445,11 @@ import {
   type PlanComparison,
   type PlanEnquiryAnswer,
   type PublicPricing,
+  type AgencyConfirmation,
+  type AgencyQuote,
   type UpgradePreview,
   type YearlyPreview,
+  type Plan,
   asPlanComparison,
   asPublicPricing,
   asUpgradePreview,
@@ -931,7 +940,7 @@ export interface Organisation {
   messagesStoppedAt?: string | null;
 }
 
-export type Plan = 'free' | 'enterprise';
+export type { Plan } from './planChange.ts';
 
 export type SubscriptionStatus = 'active' | 'past_due' | 'read_only' | 'cancelled';
 
@@ -3060,8 +3069,17 @@ export class ApiClient {
   }
 
   /** Compare plans (sc-3935), for billing.manage; refused on a contract. */
-  async planComparison(organisationId: string): Promise<PlanComparison> {
-    return asPlanComparison(await this.get<unknown>(this.billingPath(organisationId, 'plans')));
+  async planComparison(
+    organisationId: string,
+    country?: string,
+    signal?: AbortSignal,
+  ): Promise<PlanComparison> {
+    return asPlanComparison(
+      await this.get<unknown>(this.billingPath(organisationId, 'plans'), {
+        ...(country == null ? {} : { query: { country } }),
+        ...(signal == null ? {} : { signal }),
+      }),
+    );
   }
 
   /** Ask an owner: how many owners were emailed the link to Compare plans, which can be none (sc-100169). */
@@ -3296,6 +3314,21 @@ export class ApiClient {
     );
   }
 
+  async agencyPreview(organisationId: string, interval: 'month' | 'year'): Promise<AgencyQuote> {
+    return this.post<AgencyQuote>(this.billingPath(organisationId, 'agency-preview'), { interval });
+  }
+
+  async confirmAgency(
+    organisationId: string,
+    interval: 'month' | 'year',
+    quote: AgencyQuote,
+  ): Promise<AgencyConfirmation> {
+    return this.post<AgencyConfirmation>(this.billingPath(organisationId, 'agency'), {
+      ...quote,
+      interval,
+    });
+  }
+
   /** A pack's hosted checkout (sc-3932), for billing.manage; its credits arrive only by the provider's webhook. */
   async creditPackCheckout(organisationId: string, credits: number): Promise<string> {
     const body = await this.post<{ checkout?: { transactionId?: unknown } }>(
@@ -3333,10 +3366,14 @@ export class ApiClient {
   }
 
   /** The provider's transaction for its hosted checkout (sc-3933); the plan changes only by its webhook. */
-  async planCheckout(organisationId: string, plan: Plan): Promise<string> {
+  async planCheckout(
+    organisationId: string,
+    plan: Plan,
+    interval: 'month' | 'year' = 'month',
+  ): Promise<string> {
     const body = await this.post<{ checkout?: { transactionId?: unknown } }>(
       this.billingPath(organisationId, 'checkout'),
-      { plan, interval: 'month' },
+      { plan, interval },
     );
     const transactionId = body.checkout?.transactionId;
 
@@ -3359,12 +3396,17 @@ export class ApiClient {
   }
 
   /** Downgrade or Cancel plan, at the period's end. */
-  async schedulePlanChange(organisationId: string, plan: Plan): Promise<void> {
-    await this.put(this.billingPath(organisationId, 'scheduled-change'), { plan });
+  async schedulePlanChange(
+    organisationId: string,
+    plan: Plan,
+    interval?: 'month' | 'year',
+  ): Promise<void> {
+    await this.put(this.billingPath(organisationId, 'scheduled-change'), { plan, interval });
   }
 
-  async keepPlan(organisationId: string): Promise<void> {
-    await this.delete(this.billingPath(organisationId, 'scheduled-change'));
+  async keepPlan(organisationId: string, scheduled?: Plan): Promise<void> {
+    const path = this.billingPath(organisationId, 'scheduled-change');
+    await this.delete(scheduled === 'solo' ? `${path}?plan=solo` : path);
   }
 
   /** Tax and invoices' Tax ID (sc-3940), for billing.read. */
@@ -4737,10 +4779,30 @@ export class ApiClient {
   }
 
   /** Moves, turns and resizes, saved all or nothing; 412 with `stale` naming each item a colleague changed since its `version`, and `validation_failed` beside `items[n]` for one left outside the room. */
-  async arrangeSeating(eventId: string, items: SeatingArrangement[]): Promise<Seating> {
-    return this.seatingOf(
-      await this.patch<{ seating?: unknown }>(`${this.seatingPath(eventId)}/furniture`, { items }),
+  async arrangeSeating(
+    eventId: string,
+    items: SeatingArrangement[],
+    token?: string,
+  ): Promise<
+    Seating & { arrangement?: { replayed: boolean; versions: SeatingArrangementVersion[] } }
+  > {
+    const body = await this.patch<{ seating?: unknown; arrangement?: unknown }>(
+      `${this.seatingPath(eventId)}/furniture`,
+      { items },
+      token == null ? undefined : { headers: { 'Idempotency-Key': token } },
     );
+    const seating = this.seatingOf(body);
+    if (body.arrangement == null) return seating;
+    return { ...seating, arrangement: seatingArrangementSave(body.arrangement) };
+  }
+
+  async confirmSeatingArrangements(eventId: string, tokens: string[], signal: AbortSignal) {
+    const body = await this.post<{ seating?: unknown; saves?: unknown }>(
+      `${this.seatingPath(eventId)}/furniture/confirm`,
+      { tokens },
+      { signal },
+    );
+    return { seating: this.seatingOf(body), saves: confirmedSeatingArrangements(body.saves) };
   }
 
   /** Renames tables in one step, all or nothing (sc-4717's Renumber); `validation_failed` beside `items[n].name` for a name a table outside the step keeps, 412 with `stale` as for a move. */
@@ -5838,6 +5900,14 @@ export class ApiClient {
     );
   }
 
+  /** Reminders to answer also by SMS (sc-163997): 403 without messages.manage, 409 `event_state_invalid` while a draft. */
+  async switchAnswerReminderTexts(eventId: string, on: boolean): Promise<AutomaticMessages> {
+    return this.put<AutomaticMessages>(
+      `/api/events/${encodeURIComponent(eventId)}/automatic-messages/reminders/texts`,
+      { on },
+    );
+  }
+
   /** Before you come on or off (sc-4329): 403 without messages.manage, 409 `event_state_invalid` while a draft. */
   async switchBeforeYouCome(eventId: string, on: boolean): Promise<AutomaticMessages> {
     return this.put<AutomaticMessages>(
@@ -5866,6 +5936,15 @@ export class ApiClient {
     );
 
     return body.message;
+  }
+
+  /** Tell on WhatsApp's numbers and texts (sc-115363); 403 without guests.manage, 409 on an event that can't send. */
+  async guestMessageWhatsApp(eventId: string, messageId: string): Promise<GuestMessageWhatsApp> {
+    const body = await this.get<{ guests: GuestMessageWhatsApp }>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/whatsapp`,
+    );
+
+    return body.guests;
   }
 
   /** Mark as told in person (sc-3966): it sends nothing, so it works on an event that can't send; 403 without messages.manage. */
@@ -6030,10 +6109,16 @@ export class ApiClient {
     eventId: string,
     key: string,
     rates: string | null = null,
+    remindersBySms = false,
   ): Promise<GuestMessageSent> {
     return this.post<GuestMessageSent>(
       this.messagesPath(eventId),
-      { ...INVITATION_OFFER, goes: 'now', ...(rates == null ? {} : { rates }) },
+      {
+        ...INVITATION_OFFER,
+        goes: 'now',
+        ...(rates == null ? {} : { rates }),
+        ...(remindersBySms ? { remindersBySms } : {}),
+      },
       { headers: { 'Idempotency-Key': key } },
     );
   }
@@ -8484,8 +8569,11 @@ export class ApiClient {
     );
   }
 
-  async sendGuestPageMessage(token: string, body: string): Promise<{ receivedAt: string }> {
-    return this.post<{ receivedAt: string }>(
+  async sendGuestPageMessage(
+    token: string,
+    body: string,
+  ): Promise<{ id?: string; receivedAt: string }> {
+    return this.post<{ id?: string; receivedAt: string }>(
       '/api/guest-links/messages',
       { token, body },
       { anonymous: true },
@@ -10614,12 +10702,11 @@ function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
     'name',
     'startsAt',
     'endsAt',
-    'timeZone',
     'currency',
     'createdAt',
   ] as const;
 
-  const dayCount = candidate.dayCount;
+  const { dayCount, timeZone } = candidate;
   const cover = candidate.cover === null ? null : asEventCover(candidate.cover);
   const venue = candidate.venue === null ? null : asEventVenue(candidate.venue);
   const arrivalNote = candidate.arrivalNote;
@@ -10676,7 +10763,7 @@ function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
     status,
     startsAt: candidate.startsAt as string,
     endsAt: candidate.endsAt as string,
-    timeZone: candidate.timeZone as string,
+    timeZone: typeof timeZone === 'string' && zoneOffsets(timeZone) != null ? timeZone : 'UTC',
     dayCount,
     currency: candidate.currency as string,
     cover,
@@ -10744,6 +10831,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
     language,
     programme,
     hostMessages,
+    guestMessages,
     canWrite,
     seating,
     checkInCode,
@@ -10849,6 +10937,9 @@ function asGuestPage(raw: unknown): GuestPage | null {
     hostMessages: Array.isArray(hostMessages)
       ? hostMessages.map(asGuestPageHostMessage).filter((one) => one != null)
       : [],
+    guestMessages: Array.isArray(guestMessages)
+      ? guestMessages.map(asGuestPageSentMessage).filter((one) => one != null)
+      : [],
     seating: asGuestSeating(seating),
     checkInCode: door == null ? null : { code: door.code as string, qrSvg: door.qrSvg as string },
     meals: asGuestMeals(meals),
@@ -10859,6 +10950,20 @@ function asGuestPage(raw: unknown): GuestPage | null {
         (whatsApp as { offered?: unknown }).offered === true,
     },
   };
+}
+
+function asGuestPageSentMessage(raw: unknown): GuestPageSentMessage | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+  const { id, at, text } = raw as Record<string, unknown>;
+  if (
+    typeof id !== 'string' ||
+    typeof at !== 'string' ||
+    !Number.isFinite(Date.parse(at)) ||
+    typeof text !== 'string'
+  )
+    return null;
+
+  return { id, at, text };
 }
 
 function asGuestPageHostMessage(raw: unknown): GuestPageHostMessage | null {
