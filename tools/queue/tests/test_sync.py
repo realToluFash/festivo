@@ -119,6 +119,18 @@ class Since(unittest.TestCase):
         self.assertIn("archived " + self.at(NOW - sync.INBOX_DAYS * 86400), shortcut.searches)
         self.assertTrue(store.story(db, 7)["archived"])
 
+    def test_a_whole_sync_after_a_whole_one_reads_from_it_less_overlap(self):
+        db = store.connect(":memory:")
+        self.since(db, NOW)
+        later = NOW + sync.FULL_EVERY_SECONDS
+        self.assertEqual(self.since(db, later), [self.at(NOW - sync.OVERLAP_SECONDS)])
+
+    def test_a_whole_sync_reads_no_further_back_than_fourteen_days(self):
+        db = store.connect(":memory:")
+        self.since(db, NOW)
+        later = NOW + 30 * 86400
+        self.assertEqual(self.since(db, later), [self.at(later - sync.INBOX_DAYS * 86400)])
+
     def test_never_further_back_than_a_day_between_full_syncs(self):
         db = store.connect(":memory:")
         store.set_meta(db, "full_at", NOW)
