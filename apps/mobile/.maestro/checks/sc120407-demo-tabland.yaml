@@ -1,0 +1,67 @@
+# sc-120407 (tablet landscape, via the harness's /landscape; detail-pane swipe): the app's Design demo, each state the story names, one shot each.
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/landscape'
+- extendedWaitUntil: { visible: { text: '{{t:calendar.today}}' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- openLink: ${METRO_URL}/--/demo/settings/organisation?state=leaveChecking&as=member
+- extendedWaitUntil: { visible: { text: '{{t:ownership.title}}|Leave Ire Events.*' }, timeout: 45000 }
+- swipe: { start: '75%, 80%', end: '75%, 35%', duration: 600 }
+- extendedWaitUntil: { visible: { text: '{{t:handover.checkingYou}}' }, timeout: 10000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/shot?name=leave-checking'
+- openLink: ${METRO_URL}/--/demo/settings/organisation?state=leaveLoadFailed&as=member
+- extendedWaitUntil: { visible: { text: '{{t:handover.notLoadedYou}}.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/shot?name=leave-failed'
+- openLink: ${METRO_URL}/--/demo/settings/organisation?state=leaveNoWork&as=member
+- extendedWaitUntil: { visible: { id: 'organisation.leave.confirm' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/shot?name=leave-nowork'
+- openLink: ${METRO_URL}/--/demo/settings/organisation?state=leaveOne&as=member
+- extendedWaitUntil: { visible: { text: '{{t:handover.youLead_one}}.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/shot?name=leave-one'
+- openLink: ${METRO_URL}/--/demo/settings/members?state=removeChecking
+- extendedWaitUntil: { visible: { text: '{{t:settings.members}}' }, timeout: 45000 }
+- swipe: { start: '75%, 80%', end: '75%, 35%', duration: 600 }
+- extendedWaitUntil: { visible: { text: '{{t:handover.checking}}' }, timeout: 10000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/shot?name=remove-checking'
+- openLink: ${METRO_URL}/--/demo/settings/members?state=handoverLoadFailed
+- extendedWaitUntil: { visible: { text: '{{t:handover.notLoaded}}.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/shot?name=remove-failed'
+- openLink: ${METRO_URL}/--/demo/settings/members?state=removingNoWork
+- extendedWaitUntil: { visible: { id: 'members.remove.confirm' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/shot?name=remove-nowork'
+- openLink: ${METRO_URL}/--/demo/settings/members?state=handoverOne
+- extendedWaitUntil: { visible: { text: '{{t:handover.leads_one}}.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/shot?name=remove-one'
