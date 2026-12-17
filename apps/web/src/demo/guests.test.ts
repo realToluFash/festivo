@@ -312,6 +312,20 @@ describe('erased companions are places without names (sc-184191)', () => {
     expect(saved?.companions[2]).toMatchObject({ id: 'tariq-hassan-c3', erased: true, name: null });
   });
 
+  it('reopens Edit at 1 of 4 named after a blank place is added and saved (sc-185659)', () => {
+    const before = valuesOf(holder('tariq-hassan'));
+    const values = { ...before, companions: [...before.companions, { id: null, name: '' }] };
+    const saved = saveGuest(list, 'tariq-hassan', values, '2026-12-17').find(
+      (one) => one.id === 'tariq-hassan',
+    );
+    if (saved == null) throw new Error('tariq-hassan');
+    const reopened = valuesOf(saved);
+
+    expect(reopened.companions).toHaveLength(4);
+    expect(namedIn(reopened.companions)).toBe(1);
+    expect(reopened.companions[2]).toMatchObject({ name: '', erased: true });
+  });
+
   it('opens Edit on both households as states', () => {
     expect(guestsStart('erasedPlacesEdit', new URLSearchParams()).pane).toMatchObject({
       kind: 'edit',
