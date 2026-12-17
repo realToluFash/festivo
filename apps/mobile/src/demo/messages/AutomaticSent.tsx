@@ -10,7 +10,7 @@ import { meshFor } from '../../kit/today.ts';
 import { Glyph as Paths } from '../queue/QueueParts.tsx';
 import { AW, CLOCK, SENT_WORDS } from './AutomaticModel.ts';
 import type { Parts } from './Conversation.tsx';
-import { autoSentHead, autoSentOf as sentOf } from './AutoSentBoth.ts';
+import { type AutoBoth, autoSentHead, autoSentOf as sentOf } from './AutoSentBoth.ts';
 import { type BeforeCase, type BeforeInset, beforeSentOf } from './BeforeSent.ts';
 import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
 import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
@@ -36,7 +36,7 @@ export function AutoTile({ side = 40 }: { side?: number }) {
 export const AUTO_SENT_TITLE = say.automaticRow(AW.reminders);
 
 /** Opened: a sent record with no body and no composer, its reach and every guest's delivery by name, as the web's `AutomaticSent`; `both` when it went by email and by SMS (sc-112821). A day's Before you come opens on its Who it reached instead (sc-159881). */
-export function autoSentParts(loading: boolean, both = false): Parts {
+export function autoSentParts(loading: boolean, both: AutoBoth = false): Parts {
   return {
     title: AUTO_SENT_TITLE,
     titleLines: 2,
@@ -56,7 +56,7 @@ export function AutoSentPage({
 }: {
   phone: boolean;
   loading: boolean;
-  both: boolean;
+  both: AutoBoth;
   headRef: RefObject<TextHandle | null>;
 }) {
   const page = (
@@ -81,7 +81,7 @@ export function AutoSentPage({
 
 type Reach = ReturnType<typeof sentOf>;
 
-function AutoSentStream({ loading, both }: { loading: boolean; both: boolean }) {
+function AutoSentStream({ loading, both }: { loading: boolean; both: AutoBoth }) {
   const reach = sentOf(both);
   const sum = say.reached(reach.reached, reach.of);
 

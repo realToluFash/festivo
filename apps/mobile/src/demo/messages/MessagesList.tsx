@@ -201,7 +201,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
         ...(m.autoBefore == null
           ? {
               title: AUTO_SENT_TITLE,
-              line: autoSentLine(m.autoBoth === true),
+              line: autoSentLine(m.autoBoth ?? false),
               time: AUTO_SENT.row,
             }
           : {

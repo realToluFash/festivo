@@ -108,21 +108,71 @@ export const AUTO_SENT_BOTH = {
   ] as readonly AutoGroup[],
 } as const;
 
-/** The send as opened: by email alone (sc-3974), or by email and by SMS (sc-112821). */
-export const autoSentOf = (both: boolean) => (both ? AUTO_SENT_BOTH : AUTO_SENT);
+const whatsAppAt = (at: string): ReachLine => ({
+  mark: 'delivered',
+  word: say.where(CHANNEL_WORD.wa, W.delivered),
+  reason: at,
+});
+const WHATSAPP_HELD: ReachLine = {
+  mark: 'sending',
+  word: say.where(CHANNEL_WORD.wa, W.heldForCredits),
+};
+const WHATSAPP_TOO_LATE: ReachLine = {
+  mark: 'notsent',
+  word: say.where(CHANNEL_WORD.wa, W.tooLate),
+};
+
+/** sc-181859: the reached guests invited by WhatsApp, the same as the web's `WHATSAPP_LINES`. */
+const WHATSAPP_LINES: Readonly<Record<string, readonly ReachLine[]>> = {
+  ...BOTH_LINES,
+  'Gabriel Mendes': [whatsAppAt('10:01')],
+  'Kwame Mensah': [emailAt('10:00'), whatsAppAt('10:01')],
+  'Lucía Ortega': [emailAt('10:00'), WHATSAPP_HELD],
+  'Pedro Santos': [emailAt('10:00'), WHATSAPP_TOO_LATE],
+};
+
+/** sc-181859: the same day with Reminders to answer's WhatsApp setting on, the web's `AUTO_SENT_WHATSAPP`: waiting for credits is Held: waiting for credits, a task closed first is Not sent: too late (pm, #188603). */
+export const AUTO_SENT_WHATSAPP = {
+  ...AUTO_SENT_BOTH,
+  groups: [
+    { word: W.inProgress, people: [one('Valentina Restrepo', [SMS_WAITING])] },
+    { word: W.held, people: [one('Ana Pereira', [WHATSAPP_HELD])] },
+    { word: W.failedReceipt, people: [one('Rafael Costa', [smsFailed('30003')])] },
+    { word: W.notSent, people: [one('Mei Lin Chen', [WHATSAPP_TOO_LATE])] },
+    {
+      word: W.cantBeTold,
+      people: [
+        one('Joaquín Ruiz', [{ mark: 'none', word: CHANNEL_WORD.email, reason: W.noEmail }]),
+      ],
+    },
+    {
+      word: W.reachedWord,
+      people: REACHED.map((name, index) =>
+        one(name, WHATSAPP_LINES[name] ?? [emailAt(`10:0${index % 3}`)]),
+      ),
+    },
+  ] as readonly AutoGroup[],
+} as const;
+
+/** By email alone (false), by email and by SMS (true, sc-112821), or by WhatsApp too ('whatsApp', sc-181859). */
+export type AutoBoth = boolean | 'whatsApp';
+
+/** The send as opened: by email alone (sc-3974), by email and by SMS (sc-112821), or by WhatsApp too (sc-181859). */
+export const autoSentOf = (both: AutoBoth) =>
+  both === 'whatsApp' ? AUTO_SENT_WHATSAPP : both ? AUTO_SENT_BOTH : AUTO_SENT;
 
 /** The channels the send went by, as a manual send's head names them (sc-112821). */
-export const autoSentChannels = (both: boolean): string =>
-  channelsWords(both ? ['email', 'sms'] : ['email']);
+export const autoSentChannels = (both: AutoBoth): string =>
+  channelsWords(both === 'whatsApp' ? ['email', 'sms', 'wa'] : both ? ['email', 'sms'] : ['email']);
 
-export function autoSentHead(both = false): string {
+export function autoSentHead(both: AutoBoth = false): string {
   const sent = autoSentOf(both);
 
   return `${autoSentChannels(both)} · ${sent.day}, ${sent.at}`;
 }
 
 /** A day's Reminders to answer as its row reads it (sc-3974, #108088): no tag, so it never waits in Needs you. */
-export function autoSentLine(both = false): string {
+export function autoSentLine(both: AutoBoth = false): string {
   const sent = autoSentOf(both);
 
   return `${autoSentChannels(both)} · ${say.reached(sent.reached, sent.of)}`;
