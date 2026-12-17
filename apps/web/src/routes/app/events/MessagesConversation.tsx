@@ -14,7 +14,6 @@ import {
   DELIVERY_STATE_KEY,
   dayLineWords,
   formatEventClock,
-  formatTimeOfDay,
   matchEmailHint,
   moveSenderHint,
   conversationNoticeNotSentKey,
@@ -27,7 +26,7 @@ import { api } from '../../../api.ts';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Dialog } from '../../../components/SettingsParts.tsx';
-import { currentLocale, dateLocale } from '../../../i18n/index.ts';
+import { currentLocale } from '../../../i18n/index.ts';
 import { newestMarkedInView } from '../../../newestInView.ts';
 import { offButton } from '../../../offButton.ts';
 import { useServerNow } from '../../../serverNow.ts';
@@ -402,7 +401,9 @@ function Item({
       ? null
       : item.pageSeenAt === null
         ? t('eventMessages.pageNotSeen')
-        : t('eventMessages.pageSeenAt', { time: formatTimeOfDay(item.pageSeenAt, dateLocale()) });
+        : t('eventMessages.pageSeenAt', {
+            time: formatEventClock(item.pageSeenAt, timeZone, currentLocale()),
+          });
 
   if (item.notice != null)
     return (

@@ -8539,10 +8539,14 @@ describe('Guest conversation review cases (sc-3976)', () => {
   });
   const stream = () => within(screen.getByRole('log', { name: guest.name }));
 
-  function openGuest(answers: Record<string, Answer>, channels: string[]) {
+  function openGuest(
+    answers: Record<string, Answer>,
+    channels: string[],
+    event: Record<string, unknown> = {},
+  ) {
     return onMessages(
       { [guestPath]: () => json({ ...guest, noticeChannels: channels }), ...answers },
-      {},
+      event,
       null,
       '/app/events/ev_1/messages?guest=g_1',
     );
@@ -8597,7 +8601,7 @@ describe('Guest conversation review cases (sc-3976)', () => {
     }
   });
 
-  it('shows the first look below a page-only answer without a notice line', async () => {
+  it('shows the first look in the event zone below a page-only answer', async () => {
     openGuest(
       {
         [guestPath]: () =>
@@ -8618,12 +8622,13 @@ describe('Guest conversation review cases (sc-3976)', () => {
         [checkPath]: () => json({ ...check, channels: [] }),
       },
       [],
+      { timeZone: 'Asia/Kathmandu' },
     );
 
     const answer = (await screen.findByText(draft)).closest('li')!;
     expect(Array.from(answer.querySelectorAll('.mg-meta'), (line) => line.textContent)).toEqual([
-      expect.stringMatching(/^On their page·Ana Silva ·/u),
-      expect.stringMatching(/^Seen \d{2}:11$/u),
+      'On their page·Ana Silva · 18:45',
+      'Seen 18:56',
     ]);
   });
 
@@ -9452,7 +9457,7 @@ describe('Who it reached, per person (sc-3966)', () => {
     );
   });
 
-  it('shows receipt times in the event zone and omits times from unsuccessful deliveries', async () => {
+  it('shows receipt and Seen times in the event zone and omits times from unsuccessful deliveries', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-10-26T23:30:00Z'));
     try {
@@ -9461,6 +9466,7 @@ describe('Who it reached, per person (sc-3966)', () => {
           json({
             message: {
               ...sentWith({}),
+              pageSeen: { g_ada: '2026-10-26T23:25:00Z' },
               deliveries: [
                 {
                   ...line('g_ada', 'Ada Obi', 'delivered'),
@@ -9480,6 +9486,9 @@ describe('Who it reached, per person (sc-3966)', () => {
         screen.getByText(name).closest('li')?.querySelector('.mg-person-lines > li')?.textContent;
 
       expect(text('Ada Obi')).toBe('Email · Delivered · 00:21');
+      expect(
+        within(screen.getByText('Ada Obi').closest('li')!).getByText('Seen 00:25'),
+      ).toBeTruthy();
       expect(text('Kemi Bello')).toMatch(/^Email · Reported as spam · .+16:00$/u);
       expect(text('Olu Bello')).not.toMatch(/\d{2}:\d{2}/u);
       expect(text('Sophie Laurent')).toBe('Email · Not sent · Unsubscribed');

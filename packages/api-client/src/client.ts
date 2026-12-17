@@ -80,6 +80,7 @@ import {
   type GuestAskAgain,
   type GuestPage,
   type GuestPageHostMessage,
+  type GuestPageSentMessage,
   type GuestMeals,
   type Headcount,
   type MealAnswer,
@@ -8544,8 +8545,11 @@ export class ApiClient {
     );
   }
 
-  async sendGuestPageMessage(token: string, body: string): Promise<{ receivedAt: string }> {
-    return this.post<{ receivedAt: string }>(
+  async sendGuestPageMessage(
+    token: string,
+    body: string,
+  ): Promise<{ id?: string; receivedAt: string }> {
+    return this.post<{ id?: string; receivedAt: string }>(
       '/api/guest-links/messages',
       { token, body },
       { anonymous: true },
@@ -10804,6 +10808,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
     language,
     programme,
     hostMessages,
+    guestMessages,
     canWrite,
     seating,
     checkInCode,
@@ -10909,6 +10914,9 @@ function asGuestPage(raw: unknown): GuestPage | null {
     hostMessages: Array.isArray(hostMessages)
       ? hostMessages.map(asGuestPageHostMessage).filter((one) => one != null)
       : [],
+    guestMessages: Array.isArray(guestMessages)
+      ? guestMessages.map(asGuestPageSentMessage).filter((one) => one != null)
+      : [],
     seating: asGuestSeating(seating),
     checkInCode: door == null ? null : { code: door.code as string, qrSvg: door.qrSvg as string },
     meals: asGuestMeals(meals),
@@ -10919,6 +10927,20 @@ function asGuestPage(raw: unknown): GuestPage | null {
         (whatsApp as { offered?: unknown }).offered === true,
     },
   };
+}
+
+function asGuestPageSentMessage(raw: unknown): GuestPageSentMessage | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+  const { id, at, text } = raw as Record<string, unknown>;
+  if (
+    typeof id !== 'string' ||
+    typeof at !== 'string' ||
+    !Number.isFinite(Date.parse(at)) ||
+    typeof text !== 'string'
+  )
+    return null;
+
+  return { id, at, text };
 }
 
 function asGuestPageHostMessage(raw: unknown): GuestPageHostMessage | null {

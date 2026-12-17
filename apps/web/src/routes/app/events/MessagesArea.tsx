@@ -93,7 +93,6 @@ import {
   receiptGroups,
   type Show,
   type WhoItReached,
-  formatTimeOfDay,
   showAfter,
   addressFixesOf,
   emailFailed,
@@ -140,7 +139,7 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { STOPPED_FOCUS, StoppedNotice, StoppedSlot } from '../../../components/MessagesStopped.tsx';
 import { SearchField } from '../../../components/SearchField.tsx';
 import { Menu, Tag } from '../../../components/SettingsParts.tsx';
-import { currentLocale, dateLocale } from '../../../i18n/index.ts';
+import { currentLocale } from '../../../i18n/index.ts';
 import {
   refusalWords as stoppedRefusalWords,
   stoppedAtOf,
@@ -6496,7 +6495,11 @@ function ReachedList({
                                 {seenAt == null
                                   ? t('eventMessages.pageNotSeen')
                                   : t('eventMessages.pageSeenAt', {
-                                      time: formatTimeOfDay(seenAt, dateLocale()),
+                                      time: formatEventClock(
+                                        seenAt,
+                                        desk.event.timeZone,
+                                        currentLocale(),
+                                      ),
                                     })}
                               </span>
                             </li>
