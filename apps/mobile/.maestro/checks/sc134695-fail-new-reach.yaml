@@ -1,7 +1,7 @@
 # sc-134695: after New's Send fails with the keyboard up on a phone, can the host reach the line and the buttons by scrolling the check. Needs ${METRO_URL}, ${EV1}, ${MODE}.
 appId: host.exp.Exponent
 ---
-- evalScript: ${http.get(PROXY_URL + '/set/pass')}
+- evalScript: ${http.get(PROXY_URL + '/__qa/mode/off')}
 - openLink: ${METRO_URL}/--/events/${EV1}?area=messages
 - extendedWaitUntil: { visible: { id: messages.mini }, timeout: 40000 }
 - tapOn: { id: messages.mini }
@@ -11,7 +11,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: messages.check.go }, timeout: 30000 }
 - scrollUntilVisible: { element: { id: messages.check.change }, timeout: 10000 }
 - extendedWaitUntil: { visible: { id: messages.check.go, enabled: true }, timeout: 20000 }
-- evalScript: ${http.get(PROXY_URL + '/set/' + MODE)}
+- evalScript: ${http.get(PROXY_URL + '/__qa/mode/' + MODE)}
 - tapOn: { id: messages.check.go }
 - extendedWaitUntil: { visible: { id: messages.check.notSent }, timeout: 30000 }
 - waitForAnimationToEnd
@@ -23,4 +23,4 @@ appId: host.exp.Exponent
 - swipe: { start: '50%, 45%', end: '50%, 25%', duration: 600 }
 - assertVisible: { id: messages.check }
 - takeScreenshot: reach-2-${MODE}
-- evalScript: ${http.get(PROXY_URL + '/set/pass')}
+- evalScript: ${http.get(PROXY_URL + '/__qa/mode/off')}

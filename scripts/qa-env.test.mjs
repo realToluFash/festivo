@@ -182,6 +182,7 @@ import {
   expoSdkMajor,
   flowUrls,
   proxyArgs,
+  isProxy,
   forAndroid,
   openIntent,
   linkIntent,
@@ -8017,5 +8018,25 @@ describe('qa-env proxy', () => {
     expect(args).toContain(urls.api);
     expect(args[args.indexOf('--port') + 1]).toBe('33491');
     expect(qaConfig(1).urls.proxy).not.toBe(urls.proxy);
+  });
+
+  it('has no proxy on the lan stack, whose offset passes the last port, and sends no PROXY_URL', () => {
+    const { urls } = qaConfig('lan', '192.168.1.5');
+    expect(urls.proxy).toBeNull();
+    expect(flowUrls(urls)).not.toHaveProperty('PROXY_URL');
+  });
+
+  it('keeps every stack it does serve under the last port', () => {
+    for (const tester of TESTERS) {
+      expect(Number(new URL(qaConfig(tester).urls.proxy).port)).toBeLessThanOrEqual(65535);
+    }
+  });
+
+  it('takes a pid for the proxy only while its command line says so', () => {
+    const proxy = () => 'node /qa/scripts/qa-slow-proxy.mjs --target http://x';
+    expect(isProxy(4242, proxy)).toBe(true);
+    expect(isProxy(4242, () => 'node metro.js')).toBe(false);
+    expect(isProxy(4242, () => '')).toBe(false);
+    expect(isProxy(Number.NaN, proxy)).toBe(false);
   });
 });

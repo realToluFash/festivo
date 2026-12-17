@@ -46,7 +46,10 @@ export const DEVELOPMENT_PORTS = {
 };
 
 // The failure proxy `qa-env proxy` runs: 13491 on the development stack, up by the stack's offset.
+// The lan stack's offset takes it past the last port, so that stack has no proxy.
 export const PROXY_BASE_PORT = 13491;
+const proxyPortFor = (offset) =>
+  PROXY_BASE_PORT + offset <= 65535 ? PROXY_BASE_PORT + offset : null;
 
 export const SHARED_PROJECT = 'soirely-shared';
 export const SHARED_OIDC_PORTS = { developers: 8189, testers: 8190 };
@@ -123,7 +126,7 @@ export function stackConfig(
     mercure: `${HOST}:${ports.MERCURE_PORT}/.well-known/mercure`,
     metro: `exp://${address}:${ports.METRO_PORT}`,
     oidc: `${HOST}:${ports.OIDC_PORT}`,
-    proxy: `${PLAIN}:${PROXY_BASE_PORT + offset}`,
+    proxy: proxyPortFor(offset) === null ? null : `${PLAIN}:${proxyPortFor(offset)}`,
   };
   const browser = {
     api: `${BROWSER}:${ports.API_PORT}`,
@@ -1168,7 +1171,7 @@ export const flowUrls = (urls) => ({
   SMOCKER_URL: urls.smocker,
   API_URL: urls.api,
   WEB_URL: urls.web,
-  PROXY_URL: urls.proxy,
+  ...(urls.proxy ? { PROXY_URL: urls.proxy } : {}),
 });
 
 // Android's package is lower case, and every flow, an old commit's included, names iOS's.
@@ -3323,7 +3326,10 @@ export function qrPng(modules, scale = 8, margin = 4) {
 async function serve() {
   const root = qaWorktree();
   assertQaStack(root);
-  const env = bundlerEnv({ PATH: process.env.PATH, HOME: homedir() }, CONFIG.app);
+  const env = bundlerEnv(
+    { PATH: process.env.PATH, HOME: homedir(), ...proxyEnv(root) },
+    CONFIG.app,
+  );
   const npx = join(dirname(process.execPath), 'npx');
 
   step('The bundler, left running');
@@ -3337,7 +3343,7 @@ async function serve() {
   if (CONFIG.android) {
     const android = CONFIG.android;
     const androidEnv = bundlerEnv(
-      { PATH: process.env.PATH, HOME: homedir() },
+      { PATH: process.env.PATH, HOME: homedir(), ...proxyEnv(root) },
       { ...CONFIG.app, ...android.app },
     );
     const started = await serveBundler(root, npx, androidEnv, android.ports.METRO_PORT, '-android');
@@ -3553,7 +3559,7 @@ export async function reversePorts(
   {
     see = seeRemoteEmulator,
     adb = (args) => adbOut(tools, args),
-    ports = reversedPorts(CONFIG.ports),
+    ports = reversedPorts(CONFIG.ports, proxyEnv(qaWorktree())),
     wait = pause,
   } = {},
 ) {
@@ -7884,39 +7890,57 @@ export function proxyArgs(urls, root) {
   ];
 }
 
+const psArgs = (pid) =>
+  spawnSync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).stdout;
+
+// The pid file outlives the process: a pid is the proxy's only while its command line says so.
+export function isProxy(pid, args = psArgs) {
+  return Number.isInteger(pid) && pid > 0 && String(args(pid)).includes('qa-slow-proxy.mjs');
+}
+
+function proxyPid(root) {
+  const file = join(root, '.qa/proxy.pid');
+  if (!existsSync(file)) return null;
+  const pid = Number(readFileSync(file, 'utf8'));
+  return isProxy(pid) ? pid : null;
+}
+
+// What the bundler and the reversed ports are told while this stack's proxy is running.
+function proxyEnv(root) {
+  return CONFIG.urls.proxy && proxyPid(root) !== null ? { QA_API_URL: CONFIG.urls.proxy } : {};
+}
+
 async function proxy([action = 'status']) {
   const root = qaWorktree();
   const pidFile = join(root, '.qa/proxy.pid');
   const url = CONFIG.urls.proxy;
-  const pid = () => (existsSync(pidFile) ? Number(readFileSync(pidFile, 'utf8')) : null);
-  const alive = (n) => {
-    try {
-      process.kill(n, 0);
-      return true;
-    } catch {
-      return false;
-    }
-  };
+  if (!url) {
+    throw new Error(`the ${CONFIG.project} stack has no proxy: its port would pass 65535`);
+  }
   const answers = async () => {
     try {
-      return (await fetch(`${url}/set/pass`, { signal: AbortSignal.timeout(2000) })).ok;
+      return (await fetch(`${url}/__qa/mode/off`, { signal: AbortSignal.timeout(2000) })).ok;
     } catch {
       return false;
     }
   };
+  const stopRunning = () => {
+    const pid = proxyPid(root);
+    if (pid !== null) process.kill(-pid, 'SIGTERM');
+    rmSync(pidFile, { force: true });
+  };
   if (action === 'status') {
-    const up = pid() !== null && alive(pid()) && (await answers());
+    const up = proxyPid(root) !== null && (await answers());
     console.log(up ? `proxy up at ${url}, reaching ${CONFIG.urls.api}` : 'proxy not running');
     return;
   }
   if (action === 'stop') {
-    if (pid() !== null && alive(pid())) process.kill(-pid(), 'SIGTERM');
-    rmSync(pidFile, { force: true });
+    stopRunning();
     console.log('proxy stopped');
     return;
   }
   if (action !== 'start') throw new Error(`proxy ${action}: one of start, stop, status`);
-  if (pid() !== null && alive(pid())) process.kill(-pid(), 'SIGTERM');
+  stopRunning();
   mkdirSync(join(root, '.qa'), { recursive: true });
   const log = openSync(join(root, '.qa/proxy.log'), 'a');
   const child = spawn(process.execPath, proxyArgs(CONFIG.urls, root), {
@@ -7930,7 +7954,7 @@ async function proxy([action = 'status']) {
   for (let i = 0; i < 20 && !(await answers()); i++) await pause(250);
   if (!(await answers())) throw new Error(`the proxy did not answer at ${url}: see .qa/proxy.log`);
   console.log(
-    `proxy up at ${url} → ${CONFIG.urls.api}\nPoint the app at it: QA_API_URL=${url} qa-env serve\nFlows switch it with ${'${PROXY_URL}'}/set/<pass|delay|delay8|offline|500|403|404|409>\nTo stop it: qa-env proxy stop`,
+    `proxy up at ${url} → ${CONFIG.urls.api}\nRestart the bundler with qa-env serve: it points the app at the proxy while the proxy runs.\nFlows switch it with ${'${PROXY_URL}'}/__qa/mode/<off|delay:<ms>|drop|status:<code>>\nTo stop it: qa-env proxy stop`,
   );
 }
 

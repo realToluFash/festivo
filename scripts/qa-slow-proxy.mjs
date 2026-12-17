@@ -16,15 +16,6 @@ export function drops(method, url, pattern) {
   return pattern.test(`${method} ${new URL(url, 'http://proxy').pathname}`);
 }
 
-// The names the sc134695 checks switch by: pass, delay, delay8, offline, or an error status.
-export function namedMode(name) {
-  if (name === 'pass') return { off: true };
-  if (name === 'delay') return { delay: 2000 };
-  if (name === 'delay8') return { delay: 8000 };
-  if (name === 'offline') return { drop: true };
-  return /^[1-5]\d\d$/.test(name) ? { status: Number(name) } : undefined;
-}
-
 export function holdMode(text) {
   if (text === 'off') return { off: true };
   if (text === 'drop') return { drop: true };
@@ -85,19 +76,6 @@ export function startProxy({
         );
       }
       mode = next ?? undefined;
-      res.writeHead(200);
-      return res.end('ok');
-    }
-
-    const named = /^\/set\/([^/?]+)$/.exec(req.url ?? '');
-    if (named) {
-      req.resume();
-      const next = namedMode(decodeURIComponent(named[1]));
-      if (next === undefined) {
-        res.writeHead(400);
-        return res.end('qa-slow-proxy: mode is pass, delay, delay8, offline or a status code\n');
-      }
-      mode = next;
       res.writeHead(200);
       return res.end('ok');
     }
