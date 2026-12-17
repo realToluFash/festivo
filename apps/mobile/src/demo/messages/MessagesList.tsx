@@ -49,17 +49,8 @@ import {
   sameOpen,
   sectionsOf,
 } from './MessagesModel.ts';
-import {
-  NOW,
-  PARKING,
-  READER,
-  SAMPLE_EVENT_ID,
-  DAYS,
-  RECEIPTS,
-  AUTO_SENT,
-} from './MessagesSample.ts';
+import { NOW, PARKING, READER, SAMPLE_EVENT_ID, DAYS, AUTO_SENT } from './MessagesSample.ts';
 import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
-import { parkingReachOf } from './ReasonsSample.ts';
 import { STW } from './SoirelyStop.ts';
 import { addressesHidden, caseFor, guestOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
@@ -69,7 +60,7 @@ import { AUTO_SENT_TITLE, AutoTile } from './AutomaticSent.tsx';
 import { HW } from './Held.ts';
 import { autoSentLine } from './AutoSentBoth.ts';
 import { beforeSentOf } from './BeforeSent.ts';
-import { inviteRowLineOf, manyRowLineOf, reachViewOf } from './Reach.ts';
+import { inviteRowLineOf, manyRowLineOf, manyRowMissedOf, reachViewOf } from './Reach.ts';
 
 export type { RowId };
 
@@ -233,8 +224,8 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
         time: rowDay(DAYS.parking, '', locale),
         lead: <GroupTile />,
         tag:
-          m.manyDone.parking == null
-            ? { kind: 'waiting', word: say.notReached(parkingReachOf(m.sample).notReached) }
+          m.manyDone.parking == null && manyRowMissedOf(m, 'parking') > 0
+            ? { kind: 'waiting', word: say.notReached(manyRowMissedOf(m, 'parking')) }
             : undefined,
       };
     if (id.key === 'receipts')
@@ -244,8 +235,8 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
         time: rowDay(DAYS.parking, '', locale),
         lead: <GroupTile />,
         tag:
-          m.manyDone.receipts == null
-            ? { kind: 'waiting', word: say.notReached(RECEIPTS.cant) }
+          m.manyDone.receipts == null && manyRowMissedOf(m, 'receipts') > 0
+            ? { kind: 'waiting', word: say.notReached(manyRowMissedOf(m, 'receipts')) }
             : undefined,
       };
     return {

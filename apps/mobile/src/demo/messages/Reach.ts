@@ -1078,6 +1078,11 @@ export function manyRowLineOf(m: Messages, of: 'parking' | 'receipts'): string {
   }`;
 }
 
+/** The row's Not reached tag, counted from the same view as its line so a mark or resend moves both. */
+export function manyRowMissedOf(m: Messages, of: 'parking' | 'receipts'): number {
+  return reachViewOf(m, of).options.find((option) => option.key === 'notReached')?.count ?? 0;
+}
+
 /** How a message went, without a count: the title counts only the guests still listed (sc-174692). */
 function wentByWords(channels: readonly ChannelKey[], locale: string): string {
   return channels.length === 0 ? say.onPage : channelsWords(channels, locale);
