@@ -263,7 +263,8 @@ export function PersonConversation({
                   size={18}
                   weight="bold"
                   accessibilityRole="header"
-                  numberOfLines={1}
+                  numberOfLines={sender ? 1 : undefined}
+                  wholeLines={sender ? false : 1.25}
                 >
                   {name}
                 </Text>
