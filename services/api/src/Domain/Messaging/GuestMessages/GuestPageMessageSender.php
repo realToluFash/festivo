@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\GuestMessages;
 use App\Domain\Messaging\Conversations\InboundRecorder;
 use App\Domain\Messaging\Conversations\Model\InboundMatch;
 use App\Domain\Messaging\GuestReplies\GuestReplyRecorder;
+use App\Entity\InboundMessage;
 use App\Enum\InboundChannel;
 use App\Enum\InboundKind;
 use App\Enum\RealtimeTopic;
@@ -16,7 +17,6 @@ use App\Realtime\RealtimePublisher;
 use App\Repository\GuestRepository;
 use App\Repository\InboundMessageRepository;
 use DateInterval;
-use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
@@ -45,13 +45,13 @@ final readonly class GuestPageMessageSender
     ) {
     }
 
-    public function send(#[SensitiveParameter] string $token, string $body): DateTimeImmutable
+    public function send(#[SensitiveParameter] string $token, string $body): InboundMessage
     {
         $guest = $this->guestRepository->findOneByLink($token) ?? throw ApiException::notFound('access.not_found');
         $event = $guest->getEvent();
         $eventId = $event->getId()->toRfc4122();
         $guestId = $guest->getId()->toRfc4122();
-        $receivedAt = $this->connection->transactional(function () use ($event, $eventId, $guest, $guestId, $token, $body): DateTimeImmutable {
+        $message = $this->connection->transactional(function () use ($event, $eventId, $guest, $guestId, $token, $body): InboundMessage {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
             $this->entityManager->refresh($guest);
             if ($this->guestRepository->findOneByLink($token)?->getId()->toRfc4122() !== $guestId) {
@@ -90,11 +90,11 @@ final readonly class GuestPageMessageSender
 
             $this->guestReplyRecorder->pageMessage($event, $message->getReceivedAt());
 
-            return $message->getReceivedAt();
+            return $message;
         });
 
         $this->realtimePublisher->publish(RealtimeTopic::EventReplies, $eventId, []);
 
-        return $receivedAt;
+        return $message;
     }
 }

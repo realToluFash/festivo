@@ -11,6 +11,7 @@ use App\Entity\Guest;
 use App\Entity\GuestMessage;
 use App\Entity\InboundMessage;
 use App\Entity\User;
+use App\Enum\InboundChannel;
 use App\Enum\RealtimeTopic;
 use App\Http\Exception\ApiException;
 use App\Realtime\RealtimePublisher;
@@ -73,7 +74,7 @@ final readonly class ConversationEditor
     {
         $message = $this->inbound($event, $senderId);
 
-        if ($message->getGuest()?->getId()->toRfc4122() !== $from->getId()->toRfc4122()) {
+        if (InboundChannel::Page === $message->getChannel() || $message->getGuest()?->getId()->toRfc4122() !== $from->getId()->toRfc4122()) {
             throw ApiException::notFound('access.not_found');
         }
 
@@ -86,7 +87,9 @@ final readonly class ConversationEditor
         $messages = $this->entityManager->getRepository(InboundMessage::class)->findBy(['event' => $event, 'sender' => $sender, 'guest' => $from]);
 
         foreach ($messages as $message) {
-            $message->setGuest($to);
+            if (InboundChannel::Page !== $message->getChannel()) {
+                $message->setGuest($to);
+            }
         }
 
         $remembered = $this->entityManager->getRepository(ConversationSender::class)->findOneBy(['event' => $event, 'sender' => $sender]);

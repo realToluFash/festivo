@@ -97,9 +97,12 @@ final readonly class GuestPageController
     public function sendMessage(Request $request): JsonResponse
     {
         $body = Input::body($request, Type\shape(['token' => Type\string(), 'body' => Type\string()]));
-        $at = $this->guestPageMessageSender->send($body['token'], $body['body']);
+        $message = $this->guestPageMessageSender->send($body['token'], $body['body']);
 
-        return new JsonResponse(['receivedAt' => $at->format(DateTimeInterface::ATOM)], Response::HTTP_CREATED);
+        return new JsonResponse([
+            'id' => $message->getId()->toRfc4122(),
+            'receivedAt' => $message->getReceivedAt()->format(DateTimeInterface::ATOM),
+        ], Response::HTTP_CREATED);
     }
 
     #[Route('/api/guest-links/messages/seen', name: 'guest_links_messages_seen', methods: ['POST'])]
@@ -305,6 +308,7 @@ final readonly class GuestPageController
             'programme' => $this->guestProgramme->of($event, $phase),
             'canWrite' => GuestPageWriting::allowed($guest, $this->clock->now()),
             'hostMessages' => $this->guestPageMessages->of($guest),
+            'guestMessages' => $this->guestPageMessages->sentBy($guest),
             'meals' => [
                 'you' => $guest->getId()->toRfc4122(),
                 'courses' => $this->guestMenu->menu($event),
