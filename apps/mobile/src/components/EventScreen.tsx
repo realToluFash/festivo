@@ -582,10 +582,10 @@ export function EventScreen({
   useEffect(() => {
     if (opensPayers && budget) navigation.setParams({ [BUDGET_OPENS]: undefined });
   }, [opensPayers, budget, navigation]);
-  const refreshing =
-    opened.refreshing || (guests && guestsOffline.refreshing) ? (
-      <Refreshing testID="events.page.refreshing" wraps={guests || area === 'overview'} />
-    ) : null;
+  const refreshingNow = opened.refreshing || (guests && guestsOffline.refreshing);
+  const refreshing = refreshingNow ? (
+    <Refreshing testID="events.page.refreshing" wraps={guests || area === 'overview'} />
+  ) : null;
   const underTitle =
     area === 'people' && event != null ? (
       <Text size={15} weight="medium" style={[styles.secondary, phone && styles.nameUnderTitle]}>
@@ -611,18 +611,18 @@ export function EventScreen({
       />
     ) : null;
   const guestBack = guests ? guestsTop.back : null;
-  // On Guests' list on a phone, Refreshing… stays beside Back only where the pill stays whole, else it takes its own line under the heading (sc-71821).
   const overviewBack = area === 'overview' && backs && top.frameBack != null && !bare;
   const besideBackRow = backRow({
     phone,
     guestsList: guests && guestBack == null,
+    seating,
     cardNamed,
     overview: overviewGivesWay(kind, overviewBack),
   });
   const ownLine =
-    besideBackRow === 'givingWay' && area === 'overview' && refreshingBesideBack === false
-      ? refreshing
-      : null;
+    besideBackRow === 'givingWay' && refreshingBesideBack === false && refreshingNow ? (
+      <Refreshing testID="events.page.refreshing" wraps />
+    ) : null;
   const titledInList = areaTitled || guests || menu || messages || seating || budget;
   const comingArea = event != null && !seating && COMING_AREAS.includes(area);
   const underAreaTitle = comingArea || (event == null && top.inEvent && area !== 'overview');
@@ -788,6 +788,7 @@ export function EventScreen({
           titleRef={title}
           opens={seatingOpens}
           onOpened={seatingOpened}
+          refreshStatus={ownLine}
           switched={switched}
         />
       ) : messages && event != null ? (

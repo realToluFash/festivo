@@ -809,7 +809,7 @@ export const GUESTS: Record<GuestId, SampleGuest> = {
   lucia: {
     initials: 'LO',
     name: 'Lucía Ortega',
-    contact: '+34 612 345 678 · lucia.ortega@gmail.com',
+    contact: 'lucia.ortega@gmail.com',
     asked: 'Is there parking at The Landmark?',
     where: 'page',
     day: 'Today',
@@ -821,7 +821,7 @@ export const GUESTS: Record<GuestId, SampleGuest> = {
   kwame: {
     initials: 'KM',
     name: 'Kwame Mensah',
-    contact: '+44 7700 900412 · kwame.mensah@outlook.com',
+    contact: '+44 7700 900412',
     asked: 'What is the dress code?',
     where: 'sms',
     day: 'Mon, Nov 2',

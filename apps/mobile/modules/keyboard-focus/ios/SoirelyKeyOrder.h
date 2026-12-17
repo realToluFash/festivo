@@ -12,7 +12,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (class, nonatomic, readonly, nullable) UIView *target;
 @property (class, nonatomic, readonly) os_log_t log;
 
-+ (void)setRound:(NSArray<UIView *> *)views;
+/// Tags rather than views: a round set before its views are mounted would otherwise lose them for good.
++ (void)setRound:(NSArray<NSNumber *> *)tags resolve:(UIView *_Nullable (^)(NSNumber *tag))resolve;
 + (nullable UIView *)stepFrom:(UIView *)view back:(BOOL)back;
 + (BOOL)focus:(UIView *)view;
 /// A view's class, address and test id, never its content, so a log line is safe to keep public.

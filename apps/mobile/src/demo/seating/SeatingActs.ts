@@ -106,6 +106,7 @@ export type Action =
   | LayoutAction
   | { type: 'pick'; id: string }
   | { type: 'cancelPick' }
+  | { type: 'closeChoice' }
   | { type: 'seatAt'; id: string; chair?: number }
   | { type: 'seatJust' }
   | { type: 'swapDo'; id: string; chair: number }
@@ -1177,6 +1178,17 @@ function act(m: Seating, a: Exclude<Action, AssistAction>): Seating {
         pop: null,
         bar: { kind: 'tint', words: say.pick(lead, party.plus), cancel: true },
       };
+    }
+    case 'closeChoice': {
+      const party = partyOf(m, m.picked);
+      return party == null
+        ? { ...m, pop: null, lit: [] }
+        : {
+            ...m,
+            pop: null,
+            lit: [],
+            bar: { kind: 'tint', words: say.pick(party.lead, party.plus), cancel: true },
+          };
     }
     case 'cancelPick':
       return {
