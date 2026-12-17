@@ -1,9 +1,8 @@
 import { type RefObject, useEffect, useLayoutEffect } from 'react';
 import type { RemovedTogether } from '@soirely/api-client';
 
+import { emptyGuestCardRevealBy } from '../../../guestRemovalReveal.ts';
 import { scrollBy, scrollContainer } from '../../../shellScroll.ts';
-
-const EMPTY_EVENT_DOCK_GAP = 8;
 
 export function useGuestDockFocus(
   page: RefObject<HTMLDivElement | null>,
@@ -97,9 +96,10 @@ export function useRevealAfterRemoval(
     const action = target.querySelector('.ev-card-foot .desk-step');
     let distance = bounds.top - top;
     if (heading != null && action != null) {
-      distance = Math.min(
-        action.getBoundingClientRect().bottom + EMPTY_EVENT_DOCK_GAP - dockTop,
+      distance = emptyGuestCardRevealBy(
         heading.getBoundingClientRect().top - top,
+        action.getBoundingClientRect().bottom - top,
+        dockTop - top,
       );
     } else if (!target.matches('.gs-none')) {
       distance = Math.max(distance, bounds.bottom - dockTop);
