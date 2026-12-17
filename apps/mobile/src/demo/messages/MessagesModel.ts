@@ -3232,13 +3232,23 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
       case 'failed':
         return W.nothingWasSent;
       default:
-        return say.notSentYet(toWordsOf(draft));
+        return followUp && thread != null
+          ? latestSentLine(thread, locale)
+          : say.notSentYet(toWordsOf(draft));
     }
   })();
 
   const busy = draft.step === 'countdown' || draft.step === 'sending';
 
   return busy && followUp ? say.followUpRow(line) : line;
+}
+
+/** sc-186623: until a follow-up's countdown, its conversation's row still says what the latest sent message reached. */
+function latestSentLine(thread: Thread, locale: string): string {
+  const earlier = thread.earlier.slice(0, -1);
+  const latest = thread.earlier[thread.earlier.length - 1];
+
+  return latest == null ? '' : draftLine(latest, { ...thread, earlier }, locale);
 }
 
 /** The open New's bubble keeps only its time while the list already has it in Done and its read has not landed (#184006). */
