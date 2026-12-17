@@ -313,6 +313,7 @@ export const MESSAGES_STATES = [
   'automaticSentOpen',
   'automaticSentLoading',
   'automaticSentBoth',
+  'automaticSentWhatsApp',
   ...BEFORE_SENT_STATES,
   'checkNoTicks',
   ...CANCELLED_AWAY_STATES,
@@ -659,8 +660,8 @@ export interface Messages {
   autoSent?: boolean;
   /** Opened while its deliveries load: the head and line show, the receipt is quiet shapes (pm, 29 Nov, on #108146). */
   autoSentLoading?: boolean;
-  /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
-  autoBoth?: boolean;
+  /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels; 'whatsApp' by WhatsApp too (sc-181859). */
+  autoBoth?: boolean | 'whatsApp';
   /** sc-152467: the invitation sent from the web's composer with the hosts' note, with no words to fill it in, or while its words load. */
   inviteAs?: 'note' | 'plain' | 'loading';
   /** sc-174692: every guest the invitation went to has since been removed or erased, so it counts nobody. */
@@ -1448,6 +1449,13 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       };
     case 'automaticSentBoth':
       return { ...BASE, autoSent: true, autoBoth: true, open: { kind: 'many', key: 'auto' } };
+    case 'automaticSentWhatsApp':
+      return {
+        ...BASE,
+        autoSent: true,
+        autoBoth: 'whatsApp',
+        open: { kind: 'many', key: 'auto' },
+      };
     case 'conversation':
       return { ...BASE, open: ines };
     case 'replyArrived':

@@ -2279,6 +2279,26 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events/evt-draft-4?state=makeLiveOfferNoEmail',
       },
       {
+        title: 'Make live · Reminders to answer by WhatsApp, ticked or not (sc-181859)',
+        what: 'A guest by WhatsApp with no email: its own checkbox says 1 guest would miss the reminders',
+        href: '/demo/events/evt-draft-4?state=makeLiveOfferWhatsAppNoEmail',
+      },
+      {
+        title: 'Make live · Reminders to answer by WhatsApp, in Spanish (sc-181859)',
+        what: 'The same checkbox in Spanish, its estimate and missed-guest sentence, for the fit at phone width',
+        href: '/demo/events/evt-draft-4?state=makeLiveOfferWhatsAppNoEmailEs',
+      },
+      {
+        title: 'Make live · Reminders to answer by WhatsApp, in French (sc-181859)',
+        what: 'The same checkbox in French, its estimate and missed-guest sentence, for the fit at phone width',
+        href: '/demo/events/evt-draft-4?state=makeLiveOfferWhatsAppNoEmailFr',
+      },
+      {
+        title: 'Make live · Reminders to answer by WhatsApp, in Portuguese (sc-181859)',
+        what: 'The same checkbox in Portuguese, its estimate and missed-guest sentence, for the fit at phone width',
+        href: '/demo/events/evt-draft-4?state=makeLiveOfferWhatsAppNoEmailPt',
+      },
+      {
         title: 'Make live · sending',
         what: 'Sending…, Not yet waits',
         href: '/demo/events/evt-draft-4?state=makeLiveOfferSending',

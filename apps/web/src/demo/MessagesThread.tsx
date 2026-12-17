@@ -330,6 +330,7 @@ function Thread({
       <AutomaticSent
         loading={state === 'automaticSentLoading'}
         both={inbox.autoBoth === true}
+        whatsApp={inbox.autoWhatsApp === true}
         before={inbox.autoBefore}
         state={state}
       />

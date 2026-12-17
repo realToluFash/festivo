@@ -341,3 +341,49 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
     },
   );
 });
+
+describe('Make live’s offer with Reminders to answer by WhatsApp (sc-181859)', () => {
+  beforeEach(() => {
+    __setConfig({ ...tested, environment: 'development' });
+    resetSample();
+  });
+  afterEach(() => {
+    cleanup();
+    __setConfig(tested);
+  });
+
+  it(
+    'shows WhatsApp’s own checkbox under SMS’s, each unticked and ticked on its own',
+    SLOW,
+    async () => {
+      open('makeLiveOfferWhatsApp');
+      const offer = await alert(OFFER);
+      const sms = within(offer).getByRole('checkbox', {
+        name: 'Also send Reminders to answer by SMS',
+      }) as HTMLInputElement;
+      const whatsApp = within(offer).getByRole('checkbox', {
+        name: 'Also send Reminders to answer by WhatsApp',
+      }) as HTMLInputElement;
+
+      expect(whatsApp.checked).toBe(false);
+      expect(
+        within(offer).getByText('Up to about 14 credits for WhatsApp reminders.'),
+      ).toBeDefined();
+      fireEvent.click(whatsApp);
+      expect(whatsApp.checked).toBe(true);
+      expect(sms.checked).toBe(false);
+      expect(buttons(offer)).toEqual(['Not yet', 'Send them']);
+    },
+  );
+
+  it('says who by WhatsApp with no email address would miss the reminders', SLOW, async () => {
+    open('makeLiveOfferWhatsAppNoEmail');
+    const offer = await alert(OFFER);
+
+    expect(
+      within(offer).getByText(
+        'Without WhatsApp, 1 guest with no usable email address will miss these reminders.',
+      ),
+    ).toBeDefined();
+  });
+});

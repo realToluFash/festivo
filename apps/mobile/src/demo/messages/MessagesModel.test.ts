@@ -1,4 +1,4 @@
-import { AUTO_SENT_BOTH, autoSentHead, autoSentLine } from './AutoSentBoth.ts';
+import { AUTO_SENT_BOTH, AUTO_SENT_WHATSAPP, autoSentHead, autoSentLine } from './AutoSentBoth.ts';
 import { BELL_STATES } from './BellStates.ts';
 import { CREDITS_STATES } from './CreditsWarning.ts';
 import { init } from 'i18next';
@@ -82,8 +82,8 @@ beforeAll(() =>
 const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
-  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 23, sc-46343’s 17, sc-3978’s, sc-3946’s, sc-3966’s seven, its two sent on their page only and its resend that left some out, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s nine, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends and sc-172092’s two switched off, sc-31556’s 28, sc-152467’s three invitations, sc-174692’s two with nobody left, sc-156159’s four stops, sc-163882’s fifteen warnings, sc-171229’s five past the hourly limit ux #172989’s five New messages cancelled elsewhere, sc-172489’s follow-up cancelled on Who it reached and sc-171830’s two WhatsApp-only waits and dev3 #177051’s two and #177348’s one for a message to many marked done, sc-178072’s six failed while a Cancel was held, and sc-178356’s two follow-ups counting only guests still on the list, and sc-176552’s one sending beside its row in Done, and sc-174692’s two Who it reached with guests since gone, and sc-179346’s gone guest’s follow-up in pt, and sc-183315’s one-guest mixed sheet, and sc-184409’s three follow-ups refused with nobody left, and sc-185392’s six follow-ups whose Cancel is not yet confirmed, and sc-4330’s three opened changes told by their own channels, and #187786’s answered guest writing again, and #188096’s long guest name, and sc-188197’s two follow-ups to conditions and to a group, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(364);
+  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 23, sc-46343’s 17, sc-3978’s, sc-3946’s, sc-3966’s seven, its two sent on their page only and its resend that left some out, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its five automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s nine, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends and sc-172092’s two switched off, sc-31556’s 28, sc-152467’s three invitations, sc-174692’s two with nobody left, sc-156159’s four stops, sc-163882’s fifteen warnings, sc-171229’s five past the hourly limit ux #172989’s five New messages cancelled elsewhere, sc-172489’s follow-up cancelled on Who it reached and sc-171830’s two WhatsApp-only waits and dev3 #177051’s two and #177348’s one for a message to many marked done, sc-178072’s six failed while a Cancel was held, and sc-178356’s two follow-ups counting only guests still on the list, and sc-176552’s one sending beside its row in Done, and sc-174692’s two Who it reached with guests since gone, and sc-179346’s gone guest’s follow-up in pt, and sc-183315’s one-guest mixed sheet, and sc-184409’s three follow-ups refused with nobody left, and sc-185392’s six follow-ups whose Cancel is not yet confirmed, and sc-4330’s three opened changes told by their own channels, and #187786’s answered guest writing again, and #188096’s long guest name, and sc-188197’s two follow-ups to conditions and to a group, by both demos’ names', () => {
+    expect(MESSAGES_STATES).toHaveLength(365);
     const followAt = MESSAGES_STATES.indexOf('followUpWho');
     expect(MESSAGES_STATES.slice(followAt, followAt + 2)).toEqual([...FOLLOW_AUDIENCE_STATES]);
     expect(MESSAGES_STATES.slice(-30, -13)).toEqual([...CREDITS_STATES]);
@@ -1375,6 +1375,35 @@ describe('an automatic send (sc-3974, #108088)', () => {
     expect(linesOf('Mei Lin Chen')).toEqual(['SMS · Not sent: too late']);
     expect(AUTO_SENT_BOTH.parts.reduce((sum, part) => sum + part.count, 0)).toBe(AUTO_SENT_BOTH.of);
     expect(AUTO_SENT_BOTH.parts.find((part) => part.word === 'Held')?.held).toBe(true);
+  });
+
+  it('words a held and a lapsed WhatsApp reminder with the existing lines, never the 24-hour one (sc-181859)', () => {
+    const whatsApp = startOf('automaticSentWhatsApp', true);
+
+    expect(whatsApp.open).toEqual({ kind: 'many', key: 'auto' });
+    expect(whatsApp.autoBoth).toBe('whatsApp');
+    expect(autoSentHead('whatsApp')).toBe('Email, SMS and WhatsApp · Thu 29 Oct, 10:00');
+    const linesOf = (name: string) =>
+      AUTO_SENT_WHATSAPP.groups
+        .flatMap((group) => group.people)
+        .find((one) => one.name === name)
+        ?.lines.map((line) => (line.reason == null ? line.word : `${line.word} · ${line.reason}`));
+    expect(linesOf('Ana Pereira')).toEqual(['WhatsApp · Held: waiting for credits']);
+    expect(linesOf('Mei Lin Chen')).toEqual(['WhatsApp · Not sent: too late']);
+    expect(linesOf('Lucía Ortega')).toEqual([
+      'Email · Delivered · 10:00',
+      'WhatsApp · Held: waiting for credits',
+    ]);
+    expect(linesOf('Pedro Santos')).toEqual([
+      'Email · Delivered · 10:00',
+      'WhatsApp · Not sent: too late',
+    ]);
+    expect(
+      AUTO_SENT_WHATSAPP.groups
+        .flatMap((group) => group.people)
+        .flatMap((one) => one.lines)
+        .some((line) => line.word === 'WhatsApp · Not sent: stopped after 24 hours'),
+    ).toBe(false);
   });
 
   it('opens while its deliveries load, as its own state', () => {

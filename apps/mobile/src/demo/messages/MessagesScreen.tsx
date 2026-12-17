@@ -784,7 +784,7 @@ export function MessagesScreen({
     <AutoSentPage
       phone={phone}
       loading={m.autoSentLoading === true}
-      both={m.autoBoth === true}
+      both={m.autoBoth ?? false}
       headRef={headRef}
     />
   );

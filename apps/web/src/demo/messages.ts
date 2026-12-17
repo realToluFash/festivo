@@ -157,6 +157,10 @@ export const AUTO_SENT_STATES = [
   { key: 'automaticSentOpen', name: 'An automatic send, opened: who it reached' },
   { key: 'automaticSentLoading', name: 'An automatic send, opened while its deliveries load' },
   { key: 'automaticSentBoth', name: 'An automatic send by email and SMS, opened: who it reached' },
+  {
+    key: 'automaticSentWhatsApp',
+    name: 'Reminders to answer by email, SMS and WhatsApp: held for credits, too late (sc-181859)',
+  },
 ] as const;
 
 /** sc-4329: the day's Before you come, opened from Done, at each way its SMS and WhatsApp can end. */
@@ -2063,21 +2067,71 @@ export const AUTO_SENT_BOTH = {
   }),
 } as const;
 
-export type AutoSent = typeof AUTO_SENT | typeof AUTO_SENT_BOTH;
+const whatsAppAt = (at: string): Line => ({
+  mark: 'delivered',
+  word: `${MW.whatsApp} · ${MW.delivered}`,
+  why: at,
+});
+const WHATSAPP_HELD_FOR_CREDITS: Line = {
+  mark: 'held',
+  word: `${MW.whatsApp} · ${MW.heldForCredits}`,
+};
+const WHATSAPP_TOO_LATE: Line = { mark: 'notsent', word: `${MW.whatsApp} · ${MW.notSentTooLate}` };
 
-export function autoSentOf(both: boolean): AutoSent {
-  return both ? AUTO_SENT_BOTH : AUTO_SENT;
+/** sc-181859: the reached guests invited by WhatsApp, on the same day's lines as sc-112821's. */
+const WHATSAPP_LINES: Readonly<Record<string, readonly Line[]>> = {
+  ...BOTH_LINES,
+  'Gabriel Mendes': [whatsAppAt('10:01')],
+  'Kwame Mensah': [emailAt('10:00'), whatsAppAt('10:01')],
+  'Lucía Ortega': [emailAt('10:00'), WHATSAPP_HELD_FOR_CREDITS],
+  'Pedro Santos': [emailAt('10:00'), WHATSAPP_TOO_LATE],
+};
+
+/** sc-181859: the same day's Reminders to answer with its WhatsApp setting on. A reminder waiting for credits is Held: waiting for credits, and one whose task closed first is Not sent: too late, never charged (pm, #188603). */
+export const AUTO_SENT_WHATSAPP = {
+  ...AUTO_SENT_BOTH,
+  day: new Intl.DateTimeFormat('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date('2026-10-29T00:00:00Z')),
+  unreached: [
+    person('joaquin', 'Joaquín Ruiz', 'cant', [], [], NO_EMAIL),
+    person('rafael', 'Rafael Costa', 'failed', [], [], SMS_FAILED_LINE('30003')),
+    person('valentina', 'Valentina Restrepo', 'inProgress', [], [], SMS_WAITING),
+    person('ana', 'Ana Pereira', 'held', [], [], WHATSAPP_HELD_FOR_CREDITS),
+    person('mei', 'Mei Lin Chen', 'notSent', [], [], WHATSAPP_TOO_LATE),
+  ] as readonly Unreached[],
+  reached: [...AUTO_REACHED_NAMES, 'Lars Johansson'].sort(byGuestName).map((name, index) => {
+    const lines =
+      name === 'Lars Johansson'
+        ? [optedOut('email'), smsAt('10:01')]
+        : (WHATSAPP_LINES[name] ?? [emailAt(`10:0${index % 3}`)]);
+
+    return person(`reached${index}`, name, 'none', lines.slice(0, -1), [], lines.at(-1));
+  }),
+} as const;
+
+export type AutoSent = typeof AUTO_SENT | typeof AUTO_SENT_BOTH | typeof AUTO_SENT_WHATSAPP;
+
+export function autoSentOf(both: boolean, whatsApp = false): AutoSent {
+  return whatsApp ? AUTO_SENT_WHATSAPP : both ? AUTO_SENT_BOTH : AUTO_SENT;
 }
 
-export function autoSentReach(both = false): Reach {
-  const sent = autoSentOf(both);
+export function autoSentReach(both = false, whatsApp = false): Reach {
+  const sent = autoSentOf(both, whatsApp);
 
   return reachFrom(sent.of, 0, sent.unreached);
 }
 
-/** The channels the send went by, as a manual send's head names them (sc-112821). */
-export function autoSentChannels(both: boolean): string {
-  return both ? listed([MW.email, MW.sms]) : MW.email;
+/** The channels the send went by, as a manual send's head names them (sc-112821, sc-181859). */
+export function autoSentChannels(both: boolean, whatsApp = false): string {
+  return whatsApp
+    ? listed([MW.email, MW.sms, MW.whatsApp])
+    : both
+      ? listed([MW.email, MW.sms])
+      : MW.email;
 }
 
 const BEFORE_PLAN = autoSeed('bycPaidOn').plan;
@@ -2241,7 +2295,11 @@ export const BEFORE_SENT: Readonly<
   beforeSentPartial: beforeSent('beforeSentPartial'),
 };
 
-type AutoSendOf = { autoBoth?: boolean | undefined; autoBefore?: BeforeSentKey | undefined };
+type AutoSendOf = {
+  autoBoth?: boolean | undefined;
+  autoWhatsApp?: boolean | undefined;
+  autoBefore?: BeforeSentKey | undefined;
+};
 
 export interface AutoSendView {
   title: string;
@@ -2258,15 +2316,16 @@ export interface AutoSendView {
 }
 
 /** The automatic send the Messages state opens: a day's Reminders to answer, or a day's Before you come (sc-4329). */
-export function autoSendOf({ autoBoth, autoBefore }: AutoSendOf): AutoSendView {
+export function autoSendOf({ autoBoth, autoWhatsApp, autoBefore }: AutoSendOf): AutoSendView {
   if (autoBefore == null) {
     const both = autoBoth === true;
-    const sent = autoSentOf(both);
-    const reach = autoSentReach(both);
+    const whatsApp = autoWhatsApp === true;
+    const sent = autoSentOf(both, whatsApp);
+    const reach = autoSentReach(both, whatsApp);
 
     return {
       title: autoSentTitle(),
-      channels: autoSentChannels(both),
+      channels: autoSentChannels(both, whatsApp),
       day: sent.day,
       at: sent.at,
       row: sent.row,
@@ -3837,6 +3896,8 @@ export interface Inbox {
   quietText?: boolean;
   /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
   autoBoth?: boolean;
+  /** sc-181859: the day's Reminders to answer went by WhatsApp too, its setting on. */
+  autoWhatsApp?: boolean;
   autoBefore?: BeforeSentKey;
   /** sc-174692: every guest the invitation went to has since been removed or erased, so it counts nobody. */
   inviteGone?: boolean;
@@ -4056,6 +4117,7 @@ export function inviteCheck(
     groups,
     draft.invite?.wa,
     draft.invite?.remindersSms === true,
+    draft.invite?.remindersWhatsApp === true,
   );
 }
 
@@ -4471,6 +4533,14 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return { ...base, present: [...ALL, 'auto'], pane: open('auto') };
     case 'automaticSentBoth':
       return { ...base, present: [...ALL, 'auto'], pane: open('auto'), autoBoth: true };
+    case 'automaticSentWhatsApp':
+      return {
+        ...base,
+        present: [...ALL, 'auto'],
+        pane: open('auto'),
+        autoBoth: true,
+        autoWhatsApp: true,
+      };
     case 'beforeSentHeld':
     case 'beforeSentTooLate':
     case 'beforeSentEmailOnly':

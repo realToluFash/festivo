@@ -1,9 +1,12 @@
 import {
+  type Guest as Reminded,
   type RemindersTick,
   invitedGuest,
   invitedPlan,
   remindersCheck,
   remindersCredits,
+  remindersWhatsAppCredits,
+  whatsAppCheck,
 } from './automaticMessages.ts';
 import { demoWords } from './demoWords.ts';
 import { CLOCKS, sampleEvent } from './events.ts';
@@ -240,10 +243,48 @@ function missedOf(fresh: readonly OneGuest[], ticks: Ticks, wa: Category | undef
   }).length;
 }
 
-/** What Reminders to answer would then take for the guests this send invites by SMS: one invited by WhatsApp is reminded by email (sc-5937). */
-function remindersOf(fresh: readonly OneGuest[], ticks: Ticks, wa: Category | undefined): number {
+function missedWhatsAppOf(
+  fresh: readonly OneGuest[],
+  ticks: Ticks,
+  wa: Category | undefined,
+): number {
+  return fresh.filter((guest) => byOf(guest, ticks, wa).whatsApp && !guest.email).length;
+}
+
+/** sc-181859: the wedding's guests an earlier send reached by WhatsApp who still owe a task, Nnamdi with sc-1363's saved ask on Reply by's day. The invitation's WhatsApp figure counts them with this send's guests. */
+const EARLIER_BY_WHATSAPP: readonly Reminded[] = [
+  {
+    id: 1001,
+    answer: 'none',
+    namesOwed: false,
+    mealsOwed: false,
+    greeting: 'Emeka',
+    phone: { by: 'whatsApp', country: 'GB' },
+  },
+  {
+    id: 1002,
+    answer: 'notSure',
+    namesOwed: false,
+    mealsOwed: false,
+    greeting: 'Nnamdi',
+    phone: { by: 'whatsApp', country: 'NG' },
+  },
+];
+const EARLIER_IDS: Readonly<Record<number, string>> = { 1001: 'emeka', 1002: 'nnamdi-uzor' };
+export const SAVED_ASK = { day: '2026-11-04', guest: 1002 } as const;
+
+/** What Reminders to answer would then take for the guests this send invites by SMS, and with whatsApp, by WhatsApp (sc-5937, sc-181859): WhatsApp's also counts an earlier send's guests and a saved ask still due, once a guest a day. */
+function remindersOf(
+  fresh: readonly OneGuest[],
+  ticks: Ticks,
+  wa: Category | undefined,
+  whatsApp = false,
+): number {
   const wedding = sampleEvent(WEDDING);
   if (wedding == null) return 0;
+  const earlier = whatsApp
+    ? EARLIER_BY_WHATSAPP.filter((one) => !fresh.some((guest) => guest.id === EARLIER_IDS[one.id]))
+    : [];
   const reminded = fresh.flatMap((guest, at) => {
     const by = byOf(guest, ticks, wa);
     if (!by.sms && !by.whatsApp) return [];
@@ -256,10 +297,15 @@ function remindersOf(fresh: readonly OneGuest[], ticks: Ticks, wa: Category | un
     );
   });
 
-  return remindersCredits(
-    invitedPlan(CLOCKS.rest, wedding.startsAt.slice(0, 10), replyByOf(WEDDING), reminded),
-    weddingAbout(),
-  );
+  const plan = invitedPlan(CLOCKS.rest, wedding.startsAt.slice(0, 10), replyByOf(WEDDING), [
+    ...reminded,
+    ...earlier,
+  ]);
+  const asked = earlier.some((one) => one.id === SAVED_ASK.guest) ? SAVED_ASK : undefined;
+
+  return whatsApp
+    ? remindersWhatsAppCredits(plan, false, true, asked)
+    : remindersCredits(plan, weddingAbout());
 }
 
 function weddingText(guest: OneGuest, wa: Category | undefined): Text {
@@ -401,6 +447,8 @@ export interface InviteCheck {
   /** sc-5937's line while the reminders' SMS setting is on, sc-163997's checkbox while it is off. */
   reminders: string | null;
   tick: RemindersTick | null;
+  whatsAppReminders: string | null;
+  whatsAppTick: RemindersTick | null;
 }
 
 export interface InviteRefusal {
@@ -506,6 +554,7 @@ export function inviteCheckOf(
   groups: readonly Group[] = [],
   wa?: Category,
   remindersSms = false,
+  remindersWhatsApp = false,
 ): InviteCheck | InviteRefusal {
   const members = membersOf(audience, groups, wa);
   const everyone = again || members.fresh.length === 0;
@@ -578,15 +627,27 @@ export function inviteCheckOf(
     ...reachOf(individuals, ticks, wa),
     waits: short ? waitsOf({ pills }, ticks) : null,
     ...(on.length === 0 || (!short && credits + messages === 0)
-      ? { reminders: null, tick: null }
-      : (({ line, tick }) => ({ reminders: line, tick }))(
-          remindersCheck(
-            remindersOf(members.fresh, ticks, wa),
-            missedOf(members.fresh, ticks, wa),
-            true,
-            remindersSms,
+      ? { reminders: null, tick: null, whatsAppReminders: null, whatsAppTick: null }
+      : {
+          ...(({ line, tick }) => ({ reminders: line, tick }))(
+            remindersCheck(
+              remindersOf(members.fresh, ticks, wa),
+              missedOf(members.fresh, ticks, wa),
+              true,
+              remindersSms,
+            ),
           ),
-        )),
+          ...(({ line, tick }) => ({ whatsAppReminders: line, whatsAppTick: tick }))(
+            whatsAppCheck(
+              members.fresh.some((guest) => byOf(guest, ticks, wa).whatsApp)
+                ? remindersOf(members.fresh, ticks, wa, true)
+                : 0,
+              missedWhatsAppOf(members.fresh, ticks, wa),
+              true,
+              remindersWhatsApp,
+            ),
+          ),
+        }),
   };
 }
 
@@ -608,6 +669,7 @@ export interface InviteDraft {
   listFails?: number;
   /** sc-163997: Reminders to answer by SMS is already on, so the check shows sc-5937's line and no checkbox. */
   remindersSms?: boolean;
+  remindersWhatsApp?: boolean;
 }
 
 export interface InviteOut {
@@ -766,6 +828,16 @@ export function inviteSeedOf(state: string | null): InviteSeed | null {
       return ticked('check', utility, ALL_THREE);
     case 'inviteCheckWhatsAppWaits':
       return ticked('check', wa, NO_SMS, 0);
+    case 'inviteCheckWhatsAppOnly':
+      return ticked('check', utility, NO_SMS);
+    case 'inviteCheckRemindersWhatsApp':
+      return ticked('check', { ...utility, remindersWhatsApp: true }, ALL_THREE);
+    case 'inviteCheckRemindersBoth':
+      return ticked(
+        'check',
+        { ...utility, remindersSms: true, remindersWhatsApp: true },
+        ALL_THREE,
+      );
     case 'invitePreviewWhatsApp':
       return ticked('preview', { ...wa, previewAs: 'chuka-nwankwo' }, ALL_THREE);
     case 'invitePreviewWhatsAppNoDate':
