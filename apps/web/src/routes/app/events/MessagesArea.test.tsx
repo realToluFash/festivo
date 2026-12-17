@@ -8441,8 +8441,7 @@ describe('The answer line for a guest with or without a name (sc-3976)', () => {
       expect(within(sent).getByText('On the guest’s page')).toBeTruthy();
       expect(within(sent).getByText(/^Ana Silva ·/u)).toBeTruthy();
       expect(Array.from(sent.querySelectorAll('.mg-meta'), (line) => line.textContent)).toEqual([
-        expect.stringMatching(/^On the guest’s page·Ana Silva ·/u),
-        'Not seen yet',
+        expect.stringMatching(/^On the guest’s page·Ana Silva · \S+·Not seen yet$/u),
       ]);
     }
   });
@@ -8695,7 +8694,7 @@ describe('Guest conversation review cases (sc-3976)', () => {
     }
   });
 
-  it('shows the first look in the event zone below a page-only answer', async () => {
+  it('shows the first look in the event zone alongside the sender of a page-only answer', async () => {
     openGuest(
       {
         [guestPath]: () =>
@@ -8721,8 +8720,7 @@ describe('Guest conversation review cases (sc-3976)', () => {
 
     const answer = (await screen.findByText(draft)).closest('li')!;
     expect(Array.from(answer.querySelectorAll('.mg-meta'), (line) => line.textContent)).toEqual([
-      'On the guest’s page·Ana Silva · 18:45',
-      'Seen 18:56',
+      'On the guest’s page·Ana Silva · 18:45·Seen 18:56',
     ]);
   });
 

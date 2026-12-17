@@ -490,6 +490,12 @@ function Item({
           <span className="mg-bit">{t('eventMessages.onGuestPage')}</span>
           <span aria-hidden="true">·</span>
           <span className="mg-bit">{`${item.sentBy} · ${time}`}</span>
+          {item.deliveries.length === 0 && pageLine != null && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="mg-bit">{pageLine}</span>
+            </>
+          )}
         </p>
         {item.deliveries.map((delivery) => (
           <p key={`${delivery.channel}${delivery.at ?? ''}`} className="mg-meta is-end">
@@ -506,7 +512,9 @@ function Item({
             </span>
           </p>
         ))}
-        {pageLine != null && <p className="mg-meta is-end">{pageLine}</p>}
+        {item.deliveries.length > 0 && pageLine != null && (
+          <p className="mg-meta is-end">{pageLine}</p>
+        )}
       </li>
     </>
   );
