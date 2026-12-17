@@ -341,6 +341,37 @@ describe('An automatic send in the Messages list (sc-3974, #108088)', () => {
     expect(linesOf('Mei Lin Chen')).toEqual(['SMS · Not sent: too late']);
   });
 
+  it('words a held and a lapsed WhatsApp reminder with the existing delivery lines, never the 24-hour one (sc-181859)', async () => {
+    await at(`${MESSAGES}?state=automaticSentWhatsApp`);
+    expect(screen.getByText('Email, SMS and WhatsApp · Thu, Oct 29, 10:00')).toBeTruthy();
+    const linesOf = (name: string) =>
+      Array.from(
+        within(document.querySelector('.mg-reached-body') as HTMLElement)
+          .getByText(name)
+          .closest('.mg-person')
+          ?.querySelectorAll('.mg-person-lines li') ?? [],
+      ).map((line) => line.textContent);
+    expect(linesOf('Ana Pereira')).toEqual(['WhatsApp · Held: waiting for credits']);
+    expect(linesOf('Mei Lin Chen')).toEqual(['WhatsApp · Not sent: too late']);
+    expect(linesOf('Lucía Ortega')).toEqual([
+      'Email · Delivered · 10:00',
+      'WhatsApp · Held: waiting for credits',
+    ]);
+    expect(linesOf('Pedro Santos')).toEqual([
+      'Email · Delivered · 10:00',
+      'WhatsApp · Not sent: too late',
+    ]);
+    expect(linesOf('Kwame Mensah')).toEqual([
+      'Email · Delivered · 10:00',
+      'WhatsApp · Delivered · 10:01',
+    ]);
+    expect(
+      Array.from(document.querySelectorAll('.mg-person-lines li')).some((line) =>
+        line.textContent?.startsWith('WhatsApp · Not sent: stopped after 24 hours'),
+      ),
+    ).toBe(false);
+  });
+
   it('keeps Email alone in the head when the send went by email only', async () => {
     await at(`${MESSAGES}?state=automaticSentOpen`);
     expect(await screen.findByText('Email · Thu, Oct 29, 10:00')).toBeTruthy();

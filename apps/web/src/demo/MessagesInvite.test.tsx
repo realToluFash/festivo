@@ -312,7 +312,7 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
     await messages('inviteCheckRemindersWhatsApp');
 
     expect(
-      within(card()).getByText('Up to about 15 credits for WhatsApp reminders.'),
+      within(card()).getByText('Up to about 22 credits for WhatsApp reminders.'),
     ).toBeDefined();
     expect(
       within(card()).queryByRole('checkbox', { name: /Reminders to answer by WhatsApp/u }),

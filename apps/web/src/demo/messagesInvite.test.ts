@@ -354,9 +354,17 @@ describe('the check’s own WhatsApp checkbox for Reminders to answer (sc-181859
     expect(mixed.tick?.label).toBe('Also send Reminders to answer by SMS');
     expect(mixed.whatsAppTick).toEqual({
       label: 'Also send Reminders to answer by WhatsApp',
-      cost: 'Up to about 13 credits for WhatsApp reminders.',
+      cost: 'Up to about 20 credits for WhatsApp reminders.',
       missed: 'Without WhatsApp, 1 guest with no usable email address will miss these reminders.',
     });
+  });
+
+  it('counts an earlier send’s WhatsApp guests and a saved ask still due with this send’s, once a guest a day', () => {
+    const on = seeded('inviteCheckRemindersWhatsApp');
+    const figure = (text: string | null) => Number(/about (\d+)/u.exec(text ?? '')?.[1]);
+
+    // Dr Emeka Nwosu, invited by WhatsApp on 9 Oct and yet to reply, at GB's 5, and Nnamdi Uzor's saved ask on 4 Nov at NG's 2.
+    expect(figure(on.whatsAppReminders)).toBe(15 + 5 + 2);
   });
 
   it('shows WhatsApp’s alone with no SMS in the send', () => {
@@ -370,7 +378,7 @@ describe('the check’s own WhatsApp checkbox for Reminders to answer (sc-181859
     const on = seeded('inviteCheckRemindersWhatsApp');
 
     expect(on.whatsAppTick).toBeNull();
-    expect(on.whatsAppReminders).toBe('Up to about 15 credits for WhatsApp reminders.');
+    expect(on.whatsAppReminders).toBe('Up to about 22 credits for WhatsApp reminders.');
     expect(on.tick?.label).toBe('Also send Reminders to answer by SMS');
     expect(seeded('inviteCheckRemindersBoth').tick).toBeNull();
     expect(seeded('inviteCheckRemindersBoth').reminders).not.toBeNull();
