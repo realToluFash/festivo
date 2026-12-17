@@ -1581,6 +1581,7 @@ final class GuestMessagesTest extends ApiTestCase
         $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'The venue has moved.'])['id']);
 
         self::assertEqualsCanonicalizing([$emeka, $told], $this->shown($id)['whatsAppable'], 'Offered while the email is still in progress, as Mark as told in person is; never to Tomás, with no mobile, or Kemi, whose number stopped texts.');
+        self::assertSame([$stopped], $this->shown($id)['textsStopped'], 'Kemi\'s row says why, though no text went for this message.');
         $this->as($this->owner, 'PUT', $this->messages() . '/' . $id . '/told/' . $told);
         self::assertSame([$emeka], $this->shown($id)['whatsAppable'], 'Marked as told, so reached.');
 

@@ -11000,6 +11000,33 @@ describe('Tell on WhatsApp in Who it reached (sc-115363)', () => {
     expect(sent.every((one) => !/whatsapp\.com|wa\.me/u.test(one.line))).toBe(true);
   });
 
+  it('says Stopped texts on the row of a guest whose number stopped texts, though no text went, and offers no Tell', async () => {
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({
+          message: sentWith(
+            {},
+            {
+              deliveries: [
+                line('g_ada', 'Ada Obi', 'delivered'),
+                line('g_olu', 'Olu Bello', 'bounced'),
+                line('g_kemi', 'Kemi Bello', 'sent'),
+              ],
+              textsStopped: ['g_kemi'],
+            },
+          ),
+        }),
+    });
+    await tellLink();
+
+    const kemi = row('Kemi Bello').closest('.mg-person') as HTMLElement;
+    expect(within(kemi).getByText('Stopped texts')).toBeTruthy();
+    expect(within(kemi).queryByRole('link', { name: /Tell on WhatsApp/ })).toBeNull();
+    expect(
+      within(row('Olu Bello').closest('.mg-person') as HTMLElement).queryByText('Stopped texts'),
+    ).toBeNull();
+  });
+
   it('asks on the row once pressed; Not sent records nothing and goes back to the press', async () => {
     const sent = await openWho({
       'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),

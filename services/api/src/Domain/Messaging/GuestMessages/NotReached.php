@@ -14,6 +14,7 @@ use App\Enum\GuestChannel;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationHold;
 use App\Http\Exception\ApiException;
+use Closure;
 use DateTimeImmutable;
 use Psl\Dict;
 use Psl\Iter;
@@ -115,6 +116,14 @@ final readonly class NotReached
         return [] === $candidates ? [] : $this->withLiveNumbers($message, $candidates);
     }
 
+    /** @return list<string> The guests not reached and sent no text for this message whose mobile number has stopped texts (sc-3946): their row says so whether or not a text went (sc-115363). */
+    public function textsStopped(GuestMessage $message): array
+    {
+        $candidates = Vec\keys(Dict\filter($this->groups($message), static fn (array $guest): bool => self::REACHED !== $guest['group'] && !$guest['texted']));
+
+        return [] === $candidates ? [] : $this->numbersWhere($message, $candidates, static fn (PlannedDelivery $text): bool => DeliveryNotSentReason::OptedOut === $text->notSent);
+    }
+
     /**
      * @param list<string> $guestIds
      *
@@ -122,13 +131,21 @@ final readonly class NotReached
      */
     private function withLiveNumbers(GuestMessage|Event $message, array $guestIds): array
     {
+        return $this->numbersWhere($message, $guestIds, static fn (PlannedDelivery $text): bool => null === $text->notSent && null !== $text->address);
+    }
+
+    /**
+     * @param list<string>                  $guestIds
+     * @param Closure(PlannedDelivery):bool $standing how a text to their mobile number would stand now
+     *
+     * @return list<string>
+     */
+    private function numbersWhere(GuestMessage|Event $message, array $guestIds, Closure $standing): array
+    {
         $event = $message instanceof Event ? $message : $message->getEvent();
         $texts = $this->guestReach->texts($event, $this->guestReach->deliveries($event->getOrganisation()->getId(), Vec\map($guestIds, Uuid::fromString(...))));
 
-        return Vec\map(
-            Vec\filter($texts, static fn (PlannedDelivery $text): bool => null === $text->notSent && null !== $text->address),
-            static fn (PlannedDelivery $text): string => $text->recipientId->toRfc4122(),
-        );
+        return Vec\map(Vec\filter($texts, $standing), static fn (PlannedDelivery $text): string => $text->recipientId->toRfc4122());
     }
 
     /** @return array<string, array{group: string, lines: list<string>, channels: array<string, string>, texted: bool}> each guest of the message, by id */
