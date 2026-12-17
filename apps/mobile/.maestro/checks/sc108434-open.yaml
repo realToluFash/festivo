@@ -1,0 +1,8 @@
+# sc-108434: leaves the tablet on the Calendar in Month, at ORIENT, for a pass driven by hand.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/calendar
+- extendedWaitUntil: { visible: { id: 'calendar.show' }, timeout: 30000 }
+- tapOn: { id: 'calendar.view.month' }
+- waitForAnimationToEnd

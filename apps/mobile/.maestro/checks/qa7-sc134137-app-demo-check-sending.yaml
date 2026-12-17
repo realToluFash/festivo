@@ -1,0 +1,17 @@
+# sc-134137: the app demo's check and sending states for the side-by-side pairs, named <state>-${LAYOUT}-demo. sending is shot once Cancel has gone from the demo's countdown.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=check
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: check-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=sending
+- extendedWaitUntil:
+    notVisible:
+      id: messages.countdown.cancel
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: sending-${LAYOUT}-demo

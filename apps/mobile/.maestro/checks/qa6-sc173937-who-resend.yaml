@@ -1,0 +1,59 @@
+# sc-173937: a sent message's Who it reached, its filter and the resend confirmation, read in the account's language. ${EV} event, ${MSG} message.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${MSG}
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: thread
+- tapOn:
+    id: 'messages.who'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: who
+- tapOn:
+    id: 'messages.reached.filter'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.filter.close'
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: filter
+- tapOn:
+    id: 'messages.filter.close'
+- waitForAnimationToEnd:
+    timeout: 3000
+- scrollUntilVisible:
+    element:
+      id: 'messages.resend'
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: 'messages.resend'
+- takeScreenshot: resend-button
+- tapOn:
+    id: 'messages.resend'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.check'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: resend-check
+- scrollUntilVisible:
+    element:
+      id: 'messages.check.seeAll'
+    direction: DOWN
+    timeout: 10000
+    optional: true
+- assertVisible:
+    id: 'messages.check'
+- takeScreenshot: resend-check-2

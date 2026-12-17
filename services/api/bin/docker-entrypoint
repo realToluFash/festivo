@@ -1,0 +1,22 @@
+#!/bin/sh
+# Checks the minimum app versions (sc-22620) and the Terms' effective date
+# (sc-150522) before the server starts, so a malformed one stops the API rather
+# than failing the requests that read it, and takes anybody removed by an older
+# API out of the kitchen's copies (sc-157623). Other commands,
+# such as the notification worker's, pass straight through.
+set -e
+
+if [ "${1#-}" != "$1" ] || [ "$1" = frankenphp ]; then
+	php /app/bin/console app:minimum-app-versions:check --no-interaction
+	php /app/bin/console app:terms-in-force:check --no-interaction
+	php /app/bin/console app:kitchen-copies:forget-gone --no-interaction
+fi
+
+# The dev stack's mocked invoice PDF is at smocker.localhost, which libcurl resolves to this container's own
+# loopback. Forward that port to Smocker from here, so the forwarder is born and dies with the container
+# (sc-118997). Unset in production.
+if [ -n "${SMOCKER_LOOPBACK_PORT:-}" ] && command -v socat >/dev/null; then
+	socat "TCP6-LISTEN:${SMOCKER_LOOPBACK_PORT},ipv6-v6only=0,fork,reuseaddr" TCP:smocker:8080 &
+fi
+
+exec docker-php-entrypoint "$@"

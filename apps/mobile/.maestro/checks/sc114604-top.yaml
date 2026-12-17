@@ -1,0 +1,14 @@
+# sc-114604: with nobody leading the floor on ${EV}, Table 1 from its top as this account sees it, with fresh moments, for the side-by-side pair beside /demo/requests?state=moment.
+appId: host.exp.Exponent
+---
+- runScript: { file: ../scripts/sc114604-prep.js, env: { LEAD: none } }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- tapOn: { id: 'floor.row.Table 1' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: floor.requests }
+- takeScreenshot: requests-phone-moment-product
+- scrollUntilVisible: { element: { text: 'Birthday song' }, timeout: 15000, centerElement: true }
+- assertVisible: { id: 'floor\.request\.done\..*', below: { text: 'Birthday song' }, index: 0 }
+- takeScreenshot: requests-phone-moment-product-scrolled

@@ -1,0 +1,9 @@
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc129079-top.yaml
+    env:
+      ORIENT: PORTRAIT
+      ROUTE: events/${A}/dates
+      WAIT: 'All dates'
+- setOrientation: PORTRAIT

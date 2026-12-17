@@ -1,0 +1,399 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { __setConfig, config } from '../config.ts';
+import { routes } from '../routes/index.tsx';
+import { resetSample } from './events.ts';
+
+const tested = config();
+const WAIT = { timeout: 8000 };
+const SLOW = { timeout: 20000 };
+
+async function open(state: string) {
+  const router = createMemoryRouter(routes, {
+    initialEntries: [`/demo/guests/many?state=${state}`],
+  });
+
+  render(<RouterProvider router={router} />);
+  await screen.findByRole('heading', { level: 1, name: 'Guests' }, WAIT);
+}
+
+function bar(): HTMLElement {
+  return screen.getByRole('region', { name: 'Selected guests' });
+}
+
+function cardSays(): string | null {
+  return document.querySelector('.gs-says')?.textContent ?? null;
+}
+
+function page(): string {
+  return document.body.textContent ?? '';
+}
+
+beforeEach(() => {
+  __setConfig({ ...tested, environment: 'development' });
+  resetSample();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('select many guests (sc-3776)', () => {
+  it('shows the one bar sc-46880 shares, companions counted', SLOW, async () => {
+    await open('some');
+
+    const names = within(bar())
+      .getAllByRole('button')
+      .map((one) => one.textContent);
+
+    expect(names).toEqual([
+      'Mark as invited',
+      'Send invitations',
+      'Send reminder',
+      'Add to group',
+      'Remove from the list',
+      'Clear',
+    ]);
+    expect(bar().textContent).toContain('4 selected');
+    expect(bar().textContent).toContain('and 1 companion with them');
+  });
+
+  it('selects with the box and opens the guest from the rest of the row', SLOW, async () => {
+    await open('none');
+    const box = screen.getByRole<HTMLInputElement>('checkbox', { name: /^Amaka Eze/u });
+    const row = screen.getByRole('link', { name: /^Amaka Eze/u });
+
+    expect(row.contains(box)).toBe(false);
+    fireEvent.click(box);
+    expect(box.checked).toBe(true);
+    expect(bar().textContent).toContain('1 selected');
+    expect(row.getAttribute('href')).toMatch(/^\/demo\/guests\?guest=/u);
+  });
+
+  it('clears the selection when the search changes, and says so', SLOW, async () => {
+    await open('some');
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a guest' }), {
+      target: { value: 'So' },
+    });
+
+    await waitFor(() => expect(page()).toContain('Selection cleared.'));
+    expect(screen.queryByRole('region', { name: 'Selected guests' })).toBeNull();
+    expect(screen.getAllByRole<HTMLInputElement>('checkbox').every((box) => !box.checked)).toBe(
+      true,
+    );
+  });
+
+  it('moves the selected guests to a group, and the line takes the bar’s place', SLOW, async () => {
+    await open('group');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Add 4 guests to a group' });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add to group' }));
+    expect(dialog.textContent).toContain('Choose a group, or make a new one.');
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Bride’s side/u }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add to group' }));
+
+    await waitFor(() => expect(page()).toContain('4 moved to Bride’s side.'));
+    expect(screen.queryByRole('region', { name: 'Selected guests' })).toBeNull();
+  });
+
+  it('checks a new group’s name before anything is sent', SLOW, async () => {
+    await open('newGroupBlank');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Add 4 guests to a group' });
+
+    expect(dialog.textContent).toContain('Enter a name for the group.');
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Name of the new group' }), {
+      target: { value: 'Cousins' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add to group' }));
+
+    await waitFor(() => expect(page()).toContain('4 moved to Cousins.'));
+  });
+
+  it('asks before removing, names who has arrived, and Undo puts them back', SLOW, async () => {
+    await open('remove');
+
+    const ask = await screen.findByRole('alertdialog', {
+      name: 'Remove 3 guests and their 1 companion?',
+    });
+
+    expect(ask.textContent).toContain('Kwame Mensah has arrived, so they stay on the list.');
+    expect(document.activeElement).toBe(
+      within(ask).getByRole('button', { name: 'Keep on the list' }),
+    );
+    fireEvent.click(within(ask).getByRole('button', { name: 'Remove 3' }));
+
+    await waitFor(() => expect(page()).toContain('3 guests and 1 companion removed.'));
+    expect(page()).toContain(
+      '4 not changed: a companion of Carlos Mendoza has arrived, Kwame Mensah has arrived, Sipho Dlamini has arrived, and Yusuf Ibrahim has arrived.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(page()).toContain('3 guests are back on the list, as they were.'));
+  });
+
+  it('brings the bar back when Undo is pressed over boxes ticked meanwhile', SLOW, async () => {
+    await open('removed');
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Amaka Eze/u }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+    await waitFor(() => expect(page()).toContain('back on the list, as they were.'));
+    expect(bar().textContent).toContain('1 selected');
+  });
+
+  it('keeps the selection when nothing changed, and Try again acts on it', SLOW, async () => {
+    await open('failed');
+    expect(page()).toContain('Nothing changed. We could not reach Soirely.');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => expect(page()).toContain('4 moved to Bride’s side.'));
+  });
+
+  it('takes Nothing removed away with the selection as it was (sc-181699)', SLOW, async () => {
+    await open('nothingRemoved');
+    expect(page()).toContain('Nothing removed.');
+    expect(screen.queryByRole('region', { name: 'Selected guests' })).toBeNull();
+    const before = screen.getByRole<HTMLInputElement>('checkbox', {
+      name: /^Select all \d+ shown$/u,
+    });
+    const was = { checked: before.checked, indeterminate: before.indeterminate };
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the selection' }));
+
+    await waitFor(() => expect(page()).not.toContain('Nothing removed.'));
+    const all = screen.getByRole<HTMLInputElement>('checkbox', { name: /^Select all \d+ shown$/u });
+    await waitFor(() => expect(document.activeElement).toBe(all));
+    expect({ checked: all.checked, indeterminate: all.indeterminate }).toEqual(was);
+    expect(was).toEqual({ checked: false, indeterminate: true });
+    expect(bar().textContent).toContain('1 selected');
+    expect(within(bar()).getByRole('button', { name: 'Remove from the list' })).toBeTruthy();
+    expect(within(bar()).getByRole('button', { name: 'Clear' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: /^Kwame Mensah/u })).toHaveProperty(
+      'checked',
+      true,
+    );
+  });
+
+  it('shows the empty event under Undo once everyone is removed (sc-50772)', SLOW, async () => {
+    await open('removedAll');
+    expect(page()).toContain('removed.');
+    expect(page()).toContain('No guests yet');
+    expect(page()).not.toContain('No guests match');
+    expect(screen.queryAllByRole('checkbox')).toEqual([]);
+    expect(screen.queryByRole('region', { name: 'Selected guests' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Add guest' })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+  });
+
+  it('empties the list from the bar and shows the empty event (sc-50772)', SLOW, async () => {
+    await open('all');
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Remove \d+$/u }));
+
+    await waitFor(() => expect(page()).toContain('No guests yet'));
+    expect(page()).not.toContain('No guests match');
+    expect(screen.queryAllByRole('checkbox')).toEqual([]);
+  });
+
+  it(
+    'keeps No guests match when a filtered removal leaves guests outside it (sc-50772)',
+    SLOW,
+    async () => {
+      await open('filtered');
+      fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
+      fireEvent.click(await screen.findByRole('button', { name: /^Remove \d+$/u }));
+
+      await waitFor(() =>
+        expect(screen.getByRole('heading', { level: 2, name: 'No guests match' })).toBeTruthy(),
+      );
+      expect(page()).not.toContain('No guests yet');
+      fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+
+      await waitFor(() => expect(screen.getByRole('link', { name: /^Amaka Eze/u })).toBeTruthy());
+      expect(screen.queryByRole('heading', { name: 'No guests match' })).toBeNull();
+    },
+  );
+
+  it(
+    'draws No guests match with the removal line when others stay outside the filter (sc-178168)',
+    SLOW,
+    async () => {
+      await open('removedFiltered');
+      expect(screen.getByRole('heading', { level: 2, name: 'No guests match' })).toBeTruthy();
+      expect(page()).not.toContain('No guests yet');
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+      await waitFor(() => expect(page()).toContain('back on the list, as they were.'));
+      const [, shown = '0', all = '0'] = /(\d+) of (\d+) shown/u.exec(page()) ?? [];
+      expect(Number(shown)).toBeGreaterThan(0);
+      expect(Number(shown)).toBeLessThan(Number(all));
+      expect(screen.queryByRole('heading', { name: 'No guests match' })).toBeNull();
+    },
+  );
+
+  it('brings everyone back with Undo, rows and Select all again (sc-50772)', SLOW, async () => {
+    await open('removedAll');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+    await waitFor(() => expect(page()).toContain('back on the list, as they were.'));
+    expect(cardSays()).toMatch(/\d/u);
+    expect(cardSays()).not.toBe('No guests yet');
+    expect(screen.getByRole('checkbox', { name: /^Select all \d+ shown$/u })).toBeTruthy();
+  });
+
+  it(
+    'holds Undo while the focus is on the docked line the arrow keys scroll (sc-173674)',
+    SLOW,
+    async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await open('removedTwelveKept');
+      const said = document.querySelector<HTMLElement>('.gm-said');
+
+      act(() => {
+        said?.focus();
+      });
+      expect(document.activeElement).toBe(said);
+      act(() => {
+        vi.advanceTimersByTime(12000);
+      });
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+
+      act(() => {
+        screen.getByRole('heading', { level: 1, name: 'Guests' }).focus();
+      });
+      act(() => {
+        vi.advanceTimersByTime(11000);
+      });
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    },
+  );
+
+  it('moves focus to the title on Done once the Undo has run out (sc-50772)', SLOW, async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open('removedAll');
+    fireEvent.click(screen.getByRole('button', { name: 'Add guest' }));
+    const name = await screen.findByRole('textbox', { name: 'Full name' });
+
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    act(() => {
+      vi.advanceTimersByTime(11000);
+    });
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Add guest' })).getByRole('button', {
+        name: 'Done',
+      }),
+    );
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1, name: 'Guests' }),
+      ),
+    );
+    expect(cardSays()).toBe('No guests yet');
+  });
+
+  it(
+    'opens Add guest under the Undo and keeps the saved guest after it (sc-50772)',
+    SLOW,
+    async () => {
+      await open('removedAll');
+      fireEvent.click(screen.getByRole('button', { name: 'Add guest' }));
+      const name = await screen.findByRole('textbox', { name: 'Full name' });
+
+      await waitFor(() => expect(document.activeElement).toBe(name));
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+      fireEvent.change(name, { target: { value: 'Zainab Bello' } });
+      const form = screen.getByRole('region', { name: 'Add guest' });
+
+      fireEvent.click(within(form).getByRole('button', { name: 'Add guest' }));
+
+      await waitFor(() =>
+        expect(screen.getByRole('link', { name: /^Zainab Bello/u })).toBeTruthy(),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      await waitFor(() => expect(page()).toContain('back on the list, as they were.'));
+      expect(screen.getByRole('link', { name: /^Zainab Bello/u })).toBeTruthy();
+      expect(screen.getByRole('link', { name: /^Amaka Eze/u })).toBeTruthy();
+    },
+  );
+
+  it(
+    'turns the group filter back on with Undo when nothing was saved (sc-50772)',
+    SLOW,
+    async () => {
+      await open('removedAllFiltered');
+      expect(page()).toContain('No guests yet');
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+      await waitFor(() => expect(page()).toContain('back on the list, as they were.'));
+      expect(page()).toMatch(/(\d+) of \1 shown/u);
+    },
+  );
+
+  it('clears the group filter when a guest is saved under the Undo (sc-50772)', SLOW, async () => {
+    await open('removedAllFiltered');
+    fireEvent.click(screen.getByRole('button', { name: 'Add guest' }));
+    const name = await screen.findByRole('textbox', { name: 'Full name' });
+
+    fireEvent.change(name, { target: { value: 'Zainab Bello' } });
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Add guest' })).getByRole('button', {
+        name: 'Add guest',
+      }),
+    );
+
+    await waitFor(() => expect(screen.getByRole('link', { name: /^Zainab Bello/u })).toBeTruthy());
+    expect(page()).not.toContain('No guests match');
+    expect(page()).not.toMatch(/\d+ of \d+ shown/u);
+    expect(screen.getByRole('checkbox', { name: 'Select the 1 shown' })).toBeTruthy();
+  });
+
+  it(
+    'opens Groups from the header, as on the guests page, under the Undo too (sc-50772)',
+    SLOW,
+    async () => {
+      await open('removedAll');
+      const groups = screen.getByRole('button', { name: 'Groups' });
+
+      fireEvent.click(groups);
+      const column = await screen.findByRole('region', { name: 'Groups' });
+
+      expect(groups.getAttribute('aria-pressed')).toBe('true');
+      expect(page()).toContain('Undo');
+      fireEvent.click(within(column).getByRole('button', { name: 'Done' }));
+      await waitFor(() => expect(document.activeElement).toBe(groups));
+      expect(screen.queryByRole('region', { name: 'Groups' })).toBeNull();
+    },
+  );
+
+  it('shows no boxes and no bar without guests.manage', SLOW, async () => {
+    await open('viewOnly');
+    expect(screen.queryAllByRole('checkbox')).toEqual([]);
+    expect(screen.queryByRole('region', { name: 'Selected guests' })).toBeNull();
+  });
+});
+
+describe('the empty event in French beside the line at its cap (sc-178168, #182972)', () => {
+  it('says the removal, No guests yet and Add guest in the product’s French', SLOW, async () => {
+    await open('removedAll&locale=fr');
+
+    expect(cardSays()).toBe('Aucun invité pour l’instant');
+    expect(screen.getByRole('button', { name: 'Ajouter un invité' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Annuler' })).toBeTruthy();
+    expect(page()).toContain(
+      'Vous avez retiré 101 invités de la liste, ainsi que 55 accompagnants.',
+    );
+  });
+
+  it('words the line with guests kept and its seconds in French too', SLOW, async () => {
+    await open('removedTwelveKept&locale=fr');
+
+    const said = document.querySelector('.gm-line p');
+    expect(said?.getAttribute('lang')).toBe('fr');
+    expect(said?.textContent).not.toMatch(/not changed|has arrived/);
+    expect(said?.textContent).toMatch(/12 invités inchangés\s:\sarrivée enregistrée pour/);
+  });
+});
