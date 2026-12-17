@@ -526,7 +526,7 @@ const ENDED_WORD: Partial<Record<GuestMessageSummary['state'], string>> = {
 export function headLine(
   t: TFunction,
   message: Pick<GuestMessageSummary, 'audience' | 'conditions' | 'state' | 'people' | 'channels'> &
-    Partial<Pick<GuestMessageSummary, 'kind' | 'reason'>>,
+    Partial<Pick<GuestMessageSummary, 'kind' | 'reason' | 'changeAudience'>>,
   locale: string,
 ): string {
   const to = toWords(t, message);
@@ -538,14 +538,6 @@ export function headLine(
   if (ended != null) return `${to} · ${t(ended)}`;
   if (message.people == null) return to;
 
-  if (message.kind === 'change' && message.channels.includes('whatsapp'))
-    return [
-      t('eventMessages.guests', { count: message.people }),
-      listFormat(locale, { type: 'conjunction' }).format(
-        message.channels.map((channel) => t(CHANNEL_WORD[channel])),
-      ),
-    ].join(' · ');
-
   const page =
     message.channels.length === 0
       ? t('eventMessages.headOnTheirPage', { count: message.people })
@@ -555,6 +547,11 @@ export function headLine(
             message.channels.map((channel) => t(HEAD_CHANNEL_WORD[channel])),
           ),
         });
+
+  if (message.kind === 'change')
+    return message.changeAudience?.gone === true
+      ? page
+      : `${t('eventMessages.guests', { count: message.people })} · ${page}`;
 
   return `${to} · ${numberFormat(locale).format(message.people)} · ${page}`;
 }
