@@ -399,6 +399,47 @@ describe('the empty event in French beside the line at its cap (sc-178168, #1829
   });
 });
 
+describe('an emptied Draft keeps its guidance beside the line at its cap (sc-178168, 17 Dec)', () => {
+  const EN = [
+    'No guests yet',
+    'Guests can’t be invited until this event is live.',
+    'Add guest',
+    'Make live',
+  ];
+  const FR = [
+    'Aucun invité pour l’instant',
+    'Vous ne pourrez inviter personne tant que cet événement n’est pas publié.',
+    'Ajouter un invité',
+    'Publier',
+  ];
+  const PT = [
+    'Ainda não há convidados',
+    'Só é possível convidar pessoas depois de este evento ser publicado.',
+    'Adicionar convidado',
+    'Publicar',
+  ];
+
+  it.each([
+    ['removedAllDraft', EN],
+    ['removedAllFilteredDraft', EN],
+    ['removedAllDraft&locale=fr', FR],
+    ['removedAllFilteredDraft&locale=fr', FR],
+    ['removedAllDraft&locale=pt', PT],
+    ['removedAllFilteredDraft&locale=pt', PT],
+  ])(
+    '%s says No guests yet, why, Add guest and Make live',
+    SLOW,
+    async (state, [says, line, add, live]) => {
+      await open(state);
+
+      expect(cardSays()).toBe(says);
+      expect(page()).toContain(line);
+      expect(screen.getByRole('button', { name: add })).toBeTruthy();
+      expect(screen.getByRole('button', { name: live })).toBeTruthy();
+    },
+  );
+});
+
 describe('No guests match in French and Portuguese beside the line at its cap (sc-178168, #185650)', () => {
   it.each([
     ['fr', 'Aucun invité ne correspond', 'Effacer'],

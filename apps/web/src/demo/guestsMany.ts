@@ -329,6 +329,14 @@ export const MANY_STATES = [
     name: 'Everyone removed with a group filter on: Undo turns it back on, a save clears it (sc-50772)',
   },
   {
+    key: 'removedAllDraft',
+    name: 'A Draft, everyone removed: the whole Add guest above the line, its guidance kept (sc-178168, 17 Dec)',
+  },
+  {
+    key: 'removedAllFilteredDraft',
+    name: 'A Draft, everyone removed with a group filter on: the same, No guests yet (sc-178168, 17 Dec)',
+  },
+  {
     key: 'removedFiltered',
     name: 'Everyone in a filtered group removed, other guests kept: No guests match above the line (sc-178168)',
   },
@@ -466,6 +474,20 @@ export const MANY_PAGES: readonly { name: string; states: readonly DemoLink[] }[
         to: `${MANY_AT}?state=removedAllFiltered&locale=pt`,
         name: 'Everyone removed with a group filter on, in Portuguese, the same at 320 (sc-178168)',
       },
+      ...(['fr', 'pt'] as const).flatMap((lng) => {
+        const language = lng === 'fr' ? 'French' : 'Portuguese';
+
+        return [
+          {
+            to: `${MANY_AT}?state=removedAllDraft&locale=${lng}`,
+            name: `A Draft, everyone removed, in ${language}: the whole Add guest 8 px above the line at its cap at 320, the heading above the window (sc-178168)`,
+          },
+          {
+            to: `${MANY_AT}?state=removedAllFilteredDraft&locale=${lng}`,
+            name: `A Draft, everyone removed with a group filter on, in ${language}, the same at 320 (sc-178168)`,
+          },
+        ];
+      }),
       {
         to: `${MANY_AT}?state=removedFiltered&locale=fr`,
         name: 'Others kept outside the filter, in French: No guests match with Clear above the line at its cap at 320 (sc-178168)',
@@ -613,6 +635,23 @@ export function manyStart(state: ManyState): ManyStart {
 
       return { ...start, list: done.list, line: done.line, undo: done.removed };
     }
+    case 'removedAllDraft': {
+      const done = removeMany(list, new Set(list.map((one) => one.id)));
+
+      return { ...start, event: DRAFT, list: done.list, line: done.line, undo: done.removed };
+    }
+    case 'removedAllFilteredDraft': {
+      const done = removeMany(list, new Set(list.map((one) => one.id)));
+
+      return {
+        ...start,
+        event: DRAFT,
+        list: done.list,
+        groupFilters: ['g-work'],
+        line: done.line,
+        undo: done.removed,
+      };
+    }
     case 'removedAllFiltered': {
       const work = list.filter((one) => one.group === 'g-work');
       const done = removeMany(work, new Set(work.map((one) => one.id)));
@@ -712,15 +751,14 @@ export function manyStart(state: ManyState): ManyStart {
   }
 }
 
-/** sc-178168 (#182972, #183093): how far the window moves once a removal empties the event at 320, up or down. It moves only when the card has gone wholly above the window, so nothing but the reserved room shows, as the product's reveal after removal (#7340); a removal that leaves content in view moves nothing (sc-173674). Add guest's foot then rests a gap above the docked line, unless that would lift the heading past the window's top, when the heading's top rests there instead. */
+/** sc-178168 (#182972, #183093, 17 Dec): how far the window moves once a removal empties the event at 320, up or down. It moves only when the card has gone wholly above the window, so nothing but the reserved room shows, as the product's reveal after removal (#7340); a removal that leaves content in view moves nothing (sc-173674). Add guest's foot then rests a gap above the docked line, even when that lifts a Draft's heading past the window's top: Add guest is the next step, and the host scrolls up to read the rest. */
 export function emptyRevealBy(
   cardFoot: number,
-  headingTop: number,
   actionFoot: number,
   dockTop: number,
   gap: number,
 ): number {
   if (cardFoot > 0) return 0;
 
-  return Math.min(actionFoot + gap - dockTop, headingTop);
+  return actionFoot + gap - dockTop;
 }

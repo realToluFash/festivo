@@ -31,6 +31,7 @@ import {
 import {
   type Filter,
   type Guest,
+  type GuestsCard,
   type Reply,
   type Values,
   WALK_IN,
@@ -236,7 +237,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
   const card = guestsCardOf(event, list, 'live', CLOCKS.rest, manages);
   const revealed = useRef<Line | null>(null);
 
-  /** sc-178168 (#182972): at 320, once a removal from far down leaves only the reserved room in view, the window comes to rest with No guests yet and Add guest both above the docked line, as the product's reveal leaves it. */
+  /** sc-178168 (#182972, 17 Dec): at 320, once a removal from far down leaves only the reserved room in view, the window comes to rest with the whole of Add guest above the docked line, as the product's reveal leaves it; a Draft's heading may go above the window. */
   useEffect(() => {
     if (!empty || line?.kind !== 'removed' || revealed.current === line) return;
     revealed.current = line;
@@ -251,7 +252,6 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
       0,
       emptyRevealBy(
         card.getBoundingClientRect().bottom,
-        heading.getBoundingClientRect().top,
         action.getBoundingClientRect().bottom,
         dock.getBoundingClientRect().top,
         REVEAL_GAP,
@@ -491,9 +491,10 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
         </header>
         {lineOnTop && <div className="gm-dock">{said}</div>}
         <GuestsCardView
-          card={empty ? { ...card, says: words.noGuests } : card}
+          card={empty ? emptyCard(card, words) : card}
           mesh={event.mesh}
           step={card.step === 'add' ? words.addGuest : null}
+          also={empty ? alsoOf(card.also, words) : null}
           onStep={startAdd}
         />
         <div className={adding || grouping ? 'gs-cols' : undefined}>
@@ -994,4 +995,18 @@ function RemoveMany({
       </ul>
     </Ask>
   );
+}
+
+/** An emptied event's card in the words `?locale=` asks for: a Draft keeps why nobody can be invited yet (sc-178168, 17 Dec). */
+function emptyCard(card: GuestsCard, words: RemovedWords): GuestsCard {
+  return {
+    ...card,
+    tags: card.tags.map((tag) => (tag.kind === 'draft' ? { ...tag, word: words.draft } : tag)),
+    says: words.noGuests,
+    line: card.line === GW.draftLine ? words.draftLine : card.line,
+  };
+}
+
+function alsoOf(also: GuestsCard['also'], words: RemovedWords): string | null {
+  return also === 'makeLive' ? words.makeLive : also === 'changeDates' ? words.changeDates : null;
 }
