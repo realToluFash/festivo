@@ -209,7 +209,8 @@ describe('select many guests (sc-3776)', () => {
         expect(screen.getByRole('heading', { level: 2, name: 'No guests match' })).toBeTruthy(),
       );
       expect(page()).not.toContain('No guests yet');
-      fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+      const shown = document.querySelector('.gs-shown');
+      fireEvent.click(within(shown as HTMLElement).getByRole('button', { name: 'Clear' }));
 
       await waitFor(() => expect(screen.getByRole('link', { name: /^Amaka Eze/u })).toBeTruthy());
       expect(screen.queryByRole('heading', { name: 'No guests match' })).toBeNull();
@@ -395,5 +396,92 @@ describe('the empty event in French beside the line at its cap (sc-178168, #1829
     expect(said?.getAttribute('lang')).toBe('fr');
     expect(said?.textContent).not.toMatch(/not changed|has arrived/);
     expect(said?.textContent).toMatch(/12 invités inchangés\s:\sarrivée enregistrée pour/);
+  });
+});
+
+describe('an emptied Draft keeps its guidance beside the line at its cap (sc-178168, 17 Dec)', () => {
+  type Says = readonly [string, string, string, string];
+  const EN: Says = [
+    'No guests yet',
+    'Guests can’t be invited until this event is live.',
+    'Add guest',
+    'Make live',
+  ];
+  const FR: Says = [
+    'Aucun invité pour l’instant',
+    'Vous ne pourrez inviter personne tant que cet événement n’est pas publié.',
+    'Ajouter un invité',
+    'Publier',
+  ];
+  const PT: Says = [
+    'Ainda não há convidados',
+    'Só é possível convidar pessoas depois de este evento ser publicado.',
+    'Adicionar convidado',
+    'Publicar',
+  ];
+
+  it.each([
+    ['removedAllDraft', EN],
+    ['removedAllFilteredDraft', EN],
+    ['removedAllDraft&locale=fr', FR],
+    ['removedAllFilteredDraft&locale=fr', FR],
+    ['removedAllDraft&locale=pt', PT],
+    ['removedAllFilteredDraft&locale=pt', PT],
+  ])(
+    '%s says No guests yet, why, Add guest and Make live',
+    SLOW,
+    async (state, [says, line, add, live]) => {
+      await open(state);
+
+      expect(cardSays()).toBe(says);
+      expect(page()).toContain(line);
+      expect(screen.getByRole('button', { name: add })).toBeTruthy();
+      expect(screen.getByRole('button', { name: live })).toBeTruthy();
+    },
+  );
+});
+
+describe('an emptied Draft’s Make live answers its click (sc-178168, #7481)', () => {
+  it.each(['removedAllDraft', 'removedAllFilteredDraft'])(
+    '%s tells Make live has its own design',
+    SLOW,
+    async (state) => {
+      await open(state);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
+
+      expect(await screen.findByText('Make live has its own design.')).toBeDefined();
+    },
+  );
+});
+
+describe('No guests match in French and Portuguese beside the line at its cap (sc-178168, #185650)', () => {
+  it.each([
+    ['fr', 'Aucun invité ne correspond', 'Effacer'],
+    ['pt', 'Nenhum convidado corresponde', 'Limpar'],
+  ])('says the panel and its Clear in the product’s %s', SLOW, async (lng, heading, clear) => {
+    await open(`removedFiltered&locale=${lng}`);
+
+    const panel = screen.getByRole('heading', { level: 2, name: heading }).closest('.gs-none');
+    expect(panel?.getAttribute('lang')).toBe(lng);
+    fireEvent.click(within(panel as HTMLElement).getByRole('button', { name: clear }));
+
+    await waitFor(() => expect(screen.queryByRole('heading', { name: heading })).toBeNull());
+  });
+});
+
+describe('No guests match carries the product’s Clear (sc-178168, #185650)', () => {
+  it('clears the filter and shows the guests kept', SLOW, async () => {
+    await open('removedFiltered');
+
+    const panel = screen
+      .getByRole('heading', { level: 2, name: 'No guests match' })
+      .closest('.gs-none');
+    fireEvent.click(within(panel as HTMLElement).getByRole('button', { name: 'Clear' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'No guests match' })).toBeNull(),
+    );
+    expect(page()).not.toMatch(/\d+ of \d+ shown/u);
   });
 });
