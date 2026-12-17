@@ -3957,7 +3957,7 @@
       "answer": "Needs a connection to record an answer. Nothing is kept to send later."
     },
     "next": {
-      "afterTrayRefusal": "Your Next goes on to your next tray.",
+      "afterTrayRefusal": "Next now shows your next tray.",
       "title": "Next",
       "trayInHand": "Tray in hand",
       "trayTitle_one": "{{table}} · {{count, number}} plate",
