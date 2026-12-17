@@ -19,7 +19,7 @@ import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { SEAT_BAR_ROOM, SeatBar, useSeatBarRoom } from '../assistant/SeatProposal.tsx';
-import { EventFrame } from '../events/EventFrame.tsx';
+import { EventFrame, useFrameWord } from '../events/EventFrame.tsx';
 import type { Shown as EventShown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import type { Action } from './SeatingActs.ts';
@@ -322,6 +322,7 @@ export function SeatingPhone({
   onArea: (area: AreaKey) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const frameWord = useFrameWord();
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const guest = m.guest != null;
   const barRoom = useSeatBarRoom();
@@ -393,7 +394,7 @@ export function SeatingPhone({
           <>
             <View>
               <BodyTitle size={PAGE_TITLE} accessibilityRole="header" style={pageTitle}>
-                {W.seating}
+                {frameWord('seating')}
               </BodyTitle>
               <Text size={15} weight="medium" style={styles.secondary}>
                 {event.name || EVENT_NAME}

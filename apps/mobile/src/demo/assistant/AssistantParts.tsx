@@ -78,16 +78,22 @@ export interface Areas {
 export function AssistantButton({
   assistant,
   label: given,
+  ownRow = false,
 }: {
   assistant: Assistant;
   /** sc-147449: Assistant · proposal, in Seating on a tablet on its side while a row is pending. */
   label?: string;
+  /** On its own row under Back and the bell, the pill's sides are the 20 pt its label is fitted to, so the word steps down whole rather than breaking (sc-3983, qa3's #187389). */
+  ownRow?: boolean;
 }) {
   const opener = useAssistantOpener();
   const { i18n } = useTranslation();
   if (assistant.off) return null;
   const label =
-    given ?? (assistant.titleIn === 'pt' ? i18n.getFixedT('pt')('assistant.title') : AA.assistant);
+    given ??
+    (assistant.titleIn === 'en'
+      ? AA.assistant
+      : i18n.getFixedT(assistant.titleIn)('assistant.title'));
 
   return (
     <Pill
@@ -95,7 +101,7 @@ export function AssistantButton({
       label={label}
       glyph="sparkle"
       kind={assistant.unavailable ? 'off' : 'secondary'}
-      full={false}
+      full={ownRow}
       height={tokens.sizeHit}
       grows
       onPress={() => assistant.setOpen(!assistant.open)}

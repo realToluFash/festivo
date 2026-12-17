@@ -64,14 +64,26 @@ import { useAssistant } from '../assistant/AssistantState.tsx';
 import { RunBar } from '../assistant/RunningOrder.tsx';
 import { useSeatAssist } from '../assistant/SeatProposal.tsx';
 import { SP } from '../assistant/seatProposal.ts';
-import { formOf } from '../assistant/assistantModel.ts';
+import { type FrameIn, formOf } from '../assistant/assistantModel.ts';
+import { useTranslation } from 'react-i18next';
 
 const PANE_SIDE = 30;
 
-const PHONE_BAR: readonly (readonly [string, GlyphName])[] = [
-  ...PHONE_TABS.map((area) => [AREA_WORDS[area], AREA_GLYPH[area]] as const),
-  [W.more, 'dots'],
+const PHONE_BAR: readonly (readonly [string, GlyphName, AreaKey | 'more'])[] = [
+  ...PHONE_TABS.map((area) => [AREA_WORDS[area], AREA_GLYPH[area], area] as const),
+  [W.more, 'dots', 'more'],
 ];
+
+/** An area's name, or More, as the navigation shows it in the frame's locale: main's English, or the catalogue's (sc-3983, qa3's #187391). */
+export function useFrameWord(): (key: AreaKey | 'more') => string {
+  const { i18n } = useTranslation();
+  const frameIn: FrameIn = useAssistant()?.titleIn ?? 'en';
+
+  if (frameIn === 'en') return (key) => (key === 'more' ? W.more : AREA_WORDS[key]);
+  const t = i18n.getFixedT(frameIn);
+
+  return (key) => t(`eventNav.${key}`);
+}
 
 export function backToEvents(): void {
   router.dismissTo('/demo/events');
@@ -200,6 +212,7 @@ export function EventFrame({
   const bellPlace = ownBell ? null : lent?.place;
   const phone = shell.layout === 'phone';
   const assistant = useAssistant();
+  const frameWord = useFrameWord();
   const [room, setRoom] = useState(0);
   const [backWidth, setBackWidth] = useState(0);
   const [assistantWidth, setAssistantWidth] = useState(0);
@@ -326,7 +339,7 @@ export function EventFrame({
     (phone && phoneBack != null
       ? phoneBack
       : phone && area !== 'overview'
-        ? { label: W.overview, onPress: () => onArea('overview') }
+        ? { label: frameWord('overview'), onPress: () => onArea('overview') }
         : behind == null
           ? { label: W.backToEvents, onPress: backToEvents }
           : null);
@@ -400,7 +413,7 @@ export function EventFrame({
           under={assistantUnder}
           top={top}
           bell={bell}
-          assistant={<AssistantButton assistant={assistant} />}
+          assistant={<AssistantButton assistant={assistant} ownRow={assistantUnder} />}
           inset={phone ? styles.unavailablePhone : styles.unavailableUpright}
           onAssistantWidth={widthOf(setAssistantWidth)}
         />
@@ -628,8 +641,9 @@ function EventBar({
   const { fontScale, width } = useWindowDimensions();
   const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({});
   const [slot, setSlot] = useState(0);
+  const frameWord = useFrameWord();
   const start = eventBarStart(fontScale);
-  const words = wordsIn(PHONE_BAR.map(([label]) => label));
+  const words = wordsIn(PHONE_BAR.map(([, , key]) => frameWord(key)));
   const widths = words.map((word) => measured[`${start}|${word}`]);
   const widest = widths.every((width) => width != null) ? Math.max(...widths.map(Number)) : 0;
   const size = eventBarLabelSize(fontScale, widest, slot);
@@ -646,7 +660,8 @@ function EventBar({
           setMeasured((now) => (now[key] === width ? now : { ...now, [key]: width }));
         }}
       />
-      {PHONE_BAR.map(([label, glyph], index) => {
+      {PHONE_BAR.map(([label, glyph, key], index) => {
+        const shown = frameWord(key);
         const on = label === at;
         const ink = on ? tokens.colorAccent : tokens.colorInkSecondary;
         const counted = badge != null && label === AREA_WORDS.messages;
@@ -658,7 +673,7 @@ function EventBar({
             style={[styles.tab, on && styles.tabOn]}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
-            accessibilityLabel={counted ? badge.name : label}
+            accessibilityLabel={counted ? badge.name : shown}
             testID={`tab-${label.toLowerCase()}`}
             onLayout={
               index === 0
@@ -677,7 +692,7 @@ function EventBar({
               accessible={false}
               style={[styles.tabLabel, { color: ink }]}
             >
-              {label}
+              {shown}
             </Text>
             {counted && (
               <View
