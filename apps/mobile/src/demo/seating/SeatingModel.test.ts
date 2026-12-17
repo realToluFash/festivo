@@ -112,6 +112,7 @@ import {
   seatedId,
   seatOf,
   swapLine,
+  cardChairTargets,
   namedOn,
   sheetPaper,
 } from './SeatingModel.ts';
@@ -786,8 +787,30 @@ describe('seating a party', () => {
     const swapped = run(asked, { type: 'swapDo', id: 't4', chair: 2 });
     expect(item(swapped, 't4').chairs[2]?.who).toBe('Lucía Ortega');
     expect(run(swapped, { type: 'undo' }).items).toEqual(pad.items);
+  });
+
+  it('a Tables card draws a target on every taken chair once someone is picked (sc-187723)', () => {
+    const t4 = item(pad, 't4');
+    const takenAt = t4.chairs.flatMap((c, i) => (c.state === 'taken' ? [i] : []));
+    expect(takenAt).toContain(2);
+    expect(cardChairTargets(pad, t4)).toEqual([]);
+    const tables = run(pad, { type: 'setView', view: 'Tables' }, { type: 'pick', id: 'lucia' });
+    expect(cardChairTargets(tables, item(tables, 't4'))).toEqual(
+      takenAt.map((chair) => ({ chair, mine: false })),
+    );
+    const seated = seatOf(tables, 'Funmi Adeyemi');
+    if (seated == null) throw new Error('Funmi Adeyemi is seated in the sample');
+    const fromChair = run(
+      pad,
+      { type: 'setView', view: 'Tables' },
+      { type: 'pick', id: seatedId(seated.item, seated.chair) },
+    );
+    const own = cardChairTargets(fromChair, item(fromChair, seated.item));
+    expect(own[0]).toEqual({ chair: seated.chair, mine: true });
+    expect(own.filter((t) => t.chair === seated.chair)).toHaveLength(1);
     const views = readFileSync(join(__dirname, 'SeatingViews.tsx'), 'utf8');
-    expect(views).toContain("chair.state === 'taken' && !isPickedChair(m, it.id, i)");
+    expect(views).toContain('cardChairTargets(m, it).map(({ chair, mine }) =>');
+    expect(views).toContain('testID={`seating.card.${it.id}.chair.${chair}`}');
   });
 
   it('a party seated apart says so', () => {

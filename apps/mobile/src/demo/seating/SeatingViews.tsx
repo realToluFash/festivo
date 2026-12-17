@@ -67,6 +67,7 @@ import {
   type Seating,
   accName,
   cardMarks,
+  cardChairTargets,
   chairMarks,
   chairChosenWords,
   chairWord,
@@ -82,7 +83,6 @@ import {
   partyOf,
   partySize,
   partyWho,
-  seatOfPick,
   seatable,
   sectionName,
   sectionOf,
@@ -205,15 +205,6 @@ function TableCard({
   const choices = choicesOn(m, it.id);
   const marks = cardMarks(choices);
   const [drawnAt, setDrawnAt] = useState<{ x: number; y: number } | null>(null);
-  const own = seatOfPick(m.picked);
-  const shown = detailOf(s) !== 'out';
-  const held = own?.item === it.id && shown ? own.chair : null;
-  const taken =
-    m.picked == null || !shown
-      ? []
-      : it.chairs.flatMap((chair, i) =>
-          chair.state === 'taken' && !isPickedChair(m, it.id, i) ? [i] : [],
-        );
   return (
     <View style={styles.cardRoom}>
       <Pressable
@@ -264,9 +255,8 @@ function TableCard({
         </View>
       </Pressable>
       {drawnAt != null &&
-        [...(held == null ? [] : [held]), ...taken].map((chair) => {
+        cardChairTargets(m, it).map(({ chair, mine }) => {
           const target = chairTarget(it, chair, s);
-          const mine = chair === held;
           return (
             <Pressable
               key={chair}
