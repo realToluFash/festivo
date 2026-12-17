@@ -194,3 +194,23 @@ class Runs(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LogTail(unittest.TestCase):
+    def lines(self, texts):
+        return "\n".join(f"Job\tStep\t2026-12-17T10:00:00.1Z {t}" for t in texts)
+
+    def test_the_40_lines_end_at_the_first_error_not_the_cleanup(self):
+        log = self.lines([f"test {n}" for n in range(100)] + ["##[error]Process exited 1"]
+                         + [f"cleanup {n}" for n in range(30)])
+        got = github.log_tail(log, 40).splitlines()
+        self.assertEqual(len(got), 40)
+        self.assertEqual(got[-1], "##[error]Process exited 1")
+        self.assertEqual(got[0], "test 61")
+
+    def test_a_log_without_an_error_shows_its_last_40_lines(self):
+        got = github.log_tail(self.lines([f"line {n}" for n in range(100)]), 40).splitlines()
+        self.assertEqual((got[0], got[-1]), ("line 60", "line 99"))
+
+    def test_colour_codes_are_taken_out(self):
+        self.assertEqual(github.log_tail(self.lines(["\x1b[31mred\x1b[0m"]), 40), "red")

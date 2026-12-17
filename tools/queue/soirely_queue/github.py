@@ -459,13 +459,19 @@ def failed_log(link, tail=40):
     return log_tail(result.stdout, tail)
 
 
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
 def log_tail(log, tail):
+    """The lines ending at the job's first ##[error], else the last lines of the log."""
     lines = []
-    for line in log.splitlines():
+    for line in ANSI.sub("", log).splitlines():
         # Each line is "<job>\t<step>\t<timestamp> <text>"; the text is what matters.
         text = line.split("\t", 2)[-1]
         lines.append(text.split(" ", 1)[1] if text[:4].isdigit() and " " in text else text)
-    return "\n".join(lines[-tail:])
+    first = next((n for n, line in enumerate(lines) if "##[error]" in line), None)
+    end = len(lines) if first is None else first + 1
+    return "\n".join(lines[max(end - tail, 0):end])
 
 
 def run_jobs(run_id):
