@@ -80,6 +80,28 @@ describe('Write a follow-up in the app (sc-129290)', () => {
     );
   });
 
+  it.each([
+    ['check', 'recheck', 'draft.follows?.id ?? null', 'sendProblem(error)'],
+    ['recheck', 'tick', 'draft.follows?.id ?? null', 'sendProblem(error)'],
+    ['send', 'stopCountdown', 'follows', 'keepFailed(request, written, error)'],
+    ['scheduleNew', 'editWrite', 'follows', 'keepFailed(request, written, error)'],
+  ])(
+    'handles a zero-recipient refusal before %s falls back to generic errors',
+    (name, next, id, fallback) => {
+      const handler = page.split(`  const ${name} =`)[1]?.split(`  const ${next} =`)[0] ?? '';
+      const refused = handler.indexOf(`if (refuseFollowUp(error, ${id}, written.message))`);
+      expect(refused).toBeGreaterThanOrEqual(0);
+      expect(handler.indexOf(fallback)).toBeGreaterThan(refused);
+      if (name === 'send') expect(handler.indexOf('sendProblem(error)')).toBeGreaterThan(refused);
+    },
+  );
+
+  it('reconciles the refusal against the freshly read conversation', () => {
+    expect(page).toMatch(
+      /setDetail\(shown\);[\s\S]*?clearRestoredFollowUp\(was.refusedFollowUps, found, ask\);/,
+    );
+  });
+
   it('says a closed event’s 409 over the follow-up being written, in the API’s words', () => {
     expect(page).toContain('const line = refusalWords(problem, t);');
     expect(followFootWritten).toContain(
@@ -129,9 +151,10 @@ describe('Write a follow-up in the app (sc-129290)', () => {
       '<FollowLine count={followRecipients ?? draft.follows?.people ?? 0} />',
     );
     expect(page).toContain('draft?.follows?.id === openId && followRecipients !== 0');
-    expect(opened).toContain(
-      'kept={draft?.follows?.id === openId ? draft.written.message : undefined}',
+    expect(opened).toMatch(
+      /kept=\{\s*followRefusal\?\.body \?\?\s*\(draft\?\.follows\?\.id === openId \? draft\.written\.message : undefined\)/u,
     );
+    expect(opened).toContain('refusal={followRefusal?.words}');
   });
 
   it('omits the Messages list mini composer behind a phone follow-up check', () => {

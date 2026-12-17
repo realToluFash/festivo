@@ -1,5 +1,17 @@
 import type { GuestMessageState } from '@soirely/domain';
 import type { GuestInvitationMethod } from './guests.ts';
+import { ApiError } from './problem.ts';
+
+export function followUpRefusalOf(error: unknown): string | undefined {
+  if (
+    error instanceof ApiError &&
+    error.status === 409 &&
+    error.problem.reason === 'no_follow_up_recipients'
+  ) {
+    return error.problem.detail ?? error.problem.title;
+  }
+  return undefined;
+}
 
 /** A host's messages to an event's guests (sc-3942), as the API answers them. */
 export type GuestMessageAudience = 'all' | 'chosen' | 'conditions';

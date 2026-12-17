@@ -723,6 +723,81 @@ describe('Messages at a desk (sc-3942)', () => {
     },
   );
 
+  it.each(['check', 'send'])(
+    'keeps the draft after a refused %s and enables the composer after Undo',
+    async (stage) => {
+      const first = { ...SENT, follows: null };
+      let followUpRecipients = 1;
+      const detail = 'Já não há ninguém a quem enviar a mensagem de seguimento.';
+      const refusal = () => {
+        followUpRecipients = 0;
+        return json(
+          {
+            type: 'https://soirely.com/errors/conflict',
+            status: 409,
+            title: 'Conflict',
+            reason: 'no_follow_up_recipients',
+            detail,
+          },
+          409,
+        );
+      };
+      const requests = onMessages({
+        'GET /api/events/ev_1/messages': () => {
+          const { message: _body, deliveries, ...summary } = first;
+          return json({ messages: [{ ...summary, deliveries: deliveries.length }] });
+        },
+        'GET /api/events/ev_1/messages/m_1': () =>
+          json({ message: { ...first, followUpRecipients } }),
+        'POST /api/events/ev_1/messages/check': () =>
+          stage === 'check' ? refusal() : json({ people: 1, toldByEmail: 1, cantBeTold: [] }),
+        'POST /api/events/ev_1/messages': refusal,
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+      fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+        target: { value: 'P' },
+      });
+      const draft = 'Parking is behind the hall.\nUse the west gate.';
+      writeMessage(await screen.findByRole('textbox', { name: 'Message' }), draft);
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      if (stage === 'send') {
+        fireEvent.click(
+          within(await screen.findByRole('alertdialog')).getByRole('button', {
+            name: 'Send to 1 person',
+          }),
+        );
+      }
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe(detail);
+      expect(document.activeElement).toBe(alert);
+      const description = 'No recipients remain on the guest list';
+      const field = screen.getByRole('textbox', { name: 'Write a follow-up', description });
+      expect(field.hasAttribute('disabled')).toBe(true);
+      expect((field as HTMLTextAreaElement).value).toBe(draft);
+      expect(
+        screen.getByRole('button', { name: 'Send', description }).getAttribute('aria-disabled'),
+      ).toBe('true');
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+      expect(requests.filter(({ line }) => line === 'POST /api/events/ev_1/messages')).toHaveLength(
+        stage === 'send' ? 1 : 0,
+      );
+
+      followUpRecipients = 1;
+      act(() => hubMessage(realtimeTopic('EventMessages', 'ev_1'))?.({}));
+
+      const restored = await screen.findByRole('textbox', { name: 'Message' });
+      expect(restored.getAttribute('contenteditable')).toBe('true');
+      expect(restored.textContent).toContain('Parking is behind the hall.');
+      expect(restored.textContent).toContain('Use the west gate.');
+      expect(screen.getByRole('button', { name: 'Send' }).hasAttribute('disabled')).toBe(false);
+      expect(screen.queryByText(detail)).toBeNull();
+      expect(screen.queryByText(description)).toBeNull();
+    },
+  );
+
   it('threads a follow-up under its message, and writes the next one into the same conversation', async () => {
     const FOLLOW = {
       ...SENT,

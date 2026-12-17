@@ -2244,12 +2244,14 @@ final class GuestMessagesTest extends ApiTestCase
         $connection = self::service(Connection::class);
         $deliveries = $connection->fetchOne('SELECT COUNT(*) FROM notification_deliveries');
         $scheduled = $connection->fetchOne('SELECT COUNT(*) FROM scheduled_notifications');
-        $this->as($this->owner, 'POST', $this->messages() . '/check', $input);
+        $refused = $this->as($this->owner, 'POST', $this->messages() . '/check', $input);
         self::assertSame(409, $this->statusCode());
+        self::assertSame('no_follow_up_recipients', $refused['reason']);
 
         foreach ([[], ['goes' => 'countdown']] as $timing) {
             $refused = $this->send([...$input, ...$timing]);
             self::assertSame(409, $this->statusCode());
+            self::assertSame('no_follow_up_recipients', $refused['reason']);
             self::assertSame('There is nobody left to send a follow-up to.', $refused['detail']);
         }
 

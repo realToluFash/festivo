@@ -13,6 +13,7 @@ import {
   type HeldMessage,
   ApiError,
   cancelAnswered,
+  followUpRefusalOf,
   type OrganisationEvent,
   type PickableGuest,
   realtimeTopic,
@@ -25,7 +26,9 @@ import {
   closedOf,
   conversationsOf,
   followUpBusy,
+  clearRestoredFollowUp,
   followUpRecipientCount,
+  type FollowUpRefusal,
   conversationInitials,
   personRowWords,
   messageDayAt,
@@ -524,7 +527,6 @@ export function EventMessages({
   const [auto, setAuto] = useState<AutomaticLoad>({ kind: 'loading' });
   const autoRowRef = useRef<ViewInstance>(null);
   const heldRowRef = useRef<ViewInstance>(null);
-  const [ask, setAsk] = useState(0);
   const [inbox, setInbox] = useState<ConversationRow[]>([]);
   const [open, setOpen] = useState<Open | null>(() =>
     opens == null
@@ -569,6 +571,10 @@ export function EventMessages({
   );
   const [cancelledMessages, setCancelledMessages] = useState<ReadonlySet<string>>(() => new Set());
   const [failedFollowUps, setFailedFollowUps] = useState<FailedFollowUp[]>([]);
+  const [{ ask, refusedFollowUps }, setFollowUpReads] = useState<{
+    ask: number;
+    refusedFollowUps: ReadonlyMap<string, FollowUpRefusal>;
+  }>(() => ({ ask: 0, refusedFollowUps: new Map() }));
   const retrying = useRef(new Set<string>());
   const visible = useRef(open);
   useLayoutEffect(() => {
@@ -713,7 +719,7 @@ export function EventMessages({
   const [previewing, setPreviewing] = useState<Previewing | null>(null);
   const previewedLast = useRef<Previewing | null>(null);
 
-  const again = useCallback(() => setAsk((n) => n + 1), []);
+  const again = useCallback(() => setFollowUpReads((was) => ({ ...was, ask: was.ask + 1 })), []);
   useEffect(() => {
     if (!reads) return;
     const request = new AbortController();
@@ -878,8 +884,13 @@ export function EventMessages({
       : undefined,
   );
   const followPeople = messagePeople(conversation);
+  const followRefusal = openId == null ? undefined : refusedFollowUps.get(openId);
   const followRecipients =
-    conversation == null ? undefined : followUpRecipientCount(conversation, followPeople);
+    followRefusal != null
+      ? 0
+      : conversation == null
+        ? undefined
+        : followUpRecipientCount(conversation, followPeople);
   const followingOpen =
     open?.kind === 'message' && draft?.follows?.id === openId && followRecipients !== 0;
   const followCheck = followingOpen && draft?.step.kind === 'check' ? draft : null;
@@ -956,6 +967,10 @@ export function EventMessages({
           setFailedId(null);
           if (localNew != null && sendingAfterCountdown(shown)) retryOpenRead(true);
           else failing.answered('open');
+          setFollowUpReads((was) => {
+            const refusedFollowUps = clearRestoredFollowUp(was.refusedFollowUps, found, ask);
+            return refusedFollowUps === was.refusedFollowUps ? was : { ...was, refusedFollowUps };
+          });
         },
         (error: unknown) => {
           if (!current) return;
@@ -1402,6 +1417,30 @@ export function EventMessages({
     return true;
   };
 
+  const refuseFollowUp = (error: unknown, follows: string | null, body: string): boolean => {
+    if (follows == null) return false;
+    const words = followUpRefusalOf(error);
+    if (words == null) return false;
+    setFollowUpReads((was) => ({
+      ask: was.ask + 1,
+      refusedFollowUps: new Map(was.refusedFollowUps).set(follows, {
+        body,
+        words,
+        readAfter: was.ask,
+      }),
+    }));
+    if (currentDraft.current?.follows?.id === follows) {
+      asks.passOver();
+      setDraft((was) =>
+        was?.follows?.id === follows
+          ? { ...was, step: { kind: 'write' }, line: null, scheduling: false, request: undefined }
+          : was,
+      );
+      putKeysAway();
+    }
+    return true;
+  };
+
   const check = () => {
     if (draft == null || !writes || waits(draft.step) || draft.written.message.trim() === '')
       return;
@@ -1454,6 +1493,7 @@ export function EventMessages({
       },
       (error: unknown) => {
         if (!asks.keeps(asked)) return;
+        if (refuseFollowUp(error, draft.follows?.id ?? null, written.message)) return;
         const problem = sendProblem(error);
 
         if (problem.kind === 'nobody') nobody(written.to);
@@ -1485,6 +1525,7 @@ export function EventMessages({
       },
       (error: unknown) => {
         if (!asks.keeps(asked)) return;
+        if (refuseFollowUp(error, draft.follows?.id ?? null, written.message)) return;
         const problem = sendProblem(error);
 
         if (problem.kind === 'nobody') nobody(written.to);
@@ -1667,6 +1708,7 @@ export function EventMessages({
       },
       (error: unknown) => {
         if (countdownFocus != null) stopFocusHandoff(countdownFocus);
+        if (refuseFollowUp(error, follows, written.message)) return;
         if (
           follows == null &&
           (visible.current?.kind !== 'new' || currentDraft.current?.request !== requestKey)
@@ -2047,6 +2089,10 @@ export function EventMessages({
         again();
       },
       (error: unknown) => {
+        if (refuseFollowUp(error, follows, written.message)) {
+          setLater(null);
+          return;
+        }
         if ((cancelledChecks.current.get(follows ?? '') ?? 0) !== beforeSend) {
           if (follows != null) keepFailed(request, written, error);
           return;
@@ -3622,7 +3668,11 @@ export function EventMessages({
           off={footing === 'off'}
           reason={closedWords}
           followRecipients={followRecipients}
-          kept={draft?.follows?.id === openId ? draft.written.message : undefined}
+          kept={
+            followRefusal?.body ??
+            (draft?.follows?.id === openId ? draft.written.message : undefined)
+          }
+          refusal={followRefusal?.words}
           onOpen={startFollow}
         />
       );

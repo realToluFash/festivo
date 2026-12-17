@@ -557,6 +557,7 @@ export function MiniComposer({
   locked = false,
   followRecipients,
   kept,
+  refusal,
   onOpen,
 }: {
   to: string;
@@ -568,6 +569,7 @@ export function MiniComposer({
   followRecipients?: number | undefined;
   /** A returned follow-up's words, shown in the off field once nobody is left to send them to (ux, #180221). */
   kept?: string | undefined;
+  refusal?: string | undefined;
   onOpen: (picking: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -580,6 +582,7 @@ export function MiniComposer({
   return (
     <View style={styles.mini}>
       {reason != null && <WhyNot words={reason} />}
+      {refusal != null && <ReadOutAlertLine text={refusal} testID="messages.followRefused" />}
       <MiniTo toWord={toWord}>
         {locked ? (
           <ToChip text={to} toWord={toWord} />
@@ -599,15 +602,21 @@ export function MiniComposer({
           accessibilityState={{ disabled: off }}
           testID="messages.mini"
         >
-          <Text
-            size={16}
-            weight="medium"
-            accessible={false}
-            numberOfLines={shown == null ? undefined : 1}
-            style={styles.placeholder}
-          >
-            {shown ?? placeholder}
-          </Text>
+          {refusal != null && shown != null ? (
+            <Text size={16} accessible={false} style={styles.kept} testID="messages.mini.kept">
+              {shown}
+            </Text>
+          ) : (
+            <Text
+              size={16}
+              weight="medium"
+              accessible={false}
+              numberOfLines={shown == null ? undefined : 1}
+              style={styles.placeholder}
+            >
+              {shown ?? placeholder}
+            </Text>
+          )}
         </Pressable>
         <SendButton on={false} why={reason} testID="messages.mini.send" />
       </View>
@@ -745,6 +754,7 @@ const styles = StyleSheet.create({
   },
   miniRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   miniField: { flex: 1, minHeight: tokens.sizeHit, justifyContent: 'center' },
+  kept: { paddingVertical: 11, lineHeight: 16 * 1.4 },
   miniFollow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   whyNot: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   whyMark: { paddingTop: 2 },

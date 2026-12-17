@@ -9,6 +9,7 @@ use App\Deletion\DeletionRecorder;
 use App\Domain\Guest\GuestListPublisher;
 use App\Domain\Guest\Model\RemovedTogether;
 use App\Domain\Menu\Listener\KitchenChangeListener;
+use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\User;
@@ -49,6 +50,7 @@ final readonly class GuestRemovals
         private KitchenCopyRepository $kitchenCopyRepository,
         private KitchenChangeListener $kitchenChangeListener,
         private DeletionRecorder $deletionRecorder,
+        private GuestMessagesChanged $guestMessagesChanged,
     ) {
     }
 
@@ -157,6 +159,7 @@ final readonly class GuestRemovals
         });
 
         $this->guestListPublisher->publish($event);
+        $this->guestMessagesChanged->onEvent($event->getId()->toRfc4122());
 
         return $undone;
     }
@@ -196,6 +199,7 @@ final readonly class GuestRemovals
         });
 
         $this->guestListPublisher->publish($event);
+        $this->guestMessagesChanged->onEvent($event->getId()->toRfc4122());
 
         return $guest;
     }
