@@ -38,6 +38,13 @@ function shown(values: Values, field: Field): string {
   return value.trim() === '' ? GW.none : value;
 }
 
+function namesOf(values: Values, ids: readonly string[]): string {
+  return values.companions
+    .filter((one) => one.id != null && ids.includes(one.id))
+    .map((one) => one.name)
+    .join(', ');
+}
+
 /** sc-188765: Save refused 409 guest_erased, Edit kept open and the draft replayed onto the latest guest. */
 export function useErasedRecovery({
   guest,
@@ -62,6 +69,7 @@ export function useErasedRecovery({
   const [elsewhere, setElsewhere] = useState<Elsewhere | null>(opening.elsewhere);
   const [refusal, setRefusal] = useState<Refusal | null>(opening.refusal);
   const [differs, setDiffers] = useState<readonly Field[]>(opening.differs);
+  const [renamed, setRenamed] = useState<readonly string[]>(opening.renamed);
   const [latest, setLatest] = useState<Values | null>(opening.latest);
   const now = useRef({ guest, values, base });
 
@@ -88,9 +96,10 @@ export function useErasedRecovery({
       setValues(got.values);
       setLatest(current);
       setDiffers(got.differs);
+      setRenamed(got.renamed);
       setElsewhere(pending.then ?? null);
       setRefusal({ at: 'recovered', dropped: got.dropped });
-      focus(got.differs.length > 0 ? 'conflict' : 'recovery');
+      focus(got.differs.length + got.renamed.length > 0 ? 'conflict' : 'recovery');
     });
   }
 
@@ -99,17 +108,24 @@ export function useErasedRecovery({
     if (elsewhere == null) return false;
     setLatest(null);
     setDiffers([]);
+    setRenamed([]);
     focus('recovery');
     load(elsewhere);
     return true;
   }
 
   const waiting = refusal?.at === 'loading' || refusal?.at === 'failed';
+  const asking = differs.length + renamed.length > 0;
+
+  function settled(): void {
+    setDiffers([]);
+    setRenamed([]);
+  }
 
   return {
     refused,
     recovered: refusal?.at === 'recovered',
-    held: waiting || differs.length > 0,
+    held: waiting || asking,
     placesHidden: waiting,
     panel: (nothing: boolean): ReactNode => (
       <>
@@ -122,7 +138,7 @@ export function useErasedRecovery({
             }}
           />
         )}
-        {latest != null && differs.length > 0 && (
+        {latest != null && asking && (
           <div className="gs-amber" role="alert">
             <h3 className="gs-amber-head" tabIndex={-1} data-focus="conflict">
               <Glyph name="alert" size={17} weight={2.2} />
@@ -142,21 +158,34 @@ export function useErasedRecovery({
                   </dd>
                 </div>
               ))}
+              {renamed.length > 0 && (
+                <div className="gs-differ-field">
+                  <dt>{GW.companions}</dt>
+                  <dd>
+                    <span className="gs-who">{GW.theirs}</span>
+                    {namesOf(latest, renamed)}
+                  </dd>
+                  <dd>
+                    <span className="gs-who">{GW.yours}</span>
+                    {namesOf(values, renamed)}
+                  </dd>
+                </div>
+              )}
             </dl>
             <p className="gs-amber-line">{GW.conflictLine}</p>
             <Pair>
               <Pill
                 label={GW.useTheirs}
                 onClick={() => {
-                  setValues(theirsFor(values, latest, differs));
-                  setDiffers([]);
+                  setValues(theirsFor(values, latest, differs, renamed));
+                  settled();
                   focus(differs[0] === 'name' ? 'name' : 'recovery');
                 }}
               />
               <Pill
                 label={GW.keepMine}
                 onClick={() => {
-                  setDiffers([]);
+                  settled();
                   focus('name');
                 }}
               />

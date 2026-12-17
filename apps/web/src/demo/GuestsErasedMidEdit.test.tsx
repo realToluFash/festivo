@@ -117,8 +117,57 @@ describe('Edit recovers a draft after a companion is erased (sc-188765)', () => 
     expect(screen.getByText('1 of 3 named')).toBeDefined();
   });
 
+  it.each([
+    ['Use theirs', 'Amira Hassan-Ali'],
+    ['Keep mine', 'Amira N. Hassan'],
+  ])(
+    'asks in the Companions row about a companion both sessions renamed; %s settles it and saves nothing until Save',
+    SLOW,
+    async (choice, kept) => {
+      await edit('erasedConflict');
+
+      const asked = screen.getByRole('alert');
+      expect(asked.textContent).toContain(
+        'Someone else changed this guest. Here is their version.',
+      );
+      expect(within(asked).getByText('Companions')).toBeDefined();
+      expect(within(asked).getByText('Amira Hassan-Ali')).toBeDefined();
+      expect(within(asked).getByText('Amira N. Hassan')).toBeDefined();
+      expect(within(asked).queryByText('Full name')).toBeNull();
+      expect(save().getAttribute('aria-disabled')).toBe('true');
+
+      fireEvent.click(within(asked).getByRole('button', { name: choice }));
+
+      expect(
+        screen.queryByText('Someone else changed this guest. Here is their version.'),
+      ).toBeNull();
+      expect(screen.getByDisplayValue(kept)).toBeDefined();
+      expect(field(/^Full name/u).value).toBe('Tariq A. Hassan');
+      expect(field(/^Greet as/u).value).toBe('The Hassans');
+      expect(screen.queryByText('Saved')).toBeNull();
+      expect(save().getAttribute('aria-disabled')).toBe('false');
+
+      fireEvent.click(save());
+      expect(await screen.findByText('Saved', {}, WAIT)).toBeDefined();
+      fireEvent.click(within(column()).getByRole('button', { name: 'Edit' }));
+      expect(screen.getByDisplayValue(kept)).toBeDefined();
+      expect(field(/^Full name/u).value).toBe('Tariq A. Hassan');
+      expect(screen.getByText('1 of 3 named')).toBeDefined();
+    },
+  );
+
+  it('does not ask when both sessions gave the companion the same name', SLOW, async () => {
+    await edit('erasedSameRename');
+
+    expect(
+      screen.queryByText('Someone else changed this guest. Here is their version.'),
+    ).toBeNull();
+    expect(screen.getByDisplayValue('Amira N. Hassan')).toBeDefined();
+    expect(save().getAttribute('aria-disabled')).toBe('false');
+  });
+
   it('asks Theirs or Yours for a Full name both sessions changed', SLOW, async () => {
-    await edit('erasedConflict');
+    await edit('erasedNameConflict');
 
     expect(
       screen.getByText('Someone else changed this guest. Here is their version.'),

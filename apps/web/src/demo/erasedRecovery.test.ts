@@ -82,6 +82,70 @@ describe('recoverDraft (sc-188765)', () => {
     expect(theirsFor(got.values, both, got.differs).name).toBe('Tariq Al-Hassan');
   });
 
+  it('asks about a surviving companion both sessions renamed differently, and keeps the rest either way', () => {
+    const both = valuesOf(
+      latestOf(guest, {
+        erase: ['tariq-hassan-c3'],
+        greetAs: 'The Hassans',
+        renames: { 'tariq-hassan-c1': 'Amira Hassan-Ali' },
+      }),
+    );
+    const draft: Values = {
+      ...opened,
+      name: 'Tariq A. Hassan',
+      companions: [
+        place('tariq-hassan-c1', 'Amira N. Hassan'),
+        place('tariq-hassan-c2', ''),
+        place('tariq-hassan-c3', 'Bilal O. Hassan'),
+      ],
+    };
+    const got = recoverDraft(draft, opened, both);
+
+    expect(got.differs).toEqual([]);
+    expect(got.renamed).toEqual(['tariq-hassan-c1']);
+    expect(got.values.companions[0]?.name).toBe('Amira N. Hassan');
+
+    const theirs = theirsFor(got.values, both, got.differs, got.renamed);
+
+    expect(theirs.companions[0]?.name).toBe('Amira Hassan-Ali');
+    expect(theirs.name).toBe('Tariq A. Hassan');
+    expect(theirs.greetAs).toBe('The Hassans');
+    expect(theirs.companions[2]?.erased).toBe(true);
+  });
+
+  it('does not ask when both sessions gave the companion the same name', () => {
+    const same = valuesOf(
+      latestOf(guest, {
+        erase: ['tariq-hassan-c3'],
+        renames: { 'tariq-hassan-c1': 'Amira N. Hassan' },
+      }),
+    );
+    const got = recoverDraft(
+      {
+        ...opened,
+        companions: [place('tariq-hassan-c1', 'Amira N. Hassan'), ...opened.companions.slice(1)],
+      },
+      opened,
+      same,
+    );
+
+    expect(got.renamed).toEqual([]);
+    expect(got.values.companions[0]?.name).toBe('Amira N. Hassan');
+  });
+
+  it('takes the other session’s rename of a companion the host left alone', () => {
+    const theirs = valuesOf(
+      latestOf(guest, {
+        erase: ['tariq-hassan-c3'],
+        renames: { 'tariq-hassan-c1': 'Amira Hassan-Ali' },
+      }),
+    );
+    const got = recoverDraft({ ...opened, name: 'Tariq A. Hassan' }, opened, theirs);
+
+    expect(got.renamed).toEqual([]);
+    expect(got.values.companions[0]?.name).toBe('Amira Hassan-Ali');
+  });
+
   it('leaves nothing to save when the only change was to the erased place', () => {
     const draft: Values = {
       ...opened,

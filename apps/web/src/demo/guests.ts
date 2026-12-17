@@ -1327,13 +1327,17 @@ export function erasedMidEdit(state: string): EditStart {
   const elsewhere: Elsewhere = {
     erase: ['tariq-hassan-c3'],
     greetAs: 'The Hassans',
-    ...(state === 'erasedConflict' ? { name: 'Tariq Al-Hassan' } : {}),
+    ...(state === 'erasedConflict' ? { renames: { 'tariq-hassan-c1': 'Amira Hassan-Ali' } } : {}),
+    ...(state === 'erasedSameRename' ? { renames: { 'tariq-hassan-c1': 'Amira N. Hassan' } } : {}),
+    ...(state === 'erasedNameConflict' ? { name: 'Tariq Al-Hassan' } : {}),
     ...(state === 'erasedAgain' ? { then: { erase: ['tariq-hassan-c1'] } } : {}),
   };
   const at: Partial<Record<string, EditStart['refusedAt']>> = {
     erasedLoadFailed: 'failed',
     erasedRecovered: 'recovered',
     erasedConflict: 'recovered',
+    erasedSameRename: 'recovered',
+    erasedNameConflict: 'recovered',
     erasedOnlyPlace: 'recovered',
     erasedAgain: 'recovered',
   };
@@ -2322,6 +2326,14 @@ export const GUESTS_STATES = [
   },
   {
     key: 'erasedConflict',
+    name: 'Edit, recovered with Amira Hassan renamed differently in both sessions: the Companions row asks Theirs or Yours (sc-188765)',
+  },
+  {
+    key: 'erasedSameRename',
+    name: 'Edit, recovered with Amira Hassan given the same name in both sessions: nothing to ask (sc-188765)',
+  },
+  {
+    key: 'erasedNameConflict',
     name: 'Edit, recovered with Full name changed in both sessions: Theirs or Yours (sc-188765)',
   },
   {
@@ -3049,6 +3061,8 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'erasedRecovered':
     case 'erasedLoadFailed':
     case 'erasedConflict':
+    case 'erasedSameRename':
+    case 'erasedNameConflict':
     case 'erasedOnlyPlace':
     case 'erasedAgain':
       return {

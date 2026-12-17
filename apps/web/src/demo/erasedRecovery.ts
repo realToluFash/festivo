@@ -5,6 +5,8 @@ export interface Elsewhere {
   erase: readonly string[];
   name?: string;
   greetAs?: string;
+  /** Surviving companions renamed there, by place id. */
+  renames?: Readonly<Record<string, string>>;
   /** Another companion erased before the next Save, refused and recovered the same way. */
   then?: Elsewhere;
 }
@@ -16,6 +18,8 @@ export interface Recovered {
   values: Values;
   /** Fields both sessions changed to different values: the sc-3773 choices settle each. */
   differs: readonly Field[];
+  /** Surviving places both sessions renamed differently: sc-3773's Companions row settles them. */
+  renamed: readonly string[];
   dropped: boolean;
 }
 
@@ -48,6 +52,7 @@ function placeOf(one: Companion | undefined): string {
 
 export function latestOf(guest: Guest, elsewhere: Elsewhere): Guest {
   const erase = new Set(elsewhere.erase);
+  const renames = elsewhere.renames ?? {};
 
   return {
     ...guest,
@@ -56,7 +61,9 @@ export function latestOf(guest: Guest, elsewhere: Elsewhere): Guest {
     companions: guest.companions.map((one) =>
       one.id != null && erase.has(one.id)
         ? { id: one.id, reply: one.reply, name: null, erased: true }
-        : one,
+        : one.id != null && renames[one.id] != null
+          ? { ...one, name: renames[one.id] ?? one.name }
+          : one,
     ),
   };
 }
@@ -67,6 +74,7 @@ function placesOf(draft: Values, opened: Values, current: Values) {
   const was = new Map(opened.companions.map((one) => [one.id, one]));
   let dropped = false;
   const kept: Companion[] = [];
+  const renamed: string[] = [];
 
   for (const one of current.companions) {
     const drafted = mine.get(one.id);
@@ -78,12 +86,19 @@ function placesOf(draft: Values, opened: Values, current: Values) {
     } else if (before != null && drafted == null) continue;
     else if (drafted != null && placeOf(drafted) !== placeOf(before)) {
       const needs = drafted.needs ?? one.needs;
+      const theirs = one.name !== before?.name;
 
+      if (one.id != null && theirs && drafted.name !== before?.name && drafted.name !== one.name)
+        renamed.push(one.id);
       kept.push({ ...one, name: drafted.name, ...(needs == null ? {} : { needs }) });
     } else kept.push(one);
   }
 
-  return { companions: [...kept, ...draft.companions.filter((one) => one.id == null)], dropped };
+  return {
+    companions: [...kept, ...draft.companions.filter((one) => one.id == null)],
+    renamed,
+    dropped,
+  };
 }
 
 /** sc-188765: the draft replayed onto the latest guest. A field the host left keeps the latest value; one only the host changed keeps theirs; one both changed differently is asked about. */
@@ -102,11 +117,32 @@ export function recoverDraft(draft: Values, opened: Values, current: Values): Re
 
   const places = placesOf(draft, opened, current);
 
-  return { values: { ...values, companions: places.companions }, differs, dropped: places.dropped };
+  return {
+    values: { ...values, companions: places.companions },
+    differs,
+    renamed: places.renamed,
+    dropped: places.dropped,
+  };
 }
 
-export function theirsFor(values: Values, current: Values, fields: readonly Field[]): Values {
-  return fields.reduce((next, field) => withField(next, current, field), values);
+/** Use theirs: the latest value for every field and renamed place asked about, the rest of the draft kept. */
+export function theirsFor(
+  values: Values,
+  current: Values,
+  fields: readonly Field[],
+  renamed: readonly string[] = [],
+): Values {
+  const named = fields.reduce((next, field) => withField(next, current, field), values);
+  const theirs = new Map(current.companions.map((one) => [one.id, one.name]));
+
+  return {
+    ...named,
+    companions: named.companions.map((one) =>
+      one.id != null && renamed.includes(one.id)
+        ? { ...one, name: theirs.get(one.id) ?? one.name }
+        : one,
+    ),
+  };
 }
 
 export type Refusal = { at: 'loading' } | { at: 'failed' } | { at: 'recovered'; dropped: boolean };
@@ -117,6 +153,7 @@ export interface Opening {
   elsewhere: Elsewhere | null;
   refusal: Refusal | null;
   differs: readonly Field[];
+  renamed: readonly string[];
   latest: Values | null;
   latestGuest: Guest | null;
 }
@@ -132,6 +169,7 @@ export function openingOf(guest: Guest, start: EditStart): Opening {
     elsewhere,
     refusal: null,
     differs: [],
+    renamed: [],
     latest: null,
     latestGuest: null,
   };
@@ -148,6 +186,7 @@ export function openingOf(guest: Guest, start: EditStart): Opening {
     elsewhere: elsewhere.then ?? null,
     refusal: { at: 'recovered', dropped: got.dropped },
     differs: got.differs,
+    renamed: got.renamed,
     latest,
     latestGuest,
   };
