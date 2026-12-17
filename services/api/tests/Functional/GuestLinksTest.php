@@ -146,6 +146,7 @@ final class GuestLinksTest extends ApiTestCase
             'programme' => [],
             'canWrite' => true,
             'hostMessages' => [],
+            'guestMessages' => [],
             'meals' => ['you' => $guest, 'courses' => [], 'answers' => [], 'excluded' => []],
         ], $page);
         self::assertSame('no-store, private', $this->client->getResponse()->headers->get('Cache-Control'));

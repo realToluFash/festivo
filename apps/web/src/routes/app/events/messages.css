@@ -483,6 +483,14 @@
   white-space: normal;
 }
 
+.mg-bit.mg-note-sender {
+  overflow-wrap: anywhere;
+}
+
+.mg-note-sender time {
+  white-space: nowrap;
+}
+
 .mg-receipt {
   display: flex;
   flex-direction: column;
@@ -687,6 +695,17 @@
 
 .mg-mini-field:disabled {
   cursor: default;
+}
+
+.mg-mini-field.is-kept {
+  padding: 11px 0;
+  color: var(--colorInk);
+  field-sizing: content;
+  resize: none;
+}
+
+.mg-follow-refused {
+  margin: 0;
 }
 
 .mg-to-chip[data-off] {
@@ -1265,7 +1284,7 @@ textarea.mg-field::placeholder {
     flex-wrap: wrap;
   }
 
-  .mg-head-words {
+  .mg .mg-head .mg-head-words {
     flex: 1 1 10rem;
     overflow-wrap: anywhere;
   }

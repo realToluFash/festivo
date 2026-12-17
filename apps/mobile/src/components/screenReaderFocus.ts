@@ -9,6 +9,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 
+import { keyOrderModule } from '../../modules/keyboard-focus/index.ts';
 import { screenReaderFocusModule } from '../../modules/screen-reader-focus/index.ts';
 import { screenReaderNow } from './screenReaderNow.ts';
 import { type TextHandle } from './Text.tsx';
@@ -114,12 +115,20 @@ export function moveFocusBack(view: ScreenReaderTarget | null): void {
 /** As `moveFocusBack`, for a tablet's keyboard: the view is left focusable in touch mode for good, so a phone's sheet never calls this (sc-146603). */
 export function moveKeysBack(view: ScreenReaderTarget | null): void {
   moveScreenReaderFocus(view);
-  moveKeys(view);
+  moveTabletKeys(view);
 }
 
 /** Moves keyboard focus on Android. TalkBack can follow it, so hand off accessibility focus after the keyboard move (sc-164578). */
 export function moveKeys(view: ScreenReaderTarget | null): void {
   if (Platform.OS === 'android' && view != null && view.isConnected) takeKeys(view);
+}
+
+/** As `moveKeys`, and on an iPad it moves the keys too while a keyboard is in use; only a tablet's room calls it, so an iPhone's keys stay iOS's (sc-164484). */
+export function moveTabletKeys(view: ScreenReaderTarget | null): void {
+  moveKeys(view);
+  const tag =
+    keyOrderModule == null || view == null || !view.isConnected ? null : findNodeHandle(view);
+  if (tag != null) void keyOrderModule?.focus(tag).catch(() => false);
 }
 
 /** Long enough for the flag to reach the view before it is lifted again. */

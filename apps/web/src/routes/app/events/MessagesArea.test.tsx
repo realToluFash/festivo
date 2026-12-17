@@ -350,32 +350,52 @@ afterEach(() => {
   signedInTo = IRE;
 });
 
-it('opens a single sent change as the guest’s message', async () => {
-  const change = {
-    ...SENT,
-    kind: 'change',
-    changes: ['link'],
-    changePreview: {
-      title: 'Your new link: Amara’s wedding',
-      guests: 1,
-      items: [{ kind: 'link', guests: 1, line: 'Your old link no longer works.' }],
-      openYourPage: 'Open your page',
-    },
-  };
-  onMessages({
-    'GET /api/events/ev_1/messages': () => json({ messages: [{ ...change, deliveries: 4 }] }),
-    'GET /api/events/ev_1/messages/m_1': () => json({ message: change }),
-  });
+it.each(['Dinner starts at seven', ''])(
+  'opens a single sent change with note %j',
+  async (message) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2030-11-10T22:55:00Z'));
+    const change = {
+      ...SENT,
+      kind: 'change',
+      state: 'sent',
+      message,
+      sentAt: '2030-11-10T22:49:40Z',
+      wentAt: '2030-11-10T22:50:00Z',
+      changes: ['link'],
+      changePreview: {
+        title: 'Your new link: Amara’s wedding',
+        guests: 1,
+        items: [{ kind: 'link', guests: 1, line: 'Your old link no longer works.' }],
+        openYourPage: 'Open your page',
+      },
+    };
+    onMessages({
+      'GET /api/events/ev_1/messages': () => json({ messages: [{ ...change, deliveries: 4 }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: change }),
+    });
 
-  fireEvent.click(await screen.findByRole('button', { name: /Change · New link/ }));
+    const row = await screen.findByRole('button', { name: /Change · New link/ });
+    expect(within(row).getByText('23:49')).toBeTruthy();
+    fireEvent.click(row);
 
-  const card = await screen.findByRole('log');
-  expect(within(card).getByText('Your new link: Amara’s wedding')).toBeTruthy();
-  expect(within(card).getByText('Your old link no longer works.')).toBeTruthy();
-  expect(within(card).getByText('Open your page')).toBeTruthy();
-  expect(within(card).queryByText('Message', { exact: true })).toBeNull();
-  expect(within(card).queryByText('Each guest gets this in their own language.')).toBeNull();
-});
+    const card = await screen.findByRole('log');
+    expect(within(card).getByText('Your new link: Amara’s wedding')).toBeTruthy();
+    expect(within(card).getByText('Your old link no longer works.')).toBeTruthy();
+    expect(within(card).getByText('Open your page')).toBeTruthy();
+    expect(within(card).queryByText('Message', { exact: true })).toBeNull();
+    expect(within(card).queryByText('Each guest gets this in their own language.')).toBeNull();
+    expect(card.firstElementChild?.textContent).toBe('Today');
+    if (message === '') {
+      expect(within(card).queryByText('On their page', { exact: true })).toBeNull();
+    } else {
+      const time = within(card).getByText('23:50', { selector: 'time' });
+      expect(time.parentElement?.textContent).toBe('Folake Adeyemi · 23:50');
+      expect(time.closest('.mg-meta')?.firstElementChild?.textContent).toBe('On their page');
+    }
+    expect(within(card).getByRole('button', { name: 'Who it reached' })).toBeTruthy();
+  },
+);
 
 it.each([
   [1, 1, false, 'one'],
@@ -429,6 +449,8 @@ it.each([
 );
 
 it('keeps an unreached change in Needs you and opens the prepared notice above the hosts’ note', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2030-11-10T23:05:00Z'));
   const change = {
     ...SENT,
     state: 'sent',
@@ -508,7 +530,50 @@ it('keeps an unreached change in Needs you and opens the prepared notice above t
   expect(screen.getByRole('button', { name: 'Who it reached' })).toBeTruthy();
   expect(screen.queryByText(/seen by/iu)).toBeNull();
   expect(screen.getByText('Bring an umbrella.')).toBeTruthy();
+  const log = screen.getByRole('log');
+  expect(log.firstElementChild?.textContent).toBe('Sun, Nov 10');
+  const time = within(log).getByText('19:42', { selector: 'time' });
+  expect(time.parentElement?.textContent).toBe('Folake Adeyemi · 19:42');
 });
+
+it.each([
+  { channels: ['email'], summary: 'told by Email' },
+  { channels: ['sms'], summary: 'told by SMS' },
+  { channels: ['email', 'sms'], summary: 'told by Email and SMS' },
+  { channels: ['email', 'sms', 'whatsapp'], summary: 'told by Email, SMS and WhatsApp' },
+  { channels: [], summary: '' },
+])(
+  'shows the same original notice channels in the row and header ($summary)',
+  async ({ channels, summary }) => {
+    const change = {
+      ...SENT,
+      kind: 'change',
+      changes: ['startTime'],
+      changeAudience: { kind: 'startTime', mixed: false, name: null },
+      channels,
+      people: 2,
+    };
+    onMessages({
+      'GET /api/events/ev_1/messages': () => json({ messages: [{ ...change, deliveries: 2 }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: change }),
+    });
+
+    const title = 'Change · New start time';
+    const audience = 'To invited guests, except those not coming';
+    const row = await screen.findByRole('button', { name: /Change · New start time/ });
+    const rowLine = row.querySelector('.desk-row-line')?.textContent?.split(' · ');
+    expect(rowLine?.filter((part) => part.startsWith('told by '))).toEqual(
+      summary ? [summary] : [],
+    );
+    expect(rowLine).not.toContain('');
+
+    fireEvent.click(row);
+    const heading = await screen.findByRole('heading', { level: 2, name: title });
+    expect(heading.nextElementSibling?.textContent).toBe(
+      [audience, 2, 'on their page', summary].filter(Boolean).join(' · '),
+    );
+  },
+);
 
 it('announces a banner send and focuses the Messages title while the banner reloads', async () => {
   const untold = {
@@ -586,7 +651,11 @@ describe('Messages at a desk (sc-3942)', () => {
     });
     fireEvent.click(row);
 
-    expect(await screen.findByRole('heading', { name: 'Waiting for credits' })).toBeTruthy();
+    const heading = await screen.findByRole('heading', { name: 'Waiting for credits' });
+    const bell = within(heading.closest('header')!).getByRole('button', {
+      name: /^Notifications/u,
+    });
+    expect(bell.closest('.mg-head-acts')).not.toBeNull();
     expect(screen.getByText('In the order they were held.')).toBeTruthy();
     const queue = screen.getByRole('list', { name: 'Waiting for credits' });
     expect(
@@ -716,6 +785,81 @@ describe('Messages at a desk (sc-3942)', () => {
           ),
         ).toBeTruthy();
       }
+    },
+  );
+
+  it.each(['check', 'send'])(
+    'keeps the draft after a refused %s and enables the composer after Undo',
+    async (stage) => {
+      const first = { ...SENT, follows: null };
+      let followUpRecipients = 1;
+      const detail = 'Já não há ninguém a quem enviar a mensagem de seguimento.';
+      const refusal = () => {
+        followUpRecipients = 0;
+        return json(
+          {
+            type: 'https://soirely.com/errors/conflict',
+            status: 409,
+            title: 'Conflict',
+            reason: 'no_follow_up_recipients',
+            detail,
+          },
+          409,
+        );
+      };
+      const requests = onMessages({
+        'GET /api/events/ev_1/messages': () => {
+          const { message: _body, deliveries, ...summary } = first;
+          return json({ messages: [{ ...summary, deliveries: deliveries.length }] });
+        },
+        'GET /api/events/ev_1/messages/m_1': () =>
+          json({ message: { ...first, followUpRecipients } }),
+        'POST /api/events/ev_1/messages/check': () =>
+          stage === 'check' ? refusal() : json({ people: 1, toldByEmail: 1, cantBeTold: [] }),
+        'POST /api/events/ev_1/messages': refusal,
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+      fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+        target: { value: 'P' },
+      });
+      const draft = 'Parking is behind the hall.\nUse the west gate.';
+      writeMessage(await screen.findByRole('textbox', { name: 'Message' }), draft);
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      if (stage === 'send') {
+        fireEvent.click(
+          within(await screen.findByRole('alertdialog')).getByRole('button', {
+            name: 'Send to 1 person',
+          }),
+        );
+      }
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe(detail);
+      expect(document.activeElement).toBe(alert);
+      const description = 'No recipients remain on the guest list';
+      const field = screen.getByRole('textbox', { name: 'Write a follow-up', description });
+      expect(field.hasAttribute('disabled')).toBe(true);
+      expect((field as HTMLTextAreaElement).value).toBe(draft);
+      expect(
+        screen.getByRole('button', { name: 'Send', description }).getAttribute('aria-disabled'),
+      ).toBe('true');
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+      expect(requests.filter(({ line }) => line === 'POST /api/events/ev_1/messages')).toHaveLength(
+        stage === 'send' ? 1 : 0,
+      );
+
+      followUpRecipients = 1;
+      act(() => hubMessage(realtimeTopic('EventMessages', 'ev_1'))?.({}));
+
+      const restored = await screen.findByRole('textbox', { name: 'Message' });
+      expect(restored.getAttribute('contenteditable')).toBe('true');
+      expect(restored.textContent).toContain('Parking is behind the hall.');
+      expect(restored.textContent).toContain('Use the west gate.');
+      expect(screen.getByRole('button', { name: 'Send' }).hasAttribute('disabled')).toBe(false);
+      expect(screen.queryByText(detail)).toBeNull();
+      expect(screen.queryByText(description)).toBeNull();
     },
   );
 
@@ -1667,6 +1811,8 @@ describe('Messages at a desk (sc-3942)', () => {
           return;
         }
 
+        const editor = screen.getByRole('textbox', { name: 'Message' });
+        editor.focus();
         answerCancel?.();
         const cancelled = await within(conversation).findByText(cancelledWords);
         const beside = within(conversation).getByText(failure);
@@ -1678,6 +1824,7 @@ describe('Messages at a desk (sc-3942)', () => {
         expect(beside.getAttribute('aria-live')).toBeNull();
         expect(within(conversation).queryByRole('button', { name: 'Try again' })).toBeNull();
         const box = screen.getByRole('textbox', { name: 'Message' });
+        expect(box).toBe(editor);
         expect(box.textContent).toBe('Gates open at six\n\nParking is round the back');
         await waitFor(() => expect(document.activeElement).toBe(box));
         expect(sent.filter(({ line }) => line === 'POST /api/events/ev_1/messages')).toHaveLength(
@@ -6612,6 +6759,10 @@ describe('An automatic send in Messages (sc-3974)', () => {
       name: 'Automatic · Reminders to answer',
     });
     expect(heading.nextElementSibling?.textContent).toMatch(/^Email and SMS · /);
+    const bell = within(heading.closest('header')!).getByRole('button', {
+      name: /^Notifications/u,
+    });
+    expect(bell.closest('.mg-head-acts')).not.toBeNull();
     expect(await screen.findByRole('heading', { name: 'Reached 3 of 7' })).toBeTruthy();
     expect(screen.getAllByRole('heading', { level: 4 }).map((one) => one.textContent)).toEqual([
       'In progress · 1',
@@ -8056,6 +8207,8 @@ it.each([true, false])(
       expect(missed.getAttribute('aria-label')).toContain('Not reached · 3');
       fireEvent.click(missed);
       const mark = await screen.findByRole('button', { name: 'Mark as done' });
+      const actions = mark.closest<HTMLElement>('.mg-head-acts')!;
+      expect(within(actions).getByRole('button', { name: /^Notifications/u })).toBeTruthy();
       expect(mark.getAttribute('aria-keyshortcuts')).toBe('E');
       mark.focus();
       fireEvent.keyDown(mark, { key: 'e' });
@@ -8386,16 +8539,69 @@ describe('Guest conversation review cases (sc-3976)', () => {
   });
   const stream = () => within(screen.getByRole('log', { name: guest.name }));
 
-  function openGuest(answers: Record<string, Answer>, channels: string[]) {
+  function openGuest(
+    answers: Record<string, Answer>,
+    channels: string[],
+    event: Record<string, unknown> = {},
+  ) {
     return onMessages(
       { [guestPath]: () => json({ ...guest, noticeChannels: channels }), ...answers },
-      {},
+      event,
       null,
       '/app/events/ev_1/messages?guest=g_1',
     );
   }
 
-  it('shows the first look below a page-only answer without a notice line', async () => {
+  it('keeps the French conversation actions and bell together with a long guest name and address', async () => {
+    const name = 'Marie-Christine Delacroix-Beaumont de Saint-Exupéry';
+    const address = 'marie-christine.delacroix-beaumont@cabinet-saintexupery-avocats.fr';
+    await act(() => i18next.changeLanguage('fr'));
+
+    try {
+      openGuest(
+        {
+          [listPath]: () =>
+            json({
+              waiting: 1,
+              notMatched: 0,
+              conversations: [{ ...row, name, section: 'needsYou' }],
+            }),
+          [guestPath]: () =>
+            json({
+              ...guest,
+              name,
+              address,
+              senders: [
+                { senderId: 'inbound', channel: 'email', address, matched: 'shared', sharedBy: 2 },
+              ],
+            }),
+          [checkPath]: () => json({ ...check, channels: [] }),
+        },
+        [],
+      );
+
+      const heading = await screen.findByRole('heading', { name, level: 2 });
+      const header = heading.closest('header')!;
+      const words = within(header).getByText((line) => line.startsWith(address));
+      const markDone = await within(header).findByRole('button', {
+        name: 'Marquer comme terminée',
+      });
+      const actions = markDone.closest<HTMLElement>('.mg-head-acts')!;
+
+      expect(heading.parentElement?.contains(words)).toBe(true);
+      expect(within(actions).getByRole('button', { name: 'Changer d’invité' })).toBeTruthy();
+      expect(
+        actions.lastElementChild?.contains(
+          within(header).getByRole('button', { name: /^Notifications/u }),
+        ),
+      ).toBe(true);
+      expect(screen.getByRole('textbox', { name: 'Votre réponse' })).toBeTruthy();
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
+  });
+
+  it('shows the first look in the event zone below a page-only answer', async () => {
     openGuest(
       {
         [guestPath]: () =>
@@ -8416,12 +8622,13 @@ describe('Guest conversation review cases (sc-3976)', () => {
         [checkPath]: () => json({ ...check, channels: [] }),
       },
       [],
+      { timeZone: 'Asia/Kathmandu' },
     );
 
     const answer = (await screen.findByText(draft)).closest('li')!;
     expect(Array.from(answer.querySelectorAll('.mg-meta'), (line) => line.textContent)).toEqual([
-      expect.stringMatching(/^On their page·Ana Silva ·/u),
-      expect.stringMatching(/^Seen \d{2}:11$/u),
+      'On their page·Ana Silva · 18:45',
+      'Seen 18:56',
     ]);
   });
 
@@ -9250,7 +9457,7 @@ describe('Who it reached, per person (sc-3966)', () => {
     );
   });
 
-  it('shows receipt times in the event zone and omits times from unsuccessful deliveries', async () => {
+  it('shows receipt and Seen times in the event zone and omits times from unsuccessful deliveries', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-10-26T23:30:00Z'));
     try {
@@ -9259,6 +9466,7 @@ describe('Who it reached, per person (sc-3966)', () => {
           json({
             message: {
               ...sentWith({}),
+              pageSeen: { g_ada: '2026-10-26T23:25:00Z' },
               deliveries: [
                 {
                   ...line('g_ada', 'Ada Obi', 'delivered'),
@@ -9278,6 +9486,9 @@ describe('Who it reached, per person (sc-3966)', () => {
         screen.getByText(name).closest('li')?.querySelector('.mg-person-lines > li')?.textContent;
 
       expect(text('Ada Obi')).toBe('Email · Delivered · 00:21');
+      expect(
+        within(screen.getByText('Ada Obi').closest('li')!).getByText('Seen 00:25'),
+      ).toBeTruthy();
       expect(text('Kemi Bello')).toMatch(/^Email · Reported as spam · .+16:00$/u);
       expect(text('Olu Bello')).not.toMatch(/\d{2}:\d{2}/u);
       expect(text('Sophie Laurent')).toBe('Email · Not sent · Unsubscribed');
@@ -9373,6 +9584,23 @@ describe('Who it reached, per person (sc-3966)', () => {
     const row = screen.getByText('Tomás Ferreira').closest('li') as HTMLElement;
     expect(row.textContent).toMatch(/Marked as told by Folake Adeyemi at /);
     expect(within(row).getByRole('button', { name: 'Undo' })).toBeTruthy();
+  });
+
+  it('reads a mark made today with its time alone, and an earlier one with its day (qa6 #185168)', async () => {
+    const today = { by: 'Folake Adeyemi', at: new Date().toISOString() };
+    const earlier = { by: 'Ada Obi', at: '2026-10-26T16:00:00+00:00' };
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: sentWith({ g_tomas: today, g_olu: earlier }) }),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Marked as told/ }));
+
+    expect(screen.getByText(/^Marked as told by Folake Adeyemi at \d{2}:\d{2}$/)).toBeTruthy();
+    expect(screen.getByText(/^Marked as told by Ada Obi at /).textContent).not.toMatch(
+      /at \d{2}:\d{2}$/,
+    );
   });
 
   it('leaves a group the Filter shows for Not reached once it drops to zero', async () => {

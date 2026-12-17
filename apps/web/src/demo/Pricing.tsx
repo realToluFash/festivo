@@ -41,6 +41,7 @@ import {
   taxLineShows,
 } from './pricing.ts';
 import '../routes/public/pricing.css';
+import '../routes/public/pricingCountry.css';
 import './pricingFour.css';
 
 const COMPARE = 'planAndBilling.compare';

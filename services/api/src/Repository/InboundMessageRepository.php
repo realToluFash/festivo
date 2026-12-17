@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\Event;
+use App\Entity\Guest;
 use App\Entity\InboundMessage;
 use App\Enum\InboundChannel;
 use App\Enum\InboundKind;
@@ -25,6 +26,15 @@ final class InboundMessageRepository extends ServiceEntityRepository
     public function latestQuestion(Event $event, Uuid $guest): ?InboundMessage
     {
         return $this->findOneBy(['event' => $event, 'guest' => $guest, 'kind' => InboundKind::Message], ['receivedAt' => 'DESC', 'id' => 'DESC']);
+    }
+
+    /** @return list<InboundMessage> */
+    public function sentFromPage(Guest $guest): array
+    {
+        return $this->findBy(
+            ['event' => $guest->getEvent(), 'guest' => $guest, 'channel' => InboundChannel::Page, 'kind' => InboundKind::Message],
+            ['receivedAt' => 'ASC', 'id' => 'ASC'],
+        );
     }
 
     public function whatsAppSessionEnds(Event $event, Uuid $guest, string $number): ?DateTimeImmutable

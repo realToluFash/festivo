@@ -11,7 +11,7 @@ vi.mock('react-native', () => ({
 }));
 
 const rows = (widths: { back: number; assistant: number }) => {
-  const under = assistantGoesUnder({ room: 375, sides: 16, ...widths });
+  const under = assistantGoesUnder({ room: 335, sides: 0, ...widths });
 
   return renderToStaticMarkup(
     createElement(AssistantRows, {
@@ -34,6 +34,13 @@ describe('phone Assistant takes the row under Back when short (sc-3983)', () => 
     expect(row).toMatch(
       /^<header><i>Back<\/i><div><div><u>Assistant<\/u><\/div><b>Bell<\/b><\/div><\/header>$/u,
     );
+  });
+
+  it('keeps the controls together when a long opened-over name gives way to short Back', () => {
+    const width = { room: 335, sides: 0, assistant: 152 };
+    expect(assistantGoesUnder({ ...width, back: 200 })).toBe(true);
+    expect(assistantGoesUnder({ ...width, back: 100 })).toBe(false);
+    expect(assistantGoesUnder({ ...width, back: 130 })).toBe(true);
   });
 
   it('moves Assistant under and keeps the bell on the top line where they do not', () => {

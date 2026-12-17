@@ -1,7 +1,14 @@
 import { createServer } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { holdMode, holds, proxyConfig, startProxy, UsageError } from './qa-slow-proxy.mjs';
+import {
+  holdMode,
+  holds,
+  holdSpecs,
+  proxyConfig,
+  startProxy,
+  UsageError,
+} from './qa-slow-proxy.mjs';
 
 const guests = /^\/api\/events\/[^/]+\/guests$/;
 
@@ -104,6 +111,21 @@ describe('the modes a running proxy accepts', () => {
     expect(holdMode('status:5')).toBeUndefined();
     expect(holdMode('status:099')).toBeUndefined();
     expect(holdMode('status:600')).toBeUndefined();
+  });
+});
+
+describe('the holds a running proxy queues', () => {
+  it('reads <ms>, pre<ms> and drop, comma-separated, and nothing else', () => {
+    expect(holdSpecs('')).toEqual([]);
+    expect(holdSpecs('30000,pre5000,drop')).toEqual([
+      { answer: 30000 },
+      { pre: 5000 },
+      { drop: true },
+    ]);
+    expect(holdSpecs('0')).toEqual([{ answer: 0 }]);
+    expect(holdSpecs('soon')).toBeUndefined();
+    expect(holdSpecs('pre')).toBeUndefined();
+    expect(holdSpecs('30000,')).toBeUndefined();
   });
 });
 
@@ -246,6 +268,67 @@ describe('forwarding through the proxy', () => {
     ).rejects.toThrow();
     const other = await fetch(`${base}/api/events/ev1/guests`);
     expect(other.status).toBe(201);
+  });
+
+  it('gives each queued hold to the next matching request once, then holds as before', async () => {
+    const reached = [];
+    const api = createServer((req, res) => {
+      reached.push(Date.now());
+      res.writeHead(204);
+      res.end();
+    });
+    await new Promise((done) => api.listen(0, '127.0.0.1', done));
+    servers.push(api);
+    const proxy = await startProxy({
+      target: `http://127.0.0.1:${api.address().port}`,
+      delay: 0,
+      pattern: guests,
+      method: 'DELETE',
+    });
+    servers.push(proxy);
+    const base = `http://127.0.0.1:${proxy.address().port}`;
+    const cancel = () => fetch(`${base}/api/events/ev1/guests`, { method: 'DELETE' });
+    expect((await fetch(`${base}/__qa/holds/400,pre400,drop`)).status).toBe(200);
+
+    let started = Date.now();
+    expect((await cancel()).status).toBe(204);
+    expect(reached.at(-1) - started).toBeLessThan(250);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(390);
+
+    started = Date.now();
+    expect((await cancel()).status).toBe(204);
+    expect(reached.at(-1) - started).toBeGreaterThanOrEqual(390);
+
+    const before = reached.length;
+    await expect(
+      fetch(`${base}/api/events/ev1/guests`, {
+        method: 'DELETE',
+        signal: AbortSignal.timeout(400),
+      }),
+    ).rejects.toThrow();
+    expect(reached.length).toBe(before);
+
+    started = Date.now();
+    expect((await cancel()).status).toBe(204);
+    expect(Date.now() - started).toBeLessThan(250);
+    expect(reached.length).toBe(before + 1);
+  });
+
+  it('clears the queue on an empty list and refuses a hold it cannot read', async () => {
+    const base = await stack(0, 'GET');
+    await fetch(`${base}/__qa/holds/drop`);
+    expect((await fetch(`${base}/__qa/holds/`)).status).toBe(200);
+    expect((await fetch(`${base}/api/events/ev1/guests`)).status).toBe(201);
+    expect((await fetch(`${base}/__qa/holds/later`)).status).toBe(400);
+  });
+
+  it('sleeps as long as asked before answering, without asking the API', async () => {
+    const base = await stack(0, 'GET');
+    const started = Date.now();
+    const answer = await fetch(`${base}/__qa/sleep/300`);
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get('x-api')).toBeNull();
+    expect(Date.now() - started).toBeGreaterThanOrEqual(290);
   });
 
   it('answers 502 when the API is not there', async () => {

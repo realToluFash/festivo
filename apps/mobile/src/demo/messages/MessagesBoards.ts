@@ -261,6 +261,30 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'a follow-up refused, nobody left',
     'The reason over the composer, the draft kept, Write a follow-up and Send off',
   ],
+  unconfirmedCancelled: [
+    'a follow-up, Cancel not yet confirmed, then cancelled',
+    'Cancel held at Sending in 1…; We cannot yet confirm…; then Cancelled, the words back once',
+  ],
+  unconfirmedReread: [
+    'a follow-up, Cancel not yet confirmed, then a reread confirms it',
+    'We cannot yet confirm…; a reread finds it cancelled first; one banner, one draft',
+  ],
+  unconfirmedWent: [
+    'a follow-up, Cancel not yet confirmed, then it went',
+    'We cannot yet confirm…; then Not cancelled. It went…, with Who it reached',
+  ],
+  unconfirmedEs: [
+    'a follow-up, Cancel not yet confirmed, in Spanish',
+    'Aún no podemos confirmar si se ha cancelado el mensaje.',
+  ],
+  unconfirmedFr: [
+    'a follow-up, Cancel not yet confirmed, in French',
+    'Nous ne savons pas encore si le message a été annulé.',
+  ],
+  unconfirmedPt: [
+    'a follow-up, Cancel not yet confirmed, in Portuguese',
+    'Ainda não é possível confirmar se a mensagem foi cancelada.',
+  ],
   sentReached: ['who it reached, just sent', 'Reached 38 of 96 so far, filling in'],
   notMatched: ['a sender not matched', 'm.dubois@orange.fr, and Choose the guest'],
   matchPicker: ['who is this?', 'Camille Dubois picked, This is Camille Dubois'],
@@ -427,9 +451,9 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   noticeStoppedWhatsApp: [
     'refused: stopped WhatsApp',
-    'Lucía Ortega stopped WhatsApp · 08:15; Email or SMS',
+    'Lucía Ortega stopped WhatsApp; Email or SMS',
   ],
-  noticeStopped: ['refused: texted STOP', 'Kwame Mensah stopped texts · 21:40; Email'],
+  noticeStopped: ['refused: texted STOP', 'Kwame Mensah stopped receiving SMS; Email'],
   noticeBouncing: [
     'refused: address bouncing, none left',
     'Inês Duarte: Address is bouncing; no other channel',
@@ -461,7 +485,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'the notice waits: asking past the hourly limit',
     'Not sent. Try again at the minute.',
   ],
-  textsBackOn: ['texts back on after START', 'Kwame Mensah started texts again · 08:30'],
+  textsBackOn: ['texts back on after START', 'Kwame Mensah started receiving SMS again'],
   attachmentsNotKept: [
     'attachments not kept',
     'Camille Dubois: a later email · 2 attachments not kept',
@@ -723,6 +747,15 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   changeSending: ['a change, sending', 'Sending to 130 guests.'],
   changeRow: ['a change, its row', 'Change · New start time, Not reached · 2, in Needs you'],
   changeSent: ['a change, opened', 'What Soirely sent, the note on their page, and the reach'],
+  changeSentEmail: [
+    'a change, opened, told by Email only',
+    '2 guests · on their page · told by Email',
+  ],
+  changeSentSms: ['a change, opened, told by SMS only', '2 guests · on their page · told by SMS'],
+  changeSentNoChannels: [
+    'a change, opened, no recorded channels',
+    '130 guests · on their page, with no told by',
+  ],
   changeSentCallOff: ['a call-off, opened', 'Called off: and the call-off line'],
   changeSentEndNow: ['an early end, opened', 'Ended early: and the early end line'],
   changeSentLink: ['a new link, opened', 'Your new link: for Kwame Mensah'],

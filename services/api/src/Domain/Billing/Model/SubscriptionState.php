@@ -14,12 +14,13 @@ use DateTimeImmutable;
 final readonly class SubscriptionState
 {
     /**
-     * @param ?DateTimeImmutable $periodEnd          null when the provider gives no period, as for a cancelled subscription: the end held stays
-     * @param ?DateTimeImmutable $billedFrom         set only when the provider bills from a new date, the one thing that moves the period start
-     * @param ?BillingInterval   $interval           null when the provider gives none: the interval held stays
-     * @param ?Plan              $scheduledPlan      the plan the provider will move it to at `$scheduledAt`, null when no change waits
-     * @param ?DateTimeImmutable $currentPeriodStart where the period it is billing began, which starts a new period only on a switch to yearly
-     * @param ?DateTimeImmutable $retryAt            the provider's next try at a renewal that failed, null when it gives none (sc-3937)
+     * @param ?DateTimeImmutable                                                               $periodEnd          null when the provider gives no period, as for a cancelled subscription: the end held stays
+     * @param ?DateTimeImmutable                                                               $billedFrom         set only when the provider bills from a new date, the one thing that moves the period start
+     * @param ?BillingInterval                                                                 $interval           null when the provider gives none: the interval held stays
+     * @param ?Plan                                                                            $scheduledPlan      the plan the provider will move it to at `$scheduledAt`, null when no change waits
+     * @param ?DateTimeImmutable                                                               $currentPeriodStart where the period it is billing began, which starts a new period only on a switch to yearly
+     * @param ?DateTimeImmutable                                                               $retryAt            the provider's next try at a renewal that failed, null when it gives none (sc-3937)
+     * @param ?array{country: string, currency: string, month: int<0, max>, year: int<0, max>} $purchasedPrice
      */
     public function __construct(
         public SubscriptionSource $source,
@@ -33,6 +34,7 @@ final readonly class SubscriptionState
         public ?DateTimeImmutable $scheduledAt = null,
         public ?DateTimeImmutable $currentPeriodStart = null,
         public ?DateTimeImmutable $retryAt = null,
+        public ?array $purchasedPrice = null,
     ) {
     }
 
@@ -50,6 +52,7 @@ final readonly class SubscriptionState
             $this->scheduledAt,
             $this->currentPeriodStart,
             SubscriptionStatus::PastDue === $status ? $this->retryAt : null,
+            $this->purchasedPrice,
         );
     }
 }

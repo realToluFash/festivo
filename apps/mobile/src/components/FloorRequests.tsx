@@ -70,7 +70,7 @@ import { Field, TextField, focusRefused } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { readOut } from './ReadOut.tsx';
 import { AboveKeyboardView } from './Screen.tsx';
-import { moveKeys, moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { moveScreenReaderFocus, moveTabletKeys } from './screenReaderFocus.ts';
 import { type TextHandle, Text } from './Text.tsx';
 import { GrownWords } from './Title.tsx';
 import { focusKeysDown } from './keyboardWatch.ts';
@@ -165,7 +165,7 @@ export function RequestsPart({
     if (kept == null) return;
     const decline = declineRefs.current.get(kept) ?? null;
     moveScreenReaderFocus(decline);
-    if (room != null) moveKeys(decline);
+    if (room != null) moveTabletKeys(decline);
     // Only opening or keeping the form moves focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [declining]);
@@ -206,7 +206,7 @@ export function RequestsPart({
     // Somebody typing a reason for another request keeps the keys there.
     if (reasonRef.current?.isFocused() === true) return;
     const to = keysAfterPress(press.before, press.id, withButtons);
-    if (to != null) moveKeys(buttonRefs.current.get(to) ?? null);
+    if (to != null) moveTabletKeys(buttonRefs.current.get(to) ?? null);
     // The request being declined is still open, so its form keeps the keys rather than Close.
     else if (declining != null && reasonRef.current != null) {
       if (Platform.OS === 'android') focusKeysDown(reasonRef.current);

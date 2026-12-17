@@ -5,11 +5,13 @@ import type { PressableProps, ViewProps } from 'react-native';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { tokens } from '../../theme/tokens.ts';
+import type { TextAction } from '../SummaryRows.tsx';
 import type { TextProps } from '../Text.tsx';
 
 const rendered = vi.hoisted(() => ({
   views: [] as ViewProps[],
   buttons: [] as PressableProps[],
+  actions: [] as Parameters<typeof TextAction>[0][],
   texts: [] as TextProps[],
   fontScale: 1.7,
 }));
@@ -36,7 +38,13 @@ vi.mock('../../i18n/index.ts', () => ({ dateLocale: () => 'en' }));
 vi.mock('../Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../Initials.tsx', () => ({ Initials: () => null }));
 vi.mock('../ReadOut.tsx', () => ({ useTurningWords: () => undefined }));
-vi.mock('../SummaryRows.tsx', () => ({ TextAction: () => null, TurningMark: () => null }));
+vi.mock('../SummaryRows.tsx', () => ({
+  TextAction: (props: Parameters<typeof TextAction>[0]) => {
+    rendered.actions.push(props);
+    return null;
+  },
+  TurningMark: () => null,
+}));
 vi.mock('../Title.tsx', () => ({ MeasuredWords: () => null }));
 vi.mock('../seating/SeatingMarks.tsx', () => ({ ChairMark: () => null }));
 vi.mock('../Text.tsx', async () => ({
@@ -91,6 +99,7 @@ describe('the seating proposal on a 375 pt phone (sc-147449)', () => {
   beforeEach(() => {
     rendered.views = [];
     rendered.buttons = [];
+    rendered.actions = [];
     rendered.texts = [];
     rendered.fontScale = 1.7;
   });
@@ -172,4 +181,33 @@ describe('the seating proposal on a 375 pt phone (sc-147449)', () => {
       expect(rendered.texts.map((text) => text.children)).toContain('seatAssist.seatedRow');
     },
   );
+
+  it.each([
+    { scale: 1.69, direction: 'row', align: 'center', off: false },
+    { scale: 1.7, direction: 'column', align: 'flex-start', off: false },
+    { scale: 3.1, direction: 'column', align: 'flex-start', off: true },
+  ])('reflows the accepted receipt at $scale× text', ({ scale, direction, align, off }) => {
+    rendered.fontScale = scale;
+    const undo = vi.fn();
+    const words = '2 seated at Table 1. Guests are not told until you message them.';
+    renderToStaticMarkup(
+      createElement(SeatCardView, {
+        card: { ...card, done: { words, moves: [], tables: ['table'] } },
+        plan: null,
+        off,
+        acts: { accept: vi.fn(), discard: vi.fn(), undo },
+      }),
+    );
+
+    const receipt = rendered.views.find((view) => view.testID === 'seat.done');
+    expect(flattenStyle(receipt?.style)).toMatchObject({ flexDirection: direction });
+    const [message] = Children.toArray(receipt?.children);
+    const messageStyle = isValidElement<ViewProps>(message) ? message.props.style : undefined;
+    expect(flattenStyle(messageStyle)).toMatchObject({ alignItems: align, alignSelf: 'stretch' });
+    expect(rendered.texts.find((line) => line.children === words)).toBeDefined();
+    expect(rendered.actions.find((action) => action.testID === 'seat.undo')).toMatchObject({
+      off,
+      onPress: undo,
+    });
+  });
 });

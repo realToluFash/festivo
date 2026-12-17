@@ -81,6 +81,20 @@ final class PublicPricingTest extends ApiTestCase
     }
 
     #[Test]
+    public function tierPricesIncludeTheTaxQuotedForTheChosenCountry(): void
+    {
+        $nigeria = $this->pricing('NG');
+        self::assertSame(['month' => 3000, 'year' => 30000], $nigeria['plans'][1]['price']);
+        self::assertSame(['month' => 7800, 'year' => 78000], $nigeria['plans'][2]['price']);
+
+        $this->paddleFails = true;
+        $brazil = $this->pricing('BR');
+        self::assertSame(['name' => 'sales_tax', 'shown' => 'plus'], $brazil['tax']);
+        self::assertSame(['month' => 3400, 'year' => 34000], $brazil['plans'][1]['price']);
+        self::assertSame(['month' => 8900, 'year' => 89000], $brazil['plans'][2]['price']);
+    }
+
+    #[Test]
     public function inTheUnitedKingdomEnterpriseShowsWithVatAndTheFoundingOfferAt60PercentOfIt(): void
     {
         $gb = $this->pricing('GB');
@@ -287,7 +301,7 @@ final class PublicPricingTest extends ApiTestCase
     /** @param array<string, mixed> $enterprise */
     private function publish(string $name, array $enterprise): void
     {
-        $terms = self::service(CatalogueVersionRepository::class)->findOneByName(CataloguePart::Plans, '2026-12-16 solo and agency')?->getTerms() ?? self::fail('The first version is missing.');
+        $terms = self::service(CatalogueVersionRepository::class)->findOneByName(CataloguePart::Plans, '2026-12-16 country tier prices')?->getTerms() ?? self::fail('The tier-price version is missing.');
         $terms['enterprise'] = [...Type\dict(Type\string(), Type\mixed())->coerce($terms['enterprise']), ...$enterprise];
         self::service(CatalogueKeeper::class)->publish(CataloguePart::Plans, $name, $terms, 'For this test', 'Ada at Soirely');
     }

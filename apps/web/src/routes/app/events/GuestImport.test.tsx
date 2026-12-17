@@ -58,7 +58,7 @@ const EMEKA = {
   id: 'g_emeka',
   fullName: 'Emeka Obi',
   email: null,
-  mobile: '+447700900789',
+  mobile: '+447400123789',
   reply: 'noReply',
   invitation: null,
   companions: [],
@@ -96,7 +96,7 @@ const FILE = [
   'Name,Email,Mobile,Group,Plus ones,Table pref',
   'Adaeze Okafor,ada@mail.com,+44 7400 123456,Friends,1,Window',
   'Tomás Ruiz,tomas@gmial.con,,,0,',
-  'Emeka Obi,,+44 7700 900789,,,',
+  'Emeka Obi,,+44 7400 123789,,,',
 ].join('\n');
 
 function signedIn(): void {
@@ -301,7 +301,7 @@ describe('Import guests from a spreadsheet (sc-3781)', () => {
       [
         'Name,Email,Mobile',
         'Adaeze Okafor,ada@mail.com,+44 7400 123456',
-        'Bisi Adeyemi,,07700 900456',
+        'Bisi Adeyemi,,07400 123457',
         ',mystery@mail.com,+44 7400 100014',
       ].join('\n'),
     );
@@ -315,7 +315,7 @@ describe('Import guests from a spreadsheet (sc-3781)', () => {
       bisi.getByText('This number has no country code. Most numbers in this file start +44.'),
     ).toBeTruthy();
     fireEvent.click(bisi.getByRole('button', { name: 'Add +44' }));
-    expect(bisi.getByText('Phone: +44 7700 900456')).toBeTruthy();
+    expect(bisi.getByText('Phone: +44 7400 123457')).toBeTruthy();
   });
 
   it('uses full country names with locale-specific articles in file length warnings', async () => {
@@ -325,7 +325,7 @@ describe('Import guests from a spreadsheet (sc-3781)', () => {
       [
         'Name,Mobile',
         'Ada,+44 7700 90',
-        'Bisi,+44 7700 900123 4567',
+        'Bisi,+44 7400 123123 4567',
         'Chidi,+234 803 11',
         'Dami,+33 6 12',
         'Emeka,+1 202 555',
@@ -493,7 +493,7 @@ describe('Import guests from a spreadsheet (sc-3781)', () => {
       [
         'Name,Email,Mobile',
         'Adaeze Okafor,ada@mail.com,+44 7400 123456',
-        'Bisi Adeyemi,,07700 900456',
+        'Bisi Adeyemi,,07400 123457',
       ].join('\n'),
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Next · fix 1 row' }));
@@ -505,7 +505,7 @@ describe('Import guests from a spreadsheet (sc-3781)', () => {
     await screen.findByRole('heading', { name: '1 of 2 rows need a look' });
     const bisi = rowOf('Bisi Adeyemi');
     expect(within(bisi).getByRole('button', { name: 'Add +44' })).toBeTruthy();
-    expect(within(bisi).queryByText('Phone: +44 7700 900456')).toBeNull();
+    expect(within(bisi).queryByText('Phone: +44 7400 123457')).toBeNull();
   });
 
   it('opens sc-3930’s refusal over the plan’s people per event, and Back returns to the import', async () => {
@@ -557,7 +557,7 @@ describe('Import guests from a spreadsheet (sc-3781)', () => {
 });
 
 describe('An import with nothing to create (sc-127304)', () => {
-  const ON_LIST = ['Name,Mobile', 'Emeka Obi,+44 7700 900789'].join('\n');
+  const ON_LIST = ['Name,Mobile', 'Emeka Obi,+44 7400 123789'].join('\n');
 
   async function toCreate(name: string, text: string, fix: string): Promise<void> {
     await choose(name, text);
@@ -794,11 +794,11 @@ async function decide(text: string, fix: string, updates: string[]): Promise<voi
 }
 
 describe('A refused import says which verb was pressed (sc-128457)', () => {
-  const CHIOMA = { ...EMEKA, id: 'g_chioma', fullName: 'Chioma Eze', mobile: '+447700900790' };
+  const CHIOMA = { ...EMEKA, id: 'g_chioma', fullName: 'Chioma Eze', mobile: '+447400123790' };
   const BOTH_ON_LIST = [
     'Name,Mobile',
-    'Emeka Obi,+44 7700 900789',
-    'Chioma Eze,+44 7700 900790',
+    'Emeka Obi,+44 7400 123789',
+    'Chioma Eze,+44 7400 123790',
   ].join('\n');
 
   function said(): string {
@@ -817,7 +817,7 @@ describe('A refused import says which verb was pressed (sc-128457)', () => {
         message: 'Not a mobile number.',
       }),
     });
-    await decide(['Name,Mobile', 'Emeka Obi,+44 7700 900789'].join('\n'), 'Next · fix 1 row', [
+    await decide(['Name,Mobile', 'Emeka Obi,+44 7400 123789'].join('\n'), 'Next · fix 1 row', [
       'Emeka Obi',
     ]);
     fireEvent.click(screen.getByRole('button', { name: 'Update 1 guest' }));
@@ -851,7 +851,7 @@ describe('A refused import says which verb was pressed (sc-128457)', () => {
         message: 'validation.guest_import_update_gone',
       }),
     });
-    await decide(['Name,Mobile', 'Emeka Obi,+44 7700 900789'].join('\n'), 'Next · fix 1 row', [
+    await decide(['Name,Mobile', 'Emeka Obi,+44 7400 123789'].join('\n'), 'Next · fix 1 row', [
       'Emeka Obi',
     ]);
     fireEvent.click(screen.getByRole('button', { name: 'Update 1 guest' }));
@@ -868,7 +868,7 @@ describe('A refused import says which verb was pressed (sc-128457)', () => {
       }),
     });
     await decide(
-      ['Name,Mobile', 'Emeka Obi,+44 7700 900789', 'Adaeze Okafor,+44 7400 123456'].join('\n'),
+      ['Name,Mobile', 'Emeka Obi,+44 7400 123789', 'Adaeze Okafor,+44 7400 123456'].join('\n'),
       'Next · fix 1 row',
       ['Emeka Obi'],
     );
@@ -907,7 +907,7 @@ describe('A row refused on a value says the pressed button’s verb (sc-130913)'
 
   it('says updated on a row of an update-only file refused on its mobile', async () => {
     onImport({ 'POST /api/events/ev_1/guests/import': refusedMobile(2) });
-    await decide(['Name,Mobile', 'Emeka Obi,+44 7700 900789'].join('\n'), 'Next · fix 1 row', [
+    await decide(['Name,Mobile', 'Emeka Obi,+44 7400 123789'].join('\n'), 'Next · fix 1 row', [
       'Emeka Obi',
     ]);
     fireEvent.click(screen.getByRole('button', { name: 'Update 1 guest' }));
@@ -929,7 +929,7 @@ describe('A row refused on a value says the pressed button’s verb (sc-130913)'
   it('says created on a row decided as Update their details when Create was pressed', async () => {
     onImport({ 'POST /api/events/ev_1/guests/import': refusedMobile(2) });
     await decide(
-      ['Name,Mobile', 'Emeka Obi,+44 7700 900789', 'Adaeze Okafor,+44 7400 123456'].join('\n'),
+      ['Name,Mobile', 'Emeka Obi,+44 7400 123789', 'Adaeze Okafor,+44 7400 123456'].join('\n'),
       'Next · fix 1 row',
       ['Emeka Obi'],
     );
@@ -946,7 +946,7 @@ describe('A row refused on a value says the pressed button’s verb (sc-130913)'
         refusedMobile(++presses === 1 ? 3 : 2)(...args),
     });
     await decide(
-      ['Name,Mobile', 'Emeka Obi,+44 7700 900789', 'Adaeze Okafor,+44 7400 123456'].join('\n'),
+      ['Name,Mobile', 'Emeka Obi,+44 7400 123789', 'Adaeze Okafor,+44 7400 123456'].join('\n'),
       'Next · fix 1 row',
       ['Emeka Obi'],
     );
@@ -965,7 +965,7 @@ describe('A row refused on a value says the pressed button’s verb (sc-130913)'
 describe('A refused row the host decided stays decided through a later refusal (sc-132259)', () => {
   const MIXED = [
     'Name,Mobile',
-    'Emeka Obi,+44 7700 900789',
+    'Emeka Obi,+44 7400 123789',
     'Adaeze Okafor,+44 7400 123456',
     'Bisi Adeyemi,+44 7400 654321',
   ].join('\n');
@@ -1134,8 +1134,8 @@ describe('A refused row the host decided stays decided through a later refusal (
 });
 
 describe('A row whose guest was deleted before Update reopens to decide (sc-129650)', () => {
-  const CHIOMA = { ...EMEKA, id: 'g_chioma', fullName: 'Chioma Eze', mobile: '+447700900790' };
-  const EMEKA_ROW = ['Name,Mobile', 'Emeka Obi,+44 7700 900789'].join('\n');
+  const CHIOMA = { ...EMEKA, id: 'g_chioma', fullName: 'Chioma Eze', mobile: '+447400123790' };
+  const EMEKA_ROW = ['Name,Mobile', 'Emeka Obi,+44 7400 123789'].join('\n');
 
   function listOf(...guests: (typeof EMEKA)[]): Response {
     return json({
@@ -1201,7 +1201,7 @@ describe('A row whose guest was deleted before Update reopens to decide (sc-1296
         'Emeka Obi is no longer on the list, so there is nobody to update. Add them as a new guest, or drop the row.',
       ),
     ).toBeTruthy();
-    expect(within(row).getByText('+44 7700 900789')).toBeTruthy();
+    expect(within(row).getByText('+44 7400 123789')).toBeTruthy();
     expect(
       within(row)
         .getAllByRole('button')
@@ -1291,7 +1291,7 @@ describe('A row whose guest was deleted before Update reopens to decide (sc-1296
       'POST /api/events/ev_1/guests/import': goneOnce(2),
     });
     await updateAll(
-      ['Name,Mobile,Dietary', 'Emeka Obi,+44 7700 900789,Vegetarian'].join('\n'),
+      ['Name,Mobile,Dietary', 'Emeka Obi,+44 7400 123789,Vegetarian'].join('\n'),
       'Next · fix 1 row',
       ['Emeka Obi'],
       'Update 1 guest',
@@ -1300,7 +1300,7 @@ describe('A row whose guest was deleted before Update reopens to decide (sc-1296
     await waitFor(() =>
       expect(within(rowOf('Emeka Obi')).queryByText('Not accepted')).not.toBeNull(),
     );
-    expect(within(rowOf('Emeka Obi')).getByText('+44 7700 900789 · Vegetarian')).toBeTruthy();
+    expect(within(rowOf('Emeka Obi')).getByText('+44 7400 123789 · Vegetarian')).toBeTruthy();
   });
 
   it('reopens two rows refused at once, each as the reloaded list has it, with focus on the first', async () => {
@@ -1310,7 +1310,7 @@ describe('A row whose guest was deleted before Update reopens to decide (sc-1296
       'POST /api/events/ev_1/guests/import': goneOnce(2, 3),
     });
     await updateAll(
-      ['Name,Mobile', 'Emeka Obi,+44 7700 900789', 'Chioma Eze,+44 7700 900790'].join('\n'),
+      ['Name,Mobile', 'Emeka Obi,+44 7400 123789', 'Chioma Eze,+44 7400 123790'].join('\n'),
       'Next · fix 2 rows',
       ['Emeka Obi', 'Chioma Eze'],
       'Update 2 guests',
@@ -1341,8 +1341,8 @@ describe('A row whose guest was deleted before Update reopens to decide (sc-1296
     await updateAll(
       [
         'Name,Mobile',
-        'Emeka Obi,+44 7700 900789',
-        'Chioma Eze,+44 7700 900790',
+        'Emeka Obi,+44 7400 123789',
+        'Chioma Eze,+44 7400 123790',
         'Adaeze Okafor,+44 7400 123456',
       ].join('\n'),
       'Next · fix 2 rows',
@@ -1975,6 +1975,106 @@ describe('Import guests from a pasted list (sc-171854)', () => {
     expect(within(sanne).getByText('Drop this row').closest('button')).toBeTruthy();
   });
 
+  it('translates unusable-number warnings and restores the pasted row actions on Undo', async () => {
+    onImport({
+      'GET /api/events/ev_1': () => json({ event: { ...EVENT, organisationCountry: 'US' } }),
+    });
+    fireEvent.change(await pasteBox(), {
+      target: {
+        value: [
+          'Ada +44 7700 900123',
+          'Bisi 123 456 7890 / 012 345 6789',
+          'Cara +44 7911 123456',
+        ].join('\n'),
+      },
+    });
+    read();
+    await screen.findByText('This phone number cannot be used.');
+
+    try {
+      for (const [locale, singular, plural, leave, drop] of [
+        [
+          'en',
+          'This phone number cannot be used.',
+          'None of these phone numbers can be used.',
+          'Leave empty',
+          'Drop this row',
+        ],
+        [
+          'es',
+          'Este número de teléfono no se puede usar.',
+          'No se puede usar ninguno de estos números de teléfono.',
+          'Dejar vacío',
+          'Descartar esta fila',
+        ],
+        [
+          'fr',
+          'Ce numéro de téléphone ne peut pas être utilisé.',
+          'Aucun de ces numéros de téléphone ne peut être utilisé.',
+          'Laisser vide',
+          'Écarter cette ligne',
+        ],
+        [
+          'pt',
+          'Não é possível usar este número de telefone.',
+          'Não é possível usar nenhum destes números de telefone.',
+          'Deixar em branco',
+          'Excluir esta linha',
+        ],
+      ] as const) {
+        await act(() => i18next.changeLanguage(locale));
+        expect(screen.getByText(singular)).toBeTruthy();
+        expect(screen.getByText(plural)).toBeTruthy();
+        for (const guest of ['Ada', 'Bisi']) {
+          expect(
+            within(rowOf(guest))
+              .getAllByRole('button')
+              .map((button) => button.textContent),
+          ).toEqual([leave, drop]);
+        }
+      }
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
+
+    for (const action of [/Leave empty/u, /Drop this row/u]) {
+      fireEvent.click(within(rowOf('Bisi')).getByRole('button', { name: action }));
+      fireEvent.click(within(rowOf('Bisi')).getByRole('button', { name: 'Undo' }));
+      expect(
+        within(rowOf('Bisi')).getByText('None of these phone numbers can be used.'),
+      ).toBeTruthy();
+    }
+  });
+
+  it('keeps an invalid international spreadsheet row open until its phone is left empty', async () => {
+    const sent = onImport({
+      'POST /api/events/ev_1/guests/import': () =>
+        json({ created: ['g_ada', 'g_bisi'], updated: 0 }, 201),
+    });
+    await choose('Guests.csv', 'Full name,Phone\nAda,+44 7700 900123\nBisi,+44 7911 123456');
+    fireEvent.click(await screen.findByRole('button', { name: 'Next · fix 1 row' }));
+    await screen.findByText('This phone number cannot be used.');
+    const ada = within(rowOf('Ada'));
+    expect(ada.getByText('Phone', { selector: '.gi-kind' })).toBeTruthy();
+    expect(ada.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Leave empty',
+      'Drop this row',
+    ]);
+    fireEvent.click(ada.getByRole('button', { name: 'Leave empty' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create 2 guests' }));
+    await screen.findByRole('heading', { name: '2 guests created' });
+
+    expect(
+      sent.find(({ line }) => line === 'POST /api/events/ev_1/guests/import')?.body,
+    ).toMatchObject({
+      rows: [
+        { fullName: 'Ada', mobile: null },
+        { fullName: 'Bisi', mobile: { number: '+447911123456' } },
+      ],
+    });
+  });
+
   it('uses short country names with their English and Spanish articles in pasted length warnings', async () => {
     onImport({
       'GET /api/events/ev_1': () => json({ event: { ...EVENT, organisationCountry: 'GB' } }),
@@ -2050,7 +2150,7 @@ describe('Import guests from a pasted list (sc-171854)', () => {
       'GET /api/events/ev_1': () => json({ event: { ...EVENT, organisationCountry: 'GB' } }),
     });
     fireEvent.change(await pasteBox(), {
-      target: { value: 'Ada 07700 900123\nBisi 077009000000000' },
+      target: { value: 'Ada 07400 123123\nBisi 077009000000000' },
     });
     read();
 

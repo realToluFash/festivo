@@ -1071,6 +1071,18 @@ export function inviteRowLineOf(m: Messages): string {
   }`;
 }
 
+/** Parking's line on the All messages row: the head's count, "Reached {n} of {m}" (sc-3966, sc-3942). */
+export function manyRowLineOf(m: Messages, of: 'parking' | 'receipts'): string {
+  return `${W.toAllGuests} · ${
+    of === 'parking' && parkingLeftOf(m) === 0 ? W.noRecipientsLeft : reachViewOf(m, of).title
+  }`;
+}
+
+/** The row's Not reached tag, counted from the same view as its line so a mark or resend moves both. */
+export function manyRowMissedOf(m: Messages, of: 'parking' | 'receipts'): number {
+  return reachViewOf(m, of).options.find((option) => option.key === 'notReached')?.count ?? 0;
+}
+
 /** How a message went, without a count: the title counts only the guests still listed (sc-174692). */
 function wentByWords(channels: readonly ChannelKey[], locale: string): string {
   return channels.length === 0 ? say.onPage : channelsWords(channels, locale);

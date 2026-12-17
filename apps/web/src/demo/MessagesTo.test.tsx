@@ -687,7 +687,7 @@ describe('Who gets it: To with its conditions, at a desk (sc-3957)', () => {
     expect(screen.queryByRole('textbox', { name: 'Your answer' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
     expect(screen.getByText('Only someone who can change Messages can write here.')).toBeDefined();
-    expect(document.querySelector('.mg-keys-list')?.textContent).toBe('JKMove');
+    expect(document.querySelector('.mg-keys-list')?.textContent).toBe('JKNavigate');
     press('c');
     expect(screen.queryByRole('dialog', { name: 'To' })).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull();

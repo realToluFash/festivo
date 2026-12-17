@@ -11,6 +11,7 @@ use App\Entity\Guest;
 use App\Entity\GuestMessage;
 use App\Entity\InboundMessage;
 use App\Entity\User;
+use App\Enum\InboundChannel;
 use App\Enum\InboundKind;
 use App\Enum\RealtimeTopic;
 use App\Http\Exception\ApiException;
@@ -74,7 +75,7 @@ final readonly class ConversationEditor
     {
         $message = $this->inbound($event, $senderId);
 
-        if ($message->getGuest()?->getId()->toRfc4122() !== $from->getId()->toRfc4122()) {
+        if (InboundChannel::Page === $message->getChannel() || $message->getGuest()?->getId()->toRfc4122() !== $from->getId()->toRfc4122()) {
             throw ApiException::notFound('access.not_found');
         }
 
@@ -87,7 +88,7 @@ final readonly class ConversationEditor
         $messages = $this->entityManager->getRepository(InboundMessage::class)->findBy(['event' => $event, 'sender' => $sender, 'guest' => $from]);
 
         foreach ($messages as $message) {
-            if (!$message->getKind()->isWhatsAppAnswer() && InboundKind::TapSilent !== $message->getKind()) {
+            if (InboundChannel::Page !== $message->getChannel() && !$message->getKind()->isWhatsAppAnswer() && InboundKind::TapSilent !== $message->getKind()) {
                 $message->setGuest($to);
             }
         }

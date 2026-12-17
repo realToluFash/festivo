@@ -16,6 +16,7 @@ const native = vi.hoisted(() => ({
   claimDockedPanelFocus: vi.fn(async () => true),
   finishDockedPanelFocus: vi.fn(async () => false),
   cancelDockedPanelFocus: vi.fn(async () => undefined),
+  setRound: vi.fn(async (_tags: readonly number[]) => undefined),
 }));
 
 interface NativeView {
@@ -26,6 +27,7 @@ interface NativeView {
 }
 
 let nextTag = 0;
+const testIdOf = new Map<number, string | undefined>();
 
 function Host({
   children,
@@ -42,14 +44,14 @@ function Host({
   useImperativeHandle(
     ref,
     () => ({
-      tag: ++nextTag,
+      tag: tagFor(testID),
       get isConnected() {
         return document.getElementById(id) != null;
       },
       setNativeProps: () => undefined,
       focus: () => document.getElementById(id)?.focus(),
     }),
-    [id],
+    [id, testID],
   );
 
   return createElement(
@@ -63,6 +65,13 @@ function Host({
   );
 }
 
+function tagFor(testID: string | undefined): number {
+  nextTag += 1;
+  testIdOf.set(nextTag, testID);
+
+  return nextTag;
+}
+
 vi.mock('react-native', () => ({
   Platform: { OS: 'android' },
   Pressable: Host,
@@ -73,7 +82,10 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('react-native-svg', () => ({ default: Host, Circle: Host, Defs: Host, Text: Host }));
 vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: async () => 'list' },
+  default: { getItem: async () => 'list', setItem: async () => undefined },
+}));
+vi.mock('../../modules/keyboard-focus/index.ts', () => ({
+  keyOrderModule: { setRound: native.setRound, focus: async () => true },
 }));
 vi.mock('../../modules/screen-reader-focus/index.ts', () => ({
   screenReaderFocusModule: native,
@@ -97,6 +109,7 @@ vi.mock('./FloorScreen.tsx', () => ({
   HatchPattern: () => null,
   Part: Host,
   SHAPE_OF_WORD: {},
+  ShapeMark: () => null,
   WordLine: Host,
   wordSaid: () => '',
 }));
@@ -104,7 +117,9 @@ vi.mock('./Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('./ReadOut.tsx', () => ({ useReadOut: () => undefined }));
 vi.mock('./Sheet.tsx', () => ({}));
 vi.mock('./StatusChip.tsx', () => ({ StatusChip: Host }));
-vi.mock('./screenReaderFocus.ts', () => ({ moveKeys: (view: NativeView | null) => view?.focus() }));
+vi.mock('./screenReaderFocus.ts', () => ({
+  moveTabletKeys: (view: NativeView | null) => view?.focus(),
+}));
 vi.mock('./screenReaderNow.ts', () => ({ screenReaderNow: () => false }));
 vi.mock('./Text.tsx', () => ({ Text: Host }));
 vi.mock('./Title.tsx', () => ({ MeasuredWords: Host }));
@@ -132,6 +147,16 @@ const read: FloorRead = {
       firedAt: null,
       guests: [],
     },
+    {
+      key: 'ten',
+      kind: 'table',
+      name: 'Table 10',
+      seats: [],
+      section: null,
+      people: [],
+      firedAt: null,
+      guests: [],
+    },
   ],
   yours: [],
   floorLead: null,
@@ -152,6 +177,75 @@ const read: FloorRead = {
     ],
   },
 };
+
+function renderRoom() {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+
+  return {
+    container,
+    show: () =>
+      act(async () =>
+        root.render(
+          createElement(ServiceWholeRoom, {
+            eventId: 'event',
+            phase: 'on',
+            shape: 'side',
+            top: null,
+            contentStyle: undefined,
+          }),
+        ),
+      ),
+    close: () => {
+      act(() => root.unmount());
+      container.remove();
+      vi.unstubAllGlobals();
+    },
+  };
+}
+
+function lastRound(): (string | undefined)[] {
+  return (native.setRound.mock.lastCall?.[0] ?? []).map((tag) => testIdOf.get(tag));
+}
+
+it('hands the iPad’s key order the Room’s round, List then Plan, and clears it when the Room goes (sc-164484)', async () => {
+  native.setRound.mockClear();
+  const room = renderRoom();
+  try {
+    await room.show();
+    expect(room.container.querySelector('[data-testid="room.list"]')).not.toBeNull();
+    expect(lastRound()).toEqual([
+      'room.view.going',
+      'room.view.plan',
+      'room.view.list',
+      expect.stringMatching(/^room\.sort\./u),
+      expect.stringMatching(/^room\.sort\./u),
+      expect.stringMatching(/^room\.sort\./u),
+      'room.row.table',
+      'room.row.ten',
+      'room.go.alert',
+    ]);
+
+    const plan = room.container.querySelector<HTMLButtonElement>('[data-testid="room.view.plan"]');
+    if (plan == null) throw new Error('Plan is missing');
+    await act(async () => plan.click());
+
+    expect(lastRound()).toEqual([
+      'room.view.going',
+      'room.view.plan',
+      'room.view.list',
+      'room.tile.table',
+      'room.tile.ten',
+      'room.go.alert',
+    ]);
+  } finally {
+    room.close();
+  }
+
+  expect(native.setRound).toHaveBeenLastCalledWith([]);
+});
 
 it('focuses Close when Android cannot finish the handoff from Go to table in List', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

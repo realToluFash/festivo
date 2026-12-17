@@ -10,6 +10,7 @@ use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Organisation\Members\MembershipMachine;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Entity\AuditEntry;
 use App\Entity\Event;
 use App\Entity\Organisation;
 use App\Entity\Role;
@@ -85,11 +86,40 @@ final class PlanChangeTest extends ApiTestCase
     }
 
     #[Test]
+    public function comparingInAnotherCountryChangesTheQuoteAndKeepsBillingActions(): void
+    {
+        $this->signIn($this->owner);
+        $this->paddle(new MockResponse('', ['http_code' => 503]));
+
+        foreach ([
+            ['BR', true, 'USD', ['month' => 3400, 'year' => 34000]],
+            ['RU', false, 'USD', null],
+        ] as [$country, $sold, $currency, $basePrice]) {
+            $this->client->request('GET', $this->path('plans?country=' . $country));
+            self::assertResponseIsSuccessful();
+            $comparison = Json\typed((string) $this->client->getResponse()->getContent(), Type\shape([
+                'billingCountry' => Type\string(),
+                'country' => Type\string(),
+                'sold' => Type\bool(),
+                'currency' => Type\string(),
+                'plans' => Type\vec(Type\dict(Type\string(), Type\mixed())),
+            ], true));
+            self::assertSame(['GB', $country, $sold, $currency], [
+                $comparison['billingCountry'], $comparison['country'], $comparison['sold'], $comparison['currency'],
+            ]);
+            self::assertSame(['solo', 'buy', $basePrice, $basePrice], [
+                $comparison['plans'][1]['plan'], $comparison['plans'][1]['step'],
+                $comparison['plans'][1]['basePrice'], $comparison['plans'][1]['price'],
+            ]);
+        }
+    }
+
+    #[Test]
     public function onlyBillingManageComparesAsksOrChanges(): void
     {
         $this->signIn($this->member('admin@ire.events', SeededRole::Admin));
 
-        foreach ([['GET', 'plans'], ['POST', 'enquiry'], ['GET', 'yearly'], ['POST', 'yearly'], ['PUT', 'scheduled-change'], ['DELETE', 'scheduled-change']] as [$method, $path]) {
+        foreach ([['GET', 'plans'], ['POST', 'enquiry'], ['POST', 'agency-preview'], ['POST', 'agency'], ['GET', 'yearly'], ['POST', 'yearly'], ['PUT', 'scheduled-change'], ['DELETE', 'scheduled-change']] as [$method, $path]) {
             $this->client->jsonRequest($method, $this->path($path), ['plan' => 'free']);
             self::assertResponseStatusCodeSame(403, $method . ' ' . $path);
         }
@@ -210,6 +240,67 @@ final class PlanChangeTest extends ApiTestCase
     }
 
     #[Test]
+    #[TestWith(['month', '2027-02-28T09:00:00Z', '2027-03-28T09:00:00Z'])]
+    #[TestWith(['year', '2028-01-31T09:00:00Z', '2029-01-31T09:00:00Z'])]
+    public function freeCancellationWaitsUntilRenewalFinishes(string $interval, string $end, string $next): void
+    {
+        $start = '2027-01-31T09:00:00Z';
+        $this->deliver('evt_agency', 'subscription.created', $start, 'active', $start, $end, $interval, 'agency');
+        $sent = $this->paddle(['data' => [
+            'id' => 'sub_1',
+            'status' => 'active',
+            'custom_data' => ['plan' => 'agency'],
+            'current_billing_period' => ['starts_at' => $end, 'ends_at' => $next],
+            'billing_cycle' => ['interval' => $interval],
+            'scheduled_change' => ['action' => 'cancel', 'effective_at' => $next],
+        ]]);
+
+        $renewal = new DateTimeImmutable($end);
+        foreach ([$renewal->modify('-30 minutes'), $renewal->modify('+1 second')] as $at) {
+            self::mockTime($at);
+            $this->signIn($this->owner);
+            $this->client->jsonRequest('PUT', $this->path('scheduled-change'), ['plan' => 'free']);
+
+            self::assertSame([409, ErrorCode::PlanRenewing->type()], $this->refusal());
+            self::assertNull($this->card()['scheduled']);
+            self::assertSame([], $sent->value);
+        }
+
+        $this->deliver('evt_renewed', 'subscription.updated', $end, 'active', $end, $next, $interval, 'agency');
+        $this->signIn($this->owner);
+        $this->client->jsonRequest('PUT', $this->path('scheduled-change'), ['plan' => 'free']);
+
+        self::assertResponseStatusCodeSame(204);
+        self::assertSame(['plan' => 'free', 'at' => new DateTimeImmutable($next)->format(\DATE_ATOM)], $this->card()['scheduled']);
+        self::assertSame([['POST /subscriptions/sub_1/cancel', ['effective_from' => 'next_billing_period']]], $sent->value);
+    }
+
+    #[Test]
+    #[TestWith(['month', '2027-02-28T09:00:00Z'])]
+    #[TestWith(['year', '2028-01-31T09:00:00Z'])]
+    public function paddleRenewalLockRefusesFreeCancellationBeforeTheLocalCutoff(string $interval, string $end): void
+    {
+        $start = '2027-01-31T09:00:00Z';
+        $this->deliver('evt_solo', 'subscription.created', $start, 'active', $start, $end, $interval, 'solo');
+        $sent = $this->paddle(new MockResponse(Json\encode([
+            'error' => [
+                'type' => 'request_error',
+                'code' => 'subscription_locked_renewal',
+                'detail' => 'Unable to update subscription within 30 minutes of renewal.',
+            ],
+        ]), ['http_code' => 409]));
+        self::mockTime(new DateTimeImmutable($end)->modify('-1801 seconds'));
+        $this->signIn($this->owner);
+
+        $this->client->jsonRequest('PUT', $this->path('scheduled-change'), ['plan' => 'free']);
+
+        self::assertSame([409, ErrorCode::PlanRenewing->type()], $this->refusal());
+        self::assertSame([['POST /subscriptions/sub_1/cancel', ['effective_from' => 'next_billing_period']]], $sent->value);
+        $card = $this->card();
+        self::assertSame(['solo', null], [$card['plan'], $card['scheduled']]);
+    }
+
+    #[Test]
     public function atThePeriodsEndTheScheduledCancellationMovesToFreeAndDeletesNothing(): void
     {
         $this->paidMonthly();
@@ -278,6 +369,289 @@ final class PlanChangeTest extends ApiTestCase
         self::assertSame('month', $this->card()['interval']);
     }
 
+    #[Test]
+    #[TestWith(['month', '2027-02-28T09:00:00Z'])]
+    #[TestWith(['year', '2028-01-31T09:00:00Z'])]
+    public function upgradeConfirmationRefreshesTheQuoteWithoutCharging(string $interval, string $end): void
+    {
+        $start = '2027-01-31T09:00:00Z';
+        $this->deliver('evt_solo', 'subscription.created', $start, 'active', $start, $end, $interval, 'solo');
+        $preview = [
+            'data' => [
+                'immediate_transaction' => ['details' => ['totals' => ['grand_total' => '4800', 'tax' => '800']]],
+                'next_transaction' => ['details' => ['totals' => ['grand_total' => '9900', 'tax' => '1650']]],
+            ],
+        ];
+        $sent = $this->paddle($preview, $preview, $preview);
+        $this->signIn($this->owner);
+
+        $this->client->jsonRequest('POST', $this->path('agency-preview'), ['interval' => $interval]);
+        self::assertResponseStatusCodeSame(200);
+        $quote = [
+            'due' => 4800,
+            'dueBeforeTax' => 4000,
+            'next' => 9900,
+            'nextBeforeTax' => 8250,
+            'currency' => 'GBP',
+            'nextPaymentAt' => new DateTimeImmutable($end)->format(\DATE_ATOM),
+        ];
+        self::assertSame($quote, Json\decode((string) $this->client->getResponse()->getContent()));
+
+        $this->client->jsonRequest('POST', $this->path('agency'), [...$quote, 'interval' => $interval, 'due' => 4700]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['status' => 'changed', 'preview' => $quote], Json\decode((string) $this->client->getResponse()->getContent()));
+
+        $this->client->jsonRequest('POST', $this->path('agency'), [...$quote, 'interval' => $interval]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['status' => 'unavailable', 'preview' => $quote], Json\decode((string) $this->client->getResponse()->getContent()));
+        self::assertSame('solo', $this->card()['plan']);
+        self::assertSame(
+            ['PATCH /subscriptions/sub_1/preview', 'PATCH /subscriptions/sub_1/preview', 'PATCH /subscriptions/sub_1/preview'],
+            Vec\map($sent->value, static fn (array $call): string => $call[0]),
+        );
+    }
+
+    #[Test]
+    public function changingTheIntervalCannotPreviewAnUpgrade(): void
+    {
+        $this->deliver('evt_solo', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z', 'month', 'solo');
+        $sent = $this->paddle();
+        $this->signIn($this->owner);
+
+        $this->client->jsonRequest('POST', $this->path('agency-preview'), ['interval' => 'year']);
+
+        self::assertSame([409, ErrorCode::PlanChangeUnavailable->type()], $this->refusal());
+        self::assertSame([], $sent->value);
+    }
+
+    #[Test]
+    #[TestWith(['POST', 'agency-preview', 'solo', 'month', '2027-02-28T09:00:00Z'])]
+    #[TestWith(['POST', 'agency', 'solo', 'month', '2027-02-28T09:00:00Z'])]
+    #[TestWith(['PUT', 'scheduled-change', 'agency', 'month', '2027-02-28T09:00:00Z'])]
+    #[TestWith(['POST', 'agency-preview', 'solo', 'year', '2028-01-31T09:00:00Z'])]
+    #[TestWith(['POST', 'agency', 'solo', 'year', '2028-01-31T09:00:00Z'])]
+    #[TestWith(['PUT', 'scheduled-change', 'agency', 'year', '2028-01-31T09:00:00Z'])]
+    public function paidMovesAreRefusedExactlyAtTheRenewalCutoff(string $method, string $route, string $plan, string $interval, string $end): void
+    {
+        $start = '2027-01-31T09:00:00Z';
+        $this->deliver('evt_paid', 'subscription.created', $start, 'active', $start, $end, $interval, $plan);
+        $sent = $this->paddle();
+        self::mockTime(new DateTimeImmutable($end)->modify('-30 minutes'));
+        $this->signIn($this->owner);
+
+        $body = match ($route) {
+            'agency-preview' => ['interval' => $interval],
+            'agency' => [
+                'interval' => $interval,
+                'due' => 4800,
+                'dueBeforeTax' => 4000,
+                'next' => 9900,
+                'nextBeforeTax' => 8250,
+                'currency' => 'GBP',
+                'nextPaymentAt' => new DateTimeImmutable($end)->format(\DATE_ATOM),
+            ],
+            default => ['plan' => 'solo', 'interval' => $interval],
+        };
+        $this->client->jsonRequest($method, $this->path($route), $body);
+
+        self::assertSame([409, ErrorCode::PlanRenewing->type()], $this->refusal());
+        self::assertSame([], $sent->value);
+        $card = $this->card();
+        self::assertSame([$plan, null, $interval], [$card['plan'], $card['scheduled'], $card['interval']]);
+    }
+
+    #[Test]
+    public function paddleRenewalLockRefusesASoloDowngradeBeforeTheLocalCutoff(): void
+    {
+        $start = '2027-01-31T09:00:00Z';
+        $end = '2027-02-28T09:00:00Z';
+        $this->deliver('evt_agency', 'subscription.created', $start, 'active', $start, $end, 'month', 'agency');
+        $sent = $this->paddle(new MockResponse(Json\encode([
+            'error' => ['code' => 'subscription_locked_renewal'],
+        ]), ['http_code' => 409]));
+        self::mockTime(new DateTimeImmutable($end)->modify('-1801 seconds'));
+        $this->signIn($this->owner);
+
+        $this->client->jsonRequest('PUT', $this->path('scheduled-change'), ['plan' => 'solo', 'interval' => 'month']);
+
+        self::assertSame([409, ErrorCode::PlanRenewing->type()], $this->refusal());
+        self::assertSame(['PATCH /subscriptions/sub_1'], Vec\map($sent->value, static fn (array $call): string => $call[0]));
+        $card = $this->card();
+        self::assertSame(['agency', null], [$card['plan'], $card['scheduled']]);
+    }
+
+    #[Test]
+    public function changingTheIntervalCannotScheduleADowngrade(): void
+    {
+        $start = '2027-01-31T09:00:00Z';
+        $this->deliver('evt_agency', 'subscription.created', $start, 'active', $start, '2027-02-28T09:00:00Z', 'month', 'agency');
+        $sent = $this->paddle();
+        $this->signIn($this->owner);
+
+        $this->client->jsonRequest('PUT', $this->path('scheduled-change'), ['plan' => 'solo', 'interval' => 'year']);
+
+        self::assertSame([409, ErrorCode::PlanChangeUnavailable->type()], $this->refusal());
+        self::assertSame([], $sent->value);
+        $card = $this->card();
+        self::assertSame(['agency', null, 'month'], [$card['plan'], $card['scheduled'], $card['interval']]);
+    }
+
+    #[Test]
+    #[TestWith(['month', '2027-02-28T09:00:00Z', '2027-03-28T09:00:00Z'])]
+    #[TestWith(['year', '2028-01-31T09:00:00Z', '2029-01-31T09:00:00Z'])]
+    public function agencyMovesToSoloAtRenewalAndCannotBeKeptAtTheCutoff(string $interval, string $end, string $next): void
+    {
+        $start = '2027-01-31T09:00:00Z';
+        $this->deliver('evt_agency', 'subscription.created', $start, 'active', $start, $end, $interval, 'agency');
+        $held = [
+            'id' => 'sub_1',
+            'status' => 'active',
+            'custom_data' => ['plan' => 'agency', 'solo_at' => $end],
+            'current_billing_period' => ['starts_at' => $start, 'ends_at' => $end],
+            'billing_cycle' => ['interval' => $interval],
+        ];
+        $sent = $this->paddle(['data' => $held]);
+        $this->signIn($this->owner);
+
+        $this->client->jsonRequest('PUT', $this->path('scheduled-change'), ['plan' => 'solo', 'interval' => $interval]);
+        self::assertResponseStatusCodeSame(204);
+        $card = $this->card();
+        self::assertSame('agency', $card['plan']);
+        self::assertSame(['plan' => 'solo', 'at' => new DateTimeImmutable($end)->format(\DATE_ATOM)], $card['scheduled']);
+        $change = Type\shape([
+            'proration_billing_mode' => Type\string(),
+            'items' => Type\vec(Type\shape(['price' => Type\shape(['description' => Type\string()], true)], true)),
+        ], true)->coerce($sent->value[0][1]);
+        self::assertSame('do_not_bill', $change['proration_billing_mode']);
+        self::assertSame('solo ' . $interval, $change['items'][0]['price']['description']);
+
+        self::mockTime(new DateTimeImmutable($start)->modify('+1 second'));
+        $this->deliver('evt_solo_scheduled', 'subscription.updated', Clock\now()->format(\DATE_ATOM), 'active', $start, $end, $interval, 'agency', $end);
+        $this->assertPlanChangeAudit('organisation.plan_change_scheduled', ['agency', 'solo']);
+        $this->assertScheduledPlanHistory([[null, 'solo']]);
+
+        self::mockTime(new DateTimeImmutable($end)->modify('-30 minutes'));
+        $this->signIn($this->owner);
+        $this->client->request('DELETE', $this->path('scheduled-change') . '?plan=solo');
+        self::assertSame([409, ErrorCode::PlanRenewing->type()], $this->refusal());
+        self::assertCount(1, $sent->value);
+
+        self::mockTime(new DateTimeImmutable($end));
+        $this->deliver('evt_renewed', 'subscription.updated', $end, 'active', $end, $next, $interval, 'agency', $end);
+        $this->signIn($this->owner);
+        $renewed = $this->card();
+        self::assertSame(['solo', null, $interval], [$renewed['plan'], $renewed['scheduled'], $renewed['interval']]);
+        self::assertTrue($renewed['movedFromAgency']);
+
+        $this->client->request('DELETE', $this->path('scheduled-change') . '?plan=solo');
+        self::assertSame([409, ErrorCode::PlanRenewing->type()], $this->refusal());
+        self::assertCount(1, $sent->value);
+    }
+
+    #[Test]
+    #[TestWith([''])]
+    #[TestWith(['?plan=free'])]
+    public function aStaleKeepRequestForFreeCannotUndoAMoveToSolo(string $query): void
+    {
+        $start = '2027-01-31T09:00:00Z';
+        $end = '2027-02-28T09:00:00Z';
+        $this->deliver('evt_solo_held', 'subscription.updated', $start, 'active', $start, $end, 'month', 'agency', $end);
+        $sent = $this->paddle();
+        $this->signIn($this->owner);
+
+        $this->client->request('DELETE', $this->path('scheduled-change') . $query);
+
+        self::assertSame([409, ErrorCode::PlanChangeUnavailable->type()], $this->refusal());
+        self::assertSame(['plan' => 'solo', 'at' => '2027-02-28T09:00:00+00:00'], $this->card()['scheduled']);
+        self::assertSame([], $sent->value);
+    }
+
+    #[Test]
+    public function keepingAgencyClearsTheScheduleAndRenewsAtTheAgencyPrice(): void
+    {
+        $start = '2027-01-31T09:00:00Z';
+        $end = '2027-02-28T09:00:00Z';
+        $this->deliver('evt_solo_held', 'subscription.updated', $start, 'active', $start, $end, 'month', 'agency', $end);
+        $sent = $this->paddle(['data' => [
+            'id' => 'sub_1',
+            'status' => 'active',
+            'custom_data' => ['plan' => 'agency', 'solo_at' => null],
+            'current_billing_period' => ['starts_at' => $start, 'ends_at' => $end],
+            'billing_cycle' => ['interval' => 'month'],
+        ]]);
+        $this->signIn($this->owner);
+        $price = Type\shape(['amount' => Type\int(), 'currency' => Type\string()], true)->coerce($this->card()['price']);
+
+        self::mockTime(new DateTimeImmutable($end)->modify('-1801 seconds'));
+        $this->signIn($this->owner);
+        $this->client->request('DELETE', $this->path('scheduled-change?plan=solo'));
+
+        self::assertResponseStatusCodeSame(204);
+        self::assertNull($this->card()['scheduled']);
+        self::assertCount(1, $sent->value);
+        self::assertSame('PATCH /subscriptions/sub_1', $sent->value[0][0]);
+        $change = Type\dict(Type\string(), Type\mixed())->coerce($sent->value[0][1]);
+        self::assertSame('do_not_bill', $change['proration_billing_mode']);
+        self::assertSame([
+            'organisation_id' => $this->organisation->getId()->toRfc4122(),
+            'plan' => 'agency',
+            'solo_at' => null,
+        ], $change['custom_data']);
+        $items = Type\vec(Type\shape(['price' => Type\dict(Type\string(), Type\mixed())], true))->coerce($change['items']);
+        self::assertCount(1, $items);
+        self::assertSame('agency month', $items[0]['price']['description']);
+        self::assertSame(['amount' => (string) $price['amount'], 'currency_code' => $price['currency']], $items[0]['price']['unit_price']);
+
+        self::mockTime(new DateTimeImmutable($end)->modify('-30 minutes'));
+        $this->deliver('evt_agency_kept', 'subscription.updated', Clock\now()->format(\DATE_ATOM), 'active', $start, $end, 'month', 'agency');
+        $this->assertPlanChangeAudit('organisation.plan_change_undone', ['solo', 'agency']);
+        $this->assertScheduledPlanHistory([[null, 'solo'], ['solo', null]]);
+
+        self::mockTime(new DateTimeImmutable($end));
+        $this->deliver('evt_agency_renewed', 'subscription.updated', $end, 'active', $end, '2027-03-28T09:00:00Z', 'month', 'agency');
+        $this->signIn($this->owner);
+        $renewed = $this->card();
+        self::assertSame(['agency', 'active', null, 'month', $price], [
+            $renewed['plan'], $renewed['status'], $renewed['scheduled'], $renewed['interval'], $renewed['price'],
+        ]);
+    }
+
+    #[Test]
+    public function aFailedRenewalMovesToSoloAndMarksTheSubscriptionPastDue(): void
+    {
+        $start = '2027-01-31T09:00:00Z';
+        $end = '2027-02-28T09:00:00Z';
+        $this->deliver('evt_solo_held', 'subscription.updated', $start, 'active', $start, $end, 'month', 'agency', $end);
+
+        self::mockTime(new DateTimeImmutable($end));
+        $this->deliver('evt_renewal_failed', 'subscription.past_due', $end, 'past_due', $start, $end, 'month', 'agency', $end);
+        $this->signIn($this->owner);
+
+        $card = $this->card();
+        self::assertSame(['solo', 'past_due', null], [$card['plan'], $card['status'], $card['scheduled']]);
+    }
+
+    /** @param array{string, string} $plans */
+    private function assertPlanChangeAudit(string $action, array $plans): void
+    {
+        $entries = self::em()->getRepository(AuditEntry::class)->findBy([
+            'action' => $action,
+            'subjectId' => $this->organisation->getId(),
+        ]);
+        self::assertCount(1, $entries);
+        self::assertSame($this->owner->getId()->toRfc4122(), $entries[0]->getActorId()?->toRfc4122());
+        self::assertSame(['plan' => $plans], $entries[0]->getChanges());
+    }
+
+    /** @param list<array{?string, ?string}> $changes */
+    private function assertScheduledPlanHistory(array $changes): void
+    {
+        self::assertSame($changes, self::em()->getConnection()->fetchAllNumeric(
+            "SELECT from_value, to_value FROM subscription_changes WHERE kind = 'scheduled_plan' AND subscription_id = :subscription ORDER BY occurred_at, id",
+            ['subscription' => $this->subscription()->getId()->toRfc4122()],
+        ));
+    }
+
     /** @return array{0: mixed, 1: mixed} */
     private function enterpriseCard(): array
     {
@@ -323,7 +697,7 @@ final class PlanChangeTest extends ApiTestCase
         $this->deliver('evt_created', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z', 'month');
     }
 
-    private function deliver(string $id, string $type, string $occurredAt, string $status, ?string $startsAt, ?string $endsAt, ?string $interval = null): void
+    private function deliver(string $id, string $type, string $occurredAt, string $status, ?string $startsAt, ?string $endsAt, ?string $interval = null, string $plan = 'enterprise', ?string $soloAt = null): void
     {
         $body = Json\encode([
             'event_id' => $id,
@@ -332,7 +706,7 @@ final class PlanChangeTest extends ApiTestCase
             'data' => [
                 'id' => 'sub_1',
                 'status' => $status,
-                'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => 'enterprise'],
+                'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => $plan, 'solo_at' => $soloAt],
                 'current_billing_period' => null === $startsAt ? null : ['starts_at' => $startsAt, 'ends_at' => $endsAt],
                 ...(null === $interval ? [] : ['billing_cycle' => ['interval' => $interval, 'frequency' => 1]]),
             ],

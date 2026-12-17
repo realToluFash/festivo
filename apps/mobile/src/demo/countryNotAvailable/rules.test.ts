@@ -8,6 +8,7 @@ import {
   dockHolds,
   notAvailable,
   notAvailableStateOf,
+  offsetToPick,
   backFromReady,
   openingOf,
   refusedChange,
@@ -60,6 +61,12 @@ describe('step 2 of the walk', () => {
     expect(openingOf('country-not-available-refused').toPick).toBe(true);
   });
 
+  it('brings Cuba into view once the search is cleared, as the walk does after step 1', () => {
+    const search = openingOf('country-not-available-search');
+    expect(search.walk.query).toBe('cub');
+    expect(search.toPick).toBe(true);
+  });
+
   it('reads only its own state names from the link', () => {
     expect(notAvailableStateOf('country-not-available-device')).toBe(
       'country-not-available-device',
@@ -103,5 +110,32 @@ describe('General', () => {
     expect(refusedChange('CU', 'CU')).toBe(false);
     expect(refusedChange('CU', 'GB')).toBe(false);
     expect(refusedChange('GB', 'NG')).toBe(false);
+  });
+});
+
+describe('the list after a cleared search (sc-186095)', () => {
+  const heights = { header: 140, heading: 34, row: 61, list: 420 };
+
+  it('stops with All countries on a row edge, so no country under it is cut', () => {
+    for (const index of [10, 37, 38, 39, 120]) {
+      const offset = offsetToPick(heights, index);
+      const firstRow = heights.header + heights.heading;
+      expect((offset + heights.heading - firstRow) % heights.row).toBe(0);
+    }
+  });
+
+  it('keeps the picked row whole and near the middle', () => {
+    const index = 38;
+    const offset = offsetToPick(heights, index);
+    const top = heights.header + heights.heading + index * heights.row;
+    expect(top).toBeGreaterThanOrEqual(offset + heights.heading);
+    expect(top + heights.row).toBeLessThanOrEqual(offset + heights.list);
+    expect(Math.abs(top + heights.row / 2 - (offset + heights.list / 2))).toBeLessThanOrEqual(
+      heights.row / 2,
+    );
+  });
+
+  it('does not scroll for a row already in view at the top', () => {
+    expect(offsetToPick(heights, 0)).toBe(0);
   });
 });

@@ -21,6 +21,7 @@ import {
 import { type MarkKey, REACH, type ReachPart, type Where } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
 import { receiptWordsOf } from './Reach.ts';
+import { UNCONFIRMED_WORDS, type Unconfirmed } from './Unconfirmed.ts';
 import { ReachMark } from './ReachLineRow.tsx';
 
 const INK2 = tokens.colorInkSecondary;
@@ -550,9 +551,27 @@ export function NotCancelledLine({ line }: { line: keyof typeof NOT_CANCELLED })
 
   return (
     <View style={styles.right}>
-      <ReadOut words={words} style={styles.failed}>
+      <ReadOut words={words} style={styles.statusLine}>
         <View style={styles.markTop}>
           <Glyph name="alert" size={15} ink={tokens.colorAttention} weight={2.2} />
+        </View>
+        <Text size={14} weight="medium" style={[styles.body14, styles.shrink]}>
+          {words}
+        </Text>
+      </ReadOut>
+    </View>
+  );
+}
+
+/** sc-185392: a Cancel the app cannot yet confirm either way, where the countdown was: the clock mark and one line, said once when it appears, politely, with no focus move; failed rereads change nothing, so say nothing. */
+export function UnconfirmedLine({ status }: { status: Unconfirmed }) {
+  const words = UNCONFIRMED_WORDS[status.language];
+
+  return (
+    <View style={styles.right}>
+      <ReadOut words={words} style={styles.statusLine}>
+        <View style={styles.markTop}>
+          <Glyph name="clock" size={15} ink={INK2} weight={2.2} />
         </View>
         <Text size={14} weight="medium" style={[styles.body14, styles.shrink]}>
           {words}
@@ -704,5 +723,10 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: tokens.spaceSm,
   },
-  failed: { maxWidth: '86%', flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
+  statusLine: {
+    maxWidth: '86%',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceXs,
+  },
 });

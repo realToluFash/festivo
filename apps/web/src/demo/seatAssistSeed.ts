@@ -26,7 +26,7 @@ export interface SeatStart {
   fr: boolean;
 }
 
-const ASKER: SeatStart = {
+export const ASKER: SeatStart = {
   manage: true,
   draftingOn: true,
   canBuy: true,

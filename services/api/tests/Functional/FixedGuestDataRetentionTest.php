@@ -41,7 +41,7 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
 
     private const string RUN_AT = '2026-10-24T13:20:00+00:00';
 
-    private const string FOUR_PLANS = '2026-12-16 solo and agency';
+    private const string FOUR_PLANS = '2026-12-16 country tier prices';
 
     protected function setUp(): void
     {

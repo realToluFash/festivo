@@ -80,6 +80,7 @@ import {
   type GuestAskAgain,
   type GuestPage,
   type GuestPageHostMessage,
+  type GuestPageSentMessage,
   type GuestMeals,
   type Headcount,
   type MealAnswer,
@@ -440,6 +441,8 @@ import {
   type PlanComparison,
   type PlanEnquiryAnswer,
   type PublicPricing,
+  type AgencyConfirmation,
+  type AgencyQuote,
   type UpgradePreview,
   type YearlyPreview,
   type Plan,
@@ -3062,8 +3065,17 @@ export class ApiClient {
   }
 
   /** Compare plans (sc-3935), for billing.manage; refused on a contract. */
-  async planComparison(organisationId: string): Promise<PlanComparison> {
-    return asPlanComparison(await this.get<unknown>(this.billingPath(organisationId, 'plans')));
+  async planComparison(
+    organisationId: string,
+    country?: string,
+    signal?: AbortSignal,
+  ): Promise<PlanComparison> {
+    return asPlanComparison(
+      await this.get<unknown>(this.billingPath(organisationId, 'plans'), {
+        ...(country == null ? {} : { query: { country } }),
+        ...(signal == null ? {} : { signal }),
+      }),
+    );
   }
 
   /** Ask an owner: how many owners were emailed the link to Compare plans, which can be none (sc-100169). */
@@ -3298,6 +3310,21 @@ export class ApiClient {
     );
   }
 
+  async agencyPreview(organisationId: string, interval: 'month' | 'year'): Promise<AgencyQuote> {
+    return this.post<AgencyQuote>(this.billingPath(organisationId, 'agency-preview'), { interval });
+  }
+
+  async confirmAgency(
+    organisationId: string,
+    interval: 'month' | 'year',
+    quote: AgencyQuote,
+  ): Promise<AgencyConfirmation> {
+    return this.post<AgencyConfirmation>(this.billingPath(organisationId, 'agency'), {
+      ...quote,
+      interval,
+    });
+  }
+
   /** A pack's hosted checkout (sc-3932), for billing.manage; its credits arrive only by the provider's webhook. */
   async creditPackCheckout(organisationId: string, credits: number): Promise<string> {
     const body = await this.post<{ checkout?: { transactionId?: unknown } }>(
@@ -3365,12 +3392,17 @@ export class ApiClient {
   }
 
   /** Downgrade or Cancel plan, at the period's end. */
-  async schedulePlanChange(organisationId: string, plan: Plan): Promise<void> {
-    await this.put(this.billingPath(organisationId, 'scheduled-change'), { plan });
+  async schedulePlanChange(
+    organisationId: string,
+    plan: Plan,
+    interval?: 'month' | 'year',
+  ): Promise<void> {
+    await this.put(this.billingPath(organisationId, 'scheduled-change'), { plan, interval });
   }
 
-  async keepPlan(organisationId: string): Promise<void> {
-    await this.delete(this.billingPath(organisationId, 'scheduled-change'));
+  async keepPlan(organisationId: string, scheduled?: Plan): Promise<void> {
+    const path = this.billingPath(organisationId, 'scheduled-change');
+    await this.delete(scheduled === 'solo' ? `${path}?plan=solo` : path);
   }
 
   /** Tax and invoices' Tax ID (sc-3940), for billing.read. */
@@ -8513,8 +8545,11 @@ export class ApiClient {
     );
   }
 
-  async sendGuestPageMessage(token: string, body: string): Promise<{ receivedAt: string }> {
-    return this.post<{ receivedAt: string }>(
+  async sendGuestPageMessage(
+    token: string,
+    body: string,
+  ): Promise<{ id?: string; receivedAt: string }> {
+    return this.post<{ id?: string; receivedAt: string }>(
       '/api/guest-links/messages',
       { token, body },
       { anonymous: true },
@@ -10775,6 +10810,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
     language,
     programme,
     hostMessages,
+    guestMessages,
     canWrite,
     seating,
     checkInCode,
@@ -10880,6 +10916,9 @@ function asGuestPage(raw: unknown): GuestPage | null {
     hostMessages: Array.isArray(hostMessages)
       ? hostMessages.map(asGuestPageHostMessage).filter((one) => one != null)
       : [],
+    guestMessages: Array.isArray(guestMessages)
+      ? guestMessages.map(asGuestPageSentMessage).filter((one) => one != null)
+      : [],
     seating: asGuestSeating(seating),
     checkInCode: door == null ? null : { code: door.code as string, qrSvg: door.qrSvg as string },
     meals: asGuestMeals(meals),
@@ -10890,6 +10929,20 @@ function asGuestPage(raw: unknown): GuestPage | null {
         (whatsApp as { offered?: unknown }).offered === true,
     },
   };
+}
+
+function asGuestPageSentMessage(raw: unknown): GuestPageSentMessage | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+  const { id, at, text } = raw as Record<string, unknown>;
+  if (
+    typeof id !== 'string' ||
+    typeof at !== 'string' ||
+    !Number.isFinite(Date.parse(at)) ||
+    typeof text !== 'string'
+  )
+    return null;
+
+  return { id, at, text };
 }
 
 function asGuestPageHostMessage(raw: unknown): GuestPageHostMessage | null {

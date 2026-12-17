@@ -265,6 +265,23 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
   });
 
   it.each([
+    [
+      'changeSentEmail',
+      'To invited guests, except those not coming · 2 · on their page · told by Email',
+    ],
+    [
+      'changeSentSms',
+      'To invited guests, except those not coming · 2 · on their page · told by SMS',
+    ],
+    ['changeSentNoChannels', 'To invited guests, except those not coming · 130 · on their page'],
+  ] as const)('heads %s with only the channels its Send recorded', SLOW, async (state, line) => {
+    open(state);
+    await screen.findByRole('heading', { name: 'Change · New start time' }, WAIT);
+
+    expect(screen.getByText(line)).toBeDefined();
+  });
+
+  it.each([
     ['changeSentCallOff', 'Called off: Adaeze & Tunde’s wedding'],
     ['changeSentEndNow', 'Ended early: Adaeze & Tunde’s wedding'],
     ['changeSentLink', 'Your new link: Adaeze & Tunde’s wedding'],

@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { LAST_FOLLOW_UP, MESSAGES_STATES, reduce, startOf } from './MessagesModel.ts';
@@ -12,7 +15,7 @@ function ticked(m: ReturnType<typeof startOf>, times: number): ReturnType<typeof
 
 describe('a follow-up whose last guest goes as it is sent (sc-184409)', () => {
   it('ends the states with the two attempts and the refusal', () => {
-    expect(MESSAGES_STATES.slice(-3)).toEqual([
+    expect(MESSAGES_STATES.slice(-9, -6)).toEqual([
       'followLastSend',
       'followLastCheck',
       'followRefused',
@@ -67,5 +70,27 @@ describe('a follow-up whose last guest goes as it is sent (sc-184409)', () => {
 
     expect(m.draft).toBeNull();
     expect(sent.draft?.step).toBe('check');
+  });
+
+  it("lets the phone keyboard's Go confirm the open check, through the same confirm as the button", () => {
+    const demo = join('src', 'demo', 'messages');
+    const conversation = readFileSync(join(demo, 'Conversation.tsx'), 'utf8');
+    const composers = readFileSync(join(demo, 'Composers.tsx'), 'utf8');
+
+    expect(conversation).toContain(
+      'foot: composer(false, !talk.wide && locked ? talk.onConfirm : undefined),',
+    );
+    expect(composers).toContain("returnKeyType={onConfirm == null ? undefined : 'go'}");
+    expect(composers).toContain('onSubmitEditing={onConfirm}');
+  });
+
+  it('refuses a Go pressed twice once, as the button does', () => {
+    const pressed = reduce(reduce(startOf('followLastCheck', false), { type: 'confirm' }), {
+      type: 'confirm',
+    });
+    const refused = ticked(pressed, 5);
+
+    expect(refused.draft).toBeNull();
+    expect(refused.followRefused).toBe(LAST_FOLLOW_UP);
   });
 });

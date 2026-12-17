@@ -32,7 +32,7 @@ import { tabBarFit } from '../../components/bodyEdges.ts';
 import { frameTitleSize, wordsIn } from '../../layout/textSize.ts';
 import { eventBarLabelSize, eventBarStart } from './eventBarSize.ts';
 import { statusFits } from '../../layout/titleFit.ts';
-import { AssistantRows, assistantGoesUnder, widthOf } from './AssistantRows.tsx';
+import { AssistantRows, assistantGoesUnder, widthOf } from '../../components/AssistantRows.tsx';
 import {
   SidebarBack,
   SidebarColumn,

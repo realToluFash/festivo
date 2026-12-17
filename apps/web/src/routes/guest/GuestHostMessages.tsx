@@ -1,4 +1,9 @@
-import { ApiError, type GuestPage, type GuestPageHostMessage } from '@soirely/api-client';
+import {
+  ApiError,
+  type GuestPage,
+  type GuestPageHostMessage,
+  type GuestPageSentMessage,
+} from '@soirely/api-client';
 import {
   codePoints,
   GUEST_PAGE_MESSAGE_MAXIMUM,
@@ -53,16 +58,19 @@ export function HostMessage({
   );
 }
 
-export function GuestHostMessages({
-  page,
-  hosts,
-  token,
-}: {
+type GuestHostMessagesProps = {
   page: GuestPage;
   hosts: string;
   token?: string | undefined;
-}) {
+};
+
+export function GuestHostMessages(props: GuestHostMessagesProps) {
+  return <GuestMessageHistory key={props.token} {...props} />;
+}
+
+function GuestMessageHistory({ page, hosts, token }: GuestHostMessagesProps) {
   const { t } = useTranslation();
+  const [sent, setSent] = useState<GuestPageSentMessage[]>([]);
   const locale = dateLocale();
   const zone = readerZone() ?? page.event.timeZone;
   const day = new Intl.DateTimeFormat(locale, {
@@ -71,9 +79,25 @@ export function GuestHostMessages({
     month: 'short',
     day: 'numeric',
   });
-  const entries = inMessageOrder(page.hostMessages ?? []);
+  const saved = new Map((page.guestMessages ?? []).map((message) => [message.id, message]));
+  for (const message of sent) {
+    if (!saved.has(message.id)) saved.set(message.id, message);
+  }
+  const entries = inMessageOrder([
+    ...(page.hostMessages ?? []).map((message) => ({
+      id: message.id,
+      at: message.at,
+      follows: message.follows,
+      host: message,
+    })),
+    ...Array.from(saved.values(), (message) => ({
+      id: `guest:${message.id}`,
+      at: message.at,
+      mine: message,
+    })),
+  ]);
   const canWrite = token != null && page.canWrite !== false;
-  const shownIds = entries.map((message) => message.id).join(' ');
+  const shownIds = entries.flatMap((entry) => ('host' in entry ? [entry.id] : [])).join(' ');
   useEffect(() => {
     if (token == null || shownIds === '') return;
     let closed = false;
@@ -128,32 +152,66 @@ export function GuestHostMessages({
       <h2 className="gp-h2" id="gp-messages-h">
         {t('eventNav.messages')}
       </h2>
-      {entries.map((message) => (
-        <HostMessage
-          key={message.id}
-          id={message.id}
-          header={
-            message.kind === 'invitation' || message.kind === 'change'
-              ? t('eventMessages.invite.noteFrom', { hosts })
-              : hosts
+      {entries.map((entry) => {
+        const when = `${day.format(new Date(entry.at))} · ${formatEventClock(entry.at, zone, locale)}`;
+        if ('mine' in entry) {
+          return (
+            <GuestWrittenMessage
+              key={entry.id}
+              text={entry.mine.text}
+              when={when}
+              sent={t('guest.messageSent')}
+              sending={t('guest.messageSending')}
+            />
+          );
+        }
+
+        const message = entry.host;
+        return (
+          <HostMessage
+            key={message.id}
+            id={message.id}
+            header={
+              message.kind === 'invitation' || message.kind === 'change'
+                ? t('eventMessages.invite.noteFrom', { hosts })
+                : hosts
+            }
+            when={when}
+            text={textOf(message)}
+            lines={message.lines[currentLocale()] ?? message.lines.en}
+          />
+        );
+      })}
+      {canWrite && (
+        <WriteToHosts
+          token={token}
+          hosts={hosts}
+          zone={zone}
+          onSent={({ id, text, at }) =>
+            setSent((previous) => [...previous, { id: id ?? `local:${previous.length}`, text, at }])
           }
-          when={`${day.format(new Date(message.at))} · ${formatEventClock(message.at, zone, locale)}`}
-          text={textOf(message)}
-          lines={message.lines[currentLocale()] ?? message.lines.en}
         />
-      ))}
-      {canWrite && <WriteToHosts key={token} token={token} hosts={hosts} zone={zone} />}
+      )}
     </section>
   );
 }
 
-function WriteToHosts({ token, hosts, zone }: { token: string; hosts: string; zone: string }) {
+function WriteToHosts({
+  token,
+  hosts,
+  zone,
+  onSent,
+}: {
+  token: string;
+  hosts: string;
+  zone: string;
+  onSent: (message: Omit<GuestPageSentMessage, 'id'> & { id: string | undefined }) => void;
+}) {
   const { t } = useTranslation();
   const locale = dateLocale();
   const [draft, setDraft] = useState('');
   const [tried, setTried] = useState(false);
   const [failure, setFailure] = useState<string>();
-  const [messages, setMessages] = useState<{ text: string; at: string }[]>([]);
   const [sending, setSending] = useState<string>();
   const sendingNow = useRef(false);
   const day = new Intl.DateTimeFormat(locale, {
@@ -178,8 +236,8 @@ function WriteToHosts({ token, hosts, zone }: { token: string; hosts: string; zo
     setSending(body);
     setDraft('');
     try {
-      const { receivedAt } = await api.sendGuestPageMessage(token, body);
-      setMessages((previous) => [...previous, { text: body, at: receivedAt }]);
+      const { id, receivedAt } = await api.sendGuestPageMessage(token, body);
+      onSent({ id, text: body, at: receivedAt });
     } catch (error) {
       setDraft(draft);
       if (error instanceof ApiError && error.status === 429) {
@@ -207,15 +265,6 @@ function WriteToHosts({ token, hosts, zone }: { token: string; hosts: string; zo
 
   return (
     <>
-      {messages.map(({ text, at }, index) => (
-        <GuestWrittenMessage
-          key={index}
-          text={text}
-          when={`${day.format(new Date(at))} · ${formatEventClock(at, zone, locale)}`}
-          sent={t('guest.messageSent')}
-          sending={t('guest.messageSending')}
-        />
-      ))}
       {sending != null && (
         <GuestWrittenMessage
           text={sending}

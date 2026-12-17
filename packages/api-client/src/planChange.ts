@@ -51,8 +51,9 @@ export interface ComparedPlan {
   sales: 'self_serve' | 'contract';
   /** A contract plan's "From {price} a month" shows only with this (sc-3935). */
   listPricePublished: boolean;
-  /** In the currency's minor unit, excluding tax. */
   price: { month: number; year: number } | null;
+  /** Before tax, in the currency's minor unit. */
+  basePrice: { month: number; year: number } | null;
   limits: PlanLimits;
   features: string[];
   /** Null on the organisation's own plan. */
@@ -61,6 +62,9 @@ export interface ComparedPlan {
 
 export interface PlanComparison {
   current: Plan;
+  billingCountry: string;
+  country: string;
+  sold: boolean;
   currency: string;
   /** How its prices are shown (sc-3940): `included` with the tax, or `plus`, before it, followed by "plus" the tax's name. */
   tax: { name: TaxName; shown: 'included' | 'plus' };
@@ -125,13 +129,34 @@ export interface UpgradePreview {
   nextPaymentAt: string;
 }
 
+export interface AgencyQuote {
+  due: number;
+  dueBeforeTax: number;
+  next: number;
+  nextBeforeTax: number;
+  currency: string;
+  nextPaymentAt: string;
+}
+
+export interface AgencyConfirmation {
+  status: 'changed' | 'unavailable';
+  preview: AgencyQuote;
+}
+
 export interface YearlyPreview extends UpgradePreview {
   price: number;
 }
 
 export function asPlanComparison(raw: unknown): PlanComparison {
   const body = raw as Partial<PlanComparison> | null;
-  if (body == null || typeof body.currency !== 'string' || !Array.isArray(body.plans))
+  if (
+    body == null ||
+    typeof body.billingCountry !== 'string' ||
+    typeof body.country !== 'string' ||
+    typeof body.sold !== 'boolean' ||
+    typeof body.currency !== 'string' ||
+    !Array.isArray(body.plans)
+  )
     throw new Error(
       'The API answered /api/orgs/{id}/billing/plans in a shape this client does not know. Check PlanChangeController in services/api.',
     );

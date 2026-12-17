@@ -67,6 +67,7 @@ import {
   continueFrom,
   dockHolds,
   notAvailable,
+  offsetToPick,
 } from './rules.ts';
 
 const PANEL = 760;
@@ -518,8 +519,8 @@ function CountryList({
     if (index < 0 || walk.country === device?.code) return undefined;
     const wait = setTimeout(() => {
       placed.current = true;
-      const middle = top + heading + index * row + row / 2;
-      listRef.current?.scrollToOffset({ offset: Math.max(0, middle - list / 2), animated: false });
+      const offset = offsetToPick({ header: top, heading, row, list }, index);
+      listRef.current?.scrollToOffset({ offset, animated: false });
     }, tokens.motionFast);
 
     return () => clearTimeout(wait);

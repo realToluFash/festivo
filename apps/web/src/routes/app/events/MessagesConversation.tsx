@@ -15,7 +15,6 @@ import {
   dayLineWords,
   doneBeforeTap,
   formatEventClock,
-  formatTimeOfDay,
   matchEmailHint,
   moveSenderHint,
   conversationNoticeNotSentKey,
@@ -31,10 +30,11 @@ import { api } from '../../../api.ts';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Dialog } from '../../../components/SettingsParts.tsx';
-import { currentLocale, dateLocale } from '../../../i18n/index.ts';
+import { currentLocale } from '../../../i18n/index.ts';
 import { newestMarkedInView } from '../../../newestInView.ts';
 import { offButton } from '../../../offButton.ts';
 import { useServerNow } from '../../../serverNow.ts';
+import { ConversationHeader } from './ConversationHeader.tsx';
 import { DeliveryMark } from './DeliveryMark.tsx';
 import { WhatsAppTapLine, WhatsAppTapMessage } from './WhatsAppTap.tsx';
 import { MessagesActionFailure, MessagesFailureAlert } from './MessagesActionFailure.tsx';
@@ -214,31 +214,20 @@ export function ConversationPane({
 
   return (
     <div className="mg-in">
-      <header className="mg-head">
-        {sender ? (
+      <ConversationHeader
+        lead={
           <span className="mg-avatar is-44" aria-hidden="true">
-            ?
+            {sender ? '?' : initials || <Glyph name="user" size={22} weight={2.1} />}
           </span>
-        ) : (
-          <span className="mg-avatar is-44" aria-hidden="true">
-            {initials || <Glyph name="user" size={22} weight={2.1} />}
-          </span>
-        )}
-        <div className="mg-head-words">
-          <h2 tabIndex={-1} data-focus="heading">
-            {name}
-          </h2>
-          {sender && <p>{t('eventMessages.notMatched')}</p>}
-          {!sender && movedLine != null && <p>{movedLine}</p>}
-          {!sender && movedLine == null && conversation.address != null && (
-            <p>{conversation.address}</p>
-          )}
-        </div>
+        }
+        title={name}
+        line={sender ? t('eventMessages.notMatched') : (movedLine ?? conversation.address ?? '')}
+      >
         {change}
         {action}
         {writing.more}
         <PaneBell />
-      </header>
+      </ConversationHeader>
       {writing.inset}
       {writing.dialog}
       {mark.failed != null && (
@@ -458,7 +447,9 @@ function Item({
       ? null
       : item.pageSeenAt === null
         ? t('eventMessages.pageNotSeen')
-        : t('eventMessages.pageSeenAt', { time: formatTimeOfDay(item.pageSeenAt, dateLocale()) });
+        : t('eventMessages.pageSeenAt', {
+            time: formatEventClock(item.pageSeenAt, timeZone, currentLocale()),
+          });
 
   if (item.notice != null)
     return (

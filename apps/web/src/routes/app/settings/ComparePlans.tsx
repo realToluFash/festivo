@@ -3,10 +3,15 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
+import { BillingCountryConfirmation } from '../../../components/BillingCountryConfirmation.tsx';
+import { BillingRenewalNotice } from '../../../components/BillingRenewalNotice.tsx';
+import { ComparePriceLookup } from '../../../components/ComparePriceLookup.tsx';
+import { CountryField } from '../../../components/CountryField.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { AskAlert, Dialog } from '../../../components/SettingsParts.tsx';
-import { dateLocale } from '../../../i18n/index.ts';
+import { currentLocale, dateLocale } from '../../../i18n/index.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
+import { countryName } from '../../public/pricing.ts';
 import type { PlanPayment } from './planPayment.ts';
 import {
   LIMITS,
@@ -28,6 +33,10 @@ export function ComparePlans({
   onPaid,
   onRefresh,
   onUpgrade,
+  billed,
+  renewing,
+  moves,
+  active,
   onDowngrade,
   onClose,
 }: {
@@ -38,6 +47,10 @@ export function ComparePlans({
   onPaid: (payment: Omit<PlanPayment, 'paidAt'>) => void;
   onRefresh: () => void;
   onUpgrade: (plan: ComparedPlan) => void;
+  billed: PlanPayment['interval'] | null;
+  renewing: boolean;
+  moves: boolean;
+  active: boolean;
   onDowngrade: (plan: ComparedPlan) => void;
   onClose: () => void;
 }) {
@@ -56,12 +69,17 @@ export function ComparePlans({
         {comparison === 'failed' && <p role="alert">{t('planAndBilling.compare.didNotLoad')}</p>}
         {comparison != null && comparison !== 'failed' && (
           <Compared
+            key={comparison.billingCountry}
             organisation={organisation}
             comparison={comparison}
             met={met}
             onPaid={onPaid}
             onRefresh={onRefresh}
             onUpgrade={onUpgrade}
+            billed={billed}
+            renewing={renewing}
+            moves={moves}
+            active={active}
             onDowngrade={onDowngrade}
           />
         )}
@@ -77,6 +95,10 @@ function Compared({
   onPaid,
   onRefresh,
   onUpgrade,
+  billed,
+  renewing,
+  moves,
+  active,
   onDowngrade,
 }: {
   organisation: { id: string; name: string };
@@ -85,22 +107,60 @@ function Compared({
   onPaid: (payment: Omit<PlanPayment, 'paidAt'>) => void;
   onRefresh: () => void;
   onUpgrade: (plan: ComparedPlan) => void;
+  billed: PlanPayment['interval'] | null;
+  renewing: boolean;
+  moves: boolean;
+  active: boolean;
   onDowngrade: (plan: ComparedPlan) => void;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
   const taxId = useId();
   const periodName = useId();
-  const [period, setPeriod] = useState<PlanPayment['interval']>('month');
+  const [period, setPeriod] = useState<PlanPayment['interval']>(
+    (comparison.current === 'solo' || comparison.current === 'agency') && billed != null
+      ? billed
+      : 'month',
+  );
   const [opening, setOpening] = useState(false);
   const [notOpened, setNotOpened] = useState(false);
+  const billingCountry = comparison.billingCountry;
+  const [country, setCountry] = useState(billingCountry);
+  const [attempt, setAttempt] = useState(0);
+  const [browsed, setBrowsed] = useState<PlanComparison | 'failed' | null>(null);
+  const [confirmation, setConfirmation] = useState<{
+    plan: ComparedPlan;
+    country: string;
+    period: PlanPayment['interval'];
+  } | null>(null);
+  const confirmationPlan = confirmation?.plan;
   const periods = ['month', 'year'] as const;
-  const buy = (target: ComparedPlan) => {
+
+  useEffect(() => {
+    if (country === billingCountry) return;
+    const controller = new AbortController();
+
+    api.planComparison(organisation.id, country, controller.signal).then(
+      (value) => {
+        if (!controller.signal.aborted) setBrowsed(value);
+      },
+      () => {
+        if (!controller.signal.aborted) setBrowsed('failed');
+      },
+    );
+
+    return () => controller.abort();
+  }, [organisation.id, billingCountry, country, attempt]);
+
+  const shown = country === billingCountry ? comparison : browsed;
+  const ready = shown != null && shown !== 'failed' && shown.country === country;
+  const { plans, currency, current, features, tax, sold } = ready ? shown : comparison;
+  const openCheckout = (target: ComparedPlan, interval: PlanPayment['interval']) => {
     if (opening) return;
     setOpening(true);
     setNotOpened(false);
     api
-      .planCheckout(organisation.id, target.plan, period)
+      .planCheckout(organisation.id, target.plan, interval)
       .then((transactionId) =>
         openHostedCheckout(
           transactionId,
@@ -108,7 +168,7 @@ function Compared({
             setOpening(false);
             onRefresh();
           },
-          () => onPaid({ plan: target.plan, interval: period }),
+          () => onPaid({ plan: target.plan, interval }),
         ),
       )
       .catch(() => {
@@ -116,9 +176,25 @@ function Compared({
         setNotOpened(true);
       });
   };
-  const { plans, currency, current, features, tax } = comparison;
+  const buy = (target: ComparedPlan) => {
+    const billed = comparison.plans.find((plan) => plan.plan === target.plan);
+    if (billed == null || billed.basePrice == null) return;
+
+    if (
+      !sold ||
+      currency !== comparison.currency ||
+      target.basePrice?.[period] !== billed.basePrice[period]
+    ) {
+      setConfirmation({ plan: billed, country, period });
+      return;
+    }
+
+    openCheckout(billed, period);
+  };
   const inView = roomierPlan(comparison, met);
-  const included = taxLine(tax, t);
+  const priced = ready && sold;
+  const selectedCountry = countryName(country, currentLocale());
+  const included = priced ? taxLine(tax, t) : null;
   const card = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -128,27 +204,70 @@ function Compared({
 
   return (
     <>
-      <fieldset className="cp-period" disabled={opening}>
-        <legend className="cp-period-legend">{t('planAndBilling.compare.interval')}</legend>
-        <div className="cp-period-choices">
-          {periods.map((value) => (
-            <label
-              key={value}
-              className={value === period ? 'cp-period-one is-on' : 'cp-period-one'}
-            >
-              <input
-                type="radio"
-                name={periodName}
-                value={value}
-                checked={value === period}
-                onChange={() => setPeriod(value)}
-              />
-              {value === period && <Glyph name="tick" size={16} weight={2.6} aria-hidden="true" />}
-              {t(`planAndBilling.compare.period.${value}`)}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <div className="cp-for">
+        <CountryField
+          label={t('pricing.country')}
+          country={country}
+          className="cp-country"
+          disabled={opening}
+          onChoose={(chosen) => {
+            if (chosen === country) return;
+            setBrowsed(null);
+            setCountry(chosen);
+          }}
+        />
+        <fieldset className="cp-period" disabled={opening}>
+          <legend className="cp-period-legend">{t('planAndBilling.compare.interval')}</legend>
+          <div className="cp-period-choices">
+            {periods.map((value) => (
+              <label
+                key={value}
+                className={value === period ? 'cp-period-one is-on' : 'cp-period-one'}
+              >
+                <input
+                  type="radio"
+                  name={periodName}
+                  value={value}
+                  checked={value === period}
+                  onChange={() => setPeriod(value)}
+                />
+                {value === period && (
+                  <Glyph name="tick" size={16} weight={2.6} aria-hidden="true" />
+                )}
+                {t(`planAndBilling.compare.period.${value}`)}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <p className="cp-billing-line">{t('pricing.billingAddress')}</p>
+        {ready && !sold && (
+          <p className="cp-not-sold">
+            <Glyph name="info" size={18} weight={2.2} />
+            <span>{t('pricing.notSold', { country: selectedCountry })}</span>
+          </p>
+        )}
+        {!ready && (
+          <ComparePriceLookup
+            message={t(
+              shown === 'failed'
+                ? 'planAndBilling.compare.pricesFailed'
+                : 'planAndBilling.compare.pricesLoading',
+              { country: selectedCountry },
+            )}
+            retry={
+              shown === 'failed'
+                ? {
+                    label: t('planAndBilling.compare.pricesRetry'),
+                    run: () => {
+                      setBrowsed(null);
+                      setAttempt((previous) => previous + 1);
+                    },
+                  }
+                : undefined
+            }
+          />
+        )}
+      </div>
       <div className="cp-table-wrap">
         <table className="cp-table" aria-describedby={included == null ? undefined : taxId}>
           <caption className="cp-hidden">{t('planAndBilling.compare.caption')}</caption>
@@ -168,8 +287,10 @@ function Compared({
                     {plan.plan === current && (
                       <span className="cp-now">{t('planAndBilling.yourPlan')}</span>
                     )}
-                    <span className="cp-head-price">{price.main}</span>
-                    {price.under != null && <span className="cp-head-under">{price.under}</span>}
+                    {priced && <span className="cp-head-price">{price.main}</span>}
+                    {priced && price.under != null && (
+                      <span className="cp-head-under">{price.under}</span>
+                    )}
                   </th>
                 );
               })}
@@ -247,26 +368,64 @@ function Compared({
                 className="button button-primary cp-go"
               />
             )}
-            {plan.step === 'buy' && plan.price != null && (
-              <>
+            {ready &&
+              plan.step === 'buy' &&
+              comparison.plans.some(
+                (billed) => billed.plan === plan.plan && billed.basePrice != null,
+              ) && (
+                <>
+                  {priced && plan.price != null && (
+                    <p className="cp-talk-line">
+                      {t('planAndBilling.compare.buyLine', {
+                        price: priceLines(plan, currency, t, locale, tax, period).main,
+                      })}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="button button-primary cp-go"
+                    disabled={opening}
+                    onClick={() => buy(plan)}
+                  >
+                    {t('planAndBilling.compare.buy', { plan: planName(plan.plan, t) })}
+                  </button>
+                </>
+              )}
+            {plan.step === 'elsewhere' &&
+              moves &&
+              billed != null &&
+              (!renewing && billed !== period ? (
                 <p className="cp-talk-line">
-                  {t('planAndBilling.compare.buyLine', {
-                    price: priceLines(plan, currency, t, locale, tax, period).main,
-                  })}
+                  {t(
+                    billed === 'month'
+                      ? 'planAndBilling.compare.otherMonthly'
+                      : 'planAndBilling.compare.otherYearly',
+                  )}
                 </p>
-                <button
-                  type="button"
-                  className="button button-primary cp-go"
-                  disabled={opening}
-                  onClick={() => buy(plan)}
-                >
-                  {t('planAndBilling.compare.buy', { plan: planName(plan.plan, t) })}
-                </button>
-              </>
-            )}
-            {plan.step === 'elsewhere' && (
-              <p className="cp-talk-line">{t('planAndBilling.compare.elsewhere')}</p>
-            )}
+              ) : renewing || !active ? (
+                <BillingRenewalNotice
+                  target={plan.plan}
+                  line={t('planAndBilling.compare.renewingLine')}
+                />
+              ) : (
+                comparison.plans.some((one) => one.plan === plan.plan && one.basePrice != null) &&
+                (plan.plan === 'agency' ? (
+                  <>
+                    <p className="cp-talk-line">{t('planAndBilling.compare.moveUpLine')}</p>
+                    <button
+                      type="button"
+                      className="button button-primary cp-go"
+                      onClick={() => onUpgrade(plan)}
+                    >
+                      {t('planAndBilling.compare.moveUp', { plan: planName(plan.plan, t) })}
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className="button cp-go" onClick={() => onDowngrade(plan)}>
+                    {t('planAndBilling.compare.downgrade')}
+                  </button>
+                ))
+              ))}
             {plan.step === 'upgrade' && (
               <button
                 type="button"
@@ -276,14 +435,54 @@ function Compared({
                 {t('planAndBilling.compare.upgrade')}
               </button>
             )}
-            {plan.step === 'downgrade' && (
-              <button type="button" className="button cp-go" onClick={() => onDowngrade(plan)}>
-                {t('planAndBilling.compare.downgrade')}
-              </button>
-            )}
+            {plan.step === 'downgrade' &&
+              (renewing ? (
+                <BillingRenewalNotice
+                  target={plan.plan}
+                  line={t('planAndBilling.compare.cancelRenewing')}
+                />
+              ) : (
+                <button type="button" className="button cp-go" onClick={() => onDowngrade(plan)}>
+                  {t('planAndBilling.compare.downgrade')}
+                </button>
+              ))}
           </section>
         ))}
       </div>
+      {confirmation != null && confirmationPlan != null && (
+        <BillingCountryConfirmation
+          title={t('planAndBilling.compare.priceFor')}
+          line={t('planAndBilling.compare.priceForLine', {
+            billing: countryName(billingCountry, currentLocale()),
+            shown: countryName(confirmation.country, currentLocale()),
+          })}
+          youPay={t('planAndBilling.compare.youPay', { plan: planName(confirmationPlan.plan, t) })}
+          amount={
+            priceLines(
+              confirmationPlan,
+              comparison.currency,
+              t,
+              locale,
+              comparison.tax,
+              confirmation.period,
+            ).main
+          }
+          billingLine={t('pricing.billingAddress')}
+          keep={t('planAndBilling.compare.backToPlans')}
+          go={t('planAndBilling.compare.toPayment')}
+          onBack={() => {
+            setConfirmation(null);
+            setCountry(billingCountry);
+            setBrowsed(null);
+          }}
+          onGo={() => {
+            setConfirmation(null);
+            openCheckout(confirmationPlan, confirmation.period);
+            setCountry(billingCountry);
+            setBrowsed(null);
+          }}
+        />
+      )}
     </>
   );
 }
