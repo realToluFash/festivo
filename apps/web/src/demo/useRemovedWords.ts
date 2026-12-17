@@ -18,6 +18,7 @@ export interface RemovedWords {
   secondsLeft: (left: number) => string;
   noGuests: string;
   addGuest: string;
+  backToSelection: string;
   /** An empty Draft's card: why nobody can be invited yet, and Make live or Change dates beside Add guest (sc-178168, 17 Dec). */
   draft: string;
   draftLine: string;
@@ -37,6 +38,7 @@ const ENGLISH: RemovedWords = {
   secondsLeft: RMW.secondsLeft,
   noGuests: GW.noGuests,
   addGuest: GW.addGuest,
+  backToSelection: MMW.backToSelection,
   draft: 'Draft',
   draftLine: GW.draftLine,
   makeLive: GW.makeLive,
@@ -67,6 +69,7 @@ export function useRemovedWords(): RemovedWords {
     secondsLeft: (left) => t('toast.secondsLeft', { lng, count: left }),
     noGuests: t('guestList.noGuests', { lng }),
     addGuest: t('guestList.addGuest', { lng }),
+    backToSelection: t('guestSelect.backToSelection', { lng }),
     draft: t('events.draft', { lng }),
     draftLine: t('eventLive.guestsBlocked', { lng }),
     makeLive: t('eventLive.makeLive', { lng }),
