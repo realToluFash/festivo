@@ -512,12 +512,13 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
     },
     readMargin,
   );
-  const onMarginFace = marginFace && margin != null;
+  const budget = load.kind === 'loaded' ? load.budget : null;
+  const hasCosts = budget != null && budget.lines.length > 0;
+  const onMarginFace = hasCosts && marginFace && margin != null;
   const marginLock =
     marginReader && session.organisation?.id === event.organisationId ? availableOn : null;
-  const onLockedMarginFace = marginFace && marginLock != null;
+  const onLockedMarginFace = hasCosts && marginFace && marginLock != null;
 
-  const budget = load.kind === 'loaded' ? load.budget : null;
   const empty = budget != null && budget.lines.length === 0 && draft.pending.length === 0;
   useLayoutEffect(() => {
     hasUndoWithoutDrafts.current =
@@ -883,7 +884,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
               {budget != null && (
                 <div className="bt-title-actions">
                   <TextAction label={t('budget.addCost')} before="plus" onClick={openAdd} />
-                  {(margin != null || marginLock != null) && budget.lines.length > 0 && (
+                  {hasCosts && (margin != null || marginLock != null) && (
                     <TextAction
                       label={
                         onMarginFace || onLockedMarginFace
