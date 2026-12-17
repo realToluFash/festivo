@@ -1127,27 +1127,28 @@ export function hostEntries(visit: Visit): readonly HostEntry[] {
   );
 }
 
+const ON_ITS_WAY = '9999-12-31T23:59:59Z';
+
 export type PageEntry = { kind: 'host'; entry: HostEntry } | { kind: 'mine'; mine: Mine };
 
 /** sc-3978 (pm, 17 Dec): both sides newest last, a host message and its follow-ups placed by the group's newest; a send still on its way is last. */
 export function pageEntries(visit: Visit): readonly PageEntry[] {
-  const groups: { at: number; entries: PageEntry[] }[] = [];
-  for (const entry of hostEntries(visit)) {
-    const at = Date.parse(entry.message.at);
-    const last = groups.at(-1);
-    if (entry.message.follows != null && last != null) {
-      last.entries.push({ kind: 'host', entry });
-      last.at = Math.max(last.at, at);
-    } else groups.push({ at, entries: [{ kind: 'host', entry }] });
-  }
-  for (const mine of visit.mine) {
-    groups.push({
-      at: mine.sent ? Date.parse(mine.at) : Infinity,
-      entries: [{ kind: 'mine', mine }],
-    });
-  }
+  const hosts = hostEntries(visit).map((entry) => ({
+    id: entry.message.id,
+    at: entry.message.at,
+    follows: entry.message.follows ?? null,
+    page: { kind: 'host', entry } as const,
+  }));
+  const mine = visit.mine.map((sent, index) => ({
+    id: `mine-${index}`,
+    at: sent.sent ? sent.at : ON_ITS_WAY,
+    page: { kind: 'mine', mine: sent } as const,
+  }));
 
-  return groups.sort((left, right) => left.at - right.at).flatMap((group) => group.entries);
+  return inMessageOrder<{ id: string; at: string; follows?: string | null; page: PageEntry }>([
+    ...hosts,
+    ...mine,
+  ]).map(({ page }) => page);
 }
 
 /** When the demo's next send is written: MINE_AT, or just after the newest entry so it reads last. */
