@@ -5304,22 +5304,22 @@
   "limitReached": {
     "lift": {
       "live_events": {
-        "allowed_one": "{{plan}} allows {{count, number}} live event at once.",
-        "allowed_other": "{{plan}} allows {{count, number}} live events at once.",
-        "allowed_many": "{{plan}} allows {{count, number}} live events at once.",
-        "unlimited": "{{plan}} has no limit on live events."
+        "allowed_one": "Le forfait {{plan}} permet {{count, number}} événement publié à la fois.",
+        "allowed_other": "Le forfait {{plan}} permet {{count, number}} événements publiés à la fois.",
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} d’événements publiés à la fois.",
+        "unlimited": "Le forfait {{plan}} ne limite pas le nombre d’événements publiés."
       },
       "guests_per_event": {
-        "allowed_one": "{{plan}} allows {{count, number}} person per event.",
-        "allowed_other": "{{plan}} allows {{count, number}} people per event.",
-        "allowed_many": "{{plan}} allows {{count, number}} people per event.",
-        "unlimited": "{{plan}} has no limit on people per event."
+        "allowed_one": "Le forfait {{plan}} permet {{count, number}} personne par événement.",
+        "allowed_other": "Le forfait {{plan}} permet {{count, number}} personnes par événement.",
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} de personnes par événement.",
+        "unlimited": "Le forfait {{plan}} ne limite pas le nombre de personnes par événement."
       },
       "team_seats": {
-        "allowed_one": "{{plan}} allows {{count, number}} team seat.",
-        "allowed_other": "{{plan}} allows {{count, number}} team seats.",
-        "allowed_many": "{{plan}} allows {{count, number}} team seats.",
-        "unlimited": "{{plan}} has no limit on team seats."
+        "allowed_one": "Le forfait {{plan}} permet {{count, number}} place d’équipe.",
+        "allowed_other": "Le forfait {{plan}} permet {{count, number}} places d’équipe.",
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} de places d’équipe.",
+        "unlimited": "Le forfait {{plan}} ne limite pas le nombre de places d’équipe."
       }
     },
     "title": {
