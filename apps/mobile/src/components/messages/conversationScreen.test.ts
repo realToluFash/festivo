@@ -50,13 +50,14 @@ describe('An opened message on its own screen (sc-125896)', () => {
     expect(bar).toContain('{!under && moveAction && right}');
   });
 
-  it('wraps a guest title above the contact and end-aligned actions', () => {
+  it('starts the guest title after Back and keeps both actions below it, even when it wraps', () => {
     const guest = readFileSync(
       join('src', 'components', 'messages', 'PersonConversation.tsx'),
       'utf8',
     );
-    expect(guest).toContain("wrapTitle={conversation?.kind === 'guest'}");
-    expect(guest).toContain('detailActions={actions}');
+    expect(guest).toMatch(
+      /startTitle=\{guestPhone\}\s+wrapTitle=\{guestPhone\}\s+detailActions=\{[\s\S]*?\{actions\}\s+\{writing\.more\}/u,
+    );
     expect(bar).toContain('const under = wrapTitle && titleUnderBar(sides, tokens.spaceXl)');
     expect(bar).toMatch(
       /\{under && \(\s*<Text ref=\{headRef\} size=\{17\} weight="bold" wholeLines=\{1\.3\} accessibilityRole="header">\s*\{title\}\s*<\/Text>\s*\)\}\s*\{detail\}/u,

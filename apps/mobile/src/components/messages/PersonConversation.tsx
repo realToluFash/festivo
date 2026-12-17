@@ -237,9 +237,16 @@ export function PersonConversation({
             backLabel={t('eventNav.messages')}
             headRef={headRef}
             headFirst
-            wrapTitle={conversation?.kind === 'guest'}
-            action={writing.more || null}
-            detailActions={actions}
+            startTitle={guestPhone}
+            wrapTitle={guestPhone}
+            detailActions={
+              (actions || writing.more) && (
+                <>
+                  {actions}
+                  {writing.more}
+                </>
+              )
+            }
             detail={
               conversation == null ? null : (
                 <>
@@ -380,11 +387,15 @@ export function PersonConversation({
                         {item.text}
                       </Text>
                     </View>
-                    <View style={styles.meta}>
+                    <View style={[styles.meta, item.type === 'answer' && styles.answerMeta]}>
                       {item.type === 'answer' && (
                         <MessageGlyph name="page" size={14} ink={tokens.colorInkSecondary} />
                       )}
-                      <Text size={13} style={styles.secondary}>
+                      <Text
+                        size={13}
+                        wholeLines={1.45}
+                        style={[styles.secondary, item.type === 'answer' && styles.answerMetaWords]}
+                      >
                         {(item.type === 'answer'
                           ? [t('eventMessages.onGuestPage'), item.sentBy, clock(item.at)]
                           : [
@@ -400,6 +411,16 @@ export function PersonConversation({
                           .filter(Boolean)
                           .join(' · ')}
                       </Text>
+                      {item.type === 'answer' &&
+                        item.deliveries.length === 0 &&
+                        item.pageSeenAt !== undefined && (
+                          <View style={styles.metaBit}>
+                            <Text size={13} style={styles.secondary} accessible={false}>
+                              ·
+                            </Text>
+                            <PageSeenLine at={item.pageSeenAt} clock={clock} />
+                          </View>
+                        )}
                     </View>
                     {item.type === 'answer' &&
                       item.deliveries.map((delivery) => (
@@ -410,7 +431,9 @@ export function PersonConversation({
                           isAnswer
                         />
                       ))}
-                    {item.type === 'answer' && <PageSeenLine at={item.pageSeenAt} clock={clock} />}
+                    {item.type === 'answer' && item.deliveries.length > 0 && (
+                      <PageSeenLine at={item.pageSeenAt} clock={clock} />
+                    )}
                   </View>
                 )}
               </Fragment>
@@ -777,4 +800,7 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorBorder,
   },
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 5, rowGap: 2 },
+  answerMeta: { justifyContent: 'flex-end' },
+  answerMetaWords: { flexShrink: 1, textAlign: 'right' },
+  metaBit: { flexDirection: 'row', alignItems: 'center', gap: 5 },
 });

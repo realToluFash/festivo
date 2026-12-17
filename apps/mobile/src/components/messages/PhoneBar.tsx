@@ -12,6 +12,7 @@ export function PhoneBar({
   backLabel,
   headRef,
   headFirst = false,
+  startTitle = false,
   wrapTitle = false,
   testID,
   action,
@@ -26,6 +27,7 @@ export function PhoneBar({
   headRef: RefObject<TextHandle | null>;
   /** A screen reader reads the title before the way back, as an opened conversation's focus order has it (sc-125896). */
   headFirst?: boolean;
+  startTitle?: boolean;
   wrapTitle?: boolean;
   testID: string;
   action?: ReactNode;
@@ -56,8 +58,8 @@ export function PhoneBar({
     <View
       style={[
         styles.title,
-        !place.centred && styles.titleStart,
-        { left: place.left, right: place.right },
+        (startTitle || !place.centred) && styles.titleStart,
+        { left: place.left, right: startTitle && action == null ? tokens.spaceXl : place.right },
       ]}
       pointerEvents="none"
     >
