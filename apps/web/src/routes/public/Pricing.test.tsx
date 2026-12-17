@@ -852,6 +852,11 @@ describe('The front page (sc-131639)', () => {
 describe('The plans’ buttons (sc-131639)', () => {
   const PRICING = stylesheet(import.meta.dirname, 'pricing.css');
 
+  it('lets the four-plan column set its desktop width (sc-181851)', () => {
+    expect(cssRule('.auth-column-wide')).toContain('max-width: none');
+    expect(cssRule('.pr-four-column', PRICING)).toContain('max-width: 1200px');
+  });
+
   it('are the button’s own 44 at a desk, though the sign-in column makes its buttons 40', () => {
     expect(cssRule('.auth-column .button')).toContain('--buttonHit: var(--sizeControlDesktop)');
     expect(cssRule('.pr-plan .button.pr-go', PRICING)).toContain('--buttonHit: var(--sizeHit)');
