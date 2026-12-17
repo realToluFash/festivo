@@ -1,0 +1,13 @@
+# sc-3983: an area's shared header with the assistant closed (Back, Assistant, bell), screenshot only. Needs ${EV} and ${AREA}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=${AREA}
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: closed

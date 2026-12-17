@@ -1,0 +1,14 @@
+# sc-3983: the app's demo of Seating's shared header with the assistant closed (en, then fr).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatClosed
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: seating-closed

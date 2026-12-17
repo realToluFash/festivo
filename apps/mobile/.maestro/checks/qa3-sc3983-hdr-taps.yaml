@@ -1,0 +1,44 @@
+# sc-3983: in an area's shared header, Back, Assistant and the bell each do their own thing on one tap. Needs ${EV} and ${AREA}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=${AREA}
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.sheet
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: assistant-tapped
+- openLink: ${METRO_URL}/--/events/${EV}?area=${AREA}
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- tapOn:
+    id: frame.bell
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: assistant.button
+- takeScreenshot: bell-tapped
+- openLink: ${METRO_URL}/--/events/${EV}?area=${AREA}
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- tapOn:
+    id: frame.back
+- waitForAnimationToEnd
+- assertVisible:
+    id: frame.bell
+- takeScreenshot: back-tapped
