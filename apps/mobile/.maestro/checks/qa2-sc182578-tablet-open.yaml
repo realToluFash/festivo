@@ -1,0 +1,11 @@
+# sc-182578: on the tablet in ${ORIENT}, opens EV's Messages with conversation MSG open beside the list, and leaves it open for a remote follow-up to be watched.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${MSG}
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: tablet-open
