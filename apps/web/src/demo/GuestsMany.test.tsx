@@ -514,7 +514,15 @@ describe('Arrivals during a bulk removal close it into Nothing removed (sc-18795
   ])('in %s, counts down to one, then closes with no press', SLOW, async (state, stays) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await open(state);
-    await screen.findByRole('alertdialog', { name: 'Remove 2 guests and their 1 companion?' });
+    const two = await screen.findByRole('alertdialog', {
+      name: 'Remove 2 guests and their 1 companion?',
+    });
+    const keep = within(two).getByRole('button', { name: 'Keep on the list' });
+
+    act(() => {
+      keep.focus();
+    });
+    expect(document.activeElement).toBe(keep);
 
     act(() => {
       vi.advanceTimersByTime(2600);
@@ -525,6 +533,10 @@ describe('Arrivals during a bulk removal close it into Nothing removed (sc-18795
 
     expect(one.textContent).toContain(NADIA);
     expect(within(one).getByRole('button', { name: 'Remove 1' })).toBeTruthy();
+    expect(document.activeElement).toBe(
+      within(one).getByRole('button', { name: 'Keep on the list' }),
+    );
+    expect(document.activeElement).toBe(keep);
 
     act(() => {
       vi.advanceTimersByTime(2600);
