@@ -8,6 +8,7 @@ import {
 } from '@soirely/domain';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
@@ -27,10 +28,12 @@ export function ChangePlanWay({
   planWay,
   organisation,
   line,
+  onWay,
 }: {
   planWay: PlanWay;
   organisation: Membership;
   line: string | null;
+  onWay: () => void;
 }) {
   const { t } = useTranslation();
 
@@ -40,6 +43,7 @@ export function ChangePlanWay({
       target={planWay.lift?.plan}
       met={planWay.limit}
       line={line ?? (planWay.enterpriseKey == null ? null : t(planWay.enterpriseKey))}
+      onBilling={onWay}
     />
   );
 }
@@ -50,12 +54,14 @@ export function PlanWallAction({
   met,
   line = null,
   card = false,
+  onBilling,
 }: {
   organisation: Membership;
   target?: Plan | undefined;
   met: string;
   line?: string | null;
   card?: boolean;
+  onBilling?: () => void;
 }) {
   const { t } = useTranslation();
   const [plan, setPlan] = useState<BillingPlan | null>(null);
@@ -111,10 +117,36 @@ export function PlanWallAction({
         </div>
       );
     }
-    if (plan.invoiced || plan.onContract || plan.scheduled != null || change.payment != null)
-      return planLine;
+    if (plan.invoiced || plan.onContract || change.payment != null) return planLine;
 
     if (plan.plan === 'solo' && target === 'agency') {
+      if (onBilling != null && plan.scheduled?.plan === 'free') {
+        const date = new Intl.DateTimeFormat(dateLocale(), {
+          dateStyle: 'long',
+          timeZone: plan.timeZone,
+        }).format(new Date(plan.periodEnd ?? plan.scheduled.at));
+
+        return (
+          <div className="lr-plan">
+            {planLine}
+            <p className="desk-line">
+              {t('planAndBilling.compare.moving', { plan: planName('free', t), date })}
+            </p>
+            <Link
+              className="desk-text"
+              to={{
+                pathname: '/app/settings/plan-and-billing',
+                search: new URLSearchParams({ organisation: organisation.id }).toString(),
+              }}
+              onClick={onBilling}
+            >
+              {t('planAndBilling.title')}
+            </Link>
+          </div>
+        );
+      }
+      if (plan.scheduled != null) return planLine;
+
       const interval = plan.interval;
       const label = t('planAndBilling.compare.moveUp', { plan: planName(target, t) });
       const move = () => {
@@ -124,6 +156,9 @@ export function PlanWallAction({
       return (
         <div className="lr-plan">
           {planLine}
+          {onBilling != null && change.renewing && (
+            <p className="desk-line">{t('planAndBilling.compare.renewingLine')}</p>
+          )}
           {plan.selfServe &&
             interval != null &&
             plan.status === 'active' &&
@@ -144,7 +179,7 @@ export function PlanWallAction({
         </div>
       );
     }
-    if (plan.plan !== 'free') return planLine;
+    if (plan.plan !== 'free' || plan.scheduled != null) return planLine;
 
     const buy = () => {
       if (buying) return;

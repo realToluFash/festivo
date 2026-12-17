@@ -294,6 +294,67 @@ describe('a plan limit’s Change plan (sc-100169)', () => {
     expect(screen.getByText('Agency allows 30 live events at once.')).toBeTruthy();
   });
 
+  describe.each([
+    ['makeLive', 'live_events', 10, 30, 'Agency allows 30 live events at once.'],
+    ['seatInvite', 'team_seats', 3, 10, 'Agency allows 10 team seats.'],
+  ] as const)('a Solo owner’s %s wall', (at, limit, allowed, agencyAllowance, line) => {
+    const periodEnd = '2027-01-08T01:00:00Z';
+
+    function showWall(scheduled: boolean, cutoff: boolean) {
+      vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-GB');
+      vi.spyOn(Date, 'now').mockReturnValue(Date.parse(periodEnd) - (cutoff ? 15 : 60) * 60_000);
+      signedIn(OWNER_PERMISSIONS, 'solo');
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const path = new URL(String(input)).pathname;
+        if (!path.endsWith('/billing/plan')) throw new Error(`Unexpected request: ${path}`);
+        return json({
+          plan: 'solo',
+          status: 'active',
+          interval: 'month',
+          selfServe: true,
+          periodEnd,
+          timeZone: 'America/New_York',
+          scheduled: scheduled ? { plan: 'free', at: periodEnd } : null,
+        });
+      });
+      render(
+        <Page
+          at={at}
+          members={{
+            limit,
+            plan: 'solo',
+            used: allowed,
+            allowed,
+            lift: { plan: 'agency', allowed: agencyAllowance },
+          }}
+        />,
+      );
+    }
+
+    it('keeps the allowance and explains the renewal cutoff', async () => {
+      showWall(false, true);
+      expect(
+        await screen.findByText(
+          'Your renewal is being processed. You can change plans once renewal finishes and your subscription is active.',
+        ),
+      ).toBeTruthy();
+      expect(screen.getByText(line)).toBeTruthy();
+      expect(button('Move to Agency…')).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Plan and billing' })).toBeNull();
+    });
+
+    it.each([false, true])('shows the scheduled cancellation with cutoff=%s', async (cutoff) => {
+      showWall(true, cutoff);
+      expect(await screen.findByText('Moving to Free on 7 January 2027.')).toBeTruthy();
+      expect(screen.getByText(line)).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Plan and billing' }).getAttribute('href')).toBe(
+        '/app/settings/plan-and-billing?organisation=org_1',
+      );
+      expect(screen.queryByText(/Your renewal is being processed/u)).toBeNull();
+      expect(button('Move to Agency…')).toBeNull();
+    });
+  });
+
   it.each([
     [true, 'Buy Solo'],
     [false, 'Talk to us'],

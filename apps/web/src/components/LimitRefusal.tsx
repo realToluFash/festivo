@@ -109,7 +109,7 @@ export function LimitRefusalDialog({
           </ul>
         )}
         {refusal.untick != null && <p className="desk-line is-ink">{refusal.untick}</p>}
-        <PlanStep refusal={refusal} eventId={eventId} />
+        <PlanStep refusal={refusal} eventId={eventId} onWay={onWay} />
         {!inPlace && (
           <div className="lr-back">
             <button type="button" className="button" onClick={onBack}>
@@ -123,7 +123,15 @@ export function LimitRefusalDialog({
 }
 
 /** The plan's way, the last of the ways past. */
-function PlanStep({ refusal, eventId }: { refusal: LimitRefusal; eventId: string | undefined }) {
+function PlanStep({
+  refusal,
+  eventId,
+  onWay,
+}: {
+  refusal: LimitRefusal;
+  eventId: string | undefined;
+  onWay: () => void;
+}) {
   const { t } = useTranslation();
   const state = useSessionState();
   const session = state.status === 'signedIn' ? state.session : null;
@@ -140,7 +148,9 @@ function PlanStep({ refusal, eventId }: { refusal: LimitRefusal; eventId: string
   const line = limitLiftLine(planWay, t);
 
   if (step === 'change' && organisation != null)
-    return <ChangePlanWay planWay={planWay} organisation={organisation} line={line} />;
+    return (
+      <ChangePlanWay planWay={planWay} organisation={organisation} line={line} onWay={onWay} />
+    );
 
   return (
     <>
