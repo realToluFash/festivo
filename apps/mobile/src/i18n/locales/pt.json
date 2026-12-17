@@ -5304,22 +5304,22 @@
   "limitReached": {
     "lift": {
       "live_events": {
-        "allowed_one": "{{plan}} allows {{count, number}} live event at once.",
-        "allowed_other": "{{plan}} allows {{count, number}} live events at once.",
-        "allowed_many": "{{plan}} allows {{count, number}} live events at once.",
-        "unlimited": "{{plan}} has no limit on live events."
+        "allowed_one": "O plano {{plan}} permite {{count, number}} evento publicado de cada vez.",
+        "allowed_other": "O plano {{plan}} permite {{count, number}} eventos publicados de cada vez.",
+        "allowed_many": "O plano {{plan}} permite {{count, number}} de eventos publicados de cada vez.",
+        "unlimited": "O plano {{plan}} não limita o número de eventos publicados."
       },
       "guests_per_event": {
-        "allowed_one": "{{plan}} allows {{count, number}} person per event.",
-        "allowed_other": "{{plan}} allows {{count, number}} people per event.",
-        "allowed_many": "{{plan}} allows {{count, number}} people per event.",
-        "unlimited": "{{plan}} has no limit on people per event."
+        "allowed_one": "O plano {{plan}} permite {{count, number}} pessoa por evento.",
+        "allowed_other": "O plano {{plan}} permite {{count, number}} pessoas por evento.",
+        "allowed_many": "O plano {{plan}} permite {{count, number}} de pessoas por evento.",
+        "unlimited": "O plano {{plan}} não limita o número de pessoas por evento."
       },
       "team_seats": {
-        "allowed_one": "{{plan}} allows {{count, number}} team seat.",
-        "allowed_other": "{{plan}} allows {{count, number}} team seats.",
-        "allowed_many": "{{plan}} allows {{count, number}} team seats.",
-        "unlimited": "{{plan}} has no limit on team seats."
+        "allowed_one": "O plano {{plan}} permite {{count, number}} lugar de equipa.",
+        "allowed_other": "O plano {{plan}} permite {{count, number}} lugares de equipa.",
+        "allowed_many": "O plano {{plan}} permite {{count, number}} de lugares de equipa.",
+        "unlimited": "O plano {{plan}} não limita os lugares de equipa."
       }
     },
     "title": {
