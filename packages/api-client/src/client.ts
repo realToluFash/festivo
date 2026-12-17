@@ -51,6 +51,7 @@ import {
   type ServiceEndedLine,
   type ServiceRoom,
   serverClock,
+  zoneOffsets,
 } from '@soirely/domain';
 
 import {
@@ -79,6 +80,8 @@ import {
   type AskAgainWhen,
   type GuestAskAgain,
   type GuestPage,
+  type GuestPageHostMessage,
+  type GuestPageSentMessage,
   type GuestMeals,
   type Headcount,
   type MealAnswer,
@@ -158,6 +161,7 @@ import type {
   Conversation,
   ConversationCounts,
   ConversationList,
+  PageWritingStop,
 } from './conversations.ts';
 import type {
   AudienceBook,
@@ -180,6 +184,7 @@ import type {
   GuestMessageList,
   GuestMessageSent,
   TrySmsCheck,
+  GuestMessageWhatsApp,
   ResendCheck,
   HeldMessage,
   PickableGuest,
@@ -437,8 +442,11 @@ import {
   type PlanComparison,
   type PlanEnquiryAnswer,
   type PublicPricing,
+  type AgencyConfirmation,
+  type AgencyQuote,
   type UpgradePreview,
   type YearlyPreview,
+  type Plan,
   asPlanComparison,
   asPublicPricing,
   asUpgradePreview,
@@ -929,7 +937,7 @@ export interface Organisation {
   messagesStoppedAt?: string | null;
 }
 
-export type Plan = 'free' | 'enterprise';
+export type { Plan } from './planChange.ts';
 
 export type SubscriptionStatus = 'active' | 'past_due' | 'read_only' | 'cancelled';
 
@@ -1129,6 +1137,7 @@ export type EventStatus = EventState;
 
 /** `startsAt` and `endsAt` carry the offset in force at that moment in `timeZone` (sc-1486). */
 export interface OrganisationEvent {
+  guestsCanWrite?: boolean;
   id: string;
   organisationId: string;
   organisationCountry?: string;
@@ -3057,8 +3066,17 @@ export class ApiClient {
   }
 
   /** Compare plans (sc-3935), for billing.manage; refused on a contract. */
-  async planComparison(organisationId: string): Promise<PlanComparison> {
-    return asPlanComparison(await this.get<unknown>(this.billingPath(organisationId, 'plans')));
+  async planComparison(
+    organisationId: string,
+    country?: string,
+    signal?: AbortSignal,
+  ): Promise<PlanComparison> {
+    return asPlanComparison(
+      await this.get<unknown>(this.billingPath(organisationId, 'plans'), {
+        ...(country == null ? {} : { query: { country } }),
+        ...(signal == null ? {} : { signal }),
+      }),
+    );
   }
 
   /** Ask an owner: how many owners were emailed the link to Compare plans, which can be none (sc-100169). */
@@ -3293,6 +3311,21 @@ export class ApiClient {
     );
   }
 
+  async agencyPreview(organisationId: string, interval: 'month' | 'year'): Promise<AgencyQuote> {
+    return this.post<AgencyQuote>(this.billingPath(organisationId, 'agency-preview'), { interval });
+  }
+
+  async confirmAgency(
+    organisationId: string,
+    interval: 'month' | 'year',
+    quote: AgencyQuote,
+  ): Promise<AgencyConfirmation> {
+    return this.post<AgencyConfirmation>(this.billingPath(organisationId, 'agency'), {
+      ...quote,
+      interval,
+    });
+  }
+
   /** A pack's hosted checkout (sc-3932), for billing.manage; its credits arrive only by the provider's webhook. */
   async creditPackCheckout(organisationId: string, credits: number): Promise<string> {
     const body = await this.post<{ checkout?: { transactionId?: unknown } }>(
@@ -3330,10 +3363,14 @@ export class ApiClient {
   }
 
   /** The provider's transaction for its hosted checkout (sc-3933); the plan changes only by its webhook. */
-  async planCheckout(organisationId: string, plan: Plan): Promise<string> {
+  async planCheckout(
+    organisationId: string,
+    plan: Plan,
+    interval: 'month' | 'year' = 'month',
+  ): Promise<string> {
     const body = await this.post<{ checkout?: { transactionId?: unknown } }>(
       this.billingPath(organisationId, 'checkout'),
-      { plan, interval: 'month' },
+      { plan, interval },
     );
     const transactionId = body.checkout?.transactionId;
 
@@ -3356,12 +3393,17 @@ export class ApiClient {
   }
 
   /** Downgrade or Cancel plan, at the period's end. */
-  async schedulePlanChange(organisationId: string, plan: Plan): Promise<void> {
-    await this.put(this.billingPath(organisationId, 'scheduled-change'), { plan });
+  async schedulePlanChange(
+    organisationId: string,
+    plan: Plan,
+    interval?: 'month' | 'year',
+  ): Promise<void> {
+    await this.put(this.billingPath(organisationId, 'scheduled-change'), { plan, interval });
   }
 
-  async keepPlan(organisationId: string): Promise<void> {
-    await this.delete(this.billingPath(organisationId, 'scheduled-change'));
+  async keepPlan(organisationId: string, scheduled?: Plan): Promise<void> {
+    const path = this.billingPath(organisationId, 'scheduled-change');
+    await this.delete(scheduled === 'solo' ? `${path}?plan=solo` : path);
   }
 
   /** Tax and invoices' Tax ID (sc-3940), for billing.read. */
@@ -5835,6 +5877,14 @@ export class ApiClient {
     );
   }
 
+  /** Reminders to answer also by SMS (sc-163997): 403 without messages.manage, 409 `event_state_invalid` while a draft. */
+  async switchAnswerReminderTexts(eventId: string, on: boolean): Promise<AutomaticMessages> {
+    return this.put<AutomaticMessages>(
+      `/api/events/${encodeURIComponent(eventId)}/automatic-messages/reminders/texts`,
+      { on },
+    );
+  }
+
   /** Before you come on or off (sc-4329): 403 without messages.manage, 409 `event_state_invalid` while a draft. */
   async switchBeforeYouCome(eventId: string, on: boolean): Promise<AutomaticMessages> {
     return this.put<AutomaticMessages>(
@@ -5863,6 +5913,15 @@ export class ApiClient {
     );
 
     return body.message;
+  }
+
+  /** Tell on WhatsApp's numbers and texts (sc-115363); 403 without guests.manage, 409 on an event that can't send. */
+  async guestMessageWhatsApp(eventId: string, messageId: string): Promise<GuestMessageWhatsApp> {
+    const body = await this.get<{ guests: GuestMessageWhatsApp }>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/whatsapp`,
+    );
+
+    return body.guests;
   }
 
   /** Mark as told in person (sc-3966): it sends nothing, so it works on an event that can't send; 403 without messages.manage. */
@@ -6027,10 +6086,16 @@ export class ApiClient {
     eventId: string,
     key: string,
     rates: string | null = null,
+    remindersBySms = false,
   ): Promise<GuestMessageSent> {
     return this.post<GuestMessageSent>(
       this.messagesPath(eventId),
-      { ...INVITATION_OFFER, goes: 'now', ...(rates == null ? {} : { rates }) },
+      {
+        ...INVITATION_OFFER,
+        goes: 'now',
+        ...(rates == null ? {} : { rates }),
+        ...(remindersBySms ? { remindersBySms } : {}),
+      },
       { headers: { 'Idempotency-Key': key } },
     );
   }
@@ -6207,6 +6272,16 @@ export class ApiClient {
       `${this.conversationsPath(eventId)}/${encodeURIComponent(key)}`,
       signal == null ? undefined : { signal },
     );
+  }
+
+  setConversationPageWriting(
+    eventId: string,
+    key: string,
+    stopped: boolean,
+  ): Promise<{ stop: PageWritingStop | null }> {
+    return this.put(`${this.conversationsPath(eventId)}/${encodeURIComponent(key)}/page-writing`, {
+      stopped,
+    });
   }
 
   /** Mark as done, and with `false` Mark as waiting; 403 without messages.manage. */
@@ -7705,6 +7780,15 @@ export class ApiClient {
     );
   }
 
+  async setGuestPageWriting(eventId: string, enabled: boolean): Promise<TaggedEvent> {
+    return this.tagged(
+      await this.exchange<{ event?: unknown }>(
+        `/api/events/${encodeURIComponent(eventId)}/guest-page-writing`,
+        { method: 'PUT', body: { enabled } },
+      ),
+    );
+  }
+
   /** Refused 412 when somebody saved since `tag`, 404 once the guest is gone, and as addGuest. */
   async updateGuest(
     eventId: string,
@@ -8460,6 +8544,21 @@ export class ApiClient {
       await this.post<unknown>('/api/guest-links/page', { token }, { anonymous: true }),
       'POST /api/guest-links/page',
     );
+  }
+
+  async sendGuestPageMessage(
+    token: string,
+    body: string,
+  ): Promise<{ id?: string; receivedAt: string }> {
+    return this.post<{ id?: string; receivedAt: string }>(
+      '/api/guest-links/messages',
+      { token, body },
+      { anonymous: true },
+    );
+  }
+
+  async markGuestMessagesSeen(token: string, messages: readonly string[]): Promise<void> {
+    await this.post<undefined>('/api/guest-links/messages/seen', { token, messages });
   }
 
   /** Records the guest's answer, and with Coming each place by its id, named (sc-3779) or left unnamed, Coming or Not coming (sc-48740), with the needs of the guest and each person (sc-3778), `emailLink` for one confirmed from an email answer link (sc-1291), `whatsApp` for Send me updates on WhatsApp ticked, with its words as shown (sc-3950), and `coming` for a household's named guest's own toggle (sc-5223), and answers the page as it now stands (sc-1439). Refused 422 for an answer the page does not offer, a place that is not the guest's or one sent as unnamed that the reply names, a need the API does not know, 422 `guest_not_household` for `coming` false from a guest who isn't a household, 409 `event_paused` or `event_concluded` by the event's phase, 409 `replies_closed` from the start, and `not_found` as the page is. */
@@ -10580,12 +10679,11 @@ function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
     'name',
     'startsAt',
     'endsAt',
-    'timeZone',
     'currency',
     'createdAt',
   ] as const;
 
-  const dayCount = candidate.dayCount;
+  const { dayCount, timeZone } = candidate;
   const cover = candidate.cover === null ? null : asEventCover(candidate.cover);
   const venue = candidate.venue === null ? null : asEventVenue(candidate.venue);
   const arrivalNote = candidate.arrivalNote;
@@ -10642,12 +10740,13 @@ function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
     status,
     startsAt: candidate.startsAt as string,
     endsAt: candidate.endsAt as string,
-    timeZone: candidate.timeZone as string,
+    timeZone: typeof timeZone === 'string' && zoneOffsets(timeZone) != null ? timeZone : 'UTC',
     dayCount,
     currency: candidate.currency as string,
     cover,
     venue,
     arrivalNote,
+    guestsCanWrite: candidate.guestsCanWrite !== false,
     hosts: hosts as string[],
     thankYou,
     madeLiveAt,
@@ -10708,6 +10807,9 @@ function asGuestPage(raw: unknown): GuestPage | null {
     askAgain,
     language,
     programme,
+    hostMessages,
+    guestMessages,
+    canWrite,
     seating,
     checkInCode,
     meals,
@@ -10755,6 +10857,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
   return {
     guest: {
       fullName: who.fullName,
+      greetAs: typeof who.greetAs === 'string' ? who.greetAs : null,
       reply:
         reply == null || answer == null
           ? null
@@ -10786,6 +10889,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
       thankYou: typeof what.thankYou === 'string' ? what.thankYou : null,
       organisation: typeof what.organisation === 'string' ? what.organisation : '',
       startsAt: what.startsAt,
+      endsAt: typeof what.endsAt === 'string' ? what.endsAt : what.startsAt,
       timeZone: what.timeZone,
       venue:
         venue == null
@@ -10806,6 +10910,13 @@ function asGuestPage(raw: unknown): GuestPage | null {
     answersOpen,
     calendar: null,
     programme: items.filter((one) => one != null),
+    canWrite: canWrite !== false,
+    hostMessages: Array.isArray(hostMessages)
+      ? hostMessages.map(asGuestPageHostMessage).filter((one) => one != null)
+      : [],
+    guestMessages: Array.isArray(guestMessages)
+      ? guestMessages.map(asGuestPageSentMessage).filter((one) => one != null)
+      : [],
     seating: asGuestSeating(seating),
     checkInCode: door == null ? null : { code: door.code as string, qrSvg: door.qrSvg as string },
     meals: asGuestMeals(meals),
@@ -10815,6 +10926,53 @@ function asGuestPage(raw: unknown): GuestPage | null {
         whatsApp != null &&
         (whatsApp as { offered?: unknown }).offered === true,
     },
+  };
+}
+
+function asGuestPageSentMessage(raw: unknown): GuestPageSentMessage | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+  const { id, at, text } = raw as Record<string, unknown>;
+  if (
+    typeof id !== 'string' ||
+    typeof at !== 'string' ||
+    !Number.isFinite(Date.parse(at)) ||
+    typeof text !== 'string'
+  )
+    return null;
+
+  return { id, at, text };
+}
+
+function asGuestPageHostMessage(raw: unknown): GuestPageHostMessage | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+  const { id, at, follows, kind, text, lines } = raw as Record<string, unknown>;
+  if (
+    typeof id !== 'string' ||
+    typeof at !== 'string' ||
+    !Number.isFinite(Date.parse(at)) ||
+    (kind !== 'message' && kind !== 'answer' && kind !== 'invitation' && kind !== 'change') ||
+    typeof text !== 'string'
+  )
+    return null;
+
+  const prepared =
+    lines == null || typeof lines !== 'object' || Array.isArray(lines)
+      ? []
+      : Object.entries(lines as Record<string, unknown>);
+
+  return {
+    id,
+    at,
+    follows: typeof follows === 'string' ? follows : null,
+    kind,
+    text,
+    lines: Object.fromEntries(
+      prepared.flatMap(([locale, list]) =>
+        Array.isArray(list) && list.every((line): line is string => typeof line === 'string')
+          ? [[locale, list]]
+          : [],
+      ),
+    ),
   };
 }
 

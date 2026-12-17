@@ -542,9 +542,9 @@ export function CreateWalkWindow<Made>({
   const shift = phone ? 24 : 12;
   const slide = (from: number, to: number) =>
     reduced ? 0 : move.interpolate({ inputRange: [0, 1], outputRange: [from, to] });
-  const steps = [leaving, walk]
+  // The live step comes first, so the leaving one's removal moves no other view: on Fabric a removal that shifted the live step while the keys' layout animation ran dropped it, and step 2 was blank on the iPad on its side (sc-149666).
+  const steps = [walk, leaving]
     .filter((shownWalk): shownWalk is Walk => shownWalk != null)
-    .sort((a, b) => a.step - b.step)
     .map((shownWalk) => {
       const live = shownWalk === walk;
 

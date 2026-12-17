@@ -5,16 +5,31 @@ import android.view.View
 import android.view.ViewTreeObserver
 import android.view.Window
 
+private const val HANDOFF_TIMEOUT_MS = 2000L
+
 internal class DockedPanelFocus {
   private var handoff: Handoff? = null
 
-  fun begin(window: Window, opener: View): Boolean {
-    if (window.decorView.findFocus() !== opener) return false
+  fun armOnConfirm(window: Window, opener: View, event: KeyEvent) {
+    if (event.action != KeyEvent.ACTION_UP || event.isCanceled || !event.hasNoModifiers()) return
+    when (event.keyCode) {
+      KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> Unit
+      else -> return
+    }
+    if (!opener.isPressed || !opener.isEnabled || !opener.isClickable) return
+    if (window.decorView.findFocus() !== opener || FocusKeeper.talkBackOn(opener.context)) return
+    if (handoff?.claimed == true) return
     cancel()
     val pending = Handoff(window, window.callback, opener.id)
     handoff = pending
     window.callback = pending
-    pending.decor.postDelayed(pending.expire, 2000L)
+    pending.restartTimeout()
+  }
+
+  fun claim(opener: Int): Boolean {
+    val pending = handoff?.takeIf { it.opener == opener } ?: return false
+    pending.claimed = true
+    pending.restartTimeout()
     return true
   }
 
@@ -31,13 +46,18 @@ internal class DockedPanelFocus {
     handoff?.takeIf { opener == null || it.opener == opener }?.close(false)
   }
 
+  fun discardUnclaimed(opener: Int?) {
+    handoff?.takeIf { !it.claimed && (opener == null || it.opener == opener) }?.close(false)
+  }
+
   private inner class Handoff(
     private val window: Window,
     private val previous: Window.Callback,
     val opener: Int,
   ) : Window.Callback by previous {
-    val decor: View = window.decorView
-    val expire = Runnable { close(false) }
+    private val decor: View = window.decorView
+    private val expire = Runnable { close(false) }
+    var claimed = false
     private var tabs = 0
     private var ready: ViewTreeObserver.OnPreDrawListener? = null
     private var completed: ((Boolean) -> Unit)? = null
@@ -46,12 +66,18 @@ internal class DockedPanelFocus {
       if (handoff !== this || event.keyCode != KeyEvent.KEYCODE_TAB || !event.hasNoModifiers()) {
         return previous.dispatchKeyEvent(event)
       }
-      if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) tabs++
+      if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !event.isCanceled) tabs++
       return true
+    }
+
+    fun restartTimeout() {
+      decor.removeCallbacks(expire)
+      decor.postDelayed(expire, HANDOFF_TIMEOUT_MS)
     }
 
     fun finish(stops: List<Int>, completed: (Boolean) -> Unit) {
       this.completed = completed
+      restartTimeout()
       val listener = ViewTreeObserver.OnPreDrawListener {
         val closeButton = decor.findViewById<View>(stops.first())
         // Fabric can mount Close before applying the forward links in a later commit.

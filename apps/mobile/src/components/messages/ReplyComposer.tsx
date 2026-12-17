@@ -1,12 +1,13 @@
 import type { AnswerCheck, GuestMessageChannel } from '@soirely/api-client';
 import { ApiError } from '@soirely/api-client';
-import { answerChannelWord, channelWord, notSentOnKey } from '@soirely/domain';
+import { answerChannelWord, answerNoticeRefusal, channelWord } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { api } from '../../api.ts';
+import { currentLocale } from '../../i18n/index.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { TextField } from '../Field.tsx';
 import { DeliveryMark, MessageGlyph } from '../MessageMarks.tsx';
@@ -25,6 +26,7 @@ const REACHED = {
 
 export function ReplyComposer({
   eventId,
+  timeZone,
   organisationId,
   guestId,
   name,
@@ -35,6 +37,7 @@ export function ReplyComposer({
   onChanged,
 }: {
   eventId: string;
+  timeZone: string;
   organisationId: string;
   guestId: string;
   name: string | null;
@@ -235,9 +238,16 @@ export function ReplyComposer({
               mark={reason === 'opted_out' || reason === 'unsubscribed' ? 'optout' : 'notsent'}
             />
             <Text size={13.5} style={styles.grow}>
-              {t(`eventMessages.${notSentOnKey(channel, reason)}`, {
-                language: t(`languageNamesInSentence.${language ?? 'en'}`),
-              })}
+              {answerNoticeRefusal(
+                { channel, reason },
+                {
+                  smsStopAt: check?.smsStopAt,
+                  language,
+                  locale: currentLocale(),
+                  timeZone,
+                },
+                t,
+              )}
             </Text>
           </View>
         ))}

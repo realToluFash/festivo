@@ -1,0 +1,195 @@
+.gp-messages {
+  display: flex;
+  flex-direction: column;
+}
+
+.gp-messages > .gp-h2 {
+  margin-bottom: 12px;
+}
+
+.gp-message {
+  display: flex;
+  flex-direction: column;
+  scroll-margin-top: 20px;
+}
+
+.gp-message + .gp-message {
+  margin-top: 16px;
+}
+
+.gp-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--colorInkSecondary);
+  font: 500 13px/1.4 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+}
+
+.gp-bubble {
+  align-self: flex-start;
+  max-width: 86%;
+  padding: 11px 15px;
+  border-radius: 20px 20px 20px 6px;
+  background: var(--colorCard);
+  box-shadow: inset 0 0 0 1.5px var(--colorBorder);
+  font: 500 16px/1.5 var(--fontFamily);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.gp-message.is-mine .gp-bubble {
+  align-self: flex-end;
+  border-radius: 20px 20px 6px;
+  background: var(--colorAccent);
+  box-shadow: none;
+  color: var(--colorInkOnDark);
+}
+
+:is(.gp, .guest-page) .gp-message .gp-meta + .gp-bubble {
+  margin-top: 6px;
+}
+
+:is(.gp, .guest-page) .gp-message.is-mine .gp-meta {
+  align-self: flex-end;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.gp-sent {
+  color: var(--deskGreen);
+}
+
+/* A change's prepared line above its note (pm, 13 Nov): Soirely's words, set apart from the hosts' bubble */
+.gp-change {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--colorInset);
+  box-shadow: inset 0 0 0 1px var(--colorInsetBorder);
+  color: var(--colorInk);
+  font: 500 15px/1.45 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+}
+
+.gp-change > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* sc-4330: one line per field changed, each its own key */
+.gp-change-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+:is(.gp, .guest-page) .gp-change-lines > p {
+  margin: 0;
+}
+
+.gp-compose {
+  display: flex;
+  flex-direction: column;
+  margin-top: 20px;
+}
+
+.gp-compose label {
+  margin-bottom: 6px;
+  font: 600 14px/1.4 var(--fontFamily);
+}
+
+.gp-compose-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.gp-box {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  min-height: 48px;
+  max-height: calc(8 * 23.2px + 24px);
+  padding: 12px 16px;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 24px;
+  background: var(--colorCard);
+  box-shadow: inset 0 0 0 1.5px var(--colorFieldBorder);
+  color: var(--colorInk);
+  font: 500 16px/1.45 var(--fontFamily);
+  resize: none;
+}
+
+:is(.gp, .guest-page) .gp-box:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--colorAccent);
+}
+
+.gp-count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--colorInkSecondary);
+  font: 500 13px/1.4 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+}
+
+.gp-count.is-over {
+  color: var(--colorBrokenText);
+  font-weight: 700;
+}
+
+.gp-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--colorBrokenText);
+  font: 600 14px/1.4 var(--fontFamily);
+}
+
+.gp-error svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+:is(.gp, .guest-page) .gp-compose-row.is-wrong .gp-box,
+:is(.gp, .guest-page) .gp-compose-row.is-wrong .gp-box:focus {
+  box-shadow: inset 0 0 0 2px var(--colorBroken);
+}
+
+.gp-send {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 2px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--colorNeutralFill);
+  color: var(--colorInkTertiary);
+}
+
+.gp-send.is-live {
+  background: var(--colorAccent);
+  color: var(--colorInkOnDark);
+  cursor: pointer;
+}
+
+.gp-compose .gp-notice {
+  margin-bottom: 10px;
+}
+
+.gp-messages .gp-message-spinner {
+  width: 13px;
+  height: 13px;
+}

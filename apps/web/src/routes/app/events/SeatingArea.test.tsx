@@ -11851,6 +11851,70 @@ describe('Changes not saved, kept on this device (sc-5029)', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => localStorage.clear());
 
+  it('restores every move shown before an earlier furniture save finishes', async () => {
+    signedIn();
+    const live = room([...two(), table({ id: 't3', name: 'Table 3', xCm: 1800 })]);
+    const first = await onSeatingMounted({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'PATCH /api/events/ev_1/seating-plan/furniture': () => new Promise<Response>(() => {}),
+    });
+
+    await chooseTable(TABLE_1);
+    fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'ArrowRight' });
+    await waitFor(() => expect(furniture(first.sent)).toHaveLength(1));
+
+    await chooseTable('Table 2, round, 0 of 10 seats taken');
+    fireEvent.keyDown(document.querySelector('[data-table="t2"]')!, { key: 'ArrowRight' });
+    await chooseTable('Table 3, round, 0 of 10 seats taken');
+    fireEvent.keyDown(document.querySelector('[data-table="t3"]')!, { key: 'ArrowRight' });
+    expect(furniture(first.sent)).toHaveLength(1);
+    first.unmount();
+    vi.restoreAllMocks();
+
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+    });
+
+    expect(await screen.findByText('3 changes were not saved.')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    expect(await screen.findByText('3 changes restored.')).toBeDefined();
+    expect(furniture(sent)).toEqual([[moved('t1', 1210)], [moved('t2', 610)], [moved('t3', 1810)]]);
+  });
+
+  it('keeps the version an earlier save returns for a move still waiting in the queue', async () => {
+    signedIn();
+    const live = room(two());
+    const answers: (() => void)[] = [];
+    const first = await onSeatingMounted({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'PATCH /api/events/ev_1/seating-plan/furniture': (body) =>
+        new Promise<Response>((done) => answers.push(() => done(live.patch(body)))),
+    });
+
+    await chooseTable(TABLE_1);
+    fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'ArrowRight' });
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await chooseTable('Table 2, round, 0 of 10 seats taken');
+    fireEvent.keyDown(document.querySelector('[data-table="t2"]')!, { key: 'ArrowRight' });
+    await chooseTable(TABLE_1);
+    fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'ArrowRight' });
+    answers.shift()!();
+    await waitFor(() => expect(furniture(first.sent)).toHaveLength(2));
+    first.unmount();
+    vi.restoreAllMocks();
+
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+    });
+
+    expect(await screen.findByText('2 changes were not saved.')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    expect(await screen.findByText('2 changes restored.')).toBeDefined();
+    expect(furniture(sent)).toEqual([[moved('t2', 610)], [{ ...moved('t1', 1220), version: 2 }]]);
+  });
+
   it('keeps a step that ran out of tries across a reload, and a step that saved is not kept', async () => {
     signedIn();
     let fails = 3;

@@ -26,4 +26,7 @@ interface WhatsAppSenderInterface
      * @return string the provider's message id, which its status webhook names
      */
     public function sendTemplate(string $to, WhatsAppTemplateMessage $message): string;
+
+    /** @param non-empty-string $to E.164 */
+    public function sendSessionText(string $to, string $text): string;
 }

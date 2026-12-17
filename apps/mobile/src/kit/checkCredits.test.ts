@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { creditLines, remindersFigure, tellCreditLines } from './checkCredits.ts';
+import {
+  creditLines,
+  remindersFigure,
+  remindersTextsOffer,
+  tellCreditLines,
+} from './checkCredits.ts';
 
 const check = (used: number, after: number, textsHeld = 0, whatsAppHeld = 0) => ({
   credits: { used, after },
@@ -86,6 +91,24 @@ describe('what Reminders to answer would then take (sc-5937)', () => {
   });
 });
 
+describe('Also send Reminders to answer by SMS (sc-163997)', () => {
+  const uses = creditLines(check(6, 94), ['email', 'sms']);
+
+  it('is offered with the credit lines, while the check gives a figure above none', () => {
+    expect(remindersTextsOffer({ remindersTexts: { credits: 12, noEmail: 3 } }, uses)).toEqual({
+      credits: 12,
+      noEmail: 3,
+    });
+    expect(remindersTextsOffer({ remindersTexts: { credits: 0, noEmail: 3 } }, uses)).toBeNull();
+    expect(remindersTextsOffer({ remindersTexts: null }, uses)).toBeNull();
+    expect(remindersTextsOffer({}, uses)).toBeNull();
+  });
+
+  it('is left out with no credit lines', () => {
+    expect(remindersTextsOffer({ remindersTexts: { credits: 12, noEmail: 0 } }, [])).toBeNull();
+  });
+});
+
 describe('Tell guests credits', () => {
   it.each([
     {
@@ -126,17 +149,20 @@ describe('Tell guests credits', () => {
     ]);
   });
 
-  it('keeps the SMS and email lines for an SMS-only hold', () => {
+  it.each([
+    { channels: ['email', 'sms'], email: 1, held: 2, key: 'textsHeld' },
+    { channels: ['sms'], email: 0, held: 1, key: 'textsHeldNoEmail' },
+  ] as const)('shows one SMS hold line for $channels', ({ channels, email, held, key }) => {
     expect(
       tellCreditLines(
         {
-          ...check(0, 0, 2),
+          ...check(0, 0, held),
           toldByWhatsApp: 0,
-          toldByEmail: 1,
+          toldByEmail: email,
         },
-        ['email', 'sms'],
+        channels,
       ),
-    ).toEqual([{ kind: 'emailEitherWay' }, { kind: 'waits', key: 'smsHeld', count: 2 }]);
+    ).toEqual([{ kind: 'tellWaits', key, count: held }]);
   });
 
   it('shows the remaining balance and no wait line when nothing is held', () => {

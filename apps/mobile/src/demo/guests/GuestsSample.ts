@@ -92,8 +92,8 @@ export interface SampleGuest {
   group?: string | null;
   /** sc-5519: their needs (sc-3777), seen only with guests.manage; none is None recorded. */
   needs?: Needs;
-  /** sc-1291: the email answer link the reply was confirmed from; none is the page itself, which shows no source. */
-  via?: 'emailLink';
+  /** sc-1291: the email answer link the reply was confirmed from; none is the page itself, which shows no source. sc-46343 adds WhatsApp's button and answer link. */
+  via?: 'emailLink' | 'whatsAppButton' | 'whatsAppLink';
   /** sc-4328: each reply receipt that fell due, sent or not (sc-3942's delivery record, AC, not yet built). */
   receipts?: readonly Receipt[];
   receiptLang?: RowLang;
@@ -335,6 +335,8 @@ export const PLAN_SAMPLES = {
   roomLeft: { listed: 80, picked: 14, places: 0 },
   overLimit: { listed: 80, picked: 23, places: 3 },
   limitRefused: { listed: 80, picked: 23, places: 3 },
+  /** sc-181860: the worked example's seven pasted rows, Tunde Ade's 2 places among them, onto 95 listed. */
+  pasted: { listed: 95, picked: 7, places: 0 },
 } as const;
 
 /** sc-169213: Ireti at 40 at 149 with three picked, while Soirely support has raised People per event from Free's 100 to 150. */

@@ -13,9 +13,11 @@ use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\ChangeNotices\ChangeLine;
 use App\Domain\Messaging\ChangeNotices\ChangeNoticeWording;
+use App\Domain\Messaging\ChangeNotices\UntoldChanges;
 use App\Domain\Messaging\EventGate;
 use App\Domain\Messaging\Interfaces\BeforeYouComeNoticeInterface;
 use App\Domain\Messaging\Interfaces\GuestInvitingInterface;
+use App\Domain\Messaging\Interfaces\ReminderTextsInterface;
 use App\Domain\Messaging\MessagesStop;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Domain\Messaging\Model\Trigger;
@@ -36,6 +38,7 @@ use App\Enum\EventPhase;
 use App\Enum\GuestChannel;
 use App\Enum\GuestMessageKind;
 use App\Enum\GuestReply;
+use App\Enum\InboundChannel;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationHold;
@@ -47,6 +50,7 @@ use App\Locale\VisibleText;
 use App\Repository\EventRepository;
 use App\Repository\GuestMessageRepository;
 use App\Repository\GuestRepository;
+use App\Repository\InboundMessageRepository;
 use Closure;
 use DateInterval;
 use DateTimeImmutable;
@@ -86,6 +90,7 @@ final readonly class GuestMessageSender
     public function __construct(
         private BeforeYouComeNoticeInterface $beforeYouComeNotice,
         private GuestReach $guestReach,
+        private InboundMessageRepository $inboundMessageRepository,
         private GuestMessageRepository $guestMessageRepository,
         private EventRepository $eventRepository,
         private NotificationScheduler $notificationScheduler,
@@ -105,6 +110,7 @@ final readonly class GuestMessageSender
         private BillingReadOnlyInterface $billingReadOnly,
         private GuestInvitingInterface $guestInvitations,
         private MessagesStop $messagesStop,
+        private ReminderTextsInterface $reminderTexts,
     ) {
     }
 
@@ -120,7 +126,7 @@ final readonly class GuestMessageSender
     {
         $this->billingReadOnly->requireNewWorkOn($event);
         $this->assertCanSend($event, $kind);
-        [$choice, $guestIds, , $violations] = $this->audience($event, $choice, $guestIds, GuestMessageKind::Message !== $kind ? null : $follows, $conditions);
+        [$choice, $guestIds, $conversation, $violations] = $this->audience($event, $choice, $guestIds, GuestMessageKind::Message !== $kind ? null : $follows, $conditions);
         $violations = [...$violations, ...$this->invitationViolations($kind, $channels, GuestMessage::NOW)];
 
         if ([] !== $violations) {
@@ -128,7 +134,7 @@ final readonly class GuestMessageSender
         }
 
         $approvals = $this->invitationApprovals($event, $kind, ...$channels);
-        $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, kind: $kind, again: $again, approvals: $approvals, atOnce: $atOnce, changeLines: $changeLines);
+        $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, kind: $kind, again: $again, approvals: $approvals, atOnce: $atOnce, changeLines: $changeLines, followUp: null !== $conversation);
         $this->assertReachable($plan, $kind);
 
         if ([] === $channels || Iter\contains($channels, GuestChannel::Texts)) {
@@ -152,7 +158,7 @@ final readonly class GuestMessageSender
         $channels = Vec\filter_nulls(Vec\map($message->getChannels(), GuestChannel::tryFrom(...)));
         $approvals = $this->invitationApprovals($event, $message->getKind(), ...$channels);
 
-        return $this->plan($event, $choice, $guestIds, $conditions, $channels, kind: $message->getKind(), again: $message->isAgain(), approvals: $approvals);
+        return $this->plan($event, $choice, $guestIds, $conditions, $channels, kind: $message->getKind(), again: $message->isAgain(), approvals: $approvals, followUp: null !== $message->getFollows());
     }
 
     /**
@@ -249,7 +255,7 @@ final readonly class GuestMessageSender
     public function release(string $messageId, DateTimeImmutable $now, ?array $approvals): void
     {
         $row = $this->connection->fetchAssociative(
-            'SELECT event_id, audience, chosen_guest_ids, conditions, channels, dropped_channels, checked_rates, follows_id, created_by_id, created_by_name, kind, again FROM guest_messages WHERE id = :id AND went_at IS NULL AND outcome IS NULL FOR UPDATE',
+            'SELECT event_id, audience, chosen_guest_ids, conditions, channels, dropped_channels, checked_rates, follows_id, created_by_id, created_by_name, kind, again, reminders_by_sms FROM guest_messages WHERE id = :id AND went_at IS NULL AND outcome IS NULL FOR UPDATE',
             ['id' => $messageId],
         );
 
@@ -291,7 +297,12 @@ final readonly class GuestMessageSender
             ['scheduled' => $scheduled->toRfc4122(), 'now' => $now, 'check' => Json\encode(self::checkOf($plan)), 'to' => self::wentTo($plan), 'id' => $messageId],
             ['now' => Types::DATETIME_IMMUTABLE],
         );
-        $this->audit($event, $id, $plan, Type\nullable(Type\string())->coerce($row['created_by_id']), Type\string()->coerce($row['created_by_name']));
+        $by = Type\nullable(Type\string())->coerce($row['created_by_id']);
+        $this->audit($event, $id, $plan, $by, Type\string()->coerce($row['created_by_name']));
+
+        if (null !== $by && Type\bool()->coerce($row['reminders_by_sms'])) {
+            $this->reminderTexts->textsTickedBy($event, Uuid::fromString($by), Type\string()->coerce($row['created_by_name']));
+        }
     }
 
     public function stopped(string $messageId, string $outcome, DateTimeImmutable $now): void
@@ -372,10 +383,11 @@ final readonly class GuestMessageSender
      * @param array<string, int>                           $rates          credits per segment the check showed, by country: what its texts are held at, unless it goes later (sc-148721)
      * @param ?array<string, mixed>                        $changeDetails  a change's lines for each guest it goes to (sc-4330)
      */
-    public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email], ?string $idempotencyKey = null, string $goes = GuestMessage::NOW, ?DateTimeImmutable $at = null, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, ?DateTimeImmutable $pressedAt = null, array $rates = [], ?array $changeDetails = null): GuestMessageSent
+    public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email], ?string $idempotencyKey = null, string $goes = GuestMessage::NOW, ?DateTimeImmutable $at = null, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, ?DateTimeImmutable $pressedAt = null, array $rates = [], ?array $changeDetails = null, bool $expectsWhatsAppSession = false, bool $remindersBySms = false): GuestMessageSent
     {
         $invitation = GuestMessageKind::Invitation === $kind;
-        $prepared = GuestMessageKind::Message !== $kind;
+        $remindersBySms = $invitation && $remindersBySms;
+        $prepared = $invitation || GuestMessageKind::Change === $kind;
         $subject = $prepared ? null : $subject;
         $follows = $prepared ? null : $follows;
         $fingerprint = \hash('sha256', Json\encode([$choice, $guestIds, $subject, $message, $follows, $conditions, Vec\map($channels, static fn (GuestChannel $channel): string => $channel->value), ...GuestMessage::NOW === $goes ? [] : [$goes, $at?->format(\DATE_ATOM)], ...[] === $dropped ? [] : [Vec\map($dropped, static fn (GuestChannel $channel): string => $channel->value)], ...$invitation ? [$kind->value, $again] : []]));
@@ -403,16 +415,23 @@ final readonly class GuestMessageSender
             throw ApiException::validation($violations);
         }
 
+        if ($expectsWhatsAppSession && GuestMessageKind::Answer === $kind && Iter\contains($channels, GuestChannel::WhatsApp)) {
+            $guest = isset($guestIds[0]) ? $this->guestRepository->findOneInEvent($event->getId(), Uuid::fromString($guestIds[0])) : null;
+            if (null !== $guest && !$this->guestReach->answerSessionOpen($event, $guest)) {
+                throw new ApiException(ErrorCode::WhatsAppWindowClosed, 'conversation.whatsapp_window_closed');
+            }
+        }
+
         $id = Uuid::v7();
         $rates = GuestMessage::LATER === $goes ? [] : $rates;
         $approvals = $this->invitationApprovals($event, $kind, ...$channels, ...$dropped);
 
         try {
             if (GuestMessage::NOW !== $goes) {
-                return $this->insertDue($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again, $pressedAt, $rates, $approvals);
+                return $this->insertDue($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again, $pressedAt, $rates, $approvals, $remindersBySms);
             }
 
-            return $this->insert($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $kind, $again, $rates, $approvals, $changeDetails);
+            return $this->insert($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $kind, $again, $rates, $approvals, $changeDetails, $remindersBySms);
         } catch (UniqueConstraintViolationException $exception) {
             return (null === $idempotencyKey ? null : $this->sentWith($event, $by, $idempotencyKey, $fingerprint)) ?? throw $exception;
         }
@@ -427,10 +446,11 @@ final readonly class GuestMessageSender
      * @param array<string, WhatsAppCategory>|null         $approvals
      * @param ?array<string, mixed>                        $changeDetails
      */
-    private function insert(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, GuestMessageKind $kind, bool $again, array $rates, ?array $approvals, ?array $changeDetails): GuestMessageSent
+    private function insert(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, GuestMessageKind $kind, bool $again, array $rates, ?array $approvals, ?array $changeDetails, bool $remindersBySms): GuestMessageSent
     {
-        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $kind, $again, $rates, $approvals, $changeDetails): GuestMessageSent {
-            $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, atOnce: $this->atOnceOf($event, $kind, $changeDetails), changeLines: self::changeLines($changeDetails));
+        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $kind, $again, $rates, $approvals, $changeDetails, $remindersBySms): GuestMessageSent {
+            $changeLines = self::changeLines($changeDetails);
+            $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, atOnce: GuestMessageKind::Change === $kind ? ChangeLine::atOnce($changeLines, $event, $this->clock->now()) : [], changeLines: $changeLines, followUp: null !== $conversation);
             $this->assertReachable($plan, $kind);
             $now = $this->clock->now();
             $audience = GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions);
@@ -459,10 +479,16 @@ final readonly class GuestMessageSender
                 'went_to' => self::wentTo($plan),
                 'kind' => $kind->value,
                 'again' => $again,
+                'reminders_by_sms' => $remindersBySms,
                 'change_details' => null === $changeDetails ? null : Json\encode($changeDetails),
-            ], ['created_at' => Types::DATETIME_IMMUTABLE, 'went_at' => Types::DATETIME_IMMUTABLE, 'again' => Types::BOOLEAN]);
+                'change_audience_counts' => null === $changeDetails ? null : Json\encode(Dict\from_entries(Vec\map(UntoldChanges::items($changeLines), static fn (array $item): array => [$item['kind'], $item['guests']]))),
+            ], ['created_at' => Types::DATETIME_IMMUTABLE, 'went_at' => Types::DATETIME_IMMUTABLE, 'again' => Types::BOOLEAN, 'reminders_by_sms' => Types::BOOLEAN]);
 
             $this->audit($event, $id, $plan, $by->getId()->toRfc4122(), $by->getName());
+
+            if ($remindersBySms) {
+                $this->reminderTexts->textsTickedBy($event, $by->getId(), $by->getName());
+            }
             $this->entityManager->flush();
 
             return new GuestMessageSent(
@@ -483,10 +509,10 @@ final readonly class GuestMessageSender
      * @param array<string, int>                           $rates
      * @param array<string, WhatsAppCategory>|null         $approvals
      */
-    private function insertDue(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, string $goes, ?DateTimeImmutable $at, GuestMessageKind $kind, bool $again, ?DateTimeImmutable $pressedAt, array $rates, ?array $approvals): GuestMessageSent
+    private function insertDue(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, string $goes, ?DateTimeImmutable $at, GuestMessageKind $kind, bool $again, ?DateTimeImmutable $pressedAt, array $rates, ?array $approvals, bool $remindersBySms): GuestMessageSent
     {
-        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again, $pressedAt, $rates, $approvals): GuestMessageSent {
-            $this->assertReachable($this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals), $kind);
+        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again, $pressedAt, $rates, $approvals, $remindersBySms): GuestMessageSent {
+            $this->assertReachable($this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, followUp: null !== $conversation), $kind);
             $now = $this->clock->now();
             $dueAt = GuestMessage::LATER === $goes && null !== $at ? $at : self::unshownUntil($now, $pressedAt);
             $due = $this->notificationScheduler->schedule(
@@ -521,7 +547,8 @@ final readonly class GuestMessageSender
                 'goes_at' => GuestMessage::LATER === $goes ? $dueAt : null,
                 'kind' => $kind->value,
                 'again' => $again,
-            ], ['created_at' => Types::DATETIME_IMMUTABLE, 'goes_at' => Types::DATETIME_IMMUTABLE, 'again' => Types::BOOLEAN]);
+                'reminders_by_sms' => $remindersBySms,
+            ], ['created_at' => Types::DATETIME_IMMUTABLE, 'goes_at' => Types::DATETIME_IMMUTABLE, 'again' => Types::BOOLEAN, 'reminders_by_sms' => Types::BOOLEAN]);
 
             return new GuestMessageSent($id, [], [], $dueAt, sentAt: $now);
         });
@@ -693,9 +720,19 @@ final readonly class GuestMessageSender
      * @param list<string>                                 $atOnce
      * @param array<string, list<ChangeLine>>              $changeLines
      */
-    private function plan(Event $event, string $choice, array $guestIds, array $conditions, array $channels, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, array $rates = [], ?array $approvals = null, bool $before = false, array $atOnce = [], ?GuestMessage $sentMessage = null, array $changeLines = []): GuestMessagePlan
+    private function plan(Event $event, string $choice, array $guestIds, array $conditions, array $channels, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, array $rates = [], ?array $approvals = null, bool $before = false, array $atOnce = [], ?GuestMessage $sentMessage = null, array $changeLines = [], bool $followUp = false): GuestMessagePlan
     {
-        return $this->planOf($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, $before, $atOnce, $sentMessage, $changeLines) ?? throw ApiException::validation([match ($choice) {
+        $plan = $this->planOf($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, $before, $atOnce, $sentMessage, $changeLines);
+
+        if (null === $plan && $followUp) {
+            throw new ApiException(
+                ErrorCode::Conflict,
+                'guest_message.no_follow_up_recipients',
+                members: ['reason' => 'no_follow_up_recipients'],
+            );
+        }
+
+        return $plan ?? throw ApiException::validation([match ($choice) {
             GuestMessage::ALL => $this->violation('audience', 'validation.guest_message_no_guests', code: 'no_guests'),
             GuestMessage::CONDITIONS => $this->violation('conditions', 'validation.guest_message_nobody_matches', code: 'nobody_matches'),
             default => $this->violation('guestIds', 'validation.guest_message_choose_guests'),
@@ -716,10 +753,10 @@ final readonly class GuestMessageSender
      */
     private function planOf(Event $event, string $choice, array $guestIds, array $conditions, array $channels, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, array $rates = [], ?array $approvals = null, bool $before = false, array $atOnce = [], ?GuestMessage $sentMessage = null, array $changeLines = []): ?GuestMessagePlan
     {
-        $deliveries = $this->guestReach->plan(
-            $event,
-            GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions),
-        );
+        $reply = GuestMessageKind::Answer === $kind && isset($guestIds[0]) ? $this->inboundMessageRepository->latestQuestion($event, Uuid::fromString($guestIds[0])) : null;
+        $replyAddress = null === $reply ? [] : [$guestIds[0] => $reply->getSender()];
+        $replyChannel = $reply?->getChannel();
+        $deliveries = $this->guestReach->plan($event, GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions), InboundChannel::Email === $replyChannel ? $replyAddress : []);
 
         if ([] === $deliveries) {
             return null;
@@ -728,13 +765,15 @@ final readonly class GuestMessageSender
         $invitation = GuestMessageKind::Invitation === $kind;
         [$deliveries, $alreadyInvited, $choiceOffered] = $invitation ? $this->leftOut($event, $deliveries, $again) : [$deliveries, [], false];
 
-        $texts = Iter\contains($channels, GuestChannel::Texts) ? $this->guestReach->texts($event, $deliveries, $atOnce) : [];
+        $texts = Iter\contains($channels, GuestChannel::Texts) ? $this->guestReach->texts($event, $deliveries, $atOnce, InboundChannel::Texts === $replyChannel ? $replyAddress : []) : [];
         $whatsAppDropped = Iter\contains($dropped, GuestChannel::WhatsApp);
-        $whatsApp = Iter\contains($channels, GuestChannel::WhatsApp) || $whatsAppDropped ? $this->guestReach->whatsApp($event, $deliveries, $atOnce) : [];
+        $whatsApp = Iter\contains($channels, GuestChannel::WhatsApp) || $whatsAppDropped
+            ? $this->guestReach->whatsApp($event, $deliveries, $atOnce, InboundChannel::WhatsApp === $replyChannel ? $replyAddress : [], GuestMessageKind::Answer === $kind)
+            : [];
         $change = GuestMessageKind::Change === $kind;
-        $category = $change
+        $category = $change || GuestMessageKind::Answer === $kind
             ? static fn (): WhatsAppCategory => WhatsAppCategory::Utility
-            : $this->categoryOf($deliveries, $invitation && [] !== $whatsApp ? $approvals ?? [] : null);
+            : $this->categoryOf($deliveries, $invitation && [] !== $whatsApp ? ($approvals ?? []) : null);
         $whatsApp = $change ? $this->changeWhatsApp($event, $whatsApp, $sentMessage, $changeLines) : $whatsApp;
         $whatsApp = $this->withPrice($invitation ? self::usNumbersLeftOut($whatsApp, $category) : $whatsApp, $category);
         if ($change) {
@@ -1006,7 +1045,7 @@ final readonly class GuestMessageSender
                 continue;
             }
             $locale = GuestLanguage::forMessage($guest);
-            $preview = $before ? $this->beforeYouComeNotice->smsPreview($event, $guest, $locale) : $this->guestMessageNotice->smsPreview($event, $guest, $locale, $kind, $sentMessage, $changeLines[$text->recipientId->toRfc4122()] ?? null);
+            $preview = $before ? $this->beforeYouComeNotice->smsPreview($event, $guest, $locale) : $this->guestMessageNotice->smsPreview($event, $guest, $locale, $kind, $sentMessage, $changeLines[$text->recipientId->toRfc4122()] ?? null, $text->address);
             $use = null === $preview ? null : SmsMeteredUse::of($text->address, $preview->count->parts, checkedRates: $rates);
 
             if (null !== $use) {
@@ -1066,7 +1105,7 @@ final readonly class GuestMessageSender
     }
 
     /** @return list<string> a follow-up goes to whom the conversation's first message went, not to its audience worked out again */
-    private function recipientsOf(GuestMessage $first): array
+    public function recipientsOf(GuestMessage $first): array
     {
         $wentTo = $first->getWentTo();
 
@@ -1125,7 +1164,7 @@ final readonly class GuestMessageSender
     }
 
     /** An invitation goes only while the event's phase allows invite (sc-3788). */
-    private function assertCanSend(Event $event, GuestMessageKind $kind = GuestMessageKind::Message): void
+    public function assertCanSend(Event $event, GuestMessageKind $kind = GuestMessageKind::Message): void
     {
         if (GuestMessageKind::Invitation === $kind) {
             $this->guestInvitations->assertInvitable($event);

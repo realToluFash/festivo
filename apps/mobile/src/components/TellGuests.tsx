@@ -6,6 +6,7 @@ import type {
 } from '@soirely/api-client';
 import {
   type TellSendLine,
+  changeAudienceCountWords,
   hasLifecycleNotice,
   roleHolds,
   tellItemKey,
@@ -36,7 +37,7 @@ import { AlertLine } from './AlertLine.tsx';
 import { EventField } from './EventEdits.tsx';
 import { TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
-import { DeliveryMark, MessageGlyph } from './MessageMarks.tsx';
+import { MessageGlyph } from './MessageMarks.tsx';
 import {
   MessagesStopNotice,
   StopRefusalLine,
@@ -50,6 +51,8 @@ import { Pill } from './SettingsParts.tsx';
 import { Sheet } from './Sheet.tsx';
 import { FocusedScreen, TextAction } from './Summary.tsx';
 import { Text } from './Text.tsx';
+import { ChangeSheetItem } from './messages/ChangeSheetItem.tsx';
+import { MessageSheetHead } from './messages/MessageSheetHead.tsx';
 
 type Figures = Extract<ChangeNoticeCheck, { allTold: false }>;
 
@@ -605,15 +608,13 @@ function TellSheet({
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
       >
-        <Text
-          size={22}
-          weight="bold"
-          accessibilityRole="header"
-          style={styles.title}
-          testID="messages.tell.title"
-        >
-          {title}
-        </Text>
+        <MessageSheetHead
+          title={title}
+          close={t('tellGuests.notNow')}
+          onClose={() => onClose(null)}
+          busy={busy}
+          titleTestID="messages.tell.title"
+        />
         {parts}
         <Pill
           label={t('tellGuests.send')}
@@ -636,11 +637,13 @@ function TellSheet({
 
 export function TellMessage({
   figures,
+  receipt,
 }: {
-  figures: Pick<UntoldChanges, 'items' | 'guests'> | null;
+  figures: Parameters<typeof tellSheetParts>[0] | null;
+  receipt?: Parameters<typeof tellSheetParts>[1];
 }) {
   const { t } = useTranslation();
-  const sheet = figures == null ? null : tellSheetParts(figures);
+  const sheet = figures == null ? null : tellSheetParts(figures, receipt);
 
   return (
     <View style={styles.block}>
@@ -656,13 +659,17 @@ export function TellMessage({
       ) : (
         sheet.parts.map((part) =>
           sheet.mixed ? (
-            <View key={part.item} style={styles.block}>
-              <Text size={14} weight="semibold" accessibilityRole="header">
-                {t(part.item)}
-              </Text>
+            <ChangeSheetItem
+              key={part.item}
+              heading={t(part.item)}
+              audience={
+                part.who == null
+                  ? changeAudienceCountWords(part.count ?? null, t)
+                  : t(part.who, { name: part.name })
+              }
+            >
               {prepared(part.line)}
-              {part.who != null && quiet(t(part.who, { name: part.name }))}
-            </View>
+            </ChangeSheetItem>
           ) : (
             <View key={part.item}>{prepared(part.line)}</View>
           ),
@@ -718,27 +725,16 @@ function TellCost({ figures }: { figures: Figures }) {
               </Text>
             )}
           </View>
-        ) : one.kind === 'emailEitherWay' ? (
-          <View key={one.kind} style={styles.info}>
-            <View style={styles.markTop}>
-              <Glyph name="mail" size={15} ink={tokens.colorInkSecondary} weight={2} />
-            </View>
-            <Text size={14} weight="medium" style={[styles.grow, styles.line14]}>
-              {t('eventMessages.emailEitherWay')}
-            </Text>
-          </View>
-        ) : one.kind === 'waits' || one.kind === 'tellWaits' ? (
+        ) : (
           <View key={one.key} style={styles.info} testID="messages.tell.held">
             <View style={styles.markTop}>
-              <DeliveryMark mark="sending" side={15} />
+              <Glyph name="clock" size={15} ink={tokens.colorAttentionText} weight={2.2} />
             </View>
-            <Text size={14} weight="semibold" style={[styles.grow, styles.line14, styles.held]}>
-              {t(one.kind === 'tellWaits' ? `tellGuests.${one.key}` : `eventMessages.${one.key}`, {
-                count: one.count,
-              })}
+            <Text size={14} weight="medium" style={[styles.grow, styles.line14, styles.held]}>
+              {t(`tellGuests.${one.key}`, { count: one.count })}
             </Text>
           </View>
-        ) : null,
+        ),
       )}
       {wait != null && (
         <View style={styles.info} testID="messages.tell.quiet">
@@ -769,7 +765,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
     paddingBottom: tokens.spaceXl,
   },
-  title: { letterSpacing: 22 * -0.015, lineHeight: 22 * 1.2 },
   block: { gap: 7 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   pill: {

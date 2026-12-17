@@ -44,6 +44,8 @@ import { Pill } from '../SettingsParts.tsx';
 import { TextAction } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { MeasuredWords } from '../Title.tsx';
+import { MiniTo, ToChip } from './ComposerAudience.tsx';
+import { keptFollowUp } from './keptFollowUp.ts';
 import { LetThemKnowBy, ReachLines } from './LetThemKnowBy.tsx';
 
 const INK2 = tokens.colorInkSecondary;
@@ -82,58 +84,6 @@ export function SendButton({
         ink={on ? tokens.colorInkOnDark : tokens.colorInkTertiary}
         weight={2.4}
       />
-    </Pressable>
-  );
-}
-
-function ToChip({
-  text,
-  onPress,
-  ref,
-  open = false,
-  off = false,
-  locked = false,
-}: {
-  text: string;
-  onPress: () => void;
-  ref?: Ref<ViewInstance> | undefined;
-  open?: boolean;
-  off?: boolean;
-  /** A follow-up's To, the first message's audience: a chip that does not open. */
-  locked?: boolean;
-}) {
-  const { t } = useTranslation();
-
-  if (locked)
-    return (
-      <View
-        ref={ref}
-        style={styles.toChip}
-        accessible
-        accessibilityLabel={`${t('eventMessages.to')}, ${text}`}
-        testID="messages.to"
-      >
-        <Text size={14} weight="semibold" accessible={false} style={styles.accent}>
-          {text}
-        </Text>
-      </View>
-    );
-
-  return (
-    <Pressable
-      ref={ref}
-      onPress={off ? undefined : onPress}
-      disabled={off}
-      style={({ pressed }) => [styles.toChip, pressed && styles.pressed]}
-      accessibilityRole="button"
-      accessibilityLabel={`${t('eventMessages.to')}, ${text}`}
-      accessibilityState={{ expanded: open, disabled: off }}
-      testID="messages.to"
-    >
-      <Text size={14} weight="semibold" accessible={false} style={styles.accent}>
-        {text}
-      </Text>
-      <Glyph name="down" size={14} ink={tokens.colorAccentText} weight={2.6} />
     </Pressable>
   );
 }
@@ -186,7 +136,7 @@ export function ToHead({
             {t('eventMessages.to')}
           </Text>
         </View>
-        <ToChip ref={chipRef} text={locked} locked onPress={() => undefined} />
+        <ToChip ref={chipRef} text={locked} toWord={t('eventMessages.to')} />
       </View>
     );
 
@@ -201,6 +151,7 @@ export function ToHead({
         <ToChip
           ref={chipRef}
           text={chip}
+          toWord={t('eventMessages.to')}
           open={picking}
           onPress={() => {
             if (phone) putKeysAway();
@@ -604,6 +555,9 @@ export function MiniComposer({
   off: held = false,
   placeholder: words,
   locked = false,
+  followRecipients,
+  kept,
+  refusal,
   onOpen,
 }: {
   to: string;
@@ -612,21 +566,30 @@ export function MiniComposer({
   /** Write a follow-up under a sent message; Write to your guests otherwise. */
   placeholder?: string | undefined;
   locked?: boolean;
+  followRecipients?: number | undefined;
+  /** A returned follow-up's words, shown in the off field once nobody is left to send them to (ux, #180221). */
+  kept?: string | undefined;
+  refusal?: string | undefined;
   onOpen: (picking: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const off = held || reason != null;
+  const shown = keptFollowUp(followRecipients, kept);
+  const unavailable = followRecipients === 0 ? t('eventMessages.noRecipientsLeft') : undefined;
+  const off = held || reason != null || unavailable != null;
   const placeholder = words ?? t('eventMessages.writeToGuests');
+  const toWord = t('eventMessages.to');
 
   return (
     <View style={styles.mini}>
       {reason != null && <WhyNot words={reason} />}
-      <View style={styles.miniTo}>
-        <Text size={13.5} weight="semibold" style={styles.secondary}>
-          {t('eventMessages.to')}
-        </Text>
-        <ToChip text={to} off={off} locked={locked} onPress={() => onOpen(true)} />
-      </View>
+      {refusal != null && <ReadOutAlertLine text={refusal} testID="messages.followRefused" />}
+      <MiniTo toWord={toWord}>
+        {locked ? (
+          <ToChip text={to} toWord={toWord} />
+        ) : (
+          <ToChip text={to} toWord={toWord} off={off} onPress={() => onOpen(true)} />
+        )}
+      </MiniTo>
       <View style={styles.miniRow}>
         <Pressable
           onPress={off ? undefined : () => onOpen(false)}
@@ -634,15 +597,37 @@ export function MiniComposer({
           style={({ pressed }) => [styles.miniField, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel={reason == null ? placeholder : `${placeholder}, ${reason}`}
+          accessibilityHint={unavailable}
+          accessibilityValue={shown == null ? undefined : { text: shown }}
           accessibilityState={{ disabled: off }}
           testID="messages.mini"
         >
-          <Text size={16} weight="medium" accessible={false} style={styles.placeholder}>
-            {placeholder}
-          </Text>
+          {refusal != null && shown != null ? (
+            <Text size={16} accessible={false} style={styles.kept} testID="messages.mini.kept">
+              {shown}
+            </Text>
+          ) : (
+            <Text
+              size={16}
+              weight="medium"
+              accessible={false}
+              numberOfLines={shown == null ? undefined : 1}
+              style={styles.placeholder}
+            >
+              {shown ?? placeholder}
+            </Text>
+          )}
         </Pressable>
         <SendButton on={false} why={reason} testID="messages.mini.send" />
       </View>
+      {followRecipients != null && (
+        <View style={styles.miniFollow} testID="messages.mini.follow">
+          <MessageGlyph name="group" size={15} ink={INK2} weight={2.1} />
+          <Text size={13.5} weight="medium" style={[styles.secondary, styles.grow]}>
+            {unavailable ?? t('eventMessages.followLine', { count: followRecipients })}
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -713,21 +698,9 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorAccent,
   },
   sendOff: { backgroundColor: tokens.colorInsetBorder },
-  toChip: {
-    minHeight: tokens.sizeHit,
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    flexShrink: 1,
-    gap: tokens.spaceXs,
-    paddingLeft: 14,
-    paddingRight: tokens.spaceLg,
-    borderRadius: 22,
-    backgroundColor: tokens.colorAccentTint,
-  },
   head: { gap: tokens.spaceSm },
   headRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
-  toWord: { minWidth: 24, minHeight: tokens.sizeHit, justifyContent: 'center' },
+  toWord: { minWidth: 24, flexShrink: 0, minHeight: tokens.sizeHit, justifyContent: 'center' },
   nobody: {
     flexShrink: 1,
     minHeight: tokens.sizeHit,
@@ -779,9 +752,10 @@ const styles = StyleSheet.create({
     ...tokens.elevationNative.popover.ios,
     elevation: tokens.elevationNative.popover.android.elevation,
   },
-  miniTo: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   miniRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   miniField: { flex: 1, minHeight: tokens.sizeHit, justifyContent: 'center' },
+  kept: { paddingVertical: 11, lineHeight: 16 * 1.4 },
+  miniFollow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   whyNot: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   whyMark: { paddingTop: 2 },
   whyWords: { flex: 1, lineHeight: 14 * 1.4 },

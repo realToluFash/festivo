@@ -28,7 +28,7 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { useOffline } from '../../../offline.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { outsideOn, useSession } from '../../../session.ts';
-import { measureSaveBar, observeSaveBar } from './costSaveBar.ts';
+import { measureSaveBar, observeSaveBar, revealCostField } from './costSaveBar.ts';
 import {
   type CostRow,
   type Left,
@@ -324,7 +324,7 @@ function Costs({
     if (target == null) return;
     measureSaveBar(form.current, bar.current);
     target.focus({ preventScroll: true });
-    (target.closest('.mcost-field') ?? target).scrollIntoView?.({ block: 'nearest' });
+    keepClearOfBar(target);
   });
 
   function type(row: CostRow, value: string) {
@@ -648,7 +648,7 @@ function CostLine({
           </div>
         </div>
         {error != null && (
-          <p id={`${id}-error`} className="desk-error">
+          <p id={`${id}-error`} className="desk-error mcost-error">
             <Glyph name="alert" size={15} weight={2.2} />
             {error}
           </p>
@@ -659,5 +659,6 @@ function CostLine({
 }
 
 function keepClearOfBar(target: Element) {
-  target.closest('.mcost-field')?.scrollIntoView?.({ block: 'nearest' });
+  const field = target.closest('.mcost-field');
+  if (field != null) revealCostField(field);
 }

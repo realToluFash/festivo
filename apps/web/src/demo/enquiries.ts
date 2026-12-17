@@ -622,8 +622,20 @@ export const ENQUIRIES_PAGES: readonly { name: string; states: readonly DemoLink
     states: [
       { to: '/demo/today', name: 'Enterprise: Enquiries right after Events, on Today' },
       { to: '/demo/calendar', name: 'Enterprise: on the Calendar' },
-      { to: '/demo/today?plan=free', name: 'Free: no Enquiries, on Today' },
-      { to: '/demo/events?plan=free', name: 'Free: no Enquiries, on Events' },
+      { to: '/demo/today?plan=free', name: 'Free: Enquiries with a padlock, on Today' },
+      { to: '/demo/events?plan=free', name: 'Free: Enquiries with a padlock, on Events' },
+      {
+        to: '/demo/enquiries?plan=free',
+        name: 'Free: the Enquiries page, Available on Solo, Buy Solo (sc-181860)',
+      },
+      {
+        to: '/demo/enquiries?plan=free&billing=other',
+        name: 'Free, without billing.manage: Available on Solo, Ask an owner',
+      },
+      {
+        to: '/demo/enquiries?plan=free&sold=no',
+        name: 'Free, paid plans not sold here: Available on Solo, Talk to us',
+      },
     ],
   },
   {

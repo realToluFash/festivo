@@ -62,6 +62,8 @@ import {
   waitingLine,
   litOf,
   cancelsAway,
+  FOLLOW_REFUSED_FOCUS,
+  lastGoesAt,
 } from './messages.ts';
 import { ConversationPane, type SortKey } from './MessagesThread.tsx';
 import { answerSaid } from './messagesAnswer.ts';
@@ -220,6 +222,10 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'inviteListFailed':
     case 'inviteListFailedAgain':
       return 'preview';
+    case 'composeListFailed':
+    case 'composeListFailedAgain':
+    case 'composeListFailedNobody':
+      return 'body';
     case 'invitePreview':
     case 'invitePreviewNote':
     case 'invitePreviewSms':
@@ -259,8 +265,8 @@ export function MessagesPage({
 }) {
   const [params] = useSearchParams();
   const drafting = draftStateOf(params.get('assistant'));
-  /** sc-162660: any other `?assistant=` is the panel's own state, as on Guests, so New message's To row has Assistant before its bell. */
-  const panel = drafting == null ? params.get('assistant') : null;
+  /** sc-162660: any other `?assistant=` is the panel's own state, as on Guests; with none it is closed, so every top has Assistant before its bell as the product's does (#186389). */
+  const panel = drafting == null ? (params.get('assistant') ?? 'closed') : null;
   const [draftStart] = useState(() =>
     drafting == null ? null : draftStartOf(drafting, usedChipOf(params.get('chip'))),
   );
@@ -519,9 +525,11 @@ function Messages({
 
   const answered = useEffectEvent(() => {
     const here = inDraft(inbox);
+    const refused = lastGoesAt(inbox, 'check');
 
     act({ kind: 'go' });
-    if (here) focus('cancel');
+    if (refused) focus(FOLLOW_REFUSED_FOCUS);
+    else if (here) focus('cancel');
   });
 
   useEffect(() => {

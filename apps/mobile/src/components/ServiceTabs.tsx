@@ -5,7 +5,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { choseServiceTab, lastServiceTab } from '../kit/lastServiceTab.ts';
 import { TabCycleView } from '../../modules/screen-reader-focus/index.ts';
-import { type ServiceTabId, firstTab, serviceTabsFor, serviceTitle } from '../kit/serviceTabs.ts';
+import {
+  SERVICE_TABLET_PAGE,
+  SERVICE_TABLET_PANEL_HEADING,
+  type ServiceTabId,
+  firstTab,
+  serviceTabsFor,
+  serviceTitle,
+} from '../kit/serviceTabs.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { TAB_SIZE } from '../layout/undoBand.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -25,10 +32,11 @@ const TAB_WORD = {
 } as const;
 
 const ServiceTabsView = TabCycleView ?? View;
-const SERVICE_PAGE = 'service.phone.page';
+const PHONE_SERVICE_PAGE = 'service.phone.page';
 const TEAM_PAGE = 'service.team.page';
 const TAB_BAR = 'service.tabs';
-const PHONE_SERVICE_CYCLE = [SERVICE_PAGE, TAB_BAR] as const;
+const PHONE_SERVICE_CYCLE = [PHONE_SERVICE_PAGE, TAB_BAR] as const;
+const TABLET_SERVICE_CYCLE = [SERVICE_TABLET_PAGE, TAB_BAR, SERVICE_TABLET_PANEL_HEADING] as const;
 const TABLET_TEAM_CYCLE = [TEAM_PAGE, TAB_BAR] as const;
 
 interface Read {
@@ -102,9 +110,14 @@ export function ServiceTabs({
     void choseServiceTab(eventId, next);
   };
 
-  const phoneCycle = TabCycleView != null && kind === 'phone' && chosen === 'service';
   const teamCycle = TabCycleView != null && kind !== 'phone' && chosen === 'team';
-  const cycle = phoneCycle ? PHONE_SERVICE_CYCLE : teamCycle ? TABLET_TEAM_CYCLE : undefined;
+  const serviceCycle =
+    TabCycleView != null && chosen === 'service'
+      ? kind === 'phone'
+        ? PHONE_SERVICE_CYCLE
+        : TABLET_SERVICE_CYCLE
+      : undefined;
+  const cycle = serviceCycle ?? (teamCycle ? TABLET_TEAM_CYCLE : undefined);
   const bar = chosen != null && (
     <TabBar
       tabs={tabs}
@@ -137,7 +150,7 @@ export function ServiceTabs({
           </View>
           {tabs.includes('service') && (
             <View
-              nativeID={phoneCycle ? SERVICE_PAGE : undefined}
+              nativeID={cycle === PHONE_SERVICE_CYCLE ? PHONE_SERVICE_PAGE : undefined}
               style={[
                 styles.page,
                 { paddingTop: insets.top },

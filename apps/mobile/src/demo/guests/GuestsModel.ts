@@ -66,6 +66,9 @@ export const LIST_STATES = [
   'draft',
   'draftPast',
   'draftPastReader',
+  'draftLoading',
+  'draftLoadingFr',
+  'draftFailedFr',
   'paused',
   'emptyDraft',
   'emptyDraftViewer',
@@ -140,6 +143,7 @@ export const GUEST_STATES = [
   'askAgain',
   'askAgainWont',
   'replyFromLink',
+  'replyFromWhatsApp',
   'receiptSending',
   'receiptSent',
   'receiptDelivered',
@@ -247,7 +251,23 @@ export const PASTED_STATES = [
   'pastedDiscard',
   'pasted250',
   'pastedRemoved',
+  'pastedOverLimit',
+  'pastedOverLimitAsk',
+  'pastedLimitRefused',
 ] as const;
+
+/** sc-181860: a pasted list past the plan limit meets the review's wall as Pick from contacts does. */
+export const PASTED_PLAN = {
+  pastedOverLimit: 'overLimit',
+  pastedOverLimitAsk: 'overLimitAsk',
+  pastedLimitRefused: 'limitRefused',
+} as const;
+
+export function pastedPlanOf(state: string | null): ReviewState | null {
+  return state != null && state in PASTED_PLAN
+    ? PASTED_PLAN[state as keyof typeof PASTED_PLAN]
+    : null;
+}
 
 export const REVIEW_STATES = [
   'review',
@@ -474,11 +494,12 @@ const PHASE_LINE: Record<Phase, string> = {
 
 export function eventOf(state: GuestsState | null): string {
   if (state === 'draft' || state === 'paused') return OWN_SAMPLE[state];
+  if (draftNoticeOf(state) != null) return OWN_SAMPLE.draft;
   if (state === 'remindPaused') return OWN_SAMPLE.paused;
   if (isIn(PAST_DRAFT_STATES, state)) return PAST_DRAFT;
   if (state === 'draftLink' || state === 'pausedLink') return OWN_SAMPLE[LINK_PHASE[state]];
   if (isIn(EMPTY_PHASE_STATES, state)) return EMPTY_PHASE[state].event;
-  if (isIn(PLAN_STATES, state)) return PLAN.ireti;
+  if (isIn(PLAN_STATES, state) || pastedPlanOf(state) != null) return PLAN.ireti;
   return WEDDING;
 }
 
@@ -1547,6 +1568,13 @@ export function guestsAt(state: GuestsState | null): SampleGuest[] {
       return swap('lucia', (g) => ({ ...g, askAgain: { kind: 'wont' } }));
     case 'replyFromLink':
       return swap('sophie', (g) => ({ ...g, via: 'emailLink' }));
+    case 'replyFromWhatsApp':
+      return GUESTS.map((g) => {
+        if (g.key === 'kwame')
+          return { ...g, kind: 'notcoming', when: TODAY, receipts: [], via: 'whatsAppButton' };
+        if (g.key === 'sophie') return { ...g, via: 'whatsAppLink' };
+        return g;
+      });
     case 'receiptSending':
     case 'receiptSent':
     case 'receiptDelivered':
@@ -1774,6 +1802,8 @@ export function guestOf(state: GuestsState | null): string | null {
     case 'languageSet':
     case 'replyFromLink':
       return 'sophie';
+    case 'replyFromWhatsApp':
+      return 'kwame';
     case 'receiptNoEmail':
     case 'conversationTold':
     case 'conversationMixed':
@@ -1832,6 +1862,13 @@ export function titleRowOf(state: GuestsState | null): { locale: 'en' | 'pt'; ex
   };
 }
 
+/** sc-185025: a Draft's notice above the list while it loads or has failed, as the app draws it, in English or in French. */
+export function draftNoticeOf(state: GuestsState | null): { locale: 'en' | 'fr' } | null {
+  if (state === 'draftLoading') return { locale: 'en' };
+  if (state === 'draftLoadingFr' || state === 'draftFailedFr') return { locale: 'fr' };
+  return null;
+}
+
 /** Whether Refreshing… is held on screen, as a cold or warm reload of a loaded list shows it (sc-71821). */
 export function refreshingAt(state: GuestsState | null): boolean {
   return state === 'refreshing' || state === 'refreshingPt';
@@ -1880,8 +1917,11 @@ export function areaStart(state: GuestsState | null): AreaStart {
     case 'changedFailed':
       return { ...base, looked: null, changeFails: 'failed' };
     case 'loading':
+    case 'draftLoading':
+    case 'draftLoadingFr':
       return { ...base, phase: 'loading' };
     case 'failed':
+    case 'draftFailedFr':
       return { ...base, phase: 'failed' };
     case 'offline':
     case 'offlinePt':

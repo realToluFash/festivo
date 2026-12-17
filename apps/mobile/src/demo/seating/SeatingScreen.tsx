@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useReducer, useRef } from 'react';
+import { type ComponentProps, useEffect, useEffectEvent, useReducer, useRef } from 'react';
 
 import { useShell } from '../../components/settingsShell.ts';
 import type { Shown } from '../events/EventsModel.ts';
@@ -8,9 +8,10 @@ import { type Action, reduce } from './SeatingActs.ts';
 import type { SeatingState } from './SeatingModel.ts';
 import { SeatingGuest } from './SeatingGuest.tsx';
 import { SeatingPhone } from './SeatingPhone.tsx';
+import { AssistantProvider, useAssistant } from '../assistant/AssistantState.tsx';
 import { type Seated, useSeatAssist } from '../assistant/SeatProposal.tsx';
 import { marksKey } from '../assistant/seatProposal.ts';
-import { planningOf, startOf } from './SeatingStart.ts';
+import { assistantFor, planningOf, startOf } from './SeatingStart.ts';
 import { SeatingTablet } from './SeatingTablet.tsx';
 
 const SAVE_MS = 700;
@@ -34,8 +35,17 @@ function useWait(
   }, [off, ms, go, type]);
 }
 
+/** sc-177723 #185312: companionsLeft's top carries the Assistant before the bell, closed, as the product's Seating does. */
+export function SeatingScreen(props: ComponentProps<typeof SeatingArea>) {
+  const screen = <SeatingArea {...props} />;
+  const held = useAssistant();
+  const start = held == null ? assistantFor(props.state) : null;
+
+  return start != null ? <AssistantProvider start={start}>{screen}</AssistantProvider> : screen;
+}
+
 /** Seating A in the event's frame, on sample data: nothing reaches the API, and each wait is a timer. */
-export function SeatingScreen({
+function SeatingArea({
   state,
   event,
   now,

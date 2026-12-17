@@ -128,6 +128,22 @@ final class MenuCostsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCostWithoutCurrencyIdentifiesTheCurrencyRefusalOnItsRow(): void
+    {
+        $soup = $this->onlyHere('Pepper soup');
+
+        $this->save([['dish' => $soup, 'cost' => ['amount' => '9.50']]]);
+
+        self::assertSame(422, $this->statusCode());
+        $violations = Type\vec(Type\shape(['propertyPath' => Type\string(), 'code' => Type\string()], true))->coerce($this->last()['violations'] ?? []);
+        self::assertSame(
+            [['costs.0.cost', 'cost_currency_required']],
+            Vec\map($violations, static fn (array $one): array => [$one['propertyPath'], $one['code']]),
+        );
+        self::assertNull($this->dishNamed('Pepper soup')['cost']);
+    }
+
+    #[Test]
     public function aCostInTheCurrencyTheEventHadIsRefusedNamingTheNewOne(): void
     {
         $soup = $this->onlyHere('Pepper soup');

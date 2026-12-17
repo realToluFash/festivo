@@ -7,6 +7,7 @@ import { type SampleEvent, ORGANISATION } from './events.ts';
 import { type Offer, type Phase, LW, costOf, hostTyped, lw } from './makeLive.ts';
 import { MW } from './messagesWords.ts';
 import { rosterStoppedWhen } from './rosterStopped.ts';
+import { RemindersTickBox } from './RemindersTick.tsx';
 import { refusalWords } from './sendingStopped.ts';
 import { StoppedNotice, StoppedRefusal } from './SendingStopped.tsx';
 import './messagesWaits.css';
@@ -51,6 +52,7 @@ export function MakeLiveAsk({
   const [typed, setTyped] = useState('');
   const [blank, setBlank] = useState(first.at === 'ask' && first.blank);
   const [refusals, setRefusals] = useState(0);
+  const [ticked, setTicked] = useState(false);
   const asking = phase.at === 'ask' || phase.at === 'making';
   const told = phase.at === 'told' ? phase.why : null;
   const busy = phase.at === 'making' || phase.at === 'sending';
@@ -157,6 +159,14 @@ export function MakeLiveAsk({
                 </p>
               ))}
               {cost.reminders != null && <p className="ml-credits">{cost.reminders}</p>}
+              {cost.tick != null && (
+                <RemindersTickBox
+                  tick={cost.tick}
+                  ticked={ticked}
+                  onTick={setTicked}
+                  disabled={phase.at === 'sending'}
+                />
+              )}
             </div>
           )
         ))}

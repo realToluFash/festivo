@@ -17,26 +17,35 @@ use App\Domain\Guest\Reply\GuestAskAgain;
 use App\Domain\Menu\Pick\GuestMenu;
 use App\Domain\Menu\Pick\MealPicks;
 use App\Domain\Menu\Pick\ServedMeals;
+use App\Domain\Messaging\GuestMessages\GuestMessageLooks;
+use App\Domain\Messaging\GuestMessages\GuestPageMessages;
+use App\Domain\Messaging\GuestMessages\GuestPageMessageSender;
+use App\Domain\Messaging\GuestMessages\GuestPageWriting;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\RunOfShow\GuestProgramme;
 use App\Domain\Seating\SharedSeats;
 use App\Entity\Guest;
+use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\GuestPagePhase;
 use App\Enum\GuestReply;
 use App\Enum\GuestReplySource;
 use App\Enum\WhatsAppConsentSource;
+use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Policy\PublicAccess;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
 use App\Locale\SupportedLocales;
 use App\Realtime\SubscriberTokenIssuer;
 use App\Repository\GuestRepository;
+use DateTimeInterface;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -66,6 +75,12 @@ final readonly class GuestPageController
         private ServedMeals $servedMeals,
         private WhatsAppConsents $whatsAppConsents,
         private GuestAskAgain $guestAskAgain,
+        private GuestPageMessages $guestPageMessages,
+        private GuestPageMessageSender $guestPageMessageSender,
+        private GuestMessageLooks $guestMessageLooks,
+        private MembershipDirectoryInterface $membershipDirectory,
+        private Security $security,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -75,6 +90,35 @@ final readonly class GuestPageController
     public function page(Request $request): JsonResponse
     {
         return $this->answered($this->guest($request));
+    }
+
+    #[Route('/api/guest-links/messages', name: 'guest_links_messages_send', methods: ['POST'])]
+    #[PublicAccess]
+    public function sendMessage(Request $request): JsonResponse
+    {
+        $body = Input::body($request, Type\shape(['token' => Type\string(), 'body' => Type\string()]));
+        $message = $this->guestPageMessageSender->send($body['token'], $body['body']);
+
+        return new JsonResponse([
+            'id' => $message->getId()->toRfc4122(),
+            'receivedAt' => $message->getReceivedAt()->format(DateTimeInterface::ATOM),
+        ], Response::HTTP_CREATED);
+    }
+
+    #[Route('/api/guest-links/messages/seen', name: 'guest_links_messages_seen', methods: ['POST'])]
+    #[PublicAccess]
+    public function seen(Request $request): Response
+    {
+        $body = Input::body($request, Type\shape(['token' => Type\string(), 'messages' => Type\vec(Type\string())]));
+        $guest = $this->invitationLinks->guestFor($body['token']) ?? throw ApiException::notFound('access.not_found');
+        $event = $guest->getEvent();
+        $user = $this->security->getUser();
+
+        if (!$user instanceof User || null === $this->membershipDirectory->grantsOnEvent($user, $event->getOrganisation()->getId(), $event->getId())) {
+            $this->guestMessageLooks->record($guest, $body['messages']);
+        }
+
+        return new Response(status: Response::HTTP_NO_CONTENT);
     }
 
     /** `emailLink` is true for a reply confirmed from one of the invitation email's answer links (sc-1291), which the host's list names. `whatsApp` is the ticked Send me updates on WhatsApp, with its words as shown (sc-3950), recorded only once the answer is: a refused send records no agreement. Refused 422 for an answer the page does not offer, for WhatsApp words left out, a place that is not the guest's, or one sent as unnamed that has a name (sc-48740), or a need it does not know (sc-3778), and 422 `guest_not_household` for `coming` false from a guest not invited as a household (sc-5223), 409 `event_paused` or `event_concluded` by the event's phase, and 409 `replies_closed` from the start; answers the page as it now stands. */
@@ -217,6 +261,7 @@ final readonly class GuestPageController
         return new JsonResponse([
             'guest' => [
                 'fullName' => $guest->getFullName(),
+                'greetAs' => $guest->getGreetAs(),
                 'reply' => null === $reply || GuestReply::NoReply === $reply || null === $repliedAt ? null : [
                     'answer' => $reply->value,
                     'at' => $repliedAt->setTimezone($zone)->format(\DATE_ATOM),
@@ -261,6 +306,9 @@ final readonly class GuestPageController
             'whatsApp' => ['offered' => $this->whatsAppConsents->offered($guest)],
             'checkInCode' => $this->checkInCodes->of($guest),
             'programme' => $this->guestProgramme->of($event, $phase),
+            'canWrite' => GuestPageWriting::allowed($guest, $this->clock->now()),
+            'hostMessages' => $this->guestPageMessages->of($guest),
+            'guestMessages' => $this->guestPageMessages->sentBy($guest),
             'meals' => [
                 'you' => $guest->getId()->toRfc4122(),
                 'courses' => $this->guestMenu->menu($event),

@@ -1,4 +1,10 @@
-import { invitedGuest, invitedPlan, remindersCredits, remindersLine } from './automaticMessages.ts';
+import {
+  type RemindersTick,
+  invitedGuest,
+  invitedPlan,
+  remindersCheck,
+  remindersCredits,
+} from './automaticMessages.ts';
 import { demoWords } from './demoWords.ts';
 import { CLOCKS, sampleEvent } from './events.ts';
 import { INVITATION_NOTE, LONG_NOTE } from './guest.ts';
@@ -225,6 +231,15 @@ function countryOf(guest: OneGuest, wa: Category | undefined): string | undefine
   );
 }
 
+/** Of the guests this send invites by SMS, those with no email address, who get no reminder without SMS (sc-163997). */
+function missedOf(fresh: readonly OneGuest[], ticks: Ticks, wa: Category | undefined): number {
+  return fresh.filter((guest) => {
+    const by = byOf(guest, ticks, wa);
+
+    return by.sms && !by.whatsApp && !guest.email;
+  }).length;
+}
+
 /** What Reminders to answer would then take for the guests this send invites by SMS: one invited by WhatsApp is reminded by email (sc-5937). */
 function remindersOf(fresh: readonly OneGuest[], ticks: Ticks, wa: Category | undefined): number {
   const wedding = sampleEvent(WEDDING);
@@ -383,7 +398,9 @@ export interface InviteCheck {
   instead: string | null;
   /** Too few credits for the WhatsApp invitations (sc-3963): what waits, and email going either way. */
   waits: Waits | null;
+  /** sc-5937's line while the reminders' SMS setting is on, sc-163997's checkbox while it is off. */
   reminders: string | null;
+  tick: RemindersTick | null;
 }
 
 export interface InviteRefusal {
@@ -488,6 +505,7 @@ export function inviteCheckOf(
   balance: number,
   groups: readonly Group[] = [],
   wa?: Category,
+  remindersSms = false,
 ): InviteCheck | InviteRefusal {
   const members = membersOf(audience, groups, wa);
   const everyone = again || members.fresh.length === 0;
@@ -559,10 +577,16 @@ export function inviteCheckOf(
           : creditsLine(credits, messages, balance),
     ...reachOf(individuals, ticks, wa),
     waits: short ? waitsOf({ pills }, ticks) : null,
-    reminders:
-      on.length === 0 || (!short && credits + messages === 0)
-        ? null
-        : remindersLine(remindersOf(members.fresh, ticks, wa)),
+    ...(on.length === 0 || (!short && credits + messages === 0)
+      ? { reminders: null, tick: null }
+      : (({ line, tick }) => ({ reminders: line, tick }))(
+          remindersCheck(
+            remindersOf(members.fresh, ticks, wa),
+            missedOf(members.fresh, ticks, wa),
+            true,
+            remindersSms,
+          ),
+        )),
   };
 }
 
@@ -582,6 +606,8 @@ export interface InviteDraft {
   answers?: readonly WaLanguage[];
   /** sc-178811: the guest list did not load, and this many more Try agains fail too. */
   listFails?: number;
+  /** sc-163997: Reminders to answer by SMS is already on, so the check shows sc-5937's line and no checkbox. */
+  remindersSms?: boolean;
 }
 
 export interface InviteOut {
@@ -610,6 +636,10 @@ export const INVITE_STATES = [
   { key: 'inviteCheckAgain', name: 'The check, Send again chosen' },
   { key: 'inviteCheckSeeAll', name: 'See all 87 already invited, open' },
   { key: 'inviteCheckAll', name: 'The check, everyone already invited' },
+  {
+    key: 'inviteCheckRemindersSms',
+    name: 'The check, Reminders to answer already by SMS: the line, no checkbox (sc-163997)',
+  },
   { key: 'inviteRefused', name: 'Refused, nobody can be reached' },
   { key: 'inviteCountdown', name: 'Ten seconds, an invitation' },
   { key: 'inviteSent', name: 'Where it lands: its own Invitation conversation' },
@@ -813,6 +843,8 @@ export function inviteSeedOf(state: string | null): InviteSeed | null {
       return draft({ kind: 'all' }, 'check', { ...NO_NOTE, seeAll: 'already' });
     case 'inviteCheckAll':
       return draft(guestAudience('emeka'), 'check');
+    case 'inviteCheckRemindersSms':
+      return draft(NOT_YET_INVITED, 'check', { ...WITH_NOTE, remindersSms: true });
     case 'inviteRefused':
       return draft(guestAudience('joaquin'), 'check');
     case 'inviteCountdown':

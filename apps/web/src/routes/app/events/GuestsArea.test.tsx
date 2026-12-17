@@ -219,6 +219,7 @@ function addButton(): HTMLElement {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('Guests (sc-1468)', () => {
@@ -1543,6 +1544,160 @@ it.each(['Add guest', 'Edit'])(
 );
 
 describe('A guest’s details, and correcting them (sc-3773)', () => {
+  const erasedPlace = { fullName: 'Erased guest', erased: true };
+  const namedPlace = { fullName: 'Obi Eze', erased: false };
+
+  it.each([
+    {
+      label: 'an erased household',
+      places: [erasedPlace, erasedPlace, erasedPlace],
+      erasedAt: '2026-11-05T14:20:07+00:00',
+      expected: '3 companions · 0 of 3 named',
+    },
+    {
+      label: 'a companion erased on their own',
+      places: [namedPlace, { fullName: '   ' }, erasedPlace],
+      expected: '3 companions · 1 of 3 named',
+    },
+    {
+      label: 'names still present during erasure',
+      places: [namedPlace, { fullName: 'Ada Eze' }, { fullName: '' }],
+      expected: '3 companions · 2 of 3 named',
+    },
+    {
+      label: 'a single erased place',
+      places: [erasedPlace],
+      expected: '1 companion · 0 of 1 named',
+    },
+  ])('matches the companion count in the row and details for $label (sc-184191)', async (test) => {
+    const companions = test.places.map((place, index) => ({
+      id: `c_${index + 1}`,
+      state: 'coming',
+      coming: true,
+      namedByGuest: false,
+      ...place,
+    }));
+    const holder =
+      test.erasedAt == null ? NGOZI : guest('g_1', 'Erased guest', { reply: 'coming' });
+    signedIn();
+    await onGuests({
+      'GET /api/events/ev_1/guests': () => json(listOf([{ ...holder, companions }])),
+      'GET /api/events/ev_1/guests/g_1': () =>
+        tagged({ ...DETAILS, ...holder, companions, erasedAt: test.erasedAt }, '"1"'),
+    });
+
+    const row = await screen.findByRole('link', {
+      name: (_, link) => link.getAttribute('data-focus') === 'row:g_1',
+    });
+    expect(row.textContent).toContain(test.expected);
+    fireEvent.click(row);
+    const heading = await screen.findByRole('heading', { level: 2, name: holder.fullName });
+    const details = within(heading.closest('.gs-guest') as HTMLElement);
+    expect(details.getByText(test.expected)).toBeDefined();
+    if (test.erasedAt != null) expect(details.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(details.queryAllByText('Erased guest', { selector: '.desk-row-name' })).toHaveLength(
+      companions.filter((place) => 'erased' in place && place.erased).length,
+    );
+  });
+
+  const companionPlaces = [namedPlace, { fullName: '   ', erased: false }, erasedPlace].map(
+    (place, index) => ({
+      id: `c_${index + 1}`,
+      state: 'coming',
+      coming: true,
+      namedByGuest: false,
+      ...place,
+    }),
+  );
+
+  it('keeps an erased place empty and retains its ID through save and reopening (sc-185659)', async () => {
+    let companions = companionPlaces.map((place) =>
+      place.erased === true ? { ...place, fullName: 'Old name' } : place,
+    );
+    const answers = {
+      'GET /api/events/ev_1/guests': () => json(listOf([{ ...NGOZI, companions }])),
+      'GET /api/events/ev_1/guests/g_1': () => tagged({ ...DETAILS, companions }, '"1"'),
+      'PUT /api/events/ev_1/guests/g_1': () => {
+        companions = [...companions, { ...companions[1]!, id: 'c_4', fullName: '' }];
+
+        return tagged({ ...DETAILS, companions }, '"2"');
+      },
+    };
+    const sent = await editNgozi(answers);
+    const edit = within(column());
+    const erased = edit.getByPlaceholderText<HTMLInputElement>('Erased guest');
+
+    expect(erased.readOnly).toBe(true);
+    expect(erased.value).toBe('');
+    expect(edit.queryByDisplayValue('Old name')).toBeNull();
+    expect(edit.getByRole('button', { name: 'Remove Erased guest' })).toBeDefined();
+    fireEvent.change(erased, { target: { value: 'Ada' } });
+    expect(erased.value).toBe('');
+    expect(edit.getByText('1 of 3 named')).toBeDefined();
+    fireEvent.click(edit.getByRole('button', { name: 'More places' }));
+    expect(edit.getByText('1 of 4 named')).toBeDefined();
+    fireEvent.click(edit.getByRole('button', { name: 'Save' }));
+
+    const reopen = await within(column()).findByRole('button', { name: 'Edit' });
+    expect(
+      within(column()).getByText('Erased guest', { selector: '.desk-row-name' }),
+    ).toBeDefined();
+    expect(puts(sent)[0]?.body).toMatchObject({
+      companions: [
+        { id: 'c_1', fullName: 'Obi Eze' },
+        { id: 'c_2', fullName: null },
+        { id: 'c_3', fullName: null },
+        { id: null, fullName: null },
+      ],
+    });
+    fireEvent.click(reopen);
+    expect(within(column()).getByPlaceholderText<HTMLInputElement>('Erased guest').value).toBe('');
+    expect(within(column()).getByText('1 of 4 named')).toBeDefined();
+  });
+
+  it('counts a companion whose name is still present during erasure (sc-185659)', async () => {
+    const companions = companionPlaces.map((place) =>
+      place.erased === true ? { ...place, fullName: 'Ada Eze', erased: false } : place,
+    );
+
+    await editNgozi({
+      'GET /api/events/ev_1/guests/g_1': () => tagged({ ...DETAILS, companions }, '"1"'),
+    });
+
+    expect(within(column()).getByText('2 of 3 named')).toBeDefined();
+    expect(within(column()).getByDisplayValue<HTMLInputElement>('Ada Eze').readOnly).toBe(false);
+  });
+
+  it.each([
+    ['en', 'Edit', 'Erased guest', '1 of 3 named', '1 of 1 named'],
+    ['es', 'Editar', 'Invitado borrado', '1 de 3 con nombre', '1 de 1 con nombre'],
+    ['fr', 'Modifier', 'Invité effacé', 'Noms : 1 sur 3', 'Noms : 1 sur 1'],
+    ['pt', 'Editar', 'Convidado apagado', '1 de 3 com nome', '1 de 1 com nome'],
+  ])(
+    'renders the mixed and single-place counts in %s (sc-185659)',
+    async (locale, editLabel, erasedLabel, mixed, single) => {
+      for (const [companions, count] of [
+        [companionPlaces, mixed],
+        [companionPlaces.slice(0, 1), single],
+      ] as const) {
+        try {
+          await act(() => i18next.changeLanguage(locale));
+          await openNgozi({
+            'GET /api/events/ev_1/guests/g_1': () => tagged({ ...DETAILS, companions }, '"1"'),
+          });
+          fireEvent.click(within(column()).getByRole('button', { name: editLabel }));
+
+          expect(within(column()).getByText(count)).toBeDefined();
+          if (companions.length === 3)
+            expect(within(column()).getByPlaceholderText(erasedLabel)).toBeDefined();
+        } finally {
+          cleanup();
+          await act(() => i18next.changeLanguage('en'));
+        }
+      }
+    },
+  );
+
   it('opens a guest beside the list: their reply, contacts, companions and who added them', async () => {
     await openNgozi();
 
@@ -4938,17 +5093,24 @@ describe('An erased guest’s details (sc-30193)', () => {
 
   async function openErased(erasedAt = ERASED_AT, name = 'Erased guest') {
     signedIn();
+    const holder = {
+      ...ERASED,
+      fullName: name,
+      companions: NGOZI.companions.map((one) => ({ ...one, fullName: name, erased: true })),
+    };
     const sent = await onGuests({
-      'GET /api/events/ev_1/guests': () => json(listOf([{ ...ERASED, fullName: name }, AMAKA])),
-      'GET /api/events/ev_1/guests/g_1': () =>
-        tagged({ ...DETAILS, ...ERASED, fullName: name, erasedAt }, '"1"'),
+      'GET /api/events/ev_1/guests': () => json(listOf([holder, AMAKA])),
+      'GET /api/events/ev_1/guests/g_1': () => tagged({ ...DETAILS, ...holder, erasedAt }, '"1"'),
       'GET /api/orgs/org_1/their-data': () =>
         json({ erased: true, erasing: false, erasedAt, records: [], events: 0 }),
     });
-    fireEvent.click(await screen.findByRole('link', { name: new RegExp(`^${name}`, 'u') }));
+    const row = await screen.findByRole('link', {
+      name: (_, link) => link.getAttribute('data-focus') === 'row:g_1',
+    });
+    fireEvent.click(row);
     const heading = await screen.findByRole('heading', { level: 2, name });
 
-    return { sent, details: heading.closest('.gs-guest') as HTMLElement };
+    return { sent, row, details: heading.closest('.gs-guest') as HTMLElement };
   }
 
   it('says when they were erased and what stays, under their name', async () => {
@@ -4964,9 +5126,12 @@ describe('An erased guest’s details (sc-30193)', () => {
   it('says a la for an erasure at one o’clock, in Spanish', async () => {
     await i18next.changeLanguage('es');
     try {
-      const { details } = await openErased('2026-11-05T01:05:07+00:00', 'Invitado borrado');
+      const { details, row } = await openErased('2026-11-05T01:05:07+00:00', 'Invitado borrado');
 
       expect(within(details).getByText(/^Datos borrados el .+ a la 01:05 UTC\./u)).toBeDefined();
+      const summary = '3 acompañantes · 0 de 3 con nombre';
+      expect(row.textContent).toContain(summary);
+      expect(within(details).getByText(summary)).toBeDefined();
     } finally {
       await i18next.changeLanguage('en');
     }
@@ -5035,7 +5200,12 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     });
   }
 
-  function removalLayout(target: string, content: { top: number; height: number }, docked = true) {
+  function removalLayout(
+    target: string,
+    content: { top: number; height: number },
+    docked = true,
+    headingHeight = 55,
+  ) {
     const dockTop = 256 - 10 - 128;
     let scroll = 0;
     const computedStyle = window.getComputedStyle.bind(window);
@@ -5052,8 +5222,13 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     ) {
       const top = content.top - scroll;
       if (this.matches('.gm-dock')) return new DOMRect(10, dockTop, 300, 128);
-      if (this.matches('.gs-card-inner > :first-child')) return new DOMRect(10, top + 18, 200, 28);
-      if (this.matches('.gs-card-inner .desk-step')) return new DOMRect(10, top + 86, 110, 44);
+      if (this.matches('.gs-says')) return new DOMRect(10, top + 18, 200, headingHeight);
+      if (this.matches('.gs-card-inner .desk-step')) {
+        return new DOMRect(10, top + 18 + headingHeight + 13, 110, 44);
+      }
+      if (target === '.gs-none' && this.matches('.gs-none h2')) {
+        return new DOMRect(10, top, 280, headingHeight);
+      }
       if (this.matches(target)) return new DOMRect(10, top, 300, content.height);
 
       return new DOMRect();
@@ -5063,13 +5238,19 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
   }
 
   it.each([
-    { everyone: true, docked: true, contentTop: -196, moves: true },
-    { everyone: false, docked: true, contentTop: -120, moves: true },
-    { everyone: false, docked: true, contentTop: -20, moves: false },
-    { everyone: false, docked: false, contentTop: -120, moves: false },
+    { everyone: true, docked: true, contentTop: -196, pixelRatio: 1, moves: true },
+    { everyone: true, docked: true, contentTop: -149.875, pixelRatio: 1, moves: true },
+    { everyone: false, docked: true, contentTop: -120, pixelRatio: 1, moves: true },
+    { everyone: false, docked: true, contentTop: -51.875, pixelRatio: 1, moves: true },
+    { everyone: false, docked: true, contentTop: -51, pixelRatio: 1, moves: false },
+    { everyone: false, docked: true, contentTop: -51.625, pixelRatio: 2, moves: true },
+    { everyone: false, docked: true, contentTop: -51.5, pixelRatio: 2, moves: false },
+    { everyone: false, docked: true, contentTop: -20, pixelRatio: 1, moves: false },
+    { everyone: false, docked: false, contentTop: -120, pixelRatio: 1, moves: false },
   ])(
-    'reveals removed list content only past its end (everyone: $everyone, docked: $docked, top: $contentTop)',
-    async ({ everyone, docked, contentTop, moves }) => {
+    'reveals removed list content only past its end (everyone: $everyone, docked: $docked, top: $contentTop, DPR: $pixelRatio)',
+    async ({ everyone, docked, contentTop, pixelRatio, moves }) => {
+      vi.stubGlobal('devicePixelRatio', pixelRatio);
       await selecting({
         'POST /api/events/ev_1/guests/removals': () =>
           json({
@@ -5097,9 +5278,10 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
         ? screen.getByText('No guests yet').closest<HTMLElement>('.gs-card')!
         : [...document.querySelectorAll<HTMLElement>('.gs-list .gs-row')].at(-1)!;
       if (everyone) {
+        const heading = within(target).getByText('No guests yet');
         const add = within(target).getByRole('button', { name: 'Add guest' });
-        expect(add.getBoundingClientRect().bottom).toBeLessThanOrEqual(dockTop);
-        expect(add.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+        expect(heading.getBoundingClientRect().top).toBe(0);
+        expect(add.getBoundingClientRect().bottom).toBe(112);
       }
       if (moves) expect(scrollBy).toHaveBeenCalledTimes(1);
       else expect(scrollBy).not.toHaveBeenCalled();
@@ -5109,6 +5291,22 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
       }
     },
   );
+
+  it('leaves eight pixels between Add guest and the dock when the empty heading fits on one line', async () => {
+    await selecting({
+      'POST /api/events/ev_1/guests/removals': () =>
+        json({ removal: 'rm_1', guests: 3, companions: 3, gone: 0 }),
+    });
+    const confirm = await confirmRemoval('Select all 3 shown', 3);
+    const { dockTop } = removalLayout('.gs-card.is-page', { top: -196, height: 150 }, true, 28);
+
+    fireEvent.click(confirm);
+    const heading = await screen.findByText('No guests yet');
+    const card = heading.closest<HTMLElement>('.gs-card')!;
+    const add = within(card).getByRole('button', { name: 'Add guest' });
+    expect(heading.getBoundingClientRect().top).toBeGreaterThan(0);
+    expect(add.getBoundingClientRect().bottom).toBe(dockTop - 8);
+  });
 
   it('brings back a guest with Undo without scrolling again after a docked removal', async () => {
     let listed = grouped();
@@ -5141,33 +5339,63 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     expect(scrollBy).toHaveBeenCalledTimes(1);
   });
 
-  it('reveals the top of No guests match above the dock after removing the last group match', async () => {
-    const groupedKemi = { ...KEMI, group: { id: BRIDE.id, name: BRIDE.name } };
-    let listed = { ...listOf([NGOZI, AMAKA, groupedKemi]), groups: [BRIDE] };
-    await selecting({
-      'GET /api/events/ev_1/guests': () => json(listed),
-      'POST /api/events/ev_1/guests/removals': () => {
-        listed = { ...listOf([NGOZI, AMAKA]), groups: [BRIDE] };
+  it.each([
+    { locale: 'en', height: 101, headingHeight: 24, name: 'No guests match', clear: 'Clear' },
+    {
+      locale: 'fr',
+      height: 123,
+      headingHeight: 47,
+      name: 'Aucun invité ne correspond',
+      clear: 'Effacer',
+    },
+    {
+      locale: 'pt',
+      height: 123,
+      headingHeight: 47,
+      name: 'Nenhum convidado corresponde',
+      clear: 'Limpar',
+    },
+  ])(
+    'reveals the full $locale No guests match heading in a $height px panel above the dock',
+    async ({ locale, height, headingHeight, name, clear }) => {
+      const groupedKemi = { ...KEMI, group: { id: BRIDE.id, name: BRIDE.name } };
+      let listed = { ...listOf([NGOZI, AMAKA, groupedKemi]), groups: [BRIDE] };
+      await selecting({
+        'GET /api/events/ev_1/guests': () => json(listed),
+        'POST /api/events/ev_1/guests/removals': () => {
+          listed = { ...listOf([NGOZI, AMAKA]), groups: [BRIDE] };
 
-        return json({ removal: 'rm_1', guests: 1, companions: 0, gone: 0 });
-      },
-    });
-    fireEvent.click(
-      within(screen.getByRole('group', { name: 'Groups' })).getByRole('button', {
-        name: BRIDE.name,
-      }),
-    );
-    const confirm = await confirmRemoval('Select the 1 shown', 1);
-    const { dockTop, scrollBy } = removalLayout('.gs-none', { top: -196, height: 52 });
+          return json({ removal: 'rm_1', guests: 1, companions: 0, gone: 0 });
+        },
+      });
+      fireEvent.click(
+        within(screen.getByRole('group', { name: 'Groups' })).getByRole('button', {
+          name: BRIDE.name,
+        }),
+      );
+      const confirm = await confirmRemoval('Select the 1 shown', 1);
+      const { dockTop, scrollBy } = removalLayout(
+        '.gs-none',
+        { top: 0.125 - height, height },
+        true,
+        headingHeight,
+      );
 
-    fireEvent.click(confirm);
-    const heading = await screen.findByRole('heading', { name: 'No guests match' });
-    const panel = heading.closest('.gs-none')!;
-    const { top } = panel.getBoundingClientRect();
-    expect(top).toBeGreaterThanOrEqual(0);
-    expect(top).toBeLessThan(dockTop);
-    expect(scrollBy).toHaveBeenCalledTimes(1);
-  });
+      try {
+        await act(() => i18next.changeLanguage(locale));
+        fireEvent.click(confirm);
+        const heading = await screen.findByRole('heading', { name });
+        const panel = heading.closest<HTMLElement>('.gs-none')!;
+        expect(panel.getBoundingClientRect().top).toBe(0);
+        expect(heading.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+        expect(heading.getBoundingClientRect().bottom).toBeLessThanOrEqual(dockTop);
+        expect(within(panel).getByRole('button', { name: clear })).toBeDefined();
+        expect(scrollBy).toHaveBeenCalledTimes(1);
+      } finally {
+        await act(() => i18next.changeLanguage('en'));
+      }
+    },
+  );
 
   it('gives each guest’s row a box, none to a companion’s, and counts only those shown in Select all', async () => {
     await selecting();
@@ -5504,7 +5732,11 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
   });
 
   it('keeps guests ticked and sends nothing when they or their companions have arrived', async () => {
-    const arrived = { ...KEMI, arrival: { at: '2030-11-14T15:10:00Z', by: 'Door' } };
+    const arrived = {
+      ...KEMI,
+      reply: 'coming' as const,
+      arrival: { at: '2030-11-14T15:10:00Z', by: 'Door' },
+    };
     const withArrival = {
       ...NGOZI,
       companions: NGOZI.companions.map((companion, index) =>
@@ -5521,11 +5753,13 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
 
     fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
 
-    await waitFor(() => expect(said()[0]).toBe('Nothing removed.'));
-    expect(screen.getByText('Kemi Bello has arrived, so they stay on the list.')).toBeDefined();
-    expect(
-      screen.getByText('A companion of Ngozi Eze has arrived, so they stay on the list.'),
-    ).toBeDefined();
+    await waitFor(() =>
+      expect(said()).toEqual([
+        'Nothing removed.',
+        'Kemi Bello has arrived, so they stay on the list.',
+        'A companion of Ngozi Eze has arrived, so they stay on the list.',
+      ]),
+    );
     expect(box('Select Ngozi Eze').checked).toBe(true);
     expect(box('Select Kemi Bello').checked).toBe(true);
     expect(box('Select Chief Amaka Obi').checked).toBe(false);
@@ -5567,21 +5801,28 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
 
   it('shows quiet info when the removal request would leave every selected guest on the list', async () => {
     await selecting({
+      'GET /api/events/ev_1/guests': () =>
+        json({ ...listOf([NGOZI, AMAKA, { ...KEMI, reply: 'coming' }]), groups: [BRIDE] }),
       'POST /api/events/ev_1/guests/removals': () =>
         problem('guest_arrived', 409, {
-          stayed: [{ id: KEMI.id, fullName: KEMI.fullName, why: 'arrived' }],
+          stayed: [
+            { id: NGOZI.id, fullName: NGOZI.fullName, why: 'companionArrived' },
+            { id: KEMI.id, fullName: KEMI.fullName, why: 'arrived' },
+          ],
         }),
     });
+    fireEvent.click(box('Select Ngozi Eze'));
     fireEvent.click(box('Select Kemi Bello'));
     fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
     fireEvent.click(
-      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove 1' }),
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove 2' }),
     );
 
     await waitFor(() =>
       expect(said()).toEqual([
         'Nothing removed.',
         'Kemi Bello has arrived, so they stay on the list.',
+        'A companion of Ngozi Eze has arrived, so they stay on the list.',
       ]),
     );
     expect(box('Select Kemi Bello').checked).toBe(true);
@@ -5596,8 +5837,9 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
       expect(said()).toEqual([
         'No se ha quitado a nadie.',
         'Kemi Bello ya ha llegado, así que se queda en la lista.',
+        i18next.t('guestSelect.staysCompanion', { name: NGOZI.fullName }),
       ]);
-      expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(1);
+      expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2);
       expect(
         document.querySelector('.gm-said .gm-line.is-quiet svg > circle[r="10"]'),
       ).not.toBeNull();
@@ -5606,15 +5848,19 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
       );
       expect(said()).toEqual([]);
       const restored = screen.getByRole('region', { name: 'Invitados seleccionados' });
-      expect(within(restored).getByText('1 seleccionado')).toBeDefined();
-      expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(1);
+      expect(within(restored).getByText('2 seleccionados')).toBeDefined();
+      expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2);
     } finally {
       await act(() => i18next.changeLanguage('en'));
     }
   });
 
-  it('clears the selection and offers Undo when the removal takes one guest and leaves another', async () => {
-    const arrived = { ...KEMI, arrival: { at: '2030-11-14T15:10:00Z', by: 'Door' } };
+  it('clears the selection and offers Undo when the removal takes one guest and leaves others', async () => {
+    const arrived = {
+      ...KEMI,
+      reply: 'coming' as const,
+      arrival: { at: '2030-11-14T15:10:00Z', by: 'Door' },
+    };
     await selecting({
       'GET /api/events/ev_1/guests': () =>
         json({ ...listOf([NGOZI, AMAKA, arrived]), groups: [BRIDE] }),
@@ -5624,24 +5870,29 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
           guests: 1,
           companions: 0,
           gone: 0,
-          stayed: [{ id: KEMI.id, fullName: KEMI.fullName, why: 'arrived' }],
+          stayed: [
+            { id: NGOZI.id, fullName: NGOZI.fullName, why: 'companionArrived' },
+            { id: KEMI.id, fullName: KEMI.fullName, why: 'arrived' },
+          ],
         }),
     });
     fireEvent.click(box('Select Chief Amaka Obi'));
+    fireEvent.click(box('Select Ngozi Eze'));
     fireEvent.click(box('Select Kemi Bello'));
     fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
     fireEvent.click(
-      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove 1' }),
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove 2' }),
     );
 
     await waitFor(() =>
       expect(said()).toEqual([
         '1 guest removed.',
-        '1 not changed: Kemi Bello has arrived.',
+        '2 not changed: Kemi Bello has arrived and a companion of Ngozi Eze has arrived.',
         'Undo puts them all back as they were.',
       ]),
     );
     expect(box('Select Kemi Bello').checked).toBe(false);
+    expect(box('Select Ngozi Eze').checked).toBe(false);
     expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
   });
 
@@ -5778,6 +6029,14 @@ describe('Keyboard focus above the Guests dock (sc-173279, sc-173674)', () => {
 
     expect(scroll).toContain('max-height: 50dvh;');
     expect(scroll).toContain('overflow-y: auto;');
+  });
+
+  it('gives the message the full row beside the glyph in the narrow dock', () => {
+    const narrow = mediaBlock('(width <= 720px)', SELECT_CSS);
+
+    expect(cssRule('.gm-dock > .gm-said .gm-line p', narrow)).toContain(
+      'flex-basis: calc(100% - 18px - var(--spaceMd));',
+    );
   });
 
   async function guests() {
@@ -7542,6 +7801,50 @@ describe('The guest list reads the seating plan (sc-4025)', () => {
 
     expect(screen.queryByText('Zara Bello')).toBeNull();
     expect(screen.getByText('Ngozi Eze')).toBeDefined();
+  });
+
+  it.each([false, true])('orders the removal result by table (mixed: %s)', async (mixed) => {
+    const arrival = { at: '2030-11-14T15:10:00Z', by: 'Door' };
+    const arrived = [NGOZI, TOLU].map((one) => ({ ...one, arrival }));
+    await seated({
+      'GET /api/events/ev_1/guests': () => json(listOf([...arrived, ZARA])),
+      'POST /api/events/ev_1/guests/removals': () =>
+        json({
+          removal: 'rm_1',
+          guests: 1,
+          companions: 0,
+          gone: 0,
+          stayed: arrived.map(({ id, fullName }) => ({ id, fullName, why: 'arrived' })),
+        }),
+    });
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Sort by' }), {
+      target: { value: 'table' },
+    });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Ngozi Eze' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Tolu Ade' }));
+    if (mixed) fireEvent.click(screen.getByRole('checkbox', { name: 'Select Zara Bello' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from the list' }));
+
+    const stays = [
+      'Tolu Ade has arrived, so they stay on the list.',
+      'Ngozi Eze has arrived, so they stay on the list.',
+    ];
+    if (mixed) {
+      const dialog = await screen.findByRole('alertdialog');
+      expect(
+        within(dialog)
+          .getAllByRole('listitem')
+          .map((one) => one.textContent)
+          .filter((one) => one?.includes('has arrived')),
+      ).toEqual(stays);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Remove 1' }));
+      await waitFor(() =>
+        expect(said()).toContain('2 not changed: Tolu Ade has arrived and Ngozi Eze has arrived.'),
+      );
+    } else {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(said()).toEqual(['Nothing removed.', ...stays]);
+    }
   });
 
   it('shows nothing about seating while the plan has nowhere to sit', async () => {

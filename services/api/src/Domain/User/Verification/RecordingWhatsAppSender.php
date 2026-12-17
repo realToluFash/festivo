@@ -24,6 +24,9 @@ final class RecordingWhatsAppSender implements WhatsAppSenderInterface, WhatsApp
     /** @var list<array{to: string, message: WhatsAppTemplateMessage, id: string}> */
     public array $templates = [];
 
+    /** @var list<array{to: string, text: string, id: string}> */
+    public array $sessionTexts = [];
+
     /** @var array<string, array<string, WhatsAppCategory>> by template, then locale; a template not named here is approved as utility in every locale */
     public array $approved = [];
 
@@ -59,6 +62,18 @@ final class RecordingWhatsAppSender implements WhatsAppSenderInterface, WhatsApp
 
         $id = 'wamid.template.' . Iter\count($this->templates);
         $this->templates[] = ['to' => $to, 'message' => $message, 'id' => $id];
+
+        return $id;
+    }
+
+    public function sendSessionText(string $to, string $text): string
+    {
+        if (Iter\contains($this->refused, $to)) {
+            throw new RuntimeException('WhatsApp refused the message.');
+        }
+
+        $id = 'wamid.session.' . Iter\count($this->sessionTexts);
+        $this->sessionTexts[] = ['to' => $to, 'text' => $text, 'id' => $id];
 
         return $id;
     }

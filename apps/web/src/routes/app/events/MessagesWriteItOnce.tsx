@@ -13,6 +13,7 @@ import {
   hasTypedBraces,
   invitationWords,
   messageSegments,
+  messageWire,
   tokenValues,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -110,7 +111,7 @@ export interface FieldHandle {
 /** The Message: typed text and chips that only Insert makes, each removed whole by one Backspace, since a chip is not editable inside. */
 export function MessageField({
   fieldRef,
-  first,
+  wire,
   editable,
   describedBy,
   invalid,
@@ -118,29 +119,40 @@ export function MessageField({
   onKeyDown,
 }: {
   fieldRef: RefObject<FieldHandle | null>;
-  first: readonly MessageSegment[];
+  wire: string;
   editable: boolean;
   describedBy: string | undefined;
   invalid: boolean;
-  onChange: (segments: MessageSegment[]) => void;
+  onChange: (wire: string) => void;
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
 }) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
-  const seeded = useRef(first);
+  const drawn = useRef<{ wire: string; t: TFunction } | null>(null);
   const toEnd = useRef(false);
 
   useLayoutEffect(() => {
     const field = box.current;
 
-    if (field == null) return;
+    if (field == null || (drawn.current?.wire === wire && drawn.current.t === t)) return;
+    drawn.current = { wire, t };
     field.replaceChildren(
-      ...seeded.current.map((part) =>
+      ...messageSegments(wire).map((part) =>
         part.kind === 'text' ? document.createTextNode(part.text) : chipOf(t, part.token),
       ),
     );
     toEnd.current = field.childNodes.length > 0;
-  }, [t]);
+    if (toEnd.current && document.activeElement === field) {
+      caretToEnd(field);
+      toEnd.current = false;
+    }
+  }, [t, wire]);
+
+  function changed(parts: MessageSegment[]): void {
+    const wire = messageWire(parts);
+    drawn.current = { wire, t };
+    onChange(wire);
+  }
 
   useImperativeHandle(fieldRef, () => ({
     insert(token: MessageToken) {
@@ -154,7 +166,7 @@ export function MessageField({
         range.deleteContents();
         range.insertNode(chip);
       } else field.append(chip);
-      onChange(read(field));
+      changed(read(field));
       field.focus();
 
       const after = document.createRange();
@@ -185,7 +197,9 @@ export function MessageField({
 
         if (!toEnd.current || field == null) return;
         toEnd.current = false;
-        queueMicrotask(() => caretToEnd(field));
+        queueMicrotask(() => {
+          if (document.activeElement === field) caretToEnd(field);
+        });
       }}
       onPaste={(event) => {
         event.preventDefault();
@@ -197,7 +211,7 @@ export function MessageField({
 
         if (field != null && now.every((part) => part.kind === 'text' && part.text.trim() === ''))
           field.replaceChildren();
-        onChange(now);
+        changed(now);
       }}
       onKeyDown={onKeyDown}
     />

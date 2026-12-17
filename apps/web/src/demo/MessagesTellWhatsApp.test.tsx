@@ -55,6 +55,7 @@ describe('Who it reached: Tell on WhatsApp at a desk (sc-115363)', () => {
 
       expect(screen.getAllByRole('link', { name: /^Tell on WhatsApp, / })).toHaveLength(5);
       expect(rowOf('Diego Herrera').queryByRole('link', { name: /Tell on WhatsApp/u })).toBeNull();
+      expect(rowOf('Diego Herrera').getByText('Stopped texts')).toBeTruthy();
       expect(rowOf('Joaquín Ruiz').queryByRole('link', { name: /Tell on WhatsApp/u })).toBeNull();
 
       const tell = rowOf('Olumide Bello').getByRole('link', { name: TELL });

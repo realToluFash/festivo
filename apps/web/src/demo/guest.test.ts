@@ -45,8 +45,8 @@ describe('the guest’s page states (sc-31306)', () => {
       'Your messages, from an email’s link (sc-3969)',
       'Your messages, from a text’s stop link (sc-3946, ux’s proposal)',
     ]);
-    expect(STATES).toHaveLength(100);
-    expect(new Set(STATES).size).toBe(100);
+    expect(STATES).toHaveLength(107);
+    expect(new Set(STATES).size).toBe(107);
     expect(STATES.every(isGuestState)).toBe(true);
     expect(LINKED.find((one) => one.to.includes('messageArrival'))?.to).toBe(
       '/demo/guest?state=messageArrival#m-3',
@@ -119,6 +119,8 @@ describe('the guest’s page states (sc-31306)', () => {
   it('shows the messages only when there are some', () => {
     expect(showsMessages(startOf('coming'))).toBe(false);
     expect(showsMessages(startOf('message'))).toBe(true);
+    expect(showsMessages(startOf('historyNoBox'))).toBe(true);
+    expect(showsMessages({ ...startOf('historyNoBox'), mine: [] })).toBe(false);
   });
 });
 

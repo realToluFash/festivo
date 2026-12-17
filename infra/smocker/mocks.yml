@@ -12,20 +12,22 @@
     path:
       matcher: ShouldMatch
       value: '/2010-04-01/Accounts/.*/Messages\.json'
-  response:
-    status: 201
-    headers:
-      Content-Type: [application/json]
-    body: >
-      {
-        "sid": "SM00000000000000000000000000000000",
-        "account_sid": "ACdevelopment00000000000000000000",
-        "status": "queued",
-        "direction": "outbound-api",
-        "num_segments": "1",
-        "error_code": null,
-        "error_message": null
-      }
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 201
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {
+          "sid": "SM{{ randNumeric 32 }}",
+          "account_sid": "ACdevelopment00000000000000000000",
+          "status": "queued",
+          "direction": "outbound-api",
+          "num_segments": "1",
+          "error_code": null,
+          "error_message": null
+        }
 
 # An unroutable number, so the failure path can be exercised deliberately.
 - request:
@@ -472,6 +474,49 @@
         Content-Type: [application/json]
       body: >
         {"data": {"id": "add_01development00000000000", "status": "active", "country_code": "{{ .Request.Body.country_code }}"}, "meta": {"request_id": "development"}}
+
+# A tax ID is held on a business of the customer's (`PaddleApi::addTaxId()`). One beginning INVALID is refused as
+# Paddle refuses a tax ID it does not recognise, naming the field; any other is accepted (sc-185057).
+- request:
+    method: POST
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/customers/[^/]+/businesses$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ if hasPrefix "INVALID" (toString .Request.Body.tax_identifier) }}
+      status: 400
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"error": {"type": "request_error", "code": "invalid_field", "detail": "Invalid request.",
+         "errors": [{"field": "tax_identifier", "message": "tax identifier is not valid"}]},
+         "meta": {"request_id": "development"}}
+      {{ else }}
+      status: 201
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "biz_01development00000000000", "status": "active", "name": {{ toJson .Request.Body.name }},
+         "tax_identifier": {{ toJson .Request.Body.tax_identifier }}}, "meta": {"request_id": "development"}}
+      {{ end }}
+
+# Removing a tax ID archives its business.
+- request:
+    method: PATCH
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/customers/[^/]+/businesses/[^/]+$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 5 }}", "status": "{{ if .Request.Body.status }}{{ .Request.Body.status }}{{ else }}active{{ end }}"},
+         "meta": {"request_id": "development"}}
 
 # A transaction: a checkout's, or an invoice issued for a contract, its grand total the first item's amount.
 # Each gets an id of its own, since contract_invoices.provider_ref and credit_pack_purchases are unique (sc-135111),

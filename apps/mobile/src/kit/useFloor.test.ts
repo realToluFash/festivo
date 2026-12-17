@@ -297,12 +297,12 @@ describe('useFloor', () => {
   it("hands back a step's kept tap, so its Undo can go with it (sc-126043)", async () => {
     held.answers = false;
 
-    const key = await useFloor('e1').tap(
+    const tap = await useFloor('e1').tap(
       { kind: 'sendBack', plateId: 'p1', reason: 'dropped' },
       { plates: { p1: 'served' } },
     );
 
-    expect(key).toBe('uuid');
+    expect(tap).toEqual({ key: 'uuid', replacedNotOn: false });
   });
 
   it('stops sending at those moments once Floor is left', async () => {

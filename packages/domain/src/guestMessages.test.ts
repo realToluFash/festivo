@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type { NotSentReason } from '@soirely/api-client';
 
 import {
+  type GuestMessageState,
   bounceKey,
+  clearRestoredFollowUp,
   closedOf,
   conversationsOf,
   creditsUseKey,
@@ -11,6 +13,7 @@ import {
   followUpBusy,
   formatReceiptMoment,
   invitationGuest,
+  listSection,
   messageDayAt,
   notSentKey,
   opensDay,
@@ -25,6 +28,25 @@ import {
   untoldKeys,
   whatsAppFailed,
 } from './guestMessages.ts';
+
+describe('clearRestoredFollowUp', () => {
+  const refusal = { body: 'Use the west gate.', words: 'Nobody left.', readAfter: 2 };
+  const refused = new Map([
+    ['first', refusal],
+    ['other', refusal],
+  ]);
+
+  it('keeps the refusal on reads started before it and on a fresh zero count', () => {
+    expect(clearRestoredFollowUp(refused, { id: 'first', followUpRecipients: 1 }, 2)).toBe(refused);
+    expect(clearRestoredFollowUp(refused, { id: 'first', followUpRecipients: 0 }, 3)).toBe(refused);
+  });
+
+  it('clears only the restored conversation when a fresh read has recipients', () => {
+    expect(clearRestoredFollowUp(refused, { id: 'first', followUpRecipients: 1 }, 3)).toEqual(
+      new Map([['other', refusal]]),
+    );
+  });
+});
 
 describe('closedOf', () => {
   const now = new Date('2026-11-25T12:00:00Z');
@@ -309,8 +331,8 @@ describe('conversationsOf', () => {
 });
 
 describe('followUpBusy', () => {
-  const sent = { state: 'sent', sending: false };
-  const busy = (newest: { state: string; sending: boolean }, count = 2) =>
+  const sent = { state: 'sent' as const, sending: false };
+  const busy = (newest: { state: GuestMessageState; sending: boolean }, count = 2) =>
     followUpBusy({ messages: Array.from({ length: count }), newest });
 
   it('is true only while a follow-up is in its ten seconds or sending', () => {
@@ -319,6 +341,17 @@ describe('followUpBusy', () => {
     expect(busy(sent)).toBe(false);
     expect(busy({ state: 'countdown', sending: false }, 1)).toBe(false);
     expect(busy({ state: 'sent', sending: true }, 1)).toBe(false);
+  });
+});
+
+describe('listSection', () => {
+  it('puts a conversation under Scheduled, Sending or Done by its newest message', () => {
+    expect(listSection({ state: 'scheduled', sending: false })).toBe('scheduled');
+    expect(listSection({ state: 'countdown', sending: false })).toBe('sending');
+    expect(listSection({ state: 'sent', sending: true })).toBe('sending');
+    expect(listSection({ state: 'sent', sending: false })).toBe('done');
+    expect(listSection({ state: 'cancelled', sending: false })).toBe('done');
+    expect(listSection(undefined)).toBe('done');
   });
 });
 

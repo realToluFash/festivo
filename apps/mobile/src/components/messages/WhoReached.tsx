@@ -1,4 +1,10 @@
-import { type AddressFix, type Show, type WhoGroup, numberFormat } from '@soirely/domain';
+import {
+  type AddressFix,
+  type Show,
+  type WhoGroup,
+  formatEventClock,
+  numberFormat,
+} from '@soirely/domain';
 import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -402,6 +408,7 @@ function Person({
   closed,
   credits,
   timeOf,
+  timeZone,
   refFor,
   actions,
 }: {
@@ -410,6 +417,7 @@ function Person({
   closed: string | null;
   credits: Credits;
   timeOf: (at: string) => string;
+  timeZone: string;
   refFor: RefFor;
   actions: RowActions;
 }) {
@@ -447,6 +455,15 @@ function Person({
                 details: [],
               }}
             />
+          )}
+          {person.pageSeenAt !== undefined && (
+            <Text size={13} wholeLines={1.4}>
+              {person.pageSeenAt === null
+                ? t('eventMessages.pageNotSeen')
+                : t('eventMessages.pageSeenAt', {
+                    time: formatEventClock(person.pageSeenAt, timeZone, currentLocale()),
+                  })}
+            </Text>
           )}
         </View>
         {person.updated.length > 0 && <UpdatedLine person={person} />}
@@ -541,6 +558,7 @@ export function WhoReached({
   status,
   rows,
   timeOf,
+  timeZone,
   refFor,
   actions,
   onFilter,
@@ -560,6 +578,7 @@ export function WhoReached({
   status: string | null;
   rows: (guestId: string, group: WhoGroup) => RowState;
   timeOf: (at: string) => string;
+  timeZone: string;
   refFor: RefFor;
   actions: RowActions;
   onFilter: () => void;
@@ -686,6 +705,7 @@ export function WhoReached({
                       closed={closed}
                       credits={credits}
                       timeOf={timeOf}
+                      timeZone={timeZone}
                       refFor={refFor}
                       actions={actions}
                     />

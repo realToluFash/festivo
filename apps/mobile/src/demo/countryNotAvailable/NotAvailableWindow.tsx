@@ -51,6 +51,7 @@ import {
   countries,
   countryNoMatch,
   forward,
+  offsetToPick,
   picked,
   rowLabel,
   scrollsToPick,
@@ -513,13 +514,17 @@ function CountryList({
 
   useEffect(() => {
     const { header: top, heading, row, list } = heights;
-    if (!toPick || placed.current || searching || row === 0 || list === 0) return undefined;
+    if (searching) {
+      placed.current = false;
+      return undefined;
+    }
+    if (!toPick || placed.current || row === 0 || list === 0) return undefined;
     const index = all.findIndex((country) => country.code === walk.country);
     if (index < 0 || walk.country === device?.code) return undefined;
     const wait = setTimeout(() => {
       placed.current = true;
-      const middle = top + heading + index * row + row / 2;
-      listRef.current?.scrollToOffset({ offset: Math.max(0, middle - list / 2), animated: false });
+      const offset = offsetToPick({ header: top, heading, row, list }, index);
+      listRef.current?.scrollToOffset({ offset, animated: false });
     }, tokens.motionFast);
 
     return () => clearTimeout(wait);

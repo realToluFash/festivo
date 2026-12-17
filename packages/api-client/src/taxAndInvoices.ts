@@ -1,3 +1,4 @@
+import { isPlan, type Plan } from './planChange.ts';
 /** What a country calls the tax on Soirely's prices (sc-3940); each client words it in the reader's language. */
 export type TaxName = 'vat' | 'gst' | 'iva' | 'sales_tax';
 
@@ -22,7 +23,7 @@ export type InvoiceFilter = 'all' | 'open' | 'paid';
 /** What an invoice is for, by the first that fits any of its items (sc-3940); `item` is the provider's own name for it, untranslated. */
 export type InvoiceWhatFor =
   | { kind: 'contract' }
-  | { kind: 'plan'; plan: 'free' | 'enterprise'; interval: 'month' | 'year' | null }
+  | { kind: 'plan'; plan: Plan; interval: 'month' | 'year' | null }
   | { kind: 'credits'; count: number }
   | { kind: 'item'; name: string };
 
@@ -59,7 +60,7 @@ function whatForOf(value: unknown): InvoiceWhatFor | null {
     case 'contract':
       return { kind: 'contract' };
     case 'plan':
-      return what.plan === 'free' || what.plan === 'enterprise'
+      return isPlan(what.plan)
         ? {
             kind: 'plan',
             plan: what.plan,

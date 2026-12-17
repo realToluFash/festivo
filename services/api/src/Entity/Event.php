@@ -51,6 +51,9 @@ class Event implements SoftDeletableInterface
     #[ORM\Column(type: Types::STRING, length: 480)]
     private string $name;
 
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $guestsCanWrite = true;
+
     #[ORM\Column(type: Types::STRING, length: 20, enumType: EventType::class)]
     private EventType $type;
 
@@ -162,6 +165,10 @@ class Event implements SoftDeletableInterface
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
     private bool $answerReminders = true;
 
+    /** Reminders to answer by SMS as well (sc-163997): off until the host ticks it, beside what the texts would spend. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $answerReminderTexts = false;
+
     /** The host's switch for Before you come's email (sc-4329): it goes only once the event is published, whatever this says. */
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
     private bool $beforeYouCome = true;
@@ -195,6 +202,16 @@ class Event implements SoftDeletableInterface
         $this->status = EventStatus::Draft;
         $this->setTimes($startsAt, $endsAt);
         $this->currency = $currency;
+    }
+
+    public function guestsCanWrite(): bool
+    {
+        return $this->guestsCanWrite;
+    }
+
+    public function setGuestsCanWrite(bool $enabled): void
+    {
+        $this->guestsCanWrite = $enabled;
     }
 
     public function getId(): Uuid
@@ -417,6 +434,16 @@ class Event implements SoftDeletableInterface
     public function setAnswerReminders(bool $on): void
     {
         $this->answerReminders = $on;
+    }
+
+    public function textsAnswerReminders(): bool
+    {
+        return $this->answerReminderTexts;
+    }
+
+    public function setAnswerReminderTexts(bool $on): void
+    {
+        $this->answerReminderTexts = $on;
     }
 
     public function sendsBeforeYouCome(): bool

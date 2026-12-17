@@ -13,6 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Row, RowList, TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
+import { BodyTitle } from '../../components/Title.tsx';
+import { PAGE_TITLE, pageTitle } from '../../components/topTitle.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -390,9 +392,9 @@ export function SeatingPhone({
         ) : (
           <>
             <View>
-              <Text size={30} weight="bold" accessibilityRole="header" style={styles.title}>
+              <BodyTitle size={PAGE_TITLE} accessibilityRole="header" style={pageTitle}>
                 {W.seating}
-              </Text>
+              </BodyTitle>
               <Text size={15} weight="medium" style={styles.secondary}>
                 {event.name || EVENT_NAME}
               </Text>

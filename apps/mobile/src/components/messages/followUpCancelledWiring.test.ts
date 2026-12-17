@@ -11,26 +11,36 @@ const between = (from: string, to: string) => {
   expect(end).toBeGreaterThan(start);
   return page.slice(start, end);
 };
-const stopped = between(
-  'const stopped = (message: GuestMessageDetails | null, id: string) => {',
-  'const overAfterMissed',
-);
+const stopped = between('const stopped = (', 'const overAfterMissed');
 const followUp = between('} else if (snapshot.follows != null) {', '} else {');
 
 describe('a Cancel that stops a follow-up shows it was cancelled, as New’s does (sc-161764)', () => {
   it('shows the banner on a phone and the line above the field on a tablet', () => {
     expect(followUp).toMatch(
-      /follows: \{ id: follows, people: followPeople \},\s*cancelled: !phone,/,
+      /follows: \{ id: follows, people: recipients \},\s*cancelled: !phone,/,
     );
     expect(followUp).toContain("if (phone) tell(t('eventMessages.cancelledBack'));");
     expect(page).toMatch(
-      /<FollowLine count=\{draft\.follows\?\.people \?\? followPeople\} \/>\s*\{draft\.cancelled === true && draft\.step\.kind === 'write' && \(\s*<StatusLine words=\{t\('eventMessages\.cancelledBack'\)\} \/>/,
+      /<FollowLine count=\{followRecipients \?\? draft\.follows\?\.people \?\? 0\} \/>\s*\{draft\.cancelled === true && draft\.step\.kind === 'write' && \(\s*<StatusLine words=\{t\('eventMessages\.cancelledBack'\)\} \/>/,
     );
   });
 
   it('shows it only once Soirely has answered the Cancel', () => {
+    expect(page).toContain(
+      'const cancel = gate.write(() => api.stopGuestMessageCountdown(event.id, id));',
+    );
     expect(page).toMatch(
-      /cancelAnswered\(\s*gate\.write\(\(\) => api\.stopGuestMessageCountdown\(event\.id, id\)\),\s*\(\) => countdownRunOut\(counting\),\s*\)\s*\.then\(\s*\(\) => stopped\(message, id\),/,
+      /cancelAnswered\(cancel, \(\) => countdownRunOut\(counting\), \{ late: \(\) => stopped\(message, id\) \}\)\s*\.then\(\s*\(\) => stopped\(message, id\),/,
+    );
+  });
+
+  it('puts it back once, also when Soirely answers yes after the Cancel stopped waiting (sc-182335)', () => {
+    expect(stopped).toMatch(
+      /\) => \{\s*if \(!firstStopped\(backInTheBoxOnce\.current, message, id\)\) return;\s*clearUnconfirmed\(id\);/,
+    );
+    expect(page).toMatch(/if \(readAsStopped\(found\)\) stopped\(message, id\);/);
+    expect(page).toMatch(
+      /if \(outcome === 'cancelled'\) \{\s*stopped\(null, id, pending\.snapshot\);/,
     );
     expect(page).toContain('onCancel={() => stopCountdown(null, pendingFollow)}');
   });
@@ -54,11 +64,27 @@ describe('a Cancel that stops a follow-up shows it was cancelled, as New’s doe
 
   it('shows no cancelled line after a Cancel that does not stop it, or after Send now’s Cancel', () => {
     expect(page).toMatch(
-      /if \(after\.stopped\) stopped\(message, id\);\s*else setMissed\(after\.missed\);/,
+      /if \(after\.stopped\) stopped\(message, id\);\s*else if \([\s\S]*?followUpCancelUnconfirmed\(counting, error\)\s*\) \{\s*cancelUnconfirmed\(snapshot, after\.missed\.tries\);\s*\} else setMissed\(after\.missed\);/,
     );
     const later = between("if (message?.goes === 'later') {", '} else if');
     expect(later).not.toMatch(/tell\(|setTold|cancelled:/);
     expect(stopped.match(/cancelled: !phone/g)).toHaveLength(1);
+  });
+});
+
+describe('a follow-up confirmed sent after the Cancel wait expires (sc-185392)', () => {
+  it('clears uncertainty and supplies the sent receipt to the list and conversation on reread', () => {
+    const reread = between('const rereadUnconfirmed =', 'const readWent =');
+    expect(reread).toMatch(
+      /else if \(outcome != null\) \{\s*clearUnconfirmed\(id\);\s*setMissed\(\{ id, line: 'went', tries: pending\.tries \}\);\s*setSent\(\(one\) => \(one\?\.id === id \? null : one\)\);\s*setNewMessages\(\(was\) => \[outcome, \.\.\.was\.filter\(\(one\) => one\.id !== id\)\]\);\s*setFollowed\(\(was\) =>\s*was\?\.of === outcome\.follows\s*\? \{ \.\.\.was, messages: was\.messages\.map\(\(one\) => \(one\.id === id \? outcome : one\)\) \}/,
+    );
+  });
+
+  it('shows the went outcome and requests its receipt when a late Cancel returns 409 sent', () => {
+    const late = between('void cancel.catch(', 'cancelAnswered(cancel,');
+    expect(late).toMatch(
+      /if \(error\.status === 404 \|\| \(error\.status === 409 && error\.problem\.state === 'cancelled'\)\) \{\s*stopped\(message, id, snapshot\);\s*\} else if \(error\.status === 409\) \{\s*clearUnconfirmed\(id\);\s*setMissed\(\{ id, line: 'went', tries: \(was\?\.id === id \? was\.tries : 0\) \+ 1 \}\);\s*readWent\(message, id\);/,
+    );
   });
 });
 

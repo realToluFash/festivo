@@ -40,6 +40,12 @@ const { MessageListRow } = await import('./MessageListRow.tsx');
 const page = readFileSync(join('src', 'components', 'messages', 'EventMessages.tsx'), 'utf8');
 const row = readFileSync(join('src', 'components', 'messages', 'MessageListRow.tsx'), 'utf8');
 
+it('allows the full Change title to wrap in the Messages list', () => {
+  expect(page).toMatch(
+    /title: messageTitle\(t, first\),\s*titleLines: first\.kind === 'change' \? 0 : 1,/,
+  );
+});
+
 function lineAccessibility(line: string, heardLine?: string) {
   rendered.texts = [];
   renderToStaticMarkup(
@@ -81,7 +87,7 @@ describe('a counting Messages row heard under TalkBack, in the app (sc-172032)',
   it('hands CountedRow the row itself, so it can ask whether focus is on it', () => {
     expect(row).toMatch(/<Row\s+ref=\{ref\}/);
     expect(page).toMatch(
-      /\{\(counting, heard, ref\) => \(\s*<MessageListRow\s+lead=\{[^\n]+\}\s+\{\.\.\.\{[^}]*\.\.\.shownAt\(counting, heard\),\s*ref,/,
+      /\{\(counting, heard, ref\) => \(\s*<MessageListRow\s+lead=\{[^\n]+\}\s+\{\.\.\.\{[^}]*\.\.\.\(unconfirmedPreview \?\? shownAt\(counting, heard\)\),\s*ref,/,
     );
   });
 

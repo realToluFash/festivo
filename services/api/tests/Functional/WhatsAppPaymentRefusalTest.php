@@ -72,7 +72,7 @@ final class WhatsAppPaymentRefusalTest extends ApiTestCase
     {
         $this->report([self::failed('wamid.1', [self::error(131042, 'Business eligibility payment issue')])], signedWith: 'a guessed secret');
 
-        self::assertSame(403, $this->client->getResponse()->getStatusCode());
+        self::assertSame(401, $this->client->getResponse()->getStatusCode());
         self::assertSame([], $this->logger->records);
     }
 

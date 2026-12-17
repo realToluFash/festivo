@@ -1,5 +1,11 @@
-import { LOCALES, formattingLocale, hostsLine } from '@soirely/domain';
+import {
+  GUEST_PAGE_MESSAGE_MAXIMUM as MESSAGE_MOST,
+  LOCALES,
+  formattingLocale,
+  hostsLine,
+} from '@soirely/domain';
 import i18next from 'i18next';
+import { inMessageOrder } from '../routes/guest/hostMessageOrder.ts';
 
 import { writtenTime } from './clock.ts';
 import { repliesOpen } from './replyClose.ts';
@@ -56,9 +62,6 @@ export const READER_ZONE = 'Europe/London';
 export const AWAY_ZONE = 'America/Sao_Paulo';
 
 export const SEND_MS = 900;
-/** A guest's message holds at most 1,000 characters, counted from 900 (pm, 7 Nov 2026). */
-export const MESSAGE_MOST = 1000;
-export const MESSAGE_COUNT_FROM = 900;
 export const HOLD_MS = 8000;
 
 export const THANK_YOU =
@@ -136,6 +139,13 @@ export const LONG_NOTE: HostNote = {
 
 export const MINE = 'Thank you! Is there a cloakroom at The Landmark?';
 export const MINE_AT = '2026-11-03T09:41:00Z';
+
+/** sc-3978 (pm, 17 Dec): the hosts' answer to MINE, sent after it, so the reopened page reads question then answer. */
+export const ANSWER: Message = {
+  id: 'm-answer',
+  at: '2026-11-03T12:05:00Z',
+  words: 'Yes, there is a cloakroom by the main doors, and it is staffed all night.',
+};
 
 export const LONG_MESSAGE =
   'Thank you so much for the invitation, and congratulations to you both! We are travelling ' +
@@ -275,12 +285,16 @@ export interface Visit {
   messages: number;
   notes: readonly HostNote[];
   followUps: readonly Message[];
+  /** sc-3978 (pm, 17 Dec): the hosts' messages sent after the guest wrote, placed with the guest's by time. */
+  later: readonly Message[];
   mine: readonly Mine[];
   draft: string;
   draftFailed: boolean;
   draftTried: boolean;
   /** sc-3978: the box to write to the hosts, gone once stopped or switched off, refused on a page already open. */
   box: 'open' | 'none' | 'refused';
+  /** sc-3978, ux's proposal on dev3's #182255: Messages with the box alone, before the hosts have written. */
+  asksFirst: boolean;
   arrival: boolean;
   /** sc-3790: the switch said once in the new language, and a choice the guest's record did not take. */
   said: number;
@@ -351,11 +365,13 @@ const BASE: Visit = {
   messages: 0,
   notes: [],
   followUps: [],
+  later: [],
   mine: [],
   draft: '',
   draftFailed: false,
   draftTried: false,
   box: 'open',
+  asksFirst: false,
   arrival: false,
   said: 0,
   unsaved: false,
@@ -693,6 +709,34 @@ const STATES = {
     name: 'A message that failed',
     starts: { ...MESSAGED, draft: MINE, draftFailed: true, want: 'sendMessage' },
   },
+  writeFirst: {
+    name: 'Nothing from the hosts yet: the box alone, before an answer',
+    starts: { asksFirst: true },
+  },
+  writeFirstSent: {
+    name: 'Nothing from the hosts yet: the guest has written first',
+    starts: { asksFirst: true, mine: [SENT_MINE] },
+  },
+  writeFirstAnswered: {
+    name: 'Nothing from the hosts yet: the box alone, after an answer',
+    starts: { asksFirst: true, recorded: COMING, view: RECORDED },
+  },
+  noteNoBox: {
+    name: 'No box: the invitation’s note alone in Messages',
+    starts: { asksFirst: true, box: 'none', notes: [INVITATION_NOTE] },
+  },
+  historyAnswered: {
+    name: 'Reopened: the guest’s question, then the hosts’ answer',
+    starts: { ...MESSAGED, mine: [SENT_MINE], later: [ANSWER] },
+  },
+  historyFollowUps: {
+    name: 'Reopened: follow-ups after the guest wrote move their message below it',
+    starts: { ...MESSAGED, mine: [SENT_MINE], followUps: FOLLOW_UPS },
+  },
+  historyNoBox: {
+    name: 'No box: the guest’s own message alone in Messages',
+    starts: { recorded: COMING, view: RECORDED, mine: [SENT_MINE], box: 'none' },
+  },
   noBox: {
     name: 'No box: stopped, or guests can’t write',
     starts: { ...MESSAGED, box: 'none' },
@@ -970,6 +1014,13 @@ export const GUEST_PAGES: readonly { name: string; states: readonly DemoLink[] }
         'noBox',
         'noBoxOpen',
         'followUps',
+        'writeFirst',
+        'writeFirstSent',
+        'writeFirstAnswered',
+        'noteNoBox',
+        'historyAnswered',
+        'historyFollowUps',
+        'historyNoBox',
       ] as const
     ).map(link),
   },
@@ -1069,24 +1120,54 @@ export interface HostEntry {
 /** The hosts' messages and their notes, newest last; a window of none is none. */
 export function hostEntries(visit: Visit): readonly HostEntry[] {
   const messages = visit.messages === 0 ? [] : MESSAGES.slice(-visit.messages);
-  const at = (message: Message): number => Date.parse(message.at);
-  const under = (message: Message): Message[] =>
-    visit.followUps.filter((one) => one.follows === message.id).sort((a, b) => at(a) - at(b));
-  const groups = [
-    ...messages.map((message) => [
-      { message, note: null },
-      ...under(message).map((one) => ({ message: one, note: null })),
-    ]),
-    ...visit.notes.map((note) => [{ message: note, note }]),
-  ];
-  const newest = (group: readonly HostEntry[]): number => at(group[group.length - 1]!.message);
+  const notes = new Map(visit.notes.map((note) => [note.id, note]));
 
-  return groups.sort((a, b) => newest(a) - newest(b)).flat();
+  return inMessageOrder([...messages, ...visit.followUps, ...visit.later, ...visit.notes]).map(
+    (message) => ({ message, note: notes.get(message.id) ?? null }),
+  );
+}
+
+const ON_ITS_WAY = '9999-12-31T23:59:59Z';
+
+export type PageEntry = { kind: 'host'; entry: HostEntry } | { kind: 'mine'; mine: Mine };
+
+/** sc-3978 (pm, 17 Dec): both sides newest last, a host message and its follow-ups placed by the group's newest; a send still on its way is last. */
+export function pageEntries(visit: Visit): readonly PageEntry[] {
+  const hosts = hostEntries(visit).map((entry) => ({
+    id: entry.message.id,
+    at: entry.message.at,
+    follows: entry.message.follows ?? null,
+    page: { kind: 'host', entry } as const,
+  }));
+  const mine = visit.mine.map((sent, index) => ({
+    id: `mine-${index}`,
+    at: sent.sent ? sent.at : ON_ITS_WAY,
+    page: { kind: 'mine', mine: sent } as const,
+  }));
+
+  return inMessageOrder<{ id: string; at: string; follows?: string | null; page: PageEntry }>([
+    ...hosts,
+    ...mine,
+  ]).map(({ page }) => page);
+}
+
+/** When the demo's next send is written: MINE_AT, or just after the newest entry so it reads last. */
+export function nextSendAt(visit: Visit): string {
+  const newest = Math.max(
+    Date.parse(MINE_AT),
+    ...hostEntries(visit).map(({ message }) => Date.parse(message.at) + 2 * 60_000),
+    ...visit.mine.map((mine) => Date.parse(mine.at) + 2 * 60_000),
+  );
+
+  return new Date(newest).toISOString().replace('.000Z', 'Z');
 }
 
 export function showsMessages(visit: Visit): boolean {
   return (
-    (visit.messages > 0 || visit.notes.length > 0) &&
+    (visit.messages > 0 ||
+      visit.notes.length > 0 ||
+      visit.mine.length > 0 ||
+      (visit.asksFirst && visit.box !== 'none')) &&
     (visit.view.kind === 'answer' || visit.view.kind === 'recorded' || visit.view.kind === 'closed')
   );
 }
@@ -1583,6 +1664,7 @@ export function codePath(size = 25, seed = 1301): string {
     .join('');
 }
 
-export function characters(words: string): number {
-  return Array.from(words).length;
-}
+export {
+  GUEST_PAGE_MESSAGE_MAXIMUM as MESSAGE_MOST,
+  codePoints as characters,
+} from '@soirely/domain';

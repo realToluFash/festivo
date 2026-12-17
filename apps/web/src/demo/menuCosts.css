@@ -270,3 +270,17 @@
     min-height: 48px;
   }
 }
+
+/* At 400% zoom (320 × 200) a sticky bar whose status wraps leaves 82 px above it, less than an input and a two-line refusal: on a short viewport the bar sits after the list instead, and covers nothing. */
+@media (height <= 30rem) {
+  .mcost-bar {
+    position: static;
+    box-shadow: none;
+  }
+
+  .mcost-field,
+  .mcost-error,
+  .mcost-field input {
+    scroll-margin-bottom: var(--spaceSm);
+  }
+}

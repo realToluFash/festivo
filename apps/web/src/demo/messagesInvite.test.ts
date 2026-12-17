@@ -37,9 +37,14 @@ import {
 import { GROUPS, chipWords, countIn, countOf, refusalOf, toLine, BOOK } from './messagesTo.ts';
 
 const ALL = { kind: 'all' } as const;
-const check = (to: Parameters<typeof inviteDraftOf>[0], again = false, ticks = INVITE_TICKS) =>
+const check = (
+  to: Parameters<typeof inviteDraftOf>[0],
+  again = false,
+  ticks = INVITE_TICKS,
+  remindersSms = false,
+) =>
   inviteCheck(
-    { to, ticks, invite: { note: '', again, wrong: false, pressed: false } },
+    { to, ticks, invite: { note: '', again, wrong: false, pressed: false, remindersSms } },
     BALANCE,
     GROUPS,
   );
@@ -107,8 +112,12 @@ describe('send invitations from the composer, the rules (sc-3971)', () => {
       whatsApp: null,
       instead: null,
       waits: null,
-      reminders:
-        'Reminders to answer then go out too. Their texts use up to about 124 credits if nobody answers.',
+      reminders: null,
+      tick: {
+        label: 'Also send Reminders to answer by SMS',
+        cost: 'Up to about 124 credits if nobody answers.',
+        missed: 'Without SMS, 1 guest with no email address will miss these reminders.',
+      },
     });
   });
 
@@ -118,7 +127,17 @@ describe('send invitations from the composer, the rules (sc-3971)', () => {
 
     if (emailOnly.kind !== 'check' || already.kind !== 'check') throw new Error('refused');
     expect(emailOnly.reminders).toBeNull();
-    expect(already.reminders).toBe(
+    expect(emailOnly.tick).toBeNull();
+    expect(already.reminders).toBeNull();
+    expect(already.tick?.cost).toBe('Up to about 124 credits if nobody answers.');
+  });
+
+  it('shows sc-5937’s line and no checkbox once Reminders to answer go by SMS (sc-163997)', () => {
+    const on = check(NOT_YET_INVITED, false, INVITE_TICKS, true);
+
+    if (on.kind !== 'check') throw new Error('refused');
+    expect(on.tick).toBeNull();
+    expect(on.reminders).toBe(
       'Reminders to answer then go out too. Their texts use up to about 124 credits if nobody answers.',
     );
   });

@@ -1,21 +1,27 @@
+import { BillingRenewalNotice } from '../components/BillingRenewalNotice.tsx';
 import { useEffect, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Card, CardStep, Dialog, OnCard, Says, type Tell } from '../components/SettingsParts.tsx';
 import { BILLING_WORDS as W, WAIT_MS, longDate, money, slowIn, waitLook } from './billing.ts';
 import { HostedStandIn, WaitInset } from './BillingStandIns.tsx';
-import { ComparePlans, PlanAsk, type PlanAskKind } from './ComparePlans.tsx';
+import { ComparePlans, PlanAsk, type PlanAskKind, PriceForAsk } from './ComparePlans.tsx';
 import {
-  CATALOGUE,
   COMPARE_WORDS,
+  NEXT_MONTH,
   NEXT_YEAR,
+  type PaidKey,
   type Period,
+  type PlanKey,
   catalogueOf,
+  cutoffText,
   houseDate,
+  renewalAfter,
 } from './comparePlans.ts';
 import { CREDITS_WORDS, type Lang } from './credits.ts';
 import { A_WORDS, shortDate } from './planBillingA.ts';
-import { type PlanChangeStart, startFor } from './planChange.ts';
+import { type Buying, type PlanChangeStart, startFor } from './planChange.ts';
+import { priceDiffers, tierOf, tieredCatalogue } from './priceTier.ts';
 
 /** Your plan on sc-3934's card, with what sc-3935 adds: Change plan, Switch to yearly, Cancel plan, the waits and the scheduled move, and the dialogs they open. */
 export function PlanChange({
@@ -31,7 +37,7 @@ export function PlanChange({
   manages: boolean;
   tell: Tell;
 }) {
-  const { currency, buyer } = from;
+  const { currency, buyer, country } = from;
   const w = A_WORDS[lang];
   const cw = CREDITS_WORDS[lang];
   const pw = COMPARE_WORDS[lang];
@@ -44,25 +50,43 @@ export function PlanChange({
   const [declined, setDeclined] = useState(start.declined);
   const [period, setPeriod] = useState(start.period);
   const [renews, setRenews] = useState(start.renews);
+  const [today, setToday] = useState(start.today);
   const [scheduled, setScheduled] = useState(start.scheduled);
+  const [renewing, setRenewing] = useState(start.renewing);
+  const [keepRefused, setKeepRefused] = useState(false);
   const [downgraded, setDowngraded] = useState(start.downgraded);
   const [compare, setCompare] = useState(start.compare);
   const [ask, setAsk] = useState(start.ask);
+  const [to, setTo] = useState<PlanKey>(start.to);
   const [talk, setTalk] = useState(start.talk);
+  const [buying, setBuying] = useState(start.buying);
   const [hosted, setHosted] = useState<'plan' | 'update' | null>(start.checkout ? 'plan' : null);
   const [said, setSaid] = useState('');
   const [now, setNow] = useState(() => Date.now());
-  const [catalogue] = useState(() => catalogueOf(start.selfServe, start.fromLine));
+  const [listed] = useState(() => catalogueOf(start.selfServe, start.fromLine));
+  const catalogue = tieredCatalogue(listed, country);
+  const [confirm, setConfirm] = useState<Buying | null>(start.confirm);
+  const [lookup, setLookup] = useState(() =>
+    start.lookup == null || from.shown == null
+      ? start.lookup
+      : { ...start.lookup, country: from.shown },
+  );
+  const [shown, setShown] = useState(
+    start.lookup == null ? (from.shown ?? start.browsed ?? country) : country,
+  );
   const planName = useRef<HTMLSpanElement>(null);
   const changePlan = useRef<HTMLButtonElement>(null);
   const keepPlan = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const current = plan === 'enterprise' ? 'enterprise' : 'free';
+  const onPlan = plan === 'free' || plan === 'confirming' ? null : plan;
+  const current = onPlan ?? 'free';
+  const onName =
+    onPlan == null ? w.free : onPlan === 'enterprise' ? w.enterprise : pw.names[onPlan];
   const planWaiting = plan === 'confirming' && planPaidAt != null;
   const pending = scheduled || yearPaidAt != null;
   const planLine = (on: Period = period, until = renews) =>
     (on === 'year' ? w.yearly : w.monthly)(
-      money(CATALOGUE.enterprise.prices[currency][on], currency, locale),
+      money(catalogue[onPlan ?? 'enterprise'].prices[currency][on], currency, locale),
       shortDate(until, locale),
     );
 
@@ -80,20 +104,29 @@ export function PlanChange({
   const focusLater = (target: () => HTMLElement | null | undefined) =>
     requestAnimationFrame(() => target()?.focus());
 
-  const openAsk = (kind: PlanAskKind) => {
+  const openAsk = (kind: PlanAskKind, target: PlanKey = 'free') => {
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setTo(target);
     setAsk(kind);
   };
 
   const closeCompare = () => {
     setCompare(false);
+    setLookup(null);
+    setShown(country);
     focusLater(() => changePlan.current);
   };
 
   const keepAsk = () => {
     setAsk(null);
     setDeclined(false);
-    focusLater(() => opener.current);
+    focusLater(() =>
+      opener.current?.isConnected
+        ? opener.current
+        : compare
+          ? document.querySelector<HTMLElement>(`[data-renewing="${to}"]`)
+          : planName.current,
+    );
   };
 
   const updateForYearly = () => {
@@ -106,20 +139,63 @@ export function PlanChange({
     const kind = ask;
     setAsk(null);
     setCompare(false);
+    setLookup(null);
     if (kind === 'upgrade') {
+      setBuying(null);
       setHosted('plan');
+    } else if (kind === 'move_up' && to !== 'free') {
+      setPlan(to);
+      setDowngraded(false);
+      setSaid(
+        `${cw.yourPlan}: ${pw.names[to]}. ${(period === 'year' ? w.yearly : w.monthly)(money(tieredCatalogue(listed, country)[to].prices[currency][period], currency, locale), shortDate(renews, locale))}.`,
+      );
+      focusLater(() => planName.current);
     } else if (kind === 'yearly') {
       setYearPaidAt(Date.now());
       setSaid(W.confirming);
       focusLater(() => planName.current);
     } else {
       setScheduled(true);
-      setSaid(pw.moving(pw.names.free, houseDate(renews, locale)));
+      setSaid(pw.moving(pw.names[to], houseDate(renews, locale)));
       focusLater(() => keepPlan.current);
     }
   };
 
+  const buy = (target: PaidKey, on: Period, seen: string) => {
+    if (tierOf(country) == null) {
+      setConfirm(null);
+      setCompare(false);
+      setLookup(null);
+      setShown(country);
+      setSaid(w.notSold);
+      focusLater(() => changePlan.current);
+      return;
+    }
+    if (priceDiffers(listed, target, on, country, seen)) {
+      setShown(seen);
+      setConfirm({ plan: target, period: on });
+      return;
+    }
+    setBuying({ plan: target, period: on });
+    setCompare(false);
+    setLookup(null);
+    setShown(country);
+    setHosted('plan');
+  };
+
+  const backToPlans = () => {
+    setConfirm(null);
+    setShown(country);
+  };
+
+  const confirmed = () => {
+    if (confirm == null) return;
+    setConfirm(null);
+    buy(confirm.plan, confirm.period, country);
+  };
+
   const closeHosted = () => {
+    if (plan !== 'confirming') setBuying(null);
     setHosted(null);
     focusLater(() => changePlan.current);
   };
@@ -133,10 +209,18 @@ export function PlanChange({
   };
 
   const planLands = () => {
-    setPlan('enterprise');
+    const bought = buying?.plan ?? 'enterprise';
+    const on = buying?.period ?? 'month';
+    const until = on === 'year' ? NEXT_YEAR : NEXT_MONTH;
+    setPlan(bought);
+    setPeriod(on);
+    setRenews(until);
+    setBuying(null);
     setPlanPaidAt(null);
     setDowngraded(false);
-    setSaid(`${cw.yourPlan}: ${W.enterprise}. ${planLine()}.`);
+    setSaid(
+      `${cw.yourPlan}: ${bought === 'enterprise' ? W.enterprise : pw.names[bought]}. ${(on === 'year' ? w.yearly : w.monthly)(money(catalogue[bought].prices[currency][on], currency, locale), shortDate(until, locale))}.`,
+    );
     focusLater(() => changePlan.current);
   };
 
@@ -144,22 +228,36 @@ export function PlanChange({
     setYearPaidAt(null);
     setPeriod('year');
     setRenews(NEXT_YEAR);
-    setSaid(`${cw.yourPlan}: ${W.enterprise}. ${planLine('year', NEXT_YEAR)}.`);
+    setSaid(`${cw.yourPlan}: ${onName}. ${planLine('year', NEXT_YEAR)}.`);
     focusLater(() => changePlan.current);
   };
 
   const keepEnterprise = () => {
     setScheduled(false);
-    setSaid(pw.kept(pw.names.enterprise));
+    setSaid(pw.kept(onName));
     focusLater(() => changePlan.current);
+  };
+
+  const keepTooLate = () => {
+    setKeepRefused(true);
+    focusLater(() => planName.current);
   };
 
   const periodEnds = () => {
     setScheduled(false);
-    setPlan('free');
-    setPeriod('month');
+    setRenewing(false);
+    setKeepRefused(false);
     setDowngraded(true);
-    setSaid(`${cw.yourPlan}: ${cw.free}. ${pw.downgraded}`);
+    if (to === 'free') {
+      setPlan('free');
+      setPeriod('month');
+      setSaid(`${cw.yourPlan}: ${cw.free}. ${pw.downgraded(pw.names.free)}`);
+    } else {
+      setPlan(to);
+      setToday(renews);
+      setRenews(renewalAfter(renews, period));
+      setSaid(`${cw.yourPlan}: ${pw.names[to]}. ${pw.downgraded(pw.names[to])}`);
+    }
     focusLater(() => changePlan.current);
   };
 
@@ -170,32 +268,51 @@ export function PlanChange({
   };
 
   const steps = manages && plan !== 'confirming' && !pending;
-  const selfServeSteps =
-    steps && plan === 'enterprise' && catalogue.enterprise.sales === 'self_serve';
+  const selfServeSteps = steps && onPlan != null && catalogue[onPlan].sales === 'self_serve';
 
   return (
     <>
       <Card>
-        <div className={ask === 'yearly' && declined ? 'cp-plan is-refused' : 'cp-plan'}>
+        <div
+          className={
+            (ask === 'yearly' || ask === 'move_up') && declined ? 'cp-plan is-refused' : 'cp-plan'
+          }
+        >
           <p className="pb-label is-on-card">{w.yourPlan}</p>
           <div className="pb-plan-name">
             <Says>
               <span ref={planName} tabIndex={-1}>
-                {plan === 'enterprise' ? w.enterprise : w.free}
+                {onName}
               </span>
             </Says>
           </div>
-          {plan === 'enterprise' && <OnCard>{planLine()}</OnCard>}
-          {downgraded && plan === 'free' && <OnCard>{pw.downgraded}</OnCard>}
-          {plan === 'enterprise' && scheduled && (
+          {onPlan != null && <OnCard>{planLine()}</OnCard>}
+          {downgraded && plan !== 'confirming' && (
+            <OnCard>{pw.downgraded(pw.names[current])}</OnCard>
+          )}
+          {onPlan != null && scheduled && (
             <div className="bl-inset cp-plan-inset">
               <Glyph name="clock" size={18} weight={2.2} />
               <div className="bl-inset-words">
-                <p>{pw.moving(pw.names.free, houseDate(renews, locale))}</p>
+                <p>{pw.moving(pw.names[to], houseDate(renews, locale))}</p>
+                {manages && to !== 'free' && !renewing && (
+                  <p>{pw.keepUntil(onName, cutoffText(renews, locale))}</p>
+                )}
+                {manages && to !== 'free' && renewing && !keepRefused && !start.late && (
+                  <p>{pw.renewingGoesAhead(pw.names[to], houseDate(renews, locale))}</p>
+                )}
+                {keepRefused && (
+                  <p role="alert">{pw.keepLate(onName, pw.names[to], houseDate(renews, locale))}</p>
+                )}
               </div>
-              {manages && (
-                <button ref={keepPlan} type="button" className="desk-text" onClick={keepEnterprise}>
-                  {pw.keep(pw.names.enterprise)}
+              {manages && !keepRefused && (!renewing || start.late) && (
+                <button
+                  ref={keepPlan}
+                  type="button"
+                  className="desk-text"
+                  onClick={renewing ? keepTooLate : keepEnterprise}
+                >
+                  {pw.keep(onName)}
                 </button>
               )}
             </div>
@@ -226,11 +343,16 @@ export function PlanChange({
                   {w.switchYearly}
                 </button>
               )}
-              {selfServeSteps && (
-                <button type="button" className="desk-step" onClick={() => openAsk('cancel')}>
+              {selfServeSteps && !renewing && (
+                <button
+                  type="button"
+                  className="desk-step"
+                  onClick={() => openAsk('cancel', 'free')}
+                >
                   {pw.cancelPlan}
                 </button>
               )}
+              {selfServeSteps && renewing && <BillingRenewalNotice line={pw.cancelRenewing} />}
             </div>
           )}
         </div>
@@ -239,9 +361,14 @@ export function PlanChange({
         {said}
       </p>
 
-      {start.selfServe && (
+      {(start.selfServe || scheduled || planWaiting) && (
         <div className="bl-demo-only">
-          <p>{W.sandbox}</p>
+          {start.selfServe && <p>{W.sandbox}</p>}
+          {scheduled && to !== 'free' && !renewing && (
+            <button type="button" className="desk-text" onClick={() => setRenewing(true)}>
+              {cutoffText(renews, locale)}: the renewal cutoff starts
+            </button>
+          )}
           {scheduled && (
             <button type="button" className="desk-text" onClick={periodEnds}>
               {longDate(renews, locale)} comes
@@ -257,7 +384,7 @@ export function PlanChange({
 
       {compare && (
         <ComparePlans
-          catalogue={catalogue}
+          catalogue={listed}
           current={current}
           meter={start.meter}
           currency={currency}
@@ -265,10 +392,36 @@ export function PlanChange({
           lang={lang}
           locale={locale}
           talk={talk}
+          billingCountry={country}
+          shown={shown}
+          onShow={setShown}
+          lookup={lookup}
+          period={onPlan == null ? start.comparePeriod : period}
+          billed={period}
+          moves={start.moves}
+          renewing={renewing && !(start.late && ask != null)}
           onTalk={setTalk}
           onUpgrade={() => openAsk('upgrade')}
-          onDowngrade={() => openAsk('downgrade')}
+          onBuy={buy}
+          onMoveUp={(target) => openAsk('move_up', target)}
+          onDowngrade={(target) => openAsk('downgrade', target)}
           onClose={closeCompare}
+        />
+      )}
+
+      {confirm != null && (
+        <PriceForAsk
+          catalogue={listed}
+          plan={confirm.plan}
+          period={confirm.period}
+          billingCountry={country}
+          shown={shown}
+          currency={currency}
+          buyer={buyer}
+          lang={lang}
+          locale={locale}
+          onBack={backToPlans}
+          onGo={confirmed}
         />
       )}
 
@@ -283,8 +436,13 @@ export function PlanChange({
           lang={lang}
           locale={locale}
           ends={renews}
+          today={today}
+          period={period}
+          to={to}
           previewed={start.previewed}
           declined={declined}
+          phase={start.phase}
+          renewing={renewing}
           onKeep={keepAsk}
           onGo={goAsk}
           onUpdate={updateForYearly}
@@ -300,8 +458,18 @@ export function PlanChange({
           onConfirm={closeHosted}
         >
           <HostedStandIn
-            hosted={{ kind: hosted }}
+            hosted={
+              hosted === 'plan'
+                ? {
+                    kind: 'plan',
+                    plan: buying?.plan ?? 'enterprise',
+                    period: buying?.period ?? 'month',
+                  }
+                : { kind: 'update' }
+            }
             currency={currency}
+            catalogue={catalogue}
+            country={country}
             locale={locale}
             onPay={planPaid}
             onFail={closeHosted}

@@ -8,6 +8,7 @@ import {
   type PickableGuest,
 } from '@soirely/api-client';
 import {
+  answerNoticeRefusal,
   type ConversationSenderChoice,
   conversationSenders,
   DELIVERY_STATE_KEY,
@@ -15,7 +16,7 @@ import {
   formatEventClock,
   matchEmailHint,
   moveSenderHint,
-  notSentOnKey,
+  conversationNoticeNotSentKey,
   receiptRowOf,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -29,8 +30,10 @@ import { currentLocale } from '../../../i18n/index.ts';
 import { newestMarkedInView } from '../../../newestInView.ts';
 import { offButton } from '../../../offButton.ts';
 import { useServerNow } from '../../../serverNow.ts';
+import { ConversationHeader } from './ConversationHeader.tsx';
 import { DeliveryMark } from './DeliveryMark.tsx';
 import { MessagesActionFailure, MessagesFailureAlert } from './MessagesActionFailure.tsx';
+import { useGuestWritingControls } from './useGuestWritingControls.tsx';
 import { useConversationMark } from './useConversationMark.ts';
 import { PaneBell } from './MessagesBellRow.tsx';
 import { Bones } from './MessagesBones.tsx';
@@ -109,6 +112,27 @@ export function ConversationPane({
     };
   }, [eventId, conversationKey, ask]);
 
+  const current = load.kind === 'loaded' ? load.conversation : null;
+  const sender = current?.kind === 'sender';
+  const name = sender
+    ? (current.address ?? t('eventMessages.unknownSender'))
+    : (current?.name ?? t('eventMessages.guestNoName'));
+  const writing = useGuestWritingControls({
+    eventId,
+    conversationKey,
+    name,
+    timeZone: desk.timeZone,
+    manage: current?.guestId != null && desk.manage,
+    stop: current?.pageWritingStop ?? null,
+    onSaved: (stop) =>
+      setLoad((now) =>
+        now.kind === 'loaded'
+          ? { ...now, conversation: { ...now.conversation, pageWritingStop: stop } }
+          : now,
+      ),
+    say: desk.say,
+  });
+
   if (load.kind === 'loading') return <Bones bubbles={4} />;
   if (load.kind === 'failed')
     return (
@@ -118,10 +142,6 @@ export function ConversationPane({
     );
 
   const conversation = load.conversation;
-  const sender = conversation.kind === 'sender';
-  const name = sender
-    ? (conversation.address ?? t('eventMessages.unknownSender'))
-    : (conversation.name ?? t('eventMessages.guestNoName'));
   const initials = initialsOf(conversation.name ?? null);
   const done = conversation.done != null;
 
@@ -175,30 +195,22 @@ export function ConversationPane({
 
   return (
     <div className="mg-in">
-      <header className="mg-head">
-        {sender ? (
+      <ConversationHeader
+        lead={
           <span className="mg-avatar is-44" aria-hidden="true">
-            ?
+            {sender ? '?' : initials || <Glyph name="user" size={22} weight={2.1} />}
           </span>
-        ) : (
-          <span className="mg-avatar is-44" aria-hidden="true">
-            {initials || <Glyph name="user" size={22} weight={2.1} />}
-          </span>
-        )}
-        <div className="mg-head-words">
-          <h2 tabIndex={-1} data-focus="heading">
-            {name}
-          </h2>
-          {sender && <p>{t('eventMessages.notMatched')}</p>}
-          {!sender && movedLine != null && <p>{movedLine}</p>}
-          {!sender && movedLine == null && conversation.address != null && (
-            <p>{conversation.address}</p>
-          )}
-        </div>
+        }
+        title={name}
+        line={sender ? t('eventMessages.notMatched') : (movedLine ?? conversation.address ?? '')}
+      >
         {change}
         {action}
+        {writing.more}
         <PaneBell />
-      </header>
+      </ConversationHeader>
+      {writing.inset}
+      {writing.dialog}
       {mark.failed != null && (
         <MessagesActionFailure
           action={{ kind: mark.failed.done ? 'done' : 'waiting' }}
@@ -384,6 +396,15 @@ function Item({
       </>
     );
 
+  const pageLine =
+    item.pageSeenAt === undefined
+      ? null
+      : item.pageSeenAt === null
+        ? t('eventMessages.pageNotSeen')
+        : t('eventMessages.pageSeenAt', {
+            time: formatEventClock(item.pageSeenAt, timeZone, currentLocale()),
+          });
+
   if (item.notice != null)
     return (
       <>
@@ -396,9 +417,10 @@ function Item({
               <span className="mg-meta">{`${item.sentBy} · ${time}`}</span>
               {item.deliveries.map((delivery, index) => (
                 <span className="mg-meta" key={`${delivery.channel}.${index}`}>
-                  {deliveryWords(delivery, t, language)}
+                  {deliveryWords(delivery, t, language, false)}
                 </span>
               ))}
+              {pageLine != null && <span className="mg-meta">{pageLine}</span>}
             </div>
           </div>
         </li>
@@ -428,10 +450,11 @@ function Item({
                     : receiptRowOf(delivery).mark
                 }
               />
-              {deliveryWords(delivery, t, language)}
+              {deliveryWords(delivery, t, language, true)}
             </span>
           </p>
         ))}
+        {pageLine != null && <p className="mg-meta is-end">{pageLine}</p>}
       </li>
     </>
   );
@@ -444,18 +467,21 @@ function deliveryWords(
   delivery: GuestMessageDelivery,
   t: TFunction,
   language: string | undefined,
+  isAnswer: boolean,
 ): string {
   const told = t(`eventMessages.${TOLD_BY[delivery.channel]}`);
 
   if (delivery.state === 'not_sent') {
-    const reasonKey =
-      delivery.reason === 'whatsapp_notice_unavailable'
-        ? 'eventMessages.whatsAppNoticeUnavailableDelivery'
-        : `eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`;
-
-    return t('eventMessages.noticeNotSentWithReason', {
-      reason: t(reasonKey, { language: t(`languageNamesInSentence.${language ?? 'en'}`) }),
+    const reasonKey = conversationNoticeNotSentKey(delivery, isAnswer);
+    const reason = t(`eventMessages.${reasonKey}`, {
+      language: t(`languageNamesInSentence.${language ?? 'en'}`),
     });
+    if (isAnswer)
+      return [channelWord(delivery.channel, t), t('eventMessages.stateNotSent'), reason].join(
+        ' · ',
+      );
+
+    return t('eventMessages.noticeNotSentWithReason', { reason });
   }
   if (delivery.held === 'credits') return t('eventMessages.heldForCredits');
   if (delivery.state === 'queued' && delivery.waitsForMorning === true)
@@ -664,9 +690,16 @@ function AnswerBox({
                     : 'notsent'
                 }
               />
-              {t(`eventMessages.${notSentOnKey(reason.channel, reason.reason)}`, {
-                language: t(`languageNamesInSentence.${language ?? 'en'}`),
-              })}
+              {answerNoticeRefusal(
+                reason,
+                {
+                  smsStopAt: checked?.smsStopAt,
+                  language,
+                  locale: currentLocale(),
+                  timeZone: desk.timeZone,
+                },
+                t,
+              )}
             </p>
           ))}
           {alternatives != null &&

@@ -23,7 +23,20 @@ export function holdMode(text) {
     return { status: Number(status[1]) };
   const delay = /^delay:(\d+)$/.exec(text);
   if (delay) return { delay: Number(delay[1]) };
+  const answer = /^answer:(\d+)$/.exec(text);
+  if (answer) return { answer: Number(answer[1]) };
   return undefined;
+}
+
+export function holdSpecs(text) {
+  if (text === '') return [];
+  const specs = text.split(',').map((spec) => {
+    if (spec === 'drop') return { drop: true };
+    if (/^\d+$/.test(spec)) return { answer: Number(spec) };
+    const pre = /^pre(\d+)$/.exec(spec);
+    return pre ? { pre: Number(pre[1]) } : undefined;
+  });
+  return specs.includes(undefined) ? undefined : specs;
 }
 
 export function startProxy({
@@ -40,9 +53,10 @@ export function startProxy({
 }) {
   const forwardRequest = forwarder(target, 'qa-slow-proxy');
   let mode;
+  let queued = [];
 
   const server = createServer((req, res) => {
-    const forward = () => forwardRequest(req, res);
+    const forward = (hold) => forwardRequest(req, res, hold);
 
     const answer = (code, text) => {
       req.resume();
@@ -56,15 +70,54 @@ export function startProxy({
       const next = control[1] === 'reset' ? null : holdMode(decodeURIComponent(control[1]));
       if (next === undefined) {
         res.writeHead(400);
-        return res.end('qa-slow-proxy: mode is off, status:<code>, delay:<ms> or reset\n');
+        return res.end(
+          'qa-slow-proxy: mode is off, status:<code>, delay:<ms>, answer:<ms> or reset\n',
+        );
       }
       mode = next ?? undefined;
       res.writeHead(200);
       return res.end('ok');
     }
 
+    const queue = /^\/__qa\/holds\/(.*)$/.exec(req.url ?? '');
+    if (queue) {
+      req.resume();
+      const next = holdSpecs(decodeURIComponent(queue[1]));
+      if (next === undefined) {
+        res.writeHead(400);
+        return res.end('qa-slow-proxy: holds are <ms>, pre<ms> or drop, comma-separated\n');
+      }
+      queued = next;
+      res.writeHead(200);
+      return res.end('ok');
+    }
+
+    const sleep = /^\/__qa\/sleep\/(\d+)$/.exec(req.url ?? '');
+    if (sleep) {
+      req.resume();
+      const woke = setTimeout(() => answer(200, 'ok'), Number(sleep[1]));
+      return res.on('close', () => clearTimeout(woke));
+    }
+
+    if (queued.length > 0 && holds(req.method, req.url, pattern, method, query)) {
+      const spec = queued.shift();
+      if (spec.drop) {
+        req.resume();
+        return;
+      }
+      if (spec.answer !== undefined) return forward(spec.answer);
+      req.pause();
+      const held = setTimeout(() => {
+        req.resume();
+        forward();
+      }, spec.pre);
+      return res.on('close', () => clearTimeout(held));
+    }
+
     if (drops(req.method, req.url, drop)) {
       req.socket.destroy();
+    } else if (mode?.answer !== undefined && holds(req.method, req.url, pattern, method, query)) {
+      forward(mode.answer);
     } else if (!mode?.off && holds(req.method, req.url, pattern, method, query)) {
       const plan = mode
         ? { wait: mode.delay ?? 0, code: mode.status, text: '' }

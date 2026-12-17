@@ -14,6 +14,7 @@ import {
   type FloorItem,
   footprintOf,
   isRoundShape,
+  leastUsedColour,
   overlapping,
   sidesOf,
 } from '@soirely/domain';
@@ -38,8 +39,10 @@ import { tokens } from '../../theme/tokens.ts';
 import { Field, TextField, UnitField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { OnOffSwitch } from '../OnOffSwitch.tsx';
+import { RadioMark } from '../RadioMark.tsx';
 import { ReadOut } from '../ReadOut.tsx';
 import { Sheet, SheetScrollView } from '../Sheet.tsx';
+import { Pill } from '../SettingsParts.tsx';
 import { TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { ChairPanel, RowSeats, SingleSeatState } from './SeatingChairPanel.tsx';
@@ -1102,6 +1105,27 @@ function BackHead({ title, onBack }: { title: string; onBack: () => void }) {
   );
 }
 
+function CloseHead({ title, onClose }: { title: string; onClose: () => void }) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.head}>
+      <Text size={20} weight="bold" accessibilityRole="header" style={[styles.grow, styles.title]}>
+        {title}
+      </Text>
+      <Pressable
+        onPress={onClose}
+        style={({ pressed }) => [styles.close, pressed && styles.pressed]}
+        accessibilityRole="button"
+        accessibilityLabel={t('seating.close')}
+        testID="seating.section.close"
+      >
+        <Glyph name="x" size={18} ink={tokens.colorInk} weight={2.4} />
+      </Pressable>
+    </View>
+  );
+}
+
 function SectionForm({
   event,
   plan,
@@ -1121,7 +1145,13 @@ function SectionForm({
         ) ?? null)
       : null;
   const [name, setName] = useState(editing?.name ?? '');
-  const [colour, setColour] = useState<SectionColour | null>(editing?.colour ?? null);
+  const [colour, setColour] = useState<SectionColour>(
+    editing?.colour ??
+      leastUsedColour(
+        SECTION_COLOURS,
+        plan.sections.map((one) => one.colour),
+      ),
+  );
   const [asking, setAsking] = useState(false);
   const opener = useRef<ViewInstance>(null);
   const adding = useRef(false);
@@ -1138,7 +1168,10 @@ function SectionForm({
       return t('seating.sectionTaken', { name: trimmed });
     return null;
   };
-  const back = () => arrange.setShows({ kind: 'room' });
+  const back = () => {
+    arrange.clearRefusal('section');
+    arrange.setShows({ kind: 'room' });
+  };
   const addSection = () => {
     if (off || adding.current) return;
     const refused = checked(name);
@@ -1148,14 +1181,10 @@ function SectionForm({
     }
     adding.current = true;
     void arrange
-      .write(
-        () =>
-          api.addSeatingSection(event.id, {
-            name: name.trim(),
-            ...(colour == null ? {} : { colour }),
-          }),
-        { field: 'section', done: back },
-      )
+      .write(() => api.addSeatingSection(event.id, { name: name.trim(), colour }), {
+        field: 'section',
+        done: back,
+      })
       .finally(() => {
         adding.current = false;
       });
@@ -1178,7 +1207,11 @@ function SectionForm({
 
   return (
     <View style={styles.gap}>
-      <BackHead title={editing == null ? t('seating.addASection') : editing.name} onBack={back} />
+      {editing == null ? (
+        <CloseHead title={t('seating.addASection')} onClose={back} />
+      ) : (
+        <BackHead title={editing.name} onBack={back} />
+      )}
       <Field
         label={t('seating.name')}
         error={arrange.refusals.section?.words}
@@ -1218,23 +1251,44 @@ function SectionForm({
               if (editing != null) changeSection({ colour: one });
             }}
             disabled={off}
-            style={[styles.colour, colour === one && (off ? styles.colourOnOff : styles.colourOn)]}
+            style={styles.colour}
             accessibilityRole="radio"
             accessibilityState={{ checked: colour === one, disabled: off }}
             accessibilityLabel={t(`seating.colours.${one}`)}
             testID={`seating.colour.${one}`}
           >
+            <RadioMark on={colour === one} />
             <View style={[styles.colourFill, { backgroundColor: SECTION_INK[one] }]} />
+            <Text
+              size={15}
+              weight={colour === one ? 'semibold' : 'medium'}
+              accessible={false}
+              style={[styles.grow, off && styles.offInk]}
+            >
+              {t(`seating.colours.${one}`)}
+            </Text>
           </Pressable>
         ))}
       </View>
       {editing == null ? (
-        <TextAction
-          label={t('seating.addSection')}
-          off={off}
-          onPress={addSection}
-          testID="seating.section.add"
-        />
+        <View style={styles.pair}>
+          <Pill
+            label={t('seating.cancel')}
+            kind="secondary"
+            full={false}
+            height={tokens.sizeHit}
+            onPress={back}
+            testID="seating.section.cancel"
+          />
+          <Pill
+            label={t('seating.addSection')}
+            kind={off ? 'off' : 'primary'}
+            full={false}
+            height={tokens.sizeHit}
+            onPress={addSection}
+            testID="seating.section.add"
+          />
+        </View>
       ) : (
         <>
           <Text size={13} weight="medium" style={styles.secondary}>
@@ -1353,17 +1407,23 @@ const styles = StyleSheet.create({
   ask: { gap: tokens.spaceLg, padding: tokens.spaceXxl },
   back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   backMark: { transform: [{ rotate: '180deg' }] },
-  colours: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
-  colour: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+  title: { letterSpacing: 20 * -0.015, lineHeight: 24 },
+  close: {
+    width: tokens.sizeHit,
+    height: tokens.sizeHit,
+    borderRadius: tokens.sizeHit / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: 'transparent',
+    backgroundColor: tokens.colorInset,
   },
-  colourOn: { borderColor: tokens.colorInk },
-  colourOnOff: { borderColor: tokens.colorInkTertiary },
-  colourFill: { width: 32, height: 32, borderRadius: 16 },
+  colours: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceLg },
+  colour: {
+    width: '46%',
+    minHeight: tokens.sizeHit,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+  },
+  colourFill: { width: 16, height: 16, borderRadius: 8 },
+  pair: { flexDirection: 'row', gap: tokens.spaceMd },
 });

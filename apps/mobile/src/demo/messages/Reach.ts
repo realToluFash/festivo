@@ -4,11 +4,17 @@ import {
   type Messages,
   type ReachFilter,
   type ReachedOf,
+  blankDraft,
+  channelsWords,
+  dayWords,
+  draftChip,
+  isRich,
   personAt,
   reachedOf,
   reduce,
   resultOf,
   sendsOff,
+  toChip,
 } from './MessagesModel.ts';
 import {
   type GroupKey,
@@ -39,6 +45,9 @@ import {
   formatCount,
   receiptPeople,
   whatsAppCreditsFor,
+  DAYS,
+  INVITE_TIME,
+  PARKING_TIME,
 } from './MessagesSample.ts';
 import { CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 import {
@@ -48,6 +57,7 @@ import {
   REASON_GROUPS,
   STOP_CAUGHT_GROUP,
   parkingReachOf,
+  parkingWentOn,
 } from './ReasonsSample.ts';
 import { BW, beforeReachOf, beforeWhatsApp } from './BeforeSent.ts';
 import { STW } from './SoirelyStop.ts';
@@ -1059,4 +1069,48 @@ export function inviteRowLineOf(m: Messages): string {
   return `${W.toAllGuests} · ${
     m.inviteGone === true ? W.noRecipientsLeft : say.reached(INVITATION.reached, INVITATION.of)
   }`;
+}
+
+/** Parking's line on the All messages row: the head's count, "Reached {n} of {m}" (sc-3966, sc-3942). */
+export function manyRowLineOf(m: Messages, of: 'parking' | 'receipts'): string {
+  return `${W.toAllGuests} · ${
+    of === 'parking' && parkingLeftOf(m) === 0 ? W.noRecipientsLeft : reachViewOf(m, of).title
+  }`;
+}
+
+/** The row's Not reached tag, counted from the same view as its line so a mark or resend moves both. */
+export function manyRowMissedOf(m: Messages, of: 'parking' | 'receipts'): number {
+  return reachViewOf(m, of).options.find((option) => option.key === 'notReached')?.count ?? 0;
+}
+
+/** How a message went, without a count: the title counts only the guests still listed (sc-174692). */
+function wentByWords(channels: readonly ChannelKey[], locale: string): string {
+  return channels.length === 0 ? say.onPage : channelsWords(channels, locale);
+}
+
+/** The phone's Who it reached line: to whom, how and when, with no headcount (sc-174692). */
+export function reachedLine(m: Messages, of: ReachedOf, locale: string): string {
+  if (of === 'parking' || of === 'receipts')
+    return [
+      W.toAllGuests,
+      wentByWords(
+        of === 'receipts' ? ['email', 'wa'] : parkingWentOn(m.sample, m.parkingPageOnly),
+        locale,
+      ),
+      say.dayTime(dayWords(DAYS.parking, locale), PARKING_TIME),
+    ].join(' · ');
+  if (of === 'invite')
+    return [
+      W.toAllGuests,
+      channelsWords(['email', 'sms'], locale),
+      say.dayTime(dayWords(DAYS.invite, locale), INVITE_TIME),
+    ].join(' · ');
+  const draft = m.draft ?? blankDraft();
+  const ticked = (['email', 'sms', 'wa'] as const).filter((key) => draft.channels[key]);
+
+  return [
+    say.toGroup(isRich(draft) ? draftChip(draft) : toChip(draft.to)),
+    wentByWords(ticked, locale),
+    draft.time,
+  ].join(' · ');
 }

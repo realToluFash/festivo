@@ -8,6 +8,7 @@ use App\Domain\Event\Model\ReplyDeadline;
 use App\Domain\Messaging\GuestMessages\GuestEmailUnsubscribe;
 use App\Domain\Messaging\GuestMessages\InvitationWording;
 use App\Domain\Messaging\GuestReplies\GuestReplyWording;
+use App\Domain\Messaging\Interfaces\ChannelsByPayloadInterface;
 use App\Domain\Messaging\Interfaces\ClosesForGuestsInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Interfaces\UsageLineInterface;
@@ -50,8 +51,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** G3, "We still need your answer" (sc-3974): one a guest a day, on their invitation's channels (sc-112821), listing what they still owe that day as it stands when it goes, and never more than four days' for an event. */
-final readonly class AnswerReminder implements NotificationTypeInterface, ClosesForGuestsInterface, UsageLineInterface
+/** G3, "We still need your answer" (sc-3974): one a guest a day, on their invitation's channels (sc-112821), its SMS only while the host has ticked it (sc-163997), listing what they still owe that day as it stands when it goes, and never more than four days' for an event. */
+final readonly class AnswerReminder implements NotificationTypeInterface, ChannelsByPayloadInterface, ClosesForGuestsInterface, UsageLineInterface
 {
     public const string NAME = 'guests.answer_reminder';
 
@@ -106,6 +107,12 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
     public function channels(): array
     {
         return [NotificationChannel::Email, NotificationChannel::Sms];
+    }
+
+    /** By email only until the host ticks its SMS (sc-163997), read when it goes. */
+    public function channelsFor(array $payload): array
+    {
+        return true === $this->event($payload)?->textsAnswerReminders() ? $this->channels() : [NotificationChannel::Email];
     }
 
     /** Waits while paused, and none goes once the event is Finished or deleted (epic 36, §9). */

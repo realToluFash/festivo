@@ -14,6 +14,7 @@ use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestReach;
 use App\Domain\Messaging\Interfaces\AudienceResolverInterface;
+use App\Domain\Messaging\Interfaces\ChannelsByPayloadInterface;
 use App\Domain\Messaging\Interfaces\ClosesForGuestsInterface;
 use App\Domain\Messaging\Interfaces\EventRuleByPayloadInterface;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
@@ -404,7 +405,7 @@ final class NotificationWorker implements StopsReleasedInterface
             $closes = $type instanceof ClosesForGuestsInterface ? $type->closesFor($payload, $recipients) : [];
             $planned = $type instanceof GuestChannelsInterface
                 ? $this->guestReach->bySwitches(Uuid::fromString($eventId), $recipients, $type->emails($payload), $type->texts($payload))
-                : $this->guestReach->automatic(Uuid::fromString($eventId), $recipients, $type->channels());
+                : $this->guestReach->automatic(Uuid::fromString($eventId), $recipients, $type instanceof ChannelsByPayloadInterface ? $type->channelsFor($payload) : $type->channels());
 
             return Vec\map(
                 $planned,
@@ -676,9 +677,10 @@ final class NotificationWorker implements StopsReleasedInterface
             default => null,
         };
         $refused = null !== $organisation && null !== $guestChannel && null !== $recipient->emailAddress
-            ? $this->guestReach->refusalAtHandOver($organisation, $guestChannel, $recipient->emailAddress, $type->isGuestMessage())
+            ? $this->guestReach->refusalAtHandOver($organisation, $guestChannel, $recipient->emailAddress, $type->isGuestMessage() && !$rendered->whatsAppSession)
             : null;
 
+        $refused ??= $rendered->notSent;
         if (null === $refused && true === $rendered->whatsApp?->categoryConfirmed && WhatsAppInvitationTemplate::excludesUsNumber($rendered->whatsApp->category, $recipient->emailAddress)) {
             $refused = DeliveryNotSentReason::UsNumber;
         }
@@ -699,7 +701,7 @@ final class NotificationWorker implements StopsReleasedInterface
             $line = $type instanceof UsageLineInterface ? $type->usageLine(self::dict($row['payload'])) : UsageLine::Other;
             $use = NotificationChannel::Sms === $channel
                 ? SmsMeteredUse::of($recipient->emailAddress, SmsSegmentCounter::count($rendered->body)->parts, $line, SmsMeteredUse::checkedRates(self::dict($row['payload'])))
-                : WhatsAppMeteredUse::of($recipient->emailAddress, $rendered->whatsApp?->category ?? $this->whatsAppNoticeTemplate->category, $line);
+                : WhatsAppMeteredUse::of($recipient->emailAddress, $rendered->whatsAppRate ?? $rendered->whatsApp?->category ?? $this->whatsAppNoticeTemplate->category, $line);
 
             if (null === $use) {
                 $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'a message with no country to price it by', attempted: true);

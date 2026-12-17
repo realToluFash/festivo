@@ -54,6 +54,11 @@ final readonly class WhatsAppCloudSender implements WhatsAppSenderInterface, Wha
         ], $this->noticeTimeout);
     }
 
+    public function sendSessionText(string $to, string $text): string
+    {
+        return $this->post($to, ['type' => 'text', 'text' => ['body' => $text]], $this->noticeTimeout);
+    }
+
     public function approvedCategories(string $template): array
     {
         $response = $this->http->request(
@@ -85,21 +90,25 @@ final readonly class WhatsAppCloudSender implements WhatsAppSenderInterface, Wha
     /** @param list<array<string, mixed>> $components */
     private function send(string $to, string $template, string $locale, array $components, int $timeout): string
     {
+        return $this->post($to, [
+            'type' => 'template',
+            'template' => [
+                'name' => $template,
+                'language' => ['code' => self::LANGUAGES[$locale] ?? 'en'],
+                'components' => $components,
+            ],
+        ], $timeout);
+    }
+
+    /** @param array<string, mixed> $message */
+    private function post(string $to, array $message, int $timeout): string
+    {
         $response = $this->http->request(
             'POST',
             Str\trim_right($this->apiBase, '/') . '/' . \rawurlencode($this->phoneNumberId) . '/messages',
             [
                 'auth_bearer' => $this->accessToken,
-                'json' => [
-                    'messaging_product' => 'whatsapp',
-                    'to' => $to,
-                    'type' => 'template',
-                    'template' => [
-                        'name' => $template,
-                        'language' => ['code' => self::LANGUAGES[$locale] ?? 'en'],
-                        'components' => $components,
-                    ],
-                ],
+                'json' => ['messaging_product' => 'whatsapp', 'to' => $to, ...$message],
                 'timeout' => $timeout,
                 'max_duration' => $timeout,
             ],

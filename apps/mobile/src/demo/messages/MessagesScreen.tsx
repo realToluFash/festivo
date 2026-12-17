@@ -27,6 +27,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { focusChecked } from '../../components/Field.tsx';
 import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
+import { scrollTopAt } from '../../kit/checkSettle.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
 import { readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
@@ -52,7 +53,6 @@ import { type Anchor, useAnchorFollowsTurn } from '../../components/Summary.tsx'
 import { MiniComposer } from './Composers.tsx';
 import { KeysClear } from './KeysClear.tsx';
 import { Resend, type Talk, partsOf } from './Conversation.tsx';
-import { parkingWentOn } from './ReasonsSample.ts';
 import { MessagesList, rowName } from './MessagesList.tsx';
 import { onConfirmPress, onSendPress } from './SoirelyStop.ts';
 import {
@@ -66,14 +66,10 @@ import {
   anyOnItsWay,
   holding,
   badgeShown,
-  blankDraft,
-  channelsWords,
   checkOf,
   dayWords,
-  draftChip,
   draftTitle,
   bookOf,
-  isRich,
   matchesNobody,
   overOf,
   resendRefusedOff,
@@ -84,6 +80,7 @@ import {
   spokenAt,
   toChip,
 } from './MessagesModel.ts';
+import { unconfirmedShown } from './Unconfirmed.ts';
 import { FilterPicker, MatchPicker, TopToast, WhenItGoes } from './MessagesOverlays.tsx';
 import { AudiencePicker } from './AudiencePicker.tsx';
 import { LIST_VIEW, refusalOf as toRefusalOf } from './ToAudience.ts';
@@ -95,15 +92,12 @@ import {
   NOT_REACHED,
   PARKING,
   SCHEDULE_AT,
-  DAYS,
-  INVITE_TIME,
-  PARKING_TIME,
 } from './MessagesSample.ts';
-import { CHANNEL_WORD, W, say, sayStop } from './MessagesWords.ts';
+import { CHANNEL_WORD, STOP, W, say, sayStop } from './MessagesWords.ts';
 import { waitsCheckOf } from './CheckWaits.ts';
 import { SW, refusalLine } from './ScheduledSave.ts';
 import { outsideToken, tokenText } from './TokenText.ts';
-import { type ReachPerson, emailBounced, fixKindOf, reachViewOf } from './Reach.ts';
+import { type ReachPerson, emailBounced, fixKindOf, reachViewOf, reachedLine } from './Reach.ts';
 import { ContactEdit, type RowActions, WhoReached } from './WhoReached.tsx';
 import { InsertMenu } from './WriteItOnce.tsx';
 import {
@@ -121,8 +115,8 @@ import {
 } from './StopWriting.ts';
 import { guestOf, matchFeedOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NoManageCard } from './NoticeParts.tsx';
-import { StopActions, StopAsk } from './StopWritingParts.tsx';
-import { HoldTop } from './HoldTop.tsx';
+import { StopActions, StopAsk } from '../../components/messages/StopWritingParts.tsx';
+import { HoldTop, useHeldStream } from './HoldTop.tsx';
 import { useCreditsBanners } from './CreditsBanners.tsx';
 import { CreditsMarks } from './CreditsWarning.ts';
 import { markLooked } from '../guests/ChangedSince.ts';
@@ -145,31 +139,6 @@ import {
 const ASK_AFTER_MS = 800;
 
 const MENU_AFTER_MS = 300;
-
-function reachedLine(m: Messages, of: ReachedOf, locale: string): string {
-  if (of === 'parking' || of === 'receipts')
-    return [
-      W.allGuests,
-      say.onPageTold(
-        channelsWords(of === 'receipts' ? ['email', 'wa'] : parkingWentOn(m.sample), locale),
-      ),
-      say.dayTime(dayWords(DAYS.parking, locale), PARKING_TIME),
-    ].join(' · ');
-  if (of === 'invite')
-    return [
-      W.toAllGuests,
-      channelsWords(['email', 'sms'], locale),
-      say.dayTime(dayWords(DAYS.invite, locale), INVITE_TIME),
-    ].join(' · ');
-  const draft = m.draft ?? blankDraft();
-  const ticked = (['email', 'sms', 'wa'] as const).filter((key) => draft.channels[key]);
-
-  return [
-    say.toGroup(isRich(draft) ? draftChip(draft) : toChip(draft.to)),
-    say.onPageTold(channelsWords(ticked, locale)),
-    draft.time,
-  ].join(' · ');
-}
 
 function reachedTitle(m: Messages, of: ReachedOf): string {
   if (of === 'before') return beforeSentOf(m.autoBefore ?? 'emailOnly').title;
@@ -366,7 +335,7 @@ export function MessagesScreen({
   const ownDesign = (what: string) => dispatch({ type: 'told', words: say.ownDesign(what) });
   const draft = m.draft;
   const step = draft?.step;
-  const seconds = draft?.seconds;
+  const seconds = draft == null || unconfirmedShown(draft) ? undefined : draft.seconds;
   const count = draft == null ? 0 : resultOf(draft).count;
 
   // A second at a time while any message counts down or is on its way; the countdown is said at 10, 5 and 0 only.
@@ -539,6 +508,13 @@ export function MessagesScreen({
   }, [m.bell, phone]);
   useAnchorFollowsTurn(bellRef, m.bell && !phone && bellAt != null, setBellAt);
 
+  const focusAwayBody = (sameKey: boolean) => {
+    if (!sameKey) {
+      focusBody.current = true;
+      return;
+    }
+    setTimeout(() => bodyRef.current?.focus(), 400);
+  };
   const open = (id: RowId) => {
     setHeldOpen(false);
     setAutoOpen(false);
@@ -547,10 +523,12 @@ export function MessagesScreen({
       ownDesign(W.notMatched);
       return;
     }
+    const away = id.kind === 'draft' && isAway(m, id.id);
+    if (!phone && !away) Keyboard.dismiss();
     if (id.kind === 'draft') {
-      const away = isAway(m, id.id);
       dispatch({ type: 'openThread', id: id.id });
       if (away && phone) dispatch({ type: 'told', words: W.cancelled });
+      if (away && !phone) focusAwayBody(m.open?.kind === 'draft');
     } else dispatch({ type: 'open', open: id });
   };
   const onNew = (picking: boolean) => {
@@ -1059,6 +1037,7 @@ export function MessagesScreen({
       <StopActions
         open={stop.menu && stopKey != null && (phone ? sheetSettled : actionsAt != null)}
         phone={phone}
+        cancel={STOP.cancel}
         at={stop.menu ? actionsAt : null}
         item={stopKey == null ? '' : itemLabel(stop, stopKey, stopName)}
         opener={moreRef}
@@ -1067,7 +1046,8 @@ export function MessagesScreen({
       />
       <StopAsk
         open={stop.asking && stopKey != null}
-        name={stopName}
+        title={sayStop.title(stopName)}
+        words={STOP}
         layout={shell.layout}
         saving={stop.saving === 'stop'}
         failed={stop.failed === 'stop'}
@@ -1104,7 +1084,7 @@ export function MessagesScreen({
             {m.open != null && !autoSentOpen && (
               <Pushed key={m.open.kind === 'draft' ? 'draft' : JSON.stringify(m.open)}>
                 {m.open.kind === 'reached' ? (
-                  <View style={[styles.fill, { paddingTop: insets.top }]}>
+                  <View style={[styles.fill, styles.phoneReached, { paddingTop: insets.top }]}>
                     {reached(
                       m.open.of,
                       <View style={styles.reachedTop}>
@@ -1248,6 +1228,7 @@ export function MessagesScreen({
               style={[styles.listPane, { width: landscape ? 330 : 320 }]}
               contentContainerStyle={styles.listBody}
               showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
             >
               {list}
             </ScrollView>
@@ -1417,11 +1398,6 @@ function PhoneConversation({
       {parts.right}
     </View>
   );
-  const view = useRef<{ content: number; height: number; held: number | null }>({
-    content: 0,
-    height: 0,
-    held: null,
-  });
   const pageView = useRef({
     on: false,
     refusedAt: null as RefusedAt,
@@ -1451,28 +1427,12 @@ function PhoneConversation({
       refusedAt == null ? subjectRef.current?.isFocused() === true : refusedAt === 'head';
     if (atHead)
       page.current?.scrollTo({
-        y: Math.min(footAt, Math.max(content - height, 0)),
+        y: scrollTopAt({ top: footAt, content, height }),
         animated: false,
       });
     else page.current?.scrollToEnd({ animated: false });
   }, [subjectRef]);
-  const settle = useCallback(() => {
-    const { content, height, held } = view.current;
-    if (pageView.current.on) return;
-    if (held == null || height === 0) stream.current?.scrollToEnd({ animated: false });
-    else
-      stream.current?.scrollTo({
-        y: Math.min(held, Math.max(content - height, 0)),
-        animated: false,
-      });
-  }, []);
-  const hold = useCallback(
-    (y: number | null) => {
-      view.current.held = y;
-      if (y != null && toEnd) settle();
-    },
-    [settle, toEnd],
-  );
+  const held = useHeldStream(stream, toEnd, pageView);
 
   // Typing changes the refusal, but the page keeps the place a refused press or a turn gave it (#154171).
   useLayoutEffect(() => {
@@ -1585,16 +1545,10 @@ function PhoneConversation({
             parts.align === 'end' ? styles.toFoot : styles.toTop,
           ]}
           keyboardShouldPersistTaps="handled"
-          onLayout={(event) => {
-            view.current.height = event.nativeEvent.layout.height;
-            if (toEnd) settle();
-          }}
-          onContentSizeChange={(_, height) => {
-            view.current.content = height;
-            if (toEnd) settle();
-          }}
+          onLayout={held.onLayout}
+          onContentSizeChange={held.onContentSizeChange}
         >
-          <HoldTop.Provider value={hold}>{parts.stream}</HoldTop.Provider>
+          <HoldTop.Provider value={held.hold}>{parts.stream}</HoldTop.Provider>
           {parts.head != null && !headFixed && (
             <View
               onLayout={(event) => {
@@ -1636,6 +1590,10 @@ function PaneConversation({
 }) {
   const parts = partsOf(talk, open);
   const stream = useRef<ScrollViewInstance>(null);
+  const toEnd = parts.align === 'end';
+  // With the keys up on an iPad on its side the stream is shorter than the check, which opened at its foot with its
+  // heading under Let them know by; a held block opens at its top, as on the phone (sc-184034).
+  const held = useHeldStream(stream, toEnd);
 
   return (
     <KeysClear style={styles.fill}>
@@ -1675,11 +1633,10 @@ function PaneConversation({
           parts.align === 'end' ? styles.toFoot : styles.toTop,
         ]}
         keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => {
-          if (parts.align === 'end') stream.current?.scrollToEnd({ animated: false });
-        }}
+        onLayout={held.onLayout}
+        onContentSizeChange={held.onContentSizeChange}
       >
-        {parts.stream}
+        <HoldTop.Provider value={held.hold}>{parts.stream}</HoldTop.Provider>
       </ScrollView>
       {parts.foot != null && <View style={styles.paneFoot}>{parts.foot}</View>}
     </KeysClear>
@@ -1780,6 +1737,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   footFloat: { paddingHorizontal: 14, paddingTop: tokens.spaceXs },
+  phoneReached: { paddingHorizontal: tokens.spaceXxl },
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   beforeResend: { gap: tokens.spaceXl },
   reachedTitle: { gap: tokens.spaceXxs },

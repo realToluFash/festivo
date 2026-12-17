@@ -1,12 +1,13 @@
 import {
   ApiError,
+  type Companion,
   GUEST_ANSWERS,
   type Guest,
   type GuestAnswer,
   type GuestDetails,
 } from '@soirely/api-client';
 import { type Translate } from './eventWords.ts';
-import { type ReplyWord, blank, namedCount, shownReply } from './guestForm.ts';
+import { type ReplyWord, blank, companionNameOrNull, namedCount, shownReply } from './guestForm.ts';
 import { type Person } from './guestView.ts';
 import { formatPhone } from './phone.ts';
 
@@ -227,6 +228,12 @@ function withGroup(t: Translate, reply: string, guest: Guest, shown: RowLine): s
     : reply;
 }
 
+export function companionPlacesSummary(t: Translate, companions: readonly Companion[]): string {
+  const named = namedCount(companions.map(companionNameOrNull));
+
+  return t('guestList.companionsNamed', { count: companions.length, named });
+}
+
 function withPlaces(t: Translate, reply: string, guest: Guest, places: RowLine['places']): string {
   const count = guest.companions.length;
   if (places == null || count === 0) return reply;
@@ -236,9 +243,6 @@ function withPlaces(t: Translate, reply: string, guest: Guest, places: RowLine['
     places:
       places === 'counted'
         ? t('guestList.countCompanions', { count })
-        : t('guestList.companionsNamed', {
-            count,
-            named: namedCount(guest.companions.map((one) => one.fullName)),
-          }),
+        : companionPlacesSummary(t, guest.companions),
   });
 }

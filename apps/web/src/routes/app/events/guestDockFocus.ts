@@ -1,6 +1,10 @@
 import { type RefObject, useEffect, useLayoutEffect } from 'react';
 import type { RemovedTogether } from '@soirely/api-client';
 
+import { scrollBy, scrollContainer } from '../../../shellScroll.ts';
+
+const EMPTY_EVENT_DOCK_GAP = 8;
+
 export function useGuestDockFocus(
   page: RefObject<HTMLDivElement | null>,
   dockRef: RefObject<HTMLDivElement | null>,
@@ -85,32 +89,24 @@ export function useRevealAfterRemoval(
     const top = scroller?.getBoundingClientRect().top ?? 0;
     const dockTop = dock.getBoundingClientRect().top;
     const bounds = target.getBoundingClientRect();
-    if (dockTop <= top || bounds.bottom > top || bounds.height <= 0) return;
+    // Scroll clamping can leave a fraction of a device pixel above the reserved room.
+    const visibleAtTop = bounds.bottom - top >= 1 / window.devicePixelRatio;
+    if (dockTop <= top || visibleAtTop || bounds.height <= 0) return;
 
-    const firstWord = target.querySelector('.gs-card-inner > :first-child');
-    const firstStep = target.querySelector('.gs-card-inner .desk-step');
-    const start = bounds.top - top;
-    const end =
-      firstWord != null && firstStep != null
-        ? Math.min(
-            firstStep.getBoundingClientRect().bottom - dockTop,
-            firstWord.getBoundingClientRect().top - top,
-          )
-        : bounds.bottom - dockTop;
+    const heading = target.querySelector('.gs-says');
+    const action = target.querySelector('.ev-card-foot .desk-step');
+    let distance = bounds.top - top;
+    if (heading != null && action != null) {
+      distance = Math.min(
+        action.getBoundingClientRect().bottom + EMPTY_EVENT_DOCK_GAP - dockTop,
+        heading.getBoundingClientRect().top - top,
+      );
+    } else if (!target.matches('.gs-none')) {
+      distance = Math.max(distance, bounds.bottom - dockTop);
+    }
 
-    scrollBy(scroller, Math.max(start, end));
+    scrollBy(scroller, distance);
   }, [page, dockRef, removal]);
-}
-
-function scrollContainer(target: HTMLElement): HTMLElement | null {
-  const card = target.closest<HTMLElement>('.shell-content.is-card');
-
-  return card != null && getComputedStyle(card).overflowY === 'auto' ? card : null;
-}
-
-function scrollBy(scroller: HTMLElement | null, distance: number): void {
-  if (scroller == null) window.scrollBy(0, distance);
-  else scroller.scrollTop += distance;
 }
 
 function revealAboveDock(target: HTMLElement, dock: HTMLElement): void {

@@ -126,7 +126,7 @@ import { AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
 import { startOf } from './assistantPanel.ts';
 import { ProposedBanner, SeatAside } from './SeatAssist.tsx';
 import { seatStateOf, tableProposedWords } from './seatAssist.ts';
-import { seatSeedOf } from './seatAssistSeed.ts';
+import { ASKER, seatSeedOf } from './seatAssistSeed.ts';
 import { Ask, CardStep, Mark, OnCard, Says } from '../components/SettingsParts.tsx';
 import { useSwitcherStart } from './switcher.ts';
 import type { Tell } from '../components/SettingsParts.tsx';
@@ -157,6 +157,7 @@ function SeatingAt({ id, raw }: { id: string | undefined; raw: string | null }) 
   const [seat] = useState(() => {
     const one = seatStateOf(raw);
 
+    if (state === 'companionsLeft') return { ui: seedOf(state), start: ASKER };
     return one == null ? null : seatSeedOf(one);
   });
   const [api, setApi] = useState<SeatingApi | null>(null);
@@ -228,11 +229,13 @@ function SeatingAt({ id, raw }: { id: string | undefined; raw: string | null }) 
     </KeptArea>
   );
 
-  /** sc-3993: Seating with sc-3982's panel open beside it, the panel reading the plan the page holds. */
+  /** sc-3993: Seating with sc-3982's panel open beside it, the panel reading the plan the page holds; companionsLeft's closed, its Assistant in the top as the product's (sc-177723 #185312). */
   return seat == null ? (
     page
   ) : (
-    <AssistantProvider start={startOf('empty')}>{page}</AssistantProvider>
+    <AssistantProvider start={startOf(state === 'companionsLeft' ? 'closed' : 'empty')}>
+      {page}
+    </AssistantProvider>
   );
 }
 
@@ -3232,9 +3235,8 @@ function PopOver({
     body = (
       <>
         <p className="st-strong">
-          {say(SW.short, {
+          {many('short', free(item), {
             table: item.name,
-            n: free(item),
             name: party == null ? '' : firstOf(party),
             m: party == null ? 0 : peopleIn(party),
           })}

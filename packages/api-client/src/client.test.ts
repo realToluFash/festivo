@@ -3121,6 +3121,7 @@ describe('events (sc-1486)', () => {
     phase: 'draft',
     concludedAt: null,
     deleteRefusedBecause: null,
+    guestsCanWrite: true,
     createdAt: '2026-10-21T09:00:00+00:00',
     permissions: ['events.read', 'events.manage'],
     roleOnEvent: null,
@@ -3455,9 +3456,6 @@ describe('events (sc-1486)', () => {
       ).api.events('org_1'),
     ).rejects.toThrow(/events controller/);
     await expect(
-      client(() => json({ event: { ...EVENT, timeZone: undefined } })).api.event('e1'),
-    ).rejects.toThrow(/events controller/);
-    await expect(
       client(() => json({ event: { ...EVENT, dayCount: 0 } })).api.event('e1'),
     ).rejects.toThrow(/events controller/);
     await expect(
@@ -3467,6 +3465,14 @@ describe('events (sc-1486)', () => {
       client(() => json({ event: { ...EVENT, type: undefined } })).api.event('e1'),
     ).rejects.toThrow(/events controller/);
   });
+
+  test.each(['Invalid/Zone', null, undefined])(
+    'uses UTC for an event time zone of %s (sc-186366)',
+    async (timeZone) => {
+      const read = await client(() => json({ event: { ...EVENT, timeZone } })).api.event('e1');
+      expect(read.timeZone).toBe('UTC');
+    },
+  );
 
   test("a Member's role on the event comes with it, and a role the client does not know is refused (sc-59617)", async () => {
     const member = { ...EVENT, permissions: ['events.read'], roleOnEvent: 'can_check_in' };

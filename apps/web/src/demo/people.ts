@@ -6,6 +6,7 @@ import {
   phoneLengthProblem,
 } from '@soirely/domain';
 
+import { cardOf, clockOf, sampleEvent, whenOf } from './events.ts';
 import { ORGANISATION, samplePeople } from './members.ts';
 import type { DemoLink } from './settings.ts';
 
@@ -155,13 +156,23 @@ export interface EventPlace {
   when: string;
 }
 
+/** The event card's line as the event's own sidebar reads it, on the same clock, so the two never disagree (sc-178429). */
+function eventWhen(id: string): string {
+  const event = sampleEvent(id);
+  if (event == null) throw new Error(`No sample event ${id}`);
+
+  return whenOf(cardOf(event, clockOf(null)));
+}
+
+const IRE_EVENT_ID = 'evt-wed-4';
+
 export const IRE_PLACE: EventPlace = {
   organisation: ORGANISATION,
   country: 'GB',
   initials: 'IE',
   event: EVENT,
-  eventId: 'evt-wed-4',
-  when: 'Live · in 3 days',
+  eventId: IRE_EVENT_ID,
+  when: eventWhen(IRE_EVENT_ID),
 };
 
 export interface PeopleViewer {

@@ -23,8 +23,10 @@ import {
   pressPaid,
   publish,
   reminderSms,
+  remindersCheck,
   remindersCredits,
   remindersLine,
+  remindersTick,
   rowOf,
   seed,
   unavailable,
@@ -232,7 +234,7 @@ describe('Before you come (sc-4329)', () => {
     expect(rowOf(seed('live'), 'before').paid?.on).toBe(false);
     expect(rowOf(seed('draft'), 'before').paid).toBeNull();
     expect(rowOf(confirmOff(press(seed('live'), 'before')), 'before').paid).toBeNull();
-    expect(rowOf(seed('live'), 'reminders').paid).toBeNull();
+    expect(rowOf(seed('oneOff'), 'reminders').paid).toBeNull();
   });
 
   it('shows the figure whether the switch is on or off: off, what turning it on would add', () => {
@@ -310,18 +312,17 @@ describe('Reminders to answer’s own figure (sc-5937)', () => {
     );
     expect(text.parts).toBe(2);
     expect(remindersCredits(live.plan, cardAbout(live.plan))).toBe(2 * 124 + 2 * 4);
-    expect(rowOf(live, 'reminders').credits).toBe('About 256 credits');
+    expect(rowOf(live, 'reminders').paid?.credits).toBe('About 256 credits');
   });
 
   it('shows no figure switched off, with nothing paid to send, or while it cannot go', () => {
-    expect(rowOf(seed('oneOff'), 'reminders').credits).toBeNull();
-    expect(rowOf(seed('nextOne'), 'reminders').credits).toBeNull();
-    expect(rowOf(seed('draft'), 'reminders').credits).toBeNull();
-    expect(rowOf(seed('unavailable'), 'reminders').credits).toBeNull();
+    expect(rowOf(seed('oneOff'), 'reminders').paid?.credits ?? null).toBeNull();
+    expect(rowOf(seed('nextOne'), 'reminders').paid?.credits).toBeNull();
+    expect(rowOf(seed('draft'), 'reminders').paid?.credits ?? null).toBeNull();
+    expect(rowOf(seed('unavailable'), 'reminders').paid?.credits ?? null).toBeNull();
   });
 
-  it('keeps Before you come’s figure beside its own switch, never on its row', () => {
-    expect(rowOf(live, 'before').credits).toBeNull();
+  it('keeps Before you come’s figure beside its own switch', () => {
     expect(rowOf(live, 'before').paid?.credits).toBe('About 56 credits');
   });
 
@@ -331,7 +332,7 @@ describe('Reminders to answer’s own figure (sc-5937)', () => {
     const coming = withGuests(live.plan, [{ ...kemi, answer: 'coming' }, ...rest]);
 
     expect(remindersCredits(coming, cardAbout(coming))).toBe(256 - 2 * 124);
-    expect(rowOf(seed('noReplyBy'), 'reminders').credits).toBeNull();
+    expect(rowOf(seed('noReplyBy'), 'reminders').paid?.credits).toBeNull();
   });
 
   it('counts an invitee texted in a country with no WhatsApp rate, at its SMS rate', () => {
@@ -372,11 +373,11 @@ describe('Reminders to answer’s own figure (sc-5937)', () => {
     expect(remindersCredits(plan, cardAbout(plan), false)).toBe(2 * one);
     expect(remindersCredits(plan, cardAbout(plan), true)).toBe(one);
 
-    const paidOnly: AutoState = { ...live, plan, paid: true };
-    expect(rowOf(paidOnly, 'reminders').credits).toBe(`About ${one} credits`);
-    expect(rowOf({ ...paidOnly, on: { ...live.on, before: false } }, 'reminders').credits).toBe(
-      `About ${2 * one} credits`,
-    );
+    const paidOnly: AutoState = { ...live, plan, paid: true, remindersSms: true };
+    expect(rowOf(paidOnly, 'reminders').paid?.credits).toBe(`About ${one} credits`);
+    expect(
+      rowOf({ ...paidOnly, on: { ...live.on, before: false } }, 'reminders').paid?.credits,
+    ).toBe(`About ${2 * one} credits`);
 
     expect(rowOf({ ...paidOnly, paid: false }, 'before').paid?.credits).toBeNull();
 
@@ -414,5 +415,62 @@ describe('Reminders to answer’s own figure (sc-5937)', () => {
     );
     expect(remindersLine(0)).toBeNull();
     expect(remindersLine(292, false)).toBeNull();
+  });
+});
+
+describe('Reminders to answer by SMS only when the host ticks it (sc-163997)', () => {
+  it('words the checkbox in its two plural families, leaving the second sentence out at 0', () => {
+    expect(remindersTick(1, 1, true, false)).toEqual({
+      label: 'Also send Reminders to answer by SMS',
+      cost: 'Up to about 1 credit if nobody answers.',
+      missed: 'Without SMS, 1 guest with no email address will miss these reminders.',
+    });
+    expect(remindersTick(292, 3, true, false)).toEqual({
+      label: 'Also send Reminders to answer by SMS',
+      cost: 'Up to about 292 credits if nobody answers.',
+      missed: 'Without SMS, 3 guests with no email address will miss these reminders.',
+    });
+    expect(remindersTick(292, 0, true, false)?.missed).toBeNull();
+  });
+
+  it('shows no checkbox at 0, with Reminders to answer off, or while the setting is on', () => {
+    expect(remindersTick(0, 2, true, false)).toBeNull();
+    expect(remindersTick(292, 2, false, false)).toBeNull();
+    expect(remindersTick(292, 2, true, true)).toBeNull();
+  });
+
+  it('shows sc-5937’s line only while the setting is on, and the checkbox only while it is off', () => {
+    expect(remindersCheck(292, 0, true, false).line).toBeNull();
+    expect(remindersCheck(292, 0, true, false).tick).not.toBeNull();
+    expect(remindersCheck(292, 0, true, true)).toEqual({ line: remindersLine(292), tick: null });
+  });
+
+  it('gives Reminders to answer a second switch, Also by SMS, off by default, with the figure beside it', () => {
+    const off = rowOf(seed('live'), 'reminders').paid;
+    const on = rowOf(seed('remindersSmsOn'), 'reminders').paid;
+
+    expect(off).toEqual({
+      name: 'Also by SMS',
+      on: false,
+      live: true,
+      credits: 'About 256 credits',
+    });
+    expect(on).toEqual({ name: 'Also by SMS', on: true, live: true, credits: 'About 256 credits' });
+    expect(rowOf(seed('remindersSmsNone'), 'reminders').paid).toEqual({
+      name: 'Also by SMS',
+      on: true,
+      live: true,
+      credits: null,
+    });
+    expect(rowOf(seed('draft'), 'reminders').paid).toBeNull();
+  });
+
+  it('turns Also by SMS on and off with no confirm, saying only which', () => {
+    const on = pressPaid(seed('live'), 'reminders');
+
+    expect(on.remindersSms).toBe(true);
+    expect(on.paid).toBe(false);
+    expect(on.said).toBe('Also by SMS is on.');
+    expect(pressPaid(on, 'reminders').said).toBe('Also by SMS is off.');
   });
 });

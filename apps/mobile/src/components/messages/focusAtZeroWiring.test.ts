@@ -16,23 +16,23 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
   it('asks where the screen reader’s focus is only while one is on', () => {
     expect(countdown).toContain('const reading = useScreenReaderOn();');
     expect(countdown).toMatch(
-      /if \(!reading\) return undefined;[\s\S]*?screenReaderHolds\(cancel\.current\)/,
+      /if \(!reading \|\| countdownFocus != null\) return undefined;[\s\S]*?screenReaderHolds\(cancel\.current\)/,
     );
   });
 
   it('hands it to the message when the Cancel goes before this device’s 0 because the message went', () => {
     expect(countdown).toMatch(
-      /\(\) => \(\) => \{\s*if \(!wentOver\.current\) cancelWent\(id, holds\.current\);\s*\}/,
+      /\(\) => \(\) => \{\s*if \(!wentOver\.current && !end\.current\.quiet\) cancelWent\(id, holds\.current\);\s*\}/,
     );
   });
 
   it('hands it to the message once, at 0, not again when the countdown goes after it', () => {
     expect(countdown).toMatch(
-      /if \(!wentOver\.current && now\.sending\) \{\s*wentOver\.current = true;\s*cancelWent\(counting\.current\.id, holds\.current\);/,
+      /if \(!wentOver\.current && now\.sending\) \{\s*wentOver\.current = true;\s*if \(!end\.current\.quiet\) \{\s*cancelWent\(counting\.current\.id, holds\.current\);/,
     );
   });
 
-  it('puts the keys and the screen reader’s focus in the field with the words when a Cancel stops a follow-up', () => {
+  it('restores the words and focuses the field after cancelling a follow-up with recipients left', () => {
     const followUp = page
       .split('const stopped =')[1]
       ?.split('} else if (snapshot.follows != null) {')[1]
@@ -41,7 +41,7 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
       /const returned: Draft = \{[^;]*message: backInTheBox\([^;]*follows: \{ id: follows,[^;]*\};/,
     );
     expect(followUp).toMatch(
-      /if \(!here\) \{[^}]*return;\s*\}[\s\S]*?setDraft\(returned\);\s*setTimeout\(\(\) => focusField\(bodyRef\.current\), SETTLED_MS\);/,
+      /if \(!here\) \{[^}]*return;\s*\}[\s\S]*?setDraft\(returned\);\s*if \(recipients === 0\) \{[^}]*moveScreenReaderFocus\(headRef\.current\)[^}]*return;\s*\}\s*setTimeout\(\(\) => focusField\(bodyRef\.current\), SETTLED_MS\);/,
     );
   });
 

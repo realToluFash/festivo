@@ -105,7 +105,7 @@ export function RunOutPanel({
               <Glyph paths={BAN_GLYPH} size={22} />
               {ITEM} has run out
             </h2>
-            <p className="hig-meta">{MARKED}</p>
+            {ro.unloaded !== true && <p className="hig-meta">{MARKED}</p>}
           </div>
           <button className="rout-close" type="button" aria-label="Close" onClick={close}>
             <Glyph paths={CLOSE_GLYPH} size={20} />
@@ -172,7 +172,9 @@ export function RunOutPanel({
 
               <section className="rout-part" aria-labelledby="rout-waiting">
                 <h3 id="rout-waiting" className="rout-part-title">
-                  Waiting for a choice · {rows.length}
+                  {rows.length === 0
+                    ? 'Waiting for a choice'
+                    : `Waiting for a choice · ${rows.length}`}
                 </h3>
                 {rows.length === 0 ? (
                   <p className="hig-meta">Nobody is waiting for a choice now.</p>

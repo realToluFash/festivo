@@ -11,8 +11,8 @@ use App\Domain\Messaging\ChangeNotices\ChangeLine;
 use App\Domain\Messaging\ChangeNotices\ChangeNotices;
 use App\Domain\Messaging\Credits\WaitingForCredits;
 use App\Domain\Messaging\GuestMessages\GuestMessageChannels;
+use App\Domain\Messaging\GuestMessages\GuestMessageCheckSerialiser;
 use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
-use App\Domain\Messaging\GuestMessages\GuestMessagePlan;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestMessageSender;
 use App\Domain\Messaging\GuestMessages\GuestMessageSent;
@@ -24,7 +24,6 @@ use App\Domain\Messaging\GuestMessages\ScheduledGuestMessages;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
 use App\Domain\Messaging\Interfaces\BeforeYouComeNoticeInterface;
-use App\Domain\Messaging\Interfaces\InvitationRemindersInterface;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -82,9 +81,9 @@ final readonly class GuestMessagesController
         private CheckedRateSealer $checkedRateSealer,
         private GuestMessageTolds $guestMessageTolds,
         private NotReached $notReached,
-        private InvitationRemindersInterface $invitationReminders,
         private ChangeNotices $changeNotices,
         private EntityManagerInterface $entityManager,
+        private GuestMessageCheckSerialiser $guestMessageCheckSerialiser,
     ) {
     }
 
@@ -141,7 +140,15 @@ final readonly class GuestMessagesController
         return [
             ...$this->guestMessageSerialiser->details($message, $this->managesGuests($event)),
             'textable' => $this->holds($event, Permission::MessagesManage) ? $this->notReached->textable($message) : [],
+            'whatsAppable' => $this->tellsOnWhatsApp($event) ? $this->notReached->whatsAppable($message) : [],
+            'textsStopped' => $this->managesGuests($event) ? $this->notReached->textsStopped($message) : [],
         ];
+    }
+
+    /** Tell on WhatsApp (sc-115363) hands out the guest's number, so guests.manage, and ends in a mark, so messages.manage. */
+    private function tellsOnWhatsApp(Event $event): bool
+    {
+        return $this->managesGuests($event) && $this->holds($event, Permission::MessagesManage);
     }
 
     /** @return array<string, mixed> */
@@ -153,6 +160,32 @@ final readonly class GuestMessagesController
         $this->entityManager->refresh($message);
 
         return ['message' => $this->detailsOf($event, $message)];
+    }
+
+    /** Tell on WhatsApp (sc-115363): each guest it is offered to, with their number and the text Try SMS instead would send them, for the host's own WhatsApp. Soirely sends nothing, so nothing is spent, and it keeps the event's sending window, since the text carries the guest's link. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/whatsapp', name: 'guest_messages_tell_whatsapp', methods: ['GET'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function tellWhatsApp(string $eventId, string $messageId): JsonResponse
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+
+        if (!$this->managesGuests($event)) {
+            throw ApiException::permissionRequired(Permission::GuestsManage);
+        }
+        $this->guestMessageSender->assertCanSend($event);
+
+        $guests = $this->guestRepository->findManyInEvent($event->getId(), $this->notReached->whatsAppable($message));
+        $texts = $this->guestMessageNotice->smsTexts($message, $guests);
+        $told = [];
+        foreach ($guests as $guest) {
+            $text = $texts[$guest->getId()->toRfc4122()] ?? null;
+
+            if (null !== $text) {
+                $told[$guest->getId()->toRfc4122()] = ['mobile' => $guest->getMobile(), 'text' => $text];
+            }
+        }
+
+        return new JsonResponse(['guests' => (object) $told]);
     }
 
     /** Mark as told in person (sc-3966): it records something on the message, so it needs messages.manage, and it sends nothing, so it works on an event that can't send. */
@@ -294,7 +327,7 @@ final readonly class GuestMessagesController
         $kind = GuestMessageKind::from($body['kind'] ?? GuestMessageKind::Message->value);
         $plan = $this->guestMessageSender->check($event, $body['audience'], $body['guestIds'] ?? [], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null), $kind, $body['again'] ?? false);
 
-        return new JsonResponse($this->checkJson($event, $plan, $kind));
+        return new JsonResponse($this->guestMessageCheckSerialiser->of($event, $plan, $kind));
     }
 
     /** Resend to the {n} not reached's check (sc-3966), or Send to {name} again's with one `guestId`: the send check, with how many people it is for (`of`), how many in progress or held it left out and how many it includes whose delivery was not confirmed. 409 when nobody is left to send to, or the event can't send. */
@@ -309,8 +342,8 @@ final readonly class GuestMessagesController
         $told = $plan->told();
 
         return new JsonResponse([
-            ...$this->checkJson($event, $plan, null),
-            'cantBeTold' => self::cantBeTold($plan->untoldOnResend()),
+            ...$this->guestMessageCheckSerialiser->of($event, $plan, null),
+            'cantBeTold' => GuestMessageCheckSerialiser::cantBeTold($plan->untoldOnResend()),
             'people' => Iter\count($told),
             'of' => Iter\count($plan->deliveries),
             'leftOutInProgress' => null === $guestId ? $resendable['inProgress'] : 0,
@@ -344,7 +377,7 @@ final readonly class GuestMessagesController
         $plan = $this->guestMessageSender->recoveryCheck($message, [$guestId], [GuestChannel::Texts]);
 
         return new JsonResponse([
-            ...$this->checkJson($event, $plan, null),
+            ...$this->guestMessageCheckSerialiser->of($event, $plan, null),
             'smsCredits' => $plan->textCredits + $plan->heldCredits,
             'sms' => null === $sms ? null : ['parts' => $sms->count->parts, 'unicode' => $sms->count->unicode, 'characters' => $sms->count->characters],
         ]);
@@ -374,7 +407,7 @@ final readonly class GuestMessagesController
         [$event, $message] = $this->eventAndMessage($eventId, $messageId);
         $this->scheduledGuestMessages->assertScheduled($event, $message);
 
-        return new JsonResponse($this->checkJson($event, $this->guestMessageSender->checkOn($event, $message), $message->getKind()));
+        return new JsonResponse($this->guestMessageCheckSerialiser->of($event, $this->guestMessageSender->checkOn($event, $message), $message->getKind()));
     }
 
     /** 202 with how many email deliveries were queued and how many can't be told, even when none can: the message is on their pages all the same. `follows` names a message of this event whose conversation it continues. An `Idempotency-Key` the sender already sent on this event answers as that send, so a retry after a lost answer sends nothing twice. `kind: invitation` sends Soirely's invitation with the hosts' optional `note` in place of `message` (sc-3971), refused 422 with an `invitation_unreachable` violation when no ticked channel reaches anybody. */
@@ -405,6 +438,7 @@ final readonly class GuestMessagesController
             'without' => Type\optional(Type\vec(Type\string())),
             'pressedAt' => Type\optional(Type\nullable(Type\string())),
             'rates' => Type\optional(Type\nullable(Type\string())),
+            'remindersBySms' => Type\optional(Type\bool()),
         ]));
         $event = $this->event($eventId);
         $kind = GuestMessageKind::from($body['kind'] ?? GuestMessageKind::Message->value);
@@ -412,7 +446,7 @@ final readonly class GuestMessagesController
         $ticked = $this->guestMessageChannels->read($body['channels'] ?? null);
         $dropped = $this->guestMessageChannels->dropped($body['without'] ?? [], $ticked);
         $channels = Vec\values(Vec\filter($ticked, static fn (GuestChannel $channel): bool => !Iter\contains($dropped, $channel)));
-        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $words, $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $channels, $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $dropped, $kind, $body['again'] ?? false, self::instant($body['pressedAt'] ?? null), $this->checkedRateSealer->open($event->getId(), $body['rates'] ?? null));
+        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $words, $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $channels, $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $dropped, $kind, $body['again'] ?? false, self::instant($body['pressedAt'] ?? null), $this->checkedRateSealer->open($event->getId(), $body['rates'] ?? null), remindersBySms: $body['remindersBySms'] ?? false);
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse([
@@ -461,7 +495,7 @@ final readonly class GuestMessagesController
         if (true !== ($body['confirm'] ?? false)) {
             $plan = $this->changeNotices->check($event, $kind, $guestId, $noticeId);
 
-            return new JsonResponse(null === $plan ? ['allTold' => true] : [...$this->checkJson($event, $plan, GuestMessageKind::Change), ...$this->changeNotices->untold($event, $request->getLocale(), $kind, $guestId, $noticeId), 'allTold' => false]);
+            return new JsonResponse(null === $plan ? ['allTold' => true] : [...$this->guestMessageCheckSerialiser->of($event, $plan, GuestMessageKind::Change), ...$this->changeNotices->untold($event, $request->getLocale(), $kind, $guestId, $noticeId), 'allTold' => false]);
         }
 
         $key = $request->headers->get('Idempotency-Key');
@@ -589,45 +623,6 @@ final readonly class GuestMessagesController
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new Response(null, Response::HTTP_NO_CONTENT);
-    }
-
-    /** @return array<string, mixed> an invitation's with `reminders`, what Reminders to answer would then take for the guests it texts if none of them answers (sc-5937); null on any other message */
-    private function checkJson(Event $event, GuestMessagePlan $plan, ?GuestMessageKind $kind): array
-    {
-        return [
-            'people' => Iter\count($plan->deliveries),
-            'toldByEmail' => $plan->toldByEmail(),
-            'toldByTexts' => $plan->toldByTexts(),
-            'cantBeTold' => self::cantBeTold($plan->untold()),
-            'cantBeToldByTexts' => Vec\map($plan->cantBeToldByTexts(), static fn (PlannedDelivery $delivery): array => [
-                'guestId' => $delivery->recipientId->toRfc4122(),
-                'name' => $delivery->name,
-                'reason' => $delivery->notSent?->value,
-            ]),
-            'toldByWhatsApp' => $plan->toldByWhatsApp(),
-            'insteadOfTexts' => $plan->insteadOfTexts,
-            'cantBeToldByWhatsApp' => Vec\map($plan->cantBeToldByWhatsApp(), static fn (PlannedDelivery $delivery): array => [
-                'guestId' => $delivery->recipientId->toRfc4122(),
-                'name' => $delivery->name,
-                'reason' => $delivery->notSent?->value,
-            ]),
-            'textsWaiting' => $plan->textsWaiting(),
-            'textsHeld' => $plan->textsHeld(),
-            'whatsAppWaiting' => $plan->whatsAppWaiting(),
-            'whatsAppHeld' => $plan->whatsAppHeld(),
-            'peopleWaiting' => $plan->peopleWaiting(),
-            'credits' => $plan->credits(),
-            'reminders' => GuestMessageKind::Invitation === $kind ? $this->invitationReminders->credits($event, $plan->texts()) : null,
-            'alreadyInvited' => $plan->alreadyInvited,
-            'alreadyInvitedChoice' => $plan->choice,
-            'rates' => $this->checkedRateSealer->seal($event->getId(), $plan->rates),
-        ];
-    }
-
-    /** @param list<array{guestId: string, name: string, reasons: list<array{channel: string, reason: ?string}>, smsOff: bool}> $untold */
-    private static function cantBeTold(array $untold): array
-    {
-        return Vec\map($untold, static fn (array $guest): array => $guest + ['reason' => $guest['reasons'][0]['reason'] ?? null]);
     }
 
     /** @return array{?string, list<GuestChannel>} Send to {name} again's one guest, or null for everyone not reached, and the channels picked */

@@ -20,7 +20,7 @@ import type { ViewInstance } from 'react-native';
 
 import { api } from '../../api.ts';
 import { currentLocale } from '../../i18n/index.ts';
-import { beforeDeliveryWhen } from '../../kit/guestMessages.ts';
+import { beforeDeliveryWhen, reachWhen } from '../../kit/guestMessages.ts';
 import { refusesAtOnce } from '../../kit/messagesStop.ts';
 import { useServerNow } from '../../kit/serverNow.ts';
 import {
@@ -93,6 +93,7 @@ export function WhoReachedPane({
     | 'channels'
     | 'deliveries'
     | 'told'
+    | 'pageSeen'
     | 'updated'
     | 'textable'
     | 'untold'
@@ -156,7 +157,9 @@ export function WhoReachedPane({
     when: (at, group) =>
       before && group === 'reached'
         ? beforeDeliveryWhen(at, now, event.timeZone, currentLocale())
-        : whenWords(at, event.timeZone),
+        : before
+          ? whenWords(at, event.timeZone)
+          : reachWhen(at, now, event.timeZone, currentLocale()),
     locale: currentLocale(),
     refix,
   });
@@ -404,7 +407,8 @@ export function WhoReachedPane({
         filterRef={filterRef}
         status={status}
         rows={rows}
-        timeOf={(at) => whenWords(at, event.timeZone)}
+        timeOf={(at) => reachWhen(at, now, event.timeZone, currentLocale())}
+        timeZone={event.timeZone}
         refFor={refFor}
         actions={actions}
         onFilter={openFilter}

@@ -12,4 +12,13 @@ interface InvitationRemindersInterface
 {
     /** @param list<PlannedDelivery> $texts the invitation's texts: those queued are the guests reminded by text too, if none of them answers */
     public function credits(Event $event, array $texts): int;
+
+    /**
+     * Also send Reminders to answer by SMS (sc-163997): while their SMS is off, what ticking it would add and how many of those guests have no email address; null for no checkbox.
+     *
+     * @param list<PlannedDelivery> $texts
+     *
+     * @return ?array{credits: int, noEmail: int}
+     */
+    public function offer(Event $event, array $texts): ?array;
 }

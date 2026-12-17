@@ -9,7 +9,7 @@ type Props = Record<string, unknown> & { children?: ReactNode; ref?: unknown };
 const pressable = new Map<string, Props>();
 let focused: string | null = null;
 const seen = vi.hoisted(() => ({
-  moveKeys: vi.fn(),
+  moveTabletKeys: vi.fn(),
   moveScreenReaderFocus: vi.fn(),
   focusKeysDown: vi.fn(),
 }));
@@ -87,7 +87,7 @@ const onDone = vi.fn();
 const onDecline = vi.fn();
 const keysToClose = vi.fn();
 
-function draw(requests: GuestRequestRead[], table = 'T4') {
+function draw(requests: GuestRequestRead[], table = 'T4', inRoom = true) {
   shown = { requests, table };
   act(() =>
     root.render(
@@ -97,7 +97,7 @@ function draw(requests: GuestRequestRead[], table = 'T4') {
         freshness: { state: 'live' } as unknown as Freshness,
         phone: false,
         lines: {},
-        room: { top: null, manage: true, keysToClose },
+        ...(inRoom ? { room: { top: null, manage: true, keysToClose } } : {}),
         onTake,
         onDone,
         onDecline,
@@ -121,7 +121,7 @@ function closes(id: string) {
   );
 }
 
-const keysOn = () => seen.moveKeys.mock.lastCall?.[0]?.id as string | undefined;
+const keysOn = () => seen.moveTabletKeys.mock.lastCall?.[0]?.id as string | undefined;
 
 describe('where the keys go after a press in a table’s panel (sc-169348)', () => {
   beforeEach(() => {
@@ -135,6 +135,18 @@ describe('where the keys go after a press in a table’s panel (sc-169348)', () 
     focused = null;
     vi.clearAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('outside the tablet’s room, moves them nowhere, so a phone with a keyboard keeps the platform’s focus (sc-164484)', async () => {
+    const answer = later<string>();
+    onTake.mockReturnValue(answer.promise);
+    draw([request('r1'), request('r2')], 'T4', false);
+
+    press('floor.request.take.r1');
+    await answer.give('taken');
+    draw([request('r1', 'T4', { canTake: false }), request('r2')], 'T4', false);
+
+    expect(seen.moveTabletKeys).not.toHaveBeenCalled();
   });
 
   it('puts them on Done of the same request once I’ll do it is taken', async () => {
@@ -196,7 +208,7 @@ describe('where the keys go after a press in a table’s panel (sc-169348)', () 
     await answer.give('offline');
     draw([request('r1'), request('r2')]);
 
-    expect(seen.moveKeys).not.toHaveBeenCalled();
+    expect(seen.moveTabletKeys).not.toHaveBeenCalled();
   });
 
   it('waits on a Done that ran out of wait, and moves them once the read shows it closed', async () => {
@@ -206,7 +218,7 @@ describe('where the keys go after a press in a table’s panel (sc-169348)', () 
     press('floor.request.done.r1');
     await answer.give('failed');
     draw([request('r1'), request('r2')]);
-    expect(seen.moveKeys).not.toHaveBeenCalled();
+    expect(seen.moveTabletKeys).not.toHaveBeenCalled();
 
     closes('r1');
     expect(keysOn()).toBe('floor.request.take.r2');
@@ -218,7 +230,7 @@ describe('where the keys go after a press in a table’s panel (sc-169348)', () 
     expect(seen.focusKeysDown).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'floor.request.reason.r1' }),
     );
-    expect(seen.moveKeys).not.toHaveBeenCalled();
+    expect(seen.moveTabletKeys).not.toHaveBeenCalled();
 
     press('floor.request.keep.r1');
     expect(keysOn()).toBe('floor.request.decline.r1');
@@ -249,7 +261,7 @@ describe('where the keys go after a press in a table’s panel (sc-169348)', () 
     await answer.give('closed');
     closes('r1');
 
-    expect(seen.moveKeys).not.toHaveBeenCalled();
+    expect(seen.moveTabletKeys).not.toHaveBeenCalled();
   });
 
   it('drops a waiting Done once the panel shows another table', async () => {
@@ -261,7 +273,7 @@ describe('where the keys go after a press in a table’s panel (sc-169348)', () 
     await answer.give('closed');
     closes('r1');
 
-    expect(seen.moveKeys).not.toHaveBeenCalled();
+    expect(seen.moveTabletKeys).not.toHaveBeenCalled();
     expect(keysToClose).not.toHaveBeenCalled();
   });
 
@@ -273,7 +285,7 @@ describe('where the keys go after a press in a table’s panel (sc-169348)', () 
     await failed.give('failed');
     act(() => (pressable.get('floor.request.done.r1')?.onBlur as () => void)());
     closes('r1');
-    expect(seen.moveKeys).not.toHaveBeenCalled();
+    expect(seen.moveTabletKeys).not.toHaveBeenCalled();
 
     const pending = later<string>();
     onDone.mockReturnValue(pending.promise);
@@ -310,10 +322,10 @@ describe('where the keys go after a press in a table’s panel (sc-169348)', () 
     press('floor.request.declineSend.r1');
     await answer.give('failed');
     act(() => (pressable.get('floor.request.declineSend.r1')?.onBlur as () => void)());
-    seen.moveKeys.mockClear();
+    seen.moveTabletKeys.mockClear();
     closes('r1');
 
-    expect(seen.moveKeys).not.toHaveBeenCalled();
+    expect(seen.moveTabletKeys).not.toHaveBeenCalled();
   });
 
   it('puts them in Why it can’t be done once the only other open request closes', async () => {

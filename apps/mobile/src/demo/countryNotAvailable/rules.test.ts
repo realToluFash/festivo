@@ -60,6 +60,12 @@ describe('step 2 of the walk', () => {
     expect(openingOf('country-not-available-refused').toPick).toBe(true);
   });
 
+  it('brings Cuba into view once the search is cleared, as the walk does after step 1', () => {
+    const search = openingOf('country-not-available-search');
+    expect(search.walk.query).toBe('cub');
+    expect(search.toPick).toBe(true);
+  });
+
   it('reads only its own state names from the link', () => {
     expect(notAvailableStateOf('country-not-available-device')).toBe(
       'country-not-available-device',

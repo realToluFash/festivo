@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { cardOf, clockOf, sampleEvent, whenOf } from './events.ts';
 import {
   askWords,
+  IRE_PLACE,
   calledIn,
   keepWords,
   LONG_ADDRESSES,
@@ -243,5 +245,15 @@ describe('someone with no account name on the Remove ask (sc-91678)', () => {
       true,
       { id: LONG_ADDRESSES.addressShort, asking: true },
     ]);
+  });
+});
+
+describe('the event head card', () => {
+  it('reads as the event page reads the same event', () => {
+    const event = sampleEvent(IRE_PLACE.eventId);
+    if (event == null) throw new Error('No sample event');
+
+    expect(IRE_PLACE.when).toBe(whenOf(cardOf(event, clockOf(null))));
+    expect(IRE_PLACE.when).toBe('Live · in 2 days');
   });
 });

@@ -40,6 +40,7 @@ describe('the Before you come row’s second switch (sc-4329)', () => {
       on: false,
       live: true,
       credits: 'About 56 credits',
+      words: { on: 'On', off: 'Off' },
     });
     expect(rowOf(live, 'before').next).toBe('Next on Friday, Dec 18, to 9 guests as things stand.');
 
@@ -232,5 +233,22 @@ describe('Who it reached for Before you come (sc-4329)', () => {
       expect(view.parts.reduce((sum, part) => sum + part.count, 0)).toBe(12);
       expect(view.groups.reduce((sum, group) => sum + group.people.length, 0)).toBe(12);
     }
+  });
+});
+
+describe('The paid-texts row in Spanish, French and Portuguese (sc-183125)', () => {
+  it('reads the catalogues’ label, switch words and estimate, and lists each state', () => {
+    const hrefs = AUTO_BOARDS.map((board) => board.href);
+    for (const [name, label, on, credits] of [
+      ['bycPaidOnEs', 'Por SMS y WhatsApp', 'Activado', 'Aproximadamente 56 créditos'],
+      ['bycPaidOnFr', 'Par SMS et WhatsApp', 'Activé', 'Environ 56 crédits'],
+      ['bycPaidOnPt', 'Por SMS e WhatsApp', 'Ativado', 'Cerca de 56 créditos'],
+    ] as const) {
+      const paid = rowOf(seed(name), 'before').paid;
+      expect(paid).toMatchObject({ name: label, on: true, credits });
+      expect(paid?.words.on).toBe(on);
+      expect(hrefs).toContain(`/demo/automatic-messages?state=${name}`);
+    }
+    expect(rowOf(seed('bycPaidOn'), 'before').paid?.words).toEqual({ on: 'On', off: 'Off' });
   });
 });

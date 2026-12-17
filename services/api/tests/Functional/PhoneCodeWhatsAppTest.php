@@ -86,7 +86,7 @@ final class PhoneCodeWhatsAppTest extends ApiTestCase
         $expiresAt = $this->challenge()->getExpiresAt();
 
         $this->report('failed', signedWith: 'the wrong secret');
-        self::assertSame(403, $this->client->getResponse()->getStatusCode());
+        self::assertSame(401, $this->client->getResponse()->getStatusCode());
         self::assertSame([], $this->texts(), 'an unsigned report changes nothing');
 
         $this->report('failed');

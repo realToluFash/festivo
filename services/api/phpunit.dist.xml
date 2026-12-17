@@ -32,6 +32,7 @@
              a real transport, and a real environment variable beats .env.test.
              null:// keeps every assertion about mail in the test transport. -->
         <env name="MAILER_DSN" value="null://null" force="true" />
+        <env name="MAIL_INBOUND_SECRET" value="postmark:test-inbound-secret" force="true" />
         <env name="CORS_WEB_ORIGIN" value="https://app.soirely.test" force="true" />
         <env name="CORS_EXPO_WEB_ORIGIN" value="" force="true" />
         <env name="WEBAUTHN_RP_ID" value="soirely.test" force="true" />

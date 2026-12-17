@@ -68,6 +68,7 @@ import {
   type TellFigures,
   type TellKind,
   type TellRun,
+  GONE_PT,
   isTellKind,
   runOf,
   sheetOf,
@@ -161,6 +162,18 @@ import {
   isCancelledAwayState,
   latestFirst,
 } from './CancelledAway.ts';
+import {
+  UNCONFIRMED_STATES,
+  type Unconfirmed,
+  type UnconfirmedState,
+  isUnconfirmedState,
+  opensHeld,
+  unconfirmedOf,
+  unconfirmedRow,
+  unconfirmedShown,
+  unconfirmedTicked,
+  waitRanOut,
+} from './Unconfirmed.ts';
 
 /** sc-107762: the title row in French on a tablet on its side, live, a draft and long finished; + Nouveau goes round where Messages, it and the bell do not all fit (sc-51444). */
 export const TITLE_FR_STATES = ['titleFr', 'titleFrDraft', 'titleFrEnded'] as const;
@@ -324,6 +337,12 @@ export const MESSAGES_STATES = [
   ...CREDITS_STATES,
   'followFewer',
   'followGone',
+  'reachedFewer',
+  'pageOnlyGoneReached',
+  'followLastSend',
+  'followLastCheck',
+  'followRefused',
+  ...UNCONFIRMED_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGES_STATES)[number];
@@ -408,6 +427,8 @@ export interface Draft {
   over: readonly LongField[];
   /** sc-134174: the Cancel did not stop it; said under the message until the next send. */
   notCancelled?: NotCancelled | undefined;
+  /** sc-185392: a Cancel the app could not confirm either way; shown once its wait runs out, until it settles. */
+  unconfirmed?: Unconfirmed | undefined;
   /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
   going?: 'waiting' | 'offline' | 'refused';
   /** sc-178356: the first message's guests since removed or erased, whom this follow-up leaves out. */
@@ -516,8 +537,14 @@ export interface ChangeRow {
   subject?: string;
   /** Its one guest has since been removed or erased (sc-4330, #179094). */
   gone?: boolean;
+  /** The channels its Send recorded, when not the sample's Email and SMS (sc-4330, pm's Clarified, 17 Dec). */
+  channels?: readonly ChannelKey[];
   /** Sent with no note: the opened card shows no hosts' bubble, as the web's (sc-4330, lead on #7198). */
   noNote?: boolean;
+  /** The follow-up's To word, when the row's words are another locale's (sc-179346). */
+  toWord?: string;
+  /** The follow-up chip's audience, without the row's To (pm on #182573). */
+  chip?: string;
 }
 
 /** How Soirely's notice of an answer went: told, held for credits (sc-3932), or held 48 hours and not sent (sc-3950). */
@@ -627,6 +654,12 @@ export interface Messages {
   inviteGone?: boolean;
   /** sc-178356: how many of the guests Parking went to have since been removed or erased; a follow-up goes to the rest. */
   parkingGone?: number;
+  /** sc-184409: Parking's last guest is removed in another session as this press reaches Soirely: Send, or the check's Send. */
+  parkingLast?: 'send' | 'check' | undefined;
+  /** sc-184409: the follow-up Soirely refused because nobody was left, kept as typed under the refusal. */
+  followRefused?: string | undefined;
+  /** sc-174692: Parking sent with no channel ticked, so it went on the guests' pages alone. */
+  parkingPageOnly?: boolean;
   /** sc-4329: the day's Before you come in its place, and how its SMS and WhatsApp went. */
   autoBefore?: BeforeCase;
   /** sc-172092: Before you come switched off after its send and before the start, so its Who it reached sends nothing. */
@@ -969,17 +1002,42 @@ function tellStart(state: TellKind, open: Open): Messages {
       return { ...BASE, changeRow: START_ROW, open };
     case 'changeSent':
       return { ...BASE, changeRow: START_ROW, open: { kind: 'many', key: 'change' } };
+    case 'changeSentEmail':
+      return {
+        ...BASE,
+        changeRow: { ...START_ROW, reached: 2, of: 2, channels: ['email'] },
+        open: { kind: 'many', key: 'change' },
+      };
+    case 'changeSentSms':
+      return {
+        ...BASE,
+        changeRow: { ...START_ROW, reached: 2, of: 2, channels: ['sms'] },
+        open: { kind: 'many', key: 'change' },
+      };
+    case 'changeSentNoChannels':
+      return {
+        ...BASE,
+        changeRow: { ...START_ROW, channels: [] },
+        open: { kind: 'many', key: 'change' },
+      };
     case 'changeSentCallOff':
     case 'changeSentEndNow':
       return sentOf(sheetOf(SENT_KIND[state], null));
     case 'changeSentLink':
-    case 'changeSentGone': {
+    case 'changeSentGone':
+    case 'changeSentGonePt': {
       const sent = sentOf(sheetOf('tellLink', null));
       const row = { ...(sent.changeRow ?? START_ROW), noNote: true };
+      const gone = { ...row, to: W.changeToGone, chip: W.goneAudience, gone: true };
 
       return {
         ...sent,
-        changeRow: state === 'changeSentGone' ? { ...row, to: W.changeToGone, gone: true } : row,
+        changeRow:
+          state === 'changeSentLink'
+            ? row
+            : state === 'changeSentGonePt'
+              ? { ...gone, ...GONE_PT }
+              : gone,
       };
     }
     case 'changeMerged':
@@ -1014,6 +1072,26 @@ function notCancelledStart(
             seconds: LEFT_AT_OPEN,
             notCancelled: state === 'notCancelledOffline' ? 'offline' : 'retry',
           },
+  };
+}
+
+/** sc-185392: the follow-up with its Cancel pressed at "Sending in 1…" and held, or already past the app's wait. */
+function unconfirmedStart(state: UnconfirmedState): Messages {
+  const follow: Draft = {
+    ...sampleDraft('countdown'),
+    subject: '',
+    body: FOLLOW_UP,
+    time: '10:05',
+    seconds: opensHeld(state) ? 1 : 0,
+    unconfirmed: unconfirmedOf(state),
+    ...(opensHeld(state) ? { answerIn: ANSWER_SECONDS } : {}),
+  };
+
+  return {
+    ...BASE,
+    open: { kind: 'draft' },
+    thread: { ...NEW_THREAD, earlier: [{ ...sampleDraft('sent'), seen: 41 }] },
+    draft: follow,
   };
 }
 
@@ -1221,6 +1299,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
   if (isToState(state)) return toMessagesStart(state);
   if (isCancelledAwayState(state)) return cancelledAwayStart(state, wide);
   if (isSoirelyStopState(state)) return soirelyStopStart(state, wide);
+  if (isUnconfirmedState(state)) return unconfirmedStart(state);
   const drafted = state == null ? undefined : DRAFTED[state];
   if (drafted != null)
     return {
@@ -1534,6 +1613,19 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return { ...BASE, open: { kind: 'many', key: 'parking' }, parkingGone: 2 };
     case 'followGone':
       return { ...BASE, open: { kind: 'many', key: 'parking' }, parkingGone: PARKING_REACH.of };
+    case 'followLastSend':
+    case 'followLastCheck':
+    case 'followRefused':
+      return lastFollowUpStart(state);
+    case 'reachedFewer':
+      return { ...BASE, open: { kind: 'reached', of: 'parking' }, parkingGone: 2 };
+    case 'pageOnlyGoneReached':
+      return {
+        ...BASE,
+        open: { kind: 'reached', of: 'parking' },
+        parkingGone: PARKING_REACH.of,
+        parkingPageOnly: true,
+      };
     case 'bell':
     case 'bellPush':
     case 'bellLoading':
@@ -1752,6 +1844,12 @@ function answered(draft: Draft): Draft {
 }
 
 export function tickDraft(draft: Draft): Draft {
+  if (draft.unconfirmed != null) {
+    if (!holding(draft)) return unconfirmedTicked(draft);
+    const left = (draft.answerIn ?? 1) - 1;
+
+    return left > 0 ? { ...draft, answerIn: left } : waitRanOut(draft);
+  }
   if (answering(draft) || holding(draft)) {
     const left = (draft.answerIn ?? 1) - 1;
     if (left > 0) return { ...draft, answerIn: left };
@@ -2125,6 +2223,46 @@ function uncancelled(m: Messages): Messages {
   return m.told === W.cancelled ? { ...m, told: null } : m;
 }
 
+/** sc-184409: the follow-up typed to Parking's one guest left. */
+export const LAST_FOLLOW_UP = 'The car park opens at 17:30. Use the north gate.';
+
+function lastFollowUpStart(
+  state: 'followLastSend' | 'followLastCheck' | 'followRefused',
+): Messages {
+  const one: Messages = {
+    ...BASE,
+    open: { kind: 'many', key: 'parking' },
+    parkingGone: PARKING_REACH.of - 1,
+    parkingLast: state === 'followLastCheck' ? 'check' : 'send',
+  };
+  const typed = reduce(reduce(one, { type: 'followUp', base: 'parking' }), {
+    type: 'body',
+    text: LAST_FOLLOW_UP,
+  });
+
+  if (state === 'followRefused') return refusedFollowUp(typed);
+
+  return state === 'followLastCheck' ? reduce(typed, { type: 'send' }) : typed;
+}
+
+/** sc-184409: Soirely's 409 for a follow-up with nobody left: the refusal said in the conversation, the draft kept, the composer off. */
+export function refusedFollowUp(m: Messages): Messages {
+  if (m.draft == null) return m;
+
+  return {
+    ...m,
+    parkingGone: PARKING_REACH.of,
+    parkingLast: undefined,
+    followRefused: m.draft.body,
+    draft: null,
+  };
+}
+
+/** Whether Soirely answers this press to Parking with sc-184409's 409. */
+export function lastGoesAt(m: Messages, at: 'send' | 'check'): boolean {
+  return m.parkingLast === at && m.thread?.base === 'parking' && m.draft != null;
+}
+
 function sendPressed(m: Messages, draft: Draft): Messages {
   if (m.soirelyStop != null && onSendPress(m.soirelyStop) === 'refuse')
     return refusedBy(
@@ -2260,6 +2398,7 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'send': {
       const draft = m.draft;
       if (m.closed != null || readsOnly(m) || draft == null || !canSend(draft)) return m;
+      if (lastGoesAt(m, 'send')) return refusedFollowUp(m);
       return sendPressed(unbeside(uncancelled(m)), draft);
     }
     case 'changeIt':
@@ -2286,6 +2425,13 @@ export function reduce(m: Messages, action: Action): Messages {
       );
     }
     case 'tick':
+      if (
+        lastGoesAt(m, 'check') &&
+        m.draft != null &&
+        answering(m.draft) &&
+        (m.draft.answerIn ?? 1) <= 1
+      )
+        return refusedFollowUp(m);
       return backFromEarlier({
         ...withDraft(m, tickDraft),
         ...(m.thread == null
@@ -2303,7 +2449,7 @@ export function reduce(m: Messages, action: Action): Messages {
       );
     case 'cancelCountdown':
       return withDraft(m, (draft) =>
-        draft.step === 'countdown' && !holding(draft)
+        draft.step === 'countdown' && !holding(draft) && draft.unconfirmed == null
           ? { ...draft, answerIn: ANSWER_SECONDS, notCancelled: undefined }
           : draft,
       );
@@ -2667,7 +2813,10 @@ export function sectionsOf(m: Messages): Sections {
   const changeDone = change != null && !changeMissed ? [many('change')] : [];
   const markedDone = m.manyDone[sent] == null ? [] : [many(sent)];
 
-  const waiting = mine.filter((one) => !isScheduled(one.draft) && !ended(one.draft));
+  // A delivered follow-up's conversation settles under Done with its reach (sc-182578).
+  const settled = (one: Own) =>
+    ended(one.draft) || (one.thread.earlier.length > 0 && one.draft.step === 'sent');
+  const waiting = mine.filter((one) => !isScheduled(one.draft) && !settled(one));
   const away = (one: Own) => isAway(m, one.id);
   const isNew = (one: Own) => one.thread.earlier.length === 0;
   const unsent = (one: Own) => isNew(one) && one.draft.step === 'write';
@@ -2692,7 +2841,7 @@ export function sectionsOf(m: Messages): Sections {
     done: [
       ...markedDone,
       ...changeDone,
-      ...mine.filter((one) => ended(one.draft)).map(own),
+      ...mine.filter(settled).map(own),
       ...m.done.filter((key) => key !== 'marta').map(guest),
       guest('marta'),
       ...(m.autoSent === true ? [many('auto')] : []),
@@ -2973,7 +3122,8 @@ export function queuedLine(draft: Draft, last: boolean): string | null {
 export type UnderLine =
   | { kind: 'sending' }
   | { kind: 'queued'; text: string }
-  | { kind: 'notCancelled'; line: NotCancelled };
+  | { kind: 'notCancelled'; line: NotCancelled }
+  | { kind: 'unconfirmed'; status: Unconfirmed };
 
 /** The lines under a sent message's bubble, in the order drawn: sending, then queued, then not cancelled (sc-161763's Design section). */
 export function linesUnder(draft: Draft, last: boolean): UnderLine[] {
@@ -2983,6 +3133,8 @@ export function linesUnder(draft: Draft, last: boolean): UnderLine[] {
   if (queued != null) lines.push({ kind: 'queued', text: queued });
   if (draft.notCancelled != null && ['countdown', 'sending', 'sent'].includes(draft.step))
     lines.push({ kind: 'notCancelled', line: draft.notCancelled });
+  if (draft.unconfirmed != null && unconfirmedShown(draft))
+    lines.push({ kind: 'unconfirmed', status: draft.unconfirmed });
 
   return lines;
 }
@@ -3066,14 +3218,17 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
   if (draft.outcome === 'nobody') return sayNobody.row(draft.at?.time ?? '');
   if (draft.at != null)
     return `${say.toGroup(toWordsOf(draft))} · ${say.dayTime(dayWords(draft.at.date, locale), draft.at.time)}`;
+  const followUp = (thread?.earlier.length ?? 0) > 0;
+  if (draft.unconfirmed != null && unconfirmedShown(draft))
+    return unconfirmedRow(draft.unconfirmed, followUp);
   const line = (() => {
     switch (draft.step) {
       case 'countdown':
         return say.sendingIn(draft.seconds);
       case 'sending':
-        return say.soFar(result.soFar, result.count);
+        return `${say.toGroup(toWordsOf(draft))} · ${say.soFar(result.soFar, result.count)}`;
       case 'sent':
-        return say.reached(result.reached, result.count);
+        return `${say.toGroup(toWordsOf(draft))} · ${say.reached(result.reached, result.count)}`;
       case 'failed':
         return W.nothingWasSent;
       default:
@@ -3083,7 +3238,17 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
 
   const busy = draft.step === 'countdown' || draft.step === 'sending';
 
-  return busy && (thread?.earlier.length ?? 0) > 0 ? say.followUpRow(line) : line;
+  return busy && followUp ? say.followUpRow(line) : line;
+}
+
+/** The open New's bubble keeps only its time while the list already has it in Done and its read has not landed (#184006). */
+export function bubbleHeld(m: Messages, draft: Draft): boolean {
+  return draft === m.draft && draft.step === 'sending' && m.listSent === m.thread?.id;
+}
+
+/** How many the composer's follow-up goes to, once the message under it is on its way (#184006). */
+export function composerFollowOf(draft: Draft): number | undefined {
+  return draft.step === 'sent' || draft.step === 'sending' ? resultOf(draft).count : undefined;
 }
 
 export function anyOnItsWay(m: Messages): boolean {

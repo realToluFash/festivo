@@ -15,9 +15,9 @@ describe('every time in Messages is in the event’s zone, as its day lines are 
     expect(thread).toContain('export function whenWords(at: string, timeZone: string): string');
     expect(thread).toContain('${sentMessageTime(message, now, timeZone, currentLocale())}');
     expect(who).toMatch(
-      /when: \(at, group\) =>\s+before && group === 'reached'\s+\? beforeDeliveryWhen\(at, now, event\.timeZone, currentLocale\(\)\)\s+: whenWords\(at, event\.timeZone\)/,
+      /when: \(at, group\) =>\s+before && group === 'reached'\s+\? beforeDeliveryWhen\(at, now, event\.timeZone, currentLocale\(\)\)\s+: before\s+\? whenWords\(at, event\.timeZone\)\s+: reachWhen\(at, now, event\.timeZone, currentLocale\(\)\)/,
     );
-    expect(who).toContain('timeOf={(at) => whenWords(at, event.timeZone)}');
+    expect(who).toContain('timeOf={(at) => reachWhen(at, now, event.timeZone, currentLocale())}');
   });
 
   it('gives each list row, bubble, Who it reached and automatic send the event’s zone', () => {
@@ -32,6 +32,29 @@ describe('every time in Messages is in the event’s zone, as its day lines are 
   it('dates each guest’s line under an automatic send in the event’s zone, the morning wait in the guest’s', () => {
     expect(automatic).toContain('formatEventClock(delivery.at, eventZone, currentLocale())');
     expect(automatic).toContain('waitingWords(t, currentLocale())');
+  });
+});
+
+describe('Guest-page first looks use the same event clock (sc-186366)', () => {
+  it('uses the conversation clock for the sent time and both page lines', () => {
+    const conversation = read('PersonConversation.tsx');
+    expect(conversation).toContain('const { id: eventId, timeZone } = event;');
+    expect(conversation).toContain('withDayLines(conversation.items, timeZone)');
+    expect(conversation).toContain(
+      'const clock = (at: string) => formatEventClock(at, timeZone, locale);',
+    );
+    expect(conversation).toContain('clock(item.at)');
+    expect(
+      conversation.match(/<PageSeenLine at=\{item\.pageSeenAt\} clock=\{clock\} \/>/gu),
+    ).toHaveLength(2);
+    expect(conversation).toContain("t('eventMessages.pageSeenAt', { time: clock(at) })");
+  });
+
+  it('passes the current event zone to the first-look row in Who it reached', () => {
+    const reached = read('WhoReached.tsx');
+    expect(who).toMatch(/<WhoReached\b[\s\S]*?timeZone=\{event\.timeZone\}/u);
+    expect(reached).toMatch(/<Person\b[\s\S]*?timeZone=\{timeZone\}/u);
+    expect(reached).toContain('formatEventClock(person.pageSeenAt, timeZone, currentLocale())');
   });
 });
 

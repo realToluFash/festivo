@@ -1,11 +1,12 @@
 import type { ChangeNoticeCheck, ChangeNoticeScope, UntoldChanges } from '@soirely/api-client';
 import {
   type TellSendLine,
+  changeAudienceCountWords,
   tellItemKey,
   tellLineAlerts,
   tellSendFailed,
   tellSheetParts,
-  tellWhatsAppHold,
+  tellHold,
   untoldKeys as reasonKeys,
 } from '@soirely/domain';
 import { useCallback, type RefObject, useEffect, useId, useRef, useState } from 'react';
@@ -17,6 +18,7 @@ import { STOPPED_FOCUS, StoppedNotice, StoppedSlot } from '../../../components/M
 import { Dialog } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { refusalWords, stoppedWhen, useMessagesStop } from '../../../messagesStopped.ts';
+import { ChangeSheetItem } from './ChangeNoticeItems.tsx';
 import { SendCredits, SendPills, SmsWait } from './MessagesChannels.tsx';
 import './tellGuests.css';
 
@@ -125,7 +127,7 @@ export function TellSheet({
   }, [fetchFigures]);
 
   const shown = typeof figures === 'object' ? figures : null;
-  const hold = shown == null ? null : tellWhatsAppHold(shown);
+  const hold = shown == null ? null : tellHold(shown);
   const say = (next: TellSendLine) =>
     setLine((was) => ({ line: next, presses: (was?.presses ?? 0) + 1 }));
 
@@ -346,7 +348,7 @@ function TellMessage({ figures }: { figures: Pick<UntoldChanges, 'items' | 'gues
       {figures == null ? (
         <p className="mg-bone-text" aria-hidden="true" />
       ) : (
-        <ChangeMessageLines figures={figures} inset />
+        <ChangeMessageLines figures={figures} />
       )}
       <p className="mg-tell-hint">{t('tellGuests.eachLanguage')}</p>
       {figures?.items.some(({ kind }) => kind === 'tables') === true && (
@@ -356,26 +358,25 @@ function TellMessage({ figures }: { figures: Pick<UntoldChanges, 'items' | 'gues
   );
 }
 
-export function ChangeMessageLines({
-  figures,
-  inset = false,
-}: {
-  figures: Pick<UntoldChanges, 'items' | 'guests'>;
-  inset?: boolean;
-}) {
+function ChangeMessageLines({ figures }: { figures: Pick<UntoldChanges, 'items' | 'guests'> }) {
   const { t } = useTranslation();
   const { parts, mixed } = tellSheetParts(figures);
-  const lineClass = inset ? 'mg-tell-box' : undefined;
 
   return parts.map((part) =>
     mixed ? (
-      <div key={part.item} className="mg-tell-change">
-        <p className="mg-tell-head">{t(part.item)}</p>
-        <p className={lineClass}>{part.line}</p>
-        {part.who != null && <p className="mg-tell-hint">{t(part.who, { name: part.name })}</p>}
-      </div>
+      <ChangeSheetItem
+        key={part.item}
+        heading={t(part.item)}
+        audience={
+          part.who == null
+            ? changeAudienceCountWords(part.count ?? null, t)
+            : t(part.who, { name: part.name })
+        }
+      >
+        <p className="mg-tell-box">{part.line}</p>
+      </ChangeSheetItem>
     ) : (
-      <p key={part.item} className={lineClass}>
+      <p key={part.item} className="mg-tell-box">
         {part.line}
       </p>
     ),

@@ -65,6 +65,15 @@ describe("the phone's Staff area (sc-138190)", () => {
     expect(panel).toMatch(/\? sidewaysRulesBox\([^)]*\)\s*: noteBoxTallest\(room\)/);
   });
 
+  it('uses Field help and a regular-weight count in the phone rules editor', () => {
+    expect(panel).toContain("help={phone && !sideways ? t('briefing.rulesWhere') : undefined}");
+    expect(panel).toMatch(/\{!phone && \(\s*<Text[^>]*>\s*\{t\('briefing.rulesWhere'\)\}/);
+    const count = panel.slice(panel.indexOf('testID="briefing.rules.count"'));
+    expect(count).toMatch(
+      /^[\s\S]*?<Text\s+size=\{14\}\s+weight=\{phone \? 'regular' : 'semibold'\}[^>]*>\s*\{countShown.words\}/,
+    );
+  });
+
   it('sets the count and the buttons beside the box on its side with the keys up, the box staying mounted as they rise', () => {
     expect(panel).toMatch(
       /const sideways =\s*phone && width > height && side\.kind === 'rules' && side\.editing && room != null;/,
@@ -79,7 +88,7 @@ describe("the phone's Staff area (sc-138190)", () => {
 
   it("draws a failed save's line above Save changes on its side with the keys up, never under the box the keys hide", () => {
     expect(panel).toMatch(
-      /<Field\s+label=\{t\('briefing.rules'\)\}\s+error=\{wrong\}\s+errorAttempt=\{errorAttempt\}\s+errorAside=\{sideways\}\s*>/u,
+      /<Field\s+label=\{t\('briefing.rules'\)\}\s+error=\{wrong\}\s+errorAttempt=\{errorAttempt\}\s+errorAside=\{sideways\}/u,
     );
     expect(field).toContain('const errorUnder = errorAside ? null : error;');
     expect(

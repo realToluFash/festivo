@@ -10,6 +10,28 @@ describe('pasted guest lists', () => {
     ]);
   });
 
+  it('keeps a compact short plus token in the name and still reads companions', () => {
+    expect(readPastedGuestRows('Ne +12345\nMo +2', 'US')).toMatchObject([
+      { name: 'Ne +12345', numbers: [], companions: 0 },
+      { name: 'Mo', numbers: [], companions: 2 },
+    ]);
+  });
+
+  it('keeps an overlong international number intact when its suffix is valid locally', () => {
+    expect(readPastedGuestRows('Ada +44 7700 900123 4567', 'GB')).toMatchObject([
+      { name: 'Ada', numbers: ['+44 7700 900123 4567'] },
+    ]);
+    expect(readPastedGuestRows('Ada +44 7700 900123 07911 123456', 'GB')).toMatchObject([
+      { name: 'Ada', numbers: ['+44 7700 900123', '07911 123456'] },
+    ]);
+  });
+
+  it('keeps a valid local number with a trunk prefix after a short international fragment', () => {
+    expect(readPastedGuestRows('Ada +44 20 07911 123456', 'GB')).toMatchObject([
+      { name: 'Ada +44 20', numbers: ['07911 123456'] },
+    ]);
+  });
+
   it('keeps a short international number in the name for mobile import review', () => {
     expect(parsePastedGuestList('Emeka +33 6 12', 'NG')).toEqual([
       { name: 'Emeka +33 6 12', numbers: [], email: null, companions: 0 },

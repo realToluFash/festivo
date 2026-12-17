@@ -9,9 +9,10 @@ import {
   inviteReceiptOf,
   inviteRowLineOf,
   reachViewOf,
+  reachedLine,
   receiptWordsOf,
 } from './Reach.ts';
-import { W } from './MessagesWords.ts';
+import { W, say } from './MessagesWords.ts';
 
 describe('an invitation whose every guest has since gone (sc-174692)', () => {
   it('reads No recipients remain on the guest list in Who it reached, with no filter, rows or Resend', () => {
@@ -81,5 +82,32 @@ describe('an invitation whose every guest has since gone (sc-174692)', () => {
 
     expect(props).toContain('{...inviteCardOf(m)}');
     expect(props).not.toMatch(/\b(title|lines)=/u);
+  });
+
+  it('reads the same line for a message sent with no channel once nobody is left', () => {
+    const view = reachViewOf(startOf('pageOnlyGoneReached', false), 'parking');
+
+    expect(view).toMatchObject({ title: W.noRecipientsLeft, gone: true, groups: [], resend: 0 });
+  });
+
+  it('counts only the guests still listed once two have gone', () => {
+    const view = reachViewOf(startOf('reachedFewer', false), 'parking');
+
+    expect(view.gone).toBe(false);
+    expect(view.title).toMatch(/^Reached \d+ of 140$/u);
+  });
+
+  it("gives the phone's Who it reached line no headcount: to whom, how, and when", () => {
+    const line = reachedLine(startOf('reachedFewer', false), 'parking', 'en');
+
+    expect(line).toMatch(/^To all guests · Email and SMS · /u);
+    expect(line).not.toMatch(/\d+ of \d+|\bALL\b/u);
+  });
+
+  it("names a page-only message on the phone's Who it reached line without 'on their page · told by'", () => {
+    const line = reachedLine(startOf('pageOnlyGoneReached', false), 'parking', 'en');
+
+    expect(line).toMatch(new RegExp(`^To all guests · ${say.onPage} · `, 'u'));
+    expect(line).not.toContain('told by');
   });
 });

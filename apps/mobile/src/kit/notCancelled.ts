@@ -23,6 +23,21 @@ export function afterRefusal(
   };
 }
 
+export function followUpCancelUnconfirmed(counting: Counting, error: unknown): boolean {
+  if (error instanceof ApiError && (error.status === 404 || error.status === 409)) return false;
+
+  return countdownRunOut(counting);
+}
+
+export function followUpCancelOutcome(
+  read: GuestMessageDetails | null,
+  error?: unknown,
+): 'cancelled' | GuestMessageDetails | null {
+  if (readAsStopped(read ?? error)) return 'cancelled';
+
+  return read?.state === 'sent' ? read : null;
+}
+
 /** Its ten seconds are over with a Cancel that failed: it went. */
 export function overAfter(missed: Missed | null, id: string): Missed | null {
   return missed?.id === id ? { ...missed, line: 'went' } : missed;
@@ -34,4 +49,17 @@ export function readAsStopped(read: GuestMessageDetails | unknown): boolean {
   const state = (read as Partial<GuestMessageDetails> | null)?.state;
 
   return state === 'scheduled' || state === 'cancelled';
+}
+
+/** Whether this is the first word that a Cancel stopped the message: its answer, a yes after the wait ended and a read of It went can each say so, and the words go back in the box once (sc-182335). A Send now goes back to Scheduled each time. */
+export function firstStopped(
+  back: Set<string>,
+  message: Pick<GuestMessageDetails, 'goes'> | null,
+  id: string,
+): boolean {
+  if (message?.goes === 'later') return true;
+  if (back.has(id)) return false;
+  back.add(id);
+
+  return true;
 }

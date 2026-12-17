@@ -127,7 +127,9 @@ describe('select many guests (sc-3776)', () => {
     fireEvent.click(within(ask).getByRole('button', { name: 'Remove 3' }));
 
     await waitFor(() => expect(page()).toContain('3 guests and 1 companion removed.'));
-    expect(page()).toContain('1 not changed: Kwame Mensah has arrived.');
+    expect(page()).toContain(
+      '4 not changed: a companion of Carlos Mendoza has arrived, Kwame Mensah has arrived, Sipho Dlamini has arrived, and Yusuf Ibrahim has arrived.',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(page()).toContain('3 guests are back on the list, as they were.'));
   });
@@ -207,7 +209,8 @@ describe('select many guests (sc-3776)', () => {
         expect(screen.getByRole('heading', { level: 2, name: 'No guests match' })).toBeTruthy(),
       );
       expect(page()).not.toContain('No guests yet');
-      fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+      const shown = document.querySelector('.gs-shown');
+      fireEvent.click(within(shown as HTMLElement).getByRole('button', { name: 'Clear' }));
 
       await waitFor(() => expect(screen.getByRole('link', { name: /^Amaka Eze/u })).toBeTruthy());
       expect(screen.queryByRole('heading', { name: 'No guests match' })).toBeNull();
@@ -371,5 +374,129 @@ describe('select many guests (sc-3776)', () => {
     await open('viewOnly');
     expect(screen.queryAllByRole('checkbox')).toEqual([]);
     expect(screen.queryByRole('region', { name: 'Selected guests' })).toBeNull();
+  });
+});
+
+describe('the empty event in French beside the line at its cap (sc-178168, #182972)', () => {
+  it('says the removal, No guests yet and Add guest in the product’s French', SLOW, async () => {
+    await open('removedAll&locale=fr');
+
+    expect(cardSays()).toBe('Aucun invité pour l’instant');
+    expect(screen.getByRole('button', { name: 'Ajouter un invité' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Annuler' })).toBeTruthy();
+    expect(page()).toContain(
+      'Vous avez retiré 101 invités de la liste, ainsi que 55 accompagnants.',
+    );
+  });
+
+  it('words the line with guests kept and its seconds in French too', SLOW, async () => {
+    await open('removedTwelveKept&locale=fr');
+
+    const said = document.querySelector('.gm-line p');
+    expect(said?.getAttribute('lang')).toBe('fr');
+    expect(said?.textContent).not.toMatch(/not changed|has arrived/);
+    expect(said?.textContent).toMatch(/12 invités inchangés\s:\sarrivée enregistrée pour/);
+  });
+});
+
+describe('an emptied Draft keeps its guidance beside the line at its cap (sc-178168, 17 Dec)', () => {
+  type Says = readonly [string, string, string, string];
+  const EN: Says = [
+    'No guests yet',
+    'Guests can’t be invited until this event is live.',
+    'Add guest',
+    'Make live',
+  ];
+  const FR: Says = [
+    'Aucun invité pour l’instant',
+    'Vous ne pourrez inviter personne tant que cet événement n’est pas publié.',
+    'Ajouter un invité',
+    'Publier',
+  ];
+  const PT: Says = [
+    'Ainda não há convidados',
+    'Só é possível convidar pessoas depois de este evento ser publicado.',
+    'Adicionar convidado',
+    'Publicar',
+  ];
+
+  it.each([
+    ['removedAllDraft', EN],
+    ['removedAllFilteredDraft', EN],
+    ['removedAllDraft&locale=fr', FR],
+    ['removedAllFilteredDraft&locale=fr', FR],
+    ['removedAllDraft&locale=pt', PT],
+    ['removedAllFilteredDraft&locale=pt', PT],
+  ])(
+    '%s says No guests yet, why, Add guest and Make live',
+    SLOW,
+    async (state, [says, line, add, live]) => {
+      await open(state);
+
+      expect(cardSays()).toBe(says);
+      expect(page()).toContain(line);
+      expect(screen.getByRole('button', { name: add })).toBeTruthy();
+      expect(screen.getByRole('button', { name: live })).toBeTruthy();
+    },
+  );
+});
+
+describe('an emptied Draft’s Make live answers its click (sc-178168, #7481)', () => {
+  it.each(['removedAllDraft', 'removedAllFilteredDraft'])(
+    '%s tells Make live has its own design',
+    SLOW,
+    async (state) => {
+      await open(state);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
+
+      expect(await screen.findByText('Make live has its own design.')).toBeDefined();
+    },
+  );
+});
+
+describe('No guests match in French and Portuguese beside the line at its cap (sc-178168, #185650)', () => {
+  it.each([
+    ['fr', 'Aucun invité ne correspond', 'Effacer'],
+    ['pt', 'Nenhum convidado corresponde', 'Limpar'],
+  ])('says the panel and its Clear in the product’s %s', SLOW, async (lng, heading, clear) => {
+    await open(`removedFiltered&locale=${lng}`);
+
+    const panel = screen.getByRole('heading', { level: 2, name: heading }).closest('.gs-none');
+    expect(panel?.getAttribute('lang')).toBe(lng);
+    fireEvent.click(within(panel as HTMLElement).getByRole('button', { name: clear }));
+
+    await waitFor(() => expect(screen.queryByRole('heading', { name: heading })).toBeNull());
+  });
+});
+
+describe('No guests match carries the product’s Clear (sc-178168, #185650)', () => {
+  it('clears the filter and shows the guests kept', SLOW, async () => {
+    await open('removedFiltered');
+
+    const panel = screen
+      .getByRole('heading', { level: 2, name: 'No guests match' })
+      .closest('.gs-none');
+    fireEvent.click(within(panel as HTMLElement).getByRole('button', { name: 'Clear' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'No guests match' })).toBeNull(),
+    );
+    expect(page()).not.toMatch(/\d+ of \d+ shown/u);
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-focus')).toBe('find'));
+  });
+});
+
+describe('Nothing removed offers its way back in the product’s words (sc-185685)', () => {
+  it.each([
+    ['fr', 'Revenir à la sélection'],
+    ['pt', 'Voltar à seleção'],
+  ])('words Back to the selection in %s', SLOW, async (lng, back) => {
+    await open(`nothingRemovedTwelve&locale=${lng}`);
+
+    fireEvent.click(screen.getByRole('button', { name: back }));
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: back })).toBeNull());
+    expect(document.querySelector('.gm-said:not(:empty)')).toBeNull();
   });
 });

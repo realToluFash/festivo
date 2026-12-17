@@ -42,7 +42,7 @@ import {
 } from './EventFrame.tsx';
 import { useEventBell } from './EventBell.tsx';
 import { INVITATION_HREF, liveToastOf, makeLiveStateOf, reachOf, seededEvent } from './MakeLive.ts';
-import { offerRemindersOf } from './MakeLiveReminders.ts';
+import { offerMissedOf, offerRemindersOf } from './MakeLiveReminders.ts';
 import { MakeLiveAsk, useMakeLive } from './MakeLiveAsk.tsx';
 import { EventNeedsYou } from './EventNeedsYou.tsx';
 import { needsStateOf, readerOf } from './NeedsYouModel.ts';
@@ -107,6 +107,7 @@ import { useShell } from '../../components/settingsShell.ts';
 import { RunSchedule, useRun } from '../assistant/RunningOrder.tsx';
 import { LoadingBlock, Row, Section, TextAction } from '../../components/Summary.tsx';
 import { type MessagesState, startOf } from '../messages/MessagesModel.ts';
+import { isTapPaused } from '../messages/TapStates.ts';
 import { reduceReach } from '../messages/Reach.ts';
 import { TellGuests } from '../messages/MessagesOverlays.tsx';
 import { onConfirmPress } from '../messages/SoirelyStop.ts';
@@ -219,6 +220,7 @@ function startEvent(
   if (event == null) throw new Error('The sample has the wedding.');
   seedFinalNumbers(state);
   seedRunOfShow(state);
+  if (isTapPaused(messages)) return { ...event, status: 'paused' };
   if (isTellKind(messages))
     return eventBehind(messages, fieldEvents(messages, event)?.now ?? event, now);
   const live = makeLiveStateOf(state);
@@ -336,6 +338,7 @@ export function EventScreen({
   );
   const reach = useMemo(() => reachOf(state, event), [state, event]);
   const reminders = useMemo(() => offerRemindersOf(state, event), [state, event]);
+  const missed = useMemo(() => offerMissedOf(state, event), [state, event]);
   const live = useMakeLive(state, reach, (host) =>
     setEvent((now) => ({ ...now, hosts: host == null ? now.hosts : [host], status: 'live' })),
   );
@@ -795,6 +798,7 @@ export function EventScreen({
       live={live.s}
       reach={reach}
       reminders={reminders}
+      missed={missed}
       name={event.name}
       hosts={event.hosts}
       opener={opener}

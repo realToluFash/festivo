@@ -1,4 +1,17 @@
+import type { GuestMessageState } from '@soirely/domain';
 import type { GuestInvitationMethod } from './guests.ts';
+import { ApiError } from './problem.ts';
+
+export function followUpRefusalOf(error: unknown): string | undefined {
+  if (
+    error instanceof ApiError &&
+    error.status === 409 &&
+    error.problem.reason === 'no_follow_up_recipients'
+  ) {
+    return error.problem.detail ?? error.problem.title;
+  }
+  return undefined;
+}
 
 /** A host's messages to an event's guests (sc-3942), as the API answers them. */
 export type GuestMessageAudience = 'all' | 'chosen' | 'conditions';
@@ -120,8 +133,7 @@ export interface GuestMessageSummary {
   kind: GuestMessageKind;
 }
 
-export type GuestMessageState =
-  'sent' | 'countdown' | 'scheduled' | 'cancelled' | 'too_late' | 'nobody_matched';
+export type { GuestMessageState } from '@soirely/domain';
 
 export interface GuestMessageRow extends GuestMessageSummary {
   /** The guests it went to, each once however many ways. */
@@ -148,8 +160,15 @@ export interface GuestMessageDelivery {
 }
 
 export interface GuestMessageDetails extends GuestMessageSummary {
+  /** Recipients still on the guest list for the conversation's sent first message. */
+  followUpRecipients?: number | null;
   message: string;
-  changePreview?: { title: string; openYourPage: string } & Pick<UntoldChanges, 'items' | 'guests'>;
+  changePreview?: {
+    title: string;
+    openYourPage: string;
+    items: (Omit<UntoldChange, 'guests'> & { guests: number | null })[];
+    guests: number;
+  };
   /** The guests it was written to, when `audience` is `chosen`; kept from the moment it was written, so a Scheduled message has them before it goes. */
   guestIds: string[];
   deliveries: GuestMessageDelivery[];
@@ -157,8 +176,13 @@ export interface GuestMessageDetails extends GuestMessageSummary {
   untold?: { guestId: string; name: string | null }[];
   /** The guests the hosts marked as told about it, by guest id: who marked them and when (sc-3966). */
   told: Record<string, { by: string; at: string }>;
+  pageSeen?: Record<string, string>;
   /** The guests Try SMS instead is offered to (sc-3966); none for a member without messages.manage. */
   textable: string[];
+  /** The guests Tell on WhatsApp is offered to (sc-115363): not reached, with a mobile number that takes texts; none without both guests.manage and messages.manage. */
+  whatsAppable?: string[];
+  /** Not reached, with a mobile number that stopped texts (sc-3946), but for a text this message had refused for it, whose SMS line says so: their row reads Stopped texts (sc-115363); none without guests.manage. */
+  textsStopped?: string[];
   /** Updated · not sent yet (sc-3966): by guest id, each address changed or added since the message's last delivery to them on that channel. */
   updated: Record<string, ('emailChanged' | 'emailAdded' | 'phoneAdded')[]>;
 }
@@ -171,6 +195,9 @@ export interface ResendCheck extends GuestMessageCheck {
   leftOutHeld: number;
   notConfirmed: number;
 }
+
+/** Tell on WhatsApp (sc-115363): by guest id, their mobile number and the text Try SMS instead would send them, with their own link. */
+export type GuestMessageWhatsApp = Record<string, { mobile: string; text: string }>;
 
 /** Try SMS instead's check (sc-3966): the guest's text counted and priced, even when it waits for credits. */
 export interface TrySmsCheck extends GuestMessageCheck {
@@ -240,8 +267,10 @@ export interface GuestMessageCheck {
   /** The people a text or a WhatsApp message waits for at 09:00, each counted once. */
   peopleWaiting: number;
   credits: { used: number; after: number } | null;
-  /** An invitation's only: what Reminders to answer would then take for the guests it texts, if none of them answers (sc-5937); 0 with the reminders off or no reminder left to send, null on any other message. */
+  /** An invitation's only, while Reminders to answer go by SMS: what they would then take for the guests it texts, if none of them answers (sc-5937); 0 with the reminders off or no reminder left to send, null otherwise. */
   reminders?: number | null;
+  /** An invitation's Also send Reminders to answer by SMS while that is off (sc-163997): what ticking it would add, and how many of those guests have no email address; null for no checkbox. */
+  remindersTexts?: { credits: number; noEmail: number } | null;
   /** The prices this check was worked out at, sealed (sc-148721): given back on Send, so no text is held above them. */
   rates?: string | null;
   /** An invitation's guests already invited, A to Z, each with how and when (sc-3971). */
@@ -363,6 +392,8 @@ export interface GuestMessageInput {
   /** An invitation that goes to the guests already invited too: Send again, not Leave them out. */
   again?: boolean;
   note?: string | null;
+  /** An invitation's Also send Reminders to answer by SMS, ticked: turns them on once it goes (sc-163997). */
+  remindersBySms?: boolean;
 }
 
 export interface GuestMessageSent {
@@ -419,8 +450,10 @@ export interface AutomaticMessageRow {
   next: { date: string; count: number } | null;
   /** Every send waiting, which the off confirm counts. */
   waiting: number;
-  /** What its sends still to go would take by SMS as things stand (sc-5937): null while it is off or takes none. */
-  credits?: number | null;
+  /** Its second switch, Also by SMS (sc-163997). */
+  texts: boolean;
+  /** The figure beside Also by SMS: on, what its texts still to go take (sc-5937); off, what switching it on would add; null for none to show. */
+  textsCredits?: number | null;
 }
 
 /** Before you come's row (sc-4329): `next` while the day's send waits, `sent` once it has gone; `texts` is its second switch, Also by SMS and WhatsApp. */

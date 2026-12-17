@@ -20,11 +20,11 @@ describe('the refusal at a limit, on the web (sc-3930)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
   afterEach(() => vi.useRealTimers());
 
-  it('gives billing.manage Change plan and no Ask an owner', async () => {
+  it('gives billing.manage Buy Solo, naming Solo, and no Ask an owner (sc-181860)', async () => {
     await refused('liveManage');
     const dialog = screen.getByRole('dialog', { name: 'Your plan allows 2 live events at once' });
 
-    expect(within(dialog).getByRole('button', { name: 'Change plan' })).toBeDefined();
+    expect(within(dialog).getByRole('button', { name: 'Buy Solo' })).toBeDefined();
     expect(within(dialog).queryByRole('button', { name: 'Ask an owner' })).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Compare plans' })).toBeNull();
     expect(
@@ -161,4 +161,84 @@ describe('the refusal at a limit, on the web (sc-3930)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: 'Show the refusal again' })).toBeDefined();
   });
+
+  it.each([
+    [
+      'liveSolo',
+      'Your plan allows 10 live events at once',
+      'Agency allows 30 live events at once.',
+      'Move to Agency…',
+    ],
+    [
+      'liveAgency',
+      'Your plan allows 30 live events at once',
+      'Enterprise has no limit on live events.',
+      'Change plan',
+    ],
+    ['inviteManage', 'Your plan allows 3 team seats', 'Agency allows 10 team seats.', 'Buy Agency'],
+    [
+      'liveNotSold',
+      'Your plan allows 2 live events at once',
+      'Solo allows 10 live events at once.',
+      'Talk to us',
+    ],
+  ])(
+    'names the lowest plan on %s, with its button (sc-181860)',
+    async (state, title, line, button) => {
+      await refused(state);
+      const dialog = screen.getByRole('dialog', { name: title });
+
+      expect(within(dialog).getByText(line)).toBeDefined();
+      expect(within(dialog).getByRole('button', { name: button })).toBeDefined();
+    },
+  );
+
+  it('names Agency to anyone else on Solo, with Ask an owner and no buy (sc-181860)', async () => {
+    await refused('liveSoloOther');
+    const dialog = screen.getByRole('dialog', { name: 'Your plan allows 10 live events at once' });
+
+    expect(within(dialog).getByText('Agency allows 30 live events at once.')).toBeDefined();
+    expect(within(dialog).getByRole('button', { name: 'Ask an owner' })).toBeDefined();
+    expect(within(dialog).queryByRole('button', { name: /Move to Agency|Buy/u })).toBeNull();
+  });
+
+  it.each([
+    [
+      'liveSoloRenewing',
+      'Your plan allows 10 live events at once',
+      'Agency allows 30 live events at once.',
+    ],
+    ['inviteSoloRenewing', 'Your plan allows 3 team seats', 'Agency allows 10 team seats.'],
+  ])(
+    '%s: the renewal cutoff takes Move to Agency’s place with why (sc-181860, #186297)',
+    async (state, title, line) => {
+      await refused(state);
+      const dialog = screen.getByRole('dialog', { name: title });
+
+      expect(within(dialog).getByText(line)).toBeDefined();
+      expect(
+        within(dialog).getByText(
+          'Your renewal is being processed. You can change plans once renewal finishes and your subscription is active.',
+        ),
+      ).toBeDefined();
+      expect(within(dialog).queryByRole('button', { name: /Move to Agency/u })).toBeNull();
+      expect(within(dialog).queryByRole('link', { name: 'Plan and billing' })).toBeNull();
+    },
+  );
+
+  it.each([
+    ['liveSoloCancelling', 'Your plan allows 10 live events at once'],
+    ['inviteSoloCancelling', 'Your plan allows 3 team seats'],
+  ])(
+    '%s: a scheduled cancellation shows Moving to Free and Plan and billing, no move (sc-181860, #186297)',
+    async (state, title) => {
+      await refused(state);
+      const dialog = screen.getByRole('dialog', { name: title });
+
+      expect(within(dialog).getByText('Moving to Free on 8 January 2027.')).toBeDefined();
+      const billing = within(dialog).getByRole('link', { name: 'Plan and billing' });
+      expect(billing.parentElement?.classList.contains('is-stacked')).toBe(true);
+      expect(within(dialog).queryByRole('button', { name: /Move to Agency/u })).toBeNull();
+    },
+  );
 });
