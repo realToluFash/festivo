@@ -1,18 +1,9 @@
-import { countrySearch, foundingCurrencyWords, newOrganisationEntered } from '@soirely/domain';
+import { newOrganisationEntered } from '@soirely/domain';
 import { useFocusEffect } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
-import {
-  type ReactNode,
-  type RefObject,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  FlatList,
   type FlatListInstance,
   KeyboardAvoidingView,
   Platform,
@@ -32,28 +23,29 @@ import {
   TWICE,
   WalkButton,
 } from '../../components/CreateWalkParts.tsx';
-import { Brings, type Look, NameStep, WideCard } from '../../components/CreateWalkSteps.tsx';
+import {
+  Brings,
+  type Look,
+  NameStep,
+  WalkCountryList,
+  WideCard,
+} from '../../components/CreateWalkSteps.tsx';
 import { TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { putKeysAway, useKeysUp } from '../../components/keyboardWatch.ts';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus, useScreenReaderOn } from '../../components/screenReaderFocus.ts';
-import { Text, type TextHandle } from '../../components/Text.tsx';
+import { type TextHandle } from '../../components/Text.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { currentLocale } from '../../i18n/index.ts';
 import {
-  type Country,
   type Currencies,
   type Naming,
   STEPS,
   type Walk,
   back,
-  countries,
-  countryNoMatch,
   forward,
-  offsetToPick,
   picked,
-  rowLabel,
   scrollsToPick,
   typed,
 } from '../../kit/createWalk.ts';
@@ -73,9 +65,6 @@ import {
 const PANEL = 760;
 const LINE_ID = 'createWalk.notAvailable';
 
-type Item = { kind: 'heading' } | { kind: 'country'; country: Country };
-
-/** Steps 1 and 2 of the walk with sc-150613's line, drawn alone: the product's step 2 has no place for a line under the search, so on this path step 2 is always this one. Another country's Continue opens step 3. */
 export function NotAvailableWindow({
   opening,
   email,
@@ -222,10 +211,10 @@ export function NotAvailableWindow({
     </View>
   );
   const countryList = (
-    <CountryList
+    <WalkCountryList
       walk={walk}
       naming={naming}
-      listRef={list}
+      list={list}
       header={phone ? top : null}
       toPick={scrollsToPick(walk.toPick, opening.toPick, { phone, readerOn })}
       phone={phone}
@@ -381,7 +370,7 @@ export function NotAvailableWindow({
                     </View>
                   </>
                 )}
-                <View style={styles.pair}>
+                <View style={[styles.pair, step === 2 && styles.countryFoot]}>
                   {step === 2 && (
                     <WalkButton
                       label={t('steps.back')}
@@ -480,198 +469,6 @@ function Search({
   );
 }
 
-function CountryList({
-  walk,
-  naming,
-  listRef,
-  header,
-  toPick,
-  phone,
-  onPick,
-  onScrolled,
-}: {
-  walk: Walk;
-  naming: Naming;
-  listRef: RefObject<FlatListInstance | null>;
-  header: ReactNode;
-  toPick: boolean;
-  phone: boolean;
-  onPick: (code: string) => void;
-  onScrolled: (scrolled: boolean) => void;
-}) {
-  const { t } = useTranslation();
-  const all = countries(naming.locale);
-  const searching = walk.query.trim() !== '';
-  const shown = searching ? countrySearch(all, walk.query, naming.locale) : all;
-  const items: readonly Item[] = [
-    { kind: 'heading' },
-    ...shown.map((country): Item => ({ kind: 'country', country })),
-  ];
-  const noMatch = countryNoMatch(walk.query, shown.length, t);
-  const device = all.find((country) => country.code === walk.device.country) ?? null;
-  const [heights, setHeights] = useState({ header: 0, heading: 0, row: 0, list: 0 });
-  const placed = useRef(false);
-
-  useEffect(() => {
-    const { header: top, heading, row, list } = heights;
-    if (searching) {
-      placed.current = false;
-      return undefined;
-    }
-    if (!toPick || placed.current || row === 0 || list === 0) return undefined;
-    const index = all.findIndex((country) => country.code === walk.country);
-    if (index < 0 || walk.country === device?.code) return undefined;
-    const wait = setTimeout(() => {
-      placed.current = true;
-      const offset = offsetToPick({ header: top, heading, row, list }, index);
-      listRef.current?.scrollToOffset({ offset, animated: false });
-    }, tokens.motionFast);
-
-    return () => clearTimeout(wait);
-  }, [heights, toPick, searching, all, walk.country, device?.code, listRef]);
-
-  const measure = (part: keyof typeof heights, height: number) =>
-    setHeights((was) => (was[part] === height ? was : { ...was, [part]: height }));
-
-  return (
-    <FlatList
-      ref={listRef}
-      data={items}
-      keyExtractor={(item) => (item.kind === 'heading' ? 'all' : item.country.code)}
-      renderItem={({ item, index }) =>
-        item.kind === 'heading' ? (
-          searching ? (
-            <View />
-          ) : (
-            <View onLayout={(event) => measure('heading', event.nativeEvent.layout.height)}>
-              <GroupHeading words={t('createOrganisation.allCountries')} />
-            </View>
-          )
-        ) : (
-          <View
-            onLayout={(event) => {
-              if (index === 1) measure('row', event.nativeEvent.layout.height);
-            }}
-          >
-            <CountryRow
-              country={item.country}
-              naming={naming}
-              picked={walk.country === item.country.code}
-              ruled={index < items.length - 1}
-              onPick={onPick}
-            />
-          </View>
-        )
-      }
-      ListHeaderComponent={
-        <View
-          style={styles.header}
-          onLayout={(event) => measure('header', event.nativeEvent.layout.height)}
-        >
-          {header}
-          {!searching && device != null && (
-            <View style={styles.deviceGroup}>
-              <GroupHeading words={t('createOrganisation.fromDevice')} first />
-              <CountryRow
-                country={device}
-                naming={naming}
-                picked={walk.country === device.code}
-                ruled={false}
-                onPick={onPick}
-              />
-            </View>
-          )}
-        </View>
-      }
-      ListFooterComponent={
-        noMatch == null ? undefined : (
-          <Text size={15} weight="medium" muted style={styles.noMatch}>
-            {noMatch}
-          </Text>
-        )
-      }
-      stickyHeaderIndices={[1]}
-      style={phone ? styles.fill : styles.wideList}
-      contentContainerStyle={phone && styles.phoneList}
-      keyboardShouldPersistTaps="handled"
-      scrollEventThrottle={16}
-      initialNumToRender={250}
-      onLayout={(event) => measure('list', event.nativeEvent.layout.height)}
-      onScroll={(event) => onScrolled(event.nativeEvent.contentOffset.y > 0)}
-      testID="createWalk.countries"
-    />
-  );
-}
-
-function GroupHeading({ words, first = false }: { words: string; first?: boolean }) {
-  return (
-    <View style={[styles.group, first && styles.groupFirst]}>
-      <Text
-        maxFontSizeMultiplier={2}
-        size={12.5}
-        weight="semibold"
-        muted
-        accessibilityRole="header"
-        style={styles.groupWords}
-      >
-        {words}
-      </Text>
-    </View>
-  );
-}
-
-function CountryRow({
-  country,
-  naming,
-  picked: isPicked,
-  ruled,
-  onPick,
-}: {
-  country: Country;
-  naming: Naming;
-  picked: boolean;
-  ruled: boolean;
-  onPick: (code: string) => void;
-}) {
-  const { t } = useTranslation();
-  const currency = foundingCurrencyWords(country.code, naming.currencies, naming.locale, t);
-
-  return (
-    <Pressable
-      onPress={() => onPick(country.code)}
-      style={({ pressed }) => [
-        styles.row,
-        isPicked ? styles.rowPicked : ruled && styles.rowRuled,
-        pressed && !isPicked && styles.rowPressed,
-      ]}
-      accessibilityRole="button"
-      accessibilityLabel={rowLabel(country, naming, t)}
-      accessibilityState={{ selected: isPicked }}
-      testID={`createWalk.country.${country.code}`}
-    >
-      <View style={styles.rowWords}>
-        <Text maxFontSizeMultiplier={2} size={16} weight="semibold" accessible={false}>
-          {country.name}
-        </Text>
-        {currency != null && (
-          <Text maxFontSizeMultiplier={2} size={13.5} weight="medium" muted accessible={false}>
-            {currency.words}
-          </Text>
-        )}
-      </View>
-      {isPicked && (
-        <View
-          style={styles.disc}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <Glyph name="tick" size={15} ink={tokens.colorInkOnDark} weight={3} />
-        </View>
-      )}
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   screen: { backgroundColor: tokens.colorCard },
@@ -688,8 +485,6 @@ const styles = StyleSheet.create({
   navEnd: { justifyContent: 'flex-end' },
   top: { gap: 18 },
   topPhone: { gap: tokens.spaceXl },
-  header: { gap: tokens.spaceXl, paddingTop: tokens.spaceLg },
-  phoneList: { paddingHorizontal: tokens.spaceXxl, paddingBottom: tokens.spaceLg },
   foot: {
     gap: tokens.spaceLg,
     paddingTop: tokens.spaceLg,
@@ -733,43 +528,10 @@ const styles = StyleSheet.create({
   panelTall: { minHeight: 400 },
   panelList: { height: 658 },
   shrink: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
-  wideList: { flexGrow: 0, flexShrink: 1 },
   clip: { overflow: 'hidden' },
   nameBox: { flexGrow: 0, flexShrink: 1, overflow: 'hidden' },
   pair: { flexDirection: 'row', justifyContent: 'flex-end', gap: tokens.spaceLg },
-  deviceGroup: { gap: tokens.spaceSm },
-  group: { paddingTop: 13, paddingBottom: tokens.spaceXxs, backgroundColor: tokens.colorCard },
-  groupFirst: { paddingTop: 0, paddingBottom: 0 },
-  groupWords: {
-    lineHeight: 12.5 * 1.2,
-    letterSpacing: 12.5 * 0.08,
-    textTransform: 'uppercase',
-  },
-  row: {
-    minHeight: 58,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceLg,
-    paddingHorizontal: tokens.spaceHair,
-    paddingVertical: tokens.spaceSm,
-  },
-  rowRuled: { borderBottomWidth: 1, borderBottomColor: tokens.colorBorder },
-  rowPicked: {
-    minHeight: 62,
-    paddingHorizontal: tokens.spacePillEnd,
-    borderRadius: 14,
-    backgroundColor: tokens.colorAccentTint,
-  },
-  rowPressed: { backgroundColor: tokens.colorInset },
-  rowWords: { flex: 1, minWidth: 0, gap: tokens.spaceHair },
-  disc: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: tokens.colorAccent,
-  },
+  countryFoot: { paddingTop: tokens.spaceXs },
   search: {
     minHeight: tokens.sizeHit,
     flexDirection: 'row',
@@ -810,5 +572,4 @@ const styles = StyleSheet.create({
     fontSize: 15,
     ...weight('medium'),
   },
-  noMatch: { paddingTop: tokens.spaceXxl, textAlign: 'center' },
 });
