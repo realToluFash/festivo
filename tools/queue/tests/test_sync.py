@@ -119,6 +119,22 @@ class Since(unittest.TestCase):
         self.assertEqual(len([q for q in self.states_of(db, due + 120) if q.startswith("state:")]),
                          len(roles.QUEUE_STATES))
 
+    def test_a_cut_short_sync_after_a_cut_whole_one_keeps_the_next_short(self):
+        db = store.connect(":memory:")
+        self.since(db, NOW)
+        due = NOW + sync.FULL_EVERY_SECONDS
+
+        class Slow(FakeShortcut):
+            def find(self, **filters):
+                raise sync.OutOfTime("out of time")
+        for at in (due, due + 60):
+            with self.assertRaises(sync.OutOfTime):
+                sync.sync_shortcut(db, Slow(), at)
+        self.assertEqual([q for q in self.states_of(db, due + 120) if q.startswith("state:")],
+                         ['state:"Ready For Dev"'])
+        self.assertEqual(len([q for q in self.states_of(db, due + 180) if q.startswith("state:")]),
+                         len(roles.QUEUE_STATES))
+
     def states_of(self, db, now):
         shortcut = FakeShortcut()
         sync.sync_shortcut(db, shortcut, now)
@@ -943,6 +959,8 @@ class CatchUp(unittest.TestCase):
             self.assertEqual(store.get_meta(db, "full_at"), NOW - 86400)
             self.assertLess(ticks, 10)
         self.assertEqual(len(store.stories(db)), 1000)
+        ticks += 1
+        self.assertTrue(self.tick(db, shortcut, NOW + 60 * ticks))
         self.assertEqual(store.get_meta(db, "full_at"), NOW + 60 * ticks)
 
     def test_a_cut_keeps_what_it_read_so_the_next_tick_reads_only_the_rest(self):
