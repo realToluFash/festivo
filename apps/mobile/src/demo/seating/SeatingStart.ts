@@ -225,9 +225,10 @@ function household(m: Seating, placeLeft: boolean): Seating {
   return { ...seated, trayOpen: m.trayOpen, tray: [CHIEF_PLACE_LEFT, ...seated.tray] };
 }
 
-/** sc-177723: Amaka Eze (added to the day's tray on the phone) seated with Seat just, her two unnamed companions waiting first in Without a seat as one party. */
+/** sc-177723: Amaka Eze (added to the day's tray on the phone) seated with Seat just, her two unnamed companions waiting first in Without a seat as one party. At Table 4 when it has room, so the iPad keeps tables with exactly 1 free seat for the pair's Seat just (#185312). */
 function companionsLeft(m: Seating): Seating {
-  const table = m.items.find((it) => it.kind !== 'row' && it.kind !== 'single' && free(it) >= 1);
+  const room = (it: Item) => it.kind !== 'row' && it.kind !== 'single' && free(it) >= 1;
+  const table = m.items.find((it) => it.id === 't4' && room(it)) ?? m.items.find(room);
   if (table == null) return m;
   const amaka = sampleTray(false).find((p) => p.id === 'amaka');
   const tray = m.tray.some((p) => p.id === 'amaka') || amaka == null ? m.tray : [amaka, ...m.tray];

@@ -2925,4 +2925,24 @@ describe('a seated lead’s unnamed companions in Without a seat (sc-177723)', (
     expect(theirs(just).map(title)).toEqual(['Guest of Amaka Eze']);
     expect(trayCount(just.tray)).toBe(trayCount(m.tray) - 1);
   });
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'reach Seat just by picking a table with exactly 1 free seat, on %s (#185312)',
+    (layout) => {
+      const m = startOf('companionsLeft', layout);
+      const one = m.items.find((it) => it.kind !== 'row' && it.kind !== 'single' && free(it) === 1);
+      expect(one).toBeDefined();
+      const tapped = run(m, { type: 'pick', id: m.tray[0]!.id }, { type: 'seatAt', id: one!.id });
+      expect(layout === 'phone' ? tapped.sheet : tapped.pop).toEqual({
+        kind: 'short',
+        id: one!.id,
+      });
+      expect(trayCount(run(tapped, { type: 'seatJust' }).tray)).toBe(trayCount(m.tray) - 1);
+    },
+  );
+
+  it('leave Table 4 with 1 free seat on the iPad, as the board’s line reads', () => {
+    const m = startOf('companionsLeft', 'landscape');
+    expect(free(m.items.find((it) => it.id === 't4')!)).toBe(1);
+  });
 });

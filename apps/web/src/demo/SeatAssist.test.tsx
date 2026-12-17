@@ -52,6 +52,17 @@ afterEach(() => {
   expect(calls).toEqual([]);
 });
 
+describe('companionsLeft’s top carries the Assistant, as the product’s Seating does (sc-177723 #185312)', () => {
+  it('shows the Assistant closed, and opens it on the plan the page holds', SLOW, async () => {
+    await seating('companionsLeft');
+    const button = screen.getByRole('button', { name: 'Assistant' });
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('complementary', { name: 'Assistant' })).toBeNull();
+    fireEvent.click(button);
+    expect(await screen.findByRole('complementary', { name: 'Assistant' })).toBeDefined();
+  });
+});
+
 describe('the assistant proposes seats (sc-3993)', () => {
   it('offers the three chips and the drafts left, and no cost on the card', SLOW, async () => {
     await seating('seatAskEmpty');
