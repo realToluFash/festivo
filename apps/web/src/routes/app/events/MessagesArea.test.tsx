@@ -8414,10 +8414,10 @@ describe('The answer line for a guest with or without a name (sc-3976)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Send' }));
       const conversation = within(screen.getByRole('log', { name: 'Unnamed guest' }));
       const sent = (await conversation.findByText('There is space for one car.')).closest('li')!;
-      expect(within(sent).getByText('On their page')).toBeTruthy();
+      expect(within(sent).getByText('On the guest’s page')).toBeTruthy();
       expect(within(sent).getByText(/^Ana Silva ·/u)).toBeTruthy();
       expect(Array.from(sent.querySelectorAll('.mg-meta'), (line) => line.textContent)).toEqual([
-        expect.stringMatching(/^On their page·Ana Silva ·/u),
+        expect.stringMatching(/^On the guest’s page·Ana Silva ·/u),
         'Not seen yet',
       ]);
     }
@@ -8697,7 +8697,7 @@ describe('Guest conversation review cases (sc-3976)', () => {
 
     const answer = (await screen.findByText(draft)).closest('li')!;
     expect(Array.from(answer.querySelectorAll('.mg-meta'), (line) => line.textContent)).toEqual([
-      'On their page·Ana Silva · 18:45',
+      'On the guest’s page·Ana Silva · 18:45',
       'Seen 18:56',
     ]);
   });
@@ -9143,7 +9143,7 @@ describe('Guest conversation review cases (sc-3976)', () => {
     fireEvent.change(answerField(), { target: { value: draft } });
     send();
     expect(await stream().findByText(draft)).toBeTruthy();
-    expect(stream().getByText('On their page')).toBeTruthy();
+    expect(stream().getByText('On the guest’s page')).toBeTruthy();
     expect(stream().getByText(after).querySelector('.mg-mark.is-held')).toBeTruthy();
     expect(stream().queryByText(/Sending…/u)).toBeNull();
     expect(requests.find(({ line }) => line === answerPath)?.body).toMatchObject({
@@ -9213,7 +9213,7 @@ describe('Guest conversation review cases (sc-3976)', () => {
       send();
 
       const answer = (await stream().findByText(draft)).closest('li')!;
-      expect(within(answer).getByText('On their page')).toBeTruthy();
+      expect(within(answer).getByText('On the guest’s page')).toBeTruthy();
       expect(within(answer).getByText(line)).toBeTruthy();
     },
   );

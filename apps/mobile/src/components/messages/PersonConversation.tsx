@@ -374,7 +374,7 @@ export function PersonConversation({
                       )}
                       <Text size={13} style={styles.secondary}>
                         {(item.type === 'answer'
-                          ? [t('eventMessages.onTheirPage'), item.sentBy, clock(item.at)]
+                          ? [t('eventMessages.onGuestPage'), item.sentBy, clock(item.at)]
                           : [
                               channelWord(item.channel, t),
                               clock(item.at),

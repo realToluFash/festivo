@@ -8407,6 +8407,7 @@
     "loading": "Chargement des messages…",
     "loadFailed": "Les messages ne se sont pas chargés.",
     "tryAgain": "Réessayer",
+    "onGuestPage": "On the guest’s page",
     "onTheirPage": "Sur leur page",
     "pageSeenAt": "Vu à {{time}}",
     "pageNotSeen": "Pas encore vu",

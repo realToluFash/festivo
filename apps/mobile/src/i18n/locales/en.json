@@ -5489,6 +5489,7 @@
     "loading": "Loading messages…",
     "loadFailed": "The messages did not load.",
     "tryAgain": "Try again",
+    "onGuestPage": "On the guest’s page",
     "onTheirPage": "On their page",
     "pageSeenAt": "Seen {{time}}",
     "pageNotSeen": "Not seen yet",

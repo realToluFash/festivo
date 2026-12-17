@@ -487,7 +487,7 @@ function Item({
           <p>{item.text}</p>
         </div>
         <p className="mg-meta is-end">
-          <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
+          <span className="mg-bit">{t('eventMessages.onGuestPage')}</span>
           <span aria-hidden="true">·</span>
           <span className="mg-bit">{`${item.sentBy} · ${time}`}</span>
         </p>
