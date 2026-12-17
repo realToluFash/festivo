@@ -1,0 +1,154 @@
+import { type EditStart, type Guest, type Values, valuesOf } from './guests.ts';
+
+/** sc-188765: what another session did while Edit was open; the next Save is refused 409 guest_erased. */
+export interface Elsewhere {
+  erase: readonly string[];
+  name?: string;
+  greetAs?: string;
+  /** Another companion erased before the next Save, refused and recovered the same way. */
+  then?: Elsewhere;
+}
+
+export type Field =
+  'name' | 'greetAs' | 'email' | 'mobile' | 'language' | 'needs' | 'group' | 'household';
+
+export interface Recovered {
+  values: Values;
+  /** Fields both sessions changed to different values: the sc-3773 choices settle each. */
+  differs: readonly Field[];
+  dropped: boolean;
+}
+
+type Companion = Values['companions'][number];
+
+const FIELDS: readonly Field[] = [
+  'name',
+  'greetAs',
+  'email',
+  'mobile',
+  'language',
+  'needs',
+  'group',
+  'household',
+];
+
+function fieldOf(values: Values, field: Field): string {
+  if (field === 'mobile') return JSON.stringify([values.country, values.number]);
+  return JSON.stringify(values[field] ?? null);
+}
+
+function withField(values: Values, from: Values, field: Field): Values {
+  if (field === 'mobile') return { ...values, country: from.country, number: from.number };
+  return { ...values, [field]: from[field] };
+}
+
+function placeOf(one: Companion | undefined): string {
+  return JSON.stringify(one == null ? null : [one.name, one.needs ?? null]);
+}
+
+export function latestOf(guest: Guest, elsewhere: Elsewhere): Guest {
+  const erase = new Set(elsewhere.erase);
+
+  return {
+    ...guest,
+    ...(elsewhere.name == null ? {} : { name: elsewhere.name }),
+    ...(elsewhere.greetAs == null ? {} : { greetAs: elsewhere.greetAs }),
+    companions: guest.companions.map((one) =>
+      one.id != null && erase.has(one.id)
+        ? { id: one.id, reply: one.reply, name: null, erased: true }
+        : one,
+    ),
+  };
+}
+
+/** The places from the latest guest, with the host's renames, removals and added places carried; nothing the draft did to a newly erased place survives. */
+function placesOf(draft: Values, opened: Values, current: Values) {
+  const mine = new Map(draft.companions.map((one) => [one.id, one]));
+  const was = new Map(opened.companions.map((one) => [one.id, one]));
+  let dropped = false;
+  const kept: Companion[] = [];
+
+  for (const one of current.companions) {
+    const drafted = mine.get(one.id);
+    const before = was.get(one.id);
+
+    if (one.erased === true) {
+      if (before?.erased !== true && placeOf(drafted) !== placeOf(before)) dropped = true;
+      kept.push(one);
+    } else if (before != null && drafted == null) continue;
+    else if (drafted != null && placeOf(drafted) !== placeOf(before)) {
+      const needs = drafted.needs ?? one.needs;
+
+      kept.push({ ...one, name: drafted.name, ...(needs == null ? {} : { needs }) });
+    } else kept.push(one);
+  }
+
+  return { companions: [...kept, ...draft.companions.filter((one) => one.id == null)], dropped };
+}
+
+/** sc-188765: the draft replayed onto the latest guest. A field the host left keeps the latest value; one only the host changed keeps theirs; one both changed differently is asked about. */
+export function recoverDraft(draft: Values, opened: Values, current: Values): Recovered {
+  let values: Values = current;
+  const differs: Field[] = [];
+
+  for (const field of FIELDS) {
+    const mine = fieldOf(draft, field) !== fieldOf(opened, field);
+    const theirs = fieldOf(current, field) !== fieldOf(opened, field);
+
+    if (!mine) continue;
+    if (theirs && fieldOf(draft, field) !== fieldOf(current, field)) differs.push(field);
+    values = withField(values, draft, field);
+  }
+
+  const places = placesOf(draft, opened, current);
+
+  return { values: { ...values, companions: places.companions }, differs, dropped: places.dropped };
+}
+
+export function theirsFor(values: Values, current: Values, fields: readonly Field[]): Values {
+  return fields.reduce((next, field) => withField(next, current, field), values);
+}
+
+export type Refusal = { at: 'loading' } | { at: 'failed' } | { at: 'recovered'; dropped: boolean };
+
+export interface Opening {
+  base: Values;
+  values: Values;
+  elsewhere: Elsewhere | null;
+  refusal: Refusal | null;
+  differs: readonly Field[];
+  latest: Values | null;
+  latestGuest: Guest | null;
+}
+
+/** How Edit opens: as before, or for a sc-188765 state already refused, recovered or with the latest guest not loaded. */
+export function openingOf(guest: Guest, start: EditStart): Opening {
+  const base = valuesOf(guest);
+  const values = { ...base, ...start.values };
+  const elsewhere = start.erasedElsewhere ?? null;
+  const plain = {
+    base,
+    values,
+    elsewhere,
+    refusal: null,
+    differs: [],
+    latest: null,
+    latestGuest: null,
+  };
+
+  if (elsewhere == null || start.refusedAt == null) return plain;
+  if (start.refusedAt === 'failed') return { ...plain, refusal: { at: 'failed' } };
+  const latestGuest = latestOf(guest, elsewhere);
+  const latest = valuesOf(latestGuest);
+  const got = recoverDraft(values, base, latest);
+
+  return {
+    base: latest,
+    values: got.values,
+    elsewhere: elsewhere.then ?? null,
+    refusal: { at: 'recovered', dropped: got.dropped },
+    differs: got.differs,
+    latest,
+    latestGuest,
+  };
+}
