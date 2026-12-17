@@ -9512,6 +9512,9 @@ describe('Who it reached, per person (sc-3966)', () => {
     it.each([
       ['Europe/Lisbon', '23:50', '00:05'],
       ['America/New_York', '18:50', '19:05'],
+      ['Invalid/Zone', '23:50', '00:05'],
+      [null, '23:50', '00:05'],
+      [undefined, '23:50', '00:05'],
     ])(
       'uses the %s event clock for the same first look in both views (sc-186366)',
       async (timeZone, sentTime, seenTime) => {
