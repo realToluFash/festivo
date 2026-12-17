@@ -116,7 +116,7 @@ import {
   sheetPaper,
 } from './SeatingModel.ts';
 import { ANA, COMING, PRIYA, ROOM, SADE } from './SeatingSample.ts';
-import { blank, startOf } from './SeatingStart.ts';
+import { assistantFor, blank, startOf } from './SeatingStart.ts';
 import { SEATING_BOARDS } from './SeatingBoards.ts';
 import { W, say } from './SeatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -2924,5 +2924,34 @@ describe('a seated lead’s unnamed companions in Without a seat (sc-177723)', (
     expect(just.bar?.words).toBe(`Guest of Amaka Eze is at ${room.name}.`);
     expect(theirs(just).map(title)).toEqual(['Guest of Amaka Eze']);
     expect(trayCount(just.tray)).toBe(trayCount(m.tray) - 1);
+  });
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'reach Seat just by picking a table with exactly 1 free seat, on %s (#185312)',
+    (layout) => {
+      const m = startOf('companionsLeft', layout);
+      const one = m.items.find((it) => it.kind !== 'row' && it.kind !== 'single' && free(it) === 1);
+      expect(one).toBeDefined();
+      const tapped = run(m, { type: 'pick', id: m.tray[0]!.id }, { type: 'seatAt', id: one!.id });
+      expect(layout === 'phone' ? tapped.sheet : tapped.pop).toEqual({
+        kind: 'short',
+        id: one!.id,
+      });
+      expect(trayCount(run(tapped, { type: 'seatJust' }).tray)).toBe(trayCount(m.tray) - 1);
+    },
+  );
+
+  it.each(['portrait', 'landscape'] as const)(
+    'leave Table 4 with 1 free seat on the iPad %s, as the board’s line reads',
+    (layout) => {
+      const m = startOf('companionsLeft', layout);
+      expect(free(m.items.find((it) => it.id === 't4')!)).toBe(1);
+    },
+  );
+
+  it('carry the Assistant closed on companionsLeft’s top, and none on seat (#185312)', () => {
+    expect(assistantFor('companionsLeft')).toMatchObject({ open: false, area: 'seating' });
+    expect(assistantFor('seat')).toBeNull();
+    expect(assistantFor(null)).toBeNull();
   });
 });
