@@ -33,7 +33,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { CardBackdrop } from '../../components/EventCard.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EventFrame, PaneBell } from '../events/EventFrame.tsx';
+import { EventFrame, PaneBell, useFrameWord } from '../events/EventFrame.tsx';
 import { PaneTitleRow } from '../events/PaneTitleRow.tsx';
 import { useAssistant } from '../assistant/AssistantState.tsx';
 import { SeatBanner, SeatBar, useSeatBarRoom } from '../assistant/SeatProposal.tsx';
@@ -947,6 +947,7 @@ export function SeatingTablet({
   onArea: (area: AreaKey) => void;
 }) {
   const { layout } = useShell();
+  const frameWord = useFrameWord();
   const insets = useSafeAreaInsets();
   const barRoom = useSeatBarRoom();
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
@@ -998,7 +999,7 @@ export function SeatingTablet({
                   accessibilityRole="header"
                   style={[styles.titleGrow, styles.title24]}
                 >
-                  {W.seating}
+                  {frameWord('seating')}
                 </Title>
                 <HeadParts m={m} go={go} />
               </>
@@ -1011,7 +1012,7 @@ export function SeatingTablet({
                       accessibilityRole="header"
                       style={[styles.grow, styles.title24]}
                     >
-                      {W.seating}
+                      {frameWord('seating')}
                     </Title>
                   }
                   beside={<HeadBeside m={m} go={go} />}
@@ -1063,7 +1064,7 @@ export function SeatingTablet({
           accessibilityRole="header"
           style={[styles.titleGrow, styles.title30]}
         >
-          {W.seating}
+          {frameWord('seating')}
         </Title>
         <HeadParts m={m} go={go} />
       </View>
