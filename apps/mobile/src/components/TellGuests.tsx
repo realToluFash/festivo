@@ -335,6 +335,7 @@ function TellSheet({
   }, [stopPress]);
 
   const shown = typeof figures === 'object' ? figures : null;
+  const loadingFigures = figures === 'loading';
 
   const send = async () => {
     if (busy) return;
@@ -417,9 +418,11 @@ function TellSheet({
           {t(sheet.who)}
         </Text>
       )}
+      {/* Android retains the busy description if this native view is reused after loading. */}
       <View
+        key={loadingFigures ? 'loading' : 'settled'}
         style={styles.block}
-        accessibilityState={shown == null ? { busy: true } : undefined}
+        accessibilityState={loadingFigures ? { busy: true } : undefined}
         testID="messages.tell.figures"
       >
         <Text size={14} weight="semibold">

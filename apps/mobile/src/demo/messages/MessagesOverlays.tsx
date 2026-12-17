@@ -182,6 +182,7 @@ export function TellGuests({
   }, [refusedPress]);
   const figures = change.figures ?? STANDARD;
   const shown = run.figures === 'shown';
+  const loadingFigures = run.figures === 'loading';
   const waits = quietWords(change);
   const held = heldWords(change, t);
   const title = tellTitle(change, run);
@@ -228,8 +229,9 @@ export function TellGuests({
         </Text>
       )}
       <View
+        key={loadingFigures ? 'loading' : 'settled'}
         style={styles.block}
-        accessibilityState={shown ? undefined : { busy: true }}
+        accessibilityState={loadingFigures ? { busy: true } : undefined}
         testID="messages.tell.figures"
       >
         <Text size={14} weight="semibold">
