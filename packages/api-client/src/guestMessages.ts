@@ -120,7 +120,7 @@ export interface GuestMessageSummary {
   /** When Soirely first heard a page show its countdown; null until then (sc-134137). */
   countdownShownAt: string | null;
   wentAt: string | null;
-  /** How many guests it is on the page of: its check's count in its ten seconds, who matches now while Scheduled, the guests it went to once it has gone, null when it never went; null on a list's row, where nothing shows it (sc-117928, sc-3963). */
+  /** The checked count in its ten seconds, current matches while scheduled, and the original audience once sent. List rows include it only for sent changes. */
   people: number | null;
   paused: boolean;
   /** How long after its time a Later message waits for its event before it is Not sent: too late. */

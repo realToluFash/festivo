@@ -239,7 +239,7 @@ final class ChangeNoticesTest extends ApiTestCase
     public function aMixedReceiptKeepsItsAudienceCountsWhenAGuestLeaves(?array $savedCounts, array $expected): void
     {
         $ada = $this->invited('Ada', 'ada@example.test', '+447700900123');
-        $this->invited('Bisi', 'bisi@example.test');
+        $bisi = $this->invited('Bisi', 'bisi@example.test');
         $this->edit(['startsAt' => '2026-12-13T16:00', 'endsAt' => '2026-12-13T23:00']);
         $this->invited('Chi', 'chi@example.test');
         $this->edit(['venue' => ['name' => 'Eko Hall', 'address' => null]]);
@@ -269,11 +269,18 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertSame($expected, $itemCounts($receipt['message']['changePreview']['items'] ?? null));
         self::assertTrue($receipt['message']['changeAudience']['mixed'] ?? null);
 
-        $this->as('DELETE', '/api/events/' . $this->eventId . '/guests/' . $ada);
-        self::assertSame(204, $this->statusCode());
+        foreach ([$ada, $bisi] as $guest) {
+            $this->as('DELETE', '/api/events/' . $this->eventId . '/guests/' . $guest);
+            self::assertSame(204, $this->statusCode());
+        }
         self::em()->clear();
         $receipt = $this->as('GET', $path);
         self::assertSame($expected, $itemCounts($receipt['message']['changePreview']['items'] ?? null));
+        self::assertSame(3, $receipt['message']['people'] ?? null);
+        $rows = Type\vec(Type\shape(['id' => Type\string(), 'people' => Type\nullable(Type\int()), 'deliveries' => Type\int()], true))->coerce($this->as('GET', '/api/events/' . $this->eventId . '/messages')['messages'] ?? null);
+        $row = Iter\first(Vec\filter($rows, static fn (array $message): bool => $message['id'] === $id)) ?? self::fail('No sent change row');
+        self::assertSame(3, $row['people']);
+        self::assertSame(1, $row['deliveries']);
     }
 
     /** @return iterable<string, array{?array<string, int>, array<string, int|null>}> */
@@ -312,7 +319,7 @@ final class ChangeNoticesTest extends ApiTestCase
     public function aSingleGuestChangeKeepsItsAudienceThroughRemovalRestorationAndErasure(): void
     {
         $name = 'Dr. Ada Obi';
-        $guest = $this->invited($name, 'ada@example.test');
+        $guest = $this->invited($name, 'ada@example.test', '+447700900123');
         $guestPath = '/api/events/' . $this->eventId . '/guests/' . $guest;
         $this->as('POST', $guestPath . '/link/replace');
         self::assertSame(204, $this->statusCode());
@@ -321,7 +328,7 @@ final class ChangeNoticesTest extends ApiTestCase
 
         $messages = '/api/events/' . $this->eventId . '/messages';
         $row = function () use ($messages, $id): array {
-            $rows = Type\vec(Type\shape(['id' => Type\string(), 'changeAudience' => Type\optional(Type\mixed())], true))->coerce($this->as('GET', $messages)['messages'] ?? null);
+            $rows = Type\vec(Type\shape(['id' => Type\string(), 'changeAudience' => Type\optional(Type\mixed()), 'people' => Type\nullable(Type\int()), 'deliveries' => Type\int(), 'channels' => Type\vec(Type\string())], true))->coerce($this->as('GET', $messages)['messages'] ?? null);
 
             return Iter\first(Vec\filter($rows, static fn (array $message): bool => $message['id'] === $id)) ?? self::fail('No sent change row');
         };
@@ -332,6 +339,7 @@ final class ChangeNoticesTest extends ApiTestCase
         $this->as('DELETE', $guestPath);
         self::assertSame(204, $this->statusCode());
         self::assertSame($gone, $row()['changeAudience'] ?? null);
+        self::assertSame(1, $row()['people']);
 
         $this->as('DELETE', $guestPath . '/removal');
         self::assertSame(200, $this->statusCode());
@@ -341,9 +349,15 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertSame(204, $this->statusCode());
         $this->as('POST', $guestPath . '/erasure');
         self::assertSame(204, $this->statusCode());
-        self::assertSame($gone, $row()['changeAudience'] ?? null);
+        $erased = $row();
+        self::assertSame($gone, $erased['changeAudience'] ?? null);
+        self::assertSame(1, $erased['people']);
+        self::assertSame(0, $erased['deliveries']);
+        self::assertSame(['email', 'sms'], $erased['channels']);
         $receipt = $this->as('GET', $messages . '/' . $id)['message'] ?? null;
         self::assertSame($gone, $receipt['changeAudience'] ?? null);
+        self::assertSame(1, $receipt['people'] ?? null);
+        self::assertSame(['email', 'sms'], $receipt['channels'] ?? null);
         self::assertTrue($receipt['noRecipientsLeft'] ?? false);
         $title = $receipt['changePreview']['title'] ?? null;
         self::assertSame('Your new link: Amara’s wedding', $title);

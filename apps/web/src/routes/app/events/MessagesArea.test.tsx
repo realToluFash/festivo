@@ -397,56 +397,70 @@ it.each(['Dinner starts at seven', ''])(
   },
 );
 
-it.each([
-  [1, 1, false, 'one'],
-  [1, 1, true, 'one'],
-  [4, 4, false, 'other'],
-  [4, 4, true, 'other'],
-  [1, 0, false, 'one'],
-  [1, 0, true, 'one'],
-] as const)(
-  'uses the original change audience of %i with %i remaining and channels %s',
-  async (people, followUpRecipients, toldByChannels, form) => {
-    await act(() => i18next.changeLanguage('pt'));
+describe.each([
+  ['es', 'correo electrónico y SMS'],
+  ['pt', 'e-mail e SMS'],
+] as const)('original change audience in %s', (locale, channelNames) => {
+  it.each([
+    [1, 1, false, 'one'],
+    [1, 1, true, 'one'],
+    [4, 4, false, 'other'],
+    [4, 4, true, 'other'],
+    [1, 0, false, 'one'],
+    [1, 0, true, 'one'],
+    [4, 1, true, 'other'],
+  ] as const)(
+    'uses the original change audience of %i with %i remaining and channels %s',
+    async (people, followUpRecipients, toldByChannels, form) => {
+      await act(() => i18next.changeLanguage(locale));
 
-    try {
-      const kind = people === 1 ? 'link' : 'startTime';
-      const change = {
-        ...SENT,
-        kind: 'change',
-        changes: [kind],
-        changeAudience: {
-          kind,
-          mixed: false,
-          name: people === 1 && followUpRecipients > 0 ? 'Ada Obi' : null,
-          gone: followUpRecipients === 0,
-        },
-        channels: toldByChannels ? ['email', 'sms'] : [],
-        people,
-        followUpRecipients,
-        noRecipientsLeft: followUpRecipients === 0,
-      };
-      onMessages({
-        'GET /api/events/ev_1/messages': () => json({ messages: [{ ...change, deliveries: 4 }] }),
-        'GET /api/events/ev_1/messages/m_1': () => json({ message: change }),
-      });
-      const title = i18next.t('tellGuests.changeOne', {
-        what: i18next.t(`tellGuests.item.${kind}`),
-      });
+      try {
+        const kind = people === 1 ? 'link' : 'startTime';
+        const change = {
+          ...SENT,
+          kind: 'change',
+          changes: [kind],
+          changeAudience: {
+            kind,
+            mixed: false,
+            name: people === 1 && followUpRecipients > 0 ? 'Ada Obi' : null,
+            gone: followUpRecipients === 0,
+          },
+          channels: toldByChannels ? ['email', 'sms'] : [],
+          people,
+          followUpRecipients,
+          noRecipientsLeft: followUpRecipients === 0,
+        };
+        onMessages({
+          'GET /api/events/ev_1/messages': () =>
+            json({ messages: [{ ...change, deliveries: followUpRecipients }] }),
+          'GET /api/events/ev_1/messages/m_1': () => json({ message: change }),
+        });
+        const title = i18next.t('tellGuests.changeOne', {
+          what: i18next.t(`tellGuests.item.${kind}`),
+        });
 
-      fireEvent.click(await screen.findByRole('button', { name: (name) => name.includes(title) }));
-      const heading = await screen.findByRole('heading', { level: 2, name: title });
-      const page = toldByChannels
-        ? i18next.t(`eventMessages.headToldBy_${form}`, { channels: 'e-mail e SMS' })
-        : i18next.t(`eventMessages.headOnTheirPage_${form}`);
+        const row = await screen.findByRole('button', { name: (name) => name.includes(title) });
+        const rowLine = row.querySelector('.desk-row-line')?.textContent?.split(' · ');
+        expect(rowLine?.filter((part) => part.includes(channelNames))).toEqual(
+          toldByChannels
+            ? [`${form === 'one' ? 'aviso por' : 'avisados por'} ${channelNames}`]
+            : [],
+        );
+        fireEvent.click(row);
+        const heading = await screen.findByRole('heading', { level: 2, name: title });
+        const page = toldByChannels
+          ? i18next.t(`eventMessages.headToldBy_${form}`, { channels: channelNames })
+          : i18next.t(`eventMessages.headOnTheirPage_${form}`);
 
-      const [, ...delivery] = heading.nextElementSibling?.textContent?.split(' · ') ?? [];
-      expect(delivery.join(' · ')).toBe(`${people} · ${page}`);
-    } finally {
-      await act(() => i18next.changeLanguage('en'));
-    }
-  },
-);
+        const [, ...delivery] = heading.nextElementSibling?.textContent?.split(' · ') ?? [];
+        expect(delivery.join(' · ')).toBe(`${people} · ${page}`);
+      } finally {
+        await act(() => i18next.changeLanguage('en'));
+      }
+    },
+  );
+});
 
 it('keeps an unreached change in Needs you and opens the prepared notice above the hosts’ note', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
