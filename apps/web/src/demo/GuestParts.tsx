@@ -14,7 +14,7 @@ import {
   type Words,
   eventDay,
   eventTime,
-  hostEntries,
+  pageEntries,
   sentWhen,
   shortDay,
   codePath,
@@ -642,32 +642,40 @@ export function Messages({
   onDraft: (words: string) => void;
   onSend: () => void;
 }) {
-  const shown = hostEntries(visit);
+  const shown = pageEntries(visit);
 
   return (
     <section id="messages" className="gp-messages" aria-labelledby="gp-messages-h">
       <h2 id="gp-messages-h" className="gp-h2">
         {words.messages}
       </h2>
-      {shown.map(({ message, note }) => (
-        <HostMessage
-          key={message.id}
-          id={message.id}
-          header={note == null ? words.hosts : words.noteFrom}
-          when={sentWhen(message.at, visit.lang, visit.readerZone)}
-          text={message.words}
-          lines={note == null ? undefined : changeLines(note, visit, words)}
-        />
-      ))}
-      {visit.mine.map((mine, index) => (
-        <GuestWrittenMessage
-          key={index}
-          text={mine.words}
-          when={mine.sent ? sentWhen(mine.at, visit.lang, visit.readerZone) : undefined}
-          sent={words.sent}
-          sending={words.sending}
-        />
-      ))}
+      {shown.map((shownEntry, index) => {
+        if (shownEntry.kind === 'mine') {
+          const { mine } = shownEntry;
+
+          return (
+            <GuestWrittenMessage
+              key={`mine-${index}`}
+              text={mine.words}
+              when={mine.sent ? sentWhen(mine.at, visit.lang, visit.readerZone) : undefined}
+              sent={words.sent}
+              sending={words.sending}
+            />
+          );
+        }
+        const { message, note } = shownEntry.entry;
+
+        return (
+          <HostMessage
+            key={message.id}
+            id={message.id}
+            header={note == null ? words.hosts : words.noteFrom}
+            when={sentWhen(message.at, visit.lang, visit.readerZone)}
+            text={message.words}
+            lines={note == null ? undefined : changeLines(note, visit, words)}
+          />
+        );
+      })}
       {visit.box !== 'none' && (
         <GuestMessageComposer
           draft={visit.draft}
