@@ -1,0 +1,33 @@
+# sc-3950: a viewer (guests.read alone) opens a guest who agreed: the page carries no Mobile number and no WhatsApp row.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: 'guests.search'
+    timeout: 40000
+- tapOn:
+    id: 'guests.search'
+- inputText: ${SEARCH}
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: 'guests.row.${GUEST_ID}'
+    timeout: 20000
+- tapOn:
+    id: 'guests.row.${GUEST_ID}'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.${GUEST_ID}'
+    timeout: 30000
+- waitForAnimationToEnd
+- scroll
+- scroll
+- scroll
+- waitForAnimationToEnd
+- assertNotVisible:
+    text: '{{t:guestList.mobileNumber}}'
+- assertNotVisible:
+    text: '({{t:guestList.whatsAppNotAgreed}}|{{t:guestList.whatsAppAgreedOn}}|{{t:guestList.optedOutWhatsApp}})'
+- takeScreenshot: whatsAppViewer

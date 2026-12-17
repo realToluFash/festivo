@@ -1,0 +1,10 @@
+# sc-4027: ${EV}'s Seating on the phone, as it opens.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.summary|seating\.noPlan|seating\.retry'
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: open

@@ -1,0 +1,17 @@
+# sc-160122: Start from a layout on a tablet when the organisation has no layout saved: its words. Vars: METRO_URL, API_URL, WEB_URL, EMAIL, PASSWORD, SRC (unused), ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript: { file: ../batch/helper.js, env: { ASK: /landscape } }
+      - waitForAnimationToEnd: { timeout: 3000 }
+- runScript: { file: ../sc160122-layouts-api.js, env: { DO: event } }
+- openLink: ${METRO_URL}/--/events/${output.ev}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.startFromLayout' }, timeout: 40000 }
+- tapOn: { id: 'seating\.startFromLayout' }
+- extendedWaitUntil: { visible: { id: 'seating\.layouts' }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: 11-none

@@ -1,0 +1,33 @@
+# sc-120407: the API paused, tap ${OPENER}, then go to ${AWAY}; the API back, nothing opens there; back to the opener, it rests.
+appId: host.exp.Exponent
+---
+- runFlow: nav.yaml
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/api?to=paused'
+- tapOn: { id: '${OPENER}' }
+- evalScript: ${(function(){var t=Date.now()+500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=checking'
+- openLink: ${METRO_URL}/--/${AWAY}
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/api?to=up'
+- evalScript: ${(function(){var t=Date.now()+3500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=away'
+- assertNotVisible: { id: '${KEEP}' }
+- runFlow: nav.yaml
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=back'
+- assertNotVisible: { id: '${KEEP}' }
