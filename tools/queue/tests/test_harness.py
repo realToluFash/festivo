@@ -104,7 +104,8 @@ class Refresh(unittest.TestCase):
         store.set_meta(self.db, "main_runs", [{"headSha": tip, "conclusion": "cancelled"},
                                               {"headSha": green, "conclusion": "success"}])
         line = harness.refresh(self.db, self.path, tip)
-        self.assertIn("CI has not passed it", line)
+        self.assertEqual(line, "Your QA harness (.qa/bin/qa-env.mjs) was kept: main at "
+                               f"{tip[:7]} changes it, but CI has not passed it.")
         self.assertEqual(self.copy.read_text(), MAIN_HARNESS)
 
     def test_a_copy_already_on_main_is_left_alone_without_a_line(self):
