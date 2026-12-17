@@ -527,7 +527,10 @@ export function GuestsScreen({
       {phase === 'loading' ? (
         <GuestsLoading cardHeight={layout === 'landscape' ? 140 : 180} />
       ) : phase === 'failed' ? (
-        <GuestsFailed onRetry={() => setPhase('ok')} />
+        <GuestsFailed
+          onRetry={() => setPhase('ok')}
+          locale={draftNotice?.locale === 'fr' ? 'fr' : undefined}
+        />
       ) : (
         <>
           {searched.trim() === '' && (
