@@ -260,6 +260,14 @@ describe('Costs (sc-164045)', () => {
     ).toMatch(/padding: [^;]* 48px;/u);
   });
 
+  it('keeps a Cost’s currency code on one line beside a box that may shrink, at 320 (sc-164045)', () => {
+    const sheet = stylesheet(import.meta.dirname, 'menuCosts.css');
+
+    expect(cssRule('.mcost-code', sheet)).toContain('white-space: nowrap;');
+    expect(cssRule('.mcost-code', sheet)).toContain('flex: none;');
+    expect(cssRule('.mcost-field .mcost-box', sheet)).toContain('min-width: 0;');
+  });
+
   it('saves nothing when the API refuses one, then saves on the next press', SLOW, async () => {
     await open('costsRefused');
     expect(said()).toBe(CSW.kept);
