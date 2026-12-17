@@ -9925,6 +9925,10 @@
     "asked_many": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas.",
     "asked_other": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas."
   },
+  "planLock": {
+    "availableOn": "Available on {{plan}}",
+    "enquiriesNav": "Enquiries, available on {{plan}}"
+  },
   "limitReached": {
     "lift": {
       "live_events": {

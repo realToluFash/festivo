@@ -1,5 +1,11 @@
-import type { BillingPlan, Membership } from '@soirely/api-client';
-import { askNotSentLine, ownerAskPress, type OwnerAsk, type PlanWay } from '@soirely/domain';
+import type { BillingPlan, Membership, Plan } from '@soirely/api-client';
+import {
+  askNotSentLine,
+  askPress,
+  ownerAskPress,
+  type OwnerAsk,
+  type PlanWay,
+} from '@soirely/domain';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -10,9 +16,11 @@ import { openHostedCheckout } from '../paddle.ts';
 import { PlanChangeLayers, usePlanChange } from '../routes/app/settings/PlanChangeSteps.tsx';
 import { TalkToUs } from '../routes/app/settings/TalkToUs.tsx';
 import { planName } from '../routes/app/settings/planChange.ts';
+import { rereadOrganisations } from '../session.ts';
 
 import { Glyph } from './Glyph.tsx';
-import { AskAlert } from './SettingsParts.tsx';
+import { AskAlert, CardStep } from './SettingsParts.tsx';
+import './LimitRefusal.css';
 
 /** Change plan (sc-100169): Compare plans opens over the refusal, which is still there when it closes. */
 export function ChangePlanWay({
@@ -25,16 +33,45 @@ export function ChangePlanWay({
   line: string | null;
 }) {
   const { t } = useTranslation();
+
+  return (
+    <PlanWallAction
+      organisation={organisation}
+      target={planWay.lift?.plan}
+      met={planWay.limit}
+      line={line ?? (planWay.enterpriseKey == null ? null : t(planWay.enterpriseKey))}
+    />
+  );
+}
+
+export function PlanWallAction({
+  organisation,
+  target,
+  met,
+  line = null,
+  card = false,
+}: {
+  organisation: Membership;
+  target?: Plan | undefined;
+  met: string;
+  line?: string | null;
+  card?: boolean;
+}) {
+  const { t } = useTranslation();
   const [plan, setPlan] = useState<BillingPlan | null>(null);
   const [buying, setBuying] = useState(false);
   const [failed, setFailed] = useState(false);
-  const target = planWay.lift?.plan;
   const paidPlan = target === 'solo' || target === 'agency';
-  const words = line ?? (planWay.enterpriseKey == null ? null : t(planWay.enterpriseKey));
-  const planLine = words == null ? null : <p className="desk-line is-ink">{words}</p>;
+  const planLine = line == null ? null : <p className="desk-line is-ink">{line}</p>;
   const refresh = useCallback(() => {
-    api.billingPlan(organisation.id).then(setPlan, () => undefined);
-  }, [organisation.id]);
+    api.billingPlan(organisation.id).then(
+      (next) => {
+        setPlan(next);
+        if (next.plan !== organisation.plan) void rereadOrganisations();
+      },
+      () => undefined,
+    );
+  }, [organisation.id, organisation.plan]);
   useEffect(() => {
     if (paidPlan) refresh();
   }, [paidPlan, refresh]);
@@ -43,7 +80,7 @@ export function ChangePlanWay({
     plan,
     manages: true,
     refresh,
-    met: target ?? planWay.limit,
+    met: target ?? met,
   });
 
   const open = () => {
@@ -60,7 +97,8 @@ export function ChangePlanWay({
           <TalkToUs
             organisationId={organisation.id}
             plan={target}
-            className="button button-primary"
+            className={card ? 'desk-step' : 'button button-primary'}
+            arrow={card}
           />
         </div>
       );
@@ -90,21 +128,25 @@ export function ChangePlanWay({
         });
     };
 
+    const label = t('planAndBilling.compare.buy', { plan: planName(target, t) });
+
     return (
       <div className="lr-plan">
         {planLine}
         {failed && <AskAlert>{t('planAndBilling.notOpened')}</AskAlert>}
-        <button
-          type="button"
-          className="button button-primary"
-          aria-busy={buying || undefined}
-          {...offButton(buying, { dim: false })}
-          onClick={buy}
-        >
-          <span className="button-label">
-            {t('planAndBilling.compare.buy', { plan: planName(target, t) })}
-          </span>
-        </button>
+        {card ? (
+          <CardStep label={label} busy={buying} onClick={buy} />
+        ) : (
+          <button
+            type="button"
+            className="button button-primary"
+            aria-busy={buying || undefined}
+            {...offButton(buying, { dim: false })}
+            onClick={buy}
+          >
+            <span className="button-label">{label}</span>
+          </button>
+        )}
       </div>
     );
   }
@@ -112,25 +154,26 @@ export function ChangePlanWay({
   return (
     <div className="lr-plan">
       {planLine}
-      <button ref={changeButton} type="button" className="button button-primary" onClick={open}>
-        <span className="button-label">{t('planAndBilling.changePlan')}</span>
-      </button>
+      {card ? (
+        <CardStep ref={changeButton} label={t('enterpriseLock.contact')} onClick={open} />
+      ) : (
+        <button ref={changeButton} type="button" className="button button-primary" onClick={open}>
+          <span className="button-label">{t('planAndBilling.changePlan')}</span>
+        </button>
+      )}
       <PlanChangeLayers organisation={organisation} plan={plan} change={change} />
     </div>
   );
 }
 
 /** Ask an owner (sc-100169). Both regions are in the page before they fill, so the change is announced. */
-export function AskOwnerWay({
-  planWay,
-  eventId,
-}: {
-  planWay: PlanWay;
-  eventId?: string | undefined;
-}) {
+export function AskOwnerWay(
+  request: { planWay: PlanWay; eventId?: string | undefined } | { send: () => Promise<number> },
+) {
   const { t } = useTranslation();
   const [ask, setAsk] = useState<OwnerAsk>({ now: 'ready' });
-  const [pressAsk] = useState(() => ownerAskPress(setAsk));
+  const [pressAsk] = useState(() => askPress(setAsk));
+  const [pressLimitAsk] = useState(() => ownerAskPress(setAsk));
   const said = useRef<HTMLParagraphElement>(null);
   const sending = ask.now === 'sending';
 
@@ -138,7 +181,10 @@ export function AskOwnerWay({
     if (ask.now === 'sent') said.current?.focus();
   }, [ask.now]);
 
-  const press = () => pressAsk(planWay, eventId, (...asked) => api.askOwners(...asked));
+  const press = () => {
+    if ('send' in request) pressAsk(request.send);
+    else pressLimitAsk(request.planWay, request.eventId, (...asked) => api.askOwners(...asked));
+  };
 
   return (
     <div className="lr-ask">

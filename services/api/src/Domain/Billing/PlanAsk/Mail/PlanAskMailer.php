@@ -13,6 +13,7 @@ use App\Entity\User;
 use App\Enum\AccountMail;
 use App\Enum\CatalogueLimit;
 use App\Enum\Plan;
+use App\Enum\PlanFeature;
 use DateTimeImmutable;
 use Psl\Str;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -78,6 +79,16 @@ final readonly class PlanAskMailer
         $title = $this->userMailer->line('planAsk.title.enterprise.' . $page->value, $locale);
 
         $this->deliver($owner, $address, $organisation, $asker, $title, 'enterprise');
+    }
+
+    public function aboutFeature(User $owner, string $address, Organisation $organisation, string $asker, PlanFeature $feature, Plan $plan): void
+    {
+        $locale = $this->userMailer->localeFor($owner);
+        $title = $this->userMailer->line('planAsk.title.feature.' . $feature->value, $locale, [
+            'plan' => $plan->label($this->translator, $locale),
+        ]);
+
+        $this->deliver($owner, $address, $organisation, $asker, $title, $plan->value);
     }
 
     /** One owner's copy of Ask an owner past too few credits, naming the event, with the link to Plan and billing itself (sc-114844). */

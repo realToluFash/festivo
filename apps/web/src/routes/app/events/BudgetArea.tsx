@@ -11,6 +11,7 @@ import {
   type EventQuote,
   type EventQuotes,
   type OrganisationEvent,
+  type Plan,
   type DuePayment,
   type ScheduledPayment,
   VENDOR_CATEGORIES,
@@ -50,6 +51,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useParams } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { FeatureLock } from '../../../components/FeatureLock.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import {
   CardStep,
@@ -237,7 +239,10 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
   const known = useRef(new Set<string>());
   const own = useRef(0);
   const marginReader = event.permissions.includes('budget.margin');
-  const [margin, setMargin] = useState<BudgetMargin | null>(null);
+  const [marginRead, setMargin] = useState<BudgetMargin | null>(null);
+  const [availableOn, setAvailableOn] = useState<Plan | null>(null);
+  const marginRequest = useRef(0);
+  const margin = marginReader ? marginRead : null;
   const [marginFace, setMarginFace] = useState(false);
   const [markupOpening, setMarkupOpening] = useState<MarkupOpening | null>(null);
   const session = useSession();
@@ -353,13 +358,28 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
     };
   }, [event.id, sourcesReader, attempt, answeredAgain]);
 
-  /** Refused plan_required on a plan without margin: then nothing says it is missing (sc-92). */
   const readMargin = useCallback(() => {
     if (!marginReader) return;
-    api.budgetMargin(event.id).then(setMargin, () => setMargin(null));
+    const request = ++marginRequest.current;
+    api.budgetMargin(event.id).then(
+      (result) => {
+        if (request !== marginRequest.current) return;
+        setMargin(result);
+        setAvailableOn(null);
+      },
+      (error: unknown) => {
+        if (request !== marginRequest.current) return;
+        setMargin(null);
+        setAvailableOn(
+          error instanceof ApiError && error.is('plan_required')
+            ? (error.problem.availableOn ?? null)
+            : null,
+        );
+      },
+    );
   }, [event.id, marginReader]);
 
-  useEffect(readMargin, [readMargin, attempt, answeredAgain]);
+  useEffect(readMargin, [readMargin, attempt, answeredAgain, session.organisation?.plan]);
 
   useEffect(() => {
     if (washed === 0) return;
@@ -493,6 +513,9 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
     readMargin,
   );
   const onMarginFace = marginFace && margin != null;
+  const marginLock =
+    marginReader && session.organisation?.id === event.organisationId ? availableOn : null;
+  const onLockedMarginFace = marginFace && marginLock != null;
 
   const budget = load.kind === 'loaded' ? load.budget : null;
   const empty = budget != null && budget.lines.length === 0 && draft.pending.length === 0;
@@ -860,9 +883,13 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
               {budget != null && (
                 <div className="bt-title-actions">
                   <TextAction label={t('budget.addCost')} before="plus" onClick={openAdd} />
-                  {margin != null && budget.lines.length > 0 && (
+                  {(margin != null || marginLock != null) && budget.lines.length > 0 && (
                     <TextAction
-                      label={onMarginFace ? t('budget.margin.hide') : t('budget.margin.see')}
+                      label={
+                        onMarginFace || onLockedMarginFace
+                          ? t('budget.margin.hide')
+                          : t('budget.margin.see')
+                      }
                       onClick={() => {
                         setMarginFace((now) => !now);
                         setOpened(null);
@@ -976,6 +1003,12 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                     </div>
                   </div>
                 </>
+              ) : onLockedMarginFace ? (
+                <FeatureLock
+                  title={t('budget.margin.margin')}
+                  plan={marginLock}
+                  feature={{ kind: 'margin', eventId: event.id }}
+                />
               ) : onMarginFace ? (
                 <MarginCard event={event} margin={margin} washed={washed > 0} />
               ) : (

@@ -7,6 +7,7 @@ namespace App\Domain\Billing\PlanAsk;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Billing\PlanAsk\Mail\PlanAskMailer;
 use App\Domain\Billing\PlanAsk\Model\AskedBy;
+use App\Entity\Event;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\CatalogueLimit;
@@ -14,7 +15,9 @@ use App\Enum\ErrorCode;
 use App\Enum\InvitationStatus;
 use App\Enum\Permission;
 use App\Enum\Plan;
+use App\Enum\PlanFeature;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
+use App\Http\Access\Interfaces\PlanFeaturesInterface;
 use App\Http\Exception\ApiException;
 use App\Repository\InvitationRepository;
 use Closure;
@@ -40,10 +43,32 @@ final readonly class PlanAsks
         private OwnerAsk $ownerAsk,
         private InvitationRepository $invitationRepository,
         private HardLimitsInterface $hardLimits,
+        private PlanFeaturesInterface $planFeatures,
         private PlanAskMailer $planAskMailer,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
     ) {
+    }
+
+    public function sendForFeature(Uuid $organisationId, User $by, PlanFeature $feature, ?Event $event = null): int
+    {
+        $organisation = $this->entityManager->find(Organisation::class, $organisationId);
+
+        if (null === $organisation || $organisation->isDeleted()) {
+            throw ApiException::forbidden();
+        }
+
+        return $this->ownerAsk->send($organisation, $by, function () use ($organisation, $by, $feature, $event): ?Closure {
+            $organisationId = $organisation->getId();
+            $unlocked = null === $event
+                ? $this->planFeatures->unlocks($organisationId, $feature)
+                : $this->planFeatures->unlocksOn($event, $feature);
+            $plan = $unlocked ? null : $this->planFeatures->availableOn($organisationId, $feature);
+
+            return null === $plan ? null : function (User $owner, string $address) use ($organisation, $by, $feature, $plan): void {
+                $this->planAskMailer->aboutFeature($owner, $address, $organisation, $by->getName(), $feature, $plan);
+            };
+        });
     }
 
     /** @return int how many owners the email was queued to */

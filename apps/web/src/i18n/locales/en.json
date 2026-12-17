@@ -9321,6 +9321,10 @@
     "asked_one": "The owner was asked about Enterprise in the last 24 hours.",
     "asked_other": "The owners were asked about Enterprise in the last 24 hours."
   },
+  "planLock": {
+    "availableOn": "Available on {{plan}}",
+    "enquiriesNav": "Enquiries, available on {{plan}}"
+  },
   "limitReached": {
     "lift": {
       "live_events": {

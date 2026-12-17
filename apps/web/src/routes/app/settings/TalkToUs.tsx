@@ -14,12 +14,14 @@ export function TalkToUs({
   plan,
   line,
   className,
+  arrow = false,
 }: {
   organisationId: string;
   plan: Plan;
   /** What is sent, said before it is. */
   line?: string;
   className: string;
+  arrow?: boolean;
 }) {
   const { t } = useTranslation();
   const [sending, setSending] = useState(false);
@@ -72,6 +74,7 @@ export function TalkToUs({
       >
         {sending && <span className="pending-spinner" aria-hidden="true" />}
         {sending ? t('planAndBilling.compare.sending') : t('planAndBilling.compare.talk')}
+        {arrow && <Glyph name="arrow" size={16} weight={2.4} />}
       </button>
     </>
   );

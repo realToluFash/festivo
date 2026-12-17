@@ -447,6 +447,7 @@ import {
   asPlanComparison,
   asPublicPricing,
   asUpgradePreview,
+  isPlan,
 } from './planChange.ts';
 import {
   type InvoiceFilter,
@@ -928,8 +929,9 @@ export interface Organisation {
   plan: Plan;
   /** Any member reads it; who pays is `GET /api/orgs/{id}/billing-account`, with billing.read (sc-3927). */
   subscription: OrganisationSubscription;
-  /** What the plan switches on, such as `enquiries` (sc-31226): a feature not listed is shown nowhere. */
+  /** What the plan switches on, such as `enquiries`. */
   features: string[];
+  enquiriesAvailableOn?: Plan | null;
   /** When Soirely support stopped its messages to guests, staff and clients (sc-156159); null while they go. Every Send is refused `messages_stopped` meanwhile. */
   messagesStoppedAt?: string | null;
 }
@@ -3077,6 +3079,24 @@ export class ApiClient {
     const body = await this.post<{ owners?: unknown }>(
       `/api/orgs/${encodeURIComponent(organisationId)}/plan-asks`,
       { limit, eventId, needed },
+    );
+
+    return typeof body.owners === 'number' ? body.owners : 0;
+  }
+
+  async askOwnersForEnquiries(organisationId: string): Promise<number> {
+    const body = await this.post<{ owners?: unknown }>(
+      `/api/orgs/${encodeURIComponent(organisationId)}/enquiries/plan-asks`,
+      {},
+    );
+
+    return typeof body.owners === 'number' ? body.owners : 0;
+  }
+
+  async askOwnersForMargin(eventId: string): Promise<number> {
+    const body = await this.post<{ owners?: unknown }>(
+      `/api/events/${encodeURIComponent(eventId)}/budget/margin/plan-asks`,
+      {},
     );
 
     return typeof body.owners === 'number' ? body.owners : 0;
@@ -11132,11 +11152,14 @@ function asOrganisation(raw: unknown): Organisation | null {
     timezone: candidate.timezone as string,
     contactAddress: candidate.contactAddress as string,
     locale: candidate.locale as string,
-    plan: candidate.plan === 'enterprise' ? 'enterprise' : 'free',
+    plan: isPlan(candidate.plan) ? candidate.plan : 'free',
     subscription: subscriptionFrom(candidate.subscription),
     features: Array.isArray(candidate.features)
       ? candidate.features.filter((feature): feature is string => typeof feature === 'string')
       : [],
+    ...(isPlan(candidate.enquiriesAvailableOn)
+      ? { enquiriesAvailableOn: candidate.enquiriesAvailableOn }
+      : {}),
     messagesStoppedAt:
       typeof candidate.messagesStoppedAt === 'string' ? candidate.messagesStoppedAt : null,
   };

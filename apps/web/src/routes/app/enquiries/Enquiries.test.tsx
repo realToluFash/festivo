@@ -9,7 +9,7 @@ import { atPhoneWidth } from '../../../test-widths.ts';
 import { routes } from '../../index.tsx';
 
 const ENTERPRISE = membership({ id: 'org_1', features: ['enquiries'], plan: 'enterprise' });
-const FREE = membership({ id: 'org_1', features: [] });
+const FREE = membership({ id: 'org_1', features: [], enquiriesAvailableOn: 'solo' });
 const MEMBER = membership({
   ...ENTERPRISE,
   role: { id: 'role_3', seededAs: 'member', name: null },
@@ -192,16 +192,34 @@ describe('Enquiries (sc-31226)', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
-  it('shows a Free organisation no Enquiries in the navigation', async () => {
-    signedIn(FREE);
-    answering(() => null);
-    at('/app/events');
+  it.each(['/app/events', '/app/enquiries'])(
+    'shows the Free lock from %s without loading enquiries',
+    async (path) => {
+      signedIn({
+        ...FREE,
+        permissions: FREE.permissions.filter((one) => one !== 'billing.manage'),
+      });
+      const sent = answering((url) =>
+        url === '/api/orgs/org_1/enquiries/plan-asks' ? { status: 200, body: { owners: 2 } } : null,
+      );
+      at(path);
 
-    await waitFor(() =>
-      expect(screen.getAllByRole('link', { name: 'Events' }).length).toBeGreaterThan(0),
-    );
-    expect(screen.queryByRole('link', { name: 'Enquiries' })).toBeNull();
-  });
+      const [locked] = await screen.findAllByRole('link', { name: 'Enquiries, available on Solo' });
+      expect(locked?.getAttribute('href')).toBe('/app/enquiries');
+      if (path === '/app/events' && locked != null) fireEvent.click(locked);
+
+      expect(await screen.findByRole('heading', { name: 'Enquiries', level: 1 })).toBeTruthy();
+      expect(screen.getByText('Available on Solo')).toBeTruthy();
+      expect(screen.queryByRole('tablist')).toBeNull();
+      expect(screen.queryByRole('link', { name: 'New enquiry' })).toBeNull();
+      expect(sent.mock.calls.some(([url]) => String(url).includes('/org_1/enquiries'))).toBe(false);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Ask an owner' }));
+      expect(
+        await screen.findByText('The owners have been sent the link to Compare plans.'),
+      ).toBeTruthy();
+    },
+  );
 });
 
 describe('An enquiry’s page (sc-31226)', () => {

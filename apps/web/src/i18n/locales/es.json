@@ -9925,6 +9925,10 @@
     "asked_many": "Ya se ha consultado a los propietarios sobre Enterprise en las últimas 24 horas.",
     "asked_other": "Ya se ha consultado a los propietarios sobre Enterprise en las últimas 24 horas."
   },
+  "planLock": {
+    "availableOn": "Available on {{plan}}",
+    "enquiriesNav": "Enquiries, available on {{plan}}"
+  },
   "limitReached": {
     "lift": {
       "live_events": {

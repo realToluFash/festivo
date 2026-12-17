@@ -84,14 +84,6 @@ final readonly class Grants
         return $this->onPlan(Vec\unique([...$this->unlocks, $feature]));
     }
 
-    /** 403 `plan_required` for a change to a setting the organisation's plan does not unlock; reading it stays open, so it can be shown locked. */
-    public function requirePlanFor(PlanFeature $feature): void
-    {
-        if (!$this->unlocks($feature)) {
-            throw ApiException::planRequired($feature);
-        }
-    }
-
     public function unlocks(PlanFeature $feature): bool
     {
         return Iter\contains($this->unlocks, $feature);
