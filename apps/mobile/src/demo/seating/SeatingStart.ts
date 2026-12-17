@@ -1,3 +1,4 @@
+import { startOf as assistantStartOf } from '../assistant/assistantModel.ts';
 import { type Action, reduce } from './SeatingActs.ts';
 import { free } from './SeatingGeometry.ts';
 import {
@@ -1061,4 +1062,11 @@ export function startOf(state: SeatingState | null, layout: Layout): Seating {
   if (state == null || state === 'plan') return b;
   const m = layout === 'phone' ? phone(state, b) : tablet(state, b);
   return { ...m, held: true };
+}
+
+/** sc-177723 #185312: the Assistant a state's top carries when no screen around it holds one; companionsLeft's is closed, as the product's Seating. */
+export function assistantFor(state: SeatingState | null) {
+  return state === 'companionsLeft'
+    ? { ...assistantStartOf('closed'), area: 'seating' as const }
+    : null;
 }
