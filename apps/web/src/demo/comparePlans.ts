@@ -1,5 +1,5 @@
 import { type Currency, money } from './billing.ts';
-import { writtenTime } from './clock.ts';
+import { writtenTime, zoneName } from './clock.ts';
 import { type Lang, count } from './credits.ts';
 import { viewerOf } from './budgetSample.ts';
 import { ORG } from './dataControl.ts';
@@ -301,16 +301,15 @@ const CUTOFF_MS = 30 * 60 * 1000;
 export const SAMPLE_ZONE = 'Europe/London';
 
 export function cutoffText(renews: string, locale: string, timeZone: string = SAMPLE_ZONE): string {
-  return new Intl.DateTimeFormat(locale, {
+  const at = new Date(Date.parse(`${renews}${RENEWS_AT}`) - CUTOFF_MS);
+  const day = new Intl.DateTimeFormat(locale, {
     weekday: 'long',
     month: 'short',
     day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
     timeZone,
-    timeZoneName: 'short',
-  }).format(new Date(Date.parse(`${renews}${RENEWS_AT}`) - CUTOFF_MS));
+  }).format(at);
+
+  return `${day}, ${writtenTime(at, locale, timeZone)} ${zoneName(at, timeZone)}`;
 }
 
 /** A sample sales tax for the United States buyer, whose catalogue prices are before tax: Paddle's preview adds it by the billing address. */
