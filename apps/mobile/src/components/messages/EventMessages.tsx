@@ -179,6 +179,7 @@ import {
   writtenOf,
 } from '../../kit/scheduledMessages.ts';
 import {
+  scrollTopAt,
   HOLD_STARTS,
   type Hold,
   holdAfter,
@@ -4488,9 +4489,6 @@ function NewPage({
   const checking = step.kind === 'check';
   // On a phone the check has the chips itself, so To folds into one line over it (sc-126757, qa3's #131502).
   const toFolded = phone && checking;
-  // On a phone a check taller than what the keys leave opens at its top, not scrolled past its sentence; the tablet's
-  // pane opens it at its foot, Send whole over the composer, as each demo does (sc-126757, qa5's #135036).
-  const heldAtTop = phone && checking;
   const notSent = step.kind === 'check' ? (step.going?.notSent ?? null) : null;
   // Once the check has been dragged it stays where it was left, as the keys go down or the figures land (sc-137714).
   const hold = useRef<Hold>(HOLD_STARTS);
@@ -4506,14 +4504,14 @@ function NewPage({
     const scroller = sideways ? page : stream;
     const still = sideways ? stream : page;
     const to = settleTo({
-      heldAtTop,
+      heldAtTop: checking,
       hold: hold.current,
       measured: checkAt != null && height > 0,
       sideways: sideways ? { footFirst: subjectRef.current?.isFocused() === true } : undefined,
     });
     still.current?.scrollTo({ y: 0, animated: false });
     // A failed press's line is the check's last, over a composer that scrolls too.
-    if (to === 'end' && sideways && heldAtTop)
+    if (to === 'end' && sideways && checking)
       page.current?.scrollTo({ y: Math.max(footAt - height, 0), animated: false });
     else if (to === 'end') scroller.current?.scrollToEnd({ animated: false });
     else if (to === 'toHead')
@@ -4523,15 +4521,15 @@ function NewPage({
       });
     else if (to === 'footTop')
       scroller.current?.scrollTo({
-        y: Math.min(footAt, Math.max(content - height, 0)),
+        y: scrollTopAt({ top: footAt, content, height }),
         animated: false,
       });
     else if (to === 'checkTop' && checkAt != null)
       scroller.current?.scrollTo({
-        y: Math.min(checkAt, Math.max(content - height, 0)),
+        y: scrollTopAt({ top: checkAt, content, height }),
         animated: false,
       });
-  }, [heldAtTop, sideways, reduced, subjectRef]);
+  }, [checking, sideways, reduced, subjectRef]);
 
   useLayoutEffect(() => {
     if (landscape && checking) return afterMount(settle);
@@ -4540,7 +4538,7 @@ function NewPage({
 
   useLayoutEffect(() => {
     hold.current = holdAfter(hold.current, { kind: 'holdChanged' });
-  }, [heldAtTop]);
+  }, [checking]);
 
   useLayoutEffect(() => {
     hold.current = holdAfter(hold.current, { kind: 'written' });
@@ -4616,7 +4614,7 @@ function NewPage({
   const measureFoot = useCallback(() => {
     const scroll = stream.current;
     const below = composer.current;
-    if (!heldAtTop || sideways || scroll == null || below == null) {
+    if (!phone || !checking || sideways || scroll == null || below == null) {
       setUnderFoot(0);
       return;
     }
@@ -4626,7 +4624,7 @@ function NewPage({
         setUnderFoot(hidden < 1 ? 0 : Math.ceil(hidden));
       });
     });
-  }, [heldAtTop, sideways]);
+  }, [phone, checking, sideways]);
 
   useEffect(() => {
     keysTop.current = keyboardTopNow(origin);
@@ -4710,7 +4708,7 @@ function NewPage({
         ]}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => {
-          hold.current = holdAfter(hold.current, { kind: 'drag', kept: heldAtTop });
+          hold.current = holdAfter(hold.current, { kind: 'drag', kept: checking });
         }}
         onLayout={(event) => {
           view.current.height = event.nativeEvent.layout.height;
