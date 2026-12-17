@@ -684,7 +684,7 @@ export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
               say.cantBeToldCount(count('cant')),
               say.seenBy(SENDING_REACH.seen),
             ].join(' · ')
-          : [say.seenByStart(PARKING_REACH.seen), ...counts].join(' · ');
+          : counts.join(' · ');
 
   return {
     of,

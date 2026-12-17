@@ -2663,11 +2663,8 @@ export function legendWord(kind: 'reached' | Kind): string {
   }
 }
 
-export function reachLine(
-  reach: Reach,
-  lead: string = filled(MW.seenByStart, { count: reach.seen }),
-): string {
-  return [lead, ...countedOf(reach)].join(' · ');
+export function reachLine(reach: Reach, lead?: string): string {
+  return [...(lead == null ? [] : [lead]), ...countedOf(reach)].join(' · ');
 }
 
 function countedOf(reach: Reach): readonly string[] {

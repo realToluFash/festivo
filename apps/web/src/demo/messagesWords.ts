@@ -167,7 +167,6 @@ export const MW = {
   queued_other: 'Message queued. Sending to {{count, number}} people now.',
   reached: 'Reached {{count, number}} of {{total, number}}',
   seenBy: 'seen by {{count, number}} on their page',
-  seenByStart: 'Seen by {{count, number}} on their page',
   whoItReached: 'Who it reached',
   noRecipientsLeft: 'No recipients remain on the guest list',
   noFollowUpRecipients: 'There is nobody left to send a follow-up to.',
