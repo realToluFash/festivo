@@ -5833,7 +5833,7 @@
     "loading": "Chargement des messages…",
     "loadFailed": "Les messages ne se sont pas chargés.",
     "tryAgain": "Réessayer",
-    "onGuestPage": "On the guest’s page",
+    "onGuestPage": "Sur la page de l’invité",
     "onTheirPage": "Sur leur page",
     "pageSeenAt": "Vu à {{time}}",
     "pageNotSeen": "Pas encore vu",

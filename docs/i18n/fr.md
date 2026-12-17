@@ -175,6 +175,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Réponse individuelle dans Messages** (sc-188083, `web|mobile:eventMessages.onGuestPage`). Sous la réponse, afficher « Sur la page de l’invité ». Pour les envois groupés, garder « Sur leur page ».
+
 - **Avis enregistrés dans les destinataires** (sc-187811). L’état vide couvre les avis donnés
   de vive voix ou par WhatsApp. Après le point médian, afficher l’heure seule ou la date et
   l’heure selon le jour.
