@@ -40,7 +40,16 @@ describe('Compare plans with Solo and Agency (sc-181851)', () => {
     expect(within(box('Solo')).getByRole('button', { name: 'Buy Solo' })).toBeDefined();
     expect(within(box('Agency')).getByRole('button', { name: 'Buy Agency' })).toBeDefined();
     expect(within(box('Enterprise')).getByRole('button', { name: 'Talk to us' })).toBeDefined();
-    expect(within(box('Solo')).getByText(/This plan allows 10\.$/u)).toBeDefined();
+    expect(
+      within(box('Solo')).getByText(
+        'You have 2 live events. Free allows up to 2. This plan allows up to 10.',
+      ),
+    ).toBeDefined();
+    expect(
+      within(box('Solo')).getByText(
+        /^Pay .+ at the payment provider’s checkout\. Your plan starts when payment is confirmed\.$/u,
+      ),
+    ).toBeDefined();
     const deletion = within(dialog).getByRole('row', { name: /Guest data deletion/u });
     expect(within(deletion).getAllByText('Included')).toHaveLength(4);
   });
