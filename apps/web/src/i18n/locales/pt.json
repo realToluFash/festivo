@@ -10334,7 +10334,7 @@
       "limits": {
         "liveEvents": "Eventos ativos",
         "peoplePerEvent": "Pessoas por evento",
-        "teamSeats": "Lugares na equipa",
+        "teamSeats": "Lugares de equipa",
         "email": "E-mails por mês",
         "assistantDrafts": "Pedidos ao assistente por mês",
         "storageBytes": "Armazenamento",
@@ -10376,9 +10376,9 @@
       "peopleFreed_one": "{{count, number}} dos seus eventos tem mais de {{allowed, number}} pessoas. Este plano não tem limite, por isso pode voltar a adicionar convidados.",
       "peopleFreed_many": "{{count, number}} dos seus eventos têm mais de {{allowed, number}} pessoas. Este plano não tem limite, por isso pode voltar a adicionar convidados.",
       "peopleFreed_other": "{{count, number}} dos seus eventos têm mais de {{allowed, number}} pessoas. Este plano não tem limite, por isso pode voltar a adicionar convidados.",
-      "seatsFreed_one": "Usa {{count, number}} lugar na equipa; {{plan}} permite {{allowed, number}}. Este plano não tem limite.",
-      "seatsFreed_many": "Usa {{count, number}} lugares na equipa; {{plan}} permite {{allowed, number}}. Este plano não tem limite.",
-      "seatsFreed_other": "Usa {{count, number}} lugares na equipa; {{plan}} permite {{allowed, number}}. Este plano não tem limite.",
+      "seatsFreed_one": "Usa {{count, number}} lugar de equipa. O plano {{plan}} permite até {{allowed, number}}. Este plano tem lugares ilimitados.",
+      "seatsFreed_many": "Usa {{count, number}} de lugares de equipa. O plano {{plan}} permite até {{allowed, number}}. Este plano tem lugares ilimitados.",
+      "seatsFreed_other": "Usa {{count, number}} lugares de equipa. O plano {{plan}} permite até {{allowed, number}}. Este plano tem lugares ilimitados.",
       "monthly": "Cada mês inclui {{now}}, em vez de {{was}}.",
       "monthlyItem": {
         "email_one": "{{count, number}} e-mail",
