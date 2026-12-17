@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { OrgSwitcherProvider } from '../OrgSwitcher.tsx';
+import { ReachProvider } from '../bandHolds/Reach.tsx';
 import { type Place, switcherStateOf } from '../OrgSwitcherModel.ts';
 import { EnquiriesWayIn } from '../../components/EnquiriesWayIn.tsx';
 import { PHONE_TAB_BAR, type Tab } from '../../components/TodayCover.tsx';
@@ -107,7 +108,7 @@ export function EventsShell({
     <ShellContext.Provider value={shell}>
       <OrgSwitcherProvider state={switcherStateOf(switcher)} place={place} tell={tell}>
         <View style={styles.fill}>
-          {children}
+          <ReachProvider>{children}</ReachProvider>
           {told != null && (
             <PageToast
               words={told}
