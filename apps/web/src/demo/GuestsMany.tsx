@@ -822,7 +822,7 @@ function ResultLine({
         <TextAction label={MW.tryAgain} onClick={() => onRetry(line.action)} />
       )}
       {line.kind === 'nothingRemoved' && (
-        <TextAction label={MMW.backToSelection} onClick={onBack} />
+        <TextAction label={words.backToSelection} onClick={onBack} />
       )}
     </div>
   );

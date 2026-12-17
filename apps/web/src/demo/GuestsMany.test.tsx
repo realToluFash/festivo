@@ -485,3 +485,17 @@ describe('No guests match carries the product’s Clear (sc-178168, #185650)', (
     expect(page()).not.toMatch(/\d+ of \d+ shown/u);
   });
 });
+
+describe('Nothing removed offers its way back in the product’s words (sc-185685)', () => {
+  it.each([
+    ['fr', 'Revenir à la sélection'],
+    ['pt', 'Voltar à seleção'],
+  ])('words Back to the selection in %s', SLOW, async (lng, back) => {
+    await open(`nothingRemovedTwelve&locale=${lng}`);
+
+    fireEvent.click(screen.getByRole('button', { name: back }));
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: back })).toBeNull());
+    expect(document.querySelector('.gm-said:not(:empty)')).toBeNull();
+  });
+});
