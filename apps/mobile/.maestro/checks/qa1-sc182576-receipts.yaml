@@ -1,4 +1,5 @@
-# sc-182576 (qa1): each opened receipt's line under its title, for a page-only, an email, an email-and-SMS and an erased sole recipient's change, a group change and a regular message; then the erased one's follow-up composer and Who it reached. Needs ${EV}, ${M_P}, ${M_E}, ${M_ES}, ${M_G}, ${M_GROUP}, ${M_REG}, ${METRO_URL}.
+# sc-182576 (qa1): each opened receipt's line under its title, for a page-only, an email, an email-and-SMS and an erased sole recipient's change, a group change and a regular message; then the erased one's follow-up composer and Who it reached. Needs ${EV}, ${M_P}, ${M_E}, ${M_ES}, ${M_G}, ${M_GROUP}, ${M_REG}, ${ORIENT}, ${METRO_URL}.
+# Known: the last scroll's `list-gone` fails on the iPad in landscape (split layout), a known failure and not a regression (sc-182576).
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
