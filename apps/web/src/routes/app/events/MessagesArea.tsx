@@ -1776,6 +1776,13 @@ function whenWords(at: string, timeZone: string): string {
   }).format(new Date(at));
 }
 
+/** A time on Who it reached: alone today, with its day and date on an earlier day, in the event's zone. */
+function reachWhen(at: string, now: Date, timeZone: string): string {
+  return wallDay(at, timeZone) === wallDay(now, timeZone)
+    ? timeWords(at, timeZone)
+    : sentWhen(at, timeZone);
+}
+
 function timeWords(at: string, timeZone: string): string {
   return new Intl.DateTimeFormat(currentLocale(), {
     hour: '2-digit',
@@ -6369,7 +6376,7 @@ function ReachedList({
                                 <strong>
                                   {t('eventMessages.who.markedToldLine', {
                                     who: told.by,
-                                    when: whenWords(told.at, desk.event.timeZone),
+                                    when: reachWhen(told.at, now, desk.event.timeZone),
                                   })}
                                 </strong>
                               </span>
@@ -6721,9 +6728,9 @@ function ReachedLine({
   const when =
     at == null || !timed
       ? null
-      : before || wallDay(at, timeZone) === wallDay(new Date(now), timeZone)
+      : before
         ? timeWords(at, timeZone)
-        : sentWhen(at, timeZone);
+        : reachWhen(at, new Date(now), timeZone);
   const lines = [
     why,
     when,
