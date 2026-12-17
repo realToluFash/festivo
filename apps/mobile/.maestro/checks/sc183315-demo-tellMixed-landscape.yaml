@@ -1,0 +1,11 @@
+# sc-183315 (landscape): the app demo's tellMixed state.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=tellMixed
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 20000
+- takeScreenshot: demo-tellMixed-landscape
+- setOrientation: PORTRAIT
