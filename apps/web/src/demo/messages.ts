@@ -742,23 +742,30 @@ export const FOLLOW_REFUSED_FOCUS = 'follow-refused';
 /** sc-187954: how long after the refusal opens the other session's Undo reaches Messages, time enough to move focus away first. */
 export const RESTORED_AFTER_MS = 4000;
 
-/** sc-187954: Undo in another session brings Parking's last guest back: the refusal goes and the kept draft is a follow-up again. */
+/** sc-187954: Undo in another session brings Parking's last guest back: the refusal goes and the kept draft is a follow-up again, open if Parking is, else waiting in Parking's box. */
 export function restoredFollowUp(inbox: Inbox): Inbox {
   const kept = inbox.followRefused;
 
   if (kept == null) return inbox;
 
-  return {
+  const draft: Draft = {
+    ...lastFollowUp('write'),
+    body: kept.text === '' ? [] : [{ kind: 'text', text: kept.text }],
+    restored: true,
+  };
+  const back = {
     ...inbox,
     parkingGone: PARKING_OF - 1,
     parkingBack: undefined,
     followRefused: undefined,
-    pane: { kind: 'compose' },
-    draft: {
-      ...lastFollowUp('write'),
-      body: kept.text === '' ? [] : [{ kind: 'text', text: kept.text }],
-      restored: true,
-    },
+  };
+  const here = inbox.pane.kind === 'convo' && inbox.pane.id === draft.thread;
+
+  if (here) return { ...back, pane: { kind: 'compose' }, draft };
+
+  return {
+    ...back,
+    followUps: [...(inbox.followUps ?? []).filter((one) => one.thread !== draft.thread), draft],
   };
 }
 

@@ -1,11 +1,11 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
-import { LAST_FOLLOW_UP, resetInbox } from './messages.ts';
+import { LAST_FOLLOW_UP, RESTORED_AFTER_MS, resetInbox } from './messages.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -76,4 +76,33 @@ describe('Undo elsewhere brings a refused follow-up back (sc-187954)', () => {
     expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(LAST_FOLLOW_UP);
     expect(document.activeElement).toBe(elsewhere);
   });
+
+  it(
+    'reaches Messages while another conversation is open, and Parking opens on the draft',
+    SLOW,
+    async () => {
+      await refused();
+      await waitFor(() => expect(document.activeElement?.textContent).toBe(REFUSAL), WAIT);
+
+      const rows = within(screen.getByRole('region', { name: 'Messages' })).getAllByRole('link');
+      const other = rows.find((row) => row.getAttribute('href')?.endsWith('?c=ines'));
+      const parking = rows.find((row) => row.getAttribute('href')?.endsWith('?c=parking'));
+
+      if (other == null || parking == null) throw new Error('no Parking row and another beside it');
+      fireEvent.click(other);
+      await gone();
+      const moved = document.activeElement;
+
+      await new Promise((done) => window.setTimeout(done, RESTORED_AFTER_MS + 500));
+      expect(document.activeElement).toBe(moved);
+
+      fireEvent.click(parking);
+      const field = await screen.findByRole('textbox', { name: 'Message' }, WAIT);
+
+      expect(field.textContent).toBe(LAST_FOLLOW_UP);
+      expect(field.getAttribute('contenteditable')).toBe('true');
+      expect(screen.queryByText(REFUSAL)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Send' }).getAttribute('aria-disabled')).toBeNull();
+    },
+  );
 });
