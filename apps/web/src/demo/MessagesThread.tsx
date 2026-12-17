@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useId, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useEffectEvent, useId, useState } from 'react';
 
 import { offButton } from '../offButton.ts';
 import { Glyph } from '../components/Glyph.tsx';
@@ -50,6 +50,7 @@ import {
   wentOnOf,
   whoOf,
   FOLLOW_REFUSED_FOCUS,
+  RESTORED_AFTER_MS,
 } from './messages.ts';
 import { Composer, ComposePane, ResendCard } from './MessagesCompose.tsx';
 import { NoManage, SentToHead, SentToThread } from './MessagesSentTo.tsx';
@@ -190,6 +191,23 @@ export function MiniComposer({
   const nobody = follows === 0;
   const whyOff = closed ?? (nobody ? FOLLOW_GONE_ID : undefined);
   const kept = nobody && thread === 'parking' ? inbox.followRefused?.text : undefined;
+  const back = kept != null && inbox.parkingBack === true;
+
+  const onBack = useEffectEvent(() => {
+    const held = document.activeElement?.getAttribute('data-focus') === FOLLOW_REFUSED_FOCUS;
+
+    act({ kind: 'followRestored' });
+    if (held) focus('body');
+  });
+  const onRefused = useEffectEvent(() => focus(FOLLOW_REFUSED_FOCUS));
+
+  useEffect(() => {
+    if (!back) return;
+    onRefused();
+    const timer = window.setTimeout(onBack, RESTORED_AFTER_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [back]);
 
   if (!event.manage) return <NoManage />;
 

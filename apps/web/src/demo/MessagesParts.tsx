@@ -203,9 +203,9 @@ export function Stub({
 }
 
 /** Where a follow-up goes, said under its composer in place of To and Subject (ux, #93128). */
-export function FollowLine({ count }: { count: number }) {
+export function FollowLine({ count, id }: { count: number; id?: string }) {
   return (
-    <p className="mg-follow-line">
+    <p className="mg-follow-line" id={id}>
       <Glyph name="group" size={15} weight={2.1} />
       {many('followLine', count)}
     </p>
