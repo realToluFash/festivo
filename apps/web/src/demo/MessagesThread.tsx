@@ -307,8 +307,10 @@ export function Head({
         </h2>
         {line !== '' && <p>{line}</p>}
       </div>
-      {action}
-      <MessagesBell />
+      <div className="mg-head-acts">
+        {action}
+        <MessagesBell />
+      </div>
     </header>
   );
 }
@@ -394,9 +396,10 @@ function GuestThread({
       onSortKey(null);
     };
   });
+  const french = kase?.frenchActions === true;
   const change = (
     <button type="button" className="desk-text" onClick={() => setPicking(true)}>
-      {MW.changeGuest}
+      {french ? NW.changeGuestFr : MW.changeGuest}
     </button>
   );
   const action =
@@ -412,7 +415,7 @@ function GuestThread({
           onClick={markDone}
         >
           <Glyph name="tick" size={17} weight={2.3} />
-          {MW.markAsDone}
+          {french ? NW.markAsDoneFr : MW.markAsDone}
         </button>
       </>
     ) : !to.manage ? null : done ? (

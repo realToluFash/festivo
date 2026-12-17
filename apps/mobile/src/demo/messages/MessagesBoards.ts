@@ -427,9 +427,9 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   noticeStoppedWhatsApp: [
     'refused: stopped WhatsApp',
-    'Lucía Ortega stopped WhatsApp · 08:15; Email or SMS',
+    'Lucía Ortega stopped WhatsApp; Email or SMS',
   ],
-  noticeStopped: ['refused: texted STOP', 'Kwame Mensah stopped texts · 21:40; Email'],
+  noticeStopped: ['refused: texted STOP', 'Kwame Mensah stopped receiving SMS; Email'],
   noticeBouncing: [
     'refused: address bouncing, none left',
     'Inês Duarte: Address is bouncing; no other channel',
@@ -461,7 +461,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'the notice waits: asking past the hourly limit',
     'Not sent. Try again at the minute.',
   ],
-  textsBackOn: ['texts back on after START', 'Kwame Mensah started texts again · 08:30'],
+  textsBackOn: ['texts back on after START', 'Kwame Mensah started receiving SMS again'],
   attachmentsNotKept: [
     'attachments not kept',
     'Camille Dubois: a later email · 2 attachments not kept',

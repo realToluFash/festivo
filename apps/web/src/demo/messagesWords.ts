@@ -264,7 +264,7 @@ export const MW = {
   keepIt: 'Keep it',
   repliesBatch:
     '{{coming, number}} coming, {{notComing, number}} not coming, {{changed, number}} changed their reply',
-  move: 'Move',
+  move: 'Navigate',
   reply: 'Reply',
   turnOff: 'Turn off',
   turnOffName: 'Turn off single-key shortcuts',
