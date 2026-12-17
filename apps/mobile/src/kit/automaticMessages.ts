@@ -7,6 +7,8 @@ import {
 import { formatWallClock } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
+import { wholePixelRoom } from '../layout/textSize.ts';
+
 const KEY = 'eventMessages.automatic';
 
 export type AutomaticLoad =
@@ -88,16 +90,17 @@ export interface PaidRowWidths {
   estimate: number | undefined;
 }
 
-/** The estimate sits beside the label and switch only while the label reads on one line next to both; until every width is known it waits below, where nothing can be crushed (sc-183125). */
+/** The estimate sits beside the label and switch only while the label reads on one line next to both, in the room cut to whole pixels so a width rounded on its way back from layout cannot wrap the label; until every width is known it waits below, where nothing can be crushed (sc-183125). */
 export function estimateBeside(
   { room, label, toggle, estimate }: PaidRowWidths,
   gaps: { label: number; estimate: number },
+  pixelRatio: number,
 ): boolean {
   if (room == null || label == null || toggle == null || estimate == null) {
     return false;
   }
 
-  return label + gaps.label + toggle + gaps.estimate + estimate <= room;
+  return label + gaps.label + toggle + gaps.estimate + estimate <= wholePixelRoom(room, pixelRatio);
 }
 
 function creditsOf(t: TFunction, credits: number | null | undefined): string | null {

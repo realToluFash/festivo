@@ -9,6 +9,7 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'rea
 import { useTranslation } from 'react-i18next';
 import {
   type LayoutChangeEvent,
+  PixelRatio,
   Pressable,
   StyleSheet,
   View,
@@ -526,7 +527,7 @@ function TextsInset({
   };
   const beside =
     texts.credits != null &&
-    estimateBeside(widths, { label: tokens.spaceSm, estimate: tokens.spaceMd });
+    estimateBeside(widths, { label: tokens.spaceSm, estimate: tokens.spaceMd }, PixelRatio.get());
 
   return (
     <View
