@@ -419,12 +419,25 @@ function WaitLine({ words, ink }: { words: string; ink: string }) {
   );
 }
 
-/** A toast at the top of the phone, as the boards draw it over a pushed screen with the keys up. */
-export function TopToast({ words, onClose }: { words: string; onClose: () => void }) {
+/** A toast at the top of the phone; over a pushed screen it sits under the nav bar, so Back stays a 44 pt target (sc-186625). */
+export function TopToast({
+  words,
+  under = null,
+  onClose,
+}: {
+  words: string;
+  /** Where the pushed screen's nav bar ends, from the top of the phone. */
+  under?: number | null;
+  onClose: () => void;
+}) {
   const insets = useSafeAreaInsets();
 
   return (
-    <View style={[styles.topToast, { top: insets.top + tokens.spaceXxs }]} pointerEvents="box-none">
+    <View
+      style={[styles.topToast, { top: (under ?? insets.top) + tokens.spaceXxs }]}
+      pointerEvents="box-none"
+      testID="messages.topToast"
+    >
       <Toast key={words} words={words} onClose={onClose} />
     </View>
   );
