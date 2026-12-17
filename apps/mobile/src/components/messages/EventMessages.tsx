@@ -623,6 +623,7 @@ export function EventMessages({
   // Counted so a second Cancel in the same words draws the banner afresh and is read out again (sc-161764).
   const [told, setTold] = useState<{ words: string; n: number } | null>(null);
   const tell = (words: string) => setTold((was) => ({ words, n: (was?.n ?? 0) + 1 }));
+  const [navBottom, setNavBottom] = useState<number | null>(null);
   const insets = useSafeAreaInsets();
   const inFront = useContext(ReadsAloud);
   const [failedId, setFailedId] = useState<string | null>(null);
@@ -3420,6 +3421,7 @@ export function EventMessages({
         offline={offline}
         onBack={() => latestBack.current?.()}
         backLabel={backLabel}
+        onNavBottom={setNavBottom}
         draft={draft}
         picks={picks}
         onPicks={setPicks}
@@ -4165,6 +4167,7 @@ export function EventMessages({
             backLabel={backLabel}
             headRef={headRef}
             headFirst
+            onBottom={setNavBottom}
             testID="messages.conversation.back"
             action={bulkAction}
             below={
@@ -4250,8 +4253,9 @@ export function EventMessages({
   const toast =
     told != null ? (
       <View
-        style={[styles.topToast, { top: insets.top + tokens.spaceXxs }]}
+        style={[styles.topToast, { top: (navBottom ?? insets.top) + tokens.spaceXxs }]}
         pointerEvents="box-none"
+        testID="messages.topToast"
       >
         <Toast key={told.n} words={told.words} onClose={() => setTold(null)} />
       </View>
@@ -4614,6 +4618,7 @@ function NewPage({
   offline,
   onBack,
   backLabel,
+  onNavBottom,
   picks,
   onPicks,
   draft,
@@ -4655,6 +4660,7 @@ function NewPage({
   offline: Stale | null;
   onBack: () => void;
   backLabel: string;
+  onNavBottom: (bottom: number | null) => void;
   picks: boolean;
   onPicks: (picks: boolean) => void;
   draft: Draft;
@@ -4890,6 +4896,7 @@ function NewPage({
       title={heading}
       onBack={onBack}
       backLabel={backLabel}
+      onBottom={onNavBottom}
       headRef={headRef}
       testID="messages.new.back"
     />
