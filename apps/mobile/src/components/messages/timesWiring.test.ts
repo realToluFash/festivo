@@ -35,6 +35,29 @@ describe('every time in Messages is in the event’s zone, as its day lines are 
   });
 });
 
+describe('Guest-page first looks use the same event clock (sc-186366)', () => {
+  it('uses the conversation clock for the sent time and both page lines', () => {
+    const conversation = read('PersonConversation.tsx');
+    expect(conversation).toContain('const { id: eventId, timeZone } = event;');
+    expect(conversation).toContain('withDayLines(conversation.items, timeZone)');
+    expect(conversation).toContain(
+      'const clock = (at: string) => formatEventClock(at, timeZone, locale);',
+    );
+    expect(conversation).toContain('clock(item.at)');
+    expect(
+      conversation.match(/<PageSeenLine at=\{item\.pageSeenAt\} clock=\{clock\} \/>/gu),
+    ).toHaveLength(2);
+    expect(conversation).toContain("t('eventMessages.pageSeenAt', { time: clock(at) })");
+  });
+
+  it('passes the current event zone to the first-look row in Who it reached', () => {
+    const reached = read('WhoReached.tsx');
+    expect(who).toMatch(/<WhoReached\b[\s\S]*?timeZone=\{event\.timeZone\}/u);
+    expect(reached).toMatch(/<Person\b[\s\S]*?timeZone=\{timeZone\}/u);
+    expect(reached).toContain('formatEventClock(person.pageSeenAt, timeZone, currentLocale())');
+  });
+});
+
 describe('Before you come uses the interactive receipt', () => {
   it('opens the same reach pane on each app layout', () => {
     expect(page).toContain("open.row.name === 'beforeYouCome'");

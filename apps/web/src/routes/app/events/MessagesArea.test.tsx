@@ -2,7 +2,7 @@ import { forgetCountdowns } from '@soirely/domain';
 import { realtimeTopic } from '@soirely/api-client';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import i18next from 'i18next';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter, parsePath } from 'react-router';
 
 import { meshFor } from '../../../mesh.ts';
@@ -9495,6 +9495,87 @@ describe('Who it reached, per person (sc-3966)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('first-look times on a device in Tokyo', () => {
+    const previousTimeZone = process.env.TZ;
+
+    beforeAll(() => {
+      process.env.TZ = 'Asia/Tokyo';
+    });
+
+    afterAll(() => {
+      if (previousTimeZone == null) delete process.env.TZ;
+      else process.env.TZ = previousTimeZone;
+    });
+
+    it.each([
+      ['Europe/Lisbon', '23:50', '00:05'],
+      ['America/New_York', '18:50', '19:05'],
+    ])(
+      'uses the %s event clock for the same first look in both views (sc-186366)',
+      async (timeZone, sentTime, seenTime) => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-11-07T12:00:00Z'));
+        expect(new Date().getTimezoneOffset()).toBe(-9 * 60);
+        const sentAt = '2026-11-05T23:50:00Z';
+        const seenAt = '2026-11-06T00:05:00Z';
+        const answers = {
+          'GET /api/events/ev_1/messages/m_1': () =>
+            json({ message: { ...sentWith({}), sentAt, pageSeen: { g_ada: seenAt } } }),
+          'POST /api/events/ev_1/conversations/guest:g_ada/answer/check': () =>
+            json({ channels: [], cantBeTold: [] }),
+          'GET /api/events/ev_1/conversations/guest%3Ag_ada': () =>
+            json({
+              key: 'guest:g_ada',
+              kind: 'guest',
+              guestId: 'g_ada',
+              name: 'Ada Obi',
+              done: null,
+              noticeChannels: [],
+              items: [
+                {
+                  id: SENT.id,
+                  type: 'answer',
+                  notice: 'message',
+                  text: SENT.message,
+                  at: sentAt,
+                  sentBy: SENT.sentBy,
+                  deliveries: [],
+                  pageSeenAt: seenAt,
+                },
+              ],
+            }),
+        };
+        await openWho(answers, { timeZone });
+        fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+        fireEvent.click(screen.getByRole('menuitemradio', { name: /^Everyone/ }));
+        const recipient = screen.getByText('Ada Obi').closest('li')!;
+        expect(within(recipient).getByText(`Seen ${seenTime}`)).toBeTruthy();
+
+        try {
+          await act(() => i18next.changeLanguage('fr'));
+          expect(within(recipient).getByText(`Vu à ${seenTime}`)).toBeTruthy();
+        } finally {
+          await act(() => i18next.changeLanguage('en'));
+        }
+
+        cleanup();
+        onMessages(answers, { timeZone }, null, '/app/events/ev_1/messages?guest=g_ada');
+        const conversation = within(await screen.findByRole('log', { name: 'Ada Obi' }));
+        const note = (await conversation.findByText(SENT.message)).closest('li')!;
+        expect(within(note).getByText(`${SENT.sentBy} · ${sentTime}`)).toBeTruthy();
+        expect(within(note).getByText(`Seen ${seenTime}`)).toBeTruthy();
+        expect(note.previousElementSibling?.textContent).toMatch(/Nov 5/u);
+        try {
+          await act(() => i18next.changeLanguage('fr'));
+          expect(within(note).getByText(`Vu à ${seenTime}`)).toBeTruthy();
+          expect(note.previousElementSibling?.textContent).toMatch(/5 nov/u);
+        } finally {
+          await act(() => i18next.changeLanguage('en'));
+        }
+      },
+    );
   });
 
   it('says Delivery not confirmed under a text or WhatsApp Sent a day ago, and Waiting until 09:00 under one waiting for their morning', async () => {
