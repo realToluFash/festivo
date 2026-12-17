@@ -586,7 +586,11 @@ describe('Messages at a desk (sc-3942)', () => {
     });
     fireEvent.click(row);
 
-    expect(await screen.findByRole('heading', { name: 'Waiting for credits' })).toBeTruthy();
+    const heading = await screen.findByRole('heading', { name: 'Waiting for credits' });
+    const bell = within(heading.closest('header')!).getByRole('button', {
+      name: /^Notifications/u,
+    });
+    expect(bell.closest('.mg-head-acts')).not.toBeNull();
     expect(screen.getByText('In the order they were held.')).toBeTruthy();
     const queue = screen.getByRole('list', { name: 'Waiting for credits' });
     expect(
@@ -6612,6 +6616,10 @@ describe('An automatic send in Messages (sc-3974)', () => {
       name: 'Automatic · Reminders to answer',
     });
     expect(heading.nextElementSibling?.textContent).toMatch(/^Email and SMS · /);
+    const bell = within(heading.closest('header')!).getByRole('button', {
+      name: /^Notifications/u,
+    });
+    expect(bell.closest('.mg-head-acts')).not.toBeNull();
     expect(await screen.findByRole('heading', { name: 'Reached 3 of 7' })).toBeTruthy();
     expect(screen.getAllByRole('heading', { level: 4 }).map((one) => one.textContent)).toEqual([
       'In progress · 1',
@@ -8056,6 +8064,8 @@ it.each([true, false])(
       expect(missed.getAttribute('aria-label')).toContain('Not reached · 3');
       fireEvent.click(missed);
       const mark = await screen.findByRole('button', { name: 'Mark as done' });
+      const actions = mark.closest<HTMLElement>('.mg-head-acts')!;
+      expect(within(actions).getByRole('button', { name: /^Notifications/u })).toBeTruthy();
       expect(mark.getAttribute('aria-keyshortcuts')).toBe('E');
       mark.focus();
       fireEvent.keyDown(mark, { key: 'e' });
