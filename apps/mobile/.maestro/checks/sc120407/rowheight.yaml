@@ -1,0 +1,30 @@
+# sc-120407: with the API paused, tap ${OPENER} (Leave or Remove, by ${NAV}: leave is Settings > Organisation, member is the member's page); shots before and while it checks, to compare the row's height and the opener's place; the API back, the Ask lands, Stay closes it.
+appId: host.exp.Exponent
+---
+- runFlow: nav.yaml
+- scroll
+- scroll
+- scroll
+- waitForAnimationToEnd: { timeout: 4000 }
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=row-idle'
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/api?to=paused'
+- tapOn: { id: '${OPENER}' }
+- evalScript: ${(function(){var t=Date.now()+1200;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=row-checking'
+- assertNotVisible: { id: '${KEEP}' }
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/api?to=up'
+- extendedWaitUntil: { visible: { id: '${KEEP}' }, timeout: 20000 }
+- tapOn: { id: '${KEEP}' }
+- waitForAnimationToEnd: { timeout: 3000 }

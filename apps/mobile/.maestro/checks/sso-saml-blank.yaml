@@ -1,0 +1,47 @@
+# sc-107455: saving the SAML form with nothing filled in
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      id: sso.protocol.saml
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: sso.protocol.saml
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: sso.field.name
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: sso.save
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: sso.save
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: sso.save
+    timeout: 5000
+- takeScreenshot: saml_blank-product-after
+- scrollUntilVisible:
+    element:
+      id: sso.protocol.saml
+    direction: UP
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: sso.protocol.saml
+- takeScreenshot: saml_blank-product
+- scrollUntilVisible:
+    element:
+      id: sso.save
+    direction: DOWN
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: sso.save
+- takeScreenshot: saml_blank-product-foot

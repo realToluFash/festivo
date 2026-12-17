@@ -1,0 +1,48 @@
+# sc-178379: FIRST on EV, with a follow-up typed while its last recipient GUEST is still on the list; qa7-sc178379-remove.js then removes GUEST as EMAIL through ${API_URL}, and Send gets the 409, whose detail the app shows in each locale. Needs ${METRO_URL}, ${API_URL}, ${EV}, ${FIRST}, ${GUEST}, ${EMAIL}, ${PASSWORD}, ${ORIENT}, ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 40000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 60000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: And parking
+- assertVisible:
+    id: messages.send
+- takeScreenshot: race-typed-${LAYOUT}
+- runScript:
+    file: qa7-sc178379-remove.js
+    env:
+      API_URL: ${API_URL}
+      EMAIL: ${EMAIL}
+      PASSWORD: ${PASSWORD}
+      EV: ${EV}
+      GUEST: ${GUEST}
+- tapOn:
+    id: messages.send
+- runFlow:
+    when:
+      visible:
+        id: messages.check.go
+    commands:
+      - tapOn:
+          id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      text: '.*(?:There is nobody left to send a follow-up to\.|No queda nadie a quien enviar el seguimiento\.|Il ne reste personne à qui envoyer le message de suivi\.|Já não há ninguém a quem enviar a mensagem de seguimento\.).*'
+    timeout: 15000
+- takeScreenshot: race-refused-${LAYOUT}

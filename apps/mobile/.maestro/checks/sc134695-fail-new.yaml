@@ -1,0 +1,50 @@
+# sc-134695: New's Send refused or never reaching Soirely keeps the check with ${LINE} under its buttons; Change it clears it; a second press clears it, greys the check and counts down. Proxy modes set through a control server on 13491 (MODE: offline, 500, 403, 404, 409). Needs ${METRO_URL}, ${EV1}, ${MODE}, ${LINE}, ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- evalScript: ${http.get('http://127.0.0.1:13491/set/pass')}
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages
+- extendedWaitUntil: { visible: { id: messages.mini }, timeout: 40000 }
+- tapOn: { id: messages.mini }
+- extendedWaitUntil: { visible: { id: messages.body }, timeout: 20000 }
+- eraseText: 300
+- inputText: 'Dinner is at eight (${MODE}).'
+- tapOn: { id: messages.send }
+- extendedWaitUntil: { visible: { id: messages.check.go }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: messages.check.change }, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: messages.check.go, enabled: true }, timeout: 20000 }
+- evalScript: ${http.get('http://127.0.0.1:13491/set/' + MODE)}
+- tapOn: { id: messages.check.go }
+- extendedWaitUntil: { visible: { id: messages.check.notSent }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: failed-new-${MODE}-${LAYOUT}
+- assertVisible: '${LINE}'
+- assertVisible: { id: messages.check.go, enabled: true }
+- assertNotVisible: { id: messages.countdown }
+- assertNotVisible: 'Nothing was sent. There is no connection.*'
+- assertNotVisible: { id: messages.sending }
+- scrollUntilVisible:
+    { element: { id: messages.check.notSent }, timeout: 10000, centerElement: true }
+- assertVisible: { id: messages.check.notSent }
+- takeScreenshot: failed-new-scrolled-${MODE}-${LAYOUT}
+- tapOn: { id: messages.check.change }
+- extendedWaitUntil: { notVisible: { id: messages.check.notSent }, timeout: 10000 }
+- takeScreenshot: changed-new-${MODE}-${LAYOUT}
+- evalScript: ${http.get('http://127.0.0.1:13491/set/pass')}
+- tapOn: { id: messages.send }
+- extendedWaitUntil: { visible: { id: messages.check.go }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: messages.check.change }, timeout: 10000 }
+- assertNotVisible: { id: messages.check.notSent }
+- takeScreenshot: reopened-new-${MODE}-${LAYOUT}
+- evalScript: ${http.get('http://127.0.0.1:13491/set/' + MODE)}
+- tapOn: { id: messages.check.go }
+- extendedWaitUntil: { visible: { id: messages.check.notSent }, timeout: 30000 }
+- evalScript: ${http.get('http://127.0.0.1:13491/set/delay')}
+- tapOn: { id: messages.check.go }
+- assertNotVisible: { id: messages.check.notSent }
+- assertVisible: { id: messages.check.go, enabled: false }
+- takeScreenshot: again-waits-new-${MODE}-${LAYOUT}
+- extendedWaitUntil: { visible: { id: messages.countdown }, timeout: 20000 }
+- takeScreenshot: again-countdown-new-${MODE}-${LAYOUT}
+- assertVisible: 'Sending in 1?\d…'
+- extendedWaitUntil: { notVisible: { id: messages.countdown }, timeout: 30000 }
+- evalScript: ${http.get('http://127.0.0.1:13491/set/delay')}

@@ -1,0 +1,59 @@
+# sc-32803: from OTHER_ORG's calendar, Show keeps Events only, then Events and milestones, through an organisation switch. Needs ORG and OTHER_ORG; matches by id, so it takes no {{t:}} text.
+appId: host.exp.Exponent
+---
+# Events only through a switch
+- tapOn:
+    id: 'calendar.show'
+- tapOn:
+    id: 'calendar.show.events'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'frame.organisation'
+- extendedWaitUntil:
+    visible:
+      id: 'switcher.tile.${ORG}'
+    timeout: 20000
+- tapOn:
+    id: 'switcher.tile.${ORG}'
+- extendedWaitUntil:
+    notVisible:
+      id: 'switcher\..+'
+    timeout: 20000
+- tapOn:
+    id: 'tab-calendar|frame\.calendar'
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.show'
+    timeout: 30000
+- takeScreenshot: switch-events
+- assertVisible:
+    id: 'calendar.show'
+    label: '.*Events only.*'
+# Events and milestones through a switch
+- tapOn:
+    id: 'calendar.show'
+- tapOn:
+    id: 'calendar.show.all'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'frame.organisation'
+- extendedWaitUntil:
+    visible:
+      id: 'switcher.tile.${OTHER_ORG}'
+    timeout: 20000
+- tapOn:
+    id: 'switcher.tile.${OTHER_ORG}'
+- extendedWaitUntil:
+    notVisible:
+      id: 'switcher\..+'
+    timeout: 20000
+- tapOn:
+    id: 'tab-calendar|frame\.calendar'
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.show'
+    timeout: 30000
+- takeScreenshot: switch-all
+- assertVisible:
+    id: 'calendar.show'
+    label: '.*Events and milestones.*'

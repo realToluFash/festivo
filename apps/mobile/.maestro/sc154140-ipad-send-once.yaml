@@ -1,0 +1,21 @@
+# sc-154140: door code's event step on the iPad, signed out: type a name and a refused number, then tap Send code (dismissing the iPad's floating number pad first when it is up). Needs CODE and METRO_URL. Screenshots: before-send, after-dismiss, after-send-1.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/d/${CODE}
+- extendedWaitUntil: { visible: { id: 'redeem.name.field' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'redeem.name.field' }
+- inputText: 'Ade Bayo'
+- tapOn: { id: 'redeem.event.number' }
+- inputText: '4444444444'
+- takeScreenshot: before-send
+- runFlow:
+    when: { visible: { id: 'PopoverDismissRegion' } }
+    commands:
+      - tapOn: { id: 'PopoverDismissRegion' }
+      - waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: after-dismiss
+- tapOn: { id: 'redeem.event.send' }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: after-send-1

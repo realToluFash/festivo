@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["PasskeyModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.passkey.PasskeyModule"]
+  }
+}

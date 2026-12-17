@@ -1,0 +1,289 @@
+.mcost-line {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: 400 14px/1.45 var(--fontFamily);
+}
+
+.mcost-form {
+  --mcostBar: calc(var(--sizeHit) + var(--spaceMd) * 2 + 1px);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceLg);
+}
+
+.mcost-back {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--spaceXs);
+  min-height: var(--sizeHit);
+  color: var(--colorAccentText);
+  font: 600 14px/1.4 var(--fontFamily);
+  text-decoration: none;
+}
+
+.mcost-back:hover {
+  text-decoration: underline;
+}
+
+.mcost-stale {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceSm);
+  margin: 0;
+  padding: var(--spaceMd) var(--spaceLg);
+  border: 1px solid var(--colorAttentionBorder);
+  border-radius: var(--radiusField);
+  background: var(--colorAttentionTint);
+  color: var(--colorAttentionText);
+  font: 600 14px/1.45 var(--fontFamily);
+}
+
+.mcost-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceSm) var(--spaceLg);
+}
+
+.mcost-count {
+  margin: 0;
+  color: var(--colorInk);
+  font: 600 15px/1.4 var(--fontFamily);
+}
+
+.mcost-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceSm);
+  color: var(--colorInk);
+  font: 500 14px/1.4 var(--fontFamily);
+}
+
+.mcost-courses {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceLg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mcost-course {
+  overflow: hidden;
+  border: 1px solid var(--colorBorder);
+  border-radius: var(--radiusCardDesktop);
+  background: var(--colorCard);
+}
+
+.mcost-band {
+  margin: 0;
+  padding: var(--spaceSm) var(--spaceLg);
+  background: var(--colorAccentTint);
+  color: var(--colorInk);
+  font: 700 15px/1.4 var(--fontFamily);
+}
+
+.mcost-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mcost-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spaceLg);
+  padding: var(--spaceMd) var(--spaceLg);
+  border-top: 1px solid var(--colorBorder);
+}
+
+.mcost-row:first-child {
+  border-top: 0;
+}
+
+.mcost-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  min-width: 0;
+}
+
+.mcost-name {
+  margin: 0;
+  color: var(--colorInk);
+  font: 600 15px/1.4 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.mcost-variant {
+  font-weight: 400;
+}
+
+.mcost-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+  margin: 0;
+}
+
+.mcost-chip {
+  padding: var(--spaceXxs) var(--spaceSm);
+  border-radius: var(--radiusPill);
+  background: var(--colorNeutralFill);
+  color: var(--colorInk);
+  font: 600 12px/1.4 var(--fontFamily);
+}
+
+.mcost-none-yet {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  color: var(--colorInkSecondary);
+  font: 600 13px/1.4 var(--fontFamily);
+}
+
+.mcost-none-yet .mcost-ring {
+  width: 16px;
+  height: 16px;
+}
+
+.mcost-field {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--spaceXxs);
+  width: 16rem;
+}
+
+.mcost-field .mcost-cost {
+  justify-content: flex-end;
+  width: 100%;
+}
+
+.mcost-field,
+.mcost-error,
+.mcost-field input {
+  scroll-margin-bottom: calc(var(--mcostBar) + var(--spaceSm));
+}
+
+.mcost-caption {
+  color: var(--colorInkSecondary);
+  font: 500 12px/1.4 var(--fontFamily);
+}
+
+.mcost-none,
+.mcost-empty {
+  margin: 0;
+  padding: var(--spaceXl);
+}
+
+.mcost-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+}
+
+.mcost-empty p {
+  margin: 0;
+}
+
+.mcost-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spaceLg);
+  margin: 0 calc(var(--spaceXl) * -1);
+  padding: var(--spaceMd) var(--spaceXl);
+  border-top: 1px solid var(--colorBorder);
+  background: var(--colorCard);
+  box-shadow: var(--shadowRaised);
+}
+
+.mcost-said {
+  flex: 1;
+  margin: 0;
+  color: var(--colorInk);
+  font: 600 14px/1.45 var(--fontFamily);
+  text-align: right;
+}
+
+.mcost-save {
+  flex: none;
+  min-height: var(--sizeHit);
+}
+
+/* At a desk the card scrolls, and the bar stops at its 48 px bottom padding (styles.css, .shell-content.is-card), so the clearance is the padding as well as the bar. */
+@media (width > 40rem) {
+  .mcost-field,
+  .mcost-error,
+  .mcost-field input {
+    scroll-margin-bottom: calc(var(--mcostBar) + var(--spaceSm) + 48px);
+  }
+}
+
+@media (width <= 40rem) {
+  .mcost-form {
+    --mcostBar: calc(48px + var(--spaceSm) + 14px * 1.45 * 2 + var(--spaceMd) * 2 + 1px);
+  }
+
+  .mcost-row {
+    flex-direction: column;
+    gap: var(--spaceSm);
+  }
+
+  .mcost-field {
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .mcost-field .mcost-cost .mcost-box {
+    max-width: none;
+  }
+
+  .mcost-tools {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .mcost-bar {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: var(--spaceSm);
+    margin: 0 calc(var(--spaceLg) * -1);
+    padding: var(--spaceMd) var(--spaceLg);
+  }
+
+  .mcost-said {
+    text-align: left;
+  }
+
+  .mcost-save {
+    justify-content: center;
+    width: 100%;
+    min-height: 48px;
+  }
+}
+
+@media (height <= 30rem) {
+  .mcost-bar {
+    position: static;
+    box-shadow: none;
+  }
+
+  .mcost-field,
+  .mcost-error,
+  .mcost-field input {
+    scroll-margin-bottom: var(--spaceSm);
+  }
+}
