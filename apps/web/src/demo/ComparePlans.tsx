@@ -456,10 +456,10 @@ function PlanBox({
         <p className="cp-talk-line">{billed === 'month' ? w.otherMonthly : w.otherYearly}</p>
       )}
       {step === 'elsewhere' && <p className="cp-talk-line">{w.elsewhere}</p>}
-      {step === 'renewing' && (
+      {(step === 'renewing' || step === 'cancel_renewing') && (
         <p className="cp-said">
           <Glyph name="clock" size={18} weight={2.2} className="cp-said-icon" />
-          {w.renewingLine}
+          {step === 'renewing' ? w.renewingLine : w.cancelRenewing}
         </p>
       )}
       {step === 'downgrade' && (
@@ -652,6 +652,18 @@ export function PlanAsk({
     );
   }
 
+  if ((kind === 'cancel' || (kind === 'downgrade' && target === 'free')) && phase === 'late') {
+    return (
+      <Ask
+        title={kind === 'cancel' ? w.askCancel(now) : w.askDowngrade(w.names[target])}
+        line={w.cancelLate}
+        told
+        keep={w.close}
+        onKeep={onKeep}
+      />
+    );
+  }
+
   if ((kind === 'move_up' || kind === 'downgrade') && phase === 'late') {
     return (
       <Ask
@@ -812,7 +824,7 @@ export function PlanAsk({
       red={false}
       describedBy={listId}
       onKeep={onKeep}
-      onGo={kind === 'downgrade' && target !== 'free' ? confirm : onGo}
+      onGo={kind === 'downgrade' || kind === 'cancel' ? confirm : onGo}
     >
       <div id={listId} className="cp-ask">
         {kind === 'downgrade' && target !== 'free' && (

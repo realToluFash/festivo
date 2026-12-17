@@ -192,6 +192,7 @@ export type BoxStep =
   | 'other_interval'
   | 'elsewhere'
   | 'renewing'
+  | 'cancel_renewing'
   | 'compare_only';
 
 const MOVABLE: readonly PlanKey[] = ['solo', 'agency'];
@@ -205,7 +206,7 @@ export function stepOf(
   renewing = false,
 ): BoxStep {
   if (target.key === current) return 'current';
-  if (target.key === 'free') return 'downgrade';
+  if (target.key === 'free') return renewing ? 'cancel_renewing' : 'downgrade';
   if (target.sales === 'contract') return 'talk';
   if (current === 'free') return target.key === 'enterprise' ? 'upgrade' : 'buy';
   if (current === 'enterprise') return 'compare_only';
@@ -746,33 +747,38 @@ export const COMPARE_WORDS = {
       `The payment provider refused the charge. Nothing was charged, and ${ORG} stays on ${plan}, monthly. Update the payment method, then switch again.`,
     updateMethod: 'Update payment method',
     moving: (plan: string, date: string) => `Moving to ${plan} on ${date}.`,
-    keepUntil: (plan: string, at: string) => `You can keep ${plan} until ${at}.`,
+    keepUntil: (plan: string, at: string) => `To keep ${plan}, act before ${at}.`,
     keepUntilAsk: (plan: string, at: string) =>
-      `You can change your mind and keep ${plan} until ${at}.`,
+      `If you change your mind, you can keep ${plan} by acting before ${at}.`,
     renewingGoesAhead: (plan: string, date: string) =>
-      `Your renewal is already being processed, so the move to ${plan} goes ahead on ${date}.`,
+      `Your renewal is being processed. The move to ${plan} will go ahead on ${date}.`,
     keepLate: (plan: string, target: string, date: string) =>
-      `${plan} can no longer be kept: your renewal is already being processed. The move to ${target} goes ahead on ${date}.`,
+      `It is too late to keep ${plan}. Your renewal is being processed and the move to ${target} will go ahead on ${date}.`,
     renewingLine:
-      'Your renewal is being processed. You can move plans once it completes and your subscription is active.',
+      'Your renewal is being processed. You can change plans once renewal finishes and your subscription is active.',
+    cancelRenewing:
+      'Your renewal is being processed and will go ahead as scheduled. You can request cancellation once it finishes.',
+    cancelLate:
+      'Cancellation was not scheduled. Your renewal will go ahead as scheduled. You can request cancellation once renewal finishes.',
     moveLate: (plan: string) =>
-      `Your renewal is being processed, so plans cannot change right now. Nothing was charged, and ${ORG} stays on ${plan}. You can move once the renewal completes and your subscription is active.`,
+      `Your renewal is being processed. Nothing was charged and ${ORG} stays on ${plan}. You can change plans once renewal finishes and your subscription is active.`,
     downgradeLate: (plan: string, date: string) =>
-      `Your renewal is being processed, so plans cannot change right now. Nothing changed: ${ORG} renews on ${plan} on ${date}. You can move once the renewal completes and your subscription is active.`,
-    taxAdded: (price: string, tax: string, name: string) => `${price} plus ${tax} ${name}.`,
-    taxIn: (tax: string, name: string) => `Includes ${tax} ${name}.`,
+      `Your renewal is being processed. No change was scheduled. ${ORG} will renew on ${plan} on ${date}. You can change plans once renewal finishes and your subscription is active.`,
+    taxAdded: (price: string, tax: string, name: string) => `${price} + ${tax} (${name}).`,
+    taxIn: (tax: string, name: string) => `Includes ${tax} (${name}).`,
     termsChanged: (plan: string) =>
-      `The terms changed since you opened this. Nothing has been charged, and ${ORG} stays on ${plan}. Check the new terms, then confirm again.`,
+      `The payment terms have changed. Nothing was charged and ${ORG} stays on ${plan}. Review the updated terms, then confirm again if you want to switch.`,
     whatChanged: 'What changed',
     changedLine: {
-      total: (was: string, now: string) => `Due today: was ${was}, now ${now}.`,
-      tax: (was: string, now: string) => `Tax: was ${was}, now ${now}.`,
-      currency: (was: string, now: string) => `Currency: was ${was}, now ${now}.`,
-      next_date: (was: string, now: string) => `Next payment date: was ${was}, now ${now}.`,
-      next_price: (was: string, now: string) => `Next payment: was ${was}, now ${now}.`,
+      total: (was: string, now: string) => `Due today went from ${was} to ${now}.`,
+      tax: (was: string, now: string) => `Tax went from ${was} to ${now}.`,
+      currency: (was: string, now: string) => `The currency changed from ${was} to ${now}.`,
+      next_date: (was: string, now: string) => `The next payment date changed (${was} → ${now}).`,
+      next_price: (was: string, now: string) =>
+        `The next payment amount went from ${was} to ${now}.`,
     } satisfies Record<TermChange, (was: string, now: string) => string>,
     unconfirmed: (plan: string) =>
-      `Today’s charge could not be confirmed. Nothing was charged, and ${ORG} stays on ${plan}. Try again, or close and move later.`,
+      `We could not confirm the exact amount due today. Nothing was charged and ${ORG} stays on ${plan}. Try again or close this window and switch later.`,
     kept: (plan: string) => `Staying on ${plan}.`,
     downgraded: (plan: string) =>
       `Nothing was deleted. Everything over ${plan}’s limits is kept and reads as it did.`,
@@ -928,35 +934,41 @@ export const COMPARE_WORDS = {
       `Le prestataire de paiement a refusé le prélèvement. Rien n’a été débité, et ${ORG} reste sur ${plan}, au mois. Mettez à jour le moyen de paiement, puis réessayez.`,
     updateMethod: 'Mettre à jour le moyen de paiement',
     moving: (plan: string, date: string) => `Passage à ${plan} le ${date}.`,
-    keepUntil: (plan: string, at: string) => `Vous pouvez garder ${plan} jusqu’au ${at}.`,
+    keepUntil: (plan: string, at: string) =>
+      `Pour garder le forfait ${plan}, faites-en la demande avant ${at}.`,
     keepUntilAsk: (plan: string, at: string) =>
-      `Vous pouvez changer d’avis et garder ${plan} jusqu’au ${at}.`,
+      `Si vous changez d’avis, vous pouvez demander à garder le forfait ${plan} avant ${at}.`,
     renewingGoesAhead: (plan: string, date: string) =>
-      `Votre renouvellement est déjà en cours, donc le passage à ${plan} aura lieu le ${date}.`,
+      `Votre renouvellement est en cours. Le passage au forfait ${plan} aura lieu le ${date}.`,
     keepLate: (plan: string, target: string, date: string) =>
-      `${plan} ne peut plus être gardé : votre renouvellement est déjà en cours. Le passage à ${target} aura lieu le ${date}.`,
+      `Vous ne pouvez plus garder le forfait ${plan}. Votre renouvellement est en cours et le passage au forfait ${target} aura lieu le ${date}.`,
     renewingLine:
-      'Votre renouvellement est en cours. Vous pourrez changer de forfait une fois qu’il sera terminé et votre abonnement actif.',
+      'Votre renouvellement est en cours. Vous pourrez changer de forfait une fois le renouvellement terminé, si votre abonnement est actif.',
+    cancelRenewing:
+      'Votre renouvellement est en cours et aura lieu comme prévu. Vous pourrez demander la résiliation une fois le renouvellement terminé.',
+    cancelLate:
+      'La résiliation n’a pas été programmée. Votre renouvellement aura lieu comme prévu. Vous pourrez demander la résiliation une fois le renouvellement terminé.',
     moveLate: (plan: string) =>
-      `Votre renouvellement est en cours, le forfait ne peut donc pas changer pour l’instant. Rien n’a été débité, et ${ORG} reste sur ${plan}. Vous pourrez changer une fois le renouvellement terminé et votre abonnement actif.`,
+      `Votre renouvellement est en cours. Rien n’a été débité et ${ORG} conserve le forfait ${plan}. Vous pourrez changer de forfait une fois le renouvellement terminé, si votre abonnement est actif.`,
     downgradeLate: (plan: string, date: string) =>
-      `Votre renouvellement est en cours, le forfait ne peut donc pas changer pour l’instant. Rien n’a changé : ${ORG} renouvelle ${plan} le ${date}. Vous pourrez changer une fois le renouvellement terminé et votre abonnement actif.`,
-    taxAdded: (price: string, tax: string, name: string) => `${price} plus ${tax} de ${name}.`,
-    taxIn: (tax: string, name: string) => `Dont ${tax} de ${name}.`,
+      `Votre renouvellement est en cours. Aucun changement n’a été programmé. Le ${date}, ${ORG} renouvelle le forfait ${plan}. Vous pourrez changer de forfait une fois le renouvellement terminé, si votre abonnement est actif.`,
+    taxAdded: (price: string, tax: string, name: string) => `${price} + ${tax} (${name}).`,
+    taxIn: (tax: string, name: string) => `Dont ${tax} (${name}).`,
     termsChanged: (plan: string) =>
-      `Les conditions ont changé depuis l’ouverture. Rien n’a été débité, et ${ORG} reste sur ${plan}. Vérifiez les nouvelles conditions, puis confirmez à nouveau.`,
+      `Les conditions de paiement ont changé. Rien n’a été débité et ${ORG} conserve le forfait ${plan}. Vérifiez les nouvelles conditions, puis confirmez à nouveau si vous souhaitez changer de forfait.`,
     whatChanged: 'Ce qui a changé',
     changedLine: {
-      total: (was: string, now: string) => `À payer aujourd’hui : ${was} avant, ${now} maintenant.`,
-      tax: (was: string, now: string) => `Taxe : ${was} avant, ${now} maintenant.`,
-      currency: (was: string, now: string) => `Devise : ${was} avant, ${now} maintenant.`,
+      total: (was: string, now: string) =>
+        `Le montant à payer aujourd’hui passe de ${was} à ${now}.`,
+      tax: (was: string, now: string) => `Le montant de la taxe passe de ${was} à ${now}.`,
+      currency: (was: string, now: string) => `La devise passe de ${was} à ${now}.`,
       next_date: (was: string, now: string) =>
-        `Date du prochain paiement : ${was} avant, ${now} maintenant.`,
+        `La date du prochain paiement a changé (${was} → ${now}).`,
       next_price: (was: string, now: string) =>
-        `Prochain paiement : ${was} avant, ${now} maintenant.`,
+        `Le montant du prochain paiement passe de ${was} à ${now}.`,
     } satisfies Record<TermChange, (was: string, now: string) => string>,
     unconfirmed: (plan: string) =>
-      `Le montant du jour n’a pas pu être confirmé. Rien n’a été débité, et ${ORG} reste sur ${plan}. Réessayez, ou fermez et changez plus tard.`,
+      `Nous n’avons pas pu confirmer le montant exact à payer aujourd’hui. Rien n’a été débité et ${ORG} conserve le forfait ${plan}. Réessayez ou fermez cette fenêtre pour changer de forfait plus tard.`,
     kept: (plan: string) => `Vous restez sur ${plan}.`,
     downgraded: (plan: string) =>
       `Rien n’a été supprimé. Tout ce qui dépasse les limites de ${plan} est gardé et se lit comme avant.`,

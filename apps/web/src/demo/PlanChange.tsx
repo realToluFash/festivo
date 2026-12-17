@@ -119,7 +119,9 @@ export function PlanChange({
   const keepAsk = () => {
     setAsk(null);
     setDeclined(false);
-    focusLater(() => opener.current);
+    focusLater(() =>
+      opener.current?.isConnected ? opener.current : compare ? null : planName.current,
+    );
   };
 
   const updateForYearly = () => {
@@ -336,7 +338,7 @@ export function PlanChange({
                   {w.switchYearly}
                 </button>
               )}
-              {selfServeSteps && (
+              {selfServeSteps && !renewing && (
                 <button
                   type="button"
                   className="desk-step"
@@ -344,6 +346,12 @@ export function PlanChange({
                 >
                   {pw.cancelPlan}
                 </button>
+              )}
+              {selfServeSteps && renewing && (
+                <p className="cp-said">
+                  <Glyph name="clock" size={18} weight={2.2} className="cp-said-icon" />
+                  {pw.cancelRenewing}
+                </p>
               )}
             </div>
           )}

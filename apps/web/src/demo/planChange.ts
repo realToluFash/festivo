@@ -65,6 +65,11 @@ export const PLAN_CHANGE_STATES = [
   'move_scheduled_renewing',
   'keep_late',
   'compare_agency_renewing',
+  'compare_agency_renewing_yearly',
+  'plan_renewing',
+  'plan_renewing_yearly',
+  'cancel_late',
+  'free_downgrade_late',
   'moved_down',
 ] as const satisfies readonly BillingState[];
 
@@ -179,6 +184,7 @@ function startOf(state: PlanChangeState, now: number): Start {
     meter: AGENCY_METER,
     to: 'solo',
   };
+  const agencyYearly: Start = { ...onAgency, period: 'year', renews: NEXT_YEAR };
   const onEnterprise: Start = {
     ...selfServe,
     plan: 'enterprise',
@@ -284,6 +290,24 @@ function startOf(state: PlanChangeState, now: number): Start {
       return { ...onAgency, scheduled: true, renewing: true, late: true };
     case 'compare_agency_renewing':
       return { ...onAgency, compare: true, renewing: true };
+    case 'compare_agency_renewing_yearly':
+      return { ...agencyYearly, compare: true, renewing: true };
+    case 'plan_renewing':
+      return { ...onAgency, renewing: true };
+    case 'plan_renewing_yearly':
+      return { ...agencyYearly, renewing: true };
+    case 'cancel_late':
+      return { ...onAgency, ask: 'cancel', to: 'free', renewing: true, late: true, phase: 'late' };
+    case 'free_downgrade_late':
+      return {
+        ...onAgency,
+        compare: true,
+        ask: 'downgrade',
+        to: 'free',
+        renewing: true,
+        late: true,
+        phase: 'late',
+      };
     case 'moved_down':
       return {
         ...onAgency,
