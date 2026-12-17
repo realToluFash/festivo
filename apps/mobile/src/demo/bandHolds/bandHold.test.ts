@@ -7,6 +7,7 @@ import {
   REACHED,
   answers,
   callTakes,
+  heldAcross,
   heldOffset,
   reachOn,
   reloaded,
@@ -36,6 +37,41 @@ describe('what stays in place as the band comes and goes', () => {
 
   it('leaves a page at its top alone with no band', () => {
     expect(heldOffset(0, 0, 0)).toBe(0);
+  });
+});
+
+describe('what stays in place as the page changes above its rows with the band', () => {
+  const heights = () => new Map([['band', 0]]);
+
+  it('records the line above the rows when first heard, moving nothing', () => {
+    const shown = heights();
+
+    expect(heldAcross(640, shown, 'above', 96)).toBe(640);
+    expect(shown.get('above')).toBe(96);
+  });
+
+  it('scrolls on by the band and the Search is off line together as both come', () => {
+    const shown = heights();
+    heldAcross(640, shown, 'above', 96);
+
+    const banded = heldAcross(640, shown, 'band', 52);
+
+    expect(heldAcross(banded, shown, 'above', 120)).toBe(716);
+  });
+
+  it('scrolls back by both as they go', () => {
+    const shown = new Map([
+      ['band', 52],
+      ['above', 120],
+    ]);
+
+    expect(heldAcross(heldAcross(716, shown, 'band', 0), shown, 'above', 96)).toBe(640);
+  });
+
+  it('moves nothing when a height is heard again unchanged', () => {
+    const shown = new Map([['above', 96]]);
+
+    expect(heldAcross(640, shown, 'above', 96)).toBe(640);
   });
 });
 

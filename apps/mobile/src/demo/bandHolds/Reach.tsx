@@ -32,7 +32,8 @@ import {
   type Reach,
   answers,
   callTakes,
-  heldOffset,
+  type Heights,
+  heldAcross,
   type Reload,
   reachOn,
   reloaded,
@@ -163,25 +164,48 @@ export function ReachBand() {
 /** The band's slot stays mounted, so its height going to nothing is heard and the page under it is never mounted afresh. */
 export function useBandHold(scroll: RefObject<ScrollViewInstance | null>) {
   const offset = useRef(0);
-  const shown = useRef(0);
+  const heights = useRef<Heights>(new Map([['band', 0]]));
 
   const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     offset.current = event.nativeEvent.contentOffset.y;
   }, []);
 
-  const onBand = useCallback(
-    (event: LayoutChangeEvent) => {
-      const height = event.nativeEvent.layout.height;
-      if (height === shown.current) return;
-      const y = heldOffset(offset.current, shown.current, height);
-      shown.current = height;
+  const held = useCallback(
+    (slot: string, height: number) => {
+      const y = heldAcross(offset.current, heights.current, slot, height);
+      if (y === offset.current) return;
       offset.current = y;
       scroll.current?.scrollTo({ y, animated: false });
     },
     [scroll],
   );
+  const onBand = useCallback(
+    (event: LayoutChangeEvent) => held('band', event.nativeEvent.layout.height),
+    [held],
+  );
+  const onAbove = useCallback(
+    (event: LayoutChangeEvent) => held('above', event.nativeEvent.layout.height),
+    [held],
+  );
 
-  return { onScroll, onBand };
+  return { onScroll, onBand, onAbove };
+}
+
+const AboveRows = createContext<((event: LayoutChangeEvent) => void) | null>(null);
+
+export const HoldsAbove = AboveRows.Provider;
+
+/** What sits in the page above its rows and changes height with the band, measured so the rows hold across it too. */
+export function HeldAbove({ children }: { children: ReactNode }) {
+  const onAbove = useContext(AboveRows);
+
+  if (onAbove == null) return children;
+
+  return (
+    <View onLayout={onAbove} collapsable={false}>
+      {children}
+    </View>
+  );
 }
 
 export function BandSlot({

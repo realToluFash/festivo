@@ -13,12 +13,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
-import type { TextHandle } from '../../components/Text.tsx';
-import { BandSlot, ReachBand, useBandHold, useReach } from '../bandHolds/Reach.tsx';
-
 import { Glyph } from '../../components/Glyph.tsx';
-import { Text } from '../../components/Text.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { Text, type TextHandle } from '../../components/Text.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { tokens } from '../../theme/tokens.ts';
 import {
@@ -100,6 +97,14 @@ import { sideInsets } from '../../components/bodyEdges.ts';
 import { OfflineBand as ProductOfflineBand } from '../../components/OfflineBand.tsx';
 import { LIST_EDGES, LIST_GAP } from '../../components/listFrame.ts';
 import { openEvent } from './openEvent.ts';
+import {
+  BandSlot,
+  HeldAbove,
+  HoldsAbove,
+  ReachBand,
+  useBandHold,
+  useReach,
+} from '../bandHolds/Reach.tsx';
 import { createsIn, readerTakes, readsOnly } from './Reader.ts';
 import { ReaderWords } from './ReaderWords.tsx';
 
@@ -391,30 +396,32 @@ export function EventsList({
       }
     >
       {top}
-      <SearchRow
-        offline={offline}
-        field={
-          <SearchField
-            typed={typed}
-            off={offline}
-            width={shell.layout === 'portrait' ? 420 : shell.layout === 'landscape' ? 440 : null}
-            onTyped={setTyped}
-            onSearch={() => setSearched(typed)}
-            onClear={clearSearch}
-            ref={field}
-          />
-        }
-        filter={
-          <FilterButton
-            ref={filterRef}
-            {...filterWords}
-            wraps={!wide}
-            off={offline}
-            open={menuAt != null}
-            onPress={() => anchorUnder(filterRef, setMenuAt)}
-          />
-        }
-      />
+      <HeldAbove>
+        <SearchRow
+          offline={offline}
+          field={
+            <SearchField
+              typed={typed}
+              off={offline}
+              width={shell.layout === 'portrait' ? 420 : shell.layout === 'landscape' ? 440 : null}
+              onTyped={setTyped}
+              onSearch={() => setSearched(typed)}
+              onClear={clearSearch}
+              ref={field}
+            />
+          }
+          filter={
+            <FilterButton
+              ref={filterRef}
+              {...filterWords}
+              wraps={!wide}
+              off={offline}
+              open={menuAt != null}
+              onPress={() => anchorUnder(filterRef, setMenuAt)}
+            />
+          }
+        />
+      </HeldAbove>
       {tile != null && results == null ? (
         <>
           <View style={styles.tileShown}>
@@ -557,6 +564,7 @@ export function ListFrame({
   ) : (
     offlineBand
   );
+  const rows = <HoldsAbove value={reaching ? hold.onAbove : null}>{children}</HoldsAbove>;
   const scroll = {
     ref: scrollRef,
     onScroll: hold.onScroll,
@@ -577,7 +585,7 @@ export function ListFrame({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {children}
+          {rows}
         </ScrollView>
       </Landscape>
     );
@@ -602,7 +610,7 @@ export function ListFrame({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {children}
+          {rows}
         </ScrollView>
       </View>
       {phone && (
