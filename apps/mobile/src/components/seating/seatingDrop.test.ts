@@ -719,20 +719,43 @@ describe('a seating question open as the connection drops', () => {
     },
   );
 
-  it.each(['phone', 'tabletLandscape'] as const)(
-    'Swap with… on a %s goes, with the reason in its place',
-    async (kind) => {
-      await openPicking(kind);
-      if (kind === 'phone') {
-        await call('seating.act.t2.seats', 'onPress');
-        await call('seating.sheet.swap.1', 'onPress');
-      } else await onFloor('onTapChair', 't2', 1);
-      expect(drawn.get('seating.choice.go')?.kind).toBe('primary');
+  it('Swap with… on a phone goes, with the reason in its place', async () => {
+    await openPicking('phone');
+    await call('seating.act.t2.seats', 'onPress');
+    await call('seating.sheet.swap.1', 'onPress');
+    expect(drawn.get('seating.choice.go')?.kind).toBe('primary');
 
-      await drop();
-      expect(shown('seating.choice.go')).toBeNull();
-      expect(shown('seating.sheet')?.textContent).toContain(NEEDS);
-      expect(shown('seating.choice.cancel')).not.toBeNull();
+    await drop();
+    expect(shown('seating.choice.go')).toBeNull();
+    expect(shown('seating.sheet')?.textContent).toContain(NEEDS);
+    expect(shown('seating.choice.cancel')).not.toBeNull();
+  });
+
+  it('Swap with… in a tablet’s room stays, off, beside a live Cancel (sc-187723)', async () => {
+    await openPicking('tabletLandscape');
+    await onFloor('onTapChair', 't2', 1);
+    expect(drawn.get('seating.choice.go')?.kind).toBe('primary');
+
+    await drop();
+    expect(drawn.get('seating.choice.go')?.kind).toBe('off');
+    expect(drawn.get('seating.choice.cancel')?.kind).toBe('secondary');
+  });
+
+  it.each([
+    ['short', () => onFloor('onTapItem', 't1'), 'seating.listShortLine'],
+    ['swap', () => onFloor('onTapChair', 't2', 1), 'seating.swapLine'],
+  ] as const)(
+    'a tablet’s %s choice opens in the room, and Cancel keeps the pick (sc-187723)',
+    async (_, tap, words) => {
+      await openPicking('tabletLandscape');
+      await tap();
+      expect(shown('seating.sheet')).toBeNull();
+      expect(shown('seating.choice')?.textContent).toContain(words);
+      expect(shown('seating.bar')).not.toBeNull();
+
+      await call('seating.choice.cancel', 'onPress');
+      expect(shown('seating.choice')).toBeNull();
+      expect(shown('seating.bar')?.textContent).toContain('seating.pickOne Kwame');
     },
   );
 

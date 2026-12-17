@@ -13,14 +13,15 @@ export function toggledRow(open: string | null, id: string): string | null {
   return open === id ? null : id;
 }
 
-/** While a party is picked, the "Now pick a table for…" bar shows unless a sheet or a short row's sheet is over the room; a short row's party line in place under its row keeps it, and its Cancel closes that line too (sc-138425, #145113). */
+/** While a party is picked, the "Now pick a table for…" bar shows unless a sheet or a short row's sheet is over the room; a short or swap choice in place, under a List row or in a tablet's Floor plan or Tables, keeps it, and its Cancel closes that choice too (sc-138425, #145113, sc-187723). */
 export function pickBar(open: { kind: string; inPlace?: boolean } | null): {
   shown: boolean;
   cancelCloses: boolean;
 } {
   const short = open?.kind === 'short';
+  const inView = (short || open?.kind === 'swap') && open?.inPlace === true;
 
-  return { shown: open == null || (short && open.inPlace === true), cancelCloses: short };
+  return { shown: open == null || inView, cancelCloses: short || inView };
 }
 
 /** A switch of View closes the open row and its chosen chair, as the demo does (sc-138425). */
