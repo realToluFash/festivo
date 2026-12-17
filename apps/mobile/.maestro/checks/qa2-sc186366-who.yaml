@@ -1,0 +1,37 @@
+# sc-186366: Who it reached for message ${MSG} in EV's Messages, filtered to Reached, for each guest's page-seen line. Needs ${EV}, ${MSG}, ${SEEN}, ${SHOT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.*'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.${MSG}'
+- tapOn:
+    id: 'messages.row.${MSG}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 15000
+- tapOn:
+    id: 'messages.who'
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 15000
+- tapOn:
+    id: 'messages.reached.filter'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.filter.reached'
+    timeout: 10000
+- tapOn:
+    id: 'messages.filter.reached'
+- extendedWaitUntil:
+    visible: '.*${SEEN}.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}
