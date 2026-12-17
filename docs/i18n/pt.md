@@ -50,6 +50,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Resposta individual em Mensagens** (sc-188083, `web|mobile:eventMessages.onGuestPage`). A etiqueta por baixo da resposta é «Na página do convidado». Nas mensagens de grupo mantém-se «Na página de cada um».
+
 - **Avisos registados em A quem chegou** (sc-187811). O estado vazio abrange os avisos pessoais
   e por WhatsApp. Após o ponto médio, apresenta-se só a hora ou a data e a hora, consoante o
   dia.
