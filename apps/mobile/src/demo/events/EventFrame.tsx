@@ -32,7 +32,7 @@ import { tabBarFit } from '../../components/bodyEdges.ts';
 import { frameTitleSize, wordsIn } from '../../layout/textSize.ts';
 import { eventBarLabelSize, eventBarStart } from './eventBarSize.ts';
 import { statusFits } from '../../layout/titleFit.ts';
-import { AssistantRows, widthOf } from '../../components/AssistantRows.tsx';
+import { AssistantRows, assistantGoesUnder, widthOf } from '../../components/AssistantRows.tsx';
 import {
   SidebarBack,
   SidebarColumn,
@@ -65,7 +65,6 @@ import { RunBar } from '../assistant/RunningOrder.tsx';
 import { useSeatAssist } from '../assistant/SeatProposal.tsx';
 import { SP } from '../assistant/seatProposal.ts';
 import { type FrameIn, formOf } from '../assistant/assistantModel.ts';
-import { assistantUnderAt } from './assistantRow.ts';
 import { type FrameKey, frameWordOf } from './frameWords.ts';
 import { useTranslation } from 'react-i18next';
 
@@ -214,7 +213,7 @@ export function EventFrame({
   const frameWord = useFrameWord();
   const [room, setRoom] = useState(0);
   const [backWidth, setBackWidth] = useState(0);
-  const [assistantDrawn, setAssistantDrawn] = useState({ width: 0, ownRow: false });
+  const [assistantWidth, setAssistantWidth] = useState(0);
   const seatPending = (useSeatAssist()?.people ?? 0) > 0;
   const form = assistant == null ? null : formOf(shell.layout);
   const areas = {
@@ -368,12 +367,11 @@ export function EventFrame({
   const assistantUnder =
     assistant != null &&
     !assistant.off &&
-    assistantUnderAt({
+    assistantGoesUnder({
       room,
       sides: phone ? tokens.spaceXxl : tokens.space5xl,
       back: backWidth,
-      measured: assistantDrawn.width,
-      ownRow: assistantDrawn.ownRow,
+      assistant: assistantWidth,
     });
   const bell = <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />;
   const top = (ends: ReactNode) => (
@@ -413,15 +411,9 @@ export function EventFrame({
           under={assistantUnder}
           top={top}
           bell={bell}
-          assistant={<AssistantButton assistant={assistant} ownRow={assistantUnder} />}
+          assistant={<AssistantButton assistant={assistant} />}
           inset={phone ? styles.unavailablePhone : styles.unavailableUpright}
-          onAssistantWidth={widthOf((width) =>
-            setAssistantDrawn((now) =>
-              now.width === width && now.ownRow === assistantUnder
-                ? now
-                : { width, ownRow: assistantUnder },
-            ),
-          )}
+          onAssistantWidth={widthOf(setAssistantWidth)}
         />
       )}
       {assistant != null && (
