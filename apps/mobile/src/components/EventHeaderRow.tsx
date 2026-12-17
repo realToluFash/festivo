@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { tokens } from '../theme/tokens.ts';
 import { AssistantRows, assistantGoesUnder, widthOf } from './AssistantRows.tsx';
 import { BellButton } from './BellButton.tsx';
-import { EventBackSlot, shownBeside, type BesideBackNode } from './BesideBack.tsx';
+import { EventBackSlot, givesWay, shownBeside, type BesideBackNode } from './BesideBack.tsx';
 import { Back, NameOrBack } from './SettingsParts.tsx';
 import { TitleCap } from './Text.tsx';
 import { AssistantButton } from './assistant/AssistantParts.tsx';
@@ -40,8 +40,21 @@ export function EventHeaderRow({
   const shortBack =
     back?.orBack == null ? back : { ...back, orBack: { ...back.orBack, place: null } };
   const bell = <BellButton withAssistant={false} />;
+  const backInTopRow = under && !givesWay(beside);
+  const besideShown = shownBeside(beside);
+  const backPill = back != null && (
+    <FrameBack
+      key={under && back.orBack != null ? 'back-beside-bell' : 'back'}
+      back={back}
+      cap={cap}
+      besideShown={besideShown}
+    />
+  );
   const top = (ends: ReactNode) => (
-    <View style={styles.titleRow} onLayout={visible ? widthOf(setRoom) : undefined}>
+    <View
+      style={[styles.titleRow, (!backInTopRow || besideShown) && styles.rowGap]}
+      onLayout={visible ? widthOf(setRoom) : undefined}
+    >
       {visible && shortBack != null && (
         <View
           style={styles.measureBack}
@@ -54,16 +67,16 @@ export function EventHeaderRow({
           </View>
         </View>
       )}
-      <EventBackSlot assistantVisible={visible && !under} beside={beside}>
-        {back != null && (
-          <FrameBack
-            key={under && back.orBack != null ? 'back-beside-bell' : 'back'}
-            back={back}
-            cap={cap}
-            besideShown={shownBeside(beside)}
-          />
-        )}
-      </EventBackSlot>
+      {backInTopRow ? (
+        <>
+          {backPill}
+          <View style={styles.backStatus}>{beside}</View>
+        </>
+      ) : (
+        <EventBackSlot assistantVisible={visible && !under} beside={beside}>
+          {backPill}
+        </EventBackSlot>
+      )}
       {ends}
     </View>
   );
@@ -119,7 +132,9 @@ export function FrameBack({
 }
 
 const styles = StyleSheet.create({
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  titleRow: { flexDirection: 'row', alignItems: 'center' },
+  rowGap: { gap: tokens.spaceSm },
+  backStatus: { flex: 1, alignItems: 'flex-end' },
   measureBack: { position: 'absolute', opacity: 0 },
   naturalBack: { alignSelf: 'flex-start' },
 });
