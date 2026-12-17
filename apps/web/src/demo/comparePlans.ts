@@ -1,3 +1,4 @@
+import { PLAN_FEATURE_ORDER } from '../planFeatures.ts';
 import { type Currency, money } from './billing.ts';
 import { writtenTime, zoneName } from './clock.ts';
 import { type Lang, count } from './credits.ts';
@@ -13,23 +14,7 @@ type Amount = number | 'unlimited';
 export type LimitKey =
   'liveEvents' | 'peoplePerEvent' | 'seats' | 'emails' | 'assistant' | 'storageGb' | 'credits';
 
-export type Feature =
-  | 'service_floor'
-  | 'guest_list'
-  | 'seating'
-  | 'invitations'
-  | 'budget'
-  | 'vendors'
-  | 'sms_channel'
-  | 'whatsapp_channel'
-  | 'assistant'
-  | 'email_domains'
-  | 'audit_log'
-  | 'guest_data_deletion'
-  | 'margin'
-  | 'branding'
-  | 'api'
-  | 'enquiries';
+export type Feature = (typeof PLAN_FEATURE_ORDER)[number];
 
 export interface PlanTerms {
   key: PlanKey;
@@ -152,15 +137,7 @@ export const LIMIT_ORDER: readonly LimitKey[] = [
   'storageGb',
   'credits',
 ];
-export const FEATURE_ORDER: readonly Feature[] = [
-  ...FREE_FEATURES,
-  'margin',
-  'enquiries',
-  'branding',
-  'email_domains',
-  'audit_log',
-  'api',
-];
+export { PLAN_FEATURE_ORDER as FEATURE_ORDER };
 
 export type Catalogue = Readonly<Record<PlanKey, PlanTerms>>;
 

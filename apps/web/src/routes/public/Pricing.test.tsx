@@ -2,9 +2,10 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { PLAN_FEATURE_ORDER } from '../../planFeatures.ts';
 import { cssRule, mediaBlock, stylesheet } from '../../test-styles.ts';
 import { routes } from '../index.tsx';
-import { FEATURES_BEFORE_LOAD, startCountry } from './pricing.ts';
+import { startCountry } from './pricing.ts';
 
 const LIMITS = {
   liveEvents: 1,
@@ -743,11 +744,22 @@ describe('Pricing (sc-131639)', () => {
     loading.unmount();
     vi.restoreAllMocks();
 
-    answering((country) => fourPlanPricing(country, { features: FEATURES_BEFORE_LOAD }));
+    answering((country) =>
+      fourPlanPricing(country, { features: [...PLAN_FEATURE_ORDER].reverse() }),
+    );
     open(['en-GB']);
     await screen.findByRole('region', { name: 'Enterprise' });
 
     expect(before).toEqual(shape([...document.querySelectorAll('.pr-plan')]));
+    expect(before[0]?.rows.slice(-7)).toEqual([
+      'Guest data deletion',
+      'Margin',
+      'Enquiries',
+      'Branding',
+      'Email domains',
+      'Audit log',
+      'API',
+    ]);
     expect(before[1]?.lines).toEqual(['pr-month', 'pr-year', 'pr-tax']);
     expect(before[2]?.lines).toEqual(['pr-month', 'pr-year', 'pr-tax']);
     expect(before.map((card) => card.offer)).toEqual([false, false, false, true]);
@@ -764,7 +776,7 @@ describe('Pricing (sc-131639)', () => {
     open(['en-GB']);
     await screen.findByRole('region', { name: 'Enterprise' });
 
-    expect(whileLoading).toHaveLength(4 * FEATURES_BEFORE_LOAD.length);
+    expect(whileLoading).toHaveLength(4 * PLAN_FEATURE_ORDER.length);
     for (const words of whileLoading) {
       expect(words).toEqual(expect.arrayContaining(['Included', 'Not included']));
     }
