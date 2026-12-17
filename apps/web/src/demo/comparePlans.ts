@@ -1,5 +1,5 @@
 import { PLAN_FEATURE_ORDER } from '../planFeatures.ts';
-import { type Currency, money } from './billing.ts';
+import { type Currency, longDate, money } from './billing.ts';
 import { writtenTime, zoneName } from './clock.ts';
 import { type Lang, count } from './credits.ts';
 import { viewerOf } from './budgetSample.ts';
@@ -279,12 +279,7 @@ export const SAMPLE_ZONE = 'Europe/London';
 
 export function cutoffText(renews: string, locale: string, timeZone: string = SAMPLE_ZONE): string {
   const at = new Date(Date.parse(`${renews}${RENEWS_AT}`) - CUTOFF_MS);
-  const day = new Intl.DateTimeFormat(locale, {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric',
-    timeZone,
-  }).format(at);
+  const day = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone }).format(at);
 
   return `${day}, ${writtenTime(at, locale, timeZone)} ${zoneName(at, timeZone)}`;
 }
@@ -338,6 +333,15 @@ export function termsChanged(seen: MoveTerms, fresh: MoveTerms): TermChange[] {
   if (seen.nextPrice !== fresh.nextPrice) changes.push('next_price');
 
   return changes;
+}
+
+export function termText(change: TermChange, terms: MoveTerms, locale: string): string {
+  if (change === 'currency') return terms.currency;
+  if (change === 'next_date') return longDate(terms.nextDate, locale);
+  if (change === 'tax') return money(terms.tax, terms.currency, locale);
+  if (change === 'next_price') return money(terms.nextPrice, terms.currency, locale);
+
+  return money(terms.total, terms.currency, locale);
 }
 
 export function renewalAfter(iso: string, period: Period): string {
