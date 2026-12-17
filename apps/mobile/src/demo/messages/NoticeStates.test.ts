@@ -73,6 +73,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'valentina',
       'marta',
       'valentina',
+      'kwame',
     ]);
     expect(startOf('noticeNoConsent', false).typed.kwame).toBe(
       'Formal: suits and long dresses are welcome.',

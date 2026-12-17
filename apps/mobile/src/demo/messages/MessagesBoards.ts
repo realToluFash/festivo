@@ -538,6 +538,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'refused: a guest with no name',
     'Unnamed guest: Your answer goes on their page. Soirely cannot tell them by WhatsApp; Tell them now by email',
   ],
+  longName: [
+    'a guest with a long name',
+    'Adébáyọ̀ Olúwaseun Ọlátúnjí-Fáṣọlá: whole under the bar on a phone, wrapping beside Mark as done on a tablet',
+  ],
   tapNotComing: [
     'A tap: Not coming, with companions',
     'Kwame Mensah answered Not coming by WhatsApp. · 08:20; WhatsApp · Read; in Done',
