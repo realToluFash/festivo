@@ -8395,6 +8395,55 @@ describe('Guest conversation review cases (sc-3976)', () => {
     );
   }
 
+  it('keeps the French conversation actions and bell together with a long guest name and address', async () => {
+    const name = 'Marie-Christine Delacroix-Beaumont de Saint-Exupéry';
+    const address = 'marie-christine.delacroix-beaumont@cabinet-saintexupery-avocats.fr';
+    await act(() => i18next.changeLanguage('fr'));
+
+    try {
+      openGuest(
+        {
+          [listPath]: () =>
+            json({
+              waiting: 1,
+              notMatched: 0,
+              conversations: [{ ...row, name, section: 'needsYou' }],
+            }),
+          [guestPath]: () =>
+            json({
+              ...guest,
+              name,
+              address,
+              senders: [
+                { senderId: 'inbound', channel: 'email', address, matched: 'shared', sharedBy: 2 },
+              ],
+            }),
+          [checkPath]: () => json({ ...check, channels: [] }),
+        },
+        [],
+      );
+
+      const heading = await screen.findByRole('heading', { name, level: 2 });
+      const header = heading.closest('header')!;
+      const words = within(header).getByText((line) => line.startsWith(address));
+      const markDone = await within(header).findByRole('button', {
+        name: 'Marquer comme terminée',
+      });
+      const actions = markDone.closest<HTMLElement>('.mg-head-acts')!;
+
+      expect(heading.parentElement?.contains(words)).toBe(true);
+      expect(within(actions).getByRole('button', { name: 'Changer d’invité' })).toBeTruthy();
+      expect(
+        actions.lastElementChild?.contains(
+          within(header).getByRole('button', { name: /^Notifications/u }),
+        ),
+      ).toBe(true);
+      expect(screen.getByRole('textbox', { name: 'Votre réponse' })).toBeTruthy();
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
+  });
+
   it('shows the first look below a page-only answer without a notice line', async () => {
     openGuest(
       {
