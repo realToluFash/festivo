@@ -17,6 +17,11 @@ const at = (state: AssistantState, title: string, what: string): AssistantBoard 
 /** Over Guests, the sheet on a phone and upright, the panel beside the area on a tablet on its side; Questions only and Off are for the flows. */
 export const ASSISTANT_BOARDS: readonly AssistantBoard[] = [
   at('closed', 'Guests · closed', 'The Assistant button in the header'),
+  at(
+    'closedFr',
+    'Invités · closed, in French',
+    'Aperçu, Invités, Assistant and the tab bar in French; Assistant whole on its own row where the top is short',
+  ),
   at('empty', 'Empty', 'The AI line, Explains only, the input, Ask disabled'),
   at('answered', 'Answered', 'Looked at: 14 guests with no reply · invitation dates'),
   at('nothing', 'Answered, looked at nothing', 'Looked at: nothing from this event'),

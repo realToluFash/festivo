@@ -528,4 +528,19 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
       expect(screen.queryByText('Has not agreed to WhatsApp')).toBeNull();
     },
   );
+
+  it('heads a guest’s conversation with their one contact (QA #187747)', SLOW, async () => {
+    await messages('conversation');
+
+    for (const [name, contact] of [
+      ['Lucía Ortega', 'lucia.ortega@gmail.com'],
+      ['Kwame Mensah', '+44 7700 900412'],
+    ] as const) {
+      fireEvent.click(within(list()).getByRole('link', { name: new RegExp(`^${name}`) }));
+      const heading = await screen.findByRole('heading', { level: 2, name }, WAIT);
+      const head = heading.closest('.mg-head') as HTMLElement;
+
+      expect(head.querySelector('.mg-head-words p')?.textContent).toBe(contact);
+    }
+  });
 });

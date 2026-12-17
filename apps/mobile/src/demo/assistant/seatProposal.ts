@@ -69,6 +69,8 @@ export const SP = {
   demoColleague: 'A colleague seats Inês Duarte and Rui at Table 7',
   demoTable8: 'A colleague seats Marta Silva at Table 8',
   demoAuto: 'Someone runs Auto-seat by group',
+  demoRefreshTitle: 'Demo only: the plan reloads',
+  demoRefresh: 'Refresh Seating',
 } as const;
 
 export const LEFT_OUT = {
@@ -575,6 +577,8 @@ export interface SeatStart {
   over: Card['over'];
   fr: boolean;
   then: readonly Then[];
+  /** sc-3983 #187603: a control that shows Refreshing… beside Back for a while, then idles, to check Back stays put. */
+  refreshes: boolean;
 }
 
 export type Then =
@@ -598,6 +602,7 @@ const begin = (name: string, over: Partial<SeatStart> = {}): SeatStart => ({
   over: null,
   fr: false,
   then: [],
+  refreshes: false,
   ...over,
 });
 
@@ -677,10 +682,15 @@ const SEAT_STATES = {
   seatClosed: () =>
     carded('Closed with rows pending: the bar, or Assistant · proposal and the banner', {
       open: false,
+      refreshes: true,
     }),
   seatLeftOutFr: () => carded('fr: the longest Left out reason, whole', { fr: true }),
   seatClosedFr: () =>
-    carded('fr: closed with rows pending, the bar in French', { open: false, fr: true }),
+    carded('fr: closed with rows pending, the bar in French', {
+      open: false,
+      fr: true,
+      refreshes: true,
+    }),
   seatAcceptedFr: () =>
     carded('fr: Table 8 accepted, the message in French beside Annuler', {
       fr: true,

@@ -209,6 +209,7 @@ describe('the demo’s states', () => {
       'titleMessages',
       'titleMessagesPt',
       'titleMessagesLinked',
+      'closedFr',
     ]);
   });
 
@@ -223,6 +224,7 @@ describe('the demo’s states', () => {
     expect(startOf('titleMessages')).toMatchObject({ area: 'messages', titleIn: 'en' });
     expect(startOf('titleMessagesPt')).toMatchObject({ area: 'messages', titleIn: 'pt' });
     expect(startOf('titleMessagesLinked')).toMatchObject({ area: 'messages', titleIn: 'en' });
+    expect(startOf('closedFr')).toMatchObject({ open: false, area: 'guests', titleIn: 'fr' });
   });
 
   it('opens answered over Overview with an event name holding one word wider than the header (#178945)', () => {

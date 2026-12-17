@@ -163,6 +163,15 @@
   width: 100%;
 }
 
+.mcost-code {
+  flex: none;
+  white-space: nowrap;
+}
+
+.mcost-field .mcost-box {
+  min-width: 0;
+}
+
 .mcost-field,
 .mcost-error,
 .mcost-field input {

@@ -80,7 +80,8 @@ def sync_shortcut(db, shortcut, now, full=False):
     full_at = store.get_meta(db, "full_at", 0)
     # After a whole sync is cut, the next tick reads only what changed, so a slow Shortcut
     # search holds the board back one tick rather than until a whole sync gets through.
-    # Stories left unread are read only by a whole sync, so they keep it going.
+    # A cut short sync keeps it short. Stories left unread are read only by a whole sync,
+    # so they keep it going.
     unread = db.execute("select 1 from stories where updated_at is null limit 1").fetchone()
     full = full or (now - full_at >= FULL_EVERY_SECONDS
                     and (unread is not None or not store.get_meta(db, "full_cut")))
@@ -101,7 +102,7 @@ def sync_shortcut(db, shortcut, now, full=False):
         undo_design_branch_moves(db, shortcut, raws, states, epics)
         fetched = read + sync_blockers(db, shortcut, states, epics)
     except OutOfTime:
-        store.set_meta(db, "full_cut", full)
+        store.set_meta(db, "full_cut", full or bool(store.get_meta(db, "full_cut")))
         raise
     store.set_meta(db, "full_cut", False)
     store.set_meta(db, "shortcut_at", now)

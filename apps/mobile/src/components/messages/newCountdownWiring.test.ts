@@ -24,6 +24,7 @@ import {
 import { keepsNewCountdown } from './keepsNewCountdown.ts';
 
 const page = readFileSync(new URL('./EventMessages.tsx', import.meta.url), 'utf8');
+const unsent = readFileSync(new URL('./Unsent.tsx', import.meta.url), 'utf8');
 const t = await createInstance().init({ lng: 'en', resources: { en: { translation: en } } });
 const sentAt = '2026-12-15T09:00:00Z';
 const answer: GuestMessageDetails = {
@@ -354,8 +355,29 @@ describe('New’s list reads sent before its open conversation (sc-180450)', () 
 describe('focus when a New countdown opens the conversation (sc-180438)', () => {
   it('skips the heading move both before and after the New conversation read lands', () => {
     const key = `message.${answer.id}`;
-    expect(arrivalFocusKey(key, false, true)).toBe('');
-    expect(arrivalFocusKey(key, true, true)).toBe('');
+    for (const waitsForHeading of [false, true]) {
+      expect(arrivalFocusKey(key, false, true, waitsForHeading)).toBe('');
+      expect(arrivalFocusKey(key, true, true, waitsForHeading)).toBe('');
+    }
+  });
+
+  it('requests pane heading focus once after switching to a conversation whose details arrive late', () => {
+    const other = { ...answer, id: 'other' };
+    const paneArrival = (openId: string, detail: GuestMessageDetails) =>
+      arrivalFocusKey(
+        `message.${openId}`,
+        conversationMessage(detail, openId, []) != null,
+        false,
+        true,
+      );
+
+    const previous = paneArrival(other.id, other);
+    expect(previous).not.toBe('');
+    expect(paneArrival(answer.id, other)).toBe('');
+    const arrived = paneArrival(answer.id, answer);
+    expect(arrived).not.toBe('');
+    expect(arrived).not.toBe(previous);
+    expect(paneArrival(answer.id, { ...answer, version: 2 })).toBe(arrived);
   });
 
   it('keeps the regular heading arrival when the host opens a sent conversation from the list', () => {
@@ -401,9 +423,30 @@ describe('focus when a New countdown opens the conversation (sc-180438)', () => 
     }
   });
 
+  it('identifies the countdown text on a phone in both the pending and loaded New conversation', () => {
+    for (const message of ['pendingNew', 'shown']) {
+      expect(page).toMatch(
+        new RegExp(
+          `cancelRef=\\{cancelRefOf\\(${message}\\.id\\)\\}\\s+countdownFocus=\\{countdownFocus\\}\\s+phone=\\{phone\\}`,
+        ),
+      );
+    }
+    expect(page.replace(/\s+/g, ' ')).toContain(
+      'countdownLineFocus={ phone && countdownFocus != null ? `${countdownFocus}.line` : undefined }',
+    );
+    expect(unsent).toMatch(/nativeID=\{countdownLineFocus\}>\s*\{t\('eventMessages.sendingIn'/);
+  });
+
   it('skips the heading timer for an opening from New', () => {
     expect(page).toMatch(
-      /const arrived = arrivalFocusKey\(\s*backKey,\s*detail\?\.id === openId,\s*open\?\.kind === 'message' && open\.openedOnCancel === true,\s*\);\s*useEffect\(\(\) => \{\s*if \(arrived === ''\) return undefined;[\s\S]*?moveScreenReaderFocus\(headRef\.current \?\? chipRef\.current\);[\s\S]*?\}, \[arrived, focusMessage\]\);/,
+      /const arrived = arrivalFocusKey\(\s*backKey,\s*focusPaneHeading \? conversation != null : detail\?\.id === openId,\s*open\?\.kind === 'message' && open\.openedOnCancel === true,\s*focusPaneHeading,\s*\);\s*useEffect\(\(\) => \{\s*if \(arrived === ''\) return undefined;/,
     );
+  });
+
+  it('uses native TalkBack focus on the selected pane heading and guards its hover fallback', () => {
+    expect(page).toMatch(
+      /if \(focusPaneHeading && heading != null\) \{\s*void takeScreenReaderFocus\(heading\)\.then\(\(focused\) => \{\s*if \(!focused && !cancelled && headRef.current === heading\) moveScreenReaderFocus\(heading\);/,
+    );
+    expect(page).toMatch(/key=\{focusPaneHeading \? openId : undefined\}\s*ref=\{headRef\}/);
   });
 });

@@ -19,7 +19,7 @@ internal class CountdownFocusHandoff {
     val bubbleId: String,
     var mayFocusCancel: Boolean = true,
     var sawCancel: Boolean = false,
-    var cancelHeldFocus: Boolean = false,
+    var countdownHeldFocus: Boolean = false,
   )
 
   private var countdown: Countdown? = null
@@ -33,7 +33,7 @@ internal class CountdownFocusHandoff {
     if (countdown?.key == key) countdown = null
   }
 
-  // The confirmation and Cancel can be removed by Fabric before JavaScript hears about the mount.
+  // Fabric can remove a focused countdown control before JavaScript hears about the mount.
   val listener = object : UIManagerListener {
     override fun willMountItems(uiManager: UIManager) = beforeMount()
     override fun didMountItems(uiManager: UIManager) = afterMount()
@@ -54,8 +54,9 @@ internal class CountdownFocusHandoff {
       val focused = FocusKeeper.focusedIn(root)
       if (focused != null && focused !== active.confirmedOn.get()) active.mayFocusCancel = false
     }
-    active.cancelHeldFocus =
-      ReactFindViewUtil.findView(root, active.cancelId)?.createAccessibilityNodeInfo()?.isAccessibilityFocused == true
+    active.countdownHeldFocus = active.sawCancel && (
+      holdsFocus(root, active.cancelId) || holdsFocus(root, "${active.key}.line")
+    )
   }
 
   internal fun afterMount() {
@@ -69,9 +70,12 @@ internal class CountdownFocusHandoff {
       if (active.mayFocusCancel) focus(cancel)
     } else if (active.sawCancel) {
       countdown = null
-      if (active.cancelHeldFocus) ReactFindViewUtil.findView(root, active.bubbleId)?.let(::focus)
+      if (active.countdownHeldFocus) ReactFindViewUtil.findView(root, active.bubbleId)?.let(::focus)
     }
   }
+
+  private fun holdsFocus(root: View, id: String): Boolean =
+    ReactFindViewUtil.findView(root, id)?.createAccessibilityNodeInfo()?.isAccessibilityFocused == true
 
   private fun focus(view: View) {
     if (!view.isShown || view.createAccessibilityNodeInfo().isAccessibilityFocused) return

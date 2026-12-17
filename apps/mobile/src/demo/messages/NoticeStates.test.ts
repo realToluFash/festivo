@@ -73,6 +73,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'valentina',
       'marta',
       'valentina',
+      'kwame',
     ]);
     expect(startOf('noticeNoConsent', false).typed.kwame).toBe(
       'Formal: suits and long dresses are welcome.',
@@ -246,7 +247,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'Spanish',
       'English',
     ]);
-    expect(headLineOf(startOf(null, false), 'lucia')).toBe('+34 612 345 678 · Spanish');
+    expect(headLineOf(startOf(null, false), 'lucia')).toBe('lucia.ortega@gmail.com');
     expect(sayNotice.sharedBy('+44 7700 900412', 2)).toBe('+44 7700 900412 · shared by 2 guests');
     expect(sayNotice.attachmentsNotKept(1)).toBe('1 attachment not kept');
     expect(sayNotice.attachmentsNotKept(2)).toBe('2 attachments not kept');
@@ -300,7 +301,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
 
     expect(nameOf(guest)).toBe('Unnamed guest');
     expect(guest.initials).toBe('');
-    expect(headLineOf(m, 'valentina')).toBe('+57 310 555 0142 · Spanish');
+    expect(headLineOf(m, 'valentina')).toBe('+57 310 555 0142');
     expect(noticeLineOf(nameOf(guest), caseFor(m, 'valentina') ?? {}, 'WhatsApp')).toBe(
       'Your answer goes on their page. Soirely tells them by WhatsApp.',
     );

@@ -33,7 +33,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { CardBackdrop } from '../../components/EventCard.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EventFrame, PaneBell } from '../events/EventFrame.tsx';
+import { EventFrame, PaneBell, useFrameWord } from '../events/EventFrame.tsx';
 import { PaneTitleRow } from '../events/PaneTitleRow.tsx';
 import { useAssistant } from '../assistant/AssistantState.tsx';
 import { SeatBanner, SeatBar, useSeatBarRoom } from '../assistant/SeatProposal.tsx';
@@ -213,7 +213,19 @@ function FootPart({
   );
 }
 
-function Pop({ m, go, out, onFoot }: { m: Seating; go: Go; out: boolean; onFoot: OnFoot }) {
+function Pop({
+  m,
+  go,
+  out,
+  onFoot,
+  tablesTop,
+}: {
+  m: Seating;
+  go: Go;
+  out: boolean;
+  onFoot: OnFoot;
+  tablesTop: number;
+}) {
   const pop = m.pop;
   const v = m.shown;
   if (pop == null || v == null || m.size == null) return null;
@@ -274,10 +286,13 @@ function Pop({ m, go, out, onFoot }: { m: Seating; go: Go; out: boolean; onFoot:
   if (pop.kind === 'select') return null;
   const it = itemOf(m, pop.id);
   if (it == null) return null;
-  const at = {
-    left: Math.min(m.size.w - 346, Math.max(16, v.ox + it.x * v.s - 150)),
-    top: Math.min(m.size.h - 200, v.oy + it.y * v.s + 50),
-  };
+  const at =
+    m.view === 'Tables'
+      ? { left: tokens.spaceXl, top: tablesTop, maxWidth: m.size.w - 2 * tokens.spaceXl }
+      : {
+          left: Math.min(m.size.w - 346, Math.max(16, v.ox + it.x * v.s - 150)),
+          top: Math.min(m.size.h - 200, v.oy + it.y * v.s + 50),
+        };
   const party = partyOf(m, m.picked);
   if (party == null) return null;
   const lead = partyWho(party);
@@ -296,7 +311,7 @@ function Pop({ m, go, out, onFoot }: { m: Seating; go: Go; out: boolean; onFoot:
           kind="secondary"
           full={false}
           height={tokens.sizeHit}
-          onPress={() => (short ? go({ type: 'cancelPick' }) : go({ type: 'pop', pop: null }))}
+          onPress={() => go({ type: 'closeChoice' })}
           testID="seating.pop.cancel"
         />
         <Pill
@@ -456,6 +471,7 @@ function RoomOverlays({
   onPrint,
   onBar,
   onFoot,
+  tablesTop,
 }: {
   m: Seating;
   go: Go;
@@ -463,6 +479,7 @@ function RoomOverlays({
   onPrint: (start: number) => void;
   onBar: (bar: BarBox) => void;
   onFoot: OnFoot;
+  tablesTop: number;
 }) {
   const plan = m.view === 'Floor plan';
   const p = m.shown == null ? null : pct(m.shown.s);
@@ -509,7 +526,7 @@ function RoomOverlays({
           <ZoomTools go={go} p={p} onWidth={setZoomWidth} />
         </FootPart>
       )}
-      <Pop m={m} go={go} out={false} onFoot={onFoot} />
+      <Pop m={m} go={go} out={false} onFoot={onFoot} tablesTop={tablesTop} />
     </>
   );
 }
@@ -576,7 +593,7 @@ function RoomOutside({
             <MiniMap m={m} v={m.shown} width={m.size.w} height={m.size.h} />
           </FootPart>
         )}
-        {ready && <Pop m={m} go={go} out onFoot={onFoot} />}
+        {ready && <Pop m={m} go={go} out onFoot={onFoot} tablesTop={tokens.spaceXl} />}
       </View>
       {foot && (
         <View style={styles.strip}>
@@ -706,6 +723,7 @@ function RoomArea({
           onPrint={setPrintStart}
           onBar={setBarBox}
           onFoot={onFoot}
+          tablesTop={m.bar != null && barBox != null ? barBox.bottom + tokens.spaceMd : 76}
         />
       )}
       {m.load === 'loading' && (
@@ -947,6 +965,7 @@ export function SeatingTablet({
   onArea: (area: AreaKey) => void;
 }) {
   const { layout } = useShell();
+  const frameWord = useFrameWord();
   const insets = useSafeAreaInsets();
   const barRoom = useSeatBarRoom();
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
@@ -998,7 +1017,7 @@ export function SeatingTablet({
                   accessibilityRole="header"
                   style={[styles.titleGrow, styles.title24]}
                 >
-                  {W.seating}
+                  {frameWord('seating')}
                 </Title>
                 <HeadParts m={m} go={go} />
               </>
@@ -1011,7 +1030,7 @@ export function SeatingTablet({
                       accessibilityRole="header"
                       style={[styles.grow, styles.title24]}
                     >
-                      {W.seating}
+                      {frameWord('seating')}
                     </Title>
                   }
                   beside={<HeadBeside m={m} go={go} />}
@@ -1063,7 +1082,7 @@ export function SeatingTablet({
           accessibilityRole="header"
           style={[styles.titleGrow, styles.title30]}
         >
-          {W.seating}
+          {frameWord('seating')}
         </Title>
         <HeadParts m={m} go={go} />
       </View>

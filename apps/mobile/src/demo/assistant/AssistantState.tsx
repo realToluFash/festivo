@@ -25,6 +25,7 @@ import {
   CUT_WORDS,
   FRAGMENT_MS,
   FRAGMENT_WORDS,
+  type FrameIn,
   ISSUED,
   type Notice,
   type Outcome,
@@ -50,7 +51,7 @@ import { overviewTurnOf } from './overviewAsk.ts';
 export interface Assistant {
   open: boolean;
   /** The title rows' language in the demo's compared states, and so Assistant's word (sc-3983). */
-  titleIn: 'en' | 'pt';
+  titleIn: FrameIn;
   /** The input's prompt in French in the demo's long-prompt state (sc-3983, #176827). */
   promptIn: 'en' | 'fr';
   /** The knows line's event name where the demo overrides it (sc-178918, #178945). */

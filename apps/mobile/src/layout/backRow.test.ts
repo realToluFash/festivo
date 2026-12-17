@@ -22,6 +22,13 @@ describe('Back keeps its row while Refreshing… comes and goes (sc-71821)', () 
     );
   });
 
+  it.each([
+    [true, 'givingWay'],
+    [false, 'alone'],
+  ] as const)('gives way on Seating only on a phone (phone=%s)', (phone, row) => {
+    expect(backRow({ phone, guestsList: false, seating: true, cardNamed: false })).toBe(row);
+  });
+
   it('keeps Refreshing… beside Back elsewhere on a phone and on a named card', () => {
     expect(backRow({ phone: true, guestsList: false, cardNamed: false })).toBe('beside');
     expect(backRow({ phone: false, guestsList: false, cardNamed: true })).toBe('beside');
@@ -35,7 +42,7 @@ describe('Back keeps its row while Refreshing… comes and goes (sc-71821)', () 
 describe('EventScreen builds Back’s row from backRow alone (sc-71821)', () => {
   it('asks backRow without Refreshing…, so the row is the same whether it shows', () => {
     expect(event).toMatch(
-      /const besideBackRow = backRow\(\{\s+phone,\s+guestsList: guests && guestBack == null,\s+cardNamed,\s+overview: overviewGivesWay\(kind, overviewBack\),\s+\}\);/u,
+      /const besideBackRow = backRow\(\{\s+phone,\s+guestsList: guests && guestBack == null,\s+seating,\s+cardNamed,\s+overview: overviewGivesWay\(kind, overviewBack\),\s+\}\);/u,
     );
   });
 

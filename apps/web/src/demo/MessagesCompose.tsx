@@ -517,6 +517,7 @@ function MessageField({
   seed,
   editable,
   wrongId,
+  countId,
   onChange,
   onSubmit,
 }: {
@@ -524,6 +525,7 @@ function MessageField({
   seed: number;
   editable: boolean;
   wrongId: string | null;
+  countId: string | null;
   onChange: (body: Segment[]) => void;
   onSubmit: () => void;
 }) {
@@ -551,7 +553,7 @@ function MessageField({
       aria-label={MW.message}
       aria-readonly={!editable}
       aria-invalid={wrongId == null ? undefined : true}
-      aria-describedby={wrongId ?? undefined}
+      aria-describedby={wrongId ?? countId ?? undefined}
       data-placeholder={MW.writeToGuests}
       data-focus="body"
       tabIndex={0}
@@ -587,7 +589,7 @@ export function Composer({
   listFailed = null,
   follows,
 }: {
-  draft: Pick<Draft, 'subject' | 'body' | 'seed' | 'opens'>;
+  draft: Pick<Draft, 'subject' | 'body' | 'seed' | 'opens' | 'restored'>;
   tools: boolean;
   refused: string | null;
   wrong?: Refusals;
@@ -605,6 +607,7 @@ export function Composer({
   const offId = useId();
   const subjectId = useId();
   const bodyId = useId();
+  const followId = useId();
 
   function insert(token: Token): void {
     const field = document.querySelector<HTMLElement>('.mg-field');
@@ -674,6 +677,7 @@ export function Composer({
         seed={draft.seed}
         editable={tools}
         wrongId={wrong.body == null ? null : bodyId}
+        countId={draft.restored === true && follows != null ? followId : null}
         onChange={(body) => onDraft({ body })}
         onSubmit={onSend}
       />
@@ -748,7 +752,7 @@ export function Composer({
         </p>
       )}
       {tools && listFailed}
-      {follows != null && <FollowLine count={follows} />}
+      {follows != null && <FollowLine count={follows} id={followId} />}
     </form>
   );
 }
