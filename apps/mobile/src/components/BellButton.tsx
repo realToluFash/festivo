@@ -39,10 +39,11 @@ export function Bell({
 }
 
 /** The bell in the frame (sc-3980), opening Notifications on a phone and its popover on a tablet (sc-83081). */
-export function BellButton() {
+export function BellButton({ withAssistant = true }: { withAssistant?: boolean } = {}) {
   const fromNone = useWayBackToNone();
 
   if (fromNone != null) return null;
+  if (!withAssistant) return <OpensBell />;
 
   return (
     <AssistantBeforeBell>

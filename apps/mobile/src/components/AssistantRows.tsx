@@ -1,13 +1,12 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { StyleSheet, View, type LayoutChangeEvent, type ViewStyle } from 'react-native';
 
-import { actionsUnder } from '../../layout/titleFit.ts';
-import { tokens } from '../../theme/tokens.ts';
+import { actionsUnder } from '../layout/titleFit.ts';
+import { tokens } from '../theme/tokens.ts';
 
 export const widthOf = (set: (width: number) => void) => (event: LayoutChangeEvent) =>
   set(Math.ceil(event.nativeEvent.layout.width));
 
-/** Back at its stepped-down form, Assistant and the 44 pt bell share the top line while they fit; else Assistant takes the row under it (sc-3983, #185001). */
 export function assistantGoesUnder({
   room,
   sides,
@@ -29,7 +28,6 @@ export function assistantGoesUnder({
   });
 }
 
-/** The bell keeps the top line's end beside Back; Assistant sits before it there, or alone in the row under, its left edge under Back's. */
 export function AssistantRows({
   under,
   top,
@@ -42,10 +40,14 @@ export function AssistantRows({
   top: (ends: ReactNode) => ReactNode;
   bell: ReactNode;
   assistant: ReactNode;
-  inset: object;
+  inset?: ViewStyle;
   onAssistantWidth: (event: LayoutChangeEvent) => void;
 }) {
-  const measured = <View onLayout={onAssistantWidth}>{assistant}</View>;
+  const measured = (
+    <View style={under && styles.underButton} onLayout={onAssistantWidth}>
+      {assistant}
+    </View>
+  );
 
   if (!under)
     return top(
@@ -67,5 +69,6 @@ export function AssistantRows({
 
 const styles = StyleSheet.create({
   ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  underButton: { flexShrink: 1 },
   under: { flexDirection: 'row', paddingTop: tokens.spaceSm },
 });
