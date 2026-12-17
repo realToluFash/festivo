@@ -45,6 +45,11 @@ describe('Edit counts an erased companion as an unnamed place (sc-185659)', () =
     expect(erased.readOnly).toBe(true);
     expect(erased.value).toBe('');
     expect(screen.getByText('1 of 3 named')).toBeDefined();
+
+    fireEvent.change(erased, { target: { value: 'Ada' } });
+
+    expect(erased.value).toBe('');
+    expect(screen.getByText('1 of 3 named')).toBeDefined();
   });
 
   it('reads 2 of 3 named while the erasure is only asked for', SLOW, async () => {

@@ -426,6 +426,7 @@ function CompanionFields({
                   aria-label={GW.companionName(at + 1, count)}
                   aria-describedby={stays ? `${id}-stays-${at}` : undefined}
                   onChange={(event) => {
+                    if (companion.erased === true) return;
                     setRefused(null);
                     setRefusedAt(null);
                     onChange({
