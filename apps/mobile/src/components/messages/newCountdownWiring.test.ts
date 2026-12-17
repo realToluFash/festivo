@@ -403,7 +403,7 @@ describe('focus when a New countdown opens the conversation (sc-180438)', () => 
 
   it('skips the heading timer for an opening from New', () => {
     expect(page).toMatch(
-      /const arrived = arrivalFocusKey\(\s*backKey,\s*detail\?\.id === openId,\s*open\?\.kind === 'message' && open\.openedOnCancel === true,\s*\);\s*useEffect\(\(\) => \{\s*if \(arrived === ''\) return undefined;[\s\S]*?moveScreenReaderFocus\(headRef\.current \?\? chipRef\.current\);[\s\S]*?\}, \[arrived, focusMessage\]\);/,
+      /const arrived = arrivalFocusKey\(\s*guestPhone \? '' : backKey,\s*detail\?\.id === openId,\s*open\?\.kind === 'message' && open\.openedOnCancel === true,\s*\);\s*useEffect\(\(\) => \{\s*if \(arrived === ''\) return undefined;[\s\S]*?moveScreenReaderFocus\(headRef\.current \?\? chipRef\.current\);[\s\S]*?\}, \[arrived, focusMessage\]\);/,
     );
   });
 });

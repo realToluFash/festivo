@@ -1300,8 +1300,9 @@ export function EventMessages({
   useSystemBack(goesBack && open != null, () => back?.());
   const swipe = useEdgeSwipeBack(goesBack && open != null, () => back?.());
 
+  const guestPhone = phone && open?.kind === 'person' && open.key.startsWith('guest:');
   const arrived = arrivalFocusKey(
-    backKey,
+    guestPhone ? '' : backKey,
     detail?.id === openId,
     open?.kind === 'message' && open.openedOnCancel === true,
   );

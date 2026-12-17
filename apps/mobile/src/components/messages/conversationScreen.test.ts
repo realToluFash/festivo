@@ -45,9 +45,28 @@ describe('An opened message on its own screen (sc-125896)', () => {
       /<PhoneBar\s+title=\{title\}\s+onBack=\{\(\) => latestBack\.current\?\.\(\)\}\s+backLabel=\{backLabel\}\s+headRef=\{headRef\}\s+headFirst/,
     );
     expect(phone).toMatch(/detail=\{[\s\S]*?<Text[^>]*>\s*\{line\}/);
-    expect(bar.indexOf('{below}')).toBeLessThan(bar.indexOf('style={styles.detail}'));
-    expect(bar).toContain('{!place.moved && right}');
-    expect(bar).toMatch(/style=\{styles\.detail\}>\s*\{detail\}\s*\{place\.moved && right\}/);
+    expect(bar.indexOf('{below}')).toBeLessThan(bar.indexOf('style={[styles.detail,'));
+    expect(bar).toContain('{!moveAction && right}');
+    expect(bar).toContain('{!under && moveAction && right}');
+  });
+
+  it('wraps a guest title above the contact and end-aligned actions', () => {
+    const guest = readFileSync(
+      join('src', 'components', 'messages', 'PersonConversation.tsx'),
+      'utf8',
+    );
+    expect(guest).toContain("wrapTitle={conversation?.kind === 'guest'}");
+    expect(guest).toContain('detailActions={actions}');
+    expect(bar).toContain('const under = wrapTitle && titleUnderBar(sides, tokens.spaceXl)');
+    expect(bar).toMatch(
+      /\{under && \(\s*<Text ref=\{headRef\} size=\{17\} weight="bold" wholeLines=\{1\.3\} accessibilityRole="header">\s*\{title\}\s*<\/Text>\s*\)\}\s*\{detail\}/u,
+    );
+    expect(bar.indexOf('{detail}')).toBeLessThan(bar.indexOf('style={styles.detailActions}'));
+    expect(bar).toContain("justifyContent: 'flex-end'");
+    expect(messages).toContain("guestPhone ? '' : backKey");
+    expect(guest).toMatch(
+      /if \(!guestPhone\) return undefined;\s*const later = setTimeout\(\(\) => moveScreenReaderFocus\(headRef\.current\), SETTLED_MS\)/u,
+    );
   });
 
   it('reads the title before the way back, then the line', () => {

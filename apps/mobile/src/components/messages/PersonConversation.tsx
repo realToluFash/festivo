@@ -42,12 +42,14 @@ import { SearchField } from '../EventsSearch.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { DeliveryMark, MessageGlyph } from '../MessageMarks.tsx';
 import { RadioMark } from '../RadioMark.tsx';
+import { SETTLED_MS } from '../Screen.tsx';
 import { Avatar, Pill } from '../SettingsParts.tsx';
 import { Sheet, SheetScrollView } from '../Sheet.tsx';
 import { FocusedScreen } from '../SummaryOverlays.tsx';
 import { Row, TextAction } from '../SummaryRows.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { SheetHead } from '../budget/MarkPaid.tsx';
+import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { OnlySendCard } from './Composer.tsx';
 import { PhoneBar } from './PhoneBar.tsx';
 import { ReplyComposer } from './ReplyComposer.tsx';
@@ -112,6 +114,14 @@ export function PersonConversation({
   }, [eventId, conversationKey, version]);
 
   const sender = conversation?.kind === 'sender';
+  const guestPhone = phone && conversation?.kind === 'guest';
+
+  useEffect(() => {
+    if (!guestPhone) return undefined;
+    const later = setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
+    return () => clearTimeout(later);
+  }, [guestPhone, headRef]);
+
   const name = sender
     ? (conversation.address ?? t('eventMessages.unknownSender'))
     : (conversation?.name ?? t('eventMessages.guestNoName'));
@@ -227,7 +237,9 @@ export function PersonConversation({
             backLabel={t('eventNav.messages')}
             headRef={headRef}
             headFirst
+            wrapTitle={conversation?.kind === 'guest'}
             action={writing.more || null}
+            detailActions={actions}
             detail={
               conversation == null ? null : (
                 <>
@@ -236,7 +248,6 @@ export function PersonConversation({
                       {headLine}
                     </Text>
                   )}
-                  {actions && <View style={styles.actions}>{actions}</View>}
                 </>
               )
             }
@@ -727,13 +738,6 @@ const styles = StyleSheet.create({
     paddingVertical: tokens.spaceMd,
   },
   phoneHead: { marginHorizontal: -tokens.spaceXxl },
-  actions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: tokens.spaceXs,
-  },
   stream: { flexGrow: 1, justifyContent: 'flex-end', gap: 14, paddingVertical: tokens.spaceMd },
   picker: { gap: tokens.spaceMd, padding: tokens.spaceXl },
   secondary: { color: tokens.colorInkSecondary },
