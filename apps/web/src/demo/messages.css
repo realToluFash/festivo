@@ -401,13 +401,11 @@
 .mg-head {
   display: flex;
   align-items: center;
-  gap: var(--spaceLg);
   padding-bottom: var(--spaceLg);
   border-bottom: 1px solid var(--colorBorder);
 }
 
 .mg-head-words {
-  flex: 1;
   min-width: 0;
 }
 

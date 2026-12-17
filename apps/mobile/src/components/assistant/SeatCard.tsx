@@ -21,6 +21,7 @@ import { Pill } from '../SettingsParts.tsx';
 import { TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { useEventAssistant } from './EventAssistant.tsx';
+import { SeatReceipt } from './SeatReceipt.tsx';
 import {
   SEAT_SMALL_LINE_HEIGHT,
   SEAT_SMALL_TEXT_SIZE,
@@ -220,7 +221,6 @@ function Outs({
   );
 }
 
-/** sc-3993's card in the app (sc-147449): a row per table, Not placed and Left out by name, Accept all and Discard, and the message after an Accept with Undo beside it. */
 export function SeatCardView({
   card,
   plan,
@@ -329,13 +329,13 @@ export function SeatCardView({
         )}
       </View>
       {card.done != null && (
-        <View style={styles.said} testID="seat.done">
-          <Glyph name="tick" size={16} ink={tokens.colorInk} weight={2.4} />
-          <View style={styles.grow}>
-            <Small strong>{seatReceiptWords(t, locale, card.done)}</Small>
-          </View>
-          <TextAction label={t('seating.undo')} off={off} onPress={acts.undo} testID="seat.undo" />
-        </View>
+        <SeatReceipt
+          words={seatReceiptWords(t, locale, card.done)}
+          undoLabel={t('seating.undo')}
+          onUndo={acts.undo}
+          off={off}
+          testID="seat.done"
+        />
       )}
     </View>
   );
@@ -535,15 +535,6 @@ const styles = StyleSheet.create({
   cardActs: { gap: tokens.spaceSm },
   cardActsRow: { flexDirection: 'row', flexWrap: 'wrap' },
   cardActsStack: { flexDirection: 'column' },
-  said: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: tokens.spaceSm,
-    padding: tokens.spaceMd,
-    borderRadius: tokens.radiusRow,
-    backgroundColor: tokens.colorInset,
-  },
   chips: { gap: tokens.spaceXxs, alignItems: 'flex-start' },
   bar: {
     position: 'absolute',

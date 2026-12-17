@@ -171,6 +171,12 @@ final readonly class BillingAccountMoves
             return null;
         }
 
+        $paid = $subscription->getPurchasedPrice();
+
+        if (null !== $paid && $paid['currency'] === $account->getCurrency()) {
+            return new Price($paid['month'], $paid['year']);
+        }
+
         return $this->catalogue->soldTo($subscription)->plan($subscription->getPlan())->price($account->getCurrency());
     }
 

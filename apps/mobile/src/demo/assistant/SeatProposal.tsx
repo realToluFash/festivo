@@ -11,6 +11,7 @@ import {
 import { type LayoutChangeEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SeatReceipt } from '../../components/assistant/SeatReceipt.tsx';
 import {
   SEAT_SMALL_LINE_HEIGHT,
   SEAT_SMALL_TEXT_SIZE,
@@ -37,6 +38,7 @@ import {
   LEFT_OUT,
   LEFT_OUT_FR,
   SP_FR,
+  type ReceiptWords,
   type Mark,
   type Offer,
   type Plan,
@@ -145,11 +147,11 @@ function opened(start: SeatStart): Held {
       card: start.fr ? { ...card, leftOut: [{ party: 'kwame', reason: 'outOfReach' }] } : card,
     };
   }
-  for (const then of start.then) held = step(held, then);
+  for (const then of start.then) held = step(held, then, start.fr ? SP_FR : SP);
   return held;
 }
 
-function step(held: Held, then: SeatStart['then'][number]): Held {
+function step(held: Held, then: SeatStart['then'][number], said: ReceiptWords = SP): Held {
   const serial = held.serial + 1;
   if (then.kind === 'colleague') {
     const marks = colleagueSeats(held.plan, then.at);
@@ -176,7 +178,7 @@ function step(held: Held, then: SeatStart['then'][number]): Held {
     const gone = discard(held.plan, held.card, then.table);
     return gone == null ? held : { ...held, card: gone.card, said: null, serial };
   }
-  const done = accept(held.plan, held.card, then.table);
+  const done = accept(held.plan, held.card, then.table, said);
   if (done == null) return held;
   const key = `card-${serial}`;
   const tables = done.card.rows
@@ -254,7 +256,7 @@ export function SeatAssistProvider({ start, children }: { start: SeatStart; chil
     };
     const act = (then: SeatStart['then'][number]) => {
       if (offline) return;
-      const next = step(held, then);
+      const next = step(held, then, start.fr ? SP_FR : SP);
       setHeld(next);
       const said =
         then.kind === 'accept'
@@ -302,7 +304,7 @@ export function SeatAssistProvider({ start, children }: { start: SeatStart; chil
           seated: held.seated.filter((one) => one.key !== said.key),
           said: null,
         });
-        readOut(SP.undo);
+        readOut((start.fr ? SP_FR : SP).undo);
       },
       restart: () => {
         setAsked(null);
@@ -419,7 +421,7 @@ function RowView({ row, seat, off }: { row: Row; seat: SeatAssist; off: boolean 
       {names !== '' && <Small>{names}</Small>}
       {row.at === 'pending' && <SeatProposedStatus label={words.proposed} />}
       <Labelled label={words.why} words={row.why} />
-      {row.at === 'stale' && <Line glyph="alert" words={SP.changed(row.name)} tone="refused" />}
+      {row.at === 'stale' && <Line glyph="alert" words={words.changed(row.name)} tone="refused" />}
       {(row.at === 'pending' || row.at === 'stale') && (
         <View style={styles.acts}>
           {row.at === 'pending' && (
@@ -571,21 +573,6 @@ function CardView({
   );
 }
 
-/** The message after Accept or Accept all, inline under the card, so Undo can be off offline as the card's buttons are. */
-function SaidView({ said, seat, off }: { said: Said; seat: SeatAssist; off: boolean }) {
-  return (
-    <View style={styles.said} testID="seat.said">
-      <Glyph name="tick" size={16} ink={tokens.colorInk} weight={2.4} />
-      <View style={styles.grow}>
-        <Small strong>{said.words}</Small>
-      </View>
-      {said.key != null && (
-        <TextAction label={SP.undo} off={off} onPress={seat.undo} testID="seat.undo" />
-      )}
-    </View>
-  );
-}
-
 export function SeatTalk({ seat }: { seat: SeatAssist }) {
   const { width } = useWindowDimensions();
   const assistant = useAssistant();
@@ -604,7 +591,15 @@ export function SeatTalk({ seat }: { seat: SeatAssist }) {
         : seat.card != null && (
             <View style={styles.answer}>
               <CardView card={seat.card} seat={seat} off={off} wide={width >= 600} />
-              {seat.said != null && <SaidView said={seat.said} seat={seat} off={off} />}
+              {seat.said != null && (
+                <SeatReceipt
+                  words={seat.said.words}
+                  undoLabel={(seat.start.fr ? SP_FR : SP).undo}
+                  onUndo={seat.said.key != null ? seat.undo : null}
+                  off={off}
+                  testID="seat.said"
+                />
+              )}
               <Text
                 size={14}
                 weight="semibold"
@@ -813,15 +808,6 @@ const styles = StyleSheet.create({
   cardActs: { gap: tokens.spaceSm },
   cardActsRow: { flexDirection: 'row', flexWrap: 'wrap' },
   cardActsStack: { flexDirection: 'column' },
-  said: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: tokens.spaceSm,
-    padding: tokens.spaceMd,
-    borderRadius: tokens.radiusRow,
-    backgroundColor: tokens.colorInset,
-  },
   chips: { gap: tokens.spaceXxs, alignItems: 'flex-start' },
   bar: {
     position: 'absolute',

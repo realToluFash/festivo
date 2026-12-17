@@ -2751,7 +2751,10 @@ export function sectionsOf(m: Messages): Sections {
   const changeDone = change != null && !changeMissed ? [many('change')] : [];
   const markedDone = m.manyDone[sent] == null ? [] : [many(sent)];
 
-  const waiting = mine.filter((one) => !isScheduled(one.draft) && !ended(one.draft));
+  // A delivered follow-up's conversation settles under Done with its reach (sc-182578).
+  const settled = (one: Own) =>
+    ended(one.draft) || (one.thread.earlier.length > 0 && one.draft.step === 'sent');
+  const waiting = mine.filter((one) => !isScheduled(one.draft) && !settled(one));
   const away = (one: Own) => isAway(m, one.id);
   const isNew = (one: Own) => one.thread.earlier.length === 0;
   const unsent = (one: Own) => isNew(one) && one.draft.step === 'write';
@@ -2776,7 +2779,7 @@ export function sectionsOf(m: Messages): Sections {
     done: [
       ...markedDone,
       ...changeDone,
-      ...mine.filter((one) => ended(one.draft)).map(own),
+      ...mine.filter(settled).map(own),
       ...m.done.filter((key) => key !== 'marta').map(guest),
       guest('marta'),
       ...(m.autoSent === true ? [many('auto')] : []),

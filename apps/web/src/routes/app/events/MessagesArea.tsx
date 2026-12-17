@@ -72,8 +72,6 @@ import {
   followUpRecipientCount,
   listFormat,
   messageDayAt,
-  messageSegments,
-  messageWire,
   notSentKey,
   notSentOnKey,
   legendOrder,
@@ -269,6 +267,7 @@ import { gate } from './messagesGate.ts';
 import { ToRow } from './MessagesToRow.tsx';
 import { MessagesActionFailure } from './MessagesActionFailure.tsx';
 import { useConversationMark } from './useConversationMark.ts';
+import { ConversationHeader } from './ConversationHeader.tsx';
 import { ConversationPane } from './MessagesConversation.tsx';
 import {
   failureWords,
@@ -1550,6 +1549,12 @@ export function MessagesArea({
                 setLastFollowUp((was) => (was?.id === message.id ? null : was));
                 sentNew.current.delete(message.id);
                 setGone((was) => new Set(was).add(message.id));
+                const keepEditor = failure != null && current?.kind === 'compose';
+                const restoredSeed = keepEditor
+                  ? current.seed
+                  : returnToBox
+                    ? ++seed.current
+                    : undefined;
                 const returned: Extract<Pane, { kind: 'compose' }> = {
                   kind: 'compose',
                   who: draft?.who ?? (first == null ? whoOf(message) : followWho(first)),
@@ -1563,7 +1568,7 @@ export function MessagesArea({
                   invite,
                   ...(!invite && follows == null ? { rowId: message.id } : {}),
                   ...(draft?.listed === true ? { listed: true } : {}),
-                  ...(returnToBox ? { seed: ++seed.current } : {}),
+                  ...(restoredSeed == null ? {} : { seed: restoredSeed }),
                 };
                 if (follows != null) {
                   cancelledChecks.current.set(
@@ -1774,6 +1779,13 @@ function whenWords(at: string, timeZone: string): string {
     hourCycle: 'h23',
     timeZone,
   }).format(new Date(at));
+}
+
+/** A time on Who it reached: alone today, with its day and date on an earlier day, in the event's zone. */
+function reachWhen(at: string, now: Date, timeZone: string): string {
+  return wallDay(at, timeZone) === wallDay(now, timeZone)
+    ? timeWords(at, timeZone)
+    : sentWhen(at, timeZone);
 }
 
 function timeWords(at: string, timeZone: string): string {
@@ -2539,6 +2551,7 @@ function ComposePane({
 }) {
   const { t } = useTranslation();
   const readOnly = useReadOnlyRefusal('message', () => desk.focus('send'));
+  const [openedDraft, setOpenedDraft] = useState(first);
   const [who, setWho] = useState<Who>(first.who);
   useEffect(() => onWho?.(who), [who, onWho]);
   const [subject, setSubject] = useState(first.subject ?? '');
@@ -2579,6 +2592,25 @@ function ComposePane({
   const now = useServerNow();
   const sending = step.kind === 'sending' || later?.busy === true;
   const followsId = first.follows?.id ?? null;
+
+  if (openedDraft !== first) {
+    setOpenedDraft(first);
+    setWho(first.who);
+    setSubject(first.subject ?? '');
+    setMessage(first.body);
+    setChannels(first.channels ?? ['email']);
+    setCancelled(first.cancelled === true);
+    setFailure(first.failure ?? null);
+    setStep({ kind: 'write' });
+    setLater(null);
+    setWrong({});
+    setRefused(null);
+    setStopRefusals(0);
+  }
+
+  useLayoutEffect(() => {
+    checked.current++;
+  }, [first]);
 
   useLayoutEffect(() => {
     onWords?.({ who, subject, message, follows: followsId, sending, channels, cancelled, failure });
@@ -3157,13 +3189,11 @@ function ComposePane({
         )}
         <MessageField
           fieldRef={field}
-          first={messageSegments(message)}
+          wire={message}
           editable={step.kind === 'write' && !off}
           invalid={wrong.message != null}
           describedBy={wrong.message == null ? desk.whyOff : `${ids}-message`}
-          onChange={(segments) => {
-            const wire = messageWire(segments);
-
+          onChange={(wire) => {
             setMessage(wire);
             if (!hasMessageWords('', wire)) setFailure(null);
             fixed('message', { message: wire });
@@ -5128,14 +5158,11 @@ function MessagePane({
   return (
     <div className="mg-in">
       {!covered && (
-        <header className="mg-head">
-          <GroupMark size={44} />
-          <div className="mg-head-words">
-            <h2 tabIndex={-1} data-focus="heading">
-              {title}
-            </h2>
-            <p>{headWords(message, t)}</p>
-          </div>
+        <ConversationHeader
+          lead={<GroupMark size={44} />}
+          title={title}
+          line={headWords(message, t)}
+        >
           {desk.manage &&
             writingFollow == null &&
             mark != null &&
@@ -5152,7 +5179,7 @@ function MessagePane({
               </button>
             )}
           <PaneBell />
-        </header>
+        </ConversationHeader>
       )}
       {!covered && marking.failed != null && (
         <MessagesActionFailure
@@ -5716,16 +5743,13 @@ function HeldPane({
 
   return (
     <div className="mg-in is-reached">
-      <header className="mg-head">
-        <ClockMark eventId={event.id} size={44} />
-        <div className="mg-head-words">
-          <h2 tabIndex={-1} data-focus="heading">
-            {title}
-          </h2>
-          <p>{heldListLine(held, t)}</p>
-        </div>
+      <ConversationHeader
+        lead={<ClockMark eventId={event.id} size={44} />}
+        title={title}
+        line={heldListLine(held, t)}
+      >
         <PaneBell />
-      </header>
+      </ConversationHeader>
       <div className="mg-reached-body">
         <p className="mg-reached-line">{t('eventMessages.held.inOrder')}</p>
         <div className="mg-held-past">
@@ -6369,7 +6393,7 @@ function ReachedList({
                                 <strong>
                                   {t('eventMessages.who.markedToldLine', {
                                     who: told.by,
-                                    when: whenWords(told.at, desk.event.timeZone),
+                                    when: reachWhen(told.at, now, desk.event.timeZone),
                                   })}
                                 </strong>
                               </span>
@@ -6721,9 +6745,9 @@ function ReachedLine({
   const when =
     at == null || !timed
       ? null
-      : before || wallDay(at, timeZone) === wallDay(new Date(now), timeZone)
+      : before
         ? timeWords(at, timeZone)
-        : sentWhen(at, timeZone);
+        : reachWhen(at, new Date(now), timeZone);
   const lines = [
     why,
     when,
@@ -6830,18 +6854,13 @@ function AutomaticSentPane({
   }, [event.id, row.id, ask, refresh]);
 
   const head = (
-    <header className="mg-head">
-      <ClockMark eventId={event.id} size={44} />
-      <div className="mg-head-words">
-        <h2 tabIndex={-1} data-focus="heading">
-          {sentTitle(row.name, t)}
-        </h2>
-        <p>
-          {[...channelsWords(row.channels, t), sentWhen(row.sentAt, event.timeZone)].join(' · ')}
-        </p>
-      </div>
+    <ConversationHeader
+      lead={<ClockMark eventId={event.id} size={44} />}
+      title={sentTitle(row.name, t)}
+      line={[...channelsWords(row.channels, t), sentWhen(row.sentAt, event.timeZone)].join(' · ')}
+    >
       <PaneBell />
-    </header>
+    </ConversationHeader>
   );
   const what = (
     <p className="mg-reached-line">

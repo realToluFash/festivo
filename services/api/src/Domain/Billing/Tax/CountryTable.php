@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Tax;
 
+use App\Domain\Billing\Catalogue\Model\PlanCatalogue;
+use App\Domain\Billing\Catalogue\Model\PlanTerms;
 use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Tax\Model\CountryTerms;
 use App\Domain\Organisation\Regions;
+use App\Enum\Plan;
 use App\Enum\TaxName;
 use Psl\Dict;
 use Psl\Iter;
@@ -19,7 +22,15 @@ use UnexpectedValueException;
 /** The per-country table in `config/billing/countries.yaml` (sc-3940): a row is configuration ops review, and a country with none takes the default. */
 final readonly class CountryTable
 {
+    private const array EEA = [
+        'AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'HU', 'IE',
+        'IS', 'IT', 'LI', 'LT', 'LU', 'LV', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK',
+    ];
+
     private CountryTerms $default;
+
+    /** @var array<string, 'B'|'C'> */
+    private array $tiers;
 
     /** @var array<string, CountryTerms> */
     private array $countries;
@@ -38,6 +49,10 @@ final readonly class CountryTable
         $table = Type\shape([
             'default' => $row,
             'countries' => Type\dict(Type\string(), $row),
+            'tiers' => Type\shape([
+                'B' => Type\vec(Type\string()),
+                'C' => Type\vec(Type\string()),
+            ]),
         ])->coerce(Yaml::parseFile($path));
 
         foreach ($table['countries'] as $code => $_) {
@@ -56,11 +71,49 @@ final readonly class CountryTable
 
         $this->default = $terms($table['default']);
         $this->countries = Dict\map($table['countries'], $terms);
+        $tiers = [];
+
+        foreach ($table['tiers'] as $tier => $codes) {
+            foreach ($codes as $code) {
+                $country = $this->of($code);
+
+                if (!Regions::isCountry($code) || Iter\contains(self::EEA, $code) || !$country->sold
+                    || 'USD' !== $country->currency || isset($tiers[$code])
+                ) {
+                    throw new UnexpectedValueException('The country table cannot place ' . $code . ' in tier ' . $tier . '.');
+                }
+
+                $tiers[$code] = $tier;
+            }
+        }
+
+        $this->tiers = $tiers;
     }
 
     public function of(string $countryCode): CountryTerms
     {
         return $this->countries[$countryCode] ?? $this->default;
+    }
+
+    public function planPrice(PlanTerms $plan, string $countryCode, ?string $currency = null, ?PlanCatalogue $offered = null): ?Price
+    {
+        $country = $this->of($countryCode);
+
+        if (!$country->sold) {
+            return null;
+        }
+
+        $currency ??= $country->currency;
+
+        $tier = $this->tiers[$countryCode] ?? null;
+
+        if ('USD' === $currency && null !== $tier && Iter\contains([Plan::Solo, Plan::Agency], $plan->plan)) {
+            $tierPrice = ($offered?->plan($plan->plan) ?? $plan)->tierPrice($tier);
+
+            return $tierPrice ?? $plan->price($currency);
+        }
+
+        return $plan->price($currency);
     }
 
     /** @return list<string> every country whose row offers a tax ID */

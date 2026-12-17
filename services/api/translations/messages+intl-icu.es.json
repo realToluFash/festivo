@@ -856,6 +856,7 @@
     "guest_message.notice.link": "{label}: {url}",
     "guest_message.notice.from": "{organisation} vía Soirely",
     "guest_message.notice.footer": "Para responder a {hosts}, hágalo desde su página. Este correo no admite respuestas.",
+    "guest_message.notice.page_reply": "Para responder a {hosts}, hágalo desde su página.",
     "guest_message.notice.unsubscribe_label": "Dejar de recibir correos de {organisation}",
     "validation.guest_message_later_required": "Elija cuándo enviarlo.",
     "validation.guest_message_later_too_soon": "Elija una hora dentro de {count, plural, one {{count, number, ::group-auto} minuto} many {{count, number, ::group-auto} de minutos} other {{count, number, ::group-auto} minutos}} como mínimo.",

@@ -278,7 +278,6 @@ export const say = {
   where: (where: string, text: string) => `${where} · ${text}`,
   automaticRow: (name: string) => `Automatic · ${name}`,
   notReached: (count: number) => `Not reached · ${count}`,
-  didntGetIt: (count: number) => `${count} people didn’t get it`,
   doneBy: (name: string, time: string) =>
     `Done by ${name} at ${time}. It comes back to Needs you if they write again.`,
   doneByShort: (name: string) => `Done by ${name}`,

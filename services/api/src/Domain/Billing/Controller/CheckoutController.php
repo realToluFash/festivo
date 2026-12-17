@@ -80,7 +80,8 @@ final readonly class CheckoutController
         }
 
         $terms = $catalogue->plan($target);
-        $price = $terms->price($subscription->getBillingAccount()->getCurrency());
+        $account = $subscription->getBillingAccount();
+        $price = $this->countryTable->planPrice($terms, $account->getCountryCode(), $account->getCurrency());
 
         if (PlanSales::SelfServe !== $terms->sales) {
             throw new ApiException(ErrorCode::PlanSoldByContract, 'billing.plan_sold_by_contract');

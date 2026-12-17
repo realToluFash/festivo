@@ -5724,6 +5724,8 @@
     "hasNotAgreedWhatsApp": "Has not agreed to WhatsApp",
     "hasUsNumber": "Has a US number",
     "stoppedWhatsApp": "Stopped WhatsApp",
+    "textedStop": "Texted STOP",
+    "textedStopOn": "Texted STOP on {{date}} at {{time}}. Texting START brings texts back.",
     "smsStoppedTexts": "Stopped texts",
     "smsIsOff": "SMS is off",
     "heldForCredits": "Held: waiting for credits",

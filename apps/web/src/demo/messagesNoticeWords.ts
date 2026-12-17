@@ -15,8 +15,9 @@ export const NW = {
   whatsAppWaitsUntil: 'This WhatsApp message waits until {{time}}, their time.',
   textWaitsUntil: 'This text waits until {{time}}, their time.',
   waitingUntil: 'Waiting until {{time}}, their time',
-  stoppedTexts: '{{guest}} stopped texts',
-  startedTexts: '{{guest}} started texts again',
+  stoppedTexts: '{{guest}} stopped receiving SMS',
+  startedTexts: '{{guest}} started receiving SMS again',
+  textedStop: 'Texted STOP',
   stoppedWhatsApp: '{{guest}} stopped WhatsApp',
   attachmentsNotKept_one: '{{count, number}} attachment not kept',
   attachmentsNotKept_other: '{{count, number}} attachments not kept',
@@ -52,4 +53,6 @@ export const NW = {
   cannotTellNoName: 'Your answer goes on their page. Soirely cannot tell them by {{channel}}.',
   couldNotMatch: 'Soirely could not match this sender to a guest.',
   today: 'Today',
+  changeGuestFr: 'Changer d’invité',
+  markAsDoneFr: 'Marquer comme terminée',
 } as const;

@@ -191,6 +191,11 @@ final readonly class GuestSuppressions
         return Dict\filter_nulls(Dict\map($byHash, static fn (string $hash): ?GuestSuppressionReason => $kept[$hash] ?? null));
     }
 
+    public function textedStopAt(Uuid $organisation, string $number): ?DateTimeImmutable
+    {
+        return $this->stoppedEverywhereSince($organisation, GuestChannel::Texts, $this->hashOf($number));
+    }
+
     private function stoppedEverywhereSince(Uuid $organisation, GuestChannel $channel, string $hash): ?DateTimeImmutable
     {
         if (GuestChannel::Texts !== $channel) {

@@ -99,6 +99,7 @@ import { lastSayMs, saidInFullMs } from '../kit/readOut.ts';
 import { tokens } from '../theme/tokens.ts';
 import { useTwoFactorStanding } from '../twoFactorStanding.ts';
 import { BellButton, BellInPane } from './BellButton.tsx';
+import { EventHeaderRow, FrameBack } from './EventHeaderRow.tsx';
 import { SearchAndBell } from './SearchButton.tsx';
 import { SEARCH_HREF, searchOffered } from '../kit/searchLinks.ts';
 import { CreateWalkWindow, type WalkOpening, deviceNow } from './CreateWalkWindow.tsx';
@@ -141,8 +142,8 @@ import { stripRest } from './stripRest.ts';
 import { holdLastWords, moveThenLetNoticeGo, ReadsAloud, useReadOut } from './ReadOut.tsx';
 import { Row, RowList, TextAction } from './SummaryRows.tsx';
 import { OutsideEventsGroup, YourOrganisationsGroup } from './OutsideRows.tsx';
-import { Back, NameOrBack, useBackWord } from './SettingsParts.tsx';
-import { BesideBack, EventBackSlot, shownBeside, type BesideBackNode } from './BesideBack.tsx';
+import { useBackWord } from './SettingsParts.tsx';
+import { BesideBack, shownBeside, type BesideBackNode } from './BesideBack.tsx';
 import { BodyTop, SETTLED_MS, useFocusOnAnswer, useWindowOrigin } from './Screen.tsx';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { type TextHandle, Text, TitleCap } from './Text.tsx';
@@ -1365,7 +1366,6 @@ function FrameHeader({
   const { width, height } = useLayout();
   const titleSize = frameTitleSize(kind !== 'phone', Math.min(width, height));
   const tabs = useFrameTabs(current, organisation);
-  const assistant = useEventAssistant();
 
   if (kind === 'tabletLandscape' && paused) {
     return (
@@ -1464,14 +1464,7 @@ function FrameHeader({
   }
 
   const eventBackAndBell = (
-    <View style={styles.titleRow}>
-      <EventBackSlot assistantVisible={assistant != null && !assistant.off} beside={besideBack}>
-        {back != null && !backHidden ? (
-          <FrameBack back={back} cap={cap} besideShown={shownBeside(besideBack)} />
-        ) : null}
-      </EventBackSlot>
-      <BellButton />
-    </View>
+    <EventHeaderRow back={backHidden ? undefined : back} cap={cap} beside={besideBack} />
   );
 
   // Inside an event upright, the demo's EventFrame top in every phase and while loading: ‹ and the bell in one row, the assistant's unavailable line under it, then the area pills, no organisation pill (sc-30413, sc-3983).
@@ -1600,39 +1593,6 @@ function WayBackToNoneButton({
     <View style={kind === 'tabletPortrait' ? styles.noneBackUpright : styles.noneBackSide}>
       {back}
     </View>
-  );
-}
-
-/** The frame's Back pill over a page title draws no larger than the title, as on the signed-out screens (sc-67471). */
-function FrameBack({
-  back,
-  cap,
-  besideShown,
-}: {
-  back: NonNullable<FrameHeaderProps['back']>;
-  cap: number | null;
-  besideShown: boolean;
-}) {
-  return (
-    <TitleCap.Provider value={cap}>
-      {back.orBack != null ? (
-        <NameOrBack
-          place={back.orBack.place}
-          plain={back.orBack.plain}
-          onPress={back.onPress}
-          besideShown={besideShown}
-          testID="frame.back"
-        />
-      ) : (
-        <Back
-          label={back.label}
-          onPress={back.onPress}
-          off={back.off}
-          besideShown={besideShown}
-          testID="frame.back"
-        />
-      )}
-    </TitleCap.Provider>
   );
 }
 
