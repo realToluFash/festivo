@@ -5127,6 +5127,9 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
       if (this.matches('.gs-card-inner .desk-step')) {
         return new DOMRect(10, top + 18 + headingHeight + 13, 110, 44);
       }
+      if (target === '.gs-none' && this.matches('.gs-none h2')) {
+        return new DOMRect(10, top, 280, headingHeight);
+      }
       if (this.matches(target)) return new DOMRect(10, top, 300, content.height);
 
       return new DOMRect();
@@ -5237,33 +5240,63 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     expect(scrollBy).toHaveBeenCalledTimes(1);
   });
 
-  it('reveals the top of No guests match above the dock after removing the last group match', async () => {
-    const groupedKemi = { ...KEMI, group: { id: BRIDE.id, name: BRIDE.name } };
-    let listed = { ...listOf([NGOZI, AMAKA, groupedKemi]), groups: [BRIDE] };
-    await selecting({
-      'GET /api/events/ev_1/guests': () => json(listed),
-      'POST /api/events/ev_1/guests/removals': () => {
-        listed = { ...listOf([NGOZI, AMAKA]), groups: [BRIDE] };
+  it.each([
+    { locale: 'en', height: 101, headingHeight: 24, name: 'No guests match', clear: 'Clear' },
+    {
+      locale: 'fr',
+      height: 123,
+      headingHeight: 47,
+      name: 'Aucun invité ne correspond',
+      clear: 'Effacer',
+    },
+    {
+      locale: 'pt',
+      height: 123,
+      headingHeight: 47,
+      name: 'Nenhum convidado corresponde',
+      clear: 'Limpar',
+    },
+  ])(
+    'reveals the full $locale No guests match heading in a $height px panel above the dock',
+    async ({ locale, height, headingHeight, name, clear }) => {
+      const groupedKemi = { ...KEMI, group: { id: BRIDE.id, name: BRIDE.name } };
+      let listed = { ...listOf([NGOZI, AMAKA, groupedKemi]), groups: [BRIDE] };
+      await selecting({
+        'GET /api/events/ev_1/guests': () => json(listed),
+        'POST /api/events/ev_1/guests/removals': () => {
+          listed = { ...listOf([NGOZI, AMAKA]), groups: [BRIDE] };
 
-        return json({ removal: 'rm_1', guests: 1, companions: 0, gone: 0 });
-      },
-    });
-    fireEvent.click(
-      within(screen.getByRole('group', { name: 'Groups' })).getByRole('button', {
-        name: BRIDE.name,
-      }),
-    );
-    const confirm = await confirmRemoval('Select the 1 shown', 1);
-    const { dockTop, scrollBy } = removalLayout('.gs-none', { top: -51.875, height: 52 });
+          return json({ removal: 'rm_1', guests: 1, companions: 0, gone: 0 });
+        },
+      });
+      fireEvent.click(
+        within(screen.getByRole('group', { name: 'Groups' })).getByRole('button', {
+          name: BRIDE.name,
+        }),
+      );
+      const confirm = await confirmRemoval('Select the 1 shown', 1);
+      const { dockTop, scrollBy } = removalLayout(
+        '.gs-none',
+        { top: 0.125 - height, height },
+        true,
+        headingHeight,
+      );
 
-    fireEvent.click(confirm);
-    const heading = await screen.findByRole('heading', { name: 'No guests match' });
-    const panel = heading.closest('.gs-none')!;
-    const { top } = panel.getBoundingClientRect();
-    expect(top).toBeGreaterThanOrEqual(0);
-    expect(top).toBeLessThan(dockTop);
-    expect(scrollBy).toHaveBeenCalledTimes(1);
-  });
+      try {
+        await act(() => i18next.changeLanguage(locale));
+        fireEvent.click(confirm);
+        const heading = await screen.findByRole('heading', { name });
+        const panel = heading.closest<HTMLElement>('.gs-none')!;
+        expect(panel.getBoundingClientRect().top).toBe(0);
+        expect(heading.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+        expect(heading.getBoundingClientRect().bottom).toBeLessThanOrEqual(dockTop);
+        expect(within(panel).getByRole('button', { name: clear })).toBeDefined();
+        expect(scrollBy).toHaveBeenCalledTimes(1);
+      } finally {
+        await act(() => i18next.changeLanguage('en'));
+      }
+    },
+  );
 
   it('gives each guest’s row a box, none to a companion’s, and counts only those shown in Select all', async () => {
     await selecting();
