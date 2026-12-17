@@ -2,11 +2,13 @@ import {
   LOCALES,
   type Translate,
   callingCode,
+  companionNameOrNull,
   companionShown,
   compareGuestNames,
   emailProblem,
   eventAllows,
   eventPhase,
+  namedCount,
 } from '@soirely/domain';
 
 import { CLOCKS, EVENT_WORDS, type SampleEvent, cardOf, localDay, sampleEvent } from './events.ts';
@@ -1203,7 +1205,7 @@ export function valuesOf(one: Guest | null): Values {
     companions:
       one?.companions.map((companion) => ({
         id: companion.id,
-        name: companion.erased === true ? '' : (companion.name ?? ''),
+        name: companionNameOrNull({ ...companion, fullName: companion.name }) ?? '',
         needs: companion.needs ?? NO_NEEDS,
         ...(companion.erased === true ? { erased: true } : {}),
       })) ?? [],
@@ -1272,9 +1274,7 @@ function groupOfPick(one: Guest, pick: GroupPick | undefined): Guest {
 
 /** Named means the companion still has a name: an erased place counts in the places, never as named (sc-184191). The row, the details and Edit all count this way (sc-185659). */
 export function namedIn(companions: readonly { name: string | null; erased?: boolean }[]): number {
-  return companions.filter(
-    (companion) => companion.erased !== true && (companion.name ?? '').trim() !== '',
-  ).length;
+  return namedCount(companions.map((one) => companionNameOrNull({ ...one, fullName: one.name })));
 }
 
 export function namedOf(one: Guest): number {

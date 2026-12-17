@@ -165,6 +165,16 @@ export function countries(locale: string): readonly Country[] {
   return countryChoices(locale);
 }
 
+type ListHeights = { header: number; heading: number; row: number; list: number };
+
+// A partial row at the scroll offset would be cut by the pinned heading.
+export function offsetToPick({ header, heading, row, list }: ListHeights, index: number): number {
+  const middle = heading + index * row + row / 2;
+  const rowsAbove = Math.round((middle - list / 2) / row);
+
+  return rowsAbove <= 0 ? 0 : header + rowsAbove * row;
+}
+
 export function countryName(code: string | null, locale: string): string | null {
   if (code == null) return null;
 
