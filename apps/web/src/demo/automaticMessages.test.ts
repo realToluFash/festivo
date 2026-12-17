@@ -572,7 +572,7 @@ describe('Reminders to answer by WhatsApp (sc-181859)', () => {
       credits: 'About 2 credits',
     });
     expect(row.savedAsk).toBe(
-      'The reminder requested by 1 guest is still scheduled for Saturday, Dec 5.',
+      'The reminder requested by 1 guest is still scheduled for Saturday 5 Dec.',
     );
     expect(rowOf(seed('oneOff'), 'reminders').whatsApp).toBeNull();
   });

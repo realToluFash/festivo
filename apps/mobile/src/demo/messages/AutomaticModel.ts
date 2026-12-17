@@ -430,16 +430,14 @@ function waPlural(
   });
 }
 
-/** A saved ask's date, its weekday in the locale, in the event's own days, with no article or preposition before it. */
+/** A saved ask's date, its weekday in the locale, in the event's own days, with no article or preposition before it; English reads en-GB, Saturday 5 Dec (l10n #188804). */
 export function savedAskDay(day: string, lang?: WaLang): string {
-  return lang == null
-    ? dayWords(day)
-    : new Intl.DateTimeFormat(WA_LOCALE[lang], {
-        weekday: 'long',
-        month: 'long',
-        day: 'numeric',
-        timeZone: 'UTC',
-      }).format(new Date(`${day}T00:00:00Z`));
+  return new Intl.DateTimeFormat(lang == null ? 'en-GB' : WA_LOCALE[lang], {
+    weekday: 'long',
+    month: lang == null ? 'short' : 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
 }
 
 /** The notice under Reminders to answer while it is off and a saved ask is still due, for the guests due that date. */

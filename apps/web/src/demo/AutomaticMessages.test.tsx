@@ -655,7 +655,7 @@ describe('Reminders to answer by WhatsApp (sc-181859)', () => {
     expect(toggle('Reminders to answer').getAttribute('aria-checked')).toBe('false');
     expect(screen.queryByRole('switch', { name: 'Also by SMS' })).toBeNull();
     expect(
-      screen.getByText('The reminder requested by 1 guest is still scheduled for Saturday, Dec 5.'),
+      screen.getByText('The reminder requested by 1 guest is still scheduled for Saturday 5 Dec.'),
     ).toBeTruthy();
     expect(figure()).toBe('About 2 credits');
     fireEvent.click(whatsApp());

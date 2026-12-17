@@ -623,7 +623,7 @@ describe('Reminders to answer by WhatsApp (sc-181859)', () => {
       words,
     });
     expect(row.savedAsk).toBe(
-      'The reminder requested by 1 guest is still scheduled for Saturday, Dec 5.',
+      'The reminder requested by 1 guest is still scheduled for Saturday 5 Dec.',
     );
     expect(pressWhatsApp(seed('remindersFollowUp')).remindersWhatsApp).toBe(false);
     expect(rowOf(seed('oneOff'), 'reminders').whatsApp).toBeNull();
@@ -633,10 +633,10 @@ describe('Reminders to answer by WhatsApp (sc-181859)', () => {
   it('words the saved ask in l10n’s plural family, the count in the locale and the date with its weekday (#188609)', () => {
     expect(savedAskWords(0, '2026-12-05')).toBeNull();
     expect(savedAskWords(2, '2026-12-05')).toBe(
-      'The reminder requested by 2 guests is still scheduled for Saturday, Dec 5.',
+      'The reminder requested by 2 guests is still scheduled for Saturday 5 Dec.',
     );
     expect(savedAskWords(1_000_000, '2026-12-05')).toBe(
-      'The reminder requested by 1,000,000 guests is still scheduled for Saturday, Dec 5.',
+      'The reminder requested by 1,000,000 guests is still scheduled for Saturday 5 Dec.',
     );
     expect(savedAskWords(1, '2026-12-05', 'es')).toBe(
       'El recordatorio que pidió 1 invitado sigue previsto para el sábado, 5 de diciembre.',
