@@ -11,8 +11,6 @@ import {
   formatEventClock,
   formatEventDate,
   formatEventMoment,
-  messageSegments,
-  messageWire,
   numberFormat,
 } from '@soirely/domain';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
@@ -790,12 +788,12 @@ export function EditBox({
         </div>
         <MessageField
           fieldRef={field}
-          first={messageSegments(words)}
+          wire={words}
           editable
           invalid={wrong != null}
           describedBy={wrong == null ? undefined : `${ids}-wrong`}
-          onChange={(segments) => {
-            setWords(messageWire(segments));
+          onChange={(wire) => {
+            setWords(wire);
             setWrong(null);
           }}
           onKeyDown={keys}

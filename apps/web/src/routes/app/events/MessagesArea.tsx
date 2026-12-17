@@ -72,8 +72,6 @@ import {
   followUpRecipientCount,
   listFormat,
   messageDayAt,
-  messageSegments,
-  messageWire,
   notSentKey,
   notSentOnKey,
   legendOrder,
@@ -1550,6 +1548,12 @@ export function MessagesArea({
                 setLastFollowUp((was) => (was?.id === message.id ? null : was));
                 sentNew.current.delete(message.id);
                 setGone((was) => new Set(was).add(message.id));
+                const keepEditor = failure != null && current?.kind === 'compose';
+                const restoredSeed = keepEditor
+                  ? current.seed
+                  : returnToBox
+                    ? ++seed.current
+                    : undefined;
                 const returned: Extract<Pane, { kind: 'compose' }> = {
                   kind: 'compose',
                   who: draft?.who ?? (first == null ? whoOf(message) : followWho(first)),
@@ -1563,7 +1567,7 @@ export function MessagesArea({
                   invite,
                   ...(!invite && follows == null ? { rowId: message.id } : {}),
                   ...(draft?.listed === true ? { listed: true } : {}),
-                  ...(returnToBox ? { seed: ++seed.current } : {}),
+                  ...(restoredSeed == null ? {} : { seed: restoredSeed }),
                 };
                 if (follows != null) {
                   cancelledChecks.current.set(
@@ -2539,6 +2543,7 @@ function ComposePane({
 }) {
   const { t } = useTranslation();
   const readOnly = useReadOnlyRefusal('message', () => desk.focus('send'));
+  const [openedDraft, setOpenedDraft] = useState(first);
   const [who, setWho] = useState<Who>(first.who);
   useEffect(() => onWho?.(who), [who, onWho]);
   const [subject, setSubject] = useState(first.subject ?? '');
@@ -2579,6 +2584,25 @@ function ComposePane({
   const now = useServerNow();
   const sending = step.kind === 'sending' || later?.busy === true;
   const followsId = first.follows?.id ?? null;
+
+  if (openedDraft !== first) {
+    setOpenedDraft(first);
+    setWho(first.who);
+    setSubject(first.subject ?? '');
+    setMessage(first.body);
+    setChannels(first.channels ?? ['email']);
+    setCancelled(first.cancelled === true);
+    setFailure(first.failure ?? null);
+    setStep({ kind: 'write' });
+    setLater(null);
+    setWrong({});
+    setRefused(null);
+    setStopRefusals(0);
+  }
+
+  useLayoutEffect(() => {
+    checked.current++;
+  }, [first]);
 
   useLayoutEffect(() => {
     onWords?.({ who, subject, message, follows: followsId, sending, channels, cancelled, failure });
@@ -3157,13 +3181,11 @@ function ComposePane({
         )}
         <MessageField
           fieldRef={field}
-          first={messageSegments(message)}
+          wire={message}
           editable={step.kind === 'write' && !off}
           invalid={wrong.message != null}
           describedBy={wrong.message == null ? desk.whyOff : `${ids}-message`}
-          onChange={(segments) => {
-            const wire = messageWire(segments);
-
+          onChange={(wire) => {
             setMessage(wire);
             if (!hasMessageWords('', wire)) setFailure(null);
             fixed('message', { message: wire });

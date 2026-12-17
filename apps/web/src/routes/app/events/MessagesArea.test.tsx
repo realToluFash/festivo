@@ -1667,6 +1667,8 @@ describe('Messages at a desk (sc-3942)', () => {
           return;
         }
 
+        const editor = screen.getByRole('textbox', { name: 'Message' });
+        editor.focus();
         answerCancel?.();
         const cancelled = await within(conversation).findByText(cancelledWords);
         const beside = within(conversation).getByText(failure);
@@ -1678,6 +1680,7 @@ describe('Messages at a desk (sc-3942)', () => {
         expect(beside.getAttribute('aria-live')).toBeNull();
         expect(within(conversation).queryByRole('button', { name: 'Try again' })).toBeNull();
         const box = screen.getByRole('textbox', { name: 'Message' });
+        expect(box).toBe(editor);
         expect(box.textContent).toBe('Gates open at six\n\nParking is round the back');
         await waitFor(() => expect(document.activeElement).toBe(box));
         expect(sent.filter(({ line }) => line === 'POST /api/events/ev_1/messages')).toHaveLength(
