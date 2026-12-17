@@ -32,7 +32,7 @@ import { tabBarFit } from '../../components/bodyEdges.ts';
 import { frameTitleSize, wordsIn } from '../../layout/textSize.ts';
 import { eventBarLabelSize, eventBarStart } from './eventBarSize.ts';
 import { statusFits } from '../../layout/titleFit.ts';
-import { AssistantRows, assistantGoesUnder, widthOf } from '../../components/AssistantRows.tsx';
+import { AssistantRows, widthOf } from '../../components/AssistantRows.tsx';
 import {
   SidebarBack,
   SidebarColumn,
@@ -65,6 +65,8 @@ import { RunBar } from '../assistant/RunningOrder.tsx';
 import { useSeatAssist } from '../assistant/SeatProposal.tsx';
 import { SP } from '../assistant/seatProposal.ts';
 import { type FrameIn, formOf } from '../assistant/assistantModel.ts';
+import { assistantUnderAt } from './assistantRow.ts';
+import { type FrameKey, frameWordOf } from './frameWords.ts';
 import { useTranslation } from 'react-i18next';
 
 const PANE_SIDE = 30;
@@ -74,15 +76,12 @@ const PHONE_BAR: readonly (readonly [string, GlyphName, AreaKey | 'more'])[] = [
   [W.more, 'dots', 'more'],
 ];
 
-/** An area's name, or More, as the navigation shows it in the frame's locale: main's English, or the catalogue's (sc-3983, qa3's #187391). */
-export function useFrameWord(): (key: AreaKey | 'more') => string {
+/** The frame's navigation words in its locale (sc-3983, qa3's #187391). */
+export function useFrameWord(): (key: FrameKey) => string {
   const { i18n } = useTranslation();
   const frameIn: FrameIn = useAssistant()?.titleIn ?? 'en';
 
-  if (frameIn === 'en') return (key) => (key === 'more' ? W.more : AREA_WORDS[key]);
-  const t = i18n.getFixedT(frameIn);
-
-  return (key) => t(`eventNav.${key}`);
+  return frameWordOf(frameIn, frameIn === 'en' ? String : i18n.getFixedT(frameIn));
 }
 
 export function backToEvents(): void {
@@ -215,7 +214,7 @@ export function EventFrame({
   const frameWord = useFrameWord();
   const [room, setRoom] = useState(0);
   const [backWidth, setBackWidth] = useState(0);
-  const [assistantWidth, setAssistantWidth] = useState(0);
+  const [assistantDrawn, setAssistantDrawn] = useState({ width: 0, ownRow: false });
   const seatPending = (useSeatAssist()?.people ?? 0) > 0;
   const form = assistant == null ? null : formOf(shell.layout);
   const areas = {
@@ -341,7 +340,7 @@ export function EventFrame({
       : phone && area !== 'overview'
         ? { label: frameWord('overview'), onPress: () => onArea('overview') }
         : behind == null
-          ? { label: W.backToEvents, onPress: backToEvents }
+          ? { label: frameWord('events'), onPress: backToEvents }
           : null);
   const backNode = (drawn: boolean) =>
     back == null && behind != null ? (
@@ -369,11 +368,12 @@ export function EventFrame({
   const assistantUnder =
     assistant != null &&
     !assistant.off &&
-    assistantGoesUnder({
+    assistantUnderAt({
       room,
       sides: phone ? tokens.spaceXxl : tokens.space5xl,
       back: backWidth,
-      assistant: assistantWidth,
+      measured: assistantDrawn.width,
+      ownRow: assistantDrawn.ownRow,
     });
   const bell = <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />;
   const top = (ends: ReactNode) => (
@@ -415,7 +415,13 @@ export function EventFrame({
           bell={bell}
           assistant={<AssistantButton assistant={assistant} ownRow={assistantUnder} />}
           inset={phone ? styles.unavailablePhone : styles.unavailableUpright}
-          onAssistantWidth={widthOf(setAssistantWidth)}
+          onAssistantWidth={widthOf((width) =>
+            setAssistantDrawn((now) =>
+              now.width === width && now.ownRow === assistantUnder
+                ? now
+                : { width, ownRow: assistantUnder },
+            ),
+          )}
         />
       )}
       {assistant != null && (
@@ -557,13 +563,14 @@ function MoreSheet({
 }) {
   const opener = useRef<ViewInstance>(null);
   const insets = useSafeAreaInsets();
+  const frameWord = useFrameWord();
 
   return (
     <Sheet
       open={open}
       onClose={onClose}
       opener={opener}
-      scrimLabel={W.closeMore}
+      scrimLabel={frameWord('closeMore')}
       testID="event.more"
     >
       <View style={[styles.more, { paddingBottom: Math.max(MORE_FOOT - insets.bottom, 0) }]}>
@@ -574,13 +581,13 @@ function MoreSheet({
             accessibilityRole="header"
             style={[styles.grow, styles.moreTitle]}
           >
-            {W.more}
+            {frameWord('more')}
           </Text>
           <Pressable
             onPress={onClose}
             style={({ pressed }) => [styles.close, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel={W.closeMore}
+            accessibilityLabel={frameWord('closeMore')}
             testID="event.more.close"
           >
             <Glyph name="x" size={18} ink={tokens.colorInk} weight={2.4} />
@@ -593,7 +600,7 @@ function MoreSheet({
             selected: one === area,
             row: (
               <Row
-                title={AREA_WORDS[one]}
+                title={frameWord(one)}
                 lead={<MoreGlyph name={AREA_GLYPH[one]} on={one === area} />}
                 opens
                 selected={one === area}
@@ -724,6 +731,7 @@ function AreaPills({
   without: AreaKey | undefined;
 }) {
   const strip = useRef<ScrollViewInstance>(null);
+  const frameWord = useFrameWord();
   const ends = useRef<Partial<Record<AreaKey, number>>>({});
   const shown = useRef(0);
   const content = useRef(0);
@@ -773,12 +781,12 @@ function AreaPills({
               style={[areaTrack.tab, on && areaTrack.on]}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={counted ? badge.name : AREA_WORDS[one]}
+              accessibilityLabel={counted ? badge.name : frameWord(one)}
               testID={`event.area.${one}`}
             >
               <Glyph name={AREA_GLYPH[one]} size={18} ink={ink} />
               <Text size={15} weight="semibold" accessible={false} style={{ color: ink }}>
-                {AREA_WORDS[one]}
+                {frameWord(one)}
               </Text>
               {counted && (
                 <Text
@@ -817,13 +825,14 @@ function EventSidebar({
   loading: boolean;
 }) {
   const shell = useShell();
+  const frameWord = useFrameWord();
   return (
     <TodayShellProvider value={{ ...demoShell(shell.tell), person: shell.looking }}>
       <SidebarColumn>
         <SidebarHead search={false} />
         <SidebarBack
-          label={W.events}
-          heard={`Back to ${W.events}`}
+          label={frameWord('events')}
+          heard={frameWord('backToEvents')}
           onPress={backToEvents}
           testID="event.side.back"
         />
@@ -835,7 +844,7 @@ function EventSidebar({
             ) : (
               <SidebarPlace
                 key={one}
-                label={AREA_WORDS[one]}
+                label={frameWord(one)}
                 glyph={AREA_GLYPH[one]}
                 on={one === area}
                 onPress={() => onArea(one)}
