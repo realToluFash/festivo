@@ -1,4 +1,4 @@
-# Run on the iPhone QA harness with a sent message FIRST in test event EV.
+# Run on the iPhone QA harness with a sent message FIRST in test event EV. CANCEL_AT is Cancel's point (89%,74% on the iPhone 17 Pro with the keyboard up).
 # Cancel is tapped by point: tapOn by id takes 7 to 9 s while the countdown animates.
 appId: host.exp.Exponent
 ---
@@ -35,10 +35,12 @@ appId: host.exp.Exponent
     visible: '(Sending in|Envío en|Envoi dans|Envio dentro de) 1…'
     timeout: 15000
 - tapOn:
-    point: '89%,74%'
+    point: ${CANCEL_AT}
     retryTapIfNoChange: false
     waitToSettleTimeoutMs: 100
 - extendedWaitUntil:
-    visible: '.*Cancel point.*'
+    visible:
+      id: messages.body
+      text: '.*${output.followUp}'
     timeout: 5000
 - takeScreenshot: a5-words-back
