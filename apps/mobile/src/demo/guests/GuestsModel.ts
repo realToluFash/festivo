@@ -66,6 +66,8 @@ export const LIST_STATES = [
   'draft',
   'draftPast',
   'draftPastReader',
+  'draftLoading',
+  'draftLoadingFr',
   'paused',
   'emptyDraft',
   'emptyDraftViewer',
@@ -491,6 +493,7 @@ const PHASE_LINE: Record<Phase, string> = {
 
 export function eventOf(state: GuestsState | null): string {
   if (state === 'draft' || state === 'paused') return OWN_SAMPLE[state];
+  if (draftNoticeOf(state) != null) return OWN_SAMPLE.draft;
   if (state === 'remindPaused') return OWN_SAMPLE.paused;
   if (isIn(PAST_DRAFT_STATES, state)) return PAST_DRAFT;
   if (state === 'draftLink' || state === 'pausedLink') return OWN_SAMPLE[LINK_PHASE[state]];
@@ -1858,6 +1861,13 @@ export function titleRowOf(state: GuestsState | null): { locale: 'en' | 'pt'; ex
   };
 }
 
+/** sc-185025: a Draft's notice above the list while it loads, as the app draws it, in English or in French. */
+export function draftNoticeOf(state: GuestsState | null): { locale: 'en' | 'fr' } | null {
+  if (state === 'draftLoading') return { locale: 'en' };
+  if (state === 'draftLoadingFr') return { locale: 'fr' };
+  return null;
+}
+
 /** Whether Refreshing… is held on screen, as a cold or warm reload of a loaded list shows it (sc-71821). */
 export function refreshingAt(state: GuestsState | null): boolean {
   return state === 'refreshing' || state === 'refreshingPt';
@@ -1906,6 +1916,8 @@ export function areaStart(state: GuestsState | null): AreaStart {
     case 'changedFailed':
       return { ...base, looked: null, changeFails: 'failed' };
     case 'loading':
+    case 'draftLoading':
+    case 'draftLoadingFr':
       return { ...base, phase: 'loading' };
     case 'failed':
       return { ...base, phase: 'failed' };

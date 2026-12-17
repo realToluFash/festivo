@@ -60,6 +60,14 @@ const GUESTS: Record<GuestsState, Board> = {
     'a Draft whose end has passed, Can view',
     'sc-111057: someone who can edit this event can change its dates, and no button',
   ],
+  draftLoading: [
+    'a Draft while the list loads',
+    'sc-185025: the circle beside the first line of Guests can’t be invited…, Make live under it from the accessibility sizes',
+  ],
+  draftLoadingFr: [
+    'a Draft while the list loads, in French',
+    'sc-185025: Invités, and « Vous ne pourrez inviter personne… » wrapping between words beside its circle, Publier under it',
+  ],
   paused: ['a Paused event', 'The card says why nobody new can be invited'],
   emptyDraft: ['first time on a Draft', 'Draft, No guests yet, the line, Add guest and Make live'],
   emptyDraftViewer: ['first time on a Draft, Can view', 'Draft, No guests yet and the line alone'],
