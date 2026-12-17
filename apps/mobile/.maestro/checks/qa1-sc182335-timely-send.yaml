@@ -1,0 +1,31 @@
+# sc-182335 (qa1): a timely Cancel (its 204 not held) restores TAGA with the banner; Send on the restored follow-up opens the check for FIRST's chosen guests and sends.
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY + '/__qa/holds/')}
+---
+- runFlow:
+    file: qa1-sc182335-cancel-first.yaml
+    env:
+      SPEC: '0'
+      NAME: timely
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.cancelledBack}}'
+    timeout: 10000
+- assertVisible:
+    id: messages.body
+    text: '${TAGA}'
+- takeScreenshot: timely-restored-phone-product
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- assertVisible:
+    id: messages.check.go
+- takeScreenshot: timely-check-phone-product
+- tapOn:
+    id: messages.check.go
+- evalScript: ${(function(){for(var i=0;i<3;i++){http.get(PROXY + '/__qa/sleep/5000')}})()}
+- assertVisible: '.*${TAGA}.*'
+- takeScreenshot: timely-sent-phone-product
