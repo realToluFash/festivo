@@ -71,14 +71,16 @@ def _lookups(db, shortcut, now):
 
 def sync_shortcut(db, shortcut, now, full=False):
     if store.get_meta(db, "slim_version") != SLIM_VERSION:
-        db.execute("delete from stories")
+        db.execute("update stories set updated_at = null, json = json_remove(json, '$.updated_at')")
         store.set_meta(db, "lookups_at", 0)
-        store.set_meta(db, "full_at", 0)
+        store.set_meta(db, "full_at", now - 24 * 60 * 60)
         store.set_meta(db, "slim_version", SLIM_VERSION)
         full = True
     states, epics = _lookups(db, shortcut, now)
-    full = full or now - store.get_meta(db, "full_at", 0) >= FULL_EVERY_SECONDS
-    since = now - INBOX_DAYS * 24 * 60 * 60 if full else \
+    full_at = store.get_meta(db, "full_at", 0)
+    full = full or now - full_at >= FULL_EVERY_SECONDS
+    inbox = now - INBOX_DAYS * 24 * 60 * 60
+    since = (max(full_at - OVERLAP_SECONDS, inbox) if full_at else inbox) if full else \
         max(store.get_meta(db, "shortcut_at", 0) - OVERLAP_SECONDS, now - 24 * 60 * 60)
     ready = full or now - store.get_meta(db, "ready_at", 0) >= READY_EVERY_SECONDS
     ids = {name: int(state_id) for state_id, name in states.items()}
@@ -95,6 +97,11 @@ def sync_shortcut(db, shortcut, now, full=False):
             found.update({s["id"]: s for s in hits})
         stale = [story_id for story_id, hit in found.items()
                  if (store.story(db, story_id) or {}).get("updated_at") != hit.get("updated_at")]
+        if full:
+            unread = db.execute("select id from stories where updated_at is null").fetchall()
+            gone = set(store.get_meta(db, "missing_stories") or [])
+            stale += [row["id"] for row in unread
+                      if row["id"] not in found and row["id"] not in gone]
         raws, cut = read_stories(db, shortcut, pool, stale, states, epics)
     if cut:
         # What was read stays stored, so the next sync reads only what is left. The cut
@@ -120,9 +127,20 @@ def read_stories(db, shortcut, pool, stale, states, epics):
             return shortcut.story(story_id)
         except OutOfTime as error:
             return error
+        except ShortcutError as error:
+            if " 404 " in str(error):
+                return story_id
+            raise
 
     results = list(pool.map(read, stale))
-    raws = [raw for raw in results if not isinstance(raw, OutOfTime)]
+    gone = [result for result in results if isinstance(result, int)]
+    if gone:
+        # A story Shortcut no longer has is dropped and not asked for again, as a missing
+        # blocker is.
+        missing = set(store.get_meta(db, "missing_stories") or []) | set(gone)
+        store.set_meta(db, "missing_stories", sorted(missing))
+        db.executemany("delete from stories where id = ?", [(story_id,) for story_id in gone])
+    raws = [raw for raw in results if not isinstance(raw, (OutOfTime, int))]
     cut = next((raw for raw in results if isinstance(raw, OutOfTime)), None)
     prs = store.prs(db) if cut else []
     for raw in raws:
