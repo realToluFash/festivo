@@ -23,7 +23,6 @@ export type SettledBy = 'answer' | 'reread' | 'went' | 'never';
 
 export interface Unconfirmed {
   by: SettledBy;
-  /** Seconds the status stays before what settles it arrives. */
   in: number;
   language: Language;
 }
