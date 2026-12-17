@@ -265,8 +265,8 @@ export function MessagesPage({
 }) {
   const [params] = useSearchParams();
   const drafting = draftStateOf(params.get('assistant'));
-  /** sc-162660: any other `?assistant=` is the panel's own state, as on Guests, so New message's To row has Assistant before its bell. */
-  const panel = drafting == null ? params.get('assistant') : null;
+  /** sc-162660: any other `?assistant=` is the panel's own state, as on Guests; with none it is closed, so every top has Assistant before its bell as the product's does (#186389). */
+  const panel = drafting == null ? (params.get('assistant') ?? 'closed') : null;
   const [draftStart] = useState(() =>
     drafting == null ? null : draftStartOf(drafting, usedChipOf(params.get('chip'))),
   );
