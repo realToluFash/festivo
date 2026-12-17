@@ -7,7 +7,7 @@ import { GlyphMark } from '../../components/StatusMark.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 
-import { draftNoticeLayout } from './DraftNoticeLayout.ts';
+import { draftRowLayout } from '../../layout/draftRow.ts';
 
 export function DraftNotice({
   locale,
@@ -19,7 +19,7 @@ export function DraftNotice({
   const { i18n } = useTranslation();
   const t = useMemo(() => i18n.getFixedT(locale), [i18n, locale]);
   const { fontScale } = useWindowDimensions();
-  const box = useMemo(() => draftNoticeLayout(fontScale), [fontScale]);
+  const box = useMemo(() => draftRowLayout(fontScale), [fontScale]);
 
   return (
     <View style={[styles.notice, box.row]} testID="events.draftRow">

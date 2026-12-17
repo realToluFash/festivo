@@ -1,5 +1,5 @@
-import { atAccessibilitySizes } from '../../layout/textSize.ts';
-import { tokens } from '../../theme/tokens.ts';
+import { atAccessibilitySizes } from './textSize.ts';
+import { tokens } from '../theme/tokens.ts';
 
 type Box = {
   flexDirection?: 'row' | 'column';
@@ -15,7 +15,7 @@ type Box = {
   marginTop?: number;
 };
 
-export type DraftNoticeLayout = {
+export type DraftRowLayout = {
   stacked: boolean;
   row: Box;
   says: Box;
@@ -23,8 +23,8 @@ export type DraftNoticeLayout = {
   line: Box;
 };
 
-/** sc-185025: the circle and its sentence share one row of their own, so the sentence never competes with Make live for the circle's line. */
-export function draftNoticeLayout(fontScale: number): DraftNoticeLayout {
+/** sc-185025: the circle and its sentence share one row of their own, so the sentence breaks only between words; from the accessibility sizes Make live goes under it. */
+export function draftRowLayout(fontScale: number): DraftRowLayout {
   const stacked = atAccessibilitySizes(fontScale);
   return {
     stacked,
