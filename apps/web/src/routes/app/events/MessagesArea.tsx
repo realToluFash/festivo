@@ -2166,6 +2166,12 @@ function Rows({
     const title = titleOf(first, t);
     const ended = endedRow(message, audienceWords(first, t), timeZone, t);
     const followUp = followUpBusy(conversation) ? [t('eventMessages.followUp')] : [];
+    const channels =
+      first.kind === 'change'
+        ? channelsWords(first.channels, t, HEAD_CHANNEL_KEY).map((channels) =>
+            t('eventMessages.rowToldBy', { count: first.deliveries, channels }),
+          )
+        : channelsWords(message.channels, t);
     const line =
       ended?.line ??
       (message.state === 'countdown' && message.sendsAt != null && countdownReads(message) > 0
@@ -2177,7 +2183,7 @@ function Rows({
         ...followUp,
         audienceWords(first, t),
         message.sentBy,
-        ...channelsWords(message.channels, t),
+        ...channels,
         message.state === 'countdown' || (message.sending && message.deliveries === 0)
           ? t('eventMessages.sending')
           : message.noRecipientsLeft
@@ -5346,12 +5352,6 @@ function headWords(message: GuestMessageDetails, t: TFunction): string {
 
   if (status != null) return `${to} · ${status}`;
   if (message.people == null) return to;
-
-  if (message.kind === 'change' && message.channels.includes('whatsapp'))
-    return [
-      t('eventMessages.guests', { count: message.people }),
-      ...channelsWords(message.channels, t),
-    ].join(' · ');
 
   const count = numberFormat(currentLocale()).format(message.people);
 

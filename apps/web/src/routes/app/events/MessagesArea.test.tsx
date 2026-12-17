@@ -510,6 +510,45 @@ it('keeps an unreached change in Needs you and opens the prepared notice above t
   expect(screen.getByText('Bring an umbrella.')).toBeTruthy();
 });
 
+it.each([
+  { channels: ['email'], summary: 'told by Email' },
+  { channels: ['sms'], summary: 'told by SMS' },
+  { channels: ['email', 'sms'], summary: 'told by Email and SMS' },
+  { channels: ['email', 'sms', 'whatsapp'], summary: 'told by Email, SMS and WhatsApp' },
+  { channels: [], summary: '' },
+])(
+  'shows the same original notice channels in the row and header ($summary)',
+  async ({ channels, summary }) => {
+    const change = {
+      ...SENT,
+      kind: 'change',
+      changes: ['startTime'],
+      changeAudience: { kind: 'startTime', mixed: false, name: null },
+      channels,
+      people: 2,
+    };
+    onMessages({
+      'GET /api/events/ev_1/messages': () => json({ messages: [{ ...change, deliveries: 2 }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: change }),
+    });
+
+    const title = 'Change · New start time';
+    const audience = 'To invited guests, except those not coming';
+    const row = await screen.findByRole('button', { name: /Change · New start time/ });
+    const rowLine = row.querySelector('.desk-row-line')?.textContent?.split(' · ');
+    expect(rowLine?.filter((part) => part.startsWith('told by '))).toEqual(
+      summary ? [summary] : [],
+    );
+    expect(rowLine).not.toContain('');
+
+    fireEvent.click(row);
+    const heading = await screen.findByRole('heading', { level: 2, name: title });
+    expect(heading.nextElementSibling?.textContent).toBe(
+      [audience, 2, 'on their page', summary].filter(Boolean).join(' · '),
+    );
+  },
+);
+
 it('announces a banner send and focuses the Messages title while the banner reloads', async () => {
   const untold = {
     guests: 2,

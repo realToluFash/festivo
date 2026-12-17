@@ -93,7 +93,7 @@ final readonly class GuestMessageSerialiser
         $shown = $this->guestConditions->shownEach($messages[0]->getEvent(), Vec\map($messages, static fn (GuestMessage $message): array => $message->getConditions() ?? []));
         $dues = $this->dues(Vec\map($messages, static fn (GuestMessage $message): string => $message->getId()->toRfc4122()));
 
-        $channels = $this->channels(Vec\map($messages, static fn (GuestMessage $message): string => $message->getId()->toRfc4122()));
+        $channels = $this->channels($messages);
 
         $names = $this->changeRecipientNames($messages);
 
@@ -126,7 +126,7 @@ final readonly class GuestMessageSerialiser
         $summary = $this->summary(
             $message,
             $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? []),
-            $this->channels([$id])[$id] ?? [],
+            $this->channels([$message])[$id] ?? [],
             $this->dues([$id])[$id] ?? null,
             [] !== $deliveries || [] !== $untold,
             $this->changeRecipientNames([$message]),
@@ -516,21 +516,32 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
-     * @param list<string> $messageIds
+     * @param list<GuestMessage> $messages
      *
      * @return array<string, list<string>> the channels each message went by, email first
      */
-    private function channels(array $messageIds): array
+    private function channels(array $messages): array
     {
-        $rows = Type\vec(Type\shape(['source_id' => Type\string(), 'channel' => Type\string()]))->coerce($this->connection->fetchAllAssociative(
-            'SELECT DISTINCT source_id, channel FROM notification_deliveries WHERE type = :type AND source_id IN (:ids) AND round = 0 ORDER BY source_id, channel',
-            ['type' => GuestMessageNotice::NAME, 'ids' => $messageIds],
+        $changes = Dict\from_entries(Vec\map($messages, static fn (GuestMessage $message): array => [$message->getId()->toRfc4122(), $message->isChange()]));
+        // Fan-out writes refusals as failed with a reason and never hands them to the worker.
+        $rows = Type\vec(Type\shape(['source_id' => Type\string(), 'channel' => Type\string(), 'accepted' => Type\bool()]))->coerce($this->connection->fetchAllAssociative(
+            <<<'SQL'
+                SELECT source_id, channel,
+                       bool_or(not_sent_reason IS NULL OR claimed_at IS NOT NULL OR status <> :failed) AS accepted
+                FROM notification_deliveries
+                WHERE type = :type AND source_id IN (:ids) AND round = 0
+                GROUP BY source_id, channel
+                ORDER BY source_id, channel
+                SQL,
+            ['type' => GuestMessageNotice::NAME, 'ids' => Vec\keys($changes), 'failed' => NotificationDeliveryStatus::Failed->value],
             ['ids' => ArrayParameterType::STRING],
         ));
         $channels = [];
 
         foreach ($rows as $row) {
-            $channels[$row['source_id']][] = $row['channel'];
+            if (!$changes[$row['source_id']] || $row['accepted']) {
+                $channels[$row['source_id']][] = $row['channel'];
+            }
         }
 
         return $channels;
@@ -563,7 +574,9 @@ final readonly class GuestMessageSerialiser
             'firstLine' => Iter\first(Vec\filter(Vec\map(Str\split($message->getBody(), "\n"), Str\trim(...)), static fn (string $line): bool => '' !== $line)) ?? '',
             'audience' => $message->getAudience(),
             'conditions' => null === $message->getConditions() ? null : $conditions,
-            'channels' => [] === $channels ? Vec\values(Vec\filter($message->getChannels(), static fn (string $channel): bool => !Iter\contains($message->getDroppedChannels(), $channel))) : $channels,
+            'channels' => [] === $channels && !$message->isChange()
+                ? Vec\values(Vec\filter($message->getChannels(), static fn (string $channel): bool => !Iter\contains($message->getDroppedChannels(), $channel)))
+                : $channels,
             'sentBy' => $message->getCreatedByName(),
             'sentAt' => $message->getCreatedAt()->format(DateTimeInterface::ATOM),
             'follows' => $message->getFollows()?->getId()->toRfc4122(),

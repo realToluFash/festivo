@@ -7977,6 +7977,8 @@
     "headOnTheirPage_other": "on their page",
     "headToldBy_one": "on their page · told by {{channels}}",
     "headToldBy_other": "on their page · told by {{channels}}",
+    "rowToldBy_one": "told by {{channels}}",
+    "rowToldBy_other": "told by {{channels}}",
     "headEmail": "Email",
     "email": "Email",
     "toAll": "To all guests",
