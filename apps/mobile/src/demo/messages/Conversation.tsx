@@ -812,7 +812,7 @@ function ownParts(talk: Talk, followUp: string): Own {
       onChannel={(key) => dispatch({ type: 'channel', key })}
     />
   );
-  const composer = (tools: boolean) => (
+  const composer = (tools: boolean, onConfirm?: () => void) => (
     <NewComposer
       draft={draft}
       tools={tools}
@@ -830,6 +830,7 @@ function ownParts(talk: Talk, followUp: string): Own {
       onPreview={() => dispatch({ type: 'preview' })}
       previewOff={previewOffOf(m)}
       onSend={talk.onSend}
+      onConfirm={onConfirm}
     />
   );
 
@@ -912,7 +913,7 @@ function ownParts(talk: Talk, followUp: string): Own {
         </>
       ),
       align: 'end',
-      foot: composer(false),
+      foot: composer(false, !talk.wide && locked ? talk.onConfirm : undefined),
       writing: true,
     };
 

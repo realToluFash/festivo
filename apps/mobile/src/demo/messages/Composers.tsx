@@ -207,6 +207,7 @@ export function NewComposer({
   onPreview,
   previewOff,
   onSend,
+  onConfirm,
   editing,
   held = false,
 }: {
@@ -228,6 +229,8 @@ export function NewComposer({
   /** Why Preview is not offered, said beside it. */
   previewOff?: string | undefined;
   onSend?: () => void;
+  /** A follow-up's open check on a phone: the keyboard's Go confirms it, as in the app. */
+  onConfirm?: (() => void) | undefined;
   editing?: { onChangeWhen: () => void; onSave: () => void } | undefined;
 }) {
   const [focused, setFocused] = useState(0);
@@ -258,7 +261,9 @@ export function NewComposer({
           autoCorrect
           spellCheck
           autoCapitalize="sentences"
-          returnKeyType="next"
+          returnKeyType={onConfirm == null ? 'next' : 'go'}
+          submitBehavior={onConfirm == null ? undefined : 'submit'}
+          onSubmitEditing={onConfirm}
           style={[styles.bare, styles.subject]}
           accessibilityLabel={W.subject}
           testID="messages.subject"
@@ -279,6 +284,9 @@ export function NewComposer({
         onCaret={onCaret}
         placeholder={W.writeToGuests}
         multiline
+        returnKeyType={onConfirm == null ? undefined : 'go'}
+        submitBehavior={onConfirm == null ? undefined : 'submit'}
+        onSubmitEditing={onConfirm}
         autoFocus={autoFocus}
         autoCorrect
         spellCheck
