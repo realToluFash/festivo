@@ -48,6 +48,7 @@ import {
   RAISED_STATES,
   type PastedState,
   pastedPlanOf,
+  pickedCount,
   type ReviewRow,
   type ReviewState,
   START_COUNTRY,
@@ -731,14 +732,6 @@ function figureOf(after: number, raised: boolean, ceiling: boolean): string {
   if (raised) return say.peopleOfRaised(after);
   if (ceiling) return say.peopleOfCeiling(after);
   return say.peopleOf(after);
-}
-
-function pickedCount(start: ReviewState | null): number {
-  if (start === 'roomLeft') return PLAN_SAMPLES.roomLeft.picked;
-  if (isIn(RAISED_STATES, start)) return PLAN_RAISED.picked;
-  if (isIn(OVER_LIMIT_STATES, start)) return PLAN_SAMPLES.overLimit.picked;
-  if (start === 'over250') return 250;
-  return PICKED_COUNT;
 }
 
 function Stepper({

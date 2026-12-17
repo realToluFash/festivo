@@ -20,7 +20,11 @@ import {
   PAUSED_COUNTS,
   PAUSED_GUESTS,
   PAUSED_NO_REPLY,
+  PICKED_COUNT,
   PLAN,
+  PLAN_CEILING,
+  PLAN_RAISED,
+  PLAN_SAMPLES,
   READER,
   TODAY,
   WALK_IN,
@@ -437,6 +441,15 @@ export function addHoldsChange(form: {
 
 export function isIn<T extends string>(states: readonly T[], state: string | null): state is T {
   return state != null && (states as readonly string[]).includes(state);
+}
+
+export function pickedCount(start: ReviewState | null): number {
+  if (start === 'roomLeft') return PLAN_SAMPLES.roomLeft.picked;
+  if (isIn(RAISED_STATES, start)) return PLAN_RAISED.picked;
+  if (isIn(CEILING_STATES, start)) return PLAN_CEILING.picked.picked;
+  if (isIn(OVER_LIMIT_STATES, start)) return PLAN_SAMPLES.overLimit.picked;
+  if (start === 'over250') return 250;
+  return PICKED_COUNT;
 }
 
 export type Role = 'owner' | 'viewer' | 'staff';

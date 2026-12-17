@@ -31,6 +31,7 @@ import {
   ASK_OWNER_STATES,
   CEILING_STATES,
   pastedPlanOf,
+  pickedCount,
   cardWords,
   companionsAfterEdit,
   companionsChanged,
@@ -872,7 +873,9 @@ describe('From contacts and the plan limit (sc-7579, sc-3930)', () => {
     expect(eventOf('atCeiling')).toBe('evt-ireti-2');
     expect(eventOf('pastedAtCeiling')).toBe('evt-ireti-2');
     const picked = PLAN_CEILING.picked;
-    expect(planRoom(picked.listed, picked.picked + picked.places, CEILING)).toEqual({
+    expect(pickedCount('atCeiling')).toBe(picked.picked);
+    expect(pickedCount('ceilingRefused')).toBe(picked.picked);
+    expect(planRoom(picked.listed, pickedCount('atCeiling') + picked.places, CEILING)).toEqual({
       after: 10_006,
       room: -6,
       over: true,
