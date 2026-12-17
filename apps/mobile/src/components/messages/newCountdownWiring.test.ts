@@ -24,6 +24,7 @@ import {
 import { keepsNewCountdown } from './keepsNewCountdown.ts';
 
 const page = readFileSync(new URL('./EventMessages.tsx', import.meta.url), 'utf8');
+const unsent = readFileSync(new URL('./Unsent.tsx', import.meta.url), 'utf8');
 const t = await createInstance().init({ lng: 'en', resources: { en: { translation: en } } });
 const sentAt = '2026-12-15T09:00:00Z';
 const answer: GuestMessageDetails = {
@@ -420,6 +421,20 @@ describe('focus when a New countdown opens the conversation (sc-180438)', () => 
         ),
       );
     }
+  });
+
+  it('identifies the countdown text on a phone in both the pending and loaded New conversation', () => {
+    for (const message of ['pendingNew', 'shown']) {
+      expect(page).toMatch(
+        new RegExp(
+          `cancelRef=\\{cancelRefOf\\(${message}\\.id\\)\\}\\s+countdownFocus=\\{countdownFocus\\}\\s+phone=\\{phone\\}`,
+        ),
+      );
+    }
+    expect(page.replace(/\s+/g, ' ')).toContain(
+      'countdownLineFocus={ phone && countdownFocus != null ? `${countdownFocus}.line` : undefined }',
+    );
+    expect(unsent).toMatch(/nativeID=\{countdownLineFocus\}>\s*\{t\('eventMessages.sendingIn'/);
   });
 
   it('skips the heading timer for an opening from New', () => {

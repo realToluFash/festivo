@@ -447,6 +447,7 @@ function CountingOn({
   eventId,
   cancelRef,
   countdownFocus,
+  phone = false,
   onCancel,
   onOver,
   cancelOut,
@@ -460,6 +461,7 @@ function CountingOn({
   eventId: string;
   cancelRef: RefObject<ViewInstance | null>;
   countdownFocus?: string | undefined;
+  phone?: boolean;
   onCancel: () => void;
   onOver: () => void;
 }) {
@@ -477,6 +479,9 @@ function CountingOn({
           message={message}
           cancelRef={cancelRef}
           countdownFocus={countdownFocus}
+          countdownLineFocus={
+            phone && countdownFocus != null ? `${countdownFocus}.line` : undefined
+          }
           onCancel={onCancel}
           onOver={mine == null ? undefined : onOver}
           cancelOut={cancelOut}
@@ -3258,6 +3263,7 @@ export function EventMessages({
             eventId={event.id}
             cancelRef={cancelRefOf(pendingNew.id)}
             countdownFocus={countdownFocus}
+            phone={phone}
             onCancel={() => stopCountdown(null, pendingNew)}
             onOver={() => overAfterMissed(null, pendingNew.id)}
           />
@@ -3874,6 +3880,7 @@ export function EventMessages({
           eventId={event.id}
           cancelRef={cancelRefOf(shown.id)}
           countdownFocus={countdownFocus}
+          phone={phone}
           onCancel={() => stopCountdown(shown, shown)}
           onOver={() => overAfterMissed(shown, shown.id)}
         />
