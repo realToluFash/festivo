@@ -1,0 +1,20 @@
+# sc-183125 (qa): the app design demo's Before you come paid row, at ${STATE} (bycPaidOn, bycPaidOnEs, bycPaidOnFr, bycPaidOnPt), for the side-by-side with the product row.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=${STATE}
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.before'
+    timeout: 45000
+- scrollUntilVisible:
+    element:
+      id: 'auto.paid'
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.paid.credits'
+    timeout: 10000
+- takeScreenshot: demo-paid
