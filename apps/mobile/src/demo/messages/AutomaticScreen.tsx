@@ -2,6 +2,7 @@ import { Redirect, router, useLocalSearchParams, type Href } from 'expo-router';
 import { type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
+  PixelRatio,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,6 +17,7 @@ import { Sheet } from '../../components/Sheet.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { MeasuredWords } from '../../components/Title.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { type PaidRowWidths, estimateBeside } from '../../kit/automaticMessages.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../queue/QueueParts.tsx';
@@ -39,8 +41,6 @@ import {
   pressPaid,
   pressRemindersSms,
   publish,
-  type PaidRowWidths,
-  estimateBeside,
   rowOf,
 } from './AutomaticModel.ts';
 import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
@@ -394,7 +394,7 @@ function PaidInset({
   };
   const beside =
     paid.credits != null &&
-    estimateBeside(widths, { label: tokens.spaceSm, estimate: tokens.spaceMd });
+    estimateBeside(widths, { label: tokens.spaceSm, estimate: tokens.spaceMd }, PixelRatio.get());
 
   return (
     <View
