@@ -15,6 +15,7 @@ export const MW = {
   writeToThem: 'Write to them',
   loading: 'Loading messages…',
   onTheirPage: 'On their page',
+  onGuestPage: 'On the guest’s page',
   onTheirPageLower: 'on their page',
   email: 'Email',
   sms: 'SMS',

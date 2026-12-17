@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type Messages,
+  answeredOf,
   badgeOf,
   badgeShown,
   noticeCostOf,
@@ -284,15 +285,21 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     if (notSeen == null || seen == null) throw new Error('marta has no answer');
 
     expect(answerBits(notSeen, READER).map((bit) => bit.word)).toEqual([
-      W.onTheirPage,
+      W.onGuestPage,
       say.byAt(READER, '09:20'),
       W.notSeenYet,
     ]);
     expect(answerBits(seen, READER).map((bit) => bit.word)).toEqual([
-      W.onTheirPage,
+      W.onGuestPage,
       say.byAt(READER, '09:20'),
       say.seenAt('09:31'),
     ]);
+  });
+
+  it('leaves an answer no channel told in Done with neither triage action', () => {
+    expect(answeredOf(startOf('noChannelNotSeen', false), 'marta')).toBe(true);
+    expect(answeredOf(startOf('noChannelSeen', true), 'marta')).toBe(true);
+    expect(answeredOf(startOf('noChannel', false), 'marta')).toBe(false);
   });
 
   it('names a guest with no name Unnamed guest, and keeps their number', () => {

@@ -76,7 +76,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   replyArrived: ['a reply arriving', 'Lucía Ortega’s row arrives, the badge at 5'],
   answered: [
     'a reply answered',
-    'On their page, told by email, seen; in Done with neither Mark as done nor Mark as waiting',
+    'On the guest’s page, told by email, seen; in Done with neither Mark as done nor Mark as waiting',
   ],
   answeredWritesAgain: [
     'an answered guest writing again',
@@ -522,11 +522,11 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   noChannelNotSeen: [
     'a guest no channel can tell, answered',
-    'Marta Silva: On their page · Folake Adeyemi · 09:20 · Not seen yet, no notice line',
+    'Marta Silva: On the guest’s page · Folake Adeyemi · 09:20 · Not seen yet, no notice line; in Done with neither Mark as done nor Mark as waiting',
   ],
   noChannelSeen: [
     'a guest no channel can tell, answer seen',
-    'Marta Silva: On their page · Folake Adeyemi · 09:20 · Seen 09:31, no notice line',
+    'Marta Silva: On the guest’s page · Folake Adeyemi · 09:20 · Seen 09:31, no notice line; in Done with neither Mark as done nor Mark as waiting',
   ],
   unnamedGuest: [
     'a guest with no name',

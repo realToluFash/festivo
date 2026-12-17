@@ -5046,7 +5046,11 @@ function noticeSeed(base: Inbox, notice: NoticeCase): Inbox {
       ...(seen == null ? {} : { seen }),
     };
 
-    return { ...seeded, answers: { ...base.answers, [notice.id]: [answer] } };
+    return {
+      ...seeded,
+      answered: [...(base.answered ?? []), notice.id],
+      answers: { ...base.answers, [notice.id]: [answer] },
+    };
   }
   if (notice.ask != null) return { ...seeded, balance: 2 };
   if (notice.id === 'valentina') return { ...seeded, present: [...ALL, 'valentina'] };
