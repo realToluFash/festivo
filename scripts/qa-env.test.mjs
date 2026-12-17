@@ -5384,10 +5384,10 @@ describe('the flows a batch runs', () => {
       expect(typed).not.toMatch(/pressKey: Remote Dpad/);
       expect(typed.match(/- eraseText: 120/g)).toHaveLength(4);
       expect(typed).toMatch(
-        /when:\s+visible:\s+id: 'signIn\.password\.reveal'\s+text: '\{\{t:any:signIn\.reveal\}\}'\s+commands:\s+- tapOn:\s+id: 'signIn\.password\.reveal'\s+- retry:/,
+        /when:\s+visible:\s+id: 'signIn\.password\.reveal'\s+text: '\{\{t:any:steps\.showPassword\}\}'\s+commands:\s+- tapOn:\s+id: 'signIn\.password\.reveal'\s+- retry:/,
       );
       expect(typed).toMatch(
-        /\$\{maestro\.copiedText == PASSWORD\}\s+[^\n]*\n\s+- runFlow:\s+when:\s+visible:\s+id: 'signIn\.password\.reveal'\s+text: '\{\{t:any:signIn\.conceal\}\}'\s+commands:\s+- tapOn:\s+id: 'signIn\.password\.reveal'/,
+        /\$\{maestro\.copiedText == PASSWORD\}\s+[^\n]*\n\s+- runFlow:\s+when:\s+visible:\s+id: 'signIn\.password\.reveal'\s+text: '\{\{t:any:steps\.hidePassword\}\}'\s+commands:\s+- tapOn:\s+id: 'signIn\.password\.reveal'/,
       );
       expect(typed.match(/tapOn:\s+id: 'signIn\.password\.reveal'/g)).toHaveLength(2);
       const landed = new RegExp(
