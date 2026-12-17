@@ -226,7 +226,7 @@ the response, for a request the API must receive before the screen moves on (a C
 send is counting down).
 A check that switches the whole API between pass, delay, drop and an error status runs
 against the stack's own proxy: `qa-env.mjs proxy start` (port 13491 up by the stack's offset; `stop`, `status`),
-the app started with the `QA_API_URL` it prints, and the flow calls `${PROXY_URL}/__qa/mode/<off|delay:<ms>|drop|status:<code>>`
+then `qa-env serve` again, which points the app at the proxy while it runs, and the flow calls `${PROXY_URL}/__qa/mode/<off|delay:<ms>|drop|status:<code>>`
 (`sc134695-*.yaml` do).
 A check that needs each of several requests answered its own way queues them with
 `GET ${QA_API_URL}/__qa/holds/<spec,…>`, one spec per matching request in turn: `<ms>` forwards it at once

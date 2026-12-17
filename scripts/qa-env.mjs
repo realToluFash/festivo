@@ -7898,16 +7898,16 @@ export function isProxy(pid, args = psArgs) {
   return Number.isInteger(pid) && pid > 0 && String(args(pid)).includes('qa-slow-proxy.mjs');
 }
 
-function proxyPid(root) {
+function proxyPid(root, args = psArgs) {
   const file = join(root, '.qa/proxy.pid');
   if (!existsSync(file)) return null;
   const pid = Number(readFileSync(file, 'utf8'));
-  return isProxy(pid) ? pid : null;
+  return isProxy(pid, args) ? pid : null;
 }
 
 // What the bundler and the reversed ports are told while this stack's proxy is running.
-function proxyEnv(root) {
-  return CONFIG.urls.proxy && proxyPid(root) !== null ? { QA_API_URL: CONFIG.urls.proxy } : {};
+export function proxyEnv(root, urls = CONFIG.urls, args = psArgs) {
+  return urls.proxy && proxyPid(root, args) !== null ? { QA_API_URL: urls.proxy } : {};
 }
 
 async function proxy([action = 'status']) {
@@ -7936,7 +7936,9 @@ async function proxy([action = 'status']) {
   }
   if (action === 'stop') {
     stopRunning();
-    console.log('proxy stopped');
+    console.log(
+      'proxy stopped\nA bundler started while it ran still points the app at it: restart it with qa-env serve.',
+    );
     return;
   }
   if (action !== 'start') throw new Error(`proxy ${action}: one of start, stop, status`);

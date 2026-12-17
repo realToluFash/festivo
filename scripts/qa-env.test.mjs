@@ -183,6 +183,7 @@ import {
   flowUrls,
   proxyArgs,
   isProxy,
+  proxyEnv,
   forAndroid,
   openIntent,
   linkIntent,
@@ -8038,5 +8039,26 @@ describe('qa-env proxy', () => {
     expect(isProxy(4242, () => 'node metro.js')).toBe(false);
     expect(isProxy(4242, () => '')).toBe(false);
     expect(isProxy(Number.NaN, proxy)).toBe(false);
+  });
+
+  describe('proxyEnv', () => {
+    const urls = { proxy: 'http://127.0.0.1:13491' };
+    const stackWith = (pid) => {
+      const root = mkdtempSync(join(tmpdir(), 'qa-proxy-'));
+      mkdirSync(join(root, '.qa'));
+      if (pid !== null) writeFileSync(join(root, '.qa/proxy.pid'), String(pid));
+      return root;
+    };
+    const live = () => 'node /qa/scripts/qa-slow-proxy.mjs --target http://x';
+
+    it('points the app at the proxy while it runs', () => {
+      expect(proxyEnv(stackWith(4242), urls, live)).toEqual({ QA_API_URL: urls.proxy });
+    });
+
+    it('leaves the app alone for a stale pid, no pid file, or a stack without a proxy', () => {
+      expect(proxyEnv(stackWith(4242), urls, () => 'node metro.js')).toEqual({});
+      expect(proxyEnv(stackWith(null), urls, live)).toEqual({});
+      expect(proxyEnv(stackWith(4242), { proxy: null }, live)).toEqual({});
+    });
   });
 });
