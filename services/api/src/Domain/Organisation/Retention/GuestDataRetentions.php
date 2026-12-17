@@ -7,6 +7,7 @@ namespace App\Domain\Organisation\Retention;
 use App\Audit\Auditor;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Entitlements;
+use App\Domain\Billing\PlanFeatures;
 use App\Domain\Guest\TheirData\GuestErasures;
 use App\Domain\Organisation\Interfaces\EnterpriseSettingInterface;
 use App\Domain\Organisation\Members\OwnerCheck;
@@ -57,6 +58,7 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         private GuestErasures $guestErasures,
         private OwnerCheck $ownerCheck,
         private Entitlements $entitlements,
+        private PlanFeatures $planFeatures,
         private SubscriptionRepository $subscriptionRepository,
         private TrialRepository $trialRepository,
         private Catalogue $catalogue,
@@ -387,7 +389,9 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
     private function requireControls(Organisation $organisation): void
     {
         if ($this->hasFixedPeriod($organisation) || !$this->unlocked($organisation)) {
-            throw ApiException::planRequired(PlanFeature::GuestDataDeletion);
+            $feature = $this->feature();
+
+            throw ApiException::planRequired($feature, $this->planFeatures->availableOn($organisation->getId(), $feature));
         }
     }
 

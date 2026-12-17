@@ -40,7 +40,7 @@ const TEXT: Record<TextStateName, readonly [string, string]> = {
   smsOn: ['Text the link', 'Once SMS is in: Text the link first, then Share link and Copy link'],
   textCheck: [
     'Text the link, the check',
-    'This text uses 62 credits. Credits after sending: 1,438.',
+    'This text uses 9 credits. Credits after sending: 1,491.',
   ],
   textCheckShort: [
     'The check with no credits',
@@ -89,7 +89,7 @@ const ROSTER: readonly (readonly [string, string, string])[] = [
   ['Text links to 5', 'Once SMS is in: the button at the head of the list', 'smsOn'],
   [
     'Text links to 5, the check',
-    'Texts use 310 credits. Credits after sending: 1,190.',
+    'Texts use 45 credits. Credits after sending: 1,455.',
     'bulkCheck',
   ],
   ['The check, short of credits', '3 SMS messages will wait for credits', 'bulkCheckShort'],

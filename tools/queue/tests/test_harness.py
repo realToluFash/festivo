@@ -69,6 +69,45 @@ class Refresh(unittest.TestCase):
         self.assertIn("CI has no result for it yet", line)
         self.assertTrue(self.copy.read_text().endswith("// stale\n"))
 
+    def commit_harness(self, text):
+        (self.path / "scripts" / "qa-env.mjs").write_text(text)
+        git(self.path, "-c", "user.name=t", "-c", "user.email=t@example.test", "-c",
+            "commit.gpgsign=false", "commit", "--quiet", "-am", text)
+        return git(self.path, "rev-parse", "HEAD")
+
+    def test_a_cancelled_tip_takes_the_newest_green_commit_before_it(self):
+        green = self.main
+        tip = self.commit_harness("console.log('tip');\n")
+        store.set_meta(self.db, "main_runs", [{"headSha": tip, "conclusion": "cancelled"},
+                                              {"headSha": green, "conclusion": "success"}])
+        line = harness.refresh(self.db, self.path, tip)
+        self.assertEqual(line, "Your QA harness (.qa/bin/qa-env.mjs) was updated to main at "
+                               f"{green[:7]}, the newest commit CI passed (main at {tip[:7]} "
+                               "changes it, but CI has not passed it).")
+        self.assertEqual(self.copy.read_text(), MAIN_HARNESS)
+
+    def test_a_green_commit_off_main_is_never_taken(self):
+        git(self.path, "checkout", "--quiet", "-b", "elsewhere")
+        aside = self.commit_harness("console.log('aside');\n")
+        git(self.path, "checkout", "--quiet", "main")
+        tip = self.commit_harness("console.log('tip');\n")
+        store.set_meta(self.db, "main_runs", [{"headSha": tip, "conclusion": "cancelled"},
+                                              {"headSha": aside, "conclusion": "success"}])
+        line = harness.refresh(self.db, self.path, tip)
+        self.assertIn("was kept: main at", line)
+        self.assertTrue(self.copy.read_text().endswith("// stale\n"))
+
+    def test_a_copy_already_on_the_newest_green_commit_is_kept(self):
+        self.copy.write_text(MAIN_HARNESS)
+        green = self.main
+        tip = self.commit_harness("console.log('tip');\n")
+        store.set_meta(self.db, "main_runs", [{"headSha": tip, "conclusion": "cancelled"},
+                                              {"headSha": green, "conclusion": "success"}])
+        line = harness.refresh(self.db, self.path, tip)
+        self.assertEqual(line, "Your QA harness (.qa/bin/qa-env.mjs) was kept: main at "
+                               f"{tip[:7]} changes it, but CI has not passed it.")
+        self.assertEqual(self.copy.read_text(), MAIN_HARNESS)
+
     def test_a_copy_already_on_main_is_left_alone_without_a_line(self):
         self.copy.write_text(MAIN_HARNESS)
         self.assertIsNone(harness.refresh(self.db, self.path, self.main))

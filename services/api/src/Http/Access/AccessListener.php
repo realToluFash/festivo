@@ -91,7 +91,7 @@ final readonly class AccessListener
                 throw self::notFound();
             }
 
-            $this->check($request, $scope->organisation, $scope->anywhere($policy->permission) ? null : $policy->permission, $policy->feature);
+            $this->check($request, $organisationId, $scope->organisation, $scope->anywhere($policy->permission) ? null : $policy->permission, $policy->feature);
 
             return;
         }
@@ -103,7 +103,7 @@ final readonly class AccessListener
             $grants = $grants->alsoUnlocking($policy->feature);
         }
 
-        $this->check($request, $grants, $policy->permission, $policy->feature, $policy->featureLocksReading);
+        $this->check($request, $organisationId, $grants, $policy->permission, $policy->feature, $policy->featureLocksReading);
     }
 
     /** The event is found first, then the caller's grants on it: a Member with no role on it gets the same 404 as an event that does not exist (sc-29912). */
@@ -115,7 +115,7 @@ final readonly class AccessListener
 
         $grants = $this->membershipDirectory->grantsOnEvent($user, $organisationId, $eventId) ?? throw $this->noGrantOn($user, $eventId, $policy);
         $opens = null !== $policy->orHolding && $grants->holds($policy->orHolding) ? $policy->orHolding : $policy->permission;
-        $this->check($request, $grants, $opens, $policy->feature, $policy->featureLocksReading);
+        $this->check($request, $organisationId, $grants, $opens, $policy->feature, $policy->featureLocksReading);
 
         $request->attributes->set(self::EVENT, $eventId);
     }
@@ -127,7 +127,7 @@ final readonly class AccessListener
             : self::notFound();
     }
 
-    private function check(Request $request, Grants $grants, ?Permission $permission, ?PlanFeature $feature = null, bool $featureLocksReading = false): void
+    private function check(Request $request, Uuid $organisationId, Grants $grants, ?Permission $permission, ?PlanFeature $feature = null, bool $featureLocksReading = false): void
     {
         if ($grants->isHeldForTwoFactor()) {
             throw new ApiException(ErrorCode::OrganisationTwoFactorOverdue, 'access.two_factor_overdue');
@@ -141,8 +141,8 @@ final readonly class AccessListener
             $grants->require($permission);
         }
 
-        if (null !== $feature && ($featureLocksReading || !$request->isMethodSafe())) {
-            $grants->requirePlanFor($feature);
+        if (null !== $feature && ($featureLocksReading || !$request->isMethodSafe()) && !$grants->unlocks($feature)) {
+            throw ApiException::planRequired($feature, $this->planFeatures->availableOn($organisationId, $feature));
         }
     }
 

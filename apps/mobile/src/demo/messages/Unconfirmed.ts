@@ -27,12 +27,11 @@ export interface Unconfirmed {
   language: Language;
 }
 
-/** The approved status from l10n (sc-185392 #185433), until sc-185431 puts it in the catalogue. */
 export const UNCONFIRMED_WORDS: Record<Language, string> = {
-  en: 'We cannot yet confirm whether the message was cancelled.',
-  es: 'Aún no podemos confirmar si se ha cancelado el mensaje.',
-  fr: 'Nous ne savons pas encore si le message a été annulé.',
-  pt: 'Ainda não é possível confirmar se a mensagem foi cancelada.',
+  en: en.eventMessages.cancelUnconfirmed,
+  es: es.eventMessages.cancelUnconfirmed,
+  fr: fr.eventMessages.cancelUnconfirmed,
+  pt: pt.eventMessages.cancelUnconfirmed,
 };
 
 export const UNCONFIRMED_SECONDS = 5;

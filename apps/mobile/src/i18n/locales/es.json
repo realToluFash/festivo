@@ -4145,6 +4145,7 @@
       "answer": "Se necesita conexión para registrar una respuesta. No se guarda nada para enviarlo después."
     },
     "next": {
+      "afterTrayRefusal": "En Siguiente ya aparece su próxima bandeja.",
       "title": "Siguiente",
       "trayInHand": "Bandeja en curso",
       "trayTitle_one": "{{table}} · {{count, number}} plato",
@@ -5301,6 +5302,26 @@
     "asked_other": "Ya se ha consultado a los propietarios sobre Enterprise en las últimas 24 horas."
   },
   "limitReached": {
+    "lift": {
+      "live_events": {
+        "allowed_one": "El plan {{plan}} permite {{count, number}} evento publicado a la vez.",
+        "allowed_other": "El plan {{plan}} permite {{count, number}} eventos publicados a la vez.",
+        "allowed_many": "El plan {{plan}} permite {{count, number}} de eventos publicados a la vez.",
+        "unlimited": "El plan {{plan}} no limita el número de eventos publicados."
+      },
+      "guests_per_event": {
+        "allowed_one": "El plan {{plan}} permite {{count, number}} persona por evento.",
+        "allowed_other": "El plan {{plan}} permite {{count, number}} personas por evento.",
+        "allowed_many": "El plan {{plan}} permite {{count, number}} de personas por evento.",
+        "unlimited": "El plan {{plan}} no limita el número de personas por evento."
+      },
+      "team_seats": {
+        "allowed_one": "El plan {{plan}} permite {{count, number}} plaza de equipo.",
+        "allowed_other": "El plan {{plan}} permite {{count, number}} plazas de equipo.",
+        "allowed_many": "El plan {{plan}} permite {{count, number}} de plazas de equipo.",
+        "unlimited": "El plan {{plan}} no limita las plazas de equipo."
+      }
+    },
     "title": {
       "live_one": "Su plan permite {{count, number}} evento publicado a la vez",
       "live_other": "Su plan permite {{count, number}} eventos publicados a la vez",
@@ -6130,6 +6151,8 @@
     "tokenHint": "{{token}}, que Soirely rellena para cada invitado.",
     "sendingIn": "Envío en {{count, number}}…",
     "cancelledBack": "Cancelado. No se ha enviado nada y su mensaje vuelve a estar en el redactor.",
+    "cancelUnconfirmed": "Aún no podemos confirmar si se ha cancelado el mensaje.",
+    "followUpStatus": "{{followUp}} · {{status}}",
     "notCancelledOffline": "No cancelado. Compruebe la conexión e inténtelo de nuevo.",
     "notCancelledRetry": "No cancelado. Inténtelo de nuevo en un momento.",
     "notCancelledWent": "No cancelado. Se envió antes de que su cancelación llegara a Soirely.",
@@ -7888,10 +7911,10 @@
     "toTables": "A los invitados que asistirán y tienen mesa asignada",
     "toMenu": "A los invitados que deben volver a elegir",
     "toMixed": "A los invitados a los que afecta cada cambio",
-    "guestsAffected_one": "{{count, number}} guest affected",
-    "guestsAffected_other": "{{count, number}} guests affected",
-    "guestsAffected_many": "{{count, number}} guests affected",
-    "audienceUnknown": "Audience count unavailable",
+    "guestsAffected_one": "{{count, number}} invitado afectado",
+    "guestsAffected_other": "{{count, number}} invitados afectados",
+    "guestsAffected_many": "{{count, number}} de invitados afectados",
+    "audienceUnknown": "Número de invitados no disponible",
     "bothHeld_one": "{{count, number}} SMS o mensaje de WhatsApp quedará a la espera hasta que añada créditos. Los correos se enviarán de todos modos.",
     "bothHeld_other": "{{count, number}} mensajes por SMS y WhatsApp quedarán a la espera hasta que añada créditos. Los correos se enviarán de todos modos.",
     "bothHeld_many": "{{count, number}} de mensajes por SMS y WhatsApp quedarán a la espera hasta que añada créditos. Los correos se enviarán de todos modos.",

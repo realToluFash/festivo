@@ -142,7 +142,7 @@ function RowListOverview({ shown }: { shown: Extract<WayInOverview, { page: 'row
         day: '2026-11-28',
         starts: '17:00',
         ends: { date: '2026-11-29', time: '01:00' },
-        venue: 'Eko Hotel, Victoria Island',
+        venue: 'The Ashcombe Rooms, London',
         job: shown.rostered ? night.job : null,
       }}
       {...rows}

@@ -1,3 +1,4 @@
+import { parsePastedGuestList } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
 import { rowToFix } from './GuestsModel.ts';
@@ -21,22 +22,22 @@ describe('a pasted guest list (sc-171839)', () => {
   });
 
   it('removes a WhatsApp header in either form', () => {
-    expect(readLines('[14/12/2026, 12:41:03] Mama Ada: Bisi Cole 0803 123 4567')[0]?.name).toBe(
+    expect(readLines('[14/12/2026, 12:41:03] Mama Ada: Bisi Cole +234 803 123 4567')[0]?.name).toBe(
       'Bisi Cole',
     );
     expect(readLines('[12/14, 12:41 PM] Mama Ada: Bisi Cole')[0]?.name).toBe('Bisi Cole');
   });
 
   it('keeps a long run of digits that is not a number, as written, to fix', () => {
-    const [row] = pastedRows('Ada Obi 0803 12 34 5').rows;
+    const [row] = pastedRows('Ada Obi +234 803 12 34 5').rows;
 
-    expect(row?.number).toBe('0803 12 34 5');
+    expect(row?.number).toBe('+234 803 12 34 5');
     expect(row?.unreadable).toBe(true);
     expect(row != null && rowToFix(row)).toBe(true);
   });
 
   it('offers each number on a line that holds two', () => {
-    const [row] = pastedRows('Aunty Bisi 0803 111 2222 / 0705 333 4444').rows;
+    const [row] = pastedRows('Aunty Bisi +234 803 111 2222 / +234 705 333 4444').rows;
 
     expect(row?.name).toBe('Aunty Bisi');
     expect(row?.numbers).toEqual(['+234 803 111 2222', '+234 705 333 4444']);
@@ -55,7 +56,7 @@ describe('a pasted guest list (sc-171839)', () => {
   });
 
   it('reads an email without the punctuation stuck to it', () => {
-    expect(readLines('Ada ada@x.com, 0803 111 2222')[0]).toMatchObject({
+    expect(readLines('Ada ada@x.com, +234 803 111 2222')[0]).toMatchObject({
       name: 'Ada',
       email: 'ada@x.com',
       numbers: ['+2348031112222'],
@@ -68,14 +69,14 @@ describe('a pasted guest list (sc-171839)', () => {
   });
 
   it('takes a semicolon off the name', () => {
-    expect(readLines('Ada; 0803 111 2222')[0]).toMatchObject({
+    expect(readLines('Ada; +234 803 111 2222')[0]).toMatchObject({
       name: 'Ada',
       numbers: ['+2348031112222'],
     });
   });
 
   it('leaves no empty brackets in the name once the number is read', () => {
-    expect(readLines('Ada (0803 123 4567)')[0]).toMatchObject({
+    expect(parsePastedGuestList('Ada (0803 123 4567)', 'NG')[0]).toMatchObject({
       name: 'Ada',
       numbers: ['+2348031234567'],
     });

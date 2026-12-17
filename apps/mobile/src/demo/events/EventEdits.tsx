@@ -647,13 +647,13 @@ function useCreditLanguage(language: CreditLanguage) {
 
 function VenueEdit(edit: EditProps) {
   const { event, start } = edit;
-  const eko = SUGGESTIONS[0];
+  const elsewhere = SUGGESTIONS[0];
   const sample = isCreditState(start)
     ? { name: '', address: CREDIT_TYPED[start] }
     : start === 'venueSuggestions'
-      ? { name: '', address: 'Eko Hot' }
-      : start === 'venueZone' && eko != null
-        ? { name: eko.name, address: eko.address }
+      ? { name: '', address: 'Ashcomb' }
+      : start === 'venueZone' && elsewhere != null
+        ? { name: elsewhere.name, address: elsewhere.address }
         : start === 'venueDown'
           ? { name: '', address: '12 Rua' }
           : { name: event.venue?.name ?? '', address: event.venue?.address ?? '' };
@@ -725,7 +725,7 @@ function VenueEdit(edit: EditProps) {
         zone={zone}
         onZone={setZone}
         down={down}
-        offering={start === 'venueZone' ? (eko ?? null) : null}
+        offering={start === 'venueZone' ? (elsewhere ?? null) : null}
         autoFocus={start === 'venueSuggestions' || isCreditState(start) || down}
         credit={creditLanguageOf(start)}
         testID="event.edit.venue"

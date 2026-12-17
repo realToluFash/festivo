@@ -43,6 +43,8 @@ export interface PlanWay {
   limit: HardLimitKey;
   /** The key of what Enterprise allows, beside Change plan; only on Free, where Enterprise is the plan that lifts the limit. */
   enterpriseKey: string | null;
+  lift?: NonNullable<Problem['lift']>;
+  needed?: number;
 }
 
 const ENTERPRISE: Record<HardLimitKey, string> = {
@@ -51,12 +53,38 @@ const ENTERPRISE: Record<HardLimitKey, string> = {
   team_seats: 'limitReached.enterprise.seats',
 };
 
-function planWayFrom(problem: Problem): PlanWay | null {
-  const { limit, organisationId, onContract, plan } = problem;
+function planWayFrom(problem: Problem, at: LimitMetAt): PlanWay | null {
+  const { limit, organisationId, onContract, plan, lift, raised } = problem;
 
   if (limit == null || organisationId == null || onContract === true) return null;
 
-  return { organisationId, limit, enterpriseKey: plan === 'free' ? ENTERPRISE[limit] : null };
+  const enterpriseKey =
+    lift === undefined && raised == null && at !== 'seatAccept' && plan === 'free'
+      ? ENTERPRISE[limit]
+      : null;
+
+  return {
+    organisationId,
+    limit,
+    enterpriseKey,
+    ...(lift == null || raised != null || at === 'seatAccept'
+      ? {}
+      : { lift, needed: (problem.used ?? 0) + (problem.adding ?? 1) }),
+  };
+}
+
+export function limitLiftLine(
+  way: Pick<PlanWay, 'limit' | 'lift'> | null,
+  t: Translate,
+): string | null {
+  if (way?.lift == null) return null;
+
+  const { plan, allowed } = way.lift;
+  const name = planNameOf(plan, t);
+
+  return allowed == null
+    ? t(`limitReached.lift.${way.limit}.unlimited`, { plan: name })
+    : t(`limitReached.lift.${way.limit}.allowed`, { plan: name, count: allowed });
 }
 
 /** Change plan for a person with billing.manage; Ask an owner for anyone else, and for an invitee whatever their role would be. */
@@ -79,6 +107,7 @@ export type SendOwnerAsk = (
   organisationId: string,
   limit: HardLimitKey,
   eventId?: string,
+  needed?: number,
 ) => Promise<number>;
 
 /** One press of Ask an owner, handing `show` each state. It sends nothing while a send is under way or once an owner has been sent the link; a failure, or no owner to send to, can be pressed again (sc-100169, sc-114844). */
@@ -126,20 +155,21 @@ export function askNotSentLine(
 export function ownerAskPress(
   show: (ask: OwnerAsk) => void,
 ): (
-  planWay: Pick<PlanWay, 'organisationId' | 'limit'>,
+  planWay: Pick<PlanWay, 'organisationId' | 'limit' | 'needed'>,
   eventId: string | undefined,
   send: SendOwnerAsk,
 ) => void {
   const press = askPress(show);
 
-  return (planWay, eventId, send) =>
+  return (planWay, eventId, send) => {
+    const event = planWay.limit === 'guests_per_event' ? eventId : undefined;
+
     press(() =>
-      send(
-        planWay.organisationId,
-        planWay.limit,
-        planWay.limit === 'guests_per_event' ? eventId : undefined,
-      ),
+      planWay.needed == null
+        ? send(planWay.organisationId, planWay.limit, event)
+        : send(planWay.organisationId, planWay.limit, event, planWay.needed),
     );
+  };
 }
 
 const BACK: Record<LimitMetAt, string> = {
@@ -193,7 +223,9 @@ export function endWords(
 }
 
 function planNameOf(plan: string | undefined, t: Translate): string {
-  return plan === 'free' || plan === 'enterprise' ? t(`plan.name.${plan}`) : (plan ?? '');
+  return plan === 'free' || plan === 'solo' || plan === 'agency' || plan === 'enterprise'
+    ? t(`plan.name.${plan}`)
+    : (plan ?? '');
 }
 
 function raisedLimitLine(raise: Problem['raised'], plan: string, t: Translate): string | null {
@@ -219,6 +251,14 @@ export function peopleLimitWords(
       allowed,
       plan,
     }),
+  };
+}
+
+export function peopleCeilingWords(ceiling: number, count: number, t: Translate) {
+  return {
+    title: t('limitReached.title.ceiling', { ceiling }),
+    figure: t('limitReached.figure.ceiling', { count, ceiling }),
+    raised: null,
   };
 }
 
@@ -288,9 +328,8 @@ export function limitRefusalOf(
 
     return {
       ...base,
-      title: t('limitReached.title.ceiling', { ceiling }),
+      ...peopleCeilingWords(ceiling, onEvent, t),
       line: t('limitReached.guestFull', { count: onEvent }),
-      figure: t('limitReached.figure.ceiling', { count: onEvent, ceiling }),
       ways: ['removeGuest'],
       planLimit: false,
     };
@@ -302,7 +341,7 @@ export function limitRefusalOf(
   const used = problem.used ?? 0;
   const allowed = problem.allowed ?? 0;
   const raise = problem.raised ?? null;
-  const planWay = planWayFrom(problem);
+  const planWay = planWayFrom(problem, at);
   if (at === 'guestAdded') {
     return {
       ...base,

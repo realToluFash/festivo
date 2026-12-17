@@ -381,11 +381,41 @@ final class ChangeNoticesTest extends ApiTestCase
     }
 
     #[Test]
+    public function onlyTheChannelsAcceptedInTheOriginalSendAppearInTheReceipt(): void
+    {
+        $this->invited('Ada', 'ada@example.test');
+        $this->invited('Bayo', 'bayo@example.test');
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+        $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
+
+        $this->assertReceiptChannels($id, ['email']);
+
+        self::service(Connection::class)->executeStatement('DELETE FROM notification_deliveries WHERE source_id = :id', ['id' => $id]);
+        $this->assertReceiptChannels($id, []);
+    }
+
+    #[Test]
+    public function aChangeAcceptedOnlyBySmsListsSmsWhileItWaitsForCredits(): void
+    {
+        $guest = $this->invited('Ada', 'ada@example.test', '+447700900123');
+        (self::em()->find(Guest::class, $guest) ?? self::fail('No guest'))->setEmail(null);
+        self::em()->flush();
+        self::em()->clear();
+        $this->setCredits(0);
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+
+        self::assertSame(1, $this->check()['textsHeld'] ?? null);
+        $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
+        $this->assertReceiptChannels($id, ['sms']);
+    }
+
+    #[Test]
     public function trySmsInsteadAfterABounceQuotesAndSendsTheOriginalChange(): void
     {
         $ada = $this->invited('Ada', 'ada@example.test');
         $this->edit(['startsAt' => '2026-12-12T17:30']);
         $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
+        $this->assertReceiptChannels($id, ['email']);
         $this->work();
         self::assertSame([], $this->untold()['items']);
         $delivery = $this->emails()[0]['delivery'] ?? self::fail('No email delivery');
@@ -407,6 +437,7 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertSame(202, $this->statusCode());
         $this->work();
 
+        $this->assertReceiptChannels($id, ['email']);
         $text = $this->textTo('+447700900123');
         $sms = Type\shape(['parts' => Type\int()], true)->coerce($check['sms'] ?? null);
         $credits = Type\shape(['used' => Type\int()], true)->coerce($check['credits'] ?? null);
@@ -639,6 +670,8 @@ final class ChangeNoticesTest extends ApiTestCase
         $this->setCredits(0);
         $sent = $this->tell(null);
         self::assertSame(1, $sent['held']['whatsapp']);
+        $id = Type\string()->coerce($sent['id']);
+        $this->assertReceiptChannels($id, ['email', 'whatsapp']);
         $this->work();
 
         $whatsApp = self::service(RecordingWhatsAppSender::class);
@@ -652,6 +685,7 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertSame([], $whatsApp->templates);
         self::assertSame([], $this->textsTo($number));
         self::assertSame(100, $this->creditBalance());
+        $this->assertReceiptChannels($id, ['email', 'sms']);
         self::assertSame(
             ['channel' => 'sms', 'status' => 'too_late', 'not_sent_reason' => 'waited_for_credits'],
             self::service(Connection::class)->fetchAssociative(
@@ -905,7 +939,8 @@ final class ChangeNoticesTest extends ApiTestCase
         $this->edit(['startsAt' => '2026-12-12T17:30']);
 
         self::assertSame(1, $this->check()['textsWaiting'] ?? null);
-        $this->tell(null);
+        $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
+        $this->assertReceiptChannels($id, ['email', 'sms']);
         $this->work();
         self::assertSame([], $this->textsTo('+447700900123'), 'a field change three weeks out waits for 09:00');
 
@@ -1611,6 +1646,16 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertSame(201, $this->statusCode(), Json\encode($added));
 
         return Type\string()->coerce($added['tableId'] ?? null);
+    }
+
+    /** @param list<string> $channels */
+    private function assertReceiptChannels(string $id, array $channels): void
+    {
+        $path = '/api/events/' . $this->eventId . '/messages';
+        $rows = Type\vec(Type\shape(['id' => Type\string(), 'channels' => Type\vec(Type\string())], true))->coerce($this->as('GET', $path)['messages'] ?? null);
+        $row = Iter\first(Vec\filter($rows, static fn (array $message): bool => $message['id'] === $id));
+        self::assertSame($channels, $row['channels'] ?? null);
+        self::assertSame($channels, $this->as('GET', $path . '/' . $id)['message']['channels'] ?? null);
     }
 
     /** @param array<string, mixed> $result */

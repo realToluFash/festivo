@@ -1,3 +1,5 @@
+import type { Plan } from './planChange.ts';
+
 /**
  * An error from the API, as both clients see it.
  *
@@ -54,6 +56,10 @@ export interface Problem {
   /** On `plan_limit_reached`: how many the limit counts now, and how many the plan allows. */
   used?: number;
   allowed?: number;
+  lift?: { plan: Plan; allowed: number | null } | null;
+  higherAllowances?: NonNullable<Problem['lift']>[];
+  /** On `plan_required`, the lowest plan in the organisation's catalogue that unlocks the feature. */
+  availableOn?: Plan;
   /** On `plan_limit_reached` while Soirely support's raise is the value in force (sc-169213): the plan's own value, which applies again at `endsAt`, and the raise's last minute written for the reader, as its start email writes it. */
   raised?: { planAllowed: number; endsAt: string; until: string } | null;
   /** On `plan_limit_reached` for people, or `event_capacity_reached`: how many people the refused change would add. */
@@ -78,7 +84,7 @@ export interface Problem {
   /** On `session_timed_out`: the limit that ended it. With `oauth_only` too, the address to sign back in with. */
   days?: number;
   email?: string;
-  /** On a contract the invoice provider refused (sc-613): its reason, in its own words. On a `service_unavailable` for a tax ID (sc-3940): `tax_id_unchecked` when the provider could not check the number, rather than our side failing. */
+  /** On a contract the invoice provider refused (sc-613): its reason, in its own words. On a `service_unavailable` for a tax ID (sc-3940): `tax_id_unchecked` when the provider could not check the number, rather than our side failing. On a follow-up 409 (sc-184409): `no_follow_up_recipients` when no original recipients remain. */
   reason?: string;
   /** On an `internal_error` saving a contract (sc-121133): the provider had issued the invoice, and it has been cancelled. */
   invoice?: 'cancelled';

@@ -35,6 +35,7 @@ import {
   noticeCreditsOf,
   linesUnder,
   resultOf,
+  sendingReach,
   spokenAt,
   tellNowBy,
   tellingBy,
@@ -78,7 +79,7 @@ import {
 import { changeCardOf, changeFollowOf, changeLineOf, changeTitle } from './TellKinds.ts';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, STOP, W, say } from './MessagesWords.ts';
 import { Preview } from './Preview.tsx';
-import { unconfirmedShown } from './Unconfirmed.ts';
+import { UNCONFIRMED_WORDS, unconfirmedShown } from './Unconfirmed.ts';
 import { previewOf, previewOffOf } from './PreviewModel.ts';
 import { RefusedSave } from './RefusedSave.tsx';
 import { STW, caughtWholeLines, refusalOf } from './SoirelyStop.ts';
@@ -112,6 +113,7 @@ import { NW, sayNotice } from './NoticeWords.ts';
 import { tapParts } from './TapParts.tsx';
 import { tapFor, tapItemsOf } from './TapStates.ts';
 import { MoreActions, StoppedInset } from '../../components/messages/StopWritingParts.tsx';
+import { UnconfirmedCancelLine } from '../../components/messages/UnconfirmedCancelLine.tsx';
 import { Held } from './HoldTop.tsx';
 import {
   type Bit,
@@ -121,7 +123,6 @@ import {
   GuestBubble,
   HostBubble,
   NotCancelledLine,
-  UnconfirmedLine,
   NotSentBeside,
   PausedLine,
   Receipt,
@@ -712,6 +713,7 @@ function SentMessage({
       ? []
       : [{ word: pageOnly ? reached : `${reached} · ${say.seenBy(result.seen)}` }];
   const held = last && bubbleHeld(talk.m, draft);
+  const sendingCount = sendingReach(talk.m, draft);
   const bits: Bit[] =
     !held && (draft.step === 'sending' || draft.step === 'sent')
       ? [{ word: W.onTheirPage, where: 'page' }, { word: time }, ...reach]
@@ -733,13 +735,13 @@ function SentMessage({
           onCancel={talk.onCancelCountdown}
         />
       )}
-      {linesUnder(draft, last).map((line) =>
+      {linesUnder(draft, last, held).map((line) =>
         line.kind === 'sending' ? (
-          <SendingLine key={line.kind} soFar={result.soFar} of={result.count} />
+          <SendingLine key={line.kind} {...(sendingCount == null ? {} : { reach: sendingCount })} />
         ) : line.kind === 'queued' ? (
           <StatusLine key={line.kind} text={line.text} />
         ) : line.kind === 'unconfirmed' ? (
-          <UnconfirmedLine key={line.kind} status={line.status} />
+          <UnconfirmedCancelLine key={line.kind} words={UNCONFIRMED_WORDS[line.status.language]} />
         ) : (
           <NotCancelledLine key={line.kind} line={line.line} />
         ),
@@ -1320,7 +1322,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       line:
         own?.writing === true
           ? undefined
-          : changeLineOf(row, channelsWords(['email', 'sms', 'wa'], talk.locale)),
+          : changeLineOf(row, many(talk.locale, m.changeRow?.channels)),
       lead: <GroupTile side={44} />,
       right: own?.writing === true ? undefined : mark.right,
       head: own?.writing === true ? own.head : undefined,

@@ -537,6 +537,8 @@ export interface ChangeRow {
   subject?: string;
   /** Its one guest has since been removed or erased (sc-4330, #179094). */
   gone?: boolean;
+  /** The channels its Send recorded, when not the sample's Email and SMS (sc-4330, pm's Clarified, 17 Dec). */
+  channels?: readonly ChannelKey[];
   /** Sent with no note: the opened card shows no hosts' bubble, as the web's (sc-4330, lead on #7198). */
   noNote?: boolean;
   /** The follow-up's To word, when the row's words are another locale's (sc-179346). */
@@ -1000,6 +1002,24 @@ function tellStart(state: TellKind, open: Open): Messages {
       return { ...BASE, changeRow: START_ROW, open };
     case 'changeSent':
       return { ...BASE, changeRow: START_ROW, open: { kind: 'many', key: 'change' } };
+    case 'changeSentEmail':
+      return {
+        ...BASE,
+        changeRow: { ...START_ROW, reached: 2, of: 2, channels: ['email'] },
+        open: { kind: 'many', key: 'change' },
+      };
+    case 'changeSentSms':
+      return {
+        ...BASE,
+        changeRow: { ...START_ROW, reached: 2, of: 2, channels: ['sms'] },
+        open: { kind: 'many', key: 'change' },
+      };
+    case 'changeSentNoChannels':
+      return {
+        ...BASE,
+        changeRow: { ...START_ROW, channels: [] },
+        open: { kind: 'many', key: 'change' },
+      };
     case 'changeSentCallOff':
     case 'changeSentEndNow':
       return sentOf(sheetOf(SENT_KIND[state], null));
@@ -1075,8 +1095,7 @@ function unconfirmedStart(state: UnconfirmedState): Messages {
   };
 }
 
-export const GATES =
-  'The gates open at 17:30, not 17:00. Come to the side gate on Marylebone Road.';
+export const GATES = 'The gates open at 17:30, not 17:00. Come to the side gate on Wrenfield Mews.';
 
 export const NOT_SCHEDULED_AT: Moment = { date: '2026-11-05', time: '17:00' };
 
@@ -1570,7 +1589,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
         ...BASE,
         telling: true,
         change: {
-          lines: [say.venueMoved(PLACE.name, 'The Landmark')],
+          lines: [say.venueMoved(PLACE.name, 'The Ashcombe Rooms')],
           what: [W.newVenue],
           address: true,
         },
@@ -3106,8 +3125,8 @@ export type UnderLine =
   | { kind: 'unconfirmed'; status: Unconfirmed };
 
 /** The lines under a sent message's bubble, in the order drawn: sending, then queued, then not cancelled (sc-161763's Design section). */
-export function linesUnder(draft: Draft, last: boolean): UnderLine[] {
-  const queued = queuedLine(draft, last);
+export function linesUnder(draft: Draft, last: boolean, held = false): UnderLine[] {
+  const queued = held ? null : queuedLine(draft, last);
   const lines: UnderLine[] = [];
   if (draft.step === 'sending') lines.push({ kind: 'sending' });
   if (queued != null) lines.push({ kind: 'queued', text: queued });
@@ -3212,7 +3231,9 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
       case 'failed':
         return W.nothingWasSent;
       default:
-        return say.notSentYet(toWordsOf(draft));
+        return followUp && thread != null
+          ? latestSentLine(thread, locale)
+          : say.notSentYet(toWordsOf(draft));
     }
   })();
 
@@ -3221,9 +3242,25 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
   return busy && followUp ? say.followUpRow(line) : line;
 }
 
+/** sc-186623: until a follow-up's countdown, its conversation's row still says what the latest sent message reached. */
+function latestSentLine(thread: Thread, locale: string): string {
+  const earlier = thread.earlier.slice(0, -1);
+  const latest = thread.earlier[thread.earlier.length - 1];
+
+  return latest == null ? '' : draftLine(latest, { ...thread, earlier }, locale);
+}
+
 /** The open New's bubble keeps only its time while the list already has it in Done and its read has not landed (#184006). */
 export function bubbleHeld(m: Messages, draft: Draft): boolean {
   return draft === m.draft && draft.step === 'sending' && m.listSent === m.thread?.id;
+}
+
+/** What Sending… under the open New counts as reached, none while its bubble is held (#186714). */
+export function sendingReach(m: Messages, draft: Draft): { soFar: number; of: number } | undefined {
+  if (bubbleHeld(m, draft)) return undefined;
+  const result = resultOf(draft);
+
+  return { soFar: result.soFar, of: result.count };
 }
 
 /** How many the composer's follow-up goes to, once the message under it is on its way (#184006). */

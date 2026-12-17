@@ -40,10 +40,11 @@ export default function PasskeyStep() {
   }
 
   function instead(): void {
-    router.push({
-      pathname: codeInstead(factors) === 'code' ? '/demo/two-factor' : '/demo/recovery',
-      params: { email },
-    });
+    router.push(
+      codeInstead(factors) === 'code'
+        ? { pathname: '/demo/two-factor', params: { email } }
+        : { pathname: '/demo/recovery', params: { email, only: '1' } },
+    );
   }
 
   return (

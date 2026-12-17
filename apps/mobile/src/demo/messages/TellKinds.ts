@@ -45,6 +45,9 @@ export const TELL_KINDS = [
   'changeSentLink',
   'changeSentGone',
   'changeSentGonePt',
+  'changeSentEmail',
+  'changeSentSms',
+  'changeSentNoChannels',
   'changeMerged',
   'changeDone',
   'tellMenuOne',
@@ -150,8 +153,8 @@ export const GONE_PT = {
   chip: 'Uma pessoa que já não está na lista de convidados',
 } as const;
 
-const LANDMARK = 'The Landmark';
-const LANDMARK_AT = '222 Marylebone Road, London NW1 6JQ';
+const LANDMARK = 'The Ashcombe Rooms';
+const LANDMARK_AT = '14 Wrenfield Square, London W1';
 const PLACE_VENUE = { name: PLACE.name, address: PLACE.address, place: PLACE.place };
 
 export function fieldEvents(
@@ -176,7 +179,7 @@ export function fieldEvents(
       return {
         told: {
           ...sample,
-          venue: { name: LANDMARK, address: '22 Marylebone Road, London NW1 6JQ', place: 'London' },
+          venue: { name: LANDMARK, address: '12 Wrenfield Square, London W1', place: 'London' },
         },
         now: sample,
       };

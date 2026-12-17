@@ -4145,6 +4145,7 @@
       "answer": "Une connexion est nécessaire pour enregistrer une réponse. Rien n’est gardé pour être envoyé plus tard."
     },
     "next": {
+      "afterTrayRefusal": "Votre prochain plateau s’affiche dans Suivant.",
       "title": "Suivant",
       "trayInHand": "Plateau en cours",
       "trayTitle_one": "{{table}} · {{count, number}} assiette",
@@ -5301,6 +5302,26 @@
     "asked_other": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures."
   },
   "limitReached": {
+    "lift": {
+      "live_events": {
+        "allowed_one": "Le forfait {{plan}} permet {{count, number}} événement publié à la fois.",
+        "allowed_other": "Le forfait {{plan}} permet {{count, number}} événements publiés à la fois.",
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} d’événements publiés à la fois.",
+        "unlimited": "Le forfait {{plan}} ne limite pas le nombre d’événements publiés."
+      },
+      "guests_per_event": {
+        "allowed_one": "Le forfait {{plan}} permet {{count, number}} personne par événement.",
+        "allowed_other": "Le forfait {{plan}} permet {{count, number}} personnes par événement.",
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} de personnes par événement.",
+        "unlimited": "Le forfait {{plan}} ne limite pas le nombre de personnes par événement."
+      },
+      "team_seats": {
+        "allowed_one": "Le forfait {{plan}} permet {{count, number}} place d’équipe.",
+        "allowed_other": "Le forfait {{plan}} permet {{count, number}} places d’équipe.",
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} de places d’équipe.",
+        "unlimited": "Le forfait {{plan}} ne limite pas le nombre de places d’équipe."
+      }
+    },
     "title": {
       "live_one": "Votre forfait permet {{count, number}} événement publié à la fois",
       "live_other": "Votre forfait permet {{count, number}} événements publiés à la fois",
@@ -6130,6 +6151,8 @@
     "tokenHint": "{{token}}, que Soirely complète pour chaque invité.",
     "sendingIn": "Envoi dans {{count, number}}…",
     "cancelledBack": "Annulé. Rien n’a été envoyé, et votre message est de retour dans la zone de rédaction.",
+    "cancelUnconfirmed": "Nous ne savons pas encore si le message a été annulé.",
+    "followUpStatus": "{{followUp}} · {{status}}",
     "notCancelledOffline": "Non annulé. Vérifiez votre connexion et réessayez.",
     "notCancelledRetry": "Non annulé. Réessayez dans un instant.",
     "notCancelledWent": "Non annulé. Le message est parti avant que votre annulation parvienne à Soirely.",
@@ -7888,10 +7911,10 @@
     "toTables": "Aux invités qui viennent et ont une table",
     "toMenu": "Aux invités qui doivent refaire un choix",
     "toMixed": "Aux invités concernés par chaque changement",
-    "guestsAffected_one": "{{count, number}} guest affected",
-    "guestsAffected_other": "{{count, number}} guests affected",
-    "guestsAffected_many": "{{count, number}} guests affected",
-    "audienceUnknown": "Audience count unavailable",
+    "guestsAffected_one": "{{count, number}} invité concerné",
+    "guestsAffected_other": "{{count, number}} invités concernés",
+    "guestsAffected_many": "{{count, number}} d’invités concernés",
+    "audienceUnknown": "Nombre d’invités indisponible",
     "bothHeld_one": "{{count, number}} SMS ou message WhatsApp restera en attente jusqu’à votre prochaine recharge. Les e-mails partiront dans tous les cas.",
     "bothHeld_other": "{{count, number}} messages par SMS et WhatsApp resteront en attente jusqu’à votre prochaine recharge. Les e-mails partiront dans tous les cas.",
     "bothHeld_many": "{{count, number}} de messages par SMS et WhatsApp resteront en attente jusqu’à votre prochaine recharge. Les e-mails partiront dans tous les cas.",
@@ -8000,7 +8023,7 @@
     "remove": "Supprimer…",
     "removeLabel": "Supprimer : {{factor}}. {{line}}",
     "turnOffNote": "La désactivation supprime tous vos moyens de double authentification, y compris les clés d’accès. Nous enverrons une confirmation par e-mail à {{email}}.",
-    "makeLine": "Suivez les instructions à l’écran pour enregistrer une clé d’accès. Enregistrez-la sur votre propre téléphone ou ordinateur.",
+    "makeLine": "Suivez les étapes à l’écran pour enregistrer une clé d’accès. Enregistrez-la uniquement sur votre propre téléphone ou ordinateur.",
     "removeAppTitle": "Supprimer l’application d’authentification ?",
     "removeAppLine": "Ses codes cessent aussitôt de fonctionner pour Soirely. Vos clés d’accès et vos codes de récupération restent valides. Nous signalerons la suppression par e-mail à {{email}}.",
     "keepApp": "Garder l’application",

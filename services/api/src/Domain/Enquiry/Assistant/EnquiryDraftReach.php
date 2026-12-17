@@ -9,6 +9,7 @@ use App\Domain\Enquiry\EnquiryViewers;
 use App\Entity\Enquiry;
 use App\Enum\PlanFeature;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
+use App\Http\Access\Interfaces\PlanFeaturesInterface;
 use App\Http\Exception\ApiException;
 use App\Repository\EnquiryNoteRepository;
 use App\Repository\OrganisationRepository;
@@ -22,6 +23,7 @@ final readonly class EnquiryDraftReach
         private EnquiryViewers $enquiryViewers,
         private MembershipDirectoryInterface $membershipDirectory,
         private EnquiryNoteRepository $enquiryNoteRepository,
+        private PlanFeaturesInterface $planFeatures,
     ) {
     }
 
@@ -30,7 +32,10 @@ final readonly class EnquiryDraftReach
         $organisation = null === $scope->eventId ? $this->organisationRepository->find($scope->organisationId) : null;
         $organisation ?? throw ApiException::notFound('access.not_found');
         $viewer = $this->enquiryViewers->of($organisation, $scope->user);
-        ($this->membershipDirectory->grantsIn($scope->user, $scope->organisationId) ?? throw ApiException::notFound('access.not_found'))->requirePlanFor(PlanFeature::Enquiries);
+        $grants = $this->membershipDirectory->grantsIn($scope->user, $scope->organisationId) ?? throw ApiException::notFound('access.not_found');
+        if (!$grants->unlocks(PlanFeature::Enquiries)) {
+            throw ApiException::planRequired(PlanFeature::Enquiries, $this->planFeatures->availableOn($scope->organisationId, PlanFeature::Enquiries));
+        }
         $enquiry = $this->enquiryViewers->enquiry($organisation, $viewer, $enquiryId->toRfc4122());
 
         return $viewer->manages ? $enquiry : throw ApiException::forbidden('enquiries.create_event_refused');

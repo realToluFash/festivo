@@ -48,6 +48,7 @@ import {
   changed,
   closePanel,
   confirmBulk,
+  waitingHeading,
   confirmNote,
   confirmTitle,
   countLine,
@@ -316,7 +317,7 @@ function Loaded({ r, can, onChange, remember, phone }: Omit<Parts, 'backTo'>) {
       </View>
       <View style={styles.part}>
         <Text size={17} weight="bold" accessibilityRole="header">
-          {`Waiting for a choice · ${list.length}`}
+          {waitingHeading(list.length)}
         </Text>
         {list.length === 0 && (
           <Text size={15} style={shared.secondary}>

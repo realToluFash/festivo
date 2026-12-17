@@ -8414,6 +8414,9 @@
     "headToldBy_many": "sur leur page · prévenus par {{channels}}",
     "headToldBy_one": "sur sa page · notification par {{channels}}",
     "headToldBy_other": "sur leur page · prévenus par {{channels}}",
+    "rowToldBy_many": "prévenus par {{channels}}",
+    "rowToldBy_one": "notification par {{channels}}",
+    "rowToldBy_other": "prévenus par {{channels}}",
     "headEmail": "e-mail",
     "email": "E-mail",
     "toAll": "À tous les invités",
@@ -9927,7 +9930,31 @@
     "asked_many": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures.",
     "asked_other": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures."
   },
+  "planLock": {
+    "availableOn": "Disponible avec le forfait {{plan}}",
+    "enquiriesNav": "Demandes, disponibles avec le forfait {{plan}}"
+  },
   "limitReached": {
+    "lift": {
+      "live_events": {
+        "allowed_one": "Le forfait {{plan}} permet {{count, number}} événement publié à la fois.",
+        "allowed_other": "Le forfait {{plan}} permet {{count, number}} événements publiés à la fois.",
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} d’événements publiés à la fois.",
+        "unlimited": "Le forfait {{plan}} ne limite pas le nombre d’événements publiés."
+      },
+      "guests_per_event": {
+        "allowed_one": "Le forfait {{plan}} permet {{count, number}} personne par événement.",
+        "allowed_other": "Le forfait {{plan}} permet {{count, number}} personnes par événement.",
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} de personnes par événement.",
+        "unlimited": "Le forfait {{plan}} ne limite pas le nombre de personnes par événement."
+      },
+      "team_seats": {
+        "allowed_one": "Le forfait {{plan}} permet {{count, number}} place d’équipe.",
+        "allowed_other": "Le forfait {{plan}} permet {{count, number}} places d’équipe.",
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} de places d’équipe.",
+        "unlimited": "Le forfait {{plan}} ne limite pas le nombre de places d’équipe."
+      }
+    },
     "title": {
       "live_one": "Votre forfait permet {{count, number}} événement publié à la fois",
       "live_other": "Votre forfait permet {{count, number}} événements publiés à la fois",
@@ -10254,7 +10281,6 @@
       },
       "perYear": "{{price}} par an",
       "buy": "Acheter {{plan}}",
-      "elsewhere": "Vous ne pouvez pas encore passer d’un forfait payant à un autre ici.",
       "buyLine": "Réglez {{price}} sur la page du prestataire de paiement. Votre forfait s’active dès confirmation du paiement.",
       "eventsRaised_one": "Vous avez {{count, number}} événement actif. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Celui-ci en autorise jusqu’à {{next, number}}.",
       "eventsRaised_other": "Vous avez {{count, number}} événements actifs. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Celui-ci en autorise jusqu’à {{next, number}}.",
@@ -10262,6 +10288,38 @@
       "seatsRaised_one": "Vous utilisez {{count, number}} place d’équipe. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Celui-ci en autorise jusqu’à {{next, number}}.",
       "seatsRaised_other": "Vous utilisez {{count, number}} places d’équipe. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Celui-ci en autorise jusqu’à {{next, number}}.",
       "seatsRaised_many": "Vous utilisez {{count, number}} de places d’équipe. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Celui-ci en autorise jusqu’à {{next, number}}.",
+      "moveUp": "Passer au forfait {{plan}}…",
+      "moveUpLine": "Consultez le montant à payer aujourd’hui avant de confirmer.",
+      "askMove": "Passer au forfait {{plan}} ?",
+      "moveDays_one": "Différence de prix pour {{count, number}} jour restant sur la période de facturation. Le forfait {{plan}} prend effet immédiatement, avec ses limites et ses fonctionnalités.",
+      "moveDays_many": "Différence de prix pour {{count, number}} de jours restants sur la période de facturation. Le forfait {{plan}} prend effet immédiatement, avec ses limites et ses fonctionnalités.",
+      "moveDays_other": "Différence de prix pour {{count, number}} jours restants sur la période de facturation. Le forfait {{plan}} prend effet immédiatement, avec ses limites et ses fonctionnalités.",
+      "moveNext": "Prochain paiement le {{date}} : {{price}}.",
+      "goMove": "Passer au forfait {{plan}}",
+      "moveRefused": "Le prestataire de paiement a refusé le paiement. Rien n’a été débité et {{organisation}} conserve le forfait {{plan}}. Mettez à jour le moyen de paiement, puis réessayez.",
+      "keepUntil": "Pour garder le forfait {{plan}}, faites-en la demande avant {{at}}.",
+      "keepUntilAsk": "Si vous changez d’avis, vous pouvez demander à garder le forfait {{plan}} avant {{at}}.",
+      "renewingGoesAhead": "Votre renouvellement est en cours. Le passage au forfait {{plan}} aura lieu le {{date}}.",
+      "keepLate": "Vous ne pouvez plus garder le forfait {{plan}}. Votre renouvellement est en cours et le passage au forfait {{target}} aura lieu le {{date}}.",
+      "renewingLine": "Votre renouvellement est en cours. Vous pourrez changer de forfait une fois le renouvellement terminé, si votre abonnement est actif.",
+      "moveLate": "Votre renouvellement est en cours. Rien n’a été débité et {{organisation}} conserve le forfait {{plan}}. Vous pourrez changer de forfait une fois le renouvellement terminé, si votre abonnement est actif.",
+      "downgradeLate": "Votre renouvellement est en cours. Aucun changement n’a été programmé. Le {{date}}, {{organisation}} renouvelle le forfait {{plan}}. Vous pourrez changer de forfait une fois le renouvellement terminé, si votre abonnement est actif.",
+      "taxAdded": "{{price}} + {{tax}} ({{name}}).",
+      "taxIn": "Dont {{tax}} ({{name}}).",
+      "termsChanged": "Les conditions de paiement ont changé. Rien n’a été débité et {{organisation}} conserve le forfait {{plan}}. Vérifiez les nouvelles conditions, puis confirmez à nouveau si vous souhaitez changer de forfait.",
+      "whatChanged": "Ce qui a changé",
+      "unconfirmed": "Nous n’avons pas pu confirmer le montant exact à payer aujourd’hui. Rien n’a été débité et {{organisation}} conserve le forfait {{plan}}. Réessayez ou fermez cette fenêtre pour changer de forfait plus tard.",
+      "otherMonthly": "Votre forfait est facturé chaque mois. Sélectionnez Mensuelle ci-dessus pour changer de forfait.",
+      "otherYearly": "Votre forfait est facturé chaque année. Sélectionnez Annuelle ci-dessus pour changer de forfait.",
+      "changedLine": {
+        "total": "Le montant à payer aujourd’hui passe de {{was}} à {{now}}.",
+        "tax": "Le montant de la taxe passe de {{was}} à {{now}}.",
+        "currency": "La devise passe de {{was}} à {{now}}.",
+        "next_date": "La date du prochain paiement a changé ({{was}} → {{now}}).",
+        "next_price": "Le montant du prochain paiement passe de {{was}} à {{now}}."
+      },
+      "cancelRenewing": "Votre renouvellement est en cours et aura lieu comme prévu. Vous pourrez demander la résiliation une fois le renouvellement terminé.",
+      "cancelLate": "La résiliation n’a pas été programmée. Votre renouvellement aura lieu comme prévu. Vous pourrez demander la résiliation une fois le renouvellement terminé.",
       "orYear": "ou {{price}} par an",
       "taxIncluded": {
         "vat": "Les prix incluent la TVA.",
@@ -10275,7 +10333,7 @@
       "limits": {
         "liveEvents": "Événements actifs",
         "peoplePerEvent": "Personnes par événement",
-        "teamSeats": "Places dans l’équipe",
+        "teamSeats": "Places d’équipe",
         "email": "E-mails par mois",
         "assistantDrafts": "Demandes à l’assistant par mois",
         "storageBytes": "Stockage",
@@ -10317,9 +10375,9 @@
       "peopleFreed_one": "{{count, number}} de vos événements compte plus de {{allowed, number}} personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.",
       "peopleFreed_many": "{{count, number}} de vos événements comptent plus de {{allowed, number}} personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.",
       "peopleFreed_other": "{{count, number}} de vos événements comptent plus de {{allowed, number}} personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.",
-      "seatsFreed_one": "Vous utilisez {{count, number}} place dans l’équipe ; {{plan}} en permet {{allowed, number}}. Ce forfait n’a pas de limite.",
-      "seatsFreed_many": "Vous utilisez {{count, number}} places dans l’équipe ; {{plan}} en permet {{allowed, number}}. Ce forfait n’a pas de limite.",
-      "seatsFreed_other": "Vous utilisez {{count, number}} places dans l’équipe ; {{plan}} en permet {{allowed, number}}. Ce forfait n’a pas de limite.",
+      "seatsFreed_one": "Vous utilisez {{count, number}} place d’équipe. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Les places sont illimitées avec ce forfait.",
+      "seatsFreed_many": "Vous utilisez {{count, number}} de places d’équipe. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Les places sont illimitées avec ce forfait.",
+      "seatsFreed_other": "Vous utilisez {{count, number}} places d’équipe. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Les places sont illimitées avec ce forfait.",
       "monthly": "Chaque mois comprend {{now}}, au lieu de {{was}}.",
       "monthlyItem": {
         "email_one": "{{count, number}} e-mail",
@@ -10372,6 +10430,7 @@
       "yearlyRefused": "Le prestataire de paiement a refusé le prélèvement. Rien n’a été débité, et {{organisation}} reste sur {{plan}}, au mois. Mettez à jour le moyen de paiement, puis réessayez.",
       "updateMethod": "Mettre à jour le moyen de paiement",
       "moving": "Passage à {{plan}} le {{date}}.",
+      "downgradedPaid": "Rien n’a été supprimé. Tout ce qui dépasse les limites du forfait {{plan}} reste consultable.",
       "downgraded": "Rien n’a été supprimé. Tout ce qui dépasse les limites du forfait Gratuit est conservé et reste consultable comme avant.",
       "confirming": "Confirmation de votre paiement…",
       "slow": "Votre paiement est en cours de confirmation.",
@@ -12899,10 +12958,10 @@
     "toTables": "Aux invités qui viennent et ont une table",
     "toMenu": "Aux invités qui doivent refaire un choix",
     "toMixed": "Aux invités concernés par chaque changement",
-    "guestsAffected_one": "{{count, number}} guest affected",
-    "guestsAffected_other": "{{count, number}} guests affected",
-    "guestsAffected_many": "{{count, number}} guests affected",
-    "audienceUnknown": "Audience count unavailable",
+    "guestsAffected_one": "{{count, number}} invité concerné",
+    "guestsAffected_other": "{{count, number}} invités concernés",
+    "guestsAffected_many": "{{count, number}} d’invités concernés",
+    "audienceUnknown": "Nombre d’invités indisponible",
     "bothHeld_one": "{{count, number}} SMS ou message WhatsApp restera en attente jusqu’à votre prochaine recharge. Les e-mails partiront dans tous les cas.",
     "bothHeld_other": "{{count, number}} messages par SMS et WhatsApp resteront en attente jusqu’à votre prochaine recharge. Les e-mails partiront dans tous les cas.",
     "bothHeld_many": "{{count, number}} de messages par SMS et WhatsApp resteront en attente jusqu’à votre prochaine recharge. Les e-mails partiront dans tous les cas.",

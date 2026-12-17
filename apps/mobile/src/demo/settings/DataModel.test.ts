@@ -47,17 +47,17 @@ const card = (state: DomainsState, owns = true) =>
   domainsCard(domainsStart(state, owns), owns, say);
 const rows = (state: DomainsState, owns = true) => domainRows(domainsStart(state, owns), owns, say);
 
-describe('the sample’s instants, each derived and written as the server writes them in Lagos', () => {
-  it('writes every instant of enterprise-b-spec.md §2 on the 24-hour clock, named WAT', () => {
-    expect(say.at(NOW)).toBe('Monday, Oct 19 at 10:12 WAT');
-    expect(say.at(AT.ireProved)).toBe('Tuesday, Oct 6 at 11:02 WAT');
-    expect(say.at(AT.ireEventsAdded)).toBe('Friday, Oct 16 at 16:45 WAT');
-    expect(say.at(DERIVED.checksUntil)).toBe('Friday, Oct 23 at 16:45 WAT');
-    expect(say.at(DERIVED.onlyStarts)).toBe('Monday, Nov 2 at 10:12 WAT');
+describe('the sample’s instants, each derived and written as the server writes them in London', () => {
+  it('writes every instant of enterprise-b-spec.md §2 on the 24-hour clock, named BST or GMT', () => {
+    expect(say.at(NOW)).toBe('Monday, Oct 19 at 10:12 BST');
+    expect(say.at(AT.ireProved)).toBe('Tuesday, Oct 6 at 11:02 BST');
+    expect(say.at(AT.ireEventsAdded)).toBe('Friday, Oct 16 at 16:45 BST');
+    expect(say.at(DERIVED.checksUntil)).toBe('Friday, Oct 23 at 16:45 BST');
+    expect(say.at(DERIVED.onlyStarts)).toBe('Monday, Nov 2 at 09:12 GMT');
     expect(say.day(DERIVED.onlySince)).toBe('Saturday, Oct 3');
-    expect(say.at(DERIVED.stopped)).toBe('Monday, Oct 12 at 09:30 WAT');
-    expect(say.at(DERIVED.putBackBy)).toBe('Saturday, Oct 31 at 14:20 WAT');
-    expect(say.exact('2026-10-17T08:12:44Z')).toBe('Saturday, Oct 17, 2026 at 09:12:44 WAT');
+    expect(say.at(DERIVED.stopped)).toBe('Monday, Oct 12 at 09:30 BST');
+    expect(say.at(DERIVED.putBackBy)).toBe('Saturday, Oct 31 at 13:20 GMT');
+    expect(say.exact('2026-10-17T08:12:44Z')).toBe('Saturday, Oct 17, 2026 at 09:12:44 BST');
   });
 
   it('derives the checks from the add (+7 days), the grace from the first miss (+14) and the start from now (+14)', () => {
@@ -142,7 +142,7 @@ describe('the hub in the app: Control only, its card the soonest instant that as
   it('says ireevents.com waits, with See the record opening it, for Folake and Julien alike', () => {
     expect(hubCard(hubStart('hub'), say)).toEqual({
       says: 'ireevents.com is waiting for its record',
-      line: 'We check every hour until Friday, Oct 23 at 16:45 WAT.',
+      line: 'We check every hour until Friday, Oct 23 at 16:45 BST.',
       step: { label: 'See the record', go: { kind: 'record', domain: IRE_EVENTS } },
     });
     expect(hubStepOpens('hub')).toBe('ed_record');
@@ -237,14 +237,14 @@ describe('Email domains: each state’s card and rows (sc-560, sc-563)', () => {
   it('opens on ireevents.com waiting, ire.events proved with Only our organisation off', () => {
     expect(card('domains')).toMatchObject({
       says: 'ireevents.com is waiting for its record',
-      line: 'We check every hour until Friday, Oct 23 at 16:45 WAT.',
+      line: 'We check every hour until Friday, Oct 23 at 16:45 BST.',
       step: { label: 'See the record' },
     });
     expect(rows('domains')).toEqual([
       {
         name: 'ire.events',
         tag: { kind: 'yes', word: 'Proved' },
-        line: 'Proved Tuesday, Oct 6 at 11:02 WAT',
+        line: 'Proved Tuesday, Oct 6 at 11:02 BST',
         action: 'remove',
         only: {
           line: 'People at ire.events can still be members of other organisations.',
@@ -255,7 +255,7 @@ describe('Email domains: each state’s card and rows (sc-560, sc-563)', () => {
       {
         name: 'ireevents.com',
         tag: { kind: 'waiting', word: 'Waiting for the record' },
-        line: 'We check every hour until Friday, Oct 23 at 16:45 WAT',
+        line: 'We check every hour until Friday, Oct 23 at 16:45 BST',
         action: 'record',
         only: null,
       },
@@ -271,10 +271,10 @@ describe('Email domains: each state’s card and rows (sc-560, sc-563)', () => {
       on: false,
     });
     expect(rows('oo_not_owner', false)[0]?.only?.line).toBe(
-      'Starts Monday, Nov 2 at 10:12 WAT. Only an owner can change this.',
+      'Starts Monday, Nov 2 at 09:12 GMT. Only an owner can change this.',
     );
     expect(card('oo_not_owner', false)).toEqual({
-      says: 'Only our organisation starts on Monday, Nov 2 at 10:12 WAT',
+      says: 'Only our organisation starts on Monday, Nov 2 at 09:12 GMT',
       line: 'Only an owner can cancel it.',
       step: null,
     });
@@ -336,7 +336,7 @@ describe('Email domains: each state’s card and rows (sc-560, sc-563)', () => {
   it('says ireevents.com is proved, with the owner’s step to keep its accounts', () => {
     expect(card('ed_proved')).toEqual({
       says: 'ireevents.com is proved',
-      line: 'Proved Monday, Oct 19 at 10:12 WAT.',
+      line: 'Proved Monday, Oct 19 at 10:12 BST.',
       step: {
         label: 'Limit ireevents.com accounts to Ire Events',
         go: { kind: 'only', domain: IRE_EVENTS },
@@ -352,22 +352,22 @@ describe('Email domains: each state’s card and rows (sc-560, sc-563)', () => {
   it('says a proof that failed, and a record gone missing, with See the record', () => {
     expect(card('ed_failed')).toMatchObject({
       says: 'ireevents.com was not proved',
-      line: 'We stopped checking on Monday, Oct 12 at 09:30 WAT. Add the record, then Verify.',
+      line: 'We stopped checking on Monday, Oct 12 at 09:30 BST. Add the record, then Verify.',
       step: { label: 'See the record', go: { domain: IRE_EVENTS } },
     });
     expect(rows('ed_failed')[1]).toMatchObject({
       tag: { kind: 'no', word: 'Not proved' },
-      line: 'We stopped checking on Monday, Oct 12 at 09:30 WAT. Verify still works.',
+      line: 'We stopped checking on Monday, Oct 12 at 09:30 BST. Verify still works.',
       action: 'record',
     });
     expect(card('ed_lapsing')).toMatchObject({
       says: 'The record for ire.events is missing',
-      line: 'Put it back by Saturday, Oct 31 at 14:20 WAT, or ire.events stops being proved and Only our organisation stops with it.',
+      line: 'Put it back by Saturday, Oct 31 at 13:20 GMT, or ire.events stops being proved and Only our organisation stops with it.',
       step: { label: 'See the record', go: { domain: 'ire.events' } },
     });
     expect(rows('ed_lapsing')[0]).toMatchObject({
       tag: { kind: 'waiting', word: 'Record missing' },
-      line: 'Put it back by Saturday, Oct 31 at 14:20 WAT',
+      line: 'Put it back by Saturday, Oct 31 at 13:20 GMT',
       action: 'record',
     });
   });
@@ -398,7 +398,7 @@ describe('Email domains: each state’s card and rows (sc-560, sc-563)', () => {
       {
         name: 'ire.events',
         tag: { kind: 'kept', word: 'Kept' },
-        line: 'Proved Tuesday, Oct 6 at 11:02 WAT',
+        line: 'Proved Tuesday, Oct 6 at 11:02 BST',
         action: null,
         only: {
           line: 'Kept as it was. It comes back on with Enterprise.',
@@ -424,12 +424,12 @@ describe('Email domains: each state’s card and rows (sc-560, sc-563)', () => {
     });
     expect(domainsStart('oo_confirm', true).ask).toEqual({ kind: 'only', domain: 'ire.events' });
     expect(card('oo_scheduled')).toEqual({
-      says: 'Only our organisation starts on Monday, Nov 2 at 10:12 WAT',
+      says: 'Only our organisation starts on Monday, Nov 2 at 09:12 GMT',
       line: 'Everyone at ire.events was emailed. You can cancel until then.',
       step: null,
     });
     expect(rows('oo_scheduled')[0]?.only).toEqual({
-      line: 'Starts Monday, Nov 2 at 10:12 WAT',
+      line: 'Starts Monday, Nov 2 at 09:12 GMT',
       control: 'cancel',
       on: false,
     });
@@ -471,7 +471,7 @@ describe('Email domains in Play', () => {
     expect(added.record).toBe('ire.events.ng');
     expect(domainsCard(added, true, say)).toMatchObject({
       says: 'ire.events.ng is waiting for its record',
-      line: 'We check every hour until Monday, Oct 26 at 10:12 WAT.',
+      line: 'We check every hour until Monday, Oct 26 at 09:12 GMT.',
     });
   });
 
@@ -497,13 +497,13 @@ describe('Email domains in Play', () => {
 });
 
 describe('each reader in their own zone (sc-868)', () => {
-  it('shows the lapse instant in a Lagos and a London admin’s zones as the same instant', () => {
+  it('shows the lapse instant in a London and a Paris admin’s zones as the same instant', () => {
     const lapse = '2026-10-31T13:20:00Z';
 
-    expect(dataSayIn('en-US', zoneFor('folake')).at(lapse)).toBe('Saturday, Oct 31 at 14:20 WAT');
-    expect(dataSayIn('en-US', zoneFor('julien')).at(lapse)).toBe('Saturday, Oct 31 at 13:20 GMT');
+    expect(dataSayIn('en-US', zoneFor('folake')).at(lapse)).toBe('Saturday, Oct 31 at 13:20 GMT');
+    expect(dataSayIn('en-US', zoneFor('julien')).at(lapse)).toBe('Saturday, Oct 31 at 14:20 CET');
     expect(dataSayIn('en-US', zoneFor('julien')).at('2026-10-23T15:45:00Z')).toBe(
-      'Friday, Oct 23 at 16:45 BST',
+      'Friday, Oct 23 at 17:45 CEST',
     );
   });
 });

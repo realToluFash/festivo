@@ -1,6 +1,6 @@
 import { formatDay, formatEventClock, formatTimeOfDay, formatWallClock } from '@soirely/domain';
 
-/** A wall-clock time with no zone of its own, as the samples hold one: "18:00", or "2026-11-10T18:05" for a deadline in Lagos. */
+/** A wall-clock time with no zone of its own, as the samples hold one: "18:00", or "2026-11-10T18:05" for a deadline in London. */
 const WALL = /^(\d{4}-\d{2}-\d{2}T)?\d{2}:\d{2}(:\d{2})?$/u;
 
 /** Every time the demo writes, on the 24-hour clock as the product writes it (sc-30243), through the product's own formatters. */
@@ -11,7 +11,7 @@ export function writtenTime(at: string | Date, locale: string, timeZone?: string
   return formatTimeOfDay(at, locale);
 }
 
-/** To the second, as an audit entry's detail reads it (sc-611): 09:12:44 in Lagos. */
+/** To the second, as an audit entry's detail reads it (sc-611): 09:12:44 in London. */
 export function writtenSecond(at: string | Date, locale: string, timeZone: string): string {
   return new Intl.DateTimeFormat(locale, {
     hour: '2-digit',

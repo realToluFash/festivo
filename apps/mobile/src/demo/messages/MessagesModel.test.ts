@@ -79,8 +79,8 @@ beforeAll(() =>
 const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
-  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 23, sc-46343’s 17, sc-3978’s, sc-3946’s, sc-3966’s seven, its two sent on their page only and its resend that left some out, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s nine, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends and sc-172092’s two switched off, sc-31556’s 28, sc-152467’s three invitations, sc-174692’s two with nobody left, sc-156159’s four stops, sc-163882’s fifteen warnings, sc-171229’s five past the hourly limit ux #172989’s five New messages cancelled elsewhere, sc-172489’s follow-up cancelled on Who it reached and sc-171830’s two WhatsApp-only waits and dev3 #177051’s two and #177348’s one for a message to many marked done, sc-178072’s six failed while a Cancel was held, and sc-178356’s two follow-ups counting only guests still on the list, and sc-176552’s one sending beside its row in Done, and sc-174692’s two Who it reached with guests since gone, and sc-179346’s gone guest’s follow-up in pt, and sc-183315’s one-guest mixed sheet, and sc-184409’s three follow-ups refused with nobody left, and sc-185392’s six follow-ups whose Cancel is not yet confirmed, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(357);
+  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 23, sc-46343’s 17, sc-3978’s, sc-3946’s, sc-3966’s seven, its two sent on their page only and its resend that left some out, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s nine, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends and sc-172092’s two switched off, sc-31556’s 28, sc-152467’s three invitations, sc-174692’s two with nobody left, sc-156159’s four stops, sc-163882’s fifteen warnings, sc-171229’s five past the hourly limit ux #172989’s five New messages cancelled elsewhere, sc-172489’s follow-up cancelled on Who it reached and sc-171830’s two WhatsApp-only waits and dev3 #177051’s two and #177348’s one for a message to many marked done, sc-178072’s six failed while a Cancel was held, and sc-178356’s two follow-ups counting only guests still on the list, and sc-176552’s one sending beside its row in Done, and sc-174692’s two Who it reached with guests since gone, and sc-179346’s gone guest’s follow-up in pt, and sc-183315’s one-guest mixed sheet, and sc-184409’s three follow-ups refused with nobody left, and sc-185392’s six follow-ups whose Cancel is not yet confirmed, and sc-4330’s three opened changes told by their own channels, by both demos’ names', () => {
+    expect(MESSAGES_STATES).toHaveLength(360);
     expect(MESSAGES_STATES.slice(-30, -13)).toEqual([...CREDITS_STATES]);
     expect(MESSAGES_STATES.slice(-88, -84)).toEqual([...SOIRELY_STOP_STATES]);
     expect(MESSAGES_STATES.slice(-HELD_STATES.length - 38, -38)).toEqual([...HELD_STATES]);
@@ -978,7 +978,7 @@ describe('pm’s three calls, as states', () => {
   it('names a message with no Subject by its first line', () => {
     const m = startOf('noSubject', false);
     expect(draftTitle(m.draft ?? blankDraft(), m.thread)).toBe(
-      'Greeting, a few things before Thursday. Parking is on Marylebone Road, and the dress code is formal. If anything changes for you, answer here.',
+      'Greeting, a few things before Thursday. Parking is on Wrenfield Mews, and the dress code is formal. If anything changes for you, answer here.',
     );
   });
 
@@ -995,7 +995,7 @@ describe('pm’s three calls, as states', () => {
     expect(startOf('tellPlace', false)).toMatchObject({
       telling: true,
       change: {
-        lines: ['The venue is now Rosewood London (was The Landmark).'],
+        lines: ['The venue is now Larkspur Hall (was The Ashcombe Rooms).'],
         what: ['New venue'],
         address: true,
       },
@@ -1020,13 +1020,13 @@ describe('Tell guests after a change', () => {
       ...wedding,
       startsAt: '2026-11-06T18:00:00Z',
       endsAt: '2026-11-08T15:00:00Z',
-      venue: { name: 'Oslo Hall', address: '1 Oslo Street', place: 'Oslo Hall, London' },
+      venue: { name: 'Larkspur Hall', address: '3 Tallow Yard', place: 'Larkspur Hall, London' },
     };
     const change = tellChange(wedding, moved, 'en-US');
 
     expect(change.what).toEqual(['New date', 'New venue']);
     expect(change.lines[0]).toMatch(/^The dates are now .+ \(was .+\)\.$/u);
-    expect(change.lines[1]).toBe('The venue is now Oslo Hall (was The Landmark).');
+    expect(change.lines[1]).toBe('The venue is now Larkspur Hall (was The Ashcombe Rooms).');
   });
 
   it('offers nothing for an end moved within its last day, a draft, or no change', () => {

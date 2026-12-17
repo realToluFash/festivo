@@ -2,7 +2,7 @@ import { forgetCountdowns } from '@soirely/domain';
 import { realtimeTopic } from '@soirely/api-client';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import i18next from 'i18next';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter, parsePath } from 'react-router';
 
 import { meshFor } from '../../../mesh.ts';
@@ -350,32 +350,52 @@ afterEach(() => {
   signedInTo = IRE;
 });
 
-it('opens a single sent change as the guest’s message', async () => {
-  const change = {
-    ...SENT,
-    kind: 'change',
-    changes: ['link'],
-    changePreview: {
-      title: 'Your new link: Amara’s wedding',
-      guests: 1,
-      items: [{ kind: 'link', guests: 1, line: 'Your old link no longer works.' }],
-      openYourPage: 'Open your page',
-    },
-  };
-  onMessages({
-    'GET /api/events/ev_1/messages': () => json({ messages: [{ ...change, deliveries: 4 }] }),
-    'GET /api/events/ev_1/messages/m_1': () => json({ message: change }),
-  });
+it.each(['Dinner starts at seven', ''])(
+  'opens a single sent change with note %j',
+  async (message) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2030-11-10T22:55:00Z'));
+    const change = {
+      ...SENT,
+      kind: 'change',
+      state: 'sent',
+      message,
+      sentAt: '2030-11-10T22:49:40Z',
+      wentAt: '2030-11-10T22:50:00Z',
+      changes: ['link'],
+      changePreview: {
+        title: 'Your new link: Amara’s wedding',
+        guests: 1,
+        items: [{ kind: 'link', guests: 1, line: 'Your old link no longer works.' }],
+        openYourPage: 'Open your page',
+      },
+    };
+    onMessages({
+      'GET /api/events/ev_1/messages': () => json({ messages: [{ ...change, deliveries: 4 }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: change }),
+    });
 
-  fireEvent.click(await screen.findByRole('button', { name: /Change · New link/ }));
+    const row = await screen.findByRole('button', { name: /Change · New link/ });
+    expect(within(row).getByText('23:49')).toBeTruthy();
+    fireEvent.click(row);
 
-  const card = await screen.findByRole('log');
-  expect(within(card).getByText('Your new link: Amara’s wedding')).toBeTruthy();
-  expect(within(card).getByText('Your old link no longer works.')).toBeTruthy();
-  expect(within(card).getByText('Open your page')).toBeTruthy();
-  expect(within(card).queryByText('Message', { exact: true })).toBeNull();
-  expect(within(card).queryByText('Each guest gets this in their own language.')).toBeNull();
-});
+    const card = await screen.findByRole('log');
+    expect(within(card).getByText('Your new link: Amara’s wedding')).toBeTruthy();
+    expect(within(card).getByText('Your old link no longer works.')).toBeTruthy();
+    expect(within(card).getByText('Open your page')).toBeTruthy();
+    expect(within(card).queryByText('Message', { exact: true })).toBeNull();
+    expect(within(card).queryByText('Each guest gets this in their own language.')).toBeNull();
+    expect(card.firstElementChild?.textContent).toBe('Today');
+    if (message === '') {
+      expect(within(card).queryByText('On their page', { exact: true })).toBeNull();
+    } else {
+      const time = within(card).getByText('23:50', { selector: 'time' });
+      expect(time.parentElement?.textContent).toBe('Folake Adeyemi · 23:50');
+      expect(time.closest('.mg-meta')?.firstElementChild?.textContent).toBe('On their page');
+    }
+    expect(within(card).getByRole('button', { name: 'Who it reached' })).toBeTruthy();
+  },
+);
 
 it.each([
   [1, 1, false, 'one'],
@@ -429,6 +449,8 @@ it.each([
 );
 
 it('keeps an unreached change in Needs you and opens the prepared notice above the hosts’ note', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2030-11-10T23:05:00Z'));
   const change = {
     ...SENT,
     state: 'sent',
@@ -508,7 +530,50 @@ it('keeps an unreached change in Needs you and opens the prepared notice above t
   expect(screen.getByRole('button', { name: 'Who it reached' })).toBeTruthy();
   expect(screen.queryByText(/seen by/iu)).toBeNull();
   expect(screen.getByText('Bring an umbrella.')).toBeTruthy();
+  const log = screen.getByRole('log');
+  expect(log.firstElementChild?.textContent).toBe('Sun, Nov 10');
+  const time = within(log).getByText('19:42', { selector: 'time' });
+  expect(time.parentElement?.textContent).toBe('Folake Adeyemi · 19:42');
 });
+
+it.each([
+  { channels: ['email'], summary: 'told by Email' },
+  { channels: ['sms'], summary: 'told by SMS' },
+  { channels: ['email', 'sms'], summary: 'told by Email and SMS' },
+  { channels: ['email', 'sms', 'whatsapp'], summary: 'told by Email, SMS and WhatsApp' },
+  { channels: [], summary: '' },
+])(
+  'shows the same original notice channels in the row and header ($summary)',
+  async ({ channels, summary }) => {
+    const change = {
+      ...SENT,
+      kind: 'change',
+      changes: ['startTime'],
+      changeAudience: { kind: 'startTime', mixed: false, name: null },
+      channels,
+      people: 2,
+    };
+    onMessages({
+      'GET /api/events/ev_1/messages': () => json({ messages: [{ ...change, deliveries: 2 }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: change }),
+    });
+
+    const title = 'Change · New start time';
+    const audience = 'To invited guests, except those not coming';
+    const row = await screen.findByRole('button', { name: /Change · New start time/ });
+    const rowLine = row.querySelector('.desk-row-line')?.textContent?.split(' · ');
+    expect(rowLine?.filter((part) => part.startsWith('told by '))).toEqual(
+      summary ? [summary] : [],
+    );
+    expect(rowLine).not.toContain('');
+
+    fireEvent.click(row);
+    const heading = await screen.findByRole('heading', { level: 2, name: title });
+    expect(heading.nextElementSibling?.textContent).toBe(
+      [audience, 2, 'on their page', summary].filter(Boolean).join(' · '),
+    );
+  },
+);
 
 it('announces a banner send and focuses the Messages title while the banner reloads', async () => {
   const untold = {
@@ -720,6 +785,81 @@ describe('Messages at a desk (sc-3942)', () => {
           ),
         ).toBeTruthy();
       }
+    },
+  );
+
+  it.each(['check', 'send'])(
+    'keeps the draft after a refused %s and enables the composer after Undo',
+    async (stage) => {
+      const first = { ...SENT, follows: null };
+      let followUpRecipients = 1;
+      const detail = 'Já não há ninguém a quem enviar a mensagem de seguimento.';
+      const refusal = () => {
+        followUpRecipients = 0;
+        return json(
+          {
+            type: 'https://soirely.com/errors/conflict',
+            status: 409,
+            title: 'Conflict',
+            reason: 'no_follow_up_recipients',
+            detail,
+          },
+          409,
+        );
+      };
+      const requests = onMessages({
+        'GET /api/events/ev_1/messages': () => {
+          const { message: _body, deliveries, ...summary } = first;
+          return json({ messages: [{ ...summary, deliveries: deliveries.length }] });
+        },
+        'GET /api/events/ev_1/messages/m_1': () =>
+          json({ message: { ...first, followUpRecipients } }),
+        'POST /api/events/ev_1/messages/check': () =>
+          stage === 'check' ? refusal() : json({ people: 1, toldByEmail: 1, cantBeTold: [] }),
+        'POST /api/events/ev_1/messages': refusal,
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+      fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+        target: { value: 'P' },
+      });
+      const draft = 'Parking is behind the hall.\nUse the west gate.';
+      writeMessage(await screen.findByRole('textbox', { name: 'Message' }), draft);
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      if (stage === 'send') {
+        fireEvent.click(
+          within(await screen.findByRole('alertdialog')).getByRole('button', {
+            name: 'Send to 1 person',
+          }),
+        );
+      }
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe(detail);
+      expect(document.activeElement).toBe(alert);
+      const description = 'No recipients remain on the guest list';
+      const field = screen.getByRole('textbox', { name: 'Write a follow-up', description });
+      expect(field.hasAttribute('disabled')).toBe(true);
+      expect((field as HTMLTextAreaElement).value).toBe(draft);
+      expect(
+        screen.getByRole('button', { name: 'Send', description }).getAttribute('aria-disabled'),
+      ).toBe('true');
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+      expect(requests.filter(({ line }) => line === 'POST /api/events/ev_1/messages')).toHaveLength(
+        stage === 'send' ? 1 : 0,
+      );
+
+      followUpRecipients = 1;
+      act(() => hubMessage(realtimeTopic('EventMessages', 'ev_1'))?.({}));
+
+      const restored = await screen.findByRole('textbox', { name: 'Message' });
+      expect(restored.getAttribute('contenteditable')).toBe('true');
+      expect(restored.textContent).toContain('Parking is behind the hall.');
+      expect(restored.textContent).toContain('Use the west gate.');
+      expect(screen.getByRole('button', { name: 'Send' }).hasAttribute('disabled')).toBe(false);
+      expect(screen.queryByText(detail)).toBeNull();
+      expect(screen.queryByText(description)).toBeNull();
     },
   );
 
@@ -8399,10 +8539,14 @@ describe('Guest conversation review cases (sc-3976)', () => {
   });
   const stream = () => within(screen.getByRole('log', { name: guest.name }));
 
-  function openGuest(answers: Record<string, Answer>, channels: string[]) {
+  function openGuest(
+    answers: Record<string, Answer>,
+    channels: string[],
+    event: Record<string, unknown> = {},
+  ) {
     return onMessages(
       { [guestPath]: () => json({ ...guest, noticeChannels: channels }), ...answers },
-      {},
+      event,
       null,
       '/app/events/ev_1/messages?guest=g_1',
     );
@@ -8457,7 +8601,7 @@ describe('Guest conversation review cases (sc-3976)', () => {
     }
   });
 
-  it('shows the first look below a page-only answer without a notice line', async () => {
+  it('shows the first look in the event zone below a page-only answer', async () => {
     openGuest(
       {
         [guestPath]: () =>
@@ -8478,12 +8622,13 @@ describe('Guest conversation review cases (sc-3976)', () => {
         [checkPath]: () => json({ ...check, channels: [] }),
       },
       [],
+      { timeZone: 'Asia/Kathmandu' },
     );
 
     const answer = (await screen.findByText(draft)).closest('li')!;
     expect(Array.from(answer.querySelectorAll('.mg-meta'), (line) => line.textContent)).toEqual([
-      expect.stringMatching(/^On their page·Ana Silva ·/u),
-      expect.stringMatching(/^Seen \d{2}:11$/u),
+      'On their page·Ana Silva · 18:45',
+      'Seen 18:56',
     ]);
   });
 
@@ -9312,7 +9457,7 @@ describe('Who it reached, per person (sc-3966)', () => {
     );
   });
 
-  it('shows receipt times in the event zone and omits times from unsuccessful deliveries', async () => {
+  it('shows receipt and Seen times in the event zone and omits times from unsuccessful deliveries', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-10-26T23:30:00Z'));
     try {
@@ -9321,6 +9466,7 @@ describe('Who it reached, per person (sc-3966)', () => {
           json({
             message: {
               ...sentWith({}),
+              pageSeen: { g_ada: '2026-10-26T23:25:00Z' },
               deliveries: [
                 {
                   ...line('g_ada', 'Ada Obi', 'delivered'),
@@ -9340,12 +9486,99 @@ describe('Who it reached, per person (sc-3966)', () => {
         screen.getByText(name).closest('li')?.querySelector('.mg-person-lines > li')?.textContent;
 
       expect(text('Ada Obi')).toBe('Email · Delivered · 00:21');
+      expect(
+        within(screen.getByText('Ada Obi').closest('li')!).getByText('Seen 00:25'),
+      ).toBeTruthy();
       expect(text('Kemi Bello')).toMatch(/^Email · Reported as spam · .+16:00$/u);
       expect(text('Olu Bello')).not.toMatch(/\d{2}:\d{2}/u);
       expect(text('Sophie Laurent')).toBe('Email · Not sent · Unsubscribed');
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('first-look times on a device in Tokyo', () => {
+    const previousTimeZone = process.env.TZ;
+
+    beforeAll(() => {
+      process.env.TZ = 'Asia/Tokyo';
+    });
+
+    afterAll(() => {
+      if (previousTimeZone == null) delete process.env.TZ;
+      else process.env.TZ = previousTimeZone;
+    });
+
+    it.each([
+      ['Europe/Lisbon', '23:50', '00:05'],
+      ['America/New_York', '18:50', '19:05'],
+      ['Invalid/Zone', '23:50', '00:05'],
+      [null, '23:50', '00:05'],
+      [undefined, '23:50', '00:05'],
+    ])(
+      'uses the %s event clock for the same first look in both views (sc-186366)',
+      async (timeZone, sentTime, seenTime) => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-11-07T12:00:00Z'));
+        expect(new Date().getTimezoneOffset()).toBe(-9 * 60);
+        const sentAt = '2026-11-05T23:50:00Z';
+        const seenAt = '2026-11-06T00:05:00Z';
+        const answers = {
+          'GET /api/events/ev_1/messages/m_1': () =>
+            json({ message: { ...sentWith({}), sentAt, pageSeen: { g_ada: seenAt } } }),
+          'POST /api/events/ev_1/conversations/guest:g_ada/answer/check': () =>
+            json({ channels: [], cantBeTold: [] }),
+          'GET /api/events/ev_1/conversations/guest%3Ag_ada': () =>
+            json({
+              key: 'guest:g_ada',
+              kind: 'guest',
+              guestId: 'g_ada',
+              name: 'Ada Obi',
+              done: null,
+              noticeChannels: [],
+              items: [
+                {
+                  id: SENT.id,
+                  type: 'answer',
+                  notice: 'message',
+                  text: SENT.message,
+                  at: sentAt,
+                  sentBy: SENT.sentBy,
+                  deliveries: [],
+                  pageSeenAt: seenAt,
+                },
+              ],
+            }),
+        };
+        await openWho(answers, { timeZone });
+        fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+        fireEvent.click(screen.getByRole('menuitemradio', { name: /^Everyone/ }));
+        const recipient = screen.getByText('Ada Obi').closest('li')!;
+        expect(within(recipient).getByText(`Seen ${seenTime}`)).toBeTruthy();
+
+        try {
+          await act(() => i18next.changeLanguage('fr'));
+          expect(within(recipient).getByText(`Vu à ${seenTime}`)).toBeTruthy();
+        } finally {
+          await act(() => i18next.changeLanguage('en'));
+        }
+
+        cleanup();
+        onMessages(answers, { timeZone }, null, '/app/events/ev_1/messages?guest=g_ada');
+        const conversation = within(await screen.findByRole('log', { name: 'Ada Obi' }));
+        const note = (await conversation.findByText(SENT.message)).closest('li')!;
+        expect(within(note).getByText(`${SENT.sentBy} · ${sentTime}`)).toBeTruthy();
+        expect(within(note).getByText(`Seen ${seenTime}`)).toBeTruthy();
+        expect(note.previousElementSibling?.textContent).toMatch(/Nov 5/u);
+        try {
+          await act(() => i18next.changeLanguage('fr'));
+          expect(within(note).getByText(`Vu à ${seenTime}`)).toBeTruthy();
+          expect(note.previousElementSibling?.textContent).toMatch(/5 nov/u);
+        } finally {
+          await act(() => i18next.changeLanguage('en'));
+        }
+      },
+    );
   });
 
   it('says Delivery not confirmed under a text or WhatsApp Sent a day ago, and Waiting until 09:00 under one waiting for their morning', async () => {
@@ -10849,6 +11082,33 @@ describe('Tell on WhatsApp in Who it reached (sc-115363)', () => {
       within(row('Tomás Ferreira')).queryByRole('link', { name: /Tell on WhatsApp/ }),
     ).toBeNull();
     expect(sent.every((one) => !/whatsapp\.com|wa\.me/u.test(one.line))).toBe(true);
+  });
+
+  it('says Stopped texts on the row of a guest whose number stopped texts, though no text went, and offers no Tell', async () => {
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({
+          message: sentWith(
+            {},
+            {
+              deliveries: [
+                line('g_ada', 'Ada Obi', 'delivered'),
+                line('g_olu', 'Olu Bello', 'bounced'),
+                line('g_kemi', 'Kemi Bello', 'sent'),
+              ],
+              textsStopped: ['g_kemi'],
+            },
+          ),
+        }),
+    });
+    await tellLink();
+
+    const kemi = row('Kemi Bello').closest('.mg-person') as HTMLElement;
+    expect(within(kemi).getByText('Stopped texts')).toBeTruthy();
+    expect(within(kemi).queryByRole('link', { name: /Tell on WhatsApp/ })).toBeNull();
+    expect(
+      within(row('Olu Bello').closest('.mg-person') as HTMLElement).queryByText('Stopped texts'),
+    ).toBeNull();
   });
 
   it('asks on the row once pressed; Not sent records nothing and goes back to the press', async () => {

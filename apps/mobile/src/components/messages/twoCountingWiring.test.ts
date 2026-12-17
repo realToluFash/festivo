@@ -11,7 +11,7 @@ describe('two follow-ups counting in one conversation, in the app (lead’s #171
       /setSent\(\(one\) => \(one\?\.id === id \? null : one\)\);\s*setNewMessages\(\(was\) => was\.filter\(\(one\) => one\.id !== id\)\);\s*setMissed\(\(one\) => \(one\?\.id === id \? null : one\)\);/,
     );
     expect(page).toContain(
-      'setMissed((one) => (one?.id === id ? null : one));\n    let stop = true;',
+      'setMissed((one) => (one?.id === id ? null : one));\n    const snapshot = sentSnapshot(message, id);\n    let stop = true;',
     );
     expect(page).not.toMatch(/setSent\(null\);\n\s*setMissed\(null\);/);
   });

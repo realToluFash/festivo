@@ -50,6 +50,14 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **17 dic. 2026. El plan que permite continuar** (sc-184897). En la hoja de límites, se
+  usan «eventos publicados», «personas por evento» y «plazas de equipo» tanto en la web como
+  en la aplicación. En el bloqueo se lee «Disponible con el plan {{plan}}». En el menú y en
+  el correo al propietario se nombra la función, Consultas o Margen, y se hace la
+  concordancia.
+
+- **17 dic. 2026. Invitados afectados por cada cambio** (sc-184419). La ficha del cambio enviado y la ventana Avisar a los invitados usan la misma línea: «1 invitado afectado», «2 invitados afectados», «1 000 000 de invitados afectados». Si no se conoce la cifra, «Número de invitados no disponible».
+
 - **Avisos por WhatsApp en A quién ha llegado** (sc-183930, `web:eventMessages.who`).
   «Avisar por WhatsApp» abre el chat. «Registrar aviso» guarda la confirmación y da
   paso a «Aviso registrado», el estado común a los dos canales.

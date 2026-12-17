@@ -136,7 +136,7 @@ describe('Someone’s at the door', () => {
   it('names each missing required field, the first first', () => {
     const s = openDoor(seed('populated'));
     const f = s.sheet?.kind === 'door' ? s.sheet.form : null;
-    const p = f == null ? null : doorProblems(s, f, 'Nigeria');
+    const p = f == null ? null : doorProblems(s, f, 'United Kingdom');
 
     expect(p).toEqual({
       name: W.nameBlank,
@@ -151,18 +151,18 @@ describe('Someone’s at the door', () => {
     const s = openDoor(seed('station_lead'));
     const f = s.sheet?.kind === 'door' ? s.sheet.form : null;
 
-    expect(f && doorProblems(s, f, 'Nigeria').station).toBeNull();
+    expect(f && doorProblems(s, f, 'United Kingdom').station).toBeNull();
   });
 
   it('checks a typed number with sc-62’s rule and lets a blank one through', () => {
-    expect(numberProblem('', 'NG', 'Nigeria', false)).toBeNull();
-    expect(numberProblem('803 555 01', 'NG', 'Nigeria', false)).toBe(
-      'That number looks too short for Nigeria. Check it and try again.',
+    expect(numberProblem('', 'GB', 'United Kingdom', false)).toBeNull();
+    expect(numberProblem('7700 9001', 'GB', 'United Kingdom', false)).toBe(
+      'That number looks too short for United Kingdom. Check it and try again.',
     );
-    expect(numberProblem('803 555 0144 99999', 'NG', 'Nigeria', false)).toBe(
-      'That number looks too long for Nigeria. Check it and try again.',
+    expect(numberProblem('7700 900144 99', 'GB', 'United Kingdom', false)).toBe(
+      'That number looks too long for United Kingdom. Check it and try again.',
     );
-    expect(numberProblem('', 'NG', 'Nigeria', true)).toBe(W.mobileBlank);
+    expect(numberProblem('', 'GB', 'United Kingdom', true)).toBe(W.mobileBlank);
   });
 
   it('labels the button by the number as typed', () => {
@@ -180,20 +180,20 @@ describe('Someone’s at the door', () => {
       job: 'Door',
       station: 'Door',
     });
-    const next = doorAnswer(s, '+234');
+    const next = doorAnswer(s, '+44');
 
     expect(next.sheet).toMatchObject({ kind: 'noLink' });
     expect(names(notHere(next).map((r) => r.p))).toContain('Ada Obi');
   });
 
   it('copies the link for someone added with a number', () => {
-    const s = doorAnswer(seed('door_number'), '+234');
+    const s = doorAnswer(seed('door_number'), '+44');
 
     expect(s.sheet).toMatchObject({ kind: 'hasLink', via: 'copy' });
   });
 
   it('keeps what was typed and offers Close once the event has ended', () => {
-    const ended = doorAnswer({ ...seed('door_number'), ended: true }, '+234');
+    const ended = doorAnswer({ ...seed('door_number'), ended: true }, '+44');
 
     expect(ended.sheet).toMatchObject({ kind: 'door', form: { refused: true, name: WALK_ON } });
     expect(showsDoor(ended)).toBe(true);
@@ -207,32 +207,32 @@ describe('Someone’s at the door', () => {
 
   it('fails once with sc-3906’s line, then adds', () => {
     const s = { ...seed('door_number'), failNext: true };
-    const failed = doorAnswer(s, '+234');
+    const failed = doorAnswer(s, '+44');
 
     expect(failed.sheet).toMatchObject({ kind: 'door', form: { failed: true } });
-    expect(doorAnswer(failed, '+234').sheet).toMatchObject({ kind: 'hasLink' });
+    expect(doorAnswer(failed, '+44').sheet).toMatchObject({ kind: 'hasLink' });
   });
 });
 
 describe('Add a mobile number', () => {
   it('keeps the sheet and the number when saving fails, then saves', () => {
-    const s = { ...setMobile(seed('add_mobile'), { number: '803 555 0144' }), failNext: true };
-    const failed = mobileAnswer(s, '+234');
+    const s = { ...setMobile(seed('add_mobile'), { number: '7700 900144' }), failNext: true };
+    const failed = mobileAnswer(s, '+44');
 
     expect(failed.sheet).toMatchObject({
       kind: 'mobile',
-      form: { failed: true, number: '803 555 0144' },
+      form: { failed: true, number: '7700 900144' },
     });
     expect(failed.list.find((p) => p.id === WALK_ON_ID)?.phone).toBe('');
-    expect(mobileAnswer(failed, '+234').sheet).toMatchObject({ kind: 'hasLink' });
+    expect(mobileAnswer(failed, '+44').sheet).toMatchObject({ kind: 'hasLink' });
   });
 
   it('writes the number to that person only, and Call takes the pill’s place', () => {
     const start = seed('row_add_mobile_walk_on_lead');
-    const s = setMobile(openMobile(start, WALK_ON_ID, true), { number: '803 555 0144' });
-    const next = closeSheet(mobileAnswer(s, '+234'));
+    const s = setMobile(openMobile(start, WALK_ON_ID, true), { number: '7700 900144' });
+    const next = closeSheet(mobileAnswer(s, '+44'));
 
-    expect(next.list.find((p) => p.id === WALK_ON_ID)?.phone).toBe('+234 803 555 0144');
+    expect(next.list.find((p) => p.id === WALK_ON_ID)?.phone).toBe('+44 7700 900144');
     expect(next.opener).toBe(`call|${WALK_ON_ID}`);
   });
 });
@@ -367,7 +367,7 @@ describe('the lead who stops leading (sc-102659)', () => {
     const s = seed('lost_lead_sheet_open');
 
     expect(s.sheet?.kind).toBe('door');
-    expect(doorAnswer(s, '+234').away).toBe(true);
+    expect(doorAnswer(s, '+44').away).toBe(true);
   });
 });
 

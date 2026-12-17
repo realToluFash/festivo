@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { TO_FIGURES } from '../messages/MessagesSample.ts';
+import { CEILING } from '../limitReached/limitRules.ts';
 import { SAMPLE_GUESTS } from '../events/GuestCounts.ts';
 import {
   changesSince,
@@ -28,7 +29,9 @@ import {
   GUESTS_STATES,
   areaStart,
   ASK_OWNER_STATES,
+  CEILING_STATES,
   pastedPlanOf,
+  pickedCount,
   cardWords,
   companionsAfterEdit,
   companionsChanged,
@@ -79,6 +82,7 @@ import {
   GUEST_LANGUAGES,
   ORGANISATION_LANGUAGE,
   PAUSED_GUESTS,
+  PLAN_CEILING,
   PLAN_RAISED,
   PLAN_SAMPLES,
   REPLY_BY,
@@ -103,7 +107,7 @@ describe('the states, as guests-a-spec §15 names them', () => {
     expect(
       GUESTS_STATES.filter((state) => (DOOR_STATES as readonly string[]).includes(state)),
     ).toEqual([]);
-    expect(GUESTS_STATES).toHaveLength(244);
+    expect(GUESTS_STATES).toHaveLength(248);
     expect(DOOR_STATES).toHaveLength(13);
   });
 
@@ -858,6 +862,36 @@ describe('From contacts and the plan limit (sc-7579, sc-3930)', () => {
     );
     expect(say.makeRoom(149, 2)).toBe(
       'Ireti at 40 has 149 on its list. Make room for 2 more to add these:',
+    );
+  });
+
+  it('past the 10,000 ceiling names no plan and offers no plan action, from contacts or a paste (sc-181860)', () => {
+    expect(CEILING_STATES.every((state) => isIn(OVER_LIMIT_STATES, state))).toBe(true);
+    expect(CEILING_STATES.some((state) => isIn(ASK_OWNER_STATES, state))).toBe(false);
+    expect(pastedPlanOf('pastedAtCeiling')).toBe('atCeiling');
+    expect(pastedPlanOf('pastedCeilingRefused')).toBe('ceilingRefused');
+    expect(eventOf('atCeiling')).toBe('evt-ireti-2');
+    expect(eventOf('pastedAtCeiling')).toBe('evt-ireti-2');
+    const picked = PLAN_CEILING.picked;
+    expect(pickedCount('atCeiling')).toBe(picked.picked);
+    expect(pickedCount('ceilingRefused')).toBe(picked.picked);
+    expect(planRoom(picked.listed, pickedCount('atCeiling') + picked.places, CEILING)).toEqual({
+      after: 10_006,
+      room: -6,
+      over: true,
+    });
+    const { rows } = pastedRows(WORKED);
+    const places = rows.reduce((sum, row) => sum + row.places, 0);
+    expect(planRoom(PLAN_CEILING.pasted.listed, rows.length + places, CEILING)?.after).toBe(10_004);
+    expect(say.ceilingTitle).toBe('An event can have up to 10,000 people');
+    expect(say.peopleOfCeiling(10_006)).toBe(
+      '10,006 of 10,000 people · companions count as people',
+    );
+    expect(say.makeRoom(9_980, 6)).toBe(
+      'Ireti at 40 has 9,980 on its list. Make room for 6 more to add these:',
+    );
+    expect(say.notAddedLine(23, 3, 9_980)).toBe(
+      '23 people and 3 companions were not added. Ireti at 40 has 9,980 people on its list.',
     );
   });
 

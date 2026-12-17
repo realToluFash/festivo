@@ -63,7 +63,8 @@ import { useDialogKeys } from '../../dialogFocus.ts';
 import { PHONE_WIDTH, usePhoneWidth } from '../../phoneWidth.ts';
 import { DeskTopContext, fitsPhone, placesItsNotices } from '../../deskTop.ts';
 import { EventNav, type InsideEvent, eventAreaPath, useInsideEvent } from './events/EventNav.tsx';
-import { hasEnquiries } from './enquiries/enquiryWords.ts';
+import { enquiriesPlan, hasEnquiries } from './enquiries/enquiryWords.ts';
+import { planName } from './settings/planChange.ts';
 import { EventHandoff } from './events/EventHandoff.tsx';
 import { AssistantPanel, AssistantProvider, AssistantTop } from './events/AssistantPanel.tsx';
 import { type Handoff, useHandoff } from './events/handoff.ts';
@@ -623,20 +624,37 @@ function ShellLinks({
 
   if (inside != null) return <EventNav inside={inside} onFollow={onFollow} granted={granted} />;
 
+  const lockedEnquiries = enquiriesPlan(session.organisation);
+
   return (
     <ul className="today-places">
       {PLACES.filter(
-        ([to, , , needs]) =>
+        ([, word, , needs]) =>
           (needs == null || canAnywhere(session, needs)) &&
-          (to !== '/app/enquiries' || hasEnquiries(session.organisation)),
-      ).map(([to, word, glyph]) => (
-        <li key={to}>
-          <NavLink className={placeLook} to={to} end={to === '/app'} onClick={onFollow}>
-            <Glyph name={glyph} />
-            {t(`nav.${word}`)}
-          </NavLink>
-        </li>
-      ))}
+          (word !== 'enquiries' || lockedEnquiries != null || hasEnquiries(session.organisation)),
+      ).map(([to, word, glyph]) => {
+        const locked = word === 'enquiries' ? lockedEnquiries : null;
+
+        return (
+          <li key={to}>
+            <NavLink
+              className={placeLook}
+              to={to}
+              end={to === '/app'}
+              onClick={onFollow}
+              aria-label={
+                locked == null
+                  ? undefined
+                  : t('planLock.enquiriesNav', { plan: planName(locked, t) })
+              }
+            >
+              <Glyph name={glyph} />
+              {t(`nav.${word}`)}
+              {locked != null && <Glyph name="lock" size={14} />}
+            </NavLink>
+          </li>
+        );
+      })}
     </ul>
   );
 }

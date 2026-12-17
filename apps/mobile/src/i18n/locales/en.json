@@ -3957,6 +3957,7 @@
       "answer": "Needs a connection to record an answer. Nothing is kept to send later."
     },
     "next": {
+      "afterTrayRefusal": "Next now shows your next tray.",
       "title": "Next",
       "trayInHand": "Tray in hand",
       "trayTitle_one": "{{table}} · {{count, number}} plate",
@@ -5026,6 +5027,23 @@
     "asked_other": "The owners were asked about Enterprise in the last 24 hours."
   },
   "limitReached": {
+    "lift": {
+      "live_events": {
+        "allowed_one": "{{plan}} allows {{count, number}} live event at once.",
+        "allowed_other": "{{plan}} allows {{count, number}} live events at once.",
+        "unlimited": "{{plan}} has no limit on live events."
+      },
+      "guests_per_event": {
+        "allowed_one": "{{plan}} allows {{count, number}} person per event.",
+        "allowed_other": "{{plan}} allows {{count, number}} people per event.",
+        "unlimited": "{{plan}} has no limit on people per event."
+      },
+      "team_seats": {
+        "allowed_one": "{{plan}} allows {{count, number}} team seat.",
+        "allowed_other": "{{plan}} allows {{count, number}} team seats.",
+        "unlimited": "{{plan}} has no limit on team seats."
+      }
+    },
     "title": {
       "live_one": "Your plan allows {{count, number}} live event at once",
       "live_other": "Your plan allows {{count, number}} live events at once",
@@ -5758,6 +5776,8 @@
     "tokenHint": "{{token}}, filled in for each guest.",
     "sendingIn": "Sending in {{count, number}}…",
     "cancelledBack": "Cancelled. Nothing was sent; your message is back in the box.",
+    "cancelUnconfirmed": "We cannot yet confirm whether the message was cancelled.",
+    "followUpStatus": "{{followUp}} · {{status}}",
     "notCancelledOffline": "Not cancelled. Check your connection and try again.",
     "notCancelledRetry": "Not cancelled. Try again in a moment.",
     "notCancelledWent": "Not cancelled. It went before your Cancel reached Soirely.",

@@ -346,16 +346,49 @@ jobs:
       - name: Tests
         # Four processes, one per core of the runner. A part of a file apart
         # is one file, so one process, and the filter names its tests.
+        shell: bash
         run: |
           if [ -n "${API_TEST_FILTER:-}" ]; then
             docker compose exec -T api sh -c "APP_ENV=test vendor/bin/phpunit --filter '${API_TEST_FILTER}'"
           else
             npm run test:api:parallel
-          fi
+          fi 2>&1 | tee "$RUNNER_TEMP/phpunit.log"
+
+      - name: The services' logs
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/diagnostics"
+          docker compose logs --no-color api > "$RUNNER_TEMP/diagnostics/api.log" 2>&1 || true
+          docker compose logs --no-color postgres > "$RUNNER_TEMP/diagnostics/postgres.log" 2>&1 || true
+          echo "::group::api and postgres, last 80 lines (all of it is in the diagnostics artifact)"
+          docker compose logs --no-color --tail 80 api postgres || true
+          echo "::endgroup::"
+
+      - name: Keep the services' logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-diagnostics-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Why it failed
+        # Last, and failing on purpose: `sq ops checks` shows the last lines of
+        # a job's failed steps, so these must be the failing tests rather than
+        # service noise (sc-185301). Without a test result, it was the startup.
         if: failure()
-        run: docker compose logs --tail 80 api postgres
+        run: |
+          log="$RUNNER_TEMP/phpunit.log"
+          if [ -f "$log" ] && grep -qE '^There (was|were) [0-9]+ (failure|error)' "$log"; then
+            echo "The failing tests, each with its first line:"
+            awk '/^There (was|were) [0-9]+ (failure|error)/ { on = 1 } on && /^[0-9]+\) / { print; if ((getline line) > 0) print "   " line }' "$log"
+            grep -E '^(FAILURES|ERRORS)!|^Tests: ' "$log" | tail -n 2
+          else
+            echo "No test reported a failure, so a step before them failed. The services' last lines:"
+            docker compose logs --no-color --tail 30 api postgres || true
+          fi
+          exit 1
 
   # ── The API's checks that are not tests ─────────────────────────────────────
   #

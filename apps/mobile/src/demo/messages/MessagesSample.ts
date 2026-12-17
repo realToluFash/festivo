@@ -90,7 +90,7 @@ export const GUESTS: Record<GuestKey, SampleGuest> = {
     channel: 'wa',
     head: '+34 612 345 678 · Spanish',
     asked: {
-      text: 'Is there parking at The Landmark?',
+      text: 'Is there parking at The Ashcombe Rooms?',
       where: 'page',
       day: DAYS.today,
       time: '07:58',
@@ -168,15 +168,15 @@ export const HELD_TOO_LONG = {
   answeredAt: '08:30',
 };
 
-export const PARKING = 'Parking at The Landmark';
+export const PARKING = 'Parking at The Ashcombe Rooms';
 export const PARKING_TIME = '18:20';
 export const INVITE_TIME = '10:00';
-export const PARKING_BODY = `${tokenText('Greeting')}, parking is on Marylebone Road. The car park entrance is on Melcombe Place.`;
+export const PARKING_BODY = `${tokenText('Greeting')}, parking is on Wrenfield Mews. The car park entrance is on Calder Street.`;
 export const SCHEDULED = 'On the day: where to find us';
-export const SCHEDULED_BODY = `${tokenText('Greeting')}, we start at 18:00 at The Landmark, 222 Marylebone Road. The doors open at 17:30.`;
+export const SCHEDULED_BODY = `${tokenText('Greeting')}, we start at 18:00 at The Ashcombe Rooms, 14 Wrenfield Square. The doors open at 17:30.`;
 export const SCHEDULED_AT = 'Thu, Nov 5, 09:00';
 export const SUBJECT = 'Parking and the dress code';
-export const BODY = `${tokenText('Greeting')}, a few things before Thursday. Parking is on Marylebone Road, and the dress code is formal. If anything changes for you, answer here.`;
+export const BODY = `${tokenText('Greeting')}, a few things before Thursday. Parking is on Wrenfield Mews, and the dress code is formal. If anything changes for you, answer here.`;
 
 /** The wedding moved back to September, so it finished more than 30 days before the reader's Nov 3. */
 export const LONG_FINISHED = {
@@ -190,7 +190,7 @@ export const LONG_SUBJECT =
   'Parking, the dress code, the shuttle from Baker Street, the order of the day on Thursday and Saturday, and what to do if your train is late or the venue is hard to find';
 
 const PROGRAMME_LINE =
-  'Thursday at 18:00 the ceremony begins at The Landmark; the doors open at 17:30, and the shuttle leaves Baker Street every fifteen minutes from 17:00.';
+  'Thursday at 18:00 the ceremony begins at The Ashcombe Rooms; the doors open at 17:30, and the shuttle leaves Baker Street every fifteen minutes from 17:00.';
 
 /** Over the Message's 10,000: the programme pasted in, 72 times over. */
 export const LONG_BODY = [BODY, ...Array.from({ length: 72 }, () => PROGRAMME_LINE)].join('\n\n');
@@ -962,9 +962,9 @@ export const FOLLOW_UP = 'Also: the car park closes at 23:30, so plan your way h
 
 export const FIXED_ADDRESS = 'tomas.ferreira@gmail.com';
 export const PLACE = {
-  name: 'Rosewood London',
+  name: 'Larkspur Hall',
   address: '252 High Holborn, London WC1V 7EN',
-  place: 'Rosewood London, London',
+  place: 'Larkspur Hall, London',
 };
 
 export const TELL = {

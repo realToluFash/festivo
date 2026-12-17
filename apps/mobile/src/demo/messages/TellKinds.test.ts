@@ -163,8 +163,18 @@ describe('sc-179346: the gone receipt follow-up on the narrowest phone (#182466)
     const change = source.slice(source.indexOf("if (key === 'change') {"));
     const head = change.slice(0, change.indexOf('stream:'));
 
-    expect(head).toContain("changeLineOf(row, channelsWords(['email', 'sms', 'wa'], talk.locale))");
+    expect(head).toContain('changeLineOf(row, many(talk.locale, m.changeRow?.channels))');
     expect(head).not.toContain('say.guestsCount');
+  });
+
+  it('names only the channels the Send recorded, and no told by with none (pm, 17 Dec)', () => {
+    expect(startOf('changeSentEmail', false).changeRow).toMatchObject({
+      of: 2,
+      channels: ['email'],
+    });
+    expect(startOf('changeSentSms', false).changeRow?.channels).toEqual(['sms']);
+    expect(startOf('changeSentNoChannels', false).changeRow?.channels).toEqual([]);
+    expect(startOf('changeSent', false).changeRow?.channels).toBeUndefined();
   });
 
   it('keeps the To wording on the row the follow-up hangs from', () => {
@@ -237,7 +247,7 @@ describe('sc-4330: tell guests about a change', () => {
 
   it('each kind carries the story’s words', () => {
     expect(sheet('tellVenueGone').lines).toEqual([
-      'The venue is to be confirmed (was The Landmark).',
+      'The venue is to be confirmed (was The Ashcombe Rooms).',
     ]);
     expect(sheet('tellVenueGone').what).toEqual([W.venueTbc]);
     expect(sheet('tellDates').what).toEqual([W.newDate]);
@@ -259,7 +269,7 @@ describe('sc-4330: tell guests about a change', () => {
         'The dates are now Friday, Nov 6 to Sunday, Nov 8 (was Thursday, Nov 5 to Saturday, Nov 7).',
         '2 guests affected',
       ],
-      [W.newVenue, expect.stringContaining('Rosewood London'), '3 guests affected'],
+      [W.newVenue, expect.stringContaining('Larkspur Hall'), '3 guests affected'],
     ]);
     expect(parts('tellMixedOne')?.map((part) => part.at(-1))).toEqual([
       '1 guest affected',

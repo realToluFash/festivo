@@ -10,6 +10,7 @@ use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\PlanChange\Contracts;
 use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
+use App\Domain\Billing\PlanChange\Exception\RenewalInProgress;
 use App\Domain\Billing\PlanChange\PlanComparison;
 use App\Domain\Billing\PlanChange\PlanEnquiries;
 use App\Domain\Billing\PlanChange\ScheduledChanges;
@@ -28,6 +29,7 @@ use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
 use App\Repository\SubscriptionRepository;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Type;
 use Psr\Clock\ClockInterface;
@@ -39,7 +41,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
 
-/** Changing plan after seeing what changes (sc-3935), for billing.manage. No call here changes the plan itself: the provider's webhook does. */
+/** Changing plan after seeing what changes, for billing.manage. */
 #[InOrganisation(Permission::BillingManage)]
 final readonly class PlanChangeController
 {
@@ -125,6 +127,40 @@ final readonly class PlanChangeController
         ]);
     }
 
+    #[Route('/api/orgs/{organisationId}/billing/agency-preview', name: 'orgs_billing_agency_preview', methods: ['POST'])]
+    public function agencyPreview(Request $request, string $organisationId): JsonResponse
+    {
+        $interval = $this->requestedInterval($request);
+        $subscription = $this->subscription($organisationId);
+
+        return new JsonResponse($this->readAgencyQuote($subscription, $interval));
+    }
+
+    #[Route('/api/orgs/{organisationId}/billing/agency', name: 'orgs_billing_agency', methods: ['POST'])]
+    public function confirmAgencyQuote(Request $request, string $organisationId): JsonResponse
+    {
+        $body = Input::body($request, Type\shape([
+            'interval' => Type\backed_enum(BillingInterval::class),
+            'due' => Type\int(),
+            'dueBeforeTax' => Type\int(),
+            'next' => Type\int(),
+            'nextBeforeTax' => Type\int(),
+            'currency' => Type\string(),
+            'nextPaymentAt' => Type\string(),
+        ]));
+        $quote = $this->readAgencyQuote($this->subscription($organisationId), $body['interval']);
+
+        // Paddle recalculates proration on the write and accepts no confirmed total.
+        $matches = $body['due'] === $quote['due']
+            && $body['dueBeforeTax'] === $quote['dueBeforeTax']
+            && $body['next'] === $quote['next']
+            && $body['nextBeforeTax'] === $quote['nextBeforeTax']
+            && $body['currency'] === $quote['currency']
+            && $body['nextPaymentAt'] === $quote['nextPaymentAt'];
+
+        return new JsonResponse(['status' => $matches ? 'unavailable' : 'changed', 'preview' => $quote]);
+    }
+
     #[Route('/api/orgs/{organisationId}/billing/yearly', name: 'orgs_billing_yearly_preview', methods: ['GET'])]
     public function yearlyPreview(string $organisationId): JsonResponse
     {
@@ -152,28 +188,31 @@ final readonly class PlanChangeController
     public function switchToYearly(string $organisationId): Response
     {
         $subscription = $this->subscription($organisationId);
-        $price = $this->yearlyPrice($subscription);
+        $this->entityManager->getConnection()->transactional(function () use ($subscription): void {
+            $this->entityManager->refresh($subscription, LockMode::PESSIMISTIC_WRITE);
+            $price = $this->yearlyPrice($subscription);
 
-        try {
-            $this->paymentProvider->switchToYearly($subscription, $subscription->getPlan(), $price);
-        } catch (PaymentRefused $exception) {
-            throw new ApiException(ErrorCode::PaymentRefused, 'billing.payment_refused', previous: $exception);
-        } catch (Throwable $exception) {
-            throw new ApiException(ErrorCode::ServiceUnavailable, previous: $exception);
-        }
+            try {
+                $this->paymentProvider->switchToYearly($subscription, $subscription->getPlan(), $price);
+            } catch (PaymentRefused $exception) {
+                throw new ApiException(ErrorCode::PaymentRefused, 'billing.payment_refused', previous: $exception);
+            } catch (Throwable $exception) {
+                throw new ApiException(ErrorCode::ServiceUnavailable, previous: $exception);
+            }
 
-        $this->auditor->record(
-            self::YEARLY_ASKED,
-            PlanChanger::SUBJECT,
-            $subscription->getOrganisation()->getId(),
-            Actor::User,
-            $this->user()->getId(),
-            null,
-            [
-                'plan' => [$subscription->getPlan()->value, $subscription->getPlan()->value],
-            ],
-        );
-        $this->entityManager->flush();
+            $this->auditor->record(
+                self::YEARLY_ASKED,
+                PlanChanger::SUBJECT,
+                $subscription->getOrganisation()->getId(),
+                Actor::User,
+                $this->user()->getId(),
+                null,
+                [
+                    'plan' => [$subscription->getPlan()->value, $subscription->getPlan()->value],
+                ],
+            );
+            $this->entityManager->flush();
+        });
 
         return new Response(null, Response::HTTP_NO_CONTENT);
     }
@@ -186,26 +225,99 @@ final readonly class PlanChangeController
     )]
     public function scheduleChange(Request $request, string $organisationId): Response
     {
-        $body = Input::body($request, Type\shape(['plan' => Type\backed_enum(Plan::class)]));
+        $body = Input::body($request, Type\shape([
+            'plan' => Type\backed_enum(Plan::class),
+            'interval' => Type\optional(Type\backed_enum(BillingInterval::class)),
+        ]));
         $subscription = $this->subscription($organisationId);
-        $this->requireChangeable($subscription);
+        $this->entityManager->getConnection()->transactional(function () use ($subscription, $body): void {
+            $this->entityManager->refresh($subscription, LockMode::PESSIMISTIC_WRITE);
+            $this->requireChangeable($subscription);
+            $interval = $subscription->getBillingInterval();
+            $target = $body['plan'];
 
-        // Scheduling cancels at the provider, which can only end on Free.
-        if (Plan::Free !== $body['plan'] || !$body['plan']->isBelow($subscription->getPlan())) {
-            throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
-        }
+            if (Plan::Free === $target && $target->isBelow($subscription->getPlan())) {
+                $this->scheduledChanges->schedule($subscription, $this->user());
 
-        $this->scheduledChanges->schedule($subscription, $this->user());
+                return;
+            }
+
+            if (
+                Plan::Solo !== $target
+                || Plan::Agency !== $subscription->getPlan()
+                || null === $interval
+                || $interval !== ($body['interval'] ?? $interval)
+            ) {
+                throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
+            }
+
+            $this->scheduledChanges->scheduleSolo($subscription, $interval, $this->user());
+        });
 
         return new Response(null, Response::HTTP_NO_CONTENT);
     }
 
     #[Route('/api/orgs/{organisationId}/billing/scheduled-change', name: 'orgs_billing_keep_plan', methods: ['DELETE'])]
-    public function keepPlan(string $organisationId): Response
+    public function keepPlan(Request $request, string $organisationId): Response
     {
-        $this->scheduledChanges->undo($this->subscription($organisationId), $this->user());
+        $keepingAgency = Plan::Solo->value === $request->query->get('plan');
+        $subscription = $this->subscription($organisationId);
+        $this->entityManager->getConnection()->transactional(function () use ($subscription, $keepingAgency): void {
+            $this->entityManager->refresh($subscription, LockMode::PESSIMISTIC_WRITE);
+            $movingToSolo = Plan::Solo === $subscription->getScheduledPlan();
+            if ($keepingAgency && !$movingToSolo) {
+                throw Plan::Solo === $subscription->getPlan()
+                    ? new ApiException(ErrorCode::PlanRenewing, 'billing.keep_agency_renewing')
+                    : new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
+            }
+
+            if (!$keepingAgency && $movingToSolo) {
+                throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
+            }
+
+            $this->scheduledChanges->undo($subscription, $this->user());
+        });
 
         return new Response(null, Response::HTTP_NO_CONTENT);
+    }
+
+    /** @return array{due: int, dueBeforeTax: int, next: int, nextBeforeTax: int, currency: string, nextPaymentAt: string} */
+    private function readAgencyQuote(Subscription $subscription, BillingInterval $interval): array
+    {
+        $price = $this->agencyPrice($subscription, $interval);
+        $end = $this->scheduledChanges->requireBeforeRenewal($subscription);
+
+        try {
+            $preview = $this->paymentProvider->paidUpgradePreview($subscription, $price, $interval);
+        } catch (RenewalInProgress $exception) {
+            throw new ApiException(ErrorCode::PlanRenewing, 'billing.plan_renewing', previous: $exception);
+        } catch (Throwable $exception) {
+            throw new ApiException(ErrorCode::ServiceUnavailable, previous: $exception);
+        }
+
+        return [
+            ...$preview,
+            'currency' => $subscription->getBillingAccount()->getCurrency(),
+            'nextPaymentAt' => $end->format(\DATE_ATOM),
+        ];
+    }
+
+    private function requestedInterval(Request $request): BillingInterval
+    {
+        return Input::body($request, Type\shape(['interval' => Type\backed_enum(BillingInterval::class)]))['interval'];
+    }
+
+    private function agencyPrice(Subscription $subscription, BillingInterval $interval): Price
+    {
+        $this->requireChangeable($subscription);
+        if (
+            Plan::Solo !== $subscription->getPlan()
+            || $interval !== $subscription->getBillingInterval()
+        ) {
+            throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
+        }
+
+        return $this->planComparison->paidMovePrice($subscription, Plan::Agency);
     }
 
     private function subscription(string $organisationId): Subscription

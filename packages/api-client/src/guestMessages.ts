@@ -1,5 +1,17 @@
 import type { GuestMessageState } from '@soirely/domain';
 import type { GuestInvitationMethod } from './guests.ts';
+import { ApiError } from './problem.ts';
+
+export function followUpRefusalOf(error: unknown): string | undefined {
+  if (
+    error instanceof ApiError &&
+    error.status === 409 &&
+    error.problem.reason === 'no_follow_up_recipients'
+  ) {
+    return error.problem.detail ?? error.problem.title;
+  }
+  return undefined;
+}
 
 /** A host's messages to an event's guests (sc-3942), as the API answers them. */
 export type GuestMessageAudience = 'all' | 'chosen' | 'conditions';
@@ -169,6 +181,8 @@ export interface GuestMessageDetails extends GuestMessageSummary {
   textable: string[];
   /** The guests Tell on WhatsApp is offered to (sc-115363): not reached, with a mobile number that takes texts; none without both guests.manage and messages.manage. */
   whatsAppable?: string[];
+  /** Not reached, with a mobile number that stopped texts (sc-3946), but for a text this message had refused for it, whose SMS line says so: their row reads Stopped texts (sc-115363); none without guests.manage. */
+  textsStopped?: string[];
   /** Updated · not sent yet (sc-3966): by guest id, each address changed or added since the message's last delivery to them on that channel. */
   updated: Record<string, ('emailChanged' | 'emailAdded' | 'phoneAdded')[]>;
 }

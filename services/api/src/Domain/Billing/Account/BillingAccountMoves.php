@@ -171,6 +171,12 @@ final readonly class BillingAccountMoves
             return null;
         }
 
+        if (Plan::Solo === $subscription->getScheduledPlan()) {
+            $offered = $this->catalogue->inForce();
+
+            return $this->countryTable->planPrice($offered->plan(Plan::Solo), $account->getCountryCode(), $account->getCurrency(), $offered);
+        }
+
         $paid = $subscription->getPurchasedPrice();
 
         if (null !== $paid && $paid['currency'] === $account->getCurrency()) {

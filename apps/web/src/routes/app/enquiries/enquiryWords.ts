@@ -1,4 +1,4 @@
-import type { Enquiry, EnquiryRow, Membership } from '@soirely/api-client';
+import type { Enquiry, EnquiryRow, Membership, Plan } from '@soirely/api-client';
 import {
   ENQUIRY_GUESTS_MOST,
   ENQUIRY_NAME_MOST,
@@ -20,9 +20,12 @@ export function enquiryPath(id: string): string {
   return `${LIST}/${encodeURIComponent(id)}`;
 }
 
-/** Enterprise unlocks Enquiries (sc-31226): anywhere else nothing shows it, not even its absence. */
 export function hasEnquiries(organisation: Pick<Membership, 'features'> | null): boolean {
   return organisation?.features.includes('enquiries') === true;
+}
+
+export function enquiriesPlan(organisation: Membership | null): Plan | null {
+  return hasEnquiries(organisation) ? null : (organisation?.enquiriesAvailableOn ?? null);
 }
 
 const MINUTE = 60_000;

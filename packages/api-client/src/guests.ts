@@ -1,5 +1,6 @@
 import type { EventCover } from './client.ts';
 import type { DeliveryState, NotSentReason } from './guestMessages.ts';
+import { isPlan } from './planChange.ts';
 import type { Problem } from './problem.ts';
 
 /** An event's guest list as the API answers it (sc-1468). A companion is a guest of their own, listed under their host. */
@@ -461,6 +462,18 @@ export interface GuestRoom {
   /** Whose plan it is, which Ask an owner sends to, and whether it is on a contract, which offers no ask (sc-100169). */
   organisationId: string | null;
   onContract: boolean;
+  ceiling?: number;
+  higherAllowances?: NonNullable<Problem['lift']>[];
+}
+
+export function higherAllowancesOf(value: unknown): NonNullable<Problem['lift']>[] {
+  if (!Array.isArray(value)) return [];
+
+  return value.filter((option): option is NonNullable<Problem['lift']> => {
+    if (typeof option !== 'object' || option == null) return false;
+    const { plan, allowed } = option as Record<string, unknown>;
+    return isPlan(plan) && (allowed === null || whole(allowed) != null);
+  });
 }
 
 /** One guest as their details show them (sc-3773). */
@@ -548,6 +561,12 @@ export interface GuestPageHostMessage {
   lines: Record<string, string[]>;
 }
 
+export interface GuestPageSentMessage {
+  id: string;
+  at: string;
+  text: string;
+}
+
 export interface GuestPage {
   guest: {
     fullName: string;
@@ -610,6 +629,7 @@ export interface GuestPage {
   /** The items the hosts show to guests, by the time shown (sc-3899); none once called off. */
   programme: GuestProgrammeItem[];
   hostMessages?: GuestPageHostMessage[];
+  guestMessages?: GuestPageSentMessage[];
   canWrite?: boolean;
   /** Only while the hosts share the tables and this guest is Coming with a seat (sc-4022). */
   seating: GuestSeating | null;

@@ -8414,6 +8414,9 @@
     "headToldBy_many": "na página de cada um · avisados por {{channels}}",
     "headToldBy_one": "na sua página · aviso por {{channels}}",
     "headToldBy_other": "na página de cada um · avisados por {{channels}}",
+    "rowToldBy_many": "avisados por {{channels}}",
+    "rowToldBy_one": "aviso por {{channels}}",
+    "rowToldBy_other": "avisados por {{channels}}",
     "headEmail": "e-mail",
     "email": "E-mail",
     "toAll": "Para todos os convidados",
@@ -9927,7 +9930,31 @@
     "asked_many": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas.",
     "asked_other": "Os proprietários já receberam um pedido sobre o plano Enterprise nas últimas 24 horas."
   },
+  "planLock": {
+    "availableOn": "Disponível no plano {{plan}}",
+    "enquiriesNav": "Pedidos, disponíveis no plano {{plan}}"
+  },
   "limitReached": {
+    "lift": {
+      "live_events": {
+        "allowed_one": "O plano {{plan}} permite {{count, number}} evento publicado de cada vez.",
+        "allowed_other": "O plano {{plan}} permite {{count, number}} eventos publicados de cada vez.",
+        "allowed_many": "O plano {{plan}} permite {{count, number}} de eventos publicados de cada vez.",
+        "unlimited": "O plano {{plan}} não limita o número de eventos publicados."
+      },
+      "guests_per_event": {
+        "allowed_one": "O plano {{plan}} permite {{count, number}} pessoa por evento.",
+        "allowed_other": "O plano {{plan}} permite {{count, number}} pessoas por evento.",
+        "allowed_many": "O plano {{plan}} permite {{count, number}} de pessoas por evento.",
+        "unlimited": "O plano {{plan}} não limita o número de pessoas por evento."
+      },
+      "team_seats": {
+        "allowed_one": "O plano {{plan}} permite {{count, number}} lugar de equipa.",
+        "allowed_other": "O plano {{plan}} permite {{count, number}} lugares de equipa.",
+        "allowed_many": "O plano {{plan}} permite {{count, number}} de lugares de equipa.",
+        "unlimited": "O plano {{plan}} não limita os lugares de equipa."
+      }
+    },
     "title": {
       "live_one": "O seu plano permite {{count, number}} evento publicado de cada vez",
       "live_other": "O seu plano permite {{count, number}} eventos publicados de cada vez",
@@ -10254,7 +10281,6 @@
       },
       "perYear": "{{price}} por ano",
       "buy": "Comprar {{plan}}",
-      "elsewhere": "Ainda não pode mudar de um plano pago para outro aqui.",
       "buyLine": "Pague {{price}} na página do prestador de pagamentos. O plano fica ativo assim que o pagamento for confirmado.",
       "eventsRaised_one": "Tem {{count, number}} evento ativo. O plano {{plan}} permite até {{allowed, number}} e este até {{next, number}}.",
       "eventsRaised_other": "Tem {{count, number}} eventos ativos. O plano {{plan}} permite até {{allowed, number}} e este até {{next, number}}.",
@@ -10262,6 +10288,38 @@
       "seatsRaised_one": "Usa {{count, number}} lugar de equipa. O plano {{plan}} permite até {{allowed, number}} e este até {{next, number}}.",
       "seatsRaised_other": "Usa {{count, number}} lugares de equipa. O plano {{plan}} permite até {{allowed, number}} e este até {{next, number}}.",
       "seatsRaised_many": "Usa {{count, number}} de lugares de equipa. O plano {{plan}} permite até {{allowed, number}} e este até {{next, number}}.",
+      "moveUp": "Mudar para o plano {{plan}}…",
+      "moveUpLine": "Veja o valor a pagar hoje antes de confirmar.",
+      "askMove": "Mudar para o plano {{plan}}?",
+      "moveDays_one": "Diferença de preço para {{count, number}} dia restante do período de faturação. O plano {{plan}} entra em vigor de imediato, com os seus limites e funcionalidades.",
+      "moveDays_many": "Diferença de preço para {{count, number}} de dias restantes do período de faturação. O plano {{plan}} entra em vigor de imediato, com os seus limites e funcionalidades.",
+      "moveDays_other": "Diferença de preço para {{count, number}} dias restantes do período de faturação. O plano {{plan}} entra em vigor de imediato, com os seus limites e funcionalidades.",
+      "moveNext": "Próximo pagamento ({{date}}): {{price}}.",
+      "goMove": "Mudar para o plano {{plan}}",
+      "moveRefused": "O prestador de serviços de pagamento recusou a cobrança. Não foi cobrado nenhum valor e {{organisation}} mantém o plano {{plan}}. Atualize o método de pagamento e tente novamente.",
+      "keepUntil": "Para manter o plano {{plan}}, faça o pedido antes de {{at}}.",
+      "keepUntilAsk": "Se mudar de ideias, pode pedir para manter o plano {{plan}} antes de {{at}}.",
+      "renewingGoesAhead": "A renovação está em curso. A mudança para o plano {{plan}} será feita a {{date}}.",
+      "keepLate": "Já não pode manter o plano {{plan}}. A renovação está em curso e a mudança para o plano {{target}} será feita a {{date}}.",
+      "renewingLine": "A renovação está em curso. Pode mudar de plano quando a renovação terminar e a subscrição estiver ativa.",
+      "moveLate": "A renovação está em curso. Não foi cobrado nenhum valor e {{organisation}} mantém o plano {{plan}}. Pode mudar de plano quando a renovação terminar e a subscrição estiver ativa.",
+      "downgradeLate": "A renovação está em curso. Não foi agendada nenhuma alteração. {{organisation}} renova o plano {{plan}} a {{date}}. Pode mudar de plano quando a renovação terminar e a subscrição estiver ativa.",
+      "taxAdded": "{{price}} mais {{tax}} ({{name}}).",
+      "taxIn": "Inclui {{tax}} ({{name}}).",
+      "termsChanged": "As condições de pagamento mudaram. Não foi cobrado nenhum valor e {{organisation}} mantém o plano {{plan}}. Reveja as novas condições e volte a confirmar se quiser mudar de plano.",
+      "whatChanged": "O que mudou",
+      "unconfirmed": "Não foi possível confirmar o valor exato a pagar hoje. Não foi cobrado nenhum valor e {{organisation}} mantém o plano {{plan}}. Tente novamente ou feche esta janela e mude de plano mais tarde.",
+      "otherMonthly": "O seu plano é faturado mensalmente. Selecione Mensal acima para mudar de plano.",
+      "otherYearly": "O seu plano é faturado anualmente. Selecione Anual acima para mudar de plano.",
+      "changedLine": {
+        "total": "O valor a pagar hoje passou de {{was}} para {{now}}.",
+        "tax": "O valor do imposto passou de {{was}} para {{now}}.",
+        "currency": "A moeda passou de {{was}} para {{now}}.",
+        "next_date": "A data do próximo pagamento mudou ({{was}} → {{now}}).",
+        "next_price": "O valor do próximo pagamento passou de {{was}} para {{now}}."
+      },
+      "cancelRenewing": "A renovação está em curso e seguirá como previsto. Pode pedir o cancelamento quando terminar.",
+      "cancelLate": "O cancelamento não foi agendado. A renovação seguirá como previsto. Pode pedir o cancelamento quando a renovação terminar.",
       "orYear": "ou {{price}} por ano",
       "taxIncluded": {
         "vat": "Os preços incluem o IVA.",
@@ -10275,7 +10333,7 @@
       "limits": {
         "liveEvents": "Eventos ativos",
         "peoplePerEvent": "Pessoas por evento",
-        "teamSeats": "Lugares na equipa",
+        "teamSeats": "Lugares de equipa",
         "email": "E-mails por mês",
         "assistantDrafts": "Pedidos ao assistente por mês",
         "storageBytes": "Armazenamento",
@@ -10317,9 +10375,9 @@
       "peopleFreed_one": "{{count, number}} dos seus eventos tem mais de {{allowed, number}} pessoas. Este plano não tem limite, por isso pode voltar a adicionar convidados.",
       "peopleFreed_many": "{{count, number}} dos seus eventos têm mais de {{allowed, number}} pessoas. Este plano não tem limite, por isso pode voltar a adicionar convidados.",
       "peopleFreed_other": "{{count, number}} dos seus eventos têm mais de {{allowed, number}} pessoas. Este plano não tem limite, por isso pode voltar a adicionar convidados.",
-      "seatsFreed_one": "Usa {{count, number}} lugar na equipa; {{plan}} permite {{allowed, number}}. Este plano não tem limite.",
-      "seatsFreed_many": "Usa {{count, number}} lugares na equipa; {{plan}} permite {{allowed, number}}. Este plano não tem limite.",
-      "seatsFreed_other": "Usa {{count, number}} lugares na equipa; {{plan}} permite {{allowed, number}}. Este plano não tem limite.",
+      "seatsFreed_one": "Usa {{count, number}} lugar de equipa. O plano {{plan}} permite até {{allowed, number}}. Este plano tem lugares ilimitados.",
+      "seatsFreed_many": "Usa {{count, number}} de lugares de equipa. O plano {{plan}} permite até {{allowed, number}}. Este plano tem lugares ilimitados.",
+      "seatsFreed_other": "Usa {{count, number}} lugares de equipa. O plano {{plan}} permite até {{allowed, number}}. Este plano tem lugares ilimitados.",
       "monthly": "Cada mês inclui {{now}}, em vez de {{was}}.",
       "monthlyItem": {
         "email_one": "{{count, number}} e-mail",
@@ -10372,6 +10430,7 @@
       "yearlyRefused": "O fornecedor de pagamentos recusou a cobrança. Nada foi cobrado e {{organisation}} continua no {{plan}}, mensal. Atualize o método de pagamento e volte a mudar.",
       "updateMethod": "Atualizar o método de pagamento",
       "moving": "Passagem para {{plan}} a {{date}}.",
+      "downgradedPaid": "Nada foi eliminado. Pode continuar a consultar tudo o que ultrapassa os limites do plano {{plan}}.",
       "downgraded": "Nada foi eliminado. Tudo o que ultrapassa os limites do plano Gratuito é mantido e pode ser consultado como antes.",
       "confirming": "A confirmar o seu pagamento…",
       "slow": "O seu pagamento está a ser confirmado.",
@@ -12899,10 +12958,10 @@
     "toTables": "Para os convidados que vão e têm mesa atribuída",
     "toMenu": "Para os convidados que precisam de escolher novamente",
     "toMixed": "Para os convidados que cada alteração afeta",
-    "guestsAffected_one": "{{count, number}} guest affected",
-    "guestsAffected_other": "{{count, number}} guests affected",
-    "guestsAffected_many": "{{count, number}} guests affected",
-    "audienceUnknown": "Audience count unavailable",
+    "guestsAffected_one": "Alteração para {{count, number}} convidado",
+    "guestsAffected_other": "Alteração para {{count, number}} convidados",
+    "guestsAffected_many": "Alteração para {{count, number}} de convidados",
+    "audienceUnknown": "Número de convidados indisponível",
     "bothHeld_one": "{{count, number}} SMS ou mensagem de WhatsApp ficará à espera até carregar créditos. Os e-mails serão enviados na mesma.",
     "bothHeld_other": "{{count, number}} mensagens por SMS e WhatsApp ficarão à espera até carregar créditos. Os e-mails serão enviados na mesma.",
     "bothHeld_many": "{{count, number}} de mensagens por SMS e WhatsApp ficarão à espera até carregar créditos. Os e-mails serão enviados na mesma.",

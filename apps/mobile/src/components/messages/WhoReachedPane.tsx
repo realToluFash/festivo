@@ -408,6 +408,7 @@ export function WhoReachedPane({
         status={status}
         rows={rows}
         timeOf={(at) => reachWhen(at, now, event.timeZone, currentLocale())}
+        timeZone={event.timeZone}
         refFor={refFor}
         actions={actions}
         onFilter={openFilter}

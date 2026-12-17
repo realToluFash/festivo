@@ -362,11 +362,11 @@ final class GuestDataRetentionTest extends ApiTestCase
         self::assertCount(1, Type\vec(Type\mixed())->coerce($page['held']));
 
         $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => 30]);
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
         $this->as($this->owner, 'DELETE', $this->path('/holds/' . $other));
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
         $this->as($this->owner, 'POST', $this->path('/holds'), ['eventId' => $old, 'reason' => 'A claim.']);
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
 
         self::mockTime(new DateTimeImmutable(self::RUN_AT));
         self::service(GuestDataRetentions::class)->runDue();

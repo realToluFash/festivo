@@ -106,7 +106,7 @@ export function openingOf(state: NotAvailableState): NotAvailableOpening {
     case 'country-not-available':
       return { walk: named, focus: 'question', announce: true, toPick: true };
     case 'country-not-available-search':
-      return { walk: { ...named, query: 'cub' }, focus: 'search', announce: true, toPick: false };
+      return { walk: { ...named, query: 'cub' }, focus: 'search', announce: true, toPick: true };
     case 'country-not-available-device':
       return {
         walk: { ...freshWalk(CUBAN_DEVICE), name: SAMPLE_NAME, step: 2 },

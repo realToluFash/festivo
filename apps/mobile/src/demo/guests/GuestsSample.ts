@@ -339,6 +339,12 @@ export const PLAN_SAMPLES = {
   pasted: { listed: 95, picked: 7, places: 0 },
 } as const;
 
+/** sc-181860: Ireti at 40 as if Ire Events were on Enterprise and the event near the 10,000 ceiling; the same picks and pasted rows as the plan wall. */
+export const PLAN_CEILING = {
+  picked: { listed: 9_980, picked: 23, places: 3 },
+  pasted: { listed: 9_995, picked: 7, places: 0 },
+} as const;
+
 /** sc-169213: Ireti at 40 at 149 with three picked, while Soirely support has raised People per event from Free's 100 to 150. */
 export const PLAN_RAISED = {
   listed: 149,
@@ -435,7 +441,7 @@ export const PICKED: readonly Picked[] = [
 
 /** reviewLongName: the nameless contact's name field holds a note, as a phone allows; 205 characters, past sc-1468's 200. */
 export const LONG_CONTACT_NAME =
-  'Chief Mrs Adaeze Okonkwo, met at the Lagos wedding fair in March, sister of the bride, asked to be seated near the family table and to be sent the order of service before the day, prefers WhatsApp to email';
+  'Chief Mrs Adaeze Okonkwo, met at the London wedding fair in March, sister of the bride, asked to be seated near the family table and to be sent the order of service before the day, prefers WhatsApp to email';
 
 export const CONTACTS = [
   { name: 'Bimpe Adeyemi', number: '+44 7700 900877', ticked: true },

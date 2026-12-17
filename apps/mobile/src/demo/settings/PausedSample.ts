@@ -3,15 +3,15 @@ import type { PausedOrganisation } from '@soirely/api-client';
 import { YOU } from './sample.ts';
 
 /** The suspension's two instants as the API writes them for each language (UserMailer::deadline), so Spanish copy carries no English date. */
-const ENGLISH = { since: 'Monday, Nov 2 at 10:00 WAT', removesAt: 'Wednesday, Dec 2 at 10:00 WAT' };
+const ENGLISH = { since: 'Monday, Nov 2 at 09:00 GMT', removesAt: 'Wednesday, Dec 2 at 09:00 GMT' };
 
 const WRITTEN: Partial<Record<string, typeof ENGLISH>> = {
   en: ENGLISH,
-  es: { since: 'lunes, 2 nov a las 10:00 WAT', removesAt: 'miércoles, 2 dic a las 10:00 WAT' },
-  fr: { since: 'lundi 2 nov. à 10:00 WAT', removesAt: 'mercredi 2 déc. à 10:00 WAT' },
+  es: { since: 'lunes, 2 nov a las 09:00 GMT', removesAt: 'miércoles, 2 dic a las 09:00 GMT' },
+  fr: { since: 'lundi 2 nov. à 09:00 GMT', removesAt: 'mercredi 2 déc. à 09:00 GMT' },
   pt: {
-    since: 'segunda-feira, 2 de nov. às 10:00 WAT',
-    removesAt: 'quarta-feira, 2 de dez. às 10:00 WAT',
+    since: 'segunda-feira, 2 de nov. às 09:00 GMT',
+    removesAt: 'quarta-feira, 2 de dez. às 09:00 GMT',
   },
 };
 
@@ -21,9 +21,9 @@ export function pausedIn(language: string): PausedOrganisation {
   return {
     id: 'org-ire-events',
     name: YOU.organisation,
-    countryCode: 'NG',
-    currency: 'NGN',
-    timezone: 'Africa/Lagos',
+    countryCode: 'GB',
+    currency: 'GBP',
+    timezone: 'Europe/London',
     contactAddress: 'hello@ire.events',
     locale: 'en',
     plan: 'free',

@@ -130,11 +130,67 @@ final class GuestConversationsTest extends ApiTestCase
     }
 
     #[Test]
+    public function pageHistoryUsesTheInvitationAndSurvivesReplacingItsLink(): void
+    {
+        $id = $this->add('Emeka Nwosu', null);
+        $otherId = $this->add('Ada Okafor', null);
+        $token = $this->guest($id)->getLinkToken() ?? self::fail('no guest link');
+        $otherToken = $this->guest($otherId)->getLinkToken() ?? self::fail('no other guest link');
+        $history = [];
+        foreach (['Where should I park?', 'Can I arrive early?'] as $text) {
+            self::assertSame(201, $this->sendFromGuestPage($token, $text));
+            $saved = $this->last();
+            $history[] = ['id' => $saved['id'], 'at' => $saved['receivedAt'], 'text' => $text];
+        }
+
+        self::service(InboundRecorder::class)->record(
+            new InboundMatch($this->eventId, $id, 1),
+            InboundChannel::Email,
+            InboundKind::Message,
+            'emeka@example.org',
+            'Private email',
+        );
+
+        $senderId = Type\string()->coerce($history[0]['id']);
+        $this->as($this->owner, 'PUT', $this->conversations() . '/guest:' . $id . '/senders/' . $senderId, ['guestId' => $otherId]);
+        self::assertSame(404, $this->statusCode());
+
+        $this->client->jsonRequest('POST', '/api/guest-links/page', ['token' => $otherToken]);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame([], $this->last()['guestMessages']);
+
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests/' . $id . '/link/replace');
+        self::assertSame(204, $this->statusCode());
+        self::em()->clear();
+        $replacement = $this->guest($id)->getLinkToken() ?? self::fail('no replacement link');
+        $this->client->jsonRequest('POST', '/api/guest-links/page', ['token' => $token]);
+        self::assertSame(404, $this->statusCode());
+
+        $this->client->jsonRequest('POST', '/api/guest-links/page', ['token' => $replacement]);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame($history, $this->last()['guestMessages']);
+
+        $this->as($this->owner, 'PUT', $this->conversations() . '/guest:' . $id . '/page-writing', ['stopped' => true]);
+        self::assertSame(200, $this->statusCode());
+        $this->client->jsonRequest('POST', '/api/guest-links/page', ['token' => $replacement]);
+        self::assertFalse($this->last()['canWrite']);
+        self::assertSame($history, $this->last()['guestMessages']);
+
+        $this->as($this->owner, 'PUT', $this->conversations() . '/guest:' . $id . '/page-writing', ['stopped' => false]);
+        $this->as($this->owner, 'PUT', '/api/events/' . $this->eventId . '/guest-page-writing', ['enabled' => false]);
+        self::assertSame(200, $this->statusCode());
+        $this->client->jsonRequest('POST', '/api/guest-links/page', ['token' => $replacement]);
+        self::assertFalse($this->last()['canWrite']);
+        self::assertSame($history, $this->last()['guestMessages']);
+    }
+
+    #[Test]
     public function aFreshInvitationOnlyOffersWritingWithinTheMessagingWindow(): void
     {
         $guest = $this->guest($this->add('Emeka Nwosu', null));
         $token = $guest->getLinkToken() ?? self::fail('no guest link');
         $cutoff = $guest->getEvent()->getEndsAt()->add(new DateInterval('P30D'));
+        self::assertSame(201, $this->sendFromGuestPage($token));
 
         foreach ([true, false] as $canWrite) {
             self::mockTime($canWrite ? $cutoff->sub(new DateInterval('PT1S')) : $cutoff);
@@ -142,12 +198,14 @@ final class GuestConversationsTest extends ApiTestCase
             self::assertSame(200, $this->statusCode());
             self::assertSame($canWrite, $this->last()['canWrite']);
             self::assertSame([], $this->last()['hostMessages']);
+            self::assertCount($canWrite ? 1 : 0, Type\vec(Type\mixed())->coerce($this->last()['guestMessages']));
         }
     }
 
     #[Test]
     public function theSixthPageMessageIsRefusedButTheReplacementTokenGetsFive(): void
     {
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:17Z'));
         $id = $this->add('Emeka Nwosu', null);
         $token = $this->guest($id)->getLinkToken() ?? self::fail('no guest link');
         self::assertSame(422, $this->sendFromGuestPage($token, '   '));
@@ -157,6 +215,7 @@ final class GuestConversationsTest extends ApiTestCase
         }
         self::assertSame(429, $this->sendFromGuestPage($token));
         self::assertSame('3600', $this->client->getResponse()->headers->get('Retry-After'));
+        self::assertSame('Too many tries. Try again at 14:21 UTC.', $this->last()['detail']);
         self::assertSame(5, $this->pageMessageCount());
 
         $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests/' . $id . '/link/replace');
@@ -191,6 +250,7 @@ final class GuestConversationsTest extends ApiTestCase
         }
         self::assertSame(429, $this->sendFromGuestPage($token));
         self::assertSame('3600', $this->client->getResponse()->headers->get('Retry-After'));
+        self::assertSame('Too many tries. Try again at 14:50 UTC.', $this->last()['detail']);
 
         $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests/' . $id . '/link/replace');
         self::assertSame(204, $this->statusCode());
@@ -198,6 +258,7 @@ final class GuestConversationsTest extends ApiTestCase
         $replacement = $this->guest($id)->getLinkToken() ?? self::fail('no replacement link');
         self::assertSame(429, $this->sendFromGuestPage($replacement));
         self::assertSame('1800', $this->client->getResponse()->headers->get('Retry-After'));
+        self::assertSame('Too many tries. Try again at 14:20 UTC.', $this->last()['detail']);
         self::assertSame(100, $this->pageMessageCount());
 
         $fullEvent = $this->eventId;

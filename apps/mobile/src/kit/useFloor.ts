@@ -45,7 +45,12 @@ import { followTopic } from '../followTopic.ts';
 import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
 import { serviceMessage } from './queueBoard.ts';
 import { sendKeptOnReturn, sendingKeptOnTopic } from './keptSender.ts';
-import { storedServiceTaps } from './serviceTaps.ts';
+import {
+  connectedNextTaps,
+  nextTrayOwner,
+  replayRefusals,
+  storedServiceTaps,
+} from './serviceTaps.ts';
 
 export type { FloorSeen } from './floorReadOrder.ts';
 
@@ -119,8 +124,9 @@ export function useFloor(eventId: string) {
       setKept(sent.left);
       answers.answered(sent.accepted);
       fresh.waiting(sent.left.length);
-      if (sent.refused.length > 0)
-        setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
+      for (const tap of sent.left) connectedNextTaps.delete(tap);
+      const lines = replayRefusals(sent.refused);
+      if (lines.length > 0) setNotSent((was) => [...was, ...lines]);
       if (sent.refused.length + sent.dropped.length > 0) setUnsaved((was) => goneAfter(was, sent));
       if (sent.refetch) readAgain();
     },
@@ -179,19 +185,43 @@ export function useFloor(eventId: string) {
     async (
       step: FloorTapStep | ServiceTapStep,
       expected: TapExpected,
-      { replaceNotOn = false }: { replaceNotOn?: boolean } = {},
+      {
+        replaceNotOn = false,
+        onTrayRefused,
+      }: { replaceNotOn?: boolean; onTrayRefused?: (owner: string) => void } = {},
     ) => {
       const now = tapNow(step.kind as KeptTap, fresh.state());
       if (typeof now === 'object') return null;
       const made = keptServiceTap(eventId, step, expected, randomUUID());
-      const taps = await keepServiceTap(store, made, {
-        replaceNotOn: now === 'keep' && replaceNotOn,
-      });
-      setKept(taps);
-      fresh.waiting(taps.length);
-      if (now === 'send') await keptSender.send();
+      if (now === 'send' && 'trayId' in step && onTrayRefused != null) connectedNextTaps.add(made);
 
-      return { key: made.key, replacedNotOn: taps.at(-1)?.replacedNotOn === true };
+      let refused = false;
+      const unheard = hearServiceTaps(store, (sent) => {
+        const answer = sent.refused.find((one) => one.tap.key === made.key);
+        if (answer != null) {
+          refused = true;
+          const owner = nextTrayOwner(answer);
+          if (owner != null) onTrayRefused?.(owner);
+        } else if (sent.dropped.some((one) => one.key === made.key)) {
+          refused = true;
+        }
+      });
+
+      try {
+        const taps = await keepServiceTap(store, made, {
+          replaceNotOn: now === 'keep' && replaceNotOn,
+        });
+        setKept(taps);
+        fresh.waiting(taps.length);
+        if (now === 'send') await keptSender.send();
+
+        return refused
+          ? null
+          : { key: made.key, replacedNotOn: taps.at(-1)?.replacedNotOn === true };
+      } finally {
+        unheard();
+        connectedNextTaps.delete(made);
+      }
     },
     [eventId, fresh, keptSender, store],
   );

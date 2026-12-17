@@ -1,0 +1,29 @@
+# sc-34107 (qa): the app's How it's going demo at ${STATE}: the top, Sections and Alerts, screenshotted as demo-${STATE}-<block>. Needs ${METRO_URL}, ${STATE}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=${STATE}
+- extendedWaitUntil: { visible: { id: 'service.title' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-${STATE}-top
+- scrollUntilVisible:
+    {
+      element: { text: '{{t:service.room.sections}}' },
+      direction: DOWN,
+      centerElement: true,
+      timeout: 15000,
+      optional: true,
+    }
+- waitForAnimationToEnd
+- assertVisible: { id: 'service.title|.*', optional: true }
+- takeScreenshot: demo-${STATE}-sections
+- scrollUntilVisible:
+    {
+      element: { text: '{{t:service.room.alerts.title}}' },
+      direction: DOWN,
+      centerElement: true,
+      timeout: 15000,
+      optional: true,
+    }
+- waitForAnimationToEnd
+- assertVisible: { text: '{{t:service.room.alerts.title}}', optional: true }
+- takeScreenshot: demo-${STATE}-alerts

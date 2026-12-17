@@ -107,7 +107,10 @@ const COMPARISON = {
   ],
 };
 
-function answering(plan: unknown, more: Record<string, (url: URL) => Response> = {}) {
+function answering(
+  plan: unknown,
+  more: Record<string, (url: URL, init?: RequestInit) => Response> = {},
+) {
   const sent: string[] = [];
 
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -116,7 +119,7 @@ function answering(plan: unknown, more: Record<string, (url: URL) => Response> =
     const call = `${init?.method ?? 'GET'} ${path.split('/billing/')[1] ?? path}`;
     sent.push(call);
     const answer = more[call];
-    if (answer != null) return answer(url);
+    if (answer != null) return answer(url, init);
     if (call === 'GET plan') return json(plan);
     if (call === 'GET plans') return json(COMPARISON);
     throw new TypeError('Failed to fetch');
@@ -139,6 +142,7 @@ const button = (name: string | RegExp) => screen.queryByRole('button', { name })
 
 beforeEach(() => {
   atWideWidth();
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-28T09:00:00Z'));
   window.sessionStorage.clear();
 });
 
@@ -429,4 +433,196 @@ describe('Plan and billing › changing plan (sc-3935)', () => {
     expect(button('Change plan')).toBeNull();
     expect(button('Switch to yearly')).toBeNull();
   });
+});
+
+describe('comparing the other paid plan', () => {
+  it('starts on the billed interval and directs the owner back to it', async () => {
+    signedIn();
+    const solo = {
+      ...MONTHLY,
+      plan: 'solo',
+      interval: 'year',
+      price: { amount: 49000, currency: 'USD' },
+    };
+    const comparison = {
+      ...COMPARISON,
+      current: 'solo',
+      plans: [
+        ...COMPARISON.plans,
+        {
+          ...COMPARISON.plans[1],
+          plan: 'agency',
+          step: 'elsewhere',
+          sales: 'self_serve',
+          price: { month: 12900, year: 129000 },
+        },
+      ],
+    };
+    answering(solo, { 'GET plans': () => json(comparison) });
+    open('?plans=compare');
+
+    const compare = await screen.findByRole('dialog', { name: 'Compare plans' });
+    const monthly = await within(compare).findByRole('radio', { name: 'Monthly' });
+    const yearly = within(compare).getByRole('radio', { name: 'Yearly' });
+    expect((yearly as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(monthly);
+    expect(within(compare).getByText(/Choose Yearly above/u)).toBeTruthy();
+    fireEvent.click(yearly);
+    expect(within(compare).queryByText(/Choose Yearly above/u)).toBeNull();
+  });
+});
+
+const SOLO = { ...MONTHLY, plan: 'solo', price: { amount: 4900, currency: 'USD' } };
+const SOLO_COMPARISON = {
+  ...COMPARISON,
+  current: 'solo',
+  plans: [
+    { ...COMPARISON.plans[0], step: 'downgrade' },
+    {
+      ...COMPARISON.plans[1],
+      plan: 'agency',
+      step: 'elsewhere',
+      sales: 'self_serve',
+      price: { month: 12900, year: 129000 },
+      basePrice: { month: 12900, year: 129000 },
+    },
+  ],
+};
+const LOCKED = {
+  type: 'https://soirely.com/errors/plan_renewing',
+  title: 'Renewal is being processed',
+  status: 409,
+};
+
+describe('paid plan moves and renewal cutoff (sc-181853)', () => {
+  it('submits the displayed terms again only after the owner accepts the revised quote', async () => {
+    signedIn();
+    const quote = {
+      due: 4355,
+      dueBeforeTax: 4000,
+      next: 14045,
+      nextBeforeTax: 12900,
+      currency: 'USD',
+      nextPaymentAt: SOLO.periodEnd,
+    };
+    const revised = { ...quote, due: 4348, dueBeforeTax: 3994 };
+    const confirm = vi.fn((_: URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      return body.due === quote.due
+        ? json({ status: 'changed', preview: revised })
+        : json({ status: 'unavailable', preview: revised });
+    });
+    answering(SOLO, {
+      'GET plans': () => json(SOLO_COMPARISON),
+      'POST agency-preview': () => json(quote),
+      'POST agency': confirm,
+    });
+    open('?plans=compare');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Move to Agency…' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Move to Agency?' });
+    expect(await within(ask).findByText('$43.55')).toBeTruthy();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Move to Agency' }));
+    expect(await within(ask).findByText('Due today went from $43.55 to $43.48.')).toBeTruthy();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(ask).getByRole('button', { name: 'Move to Agency' }));
+    expect(await within(ask).findByText(/^We could not confirm the exact amount/u)).toBeTruthy();
+    expect(confirm.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+      { ...quote, interval: 'month' },
+      { ...revised, interval: 'month' },
+    ]);
+  });
+
+  it.each([
+    ['solo', 'month', 'agency', 'Yearly', 'Move to Agency…'],
+    ['agency', 'year', 'solo', 'Monthly', 'Downgrade…'],
+  ])(
+    'keeps the renewal notice when changing intervals on %s',
+    async (plan, interval, target, other, action) => {
+      signedIn();
+      vi.mocked(Date.now).mockReturnValue(Date.parse(SOLO.periodEnd) - 30 * 60_000);
+      const comparison = {
+        ...SOLO_COMPARISON,
+        current: plan,
+        plans: [SOLO_COMPARISON.plans[0], { ...SOLO_COMPARISON.plans[1], plan: target }],
+      };
+      answering({ ...SOLO, plan, interval }, { 'GET plans': () => json(comparison) });
+      open();
+      fireEvent.click(await screen.findByRole('button', { name: 'Change plan' }));
+
+      const compare = within(await screen.findByRole('dialog', { name: 'Compare plans' }));
+      const renewal = /^Your renewal is being processed\. You can change plans/u;
+      expect(await compare.findByText(renewal)).toBeTruthy();
+      fireEvent.click(compare.getByRole('radio', { name: other }));
+      expect(compare.getByText(renewal)).toBeTruthy();
+      expect(compare.queryByRole('button', { name: action })).toBeNull();
+    },
+  );
+
+  it.each(['month', 'year'])(
+    'replaces both cancellation actions at the %s cutoff',
+    async (interval) => {
+      signedIn();
+      vi.mocked(Date.now).mockReturnValue(Date.parse(SOLO.periodEnd) - 30 * 60_000);
+      answering({ ...SOLO, interval }, { 'GET plans': () => json(SOLO_COMPARISON) });
+      open();
+      const line = /^Your renewal is being processed and will go ahead as scheduled/u;
+
+      expect(await screen.findByText(line)).toBeTruthy();
+      expect(button('Cancel plan…')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Change plan' }));
+      const compare = await screen.findByRole('dialog', { name: 'Compare plans' });
+      expect(await within(compare).findByText(line)).toBeTruthy();
+      expect(within(compare).queryByRole('button', { name: 'Downgrade…' })).toBeNull();
+      expect(within(compare).queryByRole('button', { name: 'Move to Agency…' })).toBeNull();
+    },
+  );
+
+  it.each(['your plan', 'compare plans'])(
+    'refreshes and restores focus after a late cancellation from %s',
+    async (from) => {
+      signedIn();
+      const sent = answering(SOLO, {
+        'GET plans': () => json(SOLO_COMPARISON),
+        'PUT scheduled-change': () => json(LOCKED, 409),
+      });
+      const realFocus = HTMLElement.prototype.focus;
+      vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+        this: HTMLElement,
+        options,
+      ) {
+        if (this.closest('[inert]') == null) realFocus.call(this, options);
+      });
+      open(from === 'compare plans' ? '?plans=compare' : '');
+
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: from === 'compare plans' ? 'Downgrade…' : 'Cancel plan…',
+        }),
+      );
+      const ask = await screen.findByRole('alertdialog');
+      const submit = within(ask).getByRole('button', {
+        name: from === 'compare plans' ? 'Downgrade' : 'Cancel plan',
+      });
+      await waitFor(() => expect(submit.getAttribute('aria-disabled')).not.toBe('true'));
+      fireEvent.click(submit);
+
+      expect(await within(ask).findByText(/^Cancellation was not scheduled/u)).toBeTruthy();
+      expect(
+        within(ask)
+          .getAllByRole('button')
+          .map((one) => one.textContent),
+      ).toEqual(['Close']);
+      fireEvent.click(within(ask).getByRole('button', { name: 'Close' }));
+      expect(sent.filter((call) => call === 'PUT scheduled-change')).toHaveLength(1);
+      await waitFor(() => expect(sent.filter((call) => call === 'GET plan')).toHaveLength(2));
+      await waitFor(() => {
+        if (from === 'compare plans') {
+          expect(document.activeElement?.getAttribute('data-renewing')).toBe('free');
+        } else {
+          expect(document.activeElement?.textContent).toBe('Solo');
+        }
+      });
+    },
+  );
 });

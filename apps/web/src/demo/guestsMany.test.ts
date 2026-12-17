@@ -192,6 +192,18 @@ describe('select many guests (sc-3776)', () => {
       '2 not changed: Kwame Mensah has arrived and a companion of Ada Obi has arrived.',
     );
   });
+
+  it("joins three or more in the product's British English, with no comma before and (sc-184313)", () => {
+    expect(
+      MMW.notChangedArrived([
+        { name: 'Carlos Mendoza', why: 'companionArrived' },
+        { name: 'Sipho Dlamini', why: 'arrived' },
+        { name: 'Yusuf Ibrahim', why: 'arrived' },
+      ]),
+    ).toBe(
+      '3 not changed: a companion of Carlos Mendoza has arrived, Sipho Dlamini has arrived and Yusuf Ibrahim has arrived.',
+    );
+  });
 });
 
 describe('the docked line keeps to half the window and scrolls within (sc-173674)', () => {
@@ -204,13 +216,17 @@ describe('the docked line keeps to half the window and scrolls within (sc-173674
 });
 
 describe('the window after a removal empties the event at 320 (sc-178168, #182972)', () => {
-  it('moves up from the foot so Add guest rests just above the line, the heading’s top at the window’s top', () => {
-    expect(emptyRevealBy(-180, -300, -188, 118, 8)).toBe(-300);
+  it('moves up from the foot so Add guest rests 8 px above the line while the heading still fits', () => {
     expect(emptyRevealBy(-180, -296, -188, 118, 8)).toBe(-298);
   });
 
-  it('keeps the heading’s top at the window’s top when both cannot fit', () => {
-    expect(emptyRevealBy(-40, -256.5, -144, 118, 8)).toBe(-256.5);
+  it('puts the heading’s top at the window’s top when the gap would clip it but both fit without it (#185794)', () => {
+    expect(emptyRevealBy(-180, -300, -188, 118, 8)).toBe(-300);
+    expect(emptyRevealBy(-40, -256, -144, 118, 8)).toBe(-256);
+  });
+
+  it('keeps the whole of Add guest 8 px above the line when a Draft’s heading and button cannot fit together (17 Dec)', () => {
+    expect(emptyRevealBy(-40, -300, -144, 118, 8)).toBe(-254);
   });
 
   it('leaves the window still while any of the card shows, even with Add guest under the line', () => {

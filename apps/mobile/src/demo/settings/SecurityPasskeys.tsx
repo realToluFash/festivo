@@ -77,7 +77,7 @@ export function PasskeyFactorsSection({
       label={t('twoFactorCard.turnOffAsks')}
       removes
       onPress={onTurnOff}
-      consequence={`Every factor goes, passkeys included. We will email ${email} to say it was turned off.`}
+      consequence={t('passkey.turnOffNote', { email })}
       accessibilityLabel={t('twoFactorCard.turnOff')}
       testID="passkeys.turnOff"
     />

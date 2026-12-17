@@ -20,7 +20,7 @@ final readonly class PaddleSubscriptions
      *
      * @return ?SubscriptionState null for a status Soirely has no state for
      */
-    public function state(mixed $data, bool $billedFromStart = false): ?SubscriptionState
+    public function state(mixed $data, bool $billedFromStart = false, ?DateTimeImmutable $occurredAt = null): ?SubscriptionState
     {
         $subscription = Type\shape([
             'id' => Type\string(),
@@ -60,13 +60,27 @@ final readonly class PaddleSubscriptions
 
         $period = $subscription['current_billing_period'];
 
-        // A scheduled cancellation is the only change Paddle holds for later that Soirely asks for.
         $scheduled = $subscription['scheduled_change'] ?? null;
         $cancels = null !== $scheduled && 'cancel' === $scheduled['action'];
+        $soloAt = $subscription['custom_data']['solo_at'] ?? null;
+        $movesToSolo = Plan::Agency === $plan && \is_string($soloAt) && '' !== $soloAt
+            ? new DateTimeImmutable($soloAt)
+            : null;
+        $periodStart = null === $period ? null : new DateTimeImmutable($period['starts_at']);
+
+        // Paddle bills the Solo item next while the current period still grants Agency.
+        if (
+            null !== $movesToSolo
+            && ((null !== $periodStart && $periodStart >= $movesToSolo)
+                || (SubscriptionStatus::PastDue === $status && null !== $occurredAt && $occurredAt >= $movesToSolo))
+        ) {
+            $plan = Plan::Solo;
+            $movesToSolo = null;
+        }
 
         $purchasedPrice = null;
 
-        if (Plan::Solo === $plan || Plan::Agency === $plan) {
+        if (null === $movesToSolo && (Plan::Solo === $plan || Plan::Agency === $plan)) {
             $price = $subscription['items'][0]['price']['custom_data']['purchased_price'] ?? null;
 
             if (null !== $price) {
@@ -87,9 +101,13 @@ final readonly class PaddleSubscriptions
             null === $period ? null : new DateTimeImmutable($period['ends_at']),
             null !== $period && $billedFromStart ? new DateTimeImmutable($period['starts_at']) : null,
             BillingInterval::tryFrom($subscription['billing_cycle']['interval'] ?? ''),
-            $cancels ? Plan::Free : null,
-            $cancels ? new DateTimeImmutable($scheduled['effective_at']) : null,
-            null === $period ? null : new DateTimeImmutable($period['starts_at']),
+            match (true) {
+                $cancels => Plan::Free,
+                null !== $movesToSolo => Plan::Solo,
+                default => null,
+            },
+            $cancels ? new DateTimeImmutable($scheduled['effective_at']) : $movesToSolo,
+            $periodStart,
             purchasedPrice: $purchasedPrice,
         );
     }
