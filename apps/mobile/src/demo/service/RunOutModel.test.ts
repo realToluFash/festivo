@@ -199,6 +199,13 @@ describe('the counts', () => {
 });
 
 describe('marking it available again, and the refusals', () => {
+  it('chooses for everyone in runOutNobodyWaiting, keeping the run out open (#186275)', () => {
+    const r = runOutSeed('runOutNobodyWaiting');
+    expect(waiting(r)).toEqual([]);
+    expect(alertOf(r)).toBeNull();
+    expect(r.panel).toBe(true);
+  });
+
   it('ends the run out: the alert and the count go, guests already changed keep theirs', () => {
     const r = runOutSeed('runOutAvailable');
     expect(alertOf(r)).toBeNull();
