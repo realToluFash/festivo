@@ -4145,7 +4145,7 @@
       "answer": "É preciso ligação para registar uma resposta. Nada fica guardado para enviar mais tarde."
     },
     "next": {
-      "afterTrayRefusal": "Your Next goes on to your next tray.",
+      "afterTrayRefusal": "O tabuleiro seguinte já aparece em Próximo.",
       "title": "Próximo",
       "trayInHand": "Tabuleiro em curso",
       "trayTitle_one": "{{table}} · {{count, number}} prato",
