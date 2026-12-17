@@ -6370,7 +6370,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
       };
 
       const answered =
-        change.refused == null && isGuest(change.id) && !answeredOf(inbox, change.id)
+        isGuest(change.id) && !answeredOf(inbox, change.id)
           ? [...(inbox.answered ?? []), change.id]
           : inbox.answered;
 

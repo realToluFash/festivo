@@ -83,4 +83,21 @@ describe('an answered guest (sc-3976, Decided, 17 Dec, dev3 #187786)', () => {
     expect(within(head()).queryByRole('button', { name: 'Mark as done' })).toBeNull();
     expect(within(head()).queryByRole('button', { name: 'Mark as waiting' })).toBeNull();
   });
+
+  it('moves to Done once answered even when the notice is refused', SLOW, async () => {
+    await messages('noticeBouncing');
+    const field = screen.getByRole('textbox', { name: 'Your answer' });
+
+    expect(within(list()).getByRole('heading', { name: 'Needs you · 5' })).toBeDefined();
+    fireEvent.keyDown(field, { key: 'Enter', metaKey: true });
+
+    expect(
+      within(screen.getByRole('log', { name: 'Inês Duarte' })).getByText(
+        'Email · Not sent · Address is bouncing',
+      ),
+    ).toBeDefined();
+    expect(within(list()).getByRole('heading', { name: 'Needs you · 4' })).toBeDefined();
+    expect(within(head()).queryByRole('button', { name: 'Mark as done' })).toBeNull();
+    expect(within(head()).queryByRole('button', { name: 'Mark as waiting' })).toBeNull();
+  });
 });

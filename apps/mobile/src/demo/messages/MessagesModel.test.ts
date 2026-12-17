@@ -281,6 +281,16 @@ describe('the list', () => {
     expect(answeredAgain.wroteAgain?.ines?.text).toBe(ANSWERS.ines);
   });
 
+  it('moves a guest to Done once answered even when the notice is refused', () => {
+    const bouncing = startOf('noticeBouncing', false);
+    const sent = reduce(bouncing, { type: 'answer', key: 'ines', text: 'Yes' });
+    expect(sent.answers.ines?.refused).toBeDefined();
+    expect(answeredOf(sent, 'ines')).toBe(true);
+    expect(sectionsOf(sent).done[0]).toEqual({ kind: 'guest', key: 'ines' });
+    expect(sectionsOf(sent).needs).not.toContainEqual({ kind: 'guest', key: 'ines' });
+    expect(badgeOf(sent)?.waiting).toBe((badgeOf(bouncing)?.waiting ?? 0) - 1);
+  });
+
   it('moves a guest to Done and back with Mark as done and Mark as waiting', () => {
     const marked = reduce(startOf('conversation', false), { type: 'markDone', key: 'ines' });
     expect(sectionsOf(marked).done[0]).toEqual({ kind: 'guest', key: 'ines' });

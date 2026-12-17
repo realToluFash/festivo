@@ -2555,7 +2555,7 @@ export function reduce(m: Messages, action: Action): Messages {
               : { waits: sayNotice.waitingUntil(kase.quiet) }),
           },
         },
-        ...(block == null && action.key !== 'unknown' && !answeredOf(m, action.key)
+        ...(action.key !== 'unknown' && !answeredOf(m, action.key)
           ? { answered: [...(m.answered ?? []), action.key] }
           : {}),
         typed: { ...m.typed, [action.key]: '' },
