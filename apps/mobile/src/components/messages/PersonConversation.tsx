@@ -237,9 +237,16 @@ export function PersonConversation({
             backLabel={t('eventNav.messages')}
             headRef={headRef}
             headFirst
-            wrapTitle={conversation?.kind === 'guest'}
-            action={writing.more || null}
-            detailActions={actions}
+            startTitle={guestPhone}
+            wrapTitle={guestPhone}
+            detailActions={
+              (actions || writing.more) && (
+                <>
+                  {actions}
+                  {writing.more}
+                </>
+              )
+            }
             detail={
               conversation == null ? null : (
                 <>
