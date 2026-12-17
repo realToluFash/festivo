@@ -99,6 +99,10 @@ describe('the pick bar while a party is picked', () => {
     expect(pickBar({ kind: 'short', inPlace: true })).toEqual({ shown: true, cancelCloses: true });
   });
 
+  it('stays with a tablet’s swap choice in the room, and its Cancel closes it (sc-187723)', () => {
+    expect(pickBar({ kind: 'swap', inPlace: true })).toEqual({ shown: true, cancelCloses: true });
+  });
+
   it('shows with nothing open, and its Cancel closes nothing', () => {
     expect(pickBar(null)).toEqual({ shown: true, cancelCloses: false });
   });
@@ -107,6 +111,7 @@ describe('the pick bar while a party is picked', () => {
     expect(pickBar({ kind: 'short' }).shown).toBe(false);
     expect(pickBar({ kind: 'place' }).shown).toBe(false);
     expect(pickBar({ kind: 'move' }).shown).toBe(false);
+    expect(pickBar({ kind: 'swap' }).shown).toBe(false);
   });
 });
 
