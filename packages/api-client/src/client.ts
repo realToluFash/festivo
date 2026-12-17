@@ -51,6 +51,7 @@ import {
   type ServiceEndedLine,
   type ServiceRoom,
   serverClock,
+  zoneOffsets,
 } from '@soirely/domain';
 
 import {
@@ -10678,12 +10679,11 @@ function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
     'name',
     'startsAt',
     'endsAt',
-    'timeZone',
     'currency',
     'createdAt',
   ] as const;
 
-  const dayCount = candidate.dayCount;
+  const { dayCount, timeZone } = candidate;
   const cover = candidate.cover === null ? null : asEventCover(candidate.cover);
   const venue = candidate.venue === null ? null : asEventVenue(candidate.venue);
   const arrivalNote = candidate.arrivalNote;
@@ -10740,7 +10740,7 @@ function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
     status,
     startsAt: candidate.startsAt as string,
     endsAt: candidate.endsAt as string,
-    timeZone: candidate.timeZone as string,
+    timeZone: typeof timeZone === 'string' && zoneOffsets(timeZone) != null ? timeZone : 'UTC',
     dayCount,
     currency: candidate.currency as string,
     cover,
