@@ -35,6 +35,7 @@ import {
   midSentence,
 } from './guestsWords.ts';
 import { numberLine } from './rules.ts';
+import type { Elsewhere } from './erasedRecovery.ts';
 import { NO_OPT_OUTS, type OptOuts } from './optOuts.ts';
 import { type HowAgreed, NO_CONSENT, type WhatsAppConsent, hostAgreed } from './whatsAppConsent.ts';
 import type { DemoLink } from './settings.ts';
@@ -1315,6 +1316,52 @@ export function erasedHouseholds(list: readonly Guest[]): Guest[] {
   });
 }
 
+/** sc-188765's draft on Tariq Hassan before Bilal Hassan is erased elsewhere, who also set Greet as; each state is a point in that recovery. */
+export function erasedMidEdit(state: string): EditStart {
+  const named = (amira: string, bilal: string) => [
+    { id: 'tariq-hassan-c1', name: amira, needs: NO_NEEDS },
+    {
+      id: 'tariq-hassan-c2',
+      name: state === 'erasedBothConflict' ? 'Yusuf Hassan' : '   ',
+      needs: NO_NEEDS,
+    },
+    { id: 'tariq-hassan-c3', name: bilal, needs: NO_NEEDS },
+  ];
+  const draft: Partial<Values> =
+    state === 'erasedOnlyPlace'
+      ? { companions: named('Amira Hassan', 'Bilal O. Hassan') }
+      : { name: 'Tariq A. Hassan', companions: named('Amira N. Hassan', 'Bilal O. Hassan') };
+  const elsewhere: Elsewhere = {
+    erase: ['tariq-hassan-c3'],
+    greetAs: 'The Hassans',
+    ...(state === 'erasedConflict' || state === 'erasedBothConflict'
+      ? { renames: { 'tariq-hassan-c1': 'Amira Hassan-Ali' } }
+      : {}),
+    ...(state === 'erasedSameRename' ? { renames: { 'tariq-hassan-c1': 'Amira N. Hassan' } } : {}),
+    ...(state === 'erasedNameConflict' || state === 'erasedBothConflict'
+      ? { name: 'Tariq Al-Hassan' }
+      : {}),
+    ...(state === 'erasedAgain' ? { then: { erase: ['tariq-hassan-c1'] } } : {}),
+  };
+  const at: Partial<Record<string, EditStart['refusedAt']>> = {
+    erasedLoadFailed: 'failed',
+    erasedRecovered: 'recovered',
+    erasedConflict: 'recovered',
+    erasedSameRename: 'recovered',
+    erasedNameConflict: 'recovered',
+    erasedBothConflict: 'recovered',
+    erasedOnlyPlace: 'recovered',
+    erasedAgain: 'recovered',
+  };
+  const refusedAt = at[state];
+
+  return {
+    values: draft,
+    erasedElsewhere: elsewhere,
+    ...(refusedAt == null ? {} : { refusedAt }),
+  };
+}
+
 /** sc-185659: Tariq Hassan before Bilal Hassan's erasure completes, asked for or not: two named and one blank, both names still there. */
 export function erasurePendingHousehold(list: readonly Guest[]): Guest[] {
   return list.map((one) =>
@@ -1785,6 +1832,10 @@ export interface EditStart {
   group?: GroupFieldStart;
   /** sc-5223: a change refused in the Chief case, under the control that made it. */
   householdRefused?: HouseholdRefusal;
+  /** sc-188765: a companion erased in another session, so the next Save is refused 409 guest_erased. */
+  erasedElsewhere?: Elsewhere;
+  /** sc-188765: open already refused, recovered or with the latest guest not loaded. */
+  refusedAt?: 'recovered' | 'failed';
 }
 
 export interface RecordStart {
@@ -2272,6 +2323,42 @@ export const GUESTS_STATES = [
   {
     key: 'erasurePendingEdit',
     name: 'Edit, a companion’s erasure asked for and not done: still 2 of 3 named (sc-185659)',
+  },
+  {
+    key: 'erasedMidEdit',
+    name: 'Edit, Bilal Hassan erased in another session: Save is refused and Edit recovers your draft (sc-188765)',
+  },
+  {
+    key: 'erasedRecovered',
+    name: 'Edit, recovered: your name and Amira’s rename kept, Bilal’s place erased, 1 of 3 named (sc-188765)',
+  },
+  {
+    key: 'erasedLoadFailed',
+    name: 'Edit, refused and the latest guest did not load: Save off, Try again (sc-188765)',
+  },
+  {
+    key: 'erasedConflict',
+    name: 'Edit, recovered with Amira Hassan renamed differently in both sessions: the Companions row asks Theirs or Yours (sc-188765)',
+  },
+  {
+    key: 'erasedSameRename',
+    name: 'Edit, recovered with Amira Hassan given the same name in both sessions: nothing to ask (sc-188765)',
+  },
+  {
+    key: 'erasedNameConflict',
+    name: 'Edit, recovered with Full name changed in both sessions: Theirs or Yours (sc-188765)',
+  },
+  {
+    key: 'erasedBothConflict',
+    name: 'Edit, recovered with Full name and Amira Hassan both changed in both sessions: one choice settles both, Yusuf’s new name kept (sc-188765)',
+  },
+  {
+    key: 'erasedOnlyPlace',
+    name: 'Edit, recovered when the only change was to the erased place: nothing left to save (sc-188765)',
+  },
+  {
+    key: 'erasedAgain',
+    name: 'Edit, recovered, then Amira Hassan erased before the next Save: recovered again (sc-188765)',
   },
   { key: 'namedByGuest', name: 'Details: Named by the guest' },
   { key: 'needsDetails', name: 'Details: Dr Emeka Nwosu’s allergies, diet and note' },
@@ -2986,6 +3073,20 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
       return { ...edit('tariq-hassan'), choice: 'all', list: erasedHouseholds(start.list) };
     case 'erasurePendingEdit':
       return { ...edit('tariq-hassan'), choice: 'all', list: erasurePendingHousehold(start.list) };
+    case 'erasedMidEdit':
+    case 'erasedRecovered':
+    case 'erasedLoadFailed':
+    case 'erasedConflict':
+    case 'erasedSameRename':
+    case 'erasedNameConflict':
+    case 'erasedBothConflict':
+    case 'erasedOnlyPlace':
+    case 'erasedAgain':
+      return {
+        ...edit('tariq-hassan', erasedMidEdit(state)),
+        choice: 'all',
+        list: erasurePendingHousehold(start.list),
+      };
     case 'namedByGuest':
       return column(guestPane('sophie'), { choice: 'coming' });
     case 'needsDetails':
