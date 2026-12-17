@@ -135,7 +135,6 @@ export type AutoState = {
   paid: boolean;
   /** Reminders to answer's own SMS setting, off by default: the invitation's checkbox, and the row's second switch (sc-163997). */
   remindersSms: boolean;
-  /** Reminders to answer's own WhatsApp setting, off by default and apart from its SMS: the invitation's second checkbox, and the row's third switch (sc-181859). */
   remindersWhatsApp: boolean;
   /** WhatsApp's figure while it loads or cannot be worked out: switched off, it cannot be turned on; switched on, it can always be turned off. */
   whatsAppFigure?: 'loading' | 'unavailable';
@@ -146,7 +145,6 @@ export type AutoState = {
   said: string;
   /** Before you come's texts and WhatsApps from Who it reached still waiting (sc-172092): Turn off counts and cancels them, never charged. */
   recovering?: number;
-  /** The WhatsApp switch, its figure and the saved ask's notice in another locale, for their narrow layout (sc-181859): the rest of the card stays English. */
   lang?: WaLang;
 };
 
@@ -240,7 +238,6 @@ export const REMINDER_SMS = {
 /** The card's own view-only reason (pm, 29 Nov, #107780), in [en]'s words (#107785). */
 export const NO_SWITCH = 'Only someone who can change Messages can turn these on or off.';
 
-/** sc-181859's estimate, missed-guest sentence, figure lines and saved-ask notice in [l10n]'s settled words (#188510, #188609). */
 export const WA_WORDS = {
   tickMissed_one:
     'Without WhatsApp, {n} guest with no usable email address will miss these reminders.',
@@ -258,7 +255,6 @@ type WaLang = 'es' | 'fr' | 'pt';
 
 type WaPlural = { one: string; other: string; many: string };
 
-/** The same lines in es, fr and pt from [l10n]'s tables (#188510, #188609): each family picks its form from the raw count, many included. */
 export const WA_LOCAL: Record<
   WaLang,
   {
@@ -337,14 +333,12 @@ export const WA_LOCAL: Record<
 
 const WA_LOCALE: Record<WaLang, string> = { es: 'es-ES', fr: 'fr-FR', pt: 'pt-PT' };
 
-/** The WhatsApp switch in [l10n]'s settled words (#188510), as the app's paid rows have them. */
 const WA_SWITCH: Record<WaLang, { name: string; on: string; off: string }> = {
   es: { name: 'También por WhatsApp', on: 'Activado', off: 'Desactivado' },
   fr: { name: 'Aussi par WhatsApp', on: 'Activé', off: 'Désactivé' },
   pt: { name: 'Também por WhatsApp', on: 'Ativado', off: 'Desativado' },
 };
 
-/** One family's line: the form from the raw count, the count formatted in the locale. */
 function waPlural(
   lang: WaLang | undefined,
   en: { one: string; other: string },
@@ -378,7 +372,6 @@ export function savedAskDay(day: string, lang?: WaLang): string {
   }).format(new Date(`${day}T00:00:00Z`));
 }
 
-/** The notice under Reminders to answer while it is off and a saved ask is still due, for the guests due that date. */
 export function savedAskWords(count: number, day: string, lang?: WaLang): string | null {
   if (count <= 0) return null;
 
@@ -431,7 +424,6 @@ export function shifted(day: string, by: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) + by * DAY_MS).toISOString().slice(0, 10);
 }
 
-/** An automatic message's day, as the host reads it: en-GB, Friday 18 Dec (l10n #188835). */
 const DAY_WORDS = new Intl.DateTimeFormat('en-GB', {
   weekday: 'long',
   month: 'short',
@@ -794,7 +786,6 @@ export type PaidView = {
   live: boolean;
   credits: string | null;
   note?: string;
-  /** The switch's On and Off in its locale, where it has one. */
   words?: { on: string; off: string };
 };
 
