@@ -50,6 +50,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **17 dez. 2026. Convidados abrangidos por cada alteração** (sc-184419). Em Avisar os convidados e no registo do envio, usar «Alteração para 1 convidado» ou «Alteração para 2 convidados». Em `many`, «Alteração para 1 000 000 de convidados». Se o número for desconhecido, mostrar «Número de convidados indisponível».
+
 - **Avisos por WhatsApp em A quem chegou** (sc-183930, `web:eventMessages.who`).
   «Avisar por WhatsApp» abre a conversa. «Registar aviso» guarda a confirmação
   e dá origem ao estado «Aviso registado», comum aos dois canais.
