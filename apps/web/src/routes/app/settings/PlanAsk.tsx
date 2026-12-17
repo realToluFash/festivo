@@ -14,6 +14,7 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
 import { money } from './planAndBilling.ts';
 import { changeLines, longDay, planName } from './planChange.ts';
+import { isRenewalConflict, renewalCutoffText } from './renewal.ts';
 import './comparePlans.css';
 
 interface Organisation {
@@ -215,7 +216,9 @@ export function DowngradeAsk({
   target,
   cancels,
   ends,
+  interval,
   onKeep,
+  onRenewing,
   onScheduled,
 }: {
   organisation: Organisation;
@@ -223,6 +226,8 @@ export function DowngradeAsk({
   target: Plan;
   cancels: boolean;
   ends: string;
+  interval: 'month' | 'year' | null;
+  onRenewing: () => void;
   onKeep: () => void;
   onScheduled: () => void;
 }) {
@@ -230,17 +235,48 @@ export function DowngradeAsk({
   const listId = useId();
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [renewing, setRenewing] = useState(false);
   const ready = comparison != null && comparison !== 'failed';
   const current: Plan = ready ? comparison.current : 'enterprise';
+  const title = cancels
+    ? t('planAndBilling.compare.askCancel', { plan: planName(current, t) })
+    : t('planAndBilling.compare.askDowngrade', { plan: planName(target, t) });
+
+  if (renewing) {
+    return (
+      <Ask
+        title={title}
+        line={
+          target === 'free'
+            ? t('planAndBilling.compare.cancelLate')
+            : t('planAndBilling.compare.downgradeLate', {
+                organisation: organisation.name,
+                plan: planName(current, t),
+                date: longDay(ends, dateLocale()),
+              })
+        }
+        told
+        keep={t('planAndBilling.compare.close')}
+        onKeep={onRenewing}
+      />
+    );
+  }
 
   const go = () => {
     if (!ready || sending) return;
     setSending(true);
     setFailed(false);
-    api.schedulePlanChange(organisation.id, target).then(onScheduled, () => {
-      setSending(false);
-      setFailed(true);
-    });
+    api
+      .schedulePlanChange(
+        organisation.id,
+        target,
+        target === 'solo' ? (interval ?? undefined) : undefined,
+      )
+      .then(onScheduled, (error: unknown) => {
+        setSending(false);
+        if (isRenewalConflict(error)) setRenewing(true);
+        else setFailed(true);
+      });
   };
   const verb = cancels
     ? t('planAndBilling.compare.goCancel')
@@ -248,11 +284,7 @@ export function DowngradeAsk({
 
   return (
     <Ask
-      title={
-        cancels
-          ? t('planAndBilling.compare.askCancel', { plan: planName(current, t) })
-          : t('planAndBilling.compare.askDowngrade', { plan: planName(target, t) })
-      }
+      title={title}
       line={t('planAndBilling.compare.askLine', {
         organisation: organisation.name,
         current: planName(current, t),
@@ -276,13 +308,21 @@ export function DowngradeAsk({
       onGo={go}
     >
       <div id={listId} className="cp-ask">
+        {target === 'solo' && (
+          <p>
+            {t('planAndBilling.compare.keepUntilAsk', {
+              plan: planName(current, t),
+              at: renewalCutoffText(ends, dateLocale()),
+            })}
+          </p>
+        )}
         {ready && <ChangeList organisation={organisation} comparison={comparison} plan={target} />}
       </div>
     </Ask>
   );
 }
 
-function ChangeList({
+export function ChangeList({
   organisation,
   comparison,
   plan,
