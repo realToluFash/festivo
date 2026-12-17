@@ -1624,6 +1624,22 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertSame(204, $this->statusCode(), 'Mark as told still works there.');
     }
 
+    #[Test]
+    public function aNumberThatStoppedTextsAfterItsTextWentSaysSoUnlessTheTextWasRefusedForIt(): void
+    {
+        $kemi = $this->add('Kemi Bello', 'kemi@example.test');
+        $this->changeMobile($kemi, '+2348039876543');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'The venue has moved.'])['id']);
+        self::service(Connection::class)->executeStatement("UPDATE notification_deliveries SET channel = 'sms', status = 'failed', not_sent_reason = 'failed' WHERE source_id = :id", ['id' => $id]);
+        self::assertSame([], $this->shown($id)['textsStopped']);
+
+        self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::Texts, '+2348039876543', GuestSuppressionReason::OptedOut);
+        self::assertSame([[$kemi], []], [$this->shown($id)['textsStopped'], $this->shown($id)['whatsAppable']], 'Her text Failed, then she replied STOP: the row says why Tell on WhatsApp is withheld.');
+
+        self::service(Connection::class)->executeStatement("UPDATE notification_deliveries SET not_sent_reason = 'opted_out' WHERE source_id = :id", ['id' => $id]);
+        self::assertSame([], $this->shown($id)['textsStopped'], 'Refused for it, so its SMS line already says so (sc-3946).');
+    }
+
     /** @return iterable<string, array{string, int}> how the email to the guest stands, and how many hours on Who it reached is read */
     public static function notReachedByEmail(): iterable
     {
@@ -1662,12 +1678,16 @@ final class GuestMessagesTest extends ApiTestCase
         $this->client->disableReboot();
         $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
         $this->changeMobile($emeka, '+2348031234567');
+        $stopped = $this->add('Kemi Bello', 'kemi@example.test');
+        $this->changeMobile($stopped, '+2348039876543');
+        self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::Texts, '+2348039876543', GuestSuppressionReason::OptedOut);
         $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'The venue has moved.'])['id']);
-        self::assertSame([$emeka], $this->shown($id)['whatsAppable']);
+        self::assertSame([[$emeka], [$stopped]], [$this->shown($id)['whatsAppable'], $this->shown($id)['textsStopped']]);
         $directory = self::service(WithholdingMembershipDirectory::class);
 
         $directory->withhold(Permission::GuestsManage);
         self::assertSame([], $this->shown($id)['whatsAppable'], 'messages.manage without guests.manage: the number is not theirs to see.');
+        self::assertSame([], $this->shown($id)['textsStopped'], 'Nor whose number stopped texts.');
         $this->as($this->owner, 'GET', $this->messages() . '/' . $id . '/whatsapp');
         self::assertSame(403, $this->statusCode());
         $directory->restore();

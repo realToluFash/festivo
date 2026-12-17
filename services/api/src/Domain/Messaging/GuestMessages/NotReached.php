@@ -94,7 +94,7 @@ final readonly class NotReached
         }
     }
 
-    /** @param array{group: string, lines: list<string>, channels: array<string, string>, texted: bool} $guest */
+    /** @param array{group: string, lines: list<string>, channels: array<string, string>, texted: bool, textRefused: bool} $guest */
     private static function offersText(array $guest): bool
     {
         return self::REACHED !== $guest['group'] && !$guest['texted'] && [] === Vec\filter($guest['lines'], static fn (string $group): bool => Iter\contains([self::IN_PROGRESS, self::HELD, self::TOO_LATE], $group));
@@ -116,10 +116,10 @@ final readonly class NotReached
         return [] === $candidates ? [] : $this->withLiveNumbers($message, $candidates);
     }
 
-    /** @return list<string> The guests not reached and sent no text for this message whose mobile number has stopped texts (sc-3946): their row says so whether or not a text went (sc-115363). */
+    /** @return list<string> The guests not reached whose mobile number has stopped texts (sc-3946), but for one whose text for this message was refused for it, whose SMS line already says so: their row says so whether or not a text went (sc-115363). */
     public function textsStopped(GuestMessage $message): array
     {
-        $candidates = Vec\keys(Dict\filter($this->groups($message), static fn (array $guest): bool => self::REACHED !== $guest['group'] && !$guest['texted']));
+        $candidates = Vec\keys(Dict\filter($this->groups($message), static fn (array $guest): bool => self::REACHED !== $guest['group'] && !$guest['textRefused']));
 
         return [] === $candidates ? [] : $this->numbersWhere($message, $candidates, static fn (PlannedDelivery $text): bool => DeliveryNotSentReason::OptedOut === $text->notSent);
     }
@@ -148,7 +148,7 @@ final readonly class NotReached
         return Vec\map(Vec\filter($texts, $standing), static fn (PlannedDelivery $text): string => $text->recipientId->toRfc4122());
     }
 
-    /** @return array<string, array{group: string, lines: list<string>, channels: array<string, string>, texted: bool}> each guest of the message, by id */
+    /** @return array<string, array{group: string, lines: list<string>, channels: array<string, string>, texted: bool, textRefused: bool}> each guest of the message, by id */
     private function groups(GuestMessage|Event $message, bool $recovery = false): array
     {
         $now = $this->clock->now();
@@ -188,7 +188,7 @@ final readonly class NotReached
             };
             $text = $channels[GuestChannel::Texts->value] ?? null;
 
-            return ['group' => $group, 'lines' => $lines, 'channels' => $byChannel, 'texted' => null !== $text && DeliveryNotSentReason::NoAddress->value !== $text['reason']];
+            return ['group' => $group, 'lines' => $lines, 'channels' => $byChannel, 'texted' => null !== $text && DeliveryNotSentReason::NoAddress->value !== $text['reason'], 'textRefused' => null !== $text && DeliveryNotSentReason::OptedOut->value === $text['reason']];
         });
     }
 
