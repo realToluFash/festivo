@@ -13,7 +13,7 @@ import {
   putBack,
   staysBecause,
 } from './guestRemove.ts';
-import type { EventState } from '@soirely/domain';
+import { type EventState, listFormat } from '@soirely/domain';
 
 import {
   type Choice,
@@ -30,7 +30,7 @@ import { type LeftOut, nobodyWords, reminderOf } from './guestsRemind.ts';
 import { figure } from './guestsWords.ts';
 import type { DemoLink } from './settings.ts';
 
-const LIST = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' });
+const LIST = listFormat('en', { style: 'long', type: 'conjunction' });
 
 function counted(count: number, one: string, many: string): string {
   return `${figure(count)} ${count === 1 ? one : many}`;
