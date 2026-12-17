@@ -1,3 +1,4 @@
+import { BillingRenewalNotice } from '../components/BillingRenewalNotice.tsx';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { BillingCountryConfirmation } from '../components/BillingCountryConfirmation.tsx';
@@ -452,10 +453,10 @@ function PlanBox({
       )}
       {step === 'elsewhere' && <p className="cp-talk-line">{w.elsewhere}</p>}
       {(step === 'renewing' || step === 'cancel_renewing') && (
-        <p className="cp-said" tabIndex={-1} data-renewing={plan.key}>
-          <Glyph name="clock" size={18} weight={2.2} className="cp-said-icon" />
-          {step === 'renewing' ? w.renewingLine : w.cancelRenewing}
-        </p>
+        <BillingRenewalNotice
+          target={plan.key}
+          line={step === 'renewing' ? w.renewingLine : w.cancelRenewing}
+        />
       )}
       {step === 'downgrade' && (
         <button type="button" className="button cp-go" onClick={() => onDowngrade(plan.key)}>

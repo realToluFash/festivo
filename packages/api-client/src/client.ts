@@ -440,6 +440,8 @@ import {
   type PlanComparison,
   type PlanEnquiryAnswer,
   type PublicPricing,
+  type AgencyConfirmation,
+  type AgencyQuote,
   type UpgradePreview,
   type YearlyPreview,
   type Plan,
@@ -3307,6 +3309,21 @@ export class ApiClient {
     );
   }
 
+  async agencyPreview(organisationId: string, interval: 'month' | 'year'): Promise<AgencyQuote> {
+    return this.post<AgencyQuote>(this.billingPath(organisationId, 'agency-preview'), { interval });
+  }
+
+  async confirmAgency(
+    organisationId: string,
+    interval: 'month' | 'year',
+    quote: AgencyQuote,
+  ): Promise<AgencyConfirmation> {
+    return this.post<AgencyConfirmation>(this.billingPath(organisationId, 'agency'), {
+      ...quote,
+      interval,
+    });
+  }
+
   /** A pack's hosted checkout (sc-3932), for billing.manage; its credits arrive only by the provider's webhook. */
   async creditPackCheckout(organisationId: string, credits: number): Promise<string> {
     const body = await this.post<{ checkout?: { transactionId?: unknown } }>(
@@ -3374,12 +3391,17 @@ export class ApiClient {
   }
 
   /** Downgrade or Cancel plan, at the period's end. */
-  async schedulePlanChange(organisationId: string, plan: Plan): Promise<void> {
-    await this.put(this.billingPath(organisationId, 'scheduled-change'), { plan });
+  async schedulePlanChange(
+    organisationId: string,
+    plan: Plan,
+    interval?: 'month' | 'year',
+  ): Promise<void> {
+    await this.put(this.billingPath(organisationId, 'scheduled-change'), { plan, interval });
   }
 
-  async keepPlan(organisationId: string): Promise<void> {
-    await this.delete(this.billingPath(organisationId, 'scheduled-change'));
+  async keepPlan(organisationId: string, scheduled?: Plan): Promise<void> {
+    const path = this.billingPath(organisationId, 'scheduled-change');
+    await this.delete(scheduled === 'solo' ? `${path}?plan=solo` : path);
   }
 
   /** Tax and invoices' Tax ID (sc-3940), for billing.read. */

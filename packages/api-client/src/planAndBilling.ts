@@ -24,6 +24,7 @@ export interface BillingPlan {
   sold: boolean;
   /** The downgrade or cancellation waiting for the period to end. */
   scheduled: { plan: Plan; at: string } | null;
+  movedFromAgency?: boolean;
 }
 
 /** A hard limit's count against what the plan allows; `allowed` is null when unlimited. */
@@ -205,6 +206,7 @@ export function asBillingPlan(raw: unknown): BillingPlan {
     selfServe: body.selfServe === true,
     sold: body.sold !== false,
     scheduled: asScheduled(body.scheduled),
+    ...(body.movedFromAgency === true ? { movedFromAgency: true } : {}),
   };
 }
 
