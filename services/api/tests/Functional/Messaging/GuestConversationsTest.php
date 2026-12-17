@@ -148,6 +148,7 @@ final class GuestConversationsTest extends ApiTestCase
     #[Test]
     public function theSixthPageMessageIsRefusedButTheReplacementTokenGetsFive(): void
     {
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:17Z'));
         $id = $this->add('Emeka Nwosu', null);
         $token = $this->guest($id)->getLinkToken() ?? self::fail('no guest link');
         self::assertSame(422, $this->sendFromGuestPage($token, '   '));
@@ -157,6 +158,7 @@ final class GuestConversationsTest extends ApiTestCase
         }
         self::assertSame(429, $this->sendFromGuestPage($token));
         self::assertSame('3600', $this->client->getResponse()->headers->get('Retry-After'));
+        self::assertSame('Too many tries. Try again at 14:21 UTC.', $this->last()['detail']);
         self::assertSame(5, $this->pageMessageCount());
 
         $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests/' . $id . '/link/replace');
@@ -191,6 +193,7 @@ final class GuestConversationsTest extends ApiTestCase
         }
         self::assertSame(429, $this->sendFromGuestPage($token));
         self::assertSame('3600', $this->client->getResponse()->headers->get('Retry-After'));
+        self::assertSame('Too many tries. Try again at 14:50 UTC.', $this->last()['detail']);
 
         $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests/' . $id . '/link/replace');
         self::assertSame(204, $this->statusCode());
@@ -198,6 +201,7 @@ final class GuestConversationsTest extends ApiTestCase
         $replacement = $this->guest($id)->getLinkToken() ?? self::fail('no replacement link');
         self::assertSame(429, $this->sendFromGuestPage($replacement));
         self::assertSame('1800', $this->client->getResponse()->headers->get('Retry-After'));
+        self::assertSame('Too many tries. Try again at 14:20 UTC.', $this->last()['detail']);
         self::assertSame(100, $this->pageMessageCount());
 
         $fullEvent = $this->eventId;

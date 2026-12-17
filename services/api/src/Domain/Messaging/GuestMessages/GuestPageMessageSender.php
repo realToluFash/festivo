@@ -7,7 +7,6 @@ namespace App\Domain\Messaging\GuestMessages;
 use App\Domain\Messaging\Conversations\InboundRecorder;
 use App\Domain\Messaging\Conversations\Model\InboundMatch;
 use App\Domain\Messaging\GuestReplies\GuestReplyRecorder;
-use App\Enum\ErrorCode;
 use App\Enum\InboundChannel;
 use App\Enum\InboundKind;
 use App\Enum\RealtimeTopic;
@@ -77,7 +76,7 @@ final readonly class GuestPageMessageSender
             $tokenOldest = $this->inboundMessageRepository->countedPageMessageAt($eventId, $cutoff, self::TOKEN_LIMIT, $tokenHash);
             if (null !== $eventOldest || null !== $tokenOldest) {
                 $reopensAt = Math\maxva($eventOldest?->add($window)->getTimestamp() ?? 0, $tokenOldest?->add($window)->getTimestamp() ?? 0);
-                throw new ApiException(ErrorCode::TooManyAttempts, headers: ['Retry-After' => (string) ($reopensAt - $now->getTimestamp())]);
+                throw ApiException::tooManyAttempts('limits.tries', $now->setTimestamp($reopensAt - 1), $now);
             }
 
             $message = $this->inboundRecorder->record(
