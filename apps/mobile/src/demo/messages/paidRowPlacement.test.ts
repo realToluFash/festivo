@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+
+import { estimateBeside } from './AutomaticModel.ts';
+
+const gaps = { label: 8, estimate: 12 };
+
+describe('The demo’s paid-texts row places its estimate from measured widths (sc-183125, dev5 #186285)', () => {
+  it('keeps the estimate beside the label and switch while the label reads on one line next to both', () => {
+    expect(estimateBeside({ room: 320, label: 160, toggle: 64, estimate: 76 }, gaps)).toBe(true);
+  });
+
+  it('drops the estimate below a Spanish label that would not read whole beside it on an iPhone SE', () => {
+    expect(estimateBeside({ room: 293, label: 196, toggle: 82, estimate: 104 }, gaps)).toBe(false);
+  });
+
+  it('drops the estimate below by a single point short', () => {
+    expect(estimateBeside({ room: 319, label: 160, toggle: 64, estimate: 76 }, gaps)).toBe(false);
+  });
+
+  it('waits below until every width has been laid out', () => {
+    expect(estimateBeside({ room: 320, label: undefined, toggle: 64, estimate: 76 }, gaps)).toBe(
+      false,
+    );
+    expect(estimateBeside({ room: undefined, label: 100, toggle: 64, estimate: 76 }, gaps)).toBe(
+      false,
+    );
+  });
+});
