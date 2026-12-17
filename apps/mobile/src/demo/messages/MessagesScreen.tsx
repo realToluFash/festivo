@@ -79,6 +79,7 @@ import {
   spokenAt,
   toChip,
 } from './MessagesModel.ts';
+import { unconfirmedShown } from './Unconfirmed.ts';
 import { FilterPicker, MatchPicker, TopToast, WhenItGoes } from './MessagesOverlays.tsx';
 import { AudiencePicker } from './AudiencePicker.tsx';
 import { LIST_VIEW, refusalOf as toRefusalOf } from './ToAudience.ts';
@@ -333,7 +334,7 @@ export function MessagesScreen({
   const ownDesign = (what: string) => dispatch({ type: 'told', words: say.ownDesign(what) });
   const draft = m.draft;
   const step = draft?.step;
-  const seconds = draft?.seconds;
+  const seconds = draft == null || unconfirmedShown(draft) ? undefined : draft.seconds;
   const count = draft == null ? 0 : resultOf(draft).count;
 
   // A second at a time while any message counts down or is on its way; the countdown is said at 10, 5 and 0 only.

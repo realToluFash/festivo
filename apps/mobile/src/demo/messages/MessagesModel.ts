@@ -162,6 +162,18 @@ import {
   isCancelledAwayState,
   latestFirst,
 } from './CancelledAway.ts';
+import {
+  UNCONFIRMED_STATES,
+  type Unconfirmed,
+  type UnconfirmedState,
+  isUnconfirmedState,
+  opensHeld,
+  unconfirmedOf,
+  unconfirmedRow,
+  unconfirmedShown,
+  unconfirmedTicked,
+  waitRanOut,
+} from './Unconfirmed.ts';
 
 /** sc-107762: the title row in French on a tablet on its side, live, a draft and long finished; + Nouveau goes round where Messages, it and the bell do not all fit (sc-51444). */
 export const TITLE_FR_STATES = ['titleFr', 'titleFrDraft', 'titleFrEnded'] as const;
@@ -330,6 +342,7 @@ export const MESSAGES_STATES = [
   'followLastSend',
   'followLastCheck',
   'followRefused',
+  ...UNCONFIRMED_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGES_STATES)[number];
@@ -414,6 +427,8 @@ export interface Draft {
   over: readonly LongField[];
   /** sc-134174: the Cancel did not stop it; said under the message until the next send. */
   notCancelled?: NotCancelled | undefined;
+  /** sc-185392: a Cancel the app could not confirm either way; shown once its wait runs out, until it settles. */
+  unconfirmed?: Unconfirmed | undefined;
   /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
   going?: 'waiting' | 'offline' | 'refused';
   /** sc-178356: the first message's guests since removed or erased, whom this follow-up leaves out. */
@@ -1040,6 +1055,26 @@ function notCancelledStart(
   };
 }
 
+/** sc-185392: the follow-up with its Cancel pressed at "Sending in 1…" and held, or already past the app's wait. */
+function unconfirmedStart(state: UnconfirmedState): Messages {
+  const follow: Draft = {
+    ...sampleDraft('countdown'),
+    subject: '',
+    body: FOLLOW_UP,
+    time: '10:05',
+    seconds: opensHeld(state) ? 1 : 0,
+    unconfirmed: unconfirmedOf(state),
+    ...(opensHeld(state) ? { answerIn: ANSWER_SECONDS } : {}),
+  };
+
+  return {
+    ...BASE,
+    open: { kind: 'draft' },
+    thread: { ...NEW_THREAD, earlier: [{ ...sampleDraft('sent'), seen: 41 }] },
+    draft: follow,
+  };
+}
+
 export const GATES =
   'The gates open at 17:30, not 17:00. Come to the side gate on Marylebone Road.';
 
@@ -1244,6 +1279,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
   if (isToState(state)) return toMessagesStart(state);
   if (isCancelledAwayState(state)) return cancelledAwayStart(state, wide);
   if (isSoirelyStopState(state)) return soirelyStopStart(state, wide);
+  if (isUnconfirmedState(state)) return unconfirmedStart(state);
   const drafted = state == null ? undefined : DRAFTED[state];
   if (drafted != null)
     return {
@@ -1788,6 +1824,12 @@ function answered(draft: Draft): Draft {
 }
 
 export function tickDraft(draft: Draft): Draft {
+  if (draft.unconfirmed != null) {
+    if (!holding(draft)) return unconfirmedTicked(draft);
+    const left = (draft.answerIn ?? 1) - 1;
+
+    return left > 0 ? { ...draft, answerIn: left } : waitRanOut(draft);
+  }
   if (answering(draft) || holding(draft)) {
     const left = (draft.answerIn ?? 1) - 1;
     if (left > 0) return { ...draft, answerIn: left };
@@ -2387,7 +2429,7 @@ export function reduce(m: Messages, action: Action): Messages {
       );
     case 'cancelCountdown':
       return withDraft(m, (draft) =>
-        draft.step === 'countdown' && !holding(draft)
+        draft.step === 'countdown' && !holding(draft) && draft.unconfirmed == null
           ? { ...draft, answerIn: ANSWER_SECONDS, notCancelled: undefined }
           : draft,
       );
@@ -3060,7 +3102,8 @@ export function queuedLine(draft: Draft, last: boolean): string | null {
 export type UnderLine =
   | { kind: 'sending' }
   | { kind: 'queued'; text: string }
-  | { kind: 'notCancelled'; line: NotCancelled };
+  | { kind: 'notCancelled'; line: NotCancelled }
+  | { kind: 'unconfirmed'; status: Unconfirmed };
 
 /** The lines under a sent message's bubble, in the order drawn: sending, then queued, then not cancelled (sc-161763's Design section). */
 export function linesUnder(draft: Draft, last: boolean): UnderLine[] {
@@ -3070,6 +3113,8 @@ export function linesUnder(draft: Draft, last: boolean): UnderLine[] {
   if (queued != null) lines.push({ kind: 'queued', text: queued });
   if (draft.notCancelled != null && ['countdown', 'sending', 'sent'].includes(draft.step))
     lines.push({ kind: 'notCancelled', line: draft.notCancelled });
+  if (draft.unconfirmed != null && unconfirmedShown(draft))
+    lines.push({ kind: 'unconfirmed', status: draft.unconfirmed });
 
   return lines;
 }
@@ -3153,6 +3198,9 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
   if (draft.outcome === 'nobody') return sayNobody.row(draft.at?.time ?? '');
   if (draft.at != null)
     return `${say.toGroup(toWordsOf(draft))} · ${say.dayTime(dayWords(draft.at.date, locale), draft.at.time)}`;
+  const followUp = (thread?.earlier.length ?? 0) > 0;
+  if (draft.unconfirmed != null && unconfirmedShown(draft))
+    return unconfirmedRow(draft.unconfirmed, followUp);
   const line = (() => {
     switch (draft.step) {
       case 'countdown':
@@ -3170,7 +3218,7 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
 
   const busy = draft.step === 'countdown' || draft.step === 'sending';
 
-  return busy && (thread?.earlier.length ?? 0) > 0 ? say.followUpRow(line) : line;
+  return busy && followUp ? say.followUpRow(line) : line;
 }
 
 /** The open New's bubble keeps only its time while the list already has it in Done and its read has not landed (#184006). */
