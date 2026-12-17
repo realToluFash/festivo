@@ -303,7 +303,9 @@ function Paid({
           <span className="general-track">
             <span className="general-knob" />
           </span>
-          <span className="general-word">{paid.on ? AW.on : AW.off}</span>
+          <span className="general-word">
+            {paid.on ? (paid.words?.on ?? AW.on) : (paid.words?.off ?? AW.off)}
+          </span>
         </span>
       </button>
       {paid.credits != null && (

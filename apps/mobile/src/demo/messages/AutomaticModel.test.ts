@@ -696,12 +696,19 @@ describe('Reminders to answer by WhatsApp (sc-181859)', () => {
     expect(rowOf(seed('remindersFollowUpEs'), 'reminders').whatsApp?.name).toBe(
       'También por WhatsApp',
     );
+    expect(rowOf(seed('remindersFollowUpViewOnlyEs'), 'reminders').savedAsk).toBe(
+      'El recordatorio que pidió 1 invitado sigue previsto para el sábado, 5 de diciembre.',
+    );
   });
 
   it('reads the same without messages.manage, whose screen shows it read-only', () => {
     const screen = readFileSync(join(import.meta.dirname, 'AutomaticScreen.tsx'), 'utf8');
 
-    expect(AUTO_VIEW_ONLY).toEqual(['viewOnly', 'remindersFollowUpViewOnly']);
+    expect(AUTO_VIEW_ONLY).toEqual([
+      'viewOnly',
+      'remindersFollowUpViewOnly',
+      'remindersFollowUpViewOnlyEs',
+    ]);
     expect(screen).toContain("AUTO_VIEW_ONLY.map((state) => [state, 'noManage'])");
     expect(screen).toContain('disabled={!paid.live || !manage}');
     expect(screen).toContain('onPress={(id) => apply(pressWhatsApp(s), id)}');

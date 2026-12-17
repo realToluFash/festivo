@@ -35,6 +35,10 @@ export const AUTO_STATES = [
   'remindersWhatsAppUnavailableOn',
   'remindersFollowUp',
   'remindersFollowUpViewOnly',
+  'remindersWhatsAppLoadingEs',
+  'remindersWhatsAppUnavailableEs',
+  'remindersFollowUpEs',
+  'remindersFollowUpViewOnlyEs',
 ] as const;
 
 export type AutoStateName = (typeof AUTO_STATES)[number];
@@ -78,6 +82,14 @@ export const AUTO_STATE_WHAT: Record<AutoStateName, string> = {
   remindersFollowUp:
     'Reminders to answer off, a saved ask still due: Also by WhatsApp stays, to withdraw it',
   remindersFollowUpViewOnly: 'The same, without messages.manage: Also by WhatsApp read-only',
+  remindersWhatsAppLoadingEs:
+    'WhatsApp’s figure loading, in Spanish: Calculando el coste… beside También por WhatsApp',
+  remindersWhatsAppUnavailableEs:
+    'WhatsApp’s figure not worked out, in Spanish: Estimación de créditos no disponible.',
+  remindersFollowUpEs:
+    'A saved ask still due, in Spanish: the dated notice, sábado, 5 de diciembre',
+  remindersFollowUpViewOnlyEs:
+    'The same in Spanish, without messages.manage: También por WhatsApp read-only',
 };
 
 export function autoStateOf(raw: string | null | undefined): AutoStateName {
@@ -134,6 +146,8 @@ export type AutoState = {
   said: string;
   /** Before you come's texts and WhatsApps from Who it reached still waiting (sc-172092): Turn off counts and cancels them, never charged. */
   recovering?: number;
+  /** The WhatsApp switch, its figure and the saved ask's notice in another locale, for their narrow layout (sc-181859): the rest of the card stays English. */
+  lang?: WaLang;
 };
 
 export const EVENT = 'Adaeze and Tobi’s wedding';
@@ -322,6 +336,13 @@ export const WA_LOCAL: Record<
 };
 
 const WA_LOCALE: Record<WaLang, string> = { es: 'es-ES', fr: 'fr-FR', pt: 'pt-PT' };
+
+/** The WhatsApp switch in [l10n]'s settled words (#188510), as the app's paid rows have them. */
+const WA_SWITCH: Record<WaLang, { name: string; on: string; off: string }> = {
+  es: { name: 'También por WhatsApp', on: 'Activado', off: 'Desactivado' },
+  fr: { name: 'Aussi par WhatsApp', on: 'Activé', off: 'Désactivé' },
+  pt: { name: 'Também por WhatsApp', on: 'Ativado', off: 'Desativado' },
+};
 
 /** One family's line: the form from the raw count, the count formatted in the locale. */
 function waPlural(
@@ -774,6 +795,8 @@ export type PaidView = {
   live: boolean;
   credits: string | null;
   note?: string;
+  /** The switch's On and Off in its locale, where it has one. */
+  words?: { on: string; off: string };
 };
 
 export type RowView = {
@@ -825,7 +848,7 @@ export function rowOf(s: AutoState, key: AutoKey): RowView {
         : null,
     savedAsk:
       key === 'reminders' && plan.published && !shownOn && s.savedAsk != null
-        ? savedAskWords(1, s.savedAsk.day)
+        ? savedAskWords(1, s.savedAsk.day, s.lang)
         : null,
   };
 }
@@ -834,13 +857,15 @@ export function rowOf(s: AutoState, key: AutoKey): RowView {
 function whatsAppOf(s: AutoState, on: boolean): PaidView {
   const credits = remindersWhatsAppCredits(s.plan, s.on.before && s.paid, on, s.savedAsk);
   const figure = s.whatsAppFigure;
+  const words = s.lang == null ? null : WA_SWITCH[s.lang];
 
   return {
-    name: AW.remindersWhatsApp,
+    name: words?.name ?? AW.remindersWhatsApp,
     on: s.remindersWhatsApp,
     live: s.remindersWhatsApp || figure == null,
     credits: figure == null && credits > 0 ? creditsWords(credits) : null,
-    ...(figure == null ? {} : { note: waFigureWords(figure) }),
+    ...(words == null ? {} : { words: { on: words.on, off: words.off } }),
+    ...(figure == null ? {} : { note: waFigureWords(figure, s.lang) }),
   };
 }
 
@@ -925,7 +950,11 @@ export function entryLine(s: AutoState): string {
 /** The pane and the row stand for the same draft as Messages' own draft state. */
 export const AUTO_DRAFTS: readonly AutoStateName[] = ['draft', 'publishLate'];
 
-export const AUTO_VIEW_ONLY: readonly AutoStateName[] = ['viewOnly', 'remindersFollowUpViewOnly'];
+export const AUTO_VIEW_ONLY: readonly AutoStateName[] = [
+  'viewOnly',
+  'remindersFollowUpViewOnly',
+  'remindersFollowUpViewOnlyEs',
+];
 
 export function press(s: AutoState, key: AutoKey): AutoState {
   if (!rowOf(s, key).live) return s;
@@ -1057,6 +1086,14 @@ export function seed(name: AutoStateName): AutoState {
       return { ...base, whatsAppFigure: 'unavailable' };
     case 'remindersWhatsAppUnavailableOn':
       return { ...base, remindersWhatsApp: true, whatsAppFigure: 'unavailable' };
+    case 'remindersWhatsAppLoadingEs':
+      return { ...seed('remindersWhatsAppLoading'), lang: 'es' };
+    case 'remindersWhatsAppUnavailableEs':
+      return { ...seed('remindersWhatsAppUnavailable'), lang: 'es' };
+    case 'remindersFollowUpEs':
+      return { ...seed('remindersFollowUp'), lang: 'es' };
+    case 'remindersFollowUpViewOnlyEs':
+      return { ...seed('remindersFollowUpViewOnly'), lang: 'es' };
     case 'remindersFollowUp':
     case 'remindersFollowUpViewOnly':
       return {

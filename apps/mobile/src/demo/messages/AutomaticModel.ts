@@ -15,6 +15,7 @@ export const AUTO_STATES = [
   'remindersWhatsAppLoadingEs',
   'remindersWhatsAppUnavailableEs',
   'remindersFollowUpEs',
+  'remindersFollowUpViewOnlyEs',
   'alreadyGone',
   'alreadyGonePaid',
   'alreadyGoneRecovery',
@@ -94,6 +95,8 @@ export const AUTO_STATE_WHAT: Record<AutoStateName, string> = {
     'WhatsApp’s figure not worked out, in Spanish: Estimación de créditos no disponible.',
   remindersFollowUpEs:
     'A saved ask still due, in Spanish: the dated notice, sábado, 5 de diciembre, at phone width',
+  remindersFollowUpViewOnlyEs:
+    'The same in Spanish, without messages.manage: También por WhatsApp read-only, at phone width',
   remindersWhatsAppNone: 'Also by WhatsApp with nothing to count: the switch, no figure',
   remindersWhatsAppLoading: 'WhatsApp’s figure loading: Also by WhatsApp cannot be turned on yet',
   remindersWhatsAppUnavailable:
@@ -1029,7 +1032,11 @@ export function entryLine(s: AutoState): string {
 /** The pane and the row stand for the same draft as Messages' own draft state. */
 export const AUTO_DRAFTS: readonly AutoStateName[] = ['draft', 'publishLate'];
 
-export const AUTO_VIEW_ONLY: readonly AutoStateName[] = ['viewOnly', 'remindersFollowUpViewOnly'];
+export const AUTO_VIEW_ONLY: readonly AutoStateName[] = [
+  'viewOnly',
+  'remindersFollowUpViewOnly',
+  'remindersFollowUpViewOnlyEs',
+];
 
 export function press(s: AutoState, key: AutoKey): AutoState {
   if (!rowOf(s, key).live) return s;
@@ -1268,6 +1275,8 @@ export function seed(name: AutoStateName): AutoState {
       return { ...seed('remindersWhatsAppUnavailable'), lang: 'es' };
     case 'remindersFollowUpEs':
       return { ...seed('remindersFollowUp'), lang: 'es' };
+    case 'remindersFollowUpViewOnlyEs':
+      return { ...seed('remindersFollowUpViewOnly'), lang: 'es' };
     case 'remindersWhatsAppNone':
       return seed('nextNone');
     case 'remindersWhatsAppLoading':

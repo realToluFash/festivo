@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AUTO_STATES,
+  AUTO_VIEW_ONLY,
   AW,
   type AutoState,
   type Guest,
@@ -536,6 +537,27 @@ describe('Reminders to answer by WhatsApp (sc-181859)', () => {
     expect(on.paid).toBe(false);
     expect(on.said).toBe('Also by WhatsApp is on.');
     expect(pressWhatsApp(on).said).toBe('Also by WhatsApp is off.');
+  });
+
+  it('shows the Spanish estimate states and dated notice on their own boards, read-only too', () => {
+    expect(rowOf(seed('remindersWhatsAppLoadingEs'), 'reminders').whatsApp).toEqual({
+      name: 'También por WhatsApp',
+      on: false,
+      live: false,
+      credits: null,
+      words: { on: 'Activado', off: 'Desactivado' },
+      note: 'Calculando el coste…',
+    });
+    expect(rowOf(seed('remindersWhatsAppUnavailableEs'), 'reminders').whatsApp?.note).toBe(
+      'Estimación de créditos no disponible.',
+    );
+    for (const name of ['remindersFollowUpEs', 'remindersFollowUpViewOnlyEs'] as const) {
+      expect(rowOf(seed(name), 'reminders').savedAsk).toBe(
+        'El recordatorio que pidió 1 invitado sigue previsto para el sábado, 5 de diciembre.',
+      );
+    }
+    expect(AUTO_VIEW_ONLY).toContain('remindersFollowUpViewOnlyEs');
+    expect(AUTO_VIEW_ONLY).not.toContain('remindersFollowUpEs');
   });
 
   it('stays with Reminders to answer off while a saved ask is due, counting that ask alone', () => {
