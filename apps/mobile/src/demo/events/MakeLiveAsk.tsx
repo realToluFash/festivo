@@ -7,7 +7,7 @@ import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { CheckMark } from '../../components/SecurityTwoFactor.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import type { RemindersTick } from '../messages/AutomaticModel.ts';
+import type { RemindersTick, WaLang } from '../messages/AutomaticModel.ts';
 import { OWNER, type WaitsCheck } from '../messages/CheckWaits.ts';
 import { formatCount } from '../messages/MessagesSample.ts';
 import { WaitBlock } from '../messages/WaitBlock.tsx';
@@ -127,7 +127,7 @@ export function MakeLiveAsk({
   /** Guests invited by SMS with no email address, who would miss the reminders without it (sc-163997). */
   missed: number;
   /** sc-181859's figure and missed count for the guests invited by WhatsApp. */
-  whatsApp: { reminders: number; missed: number; lang?: 'es' | undefined };
+  whatsApp: { reminders: number; missed: number; lang?: WaLang | undefined };
   name: string;
   hosts: readonly string[];
   opener: RefObject<ScreenReaderTarget | null>;

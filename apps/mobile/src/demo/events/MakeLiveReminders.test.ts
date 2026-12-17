@@ -174,6 +174,23 @@ describe('Make live’s offer asks to send Reminders to answer by WhatsApp, unti
     });
   });
 
+  it('words the same checkbox in French and Portuguese for the same fit', () => {
+    expect(offerLangOf('makeLiveOfferWhatsAppNoEmailFr')).toBe('fr');
+    expect(offerLangOf('makeLiveOfferWhatsAppNoEmailPt')).toBe('pt');
+    const credits = { line: 'Texts use 146 credits.', waiting: 0 };
+    expect(offerWhatsAppTick(credits, 14, 1, 'fr')).toEqual({
+      label: 'Envoyer aussi les rappels de réponse par WhatsApp',
+      cost: 'Jusqu’à environ 14 crédits pour les rappels par WhatsApp.',
+      missed: 'Sans WhatsApp, 1 invité sans adresse e-mail utilisable ne recevra pas ces rappels.',
+    });
+    expect(offerWhatsAppTick(credits, 14, 1, 'pt')).toEqual({
+      label: 'Enviar também lembretes de resposta por WhatsApp',
+      cost: 'Até cerca de 14 créditos para os lembretes por WhatsApp.',
+      missed:
+        'Sem WhatsApp, 1 convidado sem um endereço de e-mail utilizável ficará sem estes lembretes.',
+    });
+  });
+
   it('is left out with no guest by WhatsApp, at 0, with no credit lines, and never shows the on line', () => {
     expect(whatsAppTickIn('makeLiveOffer')).toBeNull();
     expect(whatsAppTickIn('makeLiveOfferEmail')).toBeNull();

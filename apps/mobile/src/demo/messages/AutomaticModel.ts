@@ -320,7 +320,7 @@ export const WA_WORDS = {
   savedAsk_other: 'The reminder requested by {count} guests is still scheduled for {date}.',
 } as const;
 
-type WaLang = 'es' | 'fr' | 'pt';
+export type WaLang = 'es' | 'fr' | 'pt';
 
 type WaPlural = { one: string; other: string; many: string };
 

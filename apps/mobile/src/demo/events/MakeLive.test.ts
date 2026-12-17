@@ -81,6 +81,8 @@ describe('Make live’s states (sc-3971)', () => {
       'makeLiveOfferNoEmail',
       'makeLiveOfferWhatsAppNoEmail',
       'makeLiveOfferWhatsAppNoEmailEs',
+      'makeLiveOfferWhatsAppNoEmailFr',
+      'makeLiveOfferWhatsAppNoEmailPt',
       'makeLiveOfferSending',
       'makeLiveOfferSent',
       'makeLiveOfferNotYet',
@@ -95,7 +97,7 @@ describe('Make live’s states (sc-3971)', () => {
       'madeLive',
       'makeLiveOfferMessagesStopped',
     ]);
-    expect(MAKE_LIVE_STATES).toHaveLength(33);
+    expect(MAKE_LIVE_STATES).toHaveLength(35);
     for (const state of MAKE_LIVE_STATES) expect(EVENT_STATES).toContain(state);
   });
 
