@@ -1,0 +1,116 @@
+# sc-182576 (qa1): each opened receipt's line under its title, for a page-only, an email, an email-and-SMS and an erased sole recipient's change, a group change and a regular message; then the erased one's follow-up composer and Who it reached. Needs ${EV}, ${M_P}, ${M_E}, ${M_ES}, ${M_G}, ${M_GROUP}, ${M_REG}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${M_P}
+- extendedWaitUntil:
+    visible:
+      id: 'messages.mini.follow'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.mini.follow'
+    timeout: 5000
+- takeScreenshot: receipt-page
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${M_E}
+- extendedWaitUntil:
+    visible:
+      id: 'messages.mini.follow'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.mini.follow'
+    timeout: 5000
+- takeScreenshot: receipt-email
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${M_ES}
+- extendedWaitUntil:
+    visible:
+      id: 'messages.mini.follow'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.mini.follow'
+    timeout: 5000
+- takeScreenshot: receipt-email-sms
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${M_GROUP}
+- extendedWaitUntil:
+    visible:
+      id: 'messages.mini.follow'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.mini.follow'
+    timeout: 5000
+- takeScreenshot: receipt-group
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${M_REG}
+- extendedWaitUntil:
+    visible:
+      id: 'messages.mini.follow'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.mini.follow'
+    timeout: 5000
+- takeScreenshot: receipt-regular
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${M_G}
+- extendedWaitUntil:
+    visible:
+      id: 'messages.mini.follow'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.mini.follow'
+    timeout: 5000
+- takeScreenshot: receipt-gone
+- tapOn:
+    id: 'messages.who'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 20000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
+- takeScreenshot: reached-gone
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${M_P}
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 30000
+- tapOn:
+    id: 'messages.who'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 20000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
+- takeScreenshot: reached-page
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.${M_G}'
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${M_G}'
+    timeout: 10000
+- takeScreenshot: list-gone
