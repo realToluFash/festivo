@@ -9375,6 +9375,23 @@ describe('Who it reached, per person (sc-3966)', () => {
     expect(within(row).getByRole('button', { name: 'Undo' })).toBeTruthy();
   });
 
+  it('reads a mark made today with its time alone, and an earlier one with its day (qa6 #185168)', async () => {
+    const today = { by: 'Folake Adeyemi', at: new Date().toISOString() };
+    const earlier = { by: 'Ada Obi', at: '2026-10-26T16:00:00+00:00' };
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: sentWith({ g_tomas: today, g_olu: earlier }) }),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Marked as told/ }));
+
+    expect(screen.getByText(/^Marked as told by Folake Adeyemi at \d{2}:\d{2}$/)).toBeTruthy();
+    expect(screen.getByText(/^Marked as told by Ada Obi at /).textContent).not.toMatch(
+      /at \d{2}:\d{2}$/,
+    );
+  });
+
   it('leaves a group the Filter shows for Not reached once it drops to zero', async () => {
     let marked: Record<string, unknown> = {};
     await openWho({
